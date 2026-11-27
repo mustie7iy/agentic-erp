@@ -110,14 +110,18 @@ func (e positionEnv) budgetData(t *testing.T) {
 // tier) and its expense line, read in the company's buckets and converted
 // into CAD, and one month's flows drilled down by liquidity item. Since
 // T53g it also has 10,000 purchase orders of five items, 2,000 of them
-// released and open (forecastOrderData). No index is added for the due
-// date, which is computed: the read takes every open item, so an index on
-// it would not narrow it (§6).
+// released and open (forecastOrderData), and since T53l1 the receipts at
+// the suppliers' volumes: 100,000 open customer items of 200 customers,
+// some held back by collections, and 10,000 sales orders of five items,
+// 2,000 of them not yet billed in full (budgetReceipts). No index is added
+// for the due date, which is computed: the read takes every open item, so
+// an index on it would not narrow it (§6).
 func TestLiquidityForecastBudget(t *testing.T) {
 	nfr.Measure(t)
-	e := setupForecast(t, withItems)
+	e := setupForecast(t, withReceipts)
 	e.forecastBudgetData(t)
 	e.forecastOrderData(t)
+	e.budgetReceipts(t, []budgetCompany{e.budgetCompany(t, "3000")}, 100000, 10000, false)
 	reportBudget(t, e.Client, "liquidity forecast over 100,000 open items", "/v1/liquidity-forecast?legal_entity_id="+e.le.String()+"&display_currency=CAD", func(f map[string]any) {
 		cad := f["currencies"].([]any)[0].(map[string]any)
 		if got := amount(cad["blocked"].(map[string]any)["amount"]); got == "0.00 CAD" {
@@ -126,6 +130,7 @@ func TestLiquidityForecastBudget(t *testing.T) {
 		if !strings.Contains(fmt.Sprint(cad["buckets"]), "purchase_order") {
 			t.Fatal("orders: got no purchase_order flow, want the open orders'")
 		}
+		budgetReceiptsRead(t, cad)
 	})
 	reportBudget(t, e.Client, "drill-down of a month over 100,000 open items", "/v1/liquidity-forecast-flows?legal_entity_id="+e.le.String()+"&currency=CAD&from=2026-07-17&to=2026-08-16"+
 		"&liquidity_item=OP_SUPPLIERS&page_size=500", func(p map[string]any) {
@@ -141,11 +146,12 @@ var groupBudgetCompanies = []fixture.Company{{Code: "3100", Name: "Maple West", 
 	{Code: "3200", Name: "Maple East", Country: "CA", Currency: "CAD"}, {Code: "3300", Name: "Maple North", Country: "CA", Currency: "CAD"},
 	{Code: "3400", Name: "Maple South", Country: "CA", Currency: "CAD"}}
 
-// withGroupBudget is withItems with groupBudgetCompanies configured as
-// Maple Inc is: its chart, house banks MAIN in CAD and USD in USD, payment
-// method T and cash settings.
+// withGroupBudget is withReceipts with groupBudgetCompanies configured as
+// Maple Inc is: its chart (its customer reconciliation account and output
+// tax code too), house banks MAIN in CAD and USD in USD, payment method T
+// and cash settings.
 func withGroupBudget(doc *config.Config) {
-	withItems(doc)
+	withReceipts(doc)
 	for _, c := range groupBudgetCompanies {
 		co := *doc.Company("3000")
 		co.Code, co.Name = c.Code, c.Name
@@ -161,17 +167,19 @@ func withGroupBudget(doc *config.Config) {
 // read pays its per-company cost five times and converts two currencies
 // into EUR, the group currency, at planning rates; Acme Corp US and Acme
 // GmbH, with no items, are read too, as every company the caller may act
-// in is. Read in the default buckets.
+// in is. Since T53l1 each of the five has the receipts at its suppliers'
+// volumes: 20,000 open customer items, every third in USD, some held back,
+// and 2,000 sales orders of five items, 400 of them not yet billed in full
+// (budgetReceipts). Read in the default buckets.
 func TestGroupLiquidityForecastBudget(t *testing.T) {
 	nfr.Measure(t)
 	e := setupForecastOf(t, groupBudgetCompanies, withGroupBudget)
-	companies := []budgetCompany{{le: e.le, payables: e.payables, expense: e.expense}}
+	companies := []budgetCompany{e.budgetCompany(t, "3000")}
 	for _, c := range groupBudgetCompanies {
-		var le uuid.UUID
-		pgtest.Scan(t, `SELECT id FROM tenancy.legal_entity WHERE tenant_id = $1 AND code = $2`, []any{e.Tenant.ID, c.Code}, &le)
-		companies = append(companies, budgetCompany{le: le, payables: e.Account(t, c.Code, "211000"), expense: e.Account(t, c.Code, "520000")})
+		companies = append(companies, e.budgetCompany(t, c.Code))
 	}
 	e.budgetItems(t, companies, 20000, true)
+	e.budgetReceipts(t, companies, 20000, 2000, true)
 	e.rate(t, "planning", "CAD", "EUR", "2026-04-01", "0.660000000000")
 	e.rate(t, "planning", "USD", "EUR", "2026-04-01", "0.920000000000")
 	reportBudget(t, e.Client, "group liquidity forecast over 100,000 open items of five companies", "/v1/group-liquidity-forecast", func(g map[string]any) {
@@ -201,6 +209,7 @@ func TestGroupLiquidityForecastBudget(t *testing.T) {
 				t.Fatalf("blocked in %s: got %q, want the vendor's items", code, got)
 			}
 		}
+		budgetReceiptsRead(t, g["currencies"].([]any)[0].(map[string]any))
 	})
 }
 
@@ -226,18 +235,43 @@ func reportBudget(t *testing.T, c apitest.Client, what, query string, check func
 	}
 }
 
+// budgetReceiptsRead checks that a budget's read took the receipts: its
+// currency's buckets have flows of customer items and sales orders, and
+// what collections holds back is summed apart.
+func budgetReceiptsRead(t *testing.T, c map[string]any) {
+	t.Helper()
+	for _, source := range []string{"receivable", "receivable_blocked", "sales_order"} {
+		if !strings.Contains(fmt.Sprint(c["buckets"]), "source:"+source+"]") {
+			t.Fatalf("receipts in %s: got no %s flow, want the customers'", c["currency"], source)
+		}
+	}
+	if got := amount(c["blocked_receipts"].(map[string]any)["amount"]); got == "0.00 "+c["currency"].(string) {
+		t.Fatalf("held receipts in %s: got %s, want the held customers' items", c["currency"], got)
+	}
+}
+
 // forecastBudgetData writes the budget's 100,000 open items straight into
 // the leading ledger, without the checks a posting runs: 40,000 for
 // Maple Inc's supplier, 50,000 for a further supplier and 10,000 for its
 // blocked vendor.
 func (e forecastEnv) forecastBudgetData(t *testing.T) {
 	t.Helper()
-	e.budgetItems(t, []budgetCompany{{le: e.le, payables: e.payables, expense: e.expense}}, 100000, false)
+	e.budgetItems(t, []budgetCompany{e.budgetCompany(t, "3000")}, 100000, false)
 }
 
-// budgetCompany is a company budgetItems writes open items for: its legal
-// entity and its payables and expense accounts.
-type budgetCompany struct{ le, payables, expense uuid.UUID }
+// budgetCompany is a company the budget writes open items and orders for:
+// its legal entity, its payables and expense accounts, and its customer
+// reconciliation and revenue accounts.
+type budgetCompany struct{ le, payables, expense, receivables, revenue uuid.UUID }
+
+// budgetCompany is the company of the code as the budget writes for it.
+func (e forecastEnv) budgetCompany(t *testing.T, code string) budgetCompany {
+	t.Helper()
+	var le uuid.UUID
+	pgtest.Scan(t, `SELECT id FROM tenancy.legal_entity WHERE tenant_id = $1 AND code = $2`, []any{e.Tenant.ID, code}, &le)
+	return budgetCompany{le: le, payables: e.Account(t, code, "211000"), expense: e.Account(t, code, "520000"), receivables: e.Account(t, code, "121000"),
+		revenue: e.Account(t, code, "400000")}
+}
 
 // budgetItems writes perCompany open items of each company straight into
 // the leading ledger, without the checks a posting runs: in each company,
@@ -315,4 +349,102 @@ func (e forecastEnv) forecastOrderData(t *testing.T) {
 	e.exec(t, `DROP TABLE budget_order`)
 	e.exec(t, `RESET session_replication_role`)
 	e.exec(t, `ANALYZE procurement.purchase_order, procurement.purchase_order_item, payables.supplier_invoice, payables.supplier_invoice_item`)
+}
+
+// budgetReceipts writes the budget's receipts straight into the tables,
+// without the checks a posting, a block, a case or a billing runs: 200
+// customers; in each company perCompany open customer items, spread over
+// the customers and the first 107 days of the year, every ninth a credit
+// without terms (a credit memo), the others invoices of net 15-74 days
+// from their document date, each with its revenue line, in CAD or with
+// usd every third in USD; collections holding back every twentieth
+// customer by a dunning block, every hundredth item by a block of its own
+// and every two hundredth by an open dispute case; and orders sales orders
+// of five items of 1.00 to 99.00, the first two with output tax O13, every
+// fifth confirmed and not yet billed but for its first item (billed by a
+// posted document), the others billed in full by one.
+func (e forecastEnv) budgetReceipts(t *testing.T, companies []budgetCompany, perCompany, orders int, usd bool) {
+	t.Helper()
+	les, receivables, revenues := make([]uuid.UUID, len(companies)), make([]uuid.UUID, len(companies)), make([]uuid.UUID, len(companies))
+	for i, c := range companies {
+		les[i], receivables[i], revenues[i] = c.le, c.receivables, c.revenue
+	}
+	e.exec(t, `SET session_replication_role = replica`)
+	e.exec(t, `INSERT INTO partner.business_partner (tenant_id, id, number, kind, name, country_code, status, created_by, updated_by)
+		SELECT $1, md5('budget customer ' || n)::uuid, 'BP7' || lpad(n::text, 7, '0'), 'organization', 'Customer ' || n, 'CA', 'active', $2, $2
+		FROM generate_series(1, 200) n`, e.Tenant.ID, e.Tenant.Human.ID)
+	e.exec(t, `INSERT INTO partner.partner_role (tenant_id, partner_id, role, created_by)
+		SELECT $1, md5('budget customer ' || n)::uuid, 'customer', $2 FROM generate_series(1, 200) n`, e.Tenant.ID, e.Tenant.Human.ID)
+	e.exec(t, `CREATE TEMP TABLE budget_receivable AS
+		SELECT n, gen_random_uuid() AS id, date '2026-01-01' + (n % 107) AS day, c.k, c.le, c.receivables, c.revenue, 1 + n % 200 AS customer,
+			CASE WHEN n % 9 = 0 THEN -1 ELSE 1 END * (1000 + n % 997) AS amount, CASE WHEN $5 AND n % 3 = 1 THEN 'USD' ELSE 'CAD' END AS currency
+		FROM unnest($1::uuid[], $2::uuid[], $3::uuid[]) WITH ORDINALITY AS c(le, receivables, revenue, k), generate_series(1, $4) n`,
+		les, receivables, revenues, perCompany, usd)
+	e.exec(t, `INSERT INTO ledger.journal_entry (tenant_id, fiscal_year, id, legal_entity_id, ledger_id, fiscal_period, document_type, document_number,
+			document_date, posting_date, currency_tc, currency_lc, currency_gc, rate_tc_lc, rate_lc_gc, source_context, source_document_id, posted_by)
+		SELECT $1, 2026, id, le, $2, extract(month FROM day), 'DR', 'R' || k || '-' || n, day, day, currency, 'CAD', 'EUR', 1, 1, 'receivables',
+			gen_random_uuid(), $3
+		FROM budget_receivable`, e.Tenant.ID, e.leading, e.Tenant.Human.ID)
+	e.exec(t, `INSERT INTO ledger.journal_line (tenant_id, fiscal_year, journal_entry_id, line_no, legal_entity_id, ledger_id, fiscal_period, posting_date,
+			account_id, partner_id, amount_tc, amount_lc, amount_gc)
+		SELECT $1, 2026, id, j, le, $2, extract(month FROM day), day, CASE WHEN j = 1 THEN receivables ELSE revenue END,
+			CASE WHEN j = 1 THEN md5('budget customer ' || customer)::uuid END, CASE WHEN j = 1 THEN amount ELSE -amount END,
+			CASE WHEN j = 1 THEN amount ELSE -amount END, CASE WHEN j = 1 THEN amount ELSE -amount END
+		FROM budget_receivable, generate_series(1, 2) j`, e.Tenant.ID, e.leading)
+	e.exec(t, `INSERT INTO ledger.open_item_terms (tenant_id, fiscal_year, journal_entry_id, line_no, payment_term_code, baseline_date, net_days)
+		SELECT $1, 2026, id, 1, 'NT30', day, 15 + n % 60 FROM budget_receivable WHERE amount > 0`, e.Tenant.ID)
+	e.exec(t, `INSERT INTO collections.dunning_block (tenant_id, id, legal_entity_id, customer_id, customer_number, reason, valid_to, created_by, updated_by)
+		SELECT $1, gen_random_uuid(), le, md5('budget customer ' || n)::uuid, 'BP7' || lpad(n::text, 7, '0'), 'Disputed by phone', '2026-12-31', $3, $3
+		FROM unnest($2::uuid[]) le, generate_series(20, 200, 20) n`, e.Tenant.ID, les, e.Tenant.Human.ID)
+	e.exec(t, `INSERT INTO collections.dunning_block (tenant_id, id, legal_entity_id, customer_id, customer_number, fiscal_year, journal_entry_id, line_no,
+			document_number, reason, valid_to, created_by, updated_by)
+		SELECT $1, gen_random_uuid(), le, md5('budget customer ' || customer)::uuid, 'BP7' || lpad(customer::text, 7, '0'), 2026, id, 1, 'R' || k || '-' || n,
+			'Promised to pay', '2026-12-31', $2, $2
+		FROM budget_receivable WHERE n % 100 = 0 AND amount > 0`, e.Tenant.ID, e.Tenant.Human.ID)
+	e.exec(t, `CREATE TEMP TABLE budget_dispute AS SELECT gen_random_uuid() AS case_id, * FROM budget_receivable WHERE n % 200 = 50 AND amount > 0`)
+	e.exec(t, `INSERT INTO collections.dispute_case (tenant_id, id, legal_entity_id, customer_id, customer_number, fiscal_year, journal_entry_id, line_no,
+			document_number, currency, disputed_amount, currency_lc, disputed_amount_lc, reason, status, created_by, updated_by)
+		SELECT $1, case_id, le, md5('budget customer ' || customer)::uuid, 'BP7' || lpad(customer::text, 7, '0'), 2026, id, 1, 'R' || k || '-' || n,
+			currency, amount, 'CAD', amount, 'Short delivery', 'open', $2, $2 FROM budget_dispute`, e.Tenant.ID, e.Tenant.Human.ID)
+	e.exec(t, `INSERT INTO collections.dispute_case_item (tenant_id, dispute_case_id, item_no, id, fiscal_year, journal_entry_id, line_no, account_id,
+			document_number, disputed_amount, disputed_amount_lc)
+		SELECT $1, case_id, 1, gen_random_uuid(), 2026, id, 1, receivables, 'R' || k || '-' || n, amount, amount FROM budget_dispute`, e.Tenant.ID)
+	e.exec(t, `DROP TABLE budget_receivable, budget_dispute`)
+	e.budgetSalesOrders(t, les, orders)
+	e.exec(t, `RESET session_replication_role`)
+	e.exec(t, `ANALYZE ledger.journal_entry, ledger.journal_line, ledger.open_item_terms, collections.dunning_block, collections.dispute_case,
+		collections.dispute_case_item, sales.sales_order, sales.sales_order_item, sales.billing_document, sales.billing_document_item`)
+}
+
+// budgetSalesOrders writes budgetReceipts' sales orders of each legal
+// entity, in replica mode: orders of five items of the budget's customers,
+// each item one unit, every fifth order confirmed and open but for its
+// first item, the others billed in full; each billed part by a posted
+// billing document.
+func (e forecastEnv) budgetSalesOrders(t *testing.T, les []uuid.UUID, orders int) {
+	t.Helper()
+	e.exec(t, `CREATE TEMP TABLE budget_order AS
+		SELECT n, gen_random_uuid() AS id, gen_random_uuid() AS billing, c.le, c.k, md5('budget customer ' || (1 + n % 200))::uuid AS customer,
+			date '2026-01-01' + (n % 100) AS day, n % 5 = 0 AS open, (SELECT sum(100 * (1 + (n + i) % 99)) FROM generate_series(1, 5) i) AS net
+		FROM unnest($1::uuid[]) WITH ORDINALITY AS c(le, k), generate_series(1, $2) n`, les, orders)
+	e.exec(t, `INSERT INTO sales.sales_order (tenant_id, id, document_number, legal_entity_id, customer_id, order_date, requested_delivery_date, currency,
+			payment_term_code, net_amount, status, created_by, updated_by)
+		SELECT $1, id, 'SB' || k || '-' || n, le, customer, day, CASE WHEN n % 2 = 0 THEN date '2026-04-17' + (n % 300) END, 'CAD', 'NT30', net, 'confirmed',
+			$2, $2
+		FROM budget_order`, e.Tenant.ID, e.Tenant.Human.ID)
+	e.exec(t, `INSERT INTO sales.sales_order_item (tenant_id, sales_order_id, item_no, description, quantity, uom_code, unit_price, net_amount, tax_code,
+			account_id, delivered_quantity)
+		SELECT $1, o.id, i, 'Goods', 1, 'EA', 100 * (1 + (n + i) % 99), 100 * (1 + (n + i) % 99), CASE WHEN i <= 2 THEN 'O13' END, a.id, 1
+		FROM budget_order o CROSS JOIN generate_series(1, 5) i JOIN tenancy.legal_entity le ON le.tenant_id = $1 AND le.id = o.le
+		JOIN ledger.chart_of_accounts c ON c.tenant_id = le.tenant_id AND c.code = le.code
+		JOIN ledger.gl_account a ON a.chart_id = c.id AND a.number = '400000'`, e.Tenant.ID)
+	e.exec(t, `INSERT INTO sales.billing_document (tenant_id, id, document_number, legal_entity_id, customer_id, sales_order_id, billing_date, currency,
+			net_amount, status, posting_date, customer_invoice_id, customer_invoice_number, journal_entry_year, journal_entry_id, created_by, updated_by)
+		SELECT $1, billing, 'BB' || k || '-' || n, le, customer, id, day + 5, 'CAD', CASE WHEN open THEN 100 * (1 + (n + 1) % 99) ELSE net END, 'posted', day + 5, gen_random_uuid(), 'BB' || k || '-' || n, 2026,
+			gen_random_uuid(), $2, $2
+		FROM budget_order`, e.Tenant.ID, e.Tenant.Human.ID)
+	e.exec(t, `INSERT INTO sales.billing_document_item (tenant_id, billing_document_id, item_no, sales_order_id, order_item_no, quantity, net_amount)
+		SELECT $1, o.billing, i.item_no, o.id, i.item_no, i.quantity, i.net_amount
+		FROM budget_order o JOIN sales.sales_order_item i ON i.tenant_id = $1 AND i.sales_order_id = o.id WHERE NOT o.open OR i.item_no = 1`, e.Tenant.ID)
+	e.exec(t, `DROP TABLE budget_order`)
 }
