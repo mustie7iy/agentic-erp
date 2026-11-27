@@ -78567,6 +78567,7 @@ components:
         desc: {type: boolean, description: Order descending.}
         limit: {type: integer, minimum: 1, maximum: 500, description: "At most this many rows; the result is cut at 500 in any case."}
         ledger: {type: string, format: uuid, description: "The ledger journal metrics read; the tenant's leading ledger when omitted (ADR-0044)."}
+        plan_category: {type: string, pattern: "^[0-9A-Z_]{1,10}$", maxLength: 10, description: "The plan category, by its code, that the metrics read from the plans read, as `runAnalyticsQuery` takes it (ADR-0044 As built T56i3)."}
       additionalProperties: false
     ReportTile:
       type: object

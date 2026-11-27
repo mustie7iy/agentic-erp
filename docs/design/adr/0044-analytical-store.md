@@ -1487,7 +1487,9 @@ centers'). The last of T56i's three slices.
   compared with the leading ledger (ADR-0050 §8: no plan per parallel
   ledger), so a plan query naming a `ledger` is refused too. Watchers and
   the forecast of a metric take no category, so they refuse plan metrics
-  with that 422 (their query is checked as the endpoint checks it).
+  with that 422 (their query is checked as the endpoint checks it); a
+  saved report's query takes `plan_category` as the query endpoint does
+  (`ReportQuery`, additive), so a report of a plan is kept and run again.
 - *A plan in the month its actuals are in.* A plan line names a fiscal
   year and period of its company's calendar; the semantic calendar derives
   fiscal periods from a date (`fiscal_year_start_month`). So a line is
@@ -1529,7 +1531,8 @@ centers'). The last of T56i's three slices.
   store `TestParity` (every plan metric by every dimension it allows, of
   PLAN and of FC, a replaced line not counted, CC100's and PC10's
   variances, the permissions, `plan_lines`' isolation); endpoint
-  `TestQuery`, `TestSimulation`.
+  `TestQuery`, `TestSimulation`; reports `TestPlanCategoryKept`,
+  `TestSaveRefusals`.
 
 **Steps.** T55a this ADR and the dataset contract; T55b the snapshot
 migration, extractor and Parquet writer for journal lines; T55c the other

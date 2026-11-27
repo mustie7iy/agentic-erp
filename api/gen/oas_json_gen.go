@@ -270054,9 +270054,15 @@ func (s *ReportQuery) encodeFields(e *jx.Encoder) {
 			s.Ledger.Encode(e)
 		}
 	}
+	{
+		if s.PlanCategory.Set {
+			e.FieldStart("plan_category")
+			s.PlanCategory.Encode(e)
+		}
+	}
 }
 
-var jsonFieldsNameOfReportQuery = [7]string{
+var jsonFieldsNameOfReportQuery = [8]string{
 	0: "measures",
 	1: "by",
 	2: "where",
@@ -270064,6 +270070,7 @@ var jsonFieldsNameOfReportQuery = [7]string{
 	4: "desc",
 	5: "limit",
 	6: "ledger",
+	7: "plan_category",
 }
 
 // Decode decodes ReportQuery from json.
@@ -270170,6 +270177,16 @@ func (s *ReportQuery) Decode(d *jx.Decoder) error {
 				return nil
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"ledger\"")
+			}
+		case "plan_category":
+			if err := func() error {
+				s.PlanCategory.Reset()
+				if err := s.PlanCategory.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"plan_category\"")
 			}
 		default:
 			return errors.Errorf("unexpected field %q", k)

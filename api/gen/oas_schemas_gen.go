@@ -109594,6 +109594,9 @@ type ReportQuery struct {
 	Limit OptInt `json:"limit"`
 	// The ledger journal metrics read; the tenant's leading ledger when omitted (ADR-0044).
 	Ledger OptUUID `json:"ledger"`
+	// The plan category, by its code, that the metrics read from the plans read, as `runAnalyticsQuery`
+	// takes it (ADR-0044 As built T56i3).
+	PlanCategory OptString `json:"plan_category"`
 }
 
 // GetMeasures returns the value of Measures.
@@ -109631,6 +109634,11 @@ func (s *ReportQuery) GetLedger() OptUUID {
 	return s.Ledger
 }
 
+// GetPlanCategory returns the value of PlanCategory.
+func (s *ReportQuery) GetPlanCategory() OptString {
+	return s.PlanCategory
+}
+
 // SetMeasures sets the value of Measures.
 func (s *ReportQuery) SetMeasures(val []string) {
 	s.Measures = val
@@ -109664,6 +109672,11 @@ func (s *ReportQuery) SetLimit(val OptInt) {
 // SetLedger sets the value of Ledger.
 func (s *ReportQuery) SetLedger(val OptUUID) {
 	s.Ledger = val
+}
+
+// SetPlanCategory sets the value of PlanCategory.
+func (s *ReportQuery) SetPlanCategory(val OptString) {
+	s.PlanCategory = val
 }
 
 // A saved report run on current data: its specification as answered and every query's result, each
