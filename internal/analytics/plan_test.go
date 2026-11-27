@@ -109,7 +109,7 @@ func TestPlanMetrics(t *testing.T) {
 		"the forecast by cost center": {Query{Measures: []string{"plan_amount"}, By: []string{"cost_center"}, PlanCategory: "FC"},
 			"[[1100 9.00]]"},
 		"a category without a plan": {Query{Measures: []string{"plan_amount"}, PlanCategory: "NONE"}, "[]"},
-		"the budget's variance by cost center": {Query{Measures: []string{"actual_amount", "plan_amount", "plan_variance"}, By: []string{"cost_center"},
+		"the budget's variance by cost center": {Query{Measures: []string{"cost_center_actual_amount", "plan_amount", "plan_variance"}, By: []string{"cost_center"},
 			Where: []Filter{year}, PlanCategory: "PLAN"}, "[[1100 10.00 8.00 2.00]]"},
 		"by the centers' names and nodes": {Query{Measures: []string{"plan_variance"}, By: []string{"cost_center_name", "cost_center_node"},
 			Where: []Filter{year}, PlanCategory: "FC"}, "[[Finance office ADMIN 1.00]]"},
@@ -159,7 +159,7 @@ func TestPlanQueries(t *testing.T) {
 			}
 		})
 	}
-	for metric, want := range map[string]bool{"plan_amount": true, "plan_variance": true, "profit_center_plan_variance": true, "actual_amount": false,
+	for metric, want := range map[string]bool{"plan_amount": true, "plan_variance": true, "profit_center_plan_variance": true, "cost_center_actual_amount": false,
 		"operating_profit": false} {
 		if got := ReadsPlan(m, metric); got != want {
 			t.Errorf("ReadsPlan(%s): got %v, want %v", metric, got, want)

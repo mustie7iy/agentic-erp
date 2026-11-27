@@ -97,7 +97,7 @@ metrics:
     dimensions: [company, fiscal_year, fiscal_quarter, fiscal_month, posting_date, account, account_name, document_type, cost_center, profit_center, segment,
       cost_center_name, cost_center_node, profit_center_name, profit_center_node, segment_name]
 
-  - name: actual_amount
+  - name: cost_center_actual_amount
     label: Cost center actual
     description: Debits less credits of the general ledger's lines on expense and revenue accounts that carry a cost center, in each company's currency, costs positive and revenue negative as plans are entered - the actual the cost center plan against actual report compares a plan with (GET /v1/cost-center-plan-actual), and the left side of plan_variance. A line without a cost center is not counted.
     synonyms: [cost center actuals, actuals against plan, plan actual]
@@ -134,10 +134,10 @@ metrics:
 
   - name: plan_variance
     label: Cost center plan variance
-    description: Actual less plan, actual_amount less plan_amount, both of the lines that carry a cost center, as the cost center plan against actual report's variance (GET /v1/cost-center-plan-actual); positive where more was spent, or less earned, than planned.
+    description: Actual less plan, cost_center_actual_amount less plan_amount, both of the lines that carry a cost center, as the cost center plan against actual report's variance (GET /v1/cost-center-plan-actual); positive where more was spent, or less earned, than planned.
     synonyms: [budget variance, plan vs actual, variance to plan, cost center variance]
     type: money
-    derived: {op: subtract, left: actual_amount, right: plan_amount}
+    derived: {op: subtract, left: cost_center_actual_amount, right: plan_amount}
 
   - name: profit_center_plan_amount
     label: Profit center plan

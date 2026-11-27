@@ -1450,10 +1450,10 @@ code, the amount in the company's local currency, debit positive as on the
 journal, dated `period_start`. It joins `accounts`, `cost_centers` and
 `profit_centers` as `gl_lines` does. The semantic layer gains six metrics
 on the database path and the store path alike, parity-tested:
-`actual_amount` and `profit_center_actual_amount` (debits less credits of
+`cost_center_actual_amount` and `profit_center_actual_amount` (debits less credits of
 the journal's lines on expense and revenue accounts that carry a cost
 center, or a profit center), `plan_amount` and `plan_variance` (the cost
-centers' plan, and `actual_amount` less it), and
+centers' plan, and `cost_center_actual_amount` less it), and
 `profit_center_plan_amount` and `profit_center_plan_variance` (the profit
 centers' plan, and `profit_center_actual_amount` less it). The last of
 T56i's three slices.
@@ -1529,7 +1529,7 @@ T56i's three slices.
   and the metric forecast naming a category; a plan's quantity; plans
   per parallel ledger (ADR-0050 §8 has none).
 - *Walkthrough.* Step 79 (`step_plan_version`, `center_plan_analytics`)
-  asks this month's `actual_amount`, `plan_amount` and `plan_variance` of
+  asks this month's `cost_center_actual_amount`, `plan_amount` and `plan_variance` of
   CC-1100 and CC-1300 by account under plan category FC and finds them
   equal, row for row and both ways, to `GET /v1/cost-center-plan-actual`
   of FC for the month; the T56i1 and T56i2 checks of the step now take the

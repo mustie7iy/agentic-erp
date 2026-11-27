@@ -419,7 +419,7 @@ func TestParity(t *testing.T) {
 			// 1000's journal lines carry no center, so the centers' actuals
 			// are 2000's alone (T56i3).
 			want := 2
-			if met.Name == "actual_amount" || met.Name == "profit_center_actual_amount" {
+			if met.Name == "cost_center_actual_amount" || met.Name == "profit_center_actual_amount" {
 				want = 1
 			}
 			if err != nil || len(res.Rows) != want {
@@ -499,7 +499,7 @@ func TestParity(t *testing.T) {
 				"[[1000 15.00] [CC100 50.00]]"},
 			"the forecast by cost center": {analytics.Query{Measures: []string{"plan_amount"}, By: []string{"cost_center"}, PlanCategory: "FC"},
 				"[[CC100 45.00]]"},
-			"CC100's variance": {analytics.Query{Measures: []string{"actual_amount", "plan_amount", "plan_variance"}, By: []string{"cost_center_name", "account"},
+			"CC100's variance": {analytics.Query{Measures: []string{"cost_center_actual_amount", "plan_amount", "plan_variance"}, By: []string{"cost_center_name", "account"},
 				Where: []analytics.Filter{{Dim: "cost_center", Op: "in", Values: []string{"CC100"}}}, PlanCategory: "FC"},
 				"[[Cost center hundred 610000 50.00 45.00 5.00]]"},
 			// A total counts the lines that carry a cost center alone, as

@@ -10244,7 +10244,7 @@ center_node_analytics() {
 # center_plan_analytics CATEGORY ADMIN SALES MONTH is T56i3 (ADR-0044 As
 # built T56i3): this month's forecast FC of cost centers CC-1100 and
 # CC-1300 against their actuals, asked of the semantic layer as the
-# governed metrics actual_amount, plan_amount and plan_variance (actual
+# governed metrics cost_center_actual_amount, plan_amount and plan_variance (actual
 # less plan) by cost center and account under plan category FC, agree
 # with the cost center plan against actual report of FC for the month
 # (GET /v1/cost-center-plan-actual, the authoritative read) row for row,
@@ -10255,10 +10255,10 @@ center_node_analytics() {
 center_plan_analytics() {
   local category=$1 admin=$2 sales=$3 month=$4 got want
   say "Carla asks the semantic layer for this month's forecast against the actuals of CC-1100 and CC-1300: the governed"
-  say "metrics actual_amount, plan_amount and plan_variance (actual less plan) by cost center and account, of plan category"
+  say "metrics cost_center_actual_amount, plan_amount and plan_variance (actual less plan) by cost center and account, of plan category"
   say "FC, which the query names, as two categories' plans are never added (ADR-0044 As built T56i3):"
   api 200 '"  answered from the \(.source)", (.rows[] | "  \(.[0].value) on \(.[1].value): actual \(.[2].value // "none"), plan \(.[3].value // "none"), variance \(.[4].value) \(.[4].currency)")' runAnalyticsQuery \
-    -body "{\"measures\": [\"actual_amount\", \"plan_amount\", \"plan_variance\"], \"by\": [\"cost_center\", \"account\"], \"where\": [{\"dim\": \"cost_center\", \"op\": \"in\", \"values\": [\"CC-1100\", \"CC-1300\"]}, {\"dim\": \"fiscal_year\", \"op\": \"in\", \"values\": [\"$YEAR\"]}, {\"dim\": \"fiscal_month\", \"op\": \"in\", \"values\": [\"$month\"]}], \"plan_category\": \"FC\", \"companies\": [\"$CC\"]}"
+    -body "{\"measures\": [\"cost_center_actual_amount\", \"plan_amount\", \"plan_variance\"], \"by\": [\"cost_center\", \"account\"], \"where\": [{\"dim\": \"cost_center\", \"op\": \"in\", \"values\": [\"CC-1100\", \"CC-1300\"]}, {\"dim\": \"fiscal_year\", \"op\": \"in\", \"values\": [\"$YEAR\"]}, {\"dim\": \"fiscal_month\", \"op\": \"in\", \"values\": [\"$month\"]}], \"plan_category\": \"FC\", \"companies\": [\"$CC\"]}"
   got=$(field '[.rows[] | "\(.[0].value) \(.[1].value): plan \(.[3].value // "0.00"), actual \(.[2].value // "0.00"), variance \(.[4].value)"] | sort | join("; ")')
   [ -n "$got" ] || fail "no plan or actual of CC-1100 or CC-1300 this month: the forecast FC has a plan of both"
   QUIET=1 api 200 '' listCostCenterPlanActual -p "plan_category_id=$category" -p "legal_entity_id=$LE" -p "fiscal_year=$YEAR" \

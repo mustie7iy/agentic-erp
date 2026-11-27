@@ -164,6 +164,21 @@ func TestSimulation(t *testing.T) {
 		if err != nil || got.Passed || !strings.Contains(got.Summary, "operating_margin could not be computed") {
 			t.Errorf("no store: got %+v, %v; want a failed simulation", got, err)
 		}
+		// The plans' actual not computed, its plan variance named not
+		// simulated beside it (T56i3).
+		actuals := section(t, func(a *config.Analytics) {
+			metric(a, "cost_center_actual_amount").Filter = map[string][]string{"account_type": {"expense"}}
+		})
+		got, err = Simulation{Endpoints: &Endpoints{Companies: codes{}}}.Simulate(ctx, nil, actuals, 0)
+		if err != nil || got.Passed {
+			t.Fatalf("no store, the plans' actual: got %+v, %v; want a failed simulation", got, err)
+		}
+		if names := got.Detail["metrics_not_computed"]; !slices.Equal(names.([]string), []string{"cost_center_actual_amount"}) {
+			t.Errorf("no store, not computed: got %v, want cost_center_actual_amount", names)
+		}
+		if names := got.Detail["metrics_not_simulated"]; !slices.Equal(names.([]string), []string{"plan_variance"}) {
+			t.Errorf("no store, not simulated: got %v, want plan_variance", names)
+		}
 		failing := Simulation{Endpoints: &Endpoints{Companies: codes{errors.New("directory down")}}}
 		pgtest.CheckErr(t, errOf(failing.Simulate(ctx, nil, margin, 0)), "directory down")
 		if problem.From(errOf(sim(reader{}).Simulate(ctx, nil, invoices, 0))).Status != 403 {
@@ -202,7 +217,7 @@ func TestSimulation(t *testing.T) {
 		// The actual a plan is compared with is simulated, the variances
 		// derived from it with a plan are named not simulated.
 		actuals := section(t, func(a *config.Analytics) {
-			metric(a, "actual_amount").Filter = map[string][]string{"account_type": {"expense"}}
+			metric(a, "cost_center_actual_amount").Filter = map[string][]string{"account_type": {"expense"}}
 		})
 		got, err = sim(zero).Simulate(ctx, nil, actuals, 0)
 		if err != nil {
@@ -211,8 +226,8 @@ func TestSimulation(t *testing.T) {
 		if names := got.Detail["metrics_not_simulated"]; !slices.Equal(names.([]string), []string{"plan_variance"}) {
 			t.Errorf("the plans' actual, not simulated: got %v, want the cost centers' variance", names)
 		}
-		if changes := got.Detail["metrics"].([]MetricChange); len(changes) != 1 || changes[0].Metric != "actual_amount" {
-			t.Errorf("the plans' actual, simulated: got %+v, want actual_amount alone", changes)
+		if changes := got.Detail["metrics"].([]MetricChange); len(changes) != 1 || changes[0].Metric != "cost_center_actual_amount" {
+			t.Errorf("the plans' actual, simulated: got %+v, want cost_center_actual_amount alone", changes)
 		}
 		added := section(t, func(a *config.Analytics) {
 			a.Metrics = append(a.Metrics, config.Metric{Name: "aa_total", Type: analytics.Money, Source: "gl_lines", Aggregate: "sum"})
