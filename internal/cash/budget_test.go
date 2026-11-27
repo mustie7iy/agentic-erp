@@ -110,10 +110,12 @@ func (e positionEnv) budgetData(t *testing.T) {
 // tier) and its expense line, read in the company's buckets and converted
 // into CAD, and one month's flows drilled down by liquidity item. Since
 // T53g it also has 10,000 purchase orders of five items, 2,000 of them
-// released and open (forecastOrderData), and since T53l1 the receipts at
-// the suppliers' volumes: 100,000 open customer items of 200 customers,
-// some held back by collections, and 10,000 sales orders of five items,
-// 2,000 of them not yet billed in full (budgetReceipts). No index is added
+// released and open (forecastOrderData), and since T53l1 the receipts:
+// 25,000 open customer items of 200 customers, a quarter of the supplier
+// items (a company receives fewer, larger invoices than it pays), some
+// held back by collections, and 10,000 sales orders of five items, 2,000
+// of them not yet billed in full, the purchase orders' volume
+// (budgetReceipts). No index is added
 // for the due date, which is computed: the read takes every open item, so
 // an index on it would not narrow it (§6).
 func TestLiquidityForecastBudget(t *testing.T) {
@@ -121,7 +123,7 @@ func TestLiquidityForecastBudget(t *testing.T) {
 	e := setupForecast(t, withReceipts)
 	e.forecastBudgetData(t)
 	e.forecastOrderData(t)
-	e.budgetReceipts(t, []budgetCompany{e.budgetCompany(t, "3000")}, 100000, 10000, false)
+	e.budgetReceipts(t, []budgetCompany{e.budgetCompany(t, "3000")}, 25000, 10000, false)
 	reportBudget(t, e.Client, "liquidity forecast over 100,000 open items", "/v1/liquidity-forecast?legal_entity_id="+e.le.String()+"&display_currency=CAD", func(f map[string]any) {
 		cad := f["currencies"].([]any)[0].(map[string]any)
 		if got := amount(cad["blocked"].(map[string]any)["amount"]); got == "0.00 CAD" {
@@ -167,10 +169,10 @@ func withGroupBudget(doc *config.Config) {
 // read pays its per-company cost five times and converts two currencies
 // into EUR, the group currency, at planning rates; Acme Corp US and Acme
 // GmbH, with no items, are read too, as every company the caller may act
-// in is. Since T53l1 each of the five has the receipts at its suppliers'
-// volumes: 20,000 open customer items, every third in USD, some held back,
-// and 2,000 sales orders of five items, 400 of them not yet billed in full
-// (budgetReceipts). Read in the default buckets.
+// in is. Since T53l1 each of the five has the receipts in the share
+// TestLiquidityForecastBudget's company has them: 5,000 open customer
+// items, every third in USD, some held back, and 2,000 sales orders of
+// five items, 400 of them not yet billed in full (budgetReceipts). Read in the default buckets.
 func TestGroupLiquidityForecastBudget(t *testing.T) {
 	nfr.Measure(t)
 	e := setupForecastOf(t, groupBudgetCompanies, withGroupBudget)
@@ -179,7 +181,7 @@ func TestGroupLiquidityForecastBudget(t *testing.T) {
 		companies = append(companies, e.budgetCompany(t, c.Code))
 	}
 	e.budgetItems(t, companies, 20000, true)
-	e.budgetReceipts(t, companies, 20000, 2000, true)
+	e.budgetReceipts(t, companies, 5000, 2000, true)
 	e.rate(t, "planning", "CAD", "EUR", "2026-04-01", "0.660000000000")
 	e.rate(t, "planning", "USD", "EUR", "2026-04-01", "0.920000000000")
 	reportBudget(t, e.Client, "group liquidity forecast over 100,000 open items of five companies", "/v1/group-liquidity-forecast", func(g map[string]any) {
@@ -443,8 +445,9 @@ func (e forecastEnv) budgetSalesOrders(t *testing.T, les []uuid.UUID, orders int
 		SELECT $1, billing, 'BB' || k || '-' || n, le, customer, id, day + 5, 'CAD', CASE WHEN open THEN 100 * (1 + (n + 1) % 99) ELSE net END, 'posted', day + 5, gen_random_uuid(), 'BB' || k || '-' || n, 2026,
 			gen_random_uuid(), $2, $2
 		FROM budget_order`, e.Tenant.ID, e.Tenant.Human.ID)
-	e.exec(t, `INSERT INTO sales.billing_document_item (tenant_id, billing_document_id, item_no, sales_order_id, order_item_no, quantity, net_amount)
-		SELECT $1, o.billing, i.item_no, o.id, i.item_no, i.quantity, i.net_amount
+	e.exec(t, `INSERT INTO sales.billing_document_item (tenant_id, billing_document_id, item_no, sales_order_id, order_item_no, quantity, net_amount,
+			unit_price, price_unit, price_source, conditions, order_net_amount)
+		SELECT $1, o.billing, i.item_no, o.id, i.item_no, i.quantity, i.net_amount, i.unit_price, i.price_unit, i.price_source, i.conditions, i.net_amount
 		FROM budget_order o JOIN sales.sales_order_item i ON i.tenant_id = $1 AND i.sales_order_id = o.id WHERE NOT o.open OR i.item_no = 1`, e.Tenant.ID)
 	e.exec(t, `DROP TABLE budget_order`)
 }
