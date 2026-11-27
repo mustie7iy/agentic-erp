@@ -1440,6 +1440,97 @@ are T56i3.
   "Cost center hundred" and LEAF, a metric filtered by node LEAF, and the
   permissions).
 
+**The plans (T56i3, ADR-0050 §7, §8; decided by default).** A fact
+dataset `plan_lines`, a snapshot rewritten by every run (a batch replaces
+lines, `replaced_by_batch_id`): one row per current plan line of every
+category, the category by its code (`plan_category`), the kind of center
+it plans (`center_kind`, `cost_center` or `profit_center`; a line names
+one, `plan_line_one_center`), the company, the account and the center by
+code, the amount in the company's local currency, debit positive as on the
+journal, dated `period_start`. It joins `accounts`, `cost_centers` and
+`profit_centers` as `gl_lines` does. The semantic layer gains five metrics
+on the database path and the store path alike, parity-tested:
+`actual_amount` (debits less credits to the expense and revenue accounts
+of the journal, the plans' basis), `plan_amount` and `plan_variance` (the
+cost centers' plan, and `actual_amount` less it), and
+`profit_center_plan_amount` and `profit_center_plan_variance` (the profit
+centers'). The last of T56i's three slices.
+- *Two kinds of plan, two metrics.* A category's cost center lines and its
+  profit center lines are two plans, which the plan against actual reports
+  read apart (ADR-0050 §8: `GET /v1/cost-center-plan-actual` takes a batch's
+  cost center lines only) and the close's variance report chooses between
+  (its plan category and kind of center, T64h): added together they would
+  count a budget planned both ways twice. So `plan_amount` reads the cost
+  center lines (`center_kind`), the name ADR-0050 §7 gives, and
+  `profit_center_plan_amount` the profit center lines; each is broken down
+  by its own center's code, name and node, not the other kind's, which its
+  lines do not carry, and not by segment, which no plan line carries.
+- *The variance's sign is the reports'*: actual less plan (ADR-0050 §8 As
+  built T56g), on the journal's sign, so a positive variance is more spent,
+  or less earned, than planned. The actual is `actual_amount`, the
+  leading ledger's lines on expense and revenue accounts, the reports'
+  actual (profit and loss accounts only, P3); a line assigned to no center
+  is under none, as with every center dimension, so a figure by center
+  agrees with the report's row and a total without a breakdown is every
+  line's.
+- *One plan category per query.* A category is a planning version (T93a):
+  the budget and a forecast copied from it at 105 percent are two answers,
+  never one. The query names it as `plan_category` (its code, beside
+  `ledger`), which both paths apply to the plans' lines alone
+  (`analytics.PlanFilter`: the store adds it to the plan's filters, the
+  database path to the facts it counts), and a query of a plan metric
+  without it is 422 `analytics.invalid_query`. It is not a dimension: a
+  derived variance has only the dimensions both sides share, and the
+  journal's actual has no category, so a breakdown by category could not be
+  offered for a variance; the column is an `attribute`, which the reader
+  now resolves on a fact as it did on the dimensions it joins. A plan is
+  compared with the leading ledger (ADR-0050 §8: no plan per parallel
+  ledger), so a plan query naming a `ledger` is refused too. Watchers and
+  the forecast of a metric take no category, so they refuse plan metrics
+  with that 422 (their query is checked as the endpoint checks it).
+- *A plan in the month its actuals are in.* A plan line names a fiscal
+  year and period of its company's calendar; the semantic calendar derives
+  fiscal periods from a date (`fiscal_year_start_month`). So a line is
+  dated the first day of its period, the earliest among the company's
+  ledgers' periods of that year and number (`ledger.Setup` gives every
+  ledger of a company one calendar's periods, ADR-0045), read from
+  `GET /v1/fiscal-periods` on the database path, and the semantic calendar
+  puts it in the fiscal month and year its actuals' posting dates are in,
+  also where the company's year does not start when the model's does; a
+  special period's plan is in the month the special period starts in, with
+  that month's postings. The date is no posting date: neither path counts
+  it in `data_through`.
+- *Permissions.* The database path reads the categories and the lines with
+  `controlling.plan.read` and the periods with `ledger.period.read`
+  (`FactDatasets`), so a plan metric needs both, and the store requires
+  both in the same order; `plan_variance` needs the journal's too. A plan
+  by a center's name or node reads the centers (`NamesCenters`) and needs
+  `ledger.cost_center.read`, as the journal's do.
+- *Simulation.* A change request's simulation names no plan category, so
+  the values of plan metrics it changes are not simulated: it passes and
+  names them (`metrics_not_simulated`), computing the others it changes.
+- *Isolation.* The reader's and parity's isolation tests pass unchanged;
+  parity's isolation covers `plan_lines` too (its view filters by the
+  tenant and the scope's companies, as every dataset with a company).
+- *Not built* (the leaf T56i3's remainder, tracker): plan metrics by plan
+  category in one answer; the analytics agent's `run_query`, the watchers
+  and the metric forecast naming a category; a plan's quantity; plans
+  per parallel ledger (ADR-0050 §8 has none).
+- *Walkthrough.* Step 79 (`step_plan_version`, `center_plan_analytics`)
+  asks this month's `actual_amount`, `plan_amount` and `plan_variance` of
+  CC-1100 and CC-1300 by account under plan category FC and finds them
+  equal, row for row and both ways, to `GET /v1/cost-center-plan-actual`
+  of FC for the month; the T56i1 and T56i2 checks of the step now take the
+  report's expense accounts as the list to compare, so an account the
+  answer lost is caught (`report_expense_accounts`).
+- *Evidence.* analytics `TestSourceReadsPlans`, `TestPlanMetrics`,
+  `TestPlanQueries`, `TestSourceErrors`, `TestSourcePermissions`; extract
+  `TestPlanLines`, `TestColumnsAreTheContract`; reader `TestPlanLines`;
+  store `TestParity` (every plan metric by every dimension it allows, of
+  PLAN and of FC, a replaced line not counted, CC100's and PC10's
+  variances, the permissions, `plan_lines`' isolation); endpoint
+  `TestQuery`, `TestSimulation`.
+
 **Steps.** T55a this ADR and the dataset contract; T55b the snapshot
 migration, extractor and Parquet writer for journal lines; T55c the other
 datasets and the scheduler (migration 000115); T55d `erp-analytics`, the guard and the

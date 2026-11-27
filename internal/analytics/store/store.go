@@ -218,7 +218,11 @@ func (s *Source) fromStore(ctx context.Context, m *analytics.Model, p analytics.
 		if f.AsOf.IsZero() || res.AsOf.Before(f.AsOf) {
 			f.AsOf = res.AsOf
 		}
-		f.DataThrough = max(f.DataThrough, res.DataThrough)
+		// A plan's date is its period's first day, no posting date: it says
+		// nothing of how far the actuals reach (as the database path).
+		if plans[name].Dataset != analytics.PlanLines {
+			f.DataThrough = max(f.DataThrough, res.DataThrough)
+		}
 		if f.Aggregated[name], err = groups(plans[name], res, f.Exponents); err != nil {
 			return nil, err
 		}

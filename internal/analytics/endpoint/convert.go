@@ -14,6 +14,7 @@ func fromAPI(req *gen.AnalyticsQuery) analytics.Query {
 	if id, ok := req.Ledger.Get(); ok {
 		q.Ledger = id.String()
 	}
+	q.PlanCategory = req.PlanCategory.Or("")
 	return q
 }
 

@@ -20,9 +20,10 @@ import (
 type Source struct {
 	API *apitools.Client
 	// Datasets are the fact tables to build (gl_lines, po_lines,
-	// ap_invoices, spend_lines, sales_lines): a query needs only its metrics', and reads nothing it
-	// does not need, so a permission another fact type needs does not
-	// refuse it. Nil builds every one.
+	// ap_invoices, spend_lines, sales_lines, plan_lines): a query needs
+	// only its metrics', and reads nothing it does not need, so a
+	// permission another fact type needs does not refuse it. Nil builds
+	// every one.
 	Datasets []string
 	// Cash reads the cash actuals' shares, the snapshots' lines and the
 	// accuracy's cells as the caller (cash_actuals, cash_snapshots,
@@ -79,6 +80,9 @@ var FactDatasets = []FactDataset{
 	{spendLines, "payables.invoice.read"}, {spendLines, "procurement.order.read"}, {spendLines, "procurement.contract.read"},
 	{spendLines, "ledger.cost_center.read"}, {salesLines, "sales.order.read"}, {salesLines, "sales.billing.read"},
 	{cashActuals, "cash.forecast.read"}, {cashSnapshots, "cash.forecast.read"}, {cashAccuracy, "cash.forecast.read"},
+	// The plans are read with their categories and lines' permission, and
+	// dated by the company's fiscal periods (T56i3).
+	{PlanLines, "controlling.plan.read"}, {PlanLines, "ledger.period.read"},
 }
 
 // builds reports whether the source builds a fact table.
@@ -98,8 +102,10 @@ func (s Source) namesPartners() bool {
 }
 
 // namesCenters reports whether it reads the centers' names and nodes,
-// for the journal's lines alone.
-func (s Source) namesCenters() bool { return s.Centers && s.builds("gl_lines") }
+// for the journal's lines and the plans' alone.
+func (s Source) namesCenters() bool {
+	return s.Centers && (s.builds("gl_lines") || s.builds(PlanLines))
+}
 
 // namesAccounts reports whether a fact table it builds names accounts,
 // which it reads from /v1/accounts.
@@ -242,6 +248,9 @@ func (s Source) Facts(ctx context.Context, m *Model, asOf time.Time) (*Facts, er
 	if err := s.readLedgers(ctx, b); err != nil {
 		return nil, err
 	}
+	if err := s.readPlanCategories(ctx, b); err != nil {
+		return nil, err
+	}
 	if s.namesCenters() {
 		if b.centers, err = readCenters(ctx, s.API); err != nil {
 			return nil, err
@@ -287,23 +296,34 @@ type factBuilder struct {
 	// parallel is each legal entity's non-leading ledgers: the journal
 	// list reads one ledger, the leading one by default (ADR-0045).
 	parallel map[string][]string
-	// centers names the journal lines' centers; nil when not read.
+	// centers names the journal lines' and plan lines' centers; nil when
+	// not read.
 	centers *centers
+	// categories are the plan categories' codes by id, for the plans.
+	categories map[string]string
 }
 
 // calendar adds the date as the dimension named dateDim (a journal line's
 // posting_date) and its fiscal year, month and quarter to dims, and
 // advances DataThrough.
 func (b *factBuilder) calendar(dims map[string]string, dateDim, date string) error {
+	if err := b.fiscalDims(dims, date); err != nil {
+		return err
+	}
+	dims[dateDim] = date
+	b.f.DataThrough = max(b.f.DataThrough, date)
+	return nil
+}
+
+// fiscalDims adds the date's fiscal year, month and quarter to dims.
+func (b *factBuilder) fiscalDims(dims map[string]string, date string) error {
 	fy, fm, err := fiscal(date, b.startMonth)
 	if err != nil {
 		return err
 	}
-	dims[dateDim] = date
 	dims["fiscal_year"] = strconv.Itoa(fy)
 	dims["fiscal_month"] = strconv.Itoa(fm)
 	dims["fiscal_quarter"] = strconv.Itoa((fm-1)/3 + 1)
-	b.f.DataThrough = max(b.f.DataThrough, date)
 	return nil
 }
 
@@ -338,6 +358,9 @@ func (s Source) addEntity(ctx context.Context, b *factBuilder, le legalEntity) e
 		return err
 	}
 	if err := s.addSales(ctx, b, le); err != nil {
+		return err
+	}
+	if err := s.addPlan(ctx, b, le, byLE); err != nil {
 		return err
 	}
 	return s.addCash(ctx, b, le)

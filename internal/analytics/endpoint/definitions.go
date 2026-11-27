@@ -139,8 +139,10 @@ func (s Simulation) Simulate(ctx context.Context, base, proposed *config.Config,
 		return configuration.Simulation{}, fmt.Errorf("analytics: simulate: the proposed model: %w", err)
 	}
 	affected := analytics.Affected(before, after)
+	planned := readPlans(affected, before, after)
+	affected = slices.DeleteFunc(affected, func(name string) bool { return slices.Contains(planned, name) })
 	if len(affected) == 0 {
-		return configuration.Simulation{Passed: true}, nil
+		return notSimulated(planned), nil
 	}
 	if err := authz.Require(ctx, "analytics.query.run"); err != nil {
 		return configuration.Simulation{}, err
@@ -154,7 +156,11 @@ func (s Simulation) Simulate(ctx context.Context, base, proposed *config.Config,
 	if err == nil {
 		var is map[string]map[cell]string
 		if is, err = s.values(ctx, after, p, affected, year); err == nil {
-			return compare(affected, was, is, year), nil
+			sim := compare(affected, was, is, year)
+			if planned != nil {
+				sim.Detail["metrics_not_simulated"] = planned
+			}
+			return sim, nil
 		}
 	}
 	if !errors.Is(err, errNoStore) {
@@ -163,6 +169,31 @@ func (s Simulation) Simulate(ctx context.Context, base, proposed *config.Config,
 	return configuration.Simulation{Summary: "The values of metrics " + strings.Join(affected, ", ") +
 		" could not be computed: the analytical store is not current. Simulate again once it is.",
 		Detail: map[string]any{"metrics_not_computed": affected}}, nil
+}
+
+// readPlans are the affected metrics read from the plans under either
+// model (T56i3): a plan metric's value is of the plan category a query
+// names, and a simulation names none, so its values are not simulated;
+// the approvers are told which.
+func readPlans(affected []string, models ...*analytics.Model) []string {
+	var out []string
+	for _, name := range affected {
+		if slices.ContainsFunc(models, func(m *analytics.Model) bool { return m.Metric(name) != nil && analytics.ReadsPlan(m, name) }) {
+			out = append(out, name)
+		}
+	}
+	return out
+}
+
+// notSimulated is the simulation of a change of plan metrics alone, or of
+// none: it passes, naming the metrics whose values it did not compute.
+func notSimulated(planned []string) configuration.Simulation {
+	if planned == nil {
+		return configuration.Simulation{Passed: true}
+	}
+	return configuration.Simulation{Passed: true, Summary: "Metric definitions change for " + strings.Join(planned, ", ") +
+		": they read a plan, whose values are of the plan category a query names, so they are not simulated.",
+		Detail: map[string]any{"metrics_not_simulated": planned}}
 }
 
 // values are each metric's values under m, keyed by metric and then
