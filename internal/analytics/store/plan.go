@@ -13,9 +13,8 @@ import (
 // metric's dataset and aggregate, grouped by the query's breakdown, the
 // metric's filter, the plan category and the query's as filters, in one
 // ledger (the dataset keyed by ledger is read in it alone) and with the
-// model's calendar. The
-// semantic dimensions are the contract's column names (datasets_test), so
-// they pass as they are.
+// model's calendar. The semantic dimensions are the contract's column
+// names (datasets_test), so they pass as they are.
 func Plans(m *analytics.Model, q analytics.Query, ledger string) (map[string]wire.Plan, error) {
 	plans := map[string]wire.Plan{}
 	for _, name := range q.Measures {
