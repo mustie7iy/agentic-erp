@@ -301,12 +301,24 @@ func (pl *planner) fiscal(name string) string {
 	return "(year(" + date + ") + CASE WHEN month(" + date + ") >= " + s + " THEN 1 ELSE 0 END)"
 }
 
-// derived is a name the fact answers by a rule over another dataset. The
-// one the contract has is cleared: a line on a supplier reconciliation
-// account that is no longer an open item.
+// assigned are the derived names that say whether a fact's line carries a
+// center, by the column of its code (T56i3).
+var assigned = map[string]string{"cost_center_assigned": "cost_center", "profit_center_assigned": "profit_center"}
+
+// derived is a name the fact answers by a rule the contract names:
+// cleared, a line on a supplier reconciliation account that is no longer
+// an open item, and whether a line carries a cost center or a profit
+// center (its own column neither null nor empty).
 func (pl *planner) derived(name string) (resolved, bool) {
 	for _, d := range pl.fact.Derived {
-		if d.Name != name || name != "cleared" || pl.joins["accounts"] == nil {
+		if d.Name != name {
+			continue
+		}
+		if col, ok := assigned[name]; ok && pl.fact.Column(col) != nil {
+			// Null and empty alike are none, as the database path reads the codes.
+			return resolved{expr: "(COALESCE(" + ident(pl.fact.Dataset, col) + ", '') <> '')"}, true
+		}
+		if name != "cleared" || pl.joins["accounts"] == nil {
 			continue
 		}
 		pl.used["accounts"], pl.used[d.From] = true, true

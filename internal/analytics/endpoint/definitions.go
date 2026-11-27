@@ -166,9 +166,12 @@ func (s Simulation) Simulate(ctx context.Context, base, proposed *config.Config,
 	if !errors.Is(err, errNoStore) {
 		return configuration.Simulation{}, err
 	}
+	detail := map[string]any{"metrics_not_computed": affected}
+	if planned != nil {
+		detail["metrics_not_simulated"] = planned
+	}
 	return configuration.Simulation{Summary: "The values of metrics " + strings.Join(affected, ", ") +
-		" could not be computed: the analytical store is not current. Simulate again once it is.",
-		Detail: map[string]any{"metrics_not_computed": affected}}, nil
+		" could not be computed: the analytical store is not current. Simulate again once it is.", Detail: detail}, nil
 }
 
 // readPlans are the affected metrics read from the plans under either

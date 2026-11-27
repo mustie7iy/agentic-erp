@@ -1448,13 +1448,15 @@ it plans (`center_kind`, `cost_center` or `profit_center`; a line names
 one, `plan_line_one_center`), the company, the account and the center by
 code, the amount in the company's local currency, debit positive as on the
 journal, dated `period_start`. It joins `accounts`, `cost_centers` and
-`profit_centers` as `gl_lines` does. The semantic layer gains five metrics
+`profit_centers` as `gl_lines` does. The semantic layer gains six metrics
 on the database path and the store path alike, parity-tested:
-`actual_amount` (debits less credits to the expense and revenue accounts
-of the journal, the plans' basis), `plan_amount` and `plan_variance` (the
-cost centers' plan, and `actual_amount` less it), and
+`actual_amount` and `profit_center_actual_amount` (debits less credits of
+the journal's lines on expense and revenue accounts that carry a cost
+center, or a profit center), `plan_amount` and `plan_variance` (the cost
+centers' plan, and `actual_amount` less it), and
 `profit_center_plan_amount` and `profit_center_plan_variance` (the profit
-centers'). The last of T56i's three slices.
+centers' plan, and `profit_center_actual_amount` less it). The last of
+T56i's three slices.
 - *Two kinds of plan, two metrics.* A category's cost center lines and its
   profit center lines are two plans, which the plan against actual reports
   read apart (ADR-0050 §8: `GET /v1/cost-center-plan-actual` takes a batch's
@@ -1467,19 +1469,26 @@ centers'). The last of T56i's three slices.
   lines do not carry, and not by segment, which no plan line carries.
 - *The variance's sign is the reports'*: actual less plan (ADR-0050 §8 As
   built T56g), on the journal's sign, so a positive variance is more spent,
-  or less earned, than planned. The actual is `actual_amount`, the
-  leading ledger's lines on expense and revenue accounts, the reports'
-  actual (profit and loss accounts only, P3); a line assigned to no center
-  is under none, as with every center dimension, so a figure by center
-  agrees with the report's row and a total without a breakdown is every
-  line's.
+  or less earned, than planned. The actual is the reports': the leading
+  ledger's lines on expense and revenue accounts (profit and loss only,
+  P3) that carry that kind of center (`CostCenterActuals` and
+  `ProfitCenterActuals` read no other), so a total, or a figure by account
+  or company, agrees with the report's rows summed, not only a figure by
+  center (review round 1: an actual of every line set the company's
+  unassigned revenue against a cost center budget). Whether a line carries
+  a center is a derived name of `gl_lines` (`cost_center_assigned`,
+  `profit_center_assigned`: its code neither null nor empty), as a metric's
+  filter, a list of values, cannot say it of the codes; the reader answers
+  it from the line's own column, the database path from the line's codes.
 - *One plan category per query.* A category is a planning version (T93a):
   the budget and a forecast copied from it at 105 percent are two answers,
   never one. The query names it as `plan_category` (its code, beside
   `ledger`), which both paths apply to the plans' lines alone
   (`analytics.PlanFilter`: the store adds it to the plan's filters, the
   database path to the facts it counts), and a query of a plan metric
-  without it is 422 `analytics.invalid_query`. It is not a dimension: a
+  without it is 422 `analytics.invalid_query`; a code no category has reads
+  as no plan, as the contract says (the store holds no list of the
+  categories to refuse it by). It is not a dimension: a
   derived variance has only the dimensions both sides share, and the
   journal's actual has no category, so a breakdown by category could not be
   offered for a variance; the column is an `attribute`, which the reader
@@ -1510,7 +1519,8 @@ centers'). The last of T56i's three slices.
   `ledger.cost_center.read`, as the journal's do.
 - *Simulation.* A change request's simulation names no plan category, so
   the values of plan metrics it changes are not simulated: it passes and
-  names them (`metrics_not_simulated`), computing the others it changes.
+  names them (`metrics_not_simulated`, also when the store cannot answer
+  the others), computing the others it changes.
 - *Isolation.* The reader's and parity's isolation tests pass unchanged;
   parity's isolation covers `plan_lines` too (its view filters by the
   tenant and the scope's companies, as every dataset with a company).
@@ -1531,7 +1541,9 @@ centers'). The last of T56i's three slices.
   store `TestParity` (every plan metric by every dimension it allows, of
   PLAN and of FC, a replaced line not counted, CC100's and PC10's
   variances, the permissions, `plan_lines`' isolation); endpoint
-  `TestQuery`, `TestSimulation`; reports `TestPlanCategoryKept`,
+  `TestQuery`, `TestSimulation`; store `TestPlanFromTheStore` (the plans'
+  dates out of `data_through`, the category in the plan's filters); reader
+  `TestCenterColumns` (the derived names); reports `TestPlanCategoryKept`,
   `TestSaveRefusals`.
 
 **Steps.** T55a this ADR and the dataset contract; T55b the snapshot

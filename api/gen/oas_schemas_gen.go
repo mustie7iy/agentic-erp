@@ -5102,8 +5102,8 @@ type AnalyticsQuery struct {
 	// The plan category, by its code (`GET /v1/plan-categories`), that the metrics read from the plans
 	// read (`plan_amount`, `profit_center_plan_amount` and the variances derived from them, ADR-0044 As
 	// built T56i3): a query of one names it, so two categories' plans are never added together (422
-	// `analytics.invalid_query` without it). A plan is compared with the leading ledger, so such a query
-	// names no `ledger`.
+	// `analytics.invalid_query` without it). A code no category has reads as no plan. A plan is compared
+	// with the leading ledger, so such a query names no `ledger`.
 	PlanCategory OptString `json:"plan_category"`
 	// The answer must reflect the data as of this time or later: a store found current earlier is not
 	// used, and the database answers.

@@ -407,7 +407,8 @@ func (b *factBuilder) addEntry(le legalEntity, je journalEntry, chart map[string
 		dims := map[string]string{"company": le.Code, "account": a.Number, "account_name": a.Name, "account_type": a.AccountType,
 			"determination": a.determination(le.ID), "document_type": je.DocumentType, "vendor": v.Number, "vendor_name": v.Name, "vendor_recon": strconv.FormatBool(recon),
 			"cleared": strconv.FormatBool(recon && !isOpen[je.ID+"/"+strconv.Itoa(l.LineNo)]), "tax_jurisdiction": l.TaxJurisdiction,
-			"cost_center": l.CostCenterCode, "profit_center": l.ProfitCenterCode, "segment": l.SegmentCode}
+			"cost_center": l.CostCenterCode, "profit_center": l.ProfitCenterCode, "segment": l.SegmentCode,
+			"cost_center_assigned": strconv.FormatBool(l.CostCenterCode != ""), "profit_center_assigned": strconv.FormatBool(l.ProfitCenterCode != "")}
 		if b.centers != nil {
 			b.centers.dims(dims, l.CostCenterID, l.ProfitCenterID, l.SegmentID)
 		}

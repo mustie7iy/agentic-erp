@@ -208,8 +208,8 @@ func TestSimulation(t *testing.T) {
 		if err != nil {
 			t.Fatalf("the plans' actual: %v", err)
 		}
-		if names := got.Detail["metrics_not_simulated"]; !slices.Equal(names.([]string), []string{"plan_variance", "profit_center_plan_variance"}) {
-			t.Errorf("the plans' actual, not simulated: got %v, want the two variances", names)
+		if names := got.Detail["metrics_not_simulated"]; !slices.Equal(names.([]string), []string{"plan_variance"}) {
+			t.Errorf("the plans' actual, not simulated: got %v, want the cost centers' variance", names)
 		}
 		if changes := got.Detail["metrics"].([]MetricChange); len(changes) != 1 || changes[0].Metric != "actual_amount" {
 			t.Errorf("the plans' actual, simulated: got %+v, want actual_amount alone", changes)

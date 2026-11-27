@@ -4,12 +4,12 @@ import (
 	"context"
 	"fmt"
 	"net/url"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
 
 	"github.com/mustie7iy/agentic-erp/internal/apitools"
+	"github.com/mustie7iy/agentic-erp/internal/config"
 )
 
 // The plans (dataset plan_lines v1, T56i3; ADR-0050 §8, ADR-0044 As built
@@ -23,10 +23,6 @@ import (
 // PlanLines is the plans' fact dataset; the store reads its date as no
 // posting date (DataThrough).
 const PlanLines = "plan_lines"
-
-// planCategoryCode is a plan category's code (controlling's
-// plan_category: ^[0-9A-Z_]{1,10}$).
-var planCategoryCode = regexp.MustCompile(`^[0-9A-Z_]{1,10}$`)
 
 // PlanFilter is the plan category q names as a filter of a metric read
 // from the plans, which both paths apply to the plan's lines alone (a
@@ -50,7 +46,7 @@ func ReadsPlan(m *Model, name string) bool {
 // is compared with the leading ledger (ADR-0050 §8: no plan per parallel
 // ledger), so a parallel ledger's actuals are never set against it.
 func checkPlan(m *Model, q Query) error {
-	if q.PlanCategory != "" && !planCategoryCode.MatchString(q.PlanCategory) {
+	if q.PlanCategory != "" && !config.PlanCategoryCode.MatchString(q.PlanCategory) {
 		return fmt.Errorf("plan category %q is not a plan category's code", q.PlanCategory)
 	}
 	var planned []string

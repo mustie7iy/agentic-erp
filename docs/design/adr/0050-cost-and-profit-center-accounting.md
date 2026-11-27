@@ -937,8 +937,10 @@ As built in T56i3 (ADR-0044 As built T56i3): the store keeps the current
 plan lines of every category (`plan_lines`), each dated the first day of
 its fiscal period, and the semantic layer has `plan_amount` and
 `plan_variance` for the cost centers' plan, `profit_center_plan_amount` and
-`profit_center_plan_variance` for the profit centers', and their actual,
-`actual_amount` (expense and revenue accounts, debit positive): a
+`profit_center_plan_variance` for the profit centers', each against the
+actual of the expense and revenue lines that carry that kind of center
+(`actual_amount`, `profit_center_actual_amount`, debit positive), as the
+reports read it: a
 category's two kinds of plan are never added, as the two plan against
 actual reports read them apart. The variance is actual less plan, as the
 reports' (§8). A query of a plan names its plan category, so two planning

@@ -90,8 +90,9 @@ func TestSourceReadsPlans(t *testing.T) {
 
 // TestPlanMetrics: a plan metric reads the query's plan category alone, a
 // cost center's plan or a profit center's, and its variance is the actual
-// (every expense and revenue line, debit positive) less it; a line
-// assigned to no center is under none.
+// of the expense and revenue lines that carry that kind of center (debit
+// positive) less it: the journal's line of no center (-4.00) is in
+// neither.
 func TestPlanMetrics(t *testing.T) {
 	m, _ := DefaultModel()
 	var asked []string
@@ -109,11 +110,11 @@ func TestPlanMetrics(t *testing.T) {
 			"[[1100 9.00]]"},
 		"a category without a plan": {Query{Measures: []string{"plan_amount"}, PlanCategory: "NONE"}, "[]"},
 		"the budget's variance by cost center": {Query{Measures: []string{"actual_amount", "plan_amount", "plan_variance"}, By: []string{"cost_center"},
-			Where: []Filter{year}, PlanCategory: "PLAN"}, "[[ -4.00 <nil> -4.00] [1100 10.00 8.00 2.00]]"},
+			Where: []Filter{year}, PlanCategory: "PLAN"}, "[[1100 10.00 8.00 2.00]]"},
 		"by the centers' names and nodes": {Query{Measures: []string{"plan_variance"}, By: []string{"cost_center_name", "cost_center_node"},
-			Where: []Filter{year}, PlanCategory: "FC"}, "[[  -4.00] [Finance office ADMIN 1.00]]"},
+			Where: []Filter{year}, PlanCategory: "FC"}, "[[Finance office ADMIN 1.00]]"},
 		"the profit centers' variance": {Query{Measures: []string{"profit_center_plan_amount", "profit_center_plan_variance"}, By: []string{"profit_center"},
-			PlanCategory: "PLAN"}, "[[ <nil> -4.00] [PC-MTL 5.00 5.00]]"},
+			PlanCategory: "PLAN"}, "[[PC-MTL 5.00 5.00]]"},
 		"by fiscal month": {Query{Measures: []string{"plan_amount"}, By: []string{"fiscal_year", "fiscal_month"}, PlanCategory: "PLAN"},
 			"[[2026 3 8.00] [2027 1 7.00]]"},
 	} {

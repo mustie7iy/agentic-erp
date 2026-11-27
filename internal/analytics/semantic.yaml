@@ -98,14 +98,26 @@ metrics:
       cost_center_name, cost_center_node, profit_center_name, profit_center_node, segment_name]
 
   - name: actual_amount
-    label: Actual against plan
-    description: Debits less credits to the expense and revenue accounts in the general ledger, in each company's currency, costs positive and revenue negative as plans are entered - the actual the plan against actual reports compare a plan with (GET /v1/cost-center-plan-actual, GET /v1/profit-center-plan-actual), and the left side of plan_variance and profit_center_plan_variance.
-    synonyms: [actuals against plan, plan actual, actual costs and revenue]
+    label: Cost center actual
+    description: Debits less credits of the general ledger's lines on expense and revenue accounts that carry a cost center, in each company's currency, costs positive and revenue negative as plans are entered - the actual the cost center plan against actual report compares a plan with (GET /v1/cost-center-plan-actual), and the left side of plan_variance. A line without a cost center is not counted.
+    synonyms: [cost center actuals, actuals against plan, plan actual]
     type: money
     source: gl_lines
     aggregate: sum
     sign: 1
-    filter: {account_type: [revenue, expense]}
+    filter: {account_type: [revenue, expense], cost_center_assigned: ["true"]}
+    dimensions: [company, fiscal_year, fiscal_quarter, fiscal_month, posting_date, account, account_name, document_type, cost_center, profit_center, segment,
+      cost_center_name, cost_center_node, profit_center_name, profit_center_node, segment_name]
+
+  - name: profit_center_actual_amount
+    label: Profit center actual
+    description: Debits less credits of the general ledger's lines on expense and revenue accounts that carry a profit center, entered or derived at posting, in each company's currency, costs positive and revenue negative as plans are entered - the actual the profit center plan against actual report compares a plan with (GET /v1/profit-center-plan-actual), and the left side of profit_center_plan_variance. A line without a profit center is not counted.
+    synonyms: [profit center actuals]
+    type: money
+    source: gl_lines
+    aggregate: sum
+    sign: 1
+    filter: {account_type: [revenue, expense], profit_center_assigned: ["true"]}
     dimensions: [company, fiscal_year, fiscal_quarter, fiscal_month, posting_date, account, account_name, document_type, cost_center, profit_center, segment,
       cost_center_name, cost_center_node, profit_center_name, profit_center_node, segment_name]
 
@@ -122,7 +134,7 @@ metrics:
 
   - name: plan_variance
     label: Cost center plan variance
-    description: Actual less plan, actual_amount less plan_amount, as the cost center plan against actual report's variance (GET /v1/cost-center-plan-actual); positive where more was spent, or less earned, than planned. By cost center, a line assigned to none is under none.
+    description: Actual less plan, actual_amount less plan_amount, both of the lines that carry a cost center, as the cost center plan against actual report's variance (GET /v1/cost-center-plan-actual); positive where more was spent, or less earned, than planned.
     synonyms: [budget variance, plan vs actual, variance to plan, cost center variance]
     type: money
     derived: {op: subtract, left: actual_amount, right: plan_amount}
@@ -140,10 +152,10 @@ metrics:
 
   - name: profit_center_plan_variance
     label: Profit center plan variance
-    description: Actual less plan, actual_amount less profit_center_plan_amount, as the profit center plan against actual report's variance (GET /v1/profit-center-plan-actual); positive where more was spent, or less earned, than planned. By profit center, a line assigned to none is under none.
+    description: Actual less plan, profit_center_actual_amount less profit_center_plan_amount, both of the lines that carry a profit center, as the profit center plan against actual report's variance (GET /v1/profit-center-plan-actual); positive where more was spent, or less earned, than planned.
     synonyms: [profit center variance]
     type: money
-    derived: {op: subtract, left: actual_amount, right: profit_center_plan_amount}
+    derived: {op: subtract, left: profit_center_actual_amount, right: profit_center_plan_amount}
 
   - name: operating_profit
     label: Operating profit

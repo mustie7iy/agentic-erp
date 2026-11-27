@@ -416,8 +416,14 @@ func TestParity(t *testing.T) {
 		dbFacts := p.dbFacts(t, m)
 		for _, met := range m.Metrics {
 			res, err := analytics.Execute(m, dbFacts, analytics.Principal{}, analytics.Query{Measures: []string{met.Name}, By: []string{"company"}, PlanCategory: "PLAN"})
-			if err != nil || len(res.Rows) != 2 {
-				t.Errorf("%s by company: got %v, %v; want a row for each company", met.Name, res, err)
+			// 1000's journal lines carry no center, so the centers' actuals
+			// are 2000's alone (T56i3).
+			want := 2
+			if met.Name == "actual_amount" || met.Name == "profit_center_actual_amount" {
+				want = 1
+			}
+			if err != nil || len(res.Rows) != want {
+				t.Errorf("%s by company: got %v, %v; want a row for each of %d companies", met.Name, res, err, want)
 			}
 		}
 		// Each lag's figure is of its own snapshots, a blocked supplier's
@@ -496,6 +502,11 @@ func TestParity(t *testing.T) {
 			"CC100's variance": {analytics.Query{Measures: []string{"actual_amount", "plan_amount", "plan_variance"}, By: []string{"cost_center_name", "account"},
 				Where: []analytics.Filter{{Dim: "cost_center", Op: "in", Values: []string{"CC100"}}}, PlanCategory: "FC"},
 				"[[Cost center hundred 610000 50.00 45.00 5.00]]"},
+			// A total counts the lines that carry a cost center alone, as
+			// the report does: CC100's 50.00 against FC's 45.00 and
+			// PLAN's 65.00.
+			"the forecast's variance in total": {analytics.Query{Measures: []string{"plan_variance"}, PlanCategory: "FC"}, "[[5.00]]"},
+			"the budget's variance in total":   {analytics.Query{Measures: []string{"plan_variance"}, PlanCategory: "PLAN"}, "[[-15.00]]"},
 			"PC10's variance": {analytics.Query{Measures: []string{"profit_center_plan_amount", "profit_center_plan_variance"}, By: []string{"profit_center_node"},
 				Where: []analytics.Filter{{Dim: "profit_center", Op: "in", Values: []string{"PC10"}}}, PlanCategory: "PLAN"},
 				"[[LEAF -30.00 55.00]]"},
