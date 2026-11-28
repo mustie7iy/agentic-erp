@@ -179,9 +179,9 @@ func (r issueRequest) plan(d Delivery, in []IssueInput, rest bool) issuePlan {
 // partialPlan is a partial goods issue's items: what its entries name,
 // and nothing else. An item's entries issue at most what is picked of it
 // and earlier partial goods issues did not take (422
-// shipping.exceeds_picked_quantity), and the delivery holds something
-// after it (shipping.issues_whole_delivery): its goods issue issues the
-// rest and closes it.
+// shipping.exceeds_picked_quantity), and something picked is left after
+// it (shipping.issues_whole_delivery), so the delivery's goods issue can
+// always close it: it issues the rest and gives back what is not picked.
 func (r issueRequest) partialPlan(d Delivery, in []IssueInput) (issuePlan, error) {
 	rest := false
 	for _, it := range d.Items {
@@ -191,7 +191,7 @@ func (r issueRequest) partialPlan(d Delivery, in []IssueInput) (issuePlan, error
 				fmt.Sprintf("Item %d of outbound delivery %s has %s %s picked and not issued; its entries issue %s %s, which is more.", it.ItemNo,
 					d.Number, money.PlainQuantity(left), it.Unit, money.PlainQuantity(r.sums[it.ItemNo]), it.Unit))
 		}
-		after := it.holds()
+		after := left
 		if r.sums[it.ItemNo] != nil {
 			after.Sub(after, r.sums[it.ItemNo])
 		}
@@ -199,8 +199,8 @@ func (r issueRequest) partialPlan(d Delivery, in []IssueInput) (issuePlan, error
 	}
 	if !rest {
 		return issuePlan{}, problem.Invalid("shipping.issues_whole_delivery", "items", "A partial goods issue of outbound delivery "+d.Number+
-			" leaves something of it to issue; this one issues all it holds: post its goods issue (postOutboundDeliveryGoodsIssue), which issues "+
-			"the rest and closes it.")
+			" leaves something picked for its goods issue; this one issues all that is picked: post its goods issue (postOutboundDeliveryGoodsIssue), "+
+			"which issues it, gives back what is not picked and closes the delivery.")
 	}
 	return r.plan(d, in, false), nil
 }
@@ -268,10 +268,9 @@ func (p issuePlan) costs(doc inventory.Document, items []sales.IssuedItem) {
 
 // writeLines writes what each line of the goods issue issued of an item
 // of a batch-managed or serial-managed material the request named, with
-// its batch and serial numbers as inventory
-// moved them (a serial number has no comma, so a line's are sent
-// joined): the goods issue's lines (issueNo 0), or partial goods issue
-// issueNo's.
+// its batch and serial numbers as inventory moved them (a serial number
+// has no comma, so a line's are sent joined): the goods issue's lines
+// (issueNo 0), or partial goods issue issueNo's.
 func (p issuePlan) writeLines(ctx context.Context, tx pgx.Tx, d Delivery, doc inventory.Document, issueNo int16) error {
 	var lineNo []int16
 	var itemNo []int32
@@ -298,15 +297,17 @@ func (p issuePlan) writeLines(ctx context.Context, tx pgx.Tx, d Delivery, doc in
 			batch_number, serial_numbers)
 		SELECT d.tenant_id, d.id, x.l, x.i, x.q, x.b, x.n, string_to_array(x.s, ',') FROM shipping.outbound_delivery d,
 			unnest($2::smallint[], $3::integer[], $4::numeric[], $5::uuid[], $6::text[], $7::text[]) AS x (l, i, q, b, n, s)
-		WHERE d.id = $1 AND $8::smallint = 0 ORDER BY x.l`
+		WHERE d.id = $1 ORDER BY x.l`
+	args := []any{d.ID, lineNo, itemNo, quantities, batches, numbers, serials}
 	if issueNo > 0 {
 		query = `INSERT INTO shipping.outbound_delivery_partial_issue_line (tenant_id, outbound_delivery_id, issue_no, line_no, item_no, quantity,
 			batch_id, batch_number, serial_numbers)
 		SELECT d.tenant_id, d.id, $8, x.l, x.i, x.q, x.b, x.n, string_to_array(x.s, ',') FROM shipping.outbound_delivery d,
 			unnest($2::smallint[], $3::integer[], $4::numeric[], $5::uuid[], $6::text[], $7::text[]) AS x (l, i, q, b, n, s)
 		WHERE d.id = $1 ORDER BY x.l`
+		args = append(args, issueNo)
 	}
-	if _, err := tx.Exec(ctx, query, d.ID, lineNo, itemNo, quantities, batches, numbers, serials, issueNo); err != nil {
+	if _, err := tx.Exec(ctx, query, args...); err != nil {
 		return fmt.Errorf("shipping: goods issue lines of outbound delivery %s: %w", d.Number, err)
 	}
 	return nil

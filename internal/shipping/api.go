@@ -65,10 +65,7 @@ func partialAPI(d Delivery) []gen.OutboundDeliveryPartialIssue {
 	if len(d.PartialIssues) == 0 {
 		return nil
 	}
-	units := map[int32]string{}
-	for _, it := range d.Items {
-		units[it.ItemNo] = it.Unit
-	}
+	units := d.units()
 	out := make([]gen.OutboundDeliveryPartialIssue, len(d.PartialIssues))
 	for i, pi := range d.PartialIssues {
 		var total money.Minor

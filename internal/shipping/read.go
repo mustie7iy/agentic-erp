@@ -254,10 +254,7 @@ func (d Delivery) openQuantity(it Item) string {
 // OutboundDeliveryChanged gives them: each with its items, by number, and
 // its reversal, null while it has none.
 func partialEvent(d Delivery) []map[string]any {
-	units := map[int32]string{}
-	for _, it := range d.Items {
-		units[it.ItemNo] = it.Unit
-	}
+	units := d.units()
 	out := make([]map[string]any, len(d.PartialIssues))
 	for i, pi := range d.PartialIssues {
 		items := make([]map[string]any, len(pi.Items))
@@ -267,6 +264,15 @@ func partialEvent(d Delivery) []map[string]any {
 		}
 		out[i] = map[string]any{"goods_issue_no": pi.No, "date": pi.Date.Format(time.DateOnly), "material_document_id": pi.MaterialDocumentID,
 			"material_document_number": pi.MaterialDocumentNumber, "items": items, "reversal": reversalEvent(pi.Reversal)}
+	}
+	return out
+}
+
+// units are the delivery's items' units by item number.
+func (d Delivery) units() map[int32]string {
+	out := make(map[int32]string, len(d.Items))
+	for _, it := range d.Items {
+		out[it.ItemNo] = it.Unit
 	}
 	return out
 }

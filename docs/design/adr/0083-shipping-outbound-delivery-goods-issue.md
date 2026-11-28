@@ -603,15 +603,20 @@ for the product owner):
   delivery, so the delivery's `material_document_id`, `goods_issue_date`,
   `cost_of_goods_sold` and its items' `cost` stay that goods issue's,
   and each partial goods issue's are its own (`partial_goods_issues`).
+  One refusal's order changed: every entry is checked for its item,
+  quantity and unit before an entry of an item managed in no batches is
+  refused (`shipping.item_not_tracked`), so an entry with both faults is
+  now answered `shipping.invalid_quantity`.
   SAP posts a delivery's goods issue once, a partial shipment being a
   delivery split or a changed delivery quantity (from memory; specialist
   list): the closing goods issue keeps that shape for a consumer reading
   the delivery as before.
 - **How the rest ends.** By the goods issue, which also gives back to
   the order what is not picked, as S2b1 does. A partial goods issue that
-  would issue all the delivery holds is refused (422
-  `shipping.issues_whole_delivery`), so a delivery never stands fully
-  issued and still `created`. Closing a delivery short when nothing
+  would issue all that is picked and not issued is refused (422
+  `shipping.issues_whole_delivery`), so something picked is always left
+  for the goods issue, which can close the delivery as it could before
+  (review round 1). Closing a delivery short when nothing
   picked is left to issue (the goods issue answers 409
   `shipping.nothing_picked`) is Later, with deleting a delivery (S2b3
   As built); until then such a delivery holds what is not picked on the
@@ -647,7 +652,16 @@ for the product owner):
 - **Picking after a partial goods issue.** An item is picked at least
   what partial goods issues took of it (422
   `shipping.below_issued_quantity`); what is picked and not issued is
-  what the pick holds against the stock.
+  what the pick holds against the stock. Picking back down to what the
+  partial goods issues took can still leave nothing for the goods issue
+  to issue: closing short (Later) is the remedy. A warehouse system's
+  confirmation picks every item it does not report at 0, so after a
+  partial goods issue by hand it is refused for such an item (with the
+  WMS-reported partial goods issue, Later).
+- **Reversing a 601 by hand.** `reverseMaterialDocument`'s refusal of a
+  delivery's 601 (409 `inventory.reverse_goods_issue`) names both
+  reversals, the goods issue's and a partial goods issue's by its number
+  (review round 1).
 - **Limits.** A delivery takes 999 partial goods issues (409
   `shipping.partial_issues_exhausted`). Trade compliance holds a partial
   goods issue as the goods issue (S2s); an order blocked for credit since

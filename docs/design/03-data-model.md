@@ -7413,8 +7413,8 @@ erDiagram
   `sales.delivery` names the outbound delivery and the material document
   of a goods issue's delivery, all four or none (`delivery_goods_issue`,
   numbers of 1 to 40 characters), an outbound delivery once
-  (`delivery_outbound_delivery_once`, one per material document since
-  S2b5); `sales.delivery_item` its cost, not
+  (`delivery_outbound_delivery_once`; since S2b5 a material document once,
+  `delivery_material_document_once`); `sales.delivery_item` its cost, not
   below zero (`delivery_item_cost_check`), with its currency
   (`delivery_item_cost`, `delivery_item_cost_currency_fkey`).
 - Permissions `shipping.delivery.read`, `.write` and

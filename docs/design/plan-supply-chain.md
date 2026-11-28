@@ -832,7 +832,8 @@ issue is reversed on its own.
   goods issue (today's call, unchanged for a delivery without partial
   issues), which issues what is picked and they did not take and gives
   what is not picked back to the order; a partial goods issue issuing all
-  the delivery holds is refused. A partial goods issue's reversal gives
+  that is picked and not issued is refused, so the goods issue can always
+  close the delivery. A partial goods issue's reversal gives
   its quantity back to the order as open, not to the delivery (as S2b3),
   whatever the delivery's status. Billing is unchanged: it bills what is
   delivered, so it bills each issue once it is posted.

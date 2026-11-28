@@ -140,6 +140,7 @@ func TestPartialGoodsIssueRefusals(t *testing.T) {
 		{"another unit", "shipping.unit_mismatch", part("1 1 BOX", ""), "items[0].quantity.unit"},
 		{"no quantity", "shipping.invalid_quantity", part("1 0 EA", ""), "items[0].quantity.value"},
 		{"a batch of a material without", "inventory.batch_not_allowed", part("1 1 EA", "L1"), "items[0].batch_number"},
+		{"all that is picked", "shipping.issues_whole_delivery", part("1 5 EA", ""), "items"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			m := e.Problem(422, c.code, "POST", at+id+":postPartialGoodsIssue", issueBody(t, c.part), tag)
@@ -164,6 +165,36 @@ func TestPartialGoodsIssueRefusals(t *testing.T) {
 	if o := e.orderItem(t, order); o != "7 delivered, 0 in delivery, 0 billed" {
 		t.Errorf("the order's item after the goods issue: got %s, want the 7 picked delivered and the 3 not picked open again", o)
 	}
+}
+
+// TestPartialGoodsIssueOfOneItem: a partial goods issue of a delivery of
+// two items naming one issues nothing of the other, which the goods
+// issue then issues whole; one waiting for its trade compliance
+// screening is refused as the goods issue is; its reversal is of a
+// delivery the caller can find, at the version it read.
+func TestPartialGoodsIssueOfOneItem(t *testing.T) {
+	e := setup(t)
+	order := e.order(t, false, e.ofMaterial(e.bracket, "4 EA"), e.ofMaterial(e.bracket, "3 EA"))
+	id, tag := e.picked(t, order, "1 4 EA", "2 3 EA")
+	got, tag := e.partly(t, id, tag, part("1 1 EA", ""))
+	if its := rows(t, rows(t, got, "partial_goods_issues")[0], "items"); len(its) != 1 || its[0]["item_no"] != float64(1) {
+		t.Errorf("the partial goods issue's items: got %v, want item 1 alone", its)
+	}
+	if o := opens(t, got); o != "3, 3" {
+		t.Errorf("open: got %s, want 3, 3", o)
+	}
+	stale := tag
+	_, tag = e.unpartly(t, id, tag, 1)
+	e.Problem(412, "request.version_mismatch", "POST", deliveries+"/"+id+":reversePartialGoodsIssue", `{"goods_issue_no": 1}`, stale)
+	e.Problem(404, "request.not_found", "POST", deliveries+"/"+uuid.NewString()+":reversePartialGoodsIssue", `{"goods_issue_no": 1}`, tag)
+	if closed, _ := e.issued(t, id, tag); money(closed["cost_of_goods_sold"]) != "12.00 EUR" {
+		t.Errorf("the goods issue: got %v, want 6 EA at 2.00 (3 of item 1, 3 of item 2)", closed["cost_of_goods_sold"])
+	}
+
+	e.screenedAtP1(t)
+	screened := e.order(t, false, e.ofMaterial(e.bracket, "2 EA"))
+	sid, stag := e.picked(t, screened, "1 2 EA")
+	e.Problem(409, "shipping.trade_compliance_block", "POST", deliveries+"/"+sid+":postPartialGoodsIssue", issueBody(t, part("1 1 EA", "")), stag)
 }
 
 // TestPartialGoodsIssuesExhausted: a delivery takes 999 partial goods
