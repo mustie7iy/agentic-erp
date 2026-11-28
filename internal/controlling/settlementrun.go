@@ -205,9 +205,9 @@ func (e *Endpoints) selectOrders(ctx context.Context, tx pgx.Tx, t runTarget) ([
 }
 
 // byID are the candidates' order ids in the order a run's batches lock
-// them: by id, as postings hold the orders they name (CostObjects.Orders),
-// so a run and a posting naming two of its orders cannot wait for each
-// other in a cycle.
+// them: by id, as postings hold the orders they name (CostObjects.Orders).
+// A batch holds all of its orders before it posts (SettleSettlementBatch),
+// so it never waits for an order while it holds the number range.
 func byID(cs []candidate) []uuid.UUID {
 	ids := make([]uuid.UUID, len(cs))
 	for i, c := range cs {
@@ -393,10 +393,12 @@ func refusedIn(out gen.InternalOrderSettlementRunPreviewOrder, err error) (gen.I
 }
 
 // refusal is the business problem an order's settlement was refused
-// with; ok is false for no error or one of the machinery.
+// with; ok is false for no error, one of the machinery, and a problem
+// that asks to be tried again (Retry-After), which is no outcome of the
+// order's, as the ledger's recurrer tells them apart.
 func refusal(err error) (gen.InternalOrderSettlementRunRefusal, bool) {
 	var why *problem.Problem
-	if !errors.As(err, &why) || why.Status >= 500 {
+	if !errors.As(err, &why) || why.Status >= 500 || why.RetryAfter > 0 {
 		return gen.InternalOrderSettlementRunRefusal{}, false
 	}
 	return gen.InternalOrderSettlementRunRefusal{Code: why.Code, Detail: why.Detail}, true

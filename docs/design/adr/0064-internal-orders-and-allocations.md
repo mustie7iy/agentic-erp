@@ -1169,9 +1169,11 @@ and a second run of the period settles only what was posted since.
 - **Selection (decided by default 1).** Orders carry no order type yet
   (ADR-0064 §1), so a run selects either every *released* order of the
   company that holds a balance on an account up to the period, or the
-  orders a person names (`internal_order_ids`, 1 to 500, each of the
-  company: 422 `controlling.settlement_run_orders_invalid` naming the
-  first other), whatever their status or balance. An order without a
+  orders a person names (`internal_order_ids`, 1 to 500 and none twice,
+  which the contract's `uniqueItems` refuses with 400
+  `request.invalid_body`; each of the company, 422
+  `controlling.settlement_run_orders_invalid` naming the first other),
+  whatever their status or balance. An order without a
   rule is selected when it holds a balance and is reported as refused
   (`controlling.settlement_rule_missing`), so a forgotten rule shows
   instead of the cost staying on the order unseen. The balances come
@@ -1215,18 +1217,27 @@ and a second run of the period settles only what was posted since.
   run, insert-only), and a finish or failure of a run that ended does
   nothing. A second run of the period settles nothing twice: the first
   run's settlements are in the balance up to the period.
-- **Locks.** The run's row first, then each order `FOR UPDATE` in id
-  order, then the ledger's posting (the order `FOR SHARE` again, its
-  own; period statuses; the number range). A posting naming several
-  orders holds them `FOR SHARE` in id order (`CostObjects.Orders`), so it
-  and a batch cannot wait for each other in a cycle; a single `:settle`
-  holds one order. The batch keeps the document number range of `SA`
-  from its first order's posting to its commit: other `SA` postings of
-  the company wait at most one batch of 50 entries.
+- **Locks (review round 1).** The run's row first, then every pending
+  order of the batch `FOR UPDATE` in one statement in id order, then per
+  order the ledger's posting (the order `FOR SHARE` again, its own;
+  period statuses; the number range). The batch keeps the company's `SA`
+  number range from its first posting to its commit, so it takes no
+  order lock after its first posting: an order locked then would reverse
+  03-data-model's order (orders before the number range) against a
+  person's `:settle`, a reversal or a posting naming that order, which
+  hold it and then want the range. Holding the batch's orders first, a
+  batch waits for such a person before it posts anything
+  (`TestSettlementRunLockOrder`), and a posting naming several orders
+  takes them in the same id order (`CostObjects.Orders`). Other `SA`
+  postings of the company wait at most one batch of 50 entries.
 - **Requester.** Each step acts as the person who started the run; one
   blocked or deprovisioned since fails the run at its next step with
   `identity.principal_blocked` (PO 2026-11-03), and a requester who may
-  no longer act in the company with `controlling.settlement_run_company`.
+  no longer act in the company with `controlling.settlement_run_company`,
+  checked by the plan, every batch and the finish (review round 1), so
+  the run's orders are never recorded as not found. Only a problem below
+  500 without Retry-After is an order's refusal; any other fails the
+  batch, which is tried again.
   Cancelling the Operation fails the run at its next step with
   `controlling.settlement_run_cancelled`.
 - **Reads.** `GET /v1/internal-order-settlement-runs/{id}` (counts of
@@ -1251,7 +1262,10 @@ and a second run of the period settles only what was posted since.
      settlement publishes InternalOrderSettled, and the run is audited
      at its start, its plan and its end.
   3. The preview does not lock and does not ask the ledger whether the
-     period is open; the run's posting does, per order.
+     period is open; the run's posting does, per order. Its totals run
+     each selected order's checks on every page (about three reads per
+     order); a company with thousands of open orders may want a budget
+     test before the pilot (backlog).
   4. Batches of 50 orders per transaction.
   5. Reversing a whole run is not built: each settlement is reversed
      with `:reverse` (T60i), latest first.

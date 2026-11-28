@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -14,6 +15,7 @@ import (
 	"github.com/mustie7iy/agentic-erp/internal/controlling"
 	"github.com/mustie7iy/agentic-erp/internal/identity"
 	"github.com/mustie7iy/agentic-erp/internal/ledger"
+	"github.com/mustie7iy/agentic-erp/internal/platform/database"
 	"github.com/mustie7iy/agentic-erp/internal/platform/pgtest"
 	"github.com/mustie7iy/agentic-erp/internal/platform/problem"
 	"github.com/mustie7iy/agentic-erp/internal/platform/reqctx"
@@ -43,6 +45,7 @@ func (p plan) startRun(t *testing.T, body string) workflows.SettlementInput {
 
 // work is the run's activities, each committing a step as its requester.
 func work(t *testing.T) *workflows.Settlements {
+	t.Helper()
 	return &workflows.Settlements{Pool: pgtest.Pool(t), AppRole: "erp_app", WorkerRole: "erp_worker", Runs: app.Controlling(app.Config{}),
 		Actors: identity.Actors{}}
 }
@@ -199,6 +202,7 @@ func TestSettlementRunPreview(t *testing.T) {
 		m = p.Problem(422, "controlling.settlement_run_orders_invalid", "POST", runsPath+"/preview", runBody(s.DE, 2026, 5, s.a, uuid.NewString()), "")
 		want(t, "the unknown order's field", reason(t, m), "internal_order_ids[1] unknown")
 		p.Problem(422, "controlling.period_not_regular", "POST", runsPath+"/preview", runBody(s.DE, 2026, 13), "")
+		p.Problem(400, "request.invalid_body", "POST", runsPath+"/preview", runBody(s.DE, 2026, 5, s.a, s.a), "")
 		p.Problem(422, "ledger.no_fiscal_period", "POST", runsPath+"/preview", runBody(s.DE, 1999, 5), "")
 	})
 }
@@ -427,15 +431,20 @@ func TestSettlementRunDatabaseFailures(t *testing.T) {
 		{"start a run", func(ctx context.Context) error {
 			_, err := h.StartInternalOrderSettlementRun(ctx, named, gen.StartInternalOrderSettlementRunParams{})
 			return err
-		}, func(t *testing.T) { run = s.startRun(t, runBody(s.DE, 2026, 5)).RunID }},
+		}, func(t *testing.T) {
+			t.Helper()
+			run = s.startRun(t, runBody(s.DE, 2026, 5)).RunID
+		}},
 		{"plan a run", func(ctx context.Context) error { _, err := h.PlanSettlementRun(ctx, run); return err },
 			func(t *testing.T) {
+				t.Helper()
 				if _, err := work(t).PlanSettlementRun(context.Background(), s.input(t, run)); err != nil {
 					t.Fatal(err)
 				}
 			}},
 		{"settle a run's batch", func(ctx context.Context) error { return h.SettleSettlementBatch(ctx, run, 0) },
 			func(t *testing.T) {
+				t.Helper()
 				if err := work(t).SettleSettlementBatch(context.Background(), s.input(t, run), 0); err != nil {
 					t.Fatal(err)
 				}
@@ -490,4 +499,128 @@ func (s runScene) input(t *testing.T, run uuid.UUID) workflows.SettlementInput {
 	var op uuid.UUID
 	pgtest.Scan(t, `SELECT operation_id FROM controlling.settlement_run WHERE tenant_id = $1 AND id = $2`, []any{s.Tenant.ID, run}, &op)
 	return workflows.SettlementInput{TenantID: s.Tenant.ID, RunID: run, OperationID: op}
+}
+
+// TestSettlementRunBatches: a run of 52 orders settles them in two
+// batches, the first of 50, reporting its progress on its Operation after
+// each; an order whose posting the ledger refuses (its receiver locked
+// for actual costs) is refused alone, its entry, settlement, audit record
+// and event rolled back, the others settled.
+func TestSettlementRunBatches(t *testing.T) {
+	p := setup(t)
+	var lines []string
+	for i := range 52 {
+		receiver := p.c.Sales
+		if i == 7 {
+			receiver = p.c.Locked
+		}
+		id, _ := p.ruledOrder(t, fmt.Sprintf("R%02d", i), receiver)
+		lines = append(lines, fmt.Sprintf(`{"account_id": %q, "amount": {"amount": "1.00", "currency": "EUR"}, "internal_order_id": %q}`, p.office, id))
+	}
+	lines = append(lines, fmt.Sprintf(`{"account_id": %q, "amount": {"amount": "-52.00", "currency": "EUR"}}`, p.bank))
+	p.Must(201, "POST", "/v1/journal-entries", fmt.Sprintf(`{"legal_entity_id": %q, "document_date": "2026-05-10", "posting_date": "2026-05-10",
+		"currency": "EUR", "lines": [%s]}`, p.DE, strings.Join(lines, ", ")), "")
+	in := p.startRun(t, runBody(p.DE, 2026, 5))
+	ctx, w := context.Background(), work(t)
+	batches, err := w.PlanSettlementRun(ctx, in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want(t, "the batches", fmt.Sprint(batches), "[0 1]")
+	progress := func() string {
+		var done, total any
+		pgtest.Scan(t, `SELECT progress_done, progress_total FROM platform.operation WHERE tenant_id = $1 AND id = $2`, []any{p.Tenant.ID, in.OperationID},
+			&done, &total)
+		return fmt.Sprint(done, "/", total)
+	}
+	for i, b := range batches {
+		if err := w.SettleSettlementBatch(ctx, in, b); err != nil {
+			t.Fatal(err)
+		}
+		want(t, fmt.Sprint("the progress after batch ", b), progress(), []string{"50/52", "52/52"}[i])
+	}
+	if err := w.FinishSettlementRun(ctx, in); err != nil {
+		t.Fatal(err)
+	}
+	m, _ := p.Must(200, "GET", fmt.Sprint(runsPath, "/", in.RunID), "", "")
+	want(t, "the run", settlementRunLine(m), "completed 52/51/0/1/0 51.00 EUR")
+	want(t, "the refused order", strings.Join(p.runOrders(t, in.RunID, "?outcome=refused"), "; "), "R07 refused ledger.cost_center_invalid")
+	var settled, audited, events int
+	pgtest.Scan(t, `SELECT (SELECT count(*) FROM controlling.order_settlement s JOIN controlling.internal_order o ON o.tenant_id = s.tenant_id
+			AND o.id = s.internal_order_id WHERE s.tenant_id = $1 AND o.code = 'R07'),
+		(SELECT count(*) FROM audit.audit_event a JOIN controlling.internal_order o ON o.tenant_id = a.tenant_id AND o.id = a.object_id
+			WHERE a.tenant_id = $1 AND a.action = 'controlling.internal_order.settle' AND o.code = 'R07' AND a.outcome = 'succeeded'),
+		(SELECT count(*) FROM controlling.outbox x JOIN controlling.internal_order o ON o.tenant_id = x.tenant_id AND o.id = x.aggregate_id
+			WHERE x.tenant_id = $1 AND x.event_type LIKE '%internal_order_settled%' AND o.code = 'R07')`, []any{p.Tenant.ID}, &settled, &audited, &events)
+	want(t, "the refused order's settlement, audit record and event", fmt.Sprint(settled, " ", audited, " ", events), "0 0 0")
+}
+
+// TestSettlementRunCompanyWithdrawn: a run whose requester may no longer
+// act in its company is stopped at its batch and its finish
+// (controlling.settlement_run_company), its orders not recorded as not
+// found.
+func TestSettlementRunCompanyWithdrawn(t *testing.T) {
+	p := setup(t)
+	// A run of a company the requester cannot act in (one that is none),
+	// with a real Operation, not cancelled.
+	op := p.startRun(t, runBody(p.DE, 2026, 5)).OperationID
+	id := uuid.New()
+	pgtest.Exec(t, `INSERT INTO controlling.settlement_run (tenant_id, id, legal_entity_id, fiscal_year, fiscal_period, posting_date, operation_id, status,
+		selected_order_ids, created_by, updated_by) VALUES ($1, $2, $3, 2026, 5, '2026-05-31', $4, 'running', '{}', $5, $5)`,
+		p.Tenant.ID, id, uuid.New(), op, p.Tenant.Human.ID)
+	for name, fn := range map[string]func(ctx context.Context, e *controlling.Endpoints) error{
+		"batch":  func(ctx context.Context, e *controlling.Endpoints) error { return e.SettleSettlementBatch(ctx, id, 0) },
+		"finish": func(ctx context.Context, e *controlling.Endpoints) error { return e.FinishSettlementRun(ctx, id) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			err := p.step(t, fn)
+			want(t, "the refusal", problem.From(err).Code, "controlling.settlement_run_company")
+		})
+	}
+}
+
+// TestSettlementRunLockOrder: a batch holds all of its orders before it
+// posts, so a person holding its second order who then takes the
+// company's number range, as a :settle or a posting naming the order
+// does, is not waited for in a cycle: the batch waits for the order and
+// settles once the person commits.
+func TestSettlementRunLockOrder(t *testing.T) {
+	s := runSetup(t)
+	in := s.startRun(t, runBody(s.DE, 2026, 5))
+	ctx, w := context.Background(), work(t)
+	if _, err := w.PlanSettlementRun(ctx, in); err != nil {
+		t.Fatal(err)
+	}
+	var second uuid.UUID
+	pgtest.Scan(t, `SELECT selected_order_ids[2] FROM controlling.settlement_run WHERE tenant_id = $1 AND id = $2`, []any{s.Tenant.ID, in.RunID}, &second)
+	person, err := pgtest.Pool(t).Begin(ctx, database.Scope{Role: "erp_app", TenantID: s.Tenant.ID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer person.Rollback(context.WithoutCancel(ctx))
+	if _, err := person.Exec(ctx, `SELECT FROM controlling.internal_order WHERE id = $1 FOR UPDATE`, second); err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan error, 1)
+	go func() { done <- w.SettleSettlementBatch(ctx, in, 0) }()
+	pgtest.Eventually(t, 10*time.Second, func() bool {
+		var waiting bool
+		pgtest.Scan(t, `SELECT EXISTS (SELECT FROM pg_stat_activity WHERE wait_event_type = 'Lock' AND query LIKE '%FOR UPDATE OF o%')`, nil, &waiting)
+		return waiting
+	}, "the batch never waited for the person's order")
+	if _, err := person.Exec(ctx, `SELECT FROM config.number_range WHERE legal_entity_id = $1 AND document_type = 'SA' AND fiscal_year = 2026 FOR UPDATE`,
+		s.DE); err != nil {
+		t.Fatalf("the person taking the number range: %v", err)
+	}
+	if err := person.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-done; err != nil {
+		t.Fatalf("the batch after the person: %v", err)
+	}
+	if err := w.FinishSettlementRun(ctx, in); err != nil {
+		t.Fatal(err)
+	}
+	m, _ := s.Must(200, "GET", fmt.Sprint(runsPath, "/", in.RunID), "", "")
+	want(t, "the run", settlementRunLine(m), "completed 3/2/0/1/0 150.00 EUR")
 }

@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"slices"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -14,6 +13,7 @@ import (
 	"github.com/mustie7iy/agentic-erp/internal/platform/errs"
 	"github.com/mustie7iy/agentic-erp/internal/platform/problem"
 	"github.com/mustie7iy/agentic-erp/internal/platform/reqctx"
+	"github.com/mustie7iy/agentic-erp/internal/tenancy"
 )
 
 // A settlement run's work (ADR-0064 As built T60l), each step in one
@@ -104,12 +104,9 @@ func (e *Endpoints) PlanSettlementRun(ctx context.Context, id uuid.UUID) ([]int3
 // read again as its requester: a company they may no longer act in, or a
 // period no longer set up, fails the run.
 func (e *Endpoints) runTarget(ctx context.Context, tx pgx.Tx, r settlementRun) (runTarget, error) {
-	le, exp, ok, err := e.company(ctx, tx, r.LegalEntityID)
+	le, exp, err := e.actable(ctx, tx, r)
 	if err != nil {
 		return runTarget{}, err
-	}
-	if !ok {
-		return runTarget{}, problem.Forbidden("controlling.settlement_run_company", "The run's requester may no longer act in its company; the run is stopped.")
 	}
 	period, err := e.regularPeriod(ctx, le.ID, int32(r.FiscalYear), int32(r.FiscalPeriod))
 	return runTarget{le: le, exp: exp, period: period, named: r.Named}, err
@@ -120,34 +117,64 @@ func (e *Endpoints) runTarget(ctx context.Context, tx pgx.Tx, r settlementRun) (
 // savepoint: a business problem rolls back that order's work alone and is
 // recorded as its refusal, so the others go on; an error of the machinery
 // fails the batch, which is tried again. A run not running is left alone.
+// The batch's orders are all held FOR UPDATE, in id order, before the
+// first is posted: a posting holds the company's number range until the
+// batch commits, so an order locked after it would reverse the lock order
+// (03-data-model, entry locks) against a person settling or posting to
+// that order.
 func (e *Endpoints) SettleSettlementBatch(ctx context.Context, id uuid.UUID, batch int32) error {
 	tx, p, err := reqctx.Request(ctx)
 	if err != nil {
 		return err
 	}
-	r, err := lockSettlementRun(ctx, tx, id)
-	if err != nil || r.Status != RunRunning {
-		return err
-	}
-	if err := e.notCancelled(ctx, r); err != nil {
+	r, running, err := e.workingRun(ctx, tx, id)
+	if err != nil || !running {
 		return err
 	}
 	from := min(int(batch)*runBatch, len(r.Selected))
 	ids := r.Selected[from:min(from+runBatch, len(r.Selected))]
-	rows, _ := tx.Query(ctx, `SELECT internal_order_id FROM controlling.settlement_run_order WHERE run_id = $1 AND internal_order_id = ANY($2)`, r.ID, ids)
-	done, err := pgx.CollectRows(rows, pgx.RowTo[uuid.UUID])
+	rows, _ := tx.Query(ctx, `SELECT o.id FROM controlling.internal_order o WHERE o.id = ANY($2)
+			AND NOT EXISTS (SELECT FROM controlling.settlement_run_order x WHERE x.tenant_id = o.tenant_id AND x.run_id = $1 AND x.internal_order_id = o.id)
+		ORDER BY o.id FOR UPDATE OF o`, r.ID, ids)
+	pending, err := pgx.CollectRows(rows, pgx.RowTo[uuid.UUID])
 	if err != nil {
-		return fmt.Errorf("controlling: outcomes of batch %d of settlement run %s: %w", batch, r.ID, err)
+		return fmt.Errorf("controlling: lock the orders of batch %d of settlement run %s: %w", batch, r.ID, err)
 	}
-	for _, order := range ids {
-		if slices.Contains(done, order) {
-			continue
-		}
+	for _, order := range pending {
 		if err := e.settleInRun(ctx, tx, p, r, order); err != nil {
 			return err
 		}
 	}
 	return e.Runs.Report(ctx, r.OperationID, int64(from+len(ids)), int64(len(r.Selected)))
+}
+
+// workingRun is a run whose work goes on, held FOR UPDATE: running, its
+// Operation not cancelled (notCancelled) and its company one its requester
+// may still act in (actable); running is false for a run not running.
+func (e *Endpoints) workingRun(ctx context.Context, tx pgx.Tx, id uuid.UUID) (settlementRun, bool, error) {
+	r, err := lockSettlementRun(ctx, tx, id)
+	if err != nil || r.Status != RunRunning {
+		return r, false, err
+	}
+	if err := e.notCancelled(ctx, r); err != nil {
+		return r, false, err
+	}
+	if _, _, err := e.actable(ctx, tx, r); err != nil {
+		return r, false, err
+	}
+	return r, true, nil
+}
+
+// actable is the run's company with its currency's exponent, refused
+// (403 controlling.settlement_run_company) once the run's requester may
+// no longer act in it: the run is stopped rather than its orders recorded
+// as not found.
+func (e *Endpoints) actable(ctx context.Context, tx pgx.Tx, r settlementRun) (tenancy.Entity, int, error) {
+	le, exp, ok, err := e.company(ctx, tx, r.LegalEntityID)
+	if err == nil && !ok {
+		err = problem.Forbidden("controlling.settlement_run_company", "The run's requester may no longer act in its company; the run is stopped.")
+	}
+	return le, exp, err
 }
 
 // settleInRun settles one order of a run under a savepoint and records its
@@ -207,11 +234,8 @@ func (e *Endpoints) FinishSettlementRun(ctx context.Context, id uuid.UUID) error
 	if err != nil {
 		return err
 	}
-	r, err := lockSettlementRun(ctx, tx, id)
-	if err != nil || r.Status != RunRunning {
-		return err
-	}
-	if err := e.notCancelled(ctx, r); err != nil {
+	r, running, err := e.workingRun(ctx, tx, id)
+	if err != nil || !running {
 		return err
 	}
 	counts, err := runCountsOf(ctx, tx, []uuid.UUID{r.ID})

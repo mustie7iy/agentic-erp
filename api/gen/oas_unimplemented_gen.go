@@ -10480,9 +10480,13 @@ func (UnimplementedHandler) PreviewDepreciationRun(ctx context.Context, req *Dep
 // `controlling.settlement_receiver_not_valid` and `controlling.settlement_period_before_last`. What
 // the ledger refuses of an entry (a period not open, an account blocked, a receiver locked for actual
 // costs) shows when the run posts, as for `:settle`. The totals count every order selected, not only
-// this page's. A statement about the moment it ran. Refused as `startInternalOrderSettlementRun`
-// refuses the request, a run in progress aside. The amounts are ledger amounts, so besides
-// `controlling.order.read` the caller needs `ledger.entry.read` (`x-also-permissions`).
+// this page's. The refusals' codes listed below in `x-problem-codes` beyond the request's own
+// (`controlling.internal_order_closed`, `.internal_order_not_released`,
+// `.settlement_period_before_last`, `.settlement_receiver_not_valid`, `.settlement_rule_missing`)
+// appear only as `items[].refusal.code`; the preview answers none of them. A statement about the
+// moment it ran. Refused as `startInternalOrderSettlementRun` refuses the request, a run in progress
+// aside. The amounts are ledger amounts, so besides `controlling.order.read` the caller needs
+// `ledger.entry.read` (`x-also-permissions`).
 //
 // POST /v1/internal-order-settlement-runs/preview
 func (UnimplementedHandler) PreviewInternalOrderSettlementRun(ctx context.Context, req *InternalOrderSettlementRunRequest, params PreviewInternalOrderSettlementRunParams) (r PreviewInternalOrderSettlementRunRes, _ error) {
@@ -12202,19 +12206,21 @@ func (UnimplementedHandler) StartDepreciationRun(ctx context.Context, req *Depre
 // process in a cell without a workflow engine, as the person who started it. It selects, once it
 // starts, the orders `POST /v1/internal-order-settlement-runs/preview` shows: without
 // `internal_order_ids`, every released order of the company that holds a balance up to the period;
-// with them, those orders. It settles each in batches of 50 by order id, one transaction per batch,
-// through the single order's settlement (`POST /v1/internal-orders/{id}:settle`, without its
-// `If-Match`: the run reads each order under its row lock): one journal entry per order, kept, audited
-// and published as InternalOrderSettled. An order that order's settlement refuses (no settlement rule,
-// a receiver not valid on the period's last day, a period before its last settlement, a period not
-// open, an order not released, ...) is recorded as `refused` with the problem and the run goes on; one
-// with nothing left to settle is recorded as `nothing_to_settle`. What became of each order is
+// with them, those orders. It settles each in batches of 50 by order id, one transaction per batch
+// holding all of its orders under their row locks before it posts, through the single order's
+// settlement (`POST /v1/internal-orders/{id}:settle`, without its `If-Match`: the run reads each order
+// under its row lock): one journal entry per order, kept, audited and published as
+// InternalOrderSettled. An order that order's settlement refuses (no settlement rule, a receiver not
+// valid on the period's last day, a period before its last settlement, a period not open, an order not
+// released, ...) is recorded as `refused` with the problem and the run goes on; one with nothing left
+// to settle is recorded as `nothing_to_settle`. What became of each order is
 // `GET /v1/internal-order-settlement-runs/{id}/orders`. A run of a period settles each order's balance
 // up to it once: a second run of the period settles nothing again, as a second `:settle` does not.
 // Refused: a legal entity the caller cannot act in (422 `request.reference_not_found`); an order named
-// twice or that is none of the company's (422 `controlling.settlement_run_orders_invalid`); a fiscal
-// year not set up (422 `ledger.no_fiscal_period`) or a period that is no regular posting period of it
-// (422 `controlling.period_not_regular`); a run of the company already queued or running (409
+// twice (400 `request.invalid_body`); an order that is none of the company's (422
+// `controlling.settlement_run_orders_invalid`, naming its place in the list); a fiscal year not set up
+// (422 `ledger.no_fiscal_period`) or a period that is no regular posting period of it (422
+// `controlling.period_not_regular`); a run of the company already queued or running (409
 // `controlling.settlement_run_in_progress`, whose detail names it). Cancelling the Operation
 // (`POST /v1/operations/{id}:cancel`) stops the run at its next step, which fails it with
 // `controlling.settlement_run_cancelled`; the batches already settled stay settled. A requester
