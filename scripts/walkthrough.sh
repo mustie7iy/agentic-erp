@@ -10477,7 +10477,10 @@ step_drill_through() {
 # month's variance of CC-1100 against the forecast FC of step 79
 # (plan_variance_question, ADR-0044 As built, the plan category in the
 # agent): its query names the category the question names, and its
-# figure is the cost center plan against actual report's.
+# figure is the cost center plan against actual report's. The agent's role
+# reads the plans and the periods they are dated by, and the journal the
+# variance's actual is of (controlling.plan.read, ledger.period.read,
+# ledger.entry.read), as its caller would.
 step_follow_up() {
   heading "Step 81 — A follow-up question in the same analysis: \"and by supplier?\" answered with the earlier question's year and the analysis's company, the report keeping the whole exchange; a plan variance asked of the plan category the question names, the controlling report's figure"
   local role got id report follow q
@@ -10487,7 +10490,7 @@ step_follow_up() {
   api 201 '"role \(.code), \(.name)"' createRole -body '{"code": "analytics_agent", "name": "Analytics agent"}'
   role=$(field .id)
   grant "$role" analytics.query.run tenancy.org.read partner.supplier.read ledger.account.read payables.invoice.read procurement.order.read \
-    procurement.contract.read ledger.cost_center.read controlling.plan.read ledger.period.read agents.model.invoke
+    procurement.contract.read ledger.cost_center.read ledger.entry.read controlling.plan.read ledger.period.read agents.model.invoke
   api 201 '"\(.kind) \(.display_name) of type \(.agent_profile.agent_type), level \(.agent_profile.autonomy_level) on \(.agent_profile.model)"' createPrincipal \
     -body '{"kind": "agent", "external_subject": "analytics-agent", "display_name": "Analytics agent", "all_companies": true, "agent_profile": {"autonomy_level": 0, "agent_type": "analytics", "model": "erp-analytics", "description": "Answers questions with governed metrics (ADR-0044)", "monthly_budget": {"amount": "2.00", "currency": "USD"}}}'
   QUIET=1 api 201 '' createRoleAssignment -body "{\"principal_id\": \"$(field .id)\", \"role_id\": \"$role\"}"
