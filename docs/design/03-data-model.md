@@ -4635,6 +4635,17 @@ company, account and center by code, its `amount` in the company's
 period, the earliest of the company's ledgers'). No migration; querying it
 is `analytics.query.run`, `controlling.plan.read` and `ledger.period.read`.
 
+The inventory metrics copy the stock into the analytical store (ADR-0044
+As built, inventory metrics), storing nothing in PostgreSQL: datasets
+`stock_values` and `stock_quantities`, one row each per
+`inventory.valuation` (§3.35), naming its company by code, its plant by
+the `tenancy.org_unit` code, its material by `materials.material` number,
+default description and group, dated the UTC day of its `updated_at`; the
+first holds its `value` in its `currency`, the second its `quantity` in
+millionths of the material's `base_uom_code` (exponent 6). No migration;
+querying them is `analytics.query.run`, `materials.material.read` and
+`inventory.valuation.read`.
+
 ## 3.24 Consolidation (`consolidation`)
 
 ADR-0059, T68a-T68h. Consolidation is a leaf context: it reads tenancy,

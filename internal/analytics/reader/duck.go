@@ -172,8 +172,12 @@ func (r *Reader) scan(rows scanner, by int, c compiled) ([]Row, error) {
 			dest = append(dest, &row.Document)
 		}
 		var total *big.Int
+		kind := &row.Currency
+		if c.unit {
+			kind = &row.Unit
+		}
 		if c.sum {
-			dest = append(dest, &row.Currency, &row.Exponent, &total)
+			dest = append(dest, kind, &row.Exponent, &total)
 		} else {
 			dest = append(dest, &row.Count)
 		}
@@ -181,7 +185,7 @@ func (r *Reader) scan(rows scanner, by int, c compiled) ([]Row, error) {
 			return nil, fmt.Errorf("reader: scan: %w", err)
 		}
 		if c.sum {
-			if err := r.amount(&row, total); err != nil {
+			if err := r.amount(&row, total, c.unit); err != nil {
 				return nil, err
 			}
 		}
@@ -193,13 +197,20 @@ func (r *Reader) scan(rows scanner, by int, c compiled) ([]Row, error) {
 	return out, nil
 }
 
-// amount sets a group's sum, checked against its currency.
-func (r *Reader) amount(row *Row, total *big.Int) error {
-	if e, ok := r.Exponents[row.Currency]; !ok || e != row.Exponent {
+// amount sets a group's sum, checked against its currency, or for a sum
+// of quantities its unit, named, and a quantity's six decimals.
+func (r *Reader) amount(row *Row, total *big.Int, unit bool) error {
+	kind := row.Currency
+	switch e, ok := r.Exponents[row.Currency]; {
+	case unit:
+		if kind = row.Unit; kind == "" || row.Exponent != datasets.QuantityExponent {
+			return refused("unit %q with exponent %d", row.Unit, row.Exponent)
+		}
+	case !ok || e != row.Exponent:
 		return refused("currency %q with exponent %d", row.Currency, row.Exponent)
 	}
 	if total == nil || !total.IsInt64() {
-		return refused("the sum in %s is outside int64", row.Currency)
+		return refused("the sum in %s is outside int64", kind)
 	}
 	row.Amount = money.Minor(total.Int64())
 	return nil

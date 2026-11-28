@@ -20,7 +20,8 @@ import (
 type Source struct {
 	API *apitools.Client
 	// Datasets are the fact tables to build (gl_lines, po_lines,
-	// ap_invoices, spend_lines, sales_lines, plan_lines): a query needs
+	// ap_invoices, spend_lines, sales_lines, plan_lines, stock_values,
+	// stock_quantities): a query needs
 	// only its metrics', and reads nothing it does not need, so a
 	// permission another fact type needs does not refuse it. Nil builds
 	// every one.
@@ -83,6 +84,10 @@ var FactDatasets = []FactDataset{
 	// The plans are read with their categories and lines' permission, and
 	// dated by the company's fiscal periods (T56i3).
 	{PlanLines, "controlling.plan.read"}, {PlanLines, "ledger.period.read"},
+	// The stock is read from the valuations, after the materials' groups
+	// (ADR-0044 As built, inventory metrics).
+	{stockValues, "materials.material.read"}, {stockValues, "inventory.valuation.read"},
+	{stockQuantities, "materials.material.read"}, {stockQuantities, "inventory.valuation.read"},
 }
 
 // builds reports whether the source builds a fact table.
@@ -265,6 +270,12 @@ func (s Source) Facts(ctx context.Context, m *Model, asOf time.Time) (*Facts, er
 			return nil, err
 		}
 	}
+	// The valuations are listed for every company the caller may act in
+	// at once, after each company's other reads, as FactDatasets orders
+	// their permissions.
+	if err := s.addStock(ctx, b); err != nil {
+		return nil, err
+	}
 	return b.f, nil
 }
 
@@ -321,10 +332,23 @@ func (b *factBuilder) fiscalDims(dims map[string]string, date string) error {
 	if err != nil {
 		return err
 	}
+	setFiscal(dims, fy, fm)
+	return nil
+}
+
+// calendarOn is calendar of a day already read, which cannot fail.
+func (b *factBuilder) calendarOn(dims map[string]string, dateDim string, day time.Time) {
+	fy, fm := fiscalOf(day, b.startMonth)
+	setFiscal(dims, fy, fm)
+	dims[dateDim] = day.Format(time.DateOnly)
+	b.f.DataThrough = max(b.f.DataThrough, dims[dateDim])
+}
+
+// setFiscal sets a fiscal year and month, and the month's quarter.
+func setFiscal(dims map[string]string, fy, fm int) {
 	dims["fiscal_year"] = strconv.Itoa(fy)
 	dims["fiscal_month"] = strconv.Itoa(fm)
 	dims["fiscal_quarter"] = strconv.Itoa((fm-1)/3 + 1)
-	return nil
 }
 
 // addEntity reads one legal entity's ledger, purchase orders, supplier

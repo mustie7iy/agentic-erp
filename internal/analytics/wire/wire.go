@@ -89,11 +89,15 @@ type Result struct {
 }
 
 // Row is one group: the plan's By values in its order, the document of a
-// documents plan, then the sum per currency or the count.
+// documents plan, then the sum per currency (per unit, of a dataset of
+// quantities) or the count.
 type Row struct {
-	By       []string    `json:"by"`
-	Document string      `json:"document,omitempty"`
-	Currency string      `json:"currency,omitempty"`
+	By       []string `json:"by"`
+	Document string   `json:"document,omitempty"`
+	Currency string   `json:"currency,omitempty"`
+	// Unit is a sum of quantities' unit of measure, in place of a
+	// currency; its exponent is a quantity's six decimals.
+	Unit     string      `json:"unit,omitempty"`
 	Exponent int         `json:"exponent"` // 0 is a currency's exponent too (JPY)
 	Amount   money.Minor `json:"amount_minor"`
 	Count    int64       `json:"count"`

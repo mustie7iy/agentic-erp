@@ -6504,11 +6504,11 @@ func (UnimplementedHandler) GetReport(ctx context.Context, params GetReportParam
 // as CSV (`format=csv`) one result, a header row of its columns' names then a row per result row,
 // `Result-Truncated: true` when the result was cut at the rows a query answers (`truncated`), each
 // measure an exact decimal and a money measure followed by its currency's column (`<name>_currency`),
-// a measure that cannot be computed empty, the result named by `query_id` (422
-// `analytics.unknown_query` when the run has no such result, or when the run has several and none is
-// named); as an Excel workbook (`format=xlsx`, T95d, ADR-0076 §8) the same result as
-// `runAnalyticsQuery`'s workbook writes it, on a sheet named `Report`, the result named as for CSV,
-// and a result cut at the rows a query answers (`truncated`) refused (422
+// a quantity measure by its unit's (`<name>_unit`), a measure that cannot be computed empty, the
+// result named by `query_id` (422 `analytics.unknown_query` when the run has no such result, or when
+// the run has several and none is named); as an Excel workbook (`format=xlsx`, T95d, ADR-0076 §8) the
+// same result as `runAnalyticsQuery`'s workbook writes it, on a sheet named `Report`, the result named
+// as for CSV, and a result cut at the rows a query answers (`truncated`) refused (422
 // `analytics.result_truncated`). A failed run has no results (409 `analytics.report_run_failed` for
 // its CSV or workbook); a format the contract does not list is 422 `request.validation_failed`; 503
 // while the server has no object storage.
@@ -11799,18 +11799,26 @@ func (UnimplementedHandler) RunAnalyticsForecast(ctx context.Context, req *Analy
 // spend, null where there is none. They are read as `listSupplierInvoices`, `listPurchaseOrders`,
 // `listContracts` and `listCostCenters` list them, so they need `payables.invoice.read`,
 // `procurement.order.read`, `procurement.contract.read` and `ledger.cost_center.read`, with
-// `partner.supplier.read` and `ledger.account.read` for the names. A tenant without a configuration is
-// 409 `config.not_bootstrapped`. A query the semantic layer refuses (an unknown metric or dimension, a
-// filter it cannot apply, amounts of two currencies summed) is 422 `analytics.invalid_query`; too many
+// `partner.supplier.read` and `ledger.account.read` for the names. The stock metrics (`stock_value`,
+// `stock_quantity`, ADR-0044 As built, inventory metrics) are the valuated stock of materials as it is
+// now, each material's valuation in a plant (stock in transit to the plant included) as
+// `listMaterialValuations` lists it: its value in the company's local currency and its quantity in the
+// material's base unit, by `plant` (its code, unique within its company), `material` (its number),
+// `material_description`, `material_group`, `currency` or `unit`; they are no period's figures, so
+// they are not broken down or filtered by date. They need `inventory.valuation.read` and, for the
+// materials' groups, `materials.material.read`. A quantity is never added to one in another unit: each
+// quantity cell names its `unit`. A tenant without a configuration is 409 `config.not_bootstrapped`. A
+// query the semantic layer refuses (an unknown metric or dimension, a filter it cannot apply, amounts
+// of two currencies or quantities of two units summed) is 422 `analytics.invalid_query`; too many
 // queries answering at once on the server is 503 `analytics.busy` with `Retry-After`. The result is
 // JSON (`format=json`, the default) or an Excel workbook (`format=xlsx`, T95d, ADR-0076 §8): one
 // sheet, a header row of the columns' names, a money measure followed by its currency's column
-// (`<name>_currency`) as `getReportRun`'s CSV has it, then a row per result row; a measure is a number
-// written from its exact decimal, with as many decimals shown as it has digits, and every other cell
-// is text, never a formula. A result cut at the rows a query answers (`truncated`) is not written as a
-// workbook, which could not say so (422 `analytics.result_truncated`: narrow the query or give it a
-// `limit`). A format the contract does not list is 422 `request.validation_failed`. Changes nothing:
-// agents of any autonomy level may run it.
+// (`<name>_currency`) and a quantity measure by its unit's (`<name>_unit`) as `getReportRun`'s CSV has
+// them, then a row per result row; a measure is a number written from its exact decimal, with as many
+// decimals shown as it has digits, and every other cell is text, never a formula. A result cut at the
+// rows a query answers (`truncated`) is not written as a workbook, which could not say so (422
+// `analytics.result_truncated`: narrow the query or give it a `limit`). A format the contract does not
+// list is 422 `request.validation_failed`. Changes nothing: agents of any autonomy level may run it.
 //
 // POST /v1/analytics-queries
 func (UnimplementedHandler) RunAnalyticsQuery(ctx context.Context, req *AnalyticsQuery, params RunAnalyticsQueryParams) (r RunAnalyticsQueryRes, _ error) {

@@ -10124,11 +10124,18 @@ func (s *AnalyticsCell) encodeFields(e *jx.Encoder) {
 			s.Currency.Encode(e)
 		}
 	}
+	{
+		if s.Unit.Set {
+			e.FieldStart("unit")
+			s.Unit.Encode(e)
+		}
+	}
 }
 
-var jsonFieldsNameOfAnalyticsCell = [2]string{
+var jsonFieldsNameOfAnalyticsCell = [3]string{
 	0: "value",
 	1: "currency",
+	2: "unit",
 }
 
 // Decode decodes AnalyticsCell from json.
@@ -10159,6 +10166,16 @@ func (s *AnalyticsCell) Decode(d *jx.Decoder) error {
 				return nil
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"currency\"")
+			}
+		case "unit":
+			if err := func() error {
+				s.Unit.Reset()
+				if err := s.Unit.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"unit\"")
 			}
 		default:
 			return d.Skip()
@@ -10249,14 +10266,21 @@ func (s *AnalyticsColumn) encodeFields(e *jx.Encoder) {
 			s.Currency.Encode(e)
 		}
 	}
+	{
+		if s.Unit.Set {
+			e.FieldStart("unit")
+			s.Unit.Encode(e)
+		}
+	}
 }
 
-var jsonFieldsNameOfAnalyticsColumn = [5]string{
+var jsonFieldsNameOfAnalyticsColumn = [6]string{
 	0: "name",
 	1: "label",
 	2: "kind",
 	3: "type",
 	4: "currency",
+	5: "unit",
 }
 
 // Decode decodes AnalyticsColumn from json.
@@ -10323,6 +10347,16 @@ func (s *AnalyticsColumn) Decode(d *jx.Decoder) error {
 				return nil
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"currency\"")
+			}
+		case "unit":
+			if err := func() error {
+				s.Unit.Reset()
+				if err := s.Unit.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"unit\"")
 			}
 		default:
 			return d.Skip()
