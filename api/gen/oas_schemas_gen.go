@@ -81087,6 +81087,9 @@ type MetricAlert struct {
 	WatcherName string `json:"watcher_name"`
 	// The governed metric watched.
 	Metric string `json:"metric"`
+	// The plan category, by its code, of the watcher of a metric read from a plan: whose plan the figures
+	// are set against; absent for any other metric.
+	PlanCategory OptString `json:"plan_category"`
 	// `month` or `year`. Open enumeration: clients must accept and preserve values not listed here; values
 	// may be added within /v1.
 	Grain     string                 `json:"grain"`
@@ -81139,6 +81142,11 @@ func (s *MetricAlert) GetWatcherName() string {
 // GetMetric returns the value of Metric.
 func (s *MetricAlert) GetMetric() string {
 	return s.Metric
+}
+
+// GetPlanCategory returns the value of PlanCategory.
+func (s *MetricAlert) GetPlanCategory() OptString {
+	return s.PlanCategory
 }
 
 // GetGrain returns the value of Grain.
@@ -81229,6 +81237,11 @@ func (s *MetricAlert) SetWatcherName(val string) {
 // SetMetric sets the value of Metric.
 func (s *MetricAlert) SetMetric(val string) {
 	s.Metric = val
+}
+
+// SetPlanCategory sets the value of PlanCategory.
+func (s *MetricAlert) SetPlanCategory(val OptString) {
+	s.PlanCategory = val
 }
 
 // SetGrain sets the value of Grain.
@@ -81444,6 +81457,9 @@ type MetricWatcher struct {
 	Filters []AnalyticsFilter `json:"filters"`
 	// The company watched, by its code; absent: every company the creator may read when it is evaluated.
 	Company OptString `json:"company"`
+	// The plan category, by its code, whose plan a metric read from a plan is evaluated with; absent for
+	// any other metric.
+	PlanCategory OptString `json:"plan_category"`
 	// `month` or `year`. Open enumeration: clients must accept and preserve values not listed here; values
 	// may be added within /v1.
 	Grain     string                 `json:"grain"`
@@ -81506,6 +81522,11 @@ func (s *MetricWatcher) GetFilters() []AnalyticsFilter {
 // GetCompany returns the value of Company.
 func (s *MetricWatcher) GetCompany() OptString {
 	return s.Company
+}
+
+// GetPlanCategory returns the value of PlanCategory.
+func (s *MetricWatcher) GetPlanCategory() OptString {
+	return s.PlanCategory
 }
 
 // GetGrain returns the value of Grain.
@@ -81581,6 +81602,11 @@ func (s *MetricWatcher) SetFilters(val []AnalyticsFilter) {
 // SetCompany sets the value of Company.
 func (s *MetricWatcher) SetCompany(val OptString) {
 	s.Company = val
+}
+
+// SetPlanCategory sets the value of PlanCategory.
+func (s *MetricWatcher) SetPlanCategory(val OptString) {
+	s.PlanCategory = val
 }
 
 // SetGrain sets the value of Grain.
@@ -81693,6 +81719,13 @@ type MetricWatcherCreate struct {
 	Filters []AnalyticsFilter `json:"filters"`
 	// One company by its code; left out, every company the creator may read when it is evaluated.
 	Company OptString `json:"company"`
+	// The plan category, by its code (`GET /v1/plan-categories`), of a metric read from a plan
+	// (`plan_amount`, `profit_center_plan_amount` and the variances against them), as `runAnalyticsQuery`
+	// takes it: such a watcher names one (422 `analytics.invalid_query` without it), and every evaluation
+	// reads that category's plan alone (ADR-0044 As built, the plan category in the watchers). A watcher
+	// of any other metric names none (422 `analytics.invalid_watcher`). A code no category has reads as no
+	// plan.
+	PlanCategory OptString `json:"plan_category"`
 	// The period a figure is of: `month` (fiscal year and month) or `year` (fiscal year). Open
 	// enumeration: clients must accept and preserve values not listed here; values may be added within
 	// /v1.
@@ -81718,6 +81751,11 @@ func (s *MetricWatcherCreate) GetFilters() []AnalyticsFilter {
 // GetCompany returns the value of Company.
 func (s *MetricWatcherCreate) GetCompany() OptString {
 	return s.Company
+}
+
+// GetPlanCategory returns the value of PlanCategory.
+func (s *MetricWatcherCreate) GetPlanCategory() OptString {
+	return s.PlanCategory
 }
 
 // GetGrain returns the value of Grain.
@@ -81748,6 +81786,11 @@ func (s *MetricWatcherCreate) SetFilters(val []AnalyticsFilter) {
 // SetCompany sets the value of Company.
 func (s *MetricWatcherCreate) SetCompany(val OptString) {
 	s.Company = val
+}
+
+// SetPlanCategory sets the value of PlanCategory.
+func (s *MetricWatcherCreate) SetPlanCategory(val OptString) {
+	s.PlanCategory = val
 }
 
 // SetGrain sets the value of Grain.

@@ -1500,8 +1500,9 @@ T56i's three slices.
   now resolves on a fact as it did on the dimensions it joins. A plan is
   compared with the leading ledger (ADR-0050 §8: no plan per parallel
   ledger), so a plan query naming a `ledger` is refused too. Watchers and
-  the forecast of a metric take no category, so they refuse plan metrics
-  with that 422 (their query is checked as the endpoint checks it); a
+  the forecast of a metric took no category here, so they refused plan
+  metrics with that 422 (their query is checked as the endpoint checks it;
+  since built: the next section); a
   saved report's query takes `plan_category` as the query endpoint does
   (`ReportQuery`, additive), so a report of a plan is kept and run again.
 - *A plan in the month its actuals are in.* A plan line names a fiscal
@@ -1532,9 +1533,9 @@ T56i's three slices.
   parity's isolation covers `plan_lines` too (its view filters by the
   tenant and the scope's companies, as every dataset with a company).
 - *Not built* (the leaf T56i3's remainder, tracker): plan metrics by plan
-  category in one answer; the analytics agent's `run_query`, the watchers
-  and the metric forecast naming a category; a plan's quantity; plans
-  per parallel ledger (ADR-0050 §8 has none).
+  category in one answer; a plan's quantity; plans per parallel ledger
+  (ADR-0050 §8 has none). The analytics agent's `run_query`, the watchers
+  and the metric forecast naming a category: built, the next section.
 - *Walkthrough.* Step 79 (`step_plan_version`, `center_plan_analytics`)
   asks this month's `cost_center_actual_amount`, `plan_amount` and `plan_variance` of
   CC-1100 and CC-1300 by account under plan category FC and finds them
@@ -1552,6 +1553,68 @@ T56i's three slices.
   dates out of `data_through`, the category in the plan's filters); reader
   `TestCenterColumns` (the derived names); reports `TestPlanCategoryKept`,
   `TestSaveRefusals`.
+
+**The plan category in the agent, the watchers and the forecast (the leaf
+T56i3 split off, ADR-0050 §7; decided by default).** Each takes the plan
+category on the existing path, the query's `plan_category`, so a plan
+metric is asked through them as through `runAnalyticsQuery`; one category
+per query, as T56i3 decided.
+- *The analytics agent.* `run_query` takes an optional `plan_category`
+  (the category's code the question names) and passes it to the query;
+  its description says a measure that reads a plan needs it, one category
+  per query, and `list_metrics` marks those metrics (`reads_plan`, from
+  `ReadsPlan`, so a metric a change request adds is marked too). A query
+  of one without it goes back to the model refused with the endpoint's own
+  reason ("… read a plan: name its plan category (plan_category) …"; 422
+  `analytics.invalid_query` on the endpoint), so it asks again naming
+  the category rather than guessing one. The agent acts with its caller's
+  permissions as before (the plans need `controlling.plan.read` and
+  `ledger.period.read`, as T56i3 set them); nothing widens. The analytics
+  suite's case "a cost center's plan variance is asked of the plan
+  category the question names" grades the figures against the reference
+  query of that category (`evals/analytics`).
+- *Watchers.* A watcher stores the plan category of a metric read from a
+  plan (`analytics.metric_watcher.plan_category`, migration 000497; a
+  category's code, set with the watcher and never changed), and every
+  evaluation's query names it, through the API and after a refresh alike.
+  A watcher of such a metric without one is refused as its query is (422
+  `analytics.invalid_query`); one of any other metric naming one is 422
+  `analytics.invalid_watcher` on `plan_category`, so a stored category is
+  always of a plan metric. A code no category has is stored and reads as
+  no plan, as the query's contract says (the variance is then the whole
+  actual): the semantic layer holds no list of the categories to refuse
+  it by, as T56i3 decided for queries. The watcher, its alert and `MetricAlertRaised`
+  name the category: an alert's reader, who cannot read another's
+  watcher (ADR-0077 §1), needs it to know whose plan the figure was set
+  against (ADR-0053 consumer classes). The down refuses while a watcher
+  names one (06 §6.4). A model change that makes a watched metric read a
+  plan leaves its watcher without a category, refused at each evaluation
+  and unchanged, as any other refusal (ADR-0077 §3).
+- *The forecast refuses a plan.* A plan is no time series of actuals: it
+  states its periods ahead itself, planned, so projecting `plan_amount`
+  from its past periods would put a moving average in place of the plan,
+  and `plan_variance` would project from a past plan against a future one
+  that already exists. So every metric read from a plan or derived from
+  one (`ReadsPlan`) is refused before any data is read, 422
+  `analytics.forecast_plan` (declared on `runAnalyticsForecast`), plainly,
+  rather than a 422 about a missing field; the plan itself is read with
+  `runAnalyticsQuery` and its category, and the actual is what a forecast
+  projects.
+- *Never in a foreign currency, no new money rule.* Every figure is the
+  semantic layer's, under its currency guard.
+- *Walkthrough.* Step 81 (`step_follow_up`, `plan_variance_question`): the
+  analytics agent, through the stand-in, answers this month's variance of
+  CC-1100 against the forecast FC; its query names FC, its commentary's
+  figure is accepted only as the answer holds it, and that figure equals
+  the cost center plan against actual report of FC for the month (its
+  rows of CC-1100 summed in cents); the query run again as Carla gives it.
+  Step 93 (`step_metric_forecast`): a forecast of `plan_variance` is 422
+  `analytics.forecast_plan`.
+- *Evidence.* analytics `TestAgentAsksAPlan`, `TestForecastRefusals`;
+  endpoint `TestForecastRefusals`; watchers `TestPlanWatcher`,
+  `TestRefusals`; db `TestMetricWatcherPlanCategory`,
+  `TestMetricWatcherPlanCategoryDown`; cmd/erp `TestEvalSuites`
+  (analytics).
 
 **Inventory metrics (the leaf "Inventory metrics as that module lands",
 ADR-0082 S1d; decided by default).** Two fact datasets, snapshots

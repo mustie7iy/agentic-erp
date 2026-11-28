@@ -136391,19 +136391,23 @@ func (s *Server) handleRunAllocationCycleRequest(args [1]string, argsEscaped boo
 // same period a fiscal year before (`periods_ahead` at most a year's periods). A forecast is computed
 // exactly from the minor units and rounded half away from zero to the metric's digits: an amount to
 // its currency's, a count to a whole number. A ratio is refused (422 `analytics.forecast_ratio`): its
-// average is not the ratio of averages. Too little history for the method is refused naming the
-// periods it needs and those the history has (422 `analytics.forecast_history_short`); a history of
-// more periods than a query answers (500 rows) is refused (422 `analytics.invalid_query`). The answer
-// names the method, the periods it used (`used`) and says it is an arithmetic projection, not a
-// statistical forecast. With a `scenario` (ADR-0077 §8, T97b), the history is read by period and by
-// each dimension an adjustment names; the rows of each adjustment's value are forecast on their own by
-// the method, and so are the rows of none; `forecast` is then the baseline, those forecasts summed,
-// and `scenario` gives per period ahead the baseline, the scenario (each adjusted part changed by its
-// percentage, rounded half away from zero to the metric's digits) and their difference, with their
-// totals and each adjustment's part. A dimension the metric lacks or one of the forecast's periods is
-// 422 `request.validation_failed` on the adjustment's `dimension`; two adjustments that would change
-// one row are 422 `analytics.scenario_overlap`; a history by those dimensions of more than 500 rows is
-// refused (422 `analytics.invalid_query`). Changes nothing: agents of any autonomy level may run it.
+// average is not the ratio of averages. A metric read from a plan (`plan_amount`,
+// `profit_center_plan_amount` and the variances against them) is refused (422
+// `analytics.forecast_plan`): a plan states its periods ahead itself and is read with
+// `runAnalyticsQuery` and its `plan_category`; forecast the actual instead. Too little history for the
+// method is refused naming the periods it needs and those the history has (422
+// `analytics.forecast_history_short`); a history of more periods than a query answers (500 rows) is
+// refused (422 `analytics.invalid_query`). The answer names the method, the periods it used (`used`)
+// and says it is an arithmetic projection, not a statistical forecast. With a `scenario` (ADR-0077
+// §8, T97b), the history is read by period and by each dimension an adjustment names; the rows of
+// each adjustment's value are forecast on their own by the method, and so are the rows of none;
+// `forecast` is then the baseline, those forecasts summed, and `scenario` gives per period ahead the
+// baseline, the scenario (each adjusted part changed by its percentage, rounded half away from zero to
+// the metric's digits) and their difference, with their totals and each adjustment's part. A dimension
+// the metric lacks or one of the forecast's periods is 422 `request.validation_failed` on the
+// adjustment's `dimension`; two adjustments that would change one row are 422
+// `analytics.scenario_overlap`; a history by those dimensions of more than 500 rows is refused (422
+// `analytics.invalid_query`). Changes nothing: agents of any autonomy level may run it.
 //
 // POST /v1/analytics-forecasts
 func (s *Server) handleRunAnalyticsForecastRequest(args [0]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {

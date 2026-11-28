@@ -10544,9 +10544,16 @@ step_drill_through() {
 # the company its first erp ask was scoped to, neither named again. The model is the stand-in, answering from
 # a script of turns as the analytics suite's follow-up cases replay them
 # (evals/analytics). The saved report keeps both turns, and erp report
-# reruns every query of the exchange.
+# reruns every query of the exchange. Then Carla asks the agent this
+# month's variance of CC-1100 against the forecast FC of step 79
+# (plan_variance_question, ADR-0044 As built, the plan category in the
+# agent): its query names the category the question names, and its
+# figure is the cost center plan against actual report's. The agent's role
+# reads the plans and the periods they are dated by, and the journal the
+# variance's actual is of (controlling.plan.read, ledger.period.read,
+# ledger.entry.read), as its caller would.
 step_follow_up() {
-  heading "Step 81 — A follow-up question in the same analysis: \"and by supplier?\" answered with the earlier question's year and the analysis's company, the report keeping the whole exchange"
+  heading "Step 81 — A follow-up question in the same analysis: \"and by supplier?\" answered with the earlier question's year and the analysis's company, the report keeping the whole exchange; a plan variance asked of the plan category the question names, the controlling report's figure"
   local role got id report follow q
   as ada
   say "Ada sets up the analytics agent (agent type analytics, ADR-0044): it runs governed queries on what its role reads"
@@ -10554,7 +10561,7 @@ step_follow_up() {
   api 201 '"role \(.code), \(.name)"' createRole -body '{"code": "analytics_agent", "name": "Analytics agent"}'
   role=$(field .id)
   grant "$role" analytics.query.run tenancy.org.read partner.supplier.read ledger.account.read payables.invoice.read procurement.order.read \
-    procurement.contract.read ledger.cost_center.read agents.model.invoke
+    procurement.contract.read ledger.cost_center.read ledger.entry.read controlling.plan.read ledger.period.read agents.model.invoke
   api 201 '"\(.kind) \(.display_name) of type \(.agent_profile.agent_type), level \(.agent_profile.autonomy_level) on \(.agent_profile.model)"' createPrincipal \
     -body '{"kind": "agent", "external_subject": "analytics-agent", "display_name": "Analytics agent", "all_companies": true, "agent_profile": {"autonomy_level": 0, "agent_type": "analytics", "model": "erp-analytics", "description": "Answers questions with governed metrics (ADR-0044)", "monthly_budget": {"amount": "2.00", "currency": "USD"}}}'
   QUIET=1 api 201 '' createRoleAssignment -body "{\"principal_id\": \"$(field .id)\", \"role_id\": \"$role\"}"
@@ -10600,7 +10607,59 @@ step_follow_up() {
     { sed 's/^/     /' "$WORK/report.out"; fail "erp report failed"; }
   sed 's/^/     /' "$WORK/report.out"
   grep -q "Refreshed \"Spend $YEAR by supplier\"" "$WORK/report.out" || fail "the report was not refreshed"
+  plan_variance_question
   passed
+}
+
+# plan_variance_question is step 81's plan question (ADR-0044 As built,
+# the plan category in the agent): the variance of CC-1100 against the
+# forecast FC this month, read first from the cost center plan against
+# actual report of FC (GET /v1/cost-center-plan-actual, its rows of
+# CC-1100 summed in cents), is what the agent answers: the stand-in's
+# run_query names plan_category FC, build_dashboard accepts a commentary
+# citing the figure only when the query's answer holds it, and the
+# agent's query, run again as Carla, gives that figure.
+plan_variance_question() {
+  local month fc cc1100 want got id report body
+  month=$((10#${TODAY:5:2}))
+  as carla
+  QUIET=1 api 200 '' listPlanCategories -p code=FC
+  fc=$(field '.items[0].id')
+  QUIET=1 api 200 '' listCostCenters -p "legal_entity_id=$LE" -p code=CC-1100
+  cc1100=$(field '.items[0].id')
+  QUIET=1 api 200 '' listCostCenterPlanActual -p "plan_category_id=$fc" -p "legal_entity_id=$LE" -p "fiscal_year=$YEAR" \
+    -p "fiscal_period_from=$month" -p "fiscal_period_to=$month" -p page_size=200
+  [ "$(field '.next_page_token // ""')" = "" ] || fail "the plan against actual report of FC has more than one page"
+  want=$(field '[.items[] | select(.cost_center_id == "'"$cc1100"'") | .variance.amount | sub("\\."; "") | tonumber] |
+    if length == 0 then "" else add | (if . < 0 then "-" else "" end) as $s | (if . < 0 then -. else . end) | "\($s)\(. / 100 | floor).\(. % 100 | tostring | if length < 2 then "0" + . else . end)" end')
+  [ -n "$want" ] || fail "the plan against actual report of FC has no row of CC-1100 this month: step 79 plans it"
+  say "Carla asks the agent this month's variance of CC-1100 against the forecast FC. The cost center plan against actual"
+  say "report of FC (GET /v1/cost-center-plan-actual) has it at $want CAD, its rows of CC-1100 summed. The stand-in's query"
+  say "names the plan category the question names (plan_category FC), without which a plan metric is refused; its"
+  say "commentary cites $want CAD, which build_dashboard accepts only when the query's answer holds it."
+  body="{\"measures\": [\"plan_variance\"], \"by\": [\"cost_center\"], \"where\": [{\"dim\": \"cost_center\", \"op\": \"in\", \"values\": [\"CC-1100\"]}, {\"dim\": \"fiscal_year\", \"op\": \"in\", \"values\": [\"$YEAR\"]}, {\"dim\": \"fiscal_month\", \"op\": \"in\", \"values\": [\"$month\"]}], \"plan_category\": \"FC\"}"
+  jq -n --argjson q "$body" --arg want "$want" '{vars: {query: "(q_[0-9a-f]{12})"}, turns: [
+    {tool: "run_query", input: $q},
+    {tool: "build_dashboard", input: {spec: {title: "CC-1100 against the forecast FC", assumptions: ["The forecast is plan category FC, as the question names it."],
+      tiles: [{label: "Variance this month", query_id: "{{query}}", measure: "plan_variance"}],
+      commentary: ("CC-1100 is " + $want + " CAD against the forecast FC this month.")}}},
+    {final: ("CC-1100 is " + $want + " CAD against the forecast FC this month.")}]}' >"$WORK/model-script.json"
+  show erp ask -companies "$CC" "What is CC-1100's variance against the forecast FC this month?"
+  got=$(ERP_TOKEN=$(cat "$WORK/tokens/analytics-agent") "$ERP" ask -companies "$CC" -out "$WORK/reports" "What is CC-1100's variance against the forecast FC this month?" 2>"$WORK/stderr") ||
+    { rm -f "$WORK/model-script.json"; fail "erp ask failed ($(cat "$WORK/stderr"))"; }
+  rm -f "$WORK/model-script.json"
+  printf '%s\n' "$got" | sed 's/^/     /'
+  expect "the agent's answer" "$(printf '%s\n' "$got" | head -n 1)" "CC-1100 is $want CAD against the forecast FC this month."
+  id=$(printf '%s\n' "$got" | sed -nE 's/^Rerun later with: erp report -id (rpt_[0-9a-f]+)$/\1/p')
+  [ -n "$id" ] || fail "erp ask named no report"
+  report="$WORK/reports/$id.json"
+  expect "the plan category of the agent's query" "$(jq -r '[.queries[].plan_category] | join(",")' "$report")" FC
+  say "The agent's query, run again as Carla, gives the report's figure:"
+  api 200 '(.rows[] | "  \(.[0].value): \(.[1].value) \(.[1].currency)")' runAnalyticsQuery \
+    -body "$(jq -c --arg cc "$CC" '.queries[] + {companies: [$cc]}' "$report")"
+  got=$(field '[.rows[] | "\(.[0].value) \(.[1].value) \(.[1].currency)"] | join("; ")')
+  expect "CC-1100's variance against FC, the plan against actual report's" "$got" "CC-1100 $want CAD"
+  say "The agent answers the plan variance of the category the question named: $want CAD, the controlling report's."
 }
 # step_revenue_schedule is T81c (ADR-0068 §8): Nora reads the recognition
 # schedule of step 67's active contract. Nothing of it is stored: it is
@@ -11570,6 +11629,10 @@ step_metric_forecast() {
   say "A ratio is not forecast, and the same month a year before is refused while the history is shorter than a year:"
   refused 422 analytics.forecast_ratio runAnalyticsForecast -body \
     "{\"metric\": \"operating_margin\", \"companies\": [\"$CC\"], \"grain\": \"month\", \"periods_ahead\": 3, \"method\": \"moving_average\", \"window\": 3}"
+  say "Nor is a plan, or a variance against one: a plan states its months ahead itself (ADR-0044 As built, the plan"
+  say "category in the forecast), so the forecast FC's variance is refused plainly, not as a query lacking its category:"
+  refused 422 analytics.forecast_plan runAnalyticsForecast -body \
+    "{\"metric\": \"plan_variance\", \"companies\": [\"$CC\"], \"grain\": \"month\", \"periods_ahead\": 3, \"method\": \"moving_average\", \"window\": 3}"
   if [ "$n" -lt 12 ]; then
     refused 422 analytics.forecast_history_short runAnalyticsForecast -body \
       "{\"metric\": \"revenue\", \"companies\": [\"$CC\"], \"grain\": \"month\", \"periods_ahead\": 3, \"method\": \"same_period_last_year\"}"
