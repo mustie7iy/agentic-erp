@@ -5964,8 +5964,15 @@
       "c": []
      },
      {
+      "s": "D",
+      "t": "The count planning agent's classes from the company's ABC shares: a material without a cycle counting indicator classed by the company's cycle_count_abc_shares (the defaults 80 and 15 when it names none), read through inventory's published API, as the ABC analysis classes it, in place of the agent's fixed 80 and 95 percent",
+      "r": "S2e2 · docs/design/plan-supply-chain.md §S2e2 · ADR-0082 As built S2e2 · ADR-0072 As built S2e · GET /v1/cycle-count-abc-shares (getCycleCountAbcShares, CycleCountAbcShares) · internal/inventory/abc.go ABCShares · internal/countagent due.go shares, classify · evals/count_planning version 2 · TestABCSharesRead, TestABCShares, TestABCDatabaseFailures, TestPlanShares, TestPlanRefusals · walkthrough step_count_agent (count_agent_shares)",
+      "src": "po:2026-11-17 · adr:ADR-0082",
+      "c": []
+     },
+     {
       "s": "T",
-      "t": "later: count variants: sampling inventory, counts by bin or handling unit, book quantity frozen at a past date, float time and counts per period, counts due by a storage location's own indicator, a calendar of planned counts, the count planning agent's classes from the company's ABC shares (ADR-0082 As built S2e, Later; S2c3, Later) (after the plan's slices; product owner 2026-11-17)",
+      "t": "later: count variants: sampling inventory, counts by bin or handling unit, book quantity frozen at a past date, float time and counts per period, counts due by a storage location's own indicator, a calendar of planned counts (ADR-0082 As built S2c3, Later; S2e2, Later) (after the plan's slices; product owner 2026-11-17)",
       "r": "docs/design/plan-supply-chain.md §S2c, Later; §S2c2, Later; §S2c3, Later",
       "src": "baseline",
       "c": []

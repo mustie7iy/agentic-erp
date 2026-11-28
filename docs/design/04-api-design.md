@@ -1204,7 +1204,8 @@ The count planning agent (`erp agent count-plan -company CODE -plant
 CODE`, agent type `count_planning`, S2e) recommends on a `plant`:
 `count_proposal`, naming the materials due for a count by the lines its
 run computed from the plant's stock, material documents and count
-documents (class, movements, last count); the controller creates the
+documents (class, by the company's ABC shares as inventory gives them,
+`getCycleCountAbcShares`, S2e2; movements, last count); the controller creates the
 count documents (`x-agent: false`, ADR-0082 As built S2e).
 The demand forecasting agent (`erp agent demand-forecast -company CODE
 -material NUMBER`, agent type `demand_forecast`, S2m) recommends on a
