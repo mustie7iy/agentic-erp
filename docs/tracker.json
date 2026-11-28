@@ -3999,8 +3999,15 @@
         "c": []
        },
        {
+        "s": "D",
+        "t": "A controller gives an internal order's budget per fiscal year beside its overall amount, the years together at most the overall budget; a posting is held to its fiscal year's budget, as the ledger derives the year, as well as to the overall one, and the budget's read shows per year the budget, the actual and what is left",
+        "r": "T60l · docs/design/adr/0064-internal-orders-and-allocations.md As built T60l · migration 000507 · internal/controlling/annualbudget.go, availability.go · ledger.AssignmentBalances.OrderYearBalances · scripts/walkthrough.sh step_order_budget",
+        "src": "split:T60h · adr:ADR-0064",
+        "c": []
+       },
+       {
         "s": "T",
-        "t": "later: order budget variants: budgets per year, transfers, commitments counted against the budget, tolerances by activity group in a budget profile, approval of budget changes, a warning on the posting's own answer",
+        "t": "later: order budget variants: supplements, returns and transfers of an annual budget, commitments counted against the budget, tolerances by activity group in a budget profile, approval of budget changes, a warning on the posting's own answer",
         "r": "docs/design/plan-breadth-week1.md §T60c, Later · docs/design/plan-depth-1.md §T60h, Later",
         "src": "po:2026-11-10 · design:07 §7.6 · adr:ADR-0050",
         "c": []

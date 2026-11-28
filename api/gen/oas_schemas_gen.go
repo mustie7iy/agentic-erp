@@ -66131,12 +66131,141 @@ func (s *InternalOrder) SetStatus(val string) {
 	s.Status = val
 }
 
+// An internal order's budget in one fiscal year against its actual costs in that year (ADR-0064 As
+// built T60l), in the legal entity's local currency.
+// Ref: #/components/schemas/InternalOrderAnnualBudget
+type InternalOrderAnnualBudget struct {
+	// The fiscal year, as the company's fiscal year variant numbers it (the year
+	// `GET /v1/internal-order-balances` takes).
+	FiscalYear int32 `json:"fiscal_year"`
+	// The year's budget, zero or more; zero for a year in which the order has an actual but no budget of
+	// its own.
+	Budget Money `json:"budget"`
+	// The order's actual costs in the fiscal year: the debits less the credits of the leading ledger's
+	// journal lines of the year that name the order.
+	Actual Money `json:"actual"`
+	// The year's budget less its actual; negative once the actual exceeds it.
+	Remaining Money `json:"remaining"`
+	// Whether the year's actual exceeds its budget.
+	Exceeded bool `json:"exceeded"`
+	// The year's actual in percent of its budget, a decimal with two places. Absent while the year's
+	// budget is zero.
+	ConsumedPercent OptString `json:"consumed_percent"`
+	// Where the year's actual stands against the budget's availability control, its limits applied to the
+	// year's budget; present exactly when the order's budget has an availability control: `within`,
+	// `above_warning`, `above_refusal`. Open enumeration: clients must accept and preserve values not
+	// listed here; values may be added within /v1.
+	Availability OptString `json:"availability"`
+}
+
+// GetFiscalYear returns the value of FiscalYear.
+func (s *InternalOrderAnnualBudget) GetFiscalYear() int32 {
+	return s.FiscalYear
+}
+
+// GetBudget returns the value of Budget.
+func (s *InternalOrderAnnualBudget) GetBudget() Money {
+	return s.Budget
+}
+
+// GetActual returns the value of Actual.
+func (s *InternalOrderAnnualBudget) GetActual() Money {
+	return s.Actual
+}
+
+// GetRemaining returns the value of Remaining.
+func (s *InternalOrderAnnualBudget) GetRemaining() Money {
+	return s.Remaining
+}
+
+// GetExceeded returns the value of Exceeded.
+func (s *InternalOrderAnnualBudget) GetExceeded() bool {
+	return s.Exceeded
+}
+
+// GetConsumedPercent returns the value of ConsumedPercent.
+func (s *InternalOrderAnnualBudget) GetConsumedPercent() OptString {
+	return s.ConsumedPercent
+}
+
+// GetAvailability returns the value of Availability.
+func (s *InternalOrderAnnualBudget) GetAvailability() OptString {
+	return s.Availability
+}
+
+// SetFiscalYear sets the value of FiscalYear.
+func (s *InternalOrderAnnualBudget) SetFiscalYear(val int32) {
+	s.FiscalYear = val
+}
+
+// SetBudget sets the value of Budget.
+func (s *InternalOrderAnnualBudget) SetBudget(val Money) {
+	s.Budget = val
+}
+
+// SetActual sets the value of Actual.
+func (s *InternalOrderAnnualBudget) SetActual(val Money) {
+	s.Actual = val
+}
+
+// SetRemaining sets the value of Remaining.
+func (s *InternalOrderAnnualBudget) SetRemaining(val Money) {
+	s.Remaining = val
+}
+
+// SetExceeded sets the value of Exceeded.
+func (s *InternalOrderAnnualBudget) SetExceeded(val bool) {
+	s.Exceeded = val
+}
+
+// SetConsumedPercent sets the value of ConsumedPercent.
+func (s *InternalOrderAnnualBudget) SetConsumedPercent(val OptString) {
+	s.ConsumedPercent = val
+}
+
+// SetAvailability sets the value of Availability.
+func (s *InternalOrderAnnualBudget) SetAvailability(val OptString) {
+	s.Availability = val
+}
+
+// An internal order's budget in one fiscal year (ADR-0064 As built T60l).
+// Ref: #/components/schemas/InternalOrderAnnualBudgetValue
+type InternalOrderAnnualBudgetValue struct {
+	// The fiscal year, as the company's fiscal year variant numbers it: a posting is held to the budget of
+	// the fiscal year the ledger derives from its posting date.
+	FiscalYear int32 `json:"fiscal_year"`
+	// The year's budget, zero or more, in the legal entity's local currency.
+	Budget Money `json:"budget"`
+}
+
+// GetFiscalYear returns the value of FiscalYear.
+func (s *InternalOrderAnnualBudgetValue) GetFiscalYear() int32 {
+	return s.FiscalYear
+}
+
+// GetBudget returns the value of Budget.
+func (s *InternalOrderAnnualBudgetValue) GetBudget() Money {
+	return s.Budget
+}
+
+// SetFiscalYear sets the value of FiscalYear.
+func (s *InternalOrderAnnualBudgetValue) SetFiscalYear(val int32) {
+	s.FiscalYear = val
+}
+
+// SetBudget sets the value of Budget.
+func (s *InternalOrderAnnualBudgetValue) SetBudget(val Money) {
+	s.Budget = val
+}
+
 // An order budget's availability control (ADR-0064 §3, T60h): limits on the order's consumption, its
 // actual costs (commitments are not counted yet), each a whole percentage of the budget. A posting
 // that adds to the order's consumption is refused when the consumption after it is above the refusal
 // limit (422 `ledger.internal_order_invalid` with the reason `budget_exceeded`), and accepted and
-// published as InternalOrderBudgetWarned when it is above the warning limit. Either limit may be left
-// out; the warning limit is below the refusal limit.
+// published as InternalOrderBudgetWarned when it is above the warning limit. For an order with annual
+// budgets (T60l) the limits also apply to each fiscal year: the order's actual costs in the posting's
+// fiscal year plus the posting, against the year's budget. Either limit may be left out; the warning
+// limit is below the refusal limit.
 // Ref: #/components/schemas/InternalOrderAvailabilityControl
 type InternalOrderAvailabilityControl struct {
 	// The warning limit, in percent of the budget.
@@ -66463,6 +66592,10 @@ type InternalOrderBudget struct {
 	// limit was lowered, or through postings that are never checked: a reversal). Open enumeration:
 	// clients must accept and preserve values not listed here; values may be added within /v1.
 	Availability OptString `json:"availability"`
+	// The budget per fiscal year (T60l), in fiscal year order: each year that has a budget of its own,
+	// and, beside them, each year in which the order has an actual but no budget, at zero. Absent while
+	// the budget has no annual values: then postings are checked against the overall budget alone.
+	AnnualBudgets []InternalOrderAnnualBudget `json:"annual_budgets"`
 	// When the budget was last set (UTC). Absent while it was never set.
 	UpdatedAt OptDateTime `json:"updated_at"`
 	// The principal who last set the budget. Absent while it was never set.
@@ -66527,6 +66660,11 @@ func (s *InternalOrderBudget) GetAvailabilityControl() OptInternalOrderAvailabil
 // GetAvailability returns the value of Availability.
 func (s *InternalOrderBudget) GetAvailability() OptString {
 	return s.Availability
+}
+
+// GetAnnualBudgets returns the value of AnnualBudgets.
+func (s *InternalOrderBudget) GetAnnualBudgets() []InternalOrderAnnualBudget {
+	return s.AnnualBudgets
 }
 
 // GetUpdatedAt returns the value of UpdatedAt.
@@ -66599,6 +66737,11 @@ func (s *InternalOrderBudget) SetAvailability(val OptString) {
 	s.Availability = val
 }
 
+// SetAnnualBudgets sets the value of AnnualBudgets.
+func (s *InternalOrderBudget) SetAnnualBudgets(val []InternalOrderAnnualBudget) {
+	s.AnnualBudgets = val
+}
+
 // SetUpdatedAt sets the value of UpdatedAt.
 func (s *InternalOrderBudget) SetUpdatedAt(val OptDateTime) {
 	s.UpdatedAt = val
@@ -66632,6 +66775,9 @@ type InternalOrderBudgetChange struct {
 	Change Money `json:"change"`
 	// The availability control after the change. Absent when the budget had none.
 	AvailabilityControl OptInternalOrderAvailabilityControl `json:"availability_control"`
+	// The budget per fiscal year after the change (T60l), in fiscal year order. Absent when the budget had
+	// none after it.
+	AnnualBudgets []InternalOrderAnnualBudgetValue `json:"annual_budgets"`
 	// Why the budget changed, as the supplement or return gave it. Absent on a change without one.
 	Text OptString `json:"text"`
 	// When the change was made (UTC).
@@ -66678,6 +66824,11 @@ func (s *InternalOrderBudgetChange) GetChange() Money {
 // GetAvailabilityControl returns the value of AvailabilityControl.
 func (s *InternalOrderBudgetChange) GetAvailabilityControl() OptInternalOrderAvailabilityControl {
 	return s.AvailabilityControl
+}
+
+// GetAnnualBudgets returns the value of AnnualBudgets.
+func (s *InternalOrderBudgetChange) GetAnnualBudgets() []InternalOrderAnnualBudgetValue {
+	return s.AnnualBudgets
 }
 
 // GetText returns the value of Text.
@@ -66733,6 +66884,11 @@ func (s *InternalOrderBudgetChange) SetChange(val Money) {
 // SetAvailabilityControl sets the value of AvailabilityControl.
 func (s *InternalOrderBudgetChange) SetAvailabilityControl(val OptInternalOrderAvailabilityControl) {
 	s.AvailabilityControl = val
+}
+
+// SetAnnualBudgets sets the value of AnnualBudgets.
+func (s *InternalOrderBudgetChange) SetAnnualBudgets(val []InternalOrderAnnualBudgetValue) {
+	s.AnnualBudgets = val
 }
 
 // SetText sets the value of Text.
@@ -66905,9 +67061,9 @@ func (s *InternalOrderBudgetHeaders) SetResponse(val InternalOrderBudget) {
 
 func (*InternalOrderBudgetHeaders) getInternalOrderBudgetRes() {}
 
-// The budget an internal order is given, its availability control, or both (a merge patch of its
-// budget: `budget` and `availability_control` are each replaced whole). At least one is named; an
-// order without a budget needs `budget`.
+// The budget an internal order is given, its availability control, its annual budgets, or any of them
+// (a merge patch of its budget: `budget`, `availability_control` and `annual_budgets` are each
+// replaced whole). At least one is named; an order without a budget needs `budget`.
 // Ref: #/components/schemas/InternalOrderBudgetUpdate
 type InternalOrderBudgetUpdate struct {
 	// One overall amount for the order, zero or more, in the legal entity's local currency.
@@ -66915,6 +67071,10 @@ type InternalOrderBudgetUpdate struct {
 	// The warning and refusal limits, each a whole percentage of the budget from 1 to 999, the warning
 	// limit below the refusal limit; replaced whole. Send null to remove the availability control.
 	AvailabilityControl OptNilInternalOrderBudgetUpdateAvailabilityControl `json:"availability_control"`
+	// The budget per fiscal year (T60l), replaced whole: each fiscal year at most once, together at most
+	// the overall budget. An empty list removes them, and the order is then checked against its overall
+	// budget alone.
+	AnnualBudgets []InternalOrderAnnualBudgetValue `json:"annual_budgets"`
 }
 
 // GetBudget returns the value of Budget.
@@ -66927,6 +67087,11 @@ func (s *InternalOrderBudgetUpdate) GetAvailabilityControl() OptNilInternalOrder
 	return s.AvailabilityControl
 }
 
+// GetAnnualBudgets returns the value of AnnualBudgets.
+func (s *InternalOrderBudgetUpdate) GetAnnualBudgets() []InternalOrderAnnualBudgetValue {
+	return s.AnnualBudgets
+}
+
 // SetBudget sets the value of Budget.
 func (s *InternalOrderBudgetUpdate) SetBudget(val OptMoney) {
 	s.Budget = val
@@ -66935,6 +67100,11 @@ func (s *InternalOrderBudgetUpdate) SetBudget(val OptMoney) {
 // SetAvailabilityControl sets the value of AvailabilityControl.
 func (s *InternalOrderBudgetUpdate) SetAvailabilityControl(val OptNilInternalOrderBudgetUpdateAvailabilityControl) {
 	s.AvailabilityControl = val
+}
+
+// SetAnnualBudgets sets the value of AnnualBudgets.
+func (s *InternalOrderBudgetUpdate) SetAnnualBudgets(val []InternalOrderAnnualBudgetValue) {
+	s.AnnualBudgets = val
 }
 
 // The warning and refusal limits, each a whole percentage of the budget from 1 to 999, the warning
@@ -68861,10 +69031,11 @@ type JournalLineInput struct {
 	// field, with the reason as the field error's code: `unknown`, `not_in_company`, `not_released`,
 	// `closed`, `with_cost_center`, `not_a_cost_account`, `cost_center_not_valid_on_date`,
 	// `budget_exceeded`: the entry would take the order's consumption above its budget's refusal limit,
-	// T60h). The line takes its profit center and segment from the order's responsible cost center on the
-	// posting date, and a different profit center given is refused (422 `ledger.profit_center_mismatch`).
-	// Only on an entry that is posted: a parked entry or an entry template naming an order is refused in
-	// this version (422 `ledger.internal_order_not_parkable`).
+	// T60h, overall or, for an order with annual budgets, in the entry's fiscal year, T60l). The line
+	// takes its profit center and segment from the order's responsible cost center on the posting date,
+	// and a different profit center given is refused (422 `ledger.profit_center_mismatch`). Only on an
+	// entry that is posted: a parked entry or an entry template naming an order is refused in this version
+	// (422 `ledger.internal_order_not_parkable`).
 	InternalOrderID OptUUID `json:"internal_order_id"`
 	// Trading partner of the line (ADR-0059 §4): the tenant's company on the other side of an
 	// intercompany transaction, a legal entity of the tenant other than the entry's own (422

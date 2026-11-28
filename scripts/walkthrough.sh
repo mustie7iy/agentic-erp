@@ -6958,9 +6958,10 @@ step_internal_order() {
 # shown as exceeded. She then supplements the budget and returns part of
 # it, each change a version kept in its history, and gives it an
 # availability control (T60h): a posting above its refusal limit is
-# refused.
+# refused. Last she gives the budget annual values (T60l): a posting the
+# overall budget would hold is refused against this fiscal year's.
 step_order_budget() {
-  heading "Step 50 — An order's budget: the trade fair's order is given a budget, supplemented and partly returned; a posting above its availability control's refusal limit is refused"
+  heading "Step 50 — An order's budget: the trade fair's order is given a budget, supplemented and partly returned; a posting above its availability control's refusal limit is refused, overall or in its fiscal year"
   as carla
   local order line tag
   line='"order \(.internal_order_code) \(.internal_order_name): budget \(.budget.amount // "none"), actual \(.actual.amount), remaining \(.remaining.amount // "none") \(.actual.currency)\(if .exceeded then ", exceeded" else "" end) (version \(.version))"'
@@ -7022,7 +7023,51 @@ step_order_budget() {
   as carla
   api 200 "$line" getInternalOrderBudget -p "id=$order"
   expect "the order's actual costs, unchanged" "$(field .actual.amount)" 1500.00
+  tag=$ETAG
+  local next years
+  next=$((YEAR + 1))
+  years='"budget \(.budget.amount) \(.budget.currency) overall, \(.availability); by fiscal year:", (.annual_budgets[] | "  \(.fiscal_year): budget \(.budget.amount), actual \(.actual.amount), remaining \(.remaining.amount) \(.remaining.currency), \(.availability)")'
+  say "The fair's last stand is booked for the new year. Carla splits the budget by fiscal year beside its overall amount"
+  say "(T60l): the years' budgets together are at most the overall CAD 4,000.00, so CAD 2,500.00 for this year and"
+  say "CAD 2,000.00 for the next are refused:"
+  refused 422 controlling.order_budget_invalid updateInternalOrderBudget -p "id=$order" -if-match "$tag" -body "$(annual_budgets "$YEAR" 2500.00 "$next" 2000.00)"
+  expect "why the annual budgets are refused" "$(field '.errors[0].field')" annual_budgets
+  say "She gives this fiscal year CAD 2,000.00 and the next CAD 2,000.00. The years are Maple's fiscal years, which its"
+  say "fiscal year variant starts in January; the fair's CAD 1,500.00 is this year's actual, in the year the ledger derived"
+  say "from its posting date:"
+  api 200 "$years" updateInternalOrderBudget -p "id=$order" -if-match "$tag" -body "$(annual_budgets "$YEAR" 2000.00 "$next" 2000.00)"
+  tag=$ETAG
+  expect "the budget by fiscal year" "$(field '[.annual_budgets[] | "\(.fiscal_year) \(.budget.amount) \(.actual.amount) \(.remaining.amount) \(.availability)"] | join("; ")')" \
+    "$YEAR 2000.00 1500.00 500.00 above_warning; $next 2000.00 0.00 2000.00 within"
+  say "Budget given to a year is not returned either: CAD 1.00 is refused, as the years hold the whole CAD 4,000.00:"
+  refused 409 controlling.order_budget_return_too_large createInternalOrderBudgetChange -p "id=$order" -if-match "$tag" \
+    -body '{"kind": "return", "amount": {"amount": "1.00", "currency": "CAD"}}'
+  expect "what may be returned" "$(field .detail)" \
+    "At most 0.00 CAD of the budget may be returned: the budget less the order's actual costs or its annual budgets' total, whichever is larger."
+  as alex
+  say "Alex posts the stand's carpet, CAD 600.00, to the order today. Overall the fair would cost CAD 2,100.00 of its"
+  say "CAD 4,000.00, which the overall budget holds; but this fiscal year it would cost CAD 2,100.00 of the year's"
+  say "CAD 2,000.00, above the year's refusal limit, so the entry is refused:"
+  refused 422 ledger.internal_order_invalid postJournalEntry \
+    -body "{\"legal_entity_id\": \"$LE\", \"document_date\": \"$TODAY\", \"posting_date\": \"$TODAY\", \"currency\": \"CAD\", \"lines\": [{\"account_id\": \"$expense\", \"amount\": {\"amount\": \"600.00\", \"currency\": \"CAD\"}, \"internal_order_id\": \"$order\"}, {\"account_id\": \"$bank\", \"amount\": {\"amount\": \"-600.00\", \"currency\": \"CAD\"}}]}"
+  expect "why the entry is refused" "$(field '.errors[0] | "\(.field) \(.code)"')" "lines[0].internal_order_id budget_exceeded"
+  as carla
+  api 200 "$years" getInternalOrderBudget -p "id=$order"
+  expect "the overall budget, unchanged" "$(field '"\(.consumed_percent) \(.availability)"')" "37.50 above_warning"
+  expect "this year's actual, unchanged" "$(field ".annual_budgets[] | select(.fiscal_year == $YEAR) | .actual.amount")" 1500.00
   passed
+}
+
+# annual_budgets YEAR AMOUNT ... is a budget patch giving the order these
+# budgets in CAD by fiscal year (T60l).
+annual_budgets() {
+  local items=()
+  while [ $# -gt 0 ]; do
+    items+=("{\"fiscal_year\": $1, \"budget\": {\"amount\": \"$2\", \"currency\": \"CAD\"}}")
+    shift 2
+  done
+  local IFS=,
+  printf '{"annual_budgets": [%s]}' "${items[*]}"
 }
 
 # center_costs CENTER ACCOUNT is what the cost center's report shows on the

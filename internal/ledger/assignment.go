@@ -63,8 +63,9 @@ type CostObjects interface {
 	// balance, when it reaches the leading ledger, whose entry it names
 	// (its id, drawn before the entry is inserted); it holds their budgets
 	// until the transaction ends, so two postings to an order are checked
-	// one after the other.
-	Consume(ctx context.Context, legalEntity uuid.UUID, currency string, entry uuid.UUID, posted map[uuid.UUID]money.Minor) (uuid.UUID, error)
+	// one after the other. year is the posting's fiscal year, which an
+	// order's annual budget is checked in (T60l).
+	Consume(ctx context.Context, legalEntity uuid.UUID, currency string, entry uuid.UUID, year int16, posted map[uuid.UUID]money.Minor) (uuid.UUID, error)
 }
 
 // CostOrder is an internal order as a posting reads it: its company, its
@@ -252,8 +253,11 @@ func entered(l Line) bool {
 // against their budgets' availability control (consume), when the posting
 // reaches the leading ledger, whose entry is leading: an order's actual
 // costs, which its budget is set against, are the leading ledger's
-// (ADR-0064 §2), so an entry in parallel ledgers alone consumes none.
-func (e *Endpoints) assignOrders(ctx context.Context, le tenancy.Entity, lines []Line, leading *uuid.UUID) error {
+// (ADR-0064 §2), so an entry in parallel ledgers alone consumes none. year
+// is the posting's fiscal year, derived from its date by the company's
+// calendar (postingPeriod), which an order's annual budget is checked in
+// (T60l).
+func (e *Endpoints) assignOrders(ctx context.Context, le tenancy.Entity, year int16, lines []Line, leading *uuid.UUID) error {
 	ids := centerIDs(lines, func(l Line) *uuid.UUID { return l.InternalOrderID })
 	if len(ids) == 0 {
 		return nil
@@ -276,7 +280,7 @@ func (e *Endpoints) assignOrders(ctx context.Context, le tenancy.Entity, lines [
 	if leading == nil {
 		return nil
 	}
-	return e.consume(ctx, le, lines, *leading)
+	return e.consume(ctx, le, year, lines, *leading)
 }
 
 // consume asks the controlling context about the orders the lines add to
@@ -285,7 +289,7 @@ func (e *Endpoints) assignOrders(ctx context.Context, le tenancy.Entity, lines [
 // and is never refused for it; a reversal is never asked (holdOrders). A
 // refused order is named on its first line (422
 // ledger.internal_order_invalid, budget_exceeded).
-func (e *Endpoints) consume(ctx context.Context, le tenancy.Entity, lines []Line, entry uuid.UUID) error {
+func (e *Endpoints) consume(ctx context.Context, le tenancy.Entity, year int16, lines []Line, entry uuid.UUID) error {
 	totals := map[uuid.UUID]money.Minor{}
 	for _, l := range lines {
 		if l.InternalOrderID != nil {
@@ -300,7 +304,7 @@ func (e *Endpoints) consume(ctx context.Context, le tenancy.Entity, lines []Line
 	if len(totals) == 0 {
 		return nil
 	}
-	refused, err := e.CostObjects.Consume(ctx, le.ID, le.LocalCurrency, entry, totals)
+	refused, err := e.CostObjects.Consume(ctx, le.ID, le.LocalCurrency, entry, year, totals)
 	if err != nil {
 		return fmt.Errorf("ledger: budgets of the internal orders of the lines: %w", err)
 	}
