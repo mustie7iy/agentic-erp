@@ -1575,7 +1575,9 @@ parity-tested; the everyday words `stock` and `inventory` mean
   datasets hold today's stock. They are no period's figures: the metrics
   list no date and no fiscal period, so a breakdown or filter by either is
   422 `analytics.invalid_query`, and a watcher or a forecast of them (which
-  query by fiscal year) is refused alike. `changed_on` only says how far the
+  query by fiscal year) is refused alike; a model, a change request's
+  included, holds no metric over them that lists or filters by one
+  (`checkToday`; review round 1). `changed_on` only says how far the
   data reaches (`data_through`), on both paths.
 - *Valuated stock, transit included.* The quantity is the valuation's, so
   quantity and value describe the same stock: stock in transit to the plant
@@ -1628,8 +1630,11 @@ parity-tested; the everyday words `stock` and `inventory` mean
   company the caller may act in, after each company's other reads; the
   store requires both in that order (`FactDatasets`), and the analytics
   eval's agent role holds them (`evals/analytics/suite.yaml`).
-- *Workbooks, CSV and simulations.* A quantity measure is followed by its
-  unit's column (`<name>_unit`), as a money measure by its currency's; a
+- *Workbooks, CSV, dashboards, the agent and simulations.* A quantity
+  measure is followed by its unit's column (`<name>_unit`), as a money
+  measure by its currency's; a dashboard's tile and table cell show each
+  quantity with its unit, and the analytics agent's `run_query` gives each
+  quantity cell as its value and unit (`withUnits`; review round 1); a
   change request's simulation breaks a quantity metric down by unit as it
   breaks money down by currency. No figure of them is drilled through (the
   reader lists no documents of a dataset of quantities).
@@ -1652,7 +1657,9 @@ parity-tested; the everyday words `stock` and `inventory` mean
 - *Evidence.* analytics `TestSourceReadsStock`, `TestSourceStockErrors`,
   `TestSourceErrors`, `TestSourcePermissions`, `TestQuantityDatasets`,
   `TestQuantityMetrics`, `TestQuantityAndMoneyNeverCombine`,
-  `TestQuantityValues`, `TestDatasetContractShape`; datasets `TestKind`;
+  `TestQuantityValues`, `TestTodayHasNoPeriod`, `TestQuantityShown`,
+  `TestStockIsNoPeriodsFigure`, `TestDatasetContractShape`; endpoint
+  `TestQuantities`; datasets `TestKind`;
   extract `TestStock`, `TestColumnsAreTheContract`; reader
   `TestStockQuantities`, `TestScanQuantities`; store `TestParity` (every
   query of the two metrics, the permissions `stock`, isolation of both
