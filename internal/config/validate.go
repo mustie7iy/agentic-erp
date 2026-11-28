@@ -95,6 +95,13 @@ func Validate(c *Config, exponents currency.Exponents) []Finding {
 		registrations[co.Code] = v.taxRegistrations(p, &co, seen)
 	}
 	v.taxRegistrationsAcross(c, registrations)
+	v.sections(c)
+	return v.out
+}
+
+// sections runs the checks of the document's tenant-wide sections, each
+// on its own.
+func (v *validator) sections(c *Config) {
 	v.paymentTerms(c)
 	v.purchasing(c)
 	v.payments(c)
@@ -117,7 +124,6 @@ func Validate(c *Config, exponents currency.Exponents) []Finding {
 	default:
 		v.err("output.purchase_order_channel", "must be email, edi or print")
 	}
-	return v.out
 }
 
 var (
