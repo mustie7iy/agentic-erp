@@ -1968,16 +1968,9 @@
         "c": []
        },
        {
-        "s": "D",
-        "t": "The liquidity forecast's budget data holds T53l1's receipts, so TestLiquidityForecastBudget and TestGroupLiquidityForecastBudget measure receivables.CashItems, collections.Holds.Held and sales.CashOrders at volume: customer items at a quarter of the supplier items (default, not the suppliers' volumes), customer and item dunning blocks, open dispute cases, and sales orders at the purchase orders' volume; measured at ERP_BUDGET_SCALE 1 and 2; with it the forecast's reads made faster without changing an answer (JIT off for the forecast's transaction, one configuration document per operation, the receipts' days found once, the customer items' currency exponents by lookup, entry ids sent as binary uuids)",
-        "r": "internal/cash budget_test.go budgetReceipts, budgetSalesOrders, budgetReceiptsRead, budgetCompany · cash withoutJIT, operation, activeDocument, received · ledger receivableSelect, entryArrays · ADR-0051 As built cashperf · 06 §6.5 budgets",
-        "src": "review:batch98",
-        "c": []
-       },
-       {
         "s": "T",
-        "t": "The liquidity forecast's read at the suppliers' volumes of customer items (100,000 beside 100,000 supplier items in one company, 20,000 beside 20,000 in each of five) and the 1.5 s median: both ledger reads of the supplier items (OpenItems.Owed and Offsetting) are at their floor as one nested loop of index lookups per item, so this needs the reads to overlap (companies and sources read in parallel on connections importing the request's snapshot, a capacity and security posture decision for the product owner) or P3's stored flow table",
-        "r": "ADR-0051 As built cashperf (the way on) · §6 P3 · internal/cash budget_test.go",
+        "t": "The liquidity forecast's response time with T53l1's receipts at volume. The data exists and is exercised for correctness, not timed: TestLiquidityForecastReceiptsAtVolume (25,000 open customer items beside the 100,000 supplier items, a quarter, with customer and item dunning blocks, open dispute cases and 10,000 sales orders) and TestGroupLiquidityForecastReceiptsAtVolume (5,000 and 2,000 in each of five companies) check that every customer item, hold and open order is read and counted; and cashperf made the reads 6-16% faster without changing an answer. The 3 s budget (PO 2026-11-04) is not held at that volume: measured 28 Nov at ERP_BUDGET_SCALE 1 after the speed-up, the company's median 2.70-3.24 s (slowest of 20 2.88-3.99 s), the group's median 2.97-4.39 s (slowest 3.08-6.18 s, the last at load 44), and at the suppliers' volumes of customer items (100,000 and 20,000 per company) 3.72/3.87 s and 4.47/6.33 s; the lane's 1.5 s median is further still. Both ledger reads of the supplier items (OpenItems.Owed and Offsetting) are at their floor as one nested loop of index lookups per item. So TestLiquidityForecastBudget and TestGroupLiquidityForecastBudget measure the data without receipts, as on main 159abba22, with the 3 s unchanged. To build once the product owner chooses: the companies' and sources' reads in parallel on connections importing the request's snapshot (a capacity and security posture decision), P3's stored flow table, or another budget at that volume; then the budget tests take the receipts' data",
+        "r": "internal/cash receipts_volume_test.go budgetReceipts, budgetSalesOrders, budgetReceiptsWant · cash withoutJIT, operation, activeDocument, received · ledger receivableSelect, entryArrays · ADR-0051 As built cashperf · §6 P3 · 06 §6.5 budgets",
         "src": "review:batch98",
         "c": []
        }
@@ -7603,6 +7596,20 @@
       "t": "Metric changes through the configuration approval loop: the semantic model is the configuration document's analytics section (semantic.yaml the seed until a change adds it), checked on submission (no metric derived from itself); words tier 1, definitions tier 2 with a simulation of the affected metrics (config.Evidence) by company and fiscal year before and after, read from the store as the requester (a store that cannot answer fails the simulation), each reader of the change request shown the values of their own companies alone and the summary's counts over those alone, the summary recorded with no count (configuration.Disclosure, fail closed); the endpoint answers under the active version and names it (config_version), or under an earlier version when asked (audit); agents propose, never activate",
       "r": "config.Analytics · analytics.FromConfig · analytics.Affected · endpoint.Section · endpoint.Simulation · configuration.Simulators · configuration.Disclosure · endpoint.Disclosure · configuration.Settings.Version · api/openapi.yaml AnalyticsQuery.config_version · ADR-0044 · T55g",
       "src": "baseline",
+      "c": []
+     },
+     {
+      "s": "T",
+      "t": "A count metric typed as money in a governed model shows as an amount with no currency: the model accepts type money for a count_distinct metric (checkSourceMetric checks the type only against quantities), and a tile, table cell and the agent's result then show the count as a money amount without its currency. To build: refuse a count typed as money when the model is parsed (a count is of type count), with the change request's validation naming the metric",
+      "r": "internal/analytics model.go checkSourceMetric, value.go · ADR-0044 · invmetrics' review (pre-existing)",
+      "src": "review:batch99",
+      "c": []
+     },
+     {
+      "s": "T",
+      "t": "A money column whose rows are in several currencies reaches the analytics agent as bare numbers: the agent's query result gives each money cell's amount without the currency the store and the endpoint keep beside it, so an answer could read two currencies' amounts as one. To build: the agent's result names each money cell's currency (as AnalyticsCell.currency does), with a test of a breakdown by company over two currencies",
+      "r": "internal/analytics agent.go, render.go · AnalyticsCell.currency · ADR-0044 (never sums foreign currency) · invmetrics' review (pre-existing)",
+      "src": "review:batch99",
       "c": []
      }
     ]

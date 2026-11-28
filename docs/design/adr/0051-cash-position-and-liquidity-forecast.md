@@ -677,8 +677,9 @@ owner):
   block set and released moves the item, on the merged tree
   (`TestLiquidityForecastReceipts`). A snapshot line keeps the customer's
   id (`customer_id`), never a name, so the personal data inventory is
-  unchanged. The budget data held no customer items yet: added by
-  cashperf (As built in §9, after T53e5).
+  unchanged. The budget data held no customer items yet: cashperf
+  wrote them, and they are read at volume for correctness, not timed
+  (As built in §9, after T53e5).
 
 ### 6. Where it is computed, and freshness (decision P3)
 **Position and forecast are computed at read time from PostgreSQL**
@@ -2072,22 +2073,33 @@ by default where §9, §10 and §15 leave it open):
 As built (cashperf, batch 99: the forecasts' read time with the receipts
 in the budget data; a performance fix, decided by default and listed for
 the product owner):
-- **Budget data** (default). The two forecast budgets now hold T53l1's
-  receipts: 200 customers; customer open items at a quarter of the
-  supplier items (25,000 in `TestLiquidityForecastBudget`'s company,
-  5,000 in each of the group budget's five), every ninth a credit without
-  terms, the others net 15-74 days; collections holding back every
-  twentieth customer by a dunning block and single invoices by an item
-  block or an open dispute case; and sales orders at the purchase
-  orders' volume (10,000, and 2,000 per company in the group, of five
-  items, every fifth open but for a first item billed by a posted
-  document, the others billed in full and still `confirmed`, as a billed
-  order stays). The leaf asked for the suppliers' volumes; a quarter is
-  the default because a company typically issues fewer, larger invoices
-  than it receives (from memory, on the specialist list), and at equal
-  volumes the reads cannot hold the 3 s (figures below). Each budget
-  checks that the read took `receivable`, `receivable_blocked` and
-  `sales_order` flows (`budgetReceiptsRead`).
+- **Budget data** (default; the gate's data decided by the coordinator on
+  28 Nov, integration batch 99F). The lane wrote T53l1's receipts at
+  volume: 200 customers; customer open items at a quarter of the
+  supplier items (25,000 beside Maple Inc's 100,000, 5,000 in each of the
+  group's five companies), every ninth a credit without terms, the
+  others net 15-74 days; collections holding back every twentieth
+  customer by a dunning block and single invoices by an item block or an
+  open dispute case; and sales orders at the purchase orders' volume
+  (10,000, and 2,000 per company in the group, of five items, every
+  fifth open but for a first item billed by a posted document, the
+  others billed in full and still `confirmed`, as a billed order stays).
+  The leaf asked for the suppliers' volumes; a quarter is the default
+  because a company typically issues fewer, larger invoices than it
+  receives (from memory, on the specialist list). With these receipts
+  the forecasts do not hold the 3 s (figures below), so the budget tests
+  (`TestLiquidityForecastBudget`, `TestGroupLiquidityForecastBudget`)
+  measure the data they measured before, without receipts, with the 3 s
+  unchanged and `ERP_BUDGET_SCALE` not raised; the receipts' data is read
+  once at that volume by `TestLiquidityForecastReceiptsAtVolume` and
+  `TestGroupLiquidityForecastReceiptsAtVolume`, which check the answers,
+  not the time: per currency the `receivable` flows add up to every
+  customer item collections does not hold back, the `receivable_blocked`
+  flows and `blocked_receipts` to those it does, and the `sales_order`
+  flows to the open orders' values with their tax, one flow an order (a
+  customer left with credits alone, its invoices all held, has no
+  receipt, as the netting rule says). Holding the 3 s at that volume
+  waits for the product owner (the way on, below; a tracker leaf).
 - **Where the time goes** (profile of both budgets: `EXPLAIN (ANALYZE,
   BUFFERS)` of each source's read as `erp_app` in the tenant, a Go CPU
   profile of the handler, per-source timings). Of the single company's
@@ -2123,9 +2135,9 @@ the product owner):
   (`entryArrays`), which pgx sends as binary uuids rather than through
   `uuid.UUID`'s text `driver.Valuer`. No index, migration or contract
   change.
-- **Figures** (scale 1, the median and the slowest of 20, on the shared
-  10-core machine, other lanes' gates beside; each run started at a load
-  below 6, and the loads at their ends were 3.9 to 44). Before, on this
+- **Figures** (on the receipts' data; scale 1, the median and the slowest
+  of 20, on the shared 10-core machine, other lanes' gates beside; each
+  run started at a load below 6, and the loads at their ends were 3.9 to 44). Before, on this
   data: the company's forecast 3.30/3.82, 3.14/3.32, 3.07/3.30, 3.12/3.33,
   3.23/3.41 and 3.42/4.44 s; the group's 3.80/4.17, 3.23/3.35, 3.24/3.32,
   3.38/4.44, 3.21/3.23 and 4.00/5.21 s. After: the company's 3.20/3.99,
@@ -2151,8 +2163,10 @@ the product owner):
   sales reads, run in parallel on connections that import the request's
   snapshot (`pg_export_snapshot`, `SET TRANSACTION SNAPSHOT`), so they
   still read one database state (§6) at the price of several connections
-  per request, a capacity and security posture question; or (b) P3's
-  stored flow table. Nothing smaller moves the two ledger reads.
+  per request, a capacity and security posture question; (b) P3's
+  stored flow table; or (c) another budget at that volume. Nothing
+  smaller moves the two ledger reads. Until the product owner chooses,
+  the budgets measure the data without receipts (Budget data, above).
 
 ### 10. Currency conversion
 Amounts are kept and shown in their own currency first: a bank's balance

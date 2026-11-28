@@ -132,7 +132,8 @@ func TestPlanMetrics(t *testing.T) {
 
 // TestPlanQueries: a query of a plan metric names one plan category by its
 // code and no ledger; one of no plan metric may name a category, which
-// changes nothing.
+// changes nothing; a stock metric needs none and still refuses a period
+// that a plan metric beside it takes.
 func TestPlanQueries(t *testing.T) {
 	m, _ := DefaultModel()
 	for name, c := range map[string]struct {
@@ -145,6 +146,13 @@ func TestPlanQueries(t *testing.T) {
 		"a code too long": {Query{Measures: []string{"expenses"}, PlanCategory: "ABCDEFGHIJK"}, "is not a plan category's code"},
 		"no plan metric":  {Query{Measures: []string{"expenses"}, PlanCategory: "PLAN"}, ""},
 		"a plan metric":   {Query{Measures: []string{"profit_center_plan_variance"}, PlanCategory: "FC_2026"}, ""},
+		// The stock metrics (invmetrics) beside the plans (ccplan): a stock
+		// query names no plan category, and the plans' fiscal year does not
+		// make today's stock a period's.
+		"stock, no category": {Query{Measures: []string{"stock_value", "stock_quantity"}, By: []string{"plant", "material"}}, ""},
+		"stock beside a plan by year": {Query{Measures: []string{"plan_amount", "stock_value"}, By: []string{"fiscal_year"}, PlanCategory: "PLAN"},
+			"fiscal_year"},
+		"a plan by year": {Query{Measures: []string{"plan_amount", "plan_variance"}, By: []string{"fiscal_year", "fiscal_month"}, PlanCategory: "PLAN"}, ""},
 	} {
 		t.Run(name, func(t *testing.T) {
 			err := Validate(m, c.q)

@@ -39,11 +39,14 @@ type Source struct {
 	Centers bool
 }
 
-// Permissions are those the reads of Facts need, in the order it reads,
-// for the fact tables it builds: the API refuses a read without its
-// permission, and with it the whole answer. The store's answer is held to
-// them too (store.Source.Requires), so that it names no account or vendor
-// the database path could not read (ADR-0044).
+// Permissions are those the reads of Facts need for the fact tables it
+// builds: the names' first, then FactDatasets' in its order (the order the
+// tables are built in, not quite that of the reads: Facts lists the plan
+// categories, under controlling.plan.read, before any company's lines).
+// The order only names them; the API refuses a read without its
+// permission, and with it the whole answer, whichever is missing. The
+// store's answer is held to them too (store.Source.Requires), so that it
+// names no account or vendor the database path could not read (ADR-0044).
 func (s Source) Permissions() []string {
 	out := []string{"tenancy.org.read"}
 	if s.namesPartners() {

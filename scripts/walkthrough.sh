@@ -3397,8 +3397,12 @@ step_cash() {
   listed=$(field '[.items[] | select(.reference == "WT-1043")] | length')
   api 200 '"position read on \(.read_date): memo flows at RBC \([.banks[] | select(.house_bank_code == "RBC") | .days[].flows[]? | select(.source == "memo") | .amount.amount] | join(" "))"' \
     getCashPosition -p "legal_entity_id=$LE" -p days=7
-  counted=$(field '[.banks[] | select(.house_bank_code == "RBC") | .days[].flows[]? | select(.source == "memo" and .amount.amount == "1000.00")] | length')
-  [ "$(field .read_date)" != "$toronto" ] || expect "the record listed active and counted in the position on Toronto's date" "$listed $counted" "1 1"
+  # The position sums a bank's memo flows of a day: when Toronto's day is a
+  # weekend day (a run started on a Friday evening that passed midnight),
+  # WT-1043 moves to Monday, WT-1042's day, and the two are one flow of
+  # 26000.00. So the memo flows' total shows WT-1043 counted beside WT-1042.
+  counted=$(field '[.banks[] | select(.house_bank_code == "RBC") | .days[].flows[]? | select(.source == "memo") | .amount.amount | tonumber] | add')
+  [ "$(field .read_date)" != "$toronto" ] || expect "the record listed active and counted in the position on Toronto's date" "$listed $counted" "1 26000"
   forecast
   forecast_sources
   passed
