@@ -84,7 +84,7 @@ func writeAnnual(ctx context.Context, tx pgx.Tx, tenant, order uuid.UUID, versio
 }
 
 // annualTotal is what the years' budgets add up to: at most
-// maxAnnualBudgets amounts, each zero or more, so an overflow is the
+// 20 amounts (the contract's maxItems), each zero or more, so an overflow is the
 // refusal of an amount no budget can hold.
 func annualTotal(annual []annualBudget) (money.Minor, error) {
 	amounts := make([]money.Minor, len(annual))

@@ -1234,6 +1234,13 @@ annual values, from memory).
   6. Setting annual values is the budget's `PATCH` (a person's, `x-agent:
      false`, `controlling.order.budget`, already on the controlling
      agent's never list): no new operation, no new permission.
+  7. A return is refused below the annual values' total rather than
+     taking the excess off the years: which year gives budget back is
+     the controller's to say (a year's return is in the "Later").
+  8. A posting above both warning limits, the overall and its year's,
+     publishes `InternalOrderBudgetWarned` once for each, the year's
+     naming `fiscal_year`, so each budget's warnings can be followed on
+     their own.
 - **Walkthrough**: `step_order_budget` extended: Carla's annual budgets
   of CAD 2,500.00 and 2,000.00 are refused (above the overall
   CAD 4,000.00); she gives this fiscal year and the next CAD 2,000.00

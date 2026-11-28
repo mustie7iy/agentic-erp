@@ -2,6 +2,7 @@ package controlling_test
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"math"
 	"strings"
@@ -12,6 +13,7 @@ import (
 	"github.com/mustie7iy/agentic-erp/api/gen"
 	"github.com/mustie7iy/agentic-erp/internal/app/apitest"
 	"github.com/mustie7iy/agentic-erp/internal/config"
+	"github.com/mustie7iy/agentic-erp/internal/controlling"
 	"github.com/mustie7iy/agentic-erp/internal/money"
 	"github.com/mustie7iy/agentic-erp/internal/platform/fixture"
 	"github.com/mustie7iy/agentic-erp/internal/platform/pgtest"
@@ -230,4 +232,22 @@ func TestInternalOrderAnnualBudgetBeyondAnAmount(t *testing.T) {
 	pgtest.Exec(t, `INSERT INTO controlling.order_budget_year (tenant_id, internal_order_id, budget_version, fiscal_year, amount)
 		VALUES ($1, $2, 2, 2026, 9223372036854775807)`, p.Tenant.ID, order)
 	p.Problem(500, "platform.internal", "GET", "/v1/internal-orders/"+id+"/budget", "", "")
+}
+
+// TestInternalOrderAnnualConsumptionBeyondAnAmount: an order's actual
+// that a posting would take beyond what an amount holds is an error of
+// the check, never a wrong figure.
+func TestInternalOrderAnnualConsumptionBeyondAnAmount(t *testing.T) {
+	p := setup(t)
+	id := p.releasedOrder(t, "FAIR-26")
+	p.Must(200, "PATCH", "/v1/internal-orders/"+id+"/budget", `{"budget": {"amount": "1.00", "currency": "EUR"}, "availability_control": {"refuse_percent": 100}}`, `"0"`)
+	entry, _ := p.charge(t, id, "2026-05-10", p.office, "1.00")
+	p.copyTo2025(t, entry["id"], math.MaxInt64-100) // the order's actual is now the most an amount holds
+	err := apitest.InRequest(t, p.Tenant, p.Tenant.Human, func(ctx context.Context) error {
+		_, err := controlling.CostObjects{}.Consume(ctx, p.DE, "EUR", uuid.New(), 2026, map[uuid.UUID]money.Minor{uuid.MustParse(id): 100})
+		return err
+	})
+	if !errors.Is(err, money.ErrOverflow) {
+		t.Errorf("a consumption beyond an amount: got %v, want %v", err, money.ErrOverflow)
+	}
 }

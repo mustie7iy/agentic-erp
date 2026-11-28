@@ -174,6 +174,10 @@ func (e *Endpoints) budgetAgainstActual(ctx context.Context, o Order, le tenancy
 	if len(b.Annual) == 0 {
 		return out, nil
 	}
+	// A second read of the lines: a posting committed between the two may
+	// show in the years and not yet in the overall actual, as two reads
+	// of a report a moment apart would; the posting's own check reads
+	// both under the budget's lock (Consume).
 	years, err := e.Ledger.OrderYearBalances(ctx, le.ID, o.ID)
 	if err != nil {
 		return gen.InternalOrderBudget{}, fmt.Errorf("controlling: actual costs of internal order %s by fiscal year: %w", o.ID, err)
