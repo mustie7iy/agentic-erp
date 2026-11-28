@@ -319,13 +319,12 @@ func (pl *planner) derived(name string) (resolved, bool) {
 			// Null and empty alike are none, as the database path reads the codes.
 			return resolved{expr: "(COALESCE(" + ident(pl.fact.Dataset, col) + ", '') <> '')"}, true
 		}
-		if name != "cleared" || pl.joins["accounts"] == nil {
-			continue
+		if name == "cleared" && pl.joins["accounts"] != nil {
+			pl.used["accounts"], pl.used[d.From] = true, true
+			f, o := pgx.Identifier{pl.fact.Dataset}.Sanitize(), pgx.Identifier{d.From}.Sanitize()
+			return resolved{expr: "(COALESCE(" + ident("accounts", "vendor_recon") + ", false) AND NOT EXISTS (SELECT 1 FROM " + o +
+				" WHERE " + o + ".document_id = " + f + ".document_id AND " + o + ".line_no = " + f + ".line_no))"}, true
 		}
-		pl.used["accounts"], pl.used[d.From] = true, true
-		f, o := pgx.Identifier{pl.fact.Dataset}.Sanitize(), pgx.Identifier{d.From}.Sanitize()
-		return resolved{expr: "(COALESCE(" + ident("accounts", "vendor_recon") + ", false) AND NOT EXISTS (SELECT 1 FROM " + o +
-			" WHERE " + o + ".document_id = " + f + ".document_id AND " + o + ".line_no = " + f + ".line_no))"}, true
 	}
 	return resolved{}, false
 }

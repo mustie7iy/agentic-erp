@@ -1516,7 +1516,9 @@ T56i's three slices.
   (`FactDatasets`), so a plan metric needs both, and the store requires
   both in the same order; `plan_variance` needs the journal's too. A plan
   by a center's name or node reads the centers (`NamesCenters`) and needs
-  `ledger.cost_center.read`, as the journal's do.
+  `ledger.cost_center.read`, as the journal's do. The analytics eval's
+  agent role reads them too (`evals/analytics/suite.yaml`), as it reads
+  every fact table it builds.
 - *Simulation.* A change request's simulation names no plan category, so
   the values of plan metrics it changes are not simulated: it passes and
   names them (`metrics_not_simulated`, also when the store cannot answer
