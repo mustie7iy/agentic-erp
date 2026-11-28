@@ -104,6 +104,12 @@ func TestMovementTypesOfCountAndShipping(t *testing.T) {
 			}
 		}
 	}
+	// 000506's down (S2b5) goes first: it gives sales.delivery back the
+	// rule 000410's down drops. No test commits a partial goods issue,
+	// which its down refuses to lose.
+	if err := exec(tx, migrationNamed(t, "000506_partial_goods_issue").Down); err != nil {
+		t.Fatalf("000506_partial_goods_issue's down: %v", err)
+	}
 	// 000504's down refuses to revert while a customer's return into stock
 	// exists (this test's and those other tests committed).
 	if err := all(tx, step("DELETE FROM sales.return_receipt_item_cost"), step("DELETE FROM sales.return_receipt_posting"),
