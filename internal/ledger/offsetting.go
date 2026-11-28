@@ -52,10 +52,7 @@ func (OpenItems) Offsetting(ctx context.Context, entries []EntryRef) (map[EntryR
 	if err != nil {
 		return nil, err
 	}
-	years, ids := make([]int16, len(entries)), make([]uuid.UUID, len(entries))
-	for i, e := range entries {
-		years[i], ids[i] = e.FiscalYear, e.EntryID
-	}
+	years, ids := entryArrays(entries)
 	rows, _ := tx.Query(ctx, `SELECT l.fiscal_year, l.journal_entry_id, l.account_id, a.number, l.amount_tc, coalesce(l.tax_code, ''),
 			coalesce((SELECT min(i.account_key) FROM ledger.tax_item i WHERE i.tenant_id = l.tenant_id AND i.fiscal_year = l.fiscal_year
 				AND i.journal_entry_id = l.journal_entry_id AND i.code = l.tax_code AND i.account_id = l.account_id), '')
@@ -89,10 +86,7 @@ func (OpenItems) Sources(ctx context.Context, sourceContext string, entries []En
 	if err != nil {
 		return nil, err
 	}
-	years, ids := make([]int16, len(entries)), make([]uuid.UUID, len(entries))
-	for i, e := range entries {
-		years[i], ids[i] = e.FiscalYear, e.EntryID
-	}
+	years, ids := entryArrays(entries)
 	rows, _ := tx.Query(ctx, `SELECT e.fiscal_year, e.id, e.source_document_id
 		FROM unnest($1::smallint[], $2::uuid[]) AS x(y, id)
 		JOIN ledger.journal_entry e ON e.fiscal_year = x.y AND e.id = x.id
@@ -108,4 +102,17 @@ func (OpenItems) Sources(ctx context.Context, sourceContext string, entries []En
 		return nil, errs.Wrapf(err, "ledger: source documents of %d entries", len(entries))
 	}
 	return out, nil
+}
+
+// entryArrays are the entries' fiscal years and ids as query arguments.
+// An id goes as its 16 bytes, which pgx encodes as a uuid directly; a
+// uuid.UUID it encodes through its driver.Valuer, as text parsed back
+// (cashperf: about 4% of the group liquidity forecast's CPU, for the
+// entries of its 100,000 items).
+func entryArrays(entries []EntryRef) ([]int16, [][16]byte) {
+	years, ids := make([]int16, len(entries)), make([][16]byte, len(entries))
+	for i, e := range entries {
+		years[i], ids[i] = e.FiscalYear, e.EntryID
+	}
+	return years, ids
 }
