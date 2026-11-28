@@ -14354,18 +14354,21 @@ step_goods_movements() {
 # unit and value in CAD. Rita, who reads no material or valuation, gets
 # no row.
 stock_analytics() {
-  local plant q got want
+  local plant q got want plain
   say "Ines asks the semantic layer for the plant's stock as it is now: stock_quantity, in each material's base unit,"
   say "and stock_value, in Maple's CAD, by material and material group (ADR-0044 As built, inventory metrics):"
   QUIET=1 api 200 '' listMaterialValuations -p "plant_id=$PLANT" -p page_size=200
   expect "the plant's valuations on one page" "$(field '.next_page_token // ""')" ""
   plant=$(field '.items[0].plant_code')
-  want=$(field '[.items[] | "\(.material_number) \(.quantity.value | tonumber) \(.quantity.unit) \(.value.amount) \(.value.currency)"] | sort | join("; ")')
+  # A quantity without its trailing zeros: the valuations write 188, the
+  # metric 188.000000 (six digits).
+  plain='def plain: if test("[.]") then sub("0+$"; "") | sub("[.]$"; "") else . end;'
+  want=$(field "$plain"' [.items[] | "\(.material_number) \(.quantity.value | plain) \(.quantity.unit) \(.value.amount) \(.value.currency)"] | sort | join("; ")')
   q="{\"measures\": [\"stock_quantity\", \"stock_value\"], \"by\": [\"material\", \"material_group\"], \"companies\": [\"$CC\"],
       \"where\": [{\"dim\": \"plant\", \"op\": \"in\", \"values\": [\"$plant\"]}], \"order_by\": \"material\"}"
   api 200 '"answered from \(.source) as of \(.as_of)", (.rows[] | "  " + (map(if .value == null then "-" else "\(.value)\(if .currency then " " + .currency elif .unit then " " + .unit else "" end)" end) | join("  ")))' \
     runAnalyticsQuery -body "$q"
-  got=$(field '[.rows[] | "\(.[0].value) \(.[2].value | tonumber) \(.[2].unit) \(.[3].value) \(.[3].currency)"] | sort | join("; ")')
+  got=$(field "$plain"' [.rows[] | "\(.[0].value) \(.[2].value | plain) \(.[2].unit) \(.[3].value) \(.[3].currency)"] | sort | join("; ")')
   expect "the measures' definitions" "$(field '[.definitions[].name] | join(" ")')" "stock_quantity stock_value"
   expect "each material's stock in $plant, the valuations' own" "$got" "$want"
   [ -n "$want" ] || fail "no valuation in $plant: step 124's are not there"
