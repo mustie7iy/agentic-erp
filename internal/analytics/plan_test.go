@@ -181,7 +181,8 @@ func TestPlanQueries(t *testing.T) {
 // TestAgentAsksAPlan: the analytics agent's run_query takes the plan
 // category the question names and passes it to the query; a query of a
 // plan metric without it goes back to the model refused with the
-// endpoint's reason, so it asks again with the category (ADR-0044 As built, the plan category in the agent).
+// endpoint's reason, so it asks again with the category (ADR-0044 As
+// built, the plan category in the agent).
 func TestAgentAsksAPlan(t *testing.T) {
 	m, _ := DefaultModel()
 	var asked []string
@@ -239,8 +240,13 @@ func TestCatalogMarksPlans(t *testing.T) {
 		marked[met["name"].(string)] = met["reads_plan"]
 	}
 	for name, want := range map[string]any{"plan_amount": true, "plan_variance": true, "profit_center_plan_variance": true, "revenue": nil,
-		"cost_center_actual_amount": nil} {
-		if got := marked[name]; got != want {
+		"cost_center_actual_amount": nil, "stock_value": nil, "stock_quantity": nil} {
+		got, ok := marked[name]
+		if !ok {
+			t.Errorf("%s: not in the catalog, want it listed", name)
+			continue
+		}
+		if got != want {
 			t.Errorf("%s reads_plan: got %v, want %v", name, got, want)
 		}
 	}

@@ -60,11 +60,10 @@ const (
 
 // Check refuses a forecast the method or the metric cannot make: an
 // unknown grain or method, a window given to a method without one or
-// missing from moving_average, more periods ahead than a year has for
-// the same period a year before, a ratio, whose average is not the ratio
-// of averages, and a metric read from a plan, whose periods ahead the plan
-// itself states. An unknown metric is left to the query, which refuses
-// it.
+// missing from moving_average, more periods ahead than a year has for the
+// same period a year before, a ratio, whose average is not the ratio of
+// averages, and a metric read from a plan, whose periods ahead the plan
+// itself states. An unknown metric is left to the query, which refuses it.
 func (s ForecastSpec) Check(m *Model) error {
 	g, ok := grains[s.Grain]
 	invalid := func(field, detail string) error {

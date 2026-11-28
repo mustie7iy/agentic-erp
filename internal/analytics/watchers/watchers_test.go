@@ -294,6 +294,12 @@ func TestRefusals(t *testing.T) {
 		"a plan without its category": {`"name": "x", "metric": "plan_variance", "grain": "year", "condition": {"kind": "change", "percent": "1"}`, "analytics.invalid_query", ""},
 		"a category of no plan": {`"name": "x", "metric": "revenue", "plan_category": "FC", "grain": "year", "condition": {"kind": "change", "percent": "1"}`,
 			"analytics.invalid_watcher", "plan_category"},
+		// The stock metrics (batch 99F) are no plan's: a category is refused
+		// as on any other, and without one the query refuses them as before,
+		// a watcher's periods being fiscal ones the stock as it is now lacks.
+		"a category of the stock": {`"name": "x", "metric": "stock_value", "plan_category": "FC", "grain": "year", "condition": {"kind": "change", "percent": "1"}`,
+			"analytics.invalid_watcher", "plan_category"},
+		"the stock": {`"name": "x", "metric": "stock_quantity", "grain": "year", "condition": {"kind": "change", "percent": "1"}`, "analytics.invalid_query", ""},
 	} {
 		t.Run(name, func(t *testing.T) {
 			p := e.Problem(422, c.code, "POST", "/v1/metric-watchers", "{"+c.body+"}", "")

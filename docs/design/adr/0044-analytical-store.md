@@ -1615,6 +1615,19 @@ per query, as T56i3 decided.
   `TestRefusals`; db `TestMetricWatcherPlanCategory`,
   `TestMetricWatcherPlanCategoryDown`; cmd/erp `TestEvalSuites`
   (analytics).
+- *Beside the stock metrics and the settlement runs (batch 100F).* The
+  stock metrics read no plan: a watcher of one naming a category is 422
+  `analytics.invalid_watcher` like any other, one without is refused by
+  its query as before (watchers `TestRefusals`), `list_metrics` leaves
+  them unmarked (`TestCatalogMarksPlans`) and the forecast's refusal of a
+  plan does not take them (`TestForecastRefusals`). The plan refusals are
+  the model's, made before any permission of the data is checked, so the
+  order in which the two paths check permissions (a leaf of batch 99F)
+  does not change them: watchers `TestRefusals` and endpoint
+  `TestForecastRefusals` run as a caller without `controlling.plan.read`.
+  An internal order settled by a settlement run to a cost center is in
+  that center's actual once on both paths, so its `plan_variance` sets
+  it against the plan once (store `TestSettledOrderVariance`).
 
 **Inventory metrics (the leaf "Inventory metrics as that module lands",
 ADR-0082 S1d; decided by default).** Two fact datasets, snapshots

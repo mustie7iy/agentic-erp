@@ -274,6 +274,38 @@ func balancesOf(t *testing.T, c plan, order string) []string {
 	return []string{fmt.Sprint("totals ", amount("debit"), " ", amount("credit"), " ", amount("balance"), " ", tot["balance"].(map[string]any)["currency"])}
 }
 
+// TestSettlementRunPeriodNotOpen (batch 100F, the run beside the period
+// lock and the close): a run of a period closed, or locked as a signed-off
+// period is (ADR-0058), after it started refuses each order the ledger
+// refuses with the ledger's own problem (409 ledger.period_not_open),
+// reports it as the order's outcome and completes; it posts nothing into
+// the period.
+func TestSettlementRunPeriodNotOpen(t *testing.T) {
+	for _, status := range []string{"closed", "locked"} {
+		t.Run(status, func(t *testing.T) {
+			s := runSetup(t)
+			in := s.startRun(t, runBody(s.DE, 2026, 5))
+			periods, _ := s.Must(200, "GET", fmt.Sprintf("/v1/fiscal-periods?legal_entity_id=%s&fiscal_year=2026&order_by=period&page_size=5", s.DE), "", "")
+			may := apitest.List(t, periods, "items")[4].(map[string]any)
+			path := "/v1/fiscal-periods/" + may["id"].(string)
+			_, tag := s.Must(200, "POST", path+":close", "", fmt.Sprintf(`"%v"`, may["version"]))
+			if status == "locked" {
+				s.Tenant.Grant(t, "ledger.period.lock", s.Tenant.Human)
+				s.Must(200, "POST", path+":lock", "", tag)
+			}
+			s.carryOut(t, in)
+			m, _ := s.Must(200, "GET", fmt.Sprint(runsPath, "/", in.RunID), "", "")
+			want(t, "the run", settlementRunLine(m), "completed 3/0/0/3/0 0.00 EUR")
+			want(t, "its orders", strings.Join(s.runOrders(t, in.RunID, ""), "; "),
+				"A refused ledger.period_not_open; B refused ledger.period_not_open; C refused controlling.settlement_rule_missing")
+			var posted int
+			pgtest.Scan(t, `SELECT count(*) FROM ledger.journal_entry WHERE tenant_id = $1 AND posting_date >= '2026-05-01' AND posting_date <= '2026-05-31'
+				AND source_context = 'controlling'`, []any{s.Tenant.ID}, &posted)
+			want(t, "the settlements posted into May", posted, 0)
+		})
+	}
+}
+
 // TestSettlementRunTwice: each step run again after a commit whose
 // completion was lost finds its work done: the plan returns the same
 // batches, a batch settles no order twice, a finish or failure of a run

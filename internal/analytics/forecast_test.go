@@ -165,6 +165,11 @@ func TestForecastRefusals(t *testing.T) {
 	if err := ok.Check(m); err != nil {
 		t.Errorf("a valid forecast: got %v", err)
 	}
+	// A stock metric is no plan's (batch 99F): the plan's refusal does not
+	// take it; its history's query refuses its fiscal periods instead.
+	if err := (ForecastSpec{Metric: "stock_value", Grain: "month", Ahead: 3, Method: MovingAverage, Window: 3}).Check(m); err != nil {
+		t.Errorf("a forecast of the stock: got %v, want it left to the query", err)
+	}
 	if q := ok.Query(); strings.Join(q.Measures, " ")+" by "+strings.Join(q.By, " ") != "revenue by fiscal_year fiscal_month" {
 		t.Errorf("query: got %v, want revenue by fiscal year and month", q)
 	}

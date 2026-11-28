@@ -1247,7 +1247,19 @@ and a second run of the period settles only what was posted since.
   outcome and settlement (as the order's settlements listing gives it,
   its reversal included). People only: `x-agent: false`; the controlling
   agent's and the close agent's never lists name
-  `startInternalOrderSettlementRun`.
+  `startInternalOrderSettlementRun`; their TestNever requires it
+  (batch 100F: the controlling agent's by the path
+  `/v1/internal-order-settlement-runs`, the preview, `x-autonomy: read`,
+  left out; the close agent's by name).
+- **Beside the period lock, the close and the plans (batch 100F).** A
+  run of a period closed or locked after it started (a signed-off
+  period is locked, ADR-0058) refuses each order the ledger refuses
+  with `ledger.period_not_open`, records it as the order's outcome and
+  completes, posting nothing into the period
+  (`TestSettlementRunPeriodNotOpen`). A settled order's cost is in its
+  receiver's actual once, on the store and the database path alike, so
+  `plan_variance` sets it against the plan once
+  (`TestSettledOrderVariance` in internal/analytics/store).
 - **Tables** (000510): `controlling.settlement_run` (company, period
   and its last day, the orders named, the orders selected, status,
   error, version; fixed once it ended, `settlement_run_ended_fixed`)
