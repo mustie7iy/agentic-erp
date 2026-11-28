@@ -28,7 +28,9 @@ func late(t *testing.T, r map[string]any, material string) string {
 // the 50 the stock lacks on the demand's day, and the line reports the
 // 100 as due late. Ben takes the proposal over, needed in three weeks:
 // the next run counts it as a receipt due late too and proposes the 50
-// again. A second order of 60 due in three days, before the demand,
+// again. Needed by no day, the proposal counts on the run's day and
+// covers the 50: nothing is short, so nothing is late. A second order of 60
+// due in three days, before the demand,
 // covers it: the rerun proposes nothing and reports nothing late.
 func TestPlanningRunDatedReceipts(t *testing.T) {
 	e := setup(t)
@@ -56,6 +58,12 @@ func TestPlanningRunDatedReceipts(t *testing.T) {
 	}
 	if got := late(t, again, e.bracket); got != "150 EA" {
 		t.Errorf("the second run's receipts due late: got %s, want the order's 100 and the proposal's 50", got)
+	}
+	_, rtag = e.requisition(t, proposal)
+	e.Must(200, "PATCH", "/v1/requisitions/"+proposal, `{"needed_by": null}`, rtag)
+	undated := e.run(t)
+	if got := line(t, undated, e.bracket) + " " + late(t, undated, e.bracket); got != "250 200 150 0 - -" {
+		t.Errorf("the proposal needed by no day: got %s, want it counted on the run's day, covering the 50, so nothing is short and nothing late", got)
 	}
 	e.orderedBy(t, "PO2", "draft", "60", day(3))
 	third := e.run(t)

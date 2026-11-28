@@ -17462,7 +17462,7 @@ step_mrp() {
   say "requirements; it stays a draft:"
   api 201 '"purchase order \(.document_number): \(.status), \(.items[0].quantity.value) \(.items[0].quantity.unit) due \(.items[0].delivery_date)"' \
     createPurchaseOrder -body "{\"legal_entity_id\": \"$LE\", \"supplier_id\": \"$SUPPLIER\", \"currency\": \"CAD\", \"order_date\": \"$TODAY\",
-      \"items\": [{\"material_id\": \"$nut\", \"description\": \"Nut N10\", \"plant_id\": \"$montreal\", \"quantity\": {\"value\": \"50\", \"unit\": \"EA\"},
+      \"items\": [{\"material_id\": \"$nut\", \"description\": \"Nut N10\", \"plant_id\": \"$montreal\", \"storage_location_id\": \"$store\", \"quantity\": {\"value\": \"50\", \"unit\": \"EA\"},
       \"unit_price\": {\"amount\": \"0.05\", \"currency\": \"CAD\"}, \"account_id\": \"$(account 6000)\", \"delivery_date\": \"$late\"}]}"
   say "Ben runs Montreal again: the order's 50 would cover both weeks' 45, but it comes after them, so it covers neither;"
   say "the run proposes the two lots again, each by its order's day, and the line reports the 50 as due late, an order"

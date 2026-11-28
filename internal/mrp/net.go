@@ -178,7 +178,9 @@ func sized(pl Plan, w *work, c counts) (Line, []lot, error) {
 	l := Line{MaterialID: m.ID, Unit: m.BaseUnit, ReorderPoint: money.PlainQuantity(rop), Demand: money.PlainQuantity(demand),
 		Stock: money.PlainQuantity(stock), Receipts: money.PlainQuantity(receipts), Shortage: money.PlainQuantity(short), LotSize: pl.Lots.Procedure,
 		Proposed: money.PlainQuantity(sum(lots))}
-	if late.Sign() > 0 {
+	// Rounded down to a quantity's decimals, so what is reported is never
+	// more than the receipts, nor a zero that is no report.
+	if late = money.FloorQuantity(late); late.Sign() > 0 {
 		q := money.PlainQuantity(late)
 		l.ReceiptsLate = &q
 	}

@@ -159,9 +159,9 @@ func roundUp(q, r *big.Rat) *big.Rat {
 // the shortage; the others size a quantity, the shortage itself (lot for
 // lot) or what brings the available quantity up to the maximum stock
 // level (the shortage when more: demand a receipt due later leaves
-// uncovered, dated.go), raise it to the minimum lot size, round it up to a multiple of
-// the rounding value and split it into lots of the maximum lot size and
-// a last lot of the rest, itself raised to the minimum. More than
+// uncovered, dated.go), raise it to the minimum lot size, round it up to
+// a multiple of the rounding value and split it into lots of the maximum
+// lot size and a last lot of the rest, itself raised to the minimum. More than
 // MaxLots lots is 409 mrp.too_many_lots, naming the material.
 func (l LotSizing) lots(shortage, available *big.Rat, material string) ([]*big.Rat, error) {
 	if shortage.Sign() <= 0 {

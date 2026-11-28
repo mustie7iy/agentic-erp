@@ -68,8 +68,9 @@ func downRefused(t *testing.T, down string, tenant uuid.UUID, rows []stmt, want 
 // 000500 (the forecast's receipts, T53l1), and batch 98S's of 000503 and
 // 000502 (returns to the supplier) and of 000505 and 000504 (customer
 // returns into stock), batch 99S's of 000506 (period lot sizes) and
-// batch 101S's of 000507 (receipts due late) revert what their ups added, so that each up applies again after its
-// down (06 §6.4: a down reverts its up, and
+// batch 101S's of 000507 (receipts due late) revert what their ups
+// added, so that each up applies again after its down (06 §6.4: a down
+// reverts its up, and
 // TestMigrationsRevertCleanly, reverting the whole chain, would not see
 // one that left its columns behind).
 func TestDownsRevert(t *testing.T) {

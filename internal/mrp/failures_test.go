@@ -201,7 +201,7 @@ func TestDatabaseFailures(t *testing.T) {
 	done := e.run(t)
 	taken := rows(t, e.run(t), "lines")[0]["requisition_id"].(string) // the second run replaced the first's proposal
 	_, rtag := e.requisition(t, taken)
-	e.Must(200, "PATCH", "/v1/requisitions/"+taken, `{"needed_by": "2026-12-31"}`, rtag)
+	e.Must(200, "PATCH", "/v1/requisitions/"+taken, fmt.Sprintf(`{"needed_by": %q}`, done["run_date"]), rtag) // needed on the run's day: in time, whatever the host's date
 	e.confirmed(t, "1 BOX")
 	e.run(t) // proposes 20 more, beside the proposal taken over
 	weekly := e.material(t, "Weekly bracket", "raw_material")
