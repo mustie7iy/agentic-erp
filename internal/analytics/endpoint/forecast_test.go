@@ -59,9 +59,9 @@ func TestForecast(t *testing.T) {
 func TestForecastRefusals(t *testing.T) {
 	e := seeded(t, perms...)
 	for name, c := range map[string]struct{ body, code string }{
-		"two currencies":     {`{"metric": "revenue", "grain": "month", "periods_ahead": 1, "method": "moving_average", "window": 1}`, "analytics.invalid_query"},
-		"an unknown metric":  {`{"metric": "nope", "grain": "month", "periods_ahead": 1, "method": "moving_average", "window": 1}`, "analytics.invalid_query"},
-		"a ratio":            {`{"metric": "operating_margin", "grain": "month", "periods_ahead": 1, "method": "moving_average", "window": 1}`, "analytics.forecast_ratio"},
+		"two currencies":    {`{"metric": "revenue", "grain": "month", "periods_ahead": 1, "method": "moving_average", "window": 1}`, "analytics.invalid_query"},
+		"an unknown metric": {`{"metric": "nope", "grain": "month", "periods_ahead": 1, "method": "moving_average", "window": 1}`, "analytics.invalid_query"},
+		"a ratio":           {`{"metric": "operating_margin", "grain": "month", "periods_ahead": 1, "method": "moving_average", "window": 1}`, "analytics.forecast_ratio"},
 		"a plan's variance": {`{"metric": "plan_variance", "grain": "month", "periods_ahead": 1, "method": "moving_average", "window": 1}`,
 			"analytics.forecast_plan"},
 		"no window":          {`{"metric": "revenue", "grain": "month", "periods_ahead": 1, "method": "moving_average"}`, "request.validation_failed"},
