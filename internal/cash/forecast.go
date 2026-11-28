@@ -360,6 +360,9 @@ func (e *Endpoints) readForecastOf(ctx context.Context, tx pgx.Tx, active active
 	if err != nil {
 		return forecastRead{}, err
 	}
+	if err := withoutJIT(ctx, tx); err != nil {
+		return forecastRead{}, err
+	}
 	fr := forecastRead{tx: tx, minCertainty: cut, version: active.version}
 	doc := active.doc
 	day, err := companyDay(doc, co.Code, now)
@@ -384,6 +387,19 @@ func (e *Endpoints) readForecastOf(ctx context.Context, tx pgx.Tx, active active
 		f.shares = sumShares(fr.r.sums, f.partShares)
 	}
 	return fr, nil
+}
+
+// withoutJIT turns PostgreSQL's just-in-time compilation off for the rest
+// of the transaction (transaction-local, as a read's statement_timeout is
+// set elsewhere). The forecast's reads are index lookups over many rows
+// whose cost estimates pass the compiler's thresholds: compiling the open
+// sales orders' read of the budget's company took 230 ms of its 470 ms
+// and gained nothing (cashperf). The answer is the same either way.
+func withoutJIT(ctx context.Context, tx pgx.Tx) error {
+	if _, err := tx.Exec(ctx, `SELECT set_config('jit', 'off', true)`); err != nil {
+		return fmt.Errorf("cash: turn just-in-time compilation off for the forecast's reads: %w", err)
+	}
+	return nil
 }
 
 // certaintyCut is the least certain level a forecast counts ("": planned,
