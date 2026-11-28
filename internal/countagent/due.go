@@ -225,7 +225,7 @@ func abcShares(ctx context.Context, c *apitools.Client, q url.Values) (shares, e
 		err = resp.Decode(&sh)
 	}
 	if err == nil && !sh.valid() {
-		err = fmt.Errorf("A %d and B %d leave a class no share", sh.A, sh.B)
+		err = fmt.Errorf("shares A %d and B %d leave a class no share", sh.A, sh.B)
 	}
 	return sh, err
 }
