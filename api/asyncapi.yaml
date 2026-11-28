@@ -5166,8 +5166,9 @@ components:
         after a refresh of the analytical store, finds its condition holding
         in a period for the first time (ADR-0077 §3, T96a): one alert per
         watcher and period. It names the watcher, its metric (with the plan
-        category of a metric read from a plan) and condition, the period, the companies whose figures held it and, for each, the
-        figure, what it was compared with and the percentage. The creator
+        category of a metric read from a plan) and condition, the period,
+        the companies whose figures held it and, for each, the figure, what
+        it was compared with and the percentage. The creator
         the evaluation ran as is named by id, never by name. It is not
         offered as a webhook event. `GET /v1/metric-alerts/{id}` returns the
         alert to those who may see it (ADR-0077 §5). Subject is the alert id.

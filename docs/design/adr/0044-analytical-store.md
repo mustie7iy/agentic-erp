@@ -1575,8 +1575,11 @@ per query, as T56i3 decided.
   evaluation's query names it, through the API and after a refresh alike.
   A watcher of such a metric without one is refused as its query is (422
   `analytics.invalid_query`); one of any other metric naming one is 422
-  `analytics.invalid_watcher` on `plan_category`, so a stored category
-  always means something. The watcher, its alert and `MetricAlertRaised`
+  `analytics.invalid_watcher` on `plan_category`, so a stored category is
+  always of a plan metric. A code no category has is stored and reads as
+  no plan, as the query's contract says (the variance is then the whole
+  actual): the semantic layer holds no list of the categories to refuse
+  it by, as T56i3 decided for queries. The watcher, its alert and `MetricAlertRaised`
   name the category: an alert's reader, who cannot read another's
   watcher (ADR-0077 §1), needs it to know whose plan the figure was set
   against (ADR-0053 consumer classes). The down refuses while a watcher

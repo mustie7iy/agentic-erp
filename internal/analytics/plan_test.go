@@ -2,6 +2,7 @@ package analytics
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"slices"
@@ -170,10 +171,9 @@ func TestPlanQueries(t *testing.T) {
 }
 
 // TestAgentAsksAPlan: the analytics agent's run_query takes the plan
-// category the question names and passes it to the query; list_metrics
-// marks the metrics that need one, and a query of one without it goes
-// back to the model refused with the endpoint's reason, so it asks again
-// with the category (ADR-0044 As built, the plan category in the agent).
+// category the question names and passes it to the query; a query of a
+// plan metric without it goes back to the model refused with the
+// endpoint's reason, so it asks again with the category (ADR-0044 As built, the plan category in the agent).
 func TestAgentAsksAPlan(t *testing.T) {
 	m, _ := DefaultModel()
 	var asked []string
@@ -189,7 +189,7 @@ func TestAgentAsksAPlan(t *testing.T) {
 	}
 	srv := llmtest.New(t,
 		llmtest.Tool("list_metrics", map[string]any{}),
-		llmtest.Step{Tool: "run_query", Input: func(string) any { return variance }, Expect: "reads_plan"},
+		llmtest.Tool("run_query", variance),
 		llmtest.Step{Tool: "run_query", Input: func(string) any { return withFC }, Expect: "error: plan_variance read a plan: name its plan category"},
 		llmtest.ToolFn("build_dashboard", func(body string) any {
 			return map[string]any{"spec": Spec{Title: "Variance against FC", Tables: []Table{{Title: "By cost center", QueryID: qidRe.FindString(body)}},
@@ -210,5 +210,30 @@ func TestAgentAsksAPlan(t *testing.T) {
 	}
 	if ans.Summary != "The variance against the forecast FC is 1.00 USD." {
 		t.Errorf("summary: got %q, want the variance of the query's answer", ans.Summary)
+	}
+}
+
+// TestCatalogMarksPlans: list_metrics marks each metric read from a plan,
+// or derived from one, as needing its plan category (reads_plan), and
+// leaves the key out for any other.
+func TestCatalogMarksPlans(t *testing.T) {
+	m, _ := DefaultModel()
+	b, err := json.Marshal(m.catalog()["metrics"])
+	if err != nil {
+		t.Fatal(err)
+	}
+	var metrics []map[string]any
+	if err := json.Unmarshal(b, &metrics); err != nil {
+		t.Fatal(err)
+	}
+	marked := map[string]any{}
+	for _, met := range metrics {
+		marked[met["name"].(string)] = met["reads_plan"]
+	}
+	for name, want := range map[string]any{"plan_amount": true, "plan_variance": true, "profit_center_plan_variance": true, "revenue": nil,
+		"cost_center_actual_amount": nil} {
+		if got := marked[name]; got != want {
+			t.Errorf("%s reads_plan: got %v, want %v", name, got, want)
+		}
 	}
 }
