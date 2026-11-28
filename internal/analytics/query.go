@@ -31,6 +31,10 @@ type Query struct {
 	// empty, another (its id) only when the question names it, so a sum
 	// never adds a parallel ledger's lines to the leading one's (ADR-0044).
 	Ledger string `json:"ledger,omitempty"`
+	// PlanCategory is the plan category, by its code, that the metrics read
+	// from the plans read (PlanFilter): a query of one names it, so two
+	// categories' plans are never added together (ADR-0044 As built T56i3).
+	PlanCategory string `json:"plan_category,omitempty"`
 }
 
 // Filter restricts a dimension. Op is one of: in, not_in, <=, >=, between.
@@ -142,6 +146,9 @@ func validateQuery(m *Model, q Query) error {
 	}
 	allowed, err := sharedDimensions(m, q.Measures)
 	if err != nil {
+		return err
+	}
+	if err := checkPlan(m, q); err != nil {
 		return err
 	}
 	for _, d := range q.By {
@@ -260,11 +267,20 @@ func (agg *aggregation) addMetric(b string, met *Metric, f *Facts, p Principal, 
 		return
 	}
 	for _, fact := range f.Tables[met.Source] {
-		if !p.canSee(fact.Dims["company"]) || !inLedger(fact, q.Ledger) || !matchAll(fact.Dims, met.Filter) || !matchQuery(fact.Dims, q.Where) {
-			continue
+		if selects(fact, met, p, q) {
+			agg.add(b, met, fact, q.By, false)
 		}
-		agg.add(b, met, fact, q.By, false)
 	}
+}
+
+// selects reports whether base metric met of q counts the fact for p: a
+// company p sees, in the query's ledger and plan category, meeting the
+// metric's and the query's filters.
+func selects(fact Fact, met *Metric, p Principal, q Query) bool {
+	if plan, ok := PlanFilter(met, q); ok && !matchQuery(fact.Dims, []Filter{plan}) {
+		return false
+	}
+	return p.canSee(fact.Dims["company"]) && inLedger(fact, q.Ledger) && matchAll(fact.Dims, met.Filter) && matchQuery(fact.Dims, q.Where)
 }
 
 // add folds one fact, or one group the store aggregated, into its group.

@@ -252,14 +252,15 @@ func rangeArgs(ranges string, values []string) ([]any, bool) {
 	return out, true
 }
 
-// resolve finds a name among the fact's dimensions, currency and date, its
-// fiscal periods and derived names, then among the attributes of the
-// dimensions it joins; a key, an amount or a column the contract does not
-// list is not one a plan may name. The currency is one where a company's
-// amounts are in several (the cash actuals of its foreign-currency house
-// banks); the semantic layer offers it only for a metric that lists it.
+// resolve finds a name among the fact's dimensions, attributes (a plan
+// line's category), currency and date, its fiscal periods and derived
+// names, then among the attributes of the dimensions it joins; a key, an
+// amount or a column the contract does not list is not one a plan may
+// name. The currency is one where a company's amounts are in several (the
+// cash actuals of its foreign-currency house banks); the semantic layer
+// offers it only for a metric that lists it.
 func (pl *planner) resolve(name string) (resolved, error) {
-	if c := pl.fact.Column(name); c != nil && (c.Role == "dimension" || c.Role == "date" || c.Role == "currency") {
+	if c := pl.fact.Column(name); c != nil && (c.Role == "dimension" || c.Role == "date" || c.Role == "currency" || c.Role == "attribute") {
 		r := resolved{expr: ident(pl.fact.Dataset, name)}
 		if c.Role == "date" {
 			r.ranges = "date"
@@ -301,18 +302,29 @@ func (pl *planner) fiscal(name string) string {
 	return "(year(" + date + ") + CASE WHEN month(" + date + ") >= " + s + " THEN 1 ELSE 0 END)"
 }
 
-// derived is a name the fact answers by a rule over another dataset. The
-// one the contract has is cleared: a line on a supplier reconciliation
-// account that is no longer an open item.
+// assigned are the derived names that say whether a fact's line carries a
+// center, by the column of its code (T56i3).
+var assigned = map[string]string{"cost_center_assigned": "cost_center", "profit_center_assigned": "profit_center"}
+
+// derived is a name the fact answers by a rule the contract names:
+// cleared, a line on a supplier reconciliation account that is no longer
+// an open item, and whether a line carries a cost center or a profit
+// center (its own column neither null nor empty).
 func (pl *planner) derived(name string) (resolved, bool) {
 	for _, d := range pl.fact.Derived {
-		if d.Name != name || name != "cleared" || pl.joins["accounts"] == nil {
+		if d.Name != name {
 			continue
 		}
-		pl.used["accounts"], pl.used[d.From] = true, true
-		f, o := pgx.Identifier{pl.fact.Dataset}.Sanitize(), pgx.Identifier{d.From}.Sanitize()
-		return resolved{expr: "(COALESCE(" + ident("accounts", "vendor_recon") + ", false) AND NOT EXISTS (SELECT 1 FROM " + o +
-			" WHERE " + o + ".document_id = " + f + ".document_id AND " + o + ".line_no = " + f + ".line_no))"}, true
+		if col, ok := assigned[name]; ok && pl.fact.Column(col) != nil {
+			// Null and empty alike are none, as the database path reads the codes.
+			return resolved{expr: "(COALESCE(" + ident(pl.fact.Dataset, col) + ", '') <> '')"}, true
+		}
+		if name == "cleared" && pl.joins["accounts"] != nil {
+			pl.used["accounts"], pl.used[d.From] = true, true
+			f, o := pgx.Identifier{pl.fact.Dataset}.Sanitize(), pgx.Identifier{d.From}.Sanitize()
+			return resolved{expr: "(COALESCE(" + ident("accounts", "vendor_recon") + ", false) AND NOT EXISTS (SELECT 1 FROM " + o +
+				" WHERE " + o + ".document_id = " + f + ".document_id AND " + o + ".line_no = " + f + ".line_no))"}, true
+		}
 	}
 	return resolved{}, false
 }

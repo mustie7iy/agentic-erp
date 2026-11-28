@@ -10234,6 +10234,7 @@ step_plan_version() {
   say "FC plans 1050.00 CAD for CC-1100 and 350.00 CAD for CC-1300, copied from PLAN at 105 percent."
   center_actuals_analytics "$admin"
   center_node_analytics
+  center_plan_analytics "$fc" "$admin" "$sales" "$month"
   passed
 }
 
@@ -10253,13 +10254,28 @@ center_actuals_analytics() {
   got=$(field '[.rows[] | "\(.[1].value) \(.[2].value)"] | join("; ")')
   [ -n "$got" ] || fail "no actual costs on CC-1100 in $YEAR: the earlier steps' postings are not there"
   want=''
-  for number in $(field '[.rows[] | .[1].value] | join(" ")'); do
+  for number in $(report_expense_accounts "cost_center_id=$center"); do
     want="${want:+$want; }$number $(amount "$(center_costs "$center" "$(account "$number")")")"
   done
-  say "The cost center's actual report, account by account (GET /v1/cost-center-balances):"
+  say "The cost center's actual report, account by account (GET /v1/cost-center-balances), each of its expense accounts:"
   expect "expenses by cost center, the cost center report's actuals" "$got" "$want"
   say "The governed metric expenses by cost center agrees with the report: CC-1100 $got CAD."
 }
+# report_expense_accounts FILTER is the numbers of the expense accounts
+# the cost center report narrowed by FILTER has rows on this year, in
+# number order, as the semantic layer orders accounts: the accounts an
+# answer of expenses must have, so a check compares both ways (the
+# report's accounts, not the answer's, are looked up). The report must
+# fit one page.
+report_expense_accounts() {
+  local ids
+  QUIET=1 api 200 '' listCostCenterBalances -p "legal_entity_id=$LE" -p "fiscal_year=$YEAR" -p "$1" -p page_size=100
+  [ "$(field '.next_page_token // ""')" = "" ] || fail "the cost center report by $1 has more than one page"
+  ids=$(field '[.items[].account_id] | unique | join(" ")')
+  jq -r --arg ids "$ids" '($ids | split(" ")) as $ids | [.items[] | select(.account_type == "expense" and (.id as $id | $ids | index($id)))
+    | .number] | sort_by(tonumber) | join(" ")' "$WORK/accounts.json"
+}
+
 # center_node_analytics is T56i2 (ADR-0044 As built T56i2): the actual
 # costs of this year by node of the standard cost center hierarchy, asked of
 # the semantic layer as the governed metric expenses by cost center node,
@@ -10284,12 +10300,44 @@ center_node_analytics() {
   got=$(field '[.rows[] | "\(.[2].value) \(.[3].value)"] | join("; ")')
   [ -n "$got" ] || fail "no actual costs at node ADMIN in $YEAR: the earlier steps' postings are not there"
   want=''
-  for number in $(field '[.rows[] | .[2].value] | join(" ")'); do
+  for number in $(report_expense_accounts "hierarchy_node_id=$node"); do
     want="${want:+$want; }$number $(amount "$(report_costs "hierarchy_node_id=$node" "$(account "$number")")")"
   done
   say "The cost center report of node ADMIN, its centers' rows summed account by account (GET /v1/cost-center-balances):"
   expect "expenses by cost center node, the node's report" "$got" "$want"
   say "The governed metric expenses by hierarchy node agrees with the report: ADMIN $got CAD."
+}
+
+# center_plan_analytics CATEGORY ADMIN SALES MONTH is T56i3 (ADR-0044 As
+# built T56i3): this month's forecast FC of cost centers CC-1100 and
+# CC-1300 against their actuals, asked of the semantic layer as the
+# governed metrics cost_center_actual_amount, plan_amount and plan_variance (actual
+# less plan) by cost center and account under plan category FC, agree
+# with the cost center plan against actual report of FC for the month
+# (GET /v1/cost-center-plan-actual, the authoritative read) row for row,
+# both ways: every row of the answer is one of the report's two centers'
+# rows, with its plan, actual and variance, and every such row of the
+# report is in the answer; a side the report shows zero the answer
+# leaves empty.
+center_plan_analytics() {
+  local category=$1 admin=$2 sales=$3 month=$4 got want
+  say "Carla asks the semantic layer for this month's forecast against the actuals of CC-1100 and CC-1300: the governed"
+  say "metrics cost_center_actual_amount, plan_amount and plan_variance (actual less plan) by cost center and account, of plan category"
+  say "FC, which the query names, as two categories' plans are never added (ADR-0044 As built T56i3):"
+  api 200 '"  answered from the \(.source)", (.rows[] | "  \(.[0].value) on \(.[1].value): actual \(.[2].value // "none"), plan \(.[3].value // "none"), variance \(.[4].value) \(.[4].currency)")' runAnalyticsQuery \
+    -body "{\"measures\": [\"cost_center_actual_amount\", \"plan_amount\", \"plan_variance\"], \"by\": [\"cost_center\", \"account\"], \"where\": [{\"dim\": \"cost_center\", \"op\": \"in\", \"values\": [\"CC-1100\", \"CC-1300\"]}, {\"dim\": \"fiscal_year\", \"op\": \"in\", \"values\": [\"$YEAR\"]}, {\"dim\": \"fiscal_month\", \"op\": \"in\", \"values\": [\"$month\"]}], \"plan_category\": \"FC\", \"companies\": [\"$CC\"]}"
+  got=$(field '[.rows[] | "\(.[0].value) \(.[1].value): plan \(.[3].value // "0.00"), actual \(.[2].value // "0.00"), variance \(.[4].value)"] | sort | join("; ")')
+  [ -n "$got" ] || fail "no plan or actual of CC-1100 or CC-1300 this month: the forecast FC has a plan of both"
+  QUIET=1 api 200 '' listCostCenterPlanActual -p "plan_category_id=$category" -p "legal_entity_id=$LE" -p "fiscal_year=$YEAR" \
+    -p "fiscal_period_from=$month" -p "fiscal_period_to=$month" -p page_size=200
+  [ "$(field '.next_page_token // ""')" = "" ] || fail "the plan against actual report of FC has more than one page"
+  want=$(jq -r --slurpfile chart "$WORK/accounts.json" --arg admin "$admin" --arg sales "$sales" '
+    ($chart[0].items | map({(.id): .number}) | add) as $number | {($admin): "CC-1100", ($sales): "CC-1300"} as $code
+    | [.items[] | select(.cost_center_id == $admin or .cost_center_id == $sales)
+      | "\($code[.cost_center_id]) \($number[.account_id]): plan \(.plan.amount), actual \(.actual.amount), variance \(.variance.amount)"] | sort | join("; ")' "$WORK/last.json")
+  say "The cost center plan against actual report of FC for the month, its rows of the two centers (GET /v1/cost-center-plan-actual):"
+  expect "plan and variance by cost center and account, the plan against actual report's" "$got" "$want"
+  say "The governed metrics agree with the report row for row: $got CAD."
 }
 
 # step_planning_agent is T105e (ADR-0072, As built T105e): the planning

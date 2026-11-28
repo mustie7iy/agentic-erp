@@ -53,7 +53,7 @@ type parity struct {
 var parityPerms = []string{"ledger.entry.post", "ledger.entry.read", "ledger.account.read", "payables.invoice.read", "procurement.order.read",
 	"partner.supplier.read", "tenancy.org.read", "analytics.query.run", "config.change.read", "config.change.propose", "config.change.activate", "platform.operation.read",
 	"cash.forecast.read", "sales.order.read", "sales.billing.read", "procurement.contract.read", "ledger.cost_center.read",
-	"ledger.cost_center.change"}
+	"ledger.cost_center.change", "controlling.plan.read", "controlling.plan.write", "ledger.period.read"}
 
 // cashPort is the cash context as erp-server wires it into the analytics
 // context, the database path's and the extract's.
@@ -190,6 +190,7 @@ func setupParity(t *testing.T) parity {
 	p.invoice(t, p.US, p.Supplier, "USD", "2026-08-11", "parked", 4550)
 	p.sales(t, customer)
 	p.spend(t)
+	p.plans(t)
 	p.Statement(t, p.DE, fixture.StatementLine{ValueDate: "2026-03-31", Amount: 50000}, fixture.StatementLine{ValueDate: "2026-04-02", Amount: -1500, Rule: "NCHG"},
 		fixture.StatementLine{ValueDate: "2026-07-15", Amount: -20000})
 	p.Statement(t, p.US, fixture.StatementLine{ValueDate: "2026-02-10", Amount: 10000}, fixture.StatementLine{ValueDate: "2026-08-20", Amount: -4500})
@@ -232,6 +233,30 @@ func (p parity) spend(t *testing.T) {
 	p.SupplierDocument(t, p.DE, p.Vendor, "subsequent_credit", "posted", "EUR", "2026-05-11", fixture.InvoiceItem{Net: 500, Order: &free})
 	p.SupplierDocument(t, p.DE, p.Vendor, "invoice", "parked", "EUR", "2026-05-12", fixture.InvoiceItem{Net: 99900, Account: &office})
 	p.SupplierDocument(t, p.DE, p.Vendor, "invoice", "reversed", "EUR", "2026-05-13", fixture.InvoiceItem{Net: 88800, Account: &office})
+}
+
+// plans gives both companies a plan of 2026 in category PLAN and 2000 one
+// in FC (T56i3): 2000's cost centers CC100 (its first line replaced by a
+// second batch) and 1000 and profit center PC10, 1000's cost center 1000
+// and profit center PCUS.
+func (p parity) plans(t *testing.T) {
+	t.Helper()
+	center := func(le uuid.UUID, code string) uuid.UUID {
+		var id uuid.UUID
+		pgtest.Scan(t, `SELECT id FROM ledger.cost_center WHERE tenant_id = $1 AND legal_entity_id = $2 AND code = $3`, []any{p.Tenant.ID, le, code}, &id)
+		return id
+	}
+	var pc10 uuid.UUID
+	pgtest.Scan(t, `SELECT id FROM ledger.profit_center WHERE tenant_id = $1 AND code = 'PC10'`, []any{p.Tenant.ID}, &pc10)
+	pcus := p.ForeignProfitCenter(t)
+	cc100, de1000, us1000 := center(p.DE, "CC100"), center(p.DE, "1000"), center(p.US, "1000")
+	acct := p.Account
+	p.Plan(t, "PLAN", p.DE, 2026, "b1", fixture.PlanLine(cc100, false, acct(t, "2000", "610000"), 4, "40.00", "EUR"),
+		fixture.PlanLine(de1000, false, acct(t, "2000", "520000"), 3, "15.00", "EUR"), fixture.PlanLine(pc10, true, acct(t, "2000", "400000"), 4, "-30.00", "EUR"))
+	p.Plan(t, "PLAN", p.DE, 2026, "b2", fixture.PlanLine(cc100, false, acct(t, "2000", "610000"), 4, "50.00", "EUR"))
+	p.Plan(t, "FC", p.DE, 2026, "f1", fixture.PlanLine(cc100, false, acct(t, "2000", "610000"), 4, "45.00", "EUR"))
+	p.Plan(t, "PLAN", p.US, 2026, "b1", fixture.PlanLine(us1000, false, acct(t, "1000", "510000"), 8, "60.00", "USD"),
+		fixture.PlanLine(pcus, true, acct(t, "1000", "400000"), 2, "-500.00", "USD"))
 }
 
 // sales writes the customer's sales documents in both companies (T91a):
@@ -324,6 +349,16 @@ func queries(m *analytics.Model, parallel uuid.UUID) map[string]analytics.Query 
 		if slices.Contains(m.BaseMetrics(met.Name), "revenue") || met.Source == "gl_lines" {
 			out[met.Name+" in 2L"] = analytics.Query{Measures: ms, By: []string{"company"}, Ledger: parallel.String()}
 		}
+		if analytics.ReadsPlan(m, met.Name) {
+			out[met.Name+" of FC"] = analytics.Query{Measures: ms, By: dims, PlanCategory: "FC"}
+		}
+	}
+	// A plan metric's questions are of plan category PLAN, but FC's.
+	for name, q := range out {
+		if q.PlanCategory == "" && analytics.ReadsPlan(m, q.Measures[0]) {
+			q.PlanCategory = "PLAN"
+			out[name] = q
+		}
 	}
 	return out
 }
@@ -380,9 +415,15 @@ func TestParity(t *testing.T) {
 		m := model(t)
 		dbFacts := p.dbFacts(t, m)
 		for _, met := range m.Metrics {
-			res, err := analytics.Execute(m, dbFacts, analytics.Principal{}, analytics.Query{Measures: []string{met.Name}, By: []string{"company"}})
-			if err != nil || len(res.Rows) != 2 {
-				t.Errorf("%s by company: got %v, %v; want a row for each company", met.Name, res, err)
+			res, err := analytics.Execute(m, dbFacts, analytics.Principal{}, analytics.Query{Measures: []string{met.Name}, By: []string{"company"}, PlanCategory: "PLAN"})
+			// 1000's journal lines carry no center, so the centers' actuals
+			// are 2000's alone (T56i3).
+			want := 2
+			if met.Name == "cost_center_actual_amount" || met.Name == "profit_center_actual_amount" {
+				want = 1
+			}
+			if err != nil || len(res.Rows) != want {
+				t.Errorf("%s by company: got %v, %v; want a row for each of %d companies", met.Name, res, err, want)
 			}
 		}
 		// Each lag's figure is of its own snapshots, a blocked supplier's
@@ -439,6 +480,38 @@ func TestParity(t *testing.T) {
 			"revenue by segment name":       {"revenue", "segment_name", "[[ 750.25] [Segment one 25.00]]"},
 		} {
 			res, err := analytics.Execute(m, dbFacts, analytics.Principal{Companies: []string{"2000"}}, analytics.Query{Measures: []string{c.metric}, By: []string{c.by}})
+			if err != nil {
+				t.Errorf("%s of 2000: got %v, want an answer", name, err)
+				continue
+			}
+			if got := fmt.Sprint(res.Rows); got != c.want {
+				t.Errorf("%s of 2000: got %s, want %s", name, got, c.want)
+			}
+		}
+		// The plans of 2000 by center, PLAN's and FC's apart, CC100's
+		// first line replaced; the variances its actuals less them
+		// (T56i3).
+		for name, c := range map[string]struct {
+			q    analytics.Query
+			want string
+		}{
+			"the budget by cost center": {analytics.Query{Measures: []string{"plan_amount"}, By: []string{"cost_center"}, PlanCategory: "PLAN"},
+				"[[1000 15.00] [CC100 50.00]]"},
+			"the forecast by cost center": {analytics.Query{Measures: []string{"plan_amount"}, By: []string{"cost_center"}, PlanCategory: "FC"},
+				"[[CC100 45.00]]"},
+			"CC100's variance": {analytics.Query{Measures: []string{"cost_center_actual_amount", "plan_amount", "plan_variance"}, By: []string{"cost_center_name", "account"},
+				Where: []analytics.Filter{{Dim: "cost_center", Op: "in", Values: []string{"CC100"}}}, PlanCategory: "FC"},
+				"[[Cost center hundred 610000 50.00 45.00 5.00]]"},
+			// A total counts the lines that carry a cost center alone, as
+			// the report does: CC100's 50.00 against FC's 45.00 and
+			// PLAN's 65.00.
+			"the forecast's variance in total": {analytics.Query{Measures: []string{"plan_variance"}, PlanCategory: "FC"}, "[[5.00]]"},
+			"the budget's variance in total":   {analytics.Query{Measures: []string{"plan_variance"}, PlanCategory: "PLAN"}, "[[-15.00]]"},
+			"PC10's variance": {analytics.Query{Measures: []string{"profit_center_plan_amount", "profit_center_plan_variance"}, By: []string{"profit_center_node"},
+				Where: []analytics.Filter{{Dim: "profit_center", Op: "in", Values: []string{"PC10"}}}, PlanCategory: "PLAN"},
+				"[[LEAF -30.00 55.00]]"},
+		} {
+			res, err := analytics.Execute(m, dbFacts, analytics.Principal{Companies: []string{"2000"}}, c.q)
 			if err != nil {
 				t.Errorf("%s of 2000: got %v, want an answer", name, err)
 				continue
@@ -551,6 +624,10 @@ func (p parity) permissions(t *testing.T) {
 		// names and nodes it reads them (T56i2).
 		"center codes": `{"measures": ["expenses", "revenue"], "by": ["company", "cost_center", "profit_center", "segment"]%s}`,
 		"centers":      `{"measures": ["expenses", "revenue"], "by": ["company", "cost_center_name", "profit_center_node", "segment_name"]%s}`,
+		// The plans alone read no partner or account; against the journal
+		// and by a center's name they read those too (T56i3).
+		"plans":             `{"measures": ["profit_center_plan_amount"], "by": ["company", "profit_center"], "plan_category": "PLAN"%s}`,
+		"plans and actuals": `{"measures": ["plan_amount", "plan_variance"], "by": ["company", "cost_center_name", "account"], "plan_category": "PLAN"%s}`,
 	}
 	// needs are the permissions of those checked each query's reads need.
 	needs := map[string][]string{
@@ -562,9 +639,12 @@ func (p parity) permissions(t *testing.T) {
 		"spend":        {"tenancy.org.read", "partner.supplier.read", "ledger.account.read", "procurement.contract.read", "ledger.cost_center.read"},
 		"center codes": {"tenancy.org.read", "partner.supplier.read", "ledger.account.read"},
 		"centers":      {"tenancy.org.read", "partner.supplier.read", "ledger.account.read", "ledger.cost_center.read"},
+		"plans":        {"tenancy.org.read", "controlling.plan.read", "ledger.period.read"},
+		"plans and actuals": {"tenancy.org.read", "partner.supplier.read", "ledger.account.read", "ledger.cost_center.read", "controlling.plan.read",
+			"ledger.period.read"},
 	}
 	for _, perm := range []string{"tenancy.org.read", "partner.supplier.read", "ledger.account.read", "cash.forecast.read", "sales.order.read", "sales.billing.read",
-		"procurement.contract.read", "ledger.cost_center.read"} {
+		"procurement.contract.read", "ledger.cost_center.read", "controlling.plan.read", "ledger.period.read"} {
 		for how, c := range map[string]struct {
 			as   func(t *testing.T, perm string) pgtest.Actor
 			code string
@@ -701,6 +781,8 @@ func (p parity) isolation(t *testing.T) {
 		"sales_lines": {"1000 19800 USD", "2000 352506 EUR"},
 		// The posted documents' items, the credits' negative.
 		"spend_lines": {"1000 10800 USD", "2000 12800 EUR"},
+		// Every category's current plan lines, CC100's first replaced.
+		analytics.PlanLines: {"1000 -44000 USD", "2000 8000 EUR"},
 	} {
 		t.Run(dataset, func(t *testing.T) { p.isolated(t, key, m, dataset, want) })
 	}

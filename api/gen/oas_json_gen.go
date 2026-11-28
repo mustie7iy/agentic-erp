@@ -12549,6 +12549,12 @@ func (s *AnalyticsQuery) encodeFields(e *jx.Encoder) {
 		}
 	}
 	{
+		if s.PlanCategory.Set {
+			e.FieldStart("plan_category")
+			s.PlanCategory.Encode(e)
+		}
+	}
+	{
 		if s.AsOf.Set {
 			e.FieldStart("as_of")
 			s.AsOf.Encode(e, json.EncodeDateTime)
@@ -12572,17 +12578,18 @@ func (s *AnalyticsQuery) encodeFields(e *jx.Encoder) {
 	}
 }
 
-var jsonFieldsNameOfAnalyticsQuery = [10]string{
-	0: "measures",
-	1: "by",
-	2: "where",
-	3: "order_by",
-	4: "desc",
-	5: "limit",
-	6: "ledger",
-	7: "as_of",
-	8: "companies",
-	9: "config_version",
+var jsonFieldsNameOfAnalyticsQuery = [11]string{
+	0:  "measures",
+	1:  "by",
+	2:  "where",
+	3:  "order_by",
+	4:  "desc",
+	5:  "limit",
+	6:  "ledger",
+	7:  "plan_category",
+	8:  "as_of",
+	9:  "companies",
+	10: "config_version",
 }
 
 // Decode decodes AnalyticsQuery from json.
@@ -12689,6 +12696,16 @@ func (s *AnalyticsQuery) Decode(d *jx.Decoder) error {
 				return nil
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"ledger\"")
+			}
+		case "plan_category":
+			if err := func() error {
+				s.PlanCategory.Reset()
+				if err := s.PlanCategory.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"plan_category\"")
 			}
 		case "as_of":
 			if err := func() error {
@@ -270228,9 +270245,15 @@ func (s *ReportQuery) encodeFields(e *jx.Encoder) {
 			s.Ledger.Encode(e)
 		}
 	}
+	{
+		if s.PlanCategory.Set {
+			e.FieldStart("plan_category")
+			s.PlanCategory.Encode(e)
+		}
+	}
 }
 
-var jsonFieldsNameOfReportQuery = [7]string{
+var jsonFieldsNameOfReportQuery = [8]string{
 	0: "measures",
 	1: "by",
 	2: "where",
@@ -270238,6 +270261,7 @@ var jsonFieldsNameOfReportQuery = [7]string{
 	4: "desc",
 	5: "limit",
 	6: "ledger",
+	7: "plan_category",
 }
 
 // Decode decodes ReportQuery from json.
@@ -270344,6 +270368,16 @@ func (s *ReportQuery) Decode(d *jx.Decoder) error {
 				return nil
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"ledger\"")
+			}
+		case "plan_category":
+			if err := func() error {
+				s.PlanCategory.Reset()
+				if err := s.PlanCategory.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"plan_category\"")
 			}
 		default:
 			return errors.Errorf("unexpected field %q", k)

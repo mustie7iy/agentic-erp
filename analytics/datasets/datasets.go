@@ -33,7 +33,8 @@ type Join struct {
 	On      []string `yaml:"on"`
 }
 
-// Derived is a name a fact dataset answers by a rule over another dataset.
+// Derived is a name a fact dataset answers by a rule over another dataset
+// or, From naming itself, over its own columns.
 type Derived struct {
 	Name string `yaml:"name"`
 	From string `yaml:"from"`

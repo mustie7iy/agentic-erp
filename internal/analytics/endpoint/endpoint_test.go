@@ -77,6 +77,8 @@ func TestQuery(t *testing.T) {
 	for name, c := range map[string]struct{ body, want string }{
 		"unknown metric":            {`{"measures": ["nope"]}`, "analytics.invalid_query"},
 		"amounts in two currencies": {`{"measures": ["revenue"]}`, "analytics.invalid_query"},
+		// Two plan categories are never added (T56i3).
+		"a plan without its category": {`{"measures": ["plan_variance"], "companies": ["2000"]}`, "analytics.invalid_query"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			if code, body, _ := e.Do("POST", "/v1/analytics-queries", c.body, ""); code != 422 || body["code"] != c.want {

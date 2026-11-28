@@ -176,6 +176,9 @@ func TestSaveRefusals(t *testing.T) {
 			"queries": {"q": {"measures": ["nope"]}}}`, "analytics.report_metric_removed"},
 		"a query the semantic layer refuses": {`{"spec": {"title": "T", "tables": [{"title": "x", "query_id": "q"}]},
 			"queries": {"q": {"measures": ["revenue"], "by": ["vendor"]}}}`, "analytics.invalid_query"},
+		// Two plan categories are never added (T56i3).
+		"a plan without its category": {`{"spec": {"title": "T", "tables": [{"title": "x", "query_id": "q"}]},
+			"queries": {"q": {"measures": ["plan_variance"], "by": ["company"]}}}`, "analytics.invalid_query"},
 		"a query id the contract lacks": {`{"spec": {"title": "T", "tables": [{"title": "x", "query_id": "a b"}]},
 			"queries": {"a b": {"measures": ["revenue"], "by": ["company"]}}}`, "request.validation_failed"},
 	} {
@@ -186,6 +189,16 @@ func TestSaveRefusals(t *testing.T) {
 	page, _ := e.Must(200, "GET", "/v1/reports", "", "")
 	if items := apitest.List(t, page, "items"); len(items) != 0 {
 		t.Errorf("reports after refusals: got %v, want none", items)
+	}
+}
+
+// TestPlanCategoryKept: a saved query keeps its plan category, as
+// runAnalyticsQuery takes it (ADR-0044 As built T56i3).
+func TestPlanCategoryKept(t *testing.T) {
+	e := setup(t)
+	rep, _ := e.save(t, strings.Replace(reportOf(""), `"order_by": "company"}`, `"order_by": "company", "plan_category": "FC"}`, 1))
+	if got := fmt.Sprint(rep["queries"]); got != "map[rev:map[by:[company] measures:[revenue] order_by:company plan_category:FC]]" {
+		t.Errorf("queries: got %s, want the plan category kept", got)
 	}
 }
 

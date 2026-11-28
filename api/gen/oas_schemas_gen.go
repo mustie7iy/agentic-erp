@@ -5099,6 +5099,12 @@ type AnalyticsQuery struct {
 	Limit OptInt `json:"limit"`
 	// The ledger journal metrics read; the tenant's leading ledger when omitted (ADR-0044).
 	Ledger OptUUID `json:"ledger"`
+	// The plan category, by its code (`GET /v1/plan-categories`), that the metrics read from the plans
+	// read (`plan_amount`, `profit_center_plan_amount` and the variances derived from them, ADR-0044 As
+	// built T56i3): a query of one names it, so two categories' plans are never added together (422
+	// `analytics.invalid_query` without it). A code no category has reads as no plan. A plan is compared
+	// with the leading ledger, so such a query names no `ledger`.
+	PlanCategory OptString `json:"plan_category"`
 	// The answer must reflect the data as of this time or later: a store found current earlier is not
 	// used, and the database answers.
 	AsOf OptDateTime `json:"as_of"`
@@ -5144,6 +5150,11 @@ func (s *AnalyticsQuery) GetLimit() OptInt {
 // GetLedger returns the value of Ledger.
 func (s *AnalyticsQuery) GetLedger() OptUUID {
 	return s.Ledger
+}
+
+// GetPlanCategory returns the value of PlanCategory.
+func (s *AnalyticsQuery) GetPlanCategory() OptString {
+	return s.PlanCategory
 }
 
 // GetAsOf returns the value of AsOf.
@@ -5194,6 +5205,11 @@ func (s *AnalyticsQuery) SetLimit(val OptInt) {
 // SetLedger sets the value of Ledger.
 func (s *AnalyticsQuery) SetLedger(val OptUUID) {
 	s.Ledger = val
+}
+
+// SetPlanCategory sets the value of PlanCategory.
+func (s *AnalyticsQuery) SetPlanCategory(val OptString) {
+	s.PlanCategory = val
 }
 
 // SetAsOf sets the value of AsOf.
@@ -109686,6 +109702,9 @@ type ReportQuery struct {
 	Limit OptInt `json:"limit"`
 	// The ledger journal metrics read; the tenant's leading ledger when omitted (ADR-0044).
 	Ledger OptUUID `json:"ledger"`
+	// The plan category, by its code, that the metrics read from the plans read, as `runAnalyticsQuery`
+	// takes it (ADR-0044 As built T56i3).
+	PlanCategory OptString `json:"plan_category"`
 }
 
 // GetMeasures returns the value of Measures.
@@ -109723,6 +109742,11 @@ func (s *ReportQuery) GetLedger() OptUUID {
 	return s.Ledger
 }
 
+// GetPlanCategory returns the value of PlanCategory.
+func (s *ReportQuery) GetPlanCategory() OptString {
+	return s.PlanCategory
+}
+
 // SetMeasures sets the value of Measures.
 func (s *ReportQuery) SetMeasures(val []string) {
 	s.Measures = val
@@ -109756,6 +109780,11 @@ func (s *ReportQuery) SetLimit(val OptInt) {
 // SetLedger sets the value of Ledger.
 func (s *ReportQuery) SetLedger(val OptUUID) {
 	s.Ledger = val
+}
+
+// SetPlanCategory sets the value of PlanCategory.
+func (s *ReportQuery) SetPlanCategory(val OptString) {
+	s.PlanCategory = val
 }
 
 // A saved report run on current data: its specification as answered and every query's result, each

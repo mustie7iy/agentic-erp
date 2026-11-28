@@ -4624,6 +4624,17 @@ order names (`purchase_order.contract_id`). No migration; querying it is
 `procurement.contract.read`, `ledger.cost_center.read`,
 `ledger.account.read` and `partner.supplier.read`.
 
+T56i3 copies the plans into the analytical store (ADR-0044 As built
+T56i3), storing nothing in PostgreSQL: dataset `plan_lines`, one row per
+`controlling.plan_line` not replaced (`replaced_by_batch_id IS NULL`),
+naming its `controlling.plan_category` by code, the kind of center it
+plans (a cost center or a profit center, `plan_line_one_center`), its
+company, account and center by code, its `amount` in the company's
+`local_currency`, dated the `start_date` of its period
+(`ledger.period_status` and `ledger.fiscal_period` of its company, year and
+period, the earliest of the company's ledgers'). No migration; querying it
+is `analytics.query.run`, `controlling.plan.read` and `ledger.period.read`.
+
 ## 3.24 Consolidation (`consolidation`)
 
 ADR-0059, T68a-T68h. Consolidation is a leaf context: it reads tenancy,

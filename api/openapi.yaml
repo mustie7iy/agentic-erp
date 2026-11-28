@@ -78227,6 +78227,11 @@ components:
           type: string
           format: uuid
           description: "The ledger journal metrics read; the tenant's leading ledger when omitted (ADR-0044)."
+        plan_category:
+          type: string
+          description: "The plan category, by its code (`GET /v1/plan-categories`), that the metrics read from the plans read (`plan_amount`, `profit_center_plan_amount` and the variances derived from them, ADR-0044 As built T56i3): a query of one names it, so two categories' plans are never added together (422 `analytics.invalid_query` without it). A code no category has reads as no plan. A plan is compared with the leading ledger, so such a query names no `ledger`."
+          pattern: "^[0-9A-Z_]{1,10}$"
+          maxLength: 10
         as_of:
           type: string
           format: date-time
@@ -78718,6 +78723,7 @@ components:
         desc: {type: boolean, description: Order descending.}
         limit: {type: integer, minimum: 1, maximum: 500, description: "At most this many rows; the result is cut at 500 in any case."}
         ledger: {type: string, format: uuid, description: "The ledger journal metrics read; the tenant's leading ledger when omitted (ADR-0044)."}
+        plan_category: {type: string, pattern: "^[0-9A-Z_]{1,10}$", maxLength: 10, description: "The plan category, by its code, that the metrics read from the plans read, as `runAnalyticsQuery` takes it (ADR-0044 As built T56i3)."}
       additionalProperties: false
     ReportTile:
       type: object

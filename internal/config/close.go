@@ -344,8 +344,9 @@ const (
 // VarianceBases are the bases a variance report compares against.
 var VarianceBases = []string{BasisPriorPeriod, BasisPriorYear, BasisPlan}
 
-// planCategoryRe is a plan category's code, as controlling keeps it.
-var planCategoryRe = regexp.MustCompile(`^[0-9A-Z_]{1,10}$`)
+// PlanCategoryCode is a plan category's code, as controlling keeps it
+// (controlling.plan_category.code); analytics checks a query's with it.
+var PlanCategoryCode = regexp.MustCompile(`^[0-9A-Z_]{1,10}$`)
 
 // Variance is the company's variance setting for the basis, nil when the
 // basis is not one it is configured for.
@@ -434,7 +435,7 @@ func (v *validator) variancePlan(p string, cv *CloseVariance) {
 		}
 		return
 	}
-	if !planCategoryRe.MatchString(cv.PlanCategory) {
+	if !PlanCategoryCode.MatchString(cv.PlanCategory) {
 		v.err(p+".plan_category", "the plan basis names a plan category's code (1-10 upper-case letters, digits or underscores)")
 	}
 	if cv.PlanCenters != PlanCentersCost && cv.PlanCenters != PlanCentersProfit {
