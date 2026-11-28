@@ -107,9 +107,13 @@ func TestMovementTypesOfCountAndShipping(t *testing.T) {
 	}
 	// 000506's down (S2b5) goes first: it gives sales.delivery back the
 	// rule 000410's down drops, and refuses while a partial goods issue
-	// exists (those other tests committed; the triggers are off here).
+	// exists, and so do sales deliveries of one outbound delivery by two
+	// documents (those other tests committed; the triggers are off here).
 	if err := all(tx, step("DELETE FROM shipping.outbound_delivery_partial_issue_line"), step("DELETE FROM shipping.outbound_delivery_partial_issue_item"),
-		step("DELETE FROM shipping.outbound_delivery_partial_issue"), step(migrationNamed(t, "000506_partial_goods_issue").Down)); err != nil {
+		step("DELETE FROM shipping.outbound_delivery_partial_issue"),
+		step(`DELETE FROM sales.delivery d WHERE EXISTS (SELECT FROM sales.delivery o WHERE o.tenant_id = d.tenant_id
+			AND o.outbound_delivery_id = d.outbound_delivery_id AND o.id <> d.id)`),
+		step(migrationNamed(t, "000506_partial_goods_issue").Down)); err != nil {
 		t.Fatalf("000506_partial_goods_issue's down: %v", err)
 	}
 	// 000504's down refuses to revert while a customer's return into stock
