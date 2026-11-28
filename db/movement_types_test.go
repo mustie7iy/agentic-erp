@@ -17,7 +17,8 @@ import (
 // inventory_cost_of_goods_sold keys, S2h's 351 (000418 and 000419) and
 // S2i1's 643 (000443 and 000444), S1e2's 122 and 123 (000502 and 000503)
 // and S2b4's 653 (000504 and 000505), which runs after S1e2's and keeps
-// its types. Reverting 000505 and 000504 restores 000503's checks,
+// its types. Reverting 000506 first (S2b5, which names no movement type)
+// gives sales.delivery back the rule 000410's down drops. Reverting 000505 and 000504 restores 000503's checks,
 // validated, 653 refused and 122 and 123 still taken; reverting 000503 and
 // 000502 restores 000444's checks, validated, 122 and 123 refused too;
 // reverting 000444 and 000443 restores
@@ -105,9 +106,10 @@ func TestMovementTypesOfCountAndShipping(t *testing.T) {
 		}
 	}
 	// 000506's down (S2b5) goes first: it gives sales.delivery back the
-	// rule 000410's down drops. No test commits a partial goods issue,
-	// which its down refuses to lose.
-	if err := exec(tx, migrationNamed(t, "000506_partial_goods_issue").Down); err != nil {
+	// rule 000410's down drops, and refuses while a partial goods issue
+	// exists (those other tests committed; the triggers are off here).
+	if err := all(tx, step("DELETE FROM shipping.outbound_delivery_partial_issue_line"), step("DELETE FROM shipping.outbound_delivery_partial_issue_item"),
+		step("DELETE FROM shipping.outbound_delivery_partial_issue"), step(migrationNamed(t, "000506_partial_goods_issue").Down)); err != nil {
 		t.Fatalf("000506_partial_goods_issue's down: %v", err)
 	}
 	// 000504's down refuses to revert while a customer's return into stock
