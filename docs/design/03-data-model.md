@@ -7259,6 +7259,13 @@ erDiagram
   `inventory.abc_nothing_to_apply`; not a database rule). The
   company's ABC shares are configuration
   (`companies[].cycle_count_abc_shares`).
+- S1c2 (migration 000506; ADR-0082 As built S1c2):
+  `inventory.movement.reason_code`: the movement reason the line's item
+  named (SAP MSEG-GRUND, from memory), 1 to 10 capitals, digits or
+  underscores (`movement_reason_code_check`), or null; a reversal's line
+  keeps its original's. Which codes a movement type has is configuration
+  (`inventory.movement_types[].reasons`), not a database rule; its down
+  refuses while any line names a reason.
 - `inventory.outbox`, `inventory.inbox`: the context's events
   (`MaterialDocumentPosted`, `MaterialPriceChanged`,
   `PhysicalInventoryRecountRequested`, S2d2).

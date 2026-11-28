@@ -428,6 +428,73 @@ follow by type.
   1). Before, the refusal said no reversal path existed.
   `TestReversalBelongsToTheOwner`.
 
+### S1c2: movement reasons (2026-11-28)
+
+The first slice of the plan's "later: goods movement variants" (plan
+§S1c2; decided by default where nothing above settles it, each listed for
+the product owner).
+
+- **Configuration, tenant-wide** (`inventory.movement_types`, a section of
+  the governed document; `config.Inventory`): per movement type, its
+  reasons (a code of 1 to 10 capitals, digits or underscores, once in the
+  type, and a description of 1 to 80 characters, at most 100) and
+  `reason_required`, default false, so a tenant that configures nothing,
+  or reasons without requiring them, posts as before. Movement types are
+  tenant-wide, as SAP's T157D is per client and movement type (from
+  memory), so the section is not per company. Only the types a person
+  posts take reasons (201, 301, 311, 501, 551, 561:
+  `config.ReasonMovementTypes`, which `TestReasonMovementTypes` holds to
+  inventory's `movementType.byPerson`); a reversal type takes none.
+  Validated with the document (`validator.inventory`); a required type
+  has at least one reason.
+- **Governed as the neighbouring lists**: the section is tier 2,
+  operational (it posts nothing, as the pricing section), a reason's
+  description tier 1. A reason is **never removed once activated**
+  (`config.MovementReasonTransitions`, called by configuration's check
+  beside `PricingTransitions`), as a condition type and a price group are
+  never removed, rather than "once used": documents keep the code and
+  their read describes it from the configuration, and the rule needs no
+  read of inventory's rows from the configuration context. Its
+  description may change; a type may stop or start requiring one, which
+  binds documents posted after.
+- **On the item, kept by each line** (`reason_code` on
+  `createMaterialDocument`'s items; `inventory.movement.reason_code`,
+  migration 000506, its format a CHECK, with a schema test and the down's
+  refusal): per item rather than per document, as SAP keeps it on MSEG
+  (from memory); a transfer's two lines alike. Refused when it is not a
+  reason of the document's type (422 `inventory.unknown_movement_reason`,
+  a type without reasons included) and when it is missing on a type that
+  requires one (422 `inventory.movement_reason_required`), each naming
+  `items[i].reason_code`, before anything is locked or posted. The check
+  reads the active configuration in the request's transaction, as the
+  company's date and valuation classes are read.
+- **Read, list and event**: the material document's lines give
+  `reason_code` and `reason_description`, the description as the active
+  configuration says now (read through configuration's new
+  `Settings.Inventory`, none for a tenant without a configuration, and only
+  when a line names a reason); `listMaterialDocuments` takes `reason_code`,
+  matching a document a line of which names it; MaterialDocumentPosted's
+  lines and the audit record carry the code alone (ids and codes, no
+  text).
+- **A reversal carries its original's reasons** (decided by default: the
+  reversal undoes the original, and the list by a reason then finds both;
+  SAP's reversal takes the original item's reason over, from memory) and
+  names none of its own; a type's `reason_required` does not bind it. Its
+  lines' descriptions come from the original type's list
+  (`Document.reasonType`).
+- People only: `createMaterialDocument` is `x-agent: false` already; no
+  new operation.
+- Walkthrough step 125, `step_goods_movements`, extended
+  (`movement_reasons`): the scrapping's reasons configured through a
+  governed change and required, a scrapping without one and with one it
+  lacks refused, two brackets scrapped as damaged, the reversal carrying
+  the reason, the list by it.
+- **Not built** (plan §S1c2, Later): reasons on the movements other
+  documents post (101 and 122, which procurement's goods movement posts and
+  whose non-stock items never reach inventory; 601; 653, whose returns
+  order has a reason of its own), a reversal's own reason, a reason that
+  decides the account, reasons by plant.
+
 ### S1d (2026-11-18)
 
 - Migrations 000377 and 000378: `inventory.valuation` (MBEW: price
