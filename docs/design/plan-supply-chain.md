@@ -803,6 +803,49 @@ memo for the return stays the credit memo request's.
   number received back is issued again (ADR-0082 As built S1e2,
   ADR-0083 As built S2b4).
 
+#### S2b5 Partial goods issue of a delivery
+
+The first item of the leaf "later: goods issue variants" left by S2b3
+(lane partgi, 2026-11-28); what is left of it stays a leaf: picking by
+wave or bin, closing a delivery short with nothing left picked, a
+warehouse system's partial goods issue.
+
+**Capability.** A warehouse clerk issues part of a picked delivery, the
+first truck's load: each partial goods issue is a 601 of its own at the
+valuation's price, the order's items are delivered by it and billing
+bills it, while the delivery stays open and holds the rest on the order;
+its goods issue then issues the rest and closes it. Each partial goods
+issue is reversed on its own.
+
+- **Adds:** `POST /v1/outbound-deliveries/{id}:postPartialGoodsIssue`
+  (`If-Match`, the goods issue's permission, human-only; items as the
+  goods issue's body, any material, batches and serial numbers as S2f2
+  and S2g2 name them) and `:reversePartialGoodsIssue`
+  (`goods_issue_no`); the delivery's `partial_goods_issues` and each
+  item's `open_quantity`, also on OutboundDeliveryChanged;
+  `shipping.outbound_delivery_partial_issue`, `_item` and `_line`;
+  `sales.delivery` one per material document; the problem codes
+  `shipping.exceeds_picked_quantity`, `shipping.issues_whole_delivery`,
+  `shipping.partial_issues_exhausted`, `shipping.unknown_goods_issue` and
+  `shipping.below_issued_quantity`.
+- **Decided by default (ADR-0083 As built S2b5):** the rest ends by the
+  goods issue (today's call, unchanged for a delivery without partial
+  issues), which issues what is picked and they did not take and gives
+  what is not picked back to the order; a partial goods issue issuing all
+  the delivery holds is refused. A partial goods issue's reversal gives
+  its quantity back to the order as open, not to the delivery (as S2b3),
+  whatever the delivery's status. Billing is unchanged: it bills what is
+  delivered, so it bills each issue once it is posted.
+- **Walkthrough:** `step_goods_issue` (`goods_issue_partial`): a
+  delivery of 10 brackets issued as 6 and 4; the bill after the first
+  issue takes the 6, the second the 4.
+- **Acceptance:** each issue posts once, at the valuation's price, and is
+  billed as delivered; the delivery holds what is not issued until its
+  goods issue; a partial goods issue's reversal gives the stock and the
+  order's quantity back.
+- **As built** (2026-11-28): ADR-0083 As built S2b5, migration 000506,
+  walkthrough step 143 (`goods_issue_partial`).
+
 **Later for Shipping and delivery:** packing and handling units, shipping
 points and routes, delivery split and grouping, proof of delivery,
 delivery notes, the returns deliveries S2b4 left (its Later), the

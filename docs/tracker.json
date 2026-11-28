@@ -6147,9 +6147,16 @@
      },
      {
       "s": "T",
-      "t": "later: goods issue variants: partial goods issue, picking by wave or bin (after the plan's slices; product owner 2026-11-17; the goods issue reversal split off as S2b3)",
-      "r": "docs/design/plan-supply-chain.md §S2b, Later",
+      "t": "later: goods issue variants: picking by wave or bin, closing a delivery short when nothing picked is left to issue, a warehouse system's partial goods issue (after the plan's slices; product owner 2026-11-17; the goods issue reversal split off as S2b3, the partial goods issue as S2b5)",
+      "r": "docs/design/plan-supply-chain.md §S2b, Later; §S2b5",
       "src": "baseline",
+      "c": []
+     },
+     {
+      "s": "D",
+      "t": "A warehouse clerk posts a partial goods issue of a picked outbound delivery: a 601 of its own at the valuation's price for what it names of each item (batches and serial numbers as the goods issue names them), at most what is picked and not issued and never all the delivery holds; the order's items are delivered by it and billing bills it, while the delivery stays open holding the rest, which its goods issue issues and closes; each partial goods issue is reversed on its own by a 602, its quantity open on the order again",
+      "r": "S2b5 · docs/design/plan-supply-chain.md §S2b5 · ADR-0083 As built S2b5 · db/migrations/000506 · shipping.outbound_delivery_partial_issue, _item, _line · sales.delivery_material_document_once · postOutboundDeliveryPartialGoodsIssue, reverseOutboundDeliveryPartialGoodsIssue · OutboundDelivery.partial_goods_issues, items[].open_quantity · OutboundDeliveryChanged · shipping.exceeds_picked_quantity, shipping.issues_whole_delivery, shipping.partial_issues_exhausted, shipping.unknown_goods_issue, shipping.below_issued_quantity · sales.IssueReversal.IssueDocumentID · countagent, demandagent never lists · TestPartialGoodsIssue, TestPartialGoodsIssueRefusals, TestPartialGoodsIssuesExhausted, TestPartialGoodsIssueReversal, TestPartialGoodsIssueTracked, TestPartialGoodsIssueDatabaseFailures, TestPartialGoodsIssueRules, TestPartialGoodsIssueAsOwner, TestDeliveryOncePerDocument, TestPartialGoodsIssueDownRefused · walkthrough step_goods_issue (goods_issue_partial, step 143)",
+      "src": "split:plan-supply-chain §S2b · adr:ADR-0083",
       "c": []
      },
      {
