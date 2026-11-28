@@ -29600,6 +29600,7 @@ func (*ConflictHeaders) postGoodsReceiptRes()                            {}
 func (*ConflictHeaders) postIntercompanyGoodsIssueRes()                  {}
 func (*ConflictHeaders) postJournalEntryRes()                            {}
 func (*ConflictHeaders) postOutboundDeliveryGoodsIssueRes()              {}
+func (*ConflictHeaders) postOutboundDeliveryPartialGoodsIssueRes()       {}
 func (*ConflictHeaders) postParkedJournalEntryRes()                      {}
 func (*ConflictHeaders) postPhysicalInventoryDifferencesRes()            {}
 func (*ConflictHeaders) postRevaluationRunRes()                          {}
@@ -29671,6 +29672,7 @@ func (*ConflictHeaders) reverseInternalOrderSettlementRes()              {}
 func (*ConflictHeaders) reverseJournalEntryRes()                         {}
 func (*ConflictHeaders) reverseMaterialDocumentRes()                     {}
 func (*ConflictHeaders) reverseOutboundDeliveryGoodsIssueRes()           {}
+func (*ConflictHeaders) reverseOutboundDeliveryPartialGoodsIssueRes()    {}
 func (*ConflictHeaders) reverseSupplierInvoiceRes()                      {}
 func (*ConflictHeaders) rotateWebhookSubscriptionSecretRes()             {}
 func (*ConflictHeaders) runAllocationCycleRes()                          {}
@@ -92243,7 +92245,7 @@ func (s *OrgUnitUpdate) SetRegion(val OptNilString) {
 // An outbound delivery (SAP LIKP with its LIPS items): what of a sales order ships from a plant's
 // storage location, its picking and its goods issue. Never deleted; it changes only until its goods
 // issue is posted, but for its shipment (S2r), recorded once, also after the goods issue, and for the
-// goods issue's reversal (S2b3), once.
+// goods issue's reversal (S2b3), once, and for its partial goods issues' reversals (S2b5).
 // Ref: #/components/schemas/OutboundDelivery
 type OutboundDelivery struct {
 	// The delivery's id.
@@ -92296,6 +92298,10 @@ type OutboundDelivery struct {
 	ReversalMaterialDocumentID OptUUID `json:"reversal_material_document_id"`
 	// That document's number; absent with it.
 	ReversalMaterialDocumentNumber OptString `json:"reversal_material_document_number"`
+	// Its partial goods issues (S2b5, `postOutboundDeliveryPartialGoodsIssue`), by number, reversed ones
+	// included; absent while it has none. `material_document_id`, `goods_issue_date`, `cost_of_goods_sold`
+	// and the items' `cost` are its goods issue's, which issues the rest and closes it.
+	PartialGoodsIssues []OutboundDeliveryPartialIssue `json:"partial_goods_issues"`
 	// The shipment a transport management system planned it in, as its `tms` connector reported it (S2r,
 	// `listTMSMessages`); absent until one is recorded. Recorded once, also after the goods issue; nothing
 	// is posted.
@@ -92438,6 +92444,11 @@ func (s *OutboundDelivery) GetReversalMaterialDocumentID() OptUUID {
 // GetReversalMaterialDocumentNumber returns the value of ReversalMaterialDocumentNumber.
 func (s *OutboundDelivery) GetReversalMaterialDocumentNumber() OptString {
 	return s.ReversalMaterialDocumentNumber
+}
+
+// GetPartialGoodsIssues returns the value of PartialGoodsIssues.
+func (s *OutboundDelivery) GetPartialGoodsIssues() []OutboundDeliveryPartialIssue {
+	return s.PartialGoodsIssues
 }
 
 // GetShipment returns the value of Shipment.
@@ -92603,6 +92614,11 @@ func (s *OutboundDelivery) SetReversalMaterialDocumentID(val OptUUID) {
 // SetReversalMaterialDocumentNumber sets the value of ReversalMaterialDocumentNumber.
 func (s *OutboundDelivery) SetReversalMaterialDocumentNumber(val OptString) {
 	s.ReversalMaterialDocumentNumber = val
+}
+
+// SetPartialGoodsIssues sets the value of PartialGoodsIssues.
+func (s *OutboundDelivery) SetPartialGoodsIssues(val []OutboundDeliveryPartialIssue) {
+	s.PartialGoodsIssues = val
 }
 
 // SetShipment sets the value of Shipment.
@@ -92921,8 +92937,13 @@ type OutboundDeliveryItem struct {
 	Description string `json:"description"`
 	// The delivery quantity, in the order item's unit.
 	Quantity Quantity `json:"quantity"`
-	// What is picked of it, in its unit; once the goods issue is posted, what it issued.
+	// What is picked of it, in its unit, its partial goods issues' quantities included (S2b5); once the
+	// goods issue is posted, the goods issue issued what of it its partial goods issues did not.
 	PickedQuantity Quantity `json:"picked_quantity"`
+	// What the delivery still holds of its order item for a goods issue, in its unit (S2b5): its quantity
+	// less what its partial goods issues issued, reversed ones included (their quantity is open on the
+	// order again, not in the delivery); 0 once its goods issue is posted.
+	OpenQuantity Quantity `json:"open_quantity"`
 	// Once the goods issue is posted (S2b1): what the quantity issued took from the stock, its cost of
 	// goods sold, in the company's local currency; absent before and on an item picked at nothing.
 	Cost OptMoney `json:"cost"`
@@ -92965,6 +92986,11 @@ func (s *OutboundDeliveryItem) GetQuantity() Quantity {
 // GetPickedQuantity returns the value of PickedQuantity.
 func (s *OutboundDeliveryItem) GetPickedQuantity() Quantity {
 	return s.PickedQuantity
+}
+
+// GetOpenQuantity returns the value of OpenQuantity.
+func (s *OutboundDeliveryItem) GetOpenQuantity() Quantity {
+	return s.OpenQuantity
 }
 
 // GetCost returns the value of Cost.
@@ -93010,6 +93036,11 @@ func (s *OutboundDeliveryItem) SetQuantity(val Quantity) {
 // SetPickedQuantity sets the value of PickedQuantity.
 func (s *OutboundDeliveryItem) SetPickedQuantity(val Quantity) {
 	s.PickedQuantity = val
+}
+
+// SetOpenQuantity sets the value of OpenQuantity.
+func (s *OutboundDeliveryItem) SetOpenQuantity(val Quantity) {
+	s.OpenQuantity = val
 }
 
 // SetCost sets the value of Cost.
@@ -93081,6 +93112,212 @@ func (s *OutboundDeliveryPage) SetNextPageToken(val OptString) {
 }
 
 func (*OutboundDeliveryPage) listOutboundDeliveriesRes() {}
+
+// What a partial goods issue of an outbound delivery issues (S2b5; ADR-0083 As built S2b5): each item
+// it issues something of, once per batch it leaves from for a batch-managed material.
+// Ref: #/components/schemas/OutboundDeliveryPartialGoodsIssue
+type OutboundDeliveryPartialGoodsIssue struct {
+	// The items it issues, each with a quantity of at most what is picked of it and no earlier partial
+	// goods issue took; an item not named issues nothing.
+	Items []OutboundDeliveryGoodsIssueItem `json:"items"`
+}
+
+// GetItems returns the value of Items.
+func (s *OutboundDeliveryPartialGoodsIssue) GetItems() []OutboundDeliveryGoodsIssueItem {
+	return s.Items
+}
+
+// SetItems sets the value of Items.
+func (s *OutboundDeliveryPartialGoodsIssue) SetItems(val []OutboundDeliveryGoodsIssueItem) {
+	s.Items = val
+}
+
+// The partial goods issue of an outbound delivery to reverse (S2b5).
+// Ref: #/components/schemas/OutboundDeliveryPartialGoodsIssueReversal
+type OutboundDeliveryPartialGoodsIssueReversal struct {
+	// The partial goods issue's number in the delivery (`partial_goods_issues[].goods_issue_no`).
+	GoodsIssueNo int32 `json:"goods_issue_no"`
+}
+
+// GetGoodsIssueNo returns the value of GoodsIssueNo.
+func (s *OutboundDeliveryPartialGoodsIssueReversal) GetGoodsIssueNo() int32 {
+	return s.GoodsIssueNo
+}
+
+// SetGoodsIssueNo sets the value of GoodsIssueNo.
+func (s *OutboundDeliveryPartialGoodsIssueReversal) SetGoodsIssueNo(val int32) {
+	s.GoodsIssueNo = val
+}
+
+// A partial goods issue of an outbound delivery (S2b5; ADR-0083 As built S2b5): a material document of
+// movement type 601 of its own, issuing part of the delivery's picked quantities, and its reversal
+// once reversed (`reverseOutboundDeliveryPartialGoodsIssue`).
+// Ref: #/components/schemas/OutboundDeliveryPartialIssue
+type OutboundDeliveryPartialIssue struct {
+	// Its number in the delivery, from 1.
+	GoodsIssueNo int32 `json:"goods_issue_no"`
+	// The company's date it was posted on.
+	GoodsIssueDate time.Time `json:"goods_issue_date"`
+	// Its material document (601, `GET /v1/material-documents/{id}`), whose `journal_entry_id` posted the
+	// cost of goods sold.
+	MaterialDocumentID uuid.UUID `json:"material_document_id"`
+	// That document's number.
+	MaterialDocumentNumber string `json:"material_document_number"`
+	// Its items' costs added up, in the company's local currency.
+	CostOfGoodsSold Money `json:"cost_of_goods_sold"`
+	// The items it issued something of, by item number.
+	Items []OutboundDeliveryPartialIssueItem `json:"items"`
+	// The company's date it was reversed on; absent while it is not.
+	ReversalDate OptDate `json:"reversal_date"`
+	// The reversal's material document (602), naming its as `reversal_of_id`; absent with the date.
+	ReversalMaterialDocumentID OptUUID `json:"reversal_material_document_id"`
+	// That document's number; absent with it.
+	ReversalMaterialDocumentNumber OptString `json:"reversal_material_document_number"`
+}
+
+// GetGoodsIssueNo returns the value of GoodsIssueNo.
+func (s *OutboundDeliveryPartialIssue) GetGoodsIssueNo() int32 {
+	return s.GoodsIssueNo
+}
+
+// GetGoodsIssueDate returns the value of GoodsIssueDate.
+func (s *OutboundDeliveryPartialIssue) GetGoodsIssueDate() time.Time {
+	return s.GoodsIssueDate
+}
+
+// GetMaterialDocumentID returns the value of MaterialDocumentID.
+func (s *OutboundDeliveryPartialIssue) GetMaterialDocumentID() uuid.UUID {
+	return s.MaterialDocumentID
+}
+
+// GetMaterialDocumentNumber returns the value of MaterialDocumentNumber.
+func (s *OutboundDeliveryPartialIssue) GetMaterialDocumentNumber() string {
+	return s.MaterialDocumentNumber
+}
+
+// GetCostOfGoodsSold returns the value of CostOfGoodsSold.
+func (s *OutboundDeliveryPartialIssue) GetCostOfGoodsSold() Money {
+	return s.CostOfGoodsSold
+}
+
+// GetItems returns the value of Items.
+func (s *OutboundDeliveryPartialIssue) GetItems() []OutboundDeliveryPartialIssueItem {
+	return s.Items
+}
+
+// GetReversalDate returns the value of ReversalDate.
+func (s *OutboundDeliveryPartialIssue) GetReversalDate() OptDate {
+	return s.ReversalDate
+}
+
+// GetReversalMaterialDocumentID returns the value of ReversalMaterialDocumentID.
+func (s *OutboundDeliveryPartialIssue) GetReversalMaterialDocumentID() OptUUID {
+	return s.ReversalMaterialDocumentID
+}
+
+// GetReversalMaterialDocumentNumber returns the value of ReversalMaterialDocumentNumber.
+func (s *OutboundDeliveryPartialIssue) GetReversalMaterialDocumentNumber() OptString {
+	return s.ReversalMaterialDocumentNumber
+}
+
+// SetGoodsIssueNo sets the value of GoodsIssueNo.
+func (s *OutboundDeliveryPartialIssue) SetGoodsIssueNo(val int32) {
+	s.GoodsIssueNo = val
+}
+
+// SetGoodsIssueDate sets the value of GoodsIssueDate.
+func (s *OutboundDeliveryPartialIssue) SetGoodsIssueDate(val time.Time) {
+	s.GoodsIssueDate = val
+}
+
+// SetMaterialDocumentID sets the value of MaterialDocumentID.
+func (s *OutboundDeliveryPartialIssue) SetMaterialDocumentID(val uuid.UUID) {
+	s.MaterialDocumentID = val
+}
+
+// SetMaterialDocumentNumber sets the value of MaterialDocumentNumber.
+func (s *OutboundDeliveryPartialIssue) SetMaterialDocumentNumber(val string) {
+	s.MaterialDocumentNumber = val
+}
+
+// SetCostOfGoodsSold sets the value of CostOfGoodsSold.
+func (s *OutboundDeliveryPartialIssue) SetCostOfGoodsSold(val Money) {
+	s.CostOfGoodsSold = val
+}
+
+// SetItems sets the value of Items.
+func (s *OutboundDeliveryPartialIssue) SetItems(val []OutboundDeliveryPartialIssueItem) {
+	s.Items = val
+}
+
+// SetReversalDate sets the value of ReversalDate.
+func (s *OutboundDeliveryPartialIssue) SetReversalDate(val OptDate) {
+	s.ReversalDate = val
+}
+
+// SetReversalMaterialDocumentID sets the value of ReversalMaterialDocumentID.
+func (s *OutboundDeliveryPartialIssue) SetReversalMaterialDocumentID(val OptUUID) {
+	s.ReversalMaterialDocumentID = val
+}
+
+// SetReversalMaterialDocumentNumber sets the value of ReversalMaterialDocumentNumber.
+func (s *OutboundDeliveryPartialIssue) SetReversalMaterialDocumentNumber(val OptString) {
+	s.ReversalMaterialDocumentNumber = val
+}
+
+// What a partial goods issue issued of an outbound delivery's item (S2b5).
+// Ref: #/components/schemas/OutboundDeliveryPartialIssueItem
+type OutboundDeliveryPartialIssueItem struct {
+	// The delivery's item.
+	ItemNo int32 `json:"item_no"`
+	// The quantity it issued, in the item's unit.
+	Quantity Quantity `json:"quantity"`
+	// What that took from the stock, its cost of goods sold, in the company's local currency.
+	Cost Money `json:"cost"`
+	// For an item of a batch-managed or serial-managed material: what each of the issue's material
+	// document lines issued of it, by line; absent on another item.
+	IssueLines []OutboundDeliveryIssueLine `json:"issue_lines"`
+}
+
+// GetItemNo returns the value of ItemNo.
+func (s *OutboundDeliveryPartialIssueItem) GetItemNo() int32 {
+	return s.ItemNo
+}
+
+// GetQuantity returns the value of Quantity.
+func (s *OutboundDeliveryPartialIssueItem) GetQuantity() Quantity {
+	return s.Quantity
+}
+
+// GetCost returns the value of Cost.
+func (s *OutboundDeliveryPartialIssueItem) GetCost() Money {
+	return s.Cost
+}
+
+// GetIssueLines returns the value of IssueLines.
+func (s *OutboundDeliveryPartialIssueItem) GetIssueLines() []OutboundDeliveryIssueLine {
+	return s.IssueLines
+}
+
+// SetItemNo sets the value of ItemNo.
+func (s *OutboundDeliveryPartialIssueItem) SetItemNo(val int32) {
+	s.ItemNo = val
+}
+
+// SetQuantity sets the value of Quantity.
+func (s *OutboundDeliveryPartialIssueItem) SetQuantity(val Quantity) {
+	s.Quantity = val
+}
+
+// SetCost sets the value of Cost.
+func (s *OutboundDeliveryPartialIssueItem) SetCost(val Money) {
+	s.Cost = val
+}
+
+// SetIssueLines sets the value of IssueLines.
+func (s *OutboundDeliveryPartialIssueItem) SetIssueLines(val []OutboundDeliveryIssueLine) {
+	s.IssueLines = val
+}
 
 // The quantities picked of an outbound delivery's items.
 // Ref: #/components/schemas/OutboundDeliveryPick
@@ -100117,8 +100354,10 @@ func (s *PickOutboundDeliveryOKHeaders) SetResponse(val OutboundDelivery) {
 
 func (*PickOutboundDeliveryOKHeaders) pickOutboundDeliveryRes()                        {}
 func (*PickOutboundDeliveryOKHeaders) postOutboundDeliveryGoodsIssueRes()              {}
+func (*PickOutboundDeliveryOKHeaders) postOutboundDeliveryPartialGoodsIssueRes()       {}
 func (*PickOutboundDeliveryOKHeaders) releaseOutboundDeliveryTradeComplianceBlockRes() {}
 func (*PickOutboundDeliveryOKHeaders) reverseOutboundDeliveryGoodsIssueRes()           {}
+func (*PickOutboundDeliveryOKHeaders) reverseOutboundDeliveryPartialGoodsIssueRes()    {}
 
 type PickOutboundDeliveryPreconditionFailed Problem
 
@@ -101433,6 +101672,33 @@ func (*PostOutboundDeliveryGoodsIssuePreconditionRequired) postOutboundDeliveryG
 type PostOutboundDeliveryGoodsIssueUnprocessableEntity Problem
 
 func (*PostOutboundDeliveryGoodsIssueUnprocessableEntity) postOutboundDeliveryGoodsIssueRes() {}
+
+type PostOutboundDeliveryPartialGoodsIssueBadRequest Problem
+
+func (*PostOutboundDeliveryPartialGoodsIssueBadRequest) postOutboundDeliveryPartialGoodsIssueRes() {}
+
+type PostOutboundDeliveryPartialGoodsIssueForbidden Problem
+
+func (*PostOutboundDeliveryPartialGoodsIssueForbidden) postOutboundDeliveryPartialGoodsIssueRes() {}
+
+type PostOutboundDeliveryPartialGoodsIssueNotFound Problem
+
+func (*PostOutboundDeliveryPartialGoodsIssueNotFound) postOutboundDeliveryPartialGoodsIssueRes() {}
+
+type PostOutboundDeliveryPartialGoodsIssuePreconditionFailed Problem
+
+func (*PostOutboundDeliveryPartialGoodsIssuePreconditionFailed) postOutboundDeliveryPartialGoodsIssueRes() {
+}
+
+type PostOutboundDeliveryPartialGoodsIssuePreconditionRequired Problem
+
+func (*PostOutboundDeliveryPartialGoodsIssuePreconditionRequired) postOutboundDeliveryPartialGoodsIssueRes() {
+}
+
+type PostOutboundDeliveryPartialGoodsIssueUnprocessableEntity Problem
+
+func (*PostOutboundDeliveryPartialGoodsIssueUnprocessableEntity) postOutboundDeliveryPartialGoodsIssueRes() {
+}
 
 type PostParkedJournalEntryBadRequest Problem
 
@@ -116066,6 +116332,36 @@ func (*ReverseOutboundDeliveryGoodsIssuePreconditionRequired) reverseOutboundDel
 type ReverseOutboundDeliveryGoodsIssueUnprocessableEntity Problem
 
 func (*ReverseOutboundDeliveryGoodsIssueUnprocessableEntity) reverseOutboundDeliveryGoodsIssueRes() {}
+
+type ReverseOutboundDeliveryPartialGoodsIssueBadRequest Problem
+
+func (*ReverseOutboundDeliveryPartialGoodsIssueBadRequest) reverseOutboundDeliveryPartialGoodsIssueRes() {
+}
+
+type ReverseOutboundDeliveryPartialGoodsIssueForbidden Problem
+
+func (*ReverseOutboundDeliveryPartialGoodsIssueForbidden) reverseOutboundDeliveryPartialGoodsIssueRes() {
+}
+
+type ReverseOutboundDeliveryPartialGoodsIssueNotFound Problem
+
+func (*ReverseOutboundDeliveryPartialGoodsIssueNotFound) reverseOutboundDeliveryPartialGoodsIssueRes() {
+}
+
+type ReverseOutboundDeliveryPartialGoodsIssuePreconditionFailed Problem
+
+func (*ReverseOutboundDeliveryPartialGoodsIssuePreconditionFailed) reverseOutboundDeliveryPartialGoodsIssueRes() {
+}
+
+type ReverseOutboundDeliveryPartialGoodsIssuePreconditionRequired Problem
+
+func (*ReverseOutboundDeliveryPartialGoodsIssuePreconditionRequired) reverseOutboundDeliveryPartialGoodsIssueRes() {
+}
+
+type ReverseOutboundDeliveryPartialGoodsIssueUnprocessableEntity Problem
+
+func (*ReverseOutboundDeliveryPartialGoodsIssueUnprocessableEntity) reverseOutboundDeliveryPartialGoodsIssueRes() {
+}
 
 type ReverseSupplierInvoiceBadRequest Problem
 
@@ -132233,6 +132529,7 @@ func (*TooManyRequestsHeaders) postGoodsReceiptRes()                            
 func (*TooManyRequestsHeaders) postIntercompanyGoodsIssueRes()                  {}
 func (*TooManyRequestsHeaders) postJournalEntryRes()                            {}
 func (*TooManyRequestsHeaders) postOutboundDeliveryGoodsIssueRes()              {}
+func (*TooManyRequestsHeaders) postOutboundDeliveryPartialGoodsIssueRes()       {}
 func (*TooManyRequestsHeaders) postParkedJournalEntryRes()                      {}
 func (*TooManyRequestsHeaders) postPhysicalInventoryDifferencesRes()            {}
 func (*TooManyRequestsHeaders) postRevaluationRunRes()                          {}
@@ -132304,6 +132601,7 @@ func (*TooManyRequestsHeaders) reverseInternalOrderSettlementRes()              
 func (*TooManyRequestsHeaders) reverseJournalEntryRes()                         {}
 func (*TooManyRequestsHeaders) reverseMaterialDocumentRes()                     {}
 func (*TooManyRequestsHeaders) reverseOutboundDeliveryGoodsIssueRes()           {}
+func (*TooManyRequestsHeaders) reverseOutboundDeliveryPartialGoodsIssueRes()    {}
 func (*TooManyRequestsHeaders) reverseSupplierInvoiceRes()                      {}
 func (*TooManyRequestsHeaders) rotateWebhookSubscriptionSecretRes()             {}
 func (*TooManyRequestsHeaders) runAllocationCycleRes()                          {}
@@ -133254,6 +133552,7 @@ func (*UnauthorizedHeaders) postGoodsReceiptRes()                            {}
 func (*UnauthorizedHeaders) postIntercompanyGoodsIssueRes()                  {}
 func (*UnauthorizedHeaders) postJournalEntryRes()                            {}
 func (*UnauthorizedHeaders) postOutboundDeliveryGoodsIssueRes()              {}
+func (*UnauthorizedHeaders) postOutboundDeliveryPartialGoodsIssueRes()       {}
 func (*UnauthorizedHeaders) postParkedJournalEntryRes()                      {}
 func (*UnauthorizedHeaders) postPhysicalInventoryDifferencesRes()            {}
 func (*UnauthorizedHeaders) postRevaluationRunRes()                          {}
@@ -133325,6 +133624,7 @@ func (*UnauthorizedHeaders) reverseInternalOrderSettlementRes()              {}
 func (*UnauthorizedHeaders) reverseJournalEntryRes()                         {}
 func (*UnauthorizedHeaders) reverseMaterialDocumentRes()                     {}
 func (*UnauthorizedHeaders) reverseOutboundDeliveryGoodsIssueRes()           {}
+func (*UnauthorizedHeaders) reverseOutboundDeliveryPartialGoodsIssueRes()    {}
 func (*UnauthorizedHeaders) reverseSupplierInvoiceRes()                      {}
 func (*UnauthorizedHeaders) rotateWebhookSubscriptionSecretRes()             {}
 func (*UnauthorizedHeaders) runAllocationCycleRes()                          {}

@@ -8,6 +8,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/mustie7iy/agentic-erp/internal/inventory"
 	"github.com/mustie7iy/agentic-erp/internal/money"
 	"github.com/mustie7iy/agentic-erp/internal/platform/problem"
 	"github.com/mustie7iy/agentic-erp/internal/platform/reqctx"
@@ -36,7 +37,9 @@ import (
 // item of a batch-managed or serial-managed material issues what in
 // names of it: the batches it leaves from, each a line of the 601, and
 // its units' serial numbers, which the delivery's item keeps by line
-// (issuePlan; S2f2, S2g2, ADR-0083 As built S2f2).
+// (wholePlan; S2f2, S2g2, ADR-0083 As built S2f2). After partial goods
+// issues (S2b5) it issues what is picked and they did not take, and gives
+// back what the delivery still holds.
 func (e *Endpoints) PostGoodsIssue(ctx context.Context, id uuid.UUID, ifMatch func(int32) error, in []IssueInput) (Delivery, error) {
 	tx, p, err := reqctx.Request(ctx)
 	if err != nil {
@@ -49,27 +52,31 @@ func (e *Endpoints) PostGoodsIssue(ctx context.Context, id uuid.UUID, ifMatch fu
 	if err := tradeHeld(d); err != nil {
 		return Delivery{}, err
 	}
-	plan, err := e.issuePlan(ctx, d, in)
+	r, err := e.entries(ctx, d, in)
+	if err != nil {
+		return Delivery{}, err
+	}
+	plan, err := r.wholePlan(d, in)
 	if err != nil {
 		return Delivery{}, err
 	}
 	if len(plan.items) == 0 {
-		return Delivery{}, problem.Conflict("shipping.nothing_picked", "Outbound delivery "+d.Number+" has nothing picked; its goods issue issues what is picked.")
+		return Delivery{}, problem.Conflict("shipping.nothing_picked", "Outbound delivery "+d.Number+" has nothing picked that is not issued; its goods "+
+			"issue issues what is picked.")
 	}
 	doc, err := e.Stock.IssueForDelivery(ctx, d.Number, plan.items)
 	if err != nil {
 		return Delivery{}, plan.asRequest(err)
 	}
-	issued := sales.GoodsIssue{OrderID: d.OrderID, DeliveryID: d.ID, DeliveryNumber: d.Number, PlantID: d.PlantID, MaterialDocumentID: doc.ID,
-		MaterialDocumentNumber: doc.Number, Date: doc.PostingDate, Currency: doc.Currency, Items: make([]sales.IssuedItem, len(d.Items))}
+	issued := salesIssue(d, doc)
 	for i, it := range d.Items {
-		issued.Items[i] = sales.IssuedItem{ItemNo: it.OrderItemNo, Held: it.Quantity, Issued: it.Picked}
+		issued.Items[i] = sales.IssuedItem{ItemNo: it.OrderItemNo, Held: money.PlainQuantity(it.holds()), Issued: money.PlainQuantity(it.unissued())}
 	}
 	plan.costs(doc, issued.Items)
-	if _, err := e.Shipments.Issue(ctx, issued); err != nil {
+	if _, err := e.Shipments.Issue(ctx, holding(issued)); err != nil {
 		return Delivery{}, err
 	}
-	if err := plan.writeLines(ctx, tx, d, doc); err != nil {
+	if err := plan.writeLines(ctx, tx, d, doc, 0); err != nil {
 		return Delivery{}, err
 	}
 	after, err := goodsIssued(ctx, tx, p, d, issued)
@@ -77,6 +84,27 @@ func (e *Endpoints) PostGoodsIssue(ctx context.Context, id uuid.UUID, ifMatch fu
 		return Delivery{}, err
 	}
 	return after, e.record(ctx, "shipping.outbound_delivery.goods_issue", after, map[string]any{"journal_entry_number": doc.EntryNumber})
+}
+
+// salesIssue is the goods issue of the material document as sales
+// records it, with a zero item per delivery item.
+func salesIssue(d Delivery, doc inventory.Document) sales.GoodsIssue {
+	return sales.GoodsIssue{OrderID: d.OrderID, DeliveryID: d.ID, DeliveryNumber: d.Number, PlantID: d.PlantID, MaterialDocumentID: doc.ID,
+		MaterialDocumentNumber: doc.Number, Date: doc.PostingDate, Currency: doc.Currency, Items: make([]sales.IssuedItem, len(d.Items))}
+}
+
+// holding is the goods issue with the items the delivery still holds
+// something of, which sales gives back: an item its partial goods issues
+// took whole holds nothing, and an assignment is never of zero.
+func holding(in sales.GoodsIssue) sales.GoodsIssue {
+	out := in
+	out.Items = nil
+	for _, it := range in.Items {
+		if money.ParseRat(it.Held).Sign() > 0 {
+			out.Items = append(out.Items, it)
+		}
+	}
+	return out
 }
 
 // goodsIssued writes each picked item's cost and the delivery's goods

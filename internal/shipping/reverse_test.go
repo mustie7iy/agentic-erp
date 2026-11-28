@@ -289,7 +289,8 @@ func TestReversalTakesTheAvailabilityLock(t *testing.T) {
 
 // TestReversalOutsideTheContract (S2b3): sales' and inventory's
 // published reversals refuse what shipping never asks of them: the
-// reversal of a delivery the order does not have, of an order not
+// reversal of a delivery the order does not have, of a goods issue the
+// delivery does not have, of an order not
 // found, and of a material document that is no delivery's goods issue.
 // Each fails the request; nothing is written.
 func TestReversalOutsideTheContract(t *testing.T) {
@@ -299,11 +300,16 @@ func TestReversalOutsideTheContract(t *testing.T) {
 	d, _ := e.shipped(t, order, "1 1 BOX")
 	var initial uuid.UUID
 	pgtest.Scan(t, `SELECT id FROM inventory.material_document WHERE tenant_id = $1 AND movement_type = '561'`, []any{e.Tenant.ID}, &initial)
-	in := salesReversal(uuid.MustParse(order), uuid.New(), e.p1)
+	doc := uuid.MustParse(d["material_document_id"].(string))
+	in := salesReversal(uuid.MustParse(order), uuid.New(), doc, e.p1)
 	cases := map[string]func(ctx context.Context) error{
 		"a delivery the order does not have": func(ctx context.Context) error { _, err := h.Shipments.ReverseIssue(ctx, in); return err },
+		"a goods issue the delivery does not have": func(ctx context.Context) error {
+			_, err := h.Shipments.ReverseIssue(ctx, salesReversal(uuid.MustParse(order), uuid.MustParse(d["id"].(string)), initial, e.p1))
+			return err
+		},
 		"an order not found": func(ctx context.Context) error {
-			_, err := h.Shipments.ReverseIssue(ctx, salesReversal(uuid.New(), uuid.MustParse(d["id"].(string)), e.p1))
+			_, err := h.Shipments.ReverseIssue(ctx, salesReversal(uuid.New(), uuid.MustParse(d["id"].(string)), doc, e.p1))
 			return err
 		},
 		"an initial entry": func(ctx context.Context) error { _, err := h.Stock.ReverseForDelivery(ctx, initial, "OD9"); return err },
@@ -355,12 +361,13 @@ func TestReversalCountsDue(t *testing.T) {
 }
 
 // salesReversal is sales' record of a reversal of the outbound delivery
-// of the order, from the plant, by a 602 that does not exist, on the
+// of the order's goods issue by the material document (601), from the
+// plant, by a 602 that does not exist, on the
 // company's date today: the fixture's companies keep UTC, so the day is
 // UTC's, not the host's, which west of Greenwich is a day behind in the
 // evening and dates the reversal before its delivery.
-func salesReversal(order, delivery, plant uuid.UUID) sales.IssueReversal {
-	return sales.IssueReversal{OrderID: order, DeliveryID: delivery, DeliveryNumber: "OD9", PlantID: plant, MaterialDocumentID: uuid.New(),
+func salesReversal(order, delivery, doc, plant uuid.UUID) sales.IssueReversal {
+	return sales.IssueReversal{OrderID: order, DeliveryID: delivery, DeliveryNumber: "OD9", PlantID: plant, IssueDocumentID: doc, MaterialDocumentID: uuid.New(),
 		MaterialDocumentNumber: "MD9", Date: time.Now().UTC()}
 }
 
