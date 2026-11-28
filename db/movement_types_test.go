@@ -18,12 +18,15 @@ import (
 // S2i1's 643 (000443 and 000444), S1e2's 122 and 123 (000502 and 000503)
 // and S2b4's 653 (000504 and 000505), which runs after S1e2's and keeps
 // its types. Reverting 000508 first (S2b5, which names no movement type)
-// gives sales.delivery back the rule 000410's down drops. Reverting 000505 and 000504 restores 000503's checks,
-// validated, 653 refused and 122 and 123 still taken; reverting 000503 and
-// 000502 restores 000444's checks, validated, 122 and 123 refused too;
-// reverting 000444 and 000443 restores
-// 000419's checks, validated, 643 refused; reverting 000419 and 000418
-// restores 000411's checks, validated, 351 refused; reverting 000411 and 000410 then restores 000408's checks,
+// gives sales.delivery back the rule 000410's down drops; 000507 (S1c2's
+// inventory.movement.reason_code) and 000506 (mrp's period lots) stay
+// applied, since nothing the older downs restore depends on them.
+// Reverting 000505 and 000504 restores 000503's checks, validated, 653
+// refused and 122 and 123 still taken; reverting 000503 and 000502
+// restores 000444's checks, validated, 122 and 123 refused too; reverting
+// 000444 and 000443 restores 000419's checks, validated, 643 refused;
+// reverting 000419 and 000418 restores 000411's checks, validated, 351
+// refused; reverting 000411 and 000410 then restores 000408's checks,
 // validated: 701, 702 and inventory_difference:<class> still taken, 601,
 // 602 and inventory_cost_of_goods_sold:<class> refused.
 func TestMovementTypesOfCountAndShipping(t *testing.T) {

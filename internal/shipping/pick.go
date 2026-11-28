@@ -129,7 +129,8 @@ func picks(d Delivery, in []PickInput) error {
 
 // inStock checks that what the delivery picks of each material and has
 // not issued, its items' picked quantities after the request less what
-// their partial goods issues took, converted to the base unit, is at most what its storage location holds now (422
+// their partial goods issues took, converted to the base unit, is at
+// most what its storage location holds now (422
 // shipping.insufficient_stock naming the first item of the material the
 // request names). A read, not a reservation: the goods issue takes the
 // stock under inventory's locks, refusing it then if it has gone.
