@@ -120,6 +120,8 @@ func budgetReceiptsWant(perCompany, orders, companies int, usd bool) map[string]
 		currency string
 		held     bool
 	}
+	// Bound: at most 25,000 items of under 20.00 a company and five
+	// companies, far inside int64, so plain sums are exact.
 	owed := map[receiving]money.Minor{}
 	for n := 1; n <= perCompany; n++ {
 		amount := money.Minor(1000 + n%997)
@@ -204,6 +206,7 @@ func wantReceipts(t *testing.T, currencies []any, want map[string]receiptTotals)
 // receiptsIn adds up a currency's receipts' flows over its buckets.
 func receiptsIn(t *testing.T, currency map[string]any) receiptTotals {
 	t.Helper()
+	// Bound: the flows of budgetReceipts' data, as budgetReceiptsWant's.
 	var r receiptTotals
 	for _, b := range currency["buckets"].([]any) {
 		for _, fl := range b.(map[string]any)["flows"].([]any) {
