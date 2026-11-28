@@ -105,7 +105,7 @@ func TestDownsRevert(t *testing.T) {
 			check: `SELECT EXISTS (SELECT FROM pg_constraint WHERE conrelid = 'inventory.material_document'::regclass
 				AND conname = 'material_document_movement_type_check' AND pg_get_constraintdef(oid) LIKE '%''122''%')`},
 		{[]string{"000505_validate_customer_return_stock", "000504_customer_return_stock"}, "sales", "return_receipt_posting", "receipt_id", ""},
-		{[]string{"000506_settlement_run"}, "controlling", "settlement_run", "selected_order_ids", ""},
+		{[]string{"000510_settlement_run"}, "controlling", "settlement_run", "selected_order_ids", ""},
 	} {
 		t.Run(c.names[len(c.names)-1], func(t *testing.T) {
 			tx, err := conn.Begin(ctx)

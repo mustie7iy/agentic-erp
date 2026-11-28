@@ -1151,7 +1151,7 @@ may be run for the period again.
   CC-1100 CAD 250.00 and CC-1300 CAD 150.00 from the facilities for the
   period (`account_count` 0).
 
-### T60l: a settlement run of many orders (migration 000506)
+### T60l: a settlement run of many orders (migration 000510)
 The first item of the leaf "later: order settlement variants". SAP
 S/4HANA's collective settlement (CO88 for orders, KO8G for selected
 ones) is the reference, stated from memory for the specialist to
@@ -1248,7 +1248,7 @@ and a second run of the period settles only what was posted since.
   its reversal included). People only: `x-agent: false`; the controlling
   agent's and the close agent's never lists name
   `startInternalOrderSettlementRun`.
-- **Tables** (000506): `controlling.settlement_run` (company, period
+- **Tables** (000510): `controlling.settlement_run` (company, period
   and its last day, the orders named, the orders selected, status,
   error, version; fixed once it ended, `settlement_run_ended_fixed`)
   and `controlling.settlement_run_order` (outcome, settlement or

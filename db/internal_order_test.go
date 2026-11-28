@@ -454,7 +454,7 @@ func TestOrderSettlementReversalRules(t *testing.T) {
 	})
 }
 
-// Settlement runs (T60l, migration 000506; ADR-0064 As built T60l): one
+// Settlement runs (T60l, migration 000510; ADR-0064 As built T60l): one
 // run queued or running per company, fixed once it ended, and per order
 // selected one outcome, insert-only, naming its settlement or its refusal.
 
@@ -544,12 +544,12 @@ func TestSettlementRunRules(t *testing.T) {
 	})
 }
 
-// TestSettlementRunDownRefused: 000506's down migration refuses to drop a
+// TestSettlementRunDownRefused: 000510's down migration refuses to drop a
 // settlement run, the record of what a person started and what became of
 // each order (06 §6.4), whichever tenant holds it.
 func TestSettlementRunDownRefused(t *testing.T) {
 	need(t)
 	tenant := id()
-	downRefused(t, migrationNamed(t, "000506_settlement_run").Down, tenant,
+	downRefused(t, migrationNamed(t, "000510_settlement_run").Down, tenant,
 		[]stmt{step(settlementRunSQL, tenant, id(), id(), id(), "queued", nil, nil, id())}, "settlement runs exist")
 }
