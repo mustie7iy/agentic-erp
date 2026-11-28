@@ -2137,7 +2137,7 @@ the product owner):
   group's 6-7%; the noise of the machine is as large as the gain. At
   scale 1 the company's budget held 3 s in three runs of eight after and
   none of six before; the group's in none (its best p95 3.08 s, after;
-  five of its eight medians after over 3 s). Against scale 2's 6 s, the scale `make
+  six of its eight medians after over 3 s). Against scale 2's 6 s, the scale `make
   ci-local` and the runs on main use, every p95 above is inside but one
   of the group's after, at load 44 (6.18 s); the final tip's run at scale
   2 (load 5.3 to 4.0) passed all three: the position 0.62/0.70 s, the
