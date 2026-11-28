@@ -220,6 +220,12 @@ var tierRules = []struct {
 	// their approval, as purchasing's approval tiers route requisitions
 	// (ADR-0084 As built S2n2).
 	{rx(`^companies\[\*\]\.sop_approval(\.|$)`), TierOperational},
+	// Movement reasons post nothing: they say why stock moved and which
+	// movements must say it (ADR-0082 As built S1c2), as the pricing
+	// procedure decides what new items take. A reason's description is a
+	// text.
+	{rx(`^inventory\.movement_types\[\*\]\.reasons\[\*\]\.description$`), TierCosmetic},
+	{rx(`^inventory(\.|$)`), TierOperational},
 }
 
 func rx(s string) *regexp.Regexp { return regexp.MustCompile(s) }
@@ -289,6 +295,10 @@ var listKeys = map[string]string{
 	// order is the setting.
 	"condition_types": "code",
 	"price_groups":    "code",
+	// Inventory's movement types by their type, a type's reasons by code
+	// (ADR-0082 As built S1c2).
+	"movement_types": "movement_type",
+	"reasons":        "code",
 }
 
 // pathKeys override listKeys for a list at one path, where its name is

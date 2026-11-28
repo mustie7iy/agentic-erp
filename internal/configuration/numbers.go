@@ -159,6 +159,17 @@ func (Settings) Rules(ctx context.Context, entity string) (rules.Active, error) 
 	return activeRules(c, n, entity), nil
 }
 
+// Inventory returns the active configuration's inventory section, its
+// movement reasons (ADR-0082 As built S1c2), none for a tenant without a
+// configuration: it has no reasons, as it has no custom fields (Schema).
+func (Settings) Inventory(ctx context.Context) (config.Inventory, error) {
+	c, _, err := active(ctx)
+	if err != nil || c == nil {
+		return config.Inventory{}, err
+	}
+	return c.Inventory, nil
+}
+
 // active reads the active configuration and its version number, nil for a
 // tenant without one.
 func active(ctx context.Context) (*config.Config, int32, error) {

@@ -21,7 +21,7 @@ const documentSelect = `SELECT d.id, d.legal_entity_id, d.fiscal_year, d.number,
 		d.reference, (SELECT json_agg(json_build_object('line_no', m.line_no, 'item_no', m.item_no, 'material_id', m.material_id, 'plant_id', m.plant_id,
 				'storage_location_id', m.storage_location_id, 'quantity', trim_scale(m.quantity)::text,
 				'entry_quantity', trim_scale(m.entry_quantity)::text, 'entry_unit', m.entry_uom_code, 'cost_center_id', m.cost_center_id,
-				'amount', m.amount, 'difference', m.difference, 'in_transit', m.in_transit, 'batch_id', m.batch_id,
+				'amount', m.amount, 'difference', m.difference, 'in_transit', m.in_transit, 'batch_id', m.batch_id, 'reason_code', m.reason_code,
 				'batch_number', (SELECT b.number FROM inventory.batch b WHERE b.tenant_id = m.tenant_id AND b.id = m.batch_id),
 				'serial_numbers', (SELECT json_agg(s.number ORDER BY s.number COLLATE "C") FROM inventory.movement_serial ms
 					JOIN inventory.serial s ON s.tenant_id = ms.tenant_id AND s.id = ms.serial_id

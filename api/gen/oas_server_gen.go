@@ -2406,18 +2406,22 @@ type Handler interface {
 	// stock, a new one created by it (409 `inventory.serial_in_stock`, naming it), an issue's in stock at
 	// the item's storage location (409 `inventory.serial_not_in_stock`), a transfer receives the same
 	// serial numbers and a reversal moves its original's back, so a serial number is in stock at most once
-	// (`GET /v1/serial-numbers`). Every line is valued (S1d): its material is valued in its plant (422
-	// `inventory.no_valuation`; `createMaterialValuation`), an issue takes the value the stock leaves (at
-	// a standard price the rest is worth its quantity at the price; at a moving price the value in
-	// proportion, so issuing the whole stock takes its whole value), a receipt adds what it is worth
-	// (`amount`, only on a `501` or `561`, 422 `inventory.amount_not_allowed`, in the company's currency,
-	// 422 `inventory.currency_mismatch`; else its quantity at the moving price, 422 `inventory.no_price`
-	// while that is zero; at a standard price what the stock is worth at it after the receipt, the rest a
-	// price difference), a transfer's receipt what its issue took. The value is posted through the ledger
-	// in one journal entry dated the posting date (document type `WE` for a receipt or initial entry, `WA`
-	// otherwise; none when the document moves no value): the valuation class's stock account against the
-	// account its movement type posts to (receipt, initial entry, consumption with the item's cost center,
-	// scrapping), and price differences on its price difference account (422
+	// (`GET /v1/serial-numbers`). An item names why it moves (`reason_code`, S1c2): a reason of the
+	// movement type in the active configuration (`inventory.movement_types[].reasons`, SAP's reasons for
+	// movement, from memory; 422 `inventory.unknown_movement_reason`), on every item when the
+	// configuration says the type requires one (422 `inventory.movement_reason_required`); without the
+	// configuration no item names one and none is required. Every line is valued (S1d): its material is
+	// valued in its plant (422 `inventory.no_valuation`; `createMaterialValuation`), an issue takes the
+	// value the stock leaves (at a standard price the rest is worth its quantity at the price; at a moving
+	// price the value in proportion, so issuing the whole stock takes its whole value), a receipt adds
+	// what it is worth (`amount`, only on a `501` or `561`, 422 `inventory.amount_not_allowed`, in the
+	// company's currency, 422 `inventory.currency_mismatch`; else its quantity at the moving price, 422
+	// `inventory.no_price` while that is zero; at a standard price what the stock is worth at it after the
+	// receipt, the rest a price difference), a transfer's receipt what its issue took. The value is posted
+	// through the ledger in one journal entry dated the posting date (document type `WE` for a receipt or
+	// initial entry, `WA` otherwise; none when the document moves no value): the valuation class's stock
+	// account against the account its movement type posts to (receipt, initial entry, consumption with the
+	// item's cost center, scrapping), and price differences on its price difference account (422
 	// `inventory.no_inventory_account` when the class lacks an account, and the ledger's refusals, such as
 	// 422 `ledger.period_not_open`); a refused posting moves nothing. Audited, and published as
 	// MaterialDocumentPosted. A retry with the same `Idempotency-Key` answers the document posted.
@@ -7122,8 +7126,9 @@ type Handler interface {
 	// ListMaterialDocuments implements listMaterialDocuments operation.
 	//
 	// The material documents of the companies the caller may act in (ADR-0082 §7, S1c), each as
-	// `getMaterialDocument` gives it, the latest first. Filtered by material, plant and movement type: a
-	// document matches a material or a plant when one of its lines names it. Sortable by: `created_at`.
+	// `getMaterialDocument` gives it, the latest first. Filtered by material, plant, movement type and
+	// reason: a document matches a material, a plant or a reason when one of its lines names it, so a
+	// reason finds a reversal too, which carries its original's. Sortable by: `created_at`.
 	//
 	// GET /v1/material-documents
 	ListMaterialDocuments(ctx context.Context, params ListMaterialDocumentsParams) (ListMaterialDocumentsRes, error)
@@ -9658,11 +9663,12 @@ type Handler interface {
 	// Reverses a material document as a whole, once (ADR-0082 §7, S1c): a new document of the reversal
 	// movement type (`502` of a `501`, `562` of a `561`, `202` of a `201`, `552` of a `551`, `312` of a
 	// `311`, `302` of a `301`) whose lines are the original's with their quantities negated, last first
-	// (each keeping its original item's `item_no`), posted on the company's date today and numbered from
-	// its `material_document` range as a posting is, naming the original (`reversal_of_id`), which names
-	// it in turn (`reversed_by_id`). A reversal is not reversed (409 `inventory.cannot_reverse_reversal`),
-	// nor a document twice (409 `inventory.already_reversed`), nor a purchase order's goods receipt (101)
-	// or return to the supplier (122, S1e2), which are reversed by reversing their goods movement
+	// (each keeping its original item's `item_no` and the reason it named, `reason_code`, S1c2: a reversal
+	// names no reason of its own), posted on the company's date today and numbered from its
+	// `material_document` range as a posting is, naming the original (`reversal_of_id`), which names it in
+	// turn (`reversed_by_id`). A reversal is not reversed (409 `inventory.cannot_reverse_reversal`), nor a
+	// document twice (409 `inventory.already_reversed`), nor a purchase order's goods receipt (101) or
+	// return to the supplier (122, S1e2), which are reversed by reversing their goods movement
 	// (`reverseGoodsReceipt`; 409 `inventory.reverse_goods_receipt`), nor an outbound delivery's goods
 	// issue yet (409 `inventory.reverse_goods_issue`), nor a stock transport order's goods issue or
 	// receipt yet (409 `inventory.reverse_stock_transport`), nor a customer's return received into stock

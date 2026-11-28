@@ -77346,6 +77346,13 @@ type MaterialDocumentItemInput struct {
 	// at the item's storage location (409 `inventory.serial_not_in_stock`); a transfer receives the same
 	// serial numbers.
 	SerialNumbers []string `json:"serial_numbers"`
+	// Why the item moves (S1c2; SAP's reason for movement, from memory): the code of one of the movement
+	// type's reasons in the active configuration (`inventory.movement_types[].reasons`,
+	// `GET /v1/config-versions`; 422 `inventory.unknown_movement_reason`). Required on every item when the
+	// configuration says the movement type requires a reason (`reason_required`; 422
+	// `inventory.movement_reason_required`); optional otherwise. Each line of the item keeps it, a
+	// transfer's two alike.
+	ReasonCode OptString `json:"reason_code"`
 }
 
 // GetMaterialID returns the value of MaterialID.
@@ -77398,6 +77405,11 @@ func (s *MaterialDocumentItemInput) GetSerialNumbers() []string {
 	return s.SerialNumbers
 }
 
+// GetReasonCode returns the value of ReasonCode.
+func (s *MaterialDocumentItemInput) GetReasonCode() OptString {
+	return s.ReasonCode
+}
+
 // SetMaterialID sets the value of MaterialID.
 func (s *MaterialDocumentItemInput) SetMaterialID(val uuid.UUID) {
 	s.MaterialID = val
@@ -77446,6 +77458,11 @@ func (s *MaterialDocumentItemInput) SetBatchID(val OptUUID) {
 // SetSerialNumbers sets the value of SerialNumbers.
 func (s *MaterialDocumentItemInput) SetSerialNumbers(val []string) {
 	s.SerialNumbers = val
+}
+
+// SetReasonCode sets the value of ReasonCode.
+func (s *MaterialDocumentItemInput) SetReasonCode(val OptString) {
+	s.ReasonCode = val
 }
 
 // A line of a material document (SAP MSEG): one stock effect of an item at a storage location, in the
@@ -77497,6 +77514,12 @@ type MaterialDocumentLine struct {
 	// the stock at that location; stock in transit is in the plant's valuation but in no location's stock
 	// (`listStock`).
 	InTransit bool `json:"in_transit"`
+	// The reason its item named (S1c2), one of the configuration's reasons of the document's movement type
+	// (`inventory.movement_types[].reasons`); a reversal's line carries its original's, a reason of the
+	// original's type. Absent when none was named.
+	ReasonCode OptString `json:"reason_code"`
+	// That reason's description in the active configuration, as it is now; absent with it.
+	ReasonDescription OptString `json:"reason_description"`
 	// What the line moves in value on the material's valuation in the plant, signed as its quantity is
 	// (S1d); absent on a document posted before materials were valued.
 	Amount OptMoney `json:"amount"`
@@ -77598,6 +77621,16 @@ func (s *MaterialDocumentLine) GetSerialNumbers() []string {
 // GetInTransit returns the value of InTransit.
 func (s *MaterialDocumentLine) GetInTransit() bool {
 	return s.InTransit
+}
+
+// GetReasonCode returns the value of ReasonCode.
+func (s *MaterialDocumentLine) GetReasonCode() OptString {
+	return s.ReasonCode
+}
+
+// GetReasonDescription returns the value of ReasonDescription.
+func (s *MaterialDocumentLine) GetReasonDescription() OptString {
+	return s.ReasonDescription
 }
 
 // GetAmount returns the value of Amount.
@@ -77703,6 +77736,16 @@ func (s *MaterialDocumentLine) SetSerialNumbers(val []string) {
 // SetInTransit sets the value of InTransit.
 func (s *MaterialDocumentLine) SetInTransit(val bool) {
 	s.InTransit = val
+}
+
+// SetReasonCode sets the value of ReasonCode.
+func (s *MaterialDocumentLine) SetReasonCode(val OptString) {
+	s.ReasonCode = val
+}
+
+// SetReasonDescription sets the value of ReasonDescription.
+func (s *MaterialDocumentLine) SetReasonDescription(val OptString) {
+	s.ReasonDescription = val
 }
 
 // SetAmount sets the value of Amount.

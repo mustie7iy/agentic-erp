@@ -221,9 +221,11 @@ type People interface {
 }
 
 // Settings reads the active configuration: a company's time zone and
-// valuation classes (configuration context).
+// valuation classes, and the movement reasons, which a tenant without a
+// configuration has none of (configuration context).
 type Settings interface {
 	Document(ctx context.Context) (*config.Config, int32, error)
+	Inventory(ctx context.Context) (config.Inventory, error)
 }
 
 // Endpoints implements the inventory part of the generated API.
@@ -272,6 +274,9 @@ type Line struct {
 	// location of its plant, the receiving one of a stock transport order
 	// (S2h), rather than the stock at that location.
 	InTransit bool `json:"in_transit"`
+	// ReasonCode is the reason its item named (S1c2), a reversal's line
+	// its original's; nil when none.
+	ReasonCode *string `json:"reason_code"`
 	// Amount is what the line moves in value, in the valuation's
 	// currency, signed as its quantity is, and Difference what it is
 	// valued at beyond that: its price difference (S1d).

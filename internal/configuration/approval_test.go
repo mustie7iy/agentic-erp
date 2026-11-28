@@ -9,6 +9,7 @@ import (
 
 	"github.com/mustie7iy/agentic-erp/internal/app/apitest"
 	"github.com/mustie7iy/agentic-erp/internal/approvals"
+	"github.com/mustie7iy/agentic-erp/internal/config"
 	"github.com/mustie7iy/agentic-erp/internal/configuration"
 	"github.com/mustie7iy/agentic-erp/internal/platform/extensions"
 	"github.com/mustie7iy/agentic-erp/internal/platform/fixture"
@@ -218,6 +219,28 @@ func TestSettings(t *testing.T) {
 	}
 	apitest.EveryFailure(t, f.Tenant, f.Tenant.Human, "rules", func(ctx context.Context) error {
 		_, err := configuration.Settings{}.Rules(ctx, "purchase_order")
+		return err
+	})
+	// The movement reasons: the active document's, none without
+	// configuration (S1c2).
+	inv := func(ten pgtest.Tenant, a pgtest.Actor) (i config.Inventory) {
+		t.Helper()
+		if err := apitest.InRequest(t, ten, a, func(ctx context.Context) (err error) {
+			i, err = configuration.Settings{}.Inventory(ctx)
+			return err
+		}); err != nil {
+			t.Fatal(err)
+		}
+		return i
+	}
+	if i := inv(f.Tenant, f.Tenant.Human); len(i.MovementTypes) != 0 {
+		t.Errorf("movement reasons of the fixture: got %+v, want none", i)
+	}
+	if i := inv(bare.ten, bare.ten.Human); len(i.MovementTypes) != 0 {
+		t.Errorf("tenant without configuration: got %+v, want none", i)
+	}
+	apitest.EveryFailure(t, f.Tenant, f.Tenant.Human, "inventory", func(ctx context.Context) error {
+		_, err := configuration.Settings{}.Inventory(ctx)
 		return err
 	})
 	t.Run("version", func(t *testing.T) { settingsVersion(t, f) })

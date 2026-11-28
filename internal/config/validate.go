@@ -111,6 +111,7 @@ func Validate(c *Config, exponents currency.Exponents) []Finding {
 	v.closeTemplate(c)
 	v.consolidation(c)
 	v.pricing(c)
+	v.inventory(c)
 	switch c.Output.PurchaseOrderChannel {
 	case "email", "edi", "print":
 	default:
