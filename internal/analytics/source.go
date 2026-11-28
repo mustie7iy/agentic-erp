@@ -20,7 +20,8 @@ import (
 type Source struct {
 	API *apitools.Client
 	// Datasets are the fact tables to build (gl_lines, po_lines,
-	// ap_invoices, spend_lines, sales_lines, plan_lines): a query needs
+	// ap_invoices, spend_lines, sales_lines, plan_lines, stock_values,
+	// stock_quantities): a query needs
 	// only its metrics', and reads nothing it does not need, so a
 	// permission another fact type needs does not refuse it. Nil builds
 	// every one.
@@ -83,6 +84,10 @@ var FactDatasets = []FactDataset{
 	// The plans are read with their categories and lines' permission, and
 	// dated by the company's fiscal periods (T56i3).
 	{PlanLines, "controlling.plan.read"}, {PlanLines, "ledger.period.read"},
+	// The stock is read from the valuations, after the materials' groups
+	// (ADR-0044 As built, inventory metrics).
+	{stockValues, "materials.material.read"}, {stockValues, "inventory.valuation.read"},
+	{stockQuantities, "materials.material.read"}, {stockQuantities, "inventory.valuation.read"},
 }
 
 // builds reports whether the source builds a fact table.
@@ -264,6 +269,12 @@ func (s Source) Facts(ctx context.Context, m *Model, asOf time.Time) (*Facts, er
 		if err := s.addEntity(ctx, b, le); err != nil {
 			return nil, err
 		}
+	}
+	// The valuations are listed for every company the caller may act in
+	// at once, after each company's other reads, as FactDatasets orders
+	// their permissions.
+	if err := s.addStock(ctx, b); err != nil {
+		return nil, err
 	}
 	return b.f, nil
 }

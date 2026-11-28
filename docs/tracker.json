@@ -7513,12 +7513,26 @@
       "r": "split once into first-version slices and one later leaf (product owner 2026-11-10, breadth first) · docs/design/plan-breadth-week3.md"
      },
      {
-      "s": "T",
+      "s": "P",
       "t": "Inventory metrics as that module lands",
       "ph": 4,
-      "r": "",
-      "src": "baseline",
-      "c": []
+      "c": [
+       {
+        "s": "D",
+        "t": "An analyst asks for the stock's quantity and value by plant, material and material group: inventory metrics in the semantic model over the material valuations as they are now, the value in the company's currency and the quantity in the material's base unit, never two currencies or two units in one cell, each quantity cell naming its unit (POST /v1/analytics-queries)",
+        "r": "analytics/datasets/v1/stock_values.yaml, stock_quantities.yaml (role unit) · semantic.yaml stock_value, stock_quantity (type quantity), plant, material, material_description, material_group, unit, defaults stock and inventory · analytics.Source (addStock), FactDatasets (materials.material.read, inventory.valuation.read), quantityDatasets, mixed, checkDerivedQuantity · reader per unit · extract stock, changing inventory and materials · api/openapi.yaml AnalyticsColumn.unit, AnalyticsCell.unit, type quantity · fixture.Inventory, Plant, Stock · TestSourceReadsStock, TestQuantityMetrics, extract TestStock, reader TestStockQuantities, store TestParity (stock, permissions, isolation) · walkthrough step 125 stock_analytics · ADR-0044 (As built, inventory metrics) · 03-data-model §3.23",
+        "src": "po:2026-11-17 · adr:ADR-0044 · adr:ADR-0082",
+        "c": []
+       },
+       {
+        "s": "T",
+        "t": "later: inventory metric variants: stock as at a past day (price changes and invoice differences by day), by storage location, batch and stock type with stock in transit apart, the plant's name and the valuation class as dimensions, receipts, issues and consumption by period, stock turnover and range of coverage, drill-through to the valuations and material documents (after 1 December 2026: depth phase, not to be picked up before)",
+        "r": "ADR-0044 As built, inventory metrics, Not built",
+        "src": "po:2026-11-17 · adr:ADR-0044",
+        "c": []
+       }
+      ],
+      "r": "split into a first-version slice and one later leaf (product owner 2026-11-17, supply chain in scope; ADR-0044 As built, inventory metrics)"
      },
      {
       "s": "T",

@@ -25,7 +25,9 @@ var (
 	// its amount, in the row's currency and exponent, that the reader
 	// neither sums, filters nor groups by and no metric names yet (a
 	// journal line's declared tax base).
-	dsRoles = []string{"tenant", "id", "key", "dimension", "date", "amount", "currency", "exponent", "watermark", "attribute", "measure"}
+	// unit: what a dataset of quantities' amounts are in, in place of a
+	// currency (stock_quantities).
+	dsRoles = []string{"tenant", "id", "key", "dimension", "date", "amount", "currency", "unit", "exponent", "watermark", "attribute", "measure"}
 	// A guard, not the masking policy itself: names of fields that are
 	// masked or redacted (bank details, tax ids, contact data, ADR-0036) or
 	// free text that may hold them. The store never holds them, so it cannot
@@ -133,10 +135,18 @@ func checkJoins(t *testing.T, d *dataset, sets map[string]*dataset) {
 
 // checkFact holds a fact dataset to the semantic layer's Fact: one document
 // id (what count_distinct counts), a date the calendar derives fiscal
-// periods from, and money as minor units, currency and exponent (ADR-0005).
+// periods from, and money as minor units, currency and exponent (ADR-0005),
+// or a quantity as millionths, unit and exponent.
 func checkFact(t *testing.T, d *dataset) {
 	t.Helper()
-	want := map[string]string{"id": "uuid", "date": "date", "amount": "int64", "currency": "string", "exponent": "int32"}
+	kind := "currency"
+	if d.Unit() {
+		kind = "unit"
+	}
+	if len(d.WithRole("unit")) > 0 && len(d.WithRole("currency")) > 0 {
+		t.Errorf("roles: got a currency and a unit, want one: a fact's amounts are money or quantities")
+	}
+	want := map[string]string{"id": "uuid", "date": "date", "amount": "int64", kind: "string", "exponent": "int32"}
 	for role, typ := range want {
 		cols := d.WithRole(role)
 		if len(cols) != 1 || cols[0].Type != typ || cols[0].Nullable {
@@ -159,7 +169,7 @@ func checkFact(t *testing.T, d *dataset) {
 func provides(d *dataset, sets map[string]*dataset) map[string]bool {
 	out := map[string]bool{}
 	for _, c := range d.Columns {
-		if c.Role == "dimension" || c.Role == "date" || c.Role == "currency" {
+		if c.Role == "dimension" || c.Role == "date" || c.Role == "currency" || c.Role == "unit" {
 			out[c.Name] = true
 		}
 	}

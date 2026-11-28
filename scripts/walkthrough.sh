@@ -14264,9 +14264,10 @@ step_valuation() {
 # transfer, which a second reversal cannot repeat. The stock is read now
 # and as at the day before, when there was none. Last, the bolts' opening
 # stock at their standard price, and Ines's price change, which revalues
-# it.
+# it. Then the plant's stock from the semantic layer, which Ines compares
+# with the valuations (stock_analytics).
 step_goods_movements() {
-  heading "Step 125 — Goods movements: an initial entry by the box and a receipt at a price, an issue to a cost center posted to consumption, a transfer between storage locations and its reversal, each a numbered material document; an issue beyond the stock refused; the stock now and as at the day before; a standard price changed, the stock revalued"
+  heading "Step 125 — Goods movements: an initial entry by the box and a receipt at a price, an issue to a cost center posted to consumption, a transfer between storage locations and its reversal, each a numbered material document; an issue beyond the stock refused; the stock now and as at the day before; a standard price changed, the stock revalued; the plant's stock from the semantic layer, equal to the valuations both ways"
   local cc doc transfer yesterday
   [ -n "$BOLT" ] || fail "step 124's valuations are not there"
   accounts
@@ -14341,7 +14342,39 @@ step_goods_movements() {
   expect "the revaluation" "$(field '.last_price_change | "\(.revaluation.amount) \(.old_price.amount) > \(.new_price.amount)"')" "50.00 0.50 > 0.55"
   api 200 '.lines[] | "\(.account_id | acct): \(.amount.amount) \(.amount.currency)"' getJournalEntry -p "id=$(field .last_price_change.journal_entry_id)"
   expect "the bolt's valuation" "$(valuation "$BOLT")" "1000 EA: 550.00 CAD at 0.55 per 1 EA"
+  stock_analytics
   passed
+}
+
+# stock_analytics (ADR-0044 As built, inventory metrics): Ines asks the
+# semantic layer for the Toronto plant's stock, stock_quantity and
+# stock_value by material and material group, and compares it both ways,
+# row for row, with the plant's valuations as the API lists them (the
+# authoritative figure, lineage): each material's quantity in its base
+# unit and value in CAD. Rita, who reads no material or valuation, gets
+# no row.
+stock_analytics() {
+  local plant q got want
+  say "Ines asks the semantic layer for the plant's stock as it is now: stock_quantity, in each material's base unit,"
+  say "and stock_value, in Maple's CAD, by material and material group (ADR-0044 As built, inventory metrics):"
+  QUIET=1 api 200 '' listMaterialValuations -p "plant_id=$PLANT" -p page_size=200
+  expect "the plant's valuations on one page" "$(field '.next_page_token // ""')" ""
+  plant=$(field '.items[0].plant_code')
+  want=$(field '[.items[] | "\(.material_number) \(.quantity.value | tonumber) \(.quantity.unit) \(.value.amount) \(.value.currency)"] | sort | join("; ")')
+  q="{\"measures\": [\"stock_quantity\", \"stock_value\"], \"by\": [\"material\", \"material_group\"], \"companies\": [\"$CC\"],
+      \"where\": [{\"dim\": \"plant\", \"op\": \"in\", \"values\": [\"$plant\"]}], \"order_by\": \"material\"}"
+  api 200 '"answered from \(.source) as of \(.as_of)", (.rows[] | "  " + (map(if .value == null then "-" else "\(.value)\(if .currency then " " + .currency elif .unit then " " + .unit else "" end)" end) | join("  ")))' \
+    runAnalyticsQuery -body "$q"
+  got=$(field '[.rows[] | "\(.[0].value) \(.[2].value | tonumber) \(.[2].unit) \(.[3].value) \(.[3].currency)"] | sort | join("; ")')
+  expect "the measures' definitions" "$(field '[.definitions[].name] | join(" ")')" "stock_quantity stock_value"
+  expect "each material's stock in $plant, the valuations' own" "$got" "$want"
+  [ -n "$want" ] || fail "no valuation in $plant: step 124's are not there"
+  say "They agree, row for row: $(field '.rows | length') materials, each in its own unit, never added across units."
+  as rita
+  say "Rita holds the forecast's read and the query permission, and reads no material or valuation: the stock metrics"
+  say "give her no row, refused as the lists themselves would be."
+  refused 403 identity.permission_missing runAnalyticsQuery -body "$q"
+  as ines
 }
 
 # step_stock_receipt is S1e (ADR-0082 As built S1e, plan-supply-chain.md):

@@ -135,3 +135,37 @@ func TestPermissionsOfCenters(t *testing.T) {
 		})
 	}
 }
+
+// TestQuantities: a quantity cell names its unit, and the column its one
+// unit, as the contract writes them; a change request's simulation breaks a
+// quantity metric down by unit as money by currency, each value keyed by
+// it (ADR-0044 As built, inventory metrics).
+func TestQuantities(t *testing.T) {
+	res := &analytics.Result{Columns: []analytics.Column{{Name: "unit", Kind: "dimension"},
+		{Name: "stock_quantity", Kind: "measure", Type: analytics.Quantity, Unit: "EA"}},
+		Rows: []analytics.Row{{"EA", analytics.Value{Units: 1_500_000, Scale: analytics.QuantityScale, Unit: "EA"}}}}
+	out := toAPI(res)
+	if u, _ := out.Columns[1].Unit.Get(); u != "EA" || out.Columns[1].Type.Or("") != "quantity" || out.Columns[1].Currency.Set {
+		t.Errorf("column: got %+v, want a quantity in EA", out.Columns[1])
+	}
+	if c := out.Rows[0][1]; c.Value.Value != "1.500000" || c.Unit.Or("") != "EA" || c.Currency.Set {
+		t.Errorf("cell: got %+v, want 1.500000 EA", c)
+	}
+	m, err := analytics.DefaultModel()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if q := recent(m, "stock_quantity", 2026); !slices.Equal(q.By, []string{"company", "unit"}) || q.Where != nil {
+		t.Errorf("simulation query: got %+v, want by company and unit, of no fiscal year", q)
+	}
+	res.Columns[0].Name = "unit"
+	if got := cells(res); got[cell{Unit: "EA"}] != "1.500000" {
+		t.Errorf("simulation cells: got %v, want 1.500000 under EA", got)
+	}
+	ch := compare([]string{"stock_quantity"}, map[string]map[cell]string{"stock_quantity": {{Company: "2000", Unit: "EA"}: "1"}},
+		map[string]map[cell]string{"stock_quantity": {{Company: "2000", Unit: "EA"}: "2", {Company: "2000", Unit: "KG"}: "3"}}, 2026)
+	values := ch.Detail["metrics"].([]MetricChange)[0].Values
+	if len(values) != 2 || values[0].Unit != "EA" || values[0].Before != "1" || values[1].Unit != "KG" || values[1].Before != "" {
+		t.Errorf("simulation values: got %+v, want EA's 1 to 2, then KG's new 3", values)
+	}
+}

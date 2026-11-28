@@ -154,8 +154,8 @@ func tableView(t Table, r *Result) tableData {
 func (td *tableData) plain(r *Result) {
 	for _, c := range r.Columns {
 		h := c.Label
-		if c.Currency != "" {
-			h += " (" + c.Currency + ")"
+		if u := c.Currency + c.Unit; u != "" { // a column has at most one of them
+			h += " (" + u + ")"
 		}
 		td.Header = append(td.Header, h)
 		td.Numeric = append(td.Numeric, c.Kind == "measure")
@@ -233,8 +233,8 @@ func (td *tableData) pivotHeader(cmp *Compare, r *Result, ci int, col Column) []
 		}
 	}
 	cur := ""
-	if col.Currency != "" {
-		cur = " (" + col.Currency + ")"
+	if u := col.Currency + col.Unit; u != "" { // a column has at most one of them
+		cur = " (" + u + ")"
 	}
 	td.Header = append(td.Header, cmp.Baseline+cur, cmp.Current+cur, "Change", "Change %")
 	td.Numeric = append(td.Numeric, true, true, true, true)

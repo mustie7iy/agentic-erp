@@ -1,0 +1,29 @@
+# Dataset contract (ADR-0044). Additive changes only (a new nullable
+# column); a removed, renamed or retyped column or a changed grain is a new
+# version under ../v2. Columns are what the extractor writes to Parquet;
+# internal/analytics/datasets_test.go checks them against semantic.yaml.
+dataset: stock_quantities
+version: 1
+kind: fact
+grain: One row per material valuation in a plant (SAP MBEW, ADR-0082 S1d), as /v1/material-valuations lists them; quantity_minor is the material's valuated stock in the plant, stock in transit to it included, in millionths of its base unit (exponent 6).
+# The quantities beside stock_values' values, of the same rows: a fact holds
+# one measure, so a quantity is a dataset of its own (ADR-0044 As built,
+# inventory metrics). Its unit takes the place of a currency: a sum is in
+# one unit, and two units are never added together (the semantic layer
+# refuses the cell, as it refuses two currencies). A quantity has six
+# decimals (numeric(20,6), ADR-0082 §5), so the exponent is always 6.
+load: snapshot
+date: changed_on
+columns:
+  - {name: tenant_id, type: uuid, role: tenant}
+  - {name: valuation_id, type: uuid, role: id}
+  - {name: company, type: string, role: dimension}
+  - {name: plant, type: string, role: dimension}
+  - {name: material, type: string, role: dimension}
+  - {name: material_description, type: string, role: dimension}
+  - {name: material_group, type: string, role: dimension}
+  - {name: changed_on, type: date, role: date}
+  - {name: quantity_minor, type: int64, role: amount}
+  # The material's base unit of measure (ref.unit_of_measure).
+  - {name: unit, type: string, role: unit}
+  - {name: exponent, type: int32, role: exponent}

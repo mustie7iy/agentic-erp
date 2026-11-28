@@ -19,7 +19,7 @@ func fromAPI(req *gen.AnalyticsQuery) analytics.Query {
 }
 
 // toAPI is a result as the contract writes it: each measure an exact
-// decimal string with its currency.
+// decimal string with its currency, or a quantity's unit.
 func toAPI(r *analytics.Result) gen.AnalyticsResult {
 	out := gen.AnalyticsResult{QueryID: r.ID, ConfigVersion: r.ConfigVersion, Source: r.Source, AsOf: r.AsOf, DataThrough: r.DataThrough, Truncated: r.Truncated,
 		Columns: make([]gen.AnalyticsColumn, 0, len(r.Columns)), Rows: make([][]gen.AnalyticsCell, 0, len(r.Rows)),
@@ -31,6 +31,9 @@ func toAPI(r *analytics.Result) gen.AnalyticsResult {
 		}
 		if c.Currency != "" {
 			col.Currency = gen.NewOptString(c.Currency)
+		}
+		if c.Unit != "" {
+			col.Unit = gen.NewOptString(c.Unit)
 		}
 		out.Columns = append(out.Columns, col)
 	}
@@ -67,6 +70,9 @@ func toCell(v any) gen.AnalyticsCell {
 		c := gen.AnalyticsCell{Value: gen.NewNilString(x.String())}
 		if x.Currency != "" {
 			c.Currency = gen.NewOptString(x.Currency)
+		}
+		if x.Unit != "" {
+			c.Unit = gen.NewOptString(x.Unit)
 		}
 		return c
 	}

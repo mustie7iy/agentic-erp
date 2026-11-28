@@ -47,3 +47,23 @@ func TestParseRefuses(t *testing.T) {
 		})
 	}
 }
+
+func TestKind(t *testing.T) {
+	sets, err := V1()
+	if err != nil {
+		t.Fatalf("V1: %v", err)
+	}
+	for name, want := range map[string]struct {
+		kind string
+		unit bool
+	}{"gl_lines": {"currency", false}, "stock_quantities": {"unit", true}, "accounts": {"", false}} {
+		t.Run(name, func(t *testing.T) {
+			if got := sets[name].KindColumn(); got != want.kind {
+				t.Errorf("kind: got %q, want %q", got, want.kind)
+			}
+			if got := sets[name].Unit(); got != want.unit {
+				t.Errorf("unit: got %v, want %v", got, want.unit)
+			}
+		})
+	}
+}

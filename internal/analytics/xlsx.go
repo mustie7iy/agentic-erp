@@ -97,30 +97,37 @@ type xcell struct {
 }
 
 // table lays the result out as the report run's CSV does: each column,
-// a money measure followed by its currency's column.
+// a money measure followed by its currency's column and a quantity
+// measure by its unit's.
 func table(r *Result) ([]string, [][]xcell) {
 	var head []string
 	for _, c := range r.Columns {
 		head = append(head, c.Name)
-		if c.Type == Money {
+		switch c.Type {
+		case Money:
 			head = append(head, c.Name+"_currency")
+		case Quantity:
+			head = append(head, c.Name+"_unit")
 		}
 	}
 	rows := make([][]xcell, 0, len(r.Rows))
 	for _, row := range r.Rows {
 		var cells []xcell
 		for i, c := range r.Columns {
-			var cur string
+			var cur, unit string
 			switch v := row[i].(type) {
 			case string:
 				cells = append(cells, xcell{text: v})
 			case Value:
-				cells, cur = append(cells, xcell{text: v.String(), num: true, scale: v.Scale}), v.Currency
+				cells, cur, unit = append(cells, xcell{text: v.String(), num: true, scale: v.Scale}), v.Currency, v.Unit
 			default: // nil: a measure that cannot be computed
 				cells = append(cells, xcell{})
 			}
-			if c.Type == Money {
+			switch c.Type {
+			case Money:
 				cells = append(cells, xcell{text: cur})
+			case Quantity:
+				cells = append(cells, xcell{text: unit})
 			}
 		}
 		rows = append(rows, cells)

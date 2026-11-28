@@ -21,6 +21,8 @@ defaults:
   forecast: forecast_lag_7
   variance: variance_lag_7
   accuracy: accuracy_lag_7
+  stock: stock_value
+  inventory: stock_value
 
 dimensions:
   - {name: company, label: Company code}
@@ -49,6 +51,11 @@ dimensions:
   - {name: customer_name, label: Customer name}
   - {name: item_key, label: Item key, description: "The free-text key naming what is sold; empty for an item without one"}
   - {name: currency, label: Currency, description: "The currency of the amounts: a company's house banks may keep other currencies than its own"}
+  - {name: plant, label: Plant, description: "The plant by its code, unique within its company: two companies' plants of one code are added together unless broken down by company too"}
+  - {name: material, label: Material, description: "The material by its number, unique in the tenant"}
+  - {name: material_description, label: Material description, description: "The material's default description, as it is now"}
+  - {name: material_group, label: Material group, description: "The material's group, as it is now"}
+  - {name: unit, label: Unit, description: "The unit of measure a quantity is in, its material's base unit: quantities in two units are never added together"}
   - {name: value_date, label: Value date, description: "The day a bank statement line's money moved on the account"}
   - {name: house_bank, label: House bank, description: "The company's house bank by its code, never its account"}
   - {name: match, label: Classified by, description: "What classified a bank statement line: payment, posting_rule, incoming, excluded, or unmatched (no decided match yet, its direction's default item)"}
@@ -446,3 +453,23 @@ metrics:
     synonyms: [month-ahead forecast accuracy, accuracy lag 30]
     type: ratio
     derived: {op: complement, left: absolute_variance_lag_30, right: absolute_forecast_lag_30}
+
+  - name: stock_value
+    label: Stock value
+    description: "Value of the valuated stock of materials as it is now, by plant, in each plant's company's local currency (SAP MBEW's total value), stock in transit to a plant included; a standard-priced material's stock at its standard price, a moving-priced one's as its movements, price changes and invoice differences left it. Today's stock, not a period's: not broken down or filtered by date."
+    synonyms: [inventory value, stock on hand value, value of stock, inventory]
+    type: money
+    source: stock_values
+    aggregate: sum
+    sign: 1
+    dimensions: [company, currency, plant, material, material_description, material_group]
+
+  - name: stock_quantity
+    label: Stock quantity
+    description: "Quantity of the valuated stock of materials as it is now, by plant, in each material's base unit (SAP MBEW's total valuated stock), stock in transit to a plant included. Quantities in different units are never added together; break down by unit or material. Today's stock, not a period's: not broken down or filtered by date."
+    synonyms: [stock on hand, quantity in stock, inventory quantity, stock level]
+    type: quantity
+    source: stock_quantities
+    aggregate: sum
+    sign: 1
+    dimensions: [company, unit, plant, material, material_description, material_group]

@@ -19,6 +19,7 @@ type compiled struct {
 	through  string   // the latest date of the fact in the views
 	datasets []string // the fact dataset, then each dataset it joins or derives from
 	sum      bool
+	unit     bool // a sum of quantities, per unit rather than currency
 	document bool // a documents plan: each row names its document
 }
 
@@ -75,6 +76,11 @@ func compile(contract map[string]*datasets.Dataset, scope Scope, p Plan) (compil
 		return compiled{}, err
 	}
 	if p.Aggregate == "documents" {
+		// A dataset of quantities lists no documents: no figure of it is
+		// drilled through (analytics.drillable).
+		if fact.Unit() {
+			return compiled{}, refused("dataset %s lists no documents", p.Dataset)
+		}
 		return pl.documents(p, measure, groups, where), nil
 	}
 	return pl.build(p, measure, groups, where), nil
@@ -126,14 +132,16 @@ func (pl *planner) build(p Plan, measure string, groups []string, where string) 
 	fact := pl.fact
 	sum := p.Aggregate == "sum"
 	if sum {
-		groups = append(groups, ident(fact.Dataset, "currency"), ident(fact.Dataset, "exponent"))
+		// Per currency, or per unit for a dataset of quantities: a sum is
+		// never of two.
+		groups = append(groups, ident(fact.Dataset, fact.KindColumn()), ident(fact.Dataset, "exponent"))
 	}
 	cols := append(slices.Clone(groups), measure)
 	q := "SELECT " + strings.Join(cols, ", ") + " FROM " + pgx.Identifier{fact.Dataset}.Sanitize() + pl.joinSQL() + where
 	if len(groups) > 0 {
 		q += " GROUP BY " + strings.Join(groups, ", ") + " ORDER BY " + strings.Join(groups, ", ")
 	}
-	c := compiled{sql: q, args: pl.args, datasets: []string{fact.Dataset}, sum: sum,
+	c := compiled{sql: q, args: pl.args, datasets: []string{fact.Dataset}, sum: sum, unit: fact.Unit(),
 		through: "SELECT COALESCE(CAST(MAX(" + ident(fact.Dataset, fact.Date) + ") AS VARCHAR), '') FROM " + pgx.Identifier{fact.Dataset}.Sanitize()}
 	for _, j := range fact.Joins {
 		if pl.used[j.Dataset] {
@@ -257,10 +265,11 @@ func rangeArgs(ranges string, values []string) ([]any, bool) {
 // names, then among the attributes of the dimensions it joins; a key, an
 // amount or a column the contract does not list is not one a plan may
 // name. The currency is one where a company's amounts are in several (the
-// cash actuals of its foreign-currency house banks); the semantic layer
-// offers it only for a metric that lists it.
+// cash actuals of its foreign-currency house banks), the unit a quantity's
+// (the stock of materials kept in several units); the semantic layer
+// offers either only for a metric that lists it.
 func (pl *planner) resolve(name string) (resolved, error) {
-	if c := pl.fact.Column(name); c != nil && (c.Role == "dimension" || c.Role == "date" || c.Role == "currency" || c.Role == "attribute") {
+	if c := pl.fact.Column(name); c != nil && (c.Role == "dimension" || c.Role == "date" || c.Role == "currency" || c.Role == "unit" || c.Role == "attribute") {
 		r := resolved{expr: ident(pl.fact.Dataset, name)}
 		if c.Role == "date" {
 			r.ranges = "date"

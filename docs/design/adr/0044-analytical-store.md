@@ -8,7 +8,8 @@ the store, the ledger filter, the reader's limits; T55f: lifecycle,
 compaction, erasure, rebuild, the sweep, the replica wait, freshness
 metrics, the query endpoint; 2026-11-01: the image's runtime base on
 Debian 13; 2026-11-12, T91a: the sales lines and the sales metrics;
-T91b: the spend lines and the spend metrics)
+T91b: the spend lines and the spend metrics; 2026-11-27: the stock and
+the inventory metrics)
 
 ## Context
 The semantic layer (`internal/analytics`, `semantic.yaml`) answers every
@@ -1547,6 +1548,115 @@ T56i's three slices.
   dates out of `data_through`, the category in the plan's filters); reader
   `TestCenterColumns` (the derived names); reports `TestPlanCategoryKept`,
   `TestSaveRefusals`.
+
+**Inventory metrics (the leaf "Inventory metrics as that module lands",
+ADR-0082 S1d; decided by default).** Two fact datasets, snapshots
+rewritten by every run, one row each per material valuation in a plant
+(SAP MBEW) as `GET /v1/material-valuations` lists it: `stock_values`, its
+stock's value in the company's local currency, and `stock_quantities`,
+its stock's quantity in millionths of the material's base unit (exponent
+6), each naming the company, the plant by code, the material by number,
+its default description and its group (`material_description`,
+`material_group`, as they are now), dated `changed_on`, the UTC day the
+valuation last changed. The semantic layer gains `stock_value` (money)
+and `stock_quantity` (a new metric type, `quantity`), by `company`,
+`plant`, `material`, `material_description`, `material_group` and
+`currency` or `unit`, on the database path and the store path alike,
+parity-tested; the everyday words `stock` and `inventory` mean
+`stock_value`. No migration and no file of `inventory` or `materials`.
+- *The stock as it is now, from the valuations.* A valuation's quantity is
+  the sum of its material's posted movements in the plant and its value
+  what they, its price changes and its invoice differences left it
+  (`inventory.movement_stock`, `price_change_valuation`,
+  `invoice_difference_valuation`), which is the stock account's balance. A
+  value as at a past day would need the price changes and invoice
+  differences by day, which no API lists (a list of a valuation's price
+  changes is ADR-0082's Later), so the database path could not read it; the
+  datasets hold today's stock. They are no period's figures: the metrics
+  list no date and no fiscal period, so a breakdown or filter by either is
+  422 `analytics.invalid_query`, and a watcher or a forecast of them (which
+  query by fiscal year) is refused alike. `changed_on` only says how far the
+  data reaches (`data_through`), on both paths.
+- *Valuated stock, transit included.* The quantity is the valuation's, so
+  quantity and value describe the same stock: stock in transit to the plant
+  (S2h's `transit_stock`) is in both, as the receiving plant values it.
+  `GET /v1/stock` lists the storage locations' unrestricted stock without
+  it, so the two agree for a plant with nothing in transit; a breakdown by
+  storage location, batch or stock type is not built.
+- *A fact holds one measure.* The engine sums one amount per fact table, so
+  the quantity is a dataset of its own beside the value, read from the same
+  rows in one statement by the run (`extract.stock`) and from the same list
+  by the database path.
+- *A quantity is never added to another unit's: a refusal, and every cell
+  names its unit.* A dataset of quantities has a column of role `unit` in
+  place of a currency (`datasets.Dataset.Unit`): the reader sums it per unit
+  as it sums money per currency, checks the exponent is 6, and the semantic
+  layer refuses a cell whose sums are of two units ("would add quantities
+  in EA and KG together; break down by unit or material, or filter to one
+  unit") or of a unit and a currency, as it refuses two currencies. The
+  unit is not a required dimension: by material, by a group of one unit or
+  for one company keeping all in pieces the answer is complete without it,
+  and every quantity cell names its unit (`AnalyticsCell.unit`), the column
+  too when every row's is the same (`AnalyticsColumn.unit`; both additive,
+  with the type `quantity` appended to the open enumeration); `unit` is a
+  dimension for the breakdown the refusal names. No quantity is converted:
+  a material's alternative units are its own (MARM), never a measure across
+  materials.
+- *A quantity metric means a quantity.* A sum over a dataset of quantities
+  is of type `quantity`, and a quantity is such a sum or the difference of
+  two quantities; a quantity enters no money or count metric but a ratio
+  (`checkSourceMetric`, `checkDerivedQuantity`), so a change request cannot
+  read pieces as money. A quantity keeps six decimals (`QuantityScale`);
+  its millionths in an int64 hold up to 9,223,372,036,854.775807 units, and
+  a larger quantity fails the run (the cast in `stockSQL`) and a larger sum
+  is refused (`money.Sum`) rather than written wrong.
+- *Codes, and the company.* A plant's code is unique within its company
+  alone (`tenancy.org_unit`'s key), as a cost center's is (T56i1): a
+  breakdown by plant over two companies adds their plants of one code
+  together, the dimension's description says so, and a person breaks down
+  by company too; values in two companies' currencies are refused anyway.
+  A material's number and its group are the tenant's, its description the
+  material's own, so no name is resolved within a company and none is
+  joined. The plant's name is not extracted.
+- *Never in a foreign currency.* A valuation is in its company's local
+  currency (`inventory.currency_mismatch` refuses another), `currency` is a
+  dimension of `stock_value` and the guard refuses a sum over two
+  (product owner 2026-11-13); no rate is applied.
+- *Permissions: the valuations' and the materials'.* The database path reads
+  `/v1/materials` (`materials.material.read`, for the groups) and then
+  `/v1/material-valuations` (`inventory.valuation.read`) once for every
+  company the caller may act in, after each company's other reads; the
+  store requires both in that order (`FactDatasets`), and the analytics
+  eval's agent role holds them (`evals/analytics/suite.yaml`).
+- *Workbooks, CSV and simulations.* A quantity measure is followed by its
+  unit's column (`<name>_unit`), as a money measure by its currency's; a
+  change request's simulation breaks a quantity metric down by unit as it
+  breaks money down by currency. No figure of them is drilled through (the
+  reader lists no documents of a dataset of quantities).
+- *Marked due.* The relay's batches of `inventory` (a material document, a
+  price change) and `materials` (a material's group or description changed)
+  mark a tenant due; an invoice difference comes with `payables`' batch.
+- *Isolation.* The reader's and parity's isolation tests pass unchanged;
+  parity's isolation covers both datasets (their views filter by the
+  tenant and the scope's companies, as every dataset with a company).
+- *Not built* (the leaf's remainder, tracker): stock as at a past day; by
+  storage location, batch or stock type, and transit apart; the plant's
+  name and the valuation class as dimensions; receipts, issues and
+  consumption by period, stock turnover and range of coverage; drill-through
+  to the valuations or material documents.
+- *Walkthrough.* Step 125 (`step_goods_movements`, `stock_analytics`) asks
+  Toronto's `stock_quantity` and `stock_value` by material and group and
+  finds them equal, row for row and both ways, to the plant's valuations
+  (`GET /v1/material-valuations`), each quantity in its unit and value in
+  CAD; Rita, who reads no material or valuation, is refused.
+- *Evidence.* analytics `TestSourceReadsStock`, `TestSourceStockErrors`,
+  `TestSourceErrors`, `TestSourcePermissions`, `TestQuantityDatasets`,
+  `TestQuantityMetrics`, `TestQuantityAndMoneyNeverCombine`,
+  `TestQuantityValues`, `TestDatasetContractShape`; datasets `TestKind`;
+  extract `TestStock`, `TestColumnsAreTheContract`; reader
+  `TestStockQuantities`, `TestScanQuantities`; store `TestParity` (every
+  query of the two metrics, the permissions `stock`, isolation of both
+  datasets, figures in "not vacuous").
 
 **Steps.** T55a this ADR and the dataset contract; T55b the snapshot
 migration, extractor and Parquet writer for journal lines; T55c the other
