@@ -334,7 +334,7 @@ values and a percentage (`10` ten percent more, `-5` five percent less,
   ADR-0076 on T97a's lane, whose base lacked ADR-0077, and moved here at
   integration (batch 73), where the plan puts forecasts.
 
-### The plan category in watchers and forecasts (migration 000497)
+### The plan category in watchers and forecasts (migration 000509)
 
 - A watcher of a metric read from a plan names its plan category
   (`plan_category`), which every evaluation's query names; the alert and

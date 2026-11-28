@@ -1574,7 +1574,7 @@ per query, as T56i3 decided.
   category the question names" grades the figures against the reference
   query of that category (`evals/analytics`).
 - *Watchers.* A watcher stores the plan category of a metric read from a
-  plan (`analytics.metric_watcher.plan_category`, migration 000497; a
+  plan (`analytics.metric_watcher.plan_category`, migration 000509; a
   category's code, set with the watcher and never changed), and every
   evaluation's query names it, through the API and after a refresh alike.
   A watcher of such a metric without one is refused as its query is (422

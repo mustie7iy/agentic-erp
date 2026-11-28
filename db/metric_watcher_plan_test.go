@@ -11,7 +11,7 @@ import (
 const watcherOfPlan = `INSERT INTO analytics.metric_watcher (tenant_id, id, name, metric, grain, condition, percent, plan_category, created_by, updated_by)
 	VALUES ($1, $2, 'Over the forecast', 'plan_variance', 'month', 'change', '10', $3, $1, $1)`
 
-// TestMetricWatcherPlanCategory (migration 000497; ADR-0044 As built, the
+// TestMetricWatcherPlanCategory (migration 000509; ADR-0044 As built, the
 // plan category in the watchers): a watcher names at most one plan
 // category, by a code as a plan category has it, and it is set with the
 // watcher, never changed.
@@ -49,7 +49,7 @@ func TestMetricWatcherPlanCategory(t *testing.T) {
 	}
 }
 
-// TestMetricWatcherPlanCategoryDown (migration 000497; 06 §6.4): the down
+// TestMetricWatcherPlanCategoryDown (migration 000509; 06 §6.4): the down
 // refuses while a watcher names a plan category, which the previous
 // version cannot hold, and with none drops the column.
 func TestMetricWatcherPlanCategoryDown(t *testing.T) {
@@ -64,9 +64,9 @@ func TestMetricWatcherPlanCategoryDown(t *testing.T) {
 	if err := exec(tx, watcherOfPlan, s.tenant, s.watcher, "FC"); err != nil {
 		t.Fatal(err)
 	}
-	down := migrationNamed(t, "000497_metric_watcher_plan_category").Down
+	down := migrationNamed(t, "000509_metric_watcher_plan_category").Down
 	if err := savepoint(tx, down); err == nil {
-		t.Fatal("000497's down with a watcher of FC: got it reverted, want it refused")
+		t.Fatal("000509's down with a watcher of FC: got it reverted, want it refused")
 	} else {
 		failsWith(t, err, "the previous version cannot hold them")
 	}
@@ -74,7 +74,7 @@ func TestMetricWatcherPlanCategoryDown(t *testing.T) {
 		t.Fatal(err)
 	}
 	if err := exec(tx, down); err != nil {
-		t.Fatalf("000497's down with no watcher of a plan category: %v", err)
+		t.Fatalf("000509's down with no watcher of a plan category: %v", err)
 	}
 	var columns int
 	if err := tx.QueryRow(ctx, `SELECT count(*) FROM information_schema.columns
