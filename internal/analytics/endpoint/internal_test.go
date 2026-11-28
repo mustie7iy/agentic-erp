@@ -3,6 +3,7 @@ package endpoint
 import (
 	"context"
 	"errors"
+	"fmt"
 	"slices"
 	"testing"
 
@@ -145,18 +146,18 @@ func TestQuantities(t *testing.T) {
 		{Name: "stock_quantity", Kind: "measure", Type: analytics.Quantity, Unit: "EA"}},
 		Rows: []analytics.Row{{"EA", analytics.Value{Units: 1_500_000, Scale: analytics.QuantityScale, Unit: "EA"}}}}
 	out := toAPI(res)
-	if u, _ := out.Columns[1].Unit.Get(); u != "EA" || out.Columns[1].Type.Or("") != "quantity" || out.Columns[1].Currency.Set {
-		t.Errorf("column: got %+v, want a quantity in EA", out.Columns[1])
+	if got, want := out.Columns[1], (gen.AnalyticsColumn{Name: "stock_quantity", Kind: "measure", Type: gen.NewOptString("quantity"), Unit: gen.NewOptString("EA")}); got != want {
+		t.Errorf("column: got %+v, want %+v", got, want)
 	}
-	if c := out.Rows[0][1]; c.Value.Value != "1.500000" || c.Unit.Or("") != "EA" || c.Currency.Set {
-		t.Errorf("cell: got %+v, want 1.500000 EA", c)
+	if got, want := out.Rows[0][1], (gen.AnalyticsCell{Value: gen.NewNilString("1.500000"), Unit: gen.NewOptString("EA")}); got != want {
+		t.Errorf("cell: got %+v, want %+v", got, want)
 	}
 	m, err := analytics.DefaultModel()
 	if err != nil {
 		t.Fatal(err)
 	}
-	if q := recent(m, "stock_quantity", 2026); !slices.Equal(q.By, []string{"company", "unit"}) || q.Where != nil {
-		t.Errorf("simulation query: got %+v, want by company and unit, of no fiscal year", q)
+	if got, want := fmt.Sprintf("%+v", recent(m, "stock_quantity", 2026)), fmt.Sprintf("%+v", analytics.Query{Measures: []string{"stock_quantity"}, By: []string{"company", "unit"}}); got != want {
+		t.Errorf("simulation query: got %s, want %s: by company and unit, of no fiscal year", got, want)
 	}
 	res.Columns[0].Name = "unit"
 	if got := cells(res); got[cell{Unit: "EA"}] != "1.500000" {
@@ -165,7 +166,8 @@ func TestQuantities(t *testing.T) {
 	ch := compare([]string{"stock_quantity"}, map[string]map[cell]string{"stock_quantity": {{Company: "2000", Unit: "EA"}: "1"}},
 		map[string]map[cell]string{"stock_quantity": {{Company: "2000", Unit: "EA"}: "2", {Company: "2000", Unit: "KG"}: "3"}}, 2026)
 	values := ch.Detail["metrics"].([]MetricChange)[0].Values
-	if len(values) != 2 || values[0].Unit != "EA" || values[0].Before != "1" || values[1].Unit != "KG" || values[1].Before != "" {
-		t.Errorf("simulation values: got %+v, want EA's 1 to 2, then KG's new 3", values)
+	want := []Value{{Company: "2000", Unit: "EA", Before: "1", After: "2"}, {Company: "2000", Unit: "KG", After: "3"}}
+	if !slices.Equal(values, want) {
+		t.Errorf("simulation values: got %+v, want %+v: EA's 1 to 2, then KG's new 3", values, want)
 	}
 }

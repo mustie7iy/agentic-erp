@@ -78,7 +78,7 @@ func compile(contract map[string]*datasets.Dataset, scope Scope, p Plan) (compil
 	if p.Aggregate == "documents" {
 		// A dataset of quantities lists no documents: no figure of it is
 		// drilled through (analytics.drillable).
-		if fact.Unit() {
+		if fact.Quantities() {
 			return compiled{}, refused("dataset %s lists no documents", p.Dataset)
 		}
 		return pl.documents(p, measure, groups, where), nil
@@ -141,7 +141,7 @@ func (pl *planner) build(p Plan, measure string, groups []string, where string) 
 	if len(groups) > 0 {
 		q += " GROUP BY " + strings.Join(groups, ", ") + " ORDER BY " + strings.Join(groups, ", ")
 	}
-	c := compiled{sql: q, args: pl.args, datasets: []string{fact.Dataset}, sum: sum, unit: fact.Unit(),
+	c := compiled{sql: q, args: pl.args, datasets: []string{fact.Dataset}, sum: sum, unit: fact.Quantities(),
 		through: "SELECT COALESCE(CAST(MAX(" + ident(fact.Dataset, fact.Date) + ") AS VARCHAR), '') FROM " + pgx.Identifier{fact.Dataset}.Sanitize()}
 	for _, j := range fact.Joins {
 		if pl.used[j.Dataset] {

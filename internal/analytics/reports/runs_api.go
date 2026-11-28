@@ -279,7 +279,8 @@ func pickResult(res gen.ReportResults, queryID gen.OptString) (*analytics.Result
 }
 
 // resultCSV is a result as CSV: a header row of its columns' names, a
-// money measure followed by its currency's column (<name>_currency), then
+// money measure followed by its currency's column (<name>_currency) and a
+// quantity measure by its unit's (<name>_unit), then
 // its rows, a measure that cannot be computed empty (analytics.Records,
 // which the workbook lays out alike). A result cut at the rows a query
 // answers says so in Result-Truncated, as its JSON's truncated does: its

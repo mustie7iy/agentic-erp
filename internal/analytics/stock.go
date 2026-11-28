@@ -33,6 +33,10 @@ const (
 // quantity metric, and only such a sum is (checkSourceMetric).
 var quantityDatasets = []string{stockQuantities}
 
+// todayDatasets are the fact tables of the stock as it is now: a metric
+// over them names no date or fiscal period (checkToday).
+var todayDatasets = []string{stockValues, stockQuantities}
+
 // valuation is a material's valuation in a plant as the API lists it.
 type valuation struct {
 	ID                  string
@@ -85,9 +89,7 @@ func (s Source) addStock(ctx context.Context, b *factBuilder) error {
 func (b *factBuilder) addValuation(s Source, v valuation, group string) error {
 	dims := map[string]string{"company": v.CompanyCode, "plant": v.PlantCode, "material": v.MaterialNumber,
 		"material_description": v.MaterialDescription, "material_group": group}
-	if err := b.calendar(dims, "changed_on", v.UpdatedAt.UTC().Format(time.DateOnly)); err != nil {
-		return err
-	}
+	b.calendarOn(dims, "changed_on", v.UpdatedAt.UTC())
 	if s.builds(stockValues) {
 		value, err := b.minor(v.Value)
 		if err != nil {

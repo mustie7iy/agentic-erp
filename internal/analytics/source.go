@@ -332,10 +332,23 @@ func (b *factBuilder) fiscalDims(dims map[string]string, date string) error {
 	if err != nil {
 		return err
 	}
+	setFiscal(dims, fy, fm)
+	return nil
+}
+
+// calendarOn is calendar of a day already read, which cannot fail.
+func (b *factBuilder) calendarOn(dims map[string]string, dateDim string, day time.Time) {
+	fy, fm := fiscalOf(day, b.startMonth)
+	setFiscal(dims, fy, fm)
+	dims[dateDim] = day.Format(time.DateOnly)
+	b.f.DataThrough = max(b.f.DataThrough, dims[dateDim])
+}
+
+// setFiscal sets a fiscal year and month, and the month's quarter.
+func setFiscal(dims map[string]string, fy, fm int) {
 	dims["fiscal_year"] = strconv.Itoa(fy)
 	dims["fiscal_month"] = strconv.Itoa(fm)
 	dims["fiscal_quarter"] = strconv.Itoa((fm-1)/3 + 1)
-	return nil
 }
 
 // addEntity reads one legal entity's ledger, purchase orders, supplier

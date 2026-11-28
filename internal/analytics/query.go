@@ -471,12 +471,13 @@ func (agg *aggregation) value(met *Metric, v *big.Rat, ev *cellEval) (Value, err
 // cellEval evaluates a metric for one group, exactly and in major units,
 // collecting in summed the currencies of the sum aggregates it reads, and
 // in units the units of its sums of quantities, so the caller can refuse
-// mixed currencies or units and label the column. Fact
-// amounts are minor units of the fact's currency (facts.go), so a sum is
-// an amount whatever the metric's type, while a distinct count is not. A
-// cell is refused when its sums read several currencies, whether one sum
-// spans them or each operand of a derived metric is in its own; distinct
-// counts, and ratios of them, may span currencies.
+// mixed currencies or units and label the column. Fact amounts are minor
+// units of the fact's currency, or millionths of its unit (facts.go), so a
+// sum is an amount or a quantity whatever the metric's type, while a
+// distinct count is neither. A cell is refused when its sums read several
+// currencies or units, whether one sum spans them or each operand of a
+// derived metric is in its own; distinct counts, and ratios of them, may
+// span currencies.
 type cellEval struct {
 	m      *Model
 	agg    *aggregation

@@ -81,11 +81,11 @@ func (d *Dataset) WithRole(role string) []Column {
 // §5), so its amount column holds millionths of its unit exactly.
 const QuantityExponent = 6
 
-// Unit reports whether a fact dataset's amounts are quantities in a unit
+// Quantities reports whether a fact dataset's amounts are quantities in a unit
 // of measure (its column of role unit) rather than money in a currency
 // (role currency): a sum of it is in one unit, never two (ADR-0044 As
 // built, inventory metrics).
-func (d *Dataset) Unit() bool { return len(d.WithRole("unit")) > 0 }
+func (d *Dataset) Quantities() bool { return len(d.WithRole("unit")) > 0 }
 
 // KindColumn is the column naming what a fact dataset's amounts are in: its
 // unit for a dataset of quantities, else its currency; "" for a dimension

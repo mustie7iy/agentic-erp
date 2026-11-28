@@ -26,8 +26,9 @@ const (
 // WriteXLSX writes the result as a one-sheet Excel workbook (T95d,
 // ADR-0076 §8), the minimal SpreadsheetML package of
 // docs/design/specs/xlsx-minimal.md: a header row of the columns' names,
-// a money measure followed by its currency's column (<name>_currency) as
-// the report run's CSV has it, then a row per result row. A measure is a
+// a money measure followed by its currency's column (<name>_currency) and
+// a quantity measure by its unit's (<name>_unit) as the report run's CSV
+// has them, then a row per result row. A measure is a
 // number cell whose value is its exact decimal, written from its units
 // and scale with no float in between, styled to show its scale's digits;
 // a measure that cannot be computed is an empty cell. Every other cell is

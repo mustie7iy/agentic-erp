@@ -65,11 +65,17 @@ func fiscal(date string, startMonth int) (year, month int, err error) {
 	if err != nil {
 		return 0, 0, fmt.Errorf("invalid date %q", date)
 	}
+	year, month = fiscalOf(t, startMonth)
+	return year, month, nil
+}
+
+// fiscalOf is fiscal of a day already read.
+func fiscalOf(t time.Time, startMonth int) (year, month int) {
 	m := int(t.Month())
 	year = t.Year()
 	month = (m-startMonth+12)%12 + 1
 	if startMonth > 1 && m >= startMonth {
 		year++
 	}
-	return year, month, nil
+	return year, month
 }

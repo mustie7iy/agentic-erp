@@ -140,7 +140,7 @@ func checkJoins(t *testing.T, d *dataset, sets map[string]*dataset) {
 func checkFact(t *testing.T, d *dataset) {
 	t.Helper()
 	kind := "currency"
-	if d.Unit() {
+	if d.Quantities() {
 		kind = "unit"
 	}
 	if len(d.WithRole("unit")) > 0 && len(d.WithRole("currency")) > 0 {

@@ -1589,7 +1589,7 @@ parity-tested; the everyday words `stock` and `inventory` mean
   by the database path.
 - *A quantity is never added to another unit's: a refusal, and every cell
   names its unit.* A dataset of quantities has a column of role `unit` in
-  place of a currency (`datasets.Dataset.Unit`): the reader sums it per unit
+  place of a currency (`datasets.Dataset.Quantities`): the reader sums it per unit
   as it sums money per currency, checks the exponent is 6, and the semantic
   layer refuses a cell whose sums are of two units ("would add quantities
   in EA and KG together; break down by unit or material, or filter to one

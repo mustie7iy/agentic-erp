@@ -61,7 +61,7 @@ func TestKind(t *testing.T) {
 			if got := sets[name].KindColumn(); got != want.kind {
 				t.Errorf("kind: got %q, want %q", got, want.kind)
 			}
-			if got := sets[name].Unit(); got != want.unit {
+			if got := sets[name].Quantities(); got != want.unit {
 				t.Errorf("unit: got %v, want %v", got, want.unit)
 			}
 		})

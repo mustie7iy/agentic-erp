@@ -237,6 +237,26 @@ func checkSourceMetric(met *Metric, dims map[string]bool) error {
 			return fmt.Errorf("semantic model: %s uses undeclared dimension %s", met.Name, d)
 		}
 	}
+	return checkToday(met)
+}
+
+// periodNames are a fact's date and the fiscal periods derived from it.
+var periodNames = []string{"changed_on", "fiscal_year", "fiscal_quarter", "fiscal_month"}
+
+// checkToday refuses a metric over today's stock that is broken down or
+// filtered by a date or a fiscal period: a valuation is the stock as it
+// is now, no period's figure (ADR-0044 As built, inventory metrics), so a
+// history by period, a forecast or a watcher of it would read today's
+// stock as each period's.
+func checkToday(met *Metric) error {
+	if !slices.Contains(todayDatasets, met.Source) {
+		return nil
+	}
+	for _, d := range periodNames {
+		if _, filtered := met.Filter[d]; filtered || slices.Contains(met.Dimensions, d) {
+			return fmt.Errorf("semantic model: %s reads today's stock (%s), no period's: it is not broken down or filtered by %s", met.Name, met.Source, d)
+		}
+	}
 	return nil
 }
 

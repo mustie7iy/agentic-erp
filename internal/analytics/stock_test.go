@@ -2,6 +2,7 @@ package analytics
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"slices"
@@ -105,15 +106,15 @@ func stockAnswers(t *testing.T, m *Model, f *Facts) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if res.Columns[1].Unit != "" || res.Rows[0][1].(Value).Unit != "EA" || res.Rows[1][1].(Value).Unit != "KG" {
-		t.Errorf("by material: got column %+v and cells %v, want no column unit and each cell's own", res.Columns[1], res.Rows)
+	if got := fmt.Sprintf("%q %q %q", res.Columns[1].Unit, res.Rows[0][1].(Value).Unit, res.Rows[1][1].(Value).Unit); got != `"" "EA" "KG"` {
+		t.Errorf("by material: got column, MA1 and MA2 units %s, want none on the column and each cell's own", got)
 	}
 	res, err = Execute(m, f, Principal{Companies: []string{"2000"}}, Query{Measures: []string{"stock_quantity"}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if res.Columns[0].Unit != "EA" || res.Columns[0].Type != Quantity || res.Columns[0].Currency != "" {
-		t.Errorf("2000's quantity: got column %+v, want type quantity in EA", res.Columns[0])
+	if got, want := res.Columns[0], (Column{Name: "stock_quantity", Label: "Stock quantity", Kind: "measure", Type: Quantity, Unit: "EA"}); got != want {
+		t.Errorf("2000's quantity: got column %+v, want %+v", got, want)
 	}
 	_, err = Execute(m, f, Principal{Companies: []string{"1000"}}, Query{Measures: []string{"stock_quantity"}})
 	if want := "stock_quantity would add quantities in EA and KG together; break down by unit or material, or filter to one unit"; err == nil || err.Error() != want {
@@ -155,7 +156,7 @@ func TestQuantityDatasets(t *testing.T) {
 	}
 	var want []string
 	for name, d := range sets {
-		if d.Unit() {
+		if d.Quantities() {
 			want = append(want, name)
 		}
 	}
@@ -231,11 +232,11 @@ func TestQuantityValues(t *testing.T) {
 	if _, err := diff(ea, kg); err == nil || err.Error() != "cannot combine quantities in EA and quantities in KG" {
 		t.Errorf("EA less KG: got %v, want them refused", err)
 	}
-	if got, ok, err := sumValues([]Value{ea, ea}); err != nil || !ok || got != (Value{Units: 3_000_000, Scale: QuantityScale, Unit: "EA"}) {
-		t.Errorf("EA plus EA: got %v %v %v, want 3.000000 EA", got, ok, err)
+	if got, _, err := sumValues([]Value{ea, ea}); got != (Value{Units: 3_000_000, Scale: QuantityScale, Unit: "EA"}) {
+		t.Errorf("EA plus EA: got %+v (%v), want 3.000000 EA", got, err)
 	}
-	if got, err := diff(ea, ea); err != nil || got.Unit != "EA" || got.Units != 0 {
-		t.Errorf("EA less EA: got %v %v, want 0 EA", got, err)
+	if got, err := diff(ea, ea); got != (Value{Scale: QuantityScale, Unit: "EA"}) {
+		t.Errorf("EA less EA: got %+v (%v), want 0 EA", got, err)
 	}
 	r := &Result{Columns: []Column{{Name: "material", Label: "Material", Kind: "dimension"}, {Name: "stock_quantity", Label: "Stock quantity", Kind: "measure", Type: Quantity, Unit: "EA"}},
 		Rows: []Row{{"MA1", ea}, {"MA2", nil}}}
@@ -271,5 +272,58 @@ func TestStockIsNoPeriodsFigure(t *testing.T) {
 				t.Error("a watcher's query: got nil, want the fiscal year refused")
 			}
 		})
+	}
+}
+
+// TestTodayHasNoPeriod: a metric over today's stock, governed by a change
+// request, is not broken down or filtered by a date or a fiscal period, so
+// no history, forecast or watcher reads today's stock as a period's.
+func TestTodayHasNoPeriod(t *testing.T) {
+	base := `version: 1
+dimensions: [{name: company, label: Company}, {name: fiscal_year, label: Year}, {name: changed_on, label: Changed}]
+metrics:
+`
+	for name, metric := range map[string]string{
+		"a quantity by year":  `{name: m, label: M, description: M., type: quantity, source: stock_quantities, aggregate: sum, dimensions: [company, fiscal_year]}`,
+		"a value by day":      `{name: m, label: M, description: M., type: money, source: stock_values, aggregate: sum, dimensions: [changed_on]}`,
+		"a value of one year": `{name: m, label: M, description: M., type: money, source: stock_values, aggregate: sum, filter: {fiscal_year: ["2026"]}}`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, err := ParseModel([]byte(base + "  - " + metric + "\n"))
+			if err == nil || !strings.Contains(err.Error(), "reads today's stock") {
+				t.Errorf("got %v, want the period refused", err)
+			}
+		})
+	}
+}
+
+// TestQuantityShown: a tile, a table cell and the agent's query result
+// show each quantity with its unit; the agent's catalog says so.
+func TestQuantityShown(t *testing.T) {
+	col := Column{Name: "stock_quantity", Kind: "measure", Type: Quantity}
+	big := Value{Units: 12_345_000_000, Scale: QuantityScale, Unit: "KG"}
+	if got := formatValue(big, col); got != "12,345.000000 KG" {
+		t.Errorf("tile: got %q, want 12,345.000000 KG", got)
+	}
+	if got := formatFull(Value{Units: -1_500_000, Scale: QuantityScale, Unit: "EA"}, col); got != "−1.500000 EA" {
+		t.Errorf("table cell: got %q, want −1.500000 EA", got)
+	}
+	if got := formatFull(usd("2.00"), Column{Type: Money}); got != "2.00" {
+		t.Errorf("an amount's cell: got %q, want 2.00, its currency in the header", got)
+	}
+	r := &Result{Rows: []Row{{"MA1", Value{Units: 4_000_000, Scale: QuantityScale, Unit: "EA"}, usd("1.00"), nil}}}
+	b, err := json.Marshal(withUnits(r).Rows)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := string(b); got != `[["MA1",{"value":4.000000,"unit":"EA"},1.00,null]]` {
+		t.Errorf("run_query rows: got %s, want the quantity with its unit", got)
+	}
+	if got := fmt.Sprint(r.Rows); got != "[[MA1 4.000000 1.00 <nil>]]" {
+		t.Errorf("the session's result: got %s, want it unchanged", got)
+	}
+	m, _ := DefaultModel()
+	if units, _ := m.catalog()["units"].(string); !strings.Contains(units, `quantity as {"value": 4.000000, "unit": "EA"}`) {
+		t.Errorf("catalog units: got %q, want the quantity's form", units)
 	}
 }
