@@ -25,6 +25,12 @@ joins:
 # open_items row.
 derived:
   - {name: cleared, from: open_items, rule: vendor_recon and no open_items row with the same document_id and line_no}
+  # Whether a line carries a cost center or a profit center, which a
+  # metric's filter (a list of values) cannot say of the codes: the actual a
+  # center's plan is compared with is its lines that carry that kind of
+  # center, as the plan against actual reports read it (T56i3).
+  - {name: cost_center_assigned, from: gl_lines, rule: cost_center is not null}
+  - {name: profit_center_assigned, from: gl_lines, rule: profit_center is not null}
 columns:
   - {name: tenant_id, type: uuid, role: tenant}
   - {name: document_id, type: uuid, role: id}

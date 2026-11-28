@@ -20,9 +20,11 @@ import (
 type Source struct {
 	API *apitools.Client
 	// Datasets are the fact tables to build (gl_lines, po_lines,
-	// ap_invoices, spend_lines, sales_lines): a query needs only its metrics', and reads nothing it
-	// does not need, so a permission another fact type needs does not
-	// refuse it. Nil builds every one.
+	// ap_invoices, spend_lines, sales_lines, plan_lines, stock_values,
+	// stock_quantities): a query needs
+	// only its metrics', and reads nothing it does not need, so a
+	// permission another fact type needs does not refuse it. Nil builds
+	// every one.
 	Datasets []string
 	// Cash reads the cash actuals' shares, the snapshots' lines and the
 	// accuracy's cells as the caller (cash_actuals, cash_snapshots,
@@ -37,8 +39,11 @@ type Source struct {
 	Centers bool
 }
 
-// Permissions are those the reads of Facts need, in the order it reads,
-// for the fact tables it builds: the API refuses a read without its
+// Permissions are those the reads of Facts need for the fact tables it
+// builds: the names' first, then FactDatasets' in its order, which is not
+// quite the order of the reads (Facts lists the plan categories, under
+// controlling.plan.read, before the centers and any company's lists; a
+// tracker leaf, review:batch99). The API refuses a read without its
 // permission, and with it the whole answer. The store's answer is held to
 // them too (store.Source.Requires), so that it names no account or vendor
 // the database path could not read (ADR-0044).
@@ -79,6 +84,13 @@ var FactDatasets = []FactDataset{
 	{spendLines, "payables.invoice.read"}, {spendLines, "procurement.order.read"}, {spendLines, "procurement.contract.read"},
 	{spendLines, "ledger.cost_center.read"}, {salesLines, "sales.order.read"}, {salesLines, "sales.billing.read"},
 	{cashActuals, "cash.forecast.read"}, {cashSnapshots, "cash.forecast.read"}, {cashAccuracy, "cash.forecast.read"},
+	// The plans are read with their categories and lines' permission, and
+	// dated by the company's fiscal periods (T56i3).
+	{PlanLines, "controlling.plan.read"}, {PlanLines, "ledger.period.read"},
+	// The stock is read from the valuations, after the materials' groups
+	// (ADR-0044 As built, inventory metrics).
+	{stockValues, "materials.material.read"}, {stockValues, "inventory.valuation.read"},
+	{stockQuantities, "materials.material.read"}, {stockQuantities, "inventory.valuation.read"},
 }
 
 // builds reports whether the source builds a fact table.
@@ -98,8 +110,10 @@ func (s Source) namesPartners() bool {
 }
 
 // namesCenters reports whether it reads the centers' names and nodes,
-// for the journal's lines alone.
-func (s Source) namesCenters() bool { return s.Centers && s.builds("gl_lines") }
+// for the journal's lines and the plans' alone.
+func (s Source) namesCenters() bool {
+	return s.Centers && (s.builds("gl_lines") || s.builds(PlanLines))
+}
 
 // namesAccounts reports whether a fact table it builds names accounts,
 // which it reads from /v1/accounts.
@@ -242,6 +256,9 @@ func (s Source) Facts(ctx context.Context, m *Model, asOf time.Time) (*Facts, er
 	if err := s.readLedgers(ctx, b); err != nil {
 		return nil, err
 	}
+	if err := s.readPlanCategories(ctx, b); err != nil {
+		return nil, err
+	}
 	if s.namesCenters() {
 		if b.centers, err = readCenters(ctx, s.API); err != nil {
 			return nil, err
@@ -255,6 +272,12 @@ func (s Source) Facts(ctx context.Context, m *Model, asOf time.Time) (*Facts, er
 		if err := s.addEntity(ctx, b, le); err != nil {
 			return nil, err
 		}
+	}
+	// The valuations are listed for every company the caller may act in
+	// at once, after each company's other reads, as FactDatasets orders
+	// their permissions.
+	if err := s.addStock(ctx, b); err != nil {
+		return nil, err
 	}
 	return b.f, nil
 }
@@ -287,24 +310,48 @@ type factBuilder struct {
 	// parallel is each legal entity's non-leading ledgers: the journal
 	// list reads one ledger, the leading one by default (ADR-0045).
 	parallel map[string][]string
-	// centers names the journal lines' centers; nil when not read.
+	// centers names the journal lines' and plan lines' centers; nil when
+	// not read.
 	centers *centers
+	// categories are the plan categories' codes by id, for the plans.
+	categories map[string]string
 }
 
 // calendar adds the date as the dimension named dateDim (a journal line's
 // posting_date) and its fiscal year, month and quarter to dims, and
 // advances DataThrough.
 func (b *factBuilder) calendar(dims map[string]string, dateDim, date string) error {
+	if err := b.fiscalDims(dims, date); err != nil {
+		return err
+	}
+	dims[dateDim] = date
+	b.f.DataThrough = max(b.f.DataThrough, date)
+	return nil
+}
+
+// fiscalDims adds the date's fiscal year, month and quarter to dims.
+func (b *factBuilder) fiscalDims(dims map[string]string, date string) error {
 	fy, fm, err := fiscal(date, b.startMonth)
 	if err != nil {
 		return err
 	}
-	dims[dateDim] = date
+	setFiscal(dims, fy, fm)
+	return nil
+}
+
+// calendarOn is calendar of a day already read, which cannot fail.
+func (b *factBuilder) calendarOn(dims map[string]string, dateDim string, day time.Time) {
+	fy, fm := fiscalOf(day, b.startMonth)
+	setFiscal(dims, fy, fm)
+	dims[dateDim] = day.Format(time.DateOnly)
+	b.f.DataThrough = max(b.f.DataThrough, dims[dateDim])
+}
+
+// setFiscal sets a fiscal year and month, and the month's quarter.
+func setFiscal(dims map[string]string, fy, fm int) {
 	dims["fiscal_year"] = strconv.Itoa(fy)
 	dims["fiscal_month"] = strconv.Itoa(fm)
 	dims["fiscal_quarter"] = strconv.Itoa((fm-1)/3 + 1)
-	b.f.DataThrough = max(b.f.DataThrough, date)
-	return nil
 }
 
 // addEntity reads one legal entity's ledger, purchase orders, supplier
@@ -338,6 +385,9 @@ func (s Source) addEntity(ctx context.Context, b *factBuilder, le legalEntity) e
 		return err
 	}
 	if err := s.addSales(ctx, b, le); err != nil {
+		return err
+	}
+	if err := s.addPlan(ctx, b, le, byLE); err != nil {
 		return err
 	}
 	return s.addCash(ctx, b, le)
@@ -384,7 +434,8 @@ func (b *factBuilder) addEntry(le legalEntity, je journalEntry, chart map[string
 		dims := map[string]string{"company": le.Code, "account": a.Number, "account_name": a.Name, "account_type": a.AccountType,
 			"determination": a.determination(le.ID), "document_type": je.DocumentType, "vendor": v.Number, "vendor_name": v.Name, "vendor_recon": strconv.FormatBool(recon),
 			"cleared": strconv.FormatBool(recon && !isOpen[je.ID+"/"+strconv.Itoa(l.LineNo)]), "tax_jurisdiction": l.TaxJurisdiction,
-			"cost_center": l.CostCenterCode, "profit_center": l.ProfitCenterCode, "segment": l.SegmentCode}
+			"cost_center": l.CostCenterCode, "profit_center": l.ProfitCenterCode, "segment": l.SegmentCode,
+			"cost_center_assigned": strconv.FormatBool(l.CostCenterCode != ""), "profit_center_assigned": strconv.FormatBool(l.ProfitCenterCode != "")}
 		if b.centers != nil {
 			b.centers.dims(dims, l.CostCenterID, l.ProfitCenterID, l.SegmentID)
 		}

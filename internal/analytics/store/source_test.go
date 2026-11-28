@@ -81,7 +81,9 @@ func (d *fakeDatabase) Facts(context.Context, *analytics.Model, time.Time) (*ana
 }
 
 func source(r store.Querier, d store.Database) *store.Source {
-	return &store.Source{Reader: r, Database: d, Datasets: []string{"gl_lines", "po_lines", "ap_invoices", "cash_actuals", "cash_snapshots", "cash_accuracy", "sales_lines", "spend_lines"}, Log: slog.New(slog.DiscardHandler),
+	return &store.Source{Reader: r, Database: d, Datasets: []string{"gl_lines", "po_lines", "ap_invoices", "cash_actuals", "cash_snapshots", "cash_accuracy", "sales_lines", "spend_lines", "plan_lines",
+		"stock_values", "stock_quantities"},
+		Log: slog.New(slog.DiscardHandler),
 		Now: func() time.Time { return storeAsOf }}
 }
 
@@ -151,6 +153,34 @@ func TestFromTheStore(t *testing.T) {
 			t.Errorf("request: got %+v, want ledger %s and every company", r.calls, other)
 		}
 	})
+}
+
+// TestPlanFromTheStore: a plan metric's plan reads the query's plan
+// category alone, and the plans' dates, a period's first day, leave the
+// answer's data_through at the journal's (T56i3): the fake answers the
+// plans (asked second, after cost_center_actual_amount) through a later day.
+func TestPlanFromTheStore(t *testing.T) {
+	e := fixture.New(t)
+	now := time.Now()
+	pointer(t, e.Tenant.ID, &now)
+	r := &fakeReader{}
+	q := analytics.Query{Measures: []string{"plan_variance"}, By: []string{"company"}, PlanCategory: "FC"}
+	var f *analytics.Facts
+	inRequest(t, e.Tenant.ID, nil, func(ctx context.Context) {
+		var err error
+		if f, err = source(r, &fakeDatabase{}).Facts(ctx, model(t), analytics.Principal{}, q, time.Time{}); err != nil {
+			t.Fatal(err)
+		}
+	})
+	if f.DataThrough != "2026-03-01" {
+		t.Errorf("data through: got %s, want the journal's 2026-03-01, not the plan's 2026-03-02", f.DataThrough)
+	}
+	if len(r.calls) != 2 || r.calls[1].Plan.Dataset != analytics.PlanLines {
+		t.Fatalf("plans: got %+v, want cost_center_actual_amount's, then plan_amount's", r.calls)
+	}
+	if got := fmt.Sprint(r.calls[1].Plan.Where); got != "[{center_kind in [cost_center]} {plan_category in [FC]}]" {
+		t.Errorf("the plan's filters: got %s, want its kind of center and the query's category", got)
+	}
 }
 
 // TestFallsBack: the database answers when the store cannot.

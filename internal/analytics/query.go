@@ -31,6 +31,10 @@ type Query struct {
 	// empty, another (its id) only when the question names it, so a sum
 	// never adds a parallel ledger's lines to the leading one's (ADR-0044).
 	Ledger string `json:"ledger,omitempty"`
+	// PlanCategory is the plan category, by its code, that the metrics read
+	// from the plans read (PlanFilter): a query of one names it, so two
+	// categories' plans are never added together (ADR-0044 As built T56i3).
+	PlanCategory string `json:"plan_category,omitempty"`
 }
 
 // Filter restricts a dimension. Op is one of: in, not_in, <=, >=, between.
@@ -53,12 +57,16 @@ type Column struct {
 	Kind     string     `json:"kind"` // dimension | measure
 	Type     MetricType `json:"type,omitempty"`
 	Currency string     `json:"currency,omitempty"`
+	// Unit is a quantity measure's unit of measure when every row's is the
+	// same, as Currency is a money measure's.
+	Unit string `json:"unit,omitempty"`
 }
 
 // Row values: dimension values are strings; measures are Values, exact
-// decimals: amounts at their currency's exponent, whole counts, ratios at
-// ratioScale digits. A measure is nil when it cannot be computed (e.g. a
-// ratio with a zero denominator).
+// decimals: amounts at their currency's exponent, quantities at
+// QuantityScale in their unit, whole counts, ratios at ratioScale digits.
+// A measure is nil when it cannot be computed (e.g. a ratio with a zero
+// denominator).
 type Row []any
 
 type Result struct {
@@ -144,6 +152,9 @@ func validateQuery(m *Model, q Query) error {
 	if err != nil {
 		return err
 	}
+	if err := checkPlan(m, q); err != nil {
+		return err
+	}
 	for _, d := range q.By {
 		if !allowed[d] {
 			return fmt.Errorf("dimension %q is not available for %s", d, strings.Join(q.Measures, ", "))
@@ -189,14 +200,16 @@ func sharedDimensions(m *Model, measures []string) (map[string]bool, error) {
 
 // aggCell accumulates one base metric for one group. Currencies are
 // tracked so money from companies with different currencies is never
-// added together. A sum keeps its terms until every fact is read, so it
-// is exact whatever their order (money.Sum).
+// added together, and units so quantities of materials kept in different
+// units are not either. A sum keeps its terms until every fact is read, so
+// it is exact whatever their order (money.Sum).
 type aggCell struct {
 	terms      []money.Minor
 	sum        money.Minor
 	ids        map[string]bool
 	count      int64 // documents counted by the store (Facts.Aggregated)
 	currencies map[string]bool
+	units      map[string]bool // a quantity's (Fact.Unit)
 }
 
 // aggregation holds every base metric aggregated per group.
@@ -260,11 +273,20 @@ func (agg *aggregation) addMetric(b string, met *Metric, f *Facts, p Principal, 
 		return
 	}
 	for _, fact := range f.Tables[met.Source] {
-		if !p.canSee(fact.Dims["company"]) || !inLedger(fact, q.Ledger) || !matchAll(fact.Dims, met.Filter) || !matchQuery(fact.Dims, q.Where) {
-			continue
+		if selects(fact, met, p, q) {
+			agg.add(b, met, fact, q.By, false)
 		}
-		agg.add(b, met, fact, q.By, false)
 	}
+}
+
+// selects reports whether base metric met of q counts the fact for p: a
+// company p sees, in the query's ledger and plan category, meeting the
+// metric's and the query's filters.
+func selects(fact Fact, met *Metric, p Principal, q Query) bool {
+	if plan, ok := PlanFilter(met, q); ok && !matchQuery(fact.Dims, []Filter{plan}) {
+		return false
+	}
+	return p.canSee(fact.Dims["company"]) && inLedger(fact, q.Ledger) && matchAll(fact.Dims, met.Filter) && matchQuery(fact.Dims, q.Where)
 }
 
 // add folds one fact, or one group the store aggregated, into its group.
@@ -272,10 +294,14 @@ func (agg *aggregation) add(b string, met *Metric, fact Fact, by []string, aggre
 	key := agg.group(fact, by)
 	c := agg.base[b][key]
 	if c == nil {
-		c = &aggCell{ids: map[string]bool{}, currencies: map[string]bool{}}
+		c = &aggCell{ids: map[string]bool{}, currencies: map[string]bool{}, units: map[string]bool{}}
 		agg.base[b][key] = c
 	}
-	c.currencies[fact.Currency] = true
+	if fact.Unit != "" {
+		c.units[fact.Unit] = true
+	} else {
+		c.currencies[fact.Currency] = true
+	}
 	if met.Aggregate == "count_distinct" {
 		if aggregated {
 			c.count += fact.Count
@@ -335,52 +361,64 @@ func describeColumns(m *Model, q Query, res *Result) map[string]int {
 	return measureCol
 }
 
-// fillRows builds one row per group in the order of its values (byValues), then labels each money
-// column with its currency when exactly one currency contributed to it.
+// columnKinds are each measure column's currencies and units over its
+// rows, which label it when there is one.
+type columnKinds struct{ currencies, units map[string]map[string]bool }
+
+// add records a cell's currencies and units under its measure.
+func (k columnKinds) add(name string, ev *cellEval) {
+	if k.currencies[name] == nil {
+		k.currencies[name], k.units[name] = map[string]bool{}, map[string]bool{}
+	}
+	maps.Copy(k.currencies[name], ev.summed)
+	maps.Copy(k.units[name], ev.units)
+}
+
+// fillRows builds one row per group in the order of its values (byValues),
+// then labels each money column with its currency when exactly one
+// currency contributed to it, and each quantity column with its unit when
+// exactly one unit did.
 func fillRows(m *Model, q Query, agg *aggregation, res *Result, measureCol map[string]int) error {
 	keys := slices.SortedFunc(maps.Keys(agg.groups), agg.byValues)
-	colCurrency := map[string]map[string]bool{}
+	kinds := columnKinds{currencies: map[string]map[string]bool{}, units: map[string]map[string]bool{}}
 	for _, key := range keys {
 		row := make(Row, len(res.Columns))
 		for i, v := range agg.groups[key] {
 			row[i] = v
 		}
 		for _, name := range q.Measures {
-			if err := fillMeasure(m, agg, key, name, row, measureCol[name], colCurrency); err != nil {
+			if err := fillMeasure(m, agg, key, name, row, measureCol[name], kinds); err != nil {
 				return err
 			}
 		}
 		res.Rows = append(res.Rows, row)
 	}
 	for name, i := range measureCol {
-		if c := sortedSet(colCurrency[name]); len(c) == 1 && m.Metric(name).Type == Money {
-			res.Columns[i].Currency = c[0]
+		switch typ := m.Metric(name).Type; {
+		case typ == Money && len(kinds.currencies[name]) == 1:
+			res.Columns[i].Currency = sortedSet(kinds.currencies[name])[0]
+		case typ == Quantity && len(kinds.units[name]) == 1:
+			res.Columns[i].Unit = sortedSet(kinds.units[name])[0]
 		}
 	}
 	return nil
 }
 
 // fillMeasure evaluates one measure for one group into row[col], refusing
-// to add amounts in different currencies, and records the currencies of
-// the column's amounts (not of documents a distinct count spans) to label
-// it.
-func fillMeasure(m *Model, agg *aggregation, key, name string, row Row, col int, colCurrency map[string]map[string]bool) error {
-	ev := &cellEval{m: m, agg: agg, key: key, summed: map[string]bool{}}
+// to add amounts in different currencies or quantities in different units
+// (mixed), and records the currencies and units of the column's sums (not
+// of documents a distinct count spans) to label it.
+func fillMeasure(m *Model, agg *aggregation, key, name string, row Row, col int, kinds columnKinds) error {
+	ev := &cellEval{m: m, agg: agg, key: key, summed: map[string]bool{}, units: map[string]bool{}}
 	v, ok := ev.eval(name)
-	if len(ev.summed) > 1 {
-		return fmt.Errorf("%s would add amounts in %s together; break down by company or filter to one company",
-			name, strings.Join(sortedSet(ev.summed), " and "))
+	if err := mixed(name, ev); err != nil {
+		return err
 	}
-	if colCurrency[name] == nil {
-		colCurrency[name] = map[string]bool{}
-	}
-	for c := range ev.summed {
-		colCurrency[name][c] = true
-	}
+	kinds.add(name, ev)
 	if !ok {
 		return nil
 	}
-	val, err := agg.value(m.Metric(name), v, ev.summed)
+	val, err := agg.value(m.Metric(name), v, ev)
 	if err != nil {
 		return fmt.Errorf("%s: %w", name, err)
 	}
@@ -388,42 +426,64 @@ func fillMeasure(m *Model, agg *aggregation, key, name string, row Row, col int,
 	return nil
 }
 
+// mixed refuses a cell whose sums are of more than one currency or unit:
+// adding EUR to USD, or a material's stock in pieces to another's in
+// kilograms, means nothing (ADR-0044 As built, inventory metrics).
+func mixed(name string, ev *cellEval) error {
+	switch cur, units := sortedSet(ev.summed), sortedSet(ev.units); {
+	case len(cur) > 1:
+		return fmt.Errorf("%s would add amounts in %s together; break down by company or filter to one company", name, strings.Join(cur, " and "))
+	case len(units) > 1:
+		return fmt.Errorf("%s would add quantities in %s together; break down by unit or material, or filter to one unit", name, strings.Join(units, " and "))
+	case len(cur) == 1 && len(units) == 1:
+		return fmt.Errorf("%s would combine amounts in %s with quantities in %s", name, cur[0], units[0])
+	}
+	return nil
+}
+
 // value keeps an exact result at its digits: a ratio at ratioScale, a value
-// read from sums in one currency at that currency's exponent, a count
-// whole. A quotient of amounts (a money metric derived by divide) is
-// rounded half away from zero to the currency's digits.
-func (agg *aggregation) value(met *Metric, v *big.Rat, summed map[string]bool) (Value, error) {
-	scale, cur := 0, ""
-	for c := range summed { // at most one: fillMeasure refuses more
+// read from sums in one currency at that currency's exponent, from sums of
+// quantities in one unit at QuantityScale in it, a count whole. A quotient
+// of amounts (a money metric derived by divide) is rounded half away from
+// zero to the currency's digits.
+func (agg *aggregation) value(met *Metric, v *big.Rat, ev *cellEval) (Value, error) {
+	scale, cur, unit := 0, "", ""
+	for c := range ev.summed { // at most one: mixed refuses more
 		exp, known := agg.exponents[c]
 		if !known {
 			return Value{}, fmt.Errorf("the minor-unit digits of %s are unknown", c)
 		}
 		scale, cur = exp, c
 	}
+	for u := range ev.units { // at most one, and then no currency: mixed refuses more
+		scale, unit = QuantityScale, u
+	}
 	if met.Type == Ratio {
-		scale, cur = ratioScale, ""
+		scale, cur, unit = ratioScale, "", ""
 	}
 	units, err := money.Round(v, scale)
 	if err != nil {
 		return Value{}, fmt.Errorf("the value is out of range: %w", err)
 	}
-	return Value{Units: units, Scale: scale, Currency: cur}, nil
+	return Value{Units: units, Scale: scale, Currency: cur, Unit: unit}, nil
 }
 
 // cellEval evaluates a metric for one group, exactly and in major units,
-// collecting in summed the currencies of the sum aggregates it reads, so
-// the caller can refuse mixed currencies and label the column. Fact
-// amounts are minor units of the fact's currency (facts.go), so a sum is
-// an amount whatever the metric's type, while a distinct count is not. A
-// cell is refused when its sums read several currencies, whether one sum
-// spans them or each operand of a derived metric is in its own; distinct
-// counts, and ratios of them, may span currencies.
+// collecting in summed the currencies of the sum aggregates it reads, and
+// in units the units of its sums of quantities, so the caller can refuse
+// mixed currencies or units and label the column. Fact amounts are minor
+// units of the fact's currency, or millionths of its unit (facts.go), so a
+// sum is an amount or a quantity whatever the metric's type, while a
+// distinct count is neither. A cell is refused when its sums read several
+// currencies or units, whether one sum spans them or each operand of a
+// derived metric is in its own; distinct counts, and ratios of them, may
+// span currencies.
 type cellEval struct {
 	m      *Model
 	agg    *aggregation
 	key    string
 	summed map[string]bool
+	units  map[string]bool
 }
 
 func (ev *cellEval) eval(n string) (*big.Rat, bool) {
@@ -437,6 +497,13 @@ func (ev *cellEval) eval(n string) (*big.Rat, bool) {
 	}
 	if met.Aggregate == "count_distinct" {
 		return new(big.Rat).SetInt64(int64(len(c.ids)) + c.count), true
+	}
+	if len(c.units) > 0 {
+		// A sum of quantities: millionths of its unit (Fact.Unit).
+		for u := range c.units {
+			ev.units[u] = true
+		}
+		return Value{Units: c.sum, Scale: QuantityScale}.rat(), true
 	}
 	for cur := range c.currencies {
 		ev.summed[cur] = true

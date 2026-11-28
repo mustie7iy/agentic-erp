@@ -218,7 +218,11 @@ func (s *Source) fromStore(ctx context.Context, m *analytics.Model, p analytics.
 		if f.AsOf.IsZero() || res.AsOf.Before(f.AsOf) {
 			f.AsOf = res.AsOf
 		}
-		f.DataThrough = max(f.DataThrough, res.DataThrough)
+		// A plan's date is its period's first day, no posting date: it says
+		// nothing of how far the actuals reach (as the database path).
+		if plans[name].Dataset != analytics.PlanLines {
+			f.DataThrough = max(f.DataThrough, res.DataThrough)
+		}
 		if f.Aggregated[name], err = groups(plans[name], res, f.Exponents); err != nil {
 			return nil, err
 		}
@@ -229,7 +233,9 @@ func (s *Source) fromStore(ctx context.Context, m *analytics.Model, p analytics.
 // groups turns a plan's rows into facts Execute folds in as they are. A
 // count without groups is one row counting 0, which the database path has
 // no fact for. A row that does not fit the plan, or a currency with two
-// exponents, is refused, as the database path refuses it (ADR-0005).
+// exponents, is refused, as the database path refuses it (ADR-0005). A
+// sum of quantities is in its unit at a quantity's six decimals, which
+// the reader checked and the semantic layer scales by (QuantityScale).
 func groups(p wire.Plan, res *wire.Result, exponents map[string]int) ([]analytics.Fact, error) {
 	out := make([]analytics.Fact, 0, len(res.Rows))
 	for _, r := range res.Rows {
@@ -249,7 +255,7 @@ func groups(p wire.Plan, res *wire.Result, exponents map[string]int) ([]analytic
 			}
 			exponents[r.Currency] = r.Exponent
 		}
-		out = append(out, analytics.Fact{Dims: dims, Amount: r.Amount, Currency: r.Currency, Count: r.Count})
+		out = append(out, analytics.Fact{Dims: dims, Amount: r.Amount, Currency: r.Currency, Unit: r.Unit, Count: r.Count})
 	}
 	return out, nil
 }

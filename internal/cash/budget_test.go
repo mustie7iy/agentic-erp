@@ -146,11 +146,7 @@ var groupBudgetCompanies = []fixture.Company{{Code: "3100", Name: "Maple West", 
 // method T and cash settings.
 func withGroupBudget(doc *config.Config) {
 	withItems(doc)
-	for _, c := range groupBudgetCompanies {
-		co := *doc.Company("3000")
-		co.Code, co.Name = c.Code, c.Name
-		doc.Companies = append(doc.Companies, co)
-	}
+	groupCompanies(doc)
 }
 
 // TestGroupLiquidityForecastBudget holds the group liquidity forecast to

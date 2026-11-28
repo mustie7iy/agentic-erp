@@ -49,6 +49,7 @@ type remoteResult struct {
 	Rows [][]struct {
 		Value    *string `json:"value"`
 		Currency string  `json:"currency"`
+		Unit     string  `json:"unit"`
 	} `json:"rows"`
 }
 
@@ -89,7 +90,7 @@ func DecodeResult(body []byte) (*Result, error) {
 		row := make(Row, len(cells))
 		for i, c := range cells {
 			var err error
-			if row[i], err = cell(res.Columns[i], c.Value, c.Currency); err != nil {
+			if row[i], err = cell(res.Columns[i], c.Value, c.Currency, c.Unit); err != nil {
 				return nil, err
 			}
 		}
@@ -120,8 +121,9 @@ func (r Remote) Model(ctx context.Context) (*Model, error) {
 }
 
 // cell is a cell as Execute writes it: a dimension's string, a measure's
-// exact Value with exactly the digits the server wrote, or nil.
-func cell(col Column, value *string, currency string) (any, error) {
+// exact Value with exactly the digits the server wrote, in its currency or
+// unit, or nil.
+func cell(col Column, value *string, currency, unit string) (any, error) {
 	switch {
 	case value == nil:
 		return nil, nil
@@ -133,7 +135,7 @@ func cell(col Column, value *string, currency string) (any, error) {
 	if err != nil {
 		return nil, fmt.Errorf("analytics: %s %q: %w", col.Name, *value, err)
 	}
-	return Value{Units: units, Scale: len(frac), Currency: currency}, nil
+	return Value{Units: units, Scale: len(frac), Currency: currency, Unit: unit}, nil
 }
 
 // DocumentsPath is erp-server's drill-through (drillAnalyticsQuery, T94b).
@@ -205,7 +207,7 @@ func (r Remote) Documents(ctx context.Context, d Drill) (*Drilled, error) {
 // add takes in a page.
 func (d *Drilled) add(page remoteDocuments) error {
 	d.Measure, d.Source, d.AsOf = page.Measure, page.Source, page.AsOf
-	v, err := cell(Column{Name: page.Measure, Kind: "measure"}, page.Total.Value, page.Total.Currency)
+	v, err := cell(Column{Name: page.Measure, Kind: "measure"}, page.Total.Value, page.Total.Currency, "") // no quantity is drilled through
 	if err != nil {
 		return err
 	}

@@ -3,6 +3,7 @@ package analytics
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 	"sync"
 
@@ -88,7 +89,8 @@ func (m *Model) catalog() map[string]any {
 	return map[string]any{
 		"metrics": metrics, "dimensions": m.Dimensions, "defaults": m.Defaults,
 		"calendar": map[string]int{"fiscal_year_start_month": m.Calendar.FiscalYearStartMonth},
-		"units":    "money in major units with exactly its currency's digits (1234.567 for BHD, 5000 for JPY); ratio as a fraction to 4 digits (0.25 = 25%); count as whole numbers",
+		"units": "money in major units with exactly its currency's digits (1234.567 for BHD, 5000 for JPY); ratio as a fraction to 4 digits (0.25 = 25%); count as whole numbers; " +
+			"quantity as {\"value\": 4.000000, \"unit\": \"EA\"}, to 6 digits in its unit of measure, never two units added",
 	}
 }
 
@@ -120,7 +122,7 @@ func (a *Agent) tools(s *Session, built **Report, createdBy string) []anthropic.
 			return llm.Result(s.Model.catalog())
 		}))
 	run, _ := toolrunner.NewBetaToolFromJSONSchema("run_query",
-		"Run a semantic query. Returns query_id, columns, rows (money in major units), data_through and the metric definitions used.",
+		"Run a semantic query. Returns query_id, columns, rows (money in major units, each quantity with its unit), data_through and the metric definitions used.",
 		exclusive(&mu, func(ctx context.Context, in queryArgs) (anthropic.BetaToolResultBlockParamContentUnion, error) {
 			q := Query{Measures: in.Measures, By: in.By, OrderBy: in.OrderBy, Desc: in.Desc, Limit: in.Limit}
 			for _, f := range in.Where {
@@ -130,7 +132,7 @@ func (a *Agent) tools(s *Session, built **Report, createdBy string) []anthropic.
 			if err != nil {
 				return llm.Result("error: " + err.Error())
 			}
-			return llm.Result(r)
+			return llm.Result(withUnits(r))
 		}))
 	build, _ := toolrunner.NewBetaToolFromJSONSchema("build_dashboard",
 		"Validate and publish the dashboard. Returns problems to fix, or the report id when it is accepted.",
@@ -188,4 +190,28 @@ func (a *Agent) answer(ctx context.Context, s *Session, prompt, question, earlie
 		built.Spec.Question = question
 	}
 	return &Answer{Report: built, Summary: checkedSummary(llm.Text(msg), built.Spec, s.Results)}, nil
+}
+
+// quantityCell is a quantity as the agent reads it: its value and its
+// unit, since a column of materials kept in several units names none.
+type quantityCell struct {
+	Value Value  `json:"value"`
+	Unit  string `json:"unit"`
+}
+
+// withUnits is the result as run_query answers it: each quantity cell
+// with its unit, every other cell as it is. The session keeps the result
+// itself, which the commentary is checked against.
+func withUnits(r *Result) *Result {
+	out := *r
+	out.Rows = make([]Row, len(r.Rows))
+	for i, row := range r.Rows {
+		out.Rows[i] = slices.Clone(row)
+		for j, cell := range row {
+			if v, ok := cell.(Value); ok && v.Unit != "" {
+				out.Rows[i][j] = quantityCell{Value: v, Unit: v.Unit}
+			}
+		}
+	}
+	return &out
 }

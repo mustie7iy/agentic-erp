@@ -21,6 +21,8 @@ defaults:
   forecast: forecast_lag_7
   variance: variance_lag_7
   accuracy: accuracy_lag_7
+  stock: stock_value
+  inventory: stock_value
 
 dimensions:
   - {name: company, label: Company code}
@@ -49,6 +51,11 @@ dimensions:
   - {name: customer_name, label: Customer name}
   - {name: item_key, label: Item key, description: "The free-text key naming what is sold; empty for an item without one"}
   - {name: currency, label: Currency, description: "The currency of the amounts: a company's house banks may keep other currencies than its own"}
+  - {name: plant, label: Plant, description: "The plant by its code, unique within its company: two companies' plants of one code are added together unless broken down by company too"}
+  - {name: material, label: Material, description: "The material by its number, unique in the tenant"}
+  - {name: material_description, label: Material description, description: "The material's default description, as it is now"}
+  - {name: material_group, label: Material group, description: "The material's group, as it is now"}
+  - {name: unit, label: Unit, description: "The unit of measure a quantity is in, its material's base unit: quantities in two units are never added together"}
   - {name: value_date, label: Value date, description: "The day a bank statement line's money moved on the account"}
   - {name: house_bank, label: House bank, description: "The company's house bank by its code, never its account"}
   - {name: match, label: Classified by, description: "What classified a bank statement line: payment, posting_rule, incoming, excluded, or unmatched (no decided match yet, its direction's default item)"}
@@ -96,6 +103,66 @@ metrics:
     filter: {account_type: [expense]}
     dimensions: [company, fiscal_year, fiscal_quarter, fiscal_month, posting_date, account, account_name, document_type, cost_center, profit_center, segment,
       cost_center_name, cost_center_node, profit_center_name, profit_center_node, segment_name]
+
+  - name: cost_center_actual_amount
+    label: Cost center actual
+    description: Debits less credits of the general ledger's lines on expense and revenue accounts that carry a cost center, in each company's currency, costs positive and revenue negative as plans are entered - the actual the cost center plan against actual report compares a plan with (GET /v1/cost-center-plan-actual), and the left side of plan_variance. A line without a cost center is not counted.
+    synonyms: [cost center actuals, actuals against plan, plan actual]
+    type: money
+    source: gl_lines
+    aggregate: sum
+    sign: 1
+    filter: {account_type: [revenue, expense], cost_center_assigned: ["true"]}
+    dimensions: [company, fiscal_year, fiscal_quarter, fiscal_month, posting_date, account, account_name, document_type, cost_center, profit_center, segment,
+      cost_center_name, cost_center_node, profit_center_name, profit_center_node, segment_name]
+
+  - name: profit_center_actual_amount
+    label: Profit center actual
+    description: Debits less credits of the general ledger's lines on expense and revenue accounts that carry a profit center, entered or derived at posting, in each company's currency, costs positive and revenue negative as plans are entered - the actual the profit center plan against actual report compares a plan with (GET /v1/profit-center-plan-actual), and the left side of profit_center_plan_variance. A line without a profit center is not counted.
+    synonyms: [profit center actuals]
+    type: money
+    source: gl_lines
+    aggregate: sum
+    sign: 1
+    filter: {account_type: [revenue, expense], profit_center_assigned: ["true"]}
+    dimensions: [company, fiscal_year, fiscal_quarter, fiscal_month, posting_date, account, account_name, document_type, cost_center, profit_center, segment,
+      cost_center_name, cost_center_node, profit_center_name, profit_center_node, segment_name]
+
+  - name: plan_amount
+    label: Cost center plan
+    description: The cost centers' plan of one plan category (a query names it as plan_category; two categories are never added), the category's current plan lines on cost centers by account and the month its fiscal period starts in, in the company's currency, costs positive and revenue negative as on the journal. A profit center's plan is profit_center_plan_amount.
+    synonyms: [plan, budget, cost center budget, planned costs]
+    type: money
+    source: plan_lines
+    aggregate: sum
+    sign: 1
+    filter: {center_kind: [cost_center]}
+    dimensions: [company, fiscal_year, fiscal_quarter, fiscal_month, account, account_name, cost_center, cost_center_name, cost_center_node]
+
+  - name: plan_variance
+    label: Cost center plan variance
+    description: Actual less plan, cost_center_actual_amount less plan_amount, both of the lines that carry a cost center, as the cost center plan against actual report's variance (GET /v1/cost-center-plan-actual); positive where more was spent, or less earned, than planned.
+    synonyms: [budget variance, plan vs actual, variance to plan, cost center variance]
+    type: money
+    derived: {op: subtract, left: cost_center_actual_amount, right: plan_amount}
+
+  - name: profit_center_plan_amount
+    label: Profit center plan
+    description: The profit centers' plan of one plan category (a query names it as plan_category; two categories are never added), the category's current plan lines on profit centers by account and the month its fiscal period starts in, in the company's currency, costs positive and revenue negative as on the journal. A cost center's plan is plan_amount.
+    synonyms: [profit center budget]
+    type: money
+    source: plan_lines
+    aggregate: sum
+    sign: 1
+    filter: {center_kind: [profit_center]}
+    dimensions: [company, fiscal_year, fiscal_quarter, fiscal_month, account, account_name, profit_center, profit_center_name, profit_center_node]
+
+  - name: profit_center_plan_variance
+    label: Profit center plan variance
+    description: Actual less plan, profit_center_actual_amount less profit_center_plan_amount, both of the lines that carry a profit center, as the profit center plan against actual report's variance (GET /v1/profit-center-plan-actual); positive where more was spent, or less earned, than planned.
+    synonyms: [profit center variance]
+    type: money
+    derived: {op: subtract, left: profit_center_actual_amount, right: profit_center_plan_amount}
 
   - name: operating_profit
     label: Operating profit
@@ -386,3 +453,23 @@ metrics:
     synonyms: [month-ahead forecast accuracy, accuracy lag 30]
     type: ratio
     derived: {op: complement, left: absolute_variance_lag_30, right: absolute_forecast_lag_30}
+
+  - name: stock_value
+    label: Stock value
+    description: "Value of the valuated stock of materials as it is now, by plant, in each plant's company's local currency (SAP MBEW's total value), stock in transit to a plant included; a standard-priced material's stock at its standard price, a moving-priced one's as its movements, price changes and invoice differences left it. Today's stock, not a period's: not broken down or filtered by date."
+    synonyms: [inventory value, stock on hand value, value of stock, inventory]
+    type: money
+    source: stock_values
+    aggregate: sum
+    sign: 1
+    dimensions: [company, currency, plant, material, material_description, material_group]
+
+  - name: stock_quantity
+    label: Stock quantity
+    description: "Quantity of the valuated stock of materials as it is now, by plant, in each material's base unit (SAP MBEW's total valuated stock), stock in transit to a plant included. Quantities in different units are never added together; break down by unit or material. Today's stock, not a period's: not broken down or filtered by date."
+    synonyms: [stock on hand, quantity in stock, inventory quantity, stock level]
+    type: quantity
+    source: stock_quantities
+    aggregate: sum
+    sign: 1
+    dimensions: [company, unit, plant, material, material_description, material_group]

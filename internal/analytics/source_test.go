@@ -63,6 +63,14 @@ func validPages() map[string][]string {
 			map[string]any{"net_amount": map[string]any{"amount": "12.50", "currency": "USD"}}}})},
 		"/v1/billing-documents": {items(map[string]any{"id": "b1", "customer_id": "p2", "billing_date": "2026-03-04", "items": []any{
 			map[string]any{"item_key": "BRACKET", "net_amount": map[string]any{"amount": "20.00", "currency": "USD"}}}})},
+		"/v1/plan-categories": {items(map[string]any{"id": "pc1", "code": "PLAN"})},
+		"/v1/fiscal-periods": {items(map[string]any{"fiscal_year": 2026, "period": 3, "start_date": "2026-03-01"},
+			map[string]any{"fiscal_year": 2026, "period": 3, "start_date": "2026-03-01"})},
+		"/v1/materials": {items(map[string]any{"id": "m1", "material_group": "BRACKETS"})},
+		"/v1/material-valuations": {items(map[string]any{"id": "v1", "material_id": "m1", "material_number": "MA1", "plant_code": "P1", "company_code": "1000",
+			"quantity": map[string]any{"value": "2", "unit": "EA"}, "value": map[string]any{"amount": "4.00", "currency": "USD"}, "updated_at": "2026-03-01T10:00:00Z"})},
+		"/v1/plan-lines": {items(map[string]any{"id": "l1", "plan_category_id": "pc1", "fiscal_year": 2026, "fiscal_period": 3, "cost_center_id": "c1",
+			"cost_center_code": "CC1", "account_number": "520000", "account_name": "Office", "amount": map[string]any{"amount": "8.00", "currency": "USD"}})},
 	}
 }
 
@@ -241,7 +249,8 @@ func TestSourceReadsSixDecimalQuantities(t *testing.T) {
 func TestSourceErrors(t *testing.T) {
 	m, _ := DefaultModel()
 	for _, path := range []string{"/v1/legal-entities", "/v1/business-partners", "/v1/ledgers", "/v1/accounts", "/v1/open-items", "/v1/journal-entries",
-		"/v1/purchase-orders", "/v1/supplier-invoices", "/v1/contracts", "/v1/cost-centers", "/v1/sales-orders", "/v1/billing-documents"} {
+		"/v1/purchase-orders", "/v1/supplier-invoices", "/v1/contracts", "/v1/cost-centers", "/v1/sales-orders", "/v1/billing-documents",
+		"/v1/plan-categories", "/v1/fiscal-periods", "/v1/plan-lines", "/v1/materials", "/v1/material-valuations"} {
 		t.Run("without "+path, func(t *testing.T) {
 			pages := validPages()
 			delete(pages, path)
@@ -277,6 +286,15 @@ func TestSourceErrors(t *testing.T) {
 		"billing date": func(p map[string][]string) {
 			p["/v1/billing-documents"][0] = strings.Replace(p["/v1/billing-documents"][0], "2026-03-04", "x", 1)
 		},
+		"plan amount": func(p map[string][]string) {
+			p["/v1/plan-lines"][0] = strings.Replace(p["/v1/plan-lines"][0], "8.00", "x", 1)
+		},
+		"plan period start": func(p map[string][]string) {
+			p["/v1/fiscal-periods"][0] = strings.ReplaceAll(p["/v1/fiscal-periods"][0], "2026-03-01", "x")
+		},
+		"plan period": func(p map[string][]string) {
+			p["/v1/plan-lines"][0] = strings.Replace(p["/v1/plan-lines"][0], `"fiscal_period":3`, `"fiscal_period":4`, 1)
+		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			pages := validPages()
@@ -298,7 +316,9 @@ func TestSourcePermissions(t *testing.T) {
 		datasets []string
 		want     string
 	}{
-		"every table":  {nil, "tenancy.org.read partner.supplier.read ledger.account.read ledger.entry.read procurement.order.read payables.invoice.read procurement.contract.read ledger.cost_center.read sales.order.read sales.billing.read cash.forecast.read"},
+		"every table":  {nil, "tenancy.org.read partner.supplier.read ledger.account.read ledger.entry.read procurement.order.read payables.invoice.read procurement.contract.read ledger.cost_center.read sales.order.read sales.billing.read cash.forecast.read controlling.plan.read ledger.period.read materials.material.read inventory.valuation.read"},
+		"stock":        {[]string{stockQuantities}, "tenancy.org.read materials.material.read inventory.valuation.read"},
+		"plans":        {[]string{PlanLines}, "tenancy.org.read controlling.plan.read ledger.period.read"},
 		"spend":        {[]string{"spend_lines"}, "tenancy.org.read partner.supplier.read ledger.account.read payables.invoice.read procurement.order.read procurement.contract.read ledger.cost_center.read"},
 		"sales":        {[]string{"sales_lines"}, "tenancy.org.read partner.supplier.read sales.order.read sales.billing.read"},
 		"cash actuals": {[]string{"cash_actuals"}, "tenancy.org.read cash.forecast.read"},

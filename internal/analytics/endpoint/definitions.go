@@ -114,7 +114,10 @@ type Value struct {
 	Company string `json:"company"`
 	// Currency is the values' currency for a metric broken down by it: a
 	// company's cash actuals are in each of its house banks' currencies.
-	Currency   string `json:"currency,omitempty"`
+	Currency string `json:"currency,omitempty"`
+	// Unit is the values' unit of measure for a quantity metric broken
+	// down by it: a company keeps materials in several units.
+	Unit       string `json:"unit,omitempty"`
 	FiscalYear string `json:"fiscal_year"`
 	Before     string `json:"before"`
 	After      string `json:"after"`
@@ -139,8 +142,10 @@ func (s Simulation) Simulate(ctx context.Context, base, proposed *config.Config,
 		return configuration.Simulation{}, fmt.Errorf("analytics: simulate: the proposed model: %w", err)
 	}
 	affected := analytics.Affected(before, after)
+	planned := readPlans(affected, before, after)
+	affected = slices.DeleteFunc(affected, func(name string) bool { return slices.Contains(planned, name) })
 	if len(affected) == 0 {
-		return configuration.Simulation{Passed: true}, nil
+		return notSimulated(planned), nil
 	}
 	if err := authz.Require(ctx, "analytics.query.run"); err != nil {
 		return configuration.Simulation{}, err
@@ -154,15 +159,47 @@ func (s Simulation) Simulate(ctx context.Context, base, proposed *config.Config,
 	if err == nil {
 		var is map[string]map[cell]string
 		if is, err = s.values(ctx, after, p, affected, year); err == nil {
-			return compare(affected, was, is, year), nil
+			sim := compare(affected, was, is, year)
+			if planned != nil {
+				sim.Detail["metrics_not_simulated"] = planned
+			}
+			return sim, nil
 		}
 	}
 	if !errors.Is(err, errNoStore) {
 		return configuration.Simulation{}, err
 	}
+	detail := map[string]any{"metrics_not_computed": affected}
+	if planned != nil {
+		detail["metrics_not_simulated"] = planned
+	}
 	return configuration.Simulation{Summary: "The values of metrics " + strings.Join(affected, ", ") +
-		" could not be computed: the analytical store is not current. Simulate again once it is.",
-		Detail: map[string]any{"metrics_not_computed": affected}}, nil
+		" could not be computed: the analytical store is not current. Simulate again once it is.", Detail: detail}, nil
+}
+
+// readPlans are the affected metrics read from the plans under either
+// model (T56i3): a plan metric's value is of the plan category a query
+// names, and a simulation names none, so its values are not simulated;
+// the approvers are told which.
+func readPlans(affected []string, models ...*analytics.Model) []string {
+	var out []string
+	for _, name := range affected {
+		if slices.ContainsFunc(models, func(m *analytics.Model) bool { return m.Metric(name) != nil && analytics.ReadsPlan(m, name) }) {
+			out = append(out, name)
+		}
+	}
+	return out
+}
+
+// notSimulated is the simulation of a change of plan metrics alone, or of
+// none: it passes, naming the metrics whose values it did not compute.
+func notSimulated(planned []string) configuration.Simulation {
+	if planned == nil {
+		return configuration.Simulation{Passed: true}
+	}
+	return configuration.Simulation{Passed: true, Summary: "Metric definitions change for " + strings.Join(planned, ", ") +
+		": they read a plan, whose values are of the plan category a query names, so they are not simulated.",
+		Detail: map[string]any{"metrics_not_simulated": planned}}
 }
 
 // values are each metric's values under m, keyed by metric and then
@@ -197,13 +234,13 @@ func (s Simulation) values(ctx context.Context, m *analytics.Model, p analytics.
 
 // recent is the query of a metric's recent values: by company and fiscal
 // year from year-1, as far as the metric allows those breakdowns, and by
-// currency where it allows that: one company's amounts may be in several
-// (the cash actuals of its foreign-currency house banks), which are never
-// added together.
+// currency or unit where it allows that: one company's amounts may be in
+// several currencies (the cash actuals of its foreign-currency house
+// banks), its stock in several units, which are never added together.
 func recent(m *analytics.Model, name string, year int) analytics.Query {
 	q := analytics.Query{Measures: []string{name}}
 	allowed := m.AllowedDimensions(name)
-	for _, d := range []string{"company", "currency", "fiscal_year"} {
+	for _, d := range []string{"company", "currency", "unit", "fiscal_year"} {
 		if slices.Contains(allowed, d) {
 			q.By = append(q.By, d)
 		}
@@ -214,9 +251,9 @@ func recent(m *analytics.Model, name string, year int) analytics.Query {
 	return q
 }
 
-// cell is a value's company, currency and fiscal year; "" for a breakdown
-// the metric does not allow.
-type cell struct{ Company, Currency, FiscalYear string }
+// cell is a value's company, currency or unit and fiscal year; "" for a
+// breakdown the metric does not allow.
+type cell struct{ Company, Currency, Unit, FiscalYear string }
 
 // cells are a result's measure by company, fiscal year and, where the
 // metric is broken down by it, currency.
@@ -231,6 +268,8 @@ func cells(res *analytics.Result) map[cell]string {
 				at.Company = fmt.Sprint(row[i])
 			case c.Name == "currency":
 				at.Currency = fmt.Sprint(row[i])
+			case c.Name == "unit":
+				at.Unit = fmt.Sprint(row[i])
 			case c.Name == "fiscal_year":
 				at.FiscalYear = fmt.Sprint(row[i])
 			case c.Kind == "measure" && row[i] != nil:
@@ -256,9 +295,9 @@ func compare(affected []string, was, is map[string]map[cell]string, year int) co
 			keys[k] = true
 		}
 		for _, k := range slices.SortedFunc(maps.Keys(keys), func(a, b cell) int {
-			return cmp.Or(cmp.Compare(a.Company, b.Company), cmp.Compare(a.Currency, b.Currency), cmp.Compare(a.FiscalYear, b.FiscalYear))
+			return cmp.Or(cmp.Compare(a.Company, b.Company), cmp.Compare(a.Currency, b.Currency), cmp.Compare(a.Unit, b.Unit), cmp.Compare(a.FiscalYear, b.FiscalYear))
 		}) {
-			v := Value{Company: k.Company, Currency: k.Currency, FiscalYear: k.FiscalYear, Before: was[name][k], After: is[name][k]}
+			v := Value{Company: k.Company, Currency: k.Currency, Unit: k.Unit, FiscalYear: k.FiscalYear, Before: was[name][k], After: is[name][k]}
 			if v.Before != v.After {
 				mc.Changed++
 			}

@@ -1969,8 +1969,8 @@
        },
        {
         "s": "T",
-        "t": "The liquidity forecast's budget data holds no customer open items or open sales orders, so TestLiquidityForecastBudget and TestGroupLiquidityForecastBudget do not measure T53l1's reads (receivables.CashItems, collections.Holds.Held, sales.CashOrders) at volume. To build: customer items, dunning blocks, disputes and open sales orders in the budget data, at the suppliers' volumes, and the budget measured at ERP_BUDGET_SCALE 1 and 2",
-        "r": "internal/cash budget_test.go forecastBudgetData · ADR-0051 As built T53l1 · 06 §6.5 budgets",
+        "t": "The liquidity forecast's response time with T53l1's receipts at volume. The data exists and is exercised for correctness, not timed: TestLiquidityForecastReceiptsAtVolume (25,000 open customer items beside the 100,000 supplier items, a quarter, with customer and item dunning blocks, open dispute cases and 10,000 sales orders) and TestGroupLiquidityForecastReceiptsAtVolume (5,000 and 2,000 in each of five companies) check that every customer item, hold and open order is read and counted; and cashperf made the reads 6-16% faster without changing an answer. The 3 s budget (PO 2026-11-04) is not held at that volume: measured 28 Nov at ERP_BUDGET_SCALE 1 after the speed-up, the company's median 2.70-3.24 s (slowest of 20 2.88-3.99 s), the group's median 2.97-4.39 s (slowest 3.08-6.18 s, the last at load 44), and at the suppliers' volumes of customer items (100,000 and 20,000 per company) 3.72/3.87 s and 4.47/6.33 s; the lane's 1.5 s median is further still. Both ledger reads of the supplier items (OpenItems.Owed and Offsetting) are at their floor as one nested loop of index lookups per item. So TestLiquidityForecastBudget and TestGroupLiquidityForecastBudget measure the data without receipts, as on main 159abba22, with the 3 s unchanged. To build once the product owner chooses: the companies' and sources' reads in parallel on connections importing the request's snapshot (a capacity and security posture decision), P3's stored flow table, or another budget at that volume; then the budget tests take the receipts' data",
+        "r": "internal/cash receipts_volume_test.go budgetReceipts, budgetSalesOrders, budgetReceiptsWant · cash withoutJIT, operation, activeDocument, received · ledger receivableSelect, entryArrays · ADR-0051 As built cashperf · §6 P3 · 06 §6.5 budgets",
         "src": "review:batch98",
         "c": []
        }
@@ -3803,10 +3803,17 @@
         "c": []
        },
        {
-        "s": "T",
+        "s": "D",
         "t": "Analytics, what T56i1 and T56i2 leave (T56i3): the plan metrics plan_amount and plan_variance beside the actuals, on the database path and the store path with parity; isolation tests unchanged and passing",
-        "r": "T56i (its third slice, T56i3; T56i1 and T56i2 built) · ADR-0050 §7 · ADR-0044 As built T56i1, T56i2",
+        "r": "T56i (its third slice, T56i3; T56i1, T56i2 and T56i3 built) · analytics/datasets/v1/plan_lines.yaml (current plan lines of every category, dated the first day of their period; joined to accounts, cost_centers, profit_centers) · semantic metrics cost_center_actual_amount, plan_amount, plan_variance (cost centers), profit_center_actual_amount, profit_center_plan_amount, profit_center_plan_variance (profit centers), each actual of the lines carrying that kind of center (gl_lines derived cost_center_assigned, profit_center_assigned); variance actual less plan as the plan against actual reports · AnalyticsQuery.plan_category (one category per query, no ledger; analytics.PlanFilter) · simulation names plan metrics not simulated · analytics TestSourceReadsPlans, TestPlanMetrics, TestPlanQueries · extract TestPlanLines · reader TestPlanLines · store TestParity (plan metrics, permissions, plan_lines isolation) · endpoint TestQuery, TestSimulation · ADR-0044 As built T56i3 · ADR-0050 §7 As built T56i3 · walkthrough step 79 (step_plan_version, center_plan_analytics: FC of CC-1100 and CC-1300 this month against GET /v1/cost-center-plan-actual, both ways)",
         "src": "baseline",
+        "c": []
+       },
+       {
+        "s": "T",
+        "t": "Analytics, what T56i3 leaves: the analytics agent's run_query, the metric watchers and the metric forecast name a plan category, so they answer the plan metrics they refuse today (422 analytics.invalid_query: a plan metric needs its category); plan metrics of several categories side by side in one answer",
+        "r": "T56i3 · internal/analytics agent.go queryArgs, watchers Watcher, ForecastSpec · AnalyticsQuery.plan_category · ADR-0044 As built T56i3 (Not built) · ADR-0050 §7 (agents use the semantic layer)",
+        "src": "split:T56i3 · adr:ADR-0050",
         "c": []
        },
        {
@@ -3831,9 +3838,9 @@
         "c": []
        },
        {
-        "s": "T",
+        "s": "D",
         "t": "Step 79's analytics center check compares both ways: center_actuals_analytics checks that every account analytics answers for CC-1100 agrees with the cost center's actual report, not that every account the report shows is in analytics' answer, so a journal line analytics lost would pass unseen",
-        "r": "scripts/walkthrough.sh center_actuals_analytics (step 79) · GET /v1/cost-center-balances · runAnalyticsQuery · ADR-0044 As built T56i1 · ccanalytics' backlog",
+        "r": "scripts/walkthrough.sh center_actuals_analytics and center_node_analytics (step 79) compare with the report's expense accounts (report_expense_accounts), center_plan_analytics row for row · GET /v1/cost-center-balances · runAnalyticsQuery · ADR-0044 As built T56i1, T56i3 · ccanalytics' backlog",
         "src": "review:batch96",
         "c": []
        },
@@ -7597,12 +7604,26 @@
       "r": "split once into first-version slices and one later leaf (product owner 2026-11-10, breadth first) · docs/design/plan-breadth-week3.md"
      },
      {
-      "s": "T",
+      "s": "P",
       "t": "Inventory metrics as that module lands",
       "ph": 4,
-      "r": "",
-      "src": "baseline",
-      "c": []
+      "c": [
+       {
+        "s": "D",
+        "t": "An analyst asks for the stock's quantity and value by plant, material and material group: inventory metrics in the semantic model over the material valuations as they are now, the value in the company's currency and the quantity in the material's base unit, never two currencies or two units in one cell, each quantity cell naming its unit (POST /v1/analytics-queries)",
+        "r": "analytics/datasets/v1/stock_values.yaml, stock_quantities.yaml (role unit) · semantic.yaml stock_value, stock_quantity (type quantity), plant, material, material_description, material_group, unit, defaults stock and inventory · analytics.Source (addStock), FactDatasets (materials.material.read, inventory.valuation.read), quantityDatasets, mixed, checkDerivedQuantity · reader per unit · extract stock, changing inventory and materials · api/openapi.yaml AnalyticsColumn.unit, AnalyticsCell.unit, type quantity · fixture.Inventory, Plant, Stock · TestSourceReadsStock, TestQuantityMetrics, extract TestStock, reader TestStockQuantities, store TestParity (stock, permissions, isolation) · walkthrough step 125 stock_analytics · ADR-0044 (As built, inventory metrics) · 03-data-model §3.23",
+        "src": "po:2026-11-17 · adr:ADR-0044 · adr:ADR-0082",
+        "c": []
+       },
+       {
+        "s": "T",
+        "t": "later: inventory metric variants: stock as at a past day (price changes and invoice differences by day), by storage location, batch and stock type with stock in transit apart, the plant's name and the valuation class as dimensions, receipts, issues and consumption by period, stock turnover and range of coverage, drill-through to the valuations and material documents (after 1 December 2026: depth phase, not to be picked up before)",
+        "r": "ADR-0044 As built, inventory metrics, Not built",
+        "src": "po:2026-11-17 · adr:ADR-0044",
+        "c": []
+       }
+      ],
+      "r": "split into a first-version slice and one later leaf (product owner 2026-11-17, supply chain in scope; ADR-0044 As built, inventory metrics)"
      },
      {
       "s": "T",
@@ -7617,6 +7638,27 @@
       "t": "Metric changes through the configuration approval loop: the semantic model is the configuration document's analytics section (semantic.yaml the seed until a change adds it), checked on submission (no metric derived from itself); words tier 1, definitions tier 2 with a simulation of the affected metrics (config.Evidence) by company and fiscal year before and after, read from the store as the requester (a store that cannot answer fails the simulation), each reader of the change request shown the values of their own companies alone and the summary's counts over those alone, the summary recorded with no count (configuration.Disclosure, fail closed); the endpoint answers under the active version and names it (config_version), or under an earlier version when asked (audit); agents propose, never activate",
       "r": "config.Analytics · analytics.FromConfig · analytics.Affected · endpoint.Section · endpoint.Simulation · configuration.Simulators · configuration.Disclosure · endpoint.Disclosure · configuration.Settings.Version · api/openapi.yaml AnalyticsQuery.config_version · ADR-0044 · T55g",
       "src": "baseline",
+      "c": []
+     },
+     {
+      "s": "T",
+      "t": "A count metric typed as money in a governed model shows as an amount with no currency: the model accepts type money for a count_distinct metric (checkSourceMetric checks the type only against quantities), and a tile, table cell and the agent's result then show the count as a money amount without its currency. To build: refuse a count typed as money when the model is parsed (a count is of type count), with the change request's validation naming the metric",
+      "r": "internal/analytics model.go checkSourceMetric, value.go · ADR-0044 · invmetrics' review (pre-existing)",
+      "src": "review:batch99",
+      "c": []
+     },
+     {
+      "s": "T",
+      "t": "A money column whose rows are in several currencies reaches the analytics agent as bare numbers: the agent's query result gives each money cell's amount without the currency the store and the endpoint keep beside it, so an answer could read two currencies' amounts as one. To build: the agent's result names each money cell's currency (as AnalyticsCell.currency does), with a test of a breakdown by company over two currencies",
+      "r": "internal/analytics agent.go, render.go · AnalyticsCell.currency · ADR-0044 (never sums foreign currency) · invmetrics' review (pre-existing)",
+      "src": "review:batch99",
+      "c": []
+     },
+     {
+      "s": "T",
+      "t": "The analytics source names its permissions (Source.Permissions) in another order than its database path reads them, and the store path (store.Source.permitted) authorizes in Permissions' order to answer as the database path would: Facts lists the plan categories (controlling.plan.read) after the ledgers and before the centers and every company's accounts, journal and other lists, and reads ledger.account.read first through /v1/accounts only when it builds no journal lines, while Permissions names controlling.plan.read after the datasets before it. So a caller lacking two of them can be refused naming one permission on the database path and another on the store path (refused either way: no security effect). To build: Permissions in Facts' read order for every set of datasets, with a test that both paths name the same missing permission",
+      "r": "internal/analytics source.go Permissions, Facts, FactDatasets · plan.go readPlanCategories · store/store.go permitted · ADR-0044 · ccplan's backlog",
+      "src": "review:batch99",
       "c": []
      }
     ]

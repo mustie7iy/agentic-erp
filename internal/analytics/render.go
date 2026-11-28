@@ -154,8 +154,8 @@ func tableView(t Table, r *Result) tableData {
 func (td *tableData) plain(r *Result) {
 	for _, c := range r.Columns {
 		h := c.Label
-		if c.Currency != "" {
-			h += " (" + c.Currency + ")"
+		if u := c.Currency + c.Unit; u != "" { // a column has at most one of them
+			h += " (" + u + ")"
 		}
 		td.Header = append(td.Header, h)
 		td.Numeric = append(td.Numeric, c.Kind == "measure")
@@ -233,8 +233,8 @@ func (td *tableData) pivotHeader(cmp *Compare, r *Result, ci int, col Column) []
 		}
 	}
 	cur := ""
-	if col.Currency != "" {
-		cur = " (" + col.Currency + ")"
+	if u := col.Currency + col.Unit; u != "" { // a column has at most one of them
+		cur = " (" + u + ")"
 	}
 	td.Header = append(td.Header, cmp.Baseline+cur, cmp.Current+cur, "Change", "Change %")
 	td.Numeric = append(td.Numeric, true, true, true, true)
@@ -565,13 +565,16 @@ func (v Value) float() float64 {
 
 // formatValue renders a measure compactly, for tiles: an amount below
 // 10,000 in full with its currency's digits ("BHD 1,234.567", "JPY
-// 5,000"), larger ones in thousands, millions or billions.
+// 5,000"), larger ones in thousands, millions or billions; a quantity in
+// full with its unit ("1,000.000000 EA").
 func formatValue(v Value, c Column) string {
 	switch c.Type {
 	case Ratio:
 		return fmt.Sprintf("%.1f%%", v.float()*100)
 	case Count:
 		return v.Units.Format(v.Scale)
+	case Quantity:
+		return withUnit(v.Units.Format(v.Scale), v)
 	case Money: // with the currency's symbol, below
 	}
 	prefix := currencySymbol(v.Currency)
@@ -598,9 +601,18 @@ func formatFull(v Value, c Column) string {
 	}
 	s := v.Units.Abs().Format(v.Scale)
 	if v.Units < 0 {
-		return "−" + s
+		s = "−" + s
 	}
-	return s
+	return withUnit(s, v)
+}
+
+// withUnit is a quantity's text followed by its unit, as every quantity
+// cell names it (a column may span units); any other value's as it is.
+func withUnit(s string, v Value) string {
+	if v.Unit == "" {
+		return s
+	}
+	return s + " " + v.Unit
 }
 
 func currencySymbol(cur string) string {
