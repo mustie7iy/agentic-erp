@@ -82,8 +82,10 @@ func (e *Endpoints) documentRefs(ctx context.Context, ds []Document) (refs, erro
 	if err != nil {
 		return refs{}, err
 	}
-	r.reasons, err = e.reasonsOf(ctx, ds)
-	return r, err
+	if r.reasons, err = e.reasonsOf(ctx, ds); err != nil {
+		return refs{}, err
+	}
+	return r, nil
 }
 
 // record adds the audit record of a posted document and publishes

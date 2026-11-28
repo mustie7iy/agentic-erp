@@ -79,8 +79,11 @@ func TestMovementReasons(t *testing.T) {
 		t.Error("event: got a reason's description, want its code alone")
 	}
 	audits := e.audits(t, id, "inventory.material_document.post")
-	if len(audits) != 1 || rows(t, audits[0], "lines")[0]["reason_code"] != "0001" {
-		t.Errorf("audit: got %v, want one naming reason 0001", audits)
+	if len(audits) != 1 {
+		t.Fatalf("audits: got %d, want 1", len(audits))
+	}
+	if got := rows(t, audits[0], "lines")[0]["reason_code"]; got != "0001" {
+		t.Errorf("audit's reason: got %v, want 0001", got)
 	}
 	if got := rows(t, e.events(t, plain["id"].(string))[0], "lines")[0]["reason_code"]; got != nil {
 		t.Errorf("event of a transfer without a reason: got %v, want null", got)

@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"regexp"
 	"slices"
+	"strings"
 	"unicode/utf8"
 )
 
@@ -85,7 +86,7 @@ func (v *validator) inventory(c *Config) {
 		switch {
 		case !slices.Contains(ReasonMovementTypes, t.MovementType):
 			p = fmt.Sprintf("inventory.movement_types[%d]", i)
-			v.err(p+".movement_type", "a movement type a person posts: 201, 301, 311, 501, 551 or 561")
+			v.err(p+".movement_type", "a movement type a person posts: one of %s", strings.Join(ReasonMovementTypes, ", "))
 		case seen[t.MovementType]:
 			v.err(p, "duplicate movement type")
 		}
