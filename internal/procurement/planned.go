@@ -27,26 +27,29 @@ type OnOrder struct {
 }
 
 // OpenReceipts is what the purchase orders not closed or cancelled have
-// open of the materials ($2) for receipt at the plant ($1), by material
-// and unit in that order: each stock item's ordered quantity less what
-// its goods movements received (receipts less reversals), an item
-// received in full counting nothing. Draft and pending orders count, as
-// released ones do (SAP's MRP counts a purchase order item whatever its
-// release, from memory). It reads the orders as they are, locking
-// nothing. Company access is not applied: the caller reads a plant of a
-// company it may act in.
-func (Orders) OpenReceipts(ctx context.Context, plant uuid.UUID, materials []uuid.UUID) ([]OnOrder, error) {
+// open of the materials ($2) for receipt at the plant ($1), by the day
+// each item is due (its delivery date, else the order's date, as
+// IntercompanyDue dates its side), by material, unit and day in that
+// order: each stock item's ordered quantity less what its goods movements
+// received (receipts less reversals), an item received in full counting
+// nothing. A planning run counts a receipt from its day (ADR-0084 As
+// built, dated receipts). Draft and pending orders count, as released
+// ones do (SAP's MRP counts a purchase order item whatever its release,
+// from memory). It reads the orders as they are, locking nothing.
+// Company access is not applied: the caller reads a plant of a company it
+// may act in.
+func (Orders) OpenReceipts(ctx context.Context, plant uuid.UUID, materials []uuid.UUID) ([]DueOnOrder, error) {
 	tx, _, err := reqctx.Request(ctx)
 	if err != nil {
 		return nil, err
 	}
-	rows, _ := tx.Query(ctx, `SELECT material_id, uom_code, trim_scale(sum(open))::text FROM (
-			SELECT i.material_id, i.uom_code, i.quantity - coalesce((SELECT sum(g.quantity) FROM procurement.goods_movement_item g
-				WHERE g.tenant_id = i.tenant_id AND g.purchase_order_id = i.purchase_order_id AND g.po_item_no = i.item_no), 0) AS open
+	rows, _ := tx.Query(ctx, `SELECT material_id, uom_code, due, trim_scale(sum(open))::text FROM (
+			SELECT i.material_id, i.uom_code, coalesce(i.delivery_date, o.order_date) AS due,
+				i.quantity - coalesce((SELECT sum(g.quantity) FROM procurement.goods_movement_item g WHERE g.tenant_id = i.tenant_id AND g.purchase_order_id = i.purchase_order_id AND g.po_item_no = i.item_no), 0) AS open
 			FROM procurement.purchase_order_item i JOIN procurement.purchase_order o ON o.tenant_id = i.tenant_id AND o.id = i.purchase_order_id
 			WHERE i.plant_id = $1 AND i.material_id = ANY($2) AND NOT i.is_removed AND o.status NOT IN ('closed', 'cancelled')) items
-		WHERE open > 0 GROUP BY material_id, uom_code ORDER BY material_id, uom_code`, plant, materials)
-	out, err := pgx.CollectRows(rows, pgx.RowToStructByPos[OnOrder])
+		WHERE open > 0 GROUP BY material_id, uom_code, due ORDER BY material_id, uom_code, due`, plant, materials)
+	out, err := pgx.CollectRows(rows, pgx.RowToStructByPos[DueOnOrder])
 	if err != nil {
 		return nil, fmt.Errorf("procurement: open receipts of %d materials at plant %s: %w", len(materials), plant, err)
 	}
@@ -158,11 +161,13 @@ func (Orders) IntercompanyDue(ctx context.Context, plant uuid.UUID, materials []
 }
 
 // RequisitionState is a requisition as a planning run reads it: its
-// status and version, and its live items of materials.
+// status and version, the day it is needed by (nil for none), and its
+// live items of materials.
 type RequisitionState struct {
-	Status  string
-	Version int32
-	Items   []OnOrder
+	Status   string
+	Version  int32
+	NeededBy *time.Time
+	Items    []OnOrder
 }
 
 // Requisitions reads the requisitions with the ids as they stand,
@@ -174,7 +179,7 @@ func (Orders) Requisitions(ctx context.Context, ids []uuid.UUID) (map[uuid.UUID]
 	if err != nil {
 		return nil, err
 	}
-	rows, _ := tx.Query(ctx, `SELECT r.id, r.status, r.version,
+	rows, _ := tx.Query(ctx, `SELECT r.id, r.status, r.version, r.needed_by,
 			coalesce((SELECT json_agg(json_build_object('MaterialID', i.material_id, 'Unit', i.uom_code, 'Quantity', trim_scale(i.quantity)::text)
 				ORDER BY i.item_no) FROM procurement.requisition_item i
 				WHERE i.tenant_id = r.tenant_id AND i.requisition_id = r.id AND NOT i.is_removed AND i.material_id IS NOT NULL), '[]')
@@ -182,7 +187,7 @@ func (Orders) Requisitions(ctx context.Context, ids []uuid.UUID) (map[uuid.UUID]
 	out := map[uuid.UUID]RequisitionState{}
 	var id uuid.UUID
 	var s RequisitionState
-	if _, err := pgx.ForEachRow(rows, []any{&id, &s.Status, &s.Version, &s.Items}, func() error {
+	if _, err := pgx.ForEachRow(rows, []any{&id, &s.Status, &s.Version, &s.NeededBy, &s.Items}, func() error {
 		out[id] = s
 		return nil
 	}); err != nil {

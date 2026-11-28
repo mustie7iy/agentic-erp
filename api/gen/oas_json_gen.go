@@ -217048,6 +217048,12 @@ func (s *MrpRunLine) encodeFields(e *jx.Encoder) {
 		s.Shortage.Encode(e)
 	}
 	{
+		if s.ReceiptsLate.Set {
+			e.FieldStart("receipts_late")
+			s.ReceiptsLate.Encode(e)
+		}
+	}
+	{
 		e.FieldStart("lot_size")
 		e.Str(s.LotSize)
 	}
@@ -217085,7 +217091,7 @@ func (s *MrpRunLine) encodeFields(e *jx.Encoder) {
 	}
 }
 
-var jsonFieldsNameOfMrpRunLine = [14]string{
+var jsonFieldsNameOfMrpRunLine = [15]string{
 	0:  "material_id",
 	1:  "material_number",
 	2:  "material_description",
@@ -217094,12 +217100,13 @@ var jsonFieldsNameOfMrpRunLine = [14]string{
 	5:  "stock",
 	6:  "receipts",
 	7:  "shortage",
-	8:  "lot_size",
-	9:  "proposed",
-	10: "lots",
-	11: "lot_schedule",
-	12: "requisition_id",
-	13: "requisition_number",
+	8:  "receipts_late",
+	9:  "lot_size",
+	10: "proposed",
+	11: "lots",
+	12: "lot_schedule",
+	13: "requisition_id",
+	14: "requisition_number",
 }
 
 // Decode decodes MrpRunLine from json.
@@ -217197,8 +217204,18 @@ func (s *MrpRunLine) Decode(d *jx.Decoder) error {
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"shortage\"")
 			}
+		case "receipts_late":
+			if err := func() error {
+				s.ReceiptsLate.Reset()
+				if err := s.ReceiptsLate.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"receipts_late\"")
+			}
 		case "lot_size":
-			requiredBitSet[1] |= 1 << 0
+			requiredBitSet[1] |= 1 << 1
 			if err := func() error {
 				v, err := d.Str()
 				s.LotSize = string(v)
@@ -217210,7 +217227,7 @@ func (s *MrpRunLine) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"lot_size\"")
 			}
 		case "proposed":
-			requiredBitSet[1] |= 1 << 1
+			requiredBitSet[1] |= 1 << 2
 			if err := func() error {
 				if err := s.Proposed.Decode(d); err != nil {
 					return err
@@ -217277,7 +217294,7 @@ func (s *MrpRunLine) Decode(d *jx.Decoder) error {
 	var failures []validate.FieldError
 	for i, mask := range [2]uint8{
 		0b11111111,
-		0b00000011,
+		0b00000110,
 	} {
 		if result := (requiredBitSet[i] & mask) ^ mask; result != 0 {
 			// Mask only required fields and check equality to mask using XOR.

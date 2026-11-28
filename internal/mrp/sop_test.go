@@ -262,9 +262,9 @@ func (o odd) DemandDue(ctx context.Context, plant uuid.UUID, ms []uuid.UUID) ([]
 	return o.Supply.DemandDue(ctx, plant, ms)
 }
 
-func (o odd) Receipts(ctx context.Context, plant uuid.UUID, ms []uuid.UUID) ([]mrp.Open, error) {
+func (o odd) Receipts(ctx context.Context, plant uuid.UUID, ms []uuid.UUID) ([]mrp.Due, error) {
 	if o.which == "receipts" {
-		return o.with(ms[0]), nil
+		return []mrp.Due{{Open: o.with(ms[0])[0]}}, nil
 	}
 	return o.Supply.Receipts(ctx, plant, ms)
 }

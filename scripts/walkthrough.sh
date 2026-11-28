@@ -17239,9 +17239,14 @@ step_serial_numbers() {
 # Montreal proposes two lots, 30 needed on the first order's day (25
 # rounded up) and 20 on the second's (the 5 left over count, 15 rounded
 # up), as the items of one requisition needed by the first lot's day.
+# Dated receipts (ADR-0084 As built, dated receipts): Ben enters a draft
+# purchase order of 50 nuts due three weeks from today, after both
+# requirements; Montreal's rerun proposes the two lots again, since a
+# receipt due later covers no earlier requirement, and its line reports
+# the 50 as due late.
 step_mrp() {
-  heading "Step 152 — Material requirements planning: a run of the Toronto plant proposes a purchase requisition for the H30 hinge's shortage below its reorder point; a rerun replaces its own proposal; a proposal a person took over and a person's own requisition are left alone; a stock transport order is the supplying plant's demand and the receiving plant's receipt, one cancelled neither; a washer planned in fixed lots is proposed in whole lots; a nut planned in weekly lots with orders due in two weeks gets a lot for each week"
-  local hinge sales own own_version run first second montreal store gasket plant mistake washer nut week fortnight due order
+  heading "Step 152 — Material requirements planning: a run of the Toronto plant proposes a purchase requisition for the H30 hinge's shortage below its reorder point; a rerun replaces its own proposal; a proposal a person took over and a person's own requisition are left alone; a stock transport order is the supplying plant's demand and the receiving plant's receipt, one cancelled neither; a washer planned in fixed lots is proposed in whole lots; a nut planned in weekly lots with orders due in two weeks gets a lot for each week, and a purchase order due after both covers neither"
+  local hinge sales own own_version run first second montreal store gasket plant mistake washer nut week fortnight due order late
   [ -n "$PLANT" ] && [ -n "$MAIN_STORE" ] || fail "step 122's plant and storage locations are not there"
   accounts
   sales=$(account 4000)
@@ -17451,6 +17456,22 @@ step_mrp() {
   api 200 '"proposal \(.document_number): \(.status), \([.items[] | "\(.quantity.value) \(.quantity.unit)"] | join(" + ")), needed by \(.needed_by)"' \
     getRequisition -p "id=$(field .id)"
   expect "the nut's proposal" "$(field '"\([.items[] | .quantity.value] | join(" ")) \(.needed_by)"')" "30 20 $week"
+  late=$(date_add "$TODAY" 21)
+  as ben
+  say "Dated receipts: Ben enters a purchase order of 50 nuts from Tyrell for Montreal, due on $late, after both"
+  say "requirements; it stays a draft:"
+  api 201 '"purchase order \(.document_number): \(.status), \(.items[0].quantity.value) \(.items[0].quantity.unit) due \(.items[0].delivery_date)"' \
+    createPurchaseOrder -body "{\"legal_entity_id\": \"$LE\", \"supplier_id\": \"$SUPPLIER\", \"currency\": \"CAD\", \"order_date\": \"$TODAY\",
+      \"items\": [{\"material_id\": \"$nut\", \"description\": \"Nut N10\", \"plant_id\": \"$montreal\", \"quantity\": {\"value\": \"50\", \"unit\": \"EA\"},
+      \"unit_price\": {\"amount\": \"0.05\", \"currency\": \"CAD\"}, \"account_id\": \"$(account 6000)\", \"delivery_date\": \"$late\"}]}"
+  say "Ben runs Montreal again: the order's 50 would cover both weeks' 45, but it comes after them, so it covers neither;"
+  say "the run proposes the two lots again, each by its order's day, and the line reports the 50 as due late, an order"
+  say "Ben could bring forward (counting it from today, the run would propose nothing):"
+  mrp_run "$montreal" "$nut"
+  expect "Montreal's nut with the order due late" \
+    "$(field '.lines[] | select(.material_id == "'"$nut"'") | "\(.demand.value) \(.receipts.value) \(.shortage.value) \(.proposed.value) \(.receipts_late.value // "none")"')" "45 50 45 50 50"
+  expect "the nut's lots again" "$(field '[.lines[] | select(.material_id == "'"$nut"'") | .lot_schedule[] | "\(.quantity.value)@\(.needed_by)"] | join(" ")')" \
+    "30@$week 20@$fortnight"
   HINGE=$hinge WASHER=$washer MONTREAL=$montreal
   passed
 }
