@@ -136,39 +136,62 @@ func (e *Endpoints) SettleInternalOrder(ctx context.Context, req *gen.InternalOr
 	if err := etag.IfMatch(params.IfMatch)(o.Version); err != nil {
 		return nil, err
 	}
-	if err := released(o); err != nil {
-		return nil, err
-	}
-	rule, err := e.ruleOf(ctx, tx, o.ID)
+	res, _, err := e.settleOrder(ctx, tx, p, o, le, exp, req.FiscalYear, req.FiscalPeriod)
 	if err != nil {
 		return nil, err
 	}
-	if !rule.Set {
-		return nil, problem.Conflict("controlling.settlement_rule_missing", "The internal order has no settlement rule; give it its receiver first.")
-	}
-	period, err := e.regularPeriod(ctx, le.ID, req.FiscalYear, req.FiscalPeriod)
+	return &gen.InternalOrderSettlementResultHeaders{Response: res}, nil
+}
+
+// settleOrder settles an order the caller holds FOR UPDATE up to the
+// period: the single order's settlement, which a settlement run (T60l)
+// takes each of its orders through. It returns the answer and the
+// settlement kept, nil when nothing was unsettled.
+func (e *Endpoints) settleOrder(ctx context.Context, tx pgx.Tx, p reqctx.Principal, o Order, le tenancy.Entity, exp int, year, number int32) (
+	gen.InternalOrderSettlementResult, *settlement, error) {
+	res := gen.InternalOrderSettlementResult{InternalOrderID: o.ID, InternalOrderCode: o.Code, InternalOrderName: o.Name, LegalEntityID: le.ID,
+		FiscalYear: year, FiscalPeriod: number}
+	rule, err := e.ruled(ctx, tx, o)
 	if err != nil {
-		return nil, err
+		return res, nil, err
+	}
+	period, err := e.regularPeriod(ctx, le.ID, year, number)
+	if err != nil {
+		return res, nil, err
 	}
 	if err := notBeforeLastSettlement(ctx, tx, o.ID, period); err != nil {
-		return nil, err
+		return res, nil, err
 	}
-	res := gen.InternalOrderSettlementResult{InternalOrderID: o.ID, InternalOrderCode: o.Code, InternalOrderName: o.Name, LegalEntityID: le.ID,
-		FiscalYear: req.FiscalYear, FiscalPeriod: req.FiscalPeriod}
 	unsettled, err := e.Ledger.OrderAccountBalances(ctx, le.ID, o.ID, &ledger.PeriodKey{FiscalYear: period.FiscalYear, Period: period.Number})
 	if err != nil {
-		return nil, fmt.Errorf("controlling: unsettled balance of internal order %s: %w", o.ID, err)
+		return res, nil, fmt.Errorf("controlling: unsettled balance of internal order %s: %w", o.ID, err)
 	}
 	if len(unsettled) == 0 {
-		return &gen.InternalOrderSettlementResultHeaders{Response: res}, nil
+		return res, nil, nil
 	}
 	s, err := e.settle(ctx, tx, p, o, le, rule, period, unsettled)
 	if err != nil {
-		return nil, err
+		return res, nil, err
 	}
 	res.Settled = true
 	res.Settlement.SetTo(settlementToAPI(le.LocalCurrency, exp)(s))
-	return &gen.InternalOrderSettlementResultHeaders{Response: res}, recordSettlement(ctx, o, le.LocalCurrency, exp, s)
+	return res, &s, recordSettlement(ctx, o, le.LocalCurrency, exp, s)
+}
+
+// ruled refuses an order that is not released (released) or has no
+// settlement rule, and returns its rule.
+func (e *Endpoints) ruled(ctx context.Context, tx pgx.Tx, o Order) (settlementRule, error) {
+	if err := released(o); err != nil {
+		return settlementRule{}, err
+	}
+	rule, err := e.ruleOf(ctx, tx, o.ID)
+	if err != nil {
+		return settlementRule{}, err
+	}
+	if !rule.Set {
+		return settlementRule{}, problem.Conflict("controlling.settlement_rule_missing", "The internal order has no settlement rule; give it its receiver first.")
+	}
+	return rule, nil
 }
 
 // notBeforeLastSettlement refuses a settlement up to a period before the
@@ -205,13 +228,8 @@ func notBeforeLastSettlement(ctx context.Context, tx pgx.Tx, order uuid.UUID, pe
 // ledger checks it again under its locks.
 func (e *Endpoints) settle(ctx context.Context, tx pgx.Tx, p reqctx.Principal, o Order, le tenancy.Entity, rule settlementRule,
 	period ledger.FiscalPeriod, unsettled []ledger.OrderAccountBalance) (settlement, error) {
-	valid, err := e.Ledger.CostCenterValidOn(ctx, rule.ReceiverID, period.End)
-	if err != nil {
-		return settlement{}, fmt.Errorf("controlling: receiver of internal order %s: %w", o.ID, err)
-	}
-	if !valid {
-		return settlement{}, problem.Conflict("controlling.settlement_receiver_not_valid", "The receiving cost center "+rule.ReceiverCode+
-			" is not valid on "+period.End.Format(time.DateOnly)+", the period's last day; replace the order's settlement rule.")
+	if err := e.receiverValid(ctx, o, rule, period); err != nil {
+		return settlement{}, err
 	}
 	lines, total, err := settlementLines(o, rule, unsettled)
 	if err != nil {
@@ -233,6 +251,20 @@ func (e *Endpoints) settle(ctx context.Context, tx pgx.Tx, p reqctx.Principal, o
 	}
 	s.ReceiverCode = rule.ReceiverCode
 	return s, nil
+}
+
+// receiverValid refuses a rule whose receiver is not valid on the
+// period's last day, the settlement's posting date.
+func (e *Endpoints) receiverValid(ctx context.Context, o Order, rule settlementRule, period ledger.FiscalPeriod) error {
+	valid, err := e.Ledger.CostCenterValidOn(ctx, rule.ReceiverID, period.End)
+	if err != nil {
+		return fmt.Errorf("controlling: receiver of internal order %s: %w", o.ID, err)
+	}
+	if !valid {
+		return problem.Conflict("controlling.settlement_receiver_not_valid", "The receiving cost center "+rule.ReceiverCode+
+			" is not valid on "+period.End.Format(time.DateOnly)+", the period's last day; replace the order's settlement rule.")
+	}
+	return nil
 }
 
 // settlementLines are the entry's lines, two per account in the order the

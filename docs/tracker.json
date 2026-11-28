@@ -4034,10 +4034,17 @@
         "c": []
        },
        {
+        "s": "D",
+        "t": "A controller settles a company's internal orders up to a period in one run: every released order holding a balance, or the orders named; a preview first, then a long-running run that settles each order through the single order's settlement, records per order its settlement or why it was refused, one refusal not stopping the others, and settles nothing twice when the period is run again",
+        "r": "T60l · migration 000506 · internal/controlling/settlementrun.go, settlementrunwork.go, settlementrunread.go · internal/workflows/settlement.go · ledger.AssignmentBalances.UnsettledOrders · POST /v1/internal-order-settlement-runs, /preview · ADR-0064 As built T60l · scripts/walkthrough.sh step_order_settlement (order_settlement_run)",
+        "src": "split:T60e · adr:ADR-0064",
+        "c": []
+       },
+       {
         "s": "T",
-        "t": "later: order settlement variants: settling many orders in one run, settlement to assets under construction and G/L accounts, settlement through a settlement cost element, settlement as a close task, reversing into a later period when the settled one is closed",
-        "r": "docs/design/plan-breadth-week1.md §T60e, Later · docs/design/plan-depth-1.md §T60i, Later",
-        "src": "po:2026-11-10 · design:07 §7.6 · adr:ADR-0050",
+        "t": "later: order settlement variants: settlement to assets under construction and G/L accounts, settlement through a settlement cost element, settlement as a close task, reversing into a later period when the settled one is closed, a run's selection by order type or code range (once orders carry a type), reversing a whole settlement run",
+        "r": "docs/design/plan-breadth-week1.md §T60e, Later · docs/design/plan-depth-1.md §T60i, Later · ADR-0064 As built T60l, decided by default 1 and 5",
+        "src": "po:2026-11-10 · design:07 §7.6 · adr:ADR-0050 · adr:ADR-0064",
         "c": []
        }
       ]

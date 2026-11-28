@@ -1150,3 +1150,129 @@ may be run for the period again.
   distribution by fixed amounts is refused, and `FAC-FIXED` charges
   CC-1100 CAD 250.00 and CC-1300 CAD 150.00 from the facilities for the
   period (`account_count` 0).
+
+### T60l: a settlement run of many orders (migration 000506)
+The first item of the leaf "later: order settlement variants". SAP
+S/4HANA's collective settlement (CO88 for orders, KO8G for selected
+ones) is the reference, stated from memory for the specialist to
+confirm: it settles every order of a controlling area and period whose
+status allows it, logs per order what it settled and what it could not,
+and a second run of the period settles only what was posted since.
+- **Built on the single order's settlement.** `SettleInternalOrder`'s
+  work moved into `settleOrder` (the order held `FOR UPDATE` by its
+  caller): `ruled` (released and a rule), the regular period,
+  `notBeforeLastSettlement`, the unsettled balance up to the period,
+  `receiverValid` on the period's last day and the posting. The handler
+  keeps its `If-Match`; a run passes each order to `settleOrder` under
+  its own lock, without a version: the run settles to each order's rule
+  as it stands when its batch runs.
+- **Selection (decided by default 1).** Orders carry no order type yet
+  (ADR-0064 §1), so a run selects either every *released* order of the
+  company that holds a balance on an account up to the period, or the
+  orders a person names (`internal_order_ids`, 1 to 500 and none twice,
+  which the contract's `uniqueItems` refuses with 400
+  `request.invalid_body`; each of the company, 422
+  `controlling.settlement_run_orders_invalid` naming the first other),
+  whatever their status or balance. An order without a
+  rule is selected when it holds a balance and is reported as refused
+  (`controlling.settlement_rule_missing`), so a forgotten rule shows
+  instead of the cost staying on the order unseen. The balances come
+  from one ledger read, `ledger.AssignmentBalances.UnsettledOrders`
+  (each order's total and the number of accounts holding a balance, as
+  `OrderAccountBalances` gives them one order at a time).
+- **Preview** (`POST /v1/internal-order-settlement-runs/preview`,
+  `x-autonomy: read`, paged by order code, the page token scoped to the
+  request): per order `settle` with the receiver, amount and accounts,
+  `nothing_to_settle` (a named order without a balance) or `refused`
+  with the problem controlling's own checks give (`ruled`,
+  `notBeforeLastSettlement`, `receiverValid`), without the order's lock.
+  What the ledger refuses of an entry shows only when the run posts, as
+  for `:settle`. TestProblemCodes lists the single order's codes on the
+  preview (the graph knows no branch conditions, ADR-0052 G7): the
+  contract says the preview gives each as an order's refusal.
+- **A long-running job, as the depreciation run (ADR-0057 §7).** `POST
+  /v1/internal-order-settlement-runs` writes the run `queued` with its
+  Operation (kind `controlling.settle`); the dispatcher starts the
+  workflow `SettlementRun` (`{tenant}-settlement_run-{run}`), or the
+  in-process `Settler` carries it out in a cell without a workflow
+  engine. Its steps are the depreciation run's, now shared
+  (`batchSteps`, `batchWorkflow`): the plan selects the orders as the
+  preview does and keeps them by id (`selected_order_ids`, status
+  `running`); each batch of 50 orders, in id order, is one transaction;
+  the finish completes the run and succeeds its Operation; a business
+  problem fails the run (`FailSettlementRun`), the batches before it
+  staying settled. One run of a company queued or running at a time
+  (409 `controlling.settlement_run_in_progress`, the partial unique
+  index `settlement_run_one_at_a_time` behind it).
+- **One order's refusal does not stop the others.** Each order is
+  settled under a savepoint: a business problem (below 500) rolls back
+  that order's work and its buffered audit records (`audit.Mark`,
+  `DiscardFrom`) and is kept as the order's outcome `refused` with its
+  code and detail; an error of the machinery fails the batch, which is
+  tried again. A settled order's settlement is kept, audited and
+  published as InternalOrderSettled exactly as `:settle` does.
+- **Idempotent.** Every step holds the run `FOR UPDATE` first; the plan
+  of a running run returns its batches, a batch skips the orders that
+  have an outcome (`controlling.settlement_run_order`, one per order and
+  run, insert-only), and a finish or failure of a run that ended does
+  nothing. A second run of the period settles nothing twice: the first
+  run's settlements are in the balance up to the period.
+- **Locks (review round 1).** The run's row first, then every pending
+  order of the batch `FOR UPDATE` in one statement in id order, then per
+  order the ledger's posting (the order `FOR SHARE` again, its own;
+  period statuses; the number range). The batch keeps the company's `SA`
+  number range from its first posting to its commit, so it takes no
+  order lock after its first posting: an order locked then would reverse
+  03-data-model's order (orders before the number range) against a
+  person's `:settle`, a reversal or a posting naming that order, which
+  hold it and then want the range. Holding the batch's orders first, a
+  batch waits for such a person before it posts anything
+  (`TestSettlementRunLockOrder`), and a posting naming several orders
+  takes them in the same id order (`CostObjects.Orders`). Other `SA`
+  postings of the company wait at most one batch of 50 entries.
+- **Requester.** Each step acts as the person who started the run; one
+  blocked or deprovisioned since fails the run at its next step with
+  `identity.principal_blocked` (PO 2026-11-03), and a requester who may
+  no longer act in the company with `controlling.settlement_run_company`,
+  checked by the plan, every batch and the finish (review round 1), so
+  the run's orders are never recorded as not found. Only a problem below
+  500 without Retry-After is an order's refusal; any other fails the
+  batch, which is tried again.
+  Cancelling the Operation fails the run at its next step with
+  `controlling.settlement_run_cancelled`.
+- **Reads.** `GET /v1/internal-order-settlement-runs/{id}` (counts of
+  settled, nothing to settle, refused and pending, and the total
+  settled, each settlement's amount as posted), the listing by company
+  and status, and `GET .../{id}/orders` by order code with each order's
+  outcome and settlement (as the order's settlements listing gives it,
+  its reversal included). People only: `x-agent: false`; the controlling
+  agent's and the close agent's never lists name
+  `startInternalOrderSettlementRun`.
+- **Tables** (000506): `controlling.settlement_run` (company, period
+  and its last day, the orders named, the orders selected, status,
+  error, version; fixed once it ended, `settlement_run_ended_fixed`)
+  and `controlling.settlement_run_order` (outcome, settlement or
+  refusal; insert-only). The down refuses while a run exists. Schema
+  tests: `TestSettlementRunRules`, `TestSettlementRunDownRefused`,
+  `TestDownsRevert`.
+- **Decided by default:**
+  1. The selection above; an order type or a range of order codes waits
+     for an order type on the order master.
+  2. A run event (as DepreciationRunCompleted) is not added: each
+     settlement publishes InternalOrderSettled, and the run is audited
+     at its start, its plan and its end.
+  3. The preview does not lock and does not ask the ledger whether the
+     period is open; the run's posting does, per order. Its totals run
+     each selected order's checks on every page (about three reads per
+     order); a company with thousands of open orders may want a budget
+     test before the pilot (backlog).
+  4. Batches of 50 orders per transaction.
+  5. Reversing a whole run is not built: each settlement is reversed
+     with `:reverse` (T60i), latest first.
+- **Walkthrough**: `step_order_settlement` extended
+  (`order_settlement_run`): BOOTH and SIGNS, ruled to CC-1100, and
+  PRINT, without a rule, each given a cost reposted from CC-1100; the
+  preview shows two to settle (CAD 320.00) and PRINT refused; the run
+  settles both and reports PRINT; a second run of the period settles
+  nothing; PRINT, given its rule, is settled alone and CC-1100's costs
+  end where they began.

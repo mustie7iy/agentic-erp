@@ -64,6 +64,12 @@
 // is closed by a person at the version read, its balance zero on every
 // account under the same lock; a closed order takes no posting. Both are
 // a person's (controlling.order.settle), audited and published.
+// A settlement run (T60l) settles a company's orders up to a period as a
+// long-running job, the request writing it queued with its Operation and
+// the workflows context carrying it out through the run's steps
+// (settlementrunwork.go), as the requester: each order through the single
+// order's settlement under a savepoint, a refusal recorded as the order's
+// outcome without stopping the others.
 // An order's latest settlement in force is reversed (T60i): its entry
 // reversed through the ledger's port on its own date, the entry's lock
 // taken before the order FOR UPDATE as the ledger's reversals take them;
@@ -145,6 +151,7 @@ type Ledger interface {
 	OrderBalance(ctx context.Context, le, order uuid.UUID) (money.Minor, error)
 	CostCenterValidOn(ctx context.Context, id uuid.UUID, day time.Time) (bool, error)
 	OrderAccountBalances(ctx context.Context, le, order uuid.UUID, upTo *ledger.PeriodKey) ([]ledger.OrderAccountBalance, error)
+	UnsettledOrders(ctx context.Context, le uuid.UUID, orders []uuid.UUID, upTo ledger.PeriodKey) (map[uuid.UUID]ledger.OrderUnsettled, error)
 	CostAccounts(ctx context.Context, le uuid.UUID, ids []uuid.UUID) (map[uuid.UUID]ledger.CostAccount, error)
 	Margin(ctx context.Context, q ledger.MarginQuery) (ledger.Margin, error)
 	CenterNames(ctx context.Context, ids []uuid.UUID) (map[uuid.UUID]ledger.CenterName, error)
@@ -190,6 +197,7 @@ type Endpoints struct {
 	Calendar      Calendar
 	Sales         Sales
 	Partners      Partners
+	Runs          Runs             // a settlement run's Operation (T60l)
 	Now           func() time.Time // nil: the wall clock
 }
 
