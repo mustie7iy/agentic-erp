@@ -307,7 +307,8 @@ func (e env) issued2(t *testing.T, id, tag, body string) (map[string]any, string
 }
 
 // TestPartialGoodsIssueDatabaseFailures: every statement of a partial
-// goods issue and of its reversal fails the request.
+// goods issue and of its reversal fails the request, as does either
+// outside a unit of work.
 func TestPartialGoodsIssueDatabaseFailures(t *testing.T) {
 	e := setupTracked(t)
 	h := endpoints(t)
@@ -319,6 +320,12 @@ func TestPartialGoodsIssueDatabaseFailures(t *testing.T) {
 		_, err := h.PostOutboundDeliveryPartialGoodsIssue(ctx, body, gen.PostOutboundDeliveryPartialGoodsIssueParams{ID: uuid.MustParse(id), IfMatch: tag})
 		return err
 	})
+	if _, err := h.PostPartialGoodsIssue(context.Background(), uuid.MustParse(id), func(int32) error { return nil }, nil); err == nil {
+		t.Error("a partial goods issue outside a unit of work: got nil error, want an error")
+	}
+	if _, err := h.ReversePartialGoodsIssue(context.Background(), uuid.MustParse(id), func(int32) error { return nil }, 1); err == nil {
+		t.Error("a reversal outside a unit of work: got nil error, want an error")
+	}
 	_, tag = e.partly(t, id, tag, part("1 1 EA", "L1"))
 	apitest.EveryFailure(t, e.Tenant, e.Tenant.Human, "reverse a partial goods issue", func(ctx context.Context) error {
 		_, err := h.ReverseOutboundDeliveryPartialGoodsIssue(ctx, &gen.OutboundDeliveryPartialGoodsIssueReversal{GoodsIssueNo: 1},
