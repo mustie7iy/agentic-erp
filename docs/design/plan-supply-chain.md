@@ -441,6 +441,9 @@ describes it, the list finds documents by it and the event names it.
   whose returns order has its own reason); a reversal's own reason; a
   reason that decides the account posted to; reasons by plant; a count's
   difference reasons (another leaf).
+- **Integration** (batch 100S): beside S1a4's materials section and
+  S2b5's partial goods issue, ADR-0082 As built S1c2 ("With S1a4 and
+  S2b5").
 
 ### S1d Valuation and inventory postings (pilot)
 
@@ -926,6 +929,9 @@ issue is reversed on its own.
   order's quantity back.
 - **As built** (2026-11-28): ADR-0083 As built S2b5, migration 000508,
   walkthrough step 143 (`goods_issue_partial`).
+- **Integration** (batch 100S): with movement reasons, customers' returns
+  and the planning run's demand by day, ADR-0083 As built S2b5 ("With
+  S1c2, S2b4 and S2k3").
 
 **Later for Shipping and delivery:** packing and handling units, shipping
 points and routes, delivery split and grouping, proof of delivery,

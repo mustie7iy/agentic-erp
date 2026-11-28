@@ -6186,6 +6186,13 @@
       "r": "reverseOutboundDeliveryGoodsIssue · sales.delivery_reversal (delivery_reversal_date trigger, migration 000471) · internal/sales/issue_reversal.go · ADR-0083 As built S2b3",
       "src": "review:batch94",
       "c": []
+     },
+     {
+      "s": "T",
+      "t": "fix: a warehouse system's goods issue confirmation of a delivery partly goods-issued by hand is refused when it leaves out an item a partial goods issue took from: an item the confirmation does not name is picked at nothing, below what the partial goods issues took (422 shipping.below_issued_quantity); it should keep at least what they took, as a person's picking does",
+      "r": "internal/integration/wms_receive.go pickedOf · internal/app/shipping.go IssueReported · S2b5 · ADR-0083 As built S2b5 · plan-supply-chain.md §S2b5",
+      "src": "review:batch100",
+      "c": []
      }
     ]
    },

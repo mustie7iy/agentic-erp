@@ -670,3 +670,18 @@ for the product owner):
   permission; the count planning and demand forecasting agents' never
   lists gain both. A warehouse system's confirmation (S2q) still reports
   the whole goods issue: a WMS-reported partial goods issue is Later.
+- **With S1c2, S2b4 and S2k3** (batch 100S integration). A partial goods
+  issue names no movement reason and is not refused for one when the
+  tenant requires reasons (ADR-0082 As built S1c2). A customer's return
+  of a delivery issued in parts takes back what the parts issued and were
+  not reversed, at their cost (S2b4's `issueBases` reads each partial
+  goods issue's sales delivery; `TestReturnAfterPartialGoodsIssues`). The
+  planning run's demand by day (sales' `PlantRequirementsDue`, ADR-0084
+  As built) counts what is still to be delivered after a partial goods
+  issue and the whole order again after its reversal
+  (`TestDemandAfterPartialGoodsIssue`). A partial goods issue of a
+  batch- or serial-managed material names its batches and serial numbers
+  per part, and its reversal gives them back
+  (`TestPartialGoodsIssueTracked`). A warehouse system's confirmation
+  that leaves out an item a partial goods issue took from is a tracker
+  fix (src review:batch100).

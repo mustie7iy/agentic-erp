@@ -107,7 +107,7 @@ func (rv *review) requisitionRead(resp apitools.Response) {
 	}
 	p := proposal{legalEntity: r.LegalEntityID, status: r.Status, neededBy: r.NeededBy}
 	p.material, p.quantity, p.unit, p.lots = lotsOf(r.Items)
-	dated(p, rv.schedules[r.ID])
+	dated(&p, rv.schedules[r.ID])
 	rv.proposals[r.ID] = p
 }
 
@@ -115,8 +115,10 @@ func (rv *review) requisitionRead(resp apitools.Response) {
 // are needed by, when the requisition is as the run proposed it: needed
 // by the first lot's day, its items as many as the lots, each of the same
 // quantity in the same unit. A requisition a person has changed since
-// (its day or its items) keeps the requisition's day for each lot.
-func dated(p proposal, schedule []scheduled) {
+// (its day or its items) keeps the requisition's day for each lot. It
+// takes the proposal by pointer: it sets the days of the proposal's own
+// lots, not of a copy's that shares them.
+func dated(p *proposal, schedule []scheduled) {
 	lots := p.lots
 	if len(schedule) == 0 || len(schedule) != len(lots) || schedule[0].NeededBy != p.neededBy {
 		return

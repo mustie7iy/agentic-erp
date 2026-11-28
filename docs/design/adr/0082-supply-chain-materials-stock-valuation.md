@@ -496,6 +496,19 @@ the product owner).
   whose non-stock items never reach inventory; 601; 653, whose returns
   order has a reason of its own), a reversal's own reason, a reason that
   decides the account, reasons by plant.
+- **With S1a4 and S2b5** (batch 100S integration). The configuration's
+  `inventory` section sits beside S1a4's `materials` section in
+  `config.Config`, `Validate`'s tenant-wide sections, the diff's tier
+  rules and list keys and the configuration's transitions; a change of
+  one on a document that holds the other is that section's paths alone,
+  tier 2, and the document stored keeps the other (`TestSectionsApart`),
+  as the walkthrough's steps 122 and 125 change them in turn. A reason
+  cannot be configured, nor required, on the goods issue's 601 and 602 or
+  any type a person does not post (`ReasonMovementTypes`), and
+  `IssueForDelivery` checks no reason: a delivery's partial goods issue,
+  its reversal and the goods issue of the rest post with no reason while
+  every other type a person posts requires one, the 602 carrying its
+  601's none (`TestPartialGoodsIssueReasonsRequired`).
 
 ### S1d (2026-11-18)
 
