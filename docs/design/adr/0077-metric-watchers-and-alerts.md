@@ -334,6 +334,15 @@ values and a percentage (`10` ten percent more, `-5` five percent less,
   ADR-0076 on T97a's lane, whose base lacked ADR-0077, and moved here at
   integration (batch 73), where the plan puts forecasts.
 
+### The plan category in watchers and forecasts (migration 000497)
+
+- A watcher of a metric read from a plan names its plan category
+  (`plan_category`), which every evaluation's query names; the alert and
+  `MetricAlertRaised` name it too. A forecast of such a metric is 422
+  `analytics.forecast_plan`. Decided by default and recorded in ADR-0044
+  As built, "The plan category in the agent, the watchers and the
+  forecast".
+
 ### T97b Scenario on a forecast (no migration)
 
 - `internal/analytics/scenario.go`: `Adjustment`, `Scenario`; the spec's

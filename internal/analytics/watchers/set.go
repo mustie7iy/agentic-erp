@@ -19,12 +19,14 @@ import (
 
 // NewWatcher is a watcher as its creator sets it.
 type NewWatcher struct {
-	Name      string
-	Metric    string
-	Filters   []analytics.Filter
-	Company   string
-	Grain     string
-	Condition Condition
+	Name    string
+	Metric  string
+	Filters []analytics.Filter
+	Company string
+	// PlanCategory is the plan category of a metric read from a plan.
+	PlanCategory string
+	Grain        string
+	Condition    Condition
 }
 
 // conditionSettings checks that the condition carries exactly its kind's
@@ -88,7 +90,11 @@ func check(m *analytics.Model, in NewWatcher, now int) error {
 	if err := conditionSettings(in.Condition, met.Type == analytics.Money); err != nil {
 		return err
 	}
-	w := Watcher{Metric: in.Metric, Filters: in.Filters, Grain: in.Grain}
+	if in.PlanCategory != "" && !analytics.ReadsPlan(m, in.Metric) {
+		return problem.Invalid("analytics.invalid_watcher", "plan_category", "Only a watcher of a metric read from a plan names a plan category; "+
+			in.Metric+" is not read from one.")
+	}
+	w := Watcher{Metric: in.Metric, Filters: in.Filters, PlanCategory: in.PlanCategory, Grain: in.Grain}
 	if err := analytics.Validate(m, w.query(m, now)); err != nil {
 		return problem.Unprocessable("analytics.invalid_query", err.Error())
 	}
@@ -112,10 +118,10 @@ func (e *Endpoints) Set(ctx context.Context, in NewWatcher) (Watcher, error) {
 	filters, _ := json.Marshal(append([]analytics.Filter{}, in.Filters...)) // plain data: always encodes
 	id := uuid.Must(uuid.NewV7())
 	if _, err := tx.Exec(ctx, `INSERT INTO analytics.metric_watcher (tenant_id, id, name, metric, filters, company, grain, condition, threshold,
-			currency, percent, periods, created_by, updated_by)
-		VALUES ($1, $2, $3, $4, $5, nullif($6, ''), $7, $8, nullif($9, ''), nullif($10, ''), nullif($11, ''), nullif($12, 0), $13, $13)`,
+			currency, percent, periods, created_by, updated_by, plan_category)
+		VALUES ($1, $2, $3, $4, $5, nullif($6, ''), $7, $8, nullif($9, ''), nullif($10, ''), nullif($11, ''), nullif($12, 0), $13, $13, nullif($14, ''))`,
 		p.TenantID, id, in.Name, in.Metric, filters, in.Company, in.Grain, in.Condition.Kind, in.Condition.Value, in.Condition.Currency,
-		in.Condition.Percent, in.Condition.Periods, p.ID); err != nil {
+		in.Condition.Percent, in.Condition.Periods, p.ID, in.PlanCategory); err != nil {
 		return Watcher{}, fmt.Errorf("analytics: set metric watcher %s: %w", in.Name, err)
 	}
 	w, err := watcher(ctx, tx, p.ID, id, false)
@@ -123,7 +129,7 @@ func (e *Endpoints) Set(ctx context.Context, in NewWatcher) (Watcher, error) {
 		return Watcher{}, err
 	}
 	return w, recordWatcher(ctx, w, "create", map[string]any{"name": w.Name, "metric": w.Metric, "company": w.Company,
-		"grain": w.Grain, "condition": w.Condition.Kind})
+		"plan_category": w.PlanCategory, "grain": w.Grain, "condition": w.Condition.Kind})
 }
 
 // Remove removes one of the caller's active watchers for good, at the

@@ -169,6 +169,10 @@ payments:
   vendor_approver_role: vendor_master_approver
 output:
   purchase_order_channel: email
+# The cost center category of the plan case's cost center (T56i3).
+controlling:
+  cost_center_categories:
+    - {code: ADMIN, name: Administration}
 # The cases are dated in 2026: its number ranges open its fiscal year.
 number_ranges:
   - {company: "2000", document_type: contract, fiscal_year: 2026, prefix: CT, first: 100000, last: 999999}

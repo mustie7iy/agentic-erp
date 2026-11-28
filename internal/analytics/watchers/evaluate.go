@@ -35,6 +35,7 @@ type Alert struct {
 	WatcherID    uuid.UUID
 	WatcherName  string
 	Metric       string
+	PlanCategory string // the watcher's, "" for a metric not read from a plan
 	Grain        string
 	Condition    Condition
 	FiscalYear   int32
@@ -53,9 +54,10 @@ type Alert struct {
 // alertSelect reads alerts with their watchers' names and conditions, as
 // columns of one row source, so a list's keyset names them alone; its
 // companies and permissions decide who sees one (visible).
-const alertSelect = `SELECT id, watcher_id, watcher_name, metric, grain, condition, threshold, currency, percent, periods, fiscal_year,
+const alertSelect = `SELECT id, watcher_id, watcher_name, metric, plan_category, grain, condition, threshold, currency, percent, periods, fiscal_year,
 	fiscal_period, companies, findings, status, version, raised_at, raised_as, acknowledged_at, acknowledged_by FROM (
-	SELECT a.id, a.watcher_id, w.name AS watcher_name, w.metric, w.grain, w.condition, coalesce(w.threshold, '') AS threshold,
+	SELECT a.id, a.watcher_id, w.name AS watcher_name, w.metric, coalesce(w.plan_category, '') AS plan_category, w.grain, w.condition,
+		coalesce(w.threshold, '') AS threshold,
 		coalesce(w.currency, '') AS currency, coalesce(w.percent, '') AS percent, coalesce(w.periods, 0) AS periods, a.fiscal_year,
 		a.fiscal_period, a.companies, a.permissions, a.findings, a.status, a.version, a.created_at AS raised_at, a.created_by AS raised_as,
 		a.acknowledged_at, a.acknowledged_by
@@ -66,7 +68,7 @@ func scanAlert(row pgx.Row) (Alert, error) {
 		a        Alert
 		findings []byte
 	)
-	if err := row.Scan(&a.ID, &a.WatcherID, &a.WatcherName, &a.Metric, &a.Grain, &a.Condition.Kind, &a.Condition.Value, &a.Condition.Currency,
+	if err := row.Scan(&a.ID, &a.WatcherID, &a.WatcherName, &a.Metric, &a.PlanCategory, &a.Grain, &a.Condition.Kind, &a.Condition.Value, &a.Condition.Currency,
 		&a.Condition.Percent, &a.Condition.Periods, &a.FiscalYear, &a.FiscalPeriod, &a.Companies, &findings, &a.Status, &a.Version, &a.RaisedAt,
 		&a.RaisedAs, &a.AcknowledgedAt, &a.AcknowledgedBy); err != nil {
 		return Alert{}, errs.Wrapf(err, "scan metric alert")
@@ -229,7 +231,7 @@ func raised(ctx context.Context, a Alert) error {
 		month = *a.FiscalPeriod
 	}
 	payload := map[string]any{"metric_alert_id": a.ID, "watcher_id": a.WatcherID, "watcher_name": a.WatcherName, "metric": a.Metric,
-		"condition": a.Condition.Kind, "fiscal_year": a.FiscalYear, "fiscal_period": month, "companies": a.Companies, "findings": findings,
+		"plan_category": nullable(a.PlanCategory), "condition": a.Condition.Kind, "fiscal_year": a.FiscalYear, "fiscal_period": month, "companies": a.Companies, "findings": findings,
 		"raised_as": a.RaisedAs}
 	if err := audit.Record(ctx, "analytics.metric_alert.raise", "analytics.metric_alert", a.ID,
 		map[string]any{"watcher_id": a.WatcherID, "fiscal_year": a.FiscalYear, "fiscal_period": month, "companies": a.Companies},

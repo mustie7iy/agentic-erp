@@ -210842,6 +210842,12 @@ func (s *MetricAlert) encodeFields(e *jx.Encoder) {
 		e.Str(s.Metric)
 	}
 	{
+		if s.PlanCategory.Set {
+			e.FieldStart("plan_category")
+			s.PlanCategory.Encode(e)
+		}
+	}
+	{
 		e.FieldStart("grain")
 		e.Str(s.Grain)
 	}
@@ -210911,25 +210917,26 @@ func (s *MetricAlert) encodeFields(e *jx.Encoder) {
 	}
 }
 
-var jsonFieldsNameOfMetricAlert = [18]string{
+var jsonFieldsNameOfMetricAlert = [19]string{
 	0:  "id",
 	1:  "version",
 	2:  "watcher_id",
 	3:  "watcher_name",
 	4:  "metric",
-	5:  "grain",
-	6:  "condition",
-	7:  "fiscal_year",
-	8:  "fiscal_period",
-	9:  "companies",
-	10: "findings",
-	11: "status",
-	12: "raised_at",
-	13: "raised_as",
-	14: "raised_as_name",
-	15: "acknowledged_at",
-	16: "acknowledged_by",
-	17: "acknowledged_by_name",
+	5:  "plan_category",
+	6:  "grain",
+	7:  "condition",
+	8:  "fiscal_year",
+	9:  "fiscal_period",
+	10: "companies",
+	11: "findings",
+	12: "status",
+	13: "raised_at",
+	14: "raised_as",
+	15: "raised_as_name",
+	16: "acknowledged_at",
+	17: "acknowledged_by",
+	18: "acknowledged_by_name",
 }
 
 // Decode decodes MetricAlert from json.
@@ -211001,8 +211008,18 @@ func (s *MetricAlert) Decode(d *jx.Decoder) error {
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"metric\"")
 			}
+		case "plan_category":
+			if err := func() error {
+				s.PlanCategory.Reset()
+				if err := s.PlanCategory.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"plan_category\"")
+			}
 		case "grain":
-			requiredBitSet[0] |= 1 << 5
+			requiredBitSet[0] |= 1 << 6
 			if err := func() error {
 				v, err := d.Str()
 				s.Grain = string(v)
@@ -211014,7 +211031,7 @@ func (s *MetricAlert) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"grain\"")
 			}
 		case "condition":
-			requiredBitSet[0] |= 1 << 6
+			requiredBitSet[0] |= 1 << 7
 			if err := func() error {
 				if err := s.Condition.Decode(d); err != nil {
 					return err
@@ -211024,7 +211041,7 @@ func (s *MetricAlert) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"condition\"")
 			}
 		case "fiscal_year":
-			requiredBitSet[0] |= 1 << 7
+			requiredBitSet[1] |= 1 << 0
 			if err := func() error {
 				v, err := d.Int32()
 				s.FiscalYear = int32(v)
@@ -211046,7 +211063,7 @@ func (s *MetricAlert) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"fiscal_period\"")
 			}
 		case "companies":
-			requiredBitSet[1] |= 1 << 1
+			requiredBitSet[1] |= 1 << 2
 			if err := func() error {
 				s.Companies = make([]string, 0)
 				if err := d.Arr(func(d *jx.Decoder) error {
@@ -211066,7 +211083,7 @@ func (s *MetricAlert) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"companies\"")
 			}
 		case "findings":
-			requiredBitSet[1] |= 1 << 2
+			requiredBitSet[1] |= 1 << 3
 			if err := func() error {
 				s.Findings = make([]MetricAlertFinding, 0)
 				if err := d.Arr(func(d *jx.Decoder) error {
@@ -211084,7 +211101,7 @@ func (s *MetricAlert) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"findings\"")
 			}
 		case "status":
-			requiredBitSet[1] |= 1 << 3
+			requiredBitSet[1] |= 1 << 4
 			if err := func() error {
 				v, err := d.Str()
 				s.Status = string(v)
@@ -211096,7 +211113,7 @@ func (s *MetricAlert) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"status\"")
 			}
 		case "raised_at":
-			requiredBitSet[1] |= 1 << 4
+			requiredBitSet[1] |= 1 << 5
 			if err := func() error {
 				v, err := json.DecodeDateTime(d)
 				s.RaisedAt = v
@@ -211108,7 +211125,7 @@ func (s *MetricAlert) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"raised_at\"")
 			}
 		case "raised_as":
-			requiredBitSet[1] |= 1 << 5
+			requiredBitSet[1] |= 1 << 6
 			if err := func() error {
 				v, err := json.DecodeUUID(d)
 				s.RaisedAs = v
@@ -211120,7 +211137,7 @@ func (s *MetricAlert) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"raised_as\"")
 			}
 		case "raised_as_name":
-			requiredBitSet[1] |= 1 << 6
+			requiredBitSet[1] |= 1 << 7
 			if err := func() error {
 				v, err := d.Str()
 				s.RaisedAsName = string(v)
@@ -211171,8 +211188,8 @@ func (s *MetricAlert) Decode(d *jx.Decoder) error {
 	// Validate required fields.
 	var failures []validate.FieldError
 	for i, mask := range [3]uint8{
-		0b11111111,
-		0b01111110,
+		0b11011111,
+		0b11111101,
 		0b00000000,
 	} {
 		if result := (requiredBitSet[i] & mask) ^ mask; result != 0 {
@@ -211564,6 +211581,12 @@ func (s *MetricWatcher) encodeFields(e *jx.Encoder) {
 		}
 	}
 	{
+		if s.PlanCategory.Set {
+			e.FieldStart("plan_category")
+			s.PlanCategory.Encode(e)
+		}
+	}
+	{
 		e.FieldStart("grain")
 		e.Str(s.Grain)
 	}
@@ -211589,7 +211612,7 @@ func (s *MetricWatcher) encodeFields(e *jx.Encoder) {
 	}
 }
 
-var jsonFieldsNameOfMetricWatcher = [15]string{
+var jsonFieldsNameOfMetricWatcher = [16]string{
 	0:  "id",
 	1:  "version",
 	2:  "created_at",
@@ -211600,11 +211623,12 @@ var jsonFieldsNameOfMetricWatcher = [15]string{
 	7:  "metric",
 	8:  "filters",
 	9:  "company",
-	10: "grain",
-	11: "condition",
-	12: "status",
-	13: "failure_code",
-	14: "failure_detail",
+	10: "plan_category",
+	11: "grain",
+	12: "condition",
+	13: "status",
+	14: "failure_code",
+	15: "failure_detail",
 }
 
 // Decode decodes MetricWatcher from json.
@@ -211738,8 +211762,18 @@ func (s *MetricWatcher) Decode(d *jx.Decoder) error {
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"company\"")
 			}
+		case "plan_category":
+			if err := func() error {
+				s.PlanCategory.Reset()
+				if err := s.PlanCategory.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"plan_category\"")
+			}
 		case "grain":
-			requiredBitSet[1] |= 1 << 2
+			requiredBitSet[1] |= 1 << 3
 			if err := func() error {
 				v, err := d.Str()
 				s.Grain = string(v)
@@ -211751,7 +211785,7 @@ func (s *MetricWatcher) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"grain\"")
 			}
 		case "condition":
-			requiredBitSet[1] |= 1 << 3
+			requiredBitSet[1] |= 1 << 4
 			if err := func() error {
 				if err := s.Condition.Decode(d); err != nil {
 					return err
@@ -211761,7 +211795,7 @@ func (s *MetricWatcher) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"condition\"")
 			}
 		case "status":
-			requiredBitSet[1] |= 1 << 4
+			requiredBitSet[1] |= 1 << 5
 			if err := func() error {
 				v, err := d.Str()
 				s.Status = string(v)
@@ -211803,7 +211837,7 @@ func (s *MetricWatcher) Decode(d *jx.Decoder) error {
 	var failures []validate.FieldError
 	for i, mask := range [2]uint8{
 		0b11011111,
-		0b00011101,
+		0b00111001,
 	} {
 		if result := (requiredBitSet[i] & mask) ^ mask; result != 0 {
 			// Mask only required fields and check equality to mask using XOR.
@@ -212047,6 +212081,12 @@ func (s *MetricWatcherCreate) encodeFields(e *jx.Encoder) {
 		}
 	}
 	{
+		if s.PlanCategory.Set {
+			e.FieldStart("plan_category")
+			s.PlanCategory.Encode(e)
+		}
+	}
+	{
 		e.FieldStart("grain")
 		e.Str(s.Grain)
 	}
@@ -212056,13 +212096,14 @@ func (s *MetricWatcherCreate) encodeFields(e *jx.Encoder) {
 	}
 }
 
-var jsonFieldsNameOfMetricWatcherCreate = [6]string{
+var jsonFieldsNameOfMetricWatcherCreate = [7]string{
 	0: "name",
 	1: "metric",
 	2: "filters",
 	3: "company",
-	4: "grain",
-	5: "condition",
+	4: "plan_category",
+	5: "grain",
+	6: "condition",
 }
 
 // Decode decodes MetricWatcherCreate from json.
@@ -212125,8 +212166,18 @@ func (s *MetricWatcherCreate) Decode(d *jx.Decoder) error {
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"company\"")
 			}
+		case "plan_category":
+			if err := func() error {
+				s.PlanCategory.Reset()
+				if err := s.PlanCategory.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"plan_category\"")
+			}
 		case "grain":
-			requiredBitSet[0] |= 1 << 4
+			requiredBitSet[0] |= 1 << 5
 			if err := func() error {
 				v, err := d.Str()
 				s.Grain = string(v)
@@ -212138,7 +212189,7 @@ func (s *MetricWatcherCreate) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"grain\"")
 			}
 		case "condition":
-			requiredBitSet[0] |= 1 << 5
+			requiredBitSet[0] |= 1 << 6
 			if err := func() error {
 				if err := s.Condition.Decode(d); err != nil {
 					return err
@@ -212157,7 +212208,7 @@ func (s *MetricWatcherCreate) Decode(d *jx.Decoder) error {
 	// Validate required fields.
 	var failures []validate.FieldError
 	for i, mask := range [1]uint8{
-		0b00110011,
+		0b01100011,
 	} {
 		if result := (requiredBitSet[i] & mask) ^ mask; result != 0 {
 			// Mask only required fields and check equality to mask using XOR.
