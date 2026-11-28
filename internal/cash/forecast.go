@@ -333,8 +333,8 @@ func (e *Endpoints) readForecast(ctx context.Context, legalEntity uuid.UUID, min
 // activeDocument is the active configuration and its version as one
 // operation reads them: once, however many companies it reads, so a read
 // of several companies classifies them all by one document and parses it
-// once (cashperf: a parse per company was a tenth of the group forecast's
-// time in Go).
+// once (cashperf: a parse per company was about 5% of the group
+// forecast's CPU).
 type activeDocument struct {
 	doc     *config.Config
 	version int32

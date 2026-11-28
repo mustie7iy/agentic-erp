@@ -106,9 +106,9 @@ func (OpenItems) Sources(ctx context.Context, sourceContext string, entries []En
 
 // entryArrays are the entries' fiscal years and ids as query arguments.
 // An id goes as its 16 bytes, which pgx encodes as a uuid directly; a
-// uuid.UUID it encodes through its driver.Valuer, as text parsed back,
-// which for the liquidity forecast's 100,000 entries cost more than the
-// rest of the arguments' work (cashperf).
+// uuid.UUID it encodes through its driver.Valuer, as text parsed back
+// (cashperf: about 4% of the group liquidity forecast's CPU, for the
+// entries of its 100,000 items).
 func entryArrays(entries []EntryRef) ([]int16, [][16]byte) {
 	years, ids := make([]int16, len(entries)), make([][16]byte, len(entries))
 	for i, e := range entries {

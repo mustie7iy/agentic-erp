@@ -137,7 +137,7 @@ func (r reader) receivableFlows(items []Receivable) []datedFlow {
 // received are the receipts of one customer's items (receiving), in the
 // order of their days. Each item's day is found once, before the sort,
 // rather than in its comparisons (cashperf: the working-day search in the
-// comparator was the receipts' largest cost in Go).
+// comparator was most of the receipts' CPU).
 func (r reader) received(k receiving, items []Receivable, at []int) []datedFlow {
 	type dated struct {
 		item int
