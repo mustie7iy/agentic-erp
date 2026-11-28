@@ -7050,7 +7050,8 @@ cents_plain() { printf '%d.%02d' $(($1 / 100)) $(($1 % 100)); }
 # is zero and the cost center's report shows the cost; settling again
 # posts nothing. She reverses the settlement (T60i), which gives the order
 # its cost back, and settles it again. The settled order is closed and
-# takes no posting.
+# takes no posting. Then three more orders are settled in one run (T60l,
+# order_settlement_run).
 step_order_settlement() {
   heading "Step 51 — An order's settlement: the trade fair's order names the cost center that receives its costs, is settled to it on the original account, and is closed"
   as carla
@@ -7137,7 +7138,77 @@ step_order_settlement() {
   refused 422 ledger.internal_order_invalid postJournalEntry \
     -body "{\"legal_entity_id\": \"$LE\", \"document_date\": \"$TODAY\", \"posting_date\": \"$TODAY\", \"currency\": \"CAD\", \"lines\": [{\"account_id\": \"$expense\", \"amount\": {\"amount\": \"10.00\", \"currency\": \"CAD\"}, \"internal_order_id\": \"$order\"}, {\"account_id\": \"$bank\", \"amount\": {\"amount\": \"-10.00\", \"currency\": \"CAD\"}}]}"
   expect "why a closed order takes no posting" "$(field '.errors[0] | "\(.field) \(.code)"')" "lines[0].internal_order_id closed"
+  order_settlement_run "$cc" "$expense" "$period"
   passed
+}
+
+# order_settlement_run CENTER ACCOUNT PERIOD is T60l's part of
+# step_order_settlement: three more orders of Maple, BOOTH and SIGNS ruled
+# to CC-1100 and PRINT without a rule, each given a cost reposted to it
+# from CC-1100 on the account, are settled in one run of the period: the
+# preview names what each would move and why PRINT would be refused, the
+# run settles BOOTH and SIGNS and reports PRINT, and a second run of the
+# period settles nothing. PRINT is then given its rule and settled alone,
+# so CC-1100's costs end where they began.
+order_settlement_run() {
+  local cc=$1 expense=$2 period=$3 code order before run body
+  local -A orders
+  as carla
+  say "Three more of Maple's orders: BOOTH and SIGNS name CC-1100 as their receiver, PRINT has no settlement rule yet."
+  for code in BOOTH SIGNS PRINT; do
+    QUIET=1 api 201 '' createInternalOrder \
+      -body "{\"legal_entity_id\": \"$LE\", \"code\": \"$code-$YEAR\", \"name\": \"Trade fair $code\", \"responsible_cost_center_id\": \"$cc\"}"
+    order=$(field .id)
+    QUIET=1 api 200 '' getInternalOrder -p "id=$order"
+    QUIET=1 api 200 '' releaseInternalOrder -p "id=$order" -if-match "$ETAG"
+    if [ "$code" != PRINT ]; then
+      QUIET=1 api 200 '' updateInternalOrderSettlementRule -p "id=$order" -if-match "$ETAG" -body "{\"receiver_cost_center_id\": \"$cc\"}"
+    fi
+    orders[$code]=$order
+  done
+  before=$(center_costs "$cc" "$expense")
+  as alex
+  say "Alex reposts part of CC-1100's costs to them: CAD 200.00 to BOOTH, 120.00 to SIGNS and 50.00 to PRINT."
+  for code in BOOTH:200.00 SIGNS:120.00 PRINT:50.00; do
+    api 201 '"journal entry \(.document_number): \([.lines[] | "\(.amount.amount) \(.internal_order_code // .cost_center_code)"] | join(" / "))"' postJournalEntry \
+      -body "{\"legal_entity_id\": \"$LE\", \"document_date\": \"$TODAY\", \"posting_date\": \"$TODAY\", \"currency\": \"CAD\", \"header_text\": \"Trade fair ${code%%:*}\", \"lines\": [{\"account_id\": \"$expense\", \"amount\": {\"amount\": \"${code#*:}\", \"currency\": \"CAD\"}, \"internal_order_id\": \"${orders[${code%%:*}]}\"}, {\"account_id\": \"$expense\", \"amount\": {\"amount\": \"-${code#*:}\", \"currency\": \"CAD\"}, \"cost_center_id\": \"$cc\"}]}"
+  done
+  as carla
+  body="{\"legal_entity_id\": \"$LE\", \"fiscal_year\": $YEAR, \"fiscal_period\": $period}"
+  say "Carla previews a settlement run of Maple's orders up to $YEAR/$period (T60l): every released order that holds a"
+  say "balance up to the period, each with what its settlement would move, or why it would be refused."
+  api 200 '"\(.orders_selected) orders selected, \(.orders_to_settle) to settle (\(.amount.amount) \(.amount.currency)), \(.orders_refused) refused:", (.items[] | "  \(.internal_order_code): \(.outcome)\(if .amount then " \(.amount.amount)" else "" end)\(if .receiver_cost_center_code then " to \(.receiver_cost_center_code)" else "" end)\(if .refusal then " (\(.refusal.code))" else "" end)")' \
+    previewInternalOrderSettlementRun -body "$body"
+  expect "the preview" "$(field '"\(.orders_selected) \(.orders_to_settle) \(.orders_refused) \(.amount.amount)"')" "3 2 1 320.00"
+  expect "the preview's orders" "$(field '[.items[] | "\(.internal_order_code) \(.outcome) \(.refusal.code // "-")"] | join("; ")')" \
+    "BOOTH-$YEAR settle -; PRINT-$YEAR refused controlling.settlement_rule_missing; SIGNS-$YEAR settle -"
+  say "She starts the run. It runs as a long-running job, as she who started it, each order through its own settlement:"
+  say "one entry per order, an order refused recorded without stopping the others."
+  api 202 '"\(.kind) \(.status): \(.resource)"' startInternalOrderSettlementRun -body "$body"
+  run=$(field .resource)
+  run=${run##*/}
+  wait_op
+  api 200 '"run \(.status): \(.orders_selected) selected, \(.orders_settled) settled (\(.amount_settled.amount) \(.amount_settled.currency)), \(.orders_refused) refused, \(.orders_nothing_to_settle) with nothing to settle"' \
+    getInternalOrderSettlementRun -p "id=$run"
+  expect "the run" "$(field '"\(.status) \(.orders_selected) \(.orders_settled) \(.orders_refused) \(.orders_pending) \(.amount_settled.amount)"')" "completed 3 2 1 0 320.00"
+  api 200 '.items[] | "  \(.internal_order_code): \(.outcome)\(if .settlement then " \(.settlement.amount.amount) to \(.settlement.receiver_cost_center_code), entry \(.settlement.journal_entry_number)" else "" end)\(if .refusal then " (\(.refusal.code))" else "" end)"' \
+    listInternalOrderSettlementRunOrders -p "id=$run"
+  expect "the run's orders" "$(field '[.items[] | "\(.internal_order_code) \(.outcome) \(.settlement.amount.amount // .refusal.code)"] | join("; ")')" \
+    "BOOTH-$YEAR settled 200.00; PRINT-$YEAR refused controlling.settlement_rule_missing; SIGNS-$YEAR settled 120.00"
+  expect "CC-1100's costs back but PRINT's, in cents" "$(( $(center_costs "$cc" "$expense") - before ))" -5000
+  say "A second run of the period settles nothing twice: BOOTH and SIGNS hold nothing more, PRINT is refused again."
+  api 202 '"\(.kind) \(.status): \(.resource)"' startInternalOrderSettlementRun -body "$body"
+  run=$(field .resource)
+  run=${run##*/}
+  wait_op
+  api 200 '"run \(.status): \(.orders_selected) selected, \(.orders_settled) settled, \(.orders_refused) refused"' getInternalOrderSettlementRun -p "id=$run"
+  expect "the second run" "$(field '"\(.status) \(.orders_selected) \(.orders_settled) \(.orders_refused) \(.amount_settled.amount)"')" "completed 1 0 1 0.00"
+  say "Carla gives PRINT its receiver and settles it alone; CC-1100's costs are where they began."
+  QUIET=1 api 200 '' getInternalOrderSettlementRule -p "id=${orders[PRINT]}"
+  QUIET=1 api 200 '' updateInternalOrderSettlementRule -p "id=${orders[PRINT]}" -if-match "$ETAG" -body "{\"receiver_cost_center_id\": \"$cc\"}"
+  api 200 '"order \(.internal_order_code) settled up to \(.fiscal_year)/\(.fiscal_period): \(.settlement.amount.amount) \(.settlement.amount.currency)"' \
+    settleInternalOrder -p "id=${orders[PRINT]}" -if-match "$ETAG" -body "{\"fiscal_year\": $YEAR, \"fiscal_period\": $period}"
+  expect "CC-1100's costs where they began, in cents" "$(( $(center_costs "$cc" "$expense") - before ))" 0
 }
 
 # step_distribution: a distribution cycle and its run (ADR-0064 §5, T60f):

@@ -139,8 +139,12 @@ func (e *Endpoints) ListInternalOrderSettlementRuns(ctx context.Context, params 
 		return nil, fmt.Errorf("controlling: list settlement runs: %w", err)
 	}
 	items, next, err := apitypes.PageWith(ks, runs, func(r settlementRun) (string, uuid.UUID) { return pagination.Instant(r.CreatedAt), r.ID },
-		func(page []settlementRun) (map[uuid.UUID]gen.InternalOrderSettlementRun, error) { return e.runsToAPI(ctx, tx, page) },
-		func(r settlementRun, out map[uuid.UUID]gen.InternalOrderSettlementRun) gen.InternalOrderSettlementRun { return out[r.ID] })
+		func(page []settlementRun) (map[uuid.UUID]gen.InternalOrderSettlementRun, error) {
+			return e.runsToAPI(ctx, tx, page)
+		},
+		func(r settlementRun, out map[uuid.UUID]gen.InternalOrderSettlementRun) gen.InternalOrderSettlementRun {
+			return out[r.ID]
+		})
 	if err != nil {
 		return nil, err
 	}
@@ -188,8 +192,12 @@ func (e *Endpoints) ListInternalOrderSettlementRunOrders(ctx context.Context, pa
 		return nil, fmt.Errorf("controlling: orders of settlement run %s: %w", r.ID, err)
 	}
 	items, next, err := apitypes.PageWith(ks, list, func(o runOrder) (string, uuid.UUID) { return o.Code, o.ID },
-		func(page []runOrder) (map[uuid.UUID]gen.InternalOrderSettlementRunOrder, error) { return e.runOrdersToAPI(ctx, tx, r, page) },
-		func(o runOrder, out map[uuid.UUID]gen.InternalOrderSettlementRunOrder) gen.InternalOrderSettlementRunOrder { return out[o.ID] })
+		func(page []runOrder) (map[uuid.UUID]gen.InternalOrderSettlementRunOrder, error) {
+			return e.runOrdersToAPI(ctx, tx, r, page)
+		},
+		func(o runOrder, out map[uuid.UUID]gen.InternalOrderSettlementRunOrder) gen.InternalOrderSettlementRunOrder {
+			return out[o.ID]
+		})
 	if err != nil {
 		return nil, err
 	}
@@ -238,4 +246,3 @@ func (e *Endpoints) runOrdersToAPI(ctx context.Context, tx pgx.Tx, r settlementR
 	}
 	return out, nil
 }
-

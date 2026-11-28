@@ -8,12 +8,15 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/mustie7iy/agentic-erp/api/gen"
 	"github.com/mustie7iy/agentic-erp/internal/app"
 	"github.com/mustie7iy/agentic-erp/internal/app/apitest"
 	"github.com/mustie7iy/agentic-erp/internal/controlling"
 	"github.com/mustie7iy/agentic-erp/internal/identity"
+	"github.com/mustie7iy/agentic-erp/internal/ledger"
 	"github.com/mustie7iy/agentic-erp/internal/platform/pgtest"
 	"github.com/mustie7iy/agentic-erp/internal/platform/problem"
+	"github.com/mustie7iy/agentic-erp/internal/platform/reqctx"
 	"github.com/mustie7iy/agentic-erp/internal/workflows"
 )
 
@@ -250,6 +253,8 @@ func TestSettlementRun(t *testing.T) {
 		want(t, "the second run listed", apitest.List(t, next, "items")[0].(map[string]any)["id"], any(again.RunID.String()))
 		none, _ := p.Must(200, "GET", runsPath+"?status=queued", "", "")
 		want(t, "queued runs", len(apitest.List(t, none, "items")), 0)
+		p.Problem(400, "request.invalid_order_by", "GET", runsPath+"?order_by=status", "", "")
+		p.Problem(400, "request.invalid_order_by", "GET", fmt.Sprint(runsPath, "/", in.RunID, "/orders?order_by=outcome"), "", "")
 		p.Problem(404, "request.not_found", "GET", fmt.Sprint(runsPath, "/", uuid.New()), "", "")
 		p.Problem(404, "request.not_found", "GET", fmt.Sprint(runsPath, "/", uuid.New(), "/orders"), "", "")
 	})
@@ -328,7 +333,10 @@ func TestSettlementRunStopped(t *testing.T) {
 	_, tag := s.Must(200, "GET", path, "", "")
 	s.Must(200, "POST", path+":cancel", "", tag)
 	for name, fn := range map[string]func(ctx context.Context, e *controlling.Endpoints) error{
-		"plan":   func(ctx context.Context, e *controlling.Endpoints) error { _, err := e.PlanSettlementRun(ctx, run); return err },
+		"plan": func(ctx context.Context, e *controlling.Endpoints) error {
+			_, err := e.PlanSettlementRun(ctx, run)
+			return err
+		},
 		"batch":  func(ctx context.Context, e *controlling.Endpoints) error { return e.SettleSettlementBatch(ctx, run, 0) },
 		"finish": func(ctx context.Context, e *controlling.Endpoints) error { return e.FinishSettlementRun(ctx, run) },
 	} {
@@ -364,13 +372,122 @@ func TestSettlementRunStopped(t *testing.T) {
 			id := uuid.New()
 			pgtest.Exec(t, `INSERT INTO controlling.settlement_run (tenant_id, id, legal_entity_id, fiscal_year, fiscal_period, posting_date, operation_id,
 				created_by, updated_by) VALUES ($1, $2, $3, $4, 5, '2026-05-31', $5, $6, $6)`, s.Tenant.ID, id, c.company, c.year, other.OperationID, s.Tenant.Human.ID)
-			err := s.step(t, func(ctx context.Context, e *controlling.Endpoints) error { _, err := e.PlanSettlementRun(ctx, id); return err })
+			err := s.step(t, func(ctx context.Context, e *controlling.Endpoints) error {
+				_, err := e.PlanSettlementRun(ctx, id)
+				return err
+			})
 			want(t, name+": the plan's refusal", problem.From(err).Code, c.code)
 			pgtest.Exec(t, `UPDATE controlling.settlement_run SET status = 'failed', error = '{}', version = version + 1 WHERE tenant_id = $1 AND id = $2`, s.Tenant.ID, id)
 		}
 	})
 	t.Run("a run that is none", func(t *testing.T) {
-		err := s.step(t, func(ctx context.Context, e *controlling.Endpoints) error { _, err := e.PlanSettlementRun(ctx, uuid.New()); return err })
+		err := s.step(t, func(ctx context.Context, e *controlling.Endpoints) error {
+			_, err := e.PlanSettlementRun(ctx, uuid.New())
+			return err
+		})
 		want(t, "an unknown run", problem.From(err).Code, "request.not_found")
 	})
+}
+
+// TestSettlementRunDatabaseFailures calls each of the run's operations and
+// steps outside a unit of work and with each of its database statements
+// failing in turn, in the order a run takes them: each step commits
+// before the next is tried.
+func TestSettlementRunDatabaseFailures(t *testing.T) {
+	s := runSetup(t)
+	h := app.Controlling(app.Config{Pages: endpoints(t).Pages})
+	req := &gen.InternalOrderSettlementRunRequest{LegalEntityID: s.DE, FiscalYear: 2026, FiscalPeriod: 5}
+	named := &gen.InternalOrderSettlementRunRequest{LegalEntityID: s.DE, FiscalYear: 2026, FiscalPeriod: 5,
+		InternalOrderIds: []uuid.UUID{uuid.MustParse(s.a), uuid.MustParse(s.e)}}
+	var run uuid.UUID
+	check := func(t *testing.T, name string, call func(ctx context.Context) error) {
+		t.Helper()
+		if err := call(context.Background()); err == nil {
+			t.Errorf("%s outside a unit of work: got no error, want one", name)
+		}
+		apitest.EveryFailure(t, s.Tenant, s.Tenant.Human, name, call)
+	}
+	steps := []struct {
+		name string
+		call func(ctx context.Context) error
+		then func(t *testing.T)
+	}{
+		{"preview a run, a page after the first", func(ctx context.Context) error {
+			res, err := h.PreviewInternalOrderSettlementRun(ctx, req, gen.PreviewInternalOrderSettlementRunParams{PageSize: gen.NewOptInt32(1)})
+			if err != nil {
+				return err
+			}
+			next := res.(*gen.InternalOrderSettlementRunPreviewHeaders).Response.NextPageToken.Or("none")
+			_, err = h.PreviewInternalOrderSettlementRun(ctx, named, gen.PreviewInternalOrderSettlementRunParams{PageToken: gen.NewOptString(next)})
+			if err != nil && problem.From(err).Code == "request.invalid_page_token" {
+				_, err = h.PreviewInternalOrderSettlementRun(ctx, named, gen.PreviewInternalOrderSettlementRunParams{})
+			}
+			return err
+		}, nil},
+		{"start a run", func(ctx context.Context) error {
+			_, err := h.StartInternalOrderSettlementRun(ctx, named, gen.StartInternalOrderSettlementRunParams{})
+			return err
+		}, func(t *testing.T) { run = s.startRun(t, runBody(s.DE, 2026, 5)).RunID }},
+		{"plan a run", func(ctx context.Context) error { _, err := h.PlanSettlementRun(ctx, run); return err },
+			func(t *testing.T) {
+				if _, err := work(t).PlanSettlementRun(context.Background(), s.input(t, run)); err != nil {
+					t.Fatal(err)
+				}
+			}},
+		{"settle a run's batch", func(ctx context.Context) error { return h.SettleSettlementBatch(ctx, run, 0) },
+			func(t *testing.T) {
+				if err := work(t).SettleSettlementBatch(context.Background(), s.input(t, run), 0); err != nil {
+					t.Fatal(err)
+				}
+			}},
+		{"finish a run", func(ctx context.Context) error { return h.FinishSettlementRun(ctx, run) }, nil},
+		{"fail a run", func(ctx context.Context) error {
+			return h.FailSettlementRun(ctx, run, problem.Conflict("test.x", "X."))
+		}, nil},
+		{"get a run", func(ctx context.Context) error {
+			_, err := h.GetInternalOrderSettlementRun(ctx, gen.GetInternalOrderSettlementRunParams{ID: run})
+			return err
+		}, nil},
+		{"list runs", func(ctx context.Context) error {
+			_, err := h.ListInternalOrderSettlementRuns(ctx, gen.ListInternalOrderSettlementRunsParams{})
+			return err
+		}, nil},
+		{"list a run's orders", func(ctx context.Context) error {
+			_, err := h.ListInternalOrderSettlementRunOrders(ctx, gen.ListInternalOrderSettlementRunOrdersParams{ID: run})
+			return err
+		}, nil},
+		{"the unfinished runs", func(ctx context.Context) error {
+			tx, _, err := reqctx.Request(ctx)
+			if err != nil {
+				return err
+			}
+			_, err = h.UnfinishedSettlementRuns(ctx, tx)
+			return err
+		}, nil},
+		{"the ledger's unsettled orders", func(ctx context.Context) error {
+			_, err := ledger.AssignmentBalances{}.UnsettledOrders(ctx, s.DE, []uuid.UUID{uuid.MustParse(s.a)}, ledger.PeriodKey{FiscalYear: 2026, Period: 5})
+			return err
+		}, nil},
+	}
+	for _, st := range steps {
+		t.Run(st.name, func(t *testing.T) { check(t, st.name, st.call) })
+		if st.then != nil {
+			st.then(t)
+		}
+	}
+	t.Run("a page size the contract refuses", func(t *testing.T) {
+		err := apitest.InRequest(t, s.Tenant, s.Tenant.Human, func(ctx context.Context) error {
+			_, err := h.PreviewInternalOrderSettlementRun(ctx, req, gen.PreviewInternalOrderSettlementRunParams{PageSize: gen.NewOptInt32(0)})
+			return err
+		})
+		want(t, "a page of none", problem.From(err).Code, "request.invalid_page_size")
+	})
+}
+
+// input is the workflow's input for a run of the scene.
+func (s runScene) input(t *testing.T, run uuid.UUID) workflows.SettlementInput {
+	t.Helper()
+	var op uuid.UUID
+	pgtest.Scan(t, `SELECT operation_id FROM controlling.settlement_run WHERE tenant_id = $1 AND id = $2`, []any{s.Tenant.ID, run}, &op)
+	return workflows.SettlementInput{TenantID: s.Tenant.ID, RunID: run, OperationID: op}
 }

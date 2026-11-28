@@ -8959,7 +8959,6 @@ paths:
         - controlling.settlement_run_in_progress
         - controlling.settlement_run_orders_invalid
         - ledger.no_fiscal_period
-        - request.reference_not_found
       parameters:
         - $ref: "#/components/parameters/IdempotencyKey"
       requestBody:
@@ -9060,13 +9059,20 @@ paths:
         - ledger.entry.read
       x-autonomy: read
       x-slo-class: report
+      # controlling.internal_order_closed, .internal_order_not_released, .settlement_period_before_last,
+      # .settlement_receiver_not_valid and .settlement_rule_missing are the single order's refusals, which TestProblemCodes
+      # lists as the preview runs that order's checks; the preview gives each as an order's refusal and answers none of them.
       x-problem-codes:
+        - controlling.internal_order_closed
+        - controlling.internal_order_not_released
         - controlling.period_not_regular
+        - controlling.settlement_period_before_last
+        - controlling.settlement_receiver_not_valid
+        - controlling.settlement_rule_missing
         - controlling.settlement_run_orders_invalid
         - ledger.no_fiscal_period
         - request.invalid_page_size
         - request.invalid_page_token
-        - request.reference_not_found
       parameters:
         - $ref: "#/components/parameters/IdempotencyKey"
         - $ref: "#/components/parameters/PageSize"
@@ -9094,6 +9100,8 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
         "422":
           $ref: "#/components/responses/Unprocessable"
         "429":

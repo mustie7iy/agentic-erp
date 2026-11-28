@@ -251,12 +251,10 @@ func (e *Endpoints) StartInternalOrderSettlementRun(ctx context.Context, req *ge
 		t.period.FiscalYear, t.period.Number, t.period.End, t.named, op.ID, p.ID); err != nil {
 		return nil, fmt.Errorf("controlling: queue settlement run of %s: %w", t.le.Code, err)
 	}
-	if err := audit.Record(ctx, "controlling.settlement_run.start", "controlling.settlement_run", id, map[string]any{"legal_entity_id": t.le.ID,
+	err = audit.Record(ctx, "controlling.settlement_run.start", "controlling.settlement_run", id, map[string]any{"legal_entity_id": t.le.ID,
 		"company_code": t.le.Code, "fiscal_year": t.period.FiscalYear, "fiscal_period": t.period.Number, "internal_order_ids": t.named,
-		"operation_id": op.ID}); err != nil {
-		return nil, err
-	}
-	return &gen.OperationHeaders{Location: gen.NewOptString("/v1/operations/" + op.ID.String()), Response: op}, nil
+		"operation_id": op.ID})
+	return &gen.OperationHeaders{Location: gen.NewOptString("/v1/operations/" + op.ID.String()), Response: op}, err
 }
 
 // previewKey is a preview page's cursor: the last order's code.

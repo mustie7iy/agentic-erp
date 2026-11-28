@@ -29608,6 +29608,7 @@ func (*ConflictHeaders) postStockTransportGoodsReceiptRes()              {}
 func (*ConflictHeaders) postSupplierInvoiceRes()                         {}
 func (*ConflictHeaders) prepareTaxReturnRes()                            {}
 func (*ConflictHeaders) previewDepreciationRunRes()                      {}
+func (*ConflictHeaders) previewInternalOrderSettlementRunRes()           {}
 func (*ConflictHeaders) previewRevaluationRes()                          {}
 func (*ConflictHeaders) proposeAccrualRes()                              {}
 func (*ConflictHeaders) proposeBankStatementLineRes()                    {}
