@@ -406,6 +406,42 @@ reasons, reservations (RESB), the movement types of production (261, 101
 for orders) which wait for Manufacturing, period-end closing of the
 material period (MMPV), printing the goods receipt slip.
 
+### S1c2 Movement reasons (goods movement variants, first slice)
+
+**Capability.** A warehouse clerk names why stock moves: each item of a
+goods movement he posts names a reason the tenant configures for its
+movement type (a scrapping's "damaged" or "expired"), required where the
+configuration says so; the material document's lines keep it, the read
+describes it, the list finds documents by it and the event names it.
+
+- **Adds** (lane mvreason, 2026-11-28; the tracker's "later: goods
+  movement variants" split, its first item; decided by default, ADR-0082
+  As built S1c2): the configuration's `inventory.movement_types` (per
+  movement type a person posts, 201, 301, 311, 501, 551 and 561, its
+  reasons by code and description and whether it requires one, default
+  not; SAP T157D, from memory), tier 2, a reason's description tier 1, a
+  reason never removed once activated (as a condition type);
+  `reason_code` on `createMaterialDocument`'s items, on the material
+  document's lines with `reason_description`, as `listMaterialDocuments`'
+  filter and on MaterialDocumentPosted's lines; 422
+  `inventory.unknown_movement_reason`, `inventory.movement_reason_required`;
+  migration 000507 (`inventory.movement.reason_code`). A reversal carries
+  its original's reasons and names none of its own.
+- **Walkthrough:** extends `step_goods_movements` (step 125).
+- **Acceptance:** without the section nothing changes; a scrapping of a
+  type that requires a reason is refused without one and with a reason it
+  does not have, and posts with one; the line keeps it, a transfer's two
+  lines alike; its reversal (552) carries it; the list by the reason finds
+  both.
+- **Later:** reasons on the movements other documents post: a purchase
+  order's goods receipt and its return to the supplier (101, 122;
+  procurement's goods movement stores its items itself, and a reason
+  required of a 122 would bind its stock items alone), a delivery's goods
+  issue (601), a customer's return into stock (653, sales' return receipt,
+  whose returns order has its own reason); a reversal's own reason; a
+  reason that decides the account posted to; reasons by plant; a count's
+  difference reasons (another leaf).
+
 ### S1d Valuation and inventory postings (pilot)
 
 **Capability.** An inventory accountant gives a material its valuation in
@@ -1908,6 +1944,12 @@ S2a–S2d, S2o and S2p (twelve).
   PRD, GBB with its account modifiers, UMB) is from memory; ADR-0082 §8
   maps it onto this ERP's account determination keys and is confirmed by
   the SAP specialist before S1d.
+- For S1c2: T157D as the table of reasons for movement per movement type
+  (BWART, GRUND, with its text in T157E), MSEG-GRUND as the material
+  document item's reason, a four-digit numeric code, the movement type's
+  field selection making the reason required, optional or hidden, and a
+  reversal (MBST) taking over its original item's reason — all from
+  memory.
 - For S2s: SAP GTS's sanctioned party list screening and its legal
   control blocking a feeder system's delivery for goods issue until GTS
   releases it, the release of a blocked document done in GTS, and GTS

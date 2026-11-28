@@ -81,6 +81,10 @@ type Config struct {
 	// may have (ADR-0082 As built S1a4); none: every platform type and any
 	// well-formed group.
 	Materials Materials `yaml:"materials,omitempty" json:"materials,omitzero"`
+	// Inventory is how the tenant's goods movements are posted (ADR-0082
+	// As built S1c2): the reasons per movement type. None: no movement
+	// names a reason.
+	Inventory Inventory `yaml:"inventory,omitempty" json:"inventory,omitzero"`
 }
 
 // Calendar is a company's weekend and holidays, each date once.

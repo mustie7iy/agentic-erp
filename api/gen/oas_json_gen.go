@@ -204003,19 +204003,26 @@ func (s *MaterialDocumentItemInput) encodeFields(e *jx.Encoder) {
 			e.ArrEnd()
 		}
 	}
+	{
+		if s.ReasonCode.Set {
+			e.FieldStart("reason_code")
+			s.ReasonCode.Encode(e)
+		}
+	}
 }
 
-var jsonFieldsNameOfMaterialDocumentItemInput = [10]string{
-	0: "material_id",
-	1: "plant_id",
-	2: "storage_location_id",
-	3: "quantity",
-	4: "cost_center_id",
-	5: "to_plant_id",
-	6: "to_storage_location_id",
-	7: "amount",
-	8: "batch_id",
-	9: "serial_numbers",
+var jsonFieldsNameOfMaterialDocumentItemInput = [11]string{
+	0:  "material_id",
+	1:  "plant_id",
+	2:  "storage_location_id",
+	3:  "quantity",
+	4:  "cost_center_id",
+	5:  "to_plant_id",
+	6:  "to_storage_location_id",
+	7:  "amount",
+	8:  "batch_id",
+	9:  "serial_numbers",
+	10: "reason_code",
 }
 
 // Decode decodes MaterialDocumentItemInput from json.
@@ -204141,6 +204148,16 @@ func (s *MaterialDocumentItemInput) Decode(d *jx.Decoder) error {
 				return nil
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"serial_numbers\"")
+			}
+		case "reason_code":
+			if err := func() error {
+				s.ReasonCode.Reset()
+				if err := s.ReasonCode.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"reason_code\"")
 			}
 		default:
 			return errors.Errorf("unexpected field %q", k)
@@ -204299,6 +204316,18 @@ func (s *MaterialDocumentLine) encodeFields(e *jx.Encoder) {
 		e.Bool(s.InTransit)
 	}
 	{
+		if s.ReasonCode.Set {
+			e.FieldStart("reason_code")
+			s.ReasonCode.Encode(e)
+		}
+	}
+	{
+		if s.ReasonDescription.Set {
+			e.FieldStart("reason_description")
+			s.ReasonDescription.Encode(e)
+		}
+	}
+	{
 		if s.Amount.Set {
 			e.FieldStart("amount")
 			s.Amount.Encode(e)
@@ -204312,7 +204341,7 @@ func (s *MaterialDocumentLine) encodeFields(e *jx.Encoder) {
 	}
 }
 
-var jsonFieldsNameOfMaterialDocumentLine = [21]string{
+var jsonFieldsNameOfMaterialDocumentLine = [23]string{
 	0:  "line_no",
 	1:  "item_no",
 	2:  "material_id",
@@ -204332,8 +204361,10 @@ var jsonFieldsNameOfMaterialDocumentLine = [21]string{
 	16: "batch_number",
 	17: "serial_numbers",
 	18: "in_transit",
-	19: "amount",
-	20: "price_difference",
+	19: "reason_code",
+	20: "reason_description",
+	21: "amount",
+	22: "price_difference",
 }
 
 // Decode decodes MaterialDocumentLine from json.
@@ -204567,6 +204598,26 @@ func (s *MaterialDocumentLine) Decode(d *jx.Decoder) error {
 				return nil
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"in_transit\"")
+			}
+		case "reason_code":
+			if err := func() error {
+				s.ReasonCode.Reset()
+				if err := s.ReasonCode.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"reason_code\"")
+			}
+		case "reason_description":
+			if err := func() error {
+				s.ReasonDescription.Reset()
+				if err := s.ReasonDescription.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"reason_description\"")
 			}
 		case "amount":
 			if err := func() error {

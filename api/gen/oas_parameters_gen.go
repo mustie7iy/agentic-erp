@@ -93320,6 +93320,9 @@ type ListMaterialDocumentsParams struct {
 	PlantID OptUUID `json:",omitempty,omitzero"`
 	// Only documents of this movement type. A value that is no movement type matches none.
 	MovementType OptString `json:",omitempty,omitzero"`
+	// Only the documents a line of which names this movement reason (S1c2,
+	// `inventory.movement_types[].reasons` of the configuration). A code that is no reason matches none.
+	ReasonCode OptString `json:",omitempty,omitzero"`
 	// Maximum number of items to return. Defaults to 50, maximum 500.
 	PageSize OptInt32 `json:",omitempty,omitzero"`
 	// Opaque cursor from `next_page_token` of the previous page. Tokens are signed and encode the sort
@@ -93356,6 +93359,15 @@ func unpackListMaterialDocumentsParams(packed middleware.Parameters) (params Lis
 		}
 		if v, ok := packed[key]; ok {
 			params.MovementType = v.(OptString)
+		}
+	}
+	{
+		key := middleware.ParameterKey{
+			Name: "reason_code",
+			In:   "query",
+		}
+		if v, ok := packed[key]; ok {
+			params.ReasonCode = v.(OptString)
 		}
 	}
 	{
@@ -93536,6 +93548,74 @@ func decodeListMaterialDocumentsParams(args [0]string, argsEscaped bool, r *http
 	}(); err != nil {
 		return params, &ogenerrors.DecodeParamError{
 			Name: "movement_type",
+			In:   "query",
+			Err:  err,
+		}
+	}
+	// Decode query: reason_code.
+	if err := func() error {
+		cfg := uri.QueryParameterDecodingConfig{
+			Name:    "reason_code",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.HasParam(cfg); err == nil {
+			if err := q.DecodeParam(cfg, func(d uri.Decoder) error {
+				var paramsDotReasonCodeVal string
+				if err := func() error {
+					val, err := d.DecodeValue()
+					if err != nil {
+						return err
+					}
+
+					c, err := conv.ToString(val)
+					if err != nil {
+						return err
+					}
+
+					paramsDotReasonCodeVal = c
+					return nil
+				}(); err != nil {
+					return err
+				}
+				params.ReasonCode.SetTo(paramsDotReasonCodeVal)
+				return nil
+			}); err != nil {
+				return err
+			}
+			if err := func() error {
+				if value, ok := params.ReasonCode.Get(); ok {
+					if err := func() error {
+						if err := (validate.String{
+							MinLength:     0,
+							MinLengthSet:  false,
+							MaxLength:     10,
+							MaxLengthSet:  true,
+							Email:         false,
+							Hostname:      false,
+							Regex:         nil,
+							MinNumeric:    0,
+							MinNumericSet: false,
+							MaxNumeric:    0,
+							MaxNumericSet: false,
+						}).Validate(string(value)); err != nil {
+							return errors.Wrap(err, "string")
+						}
+						return nil
+					}(); err != nil {
+						return err
+					}
+				}
+				return nil
+			}(); err != nil {
+				return err
+			}
+		}
+		return nil
+	}(); err != nil {
+		return params, &ogenerrors.DecodeParamError{
+			Name: "reason_code",
 			In:   "query",
 			Err:  err,
 		}

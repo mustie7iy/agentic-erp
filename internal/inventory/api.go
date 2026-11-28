@@ -34,7 +34,10 @@ func documentAPI(d Document, r refs) gen.MaterialDocument {
 			StorageLocationCode: loc.Code, StorageLocationName: loc.Name, Quantity: gen.Quantity{Value: l.Quantity, Unit: m.BaseUnit},
 			EntryQuantity: gen.Quantity{Value: l.EntryQuantity, Unit: l.EntryUnit}, CostCenterID: apitypes.OptUUID(l.CostCenterID), InTransit: l.InTransit,
 			BatchID: apitypes.OptUUID(l.BatchID), BatchNumber: apitypes.OptString(l.BatchNumber),
-			SerialNumbers: l.SerialNumbers}
+			SerialNumbers: l.SerialNumbers, ReasonCode: apitypes.OptString(l.ReasonCode)}
+		if l.ReasonCode != nil {
+			line.ReasonDescription = gen.NewOptString(reasonDescription(d, *l.ReasonCode, r.reasons))
+		}
 		if l.CostCenterID != nil {
 			line.CostCenterCode = gen.NewOptString(r.centers[*l.CostCenterID].Code)
 		}
@@ -70,7 +73,7 @@ func (e *Endpoints) CreateMaterialDocument(ctx context.Context, req *gen.Materia
 		items[i] = ItemInput{MaterialID: it.MaterialID, PlantID: it.PlantID, StorageLocationID: it.StorageLocationID, Quantity: it.Quantity.Value,
 			Unit: it.Quantity.Unit, CostCenterID: apitypes.Ptr[uuid.UUID](it.CostCenterID), ToPlantID: apitypes.Ptr[uuid.UUID](it.ToPlantID),
 			ToStorageLocationID: apitypes.Ptr[uuid.UUID](it.ToStorageLocationID), BatchID: apitypes.Ptr[uuid.UUID](it.BatchID),
-			SerialNumbers: it.SerialNumbers}
+			SerialNumbers: it.SerialNumbers, ReasonCode: apitypes.Ptr[string](it.ReasonCode)}
 		if a, ok := it.Amount.Get(); ok {
 			items[i].Amount = &Amount{Value: a.Amount, Currency: a.Currency}
 		}
@@ -119,15 +122,15 @@ var documentSort = pagination.Sort{Default: "created_at", DefaultDesc: true,
 
 // ListMaterialDocuments implements GET /v1/material-documents: the
 // documents of the companies the caller may act in, the latest first,
-// filtered by a material or plant one of their lines names and by
-// movement type.
+// filtered by a material, plant or movement reason one of their lines
+// names (S1c2) and by movement type.
 func (e *Endpoints) ListMaterialDocuments(ctx context.Context, params gen.ListMaterialDocumentsParams) (gen.ListMaterialDocumentsRes, error) {
 	tx, _, err := reqctx.Request(ctx)
 	if err != nil {
 		return nil, err
 	}
 	material, plant := apitypes.Ptr[uuid.UUID](params.MaterialID), apitypes.Ptr[uuid.UUID](params.PlantID)
-	scope := fmt.Sprintf("listMaterialDocuments|%s|%s|%s", material, plant, params.MovementType.Value)
+	scope := fmt.Sprintf("listMaterialDocuments|%s|%s|%s|%s", material, plant, params.MovementType.Value, params.ReasonCode.Value)
 	ks, err := e.Pages.Keyset(documentSort, scope, apitypes.Page(params.OrderBy, params.PageSize, params.PageToken))
 	if err != nil {
 		return nil, fmt.Errorf("inventory: page of material documents: %w", err)
@@ -141,8 +144,9 @@ func (e *Endpoints) ListMaterialDocuments(ctx context.Context, params gen.ListMa
 	query, args := ks.SQL(`SELECT * FROM (`+documentSelect+` WHERE ($1 OR d.legal_entity_id = ANY($2)) AND ($3 = '' OR d.movement_type = $3)
 		AND ($4::uuid IS NULL OR EXISTS (SELECT FROM inventory.movement m WHERE m.tenant_id = d.tenant_id AND m.material_document_id = d.id AND m.material_id = $4))
 		AND ($5::uuid IS NULL OR EXISTS (SELECT FROM inventory.movement m WHERE m.tenant_id = d.tenant_id AND m.material_document_id = d.id AND m.plant_id = $5))
+		AND ($6 = '' OR EXISTS (SELECT FROM inventory.movement m WHERE m.tenant_id = d.tenant_id AND m.material_document_id = d.id AND m.reason_code = $6))
 		) x WHERE true`,
-		[]any{a.All, a.IDs, params.MovementType.Value, material, plant})
+		[]any{a.All, a.IDs, params.MovementType.Value, material, plant, params.ReasonCode.Value})
 	rows, _ := tx.Query(ctx, query, args...)
 	ds, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (Document, error) { return scanDocument(r) })
 	if err != nil {

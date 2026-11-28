@@ -5852,9 +5852,16 @@
       "c": []
      },
      {
+      "s": "D",
+      "t": "A warehouse clerk names why stock moves: each item of a goods movement he posts names a reason the tenant configures for its movement type (governed, tier 2, never removed once activated), required where the configuration says so; the material document's lines keep it with its description, the list finds documents by it, the event names it, and a reversal carries its original's",
+      "r": "S1c2 · docs/design/plan-supply-chain.md §S1c2 · ADR-0082 As built S1c2 · db/migrations/000507 · inventory.movement.reason_code · config inventory.movement_types, config.MovementReasonTransitions · configuration.Settings.Inventory · internal/inventory/reasons.go · MaterialDocumentItemInput.reason_code · MaterialDocumentLine.reason_code, .reason_description · listMaterialDocuments reason_code · MaterialDocumentPosted lines[].reason_code · inventory.unknown_movement_reason, inventory.movement_reason_required · TestMovementReasons, TestMovementReasonRefused, TestMovementReasonReversed, TestMovementReasonRules, TestMovementReasonsDownRefused, TestMovementReasonTransitions · walkthrough step_goods_movements (step 125)",
+      "src": "po:2026-11-17 · adr:ADR-0082",
+      "c": []
+     },
+     {
       "s": "T",
-      "t": "later: goods movement variants: movement reasons, production movements (with Manufacturing), material period closing, goods receipt slips (after the plan's slices; product owner 2026-11-17)",
-      "r": "docs/design/plan-supply-chain.md §S1c, Later",
+      "t": "later: goods movement variants: production movements (with Manufacturing), material period closing, goods receipt slips, movement reasons on the movements other documents post (a purchase order's goods receipt and return, a delivery's goods issue, a customer's return into stock), a reversal's own reason, a reason that decides the account (after the plan's slices; product owner 2026-11-17; movement reasons on a person's goods movements split off as S1c2)",
+      "r": "docs/design/plan-supply-chain.md §S1c, Later; §S1c2, Later",
       "src": "baseline",
       "c": []
      }

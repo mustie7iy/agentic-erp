@@ -14311,11 +14311,11 @@ step_valuation() {
 # each a material document numbered from Maple's range. An issue of more
 # than the store holds is refused naming both quantities; he reverses the
 # transfer, which a second reversal cannot repeat. The stock is read now
-# and as at the day before, when there was none. Last, the bolts' opening
-# stock at their standard price, and Ines's price change, which revalues
-# it.
+# and as at the day before, when there was none. A scrapping names its
+# reason (movement_reasons, S1c2). Last, the bolts' opening stock at their
+# standard price, and Ines's price change, which revalues it.
 step_goods_movements() {
-  heading "Step 125 — Goods movements: an initial entry by the box and a receipt at a price, an issue to a cost center posted to consumption, a transfer between storage locations and its reversal, each a numbered material document; an issue beyond the stock refused; the stock now and as at the day before; a standard price changed, the stock revalued"
+  heading "Step 125 — Goods movements: an initial entry by the box and a receipt at a price, an issue to a cost center posted to consumption, a transfer between storage locations and its reversal, each a numbered material document; an issue beyond the stock refused; the stock now and as at the day before; a scrapping's reasons configured and required, two brackets scrapped as damaged and the scrapping reversed with its reason; a standard price changed, the stock revalued"
   local cc doc transfer yesterday
   [ -n "$BOLT" ] || fail "step 124's valuations are not there"
   accounts
@@ -14375,6 +14375,7 @@ step_goods_movements() {
   expect "the bracket's valuation" "$(valuation "$MATERIAL")" "188 EA: 470.00 CAD at 2.50 per 1 EA"
   api 200 '.items[] | "  \(.number) \(.movement_type) \(.movement_type_name)\(if .reversed_by_number then ", reversed by \(.reversed_by_number)" else "" end)"' \
     listMaterialDocuments -p "material_id=$MATERIAL"
+  movement_reasons "$cc"
   say "Wade enters the 1000 bolts on the shelves; at the standard price they are worth 500.00 CAD:"
   api 201 '"material document \(.number) (\(.movement_type)): \(.lines[0].quantity.value) \(.lines[0].quantity.unit) worth \(.lines[0].amount.amount) \(.lines[0].amount.currency)"' \
     createMaterialDocument -body "{\"movement_type\": \"561\", \"items\": [{\"material_id\": \"$BOLT\", \"plant_id\": \"$PLANT\", \"storage_location_id\": \"$MAIN_STORE\",
@@ -14391,6 +14392,61 @@ step_goods_movements() {
   api 200 '.lines[] | "\(.account_id | acct): \(.amount.amount) \(.amount.currency)"' getJournalEntry -p "id=$(field .last_price_change.journal_entry_id)"
   expect "the bolt's valuation" "$(valuation "$BOLT")" "1000 EA: 550.00 CAD at 0.55 per 1 EA"
   passed
+}
+
+# movement_reasons is S1c2 (ADR-0082 As built S1c2), part of step 125:
+# Ada configures the reasons of a scrapping (551) through a governed
+# change, 0001 Damaged and 0002 Expired, and requires one; Wade's
+# scrapping without a reason, and with one the scrapping has not, is
+# refused; two damaged brackets are scrapped naming 0001, which the
+# document's line keeps with its description and the list finds; their
+# reversal carries the reason, and stock and value are as before.
+movement_reasons() {
+  local cc=$1 base cr doc scrap
+  as ada
+  say "Scrapped stock is written off, and Maple wants to know why (S1c2; SAP's reasons for movement, from memory)."
+  say "Ada proposes the scrapping's reasons, 0001 Damaged and 0002 Expired, and that every scrapping names one. They"
+  say "post nothing: tier 2."
+  QUIET=1 api 200 '' listConfigVersions -p is_active=true
+  base=$(field '.items[0].number')
+  jq "{title: \"Reasons for scrapping\", rationale: \"Why stock is scrapped (S1c2)\", base_version: $base,
+    proposed: (.items[0].document | .inventory.movement_types = [{movement_type: \"551\", reason_required: true,
+      reasons: [{code: \"0001\", description: \"Damaged\"}, {code: \"0002\", description: \"Expired\"}]}])}" \
+    "$WORK/last.json" >"$WORK/movement_reasons.json"
+  api 201 '"change request \(.number), \(.status): \(.title)"' createChangeRequest -body @movement_reasons.json
+  cr=$(field .id)
+  api 200 '"\(.status), tier \(.tier): \([.items[].path] | join(", "))"' submitChangeRequest -p "id=$cr" -if-match "$ETAG"
+  expect "the change's tier" "$(field .tier)" 2
+  approve priya "$(field .workflow_request_id)" "Reasons for scrapping, as the warehouse asked"
+  as ada
+  QUIET=1 api 200 '' getChangeRequest -p "id=$cr"
+  api 200 '"\(.status): configuration version \(.activated_version)"' activateChangeRequest -p "id=$cr" -if-match "$ETAG"
+  expect "status after activation" "$(field .status)" active
+  as wade
+  scrap="{\"material_id\": \"$MATERIAL\", \"plant_id\": \"$PLANT\", \"storage_location_id\": \"$MAIN_STORE\", \"quantity\": {\"value\": \"2\", \"unit\": \"EA\"},
+      \"cost_center_id\": \"$cc\""
+  say "Two brackets were dropped and bent. A scrapping without a reason is refused now, and so is a reason the"
+  say "scrapping does not have:"
+  refused 422 inventory.movement_reason_required createMaterialDocument -body "{\"movement_type\": \"551\", \"items\": [$scrap}]}"
+  expect "the field refused" "$(field '.errors[0].field')" "items[0].reason_code"
+  refused 422 inventory.unknown_movement_reason createMaterialDocument -body "{\"movement_type\": \"551\", \"items\": [$scrap, \"reason_code\": \"0009\"}]}"
+  say "Wade scraps them as damaged (551, 0001): the line keeps the reason, the value goes to scrapping:"
+  api 201 '"material document \(.number) (\(.movement_type) \(.movement_type_name)): \(.lines[0].quantity.value) \(.lines[0].quantity.unit), reason \(.lines[0].reason_code) \(.lines[0].reason_description), worth \(.lines[0].amount.amount)"' \
+    createMaterialDocument -body "{\"movement_type\": \"551\", \"items\": [$scrap, \"reason_code\": \"0001\"}]}"
+  doc=$(field .id)
+  expect "the scrapping's reason" "$(field '.lines[0] | "\(.reason_code) \(.reason_description)"')" "0001 Damaged"
+  expect "the main store after the scrapping" "$(stock_at "$MAIN_STORE")" "186 EA"
+  say "The brackets turn out to be usable after all; Wade reverses the scrapping (552), which keeps its reason:"
+  QUIET=1 api 200 '' getMaterialDocument -p "id=$doc"
+  api 200 '"material document \(.number) (\(.movement_type)) reverses \(.reversal_of_number), reason \(.lines[0].reason_code) \(.lines[0].reason_description)"' \
+    reverseMaterialDocument -p "id=$doc" -if-match "$ETAG"
+  expect "the reversal's reason" "$(field '"\(.movement_type) \(.lines[0].reason_code)"')" "552 0001"
+  say "The documents of reason 0001, the scrapping and its reversal:"
+  api 200 '.items[] | "  \(.number) \(.movement_type) \(.movement_type_name): \([.lines[].reason_code] | join(", "))"' \
+    listMaterialDocuments -p "material_id=$MATERIAL" -p reason_code=0001
+  expect "the documents of reason 0001" "$(field '[.items[].movement_type] | join(" ")')" "552 551"
+  expect "the main store after the reversal" "$(stock_at "$MAIN_STORE")" "188 EA"
+  expect "the bracket's valuation after the reversal" "$(valuation "$MATERIAL")" "188 EA: 470.00 CAD at 2.50 per 1 EA"
 }
 
 # step_stock_receipt is S1e (ADR-0082 As built S1e, plan-supply-chain.md):
