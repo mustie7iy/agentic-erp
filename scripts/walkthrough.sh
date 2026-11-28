@@ -17984,7 +17984,9 @@ count_agent_shares() {
 # (tier 2); the ABC analysis classes it differently from what it did by
 # the defaults, A 80 and B 15, and the agent's line gives it the class
 # the analysis does now. The job is then cancelled and the issue reversed
-# (202), so the hinge's issues later (step 158) are as they were.
+# (202), so the hinge's issues later (step 158) are as they were. Maple's
+# shares stay A 95 and B 4 for every later step: an ABC analysis or count
+# planning run after this step classes by them, not by the defaults.
 step_count_agent() {
   heading "Step 154 — The count planning agent: the Toronto plant's materials due for a count proposed by their class, movements and last count, a material without an indicator classed by the company's own ABC shares as the ABC analysis classes it; a material counted today refused; the agent's own count document refused; the controller accepts and the warehouse counts"
   local hinge number role got session rec doc book

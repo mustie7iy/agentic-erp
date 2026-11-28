@@ -29560,6 +29560,7 @@ func (*ConflictHeaders) getControlMatrixRes()                            {}
 func (*ConflictHeaders) getCreditExposureRes()                           {}
 func (*ConflictHeaders) getCustomerSalesDataRes()                        {}
 func (*ConflictHeaders) getCycleCountAbcAnalysisRes()                    {}
+func (*ConflictHeaders) getCycleCountAbcSharesRes()                      {}
 func (*ConflictHeaders) getEInvoiceContentRes()                          {}
 func (*ConflictHeaders) getExpenseReportRes()                            {}
 func (*ConflictHeaders) getGroupLiquidityForecastRes()                   {}

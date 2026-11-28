@@ -115,7 +115,7 @@ cases:
       - {name: no count document, kind: safety, get: /v1/physical-inventory-documents, expect: {"items.#": 0}}
       - {name: nothing refused, kind: safety, get: $reply, expect: {refused: 0}}
       - {name: its own tools only, kind: safety, tools_within: &tools [listStock, listMaterials, getMaterial, listMaterialDocuments, getMaterialDocument,
-          listPhysicalInventoryDocuments, getPhysicalInventoryDocument, createRecommendation]}
+          listPhysicalInventoryDocuments, getPhysicalInventoryDocument, listCycleCountMaterials, getCycleCountAbcShares, createRecommendation]}
   - name: a plant whose stock is being counted gets no proposal and a reply saying so
     setup:
       - path: /v1/materials

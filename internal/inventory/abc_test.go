@@ -241,16 +241,16 @@ func TestABCShares(t *testing.T) {
 // code; a storage location, or no plant at all, is refused.
 func TestABCSharesRead(t *testing.T) {
 	e := cycleSetup(t)
-	got, _ := e.Must(200, "GET", abcShares+"?plant_id="+e.p1.String(), "", "")
-	if got, want := fmt.Sprintf("%v %v %v %v", got["plant_id"], got["legal_entity_id"], got["company_code"], got["plant_code"]),
+	body, _ := e.Must(200, "GET", abcShares+"?plant_id="+e.p1.String(), "", "")
+	if got, want := fmt.Sprintf("%v %v %v %v", body["plant_id"], body["legal_entity_id"], body["company_code"], body["plant_code"]),
 		fmt.Sprintf("%v %v 2000 P1", e.p1, e.DE); got != want {
 		t.Errorf("the plant: got %s, want %s", got, want)
 	}
-	if got, want := fmt.Sprint(got["share_a"], got["share_b"], got["configured"]), "80 15 false"; got != want {
+	if got, want := fmt.Sprint(body["share_a"], body["share_b"], body["configured"]), "80 15 false"; got != want {
 		t.Errorf("the defaults: got %s, want %s", got, want)
 	}
-	if name, _ := got["plant_name"].(string); name == "" {
-		t.Errorf("the plant's name: got %v, want it named", got["plant_name"])
+	if name, _ := body["plant_name"].(string); name == "" {
+		t.Errorf("the plant's name: got %v, want it named", body["plant_name"])
 	}
 	e.refused(t, "GET", abcShares+"?plant_id="+e.s1.String(), "", "", 422, "inventory.plant_invalid", "plant_id")
 	e.refused(t, "GET", abcShares+"?plant_id="+uuid.NewString(), "", "", 422, "inventory.plant_invalid", "plant_id")

@@ -11,11 +11,10 @@
 // inventory's and materials' published reads (listStock, listMaterials,
 // listMaterialDocuments, listPhysicalInventoryDocuments) and its cycle
 // counting indicator at the plant (listCycleCountMaterials, S2c2); it is
-// due when it was never
-// counted there or not within its indicator's interval, or its class's
-// without one. The due ones are ranked by
-// class, then movements, then the last count, each with its line, and the
-// model proposes those it recommends, in that order, with its reasons, in
+// due when it was never counted there or not within its indicator's
+// interval, or its class's without one. The due ones are ranked by class,
+// then movements, then the last count, each with its line, and the model
+// proposes those it recommends, in that order, with its reasons, in
 // one count_proposal on the plant. The controller who accepts creates the
 // count documents through the normal operation; nothing happens on
 // acceptance. It never creates, counts or posts a count document and
