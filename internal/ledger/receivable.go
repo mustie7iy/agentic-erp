@@ -141,18 +141,22 @@ func (OpenItems) ReceivableItem(ctx context.Context, legalEntity uuid.UUID, ref 
 // receivableSelect reads customer items of the leading ledger with their
 // entries' and currencies' columns (scanReceivable); receivableOpen keeps
 // the open ones: neither cleared nor of a reversed entry or a reversal.
+// A currency's exponent is looked up by its code per row (the entry's
+// currencies reference ref.currency, so each finds one): as joins, the
+// planner, which expects few items, read the item rows once per currency
+// of the table, spilled to disk, a quarter of a read of 20,000 items
+// (cashperf).
 const (
 	receivableSelect = `SELECT l.fiscal_year, l.journal_entry_id, l.line_no, l.account_id, l.partner_id, e.document_date, l.posting_date,
-			e.currency_tc, ctc.exponent, l.amount_tc, e.currency_lc, clc.exponent, l.amount_lc, l.special_gl, e.document_number, e.reference,
+			e.currency_tc, (SELECT exponent FROM ref.currency WHERE code = e.currency_tc), l.amount_tc, e.currency_lc,
+			(SELECT exponent FROM ref.currency WHERE code = e.currency_lc), l.amount_lc, l.special_gl, e.document_number, e.reference,
 			e.source_context, e.source_document_id, l.profit_center_id, l.segment_id, ` + termsColumns + `
 		FROM ledger.journal_line l
 		LEFT JOIN ledger.open_item_terms t ON t.tenant_id = l.tenant_id AND t.fiscal_year = l.fiscal_year AND t.journal_entry_id = l.journal_entry_id
 			AND t.line_no = l.line_no
 		JOIN ledger.ledger g ON g.tenant_id = l.tenant_id AND g.id = l.ledger_id AND g.is_leading
 		JOIN ledger.gl_account a ON a.tenant_id = l.tenant_id AND a.id = l.account_id AND a.reconciliation_kind = 'customer'
-		JOIN ledger.journal_entry e ON e.tenant_id = l.tenant_id AND e.fiscal_year = l.fiscal_year AND e.id = l.journal_entry_id
-		JOIN ref.currency ctc ON ctc.code = e.currency_tc
-		JOIN ref.currency clc ON clc.code = e.currency_lc`
+		JOIN ledger.journal_entry e ON e.tenant_id = l.tenant_id AND e.fiscal_year = l.fiscal_year AND e.id = l.journal_entry_id`
 	receivableOpen = `NOT EXISTS (SELECT FROM ledger.clearing_item c WHERE c.tenant_id = l.tenant_id AND c.fiscal_year = l.fiscal_year
 				AND c.journal_entry_id = l.journal_entry_id AND c.line_no = l.line_no)
 			AND NOT ` + reversedLine

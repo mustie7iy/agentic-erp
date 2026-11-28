@@ -323,26 +323,45 @@ func (e *Endpoints) readForecast(ctx context.Context, legalEntity uuid.UUID, min
 	if err != nil {
 		return forecastRead{}, err
 	}
-	return e.readForecastOf(ctx, tx, co, legalEntity, minCertainty, clock.Now(e.Now), last)
+	active, err := e.activeDocument(ctx)
+	if err != nil {
+		return forecastRead{}, err
+	}
+	return e.readForecastOf(ctx, tx, active, co, legalEntity, minCertainty, clock.Now(e.Now), last)
+}
+
+// activeDocument is the active configuration and its version as one
+// operation reads them: once, however many companies it reads, so a read
+// of several companies classifies them all by one document and parses it
+// once (cashperf: a parse per company was a tenth of the group forecast's
+// time in Go).
+type activeDocument struct {
+	doc     *config.Config
+	version int32
+}
+
+func (e *Endpoints) activeDocument(ctx context.Context) (activeDocument, error) {
+	doc, version, err := e.Settings.Document(ctx)
+	if err != nil {
+		return activeDocument{}, fmt.Errorf("cash: configuration: %w", err)
+	}
+	return activeDocument{doc: doc, version: version}, nil
 }
 
 // readForecastOf reads, in tx, the forecast flows of a legal entity whose
 // company is known, the caller's access to it judged before (readForecast)
-// or not at all (the snapshot workflow acts in every company, T53f), on the
-// company's date at instant now: the caller's one reading of the clock, so
-// a read of several companies reads them all at one instant (T53e5).
-func (e *Endpoints) readForecastOf(ctx context.Context, tx pgx.Tx, co Company, legalEntity uuid.UUID, minCertainty string, now time.Time,
-	last func(reader) (time.Time, error)) (forecastRead, error) {
+// or not at all (the snapshot workflow acts in every company, T53f), by
+// the operation's active document, on the company's date at instant now:
+// the caller's one reading of the clock, so a read of several companies
+// reads them all at one instant (T53e5).
+func (e *Endpoints) readForecastOf(ctx context.Context, tx pgx.Tx, active activeDocument, co Company, legalEntity uuid.UUID, minCertainty string,
+	now time.Time, last func(reader) (time.Time, error)) (forecastRead, error) {
 	cut, keep, err := certaintyCut(minCertainty)
 	if err != nil {
 		return forecastRead{}, err
 	}
-	fr := forecastRead{tx: tx, minCertainty: cut}
-	doc, version, err := e.Settings.Document(ctx)
-	if err != nil {
-		return forecastRead{}, fmt.Errorf("cash: configuration: %w", err)
-	}
-	fr.version = version
+	fr := forecastRead{tx: tx, minCertainty: cut, version: active.version}
+	doc := active.doc
 	day, err := companyDay(doc, co.Code, now)
 	if err != nil {
 		return forecastRead{}, err

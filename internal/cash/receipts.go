@@ -135,21 +135,28 @@ func (r reader) receivableFlows(items []Receivable) []datedFlow {
 }
 
 // received are the receipts of one customer's items (receiving), in the
-// order of their days.
+// order of their days. Each item's day is found once, before the sort,
+// rather than in its comparisons (cashperf: the working-day search in the
+// comparator was the receipts' largest cost in Go).
 func (r reader) received(k receiving, items []Receivable, at []int) []datedFlow {
-	day := func(i int) time.Time {
+	type dated struct {
+		item int
+		day  time.Time
+	}
+	byDay := make([]dated, len(at))
+	for n, i := range at {
 		d := later(items[i].Due, r.read)
 		if k.source == SourceReceivable {
 			d = r.onOrAfter(d)
 		}
-		return d
+		byDay[n] = dated{item: i, day: d}
 	}
-	slices.SortStableFunc(at, func(a, b int) int { return day(a).Compare(day(b)) })
+	slices.SortStableFunc(byDay, func(a, b dated) int { return a.day.Compare(b.day) })
 	var out []datedFlow
 	var carried []int
-	for n, i := range at {
-		carried = append(carried, i)
-		if n+1 < len(at) && day(at[n+1]).Equal(day(i)) {
+	for n, it := range byDay {
+		carried = append(carried, it.item)
+		if n+1 < len(byDay) && byDay[n+1].day.Equal(it.day) {
 			continue
 		}
 		var total money.Minor
@@ -163,7 +170,7 @@ func (r reader) received(k receiving, items []Receivable, at []int) []datedFlow 
 			continue
 		}
 		customer := k.customer
-		out = append(out, datedFlow{flow: flow{date: day(i), source: k.source, certainty: CertaintyExpected, amount: total}, currency: k.currency,
+		out = append(out, datedFlow{flow: flow{date: it.day, source: k.source, certainty: CertaintyExpected, amount: total}, currency: k.currency,
 			parts: parts, customer: &customer, documents: docs})
 		carried = nil
 	}

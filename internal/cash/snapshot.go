@@ -220,8 +220,12 @@ func dailyTaken(ctx context.Context, tx pgx.Tx, legalEntity uuid.UUID, date time
 // database state, in the company's buckets, every certainty, and gives its
 // lines.
 func (e *Endpoints) readSnapshot(ctx context.Context, tx pgx.Tx, co Company, legalEntity uuid.UUID) (taken, error) {
+	active, err := e.activeDocument(ctx)
+	if err != nil {
+		return taken{}, err
+	}
 	var bs []Bucket
-	fr, err := e.readForecastOf(ctx, tx, co, legalEntity, CertaintyPlanned, clock.Now(e.Now), func(r reader) (time.Time, error) {
+	fr, err := e.readForecastOf(ctx, tx, active, co, legalEntity, CertaintyPlanned, clock.Now(e.Now), func(r reader) (time.Time, error) {
 		bs = buckets(r.read, r.settings.BucketsOrDefault())
 		return bs[len(bs)-1].End, nil
 	})
