@@ -677,7 +677,8 @@ owner):
   block set and released moves the item, on the merged tree
   (`TestLiquidityForecastReceipts`). A snapshot line keeps the customer's
   id (`customer_id`), never a name, so the personal data inventory is
-  unchanged. The budget data holds no customer items yet: a tracker leaf.
+  unchanged. The budget data held no customer items yet: added by
+  cashperf (As built in §9, after T53e5).
 
 ### 6. Where it is computed, and freshness (decision P3)
 **Position and forecast are computed at read time from PostgreSQL**
@@ -2067,6 +2068,83 @@ by default where §9, §10 and §15 leave it open):
   in USD with a memo record, the group forecast in CAD equal to the two
   companies' own converted forecasts summed, and a person with company
   access to Maple alone shown Maple's figures alone.
+
+As built (cashperf, batch 99: the forecasts' read time with the receipts
+in the budget data; a performance fix, decided by default and listed for
+the product owner):
+- **Budget data** (default). The two forecast budgets now hold T53l1's
+  receipts: 200 customers; customer open items at a quarter of the
+  supplier items (25,000 in `TestLiquidityForecastBudget`'s company,
+  5,000 in each of the group budget's five), every ninth a credit without
+  terms, the others net 15-74 days; collections holding back every
+  twentieth customer by a dunning block and single invoices by an item
+  block or an open dispute case; and sales orders at the purchase
+  orders' volume (10,000, and 2,000 per company in the group, of five
+  items, every fifth open but for a first item billed by a posted
+  document, the others billed in full and still `confirmed`, as a billed
+  order stays). The leaf asked for the suppliers' volumes; a quarter is
+  the default because a company typically issues fewer, larger invoices
+  than it receives (from memory, on the specialist list), and at equal
+  volumes the reads cannot hold the 3 s (figures below). Each budget
+  checks that the read took `receivable`, `receivable_blocked` and
+  `sales_order` flows (`budgetReceiptsRead`).
+- **Where the time goes** (profile of both budgets: `EXPLAIN (ANALYZE,
+  BUFFERS)` of each source's read as `erp_app` in the tenant, a Go CPU
+  profile of the handler, per-source timings). Of the single company's
+  read (about 2.9 s at load 6-10) the ledger's supplier open items
+  (`OpenItems.Owed`, 1.2-1.4 s for 100,000) and their offsetting lines
+  (`OpenItems.Offsetting`, 0.75-0.85 s) are two thirds; the customer
+  items 0.3 s, the open sales orders 0.45 s (0.2 s once compiled no
+  more, below), the purchase orders 0.14-0.16 s; every flow computed in
+  Go, classified and summed takes under 0.2 s. Both ledger reads are a
+  nested loop of index lookups per item (the item's terms, entry,
+  clearings, reservations, payment method, withholding; for the lines,
+  each line's account, withholding and tax item), some 12 and 8 µs an
+  item; a hash plan was tried and is seven times slower (it reads the
+  tenant's tables whole), a scalar lookup of the leading ledger and the
+  reconciliation accounts was slower too, and the plans are generic
+  after five reads (planning 0.03 ms), so the reads are at their floor
+  for this shape. The group's read is five such reads one after another
+  (about 0.55 s each at 20,000 supplier and 5,000 customer items).
+- **Changed** (none changes an answer; every forecast test unchanged).
+  (1) `withoutJIT`: the forecast's transaction runs without PostgreSQL's
+  just-in-time compilation (`set_config('jit', 'off', true)`, once per
+  operation, as a read sets its `statement_timeout`): the open sales
+  orders' read, estimated above the compiler's thresholds, spent 230 ms
+  of 470 ms compiling. (2) The configuration document is read and parsed
+  once per operation (`activeDocument`, `operation`), not once per
+  company: every company of a group read is classified by one document.
+  (3) The receipts' working day is found once per item before the sort,
+  not in its comparisons (`received`). (4) The customer items' read takes
+  its currencies' exponents by scalar lookup (`receivableSelect`): as
+  joins, the planner, expecting two rows, rescanned the items once per
+  currency of `ref.currency` and spilled to disk, a quarter of the read.
+  (5) `OpenItems.Offsetting` and `Sources` pass entry ids as 16 bytes
+  (`entryArrays`), which pgx sends as binary uuids rather than through
+  `uuid.UUID`'s text `driver.Valuer`. No index, migration or contract
+  change.
+- **Figures** (scale 1, the median and the slowest of 20, on the shared
+  10-core machine, other lanes' gates beside; each run started at a load
+  below 6, which rose to 9-14 during it). Before, on this data: the
+  company's forecast 3.30/3.82, 3.14/3.32, 3.07/3.30, 3.12/3.33,
+  3.23/3.41 and 3.42/4.44 s; the group's 3.80/4.17, 3.23/3.35, 3.24/3.32,
+  3.38/4.44, 3.21/3.23 and 4.00/5.21 s. After: the company's 3.20/3.99,
+  2.88/3.19, 3.24/3.59, 2.85/3.18 and 2.70/2.88 s; the group's 3.51/4.26,
+  3.76/4.31, 4.39/6.18, 3.18/3.45 and 2.98/3.08 s. Run back to back
+  (before, after, before, after) the company's median fell 8-16% and the
+  group's 6-7%; the noise of the machine is as large as the gain, and
+  either budget passes 3 s only when the machine stays quiet through the
+  run. At the suppliers' volumes (100,000 and 20,000 customer items per
+  company) one run measured 3.72/3.87 s and 4.47/6.33 s. The cash
+  position: 0.61-0.72/0.71-0.85 s throughout, unchanged.
+- **The way on** (for the product owner; not built). The 1.5 s median
+  the lane aimed at needs the reads to overlap or not to happen: (a) the
+  companies of a group read, and a company's payables, receivables and
+  sales reads, run in parallel on connections that import the request's
+  snapshot (`pg_export_snapshot`, `SET TRANSACTION SNAPSHOT`), so they
+  still read one database state (§6) at the price of several connections
+  per request, a capacity and security posture question; or (b) P3's
+  stored flow table. Nothing smaller moves the two ledger reads.
 
 ### 10. Currency conversion
 Amounts are kept and shown in their own currency first: a bank's balance

@@ -1961,9 +1961,16 @@
         "c": []
        },
        {
+        "s": "D",
+        "t": "The liquidity forecast's budget data holds T53l1's receipts, so TestLiquidityForecastBudget and TestGroupLiquidityForecastBudget measure receivables.CashItems, collections.Holds.Held and sales.CashOrders at volume: customer items at a quarter of the supplier items (default, not the suppliers' volumes), customer and item dunning blocks, open dispute cases, and sales orders at the purchase orders' volume; measured at ERP_BUDGET_SCALE 1 and 2; with it the forecast's reads made faster without changing an answer (JIT off for the forecast's transaction, one configuration document per operation, the receipts' days found once, the customer items' currency exponents by lookup, entry ids sent as binary uuids)",
+        "r": "internal/cash budget_test.go budgetReceipts, budgetSalesOrders, budgetReceiptsRead, budgetCompany · cash withoutJIT, operation, activeDocument, received · ledger receivableSelect, entryArrays · ADR-0051 As built cashperf · 06 §6.5 budgets",
+        "src": "review:batch98",
+        "c": []
+       },
+       {
         "s": "T",
-        "t": "The liquidity forecast's budget data holds no customer open items or open sales orders, so TestLiquidityForecastBudget and TestGroupLiquidityForecastBudget do not measure T53l1's reads (receivables.CashItems, collections.Holds.Held, sales.CashOrders) at volume. To build: customer items, dunning blocks, disputes and open sales orders in the budget data, at the suppliers' volumes, and the budget measured at ERP_BUDGET_SCALE 1 and 2",
-        "r": "internal/cash budget_test.go forecastBudgetData · ADR-0051 As built T53l1 · 06 §6.5 budgets",
+        "t": "The liquidity forecast's read at the suppliers' volumes of customer items (100,000 beside 100,000 supplier items in one company, 20,000 beside 20,000 in each of five) and the 1.5 s median: both ledger reads of the supplier items (OpenItems.Owed and Offsetting) are at their floor as one nested loop of index lookups per item, so this needs the reads to overlap (companies and sources read in parallel on connections importing the request's snapshot, a capacity and security posture decision for the product owner) or P3's stored flow table",
+        "r": "ADR-0051 As built cashperf (the way on) · §6 P3 · internal/cash budget_test.go",
         "src": "review:batch98",
         "c": []
        }

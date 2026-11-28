@@ -112,7 +112,8 @@ func (e positionEnv) budgetData(t *testing.T) {
 // T53g it also has 10,000 purchase orders of five items, 2,000 of them
 // released and open (forecastOrderData), and the receipts T53l1 reads:
 // 25,000 open customer items of 200 customers, a quarter of the supplier
-// items (a company receives fewer, larger invoices than it pays), some
+// items (a company issues fewer, larger invoices than it
+// receives), some
 // held back by collections, and 10,000 sales orders of five items, 2,000
 // of them not yet billed in full, the purchase orders' volume
 // (budgetReceipts). No index is added for the due date, which is
