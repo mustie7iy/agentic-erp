@@ -34,10 +34,10 @@
 336 internal/sales
 178 internal/closing
 167 internal/workflows
-130 internal/analytics/store
+316 internal/analytics/store
 124 internal/configuration
 120 internal/consolidation
-119 api
+205 api
 121 db
 102 internal/analytics/extract
 89 internal/provisioning
@@ -57,7 +57,7 @@
 23 internal/credit
 21 internal/analytics/endpoint
 20 internal/controlplane
-800 cmd/erp TestWalkthrough
+1400 cmd/erp TestWalkthrough
 # internal/integration: PR #135's run 44665181443 (batch 84, S2p's tests)
 # timed part 1/2 out at 2103 s for three runs with
 # TestMigratedStockDatabaseFailures 321 s into a run, and part 2/2 took
@@ -124,3 +124,11 @@
 # (1334 s, about 1087 s a run with its split test), internal/collections
 # (137 s), internal/mrp (57 s), internal/app (39 s) and db (100 s) stayed
 # within their weights.
+# PR #157's run 46191667623 (batch 100S, the walkthrough at 167 steps): the
+# walkthrough's runs apart took 1497, 1830 and 2041 s, and race shard 4 was
+# cancelled at its 60 minutes with the fourth 30 minutes in, behind api
+# (616 s for three runs), internal/analytics/store (947 s) and
+# internal/records (320 s). TestWalkthrough is raised from 800 to 1400 (a
+# piece run apart costs half as much again: 2100 s), api from 119 to 205,
+# internal/analytics/store from 130 to 316, and internal/records is listed.
+107 internal/records
