@@ -4825,6 +4825,18 @@ type Handler interface {
 	//
 	// GET /v1/internal-orders/{id}/settlement-rule
 	GetInternalOrderSettlementRule(ctx context.Context, params GetInternalOrderSettlementRuleParams) (GetInternalOrderSettlementRuleRes, error)
+	// GetInternalOrderSettlementRun implements getInternalOrderSettlementRun operation.
+	//
+	// One settlement run (ADR-0064 As built, settlement run): its company and period, the orders it was
+	// named (none: every released order with a balance), its status and Operation, once it started the
+	// number of orders it selected and how many it settled, found nothing to settle in, refused or has
+	// still to process, the total it settled, and the problem that failed it. What became of each order is
+	// `GET /v1/internal-order-settlement-runs/{id}/orders`. A run of a company the caller cannot act in is
+	// answered as missing (404). The amounts are ledger amounts, so besides `controlling.order.read` the
+	// caller needs `ledger.entry.read` (`x-also-permissions`).
+	//
+	// GET /v1/internal-order-settlement-runs/{id}
+	GetInternalOrderSettlementRun(ctx context.Context, params GetInternalOrderSettlementRunParams) (GetInternalOrderSettlementRunRes, error)
 	// GetJournalEntry implements getJournalEntry operation.
 	//
 	// Returns one journal entry with its lines. Expandable: `partners`, the business partners its lines
@@ -6995,6 +7007,25 @@ type Handler interface {
 	//
 	// GET /v1/internal-orders/{id}/budget-changes
 	ListInternalOrderBudgetChanges(ctx context.Context, params ListInternalOrderBudgetChangesParams) (ListInternalOrderBudgetChangesRes, error)
+	// ListInternalOrderSettlementRunOrders implements listInternalOrderSettlementRunOrders operation.
+	//
+	// The orders a settlement run selected (ADR-0064 As built, settlement run), by order code, each with
+	// what became of it: `pending` until its batch ran, then `settled` with its settlement (as
+	// `GET /v1/internal-orders/{id}/settlements` gives it, its reversal included once reversed),
+	// `nothing_to_settle`, or `refused` with the problem its settlement was refused with. Empty while the
+	// run is queued, and for a run that failed before it selected. Filtered by outcome. A run of a company
+	// the caller cannot act in is answered as missing (404). Sortable by: `internal_order_code`.
+	//
+	// GET /v1/internal-order-settlement-runs/{id}/orders
+	ListInternalOrderSettlementRunOrders(ctx context.Context, params ListInternalOrderSettlementRunOrdersParams) (ListInternalOrderSettlementRunOrdersRes, error)
+	// ListInternalOrderSettlementRuns implements listInternalOrderSettlementRuns operation.
+	//
+	// The settlement runs of the companies the caller may act in (ADR-0064 As built, settlement run), each
+	// as `getInternalOrderSettlementRun` gives it, in the order they were started. Filtered by company and
+	// status. Sortable by: `created_at`.
+	//
+	// GET /v1/internal-order-settlement-runs
+	ListInternalOrderSettlementRuns(ctx context.Context, params ListInternalOrderSettlementRunsParams) (ListInternalOrderSettlementRunsRes, error)
 	// ListInternalOrderSettlements implements listInternalOrderSettlements operation.
 	//
 	// The settlements of one internal order (ADR-0064 §3), latest first: each with its period, the day it
@@ -8680,6 +8711,24 @@ type Handler interface {
 	//
 	// POST /v1/depreciation-runs/preview
 	PreviewDepreciationRun(ctx context.Context, req *DepreciationRunPreviewRequest, params PreviewDepreciationRunParams) (PreviewDepreciationRunRes, error)
+	// PreviewInternalOrderSettlementRun implements previewInternalOrderSettlementRun operation.
+	//
+	// What a settlement run of a company up to a fiscal period would settle (ADR-0064 As built, settlement
+	// run), without posting: the orders a run selects (without `internal_order_ids`, every released order
+	// of the company that holds a balance up to the period; with them, those orders), by order code, each
+	// with what its settlement would move (`settle`: the receiver of its rule, the unsettled balance and
+	// on how many accounts), `nothing_to_settle`, or `refused` with the problem the order's settlement
+	// would be refused with by controlling's checks: `controlling.internal_order_not_released`,
+	// `controlling.internal_order_closed`, `controlling.settlement_rule_missing`,
+	// `controlling.settlement_receiver_not_valid` and `controlling.settlement_period_before_last`. What
+	// the ledger refuses of an entry (a period not open, an account blocked, a receiver locked for actual
+	// costs) shows when the run posts, as for `:settle`. The totals count every order selected, not only
+	// this page's. A statement about the moment it ran. Refused as `startInternalOrderSettlementRun`
+	// refuses the request, a run in progress aside. The amounts are ledger amounts, so besides
+	// `controlling.order.read` the caller needs `ledger.entry.read` (`x-also-permissions`).
+	//
+	// POST /v1/internal-order-settlement-runs/preview
+	PreviewInternalOrderSettlementRun(ctx context.Context, req *InternalOrderSettlementRunRequest, params PreviewInternalOrderSettlementRunParams) (PreviewInternalOrderSettlementRunRes, error)
 	// PreviewRevaluation implements previewRevaluation operation.
 	//
 	// Values, without posting, what a revaluation run of a legal entity and ledger at a key date would
@@ -10151,6 +10200,38 @@ type Handler interface {
 	//
 	// POST /v1/depreciation-runs
 	StartDepreciationRun(ctx context.Context, req *DepreciationRunStart, params StartDepreciationRunParams) (StartDepreciationRunRes, error)
+	// StartInternalOrderSettlementRun implements startInternalOrderSettlementRun operation.
+	//
+	// Starts a settlement run of a company's internal orders up to a fiscal period (ADR-0064 As built,
+	// settlement run; SAP's collective settlement CO88, from memory): the run is written `queued` with its
+	// Operation (kind `controlling.settle`, its `resource` the run) and carried out as a workflow, or in
+	// process in a cell without a workflow engine, as the person who started it. It selects, once it
+	// starts, the orders `POST /v1/internal-order-settlement-runs/preview` shows: without
+	// `internal_order_ids`, every released order of the company that holds a balance up to the period;
+	// with them, those orders. It settles each in batches of 50 by order id, one transaction per batch,
+	// through the single order's settlement (`POST /v1/internal-orders/{id}:settle`, without its
+	// `If-Match`: the run reads each order under its row lock): one journal entry per order, kept, audited
+	// and published as InternalOrderSettled. An order that order's settlement refuses (no settlement rule,
+	// a receiver not valid on the period's last day, a period before its last settlement, a period not
+	// open, an order not released, ...) is recorded as `refused` with the problem and the run goes on; one
+	// with nothing left to settle is recorded as `nothing_to_settle`. What became of each order is
+	// `GET /v1/internal-order-settlement-runs/{id}/orders`. A run of a period settles each order's balance
+	// up to it once: a second run of the period settles nothing again, as a second `:settle` does not.
+	// Refused: a legal entity the caller cannot act in (422 `request.reference_not_found`); an order named
+	// twice or that is none of the company's (422 `controlling.settlement_run_orders_invalid`); a fiscal
+	// year not set up (422 `ledger.no_fiscal_period`) or a period that is no regular posting period of it
+	// (422 `controlling.period_not_regular`); a run of the company already queued or running (409
+	// `controlling.settlement_run_in_progress`, whose detail names it). Cancelling the Operation
+	// (`POST /v1/operations/{id}:cancel`) stops the run at its next step, which fails it with
+	// `controlling.settlement_run_cancelled`; the batches already settled stay settled. A requester
+	// blocked or deprovisioned since the start fails the run at its next step with
+	// `identity.principal_blocked` (PO 2026-11-03). A step failing on an error of the machinery is tried
+	// five times; one that outlasts them fails the run, and its Operation, with `platform.internal`.
+	// Audited. The amounts are ledger amounts, so besides `controlling.order.settle` the caller needs
+	// `ledger.entry.read` (`x-also-permissions`). Agents may not start a run.
+	//
+	// POST /v1/internal-order-settlement-runs
+	StartInternalOrderSettlementRun(ctx context.Context, req *InternalOrderSettlementRunRequest, params StartInternalOrderSettlementRunParams) (StartInternalOrderSettlementRunRes, error)
 	// StartMigrationRun implements startMigrationRun operation.
 	//
 	// Extracts, transforms and loads the scope; the run becomes `loaded`, or `failed`. Requires status

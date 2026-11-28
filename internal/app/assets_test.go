@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/mustie7iy/agentic-erp/internal/assets"
+	"github.com/mustie7iy/agentic-erp/internal/controlling"
 	"github.com/mustie7iy/agentic-erp/internal/mrp"
 	"github.com/mustie7iy/agentic-erp/internal/workflows"
 )
@@ -25,4 +26,14 @@ func TestMrpKind(t *testing.T) {
 	if workflows.MrpKind != mrp.KindRun {
 		t.Errorf("got %s, want %s", workflows.MrpKind, mrp.KindRun)
 	}
+}
+
+// TestSettleKind: the workflows dispatcher names a settlement run's
+// Operation kind as the controlling context writes it (ADR-0064 As built
+// T60l), and the controlling context implements the workflow's port.
+func TestSettleKind(t *testing.T) {
+	if workflows.SettleKind != controlling.KindSettle {
+		t.Errorf("got %s, want %s", workflows.SettleKind, controlling.KindSettle)
+	}
+	var _ workflows.Settlement = Controlling(Config{})
 }

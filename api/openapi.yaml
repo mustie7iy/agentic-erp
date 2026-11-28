@@ -8943,6 +8943,239 @@ paths:
           $ref: "#/components/responses/TooManyRequests"
         "503":
           $ref: "#/components/responses/ServiceUnavailable"
+  /v1/internal-order-settlement-runs:
+    post:
+      operationId: startInternalOrderSettlementRun
+      tags:
+        - controlling
+      summary: Start a settlement run
+      description: "Starts a settlement run of a company's internal orders up to a fiscal period (ADR-0064 As built, settlement run; SAP's collective settlement CO88, from memory): the run is written `queued` with its Operation (kind `controlling.settle`, its `resource` the run) and carried out as a workflow, or in process in a cell without a workflow engine, as the person who started it. It selects, once it starts, the orders `POST /v1/internal-order-settlement-runs/preview` shows: without `internal_order_ids`, every released order of the company that holds a balance up to the period; with them, those orders. It settles each in batches of 50 by order id, one transaction per batch, through the single order's settlement (`POST /v1/internal-orders/{id}:settle`, without its `If-Match`: the run reads each order under its row lock): one journal entry per order, kept, audited and published as InternalOrderSettled. An order that order's settlement refuses (no settlement rule, a receiver not valid on the period's last day, a period before its last settlement, a period not open, an order not released, ...) is recorded as `refused` with the problem and the run goes on; one with nothing left to settle is recorded as `nothing_to_settle`. What became of each order is `GET /v1/internal-order-settlement-runs/{id}/orders`. A run of a period settles each order's balance up to it once: a second run of the period settles nothing again, as a second `:settle` does not. Refused: a legal entity the caller cannot act in (422 `request.reference_not_found`); an order named twice or that is none of the company's (422 `controlling.settlement_run_orders_invalid`); a fiscal year not set up (422 `ledger.no_fiscal_period`) or a period that is no regular posting period of it (422 `controlling.period_not_regular`); a run of the company already queued or running (409 `controlling.settlement_run_in_progress`, whose detail names it). Cancelling the Operation (`POST /v1/operations/{id}:cancel`) stops the run at its next step, which fails it with `controlling.settlement_run_cancelled`; the batches already settled stay settled. A requester blocked or deprovisioned since the start fails the run at its next step with `identity.principal_blocked` (PO 2026-11-03). A step failing on an error of the machinery is tried five times; one that outlasts them fails the run, and its Operation, with `platform.internal`. Audited. The amounts are ledger amounts, so besides `controlling.order.settle` the caller needs `ledger.entry.read` (`x-also-permissions`). Agents may not start a run."
+      x-permission: controlling.order.settle
+      x-also-permissions:
+        - ledger.entry.read
+      x-agent: false
+      x-problem-codes:
+        - controlling.period_not_regular
+        - controlling.settlement_run_in_progress
+        - controlling.settlement_run_orders_invalid
+        - ledger.no_fiscal_period
+        - request.reference_not_found
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        description: The run to start.
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/InternalOrderSettlementRunRequest"
+            examples:
+              all:
+                summary: Settle every released order of the company up to November
+                value:
+                  legal_entity_id: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d01"
+                  fiscal_year: 2026
+                  fiscal_period: 11
+      responses:
+        "202":
+          description: "Accepted; the run continues as a long-running operation. Poll the Operation at `Location`; its `resource` is the run (`GET /v1/internal-order-settlement-runs/{id}`)."
+          headers:
+            Location:
+              $ref: "#/components/headers/Location"
+            Idempotent-Replayed:
+              $ref: "#/components/headers/IdempotentReplayed"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Operation"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+    get:
+      operationId: listInternalOrderSettlementRuns
+      tags:
+        - controlling
+      summary: List settlement runs
+      description: "The settlement runs of the companies the caller may act in (ADR-0064 As built, settlement run), each as `getInternalOrderSettlementRun` gives it, in the order they were started. Filtered by company and status. Sortable by: `created_at`."
+      x-permission: controlling.order.read
+      x-also-permissions:
+        - ledger.entry.read
+      x-problem-codes:
+        - request.invalid_order_by
+        - request.invalid_page_size
+        - request.invalid_page_token
+      parameters:
+        - name: legal_entity_id
+          in: query
+          required: false
+          description: Only the runs of this company.
+          schema:
+            type: string
+            format: uuid
+        - name: status
+          in: query
+          required: false
+          description: Only runs in this status.
+          schema:
+            type: string
+            maxLength: 20
+            description: "Settlement run status. Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1."
+            x-extensible-enum: [queued, running, completed, failed]
+        - $ref: "#/components/parameters/PageSize"
+        - $ref: "#/components/parameters/PageToken"
+        - $ref: "#/components/parameters/OrderBy"
+      responses:
+        "200":
+          description: One page of settlement runs.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/InternalOrderSettlementRunPage"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+  /v1/internal-order-settlement-runs/preview:
+    post:
+      operationId: previewInternalOrderSettlementRun
+      tags:
+        - controlling
+      summary: Preview a settlement run
+      description: "What a settlement run of a company up to a fiscal period would settle (ADR-0064 As built, settlement run), without posting: the orders a run selects (without `internal_order_ids`, every released order of the company that holds a balance up to the period; with them, those orders), by order code, each with what its settlement would move (`settle`: the receiver of its rule, the unsettled balance and on how many accounts), `nothing_to_settle`, or `refused` with the problem the order's settlement would be refused with by controlling's checks: `controlling.internal_order_not_released`, `controlling.internal_order_closed`, `controlling.settlement_rule_missing`, `controlling.settlement_receiver_not_valid` and `controlling.settlement_period_before_last`. What the ledger refuses of an entry (a period not open, an account blocked, a receiver locked for actual costs) shows when the run posts, as for `:settle`. The totals count every order selected, not only this page's. A statement about the moment it ran. Refused as `startInternalOrderSettlementRun` refuses the request, a run in progress aside. The amounts are ledger amounts, so besides `controlling.order.read` the caller needs `ledger.entry.read` (`x-also-permissions`)."
+      x-permission: controlling.order.read
+      x-also-permissions:
+        - ledger.entry.read
+      x-autonomy: read
+      x-slo-class: report
+      x-problem-codes:
+        - controlling.period_not_regular
+        - controlling.settlement_run_orders_invalid
+        - ledger.no_fiscal_period
+        - request.invalid_page_size
+        - request.invalid_page_token
+        - request.reference_not_found
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+        - $ref: "#/components/parameters/PageSize"
+        - $ref: "#/components/parameters/PageToken"
+      requestBody:
+        description: The run to preview.
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/InternalOrderSettlementRunRequest"
+      responses:
+        "200":
+          description: "One page of the orders the run would select, and the totals of all of them."
+          headers:
+            Idempotent-Replayed:
+              $ref: "#/components/headers/IdempotentReplayed"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/InternalOrderSettlementRunPreview"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+  "/v1/internal-order-settlement-runs/{id}":
+    get:
+      operationId: getInternalOrderSettlementRun
+      tags:
+        - controlling
+      summary: Get a settlement run
+      description: "One settlement run (ADR-0064 As built, settlement run): its company and period, the orders it was named (none: every released order with a balance), its status and Operation, once it started the number of orders it selected and how many it settled, found nothing to settle in, refused or has still to process, the total it settled, and the problem that failed it. What became of each order is `GET /v1/internal-order-settlement-runs/{id}/orders`. A run of a company the caller cannot act in is answered as missing (404). The amounts are ledger amounts, so besides `controlling.order.read` the caller needs `ledger.entry.read` (`x-also-permissions`)."
+      x-permission: controlling.order.read
+      x-also-permissions:
+        - ledger.entry.read
+      x-problem-codes: []
+      parameters:
+        - $ref: "#/components/parameters/Id"
+      responses:
+        "200":
+          description: The run.
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/InternalOrderSettlementRun"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+  "/v1/internal-order-settlement-runs/{id}/orders":
+    get:
+      operationId: listInternalOrderSettlementRunOrders
+      tags:
+        - controlling
+      summary: List a settlement run's orders
+      description: "The orders a settlement run selected (ADR-0064 As built, settlement run), by order code, each with what became of it: `pending` until its batch ran, then `settled` with its settlement (as `GET /v1/internal-orders/{id}/settlements` gives it, its reversal included once reversed), `nothing_to_settle`, or `refused` with the problem its settlement was refused with. Empty while the run is queued, and for a run that failed before it selected. Filtered by outcome. A run of a company the caller cannot act in is answered as missing (404). Sortable by: `internal_order_code`."
+      x-permission: controlling.order.read
+      x-also-permissions:
+        - ledger.entry.read
+      x-problem-codes:
+        - request.invalid_order_by
+        - request.invalid_page_size
+        - request.invalid_page_token
+      parameters:
+        - $ref: "#/components/parameters/Id"
+        - name: outcome
+          in: query
+          required: false
+          description: Only the orders with this outcome.
+          schema:
+            type: string
+            maxLength: 20
+            description: "Outcome of an order in a settlement run. Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1."
+            x-extensible-enum: [pending, settled, nothing_to_settle, refused]
+        - $ref: "#/components/parameters/PageSize"
+        - $ref: "#/components/parameters/PageToken"
+        - $ref: "#/components/parameters/OrderBy"
+      responses:
+        "200":
+          description: One page of the run's orders.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/InternalOrderSettlementRunOrderPage"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
   "/v1/internal-orders/{id}:close":
     post:
       operationId: closeInternalOrder
@@ -54539,6 +54772,144 @@ components:
           format: int64
           description: "Planner estimate of the total number of matches; present only when `include=total_estimate` was requested and the estimate is cheap."
           minimum: 0
+    InternalOrderSettlementRunRequest:
+      type: object
+      description: "A settlement run of a company up to a fiscal period, or its preview: every released order of the company that holds a balance up to the period, or the orders named."
+      required: [legal_entity_id, fiscal_year, fiscal_period]
+      properties:
+        legal_entity_id: {type: string, format: uuid, description: "The company whose orders are settled."}
+        fiscal_year: {type: integer, format: int32, minimum: 1900, maximum: 2999, description: "The fiscal year of the period, one set up for the company."}
+        fiscal_period: {type: integer, format: int32, minimum: 1, maximum: 16, description: "A regular posting period of the fiscal year: each order's balance up to it is settled, the entries dated its last day."}
+        internal_order_ids:
+          type: array
+          minItems: 1
+          maxItems: 500
+          uniqueItems: true
+          items: {type: string, format: uuid}
+          description: "Only these orders of the company, whatever their status or balance: each is settled, found with nothing to settle, or refused; absent, every released order holding a balance up to the period."
+      additionalProperties: false
+      examples:
+        - legal_entity_id: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d01"
+          fiscal_year: 2026
+          fiscal_period: 11
+    InternalOrderSettlementRunRefusal:
+      type: object
+      description: "The problem an order's settlement was, or would be, refused with: its code and detail, as `POST /v1/internal-orders/{id}:settle` answers it."
+      required: [code, detail]
+      properties:
+        code: {type: string, description: "The problem's code, such as `controlling.settlement_rule_missing`."}
+        detail: {type: string, description: "The problem's detail."}
+    InternalOrderSettlementRunPreviewOrder:
+      type: object
+      description: "What a settlement run would do with one order."
+      required: [internal_order_id, internal_order_code, internal_order_name, outcome]
+      properties:
+        internal_order_id: {type: string, format: uuid, description: "The order (`GET /v1/internal-orders/{id}`)."}
+        internal_order_code: {type: string, description: "The order's code."}
+        internal_order_name: {type: string, description: "The order's name."}
+        outcome:
+          type: string
+          x-extensible-enum: [settle, nothing_to_settle, refused]
+          description: "`settle`: its settlement would move `amount`; `nothing_to_settle`: it holds no balance up to the period (only an order named); `refused`: its settlement would be refused (`refusal`). Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1."
+        receiver_cost_center_id: {type: string, format: uuid, description: "The receiver of its settlement rule; absent without a rule."}
+        receiver_cost_center_code: {type: string, description: "That cost center's code."}
+        amount: {$ref: "#/components/schemas/Money", description: "Its unsettled balance up to the period, the total of its accounts' balances in the company's local currency; absent when it holds none."}
+        account_count: {type: integer, format: int32, minimum: 0, description: "On how many accounts it holds a balance up to the period."}
+        refusal: {$ref: "#/components/schemas/InternalOrderSettlementRunRefusal", description: "Why its settlement would be refused; absent unless `refused`."}
+    InternalOrderSettlementRunPreview:
+      type: object
+      description: "What a settlement run would settle (ADR-0064 As built, settlement run): one page of the orders it selects, by order code, and the totals of all of them."
+      required: [legal_entity_id, company_code, fiscal_year, fiscal_period, posting_date, orders_selected, orders_to_settle, orders_refused, amount, items]
+      properties:
+        legal_entity_id: {type: string, format: uuid, description: "The company."}
+        company_code: {type: string, description: "Its code."}
+        fiscal_year: {type: integer, format: int32, description: "The fiscal year."}
+        fiscal_period: {type: integer, format: int32, description: "The period settled up to."}
+        posting_date: {type: string, format: date, description: "The period's last day, the date the entries would be posted on."}
+        orders_selected: {type: integer, format: int32, minimum: 0, description: "The orders the run selects."}
+        orders_to_settle: {type: integer, format: int32, minimum: 0, description: "Of them, those it would settle."}
+        orders_refused: {type: integer, format: int32, minimum: 0, description: "Of them, those whose settlement would be refused."}
+        amount: {$ref: "#/components/schemas/Money", description: "What it would settle in all, in the company's local currency."}
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/InternalOrderSettlementRunPreviewOrder"
+          description: "The orders on this page."
+        next_page_token: {type: string, maxLength: 2048, description: "Opaque cursor for the next page; absent on the last page. Pass it with the same request body."}
+    InternalOrderSettlementRun:
+      description: "A settlement run of a company's internal orders up to a fiscal period (ADR-0064 As built, settlement run)."
+      allOf:
+        - $ref: "#/components/schemas/AuditFields"
+        - type: object
+          required: [legal_entity_id, company_code, fiscal_year, fiscal_period, posting_date, status, operation_id]
+          properties:
+            legal_entity_id: {type: string, format: uuid, description: "The company.", readOnly: true}
+            company_code: {type: string, description: "Its code.", readOnly: true}
+            fiscal_year: {type: integer, format: int32, description: "The fiscal year.", readOnly: true}
+            fiscal_period: {type: integer, format: int32, description: "The period settled up to.", readOnly: true}
+            posting_date: {type: string, format: date, description: "The period's last day, the date its entries are posted on.", readOnly: true}
+            internal_order_ids:
+              type: array
+              items: {type: string, format: uuid}
+              description: "The orders it was named; absent when it settles every released order holding a balance."
+              readOnly: true
+            status:
+              type: string
+              x-extensible-enum: [queued, running, completed, failed]
+              description: "`queued` until it starts, `running` once it selected its orders, then `completed` (each order settled, found with nothing to settle or refused) or `failed` (`error`). Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1."
+              readOnly: true
+            operation_id: {type: string, format: uuid, description: "Its Operation (`GET /v1/operations/{id}`).", readOnly: true}
+            orders_selected: {type: integer, format: int32, minimum: 0, description: "The orders it selected; absent until it started.", readOnly: true}
+            orders_settled: {type: integer, format: int32, minimum: 0, description: "Of them, those it settled; absent until it started.", readOnly: true}
+            orders_nothing_to_settle: {type: integer, format: int32, minimum: 0, description: "Those it found with nothing to settle; absent until it started.", readOnly: true}
+            orders_refused: {type: integer, format: int32, minimum: 0, description: "Those whose settlement was refused; absent until it started.", readOnly: true}
+            orders_pending: {type: integer, format: int32, minimum: 0, description: "Those it has still to process (left so by a run that failed); absent until it started.", readOnly: true}
+            amount_settled: {$ref: "#/components/schemas/Money", description: "What it settled in all, in the company's local currency, its settlements' amounts as they were posted (a settlement reversed since included); absent until it started."}
+            error: {$ref: "#/components/schemas/InternalOrderSettlementRunRefusal", description: "The problem that failed it: `controlling.settlement_run_cancelled` (its Operation cancelled), `identity.principal_blocked` (its requester no longer active), `platform.internal` (an error that outlasted its retries); absent unless it failed."}
+    InternalOrderSettlementRunPage:
+      type: object
+      description: One page of settlement runs.
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/InternalOrderSettlementRun"
+          description: The runs on this page.
+        next_page_token:
+          type: string
+          description: "Opaque cursor for the next page; absent on the last page."
+          maxLength: 2048
+    InternalOrderSettlementRunOrder:
+      type: object
+      description: "What became of one order a settlement run selected."
+      required: [internal_order_id, internal_order_code, internal_order_name, outcome]
+      properties:
+        internal_order_id: {type: string, format: uuid, description: "The order (`GET /v1/internal-orders/{id}`)."}
+        internal_order_code: {type: string, description: "The order's code."}
+        internal_order_name: {type: string, description: "The order's name, as it is now."}
+        outcome:
+          type: string
+          x-extensible-enum: [pending, settled, nothing_to_settle, refused]
+          description: "`pending` until its batch ran; then `settled` (`settlement`), `nothing_to_settle` (no balance left up to the period when its batch ran) or `refused` (`refusal`). Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1."
+        settlement: {$ref: "#/components/schemas/InternalOrderSettlement", description: "Its settlement, with its journal entry; absent unless `settled`."}
+        refusal: {$ref: "#/components/schemas/InternalOrderSettlementRunRefusal", description: "Why its settlement was refused; absent unless `refused`."}
+    InternalOrderSettlementRunOrderPage:
+      type: object
+      description: One page of a settlement run's orders.
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/InternalOrderSettlementRunOrder"
+          description: The orders on this page.
+        next_page_token:
+          type: string
+          description: "Opaque cursor for the next page; absent on the last page."
+          maxLength: 2048
     InternalOrderBalance:
       type: object
       description: "The actual costs of an internal order on one account in one fiscal period (ADR-0064 §2), in the legal entity's local currency."
