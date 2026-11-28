@@ -8541,16 +8541,17 @@ type Invoker interface {
 	// issue checks them (`postOutboundDeliveryGoodsIssue`); another item names neither (422
 	// `inventory.batch_not_allowed`, `inventory.serial_not_allowed`). An item's entries issue at most what
 	// is picked of it and no earlier partial goods issue took (422 `shipping.exceeds_picked_quantity`),
-	// and the delivery keeps something to issue after it: a partial goods issue taking all that is left is
-	// refused (422 `shipping.issues_whole_delivery`): the goods issue (`postOutboundDeliveryGoodsIssue`)
-	// issues the rest and closes the delivery. The issue is a material document of movement type `601` of
-	// its own, posted as the goods issue's (on the company's date today, its `reference` the delivery's
-	// number, the stock there enough, valued, its value posted in one WA entry to the cost of goods sold),
-	// and the order's delivery by it is a delivery of its own (`listSalesDeliveries`), delivering what it
-	// issued with its cost, which billing bills (`createBillingDocument`); the delivery holds that much
-	// less of the order. The delivery stays `created`, lists the issue in `partial_goods_issues` (numbered
-	// from 1) and holds the rest (`open_quantity`), which further partial goods issues or its goods issue
-	// issue; picking it again keeps at least what its partial goods issues took. Audited, and published as
+	// and something picked is left after it for the goods issue: a partial goods issue taking all that is
+	// picked and not issued is refused (422 `shipping.issues_whole_delivery`): the goods issue
+	// (`postOutboundDeliveryGoodsIssue`) issues it, gives back what is not picked and closes the delivery.
+	// The issue is a material document of movement type `601` of its own, posted as the goods issue's (on
+	// the company's date today, its `reference` the delivery's number, the stock there enough, valued, its
+	// value posted in one WA entry to the cost of goods sold), and the order's delivery by it is a
+	// delivery of its own (`listSalesDeliveries`), delivering what it issued with its cost, which billing
+	// bills (`createBillingDocument`); the delivery holds that much less of the order. The delivery stays
+	// `created`, lists the issue in `partial_goods_issues` (numbered from 1) and holds the rest
+	// (`open_quantity`), which further partial goods issues or its goods issue issue; picking it again
+	// keeps at least what its partial goods issues took. Audited, and published as
 	// OutboundDeliveryChanged, MaterialDocumentPosted and SalesOrderDelivered. A retry with the same
 	// `Idempotency-Key` answers the delivery as it left it. A delivery takes at most 999 partial goods
 	// issues (409 `shipping.partial_issues_exhausted`). A warehouse system reports a delivery's goods
@@ -9722,18 +9723,21 @@ type Invoker interface {
 	// nor a document twice (409 `inventory.already_reversed`), nor a purchase order's goods receipt (101)
 	// or return to the supplier (122, S1e2), which are reversed by reversing their goods movement
 	// (`reverseGoodsReceipt`; 409 `inventory.reverse_goods_receipt`), nor an outbound delivery's goods
-	// issue yet (409 `inventory.reverse_goods_issue`), nor a stock transport order's goods issue or
-	// receipt yet (409 `inventory.reverse_stock_transport`), nor a customer's return received into stock
-	// yet (653, S2b4; 409 `inventory.reverse_customer_return`), nor a count's differences (409
-	// `inventory.reverse_count`: a new count corrects the stock); two reversals at once post one. The
-	// reversal moves the stock back, so it is refused when the stock the original received has gone (409
-	// `inventory.insufficient_stock`, naming the material, the location and both quantities). It is
-	// refused, as a posting is, while an open count document counts one of its materials at one of its
-	// storage locations (409 `inventory.posting_blocked`). The material may have been blocked since; the
-	// reversal is still posted. Each line is valued at what its original line was, given back: what the
-	// stock does not take of it at its price now is a price difference, and the value is posted through
-	// the ledger as the original's was, reversed. A document of a company the caller may not act in is not
-	// found (404). Audited, and published as MaterialDocumentPosted. Human-only (`x-agent: false`).
+	// issue (409 `inventory.reverse_goods_issue`: it is reversed by `reverseOutboundDeliveryGoodsIssue`,
+	// or, when the delivery lists the document in its `partial_goods_issues` (S2b5), by
+	// `reverseOutboundDeliveryPartialGoodsIssue` naming its `goods_issue_no`), nor a stock transport
+	// order's goods issue or receipt yet (409 `inventory.reverse_stock_transport`), nor a customer's
+	// return received into stock yet (653, S2b4; 409 `inventory.reverse_customer_return`), nor a count's
+	// differences (409 `inventory.reverse_count`: a new count corrects the stock); two reversals at once
+	// post one. The reversal moves the stock back, so it is refused when the stock the original received
+	// has gone (409 `inventory.insufficient_stock`, naming the material, the location and both
+	// quantities). It is refused, as a posting is, while an open count document counts one of its
+	// materials at one of its storage locations (409 `inventory.posting_blocked`). The material may have
+	// been blocked since; the reversal is still posted. Each line is valued at what its original line was,
+	// given back: what the stock does not take of it at its price now is a price difference, and the value
+	// is posted through the ledger as the original's was, reversed. A document of a company the caller may
+	// not act in is not found (404). Audited, and published as MaterialDocumentPosted. Human-only
+	// (`x-agent: false`).
 	//
 	// POST /v1/material-documents/{id}:reverse
 	ReverseMaterialDocument(ctx context.Context, params ReverseMaterialDocumentParams) (ReverseMaterialDocumentRes, error)
@@ -114805,16 +114809,17 @@ func (c *Client) sendPostOutboundDeliveryGoodsIssue(ctx context.Context, request
 // issue checks them (`postOutboundDeliveryGoodsIssue`); another item names neither (422
 // `inventory.batch_not_allowed`, `inventory.serial_not_allowed`). An item's entries issue at most what
 // is picked of it and no earlier partial goods issue took (422 `shipping.exceeds_picked_quantity`),
-// and the delivery keeps something to issue after it: a partial goods issue taking all that is left is
-// refused (422 `shipping.issues_whole_delivery`): the goods issue (`postOutboundDeliveryGoodsIssue`)
-// issues the rest and closes the delivery. The issue is a material document of movement type `601` of
-// its own, posted as the goods issue's (on the company's date today, its `reference` the delivery's
-// number, the stock there enough, valued, its value posted in one WA entry to the cost of goods sold),
-// and the order's delivery by it is a delivery of its own (`listSalesDeliveries`), delivering what it
-// issued with its cost, which billing bills (`createBillingDocument`); the delivery holds that much
-// less of the order. The delivery stays `created`, lists the issue in `partial_goods_issues` (numbered
-// from 1) and holds the rest (`open_quantity`), which further partial goods issues or its goods issue
-// issue; picking it again keeps at least what its partial goods issues took. Audited, and published as
+// and something picked is left after it for the goods issue: a partial goods issue taking all that is
+// picked and not issued is refused (422 `shipping.issues_whole_delivery`): the goods issue
+// (`postOutboundDeliveryGoodsIssue`) issues it, gives back what is not picked and closes the delivery.
+// The issue is a material document of movement type `601` of its own, posted as the goods issue's (on
+// the company's date today, its `reference` the delivery's number, the stock there enough, valued, its
+// value posted in one WA entry to the cost of goods sold), and the order's delivery by it is a
+// delivery of its own (`listSalesDeliveries`), delivering what it issued with its cost, which billing
+// bills (`createBillingDocument`); the delivery holds that much less of the order. The delivery stays
+// `created`, lists the issue in `partial_goods_issues` (numbered from 1) and holds the rest
+// (`open_quantity`), which further partial goods issues or its goods issue issue; picking it again
+// keeps at least what its partial goods issues took. Audited, and published as
 // OutboundDeliveryChanged, MaterialDocumentPosted and SalesOrderDelivered. A retry with the same
 // `Idempotency-Key` answers the delivery as it left it. A delivery takes at most 999 partial goods
 // issues (409 `shipping.partial_issues_exhausted`). A warehouse system reports a delivery's goods
@@ -126662,18 +126667,21 @@ func (c *Client) sendReverseJournalEntry(ctx context.Context, request OptJournal
 // nor a document twice (409 `inventory.already_reversed`), nor a purchase order's goods receipt (101)
 // or return to the supplier (122, S1e2), which are reversed by reversing their goods movement
 // (`reverseGoodsReceipt`; 409 `inventory.reverse_goods_receipt`), nor an outbound delivery's goods
-// issue yet (409 `inventory.reverse_goods_issue`), nor a stock transport order's goods issue or
-// receipt yet (409 `inventory.reverse_stock_transport`), nor a customer's return received into stock
-// yet (653, S2b4; 409 `inventory.reverse_customer_return`), nor a count's differences (409
-// `inventory.reverse_count`: a new count corrects the stock); two reversals at once post one. The
-// reversal moves the stock back, so it is refused when the stock the original received has gone (409
-// `inventory.insufficient_stock`, naming the material, the location and both quantities). It is
-// refused, as a posting is, while an open count document counts one of its materials at one of its
-// storage locations (409 `inventory.posting_blocked`). The material may have been blocked since; the
-// reversal is still posted. Each line is valued at what its original line was, given back: what the
-// stock does not take of it at its price now is a price difference, and the value is posted through
-// the ledger as the original's was, reversed. A document of a company the caller may not act in is not
-// found (404). Audited, and published as MaterialDocumentPosted. Human-only (`x-agent: false`).
+// issue (409 `inventory.reverse_goods_issue`: it is reversed by `reverseOutboundDeliveryGoodsIssue`,
+// or, when the delivery lists the document in its `partial_goods_issues` (S2b5), by
+// `reverseOutboundDeliveryPartialGoodsIssue` naming its `goods_issue_no`), nor a stock transport
+// order's goods issue or receipt yet (409 `inventory.reverse_stock_transport`), nor a customer's
+// return received into stock yet (653, S2b4; 409 `inventory.reverse_customer_return`), nor a count's
+// differences (409 `inventory.reverse_count`: a new count corrects the stock); two reversals at once
+// post one. The reversal moves the stock back, so it is refused when the stock the original received
+// has gone (409 `inventory.insufficient_stock`, naming the material, the location and both
+// quantities). It is refused, as a posting is, while an open count document counts one of its
+// materials at one of its storage locations (409 `inventory.posting_blocked`). The material may have
+// been blocked since; the reversal is still posted. Each line is valued at what its original line was,
+// given back: what the stock does not take of it at its price now is a price difference, and the value
+// is posted through the ledger as the original's was, reversed. A document of a company the caller may
+// not act in is not found (404). Audited, and published as MaterialDocumentPosted. Human-only
+// (`x-agent: false`).
 //
 // POST /v1/material-documents/{id}:reverse
 func (c *Client) ReverseMaterialDocument(ctx context.Context, params ReverseMaterialDocumentParams) (ReverseMaterialDocumentRes, error) {
