@@ -2118,23 +2118,30 @@ the product owner):
   not in its comparisons (`received`). (4) The customer items' read takes
   its currencies' exponents by scalar lookup (`receivableSelect`): as
   joins, the planner, expecting two rows, rescanned the items once per
-  currency of `ref.currency` and spilled to disk, a quarter of the read.
+  currency of `ref.currency` and spilled to disk, 15-40% of the read.
   (5) `OpenItems.Offsetting` and `Sources` pass entry ids as 16 bytes
   (`entryArrays`), which pgx sends as binary uuids rather than through
   `uuid.UUID`'s text `driver.Valuer`. No index, migration or contract
   change.
 - **Figures** (scale 1, the median and the slowest of 20, on the shared
   10-core machine, other lanes' gates beside; each run started at a load
-  below 6, which rose to 9-14 during it). Before, on this data: the
+  below 6, and the loads at their ends were 3.9 to 44). Before, on this data: the
   company's forecast 3.30/3.82, 3.14/3.32, 3.07/3.30, 3.12/3.33,
   3.23/3.41 and 3.42/4.44 s; the group's 3.80/4.17, 3.23/3.35, 3.24/3.32,
   3.38/4.44, 3.21/3.23 and 4.00/5.21 s. After: the company's 3.20/3.99,
-  2.88/3.19, 3.24/3.59, 2.85/3.18 and 2.70/2.88 s; the group's 3.51/4.26,
-  3.76/4.31, 4.39/6.18, 3.18/3.45 and 2.98/3.08 s. Run back to back
+  2.88/3.19, 3.24/3.59, 2.85/3.18, 2.70/2.88, 2.87/3.00, 2.83/2.88 and
+  2.76/2.92 s; the group's 3.51/4.26, 3.76/4.31, 4.39/6.18, 3.18/3.45,
+  2.98/3.08, 3.14/3.42, 2.97/3.23 and 3.06/3.17 s (the last three of each
+  the final tip's, loads 5.3-7.1 at their ends). Run back to back
   (before, after, before, after) the company's median fell 8-16% and the
-  group's 6-7%; the noise of the machine is as large as the gain, and
-  either budget passes 3 s only when the machine stays quiet through the
-  run. At the suppliers' volumes (100,000 and 20,000 customer items per
+  group's 6-7%; the noise of the machine is as large as the gain. At
+  scale 1 the company's budget held 3 s in three runs of eight after and
+  none of six before; the group's in none (its best p95 3.08 s, after;
+  five of its eight medians after over 3 s). Against scale 2's 6 s, the scale `make
+  ci-local` and the runs on main use, every p95 above is inside but one
+  of the group's after, at load 44 (6.18 s); the final tip's run at scale
+  2 (load 5.3 to 4.0) passed all three: the position 0.62/0.70 s, the
+  company's forecast 2.71/2.91 s, the group's 2.96/3.10 s. At the suppliers' volumes (100,000 and 20,000 customer items per
   company) one run measured 3.72/3.87 s and 4.47/6.33 s. The cash
   position: 0.61-0.72/0.71-0.85 s throughout, unchanged.
 - **The way on** (for the product owner; not built). The 1.5 s median
