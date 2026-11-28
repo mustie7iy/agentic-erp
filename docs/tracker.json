@@ -7611,6 +7611,13 @@
       "r": "internal/analytics agent.go, render.go · AnalyticsCell.currency · ADR-0044 (never sums foreign currency) · invmetrics' review (pre-existing)",
       "src": "review:batch99",
       "c": []
+     },
+     {
+      "s": "T",
+      "t": "The analytics source names its permissions (Source.Permissions) in another order than its database path reads them, and the store path (store.Source.permitted) authorizes in Permissions' order to answer as the database path would: Facts lists the plan categories (controlling.plan.read) after the ledgers and before the centers and every company's accounts, journal and other lists, and reads ledger.account.read first through /v1/accounts only when it builds no journal lines, while Permissions names controlling.plan.read after the datasets before it. So a caller lacking two of them can be refused naming one permission on the database path and another on the store path (refused either way: no security effect). To build: Permissions in Facts' read order for every set of datasets, with a test that both paths name the same missing permission",
+      "r": "internal/analytics source.go Permissions, Facts, FactDatasets · plan.go readPlanCategories · store/store.go permitted · ADR-0044 · ccplan's backlog",
+      "src": "review:batch99",
+      "c": []
      }
     ]
    },

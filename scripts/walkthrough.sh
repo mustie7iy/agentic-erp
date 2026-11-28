@@ -14423,12 +14423,14 @@ step_goods_movements() {
 # row for row, with the plant's valuations as the API lists them (the
 # authoritative figure, lineage): each material's quantity in its base
 # unit and value in CAD. Rita, who reads no material or valuation, gets
-# no row.
+# no row. Another plant by its id as the argument (step 166 asks again
+# after the returns, 122 in Toronto and 653 in Montreal, have moved the
+# valuations).
 stock_analytics() {
-  local plant q got want plain
+  local plant_id=${1:-$PLANT} plant q got want plain
   say "Ines asks the semantic layer for the plant's stock as it is now: stock_quantity, in each material's base unit,"
   say "and stock_value, in Maple's CAD, by material and material group (ADR-0044 As built, inventory metrics):"
-  QUIET=1 api 200 '' listMaterialValuations -p "plant_id=$PLANT" -p page_size=200
+  QUIET=1 api 200 '' listMaterialValuations -p "plant_id=$plant_id" -p page_size=200
   expect "the plant's valuations on one page" "$(field '.next_page_token // ""')" ""
   plant=$(field '.items[0].plant_code')
   # A quantity without its trailing zeros: the valuations write 188, the
@@ -19022,6 +19024,10 @@ step_return_into_stock() {
   as ines
   say "The 653 is not reversed by hand (a reversal of a return is Later):"
   refused 409 inventory.reverse_customer_return reverseMaterialDocument -p "id=$md" -if-match "$tag"
+  say "The returns moved the valuations (step 130's 122 in Toronto, this 653 in Montreal): the stock metrics read them"
+  say "as the valuations list them, in both plants:"
+  stock_analytics
+  stock_analytics "$MONTREAL"
   passed
 }
 

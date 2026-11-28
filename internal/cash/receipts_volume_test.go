@@ -147,6 +147,8 @@ func budgetReceiptsWant(perCompany, orders, companies int, usd bool) map[string]
 		}
 		want[k.currency] = w
 	}
+	// Bound: at most 2,000 open orders of four items under 112.00 a company
+	// and five companies, far inside int64.
 	w := want["CAD"]
 	for n := 5; n <= orders; n += 5 {
 		for i := 2; i <= 5; i++ {
@@ -203,7 +205,12 @@ func wantReceipts(t *testing.T, currencies []any, want map[string]receiptTotals)
 	}
 }
 
-// receiptsIn adds up a currency's receipts' flows over its buckets.
+// receiptsIn adds up a currency's receipts' flows over its buckets. Every
+// receipt of budgetReceipts' data falls inside them: the default buckets
+// end on 2027-04-16, the last open order is due about 2027-03-12 (its
+// delivery 2027-02-10 plus net 30) and the last customer item about
+// 2026-06-30, so beyond holds none (it holds supplier items, so it is not
+// checked here); a later horizon change fails the sums, not passes them.
 func receiptsIn(t *testing.T, currency map[string]any) receiptTotals {
 	t.Helper()
 	// Bound: the flows of budgetReceipts' data, as budgetReceiptsWant's.
