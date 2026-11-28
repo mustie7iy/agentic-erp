@@ -144,6 +144,18 @@ func TestSimulation(t *testing.T) {
 	if got, err := sim(reader{}).Simulate(ctx, nil, section(t, func(a *config.Analytics) { metric(a, "revenue").Label = "Sales" }), 0); err != nil || !got.Passed || got.Summary != "" {
 		t.Errorf("words only: got %+v, %v; want a silent pass", got, err)
 	}
+	// A plan metric's value is of the plan category a query names, which a
+	// simulation names none of (T56i3): it passes, naming them.
+	plans := section(t, func(a *config.Analytics) {
+		metric(a, "plan_amount").Filter = map[string][]string{"center_kind": {"profit_center"}}
+	})
+	got, err := sim(reader{}).Simulate(ctx, nil, plans, 0)
+	if want := "Metric definitions change for plan_amount, plan_variance: they read a plan, whose values are of the plan category a query names, so they are not simulated."; err != nil || !got.Passed || got.Summary != want {
+		t.Errorf("plan metrics: got %+v, %v; want a pass saying %q", got, err, want)
+	}
+	if names := got.Detail["metrics_not_simulated"]; !slices.Equal(names.([]string), []string{"plan_amount", "plan_variance"}) {
+		t.Errorf("plan metrics not simulated: got %v, want plan_amount and plan_variance", names)
+	}
 	pgtest.CheckErr(t, errOf(sim(reader{}).Simulate(ctx, section(t, broken), nil, 0)), "the base model")
 	pgtest.CheckErr(t, errOf(sim(reader{}).Simulate(ctx, nil, section(t, broken), 0)), "the proposed model")
 	pgtest.CheckErr(t, errOf(sim(reader{}).Simulate(ctx, nil, margin, 0)), "no transaction and principal")
@@ -151,6 +163,21 @@ func TestSimulation(t *testing.T) {
 		got, err := Simulation{Endpoints: &Endpoints{Companies: codes{}}}.Simulate(ctx, nil, margin, 0)
 		if err != nil || got.Passed || !strings.Contains(got.Summary, "operating_margin could not be computed") {
 			t.Errorf("no store: got %+v, %v; want a failed simulation", got, err)
+		}
+		// The plans' actual not computed, its plan variance named not
+		// simulated beside it (T56i3).
+		actuals := section(t, func(a *config.Analytics) {
+			metric(a, "cost_center_actual_amount").Filter = map[string][]string{"account_type": {"expense"}}
+		})
+		got, err = Simulation{Endpoints: &Endpoints{Companies: codes{}}}.Simulate(ctx, nil, actuals, 0)
+		if err != nil || got.Passed {
+			t.Fatalf("no store, the plans' actual: got %+v, %v; want a failed simulation", got, err)
+		}
+		if names := got.Detail["metrics_not_computed"]; !slices.Equal(names.([]string), []string{"cost_center_actual_amount"}) {
+			t.Errorf("no store, not computed: got %v, want cost_center_actual_amount", names)
+		}
+		if names := got.Detail["metrics_not_simulated"]; !slices.Equal(names.([]string), []string{"plan_variance"}) {
+			t.Errorf("no store, not simulated: got %v, want plan_variance", names)
 		}
 		failing := Simulation{Endpoints: &Endpoints{Companies: codes{errors.New("directory down")}}}
 		pgtest.CheckErr(t, errOf(failing.Simulate(ctx, nil, margin, 0)), "directory down")
@@ -186,6 +213,21 @@ func TestSimulation(t *testing.T) {
 		}
 		if values := got.Detail["metrics"].([]MetricChange)[0].Values; len(values) != 1 || values[0].Before != "" || values[0].After != "" {
 			t.Errorf("a ratio over zero: got %+v, want one blank value on both sides", values)
+		}
+		// The actual a plan is compared with is simulated, the variances
+		// derived from it with a plan are named not simulated.
+		actuals := section(t, func(a *config.Analytics) {
+			metric(a, "cost_center_actual_amount").Filter = map[string][]string{"account_type": {"expense"}}
+		})
+		got, err = sim(zero).Simulate(ctx, nil, actuals, 0)
+		if err != nil {
+			t.Fatalf("the plans' actual: %v", err)
+		}
+		if names := got.Detail["metrics_not_simulated"]; !slices.Equal(names.([]string), []string{"plan_variance"}) {
+			t.Errorf("the plans' actual, not simulated: got %v, want the cost centers' variance", names)
+		}
+		if changes := got.Detail["metrics"].([]MetricChange); len(changes) != 1 || changes[0].Metric != "cost_center_actual_amount" {
+			t.Errorf("the plans' actual, simulated: got %+v, want cost_center_actual_amount alone", changes)
 		}
 		added := section(t, func(a *config.Analytics) {
 			a.Metrics = append(a.Metrics, config.Metric{Name: "aa_total", Type: analytics.Money, Source: "gl_lines", Aggregate: "sum"})

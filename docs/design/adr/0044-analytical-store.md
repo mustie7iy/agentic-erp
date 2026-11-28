@@ -8,7 +8,8 @@ the store, the ledger filter, the reader's limits; T55f: lifecycle,
 compaction, erasure, rebuild, the sweep, the replica wait, freshness
 metrics, the query endpoint; 2026-11-01: the image's runtime base on
 Debian 13; 2026-11-12, T91a: the sales lines and the sales metrics;
-T91b: the spend lines and the spend metrics)
+T91b: the spend lines and the spend metrics; 2026-11-27: the stock and
+the inventory metrics)
 
 ## Context
 The semantic layer (`internal/analytics`, `semantic.yaml`) answers every
@@ -1443,6 +1444,230 @@ are T56i3.
   (every journal metric by the five dimensions, CC100's reposting under
   "Cost center hundred" and LEAF, a metric filtered by node LEAF, and the
   permissions).
+
+**The plans (T56i3, ADR-0050 §7, §8; decided by default).** A fact
+dataset `plan_lines`, a snapshot rewritten by every run (a batch replaces
+lines, `replaced_by_batch_id`): one row per current plan line of every
+category, the category by its code (`plan_category`), the kind of center
+it plans (`center_kind`, `cost_center` or `profit_center`; a line names
+one, `plan_line_one_center`), the company, the account and the center by
+code, the amount in the company's local currency, debit positive as on the
+journal, dated `period_start`. It joins `accounts`, `cost_centers` and
+`profit_centers` as `gl_lines` does. The semantic layer gains six metrics
+on the database path and the store path alike, parity-tested:
+`cost_center_actual_amount` and `profit_center_actual_amount` (debits less credits of
+the journal's lines on expense and revenue accounts that carry a cost
+center, or a profit center), `plan_amount` and `plan_variance` (the cost
+centers' plan, and `cost_center_actual_amount` less it), and
+`profit_center_plan_amount` and `profit_center_plan_variance` (the profit
+centers' plan, and `profit_center_actual_amount` less it). The last of
+T56i's three slices.
+- *Two kinds of plan, two metrics.* A category's cost center lines and its
+  profit center lines are two plans, which the plan against actual reports
+  read apart (ADR-0050 §8: `GET /v1/cost-center-plan-actual` takes a batch's
+  cost center lines only) and the close's variance report chooses between
+  (its plan category and kind of center, T64h): added together they would
+  count a budget planned both ways twice. So `plan_amount` reads the cost
+  center lines (`center_kind`), the name ADR-0050 §7 gives, and
+  `profit_center_plan_amount` the profit center lines; each is broken down
+  by its own center's code, name and node, not the other kind's, which its
+  lines do not carry, and not by segment, which no plan line carries.
+- *The variance's sign is the reports'*: actual less plan (ADR-0050 §8 As
+  built T56g), on the journal's sign, so a positive variance is more spent,
+  or less earned, than planned. The actual is the reports': the leading
+  ledger's lines on expense and revenue accounts (profit and loss only,
+  P3) that carry that kind of center (`CostCenterActuals` and
+  `ProfitCenterActuals` read no other), so a total, or a figure by account
+  or company, agrees with the report's rows summed, not only a figure by
+  center (review round 1: an actual of every line set the company's
+  unassigned revenue against a cost center budget). Whether a line carries
+  a center is a derived name of `gl_lines` (`cost_center_assigned`,
+  `profit_center_assigned`: its code neither null nor empty), as a metric's
+  filter, a list of values, cannot say it of the codes; the reader answers
+  it from the line's own column, the database path from the line's codes.
+- *One plan category per query.* A category is a planning version (T93a):
+  the budget and a forecast copied from it at 105 percent are two answers,
+  never one. The query names it as `plan_category` (its code, beside
+  `ledger`), which both paths apply to the plans' lines alone
+  (`analytics.PlanFilter`: the store adds it to the plan's filters, the
+  database path to the facts it counts), and a query of a plan metric
+  without it is 422 `analytics.invalid_query`; a code no category has reads
+  as no plan, as the contract says (the store holds no list of the
+  categories to refuse it by). It is not a dimension: a
+  derived variance has only the dimensions both sides share, and the
+  journal's actual has no category, so a breakdown by category could not be
+  offered for a variance; the column is an `attribute`, which the reader
+  now resolves on a fact as it did on the dimensions it joins. A plan is
+  compared with the leading ledger (ADR-0050 §8: no plan per parallel
+  ledger), so a plan query naming a `ledger` is refused too. Watchers and
+  the forecast of a metric take no category, so they refuse plan metrics
+  with that 422 (their query is checked as the endpoint checks it); a
+  saved report's query takes `plan_category` as the query endpoint does
+  (`ReportQuery`, additive), so a report of a plan is kept and run again.
+- *A plan in the month its actuals are in.* A plan line names a fiscal
+  year and period of its company's calendar; the semantic calendar derives
+  fiscal periods from a date (`fiscal_year_start_month`). So a line is
+  dated the first day of its period, the earliest among the company's
+  ledgers' periods of that year and number (`ledger.Setup` gives every
+  ledger of a company one calendar's periods, ADR-0045), read from
+  `GET /v1/fiscal-periods` on the database path, and the semantic calendar
+  puts it in the fiscal month and year its actuals' posting dates are in,
+  also where the company's year does not start when the model's does; a
+  special period's plan is in the month the special period starts in, with
+  that month's postings. The date is no posting date: neither path counts
+  it in `data_through`.
+- *Permissions.* The database path reads the categories and the lines with
+  `controlling.plan.read` and the periods with `ledger.period.read`
+  (`FactDatasets`), so a plan metric needs both, and the store requires
+  both in the same order; `plan_variance` needs the journal's too. A plan
+  by a center's name or node reads the centers (`NamesCenters`) and needs
+  `ledger.cost_center.read`, as the journal's do. The analytics eval's
+  agent role reads them too (`evals/analytics/suite.yaml`), as it reads
+  every fact table it builds.
+- *Simulation.* A change request's simulation names no plan category, so
+  the values of plan metrics it changes are not simulated: it passes and
+  names them (`metrics_not_simulated`, also when the store cannot answer
+  the others), computing the others it changes.
+- *Isolation.* The reader's and parity's isolation tests pass unchanged;
+  parity's isolation covers `plan_lines` too (its view filters by the
+  tenant and the scope's companies, as every dataset with a company).
+- *Not built* (the leaf T56i3's remainder, tracker): plan metrics by plan
+  category in one answer; the analytics agent's `run_query`, the watchers
+  and the metric forecast naming a category; a plan's quantity; plans
+  per parallel ledger (ADR-0050 §8 has none).
+- *Walkthrough.* Step 79 (`step_plan_version`, `center_plan_analytics`)
+  asks this month's `cost_center_actual_amount`, `plan_amount` and `plan_variance` of
+  CC-1100 and CC-1300 by account under plan category FC and finds them
+  equal, row for row and both ways, to `GET /v1/cost-center-plan-actual`
+  of FC for the month; the T56i1 and T56i2 checks of the step now take the
+  report's expense accounts as the list to compare, so an account the
+  answer lost is caught (`report_expense_accounts`).
+- *Evidence.* analytics `TestSourceReadsPlans`, `TestPlanMetrics`,
+  `TestPlanQueries`, `TestSourceErrors`, `TestSourcePermissions`; extract
+  `TestPlanLines`, `TestColumnsAreTheContract`; reader `TestPlanLines`;
+  store `TestParity` (every plan metric by every dimension it allows, of
+  PLAN and of FC, a replaced line not counted, CC100's and PC10's
+  variances, the permissions, `plan_lines`' isolation); endpoint
+  `TestQuery`, `TestSimulation`; store `TestPlanFromTheStore` (the plans'
+  dates out of `data_through`, the category in the plan's filters); reader
+  `TestCenterColumns` (the derived names); reports `TestPlanCategoryKept`,
+  `TestSaveRefusals`.
+
+**Inventory metrics (the leaf "Inventory metrics as that module lands",
+ADR-0082 S1d; decided by default).** Two fact datasets, snapshots
+rewritten by every run, one row each per material valuation in a plant
+(SAP MBEW) as `GET /v1/material-valuations` lists it: `stock_values`, its
+stock's value in the company's local currency, and `stock_quantities`,
+its stock's quantity in millionths of the material's base unit (exponent
+6), each naming the company, the plant by code, the material by number,
+its default description and its group (`material_description`,
+`material_group`, as they are now), dated `changed_on`, the UTC day the
+valuation last changed. The semantic layer gains `stock_value` (money)
+and `stock_quantity` (a new metric type, `quantity`), by `company`,
+`plant`, `material`, `material_description`, `material_group` and
+`currency` or `unit`, on the database path and the store path alike,
+parity-tested; the everyday words `stock` and `inventory` mean
+`stock_value`. No migration and no file of `inventory` or `materials`.
+- *The stock as it is now, from the valuations.* A valuation's quantity is
+  the sum of its material's posted movements in the plant and its value
+  what they, its price changes and its invoice differences left it
+  (`inventory.movement_stock`, `price_change_valuation`,
+  `invoice_difference_valuation`), which is the stock account's balance. A
+  value as at a past day would need the price changes and invoice
+  differences by day, which no API lists (a list of a valuation's price
+  changes is ADR-0082's Later), so the database path could not read it; the
+  datasets hold today's stock. They are no period's figures: the metrics
+  list no date and no fiscal period, so a breakdown or filter by either is
+  422 `analytics.invalid_query`, and a watcher or a forecast of them (which
+  query by fiscal year) is refused alike; a model, a change request's
+  included, holds no metric over them that lists or filters by one
+  (`checkToday`; review round 1). `changed_on` only says how far the
+  data reaches (`data_through`), on both paths.
+- *Valuated stock, transit included.* The quantity is the valuation's, so
+  quantity and value describe the same stock: stock in transit to the plant
+  (S2h's `transit_stock`) is in both, as the receiving plant values it.
+  `GET /v1/stock` lists the storage locations' unrestricted stock without
+  it, so the two agree for a plant with nothing in transit; a breakdown by
+  storage location, batch or stock type is not built.
+- *A fact holds one measure.* The engine sums one amount per fact table, so
+  the quantity is a dataset of its own beside the value, read from the same
+  rows in one statement by the run (`extract.stock`) and from the same list
+  by the database path.
+- *A quantity is never added to another unit's: a refusal, and every cell
+  names its unit.* A dataset of quantities has a column of role `unit` in
+  place of a currency (`datasets.Dataset.Quantities`): the reader sums it per unit
+  as it sums money per currency, checks the exponent is 6, and the semantic
+  layer refuses a cell whose sums are of two units ("would add quantities
+  in EA and KG together; break down by unit or material, or filter to one
+  unit") or of a unit and a currency, as it refuses two currencies. The
+  unit is not a required dimension: by material, by a group of one unit or
+  for one company keeping all in pieces the answer is complete without it,
+  and every quantity cell names its unit (`AnalyticsCell.unit`), the column
+  too when every row's is the same (`AnalyticsColumn.unit`; both additive,
+  with the type `quantity` appended to the open enumeration); `unit` is a
+  dimension for the breakdown the refusal names. No quantity is converted:
+  a material's alternative units are its own (MARM), never a measure across
+  materials.
+- *A quantity metric means a quantity.* A sum over a dataset of quantities
+  is of type `quantity`, and a quantity is such a sum or the difference of
+  two quantities; a quantity enters no money or count metric but a ratio
+  (`checkSourceMetric`, `checkDerivedQuantity`), so a change request cannot
+  read pieces as money. A quantity keeps six decimals (`QuantityScale`);
+  its millionths in an int64 hold up to 9,223,372,036,854.775807 units, and
+  a larger quantity fails the run (the cast in `stockSQL`) and a larger sum
+  is refused (`money.Sum`) rather than written wrong.
+- *Codes, and the company.* A plant's code is unique within its company
+  alone (`tenancy.org_unit`'s key), as a cost center's is (T56i1): a
+  breakdown by plant over two companies adds their plants of one code
+  together, the dimension's description says so, and a person breaks down
+  by company too; values in two companies' currencies are refused anyway.
+  A material's number and its group are the tenant's, its description the
+  material's own, so no name is resolved within a company and none is
+  joined. The plant's name is not extracted.
+- *Never in a foreign currency.* A valuation is in its company's local
+  currency (`inventory.currency_mismatch` refuses another), `currency` is a
+  dimension of `stock_value` and the guard refuses a sum over two
+  (product owner 2026-11-13); no rate is applied.
+- *Permissions: the valuations' and the materials'.* The database path reads
+  `/v1/materials` (`materials.material.read`, for the groups) and then
+  `/v1/material-valuations` (`inventory.valuation.read`) once for every
+  company the caller may act in, after each company's other reads; the
+  store requires both in that order (`FactDatasets`), and the analytics
+  eval's agent role holds them (`evals/analytics/suite.yaml`).
+- *Workbooks, CSV, dashboards, the agent and simulations.* A quantity
+  measure is followed by its unit's column (`<name>_unit`), as a money
+  measure by its currency's; a dashboard's tile and table cell show each
+  quantity with its unit, and the analytics agent's `run_query` gives each
+  quantity cell as its value and unit (`withUnits`; review round 1); a
+  change request's simulation breaks a quantity metric down by unit as it
+  breaks money down by currency. No figure of them is drilled through (the
+  reader lists no documents of a dataset of quantities).
+- *Marked due.* The relay's batches of `inventory` (a material document, a
+  price change) and `materials` (a material's group or description changed)
+  mark a tenant due; an invoice difference comes with `payables`' batch.
+- *Isolation.* The reader's and parity's isolation tests pass unchanged;
+  parity's isolation covers both datasets (their views filter by the
+  tenant and the scope's companies, as every dataset with a company).
+- *Not built* (the leaf's remainder, tracker): stock as at a past day; by
+  storage location, batch or stock type, and transit apart; the plant's
+  name and the valuation class as dimensions; receipts, issues and
+  consumption by period, stock turnover and range of coverage; drill-through
+  to the valuations or material documents.
+- *Walkthrough.* Step 125 (`step_goods_movements`, `stock_analytics`) asks
+  Toronto's `stock_quantity` and `stock_value` by material and group and
+  finds them equal, row for row and both ways, to the plant's valuations
+  (`GET /v1/material-valuations`), each quantity in its unit and value in
+  CAD; Rita, who reads no material or valuation, is refused.
+- *Evidence.* analytics `TestSourceReadsStock`, `TestSourceStockErrors`,
+  `TestSourceErrors`, `TestSourcePermissions`, `TestQuantityDatasets`,
+  `TestQuantityMetrics`, `TestQuantityAndMoneyNeverCombine`,
+  `TestQuantityValues`, `TestTodayHasNoPeriod`, `TestQuantityShown`,
+  `TestStockIsNoPeriodsFigure`, `TestDatasetContractShape`; endpoint
+  `TestQuantities`; datasets `TestKind`;
+  extract `TestStock`, `TestColumnsAreTheContract`; reader
+  `TestStockQuantities`, `TestScanQuantities`; store `TestParity` (every
+  query of the two metrics, the permissions `stock`, isolation of both
+  datasets, figures in "not vacuous").
 
 **Steps.** T55a this ADR and the dataset contract; T55b the snapshot
 migration, extractor and Parquet writer for journal lines; T55c the other

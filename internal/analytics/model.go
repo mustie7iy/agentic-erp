@@ -34,6 +34,10 @@ const (
 	Money MetricType = "money"
 	Count MetricType = "count"
 	Ratio MetricType = "ratio"
+	// Quantity is a sum of quantities in a unit of measure (the stock of
+	// materials), never of two units (ADR-0044 As built, inventory
+	// metrics).
+	Quantity MetricType = "quantity"
 )
 
 // Model is the governed semantic model, indexed for queries.
@@ -81,7 +85,7 @@ func FromConfig(c *config.Config) (*Model, error) {
 // engine does not know.
 func (m *Model) governed() error {
 	for _, met := range m.Metrics {
-		if met.Type != Money && met.Type != Count && met.Type != Ratio {
+		if met.Type != Money && met.Type != Count && met.Type != Ratio && met.Type != Quantity {
 			return fmt.Errorf("semantic model: %s has unknown type %q", met.Name, met.Type)
 		}
 		if met.Source != "" && !slices.ContainsFunc(FactDatasets, func(d FactDataset) bool { return d.Dataset == met.Source }) {
@@ -186,7 +190,7 @@ func (m *Model) checkMetric(met *Metric, dims map[string]bool) error {
 		default:
 			return fmt.Errorf("semantic model: %s has unknown op %q", met.Name, met.Derived.Op)
 		}
-		return nil
+		return checkDerivedQuantity(met, l, r)
 	case met.Source != "":
 		return checkSourceMetric(met, dims)
 	default:
@@ -194,12 +198,32 @@ func (m *Model) checkMetric(met *Metric, dims map[string]bool) error {
 	}
 }
 
+// checkDerivedQuantity holds a derivation to what a quantity means: a
+// quantity metric is the difference of two quantities, and a quantity
+// enters no other derivation but a ratio, so a figure is never read as
+// money or a count when it is pieces or kilograms.
+func checkDerivedQuantity(met, l, r *Metric) error {
+	quantities := l.Type == Quantity || r.Type == Quantity
+	switch {
+	case met.Type == Quantity && (met.Derived.Op != "subtract" || l.Type != Quantity || r.Type != Quantity):
+		return fmt.Errorf("semantic model: %s is a quantity: want the difference of two quantities", met.Name)
+	case quantities && met.Type != Quantity && met.Type != Ratio:
+		return fmt.Errorf("semantic model: %s of type %q derives from a quantity, want a quantity or a ratio", met.Name, met.Type)
+	}
+	return nil
+}
+
 // checkSourceMetric validates a metric read from a fact table and
 // defaults its sign to +1. A sign is +1 or -1: any other factor could
-// scale an amount out of range.
+// scale an amount out of range. A sum over a dataset of quantities is of
+// type quantity, and a quantity metric is such a sum.
 func checkSourceMetric(met *Metric, dims map[string]bool) error {
 	if met.Aggregate != "sum" && met.Aggregate != "count_distinct" {
 		return fmt.Errorf("semantic model: %s has unknown aggregate %q", met.Name, met.Aggregate)
+	}
+	if sumsQuantities := met.Aggregate == "sum" && slices.Contains(quantityDatasets, met.Source); sumsQuantities != (met.Type == Quantity) {
+		return fmt.Errorf("semantic model: %s of type %q is a %s over %s: a sum of quantities is of type quantity, and a quantity is a sum of them",
+			met.Name, met.Type, met.Aggregate, met.Source)
 	}
 	switch met.Sign {
 	case 0:
@@ -211,6 +235,26 @@ func checkSourceMetric(met *Metric, dims map[string]bool) error {
 	for _, d := range met.Dimensions {
 		if !dims[d] {
 			return fmt.Errorf("semantic model: %s uses undeclared dimension %s", met.Name, d)
+		}
+	}
+	return checkToday(met)
+}
+
+// periodNames are a fact's date and the fiscal periods derived from it.
+var periodNames = []string{"changed_on", "fiscal_year", "fiscal_quarter", "fiscal_month"}
+
+// checkToday refuses a metric over today's stock that is broken down or
+// filtered by a date or a fiscal period: a valuation is the stock as it
+// is now, no period's figure (ADR-0044 As built, inventory metrics), so a
+// history by period, a forecast or a watcher of it would read today's
+// stock as each period's.
+func checkToday(met *Metric) error {
+	if !slices.Contains(todayDatasets, met.Source) {
+		return nil
+	}
+	for _, d := range periodNames {
+		if _, filtered := met.Filter[d]; filtered || slices.Contains(met.Dimensions, d) {
+			return fmt.Errorf("semantic model: %s reads today's stock (%s), no period's: it is not broken down or filtered by %s", met.Name, met.Source, d)
 		}
 	}
 	return nil

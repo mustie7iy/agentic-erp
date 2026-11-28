@@ -3397,8 +3397,12 @@ step_cash() {
   listed=$(field '[.items[] | select(.reference == "WT-1043")] | length')
   api 200 '"position read on \(.read_date): memo flows at RBC \([.banks[] | select(.house_bank_code == "RBC") | .days[].flows[]? | select(.source == "memo") | .amount.amount] | join(" "))"' \
     getCashPosition -p "legal_entity_id=$LE" -p days=7
-  counted=$(field '[.banks[] | select(.house_bank_code == "RBC") | .days[].flows[]? | select(.source == "memo" and .amount.amount == "1000.00")] | length')
-  [ "$(field .read_date)" != "$toronto" ] || expect "the record listed active and counted in the position on Toronto's date" "$listed $counted" "1 1"
+  # The position sums a bank's memo flows of a day: when Toronto's day is a
+  # weekend day (a run started on a Friday evening that passed midnight),
+  # WT-1043 moves to Monday, WT-1042's day, and the two are one flow of
+  # 26000.00. So the memo flows' total shows WT-1043 counted beside WT-1042.
+  counted=$(field '[.banks[] | select(.house_bank_code == "RBC") | .days[].flows[]? | select(.source == "memo") | .amount.amount | tonumber] | add')
+  [ "$(field .read_date)" != "$toronto" ] || expect "the record listed active and counted in the position on Toronto's date" "$listed $counted" "1 26000"
   forecast
   forecast_sources
   passed
@@ -10234,6 +10238,7 @@ step_plan_version() {
   say "FC plans 1050.00 CAD for CC-1100 and 350.00 CAD for CC-1300, copied from PLAN at 105 percent."
   center_actuals_analytics "$admin"
   center_node_analytics
+  center_plan_analytics "$fc" "$admin" "$sales" "$month"
   passed
 }
 
@@ -10253,13 +10258,28 @@ center_actuals_analytics() {
   got=$(field '[.rows[] | "\(.[1].value) \(.[2].value)"] | join("; ")')
   [ -n "$got" ] || fail "no actual costs on CC-1100 in $YEAR: the earlier steps' postings are not there"
   want=''
-  for number in $(field '[.rows[] | .[1].value] | join(" ")'); do
+  for number in $(report_expense_accounts "cost_center_id=$center"); do
     want="${want:+$want; }$number $(amount "$(center_costs "$center" "$(account "$number")")")"
   done
-  say "The cost center's actual report, account by account (GET /v1/cost-center-balances):"
+  say "The cost center's actual report, account by account (GET /v1/cost-center-balances), each of its expense accounts:"
   expect "expenses by cost center, the cost center report's actuals" "$got" "$want"
   say "The governed metric expenses by cost center agrees with the report: CC-1100 $got CAD."
 }
+# report_expense_accounts FILTER is the numbers of the expense accounts
+# the cost center report narrowed by FILTER has rows on this year, in
+# number order, as the semantic layer orders accounts: the accounts an
+# answer of expenses must have, so a check compares both ways (the
+# report's accounts, not the answer's, are looked up). The report must
+# fit one page.
+report_expense_accounts() {
+  local ids
+  QUIET=1 api 200 '' listCostCenterBalances -p "legal_entity_id=$LE" -p "fiscal_year=$YEAR" -p "$1" -p page_size=100
+  [ "$(field '.next_page_token // ""')" = "" ] || fail "the cost center report by $1 has more than one page"
+  ids=$(field '[.items[].account_id] | unique | join(" ")')
+  jq -r --arg ids "$ids" '($ids | split(" ")) as $ids | [.items[] | select(.account_type == "expense" and (.id as $id | $ids | index($id)))
+    | .number] | sort_by(tonumber) | join(" ")' "$WORK/accounts.json"
+}
+
 # center_node_analytics is T56i2 (ADR-0044 As built T56i2): the actual
 # costs of this year by node of the standard cost center hierarchy, asked of
 # the semantic layer as the governed metric expenses by cost center node,
@@ -10284,12 +10304,44 @@ center_node_analytics() {
   got=$(field '[.rows[] | "\(.[2].value) \(.[3].value)"] | join("; ")')
   [ -n "$got" ] || fail "no actual costs at node ADMIN in $YEAR: the earlier steps' postings are not there"
   want=''
-  for number in $(field '[.rows[] | .[2].value] | join(" ")'); do
+  for number in $(report_expense_accounts "hierarchy_node_id=$node"); do
     want="${want:+$want; }$number $(amount "$(report_costs "hierarchy_node_id=$node" "$(account "$number")")")"
   done
   say "The cost center report of node ADMIN, its centers' rows summed account by account (GET /v1/cost-center-balances):"
   expect "expenses by cost center node, the node's report" "$got" "$want"
   say "The governed metric expenses by hierarchy node agrees with the report: ADMIN $got CAD."
+}
+
+# center_plan_analytics CATEGORY ADMIN SALES MONTH is T56i3 (ADR-0044 As
+# built T56i3): this month's forecast FC of cost centers CC-1100 and
+# CC-1300 against their actuals, asked of the semantic layer as the
+# governed metrics cost_center_actual_amount, plan_amount and plan_variance (actual
+# less plan) by cost center and account under plan category FC, agree
+# with the cost center plan against actual report of FC for the month
+# (GET /v1/cost-center-plan-actual, the authoritative read) row for row,
+# both ways: every row of the answer is one of the report's two centers'
+# rows, with its plan, actual and variance, and every such row of the
+# report is in the answer; a side the report shows zero the answer
+# leaves empty.
+center_plan_analytics() {
+  local category=$1 admin=$2 sales=$3 month=$4 got want
+  say "Carla asks the semantic layer for this month's forecast against the actuals of CC-1100 and CC-1300: the governed"
+  say "metrics cost_center_actual_amount, plan_amount and plan_variance (actual less plan) by cost center and account, of plan category"
+  say "FC, which the query names, as two categories' plans are never added (ADR-0044 As built T56i3):"
+  api 200 '"  answered from the \(.source)", (.rows[] | "  \(.[0].value) on \(.[1].value): actual \(.[2].value // "none"), plan \(.[3].value // "none"), variance \(.[4].value) \(.[4].currency)")' runAnalyticsQuery \
+    -body "{\"measures\": [\"cost_center_actual_amount\", \"plan_amount\", \"plan_variance\"], \"by\": [\"cost_center\", \"account\"], \"where\": [{\"dim\": \"cost_center\", \"op\": \"in\", \"values\": [\"CC-1100\", \"CC-1300\"]}, {\"dim\": \"fiscal_year\", \"op\": \"in\", \"values\": [\"$YEAR\"]}, {\"dim\": \"fiscal_month\", \"op\": \"in\", \"values\": [\"$month\"]}], \"plan_category\": \"FC\", \"companies\": [\"$CC\"]}"
+  got=$(field '[.rows[] | "\(.[0].value) \(.[1].value): plan \(.[3].value // "0.00"), actual \(.[2].value // "0.00"), variance \(.[4].value)"] | sort | join("; ")')
+  [ -n "$got" ] || fail "no plan or actual of CC-1100 or CC-1300 this month: the forecast FC has a plan of both"
+  QUIET=1 api 200 '' listCostCenterPlanActual -p "plan_category_id=$category" -p "legal_entity_id=$LE" -p "fiscal_year=$YEAR" \
+    -p "fiscal_period_from=$month" -p "fiscal_period_to=$month" -p page_size=200
+  [ "$(field '.next_page_token // ""')" = "" ] || fail "the plan against actual report of FC has more than one page"
+  want=$(jq -r --slurpfile chart "$WORK/accounts.json" --arg admin "$admin" --arg sales "$sales" '
+    ($chart[0].items | map({(.id): .number}) | add) as $number | {($admin): "CC-1100", ($sales): "CC-1300"} as $code
+    | [.items[] | select(.cost_center_id == $admin or .cost_center_id == $sales)
+      | "\($code[.cost_center_id]) \($number[.account_id]): plan \(.plan.amount), actual \(.actual.amount), variance \(.variance.amount)"] | sort | join("; ")' "$WORK/last.json")
+  say "The cost center plan against actual report of FC for the month, its rows of the two centers (GET /v1/cost-center-plan-actual):"
+  expect "plan and variance by cost center and account, the plan against actual report's" "$got" "$want"
+  say "The governed metrics agree with the report row for row: $got CAD."
 }
 
 # step_planning_agent is T105e (ADR-0072, As built T105e): the planning
@@ -14313,9 +14365,10 @@ step_valuation() {
 # transfer, which a second reversal cannot repeat. The stock is read now
 # and as at the day before, when there was none. Last, the bolts' opening
 # stock at their standard price, and Ines's price change, which revalues
-# it.
+# it. Then the plant's stock from the semantic layer, which Ines compares
+# with the valuations (stock_analytics).
 step_goods_movements() {
-  heading "Step 125 — Goods movements: an initial entry by the box and a receipt at a price, an issue to a cost center posted to consumption, a transfer between storage locations and its reversal, each a numbered material document; an issue beyond the stock refused; the stock now and as at the day before; a standard price changed, the stock revalued"
+  heading "Step 125 — Goods movements: an initial entry by the box and a receipt at a price, an issue to a cost center posted to consumption, a transfer between storage locations and its reversal, each a numbered material document; an issue beyond the stock refused; the stock now and as at the day before; a standard price changed, the stock revalued; the plant's stock from the semantic layer, equal to the valuations both ways"
   local cc doc transfer yesterday
   [ -n "$BOLT" ] || fail "step 124's valuations are not there"
   accounts
@@ -14390,7 +14443,44 @@ step_goods_movements() {
   expect "the revaluation" "$(field '.last_price_change | "\(.revaluation.amount) \(.old_price.amount) > \(.new_price.amount)"')" "50.00 0.50 > 0.55"
   api 200 '.lines[] | "\(.account_id | acct): \(.amount.amount) \(.amount.currency)"' getJournalEntry -p "id=$(field .last_price_change.journal_entry_id)"
   expect "the bolt's valuation" "$(valuation "$BOLT")" "1000 EA: 550.00 CAD at 0.55 per 1 EA"
+  stock_analytics
   passed
+}
+
+# stock_analytics (ADR-0044 As built, inventory metrics): Ines asks the
+# semantic layer for the Toronto plant's stock, stock_quantity and
+# stock_value by material and material group, and compares it both ways,
+# row for row, with the plant's valuations as the API lists them (the
+# authoritative figure, lineage): each material's quantity in its base
+# unit and value in CAD. Rita, who reads no material or valuation, gets
+# no row. Another plant by its id as the argument (step 166 asks again
+# after the returns, 122 in Toronto and 653 in Montreal, have moved the
+# valuations).
+stock_analytics() {
+  local plant_id=${1:-$PLANT} plant q got want plain
+  say "Ines asks the semantic layer for the plant's stock as it is now: stock_quantity, in each material's base unit,"
+  say "and stock_value, in Maple's CAD, by material and material group (ADR-0044 As built, inventory metrics):"
+  QUIET=1 api 200 '' listMaterialValuations -p "plant_id=$plant_id" -p page_size=200
+  expect "the plant's valuations on one page" "$(field '.next_page_token // ""')" ""
+  plant=$(field '.items[0].plant_code')
+  # A quantity without its trailing zeros: the valuations write 188, the
+  # metric 188.000000 (six digits).
+  plain='def plain: if test("[.]") then sub("0+$"; "") | sub("[.]$"; "") else . end;'
+  want=$(field "$plain"' [.items[] | "\(.material_number) \(.quantity.value | plain) \(.quantity.unit) \(.value.amount) \(.value.currency)"] | sort | join("; ")')
+  q="{\"measures\": [\"stock_quantity\", \"stock_value\"], \"by\": [\"material\", \"material_group\"], \"companies\": [\"$CC\"],
+      \"where\": [{\"dim\": \"plant\", \"op\": \"in\", \"values\": [\"$plant\"]}], \"order_by\": \"material\"}"
+  api 200 '"answered from \(.source) as of \(.as_of)", (.rows[] | "  " + (map(if .value == null then "-" else "\(.value)\(if .currency then " " + .currency elif .unit then " " + .unit else "" end)" end) | join("  ")))' \
+    runAnalyticsQuery -body "$q"
+  got=$(field "$plain"' [.rows[] | "\(.[0].value) \(.[2].value | plain) \(.[2].unit) \(.[3].value) \(.[3].currency)"] | sort | join("; ")')
+  expect "the measures' definitions" "$(field '[.definitions[].name] | join(" ")')" "stock_quantity stock_value"
+  expect "each material's stock in $plant, the valuations' own" "$got" "$want"
+  [ -n "$want" ] || fail "no valuation in $plant: step 124's are not there"
+  say "They agree, row for row: $(field '.rows | length') materials, each in its own unit, never added across units."
+  as rita
+  say "Rita holds the forecast's read and the query permission, and reads no material or valuation: the stock metrics"
+  say "give her no row, refused as the lists themselves would be."
+  refused 403 identity.permission_missing runAnalyticsQuery -body "$q"
+  as ines
 }
 
 # step_stock_receipt is S1e (ADR-0082 As built S1e, plan-supply-chain.md):
@@ -19019,6 +19109,10 @@ step_return_into_stock() {
   as ines
   say "The 653 is not reversed by hand (a reversal of a return is Later):"
   refused 409 inventory.reverse_customer_return reverseMaterialDocument -p "id=$md" -if-match "$tag"
+  say "The returns moved the valuations (step 130's 122 in Toronto, this 653 in Montreal): the stock metrics read them"
+  say "as the valuations list them, in both plants:"
+  stock_analytics
+  stock_analytics "$MONTREAL"
   passed
 }
 

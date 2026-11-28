@@ -224,7 +224,7 @@ func TestNamesCenters(t *testing.T) {
 
 // TestSourcePermissionsOfCenters: reading the centers needs
 // ledger.cost_center.read after the accounts' read, for the journal's
-// lines alone.
+// lines and the plans' alone.
 func TestSourcePermissionsOfCenters(t *testing.T) {
 	for name, c := range map[string]struct {
 		datasets []string
@@ -233,6 +233,7 @@ func TestSourcePermissionsOfCenters(t *testing.T) {
 		"journal": {[]string{"gl_lines"}, "tenancy.org.read partner.supplier.read ledger.account.read ledger.cost_center.read ledger.entry.read"},
 		"spend":   {[]string{"spend_lines"}, "tenancy.org.read partner.supplier.read ledger.account.read payables.invoice.read procurement.order.read procurement.contract.read ledger.cost_center.read"},
 		"sales":   {[]string{"sales_lines"}, "tenancy.org.read partner.supplier.read sales.order.read sales.billing.read"},
+		"plans":   {[]string{PlanLines}, "tenancy.org.read ledger.cost_center.read controlling.plan.read ledger.period.read"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			if got := strings.Join(Source{Datasets: c.datasets, Centers: true}.Permissions(), " "); got != c.want {

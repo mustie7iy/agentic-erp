@@ -60,6 +60,13 @@ func TestCenterColumns(t *testing.T) {
 			map[string]money.Minor{"|EUR": 300}},
 		"not of the segment": {Plan{Dataset: "gl_lines", Ledger: nilLedger, Aggregate: "sum", Where: []Filter{{Column: "segment", Op: "not_in", Values: []string{seg}}}},
 			map[string]money.Minor{"|EUR": 157}},
+		// Whether a line carries a center, null being none (T56i3).
+		"assigned to a cost center": {Plan{Dataset: "gl_lines", Ledger: nilLedger, Aggregate: "sum", Where: []Filter{{Column: "cost_center_assigned", Op: "in", Values: []string{"true"}}}},
+			map[string]money.Minor{"|EUR": 300}},
+		"assigned to no cost center": {Plan{Dataset: "gl_lines", Ledger: nilLedger, Aggregate: "sum", Where: []Filter{{Column: "cost_center_assigned", Op: "in", Values: []string{"false"}}}},
+			map[string]money.Minor{"|EUR": -843}},
+		"assigned to a profit center": {Plan{Dataset: "gl_lines", Ledger: nilLedger, Aggregate: "sum", Where: []Filter{{Column: "profit_center_assigned", Op: "in", Values: []string{"true"}}}},
+			map[string]money.Minor{"|EUR": -700}},
 	} {
 		t.Run(name, func(t *testing.T) { wantSums(t, e.query(e.request(e.a, c.plan)), c.want) })
 	}

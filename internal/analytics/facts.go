@@ -7,7 +7,8 @@ import (
 	"github.com/mustie7iy/agentic-erp/internal/money"
 )
 
-// Fact is one row of a fact table. Amount is in minor units of Currency.
+// Fact is one row of a fact table. Amount is in minor units of Currency,
+// or, for a fact of quantities, in millionths (QuantityScale) of Unit.
 // A journal line names its Ledger and whether it is the Leading one; a
 // fact of a table without ledgers names none. A group the store
 // aggregated carries its document Count in place of an ID.
@@ -16,6 +17,7 @@ type Fact struct {
 	Dims     map[string]string
 	Amount   money.Minor
 	Currency string
+	Unit     string // a quantity's unit of measure, in place of a currency
 	Ledger   string
 	Leading  bool
 	Count    int64
@@ -63,11 +65,17 @@ func fiscal(date string, startMonth int) (year, month int, err error) {
 	if err != nil {
 		return 0, 0, fmt.Errorf("invalid date %q", date)
 	}
+	year, month = fiscalOf(t, startMonth)
+	return year, month, nil
+}
+
+// fiscalOf is fiscal of a day already read.
+func fiscalOf(t time.Time, startMonth int) (year, month int) {
 	m := int(t.Month())
 	year = t.Year()
 	month = (m-startMonth+12)%12 + 1
 	if startMonth > 1 && m >= startMonth {
 		year++
 	}
-	return year, month, nil
+	return year, month
 }

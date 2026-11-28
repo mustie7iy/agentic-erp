@@ -79,10 +79,8 @@ type member struct {
 // date in UTC. The clock is read once: every company's read date and the
 // group's buckets are dates at the same instant, so a read across midnight
 // never starts the buckets on one day and reads a company on the next.
-// The configuration document is read again for each company
-// (readForecastOf): it is the same document only because the operation
-// reads one database state (x-snapshot, REPEATABLE READ), which a caller
-// on a READ COMMITTED path must keep.
+// The configuration document is read once and every company is read by it
+// (operation).
 func (e *Endpoints) GroupForecast(ctx context.Context, q GroupForecastQuery) (GroupForecast, error) {
 	now := clock.Now(e.Now)
 	tx, _, err := reqctx.Request(ctx)
@@ -93,15 +91,15 @@ func (e *Endpoints) GroupForecast(ctx context.Context, q GroupForecastQuery) (Gr
 	if err != nil {
 		return GroupForecast{}, err
 	}
-	doc, _, err := e.Settings.Document(ctx)
-	if err != nil {
-		return GroupForecast{}, fmt.Errorf("cash: configuration: %w", err)
-	}
-	members, err := e.members(ctx, doc, now)
+	active, err := e.operation(ctx, tx)
 	if err != nil {
 		return GroupForecast{}, err
 	}
-	g, err := e.groupOf(ctx, tx, doc, members, q, now)
+	members, err := e.members(ctx, active.doc, now)
+	if err != nil {
+		return GroupForecast{}, err
+	}
+	g, err := e.groupOf(ctx, tx, active, members, q, now)
 	if err != nil {
 		return GroupForecast{}, err
 	}
@@ -141,11 +139,12 @@ func (e *Endpoints) members(ctx context.Context, doc *config.Config, now time.Ti
 }
 
 // group is a group forecast being summed: the forecast, its currencies by
-// code, and its sums.
+// code, its sums, and the active document every company is read by.
 type group struct {
 	forecast GroupForecast
 	at       map[string]int
 	sums     *sums
+	active   activeDocument
 }
 
 // groupOf is the empty group forecast: in the group currency, its buckets
@@ -153,7 +152,7 @@ type group struct {
 // a member), the default buckets or one grain over a range. A company's
 // flows are never before its read date, so none is before the first
 // bucket.
-func (e *Endpoints) groupOf(ctx context.Context, tx pgx.Tx, doc *config.Config, members []member, q GroupForecastQuery, now time.Time) (group, error) {
+func (e *Endpoints) groupOf(ctx context.Context, tx pgx.Tx, active activeDocument, members []member, q GroupForecastQuery, now time.Time) (group, error) {
 	code, err := e.LegalEntities.GroupCurrency(ctx)
 	if err != nil {
 		return group{}, fmt.Errorf("cash: group currency: %w", err)
@@ -167,11 +166,11 @@ func (e *Endpoints) groupOf(ctx context.Context, tx pgx.Tx, doc *config.Config, 
 	if len(members) > 0 {
 		start = slices.MinFunc(members, func(a, b member) int { return a.read.Compare(b.read) }).read
 	}
-	bs, err := forecastBuckets(reader{doc: doc, read: start}, q.Grain, q.To)
+	bs, err := forecastBuckets(reader{doc: active.doc, read: start}, q.Grain, q.To)
 	if err != nil {
 		return group{}, err
 	}
-	return group{at: map[string]int{}, sums: &sums{}, forecast: GroupForecast{ReadDate: start, IncludeBlocked: q.IncludeBlocked, Companies: []GroupCompany{},
+	return group{at: map[string]int{}, sums: &sums{}, active: active, forecast: GroupForecast{ReadDate: start, IncludeBlocked: q.IncludeBlocked, Companies: []GroupCompany{},
 		Buckets: bs, Currencies: []ForecastCurrency{}, Converted: ForecastConverted{Currency: code, Exponent: exp, Rates: []CurrencyRate{}, Incomplete: []string{},
 			Totals: make([]money.Minor, len(bs)), Closing: make([]money.Minor, len(bs))}}}, nil
 }
@@ -183,7 +182,7 @@ func (e *Endpoints) groupOf(ctx context.Context, tx pgx.Tx, doc *config.Config, 
 func (e *Endpoints) addCompany(ctx context.Context, tx pgx.Tx, g *group, m member, q GroupForecastQuery, now time.Time) error {
 	bs := g.forecast.Buckets
 	last := bs[len(bs)-1].End
-	fr, err := e.readForecastOf(ctx, tx, m.Company, m.ID, q.MinCertainty, now, func(reader) (time.Time, error) { return last, nil })
+	fr, err := e.readForecastOf(ctx, tx, g.active, m.Company, m.ID, q.MinCertainty, now, func(reader) (time.Time, error) { return last, nil })
 	if err != nil {
 		return err
 	}

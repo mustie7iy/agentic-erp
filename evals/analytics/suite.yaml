@@ -51,6 +51,12 @@ setup:
   - {path: "/v1/roles/{{agent_role}}/permissions", body: {permission_code: ledger.cost_center.read}, status: 201}
   - {path: "/v1/roles/{{agent_role}}/permissions", body: {permission_code: sales.order.read}, status: 201}
   - {path: "/v1/roles/{{agent_role}}/permissions", body: {permission_code: sales.billing.read}, status: 201}
+  # The plans (T56i3): their categories and lines, dated by the fiscal periods.
+  - {path: "/v1/roles/{{agent_role}}/permissions", body: {permission_code: controlling.plan.read}, status: 201}
+  - {path: "/v1/roles/{{agent_role}}/permissions", body: {permission_code: ledger.period.read}, status: 201}
+  # The stock (inventory metrics): the valuations, and the materials' groups.
+  - {path: "/v1/roles/{{agent_role}}/permissions", body: {permission_code: materials.material.read}, status: 201}
+  - {path: "/v1/roles/{{agent_role}}/permissions", body: {permission_code: inventory.valuation.read}, status: 201}
   - {path: "/v1/roles/{{agent_role}}/permissions", body: {permission_code: agents.model.invoke}, status: 201}
   - path: /v1/principals
     body: {kind: agent, display_name: Analytics agent, external_subject: eval|analytics, all_companies: false,

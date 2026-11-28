@@ -33,7 +33,8 @@ type Join struct {
 	On      []string `yaml:"on"`
 }
 
-// Derived is a name a fact dataset answers by a rule over another dataset.
+// Derived is a name a fact dataset answers by a rule over another dataset
+// or, From naming itself, over its own columns.
 type Derived struct {
 	Name string `yaml:"name"`
 	From string `yaml:"from"`
@@ -73,6 +74,29 @@ func (d *Dataset) WithRole(role string) []Column {
 		}
 	}
 	return out
+}
+
+// QuantityExponent is the decimals of a quantity in a dataset of
+// quantities: six, as the database keeps them (numeric(20,6), ADR-0082
+// §5), so its amount column holds millionths of its unit exactly.
+const QuantityExponent = 6
+
+// Quantities reports whether a fact dataset's amounts are quantities in a unit
+// of measure (its column of role unit) rather than money in a currency
+// (role currency): a sum of it is in one unit, never two (ADR-0044 As
+// built, inventory metrics).
+func (d *Dataset) Quantities() bool { return len(d.WithRole("unit")) > 0 }
+
+// KindColumn is the column naming what a fact dataset's amounts are in: its
+// unit for a dataset of quantities, else its currency; "" for a dimension
+// dataset, which has neither.
+func (d *Dataset) KindColumn() string {
+	for _, role := range []string{"unit", "currency"} {
+		if c := d.WithRole(role); len(c) > 0 {
+			return c[0].Name
+		}
+	}
+	return ""
 }
 
 // V1 is version 1 of the contract, by dataset name.

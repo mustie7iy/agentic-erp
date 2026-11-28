@@ -27,7 +27,9 @@ import (
 // (design/plan-breadth-week2.md). 867 since the fifty-two week 3
 // placeholders were split the same way (design/plan-breadth-week3.md; the
 // fifty-third, the bid comparison agent, was already a leaf with its source).
-const baselineItems = 867
+// 866 since "Inventory metrics as that module lands" was split (ADR-0044 As
+// built, inventory metrics; po:2026-11-17).
+const baselineItems = 866
 
 // pilotItems is the number of leaves carrying "pilot": the pilot-ready list the
 // product owner approved on 2026-10-31, the finish line of the first pilot. It
