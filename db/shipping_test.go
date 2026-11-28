@@ -134,7 +134,9 @@ func TestShippingRules(t *testing.T) {
 			return append(s.made(), step(`UPDATE shipping.outbound_delivery SET updated_by = tenant_id`))
 		}, "optimistic lock"},
 		{"an issued delivery changed", func(s shippingScene) []stmt {
-			return append(s.made(), step(shippingIssue, s.delivery, s.document), step(`UPDATE shipping.outbound_delivery SET version = version + 1`))
+			// (its version alone moves since 000506: a partial goods issue's reversal, S2b5)
+			return append(s.made(), step(shippingIssue, s.delivery, s.document),
+				step(`UPDATE shipping.outbound_delivery SET goods_issue_date = '2026-11-21', version = version + 1`))
 		}, "its goods issue is posted, so it changes no more"},
 		{"an issued delivery's item picked", func(s shippingScene) []stmt {
 			return append(s.made(), step(shippingIssue, s.delivery, s.document), step(`UPDATE shipping.outbound_delivery_item SET picked_quantity = 1`))
@@ -443,7 +445,7 @@ func TestGoodsIssueRules(t *testing.T) {
 		}, "delivery_goods_issue"},
 		{"a goods issue delivering twice", func(s scene) []stmt {
 			return ordered(s, issued(s), step(delivery, s.tenant, id(), s.order, 2, s.outbound, "OD1", s.doc, "MD1"))
-		}, "delivery_outbound_delivery_once"},
+		}, "delivery_material_document_once"},
 		{"a delivery number of 41 characters", func(s scene) []stmt {
 			return ordered(s, step(delivery, s.tenant, s.delivery, s.order, 1, s.outbound, strings.Repeat("O", 41), s.doc, "MD1"))
 		}, "delivery_outbound_delivery_number_check"},

@@ -15878,12 +15878,13 @@ step_outbound_delivery() {
 # has its 6 boxes delivered, by the goods issue, with their cost. It posts
 # once. Sally confirms the installation by hand, which a stock item is
 # not, and bills the order: both items, the brackets as issued. Then
-# S2b3: a goods issue reversed (goods_issue_reversal). Then S2b2: cost of
-# sales and margin by profitability segment (goods_issue_margin), where
-# the reversed goods issue's cost nets out. Last, S2f2 and S2g2: batches
+# S2b3: a goods issue reversed (goods_issue_reversal). Then S2b5: a
+# delivery issued in part, then in full (goods_issue_partial). Then S2b2:
+# cost of sales and margin by profitability segment (goods_issue_margin),
+# where the reversed goods issue's cost nets out. Last, S2f2 and S2g2: batches
 # and serial numbers issued and reversed (goods_issue_tracked).
 step_goods_issue() {
-  heading "Step 143 — Goods issue: the picked delivery's 601 takes the stock at the moving price and posts its value to the cost of goods sold; the order delivered by it and billed; once only; a stock item not confirmed by hand; cost of sales and margin by profitability segment; a batch-managed and a serial-managed material issued naming the batch and the serial number, the latter reversed"
+  heading "Step 143 — Goods issue: the picked delivery's 601 takes the stock at the moving price and posts its value to the cost of goods sold; the order delivered by it and billed; once only; a stock item not confirmed by hand; cost of sales and margin by profitability segment; a delivery of 10 issued as 6 and 4, the first bill taking the 6; a batch-managed and a serial-managed material issued naming the batch and the serial number, the latter reversed"
   local before after doc cost day
   [ -n "$DELIVERY" ] || fail "step 142's delivery is not there"
   accounts
@@ -15927,9 +15928,72 @@ step_goods_issue() {
   expect "the items billed" "$(field '[.items[] | "\(.order_item_no) \(.quantity.value) \(.quantity.unit)"] | join(", ")')" "1 6 BOX, 2 1 EA"
   ISSUED_COST=$(jq -rn --arg a "${ISSUED_COST:-0}" --arg c "$cost" '(($a | tonumber) * 100 + ($c | tonumber) * 100) | round / 100')
   goods_issue_reversal
+  goods_issue_partial
   goods_issue_margin
   goods_issue_tracked
   passed
+}
+
+# goods_issue_partial is S2b5's part of step_goods_issue (ADR-0083 As
+# built S2b5): Sally sells Northwind 10 brackets, which Wade delivers and
+# picks in full; only 6 go on the first truck, so he posts a partial goods
+# issue of 6: a 601 of its own, the delivery staying open with 4 to issue.
+# A partial goods issue of the 4 left is refused: the goods issue issues
+# the rest. Sally bills the order after the first truck: 6 brackets. The
+# goods issue then issues the 4 by a second 601 and closes the delivery,
+# and the second bill takes the 4. Both issues' costs count in the
+# bracket's cost of sales (goods_issue_margin).
+goods_issue_partial() {
+  local order delivery tag sales first rest
+  as sally
+  sales=$(account 4000)
+  say "Sally sells Northwind 10 brackets from the Toronto plant, priced by hand; Wade delivers and picks all 10 (S2b5):"
+  QUIET=1 api 201 '' createSalesOrder -body "{\"legal_entity_id\": \"$LE\", \"customer_id\": \"$CUSTOMER\", \"currency\": \"CAD\", \"plant_id\": \"$PLANT\",
+    \"items\": [{\"material_id\": \"$MATERIAL\", \"quantity\": {\"value\": \"10\", \"unit\": \"EA\"},
+    \"unit_price\": {\"amount\": \"12.00\", \"currency\": \"CAD\"}, \"account_id\": \"$sales\", \"tax_code\": \"GO5\"}]}"
+  order=$(field .id)
+  QUIET=1 api 200 '' confirmSalesOrder -p "id=$order" -if-match "$ETAG"
+  if [ "$(field .credit_block)" = blocked ]; then
+    tag=$ETAG
+    as ruth
+    QUIET=1 api 200 '' releaseSalesOrderCreditBlock -p "id=$order" -if-match "$tag"
+  fi
+  as wade
+  QUIET=1 api 201 '' createOutboundDelivery -body "{\"sales_order_id\": \"$order\", \"plant_id\": \"$PLANT\", \"storage_location_id\": \"$MAIN_STORE\"}"
+  delivery=$(field .id)
+  expect "the delivery's quantity" "$(field '.items[0].quantity.value')" 10
+  QUIET=1 api 200 '' pickOutboundDelivery -p "id=$delivery" -if-match "$ETAG" -body '{"items": [{"item_no": 1, "quantity": {"value": "10", "unit": "EA"}}]}'
+  say "Only 6 go on the first truck: Wade posts a partial goods issue of 6, a 601 of its own; the delivery stays open"
+  say "with 4 to issue:"
+  api 200 '"outbound delivery \(.number): \(.status), \(.items[0].open_quantity.value) \(.items[0].open_quantity.unit) open", (.partial_goods_issues[] | "  partial goods issue \(.goods_issue_no) on \(.goods_issue_date): material document \(.material_document_number), \([.items[] | "\(.quantity.value) \(.quantity.unit)"] | join(", ")), cost \(.cost_of_goods_sold.amount) \(.cost_of_goods_sold.currency)")' \
+    postOutboundDeliveryPartialGoodsIssue -p "id=$delivery" -if-match "$ETAG" -body '{"items": [{"item_no": 1, "quantity": {"value": "6", "unit": "EA"}}]}'
+  expect "the delivery after its partial goods issue" "$(field '"\(.status) \(.items[0].open_quantity.value)"')" "created 4"
+  tag=$ETAG
+  first=$(field '.partial_goods_issues[0].cost_of_goods_sold.amount')
+  QUIET=1 api 200 '' getMaterialDocument -p "id=$(field '.partial_goods_issues[0].material_document_id')"
+  expect "the partial goods issue's movement type" "$(field .movement_type)" 601
+  say "A partial goods issue of the 4 left is refused: the goods issue issues the rest and closes the delivery:"
+  refused 422 shipping.issues_whole_delivery postOutboundDeliveryPartialGoodsIssue -p "id=$delivery" -if-match "$tag" \
+    -body '{"items": [{"item_no": 1, "quantity": {"value": "4", "unit": "EA"}}]}'
+  as sally
+  say "Sally bills the order after the first truck: billing bills what is delivered, the 6 issued:"
+  api 201 '"billing document \(.document_number): net \(.net_amount.amount) \(.net_amount.currency)", (.items[] | "  item \(.item_no) \(.description): \(.quantity.value) \(.quantity.unit) = \(.net_amount.amount)")' \
+    createBillingDocument -body "{\"sales_order_id\": \"$order\"}"
+  expect "the items billed" "$(field '[.items[] | "\(.quantity.value) \(.quantity.unit)"] | join(", ")')" "6 EA"
+  as wade
+  say "The second truck takes the 4 left: Wade posts the goods issue, which issues them by a second 601 and closes the"
+  say "delivery:"
+  api 200 '"outbound delivery \(.number): \(.status), material document \(.material_document_number), \(.items[0].cost.amount) \(.cost_of_goods_sold.currency) for the rest; \(.partial_goods_issues | length) partial goods issue before"' \
+    postOutboundDeliveryGoodsIssue -p "id=$delivery" -if-match "$tag"
+  expect "the delivery" "$(field '"\(.status) \(.items[0].open_quantity.value)"')" "goods_issued 0"
+  rest=$(field .cost_of_goods_sold.amount)
+  as sally
+  QUIET=1 api 200 '' getSalesOrder -p "id=$order"
+  expect "the order's bracket" "$(field '.items[0] | "\(.delivered_quantity.value) delivered, \(.in_delivery_quantity.value) in delivery, \(.billed_quantity.value) billed"')" \
+    "10 delivered, 0 in delivery, 6 billed"
+  api 201 '"billing document \(.document_number): \([.items[] | "\(.quantity.value) \(.quantity.unit)"] | join(", "))"' createBillingDocument -body "{\"sales_order_id\": \"$order\"}"
+  expect "the items billed" "$(field '[.items[] | "\(.quantity.value) \(.quantity.unit)"] | join(", ")')" "4 EA"
+  ISSUED_COST=$(jq -rn --arg a "$ISSUED_COST" --arg f "$first" --arg r "$rest" '(($a | tonumber) * 100 + ($f | tonumber) * 100 + ($r | tonumber) * 100) | round / 100')
 }
 
 # goods_issue_tracked is S2f2's and S2g2's part of step_goods_issue

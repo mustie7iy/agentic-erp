@@ -4,7 +4,8 @@
 // stock from one plant's storage location, numbered from its company's
 // outbound_delivery range (create.go, S2a); their picking, up to what the
 // location holds (pick.go, S2a); their goods issue (S2b1) and its
-// reversal (reverse.go, S2b3), naming the batches and serial numbers of
+// reversal (reverse.go, S2b3), their partial goods issues, each reversed
+// on its own (partial.go, S2b5), naming the batches and serial numbers of
 // the materials managed by them (issue_tracked.go, S2f2, S2g2). A
 // delivery's shipment is recorded as a transport system reports it
 // (shipment.go, S2r), and its trade compliance as a trade compliance
@@ -157,6 +158,10 @@ type Item struct {
 	Quantity    string    `json:"quantity"`
 	Unit        string    `json:"unit"`
 	Picked      string    `json:"picked_quantity"`
+	// Partly is what its partial goods issues issued of it, reversed ones
+	// included (S2b5): their quantity went back to the order, not to the
+	// delivery.
+	Partly string `json:"partly_issued"`
 	// Cost is what its goods issue took from the stock, minor units of
 	// the delivery's Currency; nil before.
 	Cost *money.Minor `json:"cost_amount"`
@@ -187,6 +192,10 @@ type Delivery struct {
 	// Reversal is its goods issue's reversal (S2b3); nil while it is not
 	// reversed.
 	Reversal *Reversal
+	// PartialIssues are its partial goods issues by number (S2b5), each a
+	// 601 of its own; the fields above are its goods issue's, which
+	// issues the rest and closes it.
+	PartialIssues []PartialIssue
 	// Currency and Exponent are its items' costs', the company's; ""
 	// before its goods issue.
 	Currency string

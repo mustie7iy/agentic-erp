@@ -27,6 +27,8 @@ const deliverySelect = `SELECT d.id, d.legal_entity_id, d.fiscal_year, d.number,
 		(SELECT json_agg(json_build_object('item_no', i.item_no, 'order_item_no', i.order_item_no, 'material_id', i.material_id,
 			'description', i.description, 'quantity', trim_scale(i.quantity)::text, 'unit', i.uom_code,
 			'picked_quantity', trim_scale(i.picked_quantity)::text, 'cost_amount', i.cost_amount,
+			'partly_issued', coalesce((SELECT trim_scale(sum(q.quantity))::text FROM shipping.outbound_delivery_partial_issue_item q
+			 WHERE q.tenant_id = i.tenant_id AND q.outbound_delivery_id = i.outbound_delivery_id AND q.item_no = i.item_no), '0'),
 			'issue_lines', (SELECT json_agg(json_build_object('line_no', l.line_no, 'quantity', trim_scale(l.quantity)::text, 'batch_id', l.batch_id,
 				'batch_number', l.batch_number, 'serial_numbers', l.serial_numbers) ORDER BY l.line_no)
 			 FROM shipping.outbound_delivery_issue_line l
@@ -37,7 +39,20 @@ const deliverySelect = `SELECT d.id, d.legal_entity_id, d.fiscal_year, d.number,
 		coalesce((SELECT c.exponent FROM ref.currency c WHERE c.code = d.freight_currency), 0), d.shipment_recorded_at,
 		d.trade_compliance_status, d.trade_compliance_reason, d.trade_compliance_screened_at, d.trade_compliance_released_by,
 		d.trade_compliance_released_by_name, d.trade_compliance_released_at,
-		d.goods_issue_reversal_date, d.reversal_material_document_id, d.reversal_material_document_number
+		d.goods_issue_reversal_date, d.reversal_material_document_id, d.reversal_material_document_number,
+		(SELECT json_agg(json_build_object('issue_no', p.issue_no, 'date', to_char(p.goods_issue_date, 'YYYY-MM-DD"T00:00:00Z"'),
+			'material_document_id', p.material_document_id, 'material_document_number', p.material_document_number, 'currency', p.currency,
+			'exponent', (SELECT c.exponent FROM ref.currency c WHERE c.code = p.currency),
+			'reversal', CASE WHEN p.reversal_date IS NOT NULL THEN json_build_object('date', to_char(p.reversal_date, 'YYYY-MM-DD"T00:00:00Z"'),
+				'material_document_id', p.reversal_material_document_id, 'material_document_number', p.reversal_material_document_number) END,
+			'items', (SELECT json_agg(json_build_object('item_no', q.item_no, 'quantity', trim_scale(q.quantity)::text, 'cost_amount', q.cost_amount,
+				'issue_lines', (SELECT json_agg(json_build_object('line_no', l.line_no, 'quantity', trim_scale(l.quantity)::text, 'batch_id', l.batch_id,
+					'batch_number', l.batch_number, 'serial_numbers', l.serial_numbers) ORDER BY l.line_no)
+				 FROM shipping.outbound_delivery_partial_issue_line l WHERE l.tenant_id = q.tenant_id AND l.outbound_delivery_id = q.outbound_delivery_id
+				 AND l.issue_no = q.issue_no AND l.item_no = q.item_no)) ORDER BY q.item_no)
+			 FROM shipping.outbound_delivery_partial_issue_item q WHERE q.tenant_id = p.tenant_id AND q.outbound_delivery_id = p.outbound_delivery_id
+			 AND q.issue_no = p.issue_no)) ORDER BY p.issue_no)
+		 FROM shipping.outbound_delivery_partial_issue p WHERE p.tenant_id = d.tenant_id AND p.outbound_delivery_id = d.id)
 	FROM shipping.outbound_delivery d`
 
 func scanDelivery(row pgx.Row) (Delivery, error) {
@@ -56,7 +71,7 @@ func scanDelivery(row pgx.Row) (Delivery, error) {
 		&d.Version, &d.CreatedAt,
 		&d.CreatedBy, &d.UpdatedAt, &d.UpdatedBy, &number, &carrier, &freight, &currency, &exp, &recorded,
 		&tradeStatus, &tc.ReasonCode, &tc.ScreenedAt, &tc.ReleasedBy, &tc.ReleasedByName, &tc.ReleasedAt,
-		&reversed, &reversal, &reversalNumber)
+		&reversed, &reversal, &reversalNumber, &d.PartialIssues)
 	if err == nil && number != nil { // outbound_delivery_shipment: all five or none
 		d.Shipment = &Shipment{Number: *number, Carrier: *carrier, Freight: *freight, Currency: *currency, Exponent: exp, RecordedAt: *recorded}
 	}
@@ -179,7 +194,8 @@ func (e *Endpoints) record(ctx context.Context, action string, d Delivery, detai
 	for i, it := range d.Items {
 		items[i] = map[string]any{"item_no": it.ItemNo, "order_item_no": it.OrderItemNo, "material_id": it.MaterialID,
 			"material_number": r.materials[it.MaterialID].Number, "quantity": map[string]string{"value": it.Quantity, "unit": it.Unit},
-			"picked_quantity": map[string]string{"value": it.Picked, "unit": it.Unit}, "cost": nil}
+			"picked_quantity": map[string]string{"value": it.Picked, "unit": it.Unit}, "cost": nil,
+			"open_quantity": map[string]string{"value": d.openQuantity(it), "unit": it.Unit}}
 		if it.Cost != nil {
 			items[i]["cost"] = money.EventAmount(*it.Cost, d.Currency, d.Exponent)
 		}
@@ -198,7 +214,7 @@ func (e *Endpoints) record(ctx context.Context, action string, d Delivery, detai
 		"storage_location_id": d.StorageLocationID, "storage_location_code": r.units[d.StorageLocationID].Code, "status": d.Status,
 		"picking_status": d.PickingStatus(), "goods_issue_date": issued, "material_document_id": d.MaterialDocumentID,
 		"material_document_number": d.MaterialDocumentNumber, "items": items, "shipment": shipmentEvent(d.Shipment),
-		"trade_compliance": tradeEvent(d.TradeCompliance), "goods_issue_reversal": reversalEvent(d.Reversal), "version": d.Version}
+		"trade_compliance": tradeEvent(d.TradeCompliance), "goods_issue_reversal": reversalEvent(d.Reversal), "partial_goods_issues": partialEvent(d), "version": d.Version}
 	audited := map[string]any{"number": d.Number, "sales_order_id": d.OrderID, "sales_order_number": d.OrderNumber, "status": d.Status,
 		"picking_status": d.PickingStatus(), "items": items}
 	for k, v := range detail {
@@ -220,6 +236,37 @@ func issueLinesEvent(it Item) []map[string]any {
 	for i, l := range it.IssueLines {
 		out[i] = map[string]any{"line_no": l.LineNo, "quantity": map[string]string{"value": l.Quantity, "unit": it.Unit}, "batch_id": l.BatchID,
 			"batch_number": l.BatchNumber, "serial_numbers": l.SerialNumbers}
+	}
+	return out
+}
+
+// openQuantity is what the delivery holds of the item's order item for a
+// goods issue: what its partial goods issues did not take while it is
+// created, nothing once its goods issue is posted.
+func (d Delivery) openQuantity(it Item) string {
+	if d.Status != Created {
+		return "0"
+	}
+	return money.PlainQuantity(it.holds())
+}
+
+// partialEvent is the delivery's partial goods issues as
+// OutboundDeliveryChanged gives them: each with its items, by number, and
+// its reversal, null while it has none.
+func partialEvent(d Delivery) []map[string]any {
+	units := map[int32]string{}
+	for _, it := range d.Items {
+		units[it.ItemNo] = it.Unit
+	}
+	out := make([]map[string]any, len(d.PartialIssues))
+	for i, pi := range d.PartialIssues {
+		items := make([]map[string]any, len(pi.Items))
+		for j, it := range pi.Items {
+			items[j] = map[string]any{"item_no": it.ItemNo, "quantity": map[string]string{"value": it.Quantity, "unit": units[it.ItemNo]},
+				"cost": money.EventAmount(it.Cost, pi.Currency, pi.Exponent)}
+		}
+		out[i] = map[string]any{"goods_issue_no": pi.No, "date": pi.Date.Format(time.DateOnly), "material_document_id": pi.MaterialDocumentID,
+			"material_document_number": pi.MaterialDocumentNumber, "items": items, "reversal": reversalEvent(pi.Reversal)}
 	}
 	return out
 }

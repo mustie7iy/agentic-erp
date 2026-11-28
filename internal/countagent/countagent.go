@@ -61,15 +61,17 @@ var Reads = []string{"listStock", "listMaterials", "getMaterial", "listMaterialD
 // and every goods movement: a material document posted or reversed, and
 // the postings of other contexts that post one (a purchase order's goods
 // receipt and its reversal, an outbound delivery's goods issue and its
-// reversal, S2b3, a stock transport order's issue and receipt, an
-// intercompany order's goods issue, S2i1, a return receipt that puts a
-// customer's return into stock, S2b4), and cycle counting's
+// reversal, S2b3, its partial goods issues and theirs, S2b5, a stock
+// transport order's issue and receipt, an intercompany order's goods
+// issue, S2i1, a return receipt that puts a customer's return into stock,
+// S2b4), and cycle counting's
 // indicators of plants and materials (S2c2), taken off or set from the
 // ABC analysis (S2c3), which the controller keeps. Its tools hold none of
 // them: they are reads and createRecommendation.
 var Never = []string{"createPhysicalInventoryDocument", "enterPhysicalInventoryCount", "recountPhysicalInventoryItems", "postPhysicalInventoryDifferences",
 	"createMaterialDocument", "reverseMaterialDocument", "postGoodsReceipt", "postOutboundDeliveryGoodsIssue", "postStockTransportGoodsIssue",
 	"postStockTransportGoodsReceipt", "postIntercompanyGoodsIssue", "reverseGoodsReceipt", "reverseOutboundDeliveryGoodsIssue",
+	"postOutboundDeliveryPartialGoodsIssue", "reverseOutboundDeliveryPartialGoodsIssue",
 	"confirmReturnReceipt", "createCycleCountIndicator", "updateCycleCountIndicator", "createCycleCountMaterial", "updateCycleCountMaterial",
 	"removeCycleCountMaterial", "createCycleCountAbcApplication"}
 

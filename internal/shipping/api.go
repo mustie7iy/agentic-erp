@@ -30,7 +30,8 @@ func deliveryAPI(d Delivery, r refs) gen.OutboundDelivery {
 	for i, it := range d.Items {
 		out.Items[i] = gen.OutboundDeliveryItem{ItemNo: it.ItemNo, OrderItemNo: it.OrderItemNo, MaterialID: it.MaterialID,
 			MaterialNumber: r.materials[it.MaterialID].Number, Description: it.Description, Quantity: gen.Quantity{Value: it.Quantity, Unit: it.Unit},
-			PickedQuantity: gen.Quantity{Value: it.Picked, Unit: it.Unit}, IssueLines: issueLinesAPI(it)}
+			PickedQuantity: gen.Quantity{Value: it.Picked, Unit: it.Unit}, OpenQuantity: gen.Quantity{Value: d.openQuantity(it), Unit: it.Unit},
+			IssueLines: issueLinesAPI(it.Unit, it.IssueLines)}
 		if it.Cost != nil {
 			out.Items[i].Cost = gen.NewOptMoney(apitypes.Money(*it.Cost, d.Currency, d.Exponent))
 			total += *it.Cost // their sum was posted in one WA entry, whose amounts the ledger keeps within an amount's range
@@ -45,6 +46,7 @@ func deliveryAPI(d Delivery, r refs) gen.OutboundDelivery {
 		out.GoodsIssueReversalDate = gen.NewOptDate(rv.Date)
 		out.ReversalMaterialDocumentID, out.ReversalMaterialDocumentNumber = gen.NewOptUUID(rv.MaterialDocumentID), gen.NewOptString(rv.MaterialDocumentNumber)
 	}
+	out.PartialGoodsIssues = partialAPI(d)
 	if s := d.Shipment; s != nil {
 		out.Shipment.SetTo(gen.OutboundDeliveryShipment{ShipmentNumber: s.Number, CarrierCode: s.Carrier,
 			FreightCost: apitypes.Money(s.Freight, s.Currency, s.Exponent), RecordedAt: s.RecordedAt})
@@ -57,15 +59,44 @@ func deliveryAPI(d Delivery, r refs) gen.OutboundDelivery {
 	return out
 }
 
-// issueLinesAPI is what an item's goods issue lines issued, as the API
-// gives them; nil when it has none, so the field is absent.
-func issueLinesAPI(it Item) []gen.OutboundDeliveryIssueLine {
-	if len(it.IssueLines) == 0 {
+// partialAPI is the delivery's partial goods issues as the API gives
+// them; nil when it has none, so the field is absent.
+func partialAPI(d Delivery) []gen.OutboundDeliveryPartialIssue {
+	if len(d.PartialIssues) == 0 {
 		return nil
 	}
-	out := make([]gen.OutboundDeliveryIssueLine, len(it.IssueLines))
-	for i, l := range it.IssueLines {
-		out[i] = gen.OutboundDeliveryIssueLine{LineNo: int32(l.LineNo), Quantity: gen.Quantity{Value: l.Quantity, Unit: it.Unit},
+	units := map[int32]string{}
+	for _, it := range d.Items {
+		units[it.ItemNo] = it.Unit
+	}
+	out := make([]gen.OutboundDeliveryPartialIssue, len(d.PartialIssues))
+	for i, pi := range d.PartialIssues {
+		var total money.Minor
+		items := make([]gen.OutboundDeliveryPartialIssueItem, len(pi.Items))
+		for j, it := range pi.Items {
+			items[j] = gen.OutboundDeliveryPartialIssueItem{ItemNo: it.ItemNo, Quantity: gen.Quantity{Value: it.Quantity, Unit: units[it.ItemNo]},
+				Cost: apitypes.Money(it.Cost, pi.Currency, pi.Exponent), IssueLines: issueLinesAPI(units[it.ItemNo], it.IssueLines)}
+			total += it.Cost // their sum was posted in one WA entry, whose amounts the ledger keeps within an amount's range
+		}
+		out[i] = gen.OutboundDeliveryPartialIssue{GoodsIssueNo: int32(pi.No), GoodsIssueDate: pi.Date, MaterialDocumentID: pi.MaterialDocumentID,
+			MaterialDocumentNumber: pi.MaterialDocumentNumber, CostOfGoodsSold: apitypes.Money(total, pi.Currency, pi.Exponent), Items: items}
+		if rv := pi.Reversal; rv != nil {
+			out[i].ReversalDate, out[i].ReversalMaterialDocumentID = gen.NewOptDate(rv.Date), gen.NewOptUUID(rv.MaterialDocumentID)
+			out[i].ReversalMaterialDocumentNumber = gen.NewOptString(rv.MaterialDocumentNumber)
+		}
+	}
+	return out
+}
+
+// issueLinesAPI is what an item's goods issue lines issued, in its unit,
+// as the API gives them; nil when it has none, so the field is absent.
+func issueLinesAPI(unit string, lines []IssueLine) []gen.OutboundDeliveryIssueLine {
+	if len(lines) == 0 {
+		return nil
+	}
+	out := make([]gen.OutboundDeliveryIssueLine, len(lines))
+	for i, l := range lines {
+		out[i] = gen.OutboundDeliveryIssueLine{LineNo: int32(l.LineNo), Quantity: gen.Quantity{Value: l.Quantity, Unit: unit},
 			BatchID: apitypes.OptUUID(l.BatchID), BatchNumber: apitypes.OptString(l.BatchNumber), SerialNumbers: l.SerialNumbers}
 	}
 	return out
@@ -152,6 +183,34 @@ func (e *Endpoints) PostOutboundDeliveryGoodsIssue(ctx context.Context, req gen.
 func (e *Endpoints) ReverseOutboundDeliveryGoodsIssue(ctx context.Context, params gen.ReverseOutboundDeliveryGoodsIssueParams) (
 	gen.ReverseOutboundDeliveryGoodsIssueRes, error) {
 	d, err := e.ReverseGoodsIssue(ctx, params.ID, etag.IfMatch(params.IfMatch))
+	out, tag, err := e.one(ctx, d, err)
+	if err != nil {
+		return nil, err
+	}
+	return &gen.PickOutboundDeliveryOKHeaders{ETag: tag, Response: out}, nil
+}
+
+// PostOutboundDeliveryPartialGoodsIssue implements POST
+// /v1/outbound-deliveries/{id}:postPartialGoodsIssue (S2b5).
+func (e *Endpoints) PostOutboundDeliveryPartialGoodsIssue(ctx context.Context, req *gen.OutboundDeliveryPartialGoodsIssue,
+	params gen.PostOutboundDeliveryPartialGoodsIssueParams) (gen.PostOutboundDeliveryPartialGoodsIssueRes, error) {
+	in := make([]IssueInput, len(req.Items))
+	for i, it := range req.Items {
+		in[i] = IssueInput{ItemNo: it.ItemNo, Quantity: it.Quantity.Value, Unit: it.Quantity.Unit, Batch: it.BatchNumber.Value, SerialNumbers: it.SerialNumbers}
+	}
+	d, err := e.PostPartialGoodsIssue(ctx, params.ID, etag.IfMatch(params.IfMatch), in)
+	out, tag, err := e.one(ctx, d, err)
+	if err != nil {
+		return nil, err
+	}
+	return &gen.PickOutboundDeliveryOKHeaders{ETag: tag, Response: out}, nil
+}
+
+// ReverseOutboundDeliveryPartialGoodsIssue implements POST
+// /v1/outbound-deliveries/{id}:reversePartialGoodsIssue (S2b5).
+func (e *Endpoints) ReverseOutboundDeliveryPartialGoodsIssue(ctx context.Context, req *gen.OutboundDeliveryPartialGoodsIssueReversal,
+	params gen.ReverseOutboundDeliveryPartialGoodsIssueParams) (gen.ReverseOutboundDeliveryPartialGoodsIssueRes, error) {
+	d, err := e.ReversePartialGoodsIssue(ctx, params.ID, etag.IfMatch(params.IfMatch), req.GoodsIssueNo)
 	out, tag, err := e.one(ctx, d, err)
 	if err != nil {
 		return nil, err

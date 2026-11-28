@@ -8156,7 +8156,9 @@ type Invoker interface {
 	// base unit (422 `shipping.insufficient_stock`, naming both quantities). Picking reserves no stock:
 	// the goods issue takes it. The picking status follows: `not_picked` while nothing is picked, `picked`
 	// when every item is picked in full, `partly_picked` between. Audited, and published as
-	// OutboundDeliveryChanged. A retry with the same `Idempotency-Key` answers the delivery as it left it.
+	// OutboundDeliveryChanged. After partial goods issues (S2b5) an item is picked at least what they
+	// issued of it (422 `shipping.below_issued_quantity`), and what is picked and not issued is what is
+	// held against the stock. A retry with the same `Idempotency-Key` answers the delivery as it left it.
 	// Human-only (`x-agent: false`).
 	//
 	// POST /v1/outbound-deliveries/{id}:pick
@@ -8517,10 +8519,45 @@ type Invoker interface {
 	// `inventory.serial_not_in_stock`), out of stock once issued. A batch's expiry date is not checked,
 	// and no batch is chosen for the person (batch determination is Later). The delivery's items name what
 	// each line issued (`issue_lines`). A goods issue reported by a warehouse system names no batch or
-	// serial number yet, so such an item is refused there too.
+	// serial number yet, so such an item is refused there too. After partial goods issues (S2b5;
+	// `postOutboundDeliveryPartialGoodsIssue`, `partial_goods_issues`) it issues what is picked of each
+	// item and they did not take, which is what an item's entries add up to, and gives back to the order
+	// what the delivery still holds and does not issue (`open_quantity`); one with nothing picked left to
+	// issue is refused (409 `shipping.nothing_picked`). It closes the delivery: `material_document_id`,
+	// `cost_of_goods_sold` and the items' `cost` are its own, the partial goods issues' are theirs.
 	//
 	// POST /v1/outbound-deliveries/{id}:postGoodsIssue
 	PostOutboundDeliveryGoodsIssue(ctx context.Context, request OptOutboundDeliveryGoodsIssue, params PostOutboundDeliveryGoodsIssueParams) (PostOutboundDeliveryGoodsIssueRes, error)
+	// PostOutboundDeliveryPartialGoodsIssue invokes postOutboundDeliveryPartialGoodsIssue operation.
+	//
+	// Posts a goods issue of part of an outbound delivery's picked quantities (S2b5; ADR-0083 As built
+	// S2b5), at the version read (`If-Match`; 412 `request.version_mismatch`), while its goods issue is
+	// not posted (409 `shipping.goods_issued`; reversed, `shipping.goods_issue_reversed`) and its trade
+	// compliance, if screened, is released (409 `shipping.trade_compliance_block`). The body names each
+	// item it issues, with a quantity more than zero (422 `shipping.invalid_quantity`) in the item's unit
+	// (422 `shipping.unit_mismatch`), of an item the delivery has (422 `shipping.unknown_item`); an item
+	// of a batch-managed material is named once per batch it leaves from, with its batch's number, and one
+	// of a serial-managed material with its units' serial numbers, checked against the stock as the goods
+	// issue checks them (`postOutboundDeliveryGoodsIssue`); another item names neither (422
+	// `inventory.batch_not_allowed`, `inventory.serial_not_allowed`). An item's entries issue at most what
+	// is picked of it and no earlier partial goods issue took (422 `shipping.exceeds_picked_quantity`),
+	// and the delivery keeps something to issue after it: a partial goods issue taking all that is left is
+	// refused (422 `shipping.issues_whole_delivery`): the goods issue (`postOutboundDeliveryGoodsIssue`)
+	// issues the rest and closes the delivery. The issue is a material document of movement type `601` of
+	// its own, posted as the goods issue's (on the company's date today, its `reference` the delivery's
+	// number, the stock there enough, valued, its value posted in one WA entry to the cost of goods sold),
+	// and the order's delivery by it is a delivery of its own (`listSalesDeliveries`), delivering what it
+	// issued with its cost, which billing bills (`createBillingDocument`); the delivery holds that much
+	// less of the order. The delivery stays `created`, lists the issue in `partial_goods_issues` (numbered
+	// from 1) and holds the rest (`open_quantity`), which further partial goods issues or its goods issue
+	// issue; picking it again keeps at least what its partial goods issues took. Audited, and published as
+	// OutboundDeliveryChanged, MaterialDocumentPosted and SalesOrderDelivered. A retry with the same
+	// `Idempotency-Key` answers the delivery as it left it. A delivery takes at most 999 partial goods
+	// issues (409 `shipping.partial_issues_exhausted`). A warehouse system reports a delivery's goods
+	// issue whole, not in part. Human-only (`x-agent: false`); the goods issue's permission.
+	//
+	// POST /v1/outbound-deliveries/{id}:postPartialGoodsIssue
+	PostOutboundDeliveryPartialGoodsIssue(ctx context.Context, request *OutboundDeliveryPartialGoodsIssue, params PostOutboundDeliveryPartialGoodsIssueParams) (PostOutboundDeliveryPartialGoodsIssueRes, error)
 	// PostParkedJournalEntry invokes postParkedJournalEntry operation.
 	//
 	// Posts a parked journal entry, or asks for its approval. Its debits, converted exactly into the legal
@@ -9729,6 +9766,28 @@ type Invoker interface {
 	//
 	// POST /v1/outbound-deliveries/{id}:reverseGoodsIssue
 	ReverseOutboundDeliveryGoodsIssue(ctx context.Context, params ReverseOutboundDeliveryGoodsIssueParams) (ReverseOutboundDeliveryGoodsIssueRes, error)
+	// ReverseOutboundDeliveryPartialGoodsIssue invokes reverseOutboundDeliveryPartialGoodsIssue operation.
+	//
+	// Reverses one partial goods issue of an outbound delivery (S2b5; ADR-0083 As built S2b5), once, at
+	// the delivery's version read (`If-Match`; 412 `request.version_mismatch`): the body names it by
+	// `goods_issue_no` (422 `shipping.unknown_goods_issue` when the delivery has none of that number), and
+	// one reversed already is refused (409 `shipping.goods_issue_reversed`). Its material document is
+	// reversed by one of movement type `602` naming it, posted as the goods issue's reversal is
+	// (`reverseOutboundDeliveryGoodsIssue`): on the company's date today, giving back to the storage
+	// location what each line issued at the value it took (a batch its quantity, a serial number into
+	// stock unless it is in stock again since, 409 `inventory.serial_in_stock`), its WA entry taking the
+	// cost of goods sold back. The order's delivery by it is reversed, so the order item's
+	// `delivered_quantity` falls by what it delivered, which is open again on the order for another
+	// delivery, unless the item is billed beyond what then stays delivered (409 `sales.delivery_billed`:
+	// its billing document is cancelled first); the delivery does not hold it again. The reversal waits
+	// for, and is waited for by, the availability check of its materials at the plant. Whatever the
+	// delivery's status, it changes nothing else of it: the issue in `partial_goods_issues` names its
+	// reversal, and the version moves. Audited, and published as OutboundDeliveryChanged,
+	// MaterialDocumentPosted and SalesOrderDeliveryReversed. A retry with the same `Idempotency-Key`
+	// answers the delivery as it left it. Human-only (`x-agent: false`); the goods issue's permission.
+	//
+	// POST /v1/outbound-deliveries/{id}:reversePartialGoodsIssue
+	ReverseOutboundDeliveryPartialGoodsIssue(ctx context.Context, request *OutboundDeliveryPartialGoodsIssueReversal, params ReverseOutboundDeliveryPartialGoodsIssueParams) (ReverseOutboundDeliveryPartialGoodsIssueRes, error)
 	// ReverseSupplierInvoice invokes reverseSupplierInvoice operation.
 	//
 	// Posts a reversal of the invoice's journal entry; the status becomes `reversed` and
@@ -112557,7 +112616,9 @@ func (c *Client) sendPauseWebhookSubscription(ctx context.Context, params PauseW
 // base unit (422 `shipping.insufficient_stock`, naming both quantities). Picking reserves no stock:
 // the goods issue takes it. The picking status follows: `not_picked` while nothing is picked, `picked`
 // when every item is picked in full, `partly_picked` between. Audited, and published as
-// OutboundDeliveryChanged. A retry with the same `Idempotency-Key` answers the delivery as it left it.
+// OutboundDeliveryChanged. After partial goods issues (S2b5) an item is picked at least what they
+// issued of it (422 `shipping.below_issued_quantity`), and what is picked and not issued is what is
+// held against the stock. A retry with the same `Idempotency-Key` answers the delivery as it left it.
 // Human-only (`x-agent: false`).
 //
 // POST /v1/outbound-deliveries/{id}:pick
@@ -114568,7 +114629,12 @@ func (c *Client) sendPostJournalEntry(ctx context.Context, request *JournalEntry
 // `inventory.serial_not_in_stock`), out of stock once issued. A batch's expiry date is not checked,
 // and no batch is chosen for the person (batch determination is Later). The delivery's items name what
 // each line issued (`issue_lines`). A goods issue reported by a warehouse system names no batch or
-// serial number yet, so such an item is refused there too.
+// serial number yet, so such an item is refused there too. After partial goods issues (S2b5;
+// `postOutboundDeliveryPartialGoodsIssue`, `partial_goods_issues`) it issues what is picked of each
+// item and they did not take, which is what an item's entries add up to, and gives back to the order
+// what the delivery still holds and does not issue (`open_quantity`); one with nothing picked left to
+// issue is refused (409 `shipping.nothing_picked`). It closes the delivery: `material_document_id`,
+// `cost_of_goods_sold` and the items' `cost` are its own, the partial goods issues' are theirs.
 //
 // POST /v1/outbound-deliveries/{id}:postGoodsIssue
 func (c *Client) PostOutboundDeliveryGoodsIssue(ctx context.Context, request OptOutboundDeliveryGoodsIssue, params PostOutboundDeliveryGoodsIssueParams) (PostOutboundDeliveryGoodsIssueRes, error) {
@@ -114719,6 +114785,190 @@ func (c *Client) sendPostOutboundDeliveryGoodsIssue(ctx context.Context, request
 
 	stage = "DecodeResponse"
 	result, err := decodePostOutboundDeliveryGoodsIssueResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
+// PostOutboundDeliveryPartialGoodsIssue invokes postOutboundDeliveryPartialGoodsIssue operation.
+//
+// Posts a goods issue of part of an outbound delivery's picked quantities (S2b5; ADR-0083 As built
+// S2b5), at the version read (`If-Match`; 412 `request.version_mismatch`), while its goods issue is
+// not posted (409 `shipping.goods_issued`; reversed, `shipping.goods_issue_reversed`) and its trade
+// compliance, if screened, is released (409 `shipping.trade_compliance_block`). The body names each
+// item it issues, with a quantity more than zero (422 `shipping.invalid_quantity`) in the item's unit
+// (422 `shipping.unit_mismatch`), of an item the delivery has (422 `shipping.unknown_item`); an item
+// of a batch-managed material is named once per batch it leaves from, with its batch's number, and one
+// of a serial-managed material with its units' serial numbers, checked against the stock as the goods
+// issue checks them (`postOutboundDeliveryGoodsIssue`); another item names neither (422
+// `inventory.batch_not_allowed`, `inventory.serial_not_allowed`). An item's entries issue at most what
+// is picked of it and no earlier partial goods issue took (422 `shipping.exceeds_picked_quantity`),
+// and the delivery keeps something to issue after it: a partial goods issue taking all that is left is
+// refused (422 `shipping.issues_whole_delivery`): the goods issue (`postOutboundDeliveryGoodsIssue`)
+// issues the rest and closes the delivery. The issue is a material document of movement type `601` of
+// its own, posted as the goods issue's (on the company's date today, its `reference` the delivery's
+// number, the stock there enough, valued, its value posted in one WA entry to the cost of goods sold),
+// and the order's delivery by it is a delivery of its own (`listSalesDeliveries`), delivering what it
+// issued with its cost, which billing bills (`createBillingDocument`); the delivery holds that much
+// less of the order. The delivery stays `created`, lists the issue in `partial_goods_issues` (numbered
+// from 1) and holds the rest (`open_quantity`), which further partial goods issues or its goods issue
+// issue; picking it again keeps at least what its partial goods issues took. Audited, and published as
+// OutboundDeliveryChanged, MaterialDocumentPosted and SalesOrderDelivered. A retry with the same
+// `Idempotency-Key` answers the delivery as it left it. A delivery takes at most 999 partial goods
+// issues (409 `shipping.partial_issues_exhausted`). A warehouse system reports a delivery's goods
+// issue whole, not in part. Human-only (`x-agent: false`); the goods issue's permission.
+//
+// POST /v1/outbound-deliveries/{id}:postPartialGoodsIssue
+func (c *Client) PostOutboundDeliveryPartialGoodsIssue(ctx context.Context, request *OutboundDeliveryPartialGoodsIssue, params PostOutboundDeliveryPartialGoodsIssueParams) (PostOutboundDeliveryPartialGoodsIssueRes, error) {
+	res, err := c.sendPostOutboundDeliveryPartialGoodsIssue(ctx, request, params)
+	return res, err
+}
+
+func (c *Client) sendPostOutboundDeliveryPartialGoodsIssue(ctx context.Context, request *OutboundDeliveryPartialGoodsIssue, params PostOutboundDeliveryPartialGoodsIssueParams) (res PostOutboundDeliveryPartialGoodsIssueRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("postOutboundDeliveryPartialGoodsIssue"),
+		semconv.HTTPRequestMethodKey.String("POST"),
+		semconv.URLTemplateKey.String("/v1/outbound-deliveries/{id}:postPartialGoodsIssue"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, PostOutboundDeliveryPartialGoodsIssueOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [3]string
+	pathParts[0] = "/v1/outbound-deliveries/"
+	{
+		// Encode "id" parameter.
+		e := uri.NewPathEncoder(uri.PathEncoderConfig{
+			Param:   "id",
+			Style:   uri.PathStyleSimple,
+			Explode: false,
+		})
+		if err := func() error {
+			return e.EncodeValue(conv.UUIDToString(params.ID))
+		}(); err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		encoded, err := e.Result()
+		if err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		pathParts[1] = encoded
+	}
+	pathParts[2] = ":postPartialGoodsIssue"
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "POST", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+	if err := encodePostOutboundDeliveryPartialGoodsIssueRequest(request, r); err != nil {
+		return res, errors.Wrap(err, "encode request")
+	}
+
+	stage = "EncodeHeaderParams"
+	h := uri.NewHeaderEncoder(r.Header)
+	{
+		cfg := uri.HeaderParameterEncodingConfig{
+			Name:    "If-Match",
+			Explode: false,
+		}
+		if err := h.EncodeParam(cfg, func(e uri.Encoder) error {
+			return e.EncodeValue(conv.StringToString(params.IfMatch))
+		}); err != nil {
+			return res, errors.Wrap(err, "encode header")
+		}
+	}
+	{
+		cfg := uri.HeaderParameterEncodingConfig{
+			Name:    "Idempotency-Key",
+			Explode: false,
+		}
+		if err := h.EncodeParam(cfg, func(e uri.Encoder) error {
+			return e.EncodeValue(conv.StringToString(params.IdempotencyKey))
+		}); err != nil {
+			return res, errors.Wrap(err, "encode header")
+		}
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:Oidc"
+			switch err := c.securityOidc(ctx, PostOutboundDeliveryPartialGoodsIssueOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"Oidc\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer func() {
+		// Drain the body to EOF before closing, so the underlying
+		// connection can be reused by the Transport regardless of the
+		// response status code. See https://github.com/ogen-go/ogen/issues/1670.
+		_, _ = io.Copy(io.Discard, body)
+		_ = body.Close()
+	}()
+
+	stage = "DecodeResponse"
+	result, err := decodePostOutboundDeliveryPartialGoodsIssueResponse(resp)
 	if err != nil {
 		return res, errors.Wrap(err, "decode response")
 	}
@@ -126751,6 +127001,182 @@ func (c *Client) sendReverseOutboundDeliveryGoodsIssue(ctx context.Context, para
 
 	stage = "DecodeResponse"
 	result, err := decodeReverseOutboundDeliveryGoodsIssueResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
+// ReverseOutboundDeliveryPartialGoodsIssue invokes reverseOutboundDeliveryPartialGoodsIssue operation.
+//
+// Reverses one partial goods issue of an outbound delivery (S2b5; ADR-0083 As built S2b5), once, at
+// the delivery's version read (`If-Match`; 412 `request.version_mismatch`): the body names it by
+// `goods_issue_no` (422 `shipping.unknown_goods_issue` when the delivery has none of that number), and
+// one reversed already is refused (409 `shipping.goods_issue_reversed`). Its material document is
+// reversed by one of movement type `602` naming it, posted as the goods issue's reversal is
+// (`reverseOutboundDeliveryGoodsIssue`): on the company's date today, giving back to the storage
+// location what each line issued at the value it took (a batch its quantity, a serial number into
+// stock unless it is in stock again since, 409 `inventory.serial_in_stock`), its WA entry taking the
+// cost of goods sold back. The order's delivery by it is reversed, so the order item's
+// `delivered_quantity` falls by what it delivered, which is open again on the order for another
+// delivery, unless the item is billed beyond what then stays delivered (409 `sales.delivery_billed`:
+// its billing document is cancelled first); the delivery does not hold it again. The reversal waits
+// for, and is waited for by, the availability check of its materials at the plant. Whatever the
+// delivery's status, it changes nothing else of it: the issue in `partial_goods_issues` names its
+// reversal, and the version moves. Audited, and published as OutboundDeliveryChanged,
+// MaterialDocumentPosted and SalesOrderDeliveryReversed. A retry with the same `Idempotency-Key`
+// answers the delivery as it left it. Human-only (`x-agent: false`); the goods issue's permission.
+//
+// POST /v1/outbound-deliveries/{id}:reversePartialGoodsIssue
+func (c *Client) ReverseOutboundDeliveryPartialGoodsIssue(ctx context.Context, request *OutboundDeliveryPartialGoodsIssueReversal, params ReverseOutboundDeliveryPartialGoodsIssueParams) (ReverseOutboundDeliveryPartialGoodsIssueRes, error) {
+	res, err := c.sendReverseOutboundDeliveryPartialGoodsIssue(ctx, request, params)
+	return res, err
+}
+
+func (c *Client) sendReverseOutboundDeliveryPartialGoodsIssue(ctx context.Context, request *OutboundDeliveryPartialGoodsIssueReversal, params ReverseOutboundDeliveryPartialGoodsIssueParams) (res ReverseOutboundDeliveryPartialGoodsIssueRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("reverseOutboundDeliveryPartialGoodsIssue"),
+		semconv.HTTPRequestMethodKey.String("POST"),
+		semconv.URLTemplateKey.String("/v1/outbound-deliveries/{id}:reversePartialGoodsIssue"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, ReverseOutboundDeliveryPartialGoodsIssueOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [3]string
+	pathParts[0] = "/v1/outbound-deliveries/"
+	{
+		// Encode "id" parameter.
+		e := uri.NewPathEncoder(uri.PathEncoderConfig{
+			Param:   "id",
+			Style:   uri.PathStyleSimple,
+			Explode: false,
+		})
+		if err := func() error {
+			return e.EncodeValue(conv.UUIDToString(params.ID))
+		}(); err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		encoded, err := e.Result()
+		if err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		pathParts[1] = encoded
+	}
+	pathParts[2] = ":reversePartialGoodsIssue"
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "POST", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+	if err := encodeReverseOutboundDeliveryPartialGoodsIssueRequest(request, r); err != nil {
+		return res, errors.Wrap(err, "encode request")
+	}
+
+	stage = "EncodeHeaderParams"
+	h := uri.NewHeaderEncoder(r.Header)
+	{
+		cfg := uri.HeaderParameterEncodingConfig{
+			Name:    "If-Match",
+			Explode: false,
+		}
+		if err := h.EncodeParam(cfg, func(e uri.Encoder) error {
+			return e.EncodeValue(conv.StringToString(params.IfMatch))
+		}); err != nil {
+			return res, errors.Wrap(err, "encode header")
+		}
+	}
+	{
+		cfg := uri.HeaderParameterEncodingConfig{
+			Name:    "Idempotency-Key",
+			Explode: false,
+		}
+		if err := h.EncodeParam(cfg, func(e uri.Encoder) error {
+			return e.EncodeValue(conv.StringToString(params.IdempotencyKey))
+		}); err != nil {
+			return res, errors.Wrap(err, "encode header")
+		}
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:Oidc"
+			switch err := c.securityOidc(ctx, ReverseOutboundDeliveryPartialGoodsIssueOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"Oidc\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer func() {
+		// Drain the body to EOF before closing, so the underlying
+		// connection can be reused by the Transport regardless of the
+		// response status code. See https://github.com/ogen-go/ogen/issues/1670.
+		_, _ = io.Copy(io.Discard, body)
+		_ = body.Close()
+	}()
+
+	stage = "DecodeResponse"
+	result, err := decodeReverseOutboundDeliveryPartialGoodsIssueResponse(resp)
 	if err != nil {
 		return res, errors.Wrap(err, "decode response")
 	}
