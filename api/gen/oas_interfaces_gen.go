@@ -1001,6 +1001,10 @@ type GetCycleCountAbcApplicationRes interface {
 	getCycleCountAbcApplicationRes()
 }
 
+type GetCycleCountAbcSharesRes interface {
+	getCycleCountAbcSharesRes()
+}
+
 type GetCycleCountIndicatorRes interface {
 	getCycleCountIndicatorRes()
 }

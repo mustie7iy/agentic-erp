@@ -27343,6 +27343,42 @@ paths:
           $ref: "#/components/responses/Unprocessable"
         "429":
           $ref: "#/components/responses/TooManyRequests"
+  /v1/cycle-count-abc-shares:
+    get:
+      operationId: getCycleCountAbcShares
+      tags:
+        - inventory
+      summary: Get the ABC shares a plant's materials are classed by
+      description: "The shares by which a plant's materials are given their ABC class for cycle counting (ADR-0082 As built S2c3, S2e2; SAP MIBC's percentages, from memory): its company's `cycle_count_abc_shares` (`configured` true), or the defaults when the company names none, A 80 and B 15 (`configured` false). They are the shares `getCycleCountAbcAnalysis` classes the plant's materials by and the count planning agent classes a material without a cycle counting indicator by, so one rule gives a material its class whoever asks: in the order of consumption value, the greatest first, a material is A while the materials before it make up less than `share_a` percent of the plant's consumption value, B while less than `share_a` + `share_b` percent, else C, as is one with none. Read from the active configuration, stored nowhere. The plant is an active plant of a company the caller may act in (422 `inventory.plant_invalid`)."
+      x-permission: inventory.stock.read
+      x-problem-codes:
+        - config.not_bootstrapped
+        - inventory.plant_invalid
+      parameters:
+        - name: plant_id
+          in: query
+          required: true
+          description: The plant.
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: The shares.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CycleCountAbcShares"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
   /v1/cycle-count-abc-applications:
     get:
       operationId: listCycleCountAbcApplications
@@ -69795,6 +69831,19 @@ components:
           description: "The materials listed, in the order of their consumption value, the greatest first, ties by material id."
         changes: {type: integer, format: int32, description: "The lines whose change is `create` or `change`."}
         preview_token: {type: string, description: "The analysis's digest, which `createCycleCountAbcApplication` applies; it changes with anything the analysis shows."}
+    CycleCountAbcShares:
+      type: object
+      description: "The ABC shares a plant's materials are classed by for cycle counting (ADR-0082 As built S2c3, S2e2): its company's, or the defaults."
+      required: [legal_entity_id, company_code, plant_id, plant_code, plant_name, share_a, share_b, configured]
+      properties:
+        legal_entity_id: {type: string, format: uuid, description: "The plant's company."}
+        company_code: {type: string, description: "That company's code."}
+        plant_id: {type: string, format: uuid, description: "The plant."}
+        plant_code: {type: string, description: "The plant's code."}
+        plant_name: {type: string, description: "The plant's name, as it is now."}
+        share_a: {type: integer, format: int32, description: "Class A's percent of the plant's consumption value (the company's `cycle_count_abc_shares.a`, default 80)."}
+        share_b: {type: integer, format: int32, description: "Class B's percent after A's (`cycle_count_abc_shares.b`, default 15); class C has the rest."}
+        configured: {type: boolean, description: "Whether the company names its own shares; false when they are the defaults."}
     CycleCountAbcChange:
       type: object
       description: "A change an applied ABC analysis made: a material given its class's indicator at the plant, or moved to it."

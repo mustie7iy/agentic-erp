@@ -4593,6 +4593,21 @@ type Handler interface {
 	//
 	// GET /v1/cycle-count-abc-applications/{id}
 	GetCycleCountAbcApplication(ctx context.Context, params GetCycleCountAbcApplicationParams) (GetCycleCountAbcApplicationRes, error)
+	// GetCycleCountAbcShares implements getCycleCountAbcShares operation.
+	//
+	// The shares by which a plant's materials are given their ABC class for cycle counting (ADR-0082 As
+	// built S2c3, S2e2; SAP MIBC's percentages, from memory): its company's `cycle_count_abc_shares`
+	// (`configured` true), or the defaults when the company names none, A 80 and B 15 (`configured`
+	// false). They are the shares `getCycleCountAbcAnalysis` classes the plant's materials by and the
+	// count planning agent classes a material without a cycle counting indicator by, so one rule gives a
+	// material its class whoever asks: in the order of consumption value, the greatest first, a material
+	// is A while the materials before it make up less than `share_a` percent of the plant's consumption
+	// value, B while less than `share_a` + `share_b` percent, else C, as is one with none. Read from the
+	// active configuration, stored nowhere. The plant is an active plant of a company the caller may act
+	// in (422 `inventory.plant_invalid`).
+	//
+	// GET /v1/cycle-count-abc-shares
+	GetCycleCountAbcShares(ctx context.Context, params GetCycleCountAbcSharesParams) (GetCycleCountAbcSharesRes, error)
 	// GetCycleCountIndicator implements getCycleCountIndicator operation.
 	//
 	// A plant's cycle counting indicator (ADR-0082 As built S2c2): its plant and company by code, its code

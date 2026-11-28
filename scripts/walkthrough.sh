@@ -17912,6 +17912,60 @@ intercompany_invoice() {
   expect "the order's GR/IR" "$(field '[.items[] | "\(.received_quantity.value) \(.invoiced_quantity.value) \(.balance.amount)"] | join(", ")')" "20 20 0.00"
 }
 
+# count_agent_shares HINGE is S2e2 (ADR-0082 As built S2e2), part of step
+# 154: Wade issues 20 of the hinge to maintenance (201), the issue saved
+# in COUNT_AGENT_ISSUE; Ines previews the Toronto plant's ABC analysis over
+# the year by the defaults (A 80, B 15); Ada sets Maple's own shares, A 95
+# and B 4, a tier 2 change; the shares read and the analysis previewed
+# again follow them, the hinge in another class, saved in
+# COUNT_AGENT_CLASS for the agent's line.
+count_agent_shares() {
+  local hinge=$1 cc from before base cr
+  as wade
+  say "Maintenance takes 20 hinges for a repair job (201), so the hinge, which has no cycle counting indicator, has"
+  say "consumption at the plant:"
+  QUIET=1 api 200 '' listCostCenters -p "legal_entity_id=$LE" -p code=CC-1100
+  cc=$(field '.items[0].id')
+  api 201 '"material document \(.number) (\(.movement_type)): \(.lines[0].quantity.value) \(.lines[0].quantity.unit) to cost center \(.lines[0].cost_center_code), worth \(.lines[0].amount.amount)"' \
+    createMaterialDocument -body "{\"movement_type\": \"201\", \"items\": [{\"material_id\": \"$hinge\", \"plant_id\": \"$PLANT\", \"storage_location_id\": \"$MAIN_STORE\",
+      \"quantity\": {\"value\": \"20\", \"unit\": \"EA\"}, \"cost_center_id\": \"$cc\"}]}"
+  COUNT_AGENT_ISSUE=$(field .id)
+  as ines
+  from=$(date_add "$TODAY" -364)
+  say "Ines previews the plant's ABC analysis over the year: Maple names no shares of its own, so A is the first 80 percent"
+  say "of the consumption value and B the next 15 (the defaults):"
+  api 200 '"shares \(.share_a) and \(.share_b): " + ([.lines[] | select(.material_id == "'"$hinge"'") | "\(.material_number) \(.material_description) consumed \(.consumption.amount) \(.consumption.currency), class \(.class)"] | first)' \
+    getCycleCountAbcAnalysis -p "plant_id=$PLANT" -p "from=$from" -p "to=$TODAY"
+  before=$(field '[.lines[] | select(.material_id == "'"$hinge"'") | .class] | first // ""')
+  expect "the defaults" "$(field '"\(.share_a) \(.share_b)"')" "80 15"
+  [ -n "$before" ] || fail "the ABC analysis lists no hinge"
+  as ada
+  say "Ada sets Maple's own ABC shares (S2e2): A the first 95 percent of a plant's consumption value, B the next 4. They"
+  say "post nothing: tier 2."
+  QUIET=1 api 200 '' listConfigVersions -p is_active=true
+  base=$(field '.items[0].number')
+  jq "{title: \"ABC shares for cycle counting\", rationale: \"Maple's cycle counting classes (S2e2)\", base_version: $base,
+    proposed: (.items[0].document | .companies |= map(if .code == \"$CC\" then . + {cycle_count_abc_shares: {a: 95, b: 4}} else . end))}" \
+    "$WORK/last.json" >"$WORK/abc-shares.json"
+  api 201 '"change request \(.number), \(.status): \(.title)"' createChangeRequest -body @abc-shares.json
+  cr=$(field .id)
+  api 200 '"\(.status), tier \(.tier): \([.items[].path] | join(", "))"' submitChangeRequest -p "id=$cr" -if-match "$ETAG"
+  expect "the change's tier" "$(field .tier)" 2
+  approve priya "$(field .workflow_request_id)" "Maple's ABC shares, as agreed with the inventory controller"
+  as ada
+  QUIET=1 api 200 '' getChangeRequest -p "id=$cr"
+  api 200 '"\(.status): configuration version \(.activated_version)"' activateChangeRequest -p "id=$cr" -if-match "$ETAG"
+  as ines
+  say "The Toronto plant's materials are classed by them now, whoever asks (getCycleCountAbcShares), and the analysis"
+  say "classes the hinge by them:"
+  api 200 '"\(.plant_code) of company \(.company_code): A \(.share_a), B \(.share_b), the company'"'"'s own: \(.configured)"' getCycleCountAbcShares -p "plant_id=$PLANT"
+  expect "the plant's shares" "$(field '"\(.share_a) \(.share_b) \(.configured)"')" "95 4 true"
+  api 200 '"shares \(.share_a) and \(.share_b): " + ([.lines[] | select(.material_id == "'"$hinge"'") | "\(.material_number) \(.material_description) consumed \(.consumption.amount) \(.consumption.currency), class \(.class)"] | first)' \
+    getCycleCountAbcAnalysis -p "plant_id=$PLANT" -p "from=$from" -p "to=$TODAY"
+  COUNT_AGENT_CLASS=$(field '[.lines[] | select(.material_id == "'"$hinge"'") | .class] | first // ""')
+  expect "the hinge's class by Maple's shares is not the defaults'" "$([ -n "$COUNT_AGENT_CLASS" ] && [ "$COUNT_AGENT_CLASS" != "$before" ] && echo true || echo false)" true
+}
+
 # step_count_agent is S2e (ADR-0072, ADR-0082 As built S2e,
 # plan-supply-chain.md §S2e): the count planning agent, erp agent
 # count-plan, finds before its session the materials in stock at the
@@ -17923,9 +17977,16 @@ intercompany_invoice() {
 # names the brackets, refused (not a line given), then the hinge by its
 # line. Its own count document is refused (403); Ines accepts, which
 # creates nothing, and Wade counts the hinge himself through the normal
-# operation, closing the count so the hinge moves again.
+# operation, closing the count so the hinge moves again. S2e2 (ADR-0082
+# As built S2e2): the hinge, which has no cycle counting indicator, is
+# classed by Maple's own ABC shares: Wade issues 20 to maintenance (201),
+# so it has consumption; Ada sets the company's shares to A 95 and B 4
+# (tier 2); the ABC analysis classes it differently from what it did by
+# the defaults, A 80 and B 15, and the agent's line gives it the class
+# the analysis does now. The job is then cancelled and the issue reversed
+# (202), so the hinge's issues later (step 158) are as they were.
 step_count_agent() {
-  heading "Step 154 — The count planning agent: the Toronto plant's materials due for a count proposed by their class, movements and last count; a material counted today refused; the agent's own count document refused; the controller accepts and the warehouse counts"
+  heading "Step 154 — The count planning agent: the Toronto plant's materials due for a count proposed by their class, movements and last count, a material without an indicator classed by the company's own ABC shares as the ABC analysis classes it; a material counted today refused; the agent's own count document refused; the controller accepts and the warehouse counts"
   local hinge number role got session rec doc book
   [ -n "$PLANT" ] && [ -n "$MAIN_STORE" ] && [ -n "$MATERIAL" ] || fail "step 122's plant and bracket are not there"
   as ada
@@ -17944,11 +18005,13 @@ step_count_agent() {
   hinge=$(field '[.items[] | select(.material_description == "Hinge H30") | .material_id] | first // ""')
   number=$(field '[.items[] | select(.material_description == "Hinge H30") | .material_number] | first // ""')
   [ -n "$hinge" ] || fail "step 152's hinge is not in Toronto's main store"
+  count_agent_shares "$hinge"
+  as ines
   QUIET=1 api 200 '' getMaterial -p "id=$MATERIAL"
-  say "The agent runs: erp agent count-plan reads, before its session, the Toronto plant's stock, materials, the year's"
-  say "material documents and its count documents, classes each material by the year's consumption value (A the first 80"
-  say "percent, B the next 15, C the rest), and lists those due: never counted at their storage location, or not within"
-  say "their class's interval (90, 180 or 365 days). The brackets and bolts counted in step 141 today are not due. The model"
+  say "The agent runs: erp agent count-plan reads, before its session, the Toronto plant's ABC shares, stock, materials, the"
+  say "year's material documents and its count documents, classes each material by the year's consumption value by those"
+  say "shares (A the first 95 percent, B the next 4, C the rest), and lists those due: never counted at their storage location,"
+  say "or not within their class's interval (90, 180 or 365 days). The brackets and bolts counted in step 141 today are not due. The model"
   say "is the stand-in, answering from a script of turns as the agent's evaluation suite replays them (evals/count_planning):"
   say "it first proposes the brackets (refused by the run: no line was given for them), then the hinge by its line."
   jq -n --arg plant "$PLANT" --arg bracket "$(field .number)" --arg material "$MATERIAL" --arg store "$MAIN_STORE" --arg hinge "$hinge" '
@@ -17972,7 +18035,7 @@ step_count_agent() {
   api 200 '(.items[] | "  \(.kind) on the \(.object_type), \(.outcome // "open"):", (.content | split("\n")[] | "    \(.)"))' listRecommendations -p "object_id=$PLANT"
   expect "the recommendations on the plant, the one the agent printed" "$(field '[.items[].id] | join(" ")')" "$rec"
   expect "made in its session" "$(field '.items[0].session_id')" "$session"
-  expect "its line" "$(field '.items[0].content | split("\n")[0] | test("^Count '"$number"' at P100/SL01 \\(material '"$hinge"', storage location '"$MAIN_STORE"'\\): class [ABC], [0-9]+ movements? since [0-9-]+, never counted$")')" true
+  expect "its line, classed as the analysis classes the hinge by Maple's shares" "$(field '.items[0].content | split("\n")[0] | test("^Count '"$number"' at P100/SL01 \\(material '"$hinge"', storage location '"$MAIN_STORE"'\\): class '"$COUNT_AGENT_CLASS"', [0-9]+ movements since [0-9-]+, never counted$")')" true
   as count-agent
   say "Proposing is all it may do: a count document is a person's (x-agent: false), erp agent builds it no tool for it,"
   say "and the API refuses its own call:"
@@ -17988,6 +18051,9 @@ step_count_agent() {
   QUIET=1 api 200 '' listPhysicalInventoryDocuments -p "material_id=$hinge"
   expect "the hinge's count documents after the acceptance" "$(field '.items | length')" 0
   as wade
+  say "The maintenance job is cancelled: Wade reverses the issue of the 20 hinges (202), which gives their consumption back:"
+  QUIET=1 api 200 '' getMaterialDocument -p "id=$COUNT_AGENT_ISSUE"
+  api 200 '"material document \(.number) (\(.movement_type)) reverses \(.reversal_of_number)"' reverseMaterialDocument -p "id=$COUNT_AGENT_ISSUE" -if-match "$ETAG"
   say "Wade counts the hinge (SAP MI01, MI04): the shelves hold the book quantity, so Ines posts no difference and the"
   say "count is closed, lifting its posting block:"
   api 201 '"count document \(.number): \(.status), item 1 \(.items[0].material_number) book \(.items[0].book_quantity.value) \(.items[0].book_quantity.unit)"' \

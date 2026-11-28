@@ -256,6 +256,7 @@ const (
 	GetCustomerSalesDataOperation                        OperationName = "GetCustomerSalesData"
 	GetCycleCountAbcAnalysisOperation                    OperationName = "GetCycleCountAbcAnalysis"
 	GetCycleCountAbcApplicationOperation                 OperationName = "GetCycleCountAbcApplication"
+	GetCycleCountAbcSharesOperation                      OperationName = "GetCycleCountAbcShares"
 	GetCycleCountIndicatorOperation                      OperationName = "GetCycleCountIndicator"
 	GetCycleCountMaterialOperation                       OperationName = "GetCycleCountMaterial"
 	GetDepreciationRunOperation                          OperationName = "GetDepreciationRun"

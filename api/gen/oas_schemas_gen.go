@@ -43937,6 +43937,111 @@ func (s *CycleCountAbcLine) SetCycleCountMaterialVersion(val OptInt32) {
 	s.CycleCountMaterialVersion = val
 }
 
+// The ABC shares a plant's materials are classed by for cycle counting (ADR-0082 As built S2c3, S2e2):
+// its company's, or the defaults.
+// Ref: #/components/schemas/CycleCountAbcShares
+type CycleCountAbcShares struct {
+	// The plant's company.
+	LegalEntityID uuid.UUID `json:"legal_entity_id"`
+	// That company's code.
+	CompanyCode string `json:"company_code"`
+	// The plant.
+	PlantID uuid.UUID `json:"plant_id"`
+	// The plant's code.
+	PlantCode string `json:"plant_code"`
+	// The plant's name, as it is now.
+	PlantName string `json:"plant_name"`
+	// Class A's percent of the plant's consumption value (the company's `cycle_count_abc_shares.a`,
+	// default 80).
+	ShareA int32 `json:"share_a"`
+	// Class B's percent after A's (`cycle_count_abc_shares.b`, default 15); class C has the rest.
+	ShareB int32 `json:"share_b"`
+	// Whether the company names its own shares; false when they are the defaults.
+	Configured bool `json:"configured"`
+}
+
+// GetLegalEntityID returns the value of LegalEntityID.
+func (s *CycleCountAbcShares) GetLegalEntityID() uuid.UUID {
+	return s.LegalEntityID
+}
+
+// GetCompanyCode returns the value of CompanyCode.
+func (s *CycleCountAbcShares) GetCompanyCode() string {
+	return s.CompanyCode
+}
+
+// GetPlantID returns the value of PlantID.
+func (s *CycleCountAbcShares) GetPlantID() uuid.UUID {
+	return s.PlantID
+}
+
+// GetPlantCode returns the value of PlantCode.
+func (s *CycleCountAbcShares) GetPlantCode() string {
+	return s.PlantCode
+}
+
+// GetPlantName returns the value of PlantName.
+func (s *CycleCountAbcShares) GetPlantName() string {
+	return s.PlantName
+}
+
+// GetShareA returns the value of ShareA.
+func (s *CycleCountAbcShares) GetShareA() int32 {
+	return s.ShareA
+}
+
+// GetShareB returns the value of ShareB.
+func (s *CycleCountAbcShares) GetShareB() int32 {
+	return s.ShareB
+}
+
+// GetConfigured returns the value of Configured.
+func (s *CycleCountAbcShares) GetConfigured() bool {
+	return s.Configured
+}
+
+// SetLegalEntityID sets the value of LegalEntityID.
+func (s *CycleCountAbcShares) SetLegalEntityID(val uuid.UUID) {
+	s.LegalEntityID = val
+}
+
+// SetCompanyCode sets the value of CompanyCode.
+func (s *CycleCountAbcShares) SetCompanyCode(val string) {
+	s.CompanyCode = val
+}
+
+// SetPlantID sets the value of PlantID.
+func (s *CycleCountAbcShares) SetPlantID(val uuid.UUID) {
+	s.PlantID = val
+}
+
+// SetPlantCode sets the value of PlantCode.
+func (s *CycleCountAbcShares) SetPlantCode(val string) {
+	s.PlantCode = val
+}
+
+// SetPlantName sets the value of PlantName.
+func (s *CycleCountAbcShares) SetPlantName(val string) {
+	s.PlantName = val
+}
+
+// SetShareA sets the value of ShareA.
+func (s *CycleCountAbcShares) SetShareA(val int32) {
+	s.ShareA = val
+}
+
+// SetShareB sets the value of ShareB.
+func (s *CycleCountAbcShares) SetShareB(val int32) {
+	s.ShareB = val
+}
+
+// SetConfigured sets the value of Configured.
+func (s *CycleCountAbcShares) SetConfigured(val bool) {
+	s.Configured = val
+}
+
+func (*CycleCountAbcShares) getCycleCountAbcSharesRes() {}
+
 // A count due: a material with a cycle counting indicator at a storage location of its plant, never
 // counted there or last counted there its indicator's interval or more days ago (ADR-0082 As built
 // S2c2).
@@ -56697,6 +56802,18 @@ func (s *GetCycleCountAbcApplicationOKHeaders) SetResponse(val CycleCountAbcAppl
 }
 
 func (*GetCycleCountAbcApplicationOKHeaders) getCycleCountAbcApplicationRes() {}
+
+type GetCycleCountAbcSharesBadRequest Problem
+
+func (*GetCycleCountAbcSharesBadRequest) getCycleCountAbcSharesRes() {}
+
+type GetCycleCountAbcSharesForbidden Problem
+
+func (*GetCycleCountAbcSharesForbidden) getCycleCountAbcSharesRes() {}
+
+type GetCycleCountAbcSharesUnprocessableEntity Problem
+
+func (*GetCycleCountAbcSharesUnprocessableEntity) getCycleCountAbcSharesRes() {}
 
 type GetCycleCountIndicatorBadRequest Problem
 
@@ -131923,6 +132040,7 @@ func (*TooManyRequestsHeaders) getCustomerInvoiceRes()                          
 func (*TooManyRequestsHeaders) getCustomerSalesDataRes()                        {}
 func (*TooManyRequestsHeaders) getCycleCountAbcAnalysisRes()                    {}
 func (*TooManyRequestsHeaders) getCycleCountAbcApplicationRes()                 {}
+func (*TooManyRequestsHeaders) getCycleCountAbcSharesRes()                      {}
 func (*TooManyRequestsHeaders) getCycleCountIndicatorRes()                      {}
 func (*TooManyRequestsHeaders) getCycleCountMaterialRes()                       {}
 func (*TooManyRequestsHeaders) getDepreciationRunRes()                          {}
@@ -132944,6 +133062,7 @@ func (*UnauthorizedHeaders) getCustomerInvoiceRes()                          {}
 func (*UnauthorizedHeaders) getCustomerSalesDataRes()                        {}
 func (*UnauthorizedHeaders) getCycleCountAbcAnalysisRes()                    {}
 func (*UnauthorizedHeaders) getCycleCountAbcApplicationRes()                 {}
+func (*UnauthorizedHeaders) getCycleCountAbcSharesRes()                      {}
 func (*UnauthorizedHeaders) getCycleCountIndicatorRes()                      {}
 func (*UnauthorizedHeaders) getCycleCountMaterialRes()                       {}
 func (*UnauthorizedHeaders) getDepreciationRunRes()                          {}

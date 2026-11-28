@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 	"math/big"
+	"net/http"
 	"net/url"
 	"slices"
 	"strings"
@@ -18,17 +19,30 @@ import (
 // from SAP's ABC analysis for cycle counting, MIBC, and its cycle
 // counting indicator's intervals, from memory): the year read is the 365
 // days to the run's day; a material's class is A while the materials of
-// greater consumption value make up less than ShareA percent of the
-// plant's, B while less than ShareB, else C, as is one with none; it is
-// due at a storage location never counted there, or last counted there
-// Interval[class] days or more before the day: its cycle counting
-// indicator's interval instead when it has one at the plant (ADR-0082 As
-// built S2c2), which the controller keeps on the material at the plant.
-const (
-	YearDays = 365
-	ShareA   = 80
-	ShareB   = 95
-)
+// greater consumption value make up less than the plant's share A
+// percent of its consumption value, B while less than share A and B
+// together, else C, as is one with none, the shares being the company's
+// as inventory gives them (S2e2: getCycleCountAbcShares, the ones its ABC
+// analysis classes by); it is due at a storage location never counted
+// there, or last counted there Interval[class] days or more before the
+// day: its cycle counting indicator's interval instead when it has one at
+// the plant (ADR-0082 As built S2c2), which the controller keeps on the
+// material at the plant.
+const YearDays = 365
+
+// shares are the plant's ABC shares, as getCycleCountAbcShares gives
+// them: class A's percent of the plant's consumption value and class B's
+// after it, the company's own when Configured, else the defaults.
+type shares struct {
+	A          int64 `json:"share_a"`
+	B          int64 `json:"share_b"`
+	Configured bool  `json:"configured"`
+}
+
+// valid reports whether the shares leave each class a share, as the
+// configuration's validation holds them: each at least 1, together at
+// most 99.
+func (sh shares) valid() bool { return sh.A >= 1 && sh.B >= 1 && sh.A+sh.B <= 99 }
 
 // Interval is the days between counts of each class: four counts a year
 // of an A material, two of a B, one of a C.
@@ -125,11 +139,12 @@ type candidate struct {
 	line           string
 }
 
-// survey is what the run found: the year's first day and the due
-// materials in their rank.
+// survey is what the run found: the year's first day, the shares it
+// classed by and the due materials in their rank.
 type survey struct {
-	from string
-	due  []candidate
+	from   string
+	shares shares
+	due    []candidate
 }
 
 // lines are the due materials' lines the run lists, the first MaxLines.
@@ -145,6 +160,7 @@ func (s *survey) lines() []string {
 type reading struct {
 	plantID     string
 	from, day   string // the year's first and last day
+	shares      shares
 	stock       []stockRow
 	materials   map[string]material
 	indicators  map[string]indicator   // by material
@@ -167,6 +183,9 @@ func (a *Agent) survey(ctx context.Context, pl plant, day string) (*survey, erro
 		indicators: map[string]indicator{}, consumption: map[string]money.Minor{}, movements: map[place]int{}, last: map[place]lastCount{},
 		open: map[place]bool{}}
 	q := url.Values{"plant_id": {pl.ID}}
+	if r.shares, err = abcShares(ctx, a.API, q); err != nil {
+		return nil, fmt.Errorf("countagent: the ABC shares of plant %s: %w", pl.Code, err)
+	}
 	if r.stock, err = apitools.List[stockRow](ctx, a.API, "/v1/stock", q); err != nil {
 		return nil, fmt.Errorf("countagent: the stock of plant %s: %w", pl.Code, err)
 	}
@@ -195,6 +214,20 @@ func (a *Agent) survey(ctx context.Context, pl plant, day string) (*survey, erro
 	}
 	r.counts(counts)
 	return r.rank(pl, d)
+}
+
+// abcShares reads the plant's ABC shares: shares that leave a class none
+// are refused, never classed by.
+func abcShares(ctx context.Context, c *apitools.Client, q url.Values) (shares, error) {
+	resp, err := c.Do(ctx, http.MethodGet, "/v1/cycle-count-abc-shares", q, nil, "")
+	var sh shares
+	if err == nil {
+		err = resp.Decode(&sh)
+	}
+	if err == nil && !sh.valid() {
+		err = fmt.Errorf("A %d and B %d leave a class no share", sh.A, sh.B)
+	}
+	return sh, err
 }
 
 // documents reads the plant's material documents and keeps those of the
@@ -281,11 +314,11 @@ func (r *reading) counts(docs []countDocument) {
 // then the last count (never first, then the oldest), then number and
 // storage location.
 func (r *reading) rank(pl plant, day time.Time) (*survey, error) {
-	classes, err := classify(r.consumption)
+	classes, err := classify(r.consumption, r.shares)
 	if err != nil {
 		return nil, err
 	}
-	s := &survey{from: r.from}
+	s := &survey{from: r.from, shares: r.shares}
 	for _, st := range r.stock {
 		p := place{st.MaterialID, st.StorageLocationID}
 		m, known := r.materials[st.MaterialID]
@@ -329,12 +362,13 @@ func (c candidate) text(plantCode, from string) string {
 		class, moves, last)
 }
 
-// classify gives the materials with consumption their ABC class: in the
-// order of their consumption value, the greatest first (ties by id), A
-// while those before make up less than ShareA percent of the total, B
-// while less than ShareB, else C. Shares are compared exactly, in whole
-// minor units.
-func classify(consumption map[string]money.Minor) (map[string]string, error) {
+// classify gives the materials with consumption their ABC class by the
+// shares: in the order of their consumption value, the greatest first
+// (ties by id), A while those before make up less than share A percent of
+// the total, B while less than shares A and B together, else C, as
+// inventory's analysis classes them. Shares are compared exactly, in
+// whole minor units.
+func classify(consumption map[string]money.Minor, sh shares) (map[string]string, error) {
 	var ids []string
 	var values []money.Minor
 	for id, v := range consumption {
@@ -352,9 +386,9 @@ func classify(consumption map[string]money.Minor) (map[string]string, error) {
 	for _, id := range ids {
 		scaled := new(big.Int).Mul(before, big.NewInt(100))
 		switch {
-		case scaled.Cmp(share(ShareA)) < 0:
+		case scaled.Cmp(share(sh.A)) < 0:
 			classes[id] = "A"
-		case scaled.Cmp(share(ShareB)) < 0:
+		case scaled.Cmp(share(sh.A+sh.B)) < 0:
 			classes[id] = "B"
 		default:
 			classes[id] = "C"
