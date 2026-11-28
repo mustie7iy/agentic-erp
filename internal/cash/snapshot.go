@@ -220,7 +220,7 @@ func dailyTaken(ctx context.Context, tx pgx.Tx, legalEntity uuid.UUID, date time
 // database state, in the company's buckets, every certainty, and gives its
 // lines.
 func (e *Endpoints) readSnapshot(ctx context.Context, tx pgx.Tx, co Company, legalEntity uuid.UUID) (taken, error) {
-	active, err := e.activeDocument(ctx)
+	active, err := e.operation(ctx, tx)
 	if err != nil {
 		return taken{}, err
 	}

@@ -323,7 +323,7 @@ func (e *Endpoints) readForecast(ctx context.Context, legalEntity uuid.UUID, min
 	if err != nil {
 		return forecastRead{}, err
 	}
-	active, err := e.activeDocument(ctx)
+	active, err := e.operation(ctx, tx)
 	if err != nil {
 		return forecastRead{}, err
 	}
@@ -340,7 +340,12 @@ type activeDocument struct {
 	version int32
 }
 
-func (e *Endpoints) activeDocument(ctx context.Context) (activeDocument, error) {
+// operation sets up one forecast operation's transaction (withoutJIT) and
+// reads its active document, once however many companies it reads.
+func (e *Endpoints) operation(ctx context.Context, tx pgx.Tx) (activeDocument, error) {
+	if err := withoutJIT(ctx, tx); err != nil {
+		return activeDocument{}, err
+	}
 	doc, version, err := e.Settings.Document(ctx)
 	if err != nil {
 		return activeDocument{}, fmt.Errorf("cash: configuration: %w", err)
@@ -358,9 +363,6 @@ func (e *Endpoints) readForecastOf(ctx context.Context, tx pgx.Tx, active active
 	now time.Time, last func(reader) (time.Time, error)) (forecastRead, error) {
 	cut, keep, err := certaintyCut(minCertainty)
 	if err != nil {
-		return forecastRead{}, err
-	}
-	if err := withoutJIT(ctx, tx); err != nil {
 		return forecastRead{}, err
 	}
 	fr := forecastRead{tx: tx, minCertainty: cut, version: active.version}

@@ -80,7 +80,7 @@ type member struct {
 // group's buckets are dates at the same instant, so a read across midnight
 // never starts the buckets on one day and reads a company on the next.
 // The configuration document is read once and every company is read by it
-// (activeDocument).
+// (operation).
 func (e *Endpoints) GroupForecast(ctx context.Context, q GroupForecastQuery) (GroupForecast, error) {
 	now := clock.Now(e.Now)
 	tx, _, err := reqctx.Request(ctx)
@@ -91,7 +91,7 @@ func (e *Endpoints) GroupForecast(ctx context.Context, q GroupForecastQuery) (Gr
 	if err != nil {
 		return GroupForecast{}, err
 	}
-	active, err := e.activeDocument(ctx)
+	active, err := e.operation(ctx, tx)
 	if err != nil {
 		return GroupForecast{}, err
 	}

@@ -110,14 +110,14 @@ func (e positionEnv) budgetData(t *testing.T) {
 // tier) and its expense line, read in the company's buckets and converted
 // into CAD, and one month's flows drilled down by liquidity item. Since
 // T53g it also has 10,000 purchase orders of five items, 2,000 of them
-// released and open (forecastOrderData), and since T53l1 the receipts:
+// released and open (forecastOrderData), and the receipts T53l1 reads:
 // 25,000 open customer items of 200 customers, a quarter of the supplier
 // items (a company receives fewer, larger invoices than it pays), some
 // held back by collections, and 10,000 sales orders of five items, 2,000
 // of them not yet billed in full, the purchase orders' volume
-// (budgetReceipts). No index is added
-// for the due date, which is computed: the read takes every open item, so
-// an index on it would not narrow it (§6).
+// (budgetReceipts). No index is added for the due date, which is
+// computed: the read takes every open item, so an index on it would not
+// narrow it (§6).
 func TestLiquidityForecastBudget(t *testing.T) {
 	nfr.Measure(t)
 	e := setupForecast(t, withReceipts)
@@ -169,10 +169,11 @@ func withGroupBudget(doc *config.Config) {
 // read pays its per-company cost five times and converts two currencies
 // into EUR, the group currency, at planning rates; Acme Corp US and Acme
 // GmbH, with no items, are read too, as every company the caller may act
-// in is. Since T53l1 each of the five has the receipts in the share
+// in is. Each of the five has the receipts T53l1 reads in the share
 // TestLiquidityForecastBudget's company has them: 5,000 open customer
 // items, every third in USD, some held back, and 2,000 sales orders of
-// five items, 400 of them not yet billed in full (budgetReceipts). Read in the default buckets.
+// five items, 400 of them not yet billed in full (budgetReceipts). Read
+// in the default buckets.
 func TestGroupLiquidityForecastBudget(t *testing.T) {
 	nfr.Measure(t)
 	e := setupForecastOf(t, groupBudgetCompanies, withGroupBudget)
@@ -360,11 +361,12 @@ func (e forecastEnv) forecastOrderData(t *testing.T) {
 // without terms (a credit memo), the others invoices of net 15-74 days
 // from their document date, each with its revenue line, in CAD or with
 // usd every third in USD; collections holding back every twentieth
-// customer by a dunning block, every hundredth item by a block of its own
-// and every two hundredth by an open dispute case; and orders sales orders
-// of five items of 1.00 to 99.00, the first two with output tax O13, every
-// fifth confirmed and not yet billed but for its first item (billed by a
-// posted document), the others billed in full by one.
+// customer by a dunning block, an invoice of every hundred items by a
+// block of its own and one of every two hundred by an open dispute case;
+// and orders confirmed sales orders of five items of 1.00 to 99.00, the
+// first two with output tax O13, every fifth not yet billed but for its
+// first item (billed by a posted document), the others billed in full by
+// one.
 func (e forecastEnv) budgetReceipts(t *testing.T, companies []budgetCompany, perCompany, orders int, usd bool) {
 	t.Helper()
 	les, receivables, revenues := make([]uuid.UUID, len(companies)), make([]uuid.UUID, len(companies)), make([]uuid.UUID, len(companies))
@@ -420,7 +422,7 @@ func (e forecastEnv) budgetReceipts(t *testing.T, companies []budgetCompany, per
 
 // budgetSalesOrders writes budgetReceipts' sales orders of each legal
 // entity, in replica mode: orders of five items of the budget's customers,
-// each item one unit, every fifth order confirmed and open but for its
+// each item one unit, every order confirmed, every fifth open but for its
 // first item, the others billed in full; each billed part by a posted
 // billing document.
 func (e forecastEnv) budgetSalesOrders(t *testing.T, les []uuid.UUID, orders int) {
