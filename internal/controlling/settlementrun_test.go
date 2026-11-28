@@ -605,7 +605,7 @@ func TestSettlementRunLockOrder(t *testing.T) {
 	go func() { done <- w.SettleSettlementBatch(ctx, in, 0) }()
 	pgtest.Eventually(t, 10*time.Second, func() bool {
 		var waiting bool
-		pgtest.Scan(t, `SELECT EXISTS (SELECT FROM pg_stat_activity WHERE wait_event_type = 'Lock' AND query LIKE '%FOR UPDATE OF o%')`, nil, &waiting)
+		pgtest.Scan(t, `SELECT EXISTS (SELECT FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock' AND query LIKE '%FOR UPDATE OF o%')`, nil, &waiting)
 		return waiting
 	}, "the batch never waited for the person's order")
 	if _, err := person.Exec(ctx, `SELECT FROM config.number_range WHERE legal_entity_id = $1 AND document_type = 'SA' AND fiscal_year = 2026 FOR UPDATE`,
