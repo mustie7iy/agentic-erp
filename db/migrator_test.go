@@ -67,9 +67,11 @@ func downRefused(t *testing.T, down string, tenant uuid.UUID, rows []stmt, want 
 // (the house bank code per account), 000499 (opening items) and 000501 and
 // 000500 (the forecast's receipts, T53l1), and batch 98S's of 000503 and
 // 000502 (returns to the supplier) and of 000505 and 000504 (customer
-// returns into stock), batch 99S's of 000506 (period lot sizes) and batch
-// 100F's of 000510 (settlement runs) revert what their ups added, so that
-// each up applies again after its down (06 §6.4: a down reverts its up, and
+// returns into stock), batch 99S's of 000506 (period lot sizes), batch
+// 100S's of 000507 (movement reasons) and 000508 (partial goods issues)
+// and batch 100F's of 000510 (settlement runs) revert what their ups added,
+// so that each up applies again after its down (06 §6.4: a down reverts its
+// up, and
 // TestMigrationsRevertCleanly, reverting the whole chain, would not see
 // one that left its columns behind).
 func TestDownsRevert(t *testing.T) {
@@ -105,6 +107,8 @@ func TestDownsRevert(t *testing.T) {
 			check: `SELECT EXISTS (SELECT FROM pg_constraint WHERE conrelid = 'inventory.material_document'::regclass
 				AND conname = 'material_document_movement_type_check' AND pg_get_constraintdef(oid) LIKE '%''122''%')`},
 		{[]string{"000505_validate_customer_return_stock", "000504_customer_return_stock"}, "sales", "return_receipt_posting", "receipt_id", ""},
+		{[]string{"000507_movement_reasons"}, "inventory", "movement", "reason_code", ""},
+		{[]string{"000508_partial_goods_issue"}, "shipping", "outbound_delivery_partial_issue", "issue_no", ""},
 		{[]string{"000510_settlement_run"}, "controlling", "settlement_run", "selected_order_ids", ""},
 	} {
 		t.Run(c.names[len(c.names)-1], func(t *testing.T) {

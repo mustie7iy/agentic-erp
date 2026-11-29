@@ -14497,12 +14497,13 @@ step_valuation() {
 # each a material document numbered from Maple's range. An issue of more
 # than the store holds is refused naming both quantities; he reverses the
 # transfer, which a second reversal cannot repeat. The stock is read now
-# and as at the day before, when there was none. Last, the bolts' opening
-# stock at their standard price, and Ines's price change, which revalues
-# it. Then the plant's stock from the semantic layer, which Ines compares
-# with the valuations (stock_analytics).
+# and as at the day before, when there was none. A scrapping names its
+# reason (movement_reasons, S1c2). Last, the bolts' opening stock at their
+# standard price, and Ines's price change, which revalues it. Then the
+# plant's stock from the semantic layer, which Ines compares with the
+# valuations (stock_analytics).
 step_goods_movements() {
-  heading "Step 125 — Goods movements: an initial entry by the box and a receipt at a price, an issue to a cost center posted to consumption, a transfer between storage locations and its reversal, each a numbered material document; an issue beyond the stock refused; the stock now and as at the day before; a standard price changed, the stock revalued; the plant's stock from the semantic layer, equal to the valuations both ways"
+  heading "Step 125 — Goods movements: an initial entry by the box and a receipt at a price, an issue to a cost center posted to consumption, a transfer between storage locations and its reversal, each a numbered material document; an issue beyond the stock refused; the stock now and as at the day before; a scrapping's reasons configured and required, two brackets scrapped as damaged and the scrapping reversed with its reason; a standard price changed, the stock revalued; the plant's stock from the semantic layer, equal to the valuations both ways"
   local cc doc transfer yesterday
   [ -n "$BOLT" ] || fail "step 124's valuations are not there"
   accounts
@@ -14562,6 +14563,7 @@ step_goods_movements() {
   expect "the bracket's valuation" "$(valuation "$MATERIAL")" "188 EA: 470.00 CAD at 2.50 per 1 EA"
   api 200 '.items[] | "  \(.number) \(.movement_type) \(.movement_type_name)\(if .reversed_by_number then ", reversed by \(.reversed_by_number)" else "" end)"' \
     listMaterialDocuments -p "material_id=$MATERIAL"
+  movement_reasons "$cc"
   say "Wade enters the 1000 bolts on the shelves; at the standard price they are worth 500.00 CAD:"
   api 201 '"material document \(.number) (\(.movement_type)): \(.lines[0].quantity.value) \(.lines[0].quantity.unit) worth \(.lines[0].amount.amount) \(.lines[0].amount.currency)"' \
     createMaterialDocument -body "{\"movement_type\": \"561\", \"items\": [{\"material_id\": \"$BOLT\", \"plant_id\": \"$PLANT\", \"storage_location_id\": \"$MAIN_STORE\",
@@ -14579,6 +14581,61 @@ step_goods_movements() {
   expect "the bolt's valuation" "$(valuation "$BOLT")" "1000 EA: 550.00 CAD at 0.55 per 1 EA"
   stock_analytics
   passed
+}
+
+# movement_reasons is S1c2 (ADR-0082 As built S1c2), part of step 125:
+# Ada configures the reasons of a scrapping (551) through a governed
+# change, 0001 Damaged and 0002 Expired, and requires one; Wade's
+# scrapping without a reason, and with one the scrapping has not, is
+# refused; two damaged brackets are scrapped naming 0001, which the
+# document's line keeps with its description and the list finds; their
+# reversal carries the reason, and stock and value are as before.
+movement_reasons() {
+  local cc=$1 base cr doc scrap
+  as ada
+  say "Scrapped stock is written off, and Maple wants to know why (S1c2; SAP's reasons for movement, from memory)."
+  say "Ada proposes the scrapping's reasons, 0001 Damaged and 0002 Expired, and that every scrapping names one. They"
+  say "post nothing: tier 2."
+  QUIET=1 api 200 '' listConfigVersions -p is_active=true
+  base=$(field '.items[0].number')
+  jq "{title: \"Reasons for scrapping\", rationale: \"Why stock is scrapped (S1c2)\", base_version: $base,
+    proposed: (.items[0].document | .inventory.movement_types = [{movement_type: \"551\", reason_required: true,
+      reasons: [{code: \"0001\", description: \"Damaged\"}, {code: \"0002\", description: \"Expired\"}]}])}" \
+    "$WORK/last.json" >"$WORK/movement_reasons.json"
+  api 201 '"change request \(.number), \(.status): \(.title)"' createChangeRequest -body @movement_reasons.json
+  cr=$(field .id)
+  api 200 '"\(.status), tier \(.tier): \([.items[].path] | join(", "))"' submitChangeRequest -p "id=$cr" -if-match "$ETAG"
+  expect "the change's tier" "$(field .tier)" 2
+  approve priya "$(field .workflow_request_id)" "Reasons for scrapping, as the warehouse asked"
+  as ada
+  QUIET=1 api 200 '' getChangeRequest -p "id=$cr"
+  api 200 '"\(.status): configuration version \(.activated_version)"' activateChangeRequest -p "id=$cr" -if-match "$ETAG"
+  expect "status after activation" "$(field .status)" active
+  as wade
+  scrap="{\"material_id\": \"$MATERIAL\", \"plant_id\": \"$PLANT\", \"storage_location_id\": \"$MAIN_STORE\", \"quantity\": {\"value\": \"2\", \"unit\": \"EA\"},
+      \"cost_center_id\": \"$cc\""
+  say "Two brackets were dropped and bent. A scrapping without a reason is refused now, and so is a reason the"
+  say "scrapping does not have:"
+  refused 422 inventory.movement_reason_required createMaterialDocument -body "{\"movement_type\": \"551\", \"items\": [$scrap}]}"
+  expect "the field refused" "$(field '.errors[0].field')" "items[0].reason_code"
+  refused 422 inventory.unknown_movement_reason createMaterialDocument -body "{\"movement_type\": \"551\", \"items\": [$scrap, \"reason_code\": \"0009\"}]}"
+  say "Wade scraps them as damaged (551, 0001): the line keeps the reason, the value goes to scrapping:"
+  api 201 '"material document \(.number) (\(.movement_type) \(.movement_type_name)): \(.lines[0].quantity.value) \(.lines[0].quantity.unit), reason \(.lines[0].reason_code) \(.lines[0].reason_description), worth \(.lines[0].amount.amount)"' \
+    createMaterialDocument -body "{\"movement_type\": \"551\", \"items\": [$scrap, \"reason_code\": \"0001\"}]}"
+  doc=$(field .id)
+  expect "the scrapping's reason" "$(field '.lines[0] | "\(.reason_code) \(.reason_description)"')" "0001 Damaged"
+  expect "the main store after the scrapping" "$(stock_at "$MAIN_STORE")" "186 EA"
+  say "The brackets turn out to be usable after all; Wade reverses the scrapping (552), which keeps its reason:"
+  QUIET=1 api 200 '' getMaterialDocument -p "id=$doc"
+  api 200 '"material document \(.number) (\(.movement_type)) reverses \(.reversal_of_number), reason \(.lines[0].reason_code) \(.lines[0].reason_description)"' \
+    reverseMaterialDocument -p "id=$doc" -if-match "$ETAG"
+  expect "the reversal's reason" "$(field '"\(.movement_type) \(.lines[0].reason_code)"')" "552 0001"
+  say "The documents of reason 0001, the scrapping and its reversal:"
+  api 200 '.items[] | "  \(.number) \(.movement_type) \(.movement_type_name): \([.lines[].reason_code] | join(", "))"' \
+    listMaterialDocuments -p "material_id=$MATERIAL" -p reason_code=0001
+  expect "the documents of reason 0001" "$(field '[.items[].movement_type] | join(" ")')" "552 551"
+  expect "the main store after the reversal" "$(stock_at "$MAIN_STORE")" "188 EA"
+  expect "the bracket's valuation after the reversal" "$(valuation "$MATERIAL")" "188 EA: 470.00 CAD at 2.50 per 1 EA"
 }
 
 # stock_analytics (ADR-0044 As built, inventory metrics): Ines asks the
@@ -16132,12 +16189,13 @@ step_outbound_delivery() {
 # has its 6 boxes delivered, by the goods issue, with their cost. It posts
 # once. Sally confirms the installation by hand, which a stock item is
 # not, and bills the order: both items, the brackets as issued. Then
-# S2b3: a goods issue reversed (goods_issue_reversal). Then S2b2: cost of
-# sales and margin by profitability segment (goods_issue_margin), where
-# the reversed goods issue's cost nets out. Last, S2f2 and S2g2: batches
+# S2b3: a goods issue reversed (goods_issue_reversal). Then S2b5: a
+# delivery issued in part, then in full (goods_issue_partial). Then S2b2:
+# cost of sales and margin by profitability segment (goods_issue_margin),
+# where the reversed goods issue's cost nets out. Last, S2f2 and S2g2: batches
 # and serial numbers issued and reversed (goods_issue_tracked).
 step_goods_issue() {
-  heading "Step 143 — Goods issue: the picked delivery's 601 takes the stock at the moving price and posts its value to the cost of goods sold; the order delivered by it and billed; once only; a stock item not confirmed by hand; cost of sales and margin by profitability segment; a batch-managed and a serial-managed material issued naming the batch and the serial number, the latter reversed"
+  heading "Step 143 — Goods issue: the picked delivery's 601 takes the stock at the moving price and posts its value to the cost of goods sold; the order delivered by it and billed; once only; a stock item not confirmed by hand; cost of sales and margin by profitability segment; a delivery of 10 issued as 6 and 4, the first bill taking the 6; a batch-managed and a serial-managed material issued naming the batch and the serial number, the latter reversed"
   local before after doc cost day
   [ -n "$DELIVERY" ] || fail "step 142's delivery is not there"
   accounts
@@ -16181,9 +16239,72 @@ step_goods_issue() {
   expect "the items billed" "$(field '[.items[] | "\(.order_item_no) \(.quantity.value) \(.quantity.unit)"] | join(", ")')" "1 6 BOX, 2 1 EA"
   ISSUED_COST=$(jq -rn --arg a "${ISSUED_COST:-0}" --arg c "$cost" '(($a | tonumber) * 100 + ($c | tonumber) * 100) | round / 100')
   goods_issue_reversal
+  goods_issue_partial
   goods_issue_margin
   goods_issue_tracked
   passed
+}
+
+# goods_issue_partial is S2b5's part of step_goods_issue (ADR-0083 As
+# built S2b5): Sally sells Northwind 10 brackets, which Wade delivers and
+# picks in full; only 6 go on the first truck, so he posts a partial goods
+# issue of 6: a 601 of its own, the delivery staying open with 4 to issue.
+# A partial goods issue of the 4 left is refused: the goods issue issues
+# the rest. Sally bills the order after the first truck: 6 brackets. The
+# goods issue then issues the 4 by a second 601 and closes the delivery,
+# and the second bill takes the 4. Both issues' costs count in the
+# bracket's cost of sales (goods_issue_margin).
+goods_issue_partial() {
+  local order delivery tag sales first rest
+  as sally
+  sales=$(account 4000)
+  say "Sally sells Northwind 10 brackets from the Toronto plant, priced by hand; Wade delivers and picks all 10 (S2b5):"
+  QUIET=1 api 201 '' createSalesOrder -body "{\"legal_entity_id\": \"$LE\", \"customer_id\": \"$CUSTOMER\", \"currency\": \"CAD\", \"plant_id\": \"$PLANT\",
+    \"items\": [{\"material_id\": \"$MATERIAL\", \"quantity\": {\"value\": \"10\", \"unit\": \"EA\"},
+    \"unit_price\": {\"amount\": \"12.00\", \"currency\": \"CAD\"}, \"account_id\": \"$sales\", \"tax_code\": \"GO5\"}]}"
+  order=$(field .id)
+  QUIET=1 api 200 '' confirmSalesOrder -p "id=$order" -if-match "$ETAG"
+  if [ "$(field .credit_block)" = blocked ]; then
+    tag=$ETAG
+    as ruth
+    QUIET=1 api 200 '' releaseSalesOrderCreditBlock -p "id=$order" -if-match "$tag"
+  fi
+  as wade
+  QUIET=1 api 201 '' createOutboundDelivery -body "{\"sales_order_id\": \"$order\", \"plant_id\": \"$PLANT\", \"storage_location_id\": \"$MAIN_STORE\"}"
+  delivery=$(field .id)
+  expect "the delivery's quantity" "$(field '.items[0].quantity.value')" 10
+  QUIET=1 api 200 '' pickOutboundDelivery -p "id=$delivery" -if-match "$ETAG" -body '{"items": [{"item_no": 1, "quantity": {"value": "10", "unit": "EA"}}]}'
+  say "Only 6 go on the first truck: Wade posts a partial goods issue of 6, a 601 of its own; the delivery stays open"
+  say "with 4 to issue:"
+  api 200 '"outbound delivery \(.number): \(.status), \(.items[0].open_quantity.value) \(.items[0].open_quantity.unit) open", (.partial_goods_issues[] | "  partial goods issue \(.goods_issue_no) on \(.goods_issue_date): material document \(.material_document_number), \([.items[] | "\(.quantity.value) \(.quantity.unit)"] | join(", ")), cost \(.cost_of_goods_sold.amount) \(.cost_of_goods_sold.currency)")' \
+    postOutboundDeliveryPartialGoodsIssue -p "id=$delivery" -if-match "$ETAG" -body '{"items": [{"item_no": 1, "quantity": {"value": "6", "unit": "EA"}}]}'
+  expect "the delivery after its partial goods issue" "$(field '"\(.status) \(.items[0].open_quantity.value)"')" "created 4"
+  tag=$ETAG
+  first=$(field '.partial_goods_issues[0].cost_of_goods_sold.amount')
+  QUIET=1 api 200 '' getMaterialDocument -p "id=$(field '.partial_goods_issues[0].material_document_id')"
+  expect "the partial goods issue's movement type" "$(field .movement_type)" 601
+  say "A partial goods issue of the 4 left is refused: the goods issue issues the rest and closes the delivery:"
+  refused 422 shipping.issues_whole_delivery postOutboundDeliveryPartialGoodsIssue -p "id=$delivery" -if-match "$tag" \
+    -body '{"items": [{"item_no": 1, "quantity": {"value": "4", "unit": "EA"}}]}'
+  as sally
+  say "Sally bills the order after the first truck: billing bills what is delivered, the 6 issued:"
+  api 201 '"billing document \(.document_number): net \(.net_amount.amount) \(.net_amount.currency)", (.items[] | "  item \(.item_no) \(.description): \(.quantity.value) \(.quantity.unit) = \(.net_amount.amount)")' \
+    createBillingDocument -body "{\"sales_order_id\": \"$order\"}"
+  expect "the items billed" "$(field '[.items[] | "\(.quantity.value) \(.quantity.unit)"] | join(", ")')" "6 EA"
+  as wade
+  say "The second truck takes the 4 left: Wade posts the goods issue, which issues them by a second 601 and closes the"
+  say "delivery:"
+  api 200 '"outbound delivery \(.number): \(.status), material document \(.material_document_number), \(.items[0].cost.amount) \(.cost_of_goods_sold.currency) for the rest; \(.partial_goods_issues | length) partial goods issue before"' \
+    postOutboundDeliveryGoodsIssue -p "id=$delivery" -if-match "$tag"
+  expect "the delivery" "$(field '"\(.status) \(.items[0].open_quantity.value)"')" "goods_issued 0"
+  rest=$(field .cost_of_goods_sold.amount)
+  as sally
+  QUIET=1 api 200 '' getSalesOrder -p "id=$order"
+  expect "the order's bracket" "$(field '.items[0] | "\(.delivered_quantity.value) delivered, \(.in_delivery_quantity.value) in delivery, \(.billed_quantity.value) billed"')" \
+    "10 delivered, 0 in delivery, 6 billed"
+  api 201 '"billing document \(.document_number): \([.items[] | "\(.quantity.value) \(.quantity.unit)"] | join(", "))"' createBillingDocument -body "{\"sales_order_id\": \"$order\"}"
+  expect "the items billed" "$(field '[.items[] | "\(.quantity.value) \(.quantity.unit)"] | join(", ")')" "4 EA"
+  ISSUED_COST=$(jq -rn --arg a "$ISSUED_COST" --arg f "$first" --arg r "$rest" '(($a | tonumber) * 100 + ($f | tonumber) * 100 + ($r | tonumber) * 100) | round / 100')
 }
 
 # goods_issue_tracked is S2f2's and S2g2's part of step_goods_issue

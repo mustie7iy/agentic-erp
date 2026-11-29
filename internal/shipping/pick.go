@@ -24,10 +24,11 @@ type PickInput struct {
 // delivery read under its row lock (ADR-0008) at the version the caller
 // read, while its goods issue is not posted (409 shipping.goods_issued);
 // each item named once, in its unit, at most its delivery quantity, its
-// picked quantity replaced. With the delivery's other items of the
-// material, what is picked of it is at most what the storage location
-// holds now in the base unit (422 shipping.insufficient_stock); nothing
-// is reserved. The version moves; the audit record and
+// picked quantity replaced, at least what its partial goods issues took
+// (422 shipping.below_issued_quantity, S2b5). With the delivery's other
+// items of the material, what is picked of it and not issued is at most
+// what the storage location holds now in the base unit (422
+// shipping.insufficient_stock); nothing is reserved. The version moves; the audit record and
 // OutboundDeliveryChanged are written in the request's transaction.
 func (e *Endpoints) Pick(ctx context.Context, id uuid.UUID, ifMatch func(int32) error, in []PickInput) (Delivery, error) {
 	tx, p, err := reqctx.Request(ctx)
@@ -92,7 +93,8 @@ func touch(ctx context.Context, tx pgx.Tx, p reqctx.Principal, d Delivery) (Deli
 // (shipping.unknown_item), naming items[i].item_no; a plain decimal of
 // zero or more (shipping.invalid_quantity) in the item's unit
 // (shipping.unit_mismatch) of at most its delivery quantity
-// (shipping.exceeds_delivery_quantity).
+// (shipping.exceeds_delivery_quantity) and at least what its partial
+// goods issues took (shipping.below_issued_quantity).
 func picks(d Delivery, in []PickInput) error {
 	named := map[int32]bool{}
 	for i, it := range in {
@@ -116,14 +118,19 @@ func picks(d Delivery, in []PickInput) error {
 		case money.ParseRat(it.Quantity).Cmp(money.ParseRat(item.Quantity)) > 0:
 			return problem.Invalid("shipping.exceeds_delivery_quantity", field+".quantity.value", fmt.Sprintf(
 				"Item %d of outbound delivery %s is %s %s; %s is more.", it.ItemNo, d.Number, item.Quantity, item.Unit, it.Quantity))
+		case money.ParseRat(it.Quantity).Cmp(money.ParseRat(item.Partly)) < 0:
+			return problem.Invalid("shipping.below_issued_quantity", field+".quantity.value", fmt.Sprintf(
+				"Item %d of outbound delivery %s is issued %s %s by its partial goods issues; %s is less.", it.ItemNo, d.Number, item.Partly, item.Unit,
+				it.Quantity))
 		}
 	}
 	return nil
 }
 
-// inStock checks that what the delivery picks of each material, its
-// items' picked quantities after the request converted to the base unit,
-// is at most what its storage location holds now (422
+// inStock checks that what the delivery picks of each material and has
+// not issued, its items' picked quantities after the request less what
+// their partial goods issues took, converted to the base unit, is at
+// most what its storage location holds now (422
 // shipping.insufficient_stock naming the first item of the material the
 // request names). A read, not a reservation: the goods issue takes the
 // stock under inventory's locks, refusing it then if it has gone.
@@ -146,7 +153,7 @@ func (e *Endpoints) inStock(ctx context.Context, d Delivery, in []PickInput) err
 	need := map[uuid.UUID]*big.Rat{}
 	for _, it := range d.Items {
 		m, q := ms[it.MaterialID], money.ParseRat(picked[it.ItemNo])
-		if q.Sign() == 0 {
+		if q.Sub(q, money.ParseRat(it.Partly)); q.Sign() == 0 { // picks checked it is at least that
 			continue
 		}
 		base, err := m.Convert(q, it.Unit)

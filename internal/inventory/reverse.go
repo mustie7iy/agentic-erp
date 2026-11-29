@@ -68,7 +68,8 @@ func (e *Endpoints) Reverse(ctx context.Context, id uuid.UUID, ifMatch func(Docu
 		// The order's delivered quantity moves with it, and its billing
 		// is cancelled first: shipping reverses it (S2b3).
 		return Document{}, problem.Conflict("inventory.reverse_goods_issue", "Material document "+orig.Number+" is the goods issue of outbound delivery "+
-			*orig.Reference+"; reverse the delivery's goods issue (reverseOutboundDeliveryGoodsIssue), which reverses its stock too.")
+			*orig.Reference+"; reverse the delivery's goods issue (reverseOutboundDeliveryGoodsIssue) or, when the delivery lists the document in its "+
+			"partial_goods_issues, that partial goods issue by its goods_issue_no (reverseOutboundDeliveryPartialGoodsIssue), which reverses its stock too.")
 	case mt.customerReturn:
 		// The return receipt's cost and its returns order move with it:
 		// Later (As built S2b4).

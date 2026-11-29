@@ -7301,6 +7301,13 @@ erDiagram
   `inventory.abc_nothing_to_apply`; not a database rule). The
   company's ABC shares are configuration
   (`companies[].cycle_count_abc_shares`).
+- S1c2 (migration 000507; ADR-0082 As built S1c2):
+  `inventory.movement.reason_code`: the movement reason the line's item
+  named (SAP MSEG-GRUND, from memory), 1 to 10 capitals, digits or
+  underscores (`movement_reason_code_check`), or null; a reversal's line
+  keeps its original's. Which codes a movement type has is configuration
+  (`inventory.movement_types[].reasons`), not a database rule; its down
+  refuses while any line names a reason.
 - `inventory.outbox`, `inventory.inbox`: the context's events
   (`MaterialDocumentPosted`, `MaterialPriceChanged`,
   `PhysicalInventoryRecountRequested`, S2d2).
@@ -7455,7 +7462,8 @@ erDiagram
   `sales.delivery` names the outbound delivery and the material document
   of a goods issue's delivery, all four or none (`delivery_goods_issue`,
   numbers of 1 to 40 characters), an outbound delivery once
-  (`delivery_outbound_delivery_once`); `sales.delivery_item` its cost, not
+  (`delivery_outbound_delivery_once`; since S2b5 a material document once,
+  `delivery_material_document_once`); `sales.delivery_item` its cost, not
   below zero (`delivery_item_cost_check`), with its currency
   (`delivery_item_cost`, `delivery_item_cost_currency_fkey`).
 - Permissions `shipping.delivery.read`, `.write` and
@@ -7504,6 +7512,41 @@ erDiagram
   (`return_receipt_item_cost_check`), once per item (the primary key).
   Both insert-only (`platform.forbid_mutation`), even for the tables'
   owner.
+- S2b5 (migration 000508; ADR-0083 As built S2b5): partial goods issues.
+  `shipping.outbound_delivery_partial_issue`: a goods issue of part of a
+  delivery's picked quantities (`outbound_delivery_partial_issue_delivery_fkey`),
+  numbered 1 to 999 within it (`outbound_delivery_partial_issue_no_check`,
+  the primary key), dated, naming its 601 once in the tenant
+  (`outbound_delivery_partial_issue_document_once`), the number of 1 to
+  40 characters (`outbound_delivery_partial_issue_document_number_check`),
+  and the costs' currency (`outbound_delivery_partial_issue_currency_fkey`);
+  once reversed, the reversal's day, on or after its own, and its 602,
+  the number of 1 to 40 characters, all or none
+  (`outbound_delivery_partial_issue_reversal`,
+  `outbound_delivery_partial_issue_reversal_number_check`). Written once;
+  the application sets its reversal alone, once, and deletes none, nor
+  does its owner (`outbound_delivery_partial_issue_kept`, a trigger).
+  `shipping.outbound_delivery_partial_issue_item`: what an issue
+  (`outbound_delivery_partial_issue_item_issue_fkey`) issued of a delivery
+  item (`outbound_delivery_partial_issue_item_item_fkey`), above zero in
+  its unit (`outbound_delivery_partial_issue_item_quantity_check`), and
+  its cost, not below zero (`outbound_delivery_partial_issue_item_cost_check`);
+  a delivery's issues take of an item at most what is picked of it, while
+  it is created, and picking again keeps at least what they took, reversed
+  ones included (`outbound_delivery_partial_issue_picked`,
+  `outbound_delivery_item_picked_issued`, constraint triggers).
+  `shipping.outbound_delivery_partial_issue_line`: an issue's lines of a
+  batch-managed or serial-managed material's item
+  (`outbound_delivery_partial_issue_line_item_fkey`), as the goods
+  issue's lines are (`outbound_delivery_partial_issue_line_no_check`,
+  `_quantity_check`, `_batch`, `_tracked`, `_serial_numbers`). Items and
+  lines are insert-only (`platform.forbid_mutation`). A goods-issued or
+  reversed delivery's version moves alone when one of its partial issues
+  is reversed (`outbound_delivery_issued_fixed`). `sales.delivery` names
+  a material document once (`delivery_material_document_once`, in place
+  of `delivery_outbound_delivery_once`): an outbound delivery's partial
+  goods issues and its goods issue each write a sales delivery of their
+  own.
 
 ## 3.37 Material requirements planning (`mrp`)
 

@@ -406,6 +406,45 @@ reasons, reservations (RESB), the movement types of production (261, 101
 for orders) which wait for Manufacturing, period-end closing of the
 material period (MMPV), printing the goods receipt slip.
 
+### S1c2 Movement reasons (goods movement variants, first slice)
+
+**Capability.** A warehouse clerk names why stock moves: each item of a
+goods movement he posts names a reason the tenant configures for its
+movement type (a scrapping's "damaged" or "expired"), required where the
+configuration says so; the material document's lines keep it, the read
+describes it, the list finds documents by it and the event names it.
+
+- **Adds** (lane mvreason, 2026-11-28; the tracker's "later: goods
+  movement variants" split, its first item; decided by default, ADR-0082
+  As built S1c2): the configuration's `inventory.movement_types` (per
+  movement type a person posts, 201, 301, 311, 501, 551 and 561, its
+  reasons by code and description and whether it requires one, default
+  not; SAP T157D, from memory), tier 2, a reason's description tier 1, a
+  reason never removed once activated (as a condition type);
+  `reason_code` on `createMaterialDocument`'s items, on the material
+  document's lines with `reason_description`, as `listMaterialDocuments`'
+  filter and on MaterialDocumentPosted's lines; 422
+  `inventory.unknown_movement_reason`, `inventory.movement_reason_required`;
+  migration 000507 (`inventory.movement.reason_code`). A reversal carries
+  its original's reasons and names none of its own.
+- **Walkthrough:** extends `step_goods_movements` (step 125).
+- **Acceptance:** without the section nothing changes; a scrapping of a
+  type that requires a reason is refused without one and with a reason it
+  does not have, and posts with one; the line keeps it, a transfer's two
+  lines alike; its reversal (552) carries it; the list by the reason finds
+  both.
+- **Later:** reasons on the movements other documents post: a purchase
+  order's goods receipt and its return to the supplier (101, 122;
+  procurement's goods movement stores its items itself, and a reason
+  required of a 122 would bind its stock items alone), a delivery's goods
+  issue (601), a customer's return into stock (653, sales' return receipt,
+  whose returns order has its own reason); a reversal's own reason; a
+  reason that decides the account posted to; reasons by plant; a count's
+  difference reasons (another leaf).
+- **Integration** (batch 100S): beside S1a4's materials section and
+  S2b5's partial goods issue, ADR-0082 As built S1c2 ("With S1a4 and
+  S2b5").
+
 ### S1d Valuation and inventory postings (pilot)
 
 **Capability.** An inventory accountant gives a material its valuation in
@@ -846,6 +885,53 @@ memo for the return stays the credit memo request's.
   account, neither is consumption to the ABC analysis, and a serial
   number received back is issued again (ADR-0082 As built S1e2,
   ADR-0083 As built S2b4).
+
+#### S2b5 Partial goods issue of a delivery
+
+The first item of the leaf "later: goods issue variants" left by S2b3
+(lane partgi, 2026-11-28); what is left of it stays a leaf: picking by
+wave or bin, closing a delivery short with nothing left picked, a
+warehouse system's partial goods issue.
+
+**Capability.** A warehouse clerk issues part of a picked delivery, the
+first truck's load: each partial goods issue is a 601 of its own at the
+valuation's price, the order's items are delivered by it and billing
+bills it, while the delivery stays open and holds the rest on the order;
+its goods issue then issues the rest and closes it. Each partial goods
+issue is reversed on its own.
+
+- **Adds:** `POST /v1/outbound-deliveries/{id}:postPartialGoodsIssue`
+  (`If-Match`, the goods issue's permission, human-only; items as the
+  goods issue's body, any material, batches and serial numbers as S2f2
+  and S2g2 name them) and `:reversePartialGoodsIssue`
+  (`goods_issue_no`); the delivery's `partial_goods_issues` and each
+  item's `open_quantity`, also on OutboundDeliveryChanged;
+  `shipping.outbound_delivery_partial_issue`, `_item` and `_line`;
+  `sales.delivery` one per material document; the problem codes
+  `shipping.exceeds_picked_quantity`, `shipping.issues_whole_delivery`,
+  `shipping.partial_issues_exhausted`, `shipping.unknown_goods_issue` and
+  `shipping.below_issued_quantity`.
+- **Decided by default (ADR-0083 As built S2b5):** the rest ends by the
+  goods issue (today's call, unchanged for a delivery without partial
+  issues), which issues what is picked and they did not take and gives
+  what is not picked back to the order; a partial goods issue issuing all
+  that is picked and not issued is refused, so the goods issue can always
+  close the delivery. A partial goods issue's reversal gives
+  its quantity back to the order as open, not to the delivery (as S2b3),
+  whatever the delivery's status. Billing is unchanged: it bills what is
+  delivered, so it bills each issue once it is posted.
+- **Walkthrough:** `step_goods_issue` (`goods_issue_partial`): a
+  delivery of 10 brackets issued as 6 and 4; the bill after the first
+  issue takes the 6, the second the 4.
+- **Acceptance:** each issue posts once, at the valuation's price, and is
+  billed as delivered; the delivery holds what is not issued until its
+  goods issue; a partial goods issue's reversal gives the stock and the
+  order's quantity back.
+- **As built** (2026-11-28): ADR-0083 As built S2b5, migration 000508,
+  walkthrough step 143 (`goods_issue_partial`).
+- **Integration** (batch 100S): with movement reasons, customers' returns
+  and the planning run's demand by day, ADR-0083 As built S2b5 ("With
+  S1c2, S2b4 and S2k3").
 
 **Later for Shipping and delivery:** packing and handling units, shipping
 points and routes, delivery split and grouping, proof of delivery,
@@ -1908,6 +1994,12 @@ S2a–S2d, S2o and S2p (twelve).
   PRD, GBB with its account modifiers, UMB) is from memory; ADR-0082 §8
   maps it onto this ERP's account determination keys and is confirmed by
   the SAP specialist before S1d.
+- For S1c2: T157D as the table of reasons for movement per movement type
+  (BWART, GRUND, with its text in T157E), MSEG-GRUND as the material
+  document item's reason, a four-digit numeric code, the movement type's
+  field selection making the reason required, optional or hidden, and a
+  reversal (MBST) taking over its original item's reason — all from
+  memory.
 - For S2s: SAP GTS's sanctioned party list screening and its legal
   control blocking a feeder system's delivery for goods issue until GTS
   releases it, the release of a blocked document done in GTS, and GTS

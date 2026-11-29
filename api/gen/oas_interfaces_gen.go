@@ -2305,6 +2305,10 @@ type PostOutboundDeliveryGoodsIssueRes interface {
 	postOutboundDeliveryGoodsIssueRes()
 }
 
+type PostOutboundDeliveryPartialGoodsIssueRes interface {
+	postOutboundDeliveryPartialGoodsIssueRes()
+}
+
 type PostParkedJournalEntryRes interface {
 	postParkedJournalEntryRes()
 }
@@ -2591,6 +2595,10 @@ type ReverseMaterialDocumentRes interface {
 
 type ReverseOutboundDeliveryGoodsIssueRes interface {
 	reverseOutboundDeliveryGoodsIssueRes()
+}
+
+type ReverseOutboundDeliveryPartialGoodsIssueRes interface {
+	reverseOutboundDeliveryPartialGoodsIssueRes()
 }
 
 type ReverseSupplierInvoiceRes interface {

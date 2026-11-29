@@ -22,13 +22,17 @@ import (
 
 // IssueReversal is the reversal of an outbound delivery's goods issue as
 // sales records it (S2b3; ADR-0083 As built S2b3): the order, the
-// delivery by id and number, the plant it shipped from, the reversal's
-// material document (602) by id and number and the day it posted on.
+// delivery by id and number, the plant it shipped from, the goods issue's
+// material document (601) it reverses, which names the sales delivery
+// (one of a delivery's partial goods issues or its goods issue, S2b5),
+// the reversal's material document (602) by id and number and the day it
+// posted on.
 type IssueReversal struct {
 	OrderID                uuid.UUID
 	DeliveryID             uuid.UUID
 	DeliveryNumber         string
 	PlantID                uuid.UUID
+	IssueDocumentID        uuid.UUID
 	MaterialDocumentID     uuid.UUID
 	MaterialDocumentNumber string
 	Date                   time.Time
@@ -76,11 +80,15 @@ func (e *Endpoints) ReverseIssue(ctx context.Context, in IssueReversal) (Deliver
 }
 
 // issuedBy reads the delivery of the order that the outbound delivery's
-// goods issue wrote; shipping reverses only a goods issue it posted.
+// goods issue of the material document wrote (one per document,
+// delivery_material_document_once); shipping reverses only a goods issue
+// it posted.
 func issuedBy(ctx context.Context, tx pgx.Tx, in IssueReversal) (Delivery, error) {
-	d, err := scanDelivery(tx.QueryRow(ctx, deliverySelect+` WHERE d.sales_order_id = $1 AND d.outbound_delivery_id = $2`, in.OrderID, in.DeliveryID))
+	d, err := scanDelivery(tx.QueryRow(ctx, deliverySelect+` WHERE d.sales_order_id = $1 AND d.outbound_delivery_id = $2 AND d.material_document_id = $3`,
+		in.OrderID, in.DeliveryID, in.IssueDocumentID))
 	if errors.Is(err, pgx.ErrNoRows) {
-		return Delivery{}, fmt.Errorf("sales: sales order %s has no delivery by outbound delivery %s", in.OrderID, in.DeliveryNumber)
+		return Delivery{}, fmt.Errorf("sales: sales order %s has no delivery by outbound delivery %s's goods issue %s", in.OrderID, in.DeliveryNumber,
+			in.IssueDocumentID)
 	}
 	if err != nil {
 		return Delivery{}, fmt.Errorf("sales: the delivery of outbound delivery %s: %w", in.DeliveryNumber, err)

@@ -2683,6 +2683,20 @@ func encodePostOutboundDeliveryGoodsIssueRequest(
 	return nil
 }
 
+func encodePostOutboundDeliveryPartialGoodsIssueRequest(
+	req *OutboundDeliveryPartialGoodsIssue,
+	r *http.Request,
+) error {
+	const contentType = "application/json"
+	e := new(jx.Encoder)
+	{
+		req.Encode(e)
+	}
+	encoded := e.Bytes()
+	ht.SetBody(r, bytes.NewReader(encoded), contentType)
+	return nil
+}
+
 func encodePostRevaluationRunRequest(
 	req *RevaluationPreviewRequest,
 	r *http.Request,
@@ -3329,6 +3343,20 @@ func encodeReverseJournalEntryRequest(
 		if req.Set {
 			req.Encode(e)
 		}
+	}
+	encoded := e.Bytes()
+	ht.SetBody(r, bytes.NewReader(encoded), contentType)
+	return nil
+}
+
+func encodeReverseOutboundDeliveryPartialGoodsIssueRequest(
+	req *OutboundDeliveryPartialGoodsIssueReversal,
+	r *http.Request,
+) error {
+	const contentType = "application/json"
+	e := new(jx.Encoder)
+	{
+		req.Encode(e)
 	}
 	encoded := e.Bytes()
 	ht.SetBody(r, bytes.NewReader(encoded), contentType)

@@ -2430,18 +2430,22 @@ type Invoker interface {
 	// stock, a new one created by it (409 `inventory.serial_in_stock`, naming it), an issue's in stock at
 	// the item's storage location (409 `inventory.serial_not_in_stock`), a transfer receives the same
 	// serial numbers and a reversal moves its original's back, so a serial number is in stock at most once
-	// (`GET /v1/serial-numbers`). Every line is valued (S1d): its material is valued in its plant (422
-	// `inventory.no_valuation`; `createMaterialValuation`), an issue takes the value the stock leaves (at
-	// a standard price the rest is worth its quantity at the price; at a moving price the value in
-	// proportion, so issuing the whole stock takes its whole value), a receipt adds what it is worth
-	// (`amount`, only on a `501` or `561`, 422 `inventory.amount_not_allowed`, in the company's currency,
-	// 422 `inventory.currency_mismatch`; else its quantity at the moving price, 422 `inventory.no_price`
-	// while that is zero; at a standard price what the stock is worth at it after the receipt, the rest a
-	// price difference), a transfer's receipt what its issue took. The value is posted through the ledger
-	// in one journal entry dated the posting date (document type `WE` for a receipt or initial entry, `WA`
-	// otherwise; none when the document moves no value): the valuation class's stock account against the
-	// account its movement type posts to (receipt, initial entry, consumption with the item's cost center,
-	// scrapping), and price differences on its price difference account (422
+	// (`GET /v1/serial-numbers`). An item names why it moves (`reason_code`, S1c2): a reason of the
+	// movement type in the active configuration (`inventory.movement_types[].reasons`, SAP's reasons for
+	// movement, from memory; 422 `inventory.unknown_movement_reason`), on every item when the
+	// configuration says the type requires one (422 `inventory.movement_reason_required`); without the
+	// configuration no item names one and none is required. Every line is valued (S1d): its material is
+	// valued in its plant (422 `inventory.no_valuation`; `createMaterialValuation`), an issue takes the
+	// value the stock leaves (at a standard price the rest is worth its quantity at the price; at a moving
+	// price the value in proportion, so issuing the whole stock takes its whole value), a receipt adds
+	// what it is worth (`amount`, only on a `501` or `561`, 422 `inventory.amount_not_allowed`, in the
+	// company's currency, 422 `inventory.currency_mismatch`; else its quantity at the moving price, 422
+	// `inventory.no_price` while that is zero; at a standard price what the stock is worth at it after the
+	// receipt, the rest a price difference), a transfer's receipt what its issue took. The value is posted
+	// through the ledger in one journal entry dated the posting date (document type `WE` for a receipt or
+	// initial entry, `WA` otherwise; none when the document moves no value): the valuation class's stock
+	// account against the account its movement type posts to (receipt, initial entry, consumption with the
+	// item's cost center, scrapping), and price differences on its price difference account (422
 	// `inventory.no_inventory_account` when the class lacks an account, and the ledger's refusals, such as
 	// 422 `ledger.period_not_open`); a refused posting moves nothing. Audited, and published as
 	// MaterialDocumentPosted. A retry with the same `Idempotency-Key` answers the document posted.
@@ -7178,8 +7182,9 @@ type Invoker interface {
 	// ListMaterialDocuments invokes listMaterialDocuments operation.
 	//
 	// The material documents of the companies the caller may act in (ADR-0082 §7, S1c), each as
-	// `getMaterialDocument` gives it, the latest first. Filtered by material, plant and movement type: a
-	// document matches a material or a plant when one of its lines names it. Sortable by: `created_at`.
+	// `getMaterialDocument` gives it, the latest first. Filtered by material, plant, movement type and
+	// reason: a document matches a material, a plant or a reason when one of its lines names it, so a
+	// reason finds a reversal too, which carries its original's. Sortable by: `created_at`.
 	//
 	// GET /v1/material-documents
 	ListMaterialDocuments(ctx context.Context, params ListMaterialDocumentsParams) (ListMaterialDocumentsRes, error)
@@ -8191,7 +8196,9 @@ type Invoker interface {
 	// base unit (422 `shipping.insufficient_stock`, naming both quantities). Picking reserves no stock:
 	// the goods issue takes it. The picking status follows: `not_picked` while nothing is picked, `picked`
 	// when every item is picked in full, `partly_picked` between. Audited, and published as
-	// OutboundDeliveryChanged. A retry with the same `Idempotency-Key` answers the delivery as it left it.
+	// OutboundDeliveryChanged. After partial goods issues (S2b5) an item is picked at least what they
+	// issued of it (422 `shipping.below_issued_quantity`), and what is picked and not issued is what is
+	// held against the stock. A retry with the same `Idempotency-Key` answers the delivery as it left it.
 	// Human-only (`x-agent: false`).
 	//
 	// POST /v1/outbound-deliveries/{id}:pick
@@ -8552,10 +8559,46 @@ type Invoker interface {
 	// `inventory.serial_not_in_stock`), out of stock once issued. A batch's expiry date is not checked,
 	// and no batch is chosen for the person (batch determination is Later). The delivery's items name what
 	// each line issued (`issue_lines`). A goods issue reported by a warehouse system names no batch or
-	// serial number yet, so such an item is refused there too.
+	// serial number yet, so such an item is refused there too. After partial goods issues (S2b5;
+	// `postOutboundDeliveryPartialGoodsIssue`, `partial_goods_issues`) it issues what is picked of each
+	// item and they did not take, which is what an item's entries add up to, and gives back to the order
+	// what the delivery still holds and does not issue (`open_quantity`); one with nothing picked left to
+	// issue is refused (409 `shipping.nothing_picked`). It closes the delivery: `material_document_id`,
+	// `cost_of_goods_sold` and the items' `cost` are its own, the partial goods issues' are theirs.
 	//
 	// POST /v1/outbound-deliveries/{id}:postGoodsIssue
 	PostOutboundDeliveryGoodsIssue(ctx context.Context, request OptOutboundDeliveryGoodsIssue, params PostOutboundDeliveryGoodsIssueParams) (PostOutboundDeliveryGoodsIssueRes, error)
+	// PostOutboundDeliveryPartialGoodsIssue invokes postOutboundDeliveryPartialGoodsIssue operation.
+	//
+	// Posts a goods issue of part of an outbound delivery's picked quantities (S2b5; ADR-0083 As built
+	// S2b5), at the version read (`If-Match`; 412 `request.version_mismatch`), while its goods issue is
+	// not posted (409 `shipping.goods_issued`; reversed, `shipping.goods_issue_reversed`) and its trade
+	// compliance, if screened, is released (409 `shipping.trade_compliance_block`). The body names each
+	// item it issues, with a quantity more than zero (422 `shipping.invalid_quantity`) in the item's unit
+	// (422 `shipping.unit_mismatch`), of an item the delivery has (422 `shipping.unknown_item`); an item
+	// of a batch-managed material is named once per batch it leaves from, with its batch's number, and one
+	// of a serial-managed material with its units' serial numbers, checked against the stock as the goods
+	// issue checks them (`postOutboundDeliveryGoodsIssue`); another item names neither (422
+	// `inventory.batch_not_allowed`, `inventory.serial_not_allowed`). An item's entries issue at most what
+	// is picked of it and no earlier partial goods issue took (422 `shipping.exceeds_picked_quantity`),
+	// and something picked is left after it for the goods issue: a partial goods issue taking all that is
+	// picked and not issued is refused (422 `shipping.issues_whole_delivery`): the goods issue
+	// (`postOutboundDeliveryGoodsIssue`) issues it, gives back what is not picked and closes the delivery.
+	// The issue is a material document of movement type `601` of its own, posted as the goods issue's (on
+	// the company's date today, its `reference` the delivery's number, the stock there enough, valued, its
+	// value posted in one WA entry to the cost of goods sold), and the order's delivery by it is a
+	// delivery of its own (`listSalesDeliveries`), delivering what it issued with its cost, which billing
+	// bills (`createBillingDocument`); the delivery holds that much less of the order. The delivery stays
+	// `created`, lists the issue in `partial_goods_issues` (numbered from 1) and holds the rest
+	// (`open_quantity`), which further partial goods issues or its goods issue issue; picking it again
+	// keeps at least what its partial goods issues took. Audited, and published as
+	// OutboundDeliveryChanged, MaterialDocumentPosted and SalesOrderDelivered. A retry with the same
+	// `Idempotency-Key` answers the delivery as it left it. A delivery takes at most 999 partial goods
+	// issues (409 `shipping.partial_issues_exhausted`). A warehouse system reports a delivery's goods
+	// issue whole, not in part. Human-only (`x-agent: false`); the goods issue's permission.
+	//
+	// POST /v1/outbound-deliveries/{id}:postPartialGoodsIssue
+	PostOutboundDeliveryPartialGoodsIssue(ctx context.Context, request *OutboundDeliveryPartialGoodsIssue, params PostOutboundDeliveryPartialGoodsIssueParams) (PostOutboundDeliveryPartialGoodsIssueRes, error)
 	// PostParkedJournalEntry invokes postParkedJournalEntry operation.
 	//
 	// Posts a parked journal entry, or asks for its approval. Its debits, converted exactly into the legal
@@ -9736,24 +9779,28 @@ type Invoker interface {
 	// Reverses a material document as a whole, once (ADR-0082 §7, S1c): a new document of the reversal
 	// movement type (`502` of a `501`, `562` of a `561`, `202` of a `201`, `552` of a `551`, `312` of a
 	// `311`, `302` of a `301`) whose lines are the original's with their quantities negated, last first
-	// (each keeping its original item's `item_no`), posted on the company's date today and numbered from
-	// its `material_document` range as a posting is, naming the original (`reversal_of_id`), which names
-	// it in turn (`reversed_by_id`). A reversal is not reversed (409 `inventory.cannot_reverse_reversal`),
-	// nor a document twice (409 `inventory.already_reversed`), nor a purchase order's goods receipt (101)
-	// or return to the supplier (122, S1e2), which are reversed by reversing their goods movement
+	// (each keeping its original item's `item_no` and the reason it named, `reason_code`, S1c2: a reversal
+	// names no reason of its own), posted on the company's date today and numbered from its
+	// `material_document` range as a posting is, naming the original (`reversal_of_id`), which names it in
+	// turn (`reversed_by_id`). A reversal is not reversed (409 `inventory.cannot_reverse_reversal`), nor a
+	// document twice (409 `inventory.already_reversed`), nor a purchase order's goods receipt (101) or
+	// return to the supplier (122, S1e2), which are reversed by reversing their goods movement
 	// (`reverseGoodsReceipt`; 409 `inventory.reverse_goods_receipt`), nor an outbound delivery's goods
-	// issue yet (409 `inventory.reverse_goods_issue`), nor a stock transport order's goods issue or
-	// receipt yet (409 `inventory.reverse_stock_transport`), nor a customer's return received into stock
-	// yet (653, S2b4; 409 `inventory.reverse_customer_return`), nor a count's differences (409
-	// `inventory.reverse_count`: a new count corrects the stock); two reversals at once post one. The
-	// reversal moves the stock back, so it is refused when the stock the original received has gone (409
-	// `inventory.insufficient_stock`, naming the material, the location and both quantities). It is
-	// refused, as a posting is, while an open count document counts one of its materials at one of its
-	// storage locations (409 `inventory.posting_blocked`). The material may have been blocked since; the
-	// reversal is still posted. Each line is valued at what its original line was, given back: what the
-	// stock does not take of it at its price now is a price difference, and the value is posted through
-	// the ledger as the original's was, reversed. A document of a company the caller may not act in is not
-	// found (404). Audited, and published as MaterialDocumentPosted. Human-only (`x-agent: false`).
+	// issue (409 `inventory.reverse_goods_issue`: it is reversed by `reverseOutboundDeliveryGoodsIssue`,
+	// or, when the delivery lists the document in its `partial_goods_issues` (S2b5), by
+	// `reverseOutboundDeliveryPartialGoodsIssue` naming its `goods_issue_no`), nor a stock transport
+	// order's goods issue or receipt yet (409 `inventory.reverse_stock_transport`), nor a customer's
+	// return received into stock yet (653, S2b4; 409 `inventory.reverse_customer_return`), nor a count's
+	// differences (409 `inventory.reverse_count`: a new count corrects the stock); two reversals at once
+	// post one. The reversal moves the stock back, so it is refused when the stock the original received
+	// has gone (409 `inventory.insufficient_stock`, naming the material, the location and both
+	// quantities). It is refused, as a posting is, while an open count document counts one of its
+	// materials at one of its storage locations (409 `inventory.posting_blocked`). The material may have
+	// been blocked since; the reversal is still posted. Each line is valued at what its original line was,
+	// given back: what the stock does not take of it at its price now is a price difference, and the value
+	// is posted through the ledger as the original's was, reversed. A document of a company the caller may
+	// not act in is not found (404). Audited, and published as MaterialDocumentPosted. Human-only
+	// (`x-agent: false`).
 	//
 	// POST /v1/material-documents/{id}:reverse
 	ReverseMaterialDocument(ctx context.Context, params ReverseMaterialDocumentParams) (ReverseMaterialDocumentRes, error)
@@ -9786,6 +9833,28 @@ type Invoker interface {
 	//
 	// POST /v1/outbound-deliveries/{id}:reverseGoodsIssue
 	ReverseOutboundDeliveryGoodsIssue(ctx context.Context, params ReverseOutboundDeliveryGoodsIssueParams) (ReverseOutboundDeliveryGoodsIssueRes, error)
+	// ReverseOutboundDeliveryPartialGoodsIssue invokes reverseOutboundDeliveryPartialGoodsIssue operation.
+	//
+	// Reverses one partial goods issue of an outbound delivery (S2b5; ADR-0083 As built S2b5), once, at
+	// the delivery's version read (`If-Match`; 412 `request.version_mismatch`): the body names it by
+	// `goods_issue_no` (422 `shipping.unknown_goods_issue` when the delivery has none of that number), and
+	// one reversed already is refused (409 `shipping.goods_issue_reversed`). Its material document is
+	// reversed by one of movement type `602` naming it, posted as the goods issue's reversal is
+	// (`reverseOutboundDeliveryGoodsIssue`): on the company's date today, giving back to the storage
+	// location what each line issued at the value it took (a batch its quantity, a serial number into
+	// stock unless it is in stock again since, 409 `inventory.serial_in_stock`), its WA entry taking the
+	// cost of goods sold back. The order's delivery by it is reversed, so the order item's
+	// `delivered_quantity` falls by what it delivered, which is open again on the order for another
+	// delivery, unless the item is billed beyond what then stays delivered (409 `sales.delivery_billed`:
+	// its billing document is cancelled first); the delivery does not hold it again. The reversal waits
+	// for, and is waited for by, the availability check of its materials at the plant. Whatever the
+	// delivery's status, it changes nothing else of it: the issue in `partial_goods_issues` names its
+	// reversal, and the version moves. Audited, and published as OutboundDeliveryChanged,
+	// MaterialDocumentPosted and SalesOrderDeliveryReversed. A retry with the same `Idempotency-Key`
+	// answers the delivery as it left it. Human-only (`x-agent: false`); the goods issue's permission.
+	//
+	// POST /v1/outbound-deliveries/{id}:reversePartialGoodsIssue
+	ReverseOutboundDeliveryPartialGoodsIssue(ctx context.Context, request *OutboundDeliveryPartialGoodsIssueReversal, params ReverseOutboundDeliveryPartialGoodsIssueParams) (ReverseOutboundDeliveryPartialGoodsIssueRes, error)
 	// ReverseSupplierInvoice invokes reverseSupplierInvoice operation.
 	//
 	// Posts a reversal of the invoice's journal entry; the status becomes `reversed` and
@@ -29454,18 +29523,22 @@ func (c *Client) sendCreateMaterial(ctx context.Context, request *MaterialCreate
 // stock, a new one created by it (409 `inventory.serial_in_stock`, naming it), an issue's in stock at
 // the item's storage location (409 `inventory.serial_not_in_stock`), a transfer receives the same
 // serial numbers and a reversal moves its original's back, so a serial number is in stock at most once
-// (`GET /v1/serial-numbers`). Every line is valued (S1d): its material is valued in its plant (422
-// `inventory.no_valuation`; `createMaterialValuation`), an issue takes the value the stock leaves (at
-// a standard price the rest is worth its quantity at the price; at a moving price the value in
-// proportion, so issuing the whole stock takes its whole value), a receipt adds what it is worth
-// (`amount`, only on a `501` or `561`, 422 `inventory.amount_not_allowed`, in the company's currency,
-// 422 `inventory.currency_mismatch`; else its quantity at the moving price, 422 `inventory.no_price`
-// while that is zero; at a standard price what the stock is worth at it after the receipt, the rest a
-// price difference), a transfer's receipt what its issue took. The value is posted through the ledger
-// in one journal entry dated the posting date (document type `WE` for a receipt or initial entry, `WA`
-// otherwise; none when the document moves no value): the valuation class's stock account against the
-// account its movement type posts to (receipt, initial entry, consumption with the item's cost center,
-// scrapping), and price differences on its price difference account (422
+// (`GET /v1/serial-numbers`). An item names why it moves (`reason_code`, S1c2): a reason of the
+// movement type in the active configuration (`inventory.movement_types[].reasons`, SAP's reasons for
+// movement, from memory; 422 `inventory.unknown_movement_reason`), on every item when the
+// configuration says the type requires one (422 `inventory.movement_reason_required`); without the
+// configuration no item names one and none is required. Every line is valued (S1d): its material is
+// valued in its plant (422 `inventory.no_valuation`; `createMaterialValuation`), an issue takes the
+// value the stock leaves (at a standard price the rest is worth its quantity at the price; at a moving
+// price the value in proportion, so issuing the whole stock takes its whole value), a receipt adds
+// what it is worth (`amount`, only on a `501` or `561`, 422 `inventory.amount_not_allowed`, in the
+// company's currency, 422 `inventory.currency_mismatch`; else its quantity at the moving price, 422
+// `inventory.no_price` while that is zero; at a standard price what the stock is worth at it after the
+// receipt, the rest a price difference), a transfer's receipt what its issue took. The value is posted
+// through the ledger in one journal entry dated the posting date (document type `WE` for a receipt or
+// initial entry, `WA` otherwise; none when the document moves no value): the valuation class's stock
+// account against the account its movement type posts to (receipt, initial entry, consumption with the
+// item's cost center, scrapping), and price differences on its price difference account (422
 // `inventory.no_inventory_account` when the class lacks an account, and the ledger's refusals, such as
 // 422 `ledger.period_not_open`); a refused posting moves nothing. Audited, and published as
 // MaterialDocumentPosted. A retry with the same `Idempotency-Key` answers the document posted.
@@ -92288,8 +92361,9 @@ func (c *Client) sendListMaterialChanges(ctx context.Context, params ListMateria
 // ListMaterialDocuments invokes listMaterialDocuments operation.
 //
 // The material documents of the companies the caller may act in (ADR-0082 §7, S1c), each as
-// `getMaterialDocument` gives it, the latest first. Filtered by material, plant and movement type: a
-// document matches a material or a plant when one of its lines names it. Sortable by: `created_at`.
+// `getMaterialDocument` gives it, the latest first. Filtered by material, plant, movement type and
+// reason: a document matches a material, a plant or a reason when one of its lines names it, so a
+// reason finds a reversal too, which carries its original's. Sortable by: `created_at`.
 //
 // GET /v1/material-documents
 func (c *Client) ListMaterialDocuments(ctx context.Context, params ListMaterialDocumentsParams) (ListMaterialDocumentsRes, error) {
@@ -92384,6 +92458,23 @@ func (c *Client) sendListMaterialDocuments(ctx context.Context, params ListMater
 
 		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
 			if val, ok := params.MovementType.Get(); ok {
+				return e.EncodeValue(conv.StringToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "reason_code" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "reason_code",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.ReasonCode.Get(); ok {
 				return e.EncodeValue(conv.StringToString(val))
 			}
 			return nil
@@ -113221,7 +113312,9 @@ func (c *Client) sendPauseWebhookSubscription(ctx context.Context, params PauseW
 // base unit (422 `shipping.insufficient_stock`, naming both quantities). Picking reserves no stock:
 // the goods issue takes it. The picking status follows: `not_picked` while nothing is picked, `picked`
 // when every item is picked in full, `partly_picked` between. Audited, and published as
-// OutboundDeliveryChanged. A retry with the same `Idempotency-Key` answers the delivery as it left it.
+// OutboundDeliveryChanged. After partial goods issues (S2b5) an item is picked at least what they
+// issued of it (422 `shipping.below_issued_quantity`), and what is picked and not issued is what is
+// held against the stock. A retry with the same `Idempotency-Key` answers the delivery as it left it.
 // Human-only (`x-agent: false`).
 //
 // POST /v1/outbound-deliveries/{id}:pick
@@ -115232,7 +115325,12 @@ func (c *Client) sendPostJournalEntry(ctx context.Context, request *JournalEntry
 // `inventory.serial_not_in_stock`), out of stock once issued. A batch's expiry date is not checked,
 // and no batch is chosen for the person (batch determination is Later). The delivery's items name what
 // each line issued (`issue_lines`). A goods issue reported by a warehouse system names no batch or
-// serial number yet, so such an item is refused there too.
+// serial number yet, so such an item is refused there too. After partial goods issues (S2b5;
+// `postOutboundDeliveryPartialGoodsIssue`, `partial_goods_issues`) it issues what is picked of each
+// item and they did not take, which is what an item's entries add up to, and gives back to the order
+// what the delivery still holds and does not issue (`open_quantity`); one with nothing picked left to
+// issue is refused (409 `shipping.nothing_picked`). It closes the delivery: `material_document_id`,
+// `cost_of_goods_sold` and the items' `cost` are its own, the partial goods issues' are theirs.
 //
 // POST /v1/outbound-deliveries/{id}:postGoodsIssue
 func (c *Client) PostOutboundDeliveryGoodsIssue(ctx context.Context, request OptOutboundDeliveryGoodsIssue, params PostOutboundDeliveryGoodsIssueParams) (PostOutboundDeliveryGoodsIssueRes, error) {
@@ -115383,6 +115481,191 @@ func (c *Client) sendPostOutboundDeliveryGoodsIssue(ctx context.Context, request
 
 	stage = "DecodeResponse"
 	result, err := decodePostOutboundDeliveryGoodsIssueResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
+// PostOutboundDeliveryPartialGoodsIssue invokes postOutboundDeliveryPartialGoodsIssue operation.
+//
+// Posts a goods issue of part of an outbound delivery's picked quantities (S2b5; ADR-0083 As built
+// S2b5), at the version read (`If-Match`; 412 `request.version_mismatch`), while its goods issue is
+// not posted (409 `shipping.goods_issued`; reversed, `shipping.goods_issue_reversed`) and its trade
+// compliance, if screened, is released (409 `shipping.trade_compliance_block`). The body names each
+// item it issues, with a quantity more than zero (422 `shipping.invalid_quantity`) in the item's unit
+// (422 `shipping.unit_mismatch`), of an item the delivery has (422 `shipping.unknown_item`); an item
+// of a batch-managed material is named once per batch it leaves from, with its batch's number, and one
+// of a serial-managed material with its units' serial numbers, checked against the stock as the goods
+// issue checks them (`postOutboundDeliveryGoodsIssue`); another item names neither (422
+// `inventory.batch_not_allowed`, `inventory.serial_not_allowed`). An item's entries issue at most what
+// is picked of it and no earlier partial goods issue took (422 `shipping.exceeds_picked_quantity`),
+// and something picked is left after it for the goods issue: a partial goods issue taking all that is
+// picked and not issued is refused (422 `shipping.issues_whole_delivery`): the goods issue
+// (`postOutboundDeliveryGoodsIssue`) issues it, gives back what is not picked and closes the delivery.
+// The issue is a material document of movement type `601` of its own, posted as the goods issue's (on
+// the company's date today, its `reference` the delivery's number, the stock there enough, valued, its
+// value posted in one WA entry to the cost of goods sold), and the order's delivery by it is a
+// delivery of its own (`listSalesDeliveries`), delivering what it issued with its cost, which billing
+// bills (`createBillingDocument`); the delivery holds that much less of the order. The delivery stays
+// `created`, lists the issue in `partial_goods_issues` (numbered from 1) and holds the rest
+// (`open_quantity`), which further partial goods issues or its goods issue issue; picking it again
+// keeps at least what its partial goods issues took. Audited, and published as
+// OutboundDeliveryChanged, MaterialDocumentPosted and SalesOrderDelivered. A retry with the same
+// `Idempotency-Key` answers the delivery as it left it. A delivery takes at most 999 partial goods
+// issues (409 `shipping.partial_issues_exhausted`). A warehouse system reports a delivery's goods
+// issue whole, not in part. Human-only (`x-agent: false`); the goods issue's permission.
+//
+// POST /v1/outbound-deliveries/{id}:postPartialGoodsIssue
+func (c *Client) PostOutboundDeliveryPartialGoodsIssue(ctx context.Context, request *OutboundDeliveryPartialGoodsIssue, params PostOutboundDeliveryPartialGoodsIssueParams) (PostOutboundDeliveryPartialGoodsIssueRes, error) {
+	res, err := c.sendPostOutboundDeliveryPartialGoodsIssue(ctx, request, params)
+	return res, err
+}
+
+func (c *Client) sendPostOutboundDeliveryPartialGoodsIssue(ctx context.Context, request *OutboundDeliveryPartialGoodsIssue, params PostOutboundDeliveryPartialGoodsIssueParams) (res PostOutboundDeliveryPartialGoodsIssueRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("postOutboundDeliveryPartialGoodsIssue"),
+		semconv.HTTPRequestMethodKey.String("POST"),
+		semconv.URLTemplateKey.String("/v1/outbound-deliveries/{id}:postPartialGoodsIssue"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, PostOutboundDeliveryPartialGoodsIssueOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [3]string
+	pathParts[0] = "/v1/outbound-deliveries/"
+	{
+		// Encode "id" parameter.
+		e := uri.NewPathEncoder(uri.PathEncoderConfig{
+			Param:   "id",
+			Style:   uri.PathStyleSimple,
+			Explode: false,
+		})
+		if err := func() error {
+			return e.EncodeValue(conv.UUIDToString(params.ID))
+		}(); err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		encoded, err := e.Result()
+		if err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		pathParts[1] = encoded
+	}
+	pathParts[2] = ":postPartialGoodsIssue"
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "POST", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+	if err := encodePostOutboundDeliveryPartialGoodsIssueRequest(request, r); err != nil {
+		return res, errors.Wrap(err, "encode request")
+	}
+
+	stage = "EncodeHeaderParams"
+	h := uri.NewHeaderEncoder(r.Header)
+	{
+		cfg := uri.HeaderParameterEncodingConfig{
+			Name:    "If-Match",
+			Explode: false,
+		}
+		if err := h.EncodeParam(cfg, func(e uri.Encoder) error {
+			return e.EncodeValue(conv.StringToString(params.IfMatch))
+		}); err != nil {
+			return res, errors.Wrap(err, "encode header")
+		}
+	}
+	{
+		cfg := uri.HeaderParameterEncodingConfig{
+			Name:    "Idempotency-Key",
+			Explode: false,
+		}
+		if err := h.EncodeParam(cfg, func(e uri.Encoder) error {
+			return e.EncodeValue(conv.StringToString(params.IdempotencyKey))
+		}); err != nil {
+			return res, errors.Wrap(err, "encode header")
+		}
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:Oidc"
+			switch err := c.securityOidc(ctx, PostOutboundDeliveryPartialGoodsIssueOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"Oidc\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer func() {
+		// Drain the body to EOF before closing, so the underlying
+		// connection can be reused by the Transport regardless of the
+		// response status code. See https://github.com/ogen-go/ogen/issues/1670.
+		_, _ = io.Copy(io.Discard, body)
+		_ = body.Close()
+	}()
+
+	stage = "DecodeResponse"
+	result, err := decodePostOutboundDeliveryPartialGoodsIssueResponse(resp)
 	if err != nil {
 		return res, errors.Wrap(err, "decode response")
 	}
@@ -127254,24 +127537,28 @@ func (c *Client) sendReverseJournalEntry(ctx context.Context, request OptJournal
 // Reverses a material document as a whole, once (ADR-0082 §7, S1c): a new document of the reversal
 // movement type (`502` of a `501`, `562` of a `561`, `202` of a `201`, `552` of a `551`, `312` of a
 // `311`, `302` of a `301`) whose lines are the original's with their quantities negated, last first
-// (each keeping its original item's `item_no`), posted on the company's date today and numbered from
-// its `material_document` range as a posting is, naming the original (`reversal_of_id`), which names
-// it in turn (`reversed_by_id`). A reversal is not reversed (409 `inventory.cannot_reverse_reversal`),
-// nor a document twice (409 `inventory.already_reversed`), nor a purchase order's goods receipt (101)
-// or return to the supplier (122, S1e2), which are reversed by reversing their goods movement
+// (each keeping its original item's `item_no` and the reason it named, `reason_code`, S1c2: a reversal
+// names no reason of its own), posted on the company's date today and numbered from its
+// `material_document` range as a posting is, naming the original (`reversal_of_id`), which names it in
+// turn (`reversed_by_id`). A reversal is not reversed (409 `inventory.cannot_reverse_reversal`), nor a
+// document twice (409 `inventory.already_reversed`), nor a purchase order's goods receipt (101) or
+// return to the supplier (122, S1e2), which are reversed by reversing their goods movement
 // (`reverseGoodsReceipt`; 409 `inventory.reverse_goods_receipt`), nor an outbound delivery's goods
-// issue yet (409 `inventory.reverse_goods_issue`), nor a stock transport order's goods issue or
-// receipt yet (409 `inventory.reverse_stock_transport`), nor a customer's return received into stock
-// yet (653, S2b4; 409 `inventory.reverse_customer_return`), nor a count's differences (409
-// `inventory.reverse_count`: a new count corrects the stock); two reversals at once post one. The
-// reversal moves the stock back, so it is refused when the stock the original received has gone (409
-// `inventory.insufficient_stock`, naming the material, the location and both quantities). It is
-// refused, as a posting is, while an open count document counts one of its materials at one of its
-// storage locations (409 `inventory.posting_blocked`). The material may have been blocked since; the
-// reversal is still posted. Each line is valued at what its original line was, given back: what the
-// stock does not take of it at its price now is a price difference, and the value is posted through
-// the ledger as the original's was, reversed. A document of a company the caller may not act in is not
-// found (404). Audited, and published as MaterialDocumentPosted. Human-only (`x-agent: false`).
+// issue (409 `inventory.reverse_goods_issue`: it is reversed by `reverseOutboundDeliveryGoodsIssue`,
+// or, when the delivery lists the document in its `partial_goods_issues` (S2b5), by
+// `reverseOutboundDeliveryPartialGoodsIssue` naming its `goods_issue_no`), nor a stock transport
+// order's goods issue or receipt yet (409 `inventory.reverse_stock_transport`), nor a customer's
+// return received into stock yet (653, S2b4; 409 `inventory.reverse_customer_return`), nor a count's
+// differences (409 `inventory.reverse_count`: a new count corrects the stock); two reversals at once
+// post one. The reversal moves the stock back, so it is refused when the stock the original received
+// has gone (409 `inventory.insufficient_stock`, naming the material, the location and both
+// quantities). It is refused, as a posting is, while an open count document counts one of its
+// materials at one of its storage locations (409 `inventory.posting_blocked`). The material may have
+// been blocked since; the reversal is still posted. Each line is valued at what its original line was,
+// given back: what the stock does not take of it at its price now is a price difference, and the value
+// is posted through the ledger as the original's was, reversed. A document of a company the caller may
+// not act in is not found (404). Audited, and published as MaterialDocumentPosted. Human-only
+// (`x-agent: false`).
 //
 // POST /v1/material-documents/{id}:reverse
 func (c *Client) ReverseMaterialDocument(ctx context.Context, params ReverseMaterialDocumentParams) (ReverseMaterialDocumentRes, error) {
@@ -127599,6 +127886,182 @@ func (c *Client) sendReverseOutboundDeliveryGoodsIssue(ctx context.Context, para
 
 	stage = "DecodeResponse"
 	result, err := decodeReverseOutboundDeliveryGoodsIssueResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
+// ReverseOutboundDeliveryPartialGoodsIssue invokes reverseOutboundDeliveryPartialGoodsIssue operation.
+//
+// Reverses one partial goods issue of an outbound delivery (S2b5; ADR-0083 As built S2b5), once, at
+// the delivery's version read (`If-Match`; 412 `request.version_mismatch`): the body names it by
+// `goods_issue_no` (422 `shipping.unknown_goods_issue` when the delivery has none of that number), and
+// one reversed already is refused (409 `shipping.goods_issue_reversed`). Its material document is
+// reversed by one of movement type `602` naming it, posted as the goods issue's reversal is
+// (`reverseOutboundDeliveryGoodsIssue`): on the company's date today, giving back to the storage
+// location what each line issued at the value it took (a batch its quantity, a serial number into
+// stock unless it is in stock again since, 409 `inventory.serial_in_stock`), its WA entry taking the
+// cost of goods sold back. The order's delivery by it is reversed, so the order item's
+// `delivered_quantity` falls by what it delivered, which is open again on the order for another
+// delivery, unless the item is billed beyond what then stays delivered (409 `sales.delivery_billed`:
+// its billing document is cancelled first); the delivery does not hold it again. The reversal waits
+// for, and is waited for by, the availability check of its materials at the plant. Whatever the
+// delivery's status, it changes nothing else of it: the issue in `partial_goods_issues` names its
+// reversal, and the version moves. Audited, and published as OutboundDeliveryChanged,
+// MaterialDocumentPosted and SalesOrderDeliveryReversed. A retry with the same `Idempotency-Key`
+// answers the delivery as it left it. Human-only (`x-agent: false`); the goods issue's permission.
+//
+// POST /v1/outbound-deliveries/{id}:reversePartialGoodsIssue
+func (c *Client) ReverseOutboundDeliveryPartialGoodsIssue(ctx context.Context, request *OutboundDeliveryPartialGoodsIssueReversal, params ReverseOutboundDeliveryPartialGoodsIssueParams) (ReverseOutboundDeliveryPartialGoodsIssueRes, error) {
+	res, err := c.sendReverseOutboundDeliveryPartialGoodsIssue(ctx, request, params)
+	return res, err
+}
+
+func (c *Client) sendReverseOutboundDeliveryPartialGoodsIssue(ctx context.Context, request *OutboundDeliveryPartialGoodsIssueReversal, params ReverseOutboundDeliveryPartialGoodsIssueParams) (res ReverseOutboundDeliveryPartialGoodsIssueRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("reverseOutboundDeliveryPartialGoodsIssue"),
+		semconv.HTTPRequestMethodKey.String("POST"),
+		semconv.URLTemplateKey.String("/v1/outbound-deliveries/{id}:reversePartialGoodsIssue"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, ReverseOutboundDeliveryPartialGoodsIssueOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [3]string
+	pathParts[0] = "/v1/outbound-deliveries/"
+	{
+		// Encode "id" parameter.
+		e := uri.NewPathEncoder(uri.PathEncoderConfig{
+			Param:   "id",
+			Style:   uri.PathStyleSimple,
+			Explode: false,
+		})
+		if err := func() error {
+			return e.EncodeValue(conv.UUIDToString(params.ID))
+		}(); err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		encoded, err := e.Result()
+		if err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		pathParts[1] = encoded
+	}
+	pathParts[2] = ":reversePartialGoodsIssue"
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "POST", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+	if err := encodeReverseOutboundDeliveryPartialGoodsIssueRequest(request, r); err != nil {
+		return res, errors.Wrap(err, "encode request")
+	}
+
+	stage = "EncodeHeaderParams"
+	h := uri.NewHeaderEncoder(r.Header)
+	{
+		cfg := uri.HeaderParameterEncodingConfig{
+			Name:    "If-Match",
+			Explode: false,
+		}
+		if err := h.EncodeParam(cfg, func(e uri.Encoder) error {
+			return e.EncodeValue(conv.StringToString(params.IfMatch))
+		}); err != nil {
+			return res, errors.Wrap(err, "encode header")
+		}
+	}
+	{
+		cfg := uri.HeaderParameterEncodingConfig{
+			Name:    "Idempotency-Key",
+			Explode: false,
+		}
+		if err := h.EncodeParam(cfg, func(e uri.Encoder) error {
+			return e.EncodeValue(conv.StringToString(params.IdempotencyKey))
+		}); err != nil {
+			return res, errors.Wrap(err, "encode header")
+		}
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:Oidc"
+			switch err := c.securityOidc(ctx, ReverseOutboundDeliveryPartialGoodsIssueOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"Oidc\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer func() {
+		// Drain the body to EOF before closing, so the underlying
+		// connection can be reused by the Transport regardless of the
+		// response status code. See https://github.com/ogen-go/ogen/issues/1670.
+		_, _ = io.Copy(io.Discard, body)
+		_ = body.Close()
+	}()
+
+	stage = "DecodeResponse"
+	result, err := decodeReverseOutboundDeliveryPartialGoodsIssueResponse(resp)
 	if err != nil {
 		return res, errors.Wrap(err, "decode response")
 	}
