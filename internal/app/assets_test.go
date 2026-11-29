@@ -29,11 +29,15 @@ func TestMrpKind(t *testing.T) {
 }
 
 // TestSettleKind: the workflows dispatcher names a settlement run's
-// Operation kind as the controlling context writes it (ADR-0064 As built
-// T60l), and the controlling context implements the workflow's port.
+// Operation kind, and its reversal's, as the controlling context writes
+// them (ADR-0064 As built T60l, T60n), and the controlling context
+// implements the workflows' port.
 func TestSettleKind(t *testing.T) {
 	if workflows.SettleKind != controlling.KindSettle {
 		t.Errorf("got %s, want %s", workflows.SettleKind, controlling.KindSettle)
+	}
+	if workflows.ReverseSettlementKind != controlling.KindReverseSettlement {
+		t.Errorf("got %s, want %s", workflows.ReverseSettlementKind, controlling.KindReverseSettlement)
 	}
 	var _ workflows.Settlement = Controlling(Config{})
 }

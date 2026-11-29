@@ -29814,6 +29814,7 @@ func (*ConflictHeaders) reverseAssetTransferRes()                        {}
 func (*ConflictHeaders) reverseCustomerInvoiceRes()                      {}
 func (*ConflictHeaders) reverseGoodsReceiptRes()                         {}
 func (*ConflictHeaders) reverseInternalOrderSettlementRes()              {}
+func (*ConflictHeaders) reverseInternalOrderSettlementRunRes()           {}
 func (*ConflictHeaders) reverseJournalEntryRes()                         {}
 func (*ConflictHeaders) reverseMaterialDocumentRes()                     {}
 func (*ConflictHeaders) reverseOutboundDeliveryGoodsIssueRes()           {}
@@ -68187,6 +68188,9 @@ type InternalOrderSettlementRun struct {
 	// `identity.principal_blocked` (its requester no longer active), `platform.internal` (an error that
 	// outlasted its retries); absent unless it failed.
 	Error OptInternalOrderSettlementRunRefusal `json:"error"`
+	// Its reversal (`POST /v1/internal-order-settlement-runs/{id}:reverse`, T60n); absent unless one was
+	// asked for.
+	Reversal OptInternalOrderSettlementRunReversal `json:"reversal"`
 }
 
 // GetID returns the value of ID.
@@ -68294,6 +68298,11 @@ func (s *InternalOrderSettlementRun) GetError() OptInternalOrderSettlementRunRef
 	return s.Error
 }
 
+// GetReversal returns the value of Reversal.
+func (s *InternalOrderSettlementRun) GetReversal() OptInternalOrderSettlementRunReversal {
+	return s.Reversal
+}
+
 // SetID sets the value of ID.
 func (s *InternalOrderSettlementRun) SetID(val uuid.UUID) {
 	s.ID = val
@@ -68399,6 +68408,11 @@ func (s *InternalOrderSettlementRun) SetError(val OptInternalOrderSettlementRunR
 	s.Error = val
 }
 
+// SetReversal sets the value of Reversal.
+func (s *InternalOrderSettlementRun) SetReversal(val OptInternalOrderSettlementRunReversal) {
+	s.Reversal = val
+}
+
 // InternalOrderSettlementRunHeaders wraps InternalOrderSettlementRun with response headers.
 type InternalOrderSettlementRunHeaders struct {
 	ETag     OptString
@@ -68440,10 +68454,19 @@ type InternalOrderSettlementRunOrder struct {
 	// up to the period when its batch ran) or `refused` (`refusal`). Open enumeration: clients must accept
 	// and preserve values not listed here; values may be added within /v1.
 	Outcome string `json:"outcome"`
-	// Its settlement, with its journal entry; absent unless `settled`.
+	// Its settlement, with its journal entry and, once reversed, its reversal; absent unless `settled`.
 	Settlement OptInternalOrderSettlement `json:"settlement"`
 	// Why its settlement was refused; absent unless `refused`.
 	Refusal OptInternalOrderSettlementRunRefusal `json:"refusal"`
+	// What the run's reversal did with its settlement (T60n): `pending` until the reversal's batch ran,
+	// then `reversed` (the reversal on `settlement`) or `refused` (`reversal_refusal`); absent unless
+	// `settled` and the run's reversal was asked for. Open enumeration: clients must accept and preserve
+	// values not listed here; values may be added within /v1.
+	ReversalOutcome OptString `json:"reversal_outcome"`
+	// Why its settlement's reversal was refused, as
+	// `POST /v1/internal-orders/{id}/settlements/{settlement_id}:reverse` answers it; absent unless
+	// `reversal_outcome` is `refused`.
+	ReversalRefusal OptInternalOrderSettlementRunRefusal `json:"reversal_refusal"`
 }
 
 // GetInternalOrderID returns the value of InternalOrderID.
@@ -68476,6 +68499,16 @@ func (s *InternalOrderSettlementRunOrder) GetRefusal() OptInternalOrderSettlemen
 	return s.Refusal
 }
 
+// GetReversalOutcome returns the value of ReversalOutcome.
+func (s *InternalOrderSettlementRunOrder) GetReversalOutcome() OptString {
+	return s.ReversalOutcome
+}
+
+// GetReversalRefusal returns the value of ReversalRefusal.
+func (s *InternalOrderSettlementRunOrder) GetReversalRefusal() OptInternalOrderSettlementRunRefusal {
+	return s.ReversalRefusal
+}
+
 // SetInternalOrderID sets the value of InternalOrderID.
 func (s *InternalOrderSettlementRunOrder) SetInternalOrderID(val uuid.UUID) {
 	s.InternalOrderID = val
@@ -68504,6 +68537,16 @@ func (s *InternalOrderSettlementRunOrder) SetSettlement(val OptInternalOrderSett
 // SetRefusal sets the value of Refusal.
 func (s *InternalOrderSettlementRunOrder) SetRefusal(val OptInternalOrderSettlementRunRefusal) {
 	s.Refusal = val
+}
+
+// SetReversalOutcome sets the value of ReversalOutcome.
+func (s *InternalOrderSettlementRunOrder) SetReversalOutcome(val OptString) {
+	s.ReversalOutcome = val
+}
+
+// SetReversalRefusal sets the value of ReversalRefusal.
+func (s *InternalOrderSettlementRunOrder) SetReversalRefusal(val OptInternalOrderSettlementRunRefusal) {
+	s.ReversalRefusal = val
 }
 
 // One page of a settlement run's orders.
@@ -68935,6 +68978,153 @@ func (s *InternalOrderSettlementRunRequest) SetFiscalPeriod(val int32) {
 // SetInternalOrderIds sets the value of InternalOrderIds.
 func (s *InternalOrderSettlementRunRequest) SetInternalOrderIds(val []uuid.UUID) {
 	s.InternalOrderIds = val
+}
+
+// A settlement run's reversal (ADR-0064 As built T60n): every settlement the run posted reversed
+// through the single settlement's reversal, the orders it refused counted.
+// Ref: #/components/schemas/InternalOrderSettlementRunReversal
+type InternalOrderSettlementRunReversal struct {
+	// `queued` until it starts, `running` once it started, then `completed` (each order the run settled
+	// reversed or refused) or `failed` (`error`). Open enumeration: clients must accept and preserve
+	// values not listed here; values may be added within /v1.
+	Status string `json:"status"`
+	// Once `completed`: `reversed` (every settlement of the run reversed), `partly_reversed` (some
+	// reversed, some refused) or `not_reversed` (every one refused); absent before, and for a reversal
+	// that failed. Open enumeration: clients must accept and preserve values not listed here; values may
+	// be added within /v1.
+	Outcome OptString `json:"outcome"`
+	// Its Operation (`GET /v1/operations/{id}`).
+	OperationID uuid.UUID `json:"operation_id"`
+	// When it was asked for.
+	RequestedAt time.Time `json:"requested_at"`
+	// Who asked for it; it is carried out as them.
+	RequestedBy uuid.UUID `json:"requested_by"`
+	// The orders the run settled, whose settlements it reverses.
+	OrdersToReverse int32 `json:"orders_to_reverse"`
+	// Of them, those whose settlement it reversed.
+	OrdersReversed int32 `json:"orders_reversed"`
+	// Those whose settlement's reversal was refused (`reversal_refusal` on the run's orders).
+	OrdersRefused int32 `json:"orders_refused"`
+	// Those it has still to process (left so by a reversal that failed).
+	OrdersPending int32 `json:"orders_pending"`
+	// What it reversed in all, in the company's local currency: the reversed settlements' amounts as they
+	// were posted.
+	AmountReversed Money `json:"amount_reversed"`
+	// The problem that failed it: `controlling.settlement_run_reversal_cancelled` (its Operation
+	// cancelled), `identity.principal_blocked` (its requester no longer active),
+	// `controlling.settlement_run_company` (its requester no longer acting in the company),
+	// `platform.internal` (an error that outlasted its retries); absent unless it failed.
+	Error OptInternalOrderSettlementRunRefusal `json:"error"`
+}
+
+// GetStatus returns the value of Status.
+func (s *InternalOrderSettlementRunReversal) GetStatus() string {
+	return s.Status
+}
+
+// GetOutcome returns the value of Outcome.
+func (s *InternalOrderSettlementRunReversal) GetOutcome() OptString {
+	return s.Outcome
+}
+
+// GetOperationID returns the value of OperationID.
+func (s *InternalOrderSettlementRunReversal) GetOperationID() uuid.UUID {
+	return s.OperationID
+}
+
+// GetRequestedAt returns the value of RequestedAt.
+func (s *InternalOrderSettlementRunReversal) GetRequestedAt() time.Time {
+	return s.RequestedAt
+}
+
+// GetRequestedBy returns the value of RequestedBy.
+func (s *InternalOrderSettlementRunReversal) GetRequestedBy() uuid.UUID {
+	return s.RequestedBy
+}
+
+// GetOrdersToReverse returns the value of OrdersToReverse.
+func (s *InternalOrderSettlementRunReversal) GetOrdersToReverse() int32 {
+	return s.OrdersToReverse
+}
+
+// GetOrdersReversed returns the value of OrdersReversed.
+func (s *InternalOrderSettlementRunReversal) GetOrdersReversed() int32 {
+	return s.OrdersReversed
+}
+
+// GetOrdersRefused returns the value of OrdersRefused.
+func (s *InternalOrderSettlementRunReversal) GetOrdersRefused() int32 {
+	return s.OrdersRefused
+}
+
+// GetOrdersPending returns the value of OrdersPending.
+func (s *InternalOrderSettlementRunReversal) GetOrdersPending() int32 {
+	return s.OrdersPending
+}
+
+// GetAmountReversed returns the value of AmountReversed.
+func (s *InternalOrderSettlementRunReversal) GetAmountReversed() Money {
+	return s.AmountReversed
+}
+
+// GetError returns the value of Error.
+func (s *InternalOrderSettlementRunReversal) GetError() OptInternalOrderSettlementRunRefusal {
+	return s.Error
+}
+
+// SetStatus sets the value of Status.
+func (s *InternalOrderSettlementRunReversal) SetStatus(val string) {
+	s.Status = val
+}
+
+// SetOutcome sets the value of Outcome.
+func (s *InternalOrderSettlementRunReversal) SetOutcome(val OptString) {
+	s.Outcome = val
+}
+
+// SetOperationID sets the value of OperationID.
+func (s *InternalOrderSettlementRunReversal) SetOperationID(val uuid.UUID) {
+	s.OperationID = val
+}
+
+// SetRequestedAt sets the value of RequestedAt.
+func (s *InternalOrderSettlementRunReversal) SetRequestedAt(val time.Time) {
+	s.RequestedAt = val
+}
+
+// SetRequestedBy sets the value of RequestedBy.
+func (s *InternalOrderSettlementRunReversal) SetRequestedBy(val uuid.UUID) {
+	s.RequestedBy = val
+}
+
+// SetOrdersToReverse sets the value of OrdersToReverse.
+func (s *InternalOrderSettlementRunReversal) SetOrdersToReverse(val int32) {
+	s.OrdersToReverse = val
+}
+
+// SetOrdersReversed sets the value of OrdersReversed.
+func (s *InternalOrderSettlementRunReversal) SetOrdersReversed(val int32) {
+	s.OrdersReversed = val
+}
+
+// SetOrdersRefused sets the value of OrdersRefused.
+func (s *InternalOrderSettlementRunReversal) SetOrdersRefused(val int32) {
+	s.OrdersRefused = val
+}
+
+// SetOrdersPending sets the value of OrdersPending.
+func (s *InternalOrderSettlementRunReversal) SetOrdersPending(val int32) {
+	s.OrdersPending = val
+}
+
+// SetAmountReversed sets the value of AmountReversed.
+func (s *InternalOrderSettlementRunReversal) SetAmountReversed(val Money) {
+	s.AmountReversed = val
+}
+
+// SetError sets the value of Error.
+func (s *InternalOrderSettlementRunReversal) SetError(val OptInternalOrderSettlementRunRefusal) {
+	s.Error = val
 }
 
 // Payment terms frozen when a document posted (T36b), as SAP keeps ZTERM, ZFBDT and ZBD1T..ZBD3T: a
@@ -86838,23 +87028,24 @@ func (s *OperationHeaders) SetResponse(val Operation) {
 	s.Response = val
 }
 
-func (*OperationHeaders) captureSalesOrderRes()               {}
-func (*OperationHeaders) captureSupplierInvoiceRes()          {}
-func (*OperationHeaders) createConsolidationRunRes()          {}
-func (*OperationHeaders) fetchEInvoicesRes()                  {}
-func (*OperationHeaders) proposePaymentRunRes()               {}
-func (*OperationHeaders) reconcileMigrationRunRes()           {}
-func (*OperationHeaders) releasePaymentRunRes()               {}
-func (*OperationHeaders) retryOutgoingEInvoiceTaxDataRes()    {}
-func (*OperationHeaders) sendOutgoingEInvoiceRes()            {}
-func (*OperationHeaders) simulateChangeRequestRes()           {}
-func (*OperationHeaders) startDepreciationRunRes()            {}
-func (*OperationHeaders) startInternalOrderSettlementRunRes() {}
-func (*OperationHeaders) startMigrationRunRes()               {}
-func (*OperationHeaders) startMrpRunRes()                     {}
-func (*OperationHeaders) transmitBankFileRes()                {}
-func (*OperationHeaders) verifyAuditChainRes()                {}
-func (*OperationHeaders) withdrawOutgoingEInvoiceTaxDataRes() {}
+func (*OperationHeaders) captureSalesOrderRes()                 {}
+func (*OperationHeaders) captureSupplierInvoiceRes()            {}
+func (*OperationHeaders) createConsolidationRunRes()            {}
+func (*OperationHeaders) fetchEInvoicesRes()                    {}
+func (*OperationHeaders) proposePaymentRunRes()                 {}
+func (*OperationHeaders) reconcileMigrationRunRes()             {}
+func (*OperationHeaders) releasePaymentRunRes()                 {}
+func (*OperationHeaders) retryOutgoingEInvoiceTaxDataRes()      {}
+func (*OperationHeaders) reverseInternalOrderSettlementRunRes() {}
+func (*OperationHeaders) sendOutgoingEInvoiceRes()              {}
+func (*OperationHeaders) simulateChangeRequestRes()             {}
+func (*OperationHeaders) startDepreciationRunRes()              {}
+func (*OperationHeaders) startInternalOrderSettlementRunRes()   {}
+func (*OperationHeaders) startMigrationRunRes()                 {}
+func (*OperationHeaders) startMrpRunRes()                       {}
+func (*OperationHeaders) transmitBankFileRes()                  {}
+func (*OperationHeaders) verifyAuditChainRes()                  {}
+func (*OperationHeaders) withdrawOutgoingEInvoiceTaxDataRes()   {}
 
 // One page of operations.
 // Ref: #/components/schemas/OperationPage
@@ -90293,6 +90484,52 @@ func (o OptInternalOrderSettlementRunRefusal) Get() (v InternalOrderSettlementRu
 
 // Or returns value if set, or given parameter if does not.
 func (o OptInternalOrderSettlementRunRefusal) Or(d InternalOrderSettlementRunRefusal) InternalOrderSettlementRunRefusal {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewOptInternalOrderSettlementRunReversal returns new OptInternalOrderSettlementRunReversal with value set to v.
+func NewOptInternalOrderSettlementRunReversal(v InternalOrderSettlementRunReversal) OptInternalOrderSettlementRunReversal {
+	return OptInternalOrderSettlementRunReversal{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptInternalOrderSettlementRunReversal is optional InternalOrderSettlementRunReversal.
+type OptInternalOrderSettlementRunReversal struct {
+	Value InternalOrderSettlementRunReversal
+	Set   bool
+}
+
+// IsSet returns true if OptInternalOrderSettlementRunReversal was set.
+func (o OptInternalOrderSettlementRunReversal) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptInternalOrderSettlementRunReversal) Reset() {
+	var v InternalOrderSettlementRunReversal
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptInternalOrderSettlementRunReversal) SetTo(v InternalOrderSettlementRunReversal) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptInternalOrderSettlementRunReversal) Get() (v InternalOrderSettlementRunReversal, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptInternalOrderSettlementRunReversal) Or(d InternalOrderSettlementRunReversal) InternalOrderSettlementRunReversal {
 	if v, ok := o.Get(); ok {
 		return v
 	}
@@ -117854,6 +118091,27 @@ type ReverseInternalOrderSettlementPreconditionRequired Problem
 
 func (*ReverseInternalOrderSettlementPreconditionRequired) reverseInternalOrderSettlementRes() {}
 
+type ReverseInternalOrderSettlementRunBadRequest Problem
+
+func (*ReverseInternalOrderSettlementRunBadRequest) reverseInternalOrderSettlementRunRes() {}
+
+type ReverseInternalOrderSettlementRunForbidden Problem
+
+func (*ReverseInternalOrderSettlementRunForbidden) reverseInternalOrderSettlementRunRes() {}
+
+type ReverseInternalOrderSettlementRunNotFound Problem
+
+func (*ReverseInternalOrderSettlementRunNotFound) reverseInternalOrderSettlementRunRes() {}
+
+type ReverseInternalOrderSettlementRunPreconditionFailed Problem
+
+func (*ReverseInternalOrderSettlementRunPreconditionFailed) reverseInternalOrderSettlementRunRes() {}
+
+type ReverseInternalOrderSettlementRunPreconditionRequired Problem
+
+func (*ReverseInternalOrderSettlementRunPreconditionRequired) reverseInternalOrderSettlementRunRes() {
+}
+
 type ReverseInternalOrderSettlementUnprocessableEntity Problem
 
 func (*ReverseInternalOrderSettlementUnprocessableEntity) reverseInternalOrderSettlementRes() {}
@@ -134385,6 +134643,7 @@ func (*TooManyRequestsHeaders) reverseAssetTransferRes()                        
 func (*TooManyRequestsHeaders) reverseCustomerInvoiceRes()                      {}
 func (*TooManyRequestsHeaders) reverseGoodsReceiptRes()                         {}
 func (*TooManyRequestsHeaders) reverseInternalOrderSettlementRes()              {}
+func (*TooManyRequestsHeaders) reverseInternalOrderSettlementRunRes()           {}
 func (*TooManyRequestsHeaders) reverseJournalEntryRes()                         {}
 func (*TooManyRequestsHeaders) reverseMaterialDocumentRes()                     {}
 func (*TooManyRequestsHeaders) reverseOutboundDeliveryGoodsIssueRes()           {}
@@ -135415,6 +135674,7 @@ func (*UnauthorizedHeaders) reverseAssetTransferRes()                        {}
 func (*UnauthorizedHeaders) reverseCustomerInvoiceRes()                      {}
 func (*UnauthorizedHeaders) reverseGoodsReceiptRes()                         {}
 func (*UnauthorizedHeaders) reverseInternalOrderSettlementRes()              {}
+func (*UnauthorizedHeaders) reverseInternalOrderSettlementRunRes()           {}
 func (*UnauthorizedHeaders) reverseJournalEntryRes()                         {}
 func (*UnauthorizedHeaders) reverseMaterialDocumentRes()                     {}
 func (*UnauthorizedHeaders) reverseOutboundDeliveryGoodsIssueRes()           {}

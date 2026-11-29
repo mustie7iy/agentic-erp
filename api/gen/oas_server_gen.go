@@ -4908,10 +4908,12 @@ type Handler interface {
 	// One settlement run (ADR-0064 As built, settlement run): its company and period, the orders it was
 	// named (none: every released order with a balance), its status and Operation, once it started the
 	// number of orders it selected and how many it settled, found nothing to settle in, refused or has
-	// still to process, the total it settled, and the problem that failed it. What became of each order is
-	// `GET /v1/internal-order-settlement-runs/{id}/orders`. A run of a company the caller cannot act in is
-	// answered as missing (404). The amounts are ledger amounts, so besides `controlling.order.read` the
-	// caller needs `ledger.entry.read` (`x-also-permissions`).
+	// still to process, the total it settled, the problem that failed it, and once asked for its reversal
+	// (`reversal`, T60n) with its status, outcome and counts. What became of each order is
+	// `GET /v1/internal-order-settlement-runs/{id}/orders`. Its ETag is the run's version, which
+	// `:reverse` takes. A run of a company the caller cannot act in is answered as missing (404). The
+	// amounts are ledger amounts, so besides `controlling.order.read` the caller needs `ledger.entry.read`
+	// (`x-also-permissions`).
 	//
 	// GET /v1/internal-order-settlement-runs/{id}
 	GetInternalOrderSettlementRun(ctx context.Context, params GetInternalOrderSettlementRunParams) (GetInternalOrderSettlementRunRes, error)
@@ -7092,9 +7094,13 @@ type Handler interface {
 	// The orders a settlement run selected (ADR-0064 As built, settlement run), by order code, each with
 	// what became of it: `pending` until its batch ran, then `settled` with its settlement (as
 	// `GET /v1/internal-orders/{id}/settlements` gives it, its reversal included once reversed),
-	// `nothing_to_settle`, or `refused` with the problem its settlement was refused with. Empty while the
-	// run is queued, and for a run that failed before it selected. Filtered by outcome. A run of a company
-	// the caller cannot act in is answered as missing (404). Sortable by: `internal_order_code`.
+	// `nothing_to_settle`, or `refused` with the problem its settlement was refused with. Once the run's
+	// reversal was asked for (`POST /v1/internal-order-settlement-runs/{id}:reverse`, T60n), each order it
+	// settled also has its `reversal_outcome`: `pending` until its batch of the reversal ran, then
+	// `reversed` (its settlement's reversal) or `refused` (`reversal_refusal`). Empty while the run is
+	// queued, and for a run that failed before it selected. Filtered by outcome and by the reversal's
+	// outcome. A run of a company the caller cannot act in is answered as missing (404). Sortable by:
+	// `internal_order_code`.
 	//
 	// GET /v1/internal-order-settlement-runs/{id}/orders
 	ListInternalOrderSettlementRunOrders(ctx context.Context, params ListInternalOrderSettlementRunOrdersParams) (ListInternalOrderSettlementRunOrdersRes, error)
@@ -9794,6 +9800,46 @@ type Handler interface {
 	//
 	// POST /v1/internal-orders/{id}/settlements/{settlement_id}:reverse
 	ReverseInternalOrderSettlement(ctx context.Context, params ReverseInternalOrderSettlementParams) (ReverseInternalOrderSettlementRes, error)
+	// ReverseInternalOrderSettlementRun implements reverseInternalOrderSettlementRun operation.
+	//
+	// Reverses every settlement a completed settlement run posted (ADR-0064 As built T60n; SAP's reversal
+	// of a collective settlement, KO88 or KO8G in reversal mode, from memory): the run's reversal is
+	// written `queued` with its Operation (kind `controlling.reverse_settlement`, its `resource` the run)
+	// and carried out as a workflow, or in process in a cell without a workflow engine, as the person who
+	// asked for it. It reverses the orders the run `settled`, in batches of 50 by order id, one
+	// transaction per batch holding the batch's settlement entries' locks and then its orders under their
+	// row locks before it posts, each through the single settlement's reversal
+	// (`POST /v1/internal-orders/{id}/settlements/{settlement_id}:reverse`, without its `If-Match`: the
+	// run reads each order under its row lock) with that reversal's rules and posting alone: the
+	// settlement's entry reversed in every ledger on its own posting date, the run's period's last day, so
+	// the period must still be open; only an order's latest settlement in force; a released order that is
+	// not closed; and no check against the order's budget, which no reversal is held to. Each reversal is
+	// kept on its settlement, audited and published as InternalOrderSettlementReversed. An order whose
+	// settlement that reversal refuses (reversed already on its own, `controlling.settlement_reversed`;
+	// settled again since, `controlling.settlement_not_latest`; a period no longer open,
+	// `ledger.period_not_open`; an order closed, `controlling.internal_order_closed`; ...) is recorded as
+	// `refused` with the problem, and the others are reversed. The run then shows its reversal (`reversal`
+	// on `GET /v1/internal-order-settlement-runs/{id}`): once completed `reversed` when every settlement
+	// was reversed, `partly_reversed` when some were and some refused, `not_reversed` when every one was
+	// refused, with the counts and the total reversed; and each order its `reversal_outcome`
+	// (`GET /v1/internal-order-settlement-runs/{id}/orders`). A run is reversed once: a second request is
+	// refused (409 `controlling.settlement_run_reversed`, whose detail names the reversal's Operation) and
+	// changes nothing; an order the reversal refused is reversed on its own. `If-Match` is the run's
+	// version, which the reversal moves. Refused besides: a run that is not `completed` (409
+	// `controlling.settlement_run_not_completed`) and one that settled no order (409
+	// `controlling.settlement_run_nothing_to_reverse`). Cancelling the Operation
+	// (`POST /v1/operations/{id}:cancel`) stops the reversal at its next step, which fails it with
+	// `controlling.settlement_run_reversal_cancelled`; the batches already reversed stay reversed, and the
+	// other settlements are reversed one at a time. A requester blocked or deprovisioned since the request
+	// fails it at its next step with `identity.principal_blocked` (PO 2026-11-03), and one who may no
+	// longer act in the run's company with `controlling.settlement_run_company`. A step failing on an
+	// error of the machinery is tried five times; one that outlasts them fails the reversal, and its
+	// Operation, with `platform.internal`. Audited. A run of a company the caller cannot act in is
+	// answered as missing (404). The amounts are ledger amounts, so besides `controlling.order.settle` the
+	// caller needs `ledger.entry.read` (`x-also-permissions`). Agents may not reverse a run.
+	//
+	// POST /v1/internal-order-settlement-runs/{id}:reverse
+	ReverseInternalOrderSettlementRun(ctx context.Context, params ReverseInternalOrderSettlementRunParams) (ReverseInternalOrderSettlementRunRes, error)
 	// ReverseJournalEntry implements reverseJournalEntry operation.
 	//
 	// Reverses every entry of the posting group (one reversal entry per ledger, the first returned); a
