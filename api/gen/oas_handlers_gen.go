@@ -24997,11 +24997,12 @@ func (s *Server) handleCreateMaterialDocumentRequest(args [0]string, argsEscaped
 // with up to six decimals (422 `mrp.invalid_quantity`): a fixed lot size exactly with `fixed`, a
 // maximum stock level not below the reorder point exactly with `replenish_to_maximum`, no minimum or
 // maximum lot size or rounding value with a fixed lot, a minimum lot size not above the maximum and
-// both multiples of the rounding value (422 `mrp.invalid_lot_size`, naming the field); a replenishment
-// lead time, if given, of 1 to 999 days (422 `mrp.invalid_lead_time`), which sales orders'
-// availability checks at the plant confirm on (S2j2), whatever the MRP type. A material is planned
-// once at a plant (409 `mrp.material_plan_exists`). Audited. A retry with the same `Idempotency-Key`
-// answers the planning data created. Human-only (`x-agent: false`).
+// both multiples of the rounding value, and a period lot date of the list, `first_requirement` unless
+// named, `period_start` with a period procedure alone (422 `mrp.invalid_lot_size`, naming the field);
+// a replenishment lead time, if given, of 1 to 999 days (422 `mrp.invalid_lead_time`), which sales
+// orders' availability checks at the plant confirm on (S2j2), whatever the MRP type. A material is
+// planned once at a plant (409 `mrp.material_plan_exists`). Audited. A retry with the same
+// `Idempotency-Key` answers the planning data created. Human-only (`x-agent: false`).
 //
 // POST /v1/material-plans
 func (s *Server) handleCreateMaterialPlanRequest(args [0]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
@@ -141110,20 +141111,21 @@ func (s *Server) handleStartMigrationRunRequest(args [1]string, argsEscaped bool
 // rounding value) and proposed as a draft purchase requisition of the material in its base unit, an
 // item per lot, raised by the person who started the run in the company's currency at the material's
 // valuation price at the plant (zero when it has none), naming the planning data's account and needed
-// by the run's day, or for period lots by the first lot's day (`lot_schedule` gives each lot's).
-// Before it plans, the run cancels the plant's earlier proposals still its own: drafts no person
-// changed since a run proposed them. A proposal a person changed or submitted is theirs from then on
-// and is never touched; a requisition a person raised is never touched either. The run's lines say
-// what it counted and proposed per material, and the receipts due after a demand they would have
-// covered (`receipts_late`), which a buyer could bring forward. The plant is an active plant of a
-// company the caller may act in (422 `mrp.plant_invalid`); a run of the plant already queued is 409
-// `mrp.run_in_progress`, whose detail names it. A business problem while planning (the company's
-// requisition number range exhausted, the account no longer postable, the requester no longer active,
-// an open quantity in a unit the material no longer has: `mrp.unit_not_convertible`; a shortage
-// needing more than 100 lots of a material's fixed or maximum lot size or over its periods:
-// `mrp.too_many_lots`; `MrpRunError` lists them) fails the run and its Operation with the problem,
-// nothing proposed or cancelled. Cancelling the Operation before the run is carried out fails it with
-// `mrp.run_cancelled`. Audited. Human-only (`x-agent: false`).
+// by the run's day, or for period lots by the first lot's day (`lot_schedule` gives each lot's: its
+// period's first requirement date, or by the planning data's `period_lot_date` `period_start` its
+// period's first day, the run's day when that is later). Before it plans, the run cancels the plant's
+// earlier proposals still its own: drafts no person changed since a run proposed them. A proposal a
+// person changed or submitted is theirs from then on and is never touched; a requisition a person
+// raised is never touched either. The run's lines say what it counted and proposed per material, and
+// the receipts due after a demand they would have covered (`receipts_late`), which a buyer could bring
+// forward. The plant is an active plant of a company the caller may act in (422 `mrp.plant_invalid`);
+// a run of the plant already queued is 409 `mrp.run_in_progress`, whose detail names it. A business
+// problem while planning (the company's requisition number range exhausted, the account no longer
+// postable, the requester no longer active, an open quantity in a unit the material no longer has:
+// `mrp.unit_not_convertible`; a shortage needing more than 100 lots of a material's fixed or maximum
+// lot size or over its periods: `mrp.too_many_lots`; `MrpRunError` lists them) fails the run and its
+// Operation with the problem, nothing proposed or cancelled. Cancelling the Operation before the run
+// is carried out fails it with `mrp.run_cancelled`. Audited. Human-only (`x-agent: false`).
 //
 // POST /v1/mrp-runs
 func (s *Server) handleStartMrpRunRequest(args [0]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
@@ -148333,8 +148335,9 @@ func (s *Server) handleUpdateMaterialRequest(args [1]string, argsEscaped bool, w
 // sizing leaves the lead time and a change of lead time the lot sizing, checked as on creation, the
 // planning data as it is after the change (422 `mrp.invalid_mrp_type`, `mrp.invalid_quantity`,
 // `mrp.invalid_lot_size`, `mrp.account_not_postable`, `mrp.invalid_lead_time`: changing `lot_size`
-// removes or adds the quantities the procedures use in the same patch); a change to what it already is
-// is 422 `mrp.nothing_to_change`. The plant and material do not change. The next planning run of the
+// removes or adds the quantities the procedures use, and to a procedure not by period sets
+// `period_lot_date` back to `first_requirement`, in the same patch); a change to what it already is is
+// 422 `mrp.nothing_to_change`. The plant and material do not change. The next planning run of the
 // plant plans by it. JSON Merge Patch. Audited with the values before and after. Human-only
 // (`x-agent: false`).
 //

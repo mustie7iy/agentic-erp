@@ -65642,6 +65642,36 @@ func (s *MaterialPlanCreate) Validate() error {
 		})
 	}
 	if err := func() error {
+		if value, ok := s.PeriodLotDate.Get(); ok {
+			if err := func() error {
+				if err := (validate.String{
+					MinLength:     1,
+					MinLengthSet:  true,
+					MaxLength:     30,
+					MaxLengthSet:  true,
+					Email:         false,
+					Hostname:      false,
+					Regex:         nil,
+					MinNumeric:    0,
+					MinNumericSet: false,
+					MaxNumeric:    0,
+					MaxNumericSet: false,
+				}).Validate(string(value)); err != nil {
+					return errors.Wrap(err, "string")
+				}
+				return nil
+			}(); err != nil {
+				return err
+			}
+		}
+		return nil
+	}(); err != nil {
+		failures = append(failures, validate.FieldError{
+			Name:  "period_lot_date",
+			Error: err,
+		})
+	}
+	if err := func() error {
 		if value, ok := s.ReplenishmentLeadTimeDays.Get(); ok {
 			if err := func() error {
 				if err := (validate.Int{
@@ -66011,6 +66041,36 @@ func (s *MaterialPlanUpdate) Validate() error {
 	}(); err != nil {
 		failures = append(failures, validate.FieldError{
 			Name:  "rounding_value",
+			Error: err,
+		})
+	}
+	if err := func() error {
+		if value, ok := s.PeriodLotDate.Get(); ok {
+			if err := func() error {
+				if err := (validate.String{
+					MinLength:     1,
+					MinLengthSet:  true,
+					MaxLength:     30,
+					MaxLengthSet:  true,
+					Email:         false,
+					Hostname:      false,
+					Regex:         nil,
+					MinNumeric:    0,
+					MinNumericSet: false,
+					MaxNumeric:    0,
+					MaxNumericSet: false,
+				}).Validate(string(value)); err != nil {
+					return errors.Wrap(err, "string")
+				}
+				return nil
+			}(); err != nil {
+				return err
+			}
+		}
+		return nil
+	}(); err != nil {
+		failures = append(failures, validate.FieldError{
+			Name:  "period_lot_date",
 			Error: err,
 		})
 	}

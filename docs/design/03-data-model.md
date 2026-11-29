@@ -7577,6 +7577,7 @@ erDiagram
     numeric minimum_lot_size "not with fixed"
     numeric maximum_lot_size "not with fixed"
     numeric rounding_value "not with fixed"
+    text period_lot_date "first_requirement; period_start with daily, weekly, monthly"
     uuid account_id "ledger: its proposals'"
     integer replenishment_lead_time_days "optional, 1 to 999 (S2j2)"
     integer version }
@@ -7603,13 +7604,14 @@ erDiagram
     numeric proposed "the shortage or more; null before 000486"
     integer lots "with a requisition: its items"
     numeric receipts_late "due after an uncovered demand; null for none"
+    text period_lot_date "a period line's: the plan's; null otherwise and before 000512"
     uuid requisition_id "procurement"
     text requisition_number }
   run_line_lot { uuid run_id PK
     uuid material_id PK
     integer lot_no PK "1 to 100, within the line's lots"
     numeric quantity "above 0, base unit"
-    date needed_by "its period's first requirement date" }
+    date needed_by "its period's first requirement date or first day" }
   proposal { uuid requisition_id PK "procurement"
     text requisition_number
     integer requisition_version "as proposed"
@@ -7638,6 +7640,10 @@ erDiagram
   (migration 000492, S2j2) is absent or 1 to 999 calendar days
   (`material_plan_replenishment_lead_time_days_check`); sales orders'
   availability checks read it by `material_plan_once`, without a lock.
+  Since 000512 (a period lot's date, S2k5) it dates its period lots by
+  `first_requirement`, the default, or `period_start`
+  (`material_plan_period_lot_date_check`), the latter with `daily`,
+  `weekly` or `monthly` alone (`material_plan_period_lot_date_fields`).
 - `mrp.run`: a planning run of a plant with its Operation, `queued`,
   `completed` or `failed` (`run_status_check`), one queued per plant
   (`run_one_at_a_time`); a completed run names its day and counts, not
@@ -7659,7 +7665,10 @@ erDiagram
   receipts due by then do not cover the demand (`receipts_late`), above
   zero, not above the receipts and only with a shortage
   (`run_line_receipts_late`); null when none is late and before 000511.
-  Insert-only (`run_line_immutable`).
+  Since 000512 a period-sized line names the day its plan dated its lots
+  by (`period_lot_date`, `run_line_period_lot_date_check`), only with a
+  period procedure (`run_line_period_lot_date_fields`); null on the other
+  lines and before 000512. Insert-only (`run_line_immutable`).
 - `mrp.run_line_lot` (migration 000506, period lot sizes): a lot a
   period-sized line proposed (`run_line_lot_line_fkey`), numbered 1 to
   100 (`run_line_lot_no_check`) within the line's lots, of a line sized

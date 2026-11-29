@@ -143,8 +143,20 @@ func TestLotSizingChecks(t *testing.T) {
 		{"a minimum not a multiple of the rounding", LotSizing{Procedure: LotForLot, Minimum: s("25"), Rounding: s("12")}, "mrp.invalid_lot_size", "rounding_value"},
 		{"a maximum not a multiple of the rounding", LotSizing{Procedure: ReplenishToMaximum, MaximumLevel: s("90"), Maximum: s("50"), Rounding: s("0.3")},
 			"mrp.invalid_lot_size", "rounding_value"},
+		{"weekly lots at the period's start", LotSizing{Procedure: Weekly, LotDate: PeriodStart}, "", ""},
+		{"daily lots at the period's start", LotSizing{Procedure: Daily, LotDate: PeriodStart}, "", ""},
+		{"monthly lots at the period's start, bounded", LotSizing{Procedure: Monthly, LotDate: PeriodStart, Minimum: s("10")}, "", ""},
+		{"lot for lot at the period's start", LotSizing{Procedure: LotForLot, LotDate: PeriodStart}, "mrp.invalid_lot_size", "period_lot_date"},
+		{"a fixed lot at the period's start", LotSizing{Procedure: FixedLot, Fixed: s("10"), LotDate: PeriodStart}, "mrp.invalid_lot_size",
+			"period_lot_date"},
+		{"to the maximum at the period's start", LotSizing{Procedure: ReplenishToMaximum, MaximumLevel: s("90"), LotDate: PeriodStart},
+			"mrp.invalid_lot_size", "period_lot_date"},
+		{"weekly lots at the period's end", LotSizing{Procedure: Weekly, LotDate: "period_end"}, "mrp.invalid_lot_size", "period_lot_date"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
+			if c.lots.LotDate == "" {
+				c.lots.LotDate = FirstRequirement // as a plan is created and read
+			}
 			err := c.lots.check("50")
 			if c.code == "" {
 				if err != nil {
@@ -163,8 +175,9 @@ func TestLotSizingChecks(t *testing.T) {
 	}
 }
 
-// TestLotSizingSame: two lot sizings are one when their procedure and
-// the quantities given are, written alike or not.
+// TestLotSizingSame: two lot sizings are one when their procedure, the
+// day of their period lots and the quantities given are, written alike
+// or not.
 func TestLotSizingSame(t *testing.T) {
 	base := LotSizing{Procedure: LotForLot, Minimum: s("40"), Rounding: s("10")}
 	for _, c := range []struct {
@@ -177,6 +190,7 @@ func TestLotSizingSame(t *testing.T) {
 		{"another minimum", LotSizing{Procedure: LotForLot, Minimum: s("50"), Rounding: s("10")}, false},
 		{"a minimum removed", LotSizing{Procedure: LotForLot, Rounding: s("10")}, false},
 		{"a maximum added", LotSizing{Procedure: LotForLot, Minimum: s("40"), Maximum: s("100"), Rounding: s("10")}, false},
+		{"another day for period lots", LotSizing{Procedure: LotForLot, LotDate: PeriodStart, Minimum: s("40"), Rounding: s("10")}, false},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			if got := base.same(c.other); got != c.want {

@@ -38,7 +38,7 @@ type Plan struct {
 	LeadDays *int32
 }
 
-const planSelect = `SELECT id, legal_entity_id, plant_id, material_id, account_id, mrp_type, trim_scale(reorder_point)::text, lot_size,
+const planSelect = `SELECT id, legal_entity_id, plant_id, material_id, account_id, mrp_type, trim_scale(reorder_point)::text, lot_size, period_lot_date,
 		trim_scale(fixed_lot_size)::text, trim_scale(maximum_stock_level)::text, trim_scale(minimum_lot_size)::text,
 		trim_scale(maximum_lot_size)::text, trim_scale(rounding_value)::text, version, created_at, updated_at, created_by, updated_by,
 		replenishment_lead_time_days
@@ -47,7 +47,7 @@ const planSelect = `SELECT id, legal_entity_id, plant_id, material_id, account_i
 func scanPlan(row pgx.Row) (Plan, error) {
 	var p Plan
 	l := &p.Lots
-	err := row.Scan(&p.ID, &p.LegalEntityID, &p.PlantID, &p.MaterialID, &p.AccountID, &p.MRPType, &p.ReorderPoint, &l.Procedure, &l.Fixed,
+	err := row.Scan(&p.ID, &p.LegalEntityID, &p.PlantID, &p.MaterialID, &p.AccountID, &p.MRPType, &p.ReorderPoint, &l.Procedure, &l.LotDate, &l.Fixed,
 		&l.MaximumLevel, &l.Minimum, &l.Maximum, &l.Rounding, &p.Version, &p.CreatedAt, &p.UpdatedAt, &p.CreatedBy, &p.UpdatedBy,
 		&p.LeadDays)
 	return p, errs.Wrapf(err, "scan material plan")
@@ -75,7 +75,7 @@ func loadPlan(ctx context.Context, tx pgx.Tx, id uuid.UUID, lock bool) (Plan, er
 type PlanInput struct {
 	PlantID, MaterialID, AccountID uuid.UUID
 	MRPType, ReorderPoint          string
-	Lots                           LotSizing // its Procedure empty: lot for lot
+	Lots                           LotSizing // its Procedure empty: lot for lot; its LotDate empty: the first requirement date
 	LeadDays                       *int32    // nil: none
 }
 
@@ -146,7 +146,9 @@ func (e *Endpoints) checkPlan(ctx context.Context, le uuid.UUID, p Plan) error {
 // CreatePlan creates a material's planning data at a plant: an active
 // plant of a company the caller may act in, an active material kept in
 // stock there, a lot sizing procedure (lot for lot unless named) with
-// the quantities it uses, a postable account of the company; once per
+// the quantities it uses and the day its period lots are needed by (the
+// first requirement date unless named), a postable account of the
+// company; once per
 // material and plant (409 mrp.material_plan_exists). Audited.
 func (e *Endpoints) CreatePlan(ctx context.Context, in PlanInput) (Plan, error) {
 	tx, p, err := reqctx.Request(ctx)
@@ -164,16 +166,20 @@ func (e *Endpoints) CreatePlan(ctx context.Context, in PlanInput) (Plan, error) 
 	if in.Lots.Procedure == "" {
 		in.Lots.Procedure = LotForLot
 	}
+	if in.Lots.LotDate == "" {
+		in.Lots.LotDate = FirstRequirement
+	}
 	if err := e.checkPlan(ctx, le.ID, Plan{MRPType: in.MRPType, ReorderPoint: in.ReorderPoint, Lots: in.Lots, AccountID: in.AccountID,
 		LeadDays: in.LeadDays}); err != nil {
 		return Plan{}, err
 	}
 	id, l := uuid.Must(uuid.NewV7()), in.Lots
 	if _, err := tx.Exec(ctx, `INSERT INTO mrp.material_plan (tenant_id, id, legal_entity_id, plant_id, material_id, mrp_type, reorder_point, account_id,
-			lot_size, fixed_lot_size, maximum_stock_level, minimum_lot_size, maximum_lot_size, rounding_value, created_by, updated_by, replenishment_lead_time_days)
-		VALUES ($1, $2, $3, $4, $5, $6, $7::numeric, $8, $9, $10::numeric, $11::numeric, $12::numeric, $13::numeric, $14::numeric, $15, $15, $16)`,
+			lot_size, fixed_lot_size, maximum_stock_level, minimum_lot_size, maximum_lot_size, rounding_value, created_by, updated_by, replenishment_lead_time_days,
+			period_lot_date)
+		VALUES ($1, $2, $3, $4, $5, $6, $7::numeric, $8, $9, $10::numeric, $11::numeric, $12::numeric, $13::numeric, $14::numeric, $15, $15, $16, $17)`,
 		p.TenantID, id, le.ID, plant.ID, m.ID, in.MRPType, in.ReorderPoint, in.AccountID, l.Procedure, l.Fixed, l.MaximumLevel, l.Minimum, l.Maximum,
-		l.Rounding, p.ID, in.LeadDays); err != nil {
+		l.Rounding, p.ID, in.LeadDays, l.LotDate); err != nil {
 		return Plan{}, fmt.Errorf("mrp: plan material %s at plant %s: %w", m.Number, plant.Code, err)
 	}
 	out, err := loadPlan(ctx, tx, id, false)
@@ -189,7 +195,7 @@ func (e *Endpoints) CreatePlan(ctx context.Context, in PlanInput) (Plan, error) 
 // A lot sizing quantity or the lead time is set to its value, or
 // removed when it points to nil.
 type PlanChange struct {
-	MRPType, ReorderPoint, LotSize                                            *string
+	MRPType, ReorderPoint, LotSize, PeriodLotDate                             *string
 	AccountID                                                                 *uuid.UUID
 	FixedLotSize, MaximumStockLevel, MinimumLotSize, MaximumLotSize, Rounding **string
 	LeadDays                                                                  **int32
@@ -209,6 +215,9 @@ func (c PlanChange) apply(p Plan) (Plan, bool) {
 	}
 	if c.LotSize != nil {
 		p.Lots.Procedure = *c.LotSize
+	}
+	if c.PeriodLotDate != nil {
+		p.Lots.LotDate = *c.PeriodLotDate
 	}
 	l := &p.Lots
 	for _, f := range []struct{ to, from **string }{{&l.Fixed, c.FixedLotSize}, {&l.MaximumLevel, c.MaximumStockLevel}, {&l.Minimum, c.MinimumLotSize},
@@ -259,9 +268,9 @@ func (e *Endpoints) ChangePlan(ctx context.Context, id uuid.UUID, ifMatch func(i
 	l := after.Lots
 	if _, err := tx.Exec(ctx, `UPDATE mrp.material_plan SET mrp_type = $2, reorder_point = $3::numeric, account_id = $4, lot_size = $5,
 			fixed_lot_size = $6::numeric, maximum_stock_level = $7::numeric, minimum_lot_size = $8::numeric, maximum_lot_size = $9::numeric,
-			rounding_value = $10::numeric, version = version + 1, updated_by = $11, replenishment_lead_time_days = $12
+			rounding_value = $10::numeric, version = version + 1, updated_by = $11, replenishment_lead_time_days = $12, period_lot_date = $13
 		WHERE id = $1`, id, after.MRPType, after.ReorderPoint, after.AccountID, l.Procedure, l.Fixed, l.MaximumLevel, l.Minimum, l.Maximum, l.Rounding,
-		p.ID, after.LeadDays); err != nil {
+		p.ID, after.LeadDays, l.LotDate); err != nil {
 		return Plan{}, fmt.Errorf("mrp: change material plan %s: %w", id, err)
 	}
 	out, err := loadPlan(ctx, tx, id, false)

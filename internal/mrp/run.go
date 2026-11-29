@@ -50,7 +50,9 @@ type RunError struct {
 // shortage by, what it proposed (zero without a shortage) and in how
 // many lots, the items of the requisition proposed; a period procedure's
 // lots with the day each is needed by (Schedule, in item order; none for
-// the other procedures, whose lots are needed by the run's day); and the
+// the other procedures, whose lots are needed by the run's day) and the
+// plan's day they were dated by (PeriodLotDate, nil for the other
+// procedures and on a line of a server before); and the
 // receipts due after the first day the stock and the receipts due by
 // then do not cover the demand, which could be brought forward to it
 // (ReceiptsLate, nil when none is, dated.go).
@@ -62,7 +64,7 @@ type Line struct {
 	Lots                                            *int32
 	RequisitionID                                   *uuid.UUID
 	RequisitionNumber                               *string
-	ReceiptsLate                                    *string
+	ReceiptsLate, PeriodLotDate                     *string
 	Schedule                                        []LotDue
 }
 
@@ -163,14 +165,14 @@ func withDetails(ctx context.Context, tx pgx.Tx, runs []Run) error {
 			trim_scale(receipts)::text, trim_scale(shortage)::text, requisition_id, requisition_number, lot_size,
 			-- a line of a server before lot sizing proposed its shortage in one lot (000486)
 			trim_scale(COALESCE(proposed, shortage))::text, CASE WHEN requisition_id IS NOT NULL THEN COALESCE(lots, 1) END,
-			trim_scale(receipts_late)::text
+			trim_scale(receipts_late)::text, period_lot_date
 		FROM mrp.run_line WHERE run_id = ANY($1) ORDER BY run_id, material_id`, ids)
 	var run uuid.UUID
 	var l Line
 	if _, err := pgx.ForEachRow(rows, []any{&run, &l.MaterialID, &l.Unit, &l.ReorderPoint, &l.Demand, &l.Stock, &l.Receipts, &l.Shortage,
-		&l.RequisitionID, &l.RequisitionNumber, &l.LotSize, &l.Proposed, &l.Lots, &l.ReceiptsLate}, func() error {
+		&l.RequisitionID, &l.RequisitionNumber, &l.LotSize, &l.Proposed, &l.Lots, &l.ReceiptsLate, &l.PeriodLotDate}, func() error {
 		at[run].Lines = append(at[run].Lines, l)
-		l.RequisitionID, l.RequisitionNumber, l.Lots, l.ReceiptsLate = nil, nil, nil, nil // pgx scans the next row's into the pointers the line just kept holds
+		l.RequisitionID, l.RequisitionNumber, l.Lots, l.ReceiptsLate, l.PeriodLotDate = nil, nil, nil, nil, nil // pgx scans the next row's into the pointers the line just kept holds
 		return nil
 	}); err != nil {
 		return fmt.Errorf("mrp: lines of %d planning runs: %w", len(runs), err)

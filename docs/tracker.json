@@ -6356,9 +6356,16 @@
       "c": []
      },
      {
+      "s": "D",
+      "t": "A period lot's date at the period's start: a material's planning data at a plant dates its daily, weekly or monthly lots by their periods' first requirement dates (the default) or by their periods' first days, never before the run's day, with the same quantities; the proposal, the run's line and the replenishment agent's reading of each lot's day follow it",
+      "r": "S2k5 · docs/design/plan-supply-chain.md §S2k5 · ADR-0084 As built (a period lot's date) · db/migrations/000512 · mrp.material_plan.period_lot_date, mrp.run_line.period_lot_date · internal/mrp/period.go, lotsize.go, plan.go · createMaterialPlan, updateMaterialPlan, MaterialPlan.period_lot_date, MrpRunLine.period_lot_date · TestPeriodLotsAtPeriodStart, TestLotSizingChecks, TestPlanningRunPeriodLotsAtStart, TestMRPPeriodLotDate, TestMRPPeriodLotDateDefault, TestMRPPeriodLotDateDownRefused, TestReviewPeriodLots · walkthrough step_mrp (step 152)",
+      "src": "po:2026-11-17 · adr:ADR-0084",
+      "c": []
+     },
+     {
       "s": "T",
-      "t": "later: MRP variants: optimising lot sizing procedures (part period, least unit cost, Groff), a period lot's date at the period's start or end, scrap, safety stock calculation, MRP areas, planned orders for production, scheduling with calendars (a factory calendar for periods and need dates), a stock transport order's delivery date for its receipt and its demand at the supplying plant (the order carries none; both count on the run's day), rescheduling proposals for a receipt due late or early (the run reports receipts due late on its line, S2k4), reorder point planning with receipts by their dates (it compares the reorder point with every open receipt whatever its date, S2k4), the S&OP review's receipts by their delivery dates (its first month counts every open purchase order, S2k4), firming in a planning time fence (after the plan's slices; product owner 2026-11-17; lot for lot, fixed and replenish-to-maximum lot sizes split off as S2k2, period lot sizes as S2k3, purchase orders' and taken-over proposals' receipts by their dates as S2k4)",
-      "r": "docs/design/plan-supply-chain.md §S2k, Later; §S2k2, Later; §S2k3, Later; §S2k4, Later",
+      "t": "later: MRP variants: optimising lot sizing procedures (part period, least unit cost, Groff), a period lot's date at the period's end (its start split off as S2k5), scrap, safety stock calculation, MRP areas, planned orders for production, scheduling with calendars (a factory calendar for periods and need dates), a stock transport order's delivery date for its receipt and its demand at the supplying plant (the order carries none; both count on the run's day), rescheduling proposals for a receipt due late or early (the run reports receipts due late on its line, S2k4), reorder point planning with receipts by their dates (it compares the reorder point with every open receipt whatever its date, S2k4), the S&OP review's receipts by their delivery dates (its first month counts every open purchase order, S2k4), firming in a planning time fence (after the plan's slices; product owner 2026-11-17; lot for lot, fixed and replenish-to-maximum lot sizes split off as S2k2, period lot sizes as S2k3, purchase orders' and taken-over proposals' receipts by their dates as S2k4, a period lot's date at the period's start as S2k5)",
+      "r": "docs/design/plan-supply-chain.md §S2k, Later; §S2k2, Later; §S2k3, Later; §S2k4, Later; §S2k5, Later",
       "src": "baseline",
       "c": []
      },
