@@ -65,7 +65,8 @@ type process struct {
 var processes = map[string]process{
 	"purchase_to_pay": {"Purchase to pay", "the approval of requisitions and the release of purchase orders by value " +
 		"(purchasing.requisition_approval, purchasing.order_release_approval: each tier's up_to and the roles and approvals of " +
-		"its steps), the goods receipt's over-delivery tolerance (companies[<code>].gr_over_delivery_percent), the invoice " +
+		"its steps), the goods receipt's over- and under-delivery tolerances (companies[<code>].gr_over_delivery_percent, " +
+		"gr_under_delivery_percent), the invoice " +
 		"tolerance (companies[<code>].invoice_tolerance), the posting limits (auto_post_limit, service_posting_limit, " +
 		"manual_entry_approval_limit), the payment terms (payment_terms), and the release of payments (payments.release_role, " +
 		"payments.release_approvals, companies[<code>].release_dual_limit, payments.bank_change_hold_days, " +

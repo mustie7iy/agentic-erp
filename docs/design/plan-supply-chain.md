@@ -596,6 +596,43 @@ replacement is received again.
   bullet; a return of a material blocked since its receipt is a tracker
   leaf (review:batch98).
 
+### S1e3 Delivery tolerances at the goods receipt (inventory posting variants)
+
+The next item of the leaf "later: inventory posting variants" (lane
+grtol, 2026-11-29); what is left of it stays a leaf.
+
+**Capability.** A buyer gives a purchase order item an over- and an
+under-delivery tolerance: its goods receipts take in at most the ordered
+quantity plus the first, and received to within the second the item is
+delivered completely, nothing of it open, without the order being
+closed, so the supplier's invoice is still matched against what was
+received.
+
+- **Found already there:** the over-delivery tolerance on the item
+  (`over_delivery_pct`, the company's `gr_over_delivery_percent`), its
+  refusal at the receipt (409 `procurement.over_delivery`, also in the
+  database), kept by an order change; no under-delivery tolerance, no
+  notion of delivered completely.
+- **Adds:** `under_delivery_pct` on the item (migration 000517), the
+  company's `gr_under_delivery_percent` (tier 2, default 0), the item's
+  derived `delivery_completed` and `open_quantity`, the order's
+  `delivery_completed`; ADR-0082 As built S1e3.
+- **Walkthrough:** extends `step_stock_receipt` (step 130): 20 boxes of
+  tape, 10% over and 5% under, complete at 19, 3 more within the 10%, a
+  23rd refused.
+- **Acceptance:** with no tolerance given an order behaves as before; a
+  receipt within the over-delivery tolerance is valued as any receipt and
+  one beyond it receives nothing; an item received to within its
+  under-delivery tolerance reads delivered completely with nothing open,
+  and a reversal that takes it below opens it again; an order change
+  keeps an item's tolerances unless it gives others.
+- **Later:** an unlimited over-delivery; the delivery completed
+  indicator set by hand; tolerances per material or supplier; the
+  planning run's open receipts and the liquidity forecast leaving out a
+  completed item's rest (procurement's `OpenReceipts`, after batch 101S);
+  a filter of the order list for orders still to receive; invoice
+  tolerances (a money rule, payables).
+
 ### S1f Item keys of sales and procurement mapped onto materials (pilot)
 
 **Capability.** A quotation, sales order, billing, requisition, RFQ and
@@ -2176,6 +2213,13 @@ S2a–S2d, S2o and S2p (twelve).
   document item's reason, a four-digit numeric code, the movement type's
   field selection making the reason required, optional or hidden, and a
   reversal (MBST) taking over its original item's reason — all from
+  memory.
+- For S1e3: EKPO's UEBTO (over-delivery tolerance), UNTTO
+  (under-delivery tolerance), UEBTK (unlimited over-delivery) and ELIKZ
+  (delivery completed indicator), the goods receipt setting ELIKZ when
+  the quantity received is within the under-delivery tolerance, the
+  indicator being left as set when a receipt is reversed, and the
+  tolerances defaulted from the purchasing info record — all from
   memory.
 - For S2s: SAP GTS's sanctioned party list screening and its legal
   control blocking a feeder system's delivery for goods issue until GTS

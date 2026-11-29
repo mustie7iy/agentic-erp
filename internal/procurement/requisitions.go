@@ -35,6 +35,12 @@ type Item struct {
 	TaxCode        *string     `json:"tax_code"`
 	ContractItemNo *int32      `json:"contract_item_no"`
 	Received       string      `json:"received"`
+	// UnderDelivery is an order item's under-delivery tolerance in
+	// percent (S1e3): received to within it of its quantity, the item is
+	// delivered completely (deliveryCompleted). "" on a requisition's or
+	// contract's item, and on an order change's item proposed before it
+	// existed, which keeps the order item's (writeOrderItems).
+	UnderDelivery string `json:"under_delivery_pct,omitempty"`
 	// The price a released order item's goods movements are valued at
 	// through GR/IR, fixed when it is released (T47a); none before.
 	ValuationPrice     *money.Minor `json:"valuation_price"`
@@ -88,6 +94,9 @@ type ItemInput struct {
 	PriceUnit      int32
 	AccountID      uuid.UUID
 	OverDelivery   *string
+	// UnderDelivery is an order item's under-delivery tolerance (S1e3);
+	// nil takes the company's, or an order change's kept item its own.
+	UnderDelivery  *string
 	TaxCode        *string
 	ContractItemNo *int32
 	// AccountAssignment and CostCenterID are a requisition's or an

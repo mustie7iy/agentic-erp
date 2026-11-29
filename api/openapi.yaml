@@ -57642,7 +57642,10 @@ components:
           description: "Cost center the item is charged to, with `account_assignment` `cost_center`."
         over_delivery_pct:
           $ref: "#/components/schemas/Decimal"
-          description: Over-delivery tolerance in percent (0-100).
+          description: "Over-delivery tolerance in percent (0-100, at most 6 decimals; 422 `procurement.invalid_tolerance` otherwise): the item's goods receipts take in at most its ordered quantity plus this share of it, a receipt beyond refused and nothing of it received (409 `procurement.over_delivery`); within it, received and valued as any receipt, at the order price. Absent: the company's `gr_over_delivery_percent`; on an intercompany order 0, and nothing else (422 `procurement.intercompany_over_delivery`); in an order change, an item the order has keeps its own."
+        under_delivery_pct:
+          $ref: "#/components/schemas/Decimal"
+          description: "Under-delivery tolerance in percent (0-100, at most 6 decimals; 422 `procurement.invalid_tolerance` otherwise; S1e3, ADR-0082 As built S1e3; SAP's EKPO-UNTTO, from memory): once its goods receipts have taken in at least its ordered quantity less this share of it, the item is delivered completely (`delivery_completed`) and nothing of it is open, without the order being closed. It values nothing and refuses no receipt: a later receipt is still taken in up to the over-delivery tolerance. Absent: the company's `gr_under_delivery_percent` (default 0: complete once the ordered quantity is received), 0 on an intercompany order; in an order change, an item the order has keeps its own. Absent from an order change's item proposed before the tolerance existed, which keeps the order item's when applied."
         tax_code:
           type: string
           description: Tax code.
@@ -57683,6 +57686,14 @@ components:
         received_quantity:
           $ref: "#/components/schemas/Quantity"
           description: "Derived: quantity received so far (101 receipts minus 102 reversals)."
+          readOnly: true
+        delivery_completed:
+          type: boolean
+          description: "Derived (S1e3): something of the item is received and at least its ordered quantity less its `under_delivery_pct`, so no more of it is expected; read from what is received, never stored, so a reversal (102) or a return (122) that takes it below opens it again. On an order's read only, not on an order change's items. The supplier's invoices are still matched against `received_quantity`, not the ordered quantity."
+          readOnly: true
+        open_quantity:
+          $ref: "#/components/schemas/Quantity"
+          description: "Derived (S1e3): what of the item is still to be received: none once `delivery_completed`, else `quantity` less `received_quantity`. On an order's read only, not on an order change's items."
           readOnly: true
         valuation_price:
           $ref: "#/components/schemas/Money"
@@ -57827,6 +57838,10 @@ components:
             total_amount:
               $ref: "#/components/schemas/Money"
               description: Derived total of the items.
+              readOnly: true
+            delivery_completed:
+              type: boolean
+              description: "Derived (S1e3): every item is `delivery_completed`, so no more goods are expected; the order stays `released`, its invoices still to be matched, until the buyer closes it (`closePurchaseOrder`)."
               readOnly: true
             extensions:
               $ref: "#/components/schemas/Extensions"

@@ -270,9 +270,15 @@ type Company struct {
 	// releases (ADR-0038, product owner 2026-10-22); above it a second
 	// holder of payments.release_role approves the release first
 	// (approvals.PaymentRunRelease). Empty: no run needs the second person.
-	ReleaseDualLimit    string    `yaml:"release_dual_limit,omitempty" json:"release_dual_limit,omitempty"`
-	OverDeliveryPercent int       `yaml:"gr_over_delivery_percent" json:"gr_over_delivery_percent"`
-	HouseBank           HouseBank `yaml:"house_bank" json:"house_bank"`
+	ReleaseDualLimit    string `yaml:"release_dual_limit,omitempty" json:"release_dual_limit,omitempty"`
+	OverDeliveryPercent int    `yaml:"gr_over_delivery_percent" json:"gr_over_delivery_percent"`
+	// UnderDeliveryPercent is the under-delivery tolerance a new purchase
+	// order item of the company takes unless it gives its own (S1e3;
+	// SAP's UNTTO, from memory): received to within it of its ordered
+	// quantity, the item is delivered completely. 0-100; none: 0, so an
+	// item is complete only once its ordered quantity is received.
+	UnderDeliveryPercent int       `yaml:"gr_under_delivery_percent,omitempty" json:"gr_under_delivery_percent,omitempty"`
+	HouseBank            HouseBank `yaml:"house_bank" json:"house_bank"`
 	// HouseBanks are the company's further house banks (SAP T012K), each
 	// with its own ledger account (ADR-0038).
 	HouseBanks []HouseBank `yaml:"house_banks,omitempty" json:"house_banks,omitempty"`
