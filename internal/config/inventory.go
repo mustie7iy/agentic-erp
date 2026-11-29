@@ -77,10 +77,11 @@ func (i Inventory) ReasonRequired(movementType string) bool {
 	return t.ReasonRequired
 }
 
-// inventory checks the movement types' reasons: each movement type one a
-// person posts or a count's difference, and once; at most MaxMovementReasons reasons of a type,
-// each a code once in it and a description of 1 to 80 characters; and a
-// type that requires a reason has one to name.
+// inventory checks the movement types' reasons: each movement type one
+// a person posts or a count's difference, and once; at most
+// MaxMovementReasons reasons of a type, each a code once in it and a
+// description of 1 to 80 characters; and a type that requires a reason
+// has one to name.
 func (v *validator) inventory(c *Config) {
 	seen := map[string]bool{}
 	for i, t := range c.Inventory.MovementTypes {

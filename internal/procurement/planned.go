@@ -34,12 +34,12 @@ type OnOrder struct {
 // received (receipts less reversals), an item received in full, or
 // delivered completely within its under-delivery tolerance (S1e3, as
 // Item.deliveryCompleted: something received, and at least the ordered
-// quantity less the tolerance), counting nothing. A planning run counts a receipt from its day (ADR-0084 As
-// built, dated receipts). Draft and pending orders count, as released
-// ones do (SAP's MRP counts a purchase order item whatever its release,
-// from memory). It reads the orders as they are, locking nothing.
-// Company access is not applied: the caller reads a plant of a company it
-// may act in.
+// quantity less the tolerance), counting nothing. A planning run counts
+// a receipt from its day (ADR-0084 As built, dated receipts). Draft and
+// pending orders count, as released ones do (SAP's MRP counts a purchase
+// order item whatever its release, from memory). It reads the orders as
+// they are, locking nothing. Company access is not applied: the caller
+// reads a plant of a company it may act in.
 func (Orders) OpenReceipts(ctx context.Context, plant uuid.UUID, materials []uuid.UUID) ([]DueOnOrder, error) {
 	tx, _, err := reqctx.Request(ctx)
 	if err != nil {
