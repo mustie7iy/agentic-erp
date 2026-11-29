@@ -2232,16 +2232,17 @@ type Handler interface {
 	// order's legal entity's local currency (422 `controlling.order_budget_invalid` on `amount.amount` or
 	// `amount.currency`). The order needs a budget set first (409 `controlling.order_budget_missing`). A
 	// return never takes the budget below the order's actual costs, the debits less the credits of the
-	// leading ledger's lines naming it over every fiscal year, nor below zero (409
-	// `controlling.order_budget_return_too_large`, naming what may be returned): budget that is used is
-	// not returned. `If-Match` is the budget's version as `GET /v1/internal-orders/{id}/budget` gave it;
-	// the order is read under a row lock, so of two changes at one version the second is refused (412).
-	// The change is one new version of the budget, kept with the budget before and after it and an
-	// optional text, audited and published as InternalOrderBudgetChanged; the answer's `ETag` is the
-	// budget's new version, the `If-Match` of the next change. The availability control is kept as it is.
-	// Changed directly by permission, with no approval request; the amounts are budget amounts, and the
-	// return's check reads the actual costs, so the caller also needs `ledger.entry.read`. An order of a
-	// legal entity the caller cannot act in is answered as missing (404). Agents may not change a budget.
+	// leading ledger's lines naming it over every fiscal year, nor below zero, nor, for an order with
+	// annual budgets (T60m), below their total (409 `controlling.order_budget_return_too_large`, naming
+	// what may be returned): budget that is used or given to a year is not returned. `If-Match` is the
+	// budget's version as `GET /v1/internal-orders/{id}/budget` gave it; the order is read under a row
+	// lock, so of two changes at one version the second is refused (412). The change is one new version of
+	// the budget, kept with the budget before and after it and an optional text, audited and published as
+	// InternalOrderBudgetChanged; the answer's `ETag` is the budget's new version, the `If-Match` of the
+	// next change. The availability control and the annual budgets are kept as they are. Changed directly
+	// by permission, with no approval request; the amounts are budget amounts, and the return's check
+	// reads the actual costs, so the caller also needs `ledger.entry.read`. An order of a legal entity the
+	// caller cannot act in is answered as missing (404). Agents may not change a budget.
 	//
 	// POST /v1/internal-orders/{id}/budget-changes
 	CreateInternalOrderBudgetChange(ctx context.Context, req *InternalOrderBudgetChangeCreate, params CreateInternalOrderBudgetChangeParams) (CreateInternalOrderBudgetChangeRes, error)
@@ -4815,10 +4816,15 @@ type Handler interface {
 	// An order whose budget was never set has `version` 0 and no `budget` or `remaining`. Exceeding a
 	// budget refuses no posting unless the budget has an availability control (T60h): then
 	// `availability_control` gives its limits and `availability` says where the actual stands against
-	// them; a posting above the refusal limit is refused. The `ETag` is the budget's version, the one
-	// `PATCH` takes. An order of a legal entity the caller cannot act in is answered as missing (404). The
-	// actual is a ledger amount, so besides `controlling.order.read` the caller needs `ledger.entry.read`,
-	// as for the order's balances (`x-also-permissions`; 403 `identity.permission_missing` otherwise).
+	// them; a posting above the refusal limit is refused. A budget may also be given per fiscal year
+	// beside the overall amount (T60m): `annual_budgets` then lists per fiscal year the year's budget, its
+	// actual (the balance of the order's lines in that fiscal year, as the ledger derives the year from
+	// the posting date and the company's fiscal year variant) and what remains, the years with a budget
+	// and the years with an actual, a year without a budget at zero; each posting is held to its fiscal
+	// year's budget as well as to the overall one. The `ETag` is the budget's version, the one `PATCH`
+	// takes. An order of a legal entity the caller cannot act in is answered as missing (404). The actual
+	// is a ledger amount, so besides `controlling.order.read` the caller needs `ledger.entry.read`, as for
+	// the order's balances (`x-also-permissions`; 403 `identity.permission_missing` otherwise).
 	//
 	// GET /v1/internal-orders/{id}/budget
 	GetInternalOrderBudget(ctx context.Context, params GetInternalOrderBudgetParams) (GetInternalOrderBudgetRes, error)
@@ -7008,10 +7014,10 @@ type Handler interface {
 	//
 	// The versions of one internal order's budget (ADR-0064 §3, T60h), latest first: each change with its
 	// kind (`set` by `PATCH /v1/internal-orders/{id}/budget`, `supplement` or `return` by `POST`), the
-	// budget before and after it, the availability control after it, its text, who made it and when. A
-	// change is never changed or removed. Changes made before T60h are not kept, so a budget's history may
-	// start after its version 1. An order of a legal entity the caller cannot act in is answered as
-	// missing (404). Sortable by: `version`.
+	// budget before and after it, the availability control and the annual budgets (T60m) after it, its
+	// text, who made it and when. A change is never changed or removed. Changes made before T60h are not
+	// kept, so a budget's history may start after its version 1. An order of a legal entity the caller
+	// cannot act in is answered as missing (404). Sortable by: `version`.
 	//
 	// GET /v1/internal-orders/{id}/budget-changes
 	ListInternalOrderBudgetChanges(ctx context.Context, params ListInternalOrderBudgetChangesParams) (ListInternalOrderBudgetChangesRes, error)
@@ -10727,16 +10733,26 @@ type Handler interface {
 	// `controlling.order_budget_invalid`, whose field error names `budget.currency` or `budget.amount`);
 	// `availability_control`, the warning and refusal limits, is replaced whole, and null removes it (422
 	// `controlling.order_budget_invalid` on `availability_control.warn_percent` when the warning limit is
-	// not below the refusal limit). An order whose budget was never set needs `budget` (422
-	// `controlling.order_budget_invalid` on `budget`), and a patch naming neither field is refused the
-	// same way. `If-Match` is the budget's version as `GET` gave it, `"0"` for an order whose budget was
-	// never set; the order is read under a row lock, so of two changes at one version the second is
-	// refused (412). The budget may be set on an order in any status and may be below the order's actual
-	// costs. Set directly by permission, with no approval request. Each patch is one new version of the
-	// budget, kept in its history (`GET /v1/internal-orders/{id}/budget-changes`, kind `set`), audited
-	// with the amounts and limits before and after, and published as InternalOrderBudgetChanged. The
-	// answer is the budget against the actual costs, as `GET` gives it, so the caller also needs
-	// `ledger.entry.read`. Agents may not set a budget.
+	// not below the refusal limit). `annual_budgets` (T60m), the budget per fiscal year, is replaced
+	// whole: each fiscal year at most once (422 `controlling.order_budget_invalid` on
+	// `annual_budgets[i].fiscal_year`), each budget zero or more in the local currency (on
+	// `annual_budgets[i].budget.currency` or `.amount`), and an empty list removes them, after which the
+	// order is checked against its overall budget alone, as before; the years' budgets together never
+	// exceed the overall budget (on `annual_budgets` when the patch names them, on `budget.amount` when it
+	// lowers the overall budget below their total). With annual budgets, a posting that adds to the order
+	// is checked against the availability control in its fiscal year as well as overall: the year's
+	// consumption, the order's actual costs in the fiscal year the ledger derives for the posting date,
+	// plus the posting, against the year's budget (zero for a year without one), with the same limits. An
+	// order whose budget was never set needs `budget` (422 `controlling.order_budget_invalid` on
+	// `budget`), and a patch naming none of the fields is refused the same way. `If-Match` is the budget's
+	// version as `GET` gave it, `"0"` for an order whose budget was never set; the order is read under a
+	// row lock, so of two changes at one version the second is refused (412). The budget may be set on an
+	// order in any status and may be below the order's actual costs. Set directly by permission, with no
+	// approval request. Each patch is one new version of the budget, kept in its history
+	// (`GET /v1/internal-orders/{id}/budget-changes`, kind `set`), audited with the amounts and limits
+	// before and after, and published as InternalOrderBudgetChanged. The answer is the budget against the
+	// actual costs, as `GET` gives it, so the caller also needs `ledger.entry.read`. Agents may not set a
+	// budget.
 	//
 	// PATCH /v1/internal-orders/{id}/budget
 	UpdateInternalOrderBudget(ctx context.Context, req *InternalOrderBudgetUpdate, params UpdateInternalOrderBudgetParams) (UpdateInternalOrderBudgetRes, error)
