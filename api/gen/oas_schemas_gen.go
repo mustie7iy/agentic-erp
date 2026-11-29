@@ -29668,6 +29668,7 @@ func (*ConflictHeaders) getLegalEntityTodayRes()                         {}
 func (*ConflictHeaders) getLiquidityForecastRes()                        {}
 func (*ConflictHeaders) getLiquidityForecastVarianceRes()                {}
 func (*ConflictHeaders) getMarginReportRes()                             {}
+func (*ConflictHeaders) getMaterialRes()                                 {}
 func (*ConflictHeaders) getMemoRecordRes()                               {}
 func (*ConflictHeaders) getOutgoingEInvoiceContentRes()                  {}
 func (*ConflictHeaders) getPeriodCloseRes()                              {}
@@ -29707,6 +29708,7 @@ func (*ConflictHeaders) listExpenseReportsRes()                          {}
 func (*ConflictHeaders) listForecastVarianceDocumentsRes()               {}
 func (*ConflictHeaders) listGroupAccountsRes()                           {}
 func (*ConflictHeaders) listLiquidityForecastFlowsRes()                  {}
+func (*ConflictHeaders) listMaterialsRes()                               {}
 func (*ConflictHeaders) listMemoRecordsRes()                             {}
 func (*ConflictHeaders) listPeriodCloseVariancesRes()                    {}
 func (*ConflictHeaders) listPeriodClosesRes()                            {}
@@ -77628,6 +77630,10 @@ type MaterialChangePlant struct {
 	CompanyCode string `json:"company_code"`
 	// Its storage locations, as given.
 	StorageLocations []MaterialStorageLocation `json:"storage_locations"`
+	// The material's status the change gives it at the plant (As built S1a5); none when absent.
+	Status OptString `json:"status"`
+	// The day the status is in force from; at once when absent.
+	StatusValidFrom OptDate `json:"status_valid_from"`
 }
 
 // GetPlantID returns the value of PlantID.
@@ -77655,6 +77661,16 @@ func (s *MaterialChangePlant) GetStorageLocations() []MaterialStorageLocation {
 	return s.StorageLocations
 }
 
+// GetStatus returns the value of Status.
+func (s *MaterialChangePlant) GetStatus() OptString {
+	return s.Status
+}
+
+// GetStatusValidFrom returns the value of StatusValidFrom.
+func (s *MaterialChangePlant) GetStatusValidFrom() OptDate {
+	return s.StatusValidFrom
+}
+
 // SetPlantID sets the value of PlantID.
 func (s *MaterialChangePlant) SetPlantID(val uuid.UUID) {
 	s.PlantID = val
@@ -77678,6 +77694,16 @@ func (s *MaterialChangePlant) SetCompanyCode(val string) {
 // SetStorageLocations sets the value of StorageLocations.
 func (s *MaterialChangePlant) SetStorageLocations(val []MaterialStorageLocation) {
 	s.StorageLocations = val
+}
+
+// SetStatus sets the value of Status.
+func (s *MaterialChangePlant) SetStatus(val OptString) {
+	s.Status = val
+}
+
+// SetStatusValidFrom sets the value of StatusValidFrom.
+func (s *MaterialChangePlant) SetStatusValidFrom(val OptDate) {
+	s.StatusValidFrom = val
 }
 
 // What a material change asks for: the fields it sets, absent when it leaves them. A create's names
@@ -79865,6 +79891,8 @@ type MaterialPlant struct {
 	CompanyCode string `json:"company_code"`
 	// Its storage locations, by code.
 	StorageLocations []MaterialStorageLocation `json:"storage_locations"`
+	// The material's status at the plant (As built S1a5); absent when it has none.
+	Status OptMaterialPlantStatus `json:"status"`
 }
 
 // GetPlantID returns the value of PlantID.
@@ -79897,6 +79925,11 @@ func (s *MaterialPlant) GetStorageLocations() []MaterialStorageLocation {
 	return s.StorageLocations
 }
 
+// GetStatus returns the value of Status.
+func (s *MaterialPlant) GetStatus() OptMaterialPlantStatus {
+	return s.Status
+}
+
 // SetPlantID sets the value of PlantID.
 func (s *MaterialPlant) SetPlantID(val uuid.UUID) {
 	s.PlantID = val
@@ -79927,6 +79960,11 @@ func (s *MaterialPlant) SetStorageLocations(val []MaterialStorageLocation) {
 	s.StorageLocations = val
 }
 
+// SetStatus sets the value of Status.
+func (s *MaterialPlant) SetStatus(val OptMaterialPlantStatus) {
+	s.Status = val
+}
+
 // A plant a material is extended to, with the storage locations it is kept in there.
 // Ref: #/components/schemas/MaterialPlantInput
 type MaterialPlantInput struct {
@@ -79936,6 +79974,17 @@ type MaterialPlantInput struct {
 	// The plant's storage locations the material is kept in: active org units of kind `storage_location`
 	// under the plant, each once; none when absent.
 	StorageLocationIds []uuid.UUID `json:"storage_location_ids"`
+	// The material's status at the plant (ADR-0082 As built S1a5; SAP MARC's MMSTA): one of the
+	// configuration's plant statuses (`materials.plant_statuses`, 422 `materials.unknown_plant_status`),
+	// refusing what it is configured to refuse of the material at the plant (a new purchase order item, a
+	// new sales order item delivered from it, the planning run's proposal). A creation's plant has none
+	// when it is absent or null. In a change, absent keeps the status the plant has (with its
+	// `status_valid_from`), so a change of a plant's storage locations leaves its status as it is; null
+	// removes it, which the change shows (`MaterialChangePlant.status` absent) for its approval.
+	Status OptNilString `json:"status"`
+	// The plant company's day the status is in force from; at once when absent. Given only with a `status`
+	// value (422 `materials.invalid_plant_status`).
+	StatusValidFrom OptDate `json:"status_valid_from"`
 }
 
 // GetPlantID returns the value of PlantID.
@@ -79948,6 +79997,16 @@ func (s *MaterialPlantInput) GetStorageLocationIds() []uuid.UUID {
 	return s.StorageLocationIds
 }
 
+// GetStatus returns the value of Status.
+func (s *MaterialPlantInput) GetStatus() OptNilString {
+	return s.Status
+}
+
+// GetStatusValidFrom returns the value of StatusValidFrom.
+func (s *MaterialPlantInput) GetStatusValidFrom() OptDate {
+	return s.StatusValidFrom
+}
+
 // SetPlantID sets the value of PlantID.
 func (s *MaterialPlantInput) SetPlantID(val uuid.UUID) {
 	s.PlantID = val
@@ -79956,6 +80015,75 @@ func (s *MaterialPlantInput) SetPlantID(val uuid.UUID) {
 // SetStorageLocationIds sets the value of StorageLocationIds.
 func (s *MaterialPlantInput) SetStorageLocationIds(val []uuid.UUID) {
 	s.StorageLocationIds = val
+}
+
+// SetStatus sets the value of Status.
+func (s *MaterialPlantInput) SetStatus(val OptNilString) {
+	s.Status = val
+}
+
+// SetStatusValidFrom sets the value of StatusValidFrom.
+func (s *MaterialPlantInput) SetStatusValidFrom(val OptDate) {
+	s.StatusValidFrom = val
+}
+
+// A material's status at a plant (ADR-0082 As built S1a5; SAP MARC's MMSTA and MMSTD with T141's
+// per-function messages): one of the configuration's plant statuses, in force from `valid_from` (the
+// plant company's day; at once when absent), refusing what `blocks` names of the material at the
+// plant: a new purchase order item (`purchasing`), a new sales order item delivered from the plant
+// (`sales`), the plant's planning run planning it (`planning`). Documents made before keep the
+// material.
+// Ref: #/components/schemas/MaterialPlantStatus
+type MaterialPlantStatus struct {
+	// The status's code.
+	Code string `json:"code"`
+	// The status's description in the active configuration.
+	Description string `json:"description"`
+	// The day it is in force from; absent: at once.
+	ValidFrom OptDate `json:"valid_from"`
+	// What the status refuses, as the active configuration says: `purchasing`, `sales`, `planning`; empty
+	// when it refuses nothing. Open enumeration: values may be added within /v1.
+	Blocks []string `json:"blocks"`
+}
+
+// GetCode returns the value of Code.
+func (s *MaterialPlantStatus) GetCode() string {
+	return s.Code
+}
+
+// GetDescription returns the value of Description.
+func (s *MaterialPlantStatus) GetDescription() string {
+	return s.Description
+}
+
+// GetValidFrom returns the value of ValidFrom.
+func (s *MaterialPlantStatus) GetValidFrom() OptDate {
+	return s.ValidFrom
+}
+
+// GetBlocks returns the value of Blocks.
+func (s *MaterialPlantStatus) GetBlocks() []string {
+	return s.Blocks
+}
+
+// SetCode sets the value of Code.
+func (s *MaterialPlantStatus) SetCode(val string) {
+	s.Code = val
+}
+
+// SetDescription sets the value of Description.
+func (s *MaterialPlantStatus) SetDescription(val string) {
+	s.Description = val
+}
+
+// SetValidFrom sets the value of ValidFrom.
+func (s *MaterialPlantStatus) SetValidFrom(val OptDate) {
+	s.ValidFrom = val
+}
+
+// SetBlocks sets the value of Blocks.
+func (s *MaterialPlantStatus) SetBlocks(val []string) {
+	s.Blocks = val
 }
 
 // A valuation's new price.
@@ -90490,6 +90618,52 @@ func (o OptMaterialMeasures) Get() (v MaterialMeasures, ok bool) {
 
 // Or returns value if set, or given parameter if does not.
 func (o OptMaterialMeasures) Or(d MaterialMeasures) MaterialMeasures {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewOptMaterialPlantStatus returns new OptMaterialPlantStatus with value set to v.
+func NewOptMaterialPlantStatus(v MaterialPlantStatus) OptMaterialPlantStatus {
+	return OptMaterialPlantStatus{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptMaterialPlantStatus is optional MaterialPlantStatus.
+type OptMaterialPlantStatus struct {
+	Value MaterialPlantStatus
+	Set   bool
+}
+
+// IsSet returns true if OptMaterialPlantStatus was set.
+func (o OptMaterialPlantStatus) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptMaterialPlantStatus) Reset() {
+	var v MaterialPlantStatus
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptMaterialPlantStatus) SetTo(v MaterialPlantStatus) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptMaterialPlantStatus) Get() (v MaterialPlantStatus, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptMaterialPlantStatus) Or(d MaterialPlantStatus) MaterialPlantStatus {
 	if v, ok := o.Get(); ok {
 		return v
 	}
@@ -107958,7 +108132,10 @@ type PurchaseOrderItem struct {
 	// to no cost center (`account_assignment` `none`), is ordered in the company's currency, which its
 	// stock is valued in, of an active material kept at that storage location, in a unit of the material
 	// whose ordered quantity converts exactly to its base unit (422 `procurement.invalid_stock_item`
-	// otherwise). Its goods receipt (101) is also a material document (`material_document_id` on the goods
+	// otherwise). A new stock item of a material whose status at the plant refuses purchasing on the
+	// company's day today (`Material.plants[].status`, ADR-0082 As built S1a5) is refused (422
+	// `procurement.material_blocked_at_plant` naming `items[i].plant_id`); an item a released order keeps
+	// is not. Its goods receipt (101) is also a material document (`material_document_id` on the goods
 	// receipt) that moves the stock, valued by the material's valuation in the plant (refused, receiving
 	// nothing, without one: 422 `inventory.no_valuation`); its WE entry debits the valuation class's stock
 	// account rather than `account_id` (at a standard price its quantity at the price, the rest on the
@@ -121845,8 +122022,10 @@ type SalesItemCreate struct {
 	// The material sold (S1f1, `GET /v1/materials/{id}`): an `active` material of the tenant. Its number
 	// is the item's `item_key`, so the price records find it by that number, and its description the
 	// item's when `description` is absent; `quantity` is in its base unit or one of its alternative units,
-	// converting to the base unit exactly. Absent: the item is described by `description` and `item_key`
-	// alone.
+	// converting to the base unit exactly. A new item of an order with a plant whose material's status
+	// there refuses sales on the company's day today (`Material.plants[].status`, ADR-0082 As built S1a5)
+	// is refused (422 `sales.material_blocked_at_plant`); an item an order keeps is not. Absent: the item
+	// is described by `description` and `item_key` alone.
 	MaterialID OptUUID `json:"material_id"`
 	// What is sold. Required for an item without `material_id` (422 `request.validation_failed`); for an
 	// item of a material it is the material's description when absent.

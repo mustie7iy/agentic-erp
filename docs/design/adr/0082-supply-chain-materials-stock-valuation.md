@@ -3662,6 +3662,121 @@ for new materials; a hierarchy of groups; the type's and group's names on
 a material's read; changing a material's type once used (§7, the leaf's
 remainder).
 
+### S1a5 A material's status at a plant (2026-11-29)
+
+The next item of "later: material master variants" (plan-supply-chain.md
+§S1a5, lane matstatus, batch 103S): a material carries a status at a
+plant, one the tenant configures, that refuses new documents of the
+material there, as SAP's plant-specific material status (MARC-MMSTA, valid
+from MMSTD) with its per-function messages in T141 does (from memory:
+specialist list). Found before building: a material had only its overall
+status (`pending`, `active`, `blocked`, §7) and the plant assignment
+itself; nothing per plant refused a document. Migration 000519.
+
+- **The section (decided by default).** `materials.plant_statuses[]`,
+  beside S1a4's lists: a `code` of a material group's form (1 to 9
+  capitals, digits, `-` or `_`; SAP's two characters fit), a
+  `description` (at most 60 characters) and, per function, `purchasing`,
+  `sales` and `planning`, each `refuse` or absent; at most 100 statuses.
+  Tier 2, operational, as the lists; a description is cosmetic. A status
+  is never removed once activated (`config.MaterialsTransitions`), since
+  plants name it; what it refuses may change, and then applies to every
+  material with it at once, as a T141 entry does (from memory).
+- **Refuse only (decided by default).** A warning (SAP's message type W,
+  from memory) needs a warnings channel on the purchase order, the sales
+  order and the run line, which none has; a status refuses or leaves a
+  function alone, and `warn` is refused by the validation, so adding it
+  later is additive. Goods movements are not a function of this slice:
+  batch 102S changes inventory's movement files; they stay in the leaf.
+- **On the plant (decided by default).** `materials.plant_data.status` and
+  `.status_valid_from` (000519; `plant_data_status_check`,
+  `plant_data_status_valid_from_check`): the code, checked against the
+  configuration by the application as a group is (422
+  `materials.unknown_plant_status` naming `plants[i].status`), and the
+  day it is in force from, given only with a status (422
+  `materials.invalid_plant_status` naming `plants[i].status_valid_from`),
+  absent: at once. The day is the plant company's day; a check compares
+  it with the company's day today (purchasing and sales) or the run's day
+  (planning), never the host's.
+- **Governed as the plant's other fields.** A status is set and lifted
+  through `plants[]` of the material change (`MaterialPlantInput.status`,
+  `.status_valid_from`), approved by the process owner as the plant's
+  storage locations are (§9, S1b); the change shows it
+  (`MaterialChangePlant.status`), the audit names the plants' statuses
+  before and after (`plant_statuses`), MaterialChanged carries each
+  plant's code and day. `plants` replaces the plants whole, but a plant
+  sent without `status` keeps the status it has, with its day, so a change
+  of a plant's storage locations never lifts one unseen; only `status`
+  null lifts it, and that change shows the plant without a status for the
+  approver (coordinator, batch 103S: an omission must not unblock). A
+  valid-from day comes only with a status value. Alternative: a status that refuses applied at
+  once, as a material's block is; refused for this slice, since a status
+  may also lift a refusal or change what it refuses, which the approver
+  should see; the material's block stays the at-once path.
+- **The read.** `Material.plants[].status` (`MaterialPlantStatus`):
+  the code, the active configuration's description, `valid_from` and
+  `blocks` (what it refuses), so an agent or a person reads what a status
+  does without the configuration.
+- **The checks, through the published API.** `Material.Blocks(plant,
+  function, day, lists)` and `materials.Blocking`, which reads the
+  configuration and the day only when the material has a status at the
+  plant. Each caller makes one check:
+  - purchasing: a new purchase order stock item (created, or added by an
+    order change; a stock transport order's item too) at its plant (422
+    `procurement.material_blocked_at_plant` naming `items[i].plant_id`,
+    `internal/procurement/plantstatus.go`, called from `usableAt`); an
+    item a released order keeps is not judged.
+  - sales: a new sales order item of an order with a plant, entered
+    directly or added by a change (422 `sales.material_blocked_at_plant`
+    naming `items[i].material_id` or `new_items[i].material_id`), and
+    the items an order takes from a quotation once its plant is known
+    (naming `quotation_id`); a quotation has no plant and is not judged,
+    nor is an order without one.
+  - planning: the run's material selection (`prepare`) leaves the
+    material out as it leaves an inactive one: no line and no proposal;
+    an earlier run's open proposal of it is withdrawn by the run's settle
+    step as any is. Naming the material left out with its reason on the
+    run is Later (it needs a run line or list of its own, and batch 101S
+    changes the run's lines).
+- **Locks.** A new document and the planning run read the plant status
+  without a lock, as they read the material's own status: approving a
+  status writes `plant_data` and reads no document, so a document that
+  commits beside the approval is one made just before it, which the next
+  bullet keeps. Statuses change only through a material change, which the
+  material's row lock and its one pending change serialise; the SAP load's
+  extension locks the material and refuses while a change is pending.
+- **Documents made before keep the material (decided by default, as SAP
+  checks a status when a document is created, from memory).** An open
+  purchase order item is still received, returned and invoiced; an open
+  sales order item is still delivered and issued; so stock already
+  ordered arrives. A change of such a document keeps its items as they
+  are.
+- **Agents.** The replenishment agent's check reads the proposal's
+  material itself (`getMaterial`) and refuses a recommendation, order or
+  source_needed, on a proposal whose material's status at the run's plant
+  refuses purchasing on the run's day (`ErrBlocked`): a buyer could not
+  order it there. Its evaluation suite rises to version 5 with a case of
+  the hinge given NP at P100 after the run proposed it: no
+  recommendation. The planning run leaves a planning-refused material out
+  in code. No operation is added, so no never list changes; the material
+  change stays human-only (`x-agent: false`).
+- **SAP.** MMSTA and MMSTD are not loaded yet (Later); the status is
+  the platform's own until then.
+- **Walkthrough:** step 122 (`step_material`) configures NP (refusing
+  purchasing) and PH (refusing all three) with the material lists; step
+  123 (`step_material_governance`) gives the bracket NP at Toronto,
+  approved by Priya; Ben's order of it into the main store is refused
+  naming the item's plant; Mira lifts it with `status` null, Priya
+  approves, and step 130
+  orders the bracket as before.
+
+**Later for a material's status at a plant:** its block of goods
+movements (after batch 102S's stock types); warnings beside refusals; a
+status across plants (MARA-MSTAE) and per distribution chain
+(MVKE-VMSTA); requisitions, RFQs and catalog items judged by it; the
+planning run naming a material it left out with the reason; the SAP load
+taking MMSTA and MMSTD.
+
 ### S2l1: suppliers' delivery performance (2026-11-24)
 
 The replenishment agent's supplier choice by lead time and reliability

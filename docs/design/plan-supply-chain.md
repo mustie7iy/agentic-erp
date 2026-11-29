@@ -298,6 +298,56 @@ material of another.
   loads the rest.
 - **As built** (2026-11-27): ADR-0082 As built S1a4, walkthrough step 122.
 
+#### S1a5 A material's status at a plant
+
+The fourth item of the leaf "later: material master variants" (lane
+matstatus, 2026-11-29); what is left of it stays a leaf (Later, below).
+
+**Capability.** A configuration manager lists the statuses a material may
+have at a plant, each saying whether it refuses purchasing, sales or
+planning there; a master data specialist gives a material one of them at
+a plant, from a day, through the plant's governed change; while it
+stands, a buyer cannot order the material into that plant, a sales clerk
+cannot sell it from there and the planning run leaves it out, while what
+was ordered before still arrives and is delivered.
+
+- **Reuses:** S1a's plants (`materials.plant_data`), S1b's material
+  changes, S1a4's `materials` section, the configuration's tiers and
+  company days, procurement's stock item check (S1e), sales' item check
+  (S1f1), the planning run's material selection (S2k), the replenishment
+  agent's check (S2l).
+- **Adds:** `materials.plant_statuses[]` (`code`, `description`,
+  `purchasing`, `sales`, `planning`: `refuse` or absent); migration
+  000519 (`plant_data.status`, `.status_valid_from`); `plants[].status`
+  and `.status_valid_from` on the material's request, its change and its
+  event, `plants[].status` (`MaterialPlantStatus`) on its read;
+  `Material.Blocks`, `materials.Blocking`; problem codes
+  `materials.unknown_plant_status`, `materials.invalid_plant_status`,
+  `procurement.material_blocked_at_plant`,
+  `sales.material_blocked_at_plant`; the replenishment agent's
+  `ErrBlocked` and its suite's version 5; ADR-0082 As built S1a5.
+- **Decided by default (ADR-0082 As built S1a5):** refuse only, no
+  warnings; goods movements not a function yet; a status never removed
+  once activated, what it refuses changeable; set and lifted through the
+  plant's change, approved, a plant sent without its status keeping it and
+  only `status` null lifting it; in force from the plant company's day, at
+  once without one; documents made before keep the material; the run
+  leaves a planning-refused material out without a line.
+- **Walkthrough:** `step_material` configures NP and PH;
+  `step_material_governance` gives the bracket NP at Toronto, approved;
+  an order item of it there is refused; the status is lifted, approved.
+- **Acceptance:** a status outside the configuration, or a day without a
+  status, is refused naming the field; with NP in force at a plant, a new
+  purchase order item there is refused naming its plant, one at another
+  plant or before the day is ordered; a status refusing sales refuses a
+  new sales order item from the plant, directly, added or from a
+  quotation; one refusing planning leaves the material out of the plant's
+  run; an order made before is still received and changed; the
+  replenishment agent recommends nothing on a material refused for
+  purchasing.
+- **As built** (2026-11-29): ADR-0082 As built S1a5, walkthrough steps
+  122 and 123.
+
 **Later for Material master:** changing a material's default language,
 documents and outputs taking the material's description in their
 partner's language, the duplicate check across languages, a later SAP
@@ -313,8 +363,13 @@ of material types and groups (S1a4): a tenant's own material types with
 their attributes (T134), SAP's own types mapped onto the platform's by
 the load, T023T's texts loaded into the configuration, a group retired
 for new materials, a hierarchy of groups, the type's and group's names on
-a material's read; plant-specific status and MRP data (MARC
-fields beyond the assignment, S2k); external number assignment;
+a material's read; of a material's status at a plant (S1a5): its block
+of goods movements, warnings beside refusals, a status across plants
+(MARA-MSTAE) and per distribution chain (MVKE-VMSTA), requisitions, RFQs
+and catalog items judged by it, the planning run naming a material it
+left out with the reason, the SAP load taking MMSTA and MMSTD;
+plant-specific MRP data (MARC fields beyond the assignment, S2k);
+external number assignment;
 classification and characteristics; changing a material's base unit or
 type once used (SAP's MM02 refusal and MMAM).
 

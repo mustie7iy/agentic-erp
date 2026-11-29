@@ -133,7 +133,9 @@ saying why this supplier and source, citing what you read (its measures against 
 the last order, the supplier's number and name), each figure as a tool returned it; a quantity with a fraction stands only in
 the first line and the lot lines. source_needed, when nothing you read is a source of the material: say what you looked for, so
 that the buyer can source it (for example by a request for quotation). A proposal that is no longer to be ordered gets no
-recommendation: say so in your answer.`
+recommendation: say so in your answer. Nor does a proposal whose material (getMaterial) has a status at the run's plant
+(plants[].status) whose blocks name purchasing, in force on the run's day (valid_from absent or on or before it): a buyer
+cannot order it there; say so in your answer.`
 
 // Agent reviews a planning run's proposals.
 type Agent struct {
@@ -193,6 +195,11 @@ var (
 		`material at the run's plant from the run's day less 364 days to the run's day (from and to as the task gives them; the default ends on today, ` +
 		`not the run's day), in one line "Measures: <receipts> receipts (<history>), lead time <observed_lead_days> days[ against ` +
 		`<planned_lead_days> planned][, on time <on_time_receipts> of <dated_receipts> (<on_time_percent>%)]" or "Measures: no receipts"`)
+	// ErrBlocked refuses a recommendation on a proposal whose material has
+	// a status at the run's plant that refuses purchasing on the run's day,
+	// as the check reads the material (As built S1a5).
+	ErrBlocked = errors.New("replenishmentagent: the proposal's material has a status at the run's plant that refuses purchasing " +
+		"(getMaterial: plants[].status.blocks names purchasing): a buyer cannot order it there, so recommend nothing on it and say so")
 	// ErrUnread refuses a content writing a number the run did not read.
 	ErrUnread = errors.New("replenishmentagent: every number in the content is one a tool returned or the run was given, written as returned; a count of your own is written in words")
 )
@@ -246,6 +253,8 @@ func (a *Agent) Review(ctx context.Context, runID string) (recommend.Result, err
 	}
 	rv := newReview(r.RunDate, from, r.PlantID, schedules, func(q url.Values) (apitools.Response, error) {
 		return a.API.Do(ctx, http.MethodGet, "/v1/supplier-delivery-performance", q, nil, "")
+	}, func(id string) (apitools.Response, error) {
+		return a.API.Do(ctx, http.MethodGet, "/v1/materials/"+url.PathEscape(id), nil, nil, "")
 	})
 	task := recommend.Task{
 		Purpose: fmt.Sprintf("Recommend what to order for planning run %s of plant %s", r.ID, r.PlantCode),

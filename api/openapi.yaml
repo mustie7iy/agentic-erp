@@ -11611,6 +11611,7 @@ paths:
         - procurement.invalid_stock_item
         - procurement.invalid_tolerance
         - procurement.legal_entity_not_active
+        - procurement.material_blocked_at_plant
         - procurement.requisition_mismatch
         - procurement.requisition_ordered
         - procurement.supplier_not_usable
@@ -11724,6 +11725,7 @@ paths:
         - procurement.invalid_stock_item
         - procurement.invalid_tolerance
         - procurement.legal_entity_not_active
+        - procurement.material_blocked_at_plant
         - procurement.requisition_ordered
         - procurement.supplier_not_usable
         - procurement.supplying_plant_invalid
@@ -12326,6 +12328,7 @@ paths:
         - procurement.invalid_stock_item
         - procurement.invalid_tolerance
         - procurement.legal_entity_not_active
+        - procurement.material_blocked_at_plant
         - procurement.supplier_not_usable
         - procurement.supplying_plant_invalid
         - procurement.supplying_plant_own_company
@@ -12440,6 +12443,7 @@ paths:
         - procurement.invalid_stock_item
         - procurement.invalid_tolerance
         - procurement.legal_entity_not_active
+        - procurement.material_blocked_at_plant
         - procurement.supplier_not_usable
         - procurement.supplying_plant_invalid
         - procurement.supplying_plant_own_company
@@ -12583,6 +12587,7 @@ paths:
         - procurement.invalid_stock_item
         - procurement.invalid_tolerance
         - procurement.legal_entity_not_active
+        - procurement.material_blocked_at_plant
         - procurement.requisition_ordered
         - procurement.supplier_not_usable
         - procurement.supplying_plant_invalid
@@ -13551,6 +13556,7 @@ paths:
         - procurement.invalid_stock_item
         - procurement.invalid_tolerance
         - procurement.legal_entity_not_active
+        - procurement.material_blocked_at_plant
         - procurement.not_a_scheduling_agreement
         - procurement.requisition_mismatch
         - procurement.requisition_ordered
@@ -13947,6 +13953,7 @@ paths:
         - procurement.invalid_tolerance
         - procurement.invalid_validity
         - procurement.legal_entity_not_active
+        - procurement.material_blocked_at_plant
         - procurement.quotation_exists
         - procurement.quotation_expired
         - procurement.quotation_incomplete
@@ -23181,6 +23188,7 @@ paths:
         - sales.invalid_validity
         - sales.item_key_not_material
         - sales.items_required
+        - sales.material_blocked_at_plant
         - sales.material_not_usable
         - sales.no_price
         - sales.tax_jurisdiction_not_levied
@@ -23475,6 +23483,7 @@ paths:
         - sales.invalid_requested_delivery_date
         - sales.item_key_not_material
         - sales.items_required
+        - sales.material_blocked_at_plant
         - sales.material_not_usable
         - sales.no_price
         - sales.order_delivered
@@ -23582,6 +23591,7 @@ paths:
         - sales.invalid_quantity
         - sales.item_key_not_material
         - sales.items_required
+        - sales.material_blocked_at_plant
         - sales.material_not_usable
         - sales.no_price
         - sales.order_delivered
@@ -24303,6 +24313,7 @@ paths:
         - sales.invalid_status
         - sales.item_key_not_material
         - sales.item_repeated
+        - sales.material_blocked_at_plant
         - sales.material_not_usable
         - sales.no_price
         - sales.nothing_changed
@@ -25679,6 +25690,7 @@ paths:
       description: "The tenant's materials (ADR-0082 §4, S1a), each as `getMaterial` gives it: its number, description, base unit, type, group and status, its plants and storage locations in the companies the caller may act in, and its alternative units. Filtered by number, plant, status, material type, material group and a unit's GTIN (S1a3); each `description` in the `language` asked for where the material has one, else its default (S1a2). Sortable by: `number`."
       x-permission: materials.material.read
       x-problem-codes:
+        - config.not_bootstrapped
         - request.invalid_order_by
         - request.invalid_page_size
         - request.invalid_page_token
@@ -25758,6 +25770,8 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
         "429":
           $ref: "#/components/responses/TooManyRequests"
     post:
@@ -25765,7 +25779,7 @@ paths:
       tags:
         - materials
       summary: Create a material
-      description: "Creates a material (ADR-0082 §4-§6, S1a): tenant-wide master data with its description, base unit of measure, material type and material group, extended to plants and their storage locations and given alternative units of measure. The company (`legal_entity_id`) is one the caller may act in (422 `request.reference_not_found`); the material is numbered from its `material` number range of the fiscal year of its date today (422 `config.no_number_range` when there is none) and the number is unique in the tenant (409 `materials.number_taken` when another company's range issued it). The base unit and every alternative unit are known units of measure (422 `materials.unknown_unit`); the type is one of the material types and the group one of the material groups the configuration allows (ADR-0082 As built S1a4): every type while `materials.material_types` lists none, else one it lists (422 `materials.unknown_material_type`), and any group while `materials.material_groups` lists none, else one it lists (422 `materials.unknown_material_group`). Each plant is an active org unit of kind `plant` in a company the caller may act in, given once (422 `materials.plant_invalid`, `materials.duplicate_plant`); each of its storage locations an active org unit of kind `storage_location` under that plant, given once (422 `materials.storage_location_invalid`, `materials.duplicate_storage_location`). An alternative unit is not the base unit (422 `materials.base_unit_conversion`) and is given once (422 `materials.duplicate_unit`); its conversion says how many base units `numerator` divided by `denominator` one of it is, both whole numbers from 1 to 1000000, never a decimal. Each unit of measure, the base unit (`base_unit_measures`) and each alternative unit (`measures`), may carry its dimensions, weights and GTIN (S1a3): every value a decimal above zero of up to ten digits and three decimals, never a number, given with its unit and the unit only with a value, a weight unit of mass, a volume unit of volume and a length unit of length, and a net weight no more than the gross (422 `materials.invalid_measures`; a unit no unit of measure, 422 `materials.unknown_unit`); a GTIN of 8, 12, 13 or 14 digits with its GS1 check digit (422 `materials.invalid_gtin`), on one unit of the request (422 `materials.duplicate_gtin`) and of no other material in the tenant, compared right-justified in 14 digits, whatever that material's status (409 `materials.gtin_taken`, naming it). Its `description` is its default one, in `description_language` (`en` when absent); `descriptions` gives it further ones (S1a2), each in a BCP 47 language with known subtags in their canonical form (422 `materials.unknown_language`), each language once and none in the default's (422 `materials.duplicate_language`). The base unit, the material type and the default's language do not change afterwards. Created `pending` with a material change of kind `create` (`pending_change_id`; ADR-0082 §9, S1b), whose approval request the role `process_owner` decides (`approveApprovalRequest`); approved, the material becomes `active`, rejected or withdrawn it stays `pending` and is used nowhere, its GTINs free for another material. The change lists the existing materials with the same description, white space and case aside, whatever their status, a pending one whose create change was rejected or withdrawn aside (`possible_duplicates`); a material with such a description is refused (409 `materials.duplicate_description`, naming them) unless the request sets `confirm_duplicate`. Two requests with one description wait for one another, so the second finds the first. Audited, and published as MaterialChanged and MaterialChangeChanged. A retry with the same `Idempotency-Key` answers the material created. Human-only (`x-agent: false`)."
+      description: "Creates a material (ADR-0082 §4-§6, S1a): tenant-wide master data with its description, base unit of measure, material type and material group, extended to plants and their storage locations and given alternative units of measure. The company (`legal_entity_id`) is one the caller may act in (422 `request.reference_not_found`); the material is numbered from its `material` number range of the fiscal year of its date today (422 `config.no_number_range` when there is none) and the number is unique in the tenant (409 `materials.number_taken` when another company's range issued it). The base unit and every alternative unit are known units of measure (422 `materials.unknown_unit`); the type is one of the material types and the group one of the material groups the configuration allows (ADR-0082 As built S1a4): every type while `materials.material_types` lists none, else one it lists (422 `materials.unknown_material_type`), and any group while `materials.material_groups` lists none, else one it lists (422 `materials.unknown_material_group`). Each plant is an active org unit of kind `plant` in a company the caller may act in, given once (422 `materials.plant_invalid`, `materials.duplicate_plant`); each of its storage locations an active org unit of kind `storage_location` under that plant, given once (422 `materials.storage_location_invalid`, `materials.duplicate_storage_location`); its `status`, the material's status at the plant (ADR-0082 As built S1a5), one of the configuration's plant statuses (422 `materials.unknown_plant_status`), in force from `status_valid_from` (only with a status, 422 `materials.invalid_plant_status`). An alternative unit is not the base unit (422 `materials.base_unit_conversion`) and is given once (422 `materials.duplicate_unit`); its conversion says how many base units `numerator` divided by `denominator` one of it is, both whole numbers from 1 to 1000000, never a decimal. Each unit of measure, the base unit (`base_unit_measures`) and each alternative unit (`measures`), may carry its dimensions, weights and GTIN (S1a3): every value a decimal above zero of up to ten digits and three decimals, never a number, given with its unit and the unit only with a value, a weight unit of mass, a volume unit of volume and a length unit of length, and a net weight no more than the gross (422 `materials.invalid_measures`; a unit no unit of measure, 422 `materials.unknown_unit`); a GTIN of 8, 12, 13 or 14 digits with its GS1 check digit (422 `materials.invalid_gtin`), on one unit of the request (422 `materials.duplicate_gtin`) and of no other material in the tenant, compared right-justified in 14 digits, whatever that material's status (409 `materials.gtin_taken`, naming it). Its `description` is its default one, in `description_language` (`en` when absent); `descriptions` gives it further ones (S1a2), each in a BCP 47 language with known subtags in their canonical form (422 `materials.unknown_language`), each language once and none in the default's (422 `materials.duplicate_language`). The base unit, the material type and the default's language do not change afterwards. Created `pending` with a material change of kind `create` (`pending_change_id`; ADR-0082 §9, S1b), whose approval request the role `process_owner` decides (`approveApprovalRequest`); approved, the material becomes `active`, rejected or withdrawn it stays `pending` and is used nowhere, its GTINs free for another material. The change lists the existing materials with the same description, white space and case aside, whatever their status, a pending one whose create change was rejected or withdrawn aside (`possible_duplicates`); a material with such a description is refused (409 `materials.duplicate_description`, naming them) unless the request sets `confirm_duplicate`. Two requests with one description wait for one another, so the second finds the first. Audited, and published as MaterialChanged and MaterialChangeChanged. A retry with the same `Idempotency-Key` answers the material created. Human-only (`x-agent: false`)."
       x-permission: materials.material.write
       x-agent: false
       x-problem-codes:
@@ -25786,6 +25800,7 @@ paths:
         - materials.gtin_taken
         - materials.invalid_gtin
         - materials.invalid_measures
+        - materials.invalid_plant_status
         - materials.invalid_status
         - materials.number_taken
         - materials.plant_invalid
@@ -25794,6 +25809,7 @@ paths:
         - materials.unknown_language
         - materials.unknown_material_group
         - materials.unknown_material_type
+        - materials.unknown_plant_status
         - materials.unknown_unit
         - request.validation_failed
         - workflow.no_policy
@@ -25858,7 +25874,8 @@ paths:
       summary: Get a material
       description: "One material (ADR-0082 §4, S1a) with its number, the company that numbered it, its description, base unit, type, group and status, its plants and their storage locations in the companies the caller may act in, each with its code and name, and its alternative units with their conversions; its descriptions in every language it has, and its `description` in the `language` asked for, else its default (S1a2)."
       x-permission: materials.material.read
-      x-problem-codes: []
+      x-problem-codes:
+        - config.not_bootstrapped
       parameters:
         - $ref: "#/components/parameters/Id"
         - name: language
@@ -25888,6 +25905,8 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
         "429":
           $ref: "#/components/responses/TooManyRequests"
     patch:
@@ -25895,7 +25914,7 @@ paths:
       tags:
         - materials
       summary: Request a change of a material
-      description: "Requests a change of a material's description, further descriptions, material group, status, plants or alternative units with the caller's version of it (`If-Match`; 412 when another change came first; ADR-0082 §9, S1b). JSON Merge Patch (RFC 7396): absent fields are unchanged; `reason` is kept on the change. The number, the base unit and the material type do not change. `status` moves between `active` and `blocked` (422 `materials.unknown_status` for another value). `plants` replaces the material's plants in the companies the caller may act in, each with its storage locations, and leaves those of other companies as they are; `alternative_units` replaces its alternative units, an empty list removing them; `descriptions` replaces its further descriptions, an empty list removing them (S1a2), and `description` sets its default one; `base_unit_measures` replaces the base unit's dimensions, weights and GTIN, an empty object removing them, and each alternative unit's `measures` are replaced with `alternative_units` (S1a3); each is checked as `createMaterial` checks it (a `material_group` the change sets one the configuration allows, 422 `materials.unknown_material_group`; a group the change leaves as it is not checked, so a material created before the configuration listed groups keeps its own), a GTIN also against the units the change keeps (422 `materials.duplicate_gtin`) and again when the change is applied (409 `materials.gtin_taken` on the approval when another material took it meanwhile). A change that would leave the material as it is is refused (422 `materials.nothing_to_change`), as is a change of a `pending` material (409 `materials.invalid_status`) or of one with a pending change (409 `materials.change_pending`), but a block. A change that only blocks the material is applied at once, a pending change or not (the material answered blocked, with a material change of kind `block`, applied, read with `listMaterialChanges?material_id=&kind=block`); a change keeps only the fields it changes, so a pending update approved later leaves the block in place. Any other opens a pending material change (kind `unblock` when it only sets the status `active`, `update` otherwise; the material answered as it is, naming it in `pending_change_id`, `GET /v1/material-changes/{id}`), applied to the material as it is then when its approval request is approved by the role `process_owner`, and leaving it as it is when it is rejected or withdrawn. Audited with the values before and after, and published as MaterialChangeChanged, and MaterialChanged when the material changes. Human-only (`x-agent: false`)."
+      description: "Requests a change of a material's description, further descriptions, material group, status, plants or alternative units with the caller's version of it (`If-Match`; 412 when another change came first; ADR-0082 §9, S1b). JSON Merge Patch (RFC 7396): absent fields are unchanged; `reason` is kept on the change. The number, the base unit and the material type do not change. `status` moves between `active` and `blocked` (422 `materials.unknown_status` for another value). `plants` replaces the material's plants in the companies the caller may act in, each with its storage locations and the material's status there (As built S1a5: a plant sent without `status` keeps the one it has; `status` null removes it), and leaves those of other companies as they are; `alternative_units` replaces its alternative units, an empty list removing them; `descriptions` replaces its further descriptions, an empty list removing them (S1a2), and `description` sets its default one; `base_unit_measures` replaces the base unit's dimensions, weights and GTIN, an empty object removing them, and each alternative unit's `measures` are replaced with `alternative_units` (S1a3); each is checked as `createMaterial` checks it (a `material_group` the change sets one the configuration allows, 422 `materials.unknown_material_group`; a group the change leaves as it is not checked, so a material created before the configuration listed groups keeps its own), a GTIN also against the units the change keeps (422 `materials.duplicate_gtin`) and again when the change is applied (409 `materials.gtin_taken` on the approval when another material took it meanwhile). A change that would leave the material as it is is refused (422 `materials.nothing_to_change`), as is a change of a `pending` material (409 `materials.invalid_status`) or of one with a pending change (409 `materials.change_pending`), but a block. A change that only blocks the material is applied at once, a pending change or not (the material answered blocked, with a material change of kind `block`, applied, read with `listMaterialChanges?material_id=&kind=block`); a change keeps only the fields it changes, so a pending update approved later leaves the block in place. Any other opens a pending material change (kind `unblock` when it only sets the status `active`, `update` otherwise; the material answered as it is, naming it in `pending_change_id`, `GET /v1/material-changes/{id}`), applied to the material as it is then when its approval request is approved by the role `process_owner`, and leaving it as it is when it is rejected or withdrawn. Audited with the values before and after, and published as MaterialChangeChanged, and MaterialChanged when the material changes. Human-only (`x-agent: false`)."
       x-permission: materials.material.write
       x-agent: false
       x-problem-codes:
@@ -25911,6 +25930,7 @@ paths:
         - materials.gtin_taken
         - materials.invalid_gtin
         - materials.invalid_measures
+        - materials.invalid_plant_status
         - materials.invalid_status
         - materials.nothing_to_change
         - materials.number_taken
@@ -25918,6 +25938,7 @@ paths:
         - materials.storage_location_invalid
         - materials.unknown_language
         - materials.unknown_material_group
+        - materials.unknown_plant_status
         - materials.unknown_status
         - materials.unknown_unit
         - request.validation_failed
@@ -42626,6 +42647,7 @@ paths:
         - materials.gtin_taken
         - materials.invalid_gtin
         - materials.invalid_measures
+        - materials.invalid_plant_status
         - materials.number_taken
         - materials.plant_invalid
         - materials.serial_managed_not_stocked
@@ -42635,6 +42657,7 @@ paths:
         # with a warning, a material whose type or group the configuration does not allow (ADR-0082 As built S1a4).
         - materials.unknown_material_group
         - materials.unknown_material_type
+        - materials.unknown_plant_status
         - materials.unknown_unit
         - partner.address_overlap
         - partner.backdated_address
@@ -42731,6 +42754,7 @@ paths:
         - procurement.invalid_stock_item
         - procurement.invalid_tolerance
         - procurement.legal_entity_not_active
+        - procurement.material_blocked_at_plant
         - procurement.mixed_currencies
         - procurement.no_gr_ir_account
         - procurement.not_stock_item
@@ -57669,7 +57693,7 @@ components:
         plant_id:
           type: string
           format: uuid
-          description: "With `storage_location_id`, makes the item a stock item of `material_id` (S1e; ADR-0082 As built): the plant (an org unit of kind `plant` of the order's legal entity) whose storage location its goods are received into. A stock item names its material, plant and storage location together, is assigned to no cost center (`account_assignment` `none`), is ordered in the company's currency, which its stock is valued in, of an active material kept at that storage location, in a unit of the material whose ordered quantity converts exactly to its base unit (422 `procurement.invalid_stock_item` otherwise). Its goods receipt (101) is also a material document (`material_document_id` on the goods receipt) that moves the stock, valued by the material's valuation in the plant (refused, receiving nothing, without one: 422 `inventory.no_valuation`); its WE entry debits the valuation class's stock account rather than `account_id` (at a standard price its quantity at the price, the rest on the class's price difference account), and its invoice's price difference goes to the stock as far as the stock still holds the invoiced quantity at a moving price, to the class's price difference account otherwise. A stock item is not returned to the supplier (122) yet. A released order's item keeps its plant and storage location (422 `procurement.invalid_change`); an order change that sends neither keeps them, and a kept item is checked only for its quantity's exact conversion, not again for its material's status or extension, so a change still brings down the open quantity of an item whose material was blocked since."
+          description: "With `storage_location_id`, makes the item a stock item of `material_id` (S1e; ADR-0082 As built): the plant (an org unit of kind `plant` of the order's legal entity) whose storage location its goods are received into. A stock item names its material, plant and storage location together, is assigned to no cost center (`account_assignment` `none`), is ordered in the company's currency, which its stock is valued in, of an active material kept at that storage location, in a unit of the material whose ordered quantity converts exactly to its base unit (422 `procurement.invalid_stock_item` otherwise). A new stock item of a material whose status at the plant refuses purchasing on the company's day today (`Material.plants[].status`, ADR-0082 As built S1a5) is refused (422 `procurement.material_blocked_at_plant` naming `items[i].plant_id`); an item a released order keeps is not. Its goods receipt (101) is also a material document (`material_document_id` on the goods receipt) that moves the stock, valued by the material's valuation in the plant (refused, receiving nothing, without one: 422 `inventory.no_valuation`); its WE entry debits the valuation class's stock account rather than `account_id` (at a standard price its quantity at the price, the rest on the class's price difference account), and its invoice's price difference goes to the stock as far as the stock still holds the invoiced quantity at a moving price, to the class's price difference account otherwise. A stock item is not returned to the supplier (122) yet. A released order's item keeps its plant and storage location (422 `procurement.invalid_change`); an order change that sends neither keeps them, and a kept item is checked only for its quantity's exact conversion, not again for its material's status or extension, so a change still brings down the open quantity of an item whose material was blocked since."
         storage_location_id:
           type: string
           format: uuid
@@ -67733,7 +67757,7 @@ components:
       additionalProperties: false
       properties:
         item_key: {type: string, minLength: 1, maxLength: 40, description: "A free-text key naming what is sold, as the company calls it. An item without a `unit_price` is priced by it (`createSalesPrice`). An item of a material has the material's number as its key: absent, it is taken; another is refused (422 `sales.item_key_not_material`)."}
-        material_id: {type: string, format: uuid, description: "The material sold (S1f1, `GET /v1/materials/{id}`): an `active` material of the tenant. Its number is the item's `item_key`, so the price records find it by that number, and its description the item's when `description` is absent; `quantity` is in its base unit or one of its alternative units, converting to the base unit exactly. Absent: the item is described by `description` and `item_key` alone."}
+        material_id: {type: string, format: uuid, description: "The material sold (S1f1, `GET /v1/materials/{id}`): an `active` material of the tenant. Its number is the item's `item_key`, so the price records find it by that number, and its description the item's when `description` is absent; `quantity` is in its base unit or one of its alternative units, converting to the base unit exactly. A new item of an order with a plant whose material's status there refuses sales on the company's day today (`Material.plants[].status`, ADR-0082 As built S1a5) is refused (422 `sales.material_blocked_at_plant`); an item an order keeps is not. Absent: the item is described by `description` and `item_key` alone."}
         description: {type: string, minLength: 1, maxLength: 200, description: "What is sold. Required for an item without `material_id` (422 `request.validation_failed`); for an item of a material it is the material's description when absent."}
         quantity: {$ref: "#/components/schemas/Quantity", description: "The quantity, more than zero, in a unit of measure of the reference data."}
         unit_price: {$ref: "#/components/schemas/Money", description: "The net price per `price_unit`, in the document's currency; it stays as entered, whatever the price records say (`price_source` `manual`), and is the item's final net price: the pricing procedure takes no discount off it. Absent: the item takes the price recorded for its `item_key`, valid on the document's date, in the item's unit and the document's currency: the customer's before the general one, then the latest `valid_from` (`price_source` `price_list`); an item with neither is refused (422 `sales.no_price`)."}
@@ -69770,6 +69794,8 @@ components:
           maxItems: 100
           items: {type: string, format: uuid}
           description: "The plant's storage locations the material is kept in: active org units of kind `storage_location` under the plant, each once; none when absent."
+        status: {type: [string, "null"], pattern: "^[A-Z0-9_-]{1,9}$", description: "The material's status at the plant (ADR-0082 As built S1a5; SAP MARC's MMSTA): one of the configuration's plant statuses (`materials.plant_statuses`, 422 `materials.unknown_plant_status`), refusing what it is configured to refuse of the material at the plant (a new purchase order item, a new sales order item delivered from it, the planning run's proposal). A creation's plant has none when it is absent or null. In a change, absent keeps the status the plant has (with its `status_valid_from`), so a change of a plant's storage locations leaves its status as it is; null removes it, which the change shows (`MaterialChangePlant.status` absent) for its approval."}
+        status_valid_from: {type: string, format: date, description: "The plant company's day the status is in force from; at once when absent. Given only with a `status` value (422 `materials.invalid_plant_status`)."}
     MaterialUnitInput:
       type: object
       description: "An alternative unit of measure of a material and its exact conversion: one of it is `numerator` divided by `denominator` base units (SAP MARM's UMREZ and UMREN)."
@@ -69914,6 +69940,23 @@ components:
           items: {$ref: "#/components/schemas/MaterialStorageLocation"}
           description: "Its storage locations, by code."
           readOnly: true
+        status: {$ref: "#/components/schemas/MaterialPlantStatus", description: "The material's status at the plant (As built S1a5); absent when it has none."}
+    MaterialPlantStatus:
+      type: object
+      description: "A material's status at a plant (ADR-0082 As built S1a5; SAP MARC's MMSTA and MMSTD with T141's per-function messages): one of the configuration's plant statuses, in force from `valid_from` (the plant company's day; at once when absent), refusing what `blocks` names of the material at the plant: a new purchase order item (`purchasing`), a new sales order item delivered from the plant (`sales`), the plant's planning run planning it (`planning`). Documents made before keep the material."
+      required: [code, description, blocks]
+      properties:
+        code: {type: string, description: "The status's code.", readOnly: true}
+        description: {type: string, description: "The status's description in the active configuration.", readOnly: true}
+        valid_from: {type: string, format: date, description: "The day it is in force from; absent: at once.", readOnly: true}
+        blocks:
+          type: array
+          items:
+            type: string
+            maxLength: 20
+            x-extensible-enum: [purchasing, sales, planning]
+          description: "What the status refuses, as the active configuration says: `purchasing`, `sales`, `planning`; empty when it refuses nothing. Open enumeration: values may be added within /v1."
+          readOnly: true
     MaterialUnit:
       type: object
       description: "An alternative unit of measure of a material: one of it is `numerator` divided by `denominator` base units."
@@ -70034,6 +70077,8 @@ components:
           items: {$ref: "#/components/schemas/MaterialStorageLocation"}
           description: "Its storage locations, as given."
           readOnly: true
+        status: {type: string, description: "The material's status the change gives it at the plant (As built S1a5); none when absent.", readOnly: true}
+        status_valid_from: {type: string, format: date, description: "The day the status is in force from; at once when absent.", readOnly: true}
     MaterialChangeRequested:
       type: object
       description: "What a material change asks for: the fields it sets, absent when it leaves them. A create's names the whole material; an update's `plants` replace the material's plants in the companies its requester could act in."

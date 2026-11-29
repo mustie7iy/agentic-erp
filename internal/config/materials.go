@@ -13,9 +13,12 @@ import (
 // nothing, so a tenant that has configured none keeps every one of the
 // platform's types and any well-formed group as before; once a list has an
 // entry, a material created or changed in it takes only what it lists.
+// PlantStatuses are the statuses a material may have at a plant (As built
+// S1a5): none, and no material has one.
 type Materials struct {
 	MaterialTypes  []MaterialType  `yaml:"material_types,omitempty" json:"material_types,omitempty"`
 	MaterialGroups []MaterialGroup `yaml:"material_groups,omitempty" json:"material_groups,omitempty"`
+	PlantStatuses  []PlantStatus   `yaml:"plant_statuses,omitempty" json:"plant_statuses,omitempty"`
 }
 
 // MaterialType is a material type the tenant uses, one of the platform's
@@ -142,6 +145,7 @@ func (v *validator) materials(c *Config) {
 		v.name(p, g.Name)
 		seen[g.Code] = true
 	}
+	v.plantStatuses(c)
 }
 
 // MaterialsTransitions checks the material types and groups against the
@@ -149,12 +153,13 @@ func (v *validator) materials(c *Config) {
 // activated, since materials name them and a change of a material keeps
 // what it does not change, as a price group is never removed
 // (PricingTransitions). Their names may change. So a list, once it has an
-// entry, never becomes empty again, which would stop the check.
+// entry, never becomes empty again, which would stop the check. Nor is a
+// plant status removed (plantStatusTransitions).
 func MaterialsTransitions(base, proposed *Config) []Finding {
 	if base == nil {
 		return nil
 	}
-	var out []Finding
+	out := plantStatusTransitions(base, proposed)
 	for _, was := range base.Materials.MaterialTypes {
 		if _, ok := proposed.Materials.MaterialType(was.Code); !ok {
 			out = append(out, Finding{Severity: SevError, Path: "materials.material_types[" + was.Code + "]",

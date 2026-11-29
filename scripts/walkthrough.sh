@@ -14257,7 +14257,8 @@ step_material() {
   far=$(field .id)
   QUIET=1 api 200 '' activateOrgUnit -p "id=$far" -if-match "$ETAG"
   say "Ada configures the material types Maple uses, all but services, and its material groups (SAP's T134 and"
-  say "T023, from memory; ADR-0082 As built S1a4). They post nothing: tier 2, as price groups are:"
+  say "T023, from memory; ADR-0082 As built S1a4), and the statuses a material may have at a plant, each saying what it"
+  say "refuses there (SAP's MMSTA and T141, from memory; As built S1a5). They post nothing: tier 2, as price groups are:"
   QUIET=1 api 200 '' listConfigVersions -p is_active=true
   base=$(field '.items[0].number')
   jq "{title: \"Material types and groups\", rationale: \"Maple's material master (S1a4)\", base_version: $base,
@@ -14265,7 +14266,9 @@ step_material() {
       {code: \"semi_finished\", name: \"Semi-finished goods\"}, {code: \"finished_good\", name: \"Finished goods\"},
       {code: \"trading_good\", name: \"Trading goods\"}, {code: \"non_stock\", name: \"Non-stock materials\"}],
       material_groups: ([\"BRACKETS\", \"FASTENERS\", \"FURNITURE\", \"GAUGES\", \"LATCHES\", \"NUTS\", \"OILS\", \"SEALANTS\", \"SEALS\",
-        \"TOOLS\", \"WASHERS\"] | map({code: ., name: (.[0:1] + (.[1:] | ascii_downcase))}))})}" "$WORK/last.json" >"$WORK/material_lists.json"
+        \"TOOLS\", \"WASHERS\"] | map({code: ., name: (.[0:1] + (.[1:] | ascii_downcase))})),
+      plant_statuses: [{code: \"NP\", description: \"Not purchased at the plant\", purchasing: \"refuse\"},
+        {code: \"PH\", description: \"Phased out at the plant\", purchasing: \"refuse\", sales: \"refuse\", planning: \"refuse\"}]})}" "$WORK/last.json" >"$WORK/material_lists.json"
   api 201 '"change request \(.number), \(.status): \(.title)"' createChangeRequest -body @material_lists.json
   cr=$(field .id)
   api 200 '"\(.status), tier \(.tier): \([.items[].path] | join(", "))"' submitChangeRequest -p "id=$cr" -if-match "$ETAG"
@@ -14380,7 +14383,7 @@ step_material() {
 # bracket; a second change of it is refused while that waits; Priya
 # approves. A change of its group is rejected and leaves it as it was.
 step_material_governance() {
-  heading "Step 123 — Material governance: a material with another's description refused unless confirmed, its possible duplicate listed for the approver, who rejects it; an unblock approved; a second pending change refused; a rejected change leaving the material as it was"
+  heading "Step 123 — Material governance: a material with another's description refused unless confirmed, its possible duplicate listed for the approver, who rejects it; an unblock approved; a second pending change refused; a rejected change leaving the material as it was; a status at the Toronto plant refusing purchasing approved, an order item of the bracket there refused, the status lifted"
   local material=$MATERIAL second request version
   [ -n "$material" ] || fail "step 122's material is not there"
   as mira
@@ -14427,7 +14430,45 @@ step_material_governance() {
   QUIET=1 api 200 '' getMaterial -p "id=$material"
   expect "the material after the rejection" "$(field '"\(.material_group) \(.version) \(.pending_change_id // "none")"')" "BRACKETS $version none"
   api 200 '.items[] | "  change \(.number) (\(.kind)): \(.status)"' listMaterialChanges -p "material_id=$material"
+  material_plant_status "$material"
   passed
+}
+
+# material_plant_status is S1a5 (ADR-0082 As built S1a5): Mira gives the
+# bracket the status NP at the Toronto plant, which refuses purchasing
+# there, as a change of its plant that Priya approves; Ben's order of the
+# bracket into Toronto's main store is refused naming the item's plant;
+# Mira lifts the status, sending it as null, Priya approves, and
+# the bracket is ordered again from step 130 on.
+material_plant_status() {
+  local material=$1 stores="[\"$MAIN_STORE\", \"$SPARES_STORE\"]" order
+  say "Tyrell stops supplying the bracket to Toronto until its tooling is moved; Mira gives the bracket the status NP"
+  say "there, a change of its Toronto plant, which waits for Priya as the plant's storage locations do (S1a5):"
+  QUIET=1 api 200 '' getMaterial -p "id=$material"
+  api 200 '"material \(.number): change \(.pending_change_number) pending"' updateMaterial -p "id=$material" -if-match "$ETAG" \
+    -body "{\"plants\": [{\"plant_id\": \"$PLANT\", \"storage_location_ids\": $stores, \"status\": \"NP\"}], \"reason\": \"Tyrell moves its tooling\"}"
+  approve priya "$(material_request "$material")" "Until the tooling is moved."
+  as mira
+  api 200 '.plants[] | "  plant \(.plant_code): status \(.status.code // "none") \(.status.description // "") refusing \(.status.blocks // [] | join(", "))"' getMaterial -p "id=$material"
+  expect "the bracket's status at Toronto" "$(field '.plants[0].status | "\(.code) \(.blocks | join(","))"')" "NP purchasing"
+  as ben
+  accounts
+  order="{\"legal_entity_id\": \"$LE\", \"supplier_id\": \"$SUPPLIER\", \"currency\": \"CAD\", \"order_date\": \"$TODAY\", \"items\": [
+    {\"material_id\": \"$material\", \"description\": \"Machined bracket M10\", \"quantity\": {\"value\": \"10\", \"unit\": \"EA\"}, \"unit_price\": {\"amount\": \"2.50\", \"currency\": \"CAD\"},
+     \"account_id\": \"$(account 6000)\", \"plant_id\": \"$PLANT\", \"storage_location_id\": \"$MAIN_STORE\"}]}"
+  say "Ben's order of ten brackets into Toronto's main store is refused while the status stands:"
+  refused 422 procurement.material_blocked_at_plant createPurchaseOrder -body "$order"
+  expect "the refused item's field" "$(field '.errors[0].field')" "items[0].plant_id"
+  as mira
+  say "The tooling is moved; Mira lifts the status, sending it as null (a plant sent without its status keeps it), and"
+  say "Priya approves:"
+  QUIET=1 api 200 '' getMaterial -p "id=$material"
+  QUIET=1 api 200 '' updateMaterial -p "id=$material" -if-match "$ETAG" \
+    -body "{\"plants\": [{\"plant_id\": \"$PLANT\", \"storage_location_ids\": $stores, \"status\": null}], \"reason\": \"Tooling moved\"}"
+  approve priya "$(material_request "$material")" "Tooling moved."
+  as mira
+  QUIET=1 api 200 '' getMaterial -p "id=$material"
+  expect "the bracket's status at Toronto lifted" "$(field '.plants[0].status.code // "none"')" "none"
 }
 
 # stock reads the material's stock at a storage location ("none" when it
