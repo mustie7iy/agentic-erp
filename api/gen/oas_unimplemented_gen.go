@@ -1145,6 +1145,36 @@ func (UnimplementedHandler) ConfirmDunningRun(ctx context.Context, params Confir
 	return r, ht.ErrNotImplemented
 }
 
+// ConfirmOutboundDeliveryProofOfDelivery implements confirmOutboundDeliveryProofOfDelivery operation.
+//
+// Records the customer's proof of delivery of a goods-issued outbound delivery (S2a2; ADR-0083 As
+// built S2a2; SAP VLPOD, from memory), or corrects the one recorded, at the version read (`If-Match`;
+// 412 `request.version_mismatch`). Only a delivery whose goods issue is posted is confirmed (409
+// `shipping.goods_issue_not_posted` while it is `created`, its partial goods issues included: it is
+// confirmed as a whole once its goods issue closes it; `shipping.goods_issue_reversed` once reversed).
+// The body names the day the customer received it, not before its goods issue's day nor after the
+// company's date today (422 `shipping.invalid_received_date`), who signed for it at the customer if
+// given (`signed_by`, kept as personal data of the customer), and each item received other than as
+// issued, once (422 `shipping.item_repeated`), of an item the delivery has (422
+// `shipping.unknown_item`), with a quantity of zero or more (422 `shipping.invalid_quantity`) in the
+// item's unit (422 `shipping.unit_mismatch`) of at most what its goods issues issued and were not
+// reversed (422 `shipping.exceeds_issued_quantity`); an item not named is received as issued. An item
+// received short names why (`difference_reason`: `short` or `damaged`, 422
+// `shipping.unknown_difference_reason` for another; 422 `shipping.difference_reason_required`
+// without), and one received in full names none (422 `shipping.unexpected_difference_reason`). A
+// second confirmation replaces the first in full, naming who recorded it and when; the audit records
+// keep both. It changes nothing in stock and posts nothing: a difference is reported, not returned,
+// credited or claimed, and billing bills what was issued as before. Once confirmed, the delivery's
+// goods issue and its partial goods issues are not reversed (409
+// `shipping.proof_of_delivery_recorded`): what the customer sends back is a return. Audited, and
+// published as OutboundDeliveryChanged, which names no person. A retry with the same `Idempotency-Key`
+// answers the delivery as it left it. Human-only (`x-agent: false`); the delivery's write permission.
+//
+// POST /v1/outbound-deliveries/{id}:confirmProofOfDelivery
+func (UnimplementedHandler) ConfirmOutboundDeliveryProofOfDelivery(ctx context.Context, req *OutboundDeliveryProofOfDeliveryInput, params ConfirmOutboundDeliveryProofOfDeliveryParams) (r ConfirmOutboundDeliveryProofOfDeliveryRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
 // ConfirmReturnReceipt implements confirmReturnReceipt operation.
 //
 // Records that quantities of a `confirmed` returns order's items arrived on a date (ADR-0067, As built
@@ -11706,27 +11736,29 @@ func (UnimplementedHandler) ReverseMaterialDocument(ctx context.Context, params 
 // Reverses an outbound delivery's goods issue (ADR-0083 As built S2b3; SAP VL09, from memory), once,
 // at the version read (`If-Match`; 412 `request.version_mismatch`): one whose goods issue is not
 // posted is refused (409 `shipping.goods_issue_not_posted`), as is one reversed already (409
-// `shipping.goods_issue_reversed`). Its goods issue's material document is reversed by one of movement
-// type `602` (`reversal_material_document_id`), posted on the company's date today in its time zone,
-// naming the 601 (`reversal_of_id`) and, as its `reference`, the delivery's number: each line gives
-// back to the storage location what its 601 line issued, at the value it took (at a standard price
-// changed since, the difference on the valuation class's price difference account), posted in one WA
-// journal entry from the cost of goods sold account back to the stock account; no open physical
-// inventory count document may count the material there (409 `inventory.posting_blocked`, S2c), and
-// the ledger's refusals apply (such as 422 `ledger.period_not_open`). The order's delivery by the
-// goods issue is reversed (`listSalesDeliveries`: its `reversal_date` and
-// `reversal_material_document_id`): each order item's `delivered_quantity` falls by what the goods
-// issue delivered, which is open again for another delivery, unless the order item is billed beyond
-// what then stays delivered (409 `sales.delivery_billed`): its billing document is cancelled first
-// (`cancelBillingDocument`). The reversal waits for, and is waited for by, the availability check of
-// its materials at the plant, so a check never counts the stock given back against the demand before
-// it. Each line of a batch-managed material gives its batch back what it issued, and one of a
-// serial-managed material takes its serial numbers into stock at the storage location again, unless
-// one is in stock again since (409 `inventory.serial_in_stock`, naming it: received again by another
-// document) (S2f2, S2g2). Trade compliance is not asked again. The delivery is `goods_issue_reversed`
-// and changes no more but for its shipment. Audited, and published as OutboundDeliveryChanged,
-// MaterialDocumentPosted and SalesOrderDeliveryReversed. A retry with the same `Idempotency-Key`
-// answers the delivery as it left it. Human-only (`x-agent: false`); the goods issue's permission.
+// `shipping.goods_issue_reversed`), and one whose customer's receipt is confirmed (409
+// `shipping.proof_of_delivery_recorded`, S2a2: what the customer sends back is a return). Its goods
+// issue's material document is reversed by one of movement type `602`
+// (`reversal_material_document_id`), posted on the company's date today in its time zone, naming the
+// 601 (`reversal_of_id`) and, as its `reference`, the delivery's number: each line gives back to the
+// storage location what its 601 line issued, at the value it took (at a standard price changed since,
+// the difference on the valuation class's price difference account), posted in one WA journal entry
+// from the cost of goods sold account back to the stock account; no open physical inventory count
+// document may count the material there (409 `inventory.posting_blocked`, S2c), and the ledger's
+// refusals apply (such as 422 `ledger.period_not_open`). The order's delivery by the goods issue is
+// reversed (`listSalesDeliveries`: its `reversal_date` and `reversal_material_document_id`): each
+// order item's `delivered_quantity` falls by what the goods issue delivered, which is open again for
+// another delivery, unless the order item is billed beyond what then stays delivered (409
+// `sales.delivery_billed`): its billing document is cancelled first (`cancelBillingDocument`). The
+// reversal waits for, and is waited for by, the availability check of its materials at the plant, so a
+// check never counts the stock given back against the demand before it. Each line of a batch-managed
+// material gives its batch back what it issued, and one of a serial-managed material takes its serial
+// numbers into stock at the storage location again, unless one is in stock again since (409
+// `inventory.serial_in_stock`, naming it: received again by another document) (S2f2, S2g2). Trade
+// compliance is not asked again. The delivery is `goods_issue_reversed` and changes no more but for
+// its shipment. Audited, and published as OutboundDeliveryChanged, MaterialDocumentPosted and
+// SalesOrderDeliveryReversed. A retry with the same `Idempotency-Key` answers the delivery as it left
+// it. Human-only (`x-agent: false`); the goods issue's permission.
 //
 // POST /v1/outbound-deliveries/{id}:reverseGoodsIssue
 func (UnimplementedHandler) ReverseOutboundDeliveryGoodsIssue(ctx context.Context, params ReverseOutboundDeliveryGoodsIssueParams) (r ReverseOutboundDeliveryGoodsIssueRes, _ error) {
@@ -11738,9 +11770,10 @@ func (UnimplementedHandler) ReverseOutboundDeliveryGoodsIssue(ctx context.Contex
 // Reverses one partial goods issue of an outbound delivery (S2b5; ADR-0083 As built S2b5), once, at
 // the delivery's version read (`If-Match`; 412 `request.version_mismatch`): the body names it by
 // `goods_issue_no` (422 `shipping.unknown_goods_issue` when the delivery has none of that number), and
-// one reversed already is refused (409 `shipping.goods_issue_reversed`). Its material document is
-// reversed by one of movement type `602` naming it, posted as the goods issue's reversal is
-// (`reverseOutboundDeliveryGoodsIssue`): on the company's date today, giving back to the storage
+// one reversed already is refused (409 `shipping.goods_issue_reversed`), as is any once the delivery's
+// receipt by the customer is confirmed (409 `shipping.proof_of_delivery_recorded`, S2a2). Its material
+// document is reversed by one of movement type `602` naming it, posted as the goods issue's reversal
+// is (`reverseOutboundDeliveryGoodsIssue`): on the company's date today, giving back to the storage
 // location what each line issued at the value it took (a batch its quantity, a serial number into
 // stock unless it is in stock again since, 409 `inventory.serial_in_stock`), its WA entry taking the
 // cost of goods sold back. The order's delivery by it is reversed, so the order item's

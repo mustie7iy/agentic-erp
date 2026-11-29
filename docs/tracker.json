@@ -6174,9 +6174,16 @@
       "c": []
      },
      {
+      "s": "D",
+      "t": "A sales administrator confirms a goods-issued outbound delivery as received by the customer, as a whole once its goods issue closes it: the day received, who signed for it if given, and per item the quantity received with the reason (short or damaged) where less than issued; corrected with If-Match; audited and published naming no person; no stock change, posting, return, credit memo, billing or revenue change; once confirmed, the goods issue and its partial goods issues are not reversed",
+      "r": "S2a2 · docs/design/plan-supply-chain.md §S2a2 · ADR-0083 As built S2a2 · db/migrations/000515 · shipping.outbound_delivery_proof, _proof_item · confirmOutboundDeliveryProofOfDelivery · OutboundDelivery.proof_of_delivery · OutboundDeliveryChanged proof_of_delivery · shipping.invalid_received_date, shipping.exceeds_issued_quantity, shipping.difference_reason_required, shipping.unexpected_difference_reason, shipping.unknown_difference_reason, shipping.proof_of_delivery_recorded · records inventory signed_by_name, recorded_by_name · demandagent never list · TestProofOfDelivery, TestProofOfDeliveryRefusals, TestProofOfDeliveryDatabaseFailures, TestProofOfDeliveryRules, TestProofOfDeliveryAsOwner, TestProofOfDeliveryDownRefused · walkthrough step_goods_issue (goods_issue_partial, step 143)",
+      "src": "po:2026-11-17 · adr:ADR-0083",
+      "c": []
+     },
+     {
       "s": "T",
-      "t": "later: delivery variants: packing and handling units, shipping points and routes, delivery split and grouping, proof of delivery, delivery notes, returns deliveries as a document of their own with its goods receipt, into blocked or quality inspection stock, the 653's reversal, a receipt naming the delivery it returns at that delivery's cost, a returned serial number checked against the customer's deliveries, a warehouse system's return receipt (after the plan's slices; product owner 2026-11-17; returns received into stock split off as S2b4)",
-      "r": "docs/design/plan-supply-chain.md §S2a, Later; §S2b4, Later",
+      "t": "later: delivery variants: packing and handling units, shipping points and routes, delivery split and grouping, a proof of delivery reported by a carrier or transport system, billing and revenue recognition held until the proof of delivery (a money rule, for the product owner), a reported difference raising a return, credit memo or claim, proof of delivery required per customer, delivery notes, returns deliveries as a document of their own with its goods receipt, into blocked or quality inspection stock, the 653's reversal, a receipt naming the delivery it returns at that delivery's cost, a returned serial number checked against the customer's deliveries, a warehouse system's return receipt (after the plan's slices; product owner 2026-11-17; returns received into stock split off as S2b4, proof of delivery confirmed by a person as S2a2)",
+      "r": "docs/design/plan-supply-chain.md §S2a, Later; §S2a2, Later; §S2b4, Later",
       "src": "baseline",
       "c": []
      },

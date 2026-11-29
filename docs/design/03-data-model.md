@@ -7550,6 +7550,27 @@ erDiagram
   of `delivery_outbound_delivery_once`): an outbound delivery's partial
   goods issues and its goods issue each write a sales delivery of their
   own.
+- S2a2 (migration 000515; ADR-0083 As built S2a2): proofs of delivery.
+  `shipping.outbound_delivery_proof`: one per delivery (the primary key),
+  of its own customer (`outbound_delivery_proof_delivery_fkey` on the
+  delivery's `outbound_delivery_customer_once`), while its goods issue is
+  posted and not reversed, received on or after the goods issue's day
+  (`outbound_delivery_proof_issued`, a constraint trigger); who signed
+  for it, 1 to 80 characters when given
+  (`outbound_delivery_proof_signed_by_check`), and who recorded it last,
+  when, and their name, 1 to 200 characters
+  (`outbound_delivery_proof_recorded_by_check`). Corrected in place;
+  never deleted nor moved to another delivery or customer
+  (`outbound_delivery_proof_fixed`). `shipping.outbound_delivery_proof_item`:
+  per item of the delivery (`outbound_delivery_proof_item_item_fkey`,
+  `_proof_fkey`), what was issued, not below zero
+  (`outbound_delivery_proof_item_issued_check`), and received, from zero
+  to that (`_received_check`), a reason `short` or `damaged`
+  (`_reason_check`) exactly when less (`_difference`); what was issued
+  never changes and nothing is deleted (`outbound_delivery_proof_item_kept`).
+  Once a proof exists the delivery's status stays `goods_issued` and no
+  partial goods issue of it is reversed (`outbound_delivery_proof_kept`,
+  `outbound_delivery_partial_issue_proof_kept`).
 
 ## 3.37 Material requirements planning (`mrp`)
 

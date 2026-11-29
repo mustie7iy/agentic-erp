@@ -111,6 +111,7 @@ var operationRolesOidc = map[string][]string{
 	CompleteCloseTaskOperation:                           []string{},
 	CompleteYearCloseTaskOperation:                       []string{},
 	ConfirmDunningRunOperation:                           []string{},
+	ConfirmOutboundDeliveryProofOfDeliveryOperation:      []string{},
 	ConfirmReturnReceiptOperation:                        []string{},
 	ConfirmReturnsOrderOperation:                         []string{},
 	ConfirmSalesDeliveryOperation:                        []string{},

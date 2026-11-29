@@ -70,8 +70,9 @@ func downRefused(t *testing.T, down string, tenant uuid.UUID, rows []stmt, want 
 // returns into stock), batch 99S's of 000506 (period lot sizes),
 // batch 100S's of 000507 (movement reasons) and 000508 (partial goods
 // issues), batch 101S's of 000511 (receipts due late) and batch 102S's
-// of 000514 and 000513 (stock types) revert what their ups added, so that
-// each up applies again after its down (06 §6.4: a down reverts its up, and
+// of 000514 and 000513 (stock types) and 000515 (proofs of delivery)
+// revert what their ups added, so that each up applies again after its
+// down (06 §6.4: a down reverts its up, and
 // TestMigrationsRevertCleanly, reverting the whole chain, would not see
 // one that left its columns behind).
 func TestDownsRevert(t *testing.T) {
@@ -109,6 +110,7 @@ func TestDownsRevert(t *testing.T) {
 				AND conname = 'material_document_movement_type_check' AND pg_get_constraintdef(oid) LIKE '%''122''%')`},
 		{[]string{"000505_validate_customer_return_stock", "000504_customer_return_stock"}, "sales", "return_receipt_posting", "receipt_id", ""},
 		{[]string{"000507_movement_reasons"}, "inventory", "movement", "reason_code", ""},
+		{[]string{"000515_proof_of_delivery"}, "shipping", "outbound_delivery_proof", "received_date", ""},
 		{[]string{"000508_partial_goods_issue"}, "shipping", "outbound_delivery_partial_issue", "issue_no", ""},
 		{[]string{"000514_validate_stock_types", "000513_stock_types"}, "inventory", "movement", "stock_type", ""},
 	} {
