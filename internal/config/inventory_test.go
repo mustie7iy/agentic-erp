@@ -21,10 +21,10 @@ func withMovementReasons(t *testing.T) *Config {
 	return c
 }
 
-// TestMovementReasonsValid: reasons of movement types a person posts, each
-// type once and each code once in it, with a description, validate, as
-// does a document without the section; each rule refuses the setting's
-// own path (S1c2).
+// TestMovementReasonsValid: reasons of movement types a person posts or a
+// count's differences post (S2d3), each type once and each code once in
+// it, with a description, validate, as does a document without the
+// section; each rule refuses the setting's own path (S1c2).
 func TestMovementReasonsValid(t *testing.T) {
 	if fs := Validate(withMovementReasons(t), currency.Seeded()); HasErrors(fs) {
 		t.Fatalf("two types' reasons: got %v, want no errors", fs)
@@ -39,6 +39,8 @@ func TestMovementReasonsValid(t *testing.T) {
 		path, message string
 	}{
 		{"a type with reasons it does not require", func(i *Inventory) { i.MovementTypes[0].ReasonRequired = false }, "", ""},
+		{"a count's loss (S2d3)", func(i *Inventory) { i.MovementTypes[1].MovementType = "702" }, "", ""},
+		{"a count's gain (S2d3)", func(i *Inventory) { i.MovementTypes[1].MovementType = "701" }, "", ""},
 		{"a reversal type", func(i *Inventory) { i.MovementTypes[1].MovementType = "312" }, "inventory.movement_types[1].movement_type", "a person posts"},
 		{"a goods receipt", func(i *Inventory) { i.MovementTypes[0].MovementType = "101" }, "inventory.movement_types[0].movement_type", "a person posts"},
 		{"a type twice", func(i *Inventory) { i.MovementTypes[1].MovementType = "551" }, "inventory.movement_types[551]", "duplicate movement type"},

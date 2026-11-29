@@ -99567,6 +99567,13 @@ type PhysicalInventoryCountInput struct {
 	ItemNo int32 `json:"item_no"`
 	// The quantity counted, zero or more, in the material's base unit or one of its alternative units.
 	Quantity Quantity `json:"quantity"`
+	// Why the count differs from the book (S2d3; SAP's reason for an inventory difference, from memory):
+	// the code of one of the configuration's reasons of the movement type the difference posts, `701` for
+	// a gain, `702` for a loss (`inventory.movement_types[].reasons`, `GET /v1/config-versions`; 422
+	// `inventory.unknown_movement_reason`). Required when the configuration says that type requires a
+	// reason (`reason_required`; 422 `inventory.movement_reason_required`), optional otherwise; none on a
+	// count equal to the book (422 `inventory.reason_without_difference`).
+	ReasonCode OptString `json:"reason_code"`
 }
 
 // GetItemNo returns the value of ItemNo.
@@ -99579,6 +99586,11 @@ func (s *PhysicalInventoryCountInput) GetQuantity() Quantity {
 	return s.Quantity
 }
 
+// GetReasonCode returns the value of ReasonCode.
+func (s *PhysicalInventoryCountInput) GetReasonCode() OptString {
+	return s.ReasonCode
+}
+
 // SetItemNo sets the value of ItemNo.
 func (s *PhysicalInventoryCountInput) SetItemNo(val int32) {
 	s.ItemNo = val
@@ -99587,6 +99599,11 @@ func (s *PhysicalInventoryCountInput) SetItemNo(val int32) {
 // SetQuantity sets the value of Quantity.
 func (s *PhysicalInventoryCountInput) SetQuantity(val Quantity) {
 	s.Quantity = val
+}
+
+// SetReasonCode sets the value of ReasonCode.
+func (s *PhysicalInventoryCountInput) SetReasonCode(val OptString) {
+	s.ReasonCode = val
 }
 
 // Merged schema.
@@ -99991,6 +100008,11 @@ type PhysicalInventoryEarlierCount struct {
 	// That person's name as it was when they entered it; absent for a count entered before names were
 	// kept.
 	CountedByName OptString `json:"counted_by_name"`
+	// The reason it named for its difference from the item's book quantity (S2d3); absent when it named
+	// none.
+	ReasonCode OptString `json:"reason_code"`
+	// That reason's description in the active configuration, as it is now; absent with it.
+	ReasonDescription OptString `json:"reason_description"`
 	// When the item was sent for a recount, which set this count aside.
 	RecountedAt time.Time `json:"recounted_at"`
 	// Who sent it for the recount.
@@ -100027,6 +100049,16 @@ func (s *PhysicalInventoryEarlierCount) GetCountedBy() uuid.UUID {
 // GetCountedByName returns the value of CountedByName.
 func (s *PhysicalInventoryEarlierCount) GetCountedByName() OptString {
 	return s.CountedByName
+}
+
+// GetReasonCode returns the value of ReasonCode.
+func (s *PhysicalInventoryEarlierCount) GetReasonCode() OptString {
+	return s.ReasonCode
+}
+
+// GetReasonDescription returns the value of ReasonDescription.
+func (s *PhysicalInventoryEarlierCount) GetReasonDescription() OptString {
+	return s.ReasonDescription
 }
 
 // GetRecountedAt returns the value of RecountedAt.
@@ -100074,6 +100106,16 @@ func (s *PhysicalInventoryEarlierCount) SetCountedByName(val OptString) {
 	s.CountedByName = val
 }
 
+// SetReasonCode sets the value of ReasonCode.
+func (s *PhysicalInventoryEarlierCount) SetReasonCode(val OptString) {
+	s.ReasonCode = val
+}
+
+// SetReasonDescription sets the value of ReasonDescription.
+func (s *PhysicalInventoryEarlierCount) SetReasonDescription(val OptString) {
+	s.ReasonDescription = val
+}
+
 // SetRecountedAt sets the value of RecountedAt.
 func (s *PhysicalInventoryEarlierCount) SetRecountedAt(val time.Time) {
 	s.RecountedAt = val
@@ -100116,6 +100158,12 @@ type PhysicalInventoryItem struct {
 	// That person's name as it was when they entered it (S2d2); absent with it, and for a count entered
 	// before names were kept.
 	CountedByName OptString `json:"counted_by_name"`
+	// The reason the count names for its difference from the book (S2d3), one of the configuration's
+	// reasons of the movement type it posts (`701` a gain, `702` a loss), which the line of its material
+	// document carries; absent when it names none.
+	ReasonCode OptString `json:"reason_code"`
+	// That reason's description in the active configuration, as it is now; absent with it.
+	ReasonDescription OptString `json:"reason_description"`
 	// Once the document is posted, the counted quantity less the book quantity, in the base unit: positive
 	// a gain, negative a loss, zero none (S2d); absent before.
 	Difference OptQuantity `json:"difference"`
@@ -100183,6 +100231,16 @@ func (s *PhysicalInventoryItem) GetCountedBy() OptUUID {
 // GetCountedByName returns the value of CountedByName.
 func (s *PhysicalInventoryItem) GetCountedByName() OptString {
 	return s.CountedByName
+}
+
+// GetReasonCode returns the value of ReasonCode.
+func (s *PhysicalInventoryItem) GetReasonCode() OptString {
+	return s.ReasonCode
+}
+
+// GetReasonDescription returns the value of ReasonDescription.
+func (s *PhysicalInventoryItem) GetReasonDescription() OptString {
+	return s.ReasonDescription
 }
 
 // GetDifference returns the value of Difference.
@@ -100263,6 +100321,16 @@ func (s *PhysicalInventoryItem) SetCountedBy(val OptUUID) {
 // SetCountedByName sets the value of CountedByName.
 func (s *PhysicalInventoryItem) SetCountedByName(val OptString) {
 	s.CountedByName = val
+}
+
+// SetReasonCode sets the value of ReasonCode.
+func (s *PhysicalInventoryItem) SetReasonCode(val OptString) {
+	s.ReasonCode = val
+}
+
+// SetReasonDescription sets the value of ReasonDescription.
+func (s *PhysicalInventoryItem) SetReasonDescription(val OptString) {
+	s.ReasonDescription = val
 }
 
 // SetDifference sets the value of Difference.

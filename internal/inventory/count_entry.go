@@ -8,30 +8,36 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/mustie7iy/agentic-erp/internal/config"
 	"github.com/mustie7iy/agentic-erp/internal/materials"
 	"github.com/mustie7iy/agentic-erp/internal/money"
 	"github.com/mustie7iy/agentic-erp/internal/platform/problem"
 	"github.com/mustie7iy/agentic-erp/internal/platform/reqctx"
 )
 
-// CountEntry is the quantity counted of an item, as a request enters it.
+// CountEntry is the quantity counted of an item, as a request enters it,
+// and the reason it names for its difference from the book (S2d3).
 type CountEntry struct {
 	ItemNo         int
 	Quantity, Unit string
+	ReasonCode     *string
 }
 
-// counting is an item's count checked: in the base unit and as entered.
+// counting is an item's count checked: in the base unit and as entered,
+// with its reason.
 type counting struct {
 	itemNo               int16
 	counted, entry, unit string
+	reason               *string
 }
 
 // EnterCount enters the quantities counted of a counting document's items
 // (ADR-0082 As built S2c; SAP MI04) at the caller's version: each item
 // counted once, in a unit of its material converted exactly to the base
-// unit, zero included. Once every item is counted the document is
-// counted. The document's row lock serializes entries; a material blocked
-// since is still counted.
+// unit, zero included, and naming a reason for its difference from the
+// book as the configuration allows and requires it (S2d3, countReason).
+// Once every item is counted the document is counted. The document's row
+// lock serializes entries; a material blocked since is still counted.
 func (e *Endpoints) EnterCount(ctx context.Context, id uuid.UUID, ifMatch func(CountDocument) error, entries []CountEntry) (CountDocument, error) {
 	tx, p, err := reqctx.Request(ctx)
 	if err != nil {
@@ -52,7 +58,11 @@ func (e *Endpoints) EnterCount(ctx context.Context, id uuid.UUID, ifMatch func(C
 	if err != nil {
 		return CountDocument{}, err
 	}
-	counts, err := checkCounts(d, entries, r)
+	inv, err := e.Settings.Inventory(ctx)
+	if err != nil {
+		return CountDocument{}, fmt.Errorf("inventory: movement reasons for count document %s: %w", d.Number, err)
+	}
+	counts, err := checkCounts(d, entries, r, inv)
 	if err != nil {
 		return CountDocument{}, err
 	}
@@ -69,8 +79,8 @@ func (e *Endpoints) EnterCount(ctx context.Context, id uuid.UUID, ifMatch func(C
 // checkCounts checks the entries against the document's items: each an
 // item of the document, once in the request and not counted before, its
 // quantity zero or more in a unit of its material and exact in the base
-// unit.
-func checkCounts(d CountDocument, entries []CountEntry, r refs) ([]counting, error) {
+// unit, and its reason one the configuration allows (countReason).
+func checkCounts(d CountDocument, entries []CountEntry, r refs, inv config.Inventory) ([]counting, error) {
 	byNo := make(map[int]CountItem, len(d.Items))
 	for _, it := range d.Items {
 		byNo[int(it.ItemNo)] = it
@@ -94,7 +104,10 @@ func checkCounts(d CountDocument, entries []CountEntry, r refs) ([]counting, err
 		if err != nil {
 			return nil, err
 		}
-		out = append(out, counting{itemNo: it.ItemNo, counted: money.PlainQuantity(base), entry: en.Quantity, unit: en.Unit})
+		if err := countReason(at+"reason_code", d, it, base, en.ReasonCode, inv); err != nil {
+			return nil, err
+		}
+		out = append(out, counting{itemNo: it.ItemNo, counted: money.PlainQuantity(base), entry: en.Quantity, unit: en.Unit, reason: en.ReasonCode})
 	}
 	return out, nil
 }
@@ -111,18 +124,22 @@ func countedQuantity(field string, m materials.Material, quantity, unit string) 
 	return converted(field, m, q, quantity, unit)
 }
 
-// writeCounts writes the counts, naming who counted, moves the document to
-// counted once every item is, and raises its version; it reads the
-// document back.
+// writeCounts writes the counts with their reasons, naming who counted,
+// moves the document to counted once every item is, and raises its
+// version; it reads the document back.
 func writeCounts(ctx context.Context, tx pgx.Tx, p reqctx.Principal, name string, d CountDocument, counts []counting) (CountDocument, error) {
-	nos, counted, entry, units := make([]int16, len(counts)), make([]string, len(counts)), make([]string, len(counts)), make([]string, len(counts))
+	n := len(counts)
+	nos, counted, entry, units, reasons := make([]int16, n), make([]string, n), make([]string, n), make([]string, n), make([]string, n)
 	for i, c := range counts {
 		nos[i], counted[i], entry[i], units[i] = c.itemNo, c.counted, c.entry, c.unit
+		if c.reason != nil {
+			reasons[i] = *c.reason
+		}
 	}
 	if _, err := tx.Exec(ctx, `UPDATE inventory.count_item i SET counted_quantity = x.c::numeric, entry_quantity = x.e::numeric, entry_uom_code = x.u,
-			counted_at = now(), counted_by = $2, counted_by_name = nullif($7, '')
-		FROM unnest($3::smallint[], $4::text[], $5::text[], $6::text[]) AS x (n, c, e, u)
-		WHERE i.count_document_id = $1 AND i.item_no = x.n AND i.counted_quantity IS NULL`, d.ID, p.ID, nos, counted, entry, units, name); err != nil {
+			counted_at = now(), counted_by = $2, counted_by_name = nullif($7, ''), reason_code = nullif(x.r, '')
+		FROM unnest($3::smallint[], $4::text[], $5::text[], $6::text[], $8::text[]) AS x (n, c, e, u, r)
+		WHERE i.count_document_id = $1 AND i.item_no = x.n AND i.counted_quantity IS NULL`, d.ID, p.ID, nos, counted, entry, units, name, reasons); err != nil {
 		return CountDocument{}, fmt.Errorf("inventory: counts of count document %s: %w", d.Number, err)
 	}
 	if _, err := tx.Exec(ctx, `UPDATE inventory.count_document d SET version = version + 1, updated_by = $2,
@@ -135,11 +152,19 @@ func writeCounts(ctx context.Context, tx pgx.Tx, p reqctx.Principal, name string
 }
 
 // documentCountRefs reads what the count documents name: their materials,
-// plants, storage locations and companies.
+// plants, storage locations and companies, and the reasons their counts
+// name (S2d3).
 func (e *Endpoints) documentCountRefs(ctx context.Context, ds []CountDocument) (refs, error) {
 	var ms, units, companies []uuid.UUID
 	for _, d := range ds {
 		ms, units, companies = append(ms, d.materialIDs()...), append(units, d.PlantID, d.StorageLocationID), append(companies, d.LegalEntityID)
 	}
-	return e.read(ctx, ms, units, nil, companies)
+	r, err := e.read(ctx, ms, units, nil, companies)
+	if err != nil {
+		return refs{}, err
+	}
+	if r.reasons, err = e.countReasons(ctx, ds); err != nil {
+		return refs{}, err
+	}
+	return r, nil
 }

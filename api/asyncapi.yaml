@@ -5353,7 +5353,8 @@ components:
         id and number or code, its status after it (`counting`), and each
         item recounted with its material by id and number and the count
         set aside, by its number among the item's counts, as it was
-        counted and by whom (a person's id, never a name). The item's next
+        counted and by whom (a person's id, never a name) and the reason
+        it named for its difference, if any (S2d3). The item's next
         count is `count_no` + 1. Nothing is posted: the stock moves only by
         the material documents its differences post, which publish
         MaterialDocumentPosted. `GET /v1/physical-inventory-documents/{id}`
@@ -7281,6 +7282,7 @@ components:
               counted_quantity: {$ref: '#/components/schemas/Quantity', description: "What it counted, in the material's base unit."}
               counted_at: {type: string, format: date-time, description: 'When it was entered.'}
               counted_by: {$ref: '#/components/schemas/Uuid', description: 'Who entered it: `identity.principal.id`.'}
+              reason_code: {type: string, description: "The reason it named for its difference from the book (S2d3), a code of the configuration's reasons of movement type 701 or 702 (`inventory.movement_types[].reasons`); absent when it named none."}
         version: {type: integer, description: "The count document's version after it."}
     RevenueContractChangedV1:
       type: object
