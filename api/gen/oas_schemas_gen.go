@@ -29567,6 +29567,7 @@ func (*ConflictHeaders) getLegalEntityTodayRes()                         {}
 func (*ConflictHeaders) getLiquidityForecastRes()                        {}
 func (*ConflictHeaders) getLiquidityForecastVarianceRes()                {}
 func (*ConflictHeaders) getMarginReportRes()                             {}
+func (*ConflictHeaders) getMaterialRes()                                 {}
 func (*ConflictHeaders) getMemoRecordRes()                               {}
 func (*ConflictHeaders) getOutgoingEInvoiceContentRes()                  {}
 func (*ConflictHeaders) getPeriodCloseRes()                              {}
@@ -29606,6 +29607,7 @@ func (*ConflictHeaders) listExpenseReportsRes()                          {}
 func (*ConflictHeaders) listForecastVarianceDocumentsRes()               {}
 func (*ConflictHeaders) listGroupAccountsRes()                           {}
 func (*ConflictHeaders) listLiquidityForecastFlowsRes()                  {}
+func (*ConflictHeaders) listMaterialsRes()                               {}
 func (*ConflictHeaders) listMemoRecordsRes()                             {}
 func (*ConflictHeaders) listPeriodCloseVariancesRes()                    {}
 func (*ConflictHeaders) listPeriodClosesRes()                            {}
@@ -106583,7 +106585,10 @@ type PurchaseOrderItem struct {
 	// to no cost center (`account_assignment` `none`), is ordered in the company's currency, which its
 	// stock is valued in, of an active material kept at that storage location, in a unit of the material
 	// whose ordered quantity converts exactly to its base unit (422 `procurement.invalid_stock_item`
-	// otherwise). Its goods receipt (101) is also a material document (`material_document_id` on the goods
+	// otherwise). A new stock item of a material whose status at the plant refuses purchasing on the
+	// company's day today (`Material.plants[].status`, ADR-0082 As built S1a5) is refused (422
+	// `procurement.material_blocked_at_plant` naming `items[i].plant_id`); an item a released order keeps
+	// is not. Its goods receipt (101) is also a material document (`material_document_id` on the goods
 	// receipt) that moves the stock, valued by the material's valuation in the plant (refused, receiving
 	// nothing, without one: 422 `inventory.no_valuation`); its WE entry debits the valuation class's stock
 	// account rather than `account_id` (at a standard price its quantity at the price, the rest on the
@@ -120431,8 +120436,10 @@ type SalesItemCreate struct {
 	// The material sold (S1f1, `GET /v1/materials/{id}`): an `active` material of the tenant. Its number
 	// is the item's `item_key`, so the price records find it by that number, and its description the
 	// item's when `description` is absent; `quantity` is in its base unit or one of its alternative units,
-	// converting to the base unit exactly. Absent: the item is described by `description` and `item_key`
-	// alone.
+	// converting to the base unit exactly. A new item of an order with a plant whose material's status
+	// there refuses sales on the company's day today (`Material.plants[].status`, ADR-0082 As built S1a5)
+	// is refused (422 `sales.material_blocked_at_plant`); an item an order keeps is not. Absent: the item
+	// is described by `description` and `item_key` alone.
 	MaterialID OptUUID `json:"material_id"`
 	// What is sold. Required for an item without `material_id` (422 `request.validation_failed`); for an
 	// item of a material it is the material's description when absent.
