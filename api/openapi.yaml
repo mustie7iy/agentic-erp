@@ -55503,7 +55503,7 @@ components:
         reversal_outcome:
           type: string
           x-extensible-enum: [pending, reversed, refused]
-          description: "What the run's reversal did with its settlement (T60n): `pending` until the reversal's batch ran, then `reversed` (the reversal on `settlement`) or `refused` (`reversal_refusal`); absent unless `settled` and the run's reversal was asked for. Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1."
+          description: "What the run's reversal did with its settlement (T60n): `pending` until the reversal's batch ran, then `reversed` (the reversal on `settlement`) or `refused` (`reversal_refusal`); absent unless `settled` and the run's reversal was asked for. An order a failed or cancelled reversal left stays `pending`, also once its settlement is reversed on its own: `settlement` then shows its reversal, and `:reverse` refuses it as reversed already. Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1."
         reversal_refusal: {$ref: "#/components/schemas/InternalOrderSettlementRunRefusal", description: "Why its settlement's reversal was refused, as `POST /v1/internal-orders/{id}/settlements/{settlement_id}:reverse` answers it; absent unless `reversal_outcome` is `refused`."}
     InternalOrderSettlementRunOrderPage:
       type: object

@@ -68460,7 +68460,9 @@ type InternalOrderSettlementRunOrder struct {
 	Refusal OptInternalOrderSettlementRunRefusal `json:"refusal"`
 	// What the run's reversal did with its settlement (T60n): `pending` until the reversal's batch ran,
 	// then `reversed` (the reversal on `settlement`) or `refused` (`reversal_refusal`); absent unless
-	// `settled` and the run's reversal was asked for. Open enumeration: clients must accept and preserve
+	// `settled` and the run's reversal was asked for. An order a failed or cancelled reversal left stays
+	// `pending`, also once its settlement is reversed on its own: `settlement` then shows its reversal,
+	// and `:reverse` refuses it as reversed already. Open enumeration: clients must accept and preserve
 	// values not listed here; values may be added within /v1.
 	ReversalOutcome OptString `json:"reversal_outcome"`
 	// Why its settlement's reversal was refused, as

@@ -34,7 +34,12 @@ import (
 // order, before the first reversal posts: the order a single reversal
 // takes them in (the entry lock, then the order), all of them before the
 // batch holds the company's number range from its first posting to its
-// commit, as a run's batch holds its orders before it posts.
+// commit, as a run's batch holds its orders before it posts. A
+// settlement, the run's included, takes no entry lock, so a reversal's
+// batch and a run's batch over the same orders meet only at the orders,
+// both in id order, and then at the number range: neither waits for the
+// other in a cycle (TestSettlementRunReversalLockOrder,
+// TestSettlementRunReversalBesideANewRun).
 
 // KindReverseSettlement is the kind of a settlement run's reversal's
 // Operation (workflows.ReverseSettlementKind, which the composition root's

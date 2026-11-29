@@ -546,7 +546,11 @@ func TestSettlementRunReversalLockOrder(t *testing.T) {
 // a cycle: both batches end without an error, each order has one outcome
 // in each run, and A ends settled whichever took it first: reversed and
 // settled again with its June costs, or settled in June and its May
-// settlement then refused as no longer its latest.
+// settlement then refused as no longer its latest. Which batch takes A
+// first is up to PostgreSQL, so a lock-order regression on one side
+// (a settlement taking an entry lock after its order) shows only in the
+// runs where that side goes first: run it with -count to make the race
+// matter.
 func TestSettlementRunReversalBesideANewRun(t *testing.T) {
 	s := runSetup(t)
 	may := s.completedRun(t)
@@ -606,10 +610,11 @@ func TestSettlementRunReversalBesideANewRun(t *testing.T) {
 		t.Fatalf("A in the reversal: got %s, want reversed, or refused as settled again", aReversal)
 	}
 	want(t, "A's balance, settled", strings.Split(strings.Join(balancesOf(t, s.plan, s.a), ""), " ")[3], "0.00")
-	var twice int
-	pgtest.Scan(t, `SELECT count(*) FROM (SELECT settlement_id FROM controlling.order_settlement_reversal WHERE tenant_id = $1 GROUP BY settlement_id
-		HAVING count(*) > 1) AS d`, []any{s.Tenant.ID}, &twice)
-	want(t, "settlements reversed twice", twice, 0)
+	var reversals int
+	pgtest.Scan(t, `SELECT count(*) FROM ledger.journal_entry e JOIN controlling.order_settlement s ON s.tenant_id = e.tenant_id
+		AND s.journal_entry_id = e.reversal_of_id WHERE s.tenant_id = $1 AND s.internal_order_id = $2 AND s.posting_date = '2026-05-31'`,
+		[]any{s.Tenant.ID, s.a}, &reversals)
+	want(t, "the ledger's reversals of A's May settlement", reversals, map[bool]int{true: 1, false: 0}[aReversal == "A settled reversed reversed true"])
 }
 
 // TestSettlementRunReversalDatabaseFailures calls the reversal's request
