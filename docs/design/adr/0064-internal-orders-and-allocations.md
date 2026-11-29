@@ -121,7 +121,10 @@ account and period, read by the ledger and shown by controlling
   audited with the amounts before and after. The read shows budget, actual
   and what remains and says when the actual exceeds the budget; **no
   posting is refused for it** (plan default 10; question 1 below) unless
-  the budget is given an availability control (T60h, As built).
+  the budget is given an availability control (T60h, As built). Since
+  T60m the budget may also be given per fiscal year beside its overall
+  amount, the years within it, and a posting is then checked in its
+  fiscal year too (As built).
 - **Settlement rule**: one receiver per order, a cost center of the
   order's company, taking the whole (`controlling.settlement_rule`).
 - **Settlement** posts through `ledger.Postings.Post` with
@@ -1288,3 +1291,122 @@ and a second run of the period settles only what was posted since.
   settles both and reports PRINT; a second run of the period settles
   nothing; PRINT, given its rule, is settled alone and CC-1100's costs
   end where they began.
+
+### T60m: annual budgets of an order (migration 000512)
+The first item of the order budget variants' "Later" (budgets per year).
+SAP S/4HANA is the reference, stated from memory for the specialist to
+confirm: an order's budget is entered as an overall value and as annual
+values (KO22), the annual values together within the overall one, and
+the availability control checks a posting against the annual budget of
+its fiscal year as well as the overall budget (budget profile with
+annual values, from memory).
+- **Table** `controlling.order_budget_year`: the annual values belong to
+  a version of the budget, one row per fiscal year (1900-2999) of a
+  version the budget's change kept (a foreign key to
+  `order_budget_change` by order and version), zero or more in minor
+  units of the company's currency; insert-only (`forbid_mutation`, no
+  `UPDATE` or `DELETE` granted). Every change of a budget that has
+  annual values (a `PATCH`, a supplement, a return) writes the values in
+  force after it under the version it made, in one statement after the
+  change row; the current values are those of the budget's `version`,
+  and the change history shows each version's without a second history
+  table. A version's years together are at most its overall budget (the
+  change's `budget_after`), held by a constraint trigger after each
+  insert (`order_budget_years_within_overall`, mapped to 422
+  `controlling.order_budget_invalid` on `annual_budgets`) besides the
+  application's check. Schema tests: `db/order_budget_years_test.go`
+  (rules, as the owner, the down refused). The down refuses while any
+  row exists.
+- **API** (additive): the budget's `PATCH` takes `annual_budgets` (at
+  most 20, each `fiscal_year` and `budget`; replaced whole; an empty list
+  removes them), refused with 422 `controlling.order_budget_invalid` on
+  `annual_budgets[i].fiscal_year` (a year twice), on
+  `annual_budgets[i].budget.currency` or `.amount`, on `annual_budgets`
+  (above the overall budget) and on `budget.amount` (the overall budget
+  lowered below the years). The read gains `annual_budgets`: per fiscal
+  year the year's budget, its actual (`ledger.AssignmentBalances
+  .OrderYearBalances`, the leading ledger's lines of the order by the
+  fiscal year each was posted in), what remains, `exceeded`,
+  `consumed_percent` (absent for a budget of zero) and `availability`
+  (with a control). A change in the history gains the `annual_budgets`
+  after it. `InternalOrderBudgetChanged` gains `annual_budgets`;
+  `InternalOrderBudgetWarned` gains `fiscal_year` for a year's warning.
+- **The check**: `ledger.CostObjects.Consume` gains the posting's fiscal
+  year, the one `postingPeriod` derived from the posting date and the
+  company's calendar (its fiscal year variant), never the calendar year
+  (`TestInternalOrderAnnualBudgetFiscalYear`: a company whose years
+  start in April holds a May 2026 posting to fiscal year 2027's budget).
+  An order whose budget has annual values is checked against the overall
+  budget as before and against the year's: its actual in that year plus
+  the posting, with the same limits; above either refusal limit the
+  posting is refused (`budget_exceeded`), above a warning limit a
+  warning is published for each budget it is above, the year's naming
+  `fiscal_year`. The annual values are read after the budget rows are
+  held `FOR UPDATE`; the lock order is T60h's.
+- **A return** is refused below the larger of the order's actual costs
+  and its annual values' total (409
+  `controlling.order_budget_return_too_large`, whose detail says so); a
+  supplement keeps the years as they are.
+- **Audit**: the budget's actions as T60h, with `annual_budgets_before`
+  and `annual_budgets_after` (each year with its budget) when there are
+  any.
+- **Decided by default:**
+  1. The years' budgets together are at most the overall budget, never
+     above it (SAP's overall and annual values relate so, from memory);
+     less is allowed, the rest not yet given to a year.
+  2. For an order with annual values, a posting in a fiscal year without
+     a budget of its own is checked against a budget of zero (refused
+     under a refusal limit, warned of under a warning limit), as SAP
+     treats a year without an annual budget, from memory; the read lists
+     such a year with its actual at a budget of zero. The alternative,
+     checking such a year against the overall budget alone, is one line
+     in `heldControls`.
+  3. Annual values have no limits of their own: the budget's
+     availability control applies to each year's budget.
+  4. Any fiscal year from 1900 to 2999 may be given a budget, set up in
+     the calendar or not, as a budget for next year is entered before
+     its periods exist.
+  5. Supplements and returns change the overall budget only; a
+     supplement or return of one year's budget, and a transfer between
+     years, are in the variants' "Later".
+  6. Setting annual values is the budget's `PATCH` (a person's, `x-agent:
+     false`, `controlling.order.budget`, already on the controlling
+     agent's never list): no new operation, no new permission.
+  7. A return is refused below the annual values' total rather than
+     taking the excess off the years: which year gives budget back is
+     the controller's to say (a year's return is in the "Later").
+  8. A posting above both warning limits, the overall and its year's,
+     publishes `InternalOrderBudgetWarned` once for each, the year's
+     naming `fiscal_year`, so each budget's warnings can be followed on
+     their own.
+  9. A reversal, a settlement and a settlement's reversal count in the
+     fiscal year they are posted in, not in their original's (SAP posts
+     a reversal's CO values in the reversal's period, from memory). The
+     alternative, giving a reversal back to its original's year, would
+     need the original's year on every line the check reads.
+- **Walkthrough**: `step_order_budget` extended: Carla's annual budgets
+  of CAD 2,500.00 and 2,000.00 are refused (above the overall
+  CAD 4,000.00); she gives this fiscal year and the next CAD 2,000.00
+  each (this year's actual CAD 1,500.00, `above_warning`); a return of
+  CAD 1.00 is refused (the years hold the whole budget); Alex's CAD 600.00
+  posting, which the overall budget would hold (52.50 %), is refused
+  against this year's (CAD 2,100.00 of 2,000.00).
+- **Beside the settlement run, reversals and the plans (batch 101F).**
+  The annual check counts the postings the overall check counts, each in
+  its own posting's fiscal year: the actual is the balance of the order's
+  lines, debits less credits, so a settlement's credit lowers the order's
+  actual overall and in the fiscal year the settlement is posted in, and
+  is never refused (`consume` asks only for an order the entry adds to).
+  A settlement run over an order whose year is above its refusal limit
+  settles it and reports it as any other order, each activity run twice
+  settling it once and publishing no budget warning
+  (`TestAnnualBudgetSettlementRun`). A posting on the first day of a
+  fiscal year that starts in April is held to that year's budget, and
+  a reversal posted in a later fiscal year than its original gives the
+  budget back in the reversal's year, the original's keeping its actual,
+  as the overall actual counts the reversal when it is posted
+  (`TestAnnualBudgetReversalInALaterYear`; decided by default 9, added by
+  the batch's integration). A reversal, a settlement's included, is never
+  checked, overall or by year (`holdOrders`), as before. The analytics
+  semantic layer does not read `controlling.order_budget_year`: an
+  order's budget is not a plan category.

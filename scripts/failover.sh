@@ -13,7 +13,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 PREFIX="erp-failover-$$"
-PGBOUNCER_IMAGE="ghcr.io/cloudnative-pg/pgbouncer:1.26.1-202611121015-trixie@sha256:2df7fa827e3237c17ab1a1bc5278d1a4868ad713ab508b45e2cfcd323e65d748"
+PGBOUNCER_IMAGE="ghcr.io/cloudnative-pg/pgbouncer:1.26.1-202611251233-trixie@sha256:a27b752fa71bbbd60ca32207e239463f18ed7b7abc8d8e75db62b6b1096c0a81"
 PRIMARY_PORT="${ERP_FAILOVER_PRIMARY_PORT:-55460}"
 REPLICA_PORT="${ERP_FAILOVER_REPLICA_PORT:-55461}"
 BOUNCER_PORT="${ERP_FAILOVER_PGBOUNCER_PORT:-55462}"

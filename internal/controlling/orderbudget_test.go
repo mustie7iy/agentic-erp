@@ -71,26 +71,8 @@ func TestInternalOrderBudget(t *testing.T) {
 	want(t, "etag of the budget first set", tag, `"1"`)
 	want(t, "who set it", set["updated_by"], any(p.Tenant.Human.ID.String()))
 	entry, _ := p.charge(t, id, "2026-05-10", p.office, "400.00")
-	// The order's actual is every year's: an entry of 2025 counts. The
-	// fixture sets up 2026 alone, so the entry is a copy of the one of
-	// 2026, over 50.00.
-	pgtest.Exec(t, `INSERT INTO ledger.fiscal_period (tenant_id, calendar_id, fiscal_year, period, start_date, end_date)
-		SELECT tenant_id, calendar_id, 2025, 12, '2025-12-01', '2025-12-31' FROM ledger.fiscal_period WHERE tenant_id = $1 AND fiscal_year = 2026 AND period = 12`,
-		p.Tenant.ID)
-	pgtest.Exec(t, `INSERT INTO ledger.period_status (tenant_id, id, legal_entity_id, ledger_id, calendar_id, fiscal_year, period, status, updated_by)
-		SELECT tenant_id, gen_random_uuid(), legal_entity_id, ledger_id, calendar_id, 2025, 12, 'open', updated_by
-		FROM ledger.period_status WHERE tenant_id = $1 AND fiscal_year = 2026 AND period = 12`, p.Tenant.ID)
-	pgtest.Exec(t, `WITH copy AS (INSERT INTO ledger.journal_entry (tenant_id, fiscal_year, id, legal_entity_id, ledger_id, fiscal_period, document_type,
-				document_number, document_date, posting_date, currency_tc, currency_lc, currency_gc, rate_tc_lc, rate_lc_gc, reference, source_context, posted_by)
-			SELECT tenant_id, 2025, gen_random_uuid(), legal_entity_id, ledger_id, 12, document_type, 'Y2025', '2025-12-10', '2025-12-10', currency_tc,
-				currency_lc, currency_gc, rate_tc_lc, rate_lc_gc, 'Y2025', source_context, posted_by
-			FROM ledger.journal_entry WHERE tenant_id = $1 AND id = $2 RETURNING id)
-		INSERT INTO ledger.journal_line (tenant_id, fiscal_year, journal_entry_id, line_no, legal_entity_id, ledger_id, fiscal_period, posting_date, account_id,
-			amount_tc, amount_lc, amount_gc, profit_center_id, segment_id, internal_order_id)
-		SELECT l.tenant_id, 2025, copy.id, l.line_no, l.legal_entity_id, l.ledger_id, 12, '2025-12-10', l.account_id,
-			CASE WHEN l.internal_order_id IS NULL THEN -5000 ELSE 5000 END, CASE WHEN l.internal_order_id IS NULL THEN -5000 ELSE 5000 END,
-			CASE WHEN l.internal_order_id IS NULL THEN -5000 ELSE 5000 END, l.profit_center_id, l.segment_id, l.internal_order_id
-		FROM ledger.journal_line l, copy WHERE l.tenant_id = $1 AND l.journal_entry_id = $2`, p.Tenant.ID, entry["id"])
+	// The order's actual is every year's: an entry of 2025 counts.
+	p.copyTo2025(t, entry["id"], 5000)
 	got, tag := p.Must(200, "GET", path, "", "")
 	want(t, "what remains after postings", budgetLine(got), "v1 budget 1000.00 EUR actual 450.00 EUR remaining 550.00 EUR exceeded false")
 	want(t, "etag read", tag, `"1"`)
@@ -178,6 +160,30 @@ func TestInternalOrderBudgetUpdateOnce(t *testing.T) {
 	want(t, "changes published", len(p.events(t, "internal_order_budget_changed")), 1)
 	got, _ := p.Must(200, "GET", "/v1/internal-orders/"+id.String()+"/budget", "", "")
 	want(t, "the budget kept", budgetLine(got), "v1 budget 100.00 EUR actual 0.00 EUR remaining 100.00 EUR exceeded false")
+}
+
+// copyTo2025 copies the entry into fiscal year 2025, which the fixture
+// does not set up (its period 12 is copied from 2026's), its line on the
+// order debited amount minor units and its other line credited them.
+func (p plan) copyTo2025(t *testing.T, entry any, amount int64) {
+	t.Helper()
+	pgtest.Exec(t, `INSERT INTO ledger.fiscal_period (tenant_id, calendar_id, fiscal_year, period, start_date, end_date)
+		SELECT tenant_id, calendar_id, 2025, 12, '2025-12-01', '2025-12-31' FROM ledger.fiscal_period WHERE tenant_id = $1 AND fiscal_year = 2026 AND period = 12
+		ON CONFLICT DO NOTHING`, p.Tenant.ID)
+	pgtest.Exec(t, `INSERT INTO ledger.period_status (tenant_id, id, legal_entity_id, ledger_id, calendar_id, fiscal_year, period, status, updated_by)
+		SELECT tenant_id, gen_random_uuid(), legal_entity_id, ledger_id, calendar_id, 2025, 12, 'open', updated_by
+		FROM ledger.period_status WHERE tenant_id = $1 AND fiscal_year = 2026 AND period = 12 ON CONFLICT DO NOTHING`, p.Tenant.ID)
+	pgtest.Exec(t, `WITH copy AS (INSERT INTO ledger.journal_entry (tenant_id, fiscal_year, id, legal_entity_id, ledger_id, fiscal_period, document_type,
+				document_number, document_date, posting_date, currency_tc, currency_lc, currency_gc, rate_tc_lc, rate_lc_gc, reference, source_context, posted_by)
+			SELECT tenant_id, 2025, gen_random_uuid(), legal_entity_id, ledger_id, 12, document_type, 'Y2025', '2025-12-10', '2025-12-10', currency_tc,
+				currency_lc, currency_gc, rate_tc_lc, rate_lc_gc, 'Y2025', source_context, posted_by
+			FROM ledger.journal_entry WHERE tenant_id = $1 AND id = $2 RETURNING id)
+		INSERT INTO ledger.journal_line (tenant_id, fiscal_year, journal_entry_id, line_no, legal_entity_id, ledger_id, fiscal_period, posting_date, account_id,
+			amount_tc, amount_lc, amount_gc, profit_center_id, segment_id, internal_order_id)
+		SELECT l.tenant_id, 2025, copy.id, l.line_no, l.legal_entity_id, l.ledger_id, 12, '2025-12-10', l.account_id,
+			CASE WHEN l.internal_order_id IS NULL THEN -$3::bigint ELSE $3::bigint END, CASE WHEN l.internal_order_id IS NULL THEN -$3::bigint ELSE $3::bigint END,
+			CASE WHEN l.internal_order_id IS NULL THEN -$3::bigint ELSE $3::bigint END, l.profit_center_id, l.segment_id, l.internal_order_id
+		FROM ledger.journal_line l, copy WHERE l.tenant_id = $1 AND l.journal_entry_id = $2`, p.Tenant.ID, entry, amount)
 }
 
 // TestInternalOrderBudgetBeyondAnAmount: what remains of a budget that an

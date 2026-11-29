@@ -63,6 +63,15 @@ func TestPlanDatabaseFailures(t *testing.T) {
 	c.Must(200, "PATCH", "/v1/internal-orders/"+warned.String()+"/budget", `{"budget": {"amount": "10.00", "currency": "EUR"},
 		"availability_control": {"warn_percent": 50}}`, `"0"`)
 	changes := gen.ListInternalOrderBudgetChangesParams{ID: history, PageSize: gen.NewOptInt32(1)}
+	// An order whose budget has annual values and a control, with an
+	// actual and two versions (T60m).
+	annual := uuid.MustParse(c.releasedOrder(t, "ANNUAL"))
+	c.Must(200, "PATCH", "/v1/internal-orders/"+annual.String()+"/budget", `{"budget": {"amount": "100.00", "currency": "EUR"},
+		"availability_control": {"warn_percent": 50}, "annual_budgets": [{"fiscal_year": 2026, "budget": {"amount": "60.00", "currency": "EUR"}}]}`, `"0"`)
+	c.charge(t, annual.String(), "2026-05-10", c.office, "10.00")
+	c.Must(201, "POST", "/v1/internal-orders/"+annual.String()+"/budget-changes", changeBody("supplement", "1.00", "EUR", ""), `"1"`)
+	annualChanges := gen.ListInternalOrderBudgetChangesParams{ID: annual, PageSize: gen.NewOptInt32(1)}
+	years := []gen.InternalOrderAnnualBudgetValue{{FiscalYear: 2026, Budget: gen.Money{Amount: "50.00", Currency: "EUR"}}}
 	ruled := uuid.MustParse(c.order(t, "RULED"))
 	c.Must(200, "PATCH", "/v1/internal-orders/"+ruled.String()+"/settlement-rule", ruleBody(c.c.Sales), `"1"`)
 	balances := gen.ListInternalOrderBalancesParams{InternalOrderID: charged, FiscalYear: 2026, PageSize: gen.NewOptInt32(1)}
@@ -156,7 +165,33 @@ func TestPlanDatabaseFailures(t *testing.T) {
 			return err
 		},
 		"a posting checked against an order's budget, with a warning": func(ctx context.Context) error {
-			_, err := controlling.CostObjects{}.Consume(ctx, c.DE, "EUR", uuid.New(), map[uuid.UUID]money.Minor{warned: 600})
+			_, err := controlling.CostObjects{}.Consume(ctx, c.DE, "EUR", uuid.New(), 2026, map[uuid.UUID]money.Minor{warned: 600})
+			return err
+		},
+		"get an order's budget with annual values": func(ctx context.Context) error {
+			_, err := h.GetInternalOrderBudget(ctx, gen.GetInternalOrderBudgetParams{ID: annual})
+			return err
+		},
+		"set an order's annual budgets": func(ctx context.Context) error {
+			_, err := h.UpdateInternalOrderBudget(ctx, &gen.InternalOrderBudgetUpdate{AnnualBudgets: years}, gen.UpdateInternalOrderBudgetParams{ID: annual, IfMatch: `"2"`})
+			return err
+		},
+		"list the changes of a budget with annual values, a page after the first": func(ctx context.Context) error {
+			res, err := h.ListInternalOrderBudgetChanges(ctx, annualChanges)
+			if err != nil {
+				return err
+			}
+			next := annualChanges
+			next.PageToken = gen.NewOptString(res.(*gen.InternalOrderBudgetChangePage).NextPageToken.Or("none"))
+			_, err = h.ListInternalOrderBudgetChanges(ctx, next)
+			return err
+		},
+		"a posting checked against an order's annual budget, with a warning": func(ctx context.Context) error {
+			_, err := controlling.CostObjects{}.Consume(ctx, c.DE, "EUR", uuid.New(), 2026, map[uuid.UUID]money.Minor{annual: 3000})
+			return err
+		},
+		"the ledger's balances of an order by fiscal year": func(ctx context.Context) error {
+			_, err := ledger.AssignmentBalances{}.OrderYearBalances(ctx, c.DE, annual)
 			return err
 		},
 		"the ledger's balance of an order": func(ctx context.Context) error {
@@ -425,7 +460,8 @@ func TestPlanConstraintProblems(t *testing.T) {
 		"internal_order_code_once": "controlling.internal_order_exists", "allocation_cycle_code_once": "controlling.allocation_cycle_exists",
 		"allocation_run_once": "controlling.allocation_run_exists", "allocation_run_attempt_once": "controlling.allocation_run_exists",
 		"allocation_run_in_force_once": "controlling.allocation_run_exists", "statistical_key_figure_code_once": "controlling.statistical_key_figure_exists",
-		"settlement_run_one_at_a_time": "controlling.settlement_run_in_progress",
+		"settlement_run_one_at_a_time":      "controlling.settlement_run_in_progress",
+		"order_budget_years_within_overall": "controlling.order_budget_invalid",
 	} {
 		t.Run(constraint, func(t *testing.T) {
 			if got := problem.From(&pgconn.PgError{Code: "23514", ConstraintName: constraint}).Code; got != code {
