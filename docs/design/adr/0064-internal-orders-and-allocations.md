@@ -1379,6 +1379,11 @@ annual values, from memory).
      publishes `InternalOrderBudgetWarned` once for each, the year's
      naming `fiscal_year`, so each budget's warnings can be followed on
      their own.
+  9. A reversal, a settlement and a settlement's reversal count in the
+     fiscal year they are posted in, not in their original's (SAP posts
+     a reversal's CO values in the reversal's period, from memory). The
+     alternative, giving a reversal back to its original's year, would
+     need the original's year on every line the check reads.
 - **Walkthrough**: `step_order_budget` extended: Carla's annual budgets
   of CAD 2,500.00 and 2,000.00 are refused (above the overall
   CAD 4,000.00); she gives this fiscal year and the next CAD 2,000.00
@@ -1386,3 +1391,22 @@ annual values, from memory).
   CAD 1.00 is refused (the years hold the whole budget); Alex's CAD 600.00
   posting, which the overall budget would hold (52.50 %), is refused
   against this year's (CAD 2,100.00 of 2,000.00).
+- **Beside the settlement run, reversals and the plans (batch 101F).**
+  The annual check counts the postings the overall check counts, each in
+  its own posting's fiscal year: the actual is the balance of the order's
+  lines, debits less credits, so a settlement's credit lowers the order's
+  actual overall and in the fiscal year the settlement is posted in, and
+  is never refused (`consume` asks only for an order the entry adds to).
+  A settlement run over an order whose year is above its refusal limit
+  settles it and reports it as any other order, each activity run twice
+  settling it once and publishing no budget warning
+  (`TestAnnualBudgetSettlementRun`). A posting on the first day of a
+  fiscal year that starts in April is held to that year's budget, and
+  a reversal posted in a later fiscal year than its original gives the
+  budget back in the reversal's year, the original's keeping its actual,
+  as the overall actual counts the reversal when it is posted
+  (`TestAnnualBudgetReversalInALaterYear`; decided by default 9, added by
+  the batch's integration). A reversal, a settlement's included, is never
+  checked, overall or by year (`holdOrders`), as before. The analytics
+  semantic layer does not read `controlling.order_budget_year`: an
+  order's budget is not a plan category.
