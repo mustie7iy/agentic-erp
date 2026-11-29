@@ -27545,7 +27545,7 @@ paths:
       tags:
         - inventory
       summary: List stock by location
-      description: "The stock of materials by plant and storage location in the companies the caller may act in (ADR-0082 §7, S1c; SAP MMBE), in the material's base unit, by stock type (S1c3: `quantity` the unrestricted stock, which alone is available, beside the stock in quality inspection and blocked): as it is now, or as at the end of a day (`as_of`), the sum of the movements of material documents posted up to and including it, each type of its own. A location with no stock of any type is left out. Filtered by material, plant and storage location; in the order each location's stock was first moved. Sortable by: `created_at`."
+      description: "The stock of materials by plant and storage location in the companies the caller may act in (ADR-0082 §7, S1c; SAP MMBE), in the material's base unit, by stock type (S1c3: `quantity` the unrestricted stock, which alone is available, beside the stock in quality inspection and blocked): as it is now, or as at the end of a day (`as_of`), the sum of the movements of material documents posted up to and including it, each type of its own. A location with no stock of any type is left out. Filtered by material, plant, storage location and the stock type a location holds; in the order each location's stock was first moved. Sortable by: `created_at`."
       x-permission: inventory.stock.read
       x-problem-codes:
         - request.invalid_order_by
@@ -27580,6 +27580,15 @@ paths:
           schema:
             type: string
             format: date
+        - name: stock_type
+          in: query
+          required: false
+          description: "Only the locations holding stock of this stock type (S1c3), now or as at `as_of`: `unrestricted`, `quality_inspection` or `blocked`; every type is still given. A value that is no stock type matches none."
+          schema:
+            type: string
+            maxLength: 20
+            description: "Stock type. Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1."
+            x-extensible-enum: [unrestricted, quality_inspection, blocked]
         - $ref: "#/components/parameters/PageSize"
         - $ref: "#/components/parameters/PageToken"
         - $ref: "#/components/parameters/OrderBy"

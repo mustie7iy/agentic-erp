@@ -9330,8 +9330,8 @@ func (UnimplementedHandler) ListStatisticalKeyFigures(ctx context.Context, param
 // unrestricted stock, which alone is available, beside the stock in quality inspection and blocked):
 // as it is now, or as at the end of a day (`as_of`), the sum of the movements of material documents
 // posted up to and including it, each type of its own. A location with no stock of any type is left
-// out. Filtered by material, plant and storage location; in the order each location's stock was first
-// moved. Sortable by: `created_at`.
+// out. Filtered by material, plant, storage location and the stock type a location holds; in the order
+// each location's stock was first moved. Sortable by: `created_at`.
 //
 // GET /v1/stock
 func (UnimplementedHandler) ListStock(ctx context.Context, params ListStockParams) (r ListStockRes, _ error) {

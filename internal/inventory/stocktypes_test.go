@@ -88,6 +88,19 @@ func TestStockTypes(t *testing.T) {
 	if got := e.byType(t, e.s1, "&as_of=2099-12-31"); got != "70 / 20 / 10" {
 		t.Errorf("stock as at a later day: got %s, want 70 / 20 / 10", got)
 	}
+	e.post(t, "561", e.item("4", "EA", map[string]any{"storage_location_id": e.s2}))
+	for filter, want := range map[string]string{"": "S1 S2", "unrestricted": "S1 S2", "quality_inspection": "S1", "blocked": "S1", "restricted": ""} {
+		t.Run("stock type "+filter, func(t *testing.T) {
+			page, _ := e.Must(200, "GET", "/v1/stock?material_id="+e.bracket+"&stock_type="+filter, "", "")
+			var got []string
+			for _, r := range rows(t, page, "items") {
+				got = append(got, fmt.Sprint(r["storage_location_code"]))
+			}
+			if strings.Join(got, " ") != want {
+				t.Errorf("got %v, want %s", got, want)
+			}
+		})
+	}
 	issued := e.post(t, "201", e.item("5", "EA", map[string]any{"cost_center_id": e.c1}))
 	if got := stockTypes(t, issued); got != "unrestricted -5" {
 		t.Errorf("an issue's line: got %s, want unrestricted -5", got)

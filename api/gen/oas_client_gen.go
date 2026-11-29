@@ -7753,8 +7753,8 @@ type Invoker interface {
 	// unrestricted stock, which alone is available, beside the stock in quality inspection and blocked):
 	// as it is now, or as at the end of a day (`as_of`), the sum of the movements of material documents
 	// posted up to and including it, each type of its own. A location with no stock of any type is left
-	// out. Filtered by material, plant and storage location; in the order each location's stock was first
-	// moved. Sortable by: `created_at`.
+	// out. Filtered by material, plant, storage location and the stock type a location holds; in the order
+	// each location's stock was first moved. Sortable by: `created_at`.
 	//
 	// GET /v1/stock
 	ListStock(ctx context.Context, params ListStockParams) (ListStockRes, error)
@@ -106630,8 +106630,8 @@ func (c *Client) sendListStatisticalKeyFigures(ctx context.Context, params ListS
 // unrestricted stock, which alone is available, beside the stock in quality inspection and blocked):
 // as it is now, or as at the end of a day (`as_of`), the sum of the movements of material documents
 // posted up to and including it, each type of its own. A location with no stock of any type is left
-// out. Filtered by material, plant and storage location; in the order each location's stock was first
-// moved. Sortable by: `created_at`.
+// out. Filtered by material, plant, storage location and the stock type a location holds; in the order
+// each location's stock was first moved. Sortable by: `created_at`.
 //
 // GET /v1/stock
 func (c *Client) ListStock(ctx context.Context, params ListStockParams) (ListStockRes, error) {
@@ -106744,6 +106744,23 @@ func (c *Client) sendListStock(ctx context.Context, params ListStockParams) (res
 		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
 			if val, ok := params.AsOf.Get(); ok {
 				return e.EncodeValue(conv.DateToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "stock_type" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "stock_type",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.StockType.Get(); ok {
+				return e.EncodeValue(conv.StringToString(val))
 			}
 			return nil
 		}); err != nil {

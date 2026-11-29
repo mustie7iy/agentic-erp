@@ -175,7 +175,7 @@ var stockSort = pagination.Sort{Default: "created_at", Fields: []pagination.Fiel
 // location of the companies the caller may act in, by stock type (S1c3),
 // now, or as at the end of a day as the sum of the movements of the
 // documents posted up to it, each type's of its own; a location with none
-// of any type is left out.
+// of any type, or of the stock type the filter names, is left out.
 func (e *Endpoints) ListStock(ctx context.Context, params gen.ListStockParams) (gen.ListStockRes, error) {
 	tx, _, err := reqctx.Request(ctx)
 	if err != nil {
@@ -183,7 +183,8 @@ func (e *Endpoints) ListStock(ctx context.Context, params gen.ListStockParams) (
 	}
 	material, plant, loc := apitypes.Ptr[uuid.UUID](params.MaterialID), apitypes.Ptr[uuid.UUID](params.PlantID), apitypes.Ptr[uuid.UUID](params.StorageLocationID)
 	asOf := apitypes.Ptr[time.Time](params.AsOf)
-	scope := fmt.Sprintf("listStock|%s|%s|%s|%s", material, plant, loc, apitypes.OptDate(asOf).Value.Format(time.DateOnly))
+	stockType := params.StockType.Or("")
+	scope := fmt.Sprintf("listStock|%s|%s|%s|%s|%s", material, plant, loc, apitypes.OptDate(asOf).Value.Format(time.DateOnly), stockType)
 	ks, err := e.Pages.Keyset(stockSort, scope, apitypes.Page(params.OrderBy, params.PageSize, params.PageToken))
 	if err != nil {
 		return nil, fmt.Errorf("inventory: page of stock: %w", err)
@@ -209,7 +210,9 @@ func (e *Endpoints) ListStock(ctx context.Context, params gen.ListStockParams) (
 					AND m.storage_location_id = s.storage_location_id AND NOT m.in_transit AND d.posting_date <= $1) h ON true
 			WHERE ($2 OR s.legal_entity_id = ANY($3)) AND ($4::uuid IS NULL OR s.material_id = $4)
 				AND ($5::uuid IS NULL OR s.plant_id = $5) AND ($6::uuid IS NULL OR s.storage_location_id = $6)) x
-		WHERE (qty <> 0 OR inspection <> 0 OR held <> 0)`, []any{asOf, a.All, a.IDs, material, plant, loc})
+		WHERE CASE $7 WHEN '' THEN qty <> 0 OR inspection <> 0 OR held <> 0 WHEN 'unrestricted' THEN qty <> 0
+			WHEN 'quality_inspection' THEN inspection <> 0 WHEN 'blocked' THEN held <> 0 ELSE false END`,
+		[]any{asOf, a.All, a.IDs, material, plant, loc, stockType})
 	rows, _ := tx.Query(ctx, query, args...)
 	ss, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (stockRow, error) {
 		var s stockRow
