@@ -189,7 +189,8 @@ func checkValuation(co *config.Company, le tenancy.Entity, exp int, in Valuation
 // moved before it was valued (S1c): its value could not be told.
 func noStock(ctx context.Context, tx pgx.Tx, material, plant uuid.UUID, number string) error {
 	var any bool
-	if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT FROM inventory.stock WHERE material_id = $1 AND plant_id = $2 AND quantity <> 0)`,
+	if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT FROM inventory.stock WHERE material_id = $1 AND plant_id = $2
+		AND (quantity <> 0 OR quality_inspection <> 0 OR blocked <> 0))`,
 		material, plant).Scan(&any); err != nil {
 		return fmt.Errorf("inventory: stock of material %s: %w", number, err)
 	}

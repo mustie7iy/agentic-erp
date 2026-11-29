@@ -510,6 +510,80 @@ the product owner).
   every other type a person posts requires one, the 602 carrying its
   601's none (`TestPartialGoodsIssueReasonsRequired`).
 
+### S1c3: stock types (2026-11-28)
+
+The first item of the plan's "later: stock variants" (plan §S1c3; decided
+by default where nothing above settles it, each listed for the product
+owner; SAP facts from memory, on the specialist list).
+
+- **Columns beside the quantity, not rows by type** (migration 000513):
+  `inventory.stock` and `inventory.batch_stock` keep their key (one row
+  per material, plant, storage location, and batch) and gain
+  `quality_inspection` and `blocked` beside `quantity`, which stays the
+  unrestricted stock, as SAP's MARD and MCHB hold LABST, INSME and SPEME
+  side by side (from memory). So every read that took `quantity` before
+  (sales' availability check and the planning run through `PlantStock`,
+  shipping's pick through `Held`, a delivery's and every other goods
+  issue through `takeStock`, a count's book quantity, the cycle counts
+  due, the SAP takeover's reconciliation of LABST) reads unrestricted
+  stock unchanged: only unrestricted stock is available, and none of
+  those packages changed. Each column is never below zero, written empty
+  (`stock_types_from_movements`) and changed by `movement_stock` alone,
+  by the line's `inventory.movement.stock_type` (default `unrestricted`;
+  a line in transit is unrestricted, transit stock having no types).
+- **Six movement types, each reversed by its pair's other**: 321 (quality
+  inspection to unrestricted), 322 (unrestricted to quality inspection),
+  343 (blocked to unrestricted), 344 (unrestricted to blocked), 349
+  (blocked to quality inspection), 350 (quality inspection to blocked),
+  SAP's numbers (from memory). In SAP the even types are the reversals of
+  the odd ones and are posted directly too, to move stock the other way
+  (from memory); the table's convention (the type after reverses it)
+  holds for the odd ones, and an even one posted on its own is reversed
+  by the odd one before it (`material_document_reversal`, replaced; the
+  reversal check allows the six with or without an original). A person
+  posts all six through `createMaterialDocument` (`byPerson`); `Reverse`
+  refuses a document that is itself a reversal by its `reversal_of_id`
+  rather than its type. A reversal's reasons are described by its
+  original's type (`Document.originalType`).
+- **The item**: one material at one storage location, two lines there,
+  out of the type the movement type moves from and into the one it moves
+  to (`betweenTypes`), of the same batch for a batch-managed material
+  (the batch's stock by type, `takeBatches`), refused below zero of any
+  type with the type named (409 `inventory.insufficient_stock`). No
+  receiving location (422 `inventory.transfer_not_allowed`), cost center
+  or amount. A serial-managed material is refused (422
+  `inventory.serial_not_supported`): where a serial number is held is a
+  location, not a stock type, yet. Reasons may be configured for the six
+  (`config.ReasonMovementTypes`).
+- **Values: none moves.** The stock stays at its location and in its
+  valuation, so its lines are valued as a 311's (the receipt at what the
+  issue took) and no journal entry is posted, as SAP posts none for them
+  (from memory). The valuation's quantity and value count every type, so
+  a price change revalues stock in quality inspection and blocked too
+  (`TestStockTypesRevalued`), and the analytics' stock metrics, read from
+  the valuations, count it as before.
+- **Counts: unrestricted only** (decided): a count's book quantity is the
+  unrestricted stock, and its differences (701, 702) move unrestricted
+  stock; counting per stock type is Later. An open count blocks the six
+  at its location, as every movement there.
+- **Reads**: `listStock` and `listBatchStock` give `quality_inspection_quantity`
+  and `blocked_quantity` beside `quantity`, list a location holding any
+  type (`listStock`'s and `listBatchStock`'s `stock_type` filter: the
+  locations and batches holding that type), and as at a day sum each type's movements; the material
+  document's lines and MaterialDocumentPosted's carry `stock_type`.
+- **Agents**: no agent posts goods movements. The count planning and
+  demand agents' never lists hold `createMaterialDocument` and
+  `reverseMaterialDocument`, through which all six are posted and
+  reversed (their TestNever's "MaterialDocument" pattern); no operation
+  was added.
+- **Not built** (plan §S1c3, Later): receipts into quality inspection or
+  blocked stock, returns from blocked stock, issues and scrapping out of
+  them, restricted-use stock, special stocks, counts per stock type,
+  serial-managed transfers between types, the SAP cutover's INSME and
+  SPEME, the ABC analysis's "holds stock" (`abc.go` reads `quantity`)
+  for a location holding only other types.
+- Walkthrough: steps 125 (`stock_types`) and 150.
+
 ### S1d (2026-11-18)
 
 - Migrations 000377 and 000378: `inventory.valuation` (MBEW: price

@@ -78,8 +78,9 @@ func lockValuations(ctx context.Context, tx pgx.Tx, lines []Line, r refs) (map[v
 //   - what a line is valued at beyond what its stock takes is its price
 //     difference: a reversal is valued at what its original line was, and
 //     a transfer's receipt at what its issue took; within a plant (311,
-//     312) a reversal's too, so it leaves the plant's value as it was,
-//     while a 302 gives each plant back what its 301 moved.
+//     312, and a transfer between stock types, S1c3) a reversal's too, so
+//     it leaves the plant's value as it was, while a 302 gives each plant
+//     back what its 301 moved.
 func valueLines(lines []Line, mt movementType, vals map[valuationKey]*Valuation, amounts map[int16]money.Minor, r refs) error {
 	for i := range lines {
 		l := &lines[i]
@@ -88,7 +89,7 @@ func valueLines(lines []Line, mt movementType, vals map[valuationKey]*Valuation,
 		if a, ok := amounts[l.ItemNo]; ok && target == nil {
 			target = &a
 		}
-		if mt.transfer == betweenStorageLocations || (mt.transfer == betweenPlants && mt.reverses == "") {
+		if mt.transfer == betweenStorageLocations || mt.transfer == betweenStockTypes || (mt.transfer == betweenPlants && mt.reverses == "") {
 			target = nil
 			if issue, ok := issueOf(lines, i); ok && q.Sign() > 0 {
 				took := -issue.Amount

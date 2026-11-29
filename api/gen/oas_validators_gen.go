@@ -13479,6 +13479,28 @@ func (s *BatchStock) Validate() error {
 			Error: err,
 		})
 	}
+	if err := func() error {
+		if err := s.QualityInspectionQuantity.Validate(); err != nil {
+			return err
+		}
+		return nil
+	}(); err != nil {
+		failures = append(failures, validate.FieldError{
+			Name:  "quality_inspection_quantity",
+			Error: err,
+		})
+	}
+	if err := func() error {
+		if err := s.BlockedQuantity.Validate(); err != nil {
+			return err
+		}
+		return nil
+	}(); err != nil {
+		failures = append(failures, validate.FieldError{
+			Name:  "blocked_quantity",
+			Error: err,
+		})
+	}
 	if len(failures) > 0 {
 		return &validate.Error{Fields: failures}
 	}
@@ -99627,6 +99649,28 @@ func (s *Stock) Validate() error {
 	}(); err != nil {
 		failures = append(failures, validate.FieldError{
 			Name:  "quantity",
+			Error: err,
+		})
+	}
+	if err := func() error {
+		if err := s.QualityInspectionQuantity.Validate(); err != nil {
+			return err
+		}
+		return nil
+	}(); err != nil {
+		failures = append(failures, validate.FieldError{
+			Name:  "quality_inspection_quantity",
+			Error: err,
+		})
+	}
+	if err := func() error {
+		if err := s.BlockedQuantity.Validate(); err != nil {
+			return err
+		}
+		return nil
+	}(); err != nil {
+		failures = append(failures, validate.FieldError{
+			Name:  "blocked_quantity",
 			Error: err,
 		})
 	}

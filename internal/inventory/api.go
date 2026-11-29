@@ -34,7 +34,7 @@ func documentAPI(d Document, r refs) gen.MaterialDocument {
 			StorageLocationCode: loc.Code, StorageLocationName: loc.Name, Quantity: gen.Quantity{Value: l.Quantity, Unit: m.BaseUnit},
 			EntryQuantity: gen.Quantity{Value: l.EntryQuantity, Unit: l.EntryUnit}, CostCenterID: apitypes.OptUUID(l.CostCenterID), InTransit: l.InTransit,
 			BatchID: apitypes.OptUUID(l.BatchID), BatchNumber: apitypes.OptString(l.BatchNumber),
-			SerialNumbers: l.SerialNumbers, ReasonCode: apitypes.OptString(l.ReasonCode)}
+			SerialNumbers: l.SerialNumbers, ReasonCode: apitypes.OptString(l.ReasonCode), StockType: l.stockType()}
 		if l.ReasonCode != nil {
 			line.ReasonDescription = gen.NewOptString(reasonDescription(d, *l.ReasonCode, r.reasons))
 		}
@@ -160,20 +160,27 @@ func (e *Endpoints) ListMaterialDocuments(ctx context.Context, params gen.ListMa
 	return &gen.MaterialDocumentPage{Items: items, NextPageToken: next}, nil
 }
 
-// stockRow is a row of inventory.stock with its quantity now or as at a
-// date.
+// stockRow is a row of inventory.stock with its quantities now or as at
+// a date: unrestricted (Quantity), in quality inspection and blocked
+// (S1c3).
 type stockRow struct {
 	ID, LegalEntityID, MaterialID, PlantID, StorageLocationID uuid.UUID
 	CreatedAt                                                 time.Time
-	Quantity                                                  string
+	Quantity, Inspection, Blocked                             string
 }
+
+// heldOfType is the condition of a batch stock row s holding stock of
+// any type, or of the stock type $7 names (S1c3; listStock's alike).
+const heldOfType = `CASE $7 WHEN '' THEN s.quantity <> 0 OR s.quality_inspection <> 0 OR s.blocked <> 0 WHEN 'unrestricted' THEN s.quantity <> 0
+	WHEN 'quality_inspection' THEN s.quality_inspection <> 0 WHEN 'blocked' THEN s.blocked <> 0 ELSE false END`
 
 var stockSort = pagination.Sort{Default: "created_at", Fields: []pagination.Field{{Name: "created_at", Column: "created_at", Type: "timestamptz"}}}
 
 // ListStock implements GET /v1/stock: the stock by plant and storage
-// location of the companies the caller may act in, now, or as at the end
-// of a day as the sum of the movements of the documents posted up to it;
-// a location with none is left out.
+// location of the companies the caller may act in, by stock type (S1c3),
+// now, or as at the end of a day as the sum of the movements of the
+// documents posted up to it, each type's of its own; a location with none
+// of any type, or of the stock type the filter names, is left out.
 func (e *Endpoints) ListStock(ctx context.Context, params gen.ListStockParams) (gen.ListStockRes, error) {
 	tx, _, err := reqctx.Request(ctx)
 	if err != nil {
@@ -181,7 +188,8 @@ func (e *Endpoints) ListStock(ctx context.Context, params gen.ListStockParams) (
 	}
 	material, plant, loc := apitypes.Ptr[uuid.UUID](params.MaterialID), apitypes.Ptr[uuid.UUID](params.PlantID), apitypes.Ptr[uuid.UUID](params.StorageLocationID)
 	asOf := apitypes.Ptr[time.Time](params.AsOf)
-	scope := fmt.Sprintf("listStock|%s|%s|%s|%s", material, plant, loc, apitypes.OptDate(asOf).Value.Format(time.DateOnly))
+	stockType := params.StockType.Or("")
+	scope := fmt.Sprintf("listStock|%s|%s|%s|%s|%s", material, plant, loc, apitypes.OptDate(asOf).Value.Format(time.DateOnly), stockType)
 	ks, err := e.Pages.Keyset(stockSort, scope, apitypes.Page(params.OrderBy, params.PageSize, params.PageToken))
 	if err != nil {
 		return nil, fmt.Errorf("inventory: page of stock: %w", err)
@@ -190,19 +198,30 @@ func (e *Endpoints) ListStock(ctx context.Context, params gen.ListStockParams) (
 	if err != nil {
 		return nil, err
 	}
-	query, args := ks.SQL(`SELECT id, legal_entity_id, material_id, plant_id, storage_location_id, created_at, trim_scale(qty)::text FROM (
+	// As at a day, each stock type is the sum of its movements up to it
+	// (one lateral read per row, as the quantity alone was read before).
+	query, args := ks.SQL(`SELECT id, legal_entity_id, material_id, plant_id, storage_location_id, created_at, trim_scale(qty)::text,
+			trim_scale(inspection)::text, trim_scale(held)::text FROM (
 			SELECT s.id, s.legal_entity_id, s.material_id, s.plant_id, s.storage_location_id, s.created_at,
-				CASE WHEN $1::date IS NULL THEN s.quantity ELSE (SELECT coalesce(sum(m.quantity), 0) FROM inventory.movement m
-					JOIN inventory.material_document d ON d.tenant_id = m.tenant_id AND d.id = m.material_document_id
-					WHERE m.tenant_id = s.tenant_id AND m.material_id = s.material_id AND m.plant_id = s.plant_id
-						AND m.storage_location_id = s.storage_location_id AND NOT m.in_transit AND d.posting_date <= $1) END AS qty
-			FROM inventory.stock s WHERE ($2 OR s.legal_entity_id = ANY($3)) AND ($4::uuid IS NULL OR s.material_id = $4)
+				CASE WHEN $1::date IS NULL THEN s.quantity ELSE h.qty END AS qty,
+				CASE WHEN $1::date IS NULL THEN s.quality_inspection ELSE h.inspection END AS inspection,
+				CASE WHEN $1::date IS NULL THEN s.blocked ELSE h.held END AS held
+			FROM inventory.stock s
+			LEFT JOIN LATERAL (SELECT coalesce(sum(m.quantity) FILTER (WHERE m.stock_type = 'unrestricted'), 0) AS qty,
+					coalesce(sum(m.quantity) FILTER (WHERE m.stock_type = 'quality_inspection'), 0) AS inspection,
+					coalesce(sum(m.quantity) FILTER (WHERE m.stock_type = 'blocked'), 0) AS held
+				FROM inventory.movement m JOIN inventory.material_document d ON d.tenant_id = m.tenant_id AND d.id = m.material_document_id
+				WHERE $1::date IS NOT NULL AND m.tenant_id = s.tenant_id AND m.material_id = s.material_id AND m.plant_id = s.plant_id
+					AND m.storage_location_id = s.storage_location_id AND NOT m.in_transit AND d.posting_date <= $1) h ON true
+			WHERE ($2 OR s.legal_entity_id = ANY($3)) AND ($4::uuid IS NULL OR s.material_id = $4)
 				AND ($5::uuid IS NULL OR s.plant_id = $5) AND ($6::uuid IS NULL OR s.storage_location_id = $6)) x
-		WHERE qty <> 0`, []any{asOf, a.All, a.IDs, material, plant, loc})
+		WHERE CASE $7 WHEN '' THEN qty <> 0 OR inspection <> 0 OR held <> 0 WHEN 'unrestricted' THEN qty <> 0
+			WHEN 'quality_inspection' THEN inspection <> 0 WHEN 'blocked' THEN held <> 0 ELSE false END`, // as heldOfType
+		[]any{asOf, a.All, a.IDs, material, plant, loc, stockType})
 	rows, _ := tx.Query(ctx, query, args...)
 	ss, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (stockRow, error) {
 		var s stockRow
-		return s, r.Scan(&s.ID, &s.LegalEntityID, &s.MaterialID, &s.PlantID, &s.StorageLocationID, &s.CreatedAt, &s.Quantity)
+		return s, r.Scan(&s.ID, &s.LegalEntityID, &s.MaterialID, &s.PlantID, &s.StorageLocationID, &s.CreatedAt, &s.Quantity, &s.Inspection, &s.Blocked)
 	})
 	if err != nil {
 		return nil, fmt.Errorf("inventory: list stock: %w", err)
@@ -228,5 +247,6 @@ func stockAPI(s stockRow, r refs) gen.Stock {
 	m, plant, loc := r.materials[s.MaterialID], r.units[s.PlantID], r.units[s.StorageLocationID]
 	return gen.Stock{MaterialID: s.MaterialID, MaterialNumber: m.Number, MaterialDescription: m.Description, PlantID: s.PlantID, PlantCode: plant.Code,
 		PlantName: plant.Name, StorageLocationID: s.StorageLocationID, StorageLocationCode: loc.Code, StorageLocationName: loc.Name,
-		LegalEntityID: s.LegalEntityID, CompanyCode: r.companies[s.LegalEntityID].Code, Quantity: gen.Quantity{Value: s.Quantity, Unit: m.BaseUnit}}
+		LegalEntityID: s.LegalEntityID, CompanyCode: r.companies[s.LegalEntityID].Code, Quantity: gen.Quantity{Value: s.Quantity, Unit: m.BaseUnit},
+		QualityInspectionQuantity: gen.Quantity{Value: s.Inspection, Unit: m.BaseUnit}, BlockedQuantity: gen.Quantity{Value: s.Blocked, Unit: m.BaseUnit}}
 }

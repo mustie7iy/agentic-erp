@@ -445,6 +445,50 @@ describes it, the list finds documents by it and the event names it.
   S2b5's partial goods issue, ADR-0082 As built S1c2 ("With S1a4 and
   S2b5").
 
+### S1c3 Stock types (stock variants, first slice)
+
+**Capability.** A warehouse clerk holds stock back from use: he moves a
+quantity at a storage location into quality inspection or blocked stock
+and back, each a material document a person posts and reverses; only
+unrestricted stock is available to orders, deliveries, the planning run
+and counts, while the material's value covers all three types.
+
+- **Adds** (lane stocktypes, 2026-11-28; the tracker's "later: stock
+  variants" split, its first item; decided by default, ADR-0082 As built
+  S1c3): `quality_inspection` and `blocked` beside the unrestricted
+  `quantity` of `inventory.stock` and `inventory.batch_stock` (SAP MARD
+  and MCHB INSME, SPEME, from memory), each movement line's `stock_type`;
+  the movement types 321 (quality inspection to unrestricted), 322
+  (unrestricted to quality inspection), 343 (blocked to unrestricted), 344
+  (unrestricted to blocked), 349 (blocked to quality inspection) and 350
+  (quality inspection to blocked), SAP's numbers from memory, each posted
+  by a person through `createMaterialDocument` and reversed by the other
+  of its pair; `stock_type` on the material document's lines and
+  MaterialDocumentPosted's, `quality_inspection_quantity` and
+  `blocked_quantity` on `listStock` and `listBatchStock`; migrations 000513
+  and 000514. No ledger posting: the stock stays in its valuation.
+- **Walkthrough:** extends `step_goods_movements` (step 125: the brackets
+  into inspection, blocked, the block reversed, released) and
+  `step_available_to_promise` (step 150: hinges in quality inspection are
+  not confirmed to an order until released).
+- **Acceptance:** a transfer between types moves the quantity at its
+  storage location and batch, refused below zero of any type naming it;
+  its reversal by the pair's other type moves it back; the availability
+  check, the planning run's plant stock, a pick and a count's book
+  quantity read unrestricted stock; the valuation and a price change's
+  revaluation count all three types; nothing is posted to the ledger.
+- **Later:** receipts straight into quality inspection or blocked stock
+  (a purchase order's goods receipt with an inspection indicator, 501 and
+  561 into a type); returns to the supplier from blocked stock (122, 161
+  from a type); scrapping or issues out of quality inspection and blocked
+  stock (553, 555); restricted-use stock (EINME); special stocks
+  (consignment, customer, project); counts per stock type (counts and
+  their book quantity are of unrestricted stock); transfers between types
+  of serial-managed materials; the SAP cutover's INSME and SPEME; the ABC
+  analysis's and the cycle counts' "holds stock" of a location holding
+  only stock in quality inspection or blocked; quality inspection lots
+  and usage decisions (with a quality management context).
+
 ### S1d Valuation and inventory postings (pilot)
 
 **Capability.** An inventory accountant gives a material its valuation in

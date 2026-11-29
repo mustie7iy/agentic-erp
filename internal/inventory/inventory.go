@@ -58,6 +58,9 @@ const (
 	noTransfer = iota
 	betweenStorageLocations
 	betweenPlants
+	// betweenStockTypes: a transfer posting from one stock type to another
+	// at the same storage location (S1c3, stocktypes.go).
+	betweenStockTypes
 )
 
 // movementType is one of SAP's movement types the context posts (ADR-0082
@@ -101,8 +104,14 @@ type movementType struct {
 	// carry both since S2f1 and S2g1, a return to the supplier and its
 	// reversal since S1e2, a delivery's goods issue and its reversal since
 	// S2f2 and S2g2, a customer's return since S2b4; the other movement
-	// types carry neither yet, and refuse such a material.
+	// types carry neither yet, and refuse such a material. A transfer
+	// between stock types carries batches but not serial numbers yet
+	// (carriesSerials, S1c3).
 	tracked bool
+	// from and to are the stock types a transfer between stock types
+	// (betweenStockTypes) moves the stock from and to (S1c3); every other
+	// type's lines move unrestricted stock.
+	from, to string
 }
 
 // movementTypes are the forward movement types a person posts and their
@@ -145,12 +154,27 @@ var movementTypes = map[string]movementType{
 	"653": {name: "Customer return into stock", sign: 1, customerReturn: true, tracked: true},
 	"701": {name: "Physical inventory surplus", sign: 1, count: true},
 	"702": {name: "Physical inventory shortage", sign: -1, count: true},
+	// Transfer postings between stock types (S1c3), each reversed by the
+	// other of its pair and posted by a person on its own too.
+	"321": {name: "Transfer from quality inspection to unrestricted stock", sign: -1, transfer: betweenStockTypes, reversal: "322", tracked: true,
+		from: QualityInspection, to: Unrestricted},
+	"322": {name: "Transfer from unrestricted stock to quality inspection", sign: -1, transfer: betweenStockTypes, reversal: "321", tracked: true,
+		from: Unrestricted, to: QualityInspection},
+	"343": {name: "Transfer from blocked to unrestricted stock", sign: -1, transfer: betweenStockTypes, reversal: "344", tracked: true,
+		from: Blocked, to: Unrestricted},
+	"344": {name: "Transfer from unrestricted to blocked stock", sign: -1, transfer: betweenStockTypes, reversal: "343", tracked: true,
+		from: Unrestricted, to: Blocked},
+	"349": {name: "Transfer from blocked stock to quality inspection", sign: -1, transfer: betweenStockTypes, reversal: "350", tracked: true,
+		from: Blocked, to: QualityInspection},
+	"350": {name: "Transfer from quality inspection to blocked stock", sign: -1, transfer: betweenStockTypes, reversal: "349", tracked: true,
+		from: QualityInspection, to: Blocked},
 }
 
 // byPerson says whether a person posts the movement type through Post: a
 // forward type that no other document of inventory or another context
 // posts (an order's goods movement, a count, a delivery's or transport's
-// goods issue, a customer's return).
+// goods issue, a customer's return). A transfer between stock types
+// reverses the other of its pair and is posted on its own too (S1c3).
 func (mt movementType) byPerson() bool {
 	return mt.reverses == "" && !mt.order && !mt.count && !mt.delivery && !mt.transport && !mt.intercompany && !mt.customerReturn
 }
@@ -277,6 +301,10 @@ type Line struct {
 	// ReasonCode is the reason its item named (S1c2), a reversal's line
 	// its original's; nil when none.
 	ReasonCode *string `json:"reason_code"`
+	// StockType is the stock type the line moves (S1c3): Unrestricted,
+	// QualityInspection or Blocked; empty on a line not yet written, which
+	// moves unrestricted stock (stockType).
+	StockType string `json:"stock_type"`
 	// Amount is what the line moves in value, in the valuation's
 	// currency, signed as its quantity is, and Difference what it is
 	// valued at beyond that: its price difference (S1d).

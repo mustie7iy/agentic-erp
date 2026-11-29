@@ -5852,9 +5852,16 @@
       "c": []
      },
      {
+      "s": "D",
+      "t": "A warehouse clerk holds stock back from use: at a storage location (and batch) stock is held as unrestricted, in quality inspection and blocked, moved between the types by 321, 322, 343, 344, 349 and 350, each a material document a person posts and reverses by its pair's other; only unrestricted stock is available to the availability check, the planning run, deliveries and counts; nothing is posted to the ledger and the valuation covers all three types",
+      "r": "S1c3 · docs/design/plan-supply-chain.md §S1c3 · ADR-0082 As built S1c3 · db/migrations/000513, 000514 · inventory.stock.quality_inspection, .blocked · inventory.batch_stock.quality_inspection, .blocked · inventory.movement.stock_type · internal/inventory/stocktypes.go · MaterialDocumentLine.stock_type · Stock and BatchStock quality_inspection_quantity, blocked_quantity · MaterialDocumentPosted lines[].stock_type · config.ReasonMovementTypes · TestStockTypes, TestStockTypeShortage, TestStockTypeReversed, TestOnlyUnrestrictedAvailable, TestStockTypesRevalued, TestBatchStockTypes, TestStockTypeRules, TestStockTypeDocuments, TestStockTypesDownRefused · walkthrough step_goods_movements (step 125), step_available_to_promise (step 150)",
+      "src": "po:2026-11-17 · adr:ADR-0082",
+      "c": []
+     },
+     {
       "s": "T",
-      "t": "later: stock variants: stock types (quality inspection, blocked, restricted), special stocks (consignment, customer, project), negative stock, reservations (after the plan's slices; product owner 2026-11-17)",
-      "r": "docs/design/plan-supply-chain.md §S1c, Later",
+      "t": "later: stock variants: receipts into quality inspection or blocked stock (a goods receipt's inspection, 501 and 561 into a type), returns and issues out of blocked or quality inspection stock (122 and 161 from a type, 553, 555), restricted-use stock, counts per stock type, serial-managed materials between stock types, the SAP cutover's INSME and SPEME, special stocks (consignment, customer, project), negative stock, reservations (after the plan's slices; product owner 2026-11-17; stock types split off as S1c3)",
+      "r": "docs/design/plan-supply-chain.md §S1c, Later · §S1c3, Later",
       "src": "baseline",
       "c": []
      },

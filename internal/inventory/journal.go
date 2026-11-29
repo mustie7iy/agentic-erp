@@ -109,10 +109,12 @@ func (e *Endpoints) entryLines(ctx context.Context, in posting, vals map[valuati
 // initial entry and its reversal, WA for the rest, dated the document's
 // day. A transfer between storage locations of a plant moves no value
 // out of the valuation area and posts none, as SAP's 311 posts no
-// accounting document (from memory).
+// accounting document (from memory), and nor does a transfer between
+// stock types, which stays at its location (S1c3; SAP's 321 to 350 post
+// none either, from memory).
 // The valuations are of the company's currency, which they were created in.
 func (e *Endpoints) post(ctx context.Context, in posting, id uuid.UUID, number string, vals map[valuationKey]*Valuation, r refs) (entryRef, error) {
-	if in.mt().transfer == betweenStorageLocations {
+	if t := in.mt().transfer; t == betweenStorageLocations || t == betweenStockTypes {
 		return entryRef{}, nil
 	}
 	lines, err := e.entryLines(ctx, in, vals, r)
