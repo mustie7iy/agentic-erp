@@ -26,9 +26,10 @@ type Reversal struct {
 // S2b3; SAP VL09, from memory), once: the delivery read under its row
 // lock (ADR-0008) at the version the caller read, while it is
 // goods-issued (409 shipping.goods_issue_not_posted before,
-// shipping.goods_issue_reversed after). Inventory posts the 601's
-// reversal, a 602 naming it and, as its reference, the delivery's
-// number, on the company's date today, each line giving back what its
+// shipping.goods_issue_reversed after), its receipt by the customer not
+// confirmed (409 shipping.proof_of_delivery_recorded, S2a2). Inventory
+// posts the 601's reversal, a 602 naming it and, as its reference, the
+// delivery's number, on the company's date today, each line giving back what its
 // 601 line took (ReverseForDelivery, which locks the valuations and
 // stock after the delivery). Sales then reverses the goods issue's
 // delivery of the order under the order's lock and the availability
@@ -68,7 +69,7 @@ func (e *Endpoints) ReverseGoodsIssue(ctx context.Context, id uuid.UUID, ifMatch
 
 // issued reads a delivery to reverse under its row lock, at the version
 // the caller read, refusing one whose goods issue is not posted or is
-// reversed already.
+// reversed already, and one whose receipt the customer confirmed (S2a2).
 func issued(ctx context.Context, tx pgx.Tx, id uuid.UUID, ifMatch func(int32) error) (Delivery, error) {
 	d, err := accessible(ctx, tx, id, true)
 	if err != nil {
@@ -83,6 +84,9 @@ func issued(ctx context.Context, tx pgx.Tx, id uuid.UUID, ifMatch func(int32) er
 			"nothing to reverse.")
 	case GoodsIssueReversed:
 		return Delivery{}, reversedAlready(d)
+	}
+	if err := proofRecorded(d); err != nil {
+		return Delivery{}, err
 	}
 	return d, nil
 }

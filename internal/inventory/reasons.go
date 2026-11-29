@@ -43,15 +43,6 @@ func movementReasons(movementType string, items []ItemInput, inv config.Inventor
 	return nil
 }
 
-// reasonType is the movement type whose reasons the document's lines
-// name: its own, or a reversal's original's.
-func (d Document) reasonType() string {
-	if r := movementTypes[d.MovementType].reverses; r != "" {
-		return r
-	}
-	return d.MovementType
-}
-
 // reasonsOf is the configuration's movement reasons when a line of the
 // documents names one, which their read describes; none otherwise, so a
 // read of documents without reasons reads no configuration.
@@ -73,6 +64,6 @@ func (e *Endpoints) reasonsOf(ctx context.Context, ds []Document) (config.Invent
 // activated (config.MovementReasonTransitions), so a code a document
 // keeps is found.
 func reasonDescription(d Document, code string, inv config.Inventory) string {
-	r, _ := inv.MovementReason(d.reasonType(), code) // found: see above
+	r, _ := inv.MovementReason(d.originalType(), code) // found: see above
 	return r.Description
 }

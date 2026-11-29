@@ -39293,9 +39293,17 @@ func (s *BatchStock) encodeFields(e *jx.Encoder) {
 		e.FieldStart("quantity")
 		s.Quantity.Encode(e)
 	}
+	{
+		e.FieldStart("quality_inspection_quantity")
+		s.QualityInspectionQuantity.Encode(e)
+	}
+	{
+		e.FieldStart("blocked_quantity")
+		s.BlockedQuantity.Encode(e)
+	}
 }
 
-var jsonFieldsNameOfBatchStock = [16]string{
+var jsonFieldsNameOfBatchStock = [18]string{
 	0:  "material_id",
 	1:  "material_number",
 	2:  "material_description",
@@ -39312,6 +39320,8 @@ var jsonFieldsNameOfBatchStock = [16]string{
 	13: "legal_entity_id",
 	14: "company_code",
 	15: "quantity",
+	16: "quality_inspection_quantity",
+	17: "blocked_quantity",
 }
 
 // Decode decodes BatchStock from json.
@@ -39319,7 +39329,7 @@ func (s *BatchStock) Decode(d *jx.Decoder) error {
 	if s == nil {
 		return errors.New("invalid: unable to decode BatchStock to nil")
 	}
-	var requiredBitSet [2]uint8
+	var requiredBitSet [3]uint8
 
 	if err := d.ObjBytes(func(d *jx.Decoder, k []byte) error {
 		switch string(k) {
@@ -39511,6 +39521,26 @@ func (s *BatchStock) Decode(d *jx.Decoder) error {
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"quantity\"")
 			}
+		case "quality_inspection_quantity":
+			requiredBitSet[2] |= 1 << 0
+			if err := func() error {
+				if err := s.QualityInspectionQuantity.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"quality_inspection_quantity\"")
+			}
+		case "blocked_quantity":
+			requiredBitSet[2] |= 1 << 1
+			if err := func() error {
+				if err := s.BlockedQuantity.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"blocked_quantity\"")
+			}
 		default:
 			return d.Skip()
 		}
@@ -39520,9 +39550,10 @@ func (s *BatchStock) Decode(d *jx.Decoder) error {
 	}
 	// Validate required fields.
 	var failures []validate.FieldError
-	for i, mask := range [2]uint8{
+	for i, mask := range [3]uint8{
 		0b10111111,
 		0b11111111,
+		0b00000011,
 	} {
 		if result := (requiredBitSet[i] & mask) ^ mask; result != 0 {
 			// Mask only required fields and check equality to mask using XOR.
@@ -68725,6 +68756,234 @@ func (s *ConfirmDunningRunUnprocessableEntity) MarshalJSON() ([]byte, error) {
 
 // UnmarshalJSON implements stdjson.Unmarshaler.
 func (s *ConfirmDunningRunUnprocessableEntity) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode encodes ConfirmOutboundDeliveryProofOfDeliveryBadRequest as json.
+func (s *ConfirmOutboundDeliveryProofOfDeliveryBadRequest) Encode(e *jx.Encoder) {
+	unwrapped := (*Problem)(s)
+
+	unwrapped.Encode(e)
+}
+
+// Decode decodes ConfirmOutboundDeliveryProofOfDeliveryBadRequest from json.
+func (s *ConfirmOutboundDeliveryProofOfDeliveryBadRequest) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode ConfirmOutboundDeliveryProofOfDeliveryBadRequest to nil")
+	}
+	var unwrapped Problem
+	if err := func() error {
+		if err := unwrapped.Decode(d); err != nil {
+			return err
+		}
+		return nil
+	}(); err != nil {
+		return errors.Wrap(err, "alias")
+	}
+	*s = ConfirmOutboundDeliveryProofOfDeliveryBadRequest(unwrapped)
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s *ConfirmOutboundDeliveryProofOfDeliveryBadRequest) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *ConfirmOutboundDeliveryProofOfDeliveryBadRequest) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode encodes ConfirmOutboundDeliveryProofOfDeliveryForbidden as json.
+func (s *ConfirmOutboundDeliveryProofOfDeliveryForbidden) Encode(e *jx.Encoder) {
+	unwrapped := (*Problem)(s)
+
+	unwrapped.Encode(e)
+}
+
+// Decode decodes ConfirmOutboundDeliveryProofOfDeliveryForbidden from json.
+func (s *ConfirmOutboundDeliveryProofOfDeliveryForbidden) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode ConfirmOutboundDeliveryProofOfDeliveryForbidden to nil")
+	}
+	var unwrapped Problem
+	if err := func() error {
+		if err := unwrapped.Decode(d); err != nil {
+			return err
+		}
+		return nil
+	}(); err != nil {
+		return errors.Wrap(err, "alias")
+	}
+	*s = ConfirmOutboundDeliveryProofOfDeliveryForbidden(unwrapped)
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s *ConfirmOutboundDeliveryProofOfDeliveryForbidden) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *ConfirmOutboundDeliveryProofOfDeliveryForbidden) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode encodes ConfirmOutboundDeliveryProofOfDeliveryNotFound as json.
+func (s *ConfirmOutboundDeliveryProofOfDeliveryNotFound) Encode(e *jx.Encoder) {
+	unwrapped := (*Problem)(s)
+
+	unwrapped.Encode(e)
+}
+
+// Decode decodes ConfirmOutboundDeliveryProofOfDeliveryNotFound from json.
+func (s *ConfirmOutboundDeliveryProofOfDeliveryNotFound) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode ConfirmOutboundDeliveryProofOfDeliveryNotFound to nil")
+	}
+	var unwrapped Problem
+	if err := func() error {
+		if err := unwrapped.Decode(d); err != nil {
+			return err
+		}
+		return nil
+	}(); err != nil {
+		return errors.Wrap(err, "alias")
+	}
+	*s = ConfirmOutboundDeliveryProofOfDeliveryNotFound(unwrapped)
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s *ConfirmOutboundDeliveryProofOfDeliveryNotFound) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *ConfirmOutboundDeliveryProofOfDeliveryNotFound) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode encodes ConfirmOutboundDeliveryProofOfDeliveryPreconditionFailed as json.
+func (s *ConfirmOutboundDeliveryProofOfDeliveryPreconditionFailed) Encode(e *jx.Encoder) {
+	unwrapped := (*Problem)(s)
+
+	unwrapped.Encode(e)
+}
+
+// Decode decodes ConfirmOutboundDeliveryProofOfDeliveryPreconditionFailed from json.
+func (s *ConfirmOutboundDeliveryProofOfDeliveryPreconditionFailed) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode ConfirmOutboundDeliveryProofOfDeliveryPreconditionFailed to nil")
+	}
+	var unwrapped Problem
+	if err := func() error {
+		if err := unwrapped.Decode(d); err != nil {
+			return err
+		}
+		return nil
+	}(); err != nil {
+		return errors.Wrap(err, "alias")
+	}
+	*s = ConfirmOutboundDeliveryProofOfDeliveryPreconditionFailed(unwrapped)
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s *ConfirmOutboundDeliveryProofOfDeliveryPreconditionFailed) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *ConfirmOutboundDeliveryProofOfDeliveryPreconditionFailed) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode encodes ConfirmOutboundDeliveryProofOfDeliveryPreconditionRequired as json.
+func (s *ConfirmOutboundDeliveryProofOfDeliveryPreconditionRequired) Encode(e *jx.Encoder) {
+	unwrapped := (*Problem)(s)
+
+	unwrapped.Encode(e)
+}
+
+// Decode decodes ConfirmOutboundDeliveryProofOfDeliveryPreconditionRequired from json.
+func (s *ConfirmOutboundDeliveryProofOfDeliveryPreconditionRequired) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode ConfirmOutboundDeliveryProofOfDeliveryPreconditionRequired to nil")
+	}
+	var unwrapped Problem
+	if err := func() error {
+		if err := unwrapped.Decode(d); err != nil {
+			return err
+		}
+		return nil
+	}(); err != nil {
+		return errors.Wrap(err, "alias")
+	}
+	*s = ConfirmOutboundDeliveryProofOfDeliveryPreconditionRequired(unwrapped)
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s *ConfirmOutboundDeliveryProofOfDeliveryPreconditionRequired) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *ConfirmOutboundDeliveryProofOfDeliveryPreconditionRequired) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode encodes ConfirmOutboundDeliveryProofOfDeliveryUnprocessableEntity as json.
+func (s *ConfirmOutboundDeliveryProofOfDeliveryUnprocessableEntity) Encode(e *jx.Encoder) {
+	unwrapped := (*Problem)(s)
+
+	unwrapped.Encode(e)
+}
+
+// Decode decodes ConfirmOutboundDeliveryProofOfDeliveryUnprocessableEntity from json.
+func (s *ConfirmOutboundDeliveryProofOfDeliveryUnprocessableEntity) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode ConfirmOutboundDeliveryProofOfDeliveryUnprocessableEntity to nil")
+	}
+	var unwrapped Problem
+	if err := func() error {
+		if err := unwrapped.Decode(d); err != nil {
+			return err
+		}
+		return nil
+	}(); err != nil {
+		return errors.Wrap(err, "alias")
+	}
+	*s = ConfirmOutboundDeliveryProofOfDeliveryUnprocessableEntity(unwrapped)
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s *ConfirmOutboundDeliveryProofOfDeliveryUnprocessableEntity) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *ConfirmOutboundDeliveryProofOfDeliveryUnprocessableEntity) UnmarshalJSON(data []byte) error {
 	d := jx.DecodeBytes(data)
 	return s.Decode(d)
 }
@@ -207046,6 +207305,10 @@ func (s *MaterialDocumentLine) encodeFields(e *jx.Encoder) {
 		e.Bool(s.InTransit)
 	}
 	{
+		e.FieldStart("stock_type")
+		e.Str(s.StockType)
+	}
+	{
 		if s.ReasonCode.Set {
 			e.FieldStart("reason_code")
 			s.ReasonCode.Encode(e)
@@ -207071,7 +207334,7 @@ func (s *MaterialDocumentLine) encodeFields(e *jx.Encoder) {
 	}
 }
 
-var jsonFieldsNameOfMaterialDocumentLine = [23]string{
+var jsonFieldsNameOfMaterialDocumentLine = [24]string{
 	0:  "line_no",
 	1:  "item_no",
 	2:  "material_id",
@@ -207091,10 +207354,11 @@ var jsonFieldsNameOfMaterialDocumentLine = [23]string{
 	16: "batch_number",
 	17: "serial_numbers",
 	18: "in_transit",
-	19: "reason_code",
-	20: "reason_description",
-	21: "amount",
-	22: "price_difference",
+	19: "stock_type",
+	20: "reason_code",
+	21: "reason_description",
+	22: "amount",
+	23: "price_difference",
 }
 
 // Decode decodes MaterialDocumentLine from json.
@@ -207329,6 +207593,18 @@ func (s *MaterialDocumentLine) Decode(d *jx.Decoder) error {
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"in_transit\"")
 			}
+		case "stock_type":
+			requiredBitSet[2] |= 1 << 3
+			if err := func() error {
+				v, err := d.Str()
+				s.StockType = string(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"stock_type\"")
+			}
 		case "reason_code":
 			if err := func() error {
 				s.ReasonCode.Reset()
@@ -207381,7 +207657,7 @@ func (s *MaterialDocumentLine) Decode(d *jx.Decoder) error {
 	for i, mask := range [3]uint8{
 		0b11111111,
 		0b00011111,
-		0b00000100,
+		0b00001100,
 	} {
 		if result := (requiredBitSet[i] & mask) ^ mask; result != 0 {
 			// Mask only required fields and check equality to mask using XOR.
@@ -226552,6 +226828,39 @@ func (s *OptOutboundDeliveryGoodsIssue) UnmarshalJSON(data []byte) error {
 	return s.Decode(d)
 }
 
+// Encode encodes OutboundDeliveryProofOfDelivery as json.
+func (o OptOutboundDeliveryProofOfDelivery) Encode(e *jx.Encoder) {
+	if !o.Set {
+		return
+	}
+	o.Value.Encode(e)
+}
+
+// Decode decodes OutboundDeliveryProofOfDelivery from json.
+func (o *OptOutboundDeliveryProofOfDelivery) Decode(d *jx.Decoder) error {
+	if o == nil {
+		return errors.New("invalid: unable to decode OptOutboundDeliveryProofOfDelivery to nil")
+	}
+	o.Set = true
+	if err := o.Value.Decode(d); err != nil {
+		return err
+	}
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s OptOutboundDeliveryProofOfDelivery) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *OptOutboundDeliveryProofOfDelivery) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
 // Encode encodes OutboundDeliveryShipment as json.
 func (o OptOutboundDeliveryShipment) Encode(e *jx.Encoder) {
 	if !o.Set {
@@ -228438,6 +228747,12 @@ func (s *OutboundDelivery) encodeFields(e *jx.Encoder) {
 		}
 	}
 	{
+		if s.ProofOfDelivery.Set {
+			e.FieldStart("proof_of_delivery")
+			s.ProofOfDelivery.Encode(e)
+		}
+	}
+	{
 		e.FieldStart("status")
 		e.Str(s.Status)
 	}
@@ -228475,7 +228790,7 @@ func (s *OutboundDelivery) encodeFields(e *jx.Encoder) {
 	}
 }
 
-var jsonFieldsNameOfOutboundDelivery = [34]string{
+var jsonFieldsNameOfOutboundDelivery = [35]string{
 	0:  "id",
 	1:  "number",
 	2:  "legal_entity_id",
@@ -228502,14 +228817,15 @@ var jsonFieldsNameOfOutboundDelivery = [34]string{
 	23: "partial_goods_issues",
 	24: "shipment",
 	25: "trade_compliance",
-	26: "status",
-	27: "picking_status",
-	28: "items",
-	29: "version",
-	30: "created_at",
-	31: "created_by",
-	32: "updated_at",
-	33: "updated_by",
+	26: "proof_of_delivery",
+	27: "status",
+	28: "picking_status",
+	29: "items",
+	30: "version",
+	31: "created_at",
+	32: "created_by",
+	33: "updated_at",
+	34: "updated_by",
 }
 
 // Decode decodes OutboundDelivery from json.
@@ -228820,8 +229136,18 @@ func (s *OutboundDelivery) Decode(d *jx.Decoder) error {
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"trade_compliance\"")
 			}
+		case "proof_of_delivery":
+			if err := func() error {
+				s.ProofOfDelivery.Reset()
+				if err := s.ProofOfDelivery.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"proof_of_delivery\"")
+			}
 		case "status":
-			requiredBitSet[3] |= 1 << 2
+			requiredBitSet[3] |= 1 << 3
 			if err := func() error {
 				v, err := d.Str()
 				s.Status = string(v)
@@ -228833,7 +229159,7 @@ func (s *OutboundDelivery) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"status\"")
 			}
 		case "picking_status":
-			requiredBitSet[3] |= 1 << 3
+			requiredBitSet[3] |= 1 << 4
 			if err := func() error {
 				v, err := d.Str()
 				s.PickingStatus = string(v)
@@ -228845,7 +229171,7 @@ func (s *OutboundDelivery) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"picking_status\"")
 			}
 		case "items":
-			requiredBitSet[3] |= 1 << 4
+			requiredBitSet[3] |= 1 << 5
 			if err := func() error {
 				s.Items = make([]OutboundDeliveryItem, 0)
 				if err := d.Arr(func(d *jx.Decoder) error {
@@ -228863,7 +229189,7 @@ func (s *OutboundDelivery) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"items\"")
 			}
 		case "version":
-			requiredBitSet[3] |= 1 << 5
+			requiredBitSet[3] |= 1 << 6
 			if err := func() error {
 				v, err := d.Int32()
 				s.Version = int32(v)
@@ -228875,7 +229201,7 @@ func (s *OutboundDelivery) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"version\"")
 			}
 		case "created_at":
-			requiredBitSet[3] |= 1 << 6
+			requiredBitSet[3] |= 1 << 7
 			if err := func() error {
 				v, err := json.DecodeDateTime(d)
 				s.CreatedAt = v
@@ -228887,7 +229213,7 @@ func (s *OutboundDelivery) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"created_at\"")
 			}
 		case "created_by":
-			requiredBitSet[3] |= 1 << 7
+			requiredBitSet[4] |= 1 << 0
 			if err := func() error {
 				v, err := json.DecodeUUID(d)
 				s.CreatedBy = v
@@ -228899,7 +229225,7 @@ func (s *OutboundDelivery) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"created_by\"")
 			}
 		case "updated_at":
-			requiredBitSet[4] |= 1 << 0
+			requiredBitSet[4] |= 1 << 1
 			if err := func() error {
 				v, err := json.DecodeDateTime(d)
 				s.UpdatedAt = v
@@ -228911,7 +229237,7 @@ func (s *OutboundDelivery) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"updated_at\"")
 			}
 		case "updated_by":
-			requiredBitSet[4] |= 1 << 1
+			requiredBitSet[4] |= 1 << 2
 			if err := func() error {
 				v, err := json.DecodeUUID(d)
 				s.UpdatedBy = v
@@ -228935,8 +229261,8 @@ func (s *OutboundDelivery) Decode(d *jx.Decoder) error {
 		0b11111111,
 		0b11111111,
 		0b00000000,
-		0b11111100,
-		0b00000011,
+		0b11111000,
+		0b00000111,
 	} {
 		if result := (requiredBitSet[i] & mask) ^ mask; result != 0 {
 			// Mask only required fields and check equality to mask using XOR.
@@ -230846,6 +231172,624 @@ func (s *OutboundDeliveryPickItem) MarshalJSON() ([]byte, error) {
 
 // UnmarshalJSON implements stdjson.Unmarshaler.
 func (s *OutboundDeliveryPickItem) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode implements json.Marshaler.
+func (s *OutboundDeliveryProofOfDelivery) Encode(e *jx.Encoder) {
+	e.ObjStart()
+	s.encodeFields(e)
+	e.ObjEnd()
+}
+
+// encodeFields encodes fields.
+func (s *OutboundDeliveryProofOfDelivery) encodeFields(e *jx.Encoder) {
+	{
+		e.FieldStart("received_date")
+		json.EncodeDate(e, s.ReceivedDate)
+	}
+	{
+		if s.SignedBy.Set {
+			e.FieldStart("signed_by")
+			s.SignedBy.Encode(e)
+		}
+	}
+	{
+		e.FieldStart("recorded_at")
+		json.EncodeDateTime(e, s.RecordedAt)
+	}
+	{
+		e.FieldStart("recorded_by")
+		json.EncodeUUID(e, s.RecordedBy)
+	}
+	{
+		e.FieldStart("recorded_by_name")
+		e.Str(s.RecordedByName)
+	}
+	{
+		e.FieldStart("items")
+		e.ArrStart()
+		for _, elem := range s.Items {
+			elem.Encode(e)
+		}
+		e.ArrEnd()
+	}
+}
+
+var jsonFieldsNameOfOutboundDeliveryProofOfDelivery = [6]string{
+	0: "received_date",
+	1: "signed_by",
+	2: "recorded_at",
+	3: "recorded_by",
+	4: "recorded_by_name",
+	5: "items",
+}
+
+// Decode decodes OutboundDeliveryProofOfDelivery from json.
+func (s *OutboundDeliveryProofOfDelivery) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode OutboundDeliveryProofOfDelivery to nil")
+	}
+	var requiredBitSet [1]uint8
+
+	if err := d.ObjBytes(func(d *jx.Decoder, k []byte) error {
+		switch string(k) {
+		case "received_date":
+			requiredBitSet[0] |= 1 << 0
+			if err := func() error {
+				v, err := json.DecodeDate(d)
+				s.ReceivedDate = v
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"received_date\"")
+			}
+		case "signed_by":
+			if err := func() error {
+				s.SignedBy.Reset()
+				if err := s.SignedBy.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"signed_by\"")
+			}
+		case "recorded_at":
+			requiredBitSet[0] |= 1 << 2
+			if err := func() error {
+				v, err := json.DecodeDateTime(d)
+				s.RecordedAt = v
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"recorded_at\"")
+			}
+		case "recorded_by":
+			requiredBitSet[0] |= 1 << 3
+			if err := func() error {
+				v, err := json.DecodeUUID(d)
+				s.RecordedBy = v
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"recorded_by\"")
+			}
+		case "recorded_by_name":
+			requiredBitSet[0] |= 1 << 4
+			if err := func() error {
+				v, err := d.Str()
+				s.RecordedByName = string(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"recorded_by_name\"")
+			}
+		case "items":
+			requiredBitSet[0] |= 1 << 5
+			if err := func() error {
+				s.Items = make([]OutboundDeliveryProofOfDeliveryItem, 0)
+				if err := d.Arr(func(d *jx.Decoder) error {
+					var elem OutboundDeliveryProofOfDeliveryItem
+					if err := elem.Decode(d); err != nil {
+						return err
+					}
+					s.Items = append(s.Items, elem)
+					return nil
+				}); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"items\"")
+			}
+		default:
+			return d.Skip()
+		}
+		return nil
+	}); err != nil {
+		return errors.Wrap(err, "decode OutboundDeliveryProofOfDelivery")
+	}
+	// Validate required fields.
+	var failures []validate.FieldError
+	for i, mask := range [1]uint8{
+		0b00111101,
+	} {
+		if result := (requiredBitSet[i] & mask) ^ mask; result != 0 {
+			// Mask only required fields and check equality to mask using XOR.
+			//
+			// If XOR result is not zero, result is not equal to expected, so some fields are missed.
+			// Bits of fields which would be set are actually bits of missed fields.
+			missed := bits.OnesCount8(result)
+			for bitN := 0; bitN < missed; bitN++ {
+				bitIdx := bits.TrailingZeros8(result)
+				fieldIdx := i*8 + bitIdx
+				var name string
+				if fieldIdx < len(jsonFieldsNameOfOutboundDeliveryProofOfDelivery) {
+					name = jsonFieldsNameOfOutboundDeliveryProofOfDelivery[fieldIdx]
+				} else {
+					name = strconv.Itoa(fieldIdx)
+				}
+				failures = append(failures, validate.FieldError{
+					Name:  name,
+					Error: validate.ErrFieldRequired,
+				})
+				// Reset bit.
+				result &^= 1 << bitIdx
+			}
+		}
+	}
+	if len(failures) > 0 {
+		return &validate.Error{Fields: failures}
+	}
+
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s *OutboundDeliveryProofOfDelivery) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *OutboundDeliveryProofOfDelivery) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode implements json.Marshaler.
+func (s *OutboundDeliveryProofOfDeliveryInput) Encode(e *jx.Encoder) {
+	e.ObjStart()
+	s.encodeFields(e)
+	e.ObjEnd()
+}
+
+// encodeFields encodes fields.
+func (s *OutboundDeliveryProofOfDeliveryInput) encodeFields(e *jx.Encoder) {
+	{
+		e.FieldStart("received_date")
+		json.EncodeDate(e, s.ReceivedDate)
+	}
+	{
+		if s.SignedBy.Set {
+			e.FieldStart("signed_by")
+			s.SignedBy.Encode(e)
+		}
+	}
+	{
+		if s.Items != nil {
+			e.FieldStart("items")
+			e.ArrStart()
+			for _, elem := range s.Items {
+				elem.Encode(e)
+			}
+			e.ArrEnd()
+		}
+	}
+}
+
+var jsonFieldsNameOfOutboundDeliveryProofOfDeliveryInput = [3]string{
+	0: "received_date",
+	1: "signed_by",
+	2: "items",
+}
+
+// Decode decodes OutboundDeliveryProofOfDeliveryInput from json.
+func (s *OutboundDeliveryProofOfDeliveryInput) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode OutboundDeliveryProofOfDeliveryInput to nil")
+	}
+	var requiredBitSet [1]uint8
+
+	if err := d.ObjBytes(func(d *jx.Decoder, k []byte) error {
+		switch string(k) {
+		case "received_date":
+			requiredBitSet[0] |= 1 << 0
+			if err := func() error {
+				v, err := json.DecodeDate(d)
+				s.ReceivedDate = v
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"received_date\"")
+			}
+		case "signed_by":
+			if err := func() error {
+				s.SignedBy.Reset()
+				if err := s.SignedBy.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"signed_by\"")
+			}
+		case "items":
+			if err := func() error {
+				s.Items = make([]OutboundDeliveryProofOfDeliveryItemInput, 0)
+				if err := d.Arr(func(d *jx.Decoder) error {
+					var elem OutboundDeliveryProofOfDeliveryItemInput
+					if err := elem.Decode(d); err != nil {
+						return err
+					}
+					s.Items = append(s.Items, elem)
+					return nil
+				}); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"items\"")
+			}
+		default:
+			return errors.Errorf("unexpected field %q", k)
+		}
+		return nil
+	}); err != nil {
+		return errors.Wrap(err, "decode OutboundDeliveryProofOfDeliveryInput")
+	}
+	// Validate required fields.
+	var failures []validate.FieldError
+	for i, mask := range [1]uint8{
+		0b00000001,
+	} {
+		if result := (requiredBitSet[i] & mask) ^ mask; result != 0 {
+			// Mask only required fields and check equality to mask using XOR.
+			//
+			// If XOR result is not zero, result is not equal to expected, so some fields are missed.
+			// Bits of fields which would be set are actually bits of missed fields.
+			missed := bits.OnesCount8(result)
+			for bitN := 0; bitN < missed; bitN++ {
+				bitIdx := bits.TrailingZeros8(result)
+				fieldIdx := i*8 + bitIdx
+				var name string
+				if fieldIdx < len(jsonFieldsNameOfOutboundDeliveryProofOfDeliveryInput) {
+					name = jsonFieldsNameOfOutboundDeliveryProofOfDeliveryInput[fieldIdx]
+				} else {
+					name = strconv.Itoa(fieldIdx)
+				}
+				failures = append(failures, validate.FieldError{
+					Name:  name,
+					Error: validate.ErrFieldRequired,
+				})
+				// Reset bit.
+				result &^= 1 << bitIdx
+			}
+		}
+	}
+	if len(failures) > 0 {
+		return &validate.Error{Fields: failures}
+	}
+
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s *OutboundDeliveryProofOfDeliveryInput) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *OutboundDeliveryProofOfDeliveryInput) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode implements json.Marshaler.
+func (s *OutboundDeliveryProofOfDeliveryItem) Encode(e *jx.Encoder) {
+	e.ObjStart()
+	s.encodeFields(e)
+	e.ObjEnd()
+}
+
+// encodeFields encodes fields.
+func (s *OutboundDeliveryProofOfDeliveryItem) encodeFields(e *jx.Encoder) {
+	{
+		e.FieldStart("item_no")
+		e.Int32(s.ItemNo)
+	}
+	{
+		e.FieldStart("issued_quantity")
+		s.IssuedQuantity.Encode(e)
+	}
+	{
+		e.FieldStart("received_quantity")
+		s.ReceivedQuantity.Encode(e)
+	}
+	{
+		e.FieldStart("difference_quantity")
+		s.DifferenceQuantity.Encode(e)
+	}
+	{
+		if s.DifferenceReason.Set {
+			e.FieldStart("difference_reason")
+			s.DifferenceReason.Encode(e)
+		}
+	}
+}
+
+var jsonFieldsNameOfOutboundDeliveryProofOfDeliveryItem = [5]string{
+	0: "item_no",
+	1: "issued_quantity",
+	2: "received_quantity",
+	3: "difference_quantity",
+	4: "difference_reason",
+}
+
+// Decode decodes OutboundDeliveryProofOfDeliveryItem from json.
+func (s *OutboundDeliveryProofOfDeliveryItem) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode OutboundDeliveryProofOfDeliveryItem to nil")
+	}
+	var requiredBitSet [1]uint8
+
+	if err := d.ObjBytes(func(d *jx.Decoder, k []byte) error {
+		switch string(k) {
+		case "item_no":
+			requiredBitSet[0] |= 1 << 0
+			if err := func() error {
+				v, err := d.Int32()
+				s.ItemNo = int32(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"item_no\"")
+			}
+		case "issued_quantity":
+			requiredBitSet[0] |= 1 << 1
+			if err := func() error {
+				if err := s.IssuedQuantity.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"issued_quantity\"")
+			}
+		case "received_quantity":
+			requiredBitSet[0] |= 1 << 2
+			if err := func() error {
+				if err := s.ReceivedQuantity.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"received_quantity\"")
+			}
+		case "difference_quantity":
+			requiredBitSet[0] |= 1 << 3
+			if err := func() error {
+				if err := s.DifferenceQuantity.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"difference_quantity\"")
+			}
+		case "difference_reason":
+			if err := func() error {
+				s.DifferenceReason.Reset()
+				if err := s.DifferenceReason.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"difference_reason\"")
+			}
+		default:
+			return d.Skip()
+		}
+		return nil
+	}); err != nil {
+		return errors.Wrap(err, "decode OutboundDeliveryProofOfDeliveryItem")
+	}
+	// Validate required fields.
+	var failures []validate.FieldError
+	for i, mask := range [1]uint8{
+		0b00001111,
+	} {
+		if result := (requiredBitSet[i] & mask) ^ mask; result != 0 {
+			// Mask only required fields and check equality to mask using XOR.
+			//
+			// If XOR result is not zero, result is not equal to expected, so some fields are missed.
+			// Bits of fields which would be set are actually bits of missed fields.
+			missed := bits.OnesCount8(result)
+			for bitN := 0; bitN < missed; bitN++ {
+				bitIdx := bits.TrailingZeros8(result)
+				fieldIdx := i*8 + bitIdx
+				var name string
+				if fieldIdx < len(jsonFieldsNameOfOutboundDeliveryProofOfDeliveryItem) {
+					name = jsonFieldsNameOfOutboundDeliveryProofOfDeliveryItem[fieldIdx]
+				} else {
+					name = strconv.Itoa(fieldIdx)
+				}
+				failures = append(failures, validate.FieldError{
+					Name:  name,
+					Error: validate.ErrFieldRequired,
+				})
+				// Reset bit.
+				result &^= 1 << bitIdx
+			}
+		}
+	}
+	if len(failures) > 0 {
+		return &validate.Error{Fields: failures}
+	}
+
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s *OutboundDeliveryProofOfDeliveryItem) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *OutboundDeliveryProofOfDeliveryItem) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode implements json.Marshaler.
+func (s *OutboundDeliveryProofOfDeliveryItemInput) Encode(e *jx.Encoder) {
+	e.ObjStart()
+	s.encodeFields(e)
+	e.ObjEnd()
+}
+
+// encodeFields encodes fields.
+func (s *OutboundDeliveryProofOfDeliveryItemInput) encodeFields(e *jx.Encoder) {
+	{
+		e.FieldStart("item_no")
+		e.Int32(s.ItemNo)
+	}
+	{
+		e.FieldStart("received_quantity")
+		s.ReceivedQuantity.Encode(e)
+	}
+	{
+		if s.DifferenceReason.Set {
+			e.FieldStart("difference_reason")
+			s.DifferenceReason.Encode(e)
+		}
+	}
+}
+
+var jsonFieldsNameOfOutboundDeliveryProofOfDeliveryItemInput = [3]string{
+	0: "item_no",
+	1: "received_quantity",
+	2: "difference_reason",
+}
+
+// Decode decodes OutboundDeliveryProofOfDeliveryItemInput from json.
+func (s *OutboundDeliveryProofOfDeliveryItemInput) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode OutboundDeliveryProofOfDeliveryItemInput to nil")
+	}
+	var requiredBitSet [1]uint8
+
+	if err := d.ObjBytes(func(d *jx.Decoder, k []byte) error {
+		switch string(k) {
+		case "item_no":
+			requiredBitSet[0] |= 1 << 0
+			if err := func() error {
+				v, err := d.Int32()
+				s.ItemNo = int32(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"item_no\"")
+			}
+		case "received_quantity":
+			requiredBitSet[0] |= 1 << 1
+			if err := func() error {
+				if err := s.ReceivedQuantity.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"received_quantity\"")
+			}
+		case "difference_reason":
+			if err := func() error {
+				s.DifferenceReason.Reset()
+				if err := s.DifferenceReason.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"difference_reason\"")
+			}
+		default:
+			return errors.Errorf("unexpected field %q", k)
+		}
+		return nil
+	}); err != nil {
+		return errors.Wrap(err, "decode OutboundDeliveryProofOfDeliveryItemInput")
+	}
+	// Validate required fields.
+	var failures []validate.FieldError
+	for i, mask := range [1]uint8{
+		0b00000011,
+	} {
+		if result := (requiredBitSet[i] & mask) ^ mask; result != 0 {
+			// Mask only required fields and check equality to mask using XOR.
+			//
+			// If XOR result is not zero, result is not equal to expected, so some fields are missed.
+			// Bits of fields which would be set are actually bits of missed fields.
+			missed := bits.OnesCount8(result)
+			for bitN := 0; bitN < missed; bitN++ {
+				bitIdx := bits.TrailingZeros8(result)
+				fieldIdx := i*8 + bitIdx
+				var name string
+				if fieldIdx < len(jsonFieldsNameOfOutboundDeliveryProofOfDeliveryItemInput) {
+					name = jsonFieldsNameOfOutboundDeliveryProofOfDeliveryItemInput[fieldIdx]
+				} else {
+					name = strconv.Itoa(fieldIdx)
+				}
+				failures = append(failures, validate.FieldError{
+					Name:  name,
+					Error: validate.ErrFieldRequired,
+				})
+				// Reset bit.
+				result &^= 1 << bitIdx
+			}
+		}
+	}
+	if len(failures) > 0 {
+		return &validate.Error{Fields: failures}
+	}
+
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s *OutboundDeliveryProofOfDeliveryItemInput) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *OutboundDeliveryProofOfDeliveryItemInput) UnmarshalJSON(data []byte) error {
 	d := jx.DecodeBytes(data)
 	return s.Decode(d)
 }
@@ -301465,6 +302409,16 @@ func (s *SalesOrderItem) encodeFields(e *jx.Encoder) {
 		}
 	}
 	{
+		if s.ScheduleLines != nil {
+			e.FieldStart("schedule_lines")
+			e.ArrStart()
+			for _, elem := range s.ScheduleLines {
+				elem.Encode(e)
+			}
+			e.ArrEnd()
+		}
+	}
+	{
 		e.FieldStart("billed_quantity")
 		s.BilledQuantity.Encode(e)
 	}
@@ -301480,7 +302434,7 @@ func (s *SalesOrderItem) encodeFields(e *jx.Encoder) {
 	}
 }
 
-var jsonFieldsNameOfSalesOrderItem = [23]string{
+var jsonFieldsNameOfSalesOrderItem = [24]string{
 	0:  "item_no",
 	1:  "item_key",
 	2:  "material_id",
@@ -301501,9 +302455,10 @@ var jsonFieldsNameOfSalesOrderItem = [23]string{
 	17: "confirmed_quantity",
 	18: "lead_time_quantity",
 	19: "lead_time_date",
-	20: "billed_quantity",
-	21: "returned_quantity",
-	22: "removed_in_change",
+	20: "schedule_lines",
+	21: "billed_quantity",
+	22: "returned_quantity",
+	23: "removed_in_change",
 }
 
 // Decode decodes SalesOrderItem from json.
@@ -301737,8 +302692,25 @@ func (s *SalesOrderItem) Decode(d *jx.Decoder) error {
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"lead_time_date\"")
 			}
+		case "schedule_lines":
+			if err := func() error {
+				s.ScheduleLines = make([]SalesOrderScheduleLine, 0)
+				if err := d.Arr(func(d *jx.Decoder) error {
+					var elem SalesOrderScheduleLine
+					if err := elem.Decode(d); err != nil {
+						return err
+					}
+					s.ScheduleLines = append(s.ScheduleLines, elem)
+					return nil
+				}); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"schedule_lines\"")
+			}
 		case "billed_quantity":
-			requiredBitSet[2] |= 1 << 4
+			requiredBitSet[2] |= 1 << 5
 			if err := func() error {
 				if err := s.BilledQuantity.Decode(d); err != nil {
 					return err
@@ -301748,7 +302720,7 @@ func (s *SalesOrderItem) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"billed_quantity\"")
 			}
 		case "returned_quantity":
-			requiredBitSet[2] |= 1 << 5
+			requiredBitSet[2] |= 1 << 6
 			if err := func() error {
 				if err := s.ReturnedQuantity.Decode(d); err != nil {
 					return err
@@ -301779,7 +302751,7 @@ func (s *SalesOrderItem) Decode(d *jx.Decoder) error {
 	for i, mask := range [3]uint8{
 		0b11111001,
 		0b10011111,
-		0b00110001,
+		0b01100001,
 	} {
 		if result := (requiredBitSet[i] & mask) ^ mask; result != 0 {
 			// Mask only required fields and check equality to mask using XOR.
@@ -302091,6 +303063,134 @@ func (s *SalesOrderPage) MarshalJSON() ([]byte, error) {
 
 // UnmarshalJSON implements stdjson.Unmarshaler.
 func (s *SalesOrderPage) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode implements json.Marshaler.
+func (s *SalesOrderScheduleLine) Encode(e *jx.Encoder) {
+	e.ObjStart()
+	s.encodeFields(e)
+	e.ObjEnd()
+}
+
+// encodeFields encodes fields.
+func (s *SalesOrderScheduleLine) encodeFields(e *jx.Encoder) {
+	{
+		e.FieldStart("line_no")
+		e.Int32(s.LineNo)
+	}
+	{
+		if s.Date.Set {
+			e.FieldStart("date")
+			s.Date.Encode(e, json.EncodeDate)
+		}
+	}
+	{
+		e.FieldStart("confirmed_quantity")
+		s.ConfirmedQuantity.Encode(e)
+	}
+}
+
+var jsonFieldsNameOfSalesOrderScheduleLine = [3]string{
+	0: "line_no",
+	1: "date",
+	2: "confirmed_quantity",
+}
+
+// Decode decodes SalesOrderScheduleLine from json.
+func (s *SalesOrderScheduleLine) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode SalesOrderScheduleLine to nil")
+	}
+	var requiredBitSet [1]uint8
+
+	if err := d.ObjBytes(func(d *jx.Decoder, k []byte) error {
+		switch string(k) {
+		case "line_no":
+			requiredBitSet[0] |= 1 << 0
+			if err := func() error {
+				v, err := d.Int32()
+				s.LineNo = int32(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"line_no\"")
+			}
+		case "date":
+			if err := func() error {
+				s.Date.Reset()
+				if err := s.Date.Decode(d, json.DecodeDate); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"date\"")
+			}
+		case "confirmed_quantity":
+			requiredBitSet[0] |= 1 << 2
+			if err := func() error {
+				if err := s.ConfirmedQuantity.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"confirmed_quantity\"")
+			}
+		default:
+			return d.Skip()
+		}
+		return nil
+	}); err != nil {
+		return errors.Wrap(err, "decode SalesOrderScheduleLine")
+	}
+	// Validate required fields.
+	var failures []validate.FieldError
+	for i, mask := range [1]uint8{
+		0b00000101,
+	} {
+		if result := (requiredBitSet[i] & mask) ^ mask; result != 0 {
+			// Mask only required fields and check equality to mask using XOR.
+			//
+			// If XOR result is not zero, result is not equal to expected, so some fields are missed.
+			// Bits of fields which would be set are actually bits of missed fields.
+			missed := bits.OnesCount8(result)
+			for bitN := 0; bitN < missed; bitN++ {
+				bitIdx := bits.TrailingZeros8(result)
+				fieldIdx := i*8 + bitIdx
+				var name string
+				if fieldIdx < len(jsonFieldsNameOfSalesOrderScheduleLine) {
+					name = jsonFieldsNameOfSalesOrderScheduleLine[fieldIdx]
+				} else {
+					name = strconv.Itoa(fieldIdx)
+				}
+				failures = append(failures, validate.FieldError{
+					Name:  name,
+					Error: validate.ErrFieldRequired,
+				})
+				// Reset bit.
+				result &^= 1 << bitIdx
+			}
+		}
+	}
+	if len(failures) > 0 {
+		return &validate.Error{Fields: failures}
+	}
+
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s *SalesOrderScheduleLine) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *SalesOrderScheduleLine) UnmarshalJSON(data []byte) error {
 	d := jx.DecodeBytes(data)
 	return s.Decode(d)
 }
@@ -312394,9 +313494,17 @@ func (s *Stock) encodeFields(e *jx.Encoder) {
 		e.FieldStart("quantity")
 		s.Quantity.Encode(e)
 	}
+	{
+		e.FieldStart("quality_inspection_quantity")
+		s.QualityInspectionQuantity.Encode(e)
+	}
+	{
+		e.FieldStart("blocked_quantity")
+		s.BlockedQuantity.Encode(e)
+	}
 }
 
-var jsonFieldsNameOfStock = [12]string{
+var jsonFieldsNameOfStock = [14]string{
 	0:  "material_id",
 	1:  "material_number",
 	2:  "material_description",
@@ -312409,6 +313517,8 @@ var jsonFieldsNameOfStock = [12]string{
 	9:  "legal_entity_id",
 	10: "company_code",
 	11: "quantity",
+	12: "quality_inspection_quantity",
+	13: "blocked_quantity",
 }
 
 // Decode decodes Stock from json.
@@ -312562,6 +313672,26 @@ func (s *Stock) Decode(d *jx.Decoder) error {
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"quantity\"")
 			}
+		case "quality_inspection_quantity":
+			requiredBitSet[1] |= 1 << 4
+			if err := func() error {
+				if err := s.QualityInspectionQuantity.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"quality_inspection_quantity\"")
+			}
+		case "blocked_quantity":
+			requiredBitSet[1] |= 1 << 5
+			if err := func() error {
+				if err := s.BlockedQuantity.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"blocked_quantity\"")
+			}
 		default:
 			return d.Skip()
 		}
@@ -312573,7 +313703,7 @@ func (s *Stock) Decode(d *jx.Decoder) error {
 	var failures []validate.FieldError
 	for i, mask := range [2]uint8{
 		0b11111111,
-		0b00001111,
+		0b00111111,
 	} {
 		if result := (requiredBitSet[i] & mask) ^ mask; result != 0 {
 			// Mask only required fields and check equality to mask using XOR.

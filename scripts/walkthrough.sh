@@ -14543,12 +14543,14 @@ step_valuation() {
 # than the store holds is refused naming both quantities; he reverses the
 # transfer, which a second reversal cannot repeat. The stock is read now
 # and as at the day before, when there was none. A scrapping names its
-# reason (movement_reasons, S1c2). Last, the bolts' opening stock at their
+# reason (movement_reasons, S1c2). Brackets wait in quality inspection,
+# some are blocked, the block is reversed and the rest released, none of
+# it posted (stock_types, S1c3). Last, the bolts' opening stock at their
 # standard price, and Ines's price change, which revalues it. Then the
 # plant's stock from the semantic layer, which Ines compares with the
 # valuations (stock_analytics).
 step_goods_movements() {
-  heading "Step 125 — Goods movements: an initial entry by the box and a receipt at a price, an issue to a cost center posted to consumption, a transfer between storage locations and its reversal, each a numbered material document; an issue beyond the stock refused; the stock now and as at the day before; a scrapping's reasons configured and required, two brackets scrapped as damaged and the scrapping reversed with its reason; a standard price changed, the stock revalued; the plant's stock from the semantic layer, equal to the valuations both ways"
+  heading "Step 125 — Goods movements: an initial entry by the box and a receipt at a price, an issue to a cost center posted to consumption, a transfer between storage locations and its reversal, each a numbered material document; an issue beyond the stock refused; the stock now and as at the day before; a scrapping's reasons configured and required, two brackets scrapped as damaged and the scrapping reversed with its reason; brackets moved to quality inspection, some of them blocked and the block reversed, the rest released, the valuation unchanged and nothing posted; a standard price changed, the stock revalued; the plant's stock from the semantic layer, equal to the valuations both ways"
   local cc doc transfer yesterday
   [ -n "$BOLT" ] || fail "step 124's valuations are not there"
   accounts
@@ -14609,6 +14611,7 @@ step_goods_movements() {
   api 200 '.items[] | "  \(.number) \(.movement_type) \(.movement_type_name)\(if .reversed_by_number then ", reversed by \(.reversed_by_number)" else "" end)"' \
     listMaterialDocuments -p "material_id=$MATERIAL"
   movement_reasons "$cc"
+  stock_types
   say "Wade enters the 1000 bolts on the shelves; at the standard price they are worth 500.00 CAD:"
   api 201 '"material document \(.number) (\(.movement_type)): \(.lines[0].quantity.value) \(.lines[0].quantity.unit) worth \(.lines[0].amount.amount) \(.lines[0].amount.currency)"' \
     createMaterialDocument -body "{\"movement_type\": \"561\", \"items\": [{\"material_id\": \"$BOLT\", \"plant_id\": \"$PLANT\", \"storage_location_id\": \"$MAIN_STORE\",
@@ -14681,6 +14684,50 @@ movement_reasons() {
   expect "the documents of reason 0001" "$(field '[.items[].movement_type] | join(" ")')" "552 551"
   expect "the main store after the reversal" "$(stock_at "$MAIN_STORE")" "188 EA"
   expect "the bracket's valuation after the reversal" "$(valuation "$MATERIAL")" "188 EA: 470.00 CAD at 2.50 per 1 EA"
+}
+
+# stock_types is S1c3 (ADR-0082 As built S1c3), part of step 125: Wade
+# moves 20 brackets into quality inspection (322), which leaves the main
+# store's unrestricted stock, the stock available, at 168; he blocks 5 of
+# them (350) and reverses that (349 reverses a 350); he releases the 20
+# (321). Each document has two lines at the main store, one out of a
+# stock type and one into another, and posts nothing: the valuation
+# counts every stock type and stays as it was. A release of more than
+# quality inspection holds is refused naming the stock type.
+stock_types() {
+  local doc
+  say "A customer reports burrs on brackets of the last delivery. Wade moves 20 from the main store's shelves into quality"
+  say "inspection (322, S1c3): one item, two lines at the main store, out of unrestricted stock and into inspection;"
+  say "the stock stays in the valuation, so nothing is posted:"
+  api 201 '"material document \(.number) (\(.movement_type) \(.movement_type_name)), journal entry \(.journal_entry_number // "none"):", (.lines[] | "  line \(.line_no): \(.storage_location_code) \(.stock_type) \(.quantity.value) \(.quantity.unit)")' \
+    createMaterialDocument -body "{\"movement_type\": \"322\", \"items\": [{\"material_id\": \"$MATERIAL\", \"plant_id\": \"$PLANT\",
+      \"storage_location_id\": \"$MAIN_STORE\", \"quantity\": {\"value\": \"20\", \"unit\": \"EA\"}}]}"
+  expect "the move into inspection" "$(field '"\(.journal_entry_id // "none") \([.lines[] | "\(.stock_type):\(.quantity.value)"] | join(" "))"')" \
+    "none unrestricted:-20 quality_inspection:20"
+  say "The main store's stock by type: what is unrestricted is what orders and deliveries can take:"
+  api 200 '.items[] | "  \(.material_number) at \(.plant_code)/\(.storage_location_code): \(.quantity.value) unrestricted, \(.quality_inspection_quantity.value) in quality inspection, \(.blocked_quantity.value) blocked \(.quantity.unit)"' \
+    listStock -p "material_id=$MATERIAL" -p "storage_location_id=$MAIN_STORE"
+  expect "the main store by type" "$(field '.items[0] | "\(.quantity.value) \(.quality_inspection_quantity.value) \(.blocked_quantity.value)"')" "168 20 0"
+  expect "the bracket's valuation, every stock type" "$(valuation "$MATERIAL")" "188 EA: 470.00 CAD at 2.50 per 1 EA"
+  say "Five look beyond repair; Wade blocks them (350, quality inspection to blocked):"
+  api 201 '"material document \(.number) (\(.movement_type) \(.movement_type_name))"' createMaterialDocument -body "{\"movement_type\": \"350\",
+      \"items\": [{\"material_id\": \"$MATERIAL\", \"plant_id\": \"$PLANT\", \"storage_location_id\": \"$MAIN_STORE\", \"quantity\": {\"value\": \"5\", \"unit\": \"EA\"}}]}"
+  doc=$(field .id)
+  say "The inspector finds them sound after all; Wade reverses the block, which a 349 does (each of a pair reverses the other):"
+  QUIET=1 api 200 '' getMaterialDocument -p "id=$doc"
+  api 200 '"material document \(.number) (\(.movement_type)) reverses \(.reversal_of_number): \([.lines[] | "\(.stock_type) \(.quantity.value)"] | join(", "))"' \
+    reverseMaterialDocument -p "id=$doc" -if-match "$ETAG"
+  expect "the block's reversal" "$(field '"\(.movement_type) \(.reversal_of_number != null)"')" "349 true"
+  say "A release of 25 is more than inspection holds; it is refused, naming the stock type:"
+  refused 409 inventory.insufficient_stock createMaterialDocument -body "{\"movement_type\": \"321\", \"items\": [{\"material_id\": \"$MATERIAL\",
+      \"plant_id\": \"$PLANT\", \"storage_location_id\": \"$MAIN_STORE\", \"quantity\": {\"value\": \"25\", \"unit\": \"EA\"}}]}"
+  case "$(field .detail)" in *"in quality inspection"*) ;; *) fail "the refusal: got $(field .detail), want it to name the stock in quality inspection" ;; esac
+  say "Wade releases the 20 to unrestricted stock (321):"
+  api 201 '"material document \(.number) (\(.movement_type) \(.movement_type_name))"' createMaterialDocument -body "{\"movement_type\": \"321\",
+      \"items\": [{\"material_id\": \"$MATERIAL\", \"plant_id\": \"$PLANT\", \"storage_location_id\": \"$MAIN_STORE\", \"quantity\": {\"value\": \"20\", \"unit\": \"EA\"}}]}"
+  QUIET=1 api 200 '' listStock -p "material_id=$MATERIAL" -p "storage_location_id=$MAIN_STORE"
+  expect "the main store after the release" "$(field '.items[0] | "\(.quantity.value) \(.quality_inspection_quantity.value) \(.blocked_quantity.value)"')" "188 0 0"
+  expect "the bracket's valuation after the release" "$(valuation "$MATERIAL")" "188 EA: 470.00 CAD at 2.50 per 1 EA"
 }
 
 # stock_analytics (ADR-0044 As built, inventory metrics): Ines asks the
@@ -16298,7 +16345,9 @@ step_goods_issue() {
 # the rest. Sally bills the order after the first truck: 6 brackets. The
 # goods issue then issues the 4 by a second 601 and closes the delivery,
 # and the second bill takes the 4. Both issues' costs count in the
-# bracket's cost of sales (goods_issue_margin).
+# bracket's cost of sales (goods_issue_margin). Its proof of delivery,
+# refused before the goods issue, then confirms 9 received and 1 short
+# (goods_issue_proof, S2a2).
 goods_issue_partial() {
   local order delivery tag sales first rest
   as sally
@@ -16331,6 +16380,10 @@ goods_issue_partial() {
   say "A partial goods issue of the 4 left is refused: the goods issue issues the rest and closes the delivery:"
   refused 422 shipping.issues_whole_delivery postOutboundDeliveryPartialGoodsIssue -p "id=$delivery" -if-match "$tag" \
     -body '{"items": [{"item_no": 1, "quantity": {"value": "4", "unit": "EA"}}]}'
+  say "Northwind's receipt of the first truck is not confirmed yet: the delivery is confirmed as a whole once its goods"
+  say "issue closes it (S2a2):"
+  refused 409 shipping.goods_issue_not_posted confirmOutboundDeliveryProofOfDelivery -p "id=$delivery" -if-match "$tag" \
+    -body "{\"received_date\": \"$(company_day)\"}"
   as sally
   say "Sally bills the order after the first truck: billing bills what is delivered, the 6 issued:"
   api 201 '"billing document \(.document_number): net \(.net_amount.amount) \(.net_amount.currency)", (.items[] | "  item \(.item_no) \(.description): \(.quantity.value) \(.quantity.unit) = \(.net_amount.amount)")' \
@@ -16349,7 +16402,41 @@ goods_issue_partial() {
     "10 delivered, 0 in delivery, 6 billed"
   api 201 '"billing document \(.document_number): \([.items[] | "\(.quantity.value) \(.quantity.unit)"] | join(", "))"' createBillingDocument -body "{\"sales_order_id\": \"$order\"}"
   expect "the items billed" "$(field '[.items[] | "\(.quantity.value) \(.quantity.unit)"] | join(", ")')" "4 EA"
+  goods_issue_proof "$delivery" "$order"
   ISSUED_COST=$(jq -rn --arg a "$ISSUED_COST" --arg f "$first" --arg r "$rest" '(($a | tonumber) * 100 + ($f | tonumber) * 100 + ($r | tonumber) * 100) | round / 100')
+}
+
+# goods_issue_proof is S2a2's part of goods_issue_partial (ADR-0083 As
+# built S2a2): Northwind's receiving clerk signs for the two trucks of
+# goods_issue_partial's delivery, but one bracket of the 10 is missing.
+# Sally confirms the proof of delivery: received on the goods issue's
+# day, 9 of 10, 1 short. Nothing moves: the bracket's stock, the order's
+# delivered and billed quantities stay as they were. The delivery's goods
+# issue is no longer reversed: what Northwind sends back is a return.
+goods_issue_proof() {
+  local delivery=$1 order=$2 stock ordered day tag
+  as sally
+  QUIET=1 api 200 '' listStock -p "material_id=$MATERIAL"
+  stock=$(field '[.items[] | "\(.storage_location_code) \(.quantity.value)"] | join(", ")')
+  QUIET=1 api 200 '' getSalesOrder -p "id=$order"
+  ordered=$(field '.items[0] | "\(.delivered_quantity.value) delivered, \(.billed_quantity.value) billed"')
+  QUIET=1 api 200 '' getOutboundDelivery -p "id=$delivery"
+  day=$(field .goods_issue_date)
+  say "Northwind signs for both trucks, but one bracket of the 10 is missing: Sally confirms the proof of delivery, 9"
+  say "received and 1 short (SAP VLPOD, from memory):"
+  api 200 '"outbound delivery \(.number): received on \(.proof_of_delivery.received_date), signed by \(.proof_of_delivery.signed_by)", (.proof_of_delivery.items[] | "  item \(.item_no): issued \(.issued_quantity.value), received \(.received_quantity.value) \(.received_quantity.unit), \(.difference_quantity.value) \(.difference_reason)")' \
+    confirmOutboundDeliveryProofOfDelivery -p "id=$delivery" -if-match "$ETAG" -body "{\"received_date\": \"$day\", \"signed_by\": \"Dana Fischer\",
+      \"items\": [{\"item_no\": 1, \"received_quantity\": {\"value\": \"9\", \"unit\": \"EA\"}, \"difference_reason\": \"short\"}]}"
+  expect "the proof's item" "$(field '.proof_of_delivery.items[0] | "\(.issued_quantity.value) \(.received_quantity.value) \(.difference_quantity.value) \(.difference_reason)"')" "10 9 1 short"
+  tag=$ETAG
+  say "Nothing moves: the stock, and what the order has delivered and billed, are as before:"
+  QUIET=1 api 200 '' listStock -p "material_id=$MATERIAL"
+  expect "the bracket's stock" "$(field '[.items[] | "\(.storage_location_code) \(.quantity.value)"] | join(", ")')" "$stock"
+  QUIET=1 api 200 '' getSalesOrder -p "id=$order"
+  expect "the order's bracket" "$(field '.items[0] | "\(.delivered_quantity.value) delivered, \(.billed_quantity.value) billed"')" "$ordered"
+  as wade
+  say "Its goods issue is no longer reversed: what Northwind sends back is a return:"
+  refused 409 shipping.proof_of_delivery_recorded reverseOutboundDeliveryGoodsIssue -p "id=$delivery" -if-match "$tag"
 }
 
 # goods_issue_tracked is S2f2's and S2g2's part of step_goods_issue
@@ -17297,15 +17384,19 @@ step_batches() {
 # second order of 60 is confirmed for the 40 left, a third of 5 for none:
 # a shortage refuses nothing. Wade's delivery of the second takes its 40
 # confirmed hinges; more is refused naming what is confirmed, and so is a
-# delivery from the Montreal plant. Wade enters 50 more; Sally raises the
-# third order to 6, and its change confirms all 6. A door latch with a
+# delivery from the Montreal plant. Wade enters 50 more and moves 48 into
+# quality inspection (S1c3); Sally's change of the third order to 4
+# confirms the 2 unrestricted; once Wade releases them, her change to 6
+# confirms all 6. A door latch with a
 # replenishment lead time is confirmed beyond its stock for an order asked
-# for after the lead time (lead_time_check, S2j2). An order of the hinges
+# for after the lead time (lead_time_check, S2j2), and, once Maple confirms
+# on a later date than asked for, one asked for sooner in two schedule
+# lines (later_confirmation, S2j3). An order of the hinges
 # that names no plant, of Maple, which has two, is not confirmed (product
 # owner 2026-11-21); a UAE order of step 148's chair naming none delivers
 # from that company's only plant.
 step_available_to_promise() {
-  heading "Step 150 — Available-to-promise: an order delivered from the Toronto plant confirms what its stock has available less what confirmed orders promised; in full, in part, or nothing; deliveries take at most what is confirmed, from the order's plant; a raised quantity confirmed again as stock arrives; an order asked for beyond a material's replenishment lead time confirmed in full, the rest on the lead time; an order of stock items without a plant refused on confirm, the company's only plant defaulted"
+  heading "Step 150 — Available-to-promise: an order delivered from the Toronto plant confirms what its stock has available less what confirmed orders promised; in full, in part, or nothing; deliveries take at most what is confirmed, from the order's plant; a raised quantity confirmed again as stock arrives, stock in quality inspection not available until released; an order asked for beyond a material's replenishment lead time confirmed in full, the rest on the lead time; one asked for sooner confirmed in two schedule lines where the company confirms later; an order of stock items without a plant refused on confirm, the company's only plant defaulted"
   local hinge sales montreal store first second third plantless ae desert
   [ -n "$PLANT" ] && [ -n "$MAIN_STORE" ] || fail "step 122's plant and storage locations are not there"
   accounts
@@ -17373,9 +17464,26 @@ step_available_to_promise() {
   api 201 '"outbound delivery \(.number) of \(.sales_order_number): \(.items[0].quantity.value) \(.items[0].quantity.unit)"' \
     createOutboundDelivery -body "{\"sales_order_id\": \"$second\", \"plant_id\": \"$PLANT\", \"storage_location_id\": \"$MAIN_STORE\"}"
   expect "the delivery's quantity" "$(field '.items[0].quantity.value')" 40
-  say "Wade enters 50 more hinges; Sally raises the third order to 6, and its change confirms all 6 of the 50 now free:"
+  say "Wade enters 50 more hinges, and moves 48 of them into quality inspection at once (322, S1c3): a sample showed"
+  say "loose pins. Stock in quality inspection is not available: Northwind cuts the third order to 4, and its change"
+  say "confirms the 2 left unrestricted:"
   QUIET=1 api 201 '' createMaterialDocument -body "{\"movement_type\": \"561\", \"items\": [{\"material_id\": \"$hinge\", \"plant_id\": \"$PLANT\",
       \"storage_location_id\": \"$MAIN_STORE\", \"quantity\": {\"value\": \"50\", \"unit\": \"EA\"}}]}"
+  hinge_inspection() { # movement type: 48 hinges into quality inspection (322) or out of it (321)
+    api 201 '"material document \(.number) (\(.movement_type) \(.movement_type_name)): \([.lines[] | "\(.stock_type) \(.quantity.value)"] | join(", "))"' \
+      createMaterialDocument -body "{\"movement_type\": \"$1\", \"items\": [{\"material_id\": \"$hinge\", \"plant_id\": \"$PLANT\",
+        \"storage_location_id\": \"$MAIN_STORE\", \"quantity\": {\"value\": \"48\", \"unit\": \"EA\"}}]}"
+  }
+  hinge_inspection 322
+  as sally
+  QUIET=1 api 200 '' getSalesOrder -p "id=$third"
+  api 200 '"sales order \(.document_number): \(.items[0].quantity.value) ordered, \(.items[0].confirmed_quantity.value) confirmed"' \
+    changeSalesOrder -p "id=$third" -if-match "$ETAG" -body '{"reason": "Northwind takes 4", "items": [{"item_no": 1, "quantity": {"value": "4", "unit": "EA"}}]}'
+  expect "the third order's confirmed quantity, 48 in quality inspection" "$(field '.items[0].confirmed_quantity.value')" 2
+  as wade
+  say "The inspection passes; Wade releases the 48 to unrestricted stock (321). Sally raises the third order to 6, and"
+  say "its change confirms all 6 of the 50 now free:"
+  hinge_inspection 321
   as sally
   QUIET=1 api 200 '' getSalesOrder -p "id=$third"
   api 200 '"sales order \(.document_number): \(.items[0].quantity.value) ordered, \(.items[0].confirmed_quantity.value) confirmed"' \
@@ -17452,6 +17560,55 @@ lead_time_check() {
   say "An order of 5 asked for in three days is too soon to replenish: it has only what the stock has left, none:"
   latch_order 5 "$(date_add "$TODAY" 3)"
   expect "the order too soon" "$(field '"\(.items[0].confirmed_quantity.value) \(.items[0].lead_time_quantity.value // "none")"')" "0 none"
+  later_confirmation "$latch"
+}
+
+# later_confirmation is S2j3 (ADR-0082 As built S2j3), part of step 150
+# after lead_time_check: Ada has Maple confirm on a later date than asked
+# for (tier 2, Priya approves). Wade enters 38 latches, 30 of which the
+# first order's part on the lead time takes. Sally's order of 12 asked
+# for in three days is confirmed in two schedule lines: the 8 free on the
+# requested date and 4 on the day the lead time ends. Wade's delivery of
+# all 12 now is refused naming the later line; one of what is open takes
+# the 8.
+later_confirmation() {
+  local latch=$1 base cr order
+  as ada
+  say "Maple would rather promise a later date than leave part of an order unconfirmed (SAP's schedule lines, from memory)."
+  say "Ada proposes that its availability check confirm the rest on the day the lead time ends; it posts nothing: tier 2."
+  QUIET=1 api 200 '' listConfigVersions -p is_active=true
+  base=$(field '.items[0].number')
+  jq --arg cc "$CC" "{title: \"Confirm on a later date\", rationale: \"Schedule lines at the lead time's end (S2j3)\", base_version: $base,
+    proposed: (.items[0].document | .companies |= map(if .code == \$cc then .availability.later_confirmation = true else . end))}" \
+    "$WORK/last.json" >"$WORK/later_confirmation.json"
+  api 201 '"change request \(.number), \(.status): \(.title)"' createChangeRequest -body @later_confirmation.json
+  cr=$(field .id)
+  api 200 '"\(.status), tier \(.tier): \([.items[].path] | join(", "))"' submitChangeRequest -p "id=$cr" -if-match "$ETAG"
+  expect "the change's tier" "$(field .tier)" 2
+  approve priya "$(field .workflow_request_id)" "Later dates rather than open quantities, as sales asked"
+  as ada
+  QUIET=1 api 200 '' getChangeRequest -p "id=$cr"
+  api 200 '"\(.status): configuration version \(.activated_version)"' activateChangeRequest -p "id=$cr" -if-match "$ETAG"
+  expect "status after activation" "$(field .status)" active
+  as wade
+  say "Wade enters 38 latches: 30 of them are the first order's part on the lead time, 8 are free:"
+  QUIET=1 api 201 '' createMaterialDocument -body "{\"movement_type\": \"561\", \"items\": [{\"material_id\": \"$latch\", \"plant_id\": \"$PLANT\",
+      \"storage_location_id\": \"$MAIN_STORE\", \"quantity\": {\"value\": \"38\", \"unit\": \"EA\"}}]}"
+  as sally
+  say "Sally's order of 12 asked for in three days is confirmed in full, in two schedule lines: the 8 free on the day"
+  say "asked for, and 4 on the day the lead time ends:"
+  latch_order 12 "$(date_add "$TODAY" 3)"
+  api 200 '.items[0].schedule_lines[] | "  line \(.line_no): \(.confirmed_quantity.value) \(.confirmed_quantity.unit) on \(.date)"' getSalesOrder -p "id=$order"
+  expect "the schedule lines" "$(field '[.items[0].schedule_lines[] | "\(.date) \(.confirmed_quantity.value)"] | join(", ")')" \
+    "$(date_add "$TODAY" 3) 8, $(date_add "$TODAY" 10) 4"
+  as wade
+  say "Wade cannot deliver all 12 now: the second line is confirmed for the lead time's end. A delivery of what is open takes"
+  say "the first line's 8:"
+  refused 422 sales.exceeds_open_quantity createOutboundDelivery -body "{\"sales_order_id\": \"$order\", \"plant_id\": \"$PLANT\",
+      \"storage_location_id\": \"$MAIN_STORE\", \"items\": [{\"order_item_no\": 1, \"quantity\": {\"value\": \"12\", \"unit\": \"EA\"}}]}"
+  api 201 '"outbound delivery \(.number) of \(.sales_order_number): \(.items[0].quantity.value) \(.items[0].quantity.unit)"' \
+    createOutboundDelivery -body "{\"sales_order_id\": \"$order\", \"plant_id\": \"$PLANT\", \"storage_location_id\": \"$MAIN_STORE\"}"
+  expect "the delivery's quantity" "$(field '.items[0].quantity.value')" 8
 }
 
 # step_serial_numbers is S2g (ADR-0082 As built S2g, plan-supply-chain.md):

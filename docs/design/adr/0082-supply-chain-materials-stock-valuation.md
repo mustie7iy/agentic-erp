@@ -510,6 +510,96 @@ the product owner).
   every other type a person posts requires one, the 602 carrying its
   601's none (`TestPartialGoodsIssueReasonsRequired`).
 
+### S1c3: stock types (2026-11-28)
+
+The first item of the plan's "later: stock variants" (plan §S1c3; decided
+by default where nothing above settles it, each listed for the product
+owner; SAP facts from memory, on the specialist list).
+
+- **Columns beside the quantity, not rows by type** (migration 000513):
+  `inventory.stock` and `inventory.batch_stock` keep their key (one row
+  per material, plant, storage location, and batch) and gain
+  `quality_inspection` and `blocked` beside `quantity`, which stays the
+  unrestricted stock, as SAP's MARD and MCHB hold LABST, INSME and SPEME
+  side by side (from memory). So every read that took `quantity` before
+  (sales' availability check and the planning run through `PlantStock`,
+  shipping's pick through `Held`, a delivery's and every other goods
+  issue through `takeStock`, a count's book quantity, the cycle counts
+  due, the SAP takeover's reconciliation of LABST) reads unrestricted
+  stock unchanged: only unrestricted stock is available, and none of
+  those packages changed. Each column is never below zero, written empty
+  (`stock_types_from_movements`) and changed by `movement_stock` alone,
+  by the line's `inventory.movement.stock_type` (default `unrestricted`;
+  a line in transit is unrestricted, transit stock having no types).
+- **Six movement types, each reversed by its pair's other**: 321 (quality
+  inspection to unrestricted), 322 (unrestricted to quality inspection),
+  343 (blocked to unrestricted), 344 (unrestricted to blocked), 349
+  (blocked to quality inspection), 350 (quality inspection to blocked),
+  SAP's numbers (from memory). In SAP the even types are the reversals of
+  the odd ones and are posted directly too, to move stock the other way
+  (from memory); the table's convention (the type after reverses it)
+  holds for the odd ones, and an even one posted on its own is reversed
+  by the odd one before it (`material_document_reversal`, replaced; the
+  reversal check allows the six with or without an original). A person
+  posts all six through `createMaterialDocument` (`byPerson`); `Reverse`
+  refuses a document that is itself a reversal by its `reversal_of_id`
+  rather than its type. A reversal's reasons are described by its
+  original's type (`Document.originalType`).
+- **The item**: one material at one storage location, two lines there,
+  out of the type the movement type moves from and into the one it moves
+  to (`betweenTypes`), of the same batch for a batch-managed material
+  (the batch's stock by type, `takeBatches`), refused below zero of any
+  type with the type named (409 `inventory.insufficient_stock`). No
+  receiving location (422 `inventory.transfer_not_allowed`), cost center
+  or amount. A serial-managed material is refused (422
+  `inventory.serial_not_supported`): where a serial number is held is a
+  location, not a stock type, yet. Reasons may be configured for the six
+  (`config.ReasonMovementTypes`).
+- **Values: none moves.** The stock stays at its location and in its
+  valuation, so its lines are valued as a 311's (the receipt at what the
+  issue took) and no journal entry is posted, as SAP posts none for them
+  (from memory). The valuation's quantity and value count every type, so
+  a price change revalues stock in quality inspection and blocked too
+  (`TestStockTypesRevalued`), and the analytics' stock metrics, read from
+  the valuations, count it as before.
+- **Counts: unrestricted only** (decided): a count's book quantity is the
+  unrestricted stock, and its differences (701, 702) move unrestricted
+  stock; counting per stock type is Later. An open count blocks the six
+  at its location, as every movement there.
+- **Reads**: `listStock` and `listBatchStock` give `quality_inspection_quantity`
+  and `blocked_quantity` beside `quantity`, list a location holding any
+  type (`listStock`'s and `listBatchStock`'s `stock_type` filter: the
+  locations and batches holding that type), and as at a day sum each type's movements; the material
+  document's lines and MaterialDocumentPosted's carry `stock_type`.
+- **Agents**: no agent posts goods movements. The count planning and
+  demand agents' never lists hold `createMaterialDocument` and
+  `reverseMaterialDocument`, through which all six are posted and
+  reversed (their TestNever's "MaterialDocument" pattern); no operation
+  was added.
+- **Not built** (plan §S1c3, Later): receipts into quality inspection or
+  blocked stock, returns from blocked stock, issues and scrapping out of
+  them, restricted-use stock, special stocks, counts per stock type,
+  serial-managed transfers between types, the SAP cutover's INSME and
+  SPEME, the ABC analysis's "holds stock" (`abc.go` reads `quantity`)
+  for a location holding only other types.
+- Walkthrough: steps 125 (`stock_types`) and 150.
+- **With the batch's other slices** (batch 102S integration): where a
+  company confirms later (S2j3), stock in quality inspection or blocked
+  is not available on the requested date either: an item is confirmed
+  for the unrestricted stock then and the rest on the lead time's end,
+  and after the release a change of the quantity confirms it from the
+  stock (`TestLaterConfirmationOfUnrestrictedStock`). The planning run's
+  stock is unrestricted, its dated receipts unchanged: a material whose
+  stock is all in quality inspection is planned as short
+  (`TestPlanningRunUnrestrictedStock`). A partial goods issue (S2b5)
+  takes unrestricted stock alone
+  (`TestPartialGoodsIssueOfUnrestrictedStock`). The ABC analysis's
+  consumption takes none of the six (`TestTransfersNotConsumption`), and
+  a reason required on 322 is asked for and carried by its reversal
+  (`TestStockTypeReversed`). A change request naming one of the
+  inventory section and a company's availability leaves the other
+  (`TestSectionsApart`).
+
 ### S1d (2026-11-18)
 
 - Migrations 000377 and 000378: `inventory.valuation` (MBEW: price
@@ -2176,6 +2266,112 @@ memory, for the SAP specialist):
   in stock and 10 days' lead time; an order of 50 asked for in two weeks
   is confirmed 50, 30 on the lead time; one of 5 asked for in three days
   is confirmed none.
+
+### S2j3: confirmation on a later date than asked for (2026-11-28)
+
+The second item of the tracker's "later: ATP variants" (plan-supply-chain
+§S2j3; migration 000516). Decided by default, for the product owner's
+review (SAP's schedule lines VBEP, their material availability date, the
+delivery due list's selection by it and MD04's sales requirements by
+schedule line, all from memory, for the SAP specialist):
+
+- **Found first**: S2j2 confirms an order asked for on or after the
+  company's date today plus the material's lead time in full, the rest on
+  the lead time (`lead_time_quantity`, `lead_time_date`, the day on or
+  before the requested date); one asked for sooner gets the stock alone,
+  the rest unconfirmed; nothing confirms on a later date, no read shows
+  lines by day, deliveries take all that is confirmed at once and the
+  planning run's demand (`PlantRequirementsDue`) dates every item by its
+  requested date.
+- **Off by default, per company**: the configuration's
+  `companies[].availability.later_confirmation` (tier 2, operational:
+  it posts nothing and decides what new confirmations promise and when,
+  as the ABC shares decide what an analysis proposes). Off, every answer
+  is S2j2's.
+- **What it confirms**: on, an item of a material with a lead time at the
+  order's plant whose order asks for delivery before the lead time ends
+  is confirmed in full, as S2j2 confirms one asked for in time: what the
+  stock covers on the requested date and the rest on the day the lead
+  time ends (the earliest later date the existing rule gives; planned
+  receipts in the check, which could give an earlier one, are Later).
+  The rest is the item's part on the lead time, marked
+  `lead_time_later`; it counts as promised for later checks, as S2j2's
+  part does. An order asked for no date, a material without a lead time
+  and an item in a unit the material lacks keep S2j2's answer: the stock
+  alone (decided: no date is read as today, which a later line would
+  need to state, and S2j2 left such orders to the stock).
+- **Schedule lines** (`SalesOrderItem.schedule_lines`): read from the
+  stored columns, not kept as rows (decided: the rule computes at most
+  two lines, both already stored, so a table would repeat them and have
+  to be kept consistent with them; planned receipts, which could give
+  more lines, bring the table with them). Line 1 is what is confirmed
+  less a later part, on the requested date; line 2 the later part on its
+  day; a line of nothing is left out, so an item confirmed nothing has
+  none, and the lines add up to `confirmed_quantity`. A later part whose
+  day the requested date has since reached (a change of the date alone
+  checks nothing again, S2j) is on the requested date's line; so is an
+  S2j2 part on the lead time that is not later, even where such a change
+  asked for a date before its `lead_time_date`: deliveries take it at
+  once, as S2j2's do (review round 1).
+- **Deliveries take a later line from its day**: an outbound delivery is
+  made on the company's date today (`Ship` reads it only for an order
+  with a later part); before the later day what is open of the item is
+  the first line's (422 `sales.exceeds_open_quantity` names the part and
+  its day; without items, 422 `sales.nothing_to_deliver` when nothing
+  else is open); from that day, all. Stock that arrives sooner does not
+  bring the line forward: that is a recheck, Later. A delivery confirmed
+  by hand is of items no check confirmed, so it is unchanged.
+- **The planning run's demand** (`PlantRequirementsDue`, decided: by the
+  confirmed date): an item with a later part is due in its two lines, the
+  later part on its day and the rest on the requested date, what is
+  delivered taken from the earlier line first; every other item as
+  before, by its requested date, unconfirmed quantities included. The
+  run then proposes the same quantity as before; a period lot sizes the
+  later line into its day's period, and the run's dated receipts (batch
+  101S, in flight) count a receipt due by that day as covering it, so the
+  run does not ask for the part sooner than the plant promised it (the
+  alternative, the requested date, would have the run chase a date the
+  lead time cannot reach). internal/mrp is unchanged.
+- **Checked again** (a change that adds an item or changes its
+  quantity): an order still asked for before the lead time ends has the
+  item confirmed in full again, the later part from the change's day, as
+  S2j2 dates its full confirmation on a change. With the setting turned
+  off since, the check of stock alone keeps what rested on the lead time
+  as S2j2 does, still later; a part confirmed later stays so until the
+  item is checked again (the flag is the check's, not the setting's).
+- **Locks, events, permissions**: unchanged (S2j, S2j2). Audited in the
+  confirmation's and change's `availability` detail: the item's
+  `lead_time` names `later: true`. No new operation, so no never list
+  changes; confirming stays human-only.
+- **Rollout**: 000516 adds `sales.sales_order_item.lead_time_later`
+  (false on every row) with `sales_order_item_lead_time_later` (only
+  beside a part on the lead time); a company that turns the setting on
+  during the rollout may meet one refusal of a previous server, which
+  clears the part of an item confirmed later without the flag (a 500).
+  The down refuses while any item is confirmed later.
+- `TestConfirmOnTheLeadTime`, `TestScheduleLines` (sales),
+  `TestConfirmationOnALaterDate`, `TestLaterLineDelivered`,
+  `TestLaterLineOnAChange`, `TestLaterConfirmationOff`,
+  `TestLaterConfirmationDatabaseFailures` (shipping, on injected clocks),
+  `TestLeadTimeRules`, `TestLeadTimeDownsRefused`, `TestDownsRevert` (db).
+  Walkthrough step 150 (`step_available_to_promise`, `lead_time_check`):
+  Maple confirms later; an order of 12 latches asked for in three days,
+  with 8 in stock, is confirmed in two lines, 8 then and 4 on the lead
+  time's end, and its delivery takes the 8.
+- **With the batch's other slices** (batch 102S integration): the
+  stock the check confirms on the requested date is unrestricted stock
+  (S1c3; `TestLaterConfirmationOfUnrestrictedStock`). The planning run's
+  demand dated by schedule line meets batch 101S's receipts dated by
+  their delivery dates: a purchase order due before the later line's day
+  covers it, one due after it leaves it short and is reported late
+  (`TestPlanningRunLaterLine`). A delivery of the first line is
+  goods-issued and confirmed as received (S2a2) and the later line is
+  delivered on its day (`TestProofOfFirstScheduleLine`).
+- **Later**: planned receipts in the check (earlier later lines, more
+  than two), a recheck when only the requested date changes or stock
+  arrives sooner (back-order processing), an order without a requested
+  date confirmed later, delivery creation by a due list of schedule
+  lines, the lines on the order's output and events.
 
 ### Planning (2026-11-21)
 

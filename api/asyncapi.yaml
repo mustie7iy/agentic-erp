@@ -5301,8 +5301,9 @@ components:
       description: |
         Emitted when an outbound delivery is created, when its picking is
         recorded, when its goods issue is posted and when it is reversed,
-        and when a partial goods issue of it is posted or reversed (ADR-0083,
-        S2a, S2b1, S2b3, S2b5):
+        when a partial goods issue of it is posted or reversed, and when the
+        customer's receipt of it is confirmed or the confirmation corrected
+        (ADR-0083, S2a, S2b1, S2b3, S2b5, S2a2):
         the delivery as it is after the change, its number, company, sales
         order and customer by id and number (never by name), plant and
         storage location by id and code, status and picking status, and
@@ -7051,7 +7052,7 @@ components:
         legal_entity_id: {$ref: '#/components/schemas/Uuid', description: The company of its plants.}
         legal_entity_code: {type: string, description: 'The company code of `legal_entity_id`, as LegalEntityCreated gives it.'}
         fiscal_year: {type: integer, description: The fiscal year of its posting date.}
-        movement_type: {type: string, description: 'Open enum: 101, 102, 122, 123, 351, 501, 502, 561, 562, 201, 202, 551, 552, 311, 312, 301, 302, 601, 602, 643, 701, 702, 653.'}
+        movement_type: {type: string, description: 'Open enum: 101, 102, 122, 123, 351, 501, 502, 561, 562, 201, 202, 551, 552, 311, 312, 301, 302, 601, 602, 643, 701, 702, 653, 321, 322, 343, 344, 349, 350.'}
         posting_date: {$ref: '#/components/schemas/Date', description: "The company's date it was posted on."}
         reversal_of_id:
           description: "The document it reverses, `inventory.material_document.id`; null when it reverses none."
@@ -7097,6 +7098,7 @@ components:
               batch_number: {type: [string, 'null'], description: "That batch's number; null with it; not required (ADR-0041)."}
               serial_numbers: {type: [array, 'null'], items: {type: string}, description: "The serial numbers the line moves, of a serial-managed material (S2g), sorted by number; null on a line of another material; not required (ADR-0041)."}
               reason_code: {type: [string, 'null'], description: "The code of the movement reason its item named (S1c2), one of the configuration's `inventory.movement_types[].reasons` of the document's movement type, a reversal's line its original's; null when none was named; not required (ADR-0041)."}
+              stock_type: {type: string, description: "The stock type the line moves (S1c3), open enum: unrestricted, quality_inspection, blocked. Every line is unrestricted but a transfer between stock types' (321 to 350), whose item's first line leaves the type it moves from and second enters the type it moves to at the same storage location. Not required (ADR-0041)."}
     OutboundDeliveryChangedV1:
       type: object
       required: [outbound_delivery_id, number, legal_entity_id, legal_entity_code, sales_order_id, sales_order_number, customer_id, customer_number, plant_id, plant_code, storage_location_id, storage_location_code, status, picking_status, goods_issue_date, material_document_id, material_document_number, items, version]
@@ -7229,6 +7231,28 @@ components:
                 date: {$ref: '#/components/schemas/Date', description: "The company's date it was reversed on."}
                 material_document_id: {$ref: '#/components/schemas/Uuid', description: "The reversal's material document, `inventory.material_document.id`."}
                 material_document_number: {type: string, description: "That document's number."}
+            - type: 'null'
+        proof_of_delivery:
+          description: "Once the customer's receipt is confirmed (S2a2; ADR-0083 As built S2a2): the `received_date`, when it was recorded (`recorded_at`, its latest correction's) and by whom (`recorded_by`, by id), and per item what was issued, received and not received of it, with the difference's reason code; null before. It names no person: who signed for it at the customer and who recorded it are on the delivery's read. It changes no stock, posts nothing and bills nothing. Not required (ADR-0041)."
+          oneOf:
+            - type: object
+              required: [received_date, recorded_at, recorded_by, items]
+              properties:
+                received_date: {$ref: '#/components/schemas/Date', description: "The day the customer received the delivery, as confirmed."}
+                recorded_at: {type: string, format: date-time, description: "When the confirmation, or its latest correction, was recorded."}
+                recorded_by: {$ref: '#/components/schemas/Uuid', description: "Who recorded it, `identity.principal.id`."}
+                items:
+                  type: array
+                  description: "Every item of the delivery, by item number."
+                  items:
+                    type: object
+                    required: [item_no, issued_quantity, received_quantity, difference_quantity, difference_reason]
+                    properties:
+                      item_no: {type: integer, description: "The delivery's item."}
+                      issued_quantity: {$ref: '#/components/schemas/Quantity', description: "What its goods issues issued of it and were not reversed, in its unit."}
+                      received_quantity: {$ref: '#/components/schemas/Quantity', description: "What the customer received of it, in its unit."}
+                      difference_quantity: {$ref: '#/components/schemas/Quantity', description: "Issued less received, in its unit; 0 when received in full."}
+                      difference_reason: {type: [string, 'null'], description: "Open enum: short, damaged. Why less was received; null when received in full."}
             - type: 'null'
         version: {type: integer, description: "The delivery's version after the change."}
     MaterialPriceChangedV1:

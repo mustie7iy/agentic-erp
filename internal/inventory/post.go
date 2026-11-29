@@ -73,7 +73,7 @@ func (e *Endpoints) Post(ctx context.Context, in Input) (Document, error) {
 	mt, ok := movementTypes[in.MovementType]
 	if !ok || !mt.byPerson() {
 		return Document{}, problem.Invalid("inventory.unknown_movement_type", "movement_type", fmt.Sprintf("%q is not a movement type that is posted; "+
-			"they are 501, 561, 201, 551, 311 and 301, and a reversal is posted by reversing its document.", in.MovementType))
+			"they are 501, 561, 201, 551, 311, 301, 321, 322, 343, 344, 349 and 350, and a reversal is posted by reversing its document.", in.MovementType))
 	}
 	r, err := e.inputRefs(ctx, in.Items)
 	if err != nil {
@@ -209,8 +209,11 @@ func checkItem(i int, it ItemInput, mt movementType, r refs) (item, error) {
 		CostCenterID: it.CostCenterID, BatchID: it.BatchID, SerialNumbers: it.SerialNumbers, ReasonCode: it.ReasonCode}
 	issued := new(big.Rat).Mul(base, big.NewRat(int64(mt.sign), 1))
 	line.Quantity = money.PlainQuantity(issued)
-	if mt.transfer == noTransfer {
+	switch mt.transfer {
+	case noTransfer:
 		return item{company: company, lines: []Line{line}}, nil
+	case betweenStockTypes:
+		return item{company: company, lines: betweenTypes(line, mt, money.PlainQuantity(base))}, nil
 	}
 	to, err := target(at, it, mt, m, company, r)
 	if err != nil {
@@ -311,7 +314,8 @@ func converted(field string, m materials.Material, q *big.Rat, quantity, unit st
 }
 
 // assignment checks that an item names a cost center exactly when its
-// movement type takes one, and a receiving location only for a transfer.
+// movement type takes one, and a receiving location only for a transfer
+// that moves the stock to another one.
 func assignment(at string, it ItemInput, mt movementType) error {
 	switch {
 	case mt.costCenter && it.CostCenterID == nil:
@@ -320,9 +324,10 @@ func assignment(at string, it ItemInput, mt movementType) error {
 		return problem.Invalid("inventory.cost_center_not_allowed", at+"cost_center_id", "Only an issue to a cost center and a scrapping name a cost center.")
 	case mt.transfer != betweenPlants && it.ToPlantID != nil:
 		return problem.Invalid("inventory.transfer_not_allowed", at+"to_plant_id", "Only a transfer between plants names the plant received at.")
-	case mt.transfer == noTransfer && it.ToStorageLocationID != nil:
-		return problem.Invalid("inventory.transfer_not_allowed", at+"to_storage_location_id", "Only a transfer names the storage location received at.")
-	case mt.transfer != noTransfer && it.ToStorageLocationID == nil:
+	case !mt.movesLocation() && it.ToStorageLocationID != nil:
+		return problem.Invalid("inventory.transfer_not_allowed", at+"to_storage_location_id", "Only a transfer between storage locations or plants "+
+			"names the storage location received at; a transfer between stock types stays at its storage location.")
+	case mt.movesLocation() && it.ToStorageLocationID == nil:
 		return problem.Invalid("inventory.transfer_target_required", at+"to_storage_location_id", "A transfer names the storage location received at.")
 	case mt.transfer == betweenPlants && it.ToPlantID == nil:
 		return problem.Invalid("inventory.transfer_target_required", at+"to_plant_id", "A transfer between plants names the plant received at.")
@@ -490,8 +495,9 @@ func writeLines(ctx context.Context, tx pgx.Tx, p reqctx.Principal, document uui
 	ms, plants, locations := make([]uuid.UUID, n), make([]uuid.UUID, n), make([]uuid.UUID, n)
 	qty, entry, units, centers := make([]string, n), make([]string, n), make([]string, n), make([]string, n)
 	amounts, differences, transit, batches := make([]money.Minor, n), make([]money.Minor, n), make([]bool, n), make([]string, n)
-	reasons := make([]string, n)
+	reasons, types := make([]string, n), make([]string, n)
 	for i, l := range lines {
+		types[i] = l.stockType()
 		if l.BatchID != nil {
 			batches[i] = l.BatchID.String()
 		}
@@ -505,11 +511,13 @@ func writeLines(ctx context.Context, tx pgx.Tx, p reqctx.Principal, document uui
 		}
 	}
 	if _, err := tx.Exec(ctx, `INSERT INTO inventory.movement (tenant_id, material_document_id, line_no, item_no, material_id, plant_id,
-			storage_location_id, quantity, entry_quantity, entry_uom_code, cost_center_id, amount, difference, in_transit, batch_id, reason_code)
-		SELECT $1, $2, x.l, x.i, x.m, x.p, x.s, x.q::numeric, x.e::numeric, x.u, nullif(x.c, '')::uuid, x.a, x.d, x.t, nullif(x.b, '')::uuid, nullif(x.r, '')
+			storage_location_id, quantity, entry_quantity, entry_uom_code, cost_center_id, amount, difference, in_transit, batch_id, reason_code, stock_type)
+		SELECT $1, $2, x.l, x.i, x.m, x.p, x.s, x.q::numeric, x.e::numeric, x.u, nullif(x.c, '')::uuid, x.a, x.d, x.t, nullif(x.b, '')::uuid, nullif(x.r, ''),
+			x.st
 		FROM unnest($3::smallint[], $4::smallint[], $5::uuid[], $6::uuid[], $7::uuid[], $8::text[], $9::text[], $10::text[], $11::text[],
-			$12::bigint[], $13::bigint[], $14::boolean[], $15::text[], $16::text[]) AS x (l, i, m, p, s, q, e, u, c, a, d, t, b, r) ORDER BY x.l`,
-		p.TenantID, document, lineNo, itemNo, ms, plants, locations, qty, entry, units, centers, amounts, differences, transit, batches, reasons); err != nil {
+			$12::bigint[], $13::bigint[], $14::boolean[], $15::text[], $16::text[], $17::text[]) AS x (l, i, m, p, s, q, e, u, c, a, d, t, b, r, st) ORDER BY x.l`,
+		p.TenantID, document, lineNo, itemNo, ms, plants, locations, qty, entry, units, centers, amounts, differences, transit, batches, reasons,
+		types); err != nil {
 		return fmt.Errorf("inventory: movements of material document %s: %w", document, err)
 	}
 	return writeSerials(ctx, tx, p, document, lines)

@@ -63,7 +63,7 @@ func takeStock(ctx context.Context, tx pgx.Tx, p reqctx.Principal, company uuid.
 		}
 	}
 	slices.SortFunc(keys, stockKey.compare)
-	current, err := lockStock(ctx, tx, p, company, keys, r)
+	held, err := lockStock(ctx, tx, p, company, keys, r)
 	if err != nil {
 		return err
 	}
@@ -76,19 +76,53 @@ func takeStock(ctx context.Context, tx pgx.Tx, p reqctx.Principal, company uuid.
 	if err := takeSerials(ctx, tx, p, company, lines, r); err != nil {
 		return err
 	}
+	current := map[typedKey]*big.Rat{}
 	for _, l := range lines {
-		k, move := keyOf(l), money.ParseRat(l.Quantity)
-		after := new(big.Rat).Add(current[k], move)
+		k := typedKey{keyOf(l), l.stockType()}
+		have, ok := current[k]
+		if !ok {
+			have = held[k.stockKey].of(k.stockType)
+		}
+		move := money.ParseRat(l.Quantity)
+		after := new(big.Rat).Add(have, move)
 		switch {
 		case after.Sign() < 0:
-			return r.shortage(k, current[k], move)
+			return r.shortage(k, have, move)
 		case after.Cmp(maxStock) >= 0:
 			return problem.Unprocessable("inventory.quantity_too_large", fmt.Sprintf("The stock of material %s at %s would have more than %d "+
-				"integer digits.", r.materials[k.material].Number, r.where(k), money.QuantityIntDigits))
+				"integer digits.", r.materials[k.material].Number, r.where(k.stockKey), money.QuantityIntDigits))
 		}
 		current[k] = after
 	}
 	return nil
+}
+
+// typedKey is a stock of one stock type (S1c3): a stock row's column.
+type typedKey struct {
+	stockKey
+	stockType string
+}
+
+// typedBatch is a batch's stock of one stock type (S1c3): a batch stock
+// row's column.
+type typedBatch struct {
+	batchKey
+	stockType string
+}
+
+// stockHeld is what a stock row holds, by stock type (S1c3); a row in
+// transit holds unrestricted stock alone.
+type stockHeld struct{ unrestricted, inspection, blocked *big.Rat }
+
+// of is what the row holds of the stock type.
+func (h stockHeld) of(stockType string) *big.Rat {
+	switch stockType {
+	case QualityInspection:
+		return h.inspection
+	case Blocked:
+		return h.blocked
+	}
+	return h.unrestricted
 }
 
 func keyOf(l Line) stockKey {
@@ -104,11 +138,11 @@ func atLocations(keys []stockKey) []stockKey {
 // lockStock writes the stock rows of the keys a posting moves the first
 // time, with no quantity, and locks every one, in the keys' order: the
 // stock at locations (inventory.stock), then the stock in transit
-// (inventory.transit_stock). It answers each row's quantity. A row is
-// written saying whether its material is batch-managed (S2f) and
-// serial-managed (S2g), as r reads it.
-func lockStock(ctx context.Context, tx pgx.Tx, p reqctx.Principal, company uuid.UUID, keys []stockKey, r refs) (map[stockKey]*big.Rat, error) {
-	out := map[stockKey]*big.Rat{}
+// (inventory.transit_stock). It answers what each row holds by stock
+// type. A row is written saying whether its material is batch-managed
+// (S2f) and serial-managed (S2g), as r reads it.
+func lockStock(ctx context.Context, tx pgx.Tx, p reqctx.Principal, company uuid.UUID, keys []stockKey, r refs) (map[stockKey]stockHeld, error) {
+	out := map[stockKey]stockHeld{}
 	at := atLocations(keys)
 	if err := lockRows(ctx, tx, p, company, "stock", at, out, r); err != nil {
 		return nil, err
@@ -120,9 +154,9 @@ func lockStock(ctx context.Context, tx pgx.Tx, p reqctx.Principal, company uuid.
 }
 
 // lockRows writes and locks the rows of keys, all of one kind, in table
-// (inventory.stock or inventory.transit_stock), adding their quantities
-// to out.
-func lockRows(ctx context.Context, tx pgx.Tx, p reqctx.Principal, company uuid.UUID, table string, keys []stockKey, out map[stockKey]*big.Rat,
+// (inventory.stock or inventory.transit_stock), adding what they hold to
+// out: a transit stock row holds no stock type but unrestricted.
+func lockRows(ctx context.Context, tx pgx.Tx, p reqctx.Principal, company uuid.UUID, table string, keys []stockKey, out map[stockKey]stockHeld,
 	r refs) error {
 	ids, ms, plants, locations := make([]uuid.UUID, len(keys)), make([]uuid.UUID, len(keys)), make([]uuid.UUID, len(keys)), make([]uuid.UUID, len(keys))
 	managed, serials := make([]bool, len(keys)), make([]bool, len(keys))
@@ -140,13 +174,17 @@ func lockRows(ctx context.Context, tx pgx.Tx, p reqctx.Principal, company uuid.U
 		p.TenantID, company, ids, ms, plants, locations, managed, serials); err != nil {
 		return fmt.Errorf("inventory: %s rows of %d locations: %w", table, len(keys), err)
 	}
-	rows, _ := tx.Query(ctx, `SELECT s.material_id, s.plant_id, s.storage_location_id, s.quantity::text FROM `+name+` s
+	types := `s.quality_inspection::text, s.blocked::text`
+	if table == "transit_stock" {
+		types = `'0', '0'`
+	}
+	rows, _ := tx.Query(ctx, `SELECT s.material_id, s.plant_id, s.storage_location_id, s.quantity::text, `+types+` FROM `+name+` s
 		JOIN unnest($1::uuid[], $2::uuid[], $3::uuid[]) AS x (m, p, l) ON s.material_id = x.m AND s.plant_id = x.p AND s.storage_location_id = x.l
 		ORDER BY s.material_id, s.plant_id, s.storage_location_id FOR UPDATE OF s`, ms, plants, locations)
 	k := stockKey{transit: table == "transit_stock"}
-	var q string
-	if _, err := pgx.ForEachRow(rows, []any{&k.material, &k.plant, &k.location, &q}, func() error {
-		out[k] = money.ParseRat(q)
+	var q, inspection, held string
+	if _, err := pgx.ForEachRow(rows, []any{&k.material, &k.plant, &k.location, &q, &inspection, &held}, func() error {
+		out[k] = stockHeld{money.ParseRat(q), money.ParseRat(inspection), money.ParseRat(held)}
 		return nil
 	}); err != nil {
 		return fmt.Errorf("inventory: lock the %s of %d locations: %w", table, len(keys), err)
@@ -155,13 +193,13 @@ func lockRows(ctx context.Context, tx pgx.Tx, p reqctx.Principal, company uuid.U
 }
 
 // shortage is the refusal of a posting that takes more of a location's
-// stock than it holds, naming the material, the location and both
-// quantities.
-func (r refs) shortage(k stockKey, have, move *big.Rat) error {
+// stock of a stock type than it holds, naming the material, the
+// location, the stock type and both quantities.
+func (r refs) shortage(k typedKey, have, move *big.Rat) error {
 	m := r.materials[k.material]
-	takes, where := new(big.Rat).Neg(move), "at "+r.where(k)
-	if k.transit {
-		where = r.where(k)
+	takes, where := new(big.Rat).Neg(move), stockTypeName(k.stockType)+" at "+r.where(k.stockKey)
+	if k.transit { // stock in transit has no stock type
+		where = r.where(k.stockKey)
 	}
 	return problem.Conflict("inventory.insufficient_stock", fmt.Sprintf("Material %s %s has %s %s %s when the document's line takes %s, "+
 		"more than that.",

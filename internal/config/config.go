@@ -335,6 +335,29 @@ type Company struct {
 	// approvals.SopPlan). No steps, the default: a planner fixes a version
 	// at once, as before approval existed.
 	SopApproval SopApproval `yaml:"sop_approval,omitempty" json:"sop_approval,omitzero"`
+	// Availability is how the company's sales orders are checked for
+	// availability beyond the stock (ADR-0082 As built S2j3). None, the
+	// default: as S2j and S2j2 check them.
+	Availability CompanyAvailability `yaml:"availability,omitempty" json:"availability,omitzero"`
+}
+
+// CompanyAvailability is how a company's availability check confirms an
+// item its stock does not cover on the requested delivery date (ADR-0082
+// As built S2j3).
+type CompanyAvailability struct {
+	// LaterConfirmation confirms such an item of a material with a
+	// replenishment lead time at the order's plant in two schedule lines:
+	// what the stock covers on the requested date and the rest on the day
+	// the lead time ends, later than asked for. Off, the default: the
+	// stock alone, as before it existed.
+	LaterConfirmation bool `yaml:"later_confirmation,omitempty" json:"later_confirmation,omitempty"`
+}
+
+// ConfirmsLater is whether the company confirms on a later date than
+// asked for (CompanyAvailability.LaterConfirmation); false for a company
+// the document does not name (nil).
+func (co *Company) ConfirmsLater() bool {
+	return co != nil && co.Availability.LaterConfirmation
 }
 
 // SopApproval is the steps an S&OP plan version's approval takes, in

@@ -344,7 +344,7 @@ func freeze(ctx context.Context, tx pgx.Tx, p reqctx.Principal, company uuid.UUI
 	}
 	out := make(map[int16]string, len(lines))
 	for _, l := range lines {
-		out[l.ItemNo] = money.PlainQuantity(stock[keyOf(l)])
+		out[l.ItemNo] = money.PlainQuantity(stock[keyOf(l)].unrestricted) // a count counts unrestricted stock (S1c3)
 	}
 	return out, nil
 }

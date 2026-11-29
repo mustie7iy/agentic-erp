@@ -17,6 +17,10 @@ import (
 	"github.com/mustie7iy/agentic-erp/internal/sales"
 )
 
+// deliveryOK is the 200 answer the delivery's operations share: ogen
+// names the one type after the first of them by name.
+type deliveryOK = gen.ConfirmOutboundDeliveryProofOfDeliveryOKHeaders
+
 // deliveryAPI is a delivery as the API gives it, naming what it names.
 func deliveryAPI(d Delivery, r refs) gen.OutboundDelivery {
 	plant, loc := r.units[d.PlantID], r.units[d.StorageLocationID]
@@ -47,6 +51,7 @@ func deliveryAPI(d Delivery, r refs) gen.OutboundDelivery {
 		out.ReversalMaterialDocumentID, out.ReversalMaterialDocumentNumber = gen.NewOptUUID(rv.MaterialDocumentID), gen.NewOptString(rv.MaterialDocumentNumber)
 	}
 	out.PartialGoodsIssues = partialAPI(d)
+	out.ProofOfDelivery = proofAPI(d)
 	if s := d.Shipment; s != nil {
 		out.Shipment.SetTo(gen.OutboundDeliveryShipment{ShipmentNumber: s.Number, CarrierCode: s.Carrier,
 			FreightCost: apitypes.Money(s.Freight, s.Currency, s.Exponent), RecordedAt: s.RecordedAt})
@@ -83,6 +88,25 @@ func partialAPI(d Delivery) []gen.OutboundDeliveryPartialIssue {
 		}
 	}
 	return out
+}
+
+// proofAPI is the delivery's proof of delivery as the API gives it;
+// absent before one is recorded.
+func proofAPI(d Delivery) gen.OptOutboundDeliveryProofOfDelivery {
+	pr := d.Proof
+	if pr == nil {
+		return gen.OptOutboundDeliveryProofOfDelivery{}
+	}
+	units := d.units()
+	items := make([]gen.OutboundDeliveryProofOfDeliveryItem, len(pr.Items))
+	for i, it := range pr.Items {
+		u := units[it.ItemNo]
+		items[i] = gen.OutboundDeliveryProofOfDeliveryItem{ItemNo: it.ItemNo, IssuedQuantity: gen.Quantity{Value: it.Issued, Unit: u},
+			ReceivedQuantity: gen.Quantity{Value: it.Received, Unit: u}, DifferenceQuantity: gen.Quantity{Value: it.difference(), Unit: u},
+			DifferenceReason: apitypes.OptString(it.Reason)}
+	}
+	return gen.NewOptOutboundDeliveryProofOfDelivery(gen.OutboundDeliveryProofOfDelivery{ReceivedDate: pr.ReceivedDate, SignedBy: apitypes.OptString(pr.SignedBy),
+		RecordedAt: pr.RecordedAt, RecordedBy: pr.RecordedBy, RecordedByName: pr.RecordedByName, Items: items})
 }
 
 // issueLinesAPI is what an item's goods issue lines issued, in its unit,
@@ -156,7 +180,7 @@ func (e *Endpoints) PickOutboundDelivery(ctx context.Context, req *gen.OutboundD
 	if err != nil {
 		return nil, err
 	}
-	return &gen.PickOutboundDeliveryOKHeaders{ETag: tag, Response: out}, nil
+	return &deliveryOK{ETag: tag, Response: out}, nil
 }
 
 // PostOutboundDeliveryGoodsIssue implements POST
@@ -172,7 +196,7 @@ func (e *Endpoints) PostOutboundDeliveryGoodsIssue(ctx context.Context, req gen.
 	if err != nil {
 		return nil, err
 	}
-	return &gen.PickOutboundDeliveryOKHeaders{ETag: tag, Response: out}, nil
+	return &deliveryOK{ETag: tag, Response: out}, nil
 }
 
 // ReverseOutboundDeliveryGoodsIssue implements POST
@@ -184,7 +208,7 @@ func (e *Endpoints) ReverseOutboundDeliveryGoodsIssue(ctx context.Context, param
 	if err != nil {
 		return nil, err
 	}
-	return &gen.PickOutboundDeliveryOKHeaders{ETag: tag, Response: out}, nil
+	return &deliveryOK{ETag: tag, Response: out}, nil
 }
 
 // PostOutboundDeliveryPartialGoodsIssue implements POST
@@ -200,7 +224,7 @@ func (e *Endpoints) PostOutboundDeliveryPartialGoodsIssue(ctx context.Context, r
 	if err != nil {
 		return nil, err
 	}
-	return &gen.PickOutboundDeliveryOKHeaders{ETag: tag, Response: out}, nil
+	return &deliveryOK{ETag: tag, Response: out}, nil
 }
 
 // ReverseOutboundDeliveryPartialGoodsIssue implements POST
@@ -212,7 +236,7 @@ func (e *Endpoints) ReverseOutboundDeliveryPartialGoodsIssue(ctx context.Context
 	if err != nil {
 		return nil, err
 	}
-	return &gen.PickOutboundDeliveryOKHeaders{ETag: tag, Response: out}, nil
+	return &deliveryOK{ETag: tag, Response: out}, nil
 }
 
 // ReleaseOutboundDeliveryTradeComplianceBlock implements POST
@@ -224,7 +248,23 @@ func (e *Endpoints) ReleaseOutboundDeliveryTradeComplianceBlock(ctx context.Cont
 	if err != nil {
 		return nil, err
 	}
-	return &gen.PickOutboundDeliveryOKHeaders{ETag: tag, Response: out}, nil
+	return &deliveryOK{ETag: tag, Response: out}, nil
+}
+
+// ConfirmOutboundDeliveryProofOfDelivery implements POST
+// /v1/outbound-deliveries/{id}:confirmProofOfDelivery (S2a2).
+func (e *Endpoints) ConfirmOutboundDeliveryProofOfDelivery(ctx context.Context, req *gen.OutboundDeliveryProofOfDeliveryInput,
+	params gen.ConfirmOutboundDeliveryProofOfDeliveryParams) (gen.ConfirmOutboundDeliveryProofOfDeliveryRes, error) {
+	in := ProofInput{ReceivedDate: req.ReceivedDate, SignedBy: apitypes.Ptr[string](req.SignedBy), Items: make([]ReceivedInput, len(req.Items))}
+	for i, it := range req.Items {
+		in.Items[i] = ReceivedInput{ItemNo: it.ItemNo, Quantity: it.ReceivedQuantity.Value, Unit: it.ReceivedQuantity.Unit, Reason: it.DifferenceReason.Value}
+	}
+	d, err := e.ConfirmProofOfDelivery(ctx, params.ID, etag.IfMatch(params.IfMatch), in)
+	out, tag, err := e.one(ctx, d, err)
+	if err != nil {
+		return nil, err
+	}
+	return &deliveryOK{ETag: tag, Response: out}, nil
 }
 
 var deliverySort = pagination.Sort{Default: "created_at", DefaultDesc: true,

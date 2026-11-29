@@ -12,7 +12,9 @@ import (
 // to 999 days, and changed in place; an order item's part on the lead
 // time and the day it ends are set together, only beside a confirmed
 // quantity, more than zero and at most what is confirmed, and cleared
-// together; what is confirmed is not lowered below it.
+// together; what is confirmed is not lowered below it. Since 000516
+// (S2j3) the part may be marked confirmed for its later day, only while
+// it is there.
 func TestLeadTimeRules(t *testing.T) {
 	need(t)
 	const order = `INSERT INTO sales.sales_order (tenant_id, id, document_number, legal_entity_id, customer_id, order_date, currency,
@@ -22,6 +24,7 @@ func TestLeadTimeRules(t *testing.T) {
 		unit_price, price_unit, net_amount, account_id) VALUES ($1, $2, 1, 'M7', gen_random_uuid(), 'Hinge', 6, 'EA', 100, 1, 600, gen_random_uuid())`
 	const set = `UPDATE sales.sales_order_item SET confirmed_quantity = $2::numeric, lead_time_quantity = $3::numeric, lead_time_date = $4::date
 		WHERE sales_order_id = $1`
+	const later = `UPDATE sales.sales_order_item SET lead_time_later = $2 WHERE sales_order_id = $1`
 	none := (*string)(nil)
 	q := func(s string) *string { return &s }
 	day := q("2099-01-11")
@@ -58,6 +61,20 @@ func TestLeadTimeRules(t *testing.T) {
 		{"both cleared", func(s leadScene) []stmt {
 			return s.item(order, line, step(set, s.order, "5", "2", day), step(set, s.order, "5", nil, none))
 		}, ""},
+		// 000516 (S2j3): the part on the lead time confirmed for its later day.
+		{"the part confirmed later", func(s leadScene) []stmt {
+			return s.item(order, line, step(set, s.order, "5", "2", day), step(later, s.order, true))
+		}, ""},
+		{"later without a part on the lead time", func(s leadScene) []stmt {
+			return s.item(order, line, step(set, s.order, "5", nil, none), step(later, s.order, true))
+		}, "sales_order_item_lead_time_later"},
+		{"the part cleared while confirmed later", func(s leadScene) []stmt {
+			return s.item(order, line, step(set, s.order, "5", "2", day), step(later, s.order, true), step(set, s.order, "5", nil, none))
+		}, "sales_order_item_lead_time_later"},
+		{"no longer later, then cleared", func(s leadScene) []stmt {
+			return s.item(order, line, step(set, s.order, "5", "2", day), step(later, s.order, true), step(later, s.order, false),
+				step(set, s.order, "5", nil, none))
+		}, ""},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -93,7 +110,8 @@ func (s leadScene) item(order, line string, more ...stmt) []stmt {
 
 // TestLeadTimeDownsRefused (batch 96S integration): the downs of 000493
 // and 000492 refuse, rather than drop, an order item confirmed in part on
-// the lead time and a plan's lead time (06 §6.4: a down migration loses
+// the lead time and a plan's lead time, and 000516's (S2j3) one confirmed
+// in part on a later date than asked for (06 §6.4: a down migration loses
 // no data), reading every tenant's rows.
 func TestLeadTimeDownsRefused(t *testing.T) {
 	need(t)
@@ -112,6 +130,10 @@ func TestLeadTimeDownsRefused(t *testing.T) {
 			func(s leadScene) []stmt { return s.item(order, line, step(confirm, s.order)) }},
 		{"a plan's lead time", "000492_mrp_lead_time", "material plans name replenishment lead times",
 			func(s leadScene) []stmt { return s.leadDays(&days) }},
+		{"an item confirmed later (S2j3)", "000516_sales_later_confirmation", "sales order items are confirmed in part on a later date than asked for",
+			func(s leadScene) []stmt {
+				return s.item(order, line, step(confirm, s.order), step(`UPDATE sales.sales_order_item SET lead_time_later = true WHERE sales_order_id = $1`, s.order))
+			}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			s := leadScene{mrpScene: mrpScene{tenant: id(), plan: id(), plant: id(), material: id()}, order: id()}

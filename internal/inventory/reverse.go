@@ -40,7 +40,7 @@ func (e *Endpoints) Reverse(ctx context.Context, id uuid.UUID, ifMatch func(Docu
 	// reversal, by id and number alike (documentSelect's joins).
 	mt := movementTypes[orig.MovementType]
 	switch {
-	case mt.reverses != "":
+	case orig.ReversalOfID != nil: // a reversal type's, or a stock type pair's reversing the other (S1c3)
 		return Document{}, problem.Conflict("inventory.cannot_reverse_reversal", "Material document "+orig.Number+" is itself a reversal, of "+
 			*orig.ReversalOfNumber+".")
 	case orig.ReversedByID != nil:

@@ -13,7 +13,6 @@ import (
 	"github.com/mustie7iy/agentic-erp/internal/app/apitest"
 	"github.com/mustie7iy/agentic-erp/internal/mrp"
 	"github.com/mustie7iy/agentic-erp/internal/platform/etag"
-	"github.com/mustie7iy/agentic-erp/internal/platform/pagination"
 	"github.com/mustie7iy/agentic-erp/internal/sales"
 )
 
@@ -30,11 +29,7 @@ var checkedOn = time.Date(2099, 1, 1, 12, 0, 0, 0, time.UTC)
 // clocked are the sales context's endpoints on the checks' clock.
 func clocked(t *testing.T) *sales.Endpoints {
 	t.Helper()
-	pages, err := pagination.NewCodec([]byte(strings.Repeat("p", 32)))
-	if err != nil {
-		t.Fatal(err)
-	}
-	return app.Sales(app.Config{Pages: pages, Now: func() time.Time { return checkedOn }})
+	return endpointsOn(t, checkedOn)
 }
 
 // committed runs fn in a request as the tenant's human, committed.

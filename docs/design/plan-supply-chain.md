@@ -445,6 +445,50 @@ describes it, the list finds documents by it and the event names it.
   S2b5's partial goods issue, ADR-0082 As built S1c2 ("With S1a4 and
   S2b5").
 
+### S1c3 Stock types (stock variants, first slice)
+
+**Capability.** A warehouse clerk holds stock back from use: he moves a
+quantity at a storage location into quality inspection or blocked stock
+and back, each a material document a person posts and reverses; only
+unrestricted stock is available to orders, deliveries, the planning run
+and counts, while the material's value covers all three types.
+
+- **Adds** (lane stocktypes, 2026-11-28; the tracker's "later: stock
+  variants" split, its first item; decided by default, ADR-0082 As built
+  S1c3): `quality_inspection` and `blocked` beside the unrestricted
+  `quantity` of `inventory.stock` and `inventory.batch_stock` (SAP MARD
+  and MCHB INSME, SPEME, from memory), each movement line's `stock_type`;
+  the movement types 321 (quality inspection to unrestricted), 322
+  (unrestricted to quality inspection), 343 (blocked to unrestricted), 344
+  (unrestricted to blocked), 349 (blocked to quality inspection) and 350
+  (quality inspection to blocked), SAP's numbers from memory, each posted
+  by a person through `createMaterialDocument` and reversed by the other
+  of its pair; `stock_type` on the material document's lines and
+  MaterialDocumentPosted's, `quality_inspection_quantity` and
+  `blocked_quantity` on `listStock` and `listBatchStock`; migrations 000513
+  and 000514. No ledger posting: the stock stays in its valuation.
+- **Walkthrough:** extends `step_goods_movements` (step 125: the brackets
+  into inspection, blocked, the block reversed, released) and
+  `step_available_to_promise` (step 150: hinges in quality inspection are
+  not confirmed to an order until released).
+- **Acceptance:** a transfer between types moves the quantity at its
+  storage location and batch, refused below zero of any type naming it;
+  its reversal by the pair's other type moves it back; the availability
+  check, the planning run's plant stock, a pick and a count's book
+  quantity read unrestricted stock; the valuation and a price change's
+  revaluation count all three types; nothing is posted to the ledger.
+- **Later:** receipts straight into quality inspection or blocked stock
+  (a purchase order's goods receipt with an inspection indicator, 501 and
+  561 into a type); returns to the supplier from blocked stock (122, 161
+  from a type); scrapping or issues out of quality inspection and blocked
+  stock (553, 555); restricted-use stock (EINME); special stocks
+  (consignment, customer, project); counts per stock type (counts and
+  their book quantity are of unrestricted stock); transfers between types
+  of serial-managed materials; the SAP cutover's INSME and SPEME; the ABC
+  analysis's and the cycle counts' "holds stock" of a location holding
+  only stock in quality inspection or blocked; quality inspection lots
+  and usage decisions (with a quality management context).
+
 ### S1d Valuation and inventory postings (pilot)
 
 **Capability.** An inventory accountant gives a material its valuation in
@@ -933,9 +977,47 @@ issue is reversed on its own.
   and the planning run's demand by day, ADR-0083 As built S2b5 ("With
   S1c2, S2b4 and S2k3").
 
+#### S2a2 Proof of delivery confirmed by a person
+
+One item of the leaf "later: delivery variants" (lane podproof,
+2026-11-28); what is left of it stays a leaf.
+
+**Capability.** A sales administrator records that the customer received
+a goods-issued delivery: the day, who signed for it if given, and per
+item what was received, with the reason (short or damaged) where less
+than was issued; a later call corrects it. Nothing moves in stock and
+nothing is posted.
+
+- **Adds:** `POST /v1/outbound-deliveries/{id}:confirmProofOfDelivery`
+  (`If-Match`, `shipping.delivery.write`, human-only); the delivery's
+  `proof_of_delivery`, also on OutboundDeliveryChanged (naming no
+  person); `shipping.outbound_delivery_proof` and `_proof_item`
+  (migration 000515); the problem codes `shipping.invalid_received_date`,
+  `shipping.exceeds_issued_quantity`, `shipping.difference_reason_required`,
+  `shipping.unexpected_difference_reason`,
+  `shipping.unknown_difference_reason` and
+  `shipping.proof_of_delivery_recorded`; the signer's and recorder's
+  names in the personal data inventory.
+- **Decided by default (ADR-0083 As built S2a2):** confirmed as a whole
+  once the goods issue closes the delivery, its partial goods issues
+  with it; reasons a fixed open list (`short`, `damaged`), not the
+  configured movement reasons; an item not named received as issued;
+  once confirmed the goods issue and partial goods issues are not
+  reversed (a return takes goods back).
+- **Walkthrough:** `step_goods_issue` (`goods_issue_partial`): the
+  delivery of 10 brackets issued as 6 and 4 is refused a proof before its
+  goods issue, then confirmed with 9 received, 1 short; stock, the order
+  and billing unchanged; its goods issue then not reversed.
+- **Acceptance:** the proof is recorded once and corrected in full; it
+  changes no stock, posting, billing or revenue.
+- **As built** (2026-11-28): ADR-0083 As built S2a2, migration 000515.
+
 **Later for Shipping and delivery:** packing and handling units, shipping
-points and routes, delivery split and grouping, proof of delivery,
-delivery notes, the returns deliveries S2b4 left (its Later), the
+points and routes, delivery split and grouping, a proof of delivery a
+carrier or transport system reports, billing and revenue held until the
+proof of delivery (a money rule for the product owner), a difference
+raising a return, credit memo or claim, proof of delivery required per
+customer, delivery notes, the returns deliveries S2b4 left (its Later), the
 order-to-delivery variants of `plan-breadth-week2.md` §T78c.
 
 ### S2c Physical inventory count documents (pilot)
@@ -1494,6 +1576,35 @@ says which part rests on it.
   step 150. Integrated with S2k2's lot sizing (batch 96S): a plan carries
   both, a merge patch naming one leaves the other, and a run sizes by the
   lot sizing alone.
+
+#### S2j3 Confirmation on a later date than asked for (ATP variants, second slice)
+
+**Capability.** Where a company says so, a sales clerk's confirmation of
+an order asked for before a material's replenishment lead time ends
+confirms the item in two schedule lines, what the stock covers on the
+requested date and the rest on the day the lead time ends; the order
+shows the lines, a delivery takes the later line from its day and the
+planning run counts each line due on its day.
+
+- **Adds** (lane atpdate, 2026-11-28; the tracker's "later: ATP
+  variants" split, its second item; decided by default, ADR-0082 As
+  built S2j3): `companies[].availability.later_confirmation` (tier 2,
+  off by default); `sales.sales_order_item.lead_time_later` (migration
+  000516); `SalesOrderItem.schedule_lines` (`SalesOrderScheduleLine`:
+  `line_no`, `date`, `confirmed_quantity`), read from the item's
+  confirmed quantity and its part on the lead time.
+- **The check, deliveries, demand**: as ADR-0082 As built S2j3 states
+  them; internal/mrp is unchanged (sales' `PlantRequirementsDue` dates
+  the later line by its day).
+- **Walkthrough:** extends `step_available_to_promise`
+  (`lead_time_check`). **Acceptance:** an order confirmed in two lines,
+  its delivery taking the first; with the setting off, S2j2's answers.
+- **Later:** planned receipts in the check, a recheck when only the
+  requested date changes or stock arrives sooner, an order without a
+  requested date confirmed later, a delivery due list by schedule line,
+  the lines on the order's output and events.
+- **As built** (2026-11-28): ADR-0082 As built S2j3, migration 000516,
+  walkthrough step 150.
 
 ### S2k MRP net requirements
 

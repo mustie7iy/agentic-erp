@@ -57,7 +57,7 @@ func lowerFirst(s string) string {
 func serialsOf(at string, it ItemInput, mt movementType, m materials.Material, base *big.Rat) error {
 	n := len(it.SerialNumbers)
 	switch {
-	case m.SerialManaged && !mt.tracked:
+	case m.SerialManaged && !mt.carriesSerials():
 		return problem.Invalid("inventory.serial_not_supported", at+"material_id", "Material "+m.Number+" has a serial number profile; a "+
 			lowerFirst(mt.name)+" does not carry serial numbers yet.")
 	case !m.SerialManaged && n > 0:

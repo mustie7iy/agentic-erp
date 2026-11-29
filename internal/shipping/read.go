@@ -52,7 +52,13 @@ const deliverySelect = `SELECT d.id, d.legal_entity_id, d.fiscal_year, d.number,
 				 AND l.issue_no = q.issue_no AND l.item_no = q.item_no)) ORDER BY q.item_no)
 			 FROM shipping.outbound_delivery_partial_issue_item q WHERE q.tenant_id = p.tenant_id AND q.outbound_delivery_id = p.outbound_delivery_id
 			 AND q.issue_no = p.issue_no)) ORDER BY p.issue_no)
-		 FROM shipping.outbound_delivery_partial_issue p WHERE p.tenant_id = d.tenant_id AND p.outbound_delivery_id = d.id)
+		 FROM shipping.outbound_delivery_partial_issue p WHERE p.tenant_id = d.tenant_id AND p.outbound_delivery_id = d.id),
+		(SELECT json_build_object('received_date', to_char(r.received_date, 'YYYY-MM-DD"T00:00:00Z"'), 'signed_by', r.signed_by_name,
+			'recorded_at', r.recorded_at, 'recorded_by', r.recorded_by, 'recorded_by_name', r.recorded_by_name,
+			'items', (SELECT json_agg(json_build_object('item_no', q.item_no, 'issued_quantity', trim_scale(q.issued_quantity)::text,
+				'received_quantity', trim_scale(q.received_quantity)::text, 'difference_reason', q.difference_reason) ORDER BY q.item_no)
+			 FROM shipping.outbound_delivery_proof_item q WHERE q.tenant_id = r.tenant_id AND q.outbound_delivery_id = r.outbound_delivery_id))
+		 FROM shipping.outbound_delivery_proof r WHERE r.tenant_id = d.tenant_id AND r.outbound_delivery_id = d.id)
 	FROM shipping.outbound_delivery d`
 
 func scanDelivery(row pgx.Row) (Delivery, error) {
@@ -71,7 +77,7 @@ func scanDelivery(row pgx.Row) (Delivery, error) {
 		&d.Version, &d.CreatedAt,
 		&d.CreatedBy, &d.UpdatedAt, &d.UpdatedBy, &number, &carrier, &freight, &currency, &exp, &recorded,
 		&tradeStatus, &tc.ReasonCode, &tc.ScreenedAt, &tc.ReleasedBy, &tc.ReleasedByName, &tc.ReleasedAt,
-		&reversed, &reversal, &reversalNumber, &d.PartialIssues)
+		&reversed, &reversal, &reversalNumber, &d.PartialIssues, &d.Proof)
 	if err == nil && number != nil { // outbound_delivery_shipment: all five or none
 		d.Shipment = &Shipment{Number: *number, Carrier: *carrier, Freight: *freight, Currency: *currency, Exponent: exp, RecordedAt: *recorded}
 	}
@@ -214,7 +220,8 @@ func (e *Endpoints) record(ctx context.Context, action string, d Delivery, detai
 		"storage_location_id": d.StorageLocationID, "storage_location_code": r.units[d.StorageLocationID].Code, "status": d.Status,
 		"picking_status": d.PickingStatus(), "goods_issue_date": issued, "material_document_id": d.MaterialDocumentID,
 		"material_document_number": d.MaterialDocumentNumber, "items": items, "shipment": shipmentEvent(d.Shipment),
-		"trade_compliance": tradeEvent(d.TradeCompliance), "goods_issue_reversal": reversalEvent(d.Reversal), "partial_goods_issues": partialEvent(d), "version": d.Version}
+		"trade_compliance": tradeEvent(d.TradeCompliance), "goods_issue_reversal": reversalEvent(d.Reversal), "partial_goods_issues": partialEvent(d),
+		"proof_of_delivery": proofEvent(d), "version": d.Version}
 	audited := map[string]any{"number": d.Number, "sales_order_id": d.OrderID, "sales_order_number": d.OrderNumber, "status": d.Status,
 		"picking_status": d.PickingStatus(), "items": items}
 	for k, v := range detail {

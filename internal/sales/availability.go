@@ -365,8 +365,8 @@ func (s stockLeft) allocate(p plan, leads map[uuid.UUID]leadTime) []promise {
 // confirm confirms the item as far as the material is available, in the
 // item's unit and rounded down to its decimals, and at most its quantity;
 // all of it when the material has a lead time (hasLead) that the order's
-// date reaches, what the stock does not reach resting on the lead time
-// (onLead). An item checked again keeps at least what it had confirmed,
+// date reaches, or that its company confirms on a later day (S2j3), what
+// the stock does not reach resting on the lead time (onLead). An item checked again keeps at least what it had confirmed,
 // up to its quantity: a change confirms an increase as far as there is
 // stock and never takes back a promise; in a unit that is no longer the
 // material's nothing more is promised. What it promises, on the lead time
@@ -389,7 +389,7 @@ func (s stockLeft) confirm(it OrderItem, m materials.Material, lt leadTime, hasL
 		reach = new(big.Rat).Add(money.ParseRat(it.Delivered), money.FloorQuantity(new(big.Rat).Quo(s.free(*it.MaterialID), f)))
 	}
 	confirmed := money.MaxRat(kept, money.MinRat(quantity, reach))
-	full := hasLead && lt.reached && !p.unvalued
+	full := hasLead && (lt.reached || lt.later) && !p.unvalued
 	if full {
 		confirmed = quantity
 	}
@@ -403,20 +403,21 @@ func (s stockLeft) confirm(it OrderItem, m materials.Material, lt leadTime, hasL
 }
 
 // writePromises writes the checked items' confirmed quantities with the
-// part of each that rests on the lead time, of which availability has at
-// least one.
+// part of each that rests on the lead time and whether it is confirmed
+// for its later day (S2j3), of which availability has at least one.
 func writePromises(ctx context.Context, tx pgx.Tx, o Order, ps []promise) error {
 	nos, quantities, leads, ends := make([]int32, len(ps)), make([]string, len(ps)), make([]*string, len(ps)), make([]*time.Time, len(ps))
+	later := make([]bool, len(ps))
 	for i, p := range ps {
 		nos[i], quantities[i] = p.item.ItemNo, p.confirmed
 		if p.lead != nil {
-			leads[i], ends[i] = &p.lead.Quantity, &p.lead.Date
+			leads[i], ends[i], later[i] = &p.lead.Quantity, &p.lead.Date, p.lead.Later
 		}
 	}
 	if _, err := tx.Exec(ctx, `UPDATE sales.sales_order_item t SET confirmed_quantity = x.q::numeric, lead_time_quantity = x.l::numeric,
-			lead_time_date = x.d
-		FROM unnest($2::int[], $3::text[], $4::text[], $5::date[]) AS x(n, q, l, d) WHERE t.sales_order_id = $1 AND t.item_no = x.n`,
-		o.ID, nos, quantities, leads, ends); err != nil {
+			lead_time_date = x.d, lead_time_later = x.later
+		FROM unnest($2::int[], $3::text[], $4::text[], $5::date[], $6::boolean[]) AS x(n, q, l, d, later) WHERE t.sales_order_id = $1 AND t.item_no = x.n`,
+		o.ID, nos, quantities, leads, ends, later); err != nil {
 		return fmt.Errorf("sales: confirmed quantities of sales order %s: %w", o.DocumentNumber, err)
 	}
 	return nil

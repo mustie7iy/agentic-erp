@@ -10,7 +10,9 @@
 // delivery's shipment is recorded as a transport system reports it
 // (shipment.go, S2r), and its trade compliance as a trade compliance
 // service screens it, which its goods issue waits for (trade.go, S2s;
-// ADR-0082 As built S2s).
+// ADR-0082 As built S2s). The customer's receipt of a goods-issued
+// delivery is recorded as its proof of delivery, which posts nothing
+// (proof.go, S2a2).
 //
 // The context is a leaf (ADR-0083 §1). It reads the sales order through
 // sales' published read (sales.Orders) and has sales hold the quantities
@@ -207,9 +209,12 @@ type Delivery struct {
 	// TradeCompliance is its screening by a trade compliance service
 	// (S2s); nil when none screened its plant when it was created.
 	TradeCompliance *TradeCompliance
-	Version         int32
-	CreatedAt       time.Time
-	CreatedBy       uuid.UUID
-	UpdatedAt       time.Time
-	UpdatedBy       uuid.UUID
+	// Proof is the customer's receipt of it as confirmed (S2a2); nil
+	// until one is recorded.
+	Proof     *ProofOfDelivery
+	Version   int32
+	CreatedAt time.Time
+	CreatedBy uuid.UUID
+	UpdatedAt time.Time
+	UpdatedBy uuid.UUID
 }

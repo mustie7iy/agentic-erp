@@ -5689,6 +5689,7 @@ erDiagram
     numeric confirmed_quantity "optional, the availability check's (S2j)"
     numeric lead_time_quantity "optional, of it on the lead time (S2j2)"
     date lead_time_date "with lead_time_quantity (S2j2)"
+    boolean lead_time_later "the part confirmed for its later day (S2j3)"
   }
   sales_order ||--o{ delivery : "is delivered by"
   delivery ||--|{ delivery_item : "has"
@@ -5949,7 +5950,16 @@ erDiagram
   confirmed it, which the material's replenishment lead time covers by
   that day; set and cleared together, only beside a confirmed quantity,
   more than zero and at most what is confirmed
-  (`sales_order_item_lead_time`); the application may update them. S2j's
+  (`sales_order_item_lead_time`); the application may update them. S2j3
+  (migration 000516; ADR-0082 As built S2j3) adds `lead_time_later`,
+  false by default: the part on the lead time is confirmed for that day
+  because it is later than the requested delivery date (the item's
+  second schedule line, where its company confirms on a later date than
+  asked for, `companies[].availability.later_confirmation`), so its
+  deliveries take it only from then; set only beside a part on the lead
+  time (`sales_order_item_lead_time_later`); the application may update
+  it. The schedule lines are read from these columns, not kept as rows.
+  S2j's
   migration 000430 also adds `sales.delivery_assignment.plant_id`, the plant the delivery ships
   from (the existing ones take their delivery's; NOT NULL since the
   contract step 000458/000459, which gave any assignment still without it
@@ -7079,7 +7089,8 @@ erDiagram
   stock row, which must exist (`movement_stock`, a security definer
   trigger).
 - `inventory.stock`: the quantity of a material at a storage location of a
-  plant (MARD's unrestricted stock), once (`stock_once`), with the plant's
+  plant (MARD's unrestricted stock; S1c3 adds the other stock types
+  below), once (`stock_once`), with the plant's
   company. Written empty by the application (`stock_from_movements`, a
   trigger) before the first movement of it, its quantity changed by
   `movement_stock` alone (the application may update `updated_at`, which
@@ -7314,6 +7325,28 @@ erDiagram
   keeps its original's. Which codes a movement type has is configuration
   (`inventory.movement_types[].reasons`), not a database rule; its down
   refuses while any line names a reason.
+- S1c3 (migrations 000513 and 000514; ADR-0082 As built S1c3): stock
+  types. `inventory.movement.stock_type`: the stock type the line moves,
+  `unrestricted` (the default, every line but a transfer's between stock
+  types), `quality_inspection` or `blocked`
+  (`movement_stock_type_check`), unrestricted when in transit
+  (`movement_stock_type_in_transit`). `inventory.stock` and
+  `inventory.batch_stock` gain `quality_inspection` and `blocked` (MARD's
+  and MCHB's INSME and SPEME, from memory) beside `quantity`, the
+  unrestricted stock, each never below zero
+  (`stock_quality_inspection_not_negative`, `stock_blocked_not_negative`,
+  `batch_stock_quality_inspection_not_negative`,
+  `batch_stock_blocked_not_negative`), written empty
+  (`stock_types_from_movements`, `batch_stock_types_from_movements`) and
+  changed by `movement_stock` alone, which adds a line to its type's
+  column; the valuation counts every type. The material document takes
+  the transfer types 321, 322, 343, 344, 349 and 350
+  (`material_document_movement_type_check`), each with or without an
+  original (`material_document_reversal_check`): each of a pair reverses
+  the other (`material_document_reversal`). Which stock types a movement
+  type's lines move is the application's, not a database rule. The down
+  refuses while any line moves another type than unrestricted or any
+  document is of the six.
 - `inventory.outbox`, `inventory.inbox`: the context's events
   (`MaterialDocumentPosted`, `MaterialPriceChanged`,
   `PhysicalInventoryRecountRequested`, S2d2).
@@ -7553,6 +7586,27 @@ erDiagram
   of `delivery_outbound_delivery_once`): an outbound delivery's partial
   goods issues and its goods issue each write a sales delivery of their
   own.
+- S2a2 (migration 000515; ADR-0083 As built S2a2): proofs of delivery.
+  `shipping.outbound_delivery_proof`: one per delivery (the primary key),
+  of its own customer (`outbound_delivery_proof_delivery_fkey` on the
+  delivery's `outbound_delivery_customer_once`), while its goods issue is
+  posted and not reversed, received on or after the goods issue's day
+  (`outbound_delivery_proof_issued`, a constraint trigger); who signed
+  for it, 1 to 80 characters when given
+  (`outbound_delivery_proof_signed_by_check`), and who recorded it last,
+  when, and their name, 1 to 200 characters
+  (`outbound_delivery_proof_recorded_by_check`). Corrected in place;
+  never deleted nor moved to another delivery or customer
+  (`outbound_delivery_proof_fixed`). `shipping.outbound_delivery_proof_item`:
+  per item of the delivery (`outbound_delivery_proof_item_item_fkey`,
+  `_proof_fkey`), what was issued, not below zero
+  (`outbound_delivery_proof_item_issued_check`), and received, from zero
+  to that (`_received_check`), a reason `short` or `damaged`
+  (`_reason_check`) exactly when less (`_difference`); what was issued
+  never changes and nothing is deleted (`outbound_delivery_proof_item_kept`).
+  Once a proof exists the delivery's status stays `goods_issued` and no
+  partial goods issue of it is reversed (`outbound_delivery_proof_kept`,
+  `outbound_delivery_partial_issue_proof_kept`).
 
 ## 3.37 Material requirements planning (`mrp`)
 
