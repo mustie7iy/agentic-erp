@@ -112,8 +112,8 @@ func TestPartialGoodsIssueOfUnrestrictedStock(t *testing.T) {
 	id, tag := e.picked(t, order, "1 10 EA")
 	e.moved(t, "322", "195")
 	p := e.Problem(409, "inventory.insufficient_stock", "POST", deliveries+"/"+id+":postPartialGoodsIssue", issueBody(t, part("1 6 EA", "")), tag)
-	if d, _ := p["detail"].(string); !strings.Contains(d, "5") {
-		t.Errorf("the refusal: got %q, want it to name the 5 EA unrestricted", d)
+	if d, _ := p["detail"].(string); !strings.Contains(d, "has 5 EA unrestricted at") || !strings.Contains(d, "takes 6,") {
+		t.Errorf("the refusal: got %q, want it to name the 5 EA unrestricted and the 6 taken", d)
 	}
 	if got, _ := e.partly(t, id, tag, part("1 5 EA", "")); opens(t, got) != "5" {
 		t.Errorf("the part of 5: got %s open, want 5", opens(t, got))

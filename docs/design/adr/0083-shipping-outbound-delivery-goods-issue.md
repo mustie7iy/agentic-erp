@@ -701,8 +701,9 @@ Decided by default while building (listed for the product owner):
   customer received the delivery, from its goods issue's day to the
   company's date today (422 `shipping.invalid_received_date`), who signed
   for it if given (1 to 80 characters, not white space alone: 422
-  `request.validation_failed`, batch 102S integration), and the items received other than
-  as issued; an item not named is received as issued. A second call
+  `request.validation_failed`, batch 102S integration), and the items
+  received other than as issued; an item not named is received as
+  issued. A second call
   corrects it, replacing it in full (audit action
   `correct_proof_of_delivery`, keeping `proof_of_delivery_before`); the
   proof names who recorded it last and when, their name as then. The

@@ -94,9 +94,17 @@ func TestMovementTypes(t *testing.T) {
 // stock types (S1c3): the stock stays at its location, so moving it into
 // quality inspection or blocked stock and back consumes nothing.
 func TestTransfersNotConsumption(t *testing.T) {
+	transfers := 0
 	for _, code := range slices.Sorted(maps.Keys(movementTypes)) {
-		if movementTypes[code].transfer == betweenStockTypes && slices.Contains(abcConsumes, code) {
+		if movementTypes[code].transfer != betweenStockTypes {
+			continue
+		}
+		transfers++
+		if slices.Contains(abcConsumes, code) {
 			t.Errorf("%s: got it among the ABC analysis's consumption, want it left out", code)
 		}
+	}
+	if transfers != 6 {
+		t.Errorf("transfers between stock types: got %d, want the six of S1c3", transfers)
 	}
 }

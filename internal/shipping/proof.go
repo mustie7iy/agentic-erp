@@ -89,16 +89,15 @@ type ReceivedInput struct {
 // shipping.goods_issue_not_posted while created, its partial goods issues
 // included; shipping.goods_issue_reversed once reversed); received on a
 // day from its goods issue's to the company's date today (422
-// shipping.invalid_received_date); signed for by a name, if given, that
-// is not white space alone (422 request.validation_failed); each item received as in names it
-// (receipts), any other as issued. The proof and its items are written,
-// naming the caller as they are named now; the version moves; the audit
-// record, with the proof before on a correction, and
-// OutboundDeliveryChanged are written in the request's transaction,
+// shipping.invalid_received_date); signed for by a name, if given, that is
+// not white space alone (422 request.validation_failed); each item
+// received as in names it (receipts), any other as issued. The proof and
+// its items are written, naming the caller as they are named now; the
+// version moves; the audit record, with the proof before on a correction,
+// and OutboundDeliveryChanged are written in the request's transaction,
 // neither naming a person. Nothing is posted. The delivery's lock is the
-// one its goods issue's reversal and its partial goods issues' take
-// first, so a reversal waits for the proof and then refuses
-// (proofRecorded).
+// one its goods issue's reversal and its partial goods issues' take first,
+// so a reversal waits for the proof and then refuses (proofRecorded).
 func (e *Endpoints) ConfirmProofOfDelivery(ctx context.Context, id uuid.UUID, ifMatch func(int32) error, in ProofInput) (Delivery, error) {
 	tx, p, err := reqctx.Request(ctx)
 	if err != nil {
