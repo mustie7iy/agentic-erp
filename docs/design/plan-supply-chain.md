@@ -1173,6 +1173,39 @@ and only the latest count is posted.
   counts and recounts are in the personal data inventory (ADR-0082 As
   built S2d2).
 
+### S2d3 Reasons on count differences (difference posting variants, second slice)
+
+**Capability.** A warehouse clerk counting a material names why the
+count differs from the book (missing, damaged, found elsewhere): a
+reason the tenant configures for a count's gain (701) or loss (702),
+required where the configuration says so; the 701 or 702 the difference
+posts keeps it, and the inventory controller finds the counts by it.
+
+- **Adds** (lane countreason, 2026-11-29; the tracker's "later:
+  difference posting variants" split, its difference reasons; decided by
+  default, ADR-0082 As built S2d3): movement types `701` and `702` in
+  S1c2's configuration section `inventory.movement_types` (its reasons
+  and `reason_required`, governed as before); `reason_code` on
+  `:enterCount`'s items, checked against the type the difference posts
+  (422 `inventory.unknown_movement_reason`,
+  `inventory.movement_reason_required`), none on a count equal to the
+  book (422 `inventory.reason_without_difference`); kept with the count
+  (`inventory.count_item.reason_code`, migration 000518) and set aside
+  with it by a recount; refused at `:postDifferences` when the type now
+  requires one (422 `inventory.movement_reason_required`); carried onto
+  the 701's or 702's lines; `reason_code` and `reason_description` on
+  each item and earlier count; `listPhysicalInventoryDocuments`
+  `reason_code`; named by code in the audit records and in
+  PhysicalInventoryRecountRequested.
+- **Walkthrough:** extends `step_count` (step 141). **Acceptance:** a
+  difference with a reason is shown on the read and on its 702's line, a
+  loss without one is refused while 702 requires one, the list finds the
+  document by the reason.
+- **Later:** a reason named or changed when the differences are posted,
+  a reason that decides the account, reasons by plant, approval tiers by
+  value (product owner), a recount by a new document linked to the
+  first, a recount while differences wait for approval.
+
 ### S2e Count planning agent
 
 **Capability.** A recommending agent (ADR-0072) proposes the materials to
@@ -2221,6 +2254,12 @@ S2a–S2d, S2o and S2p (twelve).
   indicator being left as set when a receipt is reversed, and the
   tolerances defaulted from the purchasing info record — all from
   memory.
+- For S2d3: the reason for an inventory difference entered with the
+  count (MI04) or when the differences are posted (MI07), kept on the
+  count item (ISEG-GRUND) and carried onto the material document item of
+  movement type 701 or 702 (MSEG-GRUND), the reasons of 701 and 702 kept
+  per movement type in T157D, and the movement type's field selection
+  making it required — all from memory.
 - For S2s: SAP GTS's sanctioned party list screening and its legal
   control blocking a feeder system's delivery for goods issue until GTS
   releases it, the release of a blocked document done in GTS, and GTS

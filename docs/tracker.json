@@ -6034,9 +6034,16 @@
       "c": []
      },
      {
+      "s": "D",
+      "t": "Reasons on physical inventory differences: a count names why it differs from the book, a reason the tenant configures for a count's gain (701) or loss (702), required where the configuration says so and none on a count equal to the book; kept with the count and set aside with it by a recount, carried onto the line of the 701 or 702 its difference posts, shown on the count's read and found by the list",
+      "r": "S2d3 · docs/design/plan-supply-chain.md §S2d3 · ADR-0082 As built S2d3 · db/migrations/000518 · inventory.count_item.reason_code, count_item_recount.reason_code · config inventory.movement_types 701, 702, config.ReasonMovementTypes · internal/inventory/count_reason.go · PhysicalInventoryCountInput.reason_code · PhysicalInventoryItem.reason_code, .reason_description · PhysicalInventoryEarlierCount.reason_code, .reason_description · listPhysicalInventoryDocuments reason_code · PhysicalInventoryRecountRequested items[].reason_code · inventory.reason_without_difference, inventory.movement_reason_required, inventory.unknown_movement_reason · TestCountReasons, TestCountReasonRefused, TestCountReasonRequiredLater, TestCountReasonDatabaseFailures, TestCountReasonRules, TestCountReasonTriggersAsOwner, TestCountReasonDownRefused · walkthrough step_count (step 141)",
+      "src": "po:2026-11-17 · adr:ADR-0082",
+      "c": []
+     },
+     {
       "s": "T",
-      "t": "later: difference posting variants: a recount by a new document linked to the first (SAP MI11's), a recount while differences wait for approval, difference reasons, approval tiers by value (after the plan's slices; product owner 2026-11-17)",
-      "r": "docs/design/plan-supply-chain.md §S2d, Later",
+      "t": "later: difference posting variants: a recount by a new document linked to the first (SAP MI11's), a recount while differences wait for approval, approval tiers by value, a difference's reason named or changed when the differences are posted, a reason that decides the account (after the plan's slices; product owner 2026-11-17; difference reasons with the count split off as S2d3)",
+      "r": "docs/design/plan-supply-chain.md §S2d, Later; §S2d3, Later",
       "src": "baseline",
       "c": []
      },

@@ -446,7 +446,8 @@ the product owner).
   memory), so the section is not per company. Only the types a person
   posts take reasons (201, 301, 311, 501, 551, 561:
   `config.ReasonMovementTypes`, which `TestReasonMovementTypes` holds to
-  inventory's `movementType.byPerson`); a reversal type takes none.
+  inventory's `movementType.byPerson`; since S2d3 also a count's 701 and
+  702); a reversal type takes none.
   Validated with the document (`validator.inventory`); a required type
   has at least one reason.
 - **Governed as the neighbouring lists**: the section is tier 2,
@@ -504,7 +505,8 @@ the product owner).
   tier 2, and the document stored keeps the other (`TestSectionsApart`),
   as the walkthrough's steps 122 and 125 change them in turn. A reason
   cannot be configured, nor required, on the goods issue's 601 and 602 or
-  any type a person does not post (`ReasonMovementTypes`), and
+  any type a person does not post (`ReasonMovementTypes`; a count's 701
+  and 702 since S2d3), and
   `IssueForDelivery` checks no reason: a delivery's partial goods issue,
   its reversal and the goods issue of the rest post with no reason while
   every other type a person posts requires one, the 602 carrying its
@@ -1532,8 +1534,85 @@ recount indicator, all from memory, for the specialist):
 
 **Later** (the leaf's remainder): a recount by a new document linked to
 the first (SAP MI11's), a recount while differences wait for approval,
-difference reasons, approval tiers by value, a tolerance per item and
-per user group, partial posting of a document's items.
+difference reasons (S2d3 below), approval tiers by value, a tolerance per
+item and per user group, partial posting of a document's items.
+
+### S2d3 (2026-11-29)
+
+Reasons on physical inventory differences, an item of the tracker's
+"later: difference posting variants" leaf (plan-supply-chain.md §S2d3),
+decided by default from SAP's reason for an inventory difference (MI04
+and MI07, ISEG-GRUND, the reasons of T157D per movement type, all from
+memory, for the specialist):
+
+- **The movement reasons' list, no second one.** S1c2's configuration
+  section `inventory.movement_types` takes `701` (a count's gain) and
+  `702` (its loss) beside the types a person posts
+  (`config.ReasonMovementTypes`, which `TestReasonMovementTypes` now holds
+  to inventory's `byPerson` and `count` types), each with its own reasons
+  and `reason_required`, governed as before (tier 2; a reason never
+  removed once activated). Gain and loss are separate lists, as the
+  section is per movement type and SAP's reasons are (from memory); a
+  tenant that configures neither counts and posts as before.
+- **Named with the count** (`reason_code` on `:enterCount`'s items),
+  not when the differences are posted: the book quantity is frozen when
+  the document is created, so the difference, and with it its movement
+  type, is known when the count is entered, and the person who counts
+  knows why; `:postDifferences` takes no body and posts the document
+  whole. Checked by S1c2's check (`movementReason`) against the type the
+  difference posts: one of its reasons (422
+  `inventory.unknown_movement_reason`, a gain's reason on a loss
+  included) and one where the type requires it (422
+  `inventory.movement_reason_required`), each naming
+  `items[i].reason_code`. A count equal to the book posts nothing and
+  names none (422 `inventory.reason_without_difference`, new; the
+  database's `count_item_reason_check`).
+- **Kept with the count** (`inventory.count_item.reason_code`, migration
+  000518): set with it and never changed after; a recount sets it aside
+  with the count as the earlier count's (`count_item_recount.reason_code`)
+  and the recount is entered with its own (`count_item_once` and
+  `count_item_recount_check` widened; schema tests `TestCountReasonRules`,
+  `TestCountReasonTriggersAsOwner`, `TestCountReasonDownRefused`; the
+  down refuses while a count or an earlier count names one).
+- **A rule that changes after the count.** `reason_required` binds what is
+  posted after it (S1c2): `:postDifferences` refuses a difference without
+  a reason its type now requires (422 `inventory.movement_reason_required`,
+  naming the item), and the item is recounted with one. Differences
+  already waiting for approval are posted by the approval as they were
+  asked for, checking no reason again: the approval's completion is a
+  step that must not be refused for good by a later change of the rule.
+- **Carried onto the posting**: each line of the 701 or 702 keeps its
+  item's reason (`inventory.movement.reason_code`), which the material
+  document's read describes, `listMaterialDocuments?reason_code=` finds
+  and MaterialDocumentPosted names, as S1c2 built for a person's
+  movements. No valuation, posting, tolerance or approval rule changes.
+- **Read, list, audit, event**: each item and each earlier count gives
+  `reason_code` and `reason_description` (the description as the active
+  configuration says now, read only when a count names a reason);
+  `listPhysicalInventoryDocuments` takes `reason_code`, matching a
+  document an item's latest count of which names it, as its material
+  filter matches an item; the count's audit records name each item's
+  code, and PhysicalInventoryRecountRequested the code of the count set
+  aside (codes, no text).
+- **People only**: `enterPhysicalInventoryCount` is human-only
+  (`x-agent: false`) and on the never lists of the count planning and
+  demand forecasting agents by name (`countagent.Never`,
+  `demandagent`'s), so the field adds no agent path; the agents' reads
+  gain the fields and the filter.
+- **Locks**: none new. The entry and the posting take the document's row
+  lock first, as before; the reason is a column of the item they update.
+- Walkthrough step 141, `step_count`, extended (`count_reasons`): Ada
+  configures 701's and 702's reasons through a governed change, a loss
+  requiring one; Wade's loss without one is refused, entered as MISS,
+  kept with the first count when Ines sends it for a recount, and named
+  again with the recount; the bolts' count equal to the book takes none;
+  the 702 keeps MISS, and the list by it finds the document.
+
+**Later** (the leaf's remainder): a reason named or changed when the
+differences are posted (SAP MI07's), a reason that decides the account,
+reasons by plant, approval tiers by value (product owner: a money rule),
+a recount by a new document linked to the first, a recount while
+differences wait for approval.
 
 **S2b1** (ADR-0083, lane ship, 2026-11-19): movement types `601` (goods
 issue for a delivery, posted by shipping through
