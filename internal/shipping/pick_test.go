@@ -180,7 +180,7 @@ func TestDatabaseFailures(t *testing.T) {
 			return err
 		},
 		"sales' reverse issue": func(ctx context.Context) error {
-			_, err := h.Shipments.ReverseIssue(ctx, salesReversal(uuid.MustParse(shippedOrder), issuedID, e.p1))
+			_, err := h.Shipments.ReverseIssue(ctx, salesReversal(uuid.MustParse(shippedOrder), issuedID, issueDoc, e.p1))
 			return err
 		},
 		"inventory's reverse for delivery": func(ctx context.Context) error {
@@ -267,7 +267,7 @@ func TestDatabaseFailures(t *testing.T) {
 			t.Fatal(err)
 		}
 		bare := reqctx.WithPrincipal(reqctx.WithTx(ctx, tx), reqctx.Principal{ID: e.Tenant.Human.ID, Kind: e.Tenant.Human.Kind, TenantID: e.Tenant.ID})
-		if _, err := h.Shipments.ReverseIssue(bare, salesReversal(uuid.MustParse(shippedOrder), issuedID, e.p1)); !errors.Is(err, audit.ErrNoBuffer) {
+		if _, err := h.Shipments.ReverseIssue(bare, salesReversal(uuid.MustParse(shippedOrder), issuedID, issueDoc, e.p1)); !errors.Is(err, audit.ErrNoBuffer) {
 			t.Errorf("got %v, want %v", err, audit.ErrNoBuffer)
 		}
 	})

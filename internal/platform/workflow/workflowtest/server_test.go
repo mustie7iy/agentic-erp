@@ -47,11 +47,7 @@ func TestServerOnAnotherBinarysServer(t *testing.T) {
 	if err != nil {
 		t.Skip("temporal CLI not on the path")
 	}
-	taken := freePort(t)
-	other, halt, err := startOn(bin, taken)
-	if err != nil {
-		t.Fatalf("the other binary's server: %v", err)
-	}
+	taken, other, halt := startElsewhere(t, bin)
 	defer halt()
 	if err := ours(other, "workflowtest-elsewhere"); !errors.Is(err, errPortTaken) {
 		t.Errorf("another namespace: got %v, want the server taken as another's", err)
@@ -71,6 +67,26 @@ func TestServerOnAnotherBinarysServer(t *testing.T) {
 	}
 	if tried != 2 {
 		t.Errorf("ports tried: got %d, want 2", tried)
+	}
+}
+
+// startElsewhere starts the other binary's server on a free port, its
+// port and address, and how to stop it. Another package's server can take
+// the port freePort found before this one binds it, as on a busy runner
+// (main's run on e2bf5ed48), so a taken port is tried again on a new one,
+// as Server does; any other failure fails the test at once.
+func startElsewhere(t *testing.T, bin string) (int, string, func()) {
+	t.Helper()
+	const tries = 5
+	for n := 1; ; n++ {
+		p := freePort(t)
+		addr, halt, err := startOn(bin, p)
+		if err == nil {
+			return p, addr, halt
+		}
+		if !errors.Is(err, errPortTaken) || n == tries {
+			t.Fatalf("the other binary's server, try %d of %d: %v", n, tries, err)
+		}
 	}
 }
 

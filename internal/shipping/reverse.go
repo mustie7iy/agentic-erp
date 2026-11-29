@@ -17,9 +17,9 @@ import (
 // Reversal is a delivery's goods issue's reversal (S2b3): the company's
 // date it posted on and its material document (602) by id and number.
 type Reversal struct {
-	Date                   time.Time
-	MaterialDocumentID     uuid.UUID
-	MaterialDocumentNumber string
+	Date                   time.Time `json:"date"`
+	MaterialDocumentID     uuid.UUID `json:"material_document_id"`
+	MaterialDocumentNumber string    `json:"material_document_number"`
 }
 
 // ReverseGoodsIssue reverses a delivery's goods issue (ADR-0083 As built
@@ -55,7 +55,7 @@ func (e *Endpoints) ReverseGoodsIssue(ctx context.Context, id uuid.UUID, ifMatch
 		return Delivery{}, err
 	}
 	if _, err := e.Shipments.ReverseIssue(ctx, sales.IssueReversal{OrderID: d.OrderID, DeliveryID: d.ID, DeliveryNumber: d.Number, PlantID: d.PlantID,
-		MaterialDocumentID: doc.ID, MaterialDocumentNumber: doc.Number, Date: doc.PostingDate}); err != nil {
+		IssueDocumentID: *d.MaterialDocumentID, MaterialDocumentID: doc.ID, MaterialDocumentNumber: doc.Number, Date: doc.PostingDate}); err != nil {
 		return Delivery{}, err
 	}
 	after, err := reversed(ctx, tx, p, d, doc)

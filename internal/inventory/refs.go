@@ -7,6 +7,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/mustie7iy/agentic-erp/internal/config"
 	"github.com/mustie7iy/agentic-erp/internal/ledger"
 	"github.com/mustie7iy/agentic-erp/internal/materials"
 	"github.com/mustie7iy/agentic-erp/internal/money"
@@ -29,6 +30,9 @@ type refs struct {
 	access    authz.Access
 	// batches are the batches a request's items name (S2f).
 	batches map[uuid.UUID]Batch
+	// reasons are the configuration's movement reasons, which documents'
+	// lines name (S1c2); read only when a line names one (reasonsOf).
+	reasons config.Inventory
 }
 
 // read reads the materials, org units, cost centers and companies, each
@@ -61,7 +65,8 @@ func (e *Endpoints) read(ctx context.Context, ms, units, centers, companies []uu
 	return r, nil
 }
 
-// documentRefs reads what the documents name.
+// documentRefs reads what the documents name, their lines' reasons
+// among it.
 func (e *Endpoints) documentRefs(ctx context.Context, ds []Document) (refs, error) {
 	var ms, units, centers, companies []uuid.UUID
 	for _, d := range ds {
@@ -73,7 +78,14 @@ func (e *Endpoints) documentRefs(ctx context.Context, ds []Document) (refs, erro
 			}
 		}
 	}
-	return e.read(ctx, ms, units, centers, companies)
+	r, err := e.read(ctx, ms, units, centers, companies)
+	if err != nil {
+		return refs{}, err
+	}
+	if r.reasons, err = e.reasonsOf(ctx, ds); err != nil {
+		return refs{}, err
+	}
+	return r, nil
 }
 
 // record adds the audit record of a posted document and publishes
@@ -93,7 +105,7 @@ func (e *Endpoints) record(ctx context.Context, action string, d Document, r ref
 			"plant_id": l.PlantID, "plant_code": r.units[l.PlantID].Code, "storage_location_id": l.StorageLocationID,
 			"storage_location_code": r.units[l.StorageLocationID].Code, "quantity": l.Quantity, "unit": m.BaseUnit, "cost_center_id": l.CostCenterID,
 			"cost_center_code": nil, "in_transit": l.InTransit,
-			"batch_id": l.BatchID, "batch_number": l.BatchNumber, "serial_numbers": l.SerialNumbers}
+			"batch_id": l.BatchID, "batch_number": l.BatchNumber, "serial_numbers": l.SerialNumbers, "reason_code": l.ReasonCode}
 		if l.CostCenterID != nil {
 			line["cost_center_code"] = r.centers[*l.CostCenterID].Code
 		}

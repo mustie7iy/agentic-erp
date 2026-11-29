@@ -585,3 +585,103 @@ product owner):
   returns: ADR-0082 As built S1e2 (`TestReturnsBothWays`). The
   walkthrough step takes step 147's washer as `M10_WASHER`, since step
   152 (S2k2a's) sets `WASHER` to its own washer.
+
+**S2b5** (lane partgi, 2026-11-28; migration 000508; walkthrough step
+143, `goods_issue_partial`): a partial goods issue of a delivery, the
+first item of the leaf "later: goods issue variants" left by S2b3
+(plan-supply-chain.md §S2b5). Decided by default while building (listed
+for the product owner):
+
+- **Its own operation.** `postOutboundDeliveryPartialGoodsIssue` names
+  what it issues of each item (any material; a batch-managed one once
+  per batch, a serial-managed one with its units' serial numbers, as
+  S2f2 and S2g2's body does), at most what is picked of the item and no
+  earlier partial goods issue took (422 `shipping.exceeds_picked_quantity`).
+  `postOutboundDeliveryGoodsIssue` is unchanged for a delivery without
+  partial goods issues; after them it issues what is picked and they did
+  not take (a tracked item's entries add up to that) and closes the
+  delivery, so the delivery's `material_document_id`, `goods_issue_date`,
+  `cost_of_goods_sold` and its items' `cost` stay that goods issue's,
+  and each partial goods issue's are its own (`partial_goods_issues`).
+  One refusal's order changed: every entry is checked for its item,
+  quantity and unit before an entry of an item managed in no batches is
+  refused (`shipping.item_not_tracked`), so an entry with both faults is
+  now answered `shipping.invalid_quantity`.
+  SAP posts a delivery's goods issue once, a partial shipment being a
+  delivery split or a changed delivery quantity (from memory; specialist
+  list): the closing goods issue keeps that shape for a consumer reading
+  the delivery as before.
+- **How the rest ends.** By the goods issue, which also gives back to
+  the order what is not picked, as S2b1 does. A partial goods issue that
+  would issue all that is picked and not issued is refused (422
+  `shipping.issues_whole_delivery`), so something picked is always left
+  for the goods issue, which can close the delivery as it could before
+  (review round 1). Closing a delivery short when nothing
+  picked is left to issue (the goods issue answers 409
+  `shipping.nothing_picked`) is Later, with deleting a delivery (S2b3
+  As built); until then such a delivery holds what is not picked on the
+  order until more is picked, as a delivery never picked does.
+- **Postings.** Each partial goods issue is a 601 of its own through
+  `inventory.Endpoints.IssueForDelivery`, at the valuation's price as any
+  goods issue (no new money rule), and a sales delivery of its own
+  through `sales.Endpoints.Issue`, which gives what it issued back from
+  the delivery's hold and delivers it with its cost; `sales.delivery`
+  names a material document once (`delivery_material_document_once`,
+  in place of one goods issue per outbound delivery). Billing is
+  unchanged: it bills what is delivered and not billed, so a bill after
+  the first partial goods issue bills that issue's quantity; cost of
+  sales by profitability segment and the customer returns' cost (S2b4)
+  read each issue's sales delivery as before.
+- **Reversal.** `reverseOutboundDeliveryPartialGoodsIssue` names the
+  issue (`goods_issue_no`; 422 `shipping.unknown_goods_issue`) and
+  reverses it once (409 `shipping.goods_issue_reversed`) by a 602 through
+  `ReverseForDelivery`, and its sales delivery through
+  `sales.Endpoints.ReverseIssue`, which now finds the sales delivery by
+  the 601 it reverses (`IssueReversal.IssueDocumentID`; 409
+  `sales.delivery_billed` as before). Its quantity is open on the order
+  again, not held by the delivery again, as S2b3's reversal gives the
+  whole delivery's back: the delivery's `open_quantity` counts every
+  partial goods issue, reversed ones included. It is allowed whatever
+  the delivery's status, before or after its goods issue and that
+  issue's reversal, and moves the delivery's version alone
+  (`outbound_delivery_issued_fixed` admits a version-only move).
+  `reverseOutboundDeliveryGoodsIssue` reverses the closing goods issue
+  alone. Locks are taken as the goods issue and its reversal take them:
+  the delivery, the valuations and stock, the order, then the
+  availability locks.
+- **Picking after a partial goods issue.** An item is picked at least
+  what partial goods issues took of it (422
+  `shipping.below_issued_quantity`); what is picked and not issued is
+  what the pick holds against the stock. Picking back down to what the
+  partial goods issues took can still leave nothing for the goods issue
+  to issue: closing short (Later) is the remedy. A warehouse system's
+  confirmation picks every item it does not report at 0, so after a
+  partial goods issue by hand it is refused for such an item (with the
+  WMS-reported partial goods issue, Later).
+- **Reversing a 601 by hand.** `reverseMaterialDocument`'s refusal of a
+  delivery's 601 (409 `inventory.reverse_goods_issue`) names both
+  reversals, the goods issue's and a partial goods issue's by its number
+  (review round 1).
+- **Limits.** A delivery takes 999 partial goods issues (409
+  `shipping.partial_issues_exhausted`). Trade compliance holds a partial
+  goods issue as the goods issue (S2s); an order blocked for credit since
+  is refused by sales as before.
+- **People only.** Both operations are human-only with the goods issue's
+  permission; the count planning and demand forecasting agents' never
+  lists gain both. A warehouse system's confirmation (S2q) still reports
+  the whole goods issue: a WMS-reported partial goods issue is Later.
+- **With S1c2, S2b4 and S2k3** (batch 100S integration). A partial goods
+  issue names no movement reason and is not refused for one when the
+  tenant requires reasons (ADR-0082 As built S1c2). A customer's return
+  of a delivery issued in parts takes back what the parts issued and were
+  not reversed, at their cost (S2b4's `issueBases` reads each partial
+  goods issue's sales delivery; `TestReturnAfterPartialGoodsIssues`). The
+  planning run's demand by day (sales' `PlantRequirementsDue`, ADR-0084
+  As built) counts what is still to be delivered after a partial goods
+  issue and the whole order again after its reversal
+  (`TestDemandAfterPartialGoodsIssue`). A partial goods issue of a
+  batch- or serial-managed material names its batches and serial numbers
+  per part, and its reversal gives them back
+  (`TestPartialGoodsIssueTracked`). A warehouse system's confirmation
+  that leaves out an item a partial goods issue took from is a tracker
+  fix (src review:batch100).

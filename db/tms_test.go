@@ -71,7 +71,9 @@ func TestDeliveryShipmentRules(t *testing.T) {
 			return issued(s, s.shipmentSet("SH1", "NWT", 1, "CAD"), s.shipmentSet("SH1", "NWT", 2, "CAD"))
 		}, "its shipment is recorded, so it changes no more"},
 		{"an issued delivery changed with a shipment recorded", func(s shippingScene) []stmt {
-			return issued(s, s.shipmentSet("SH1", "NWT", 1, "CAD"), step(`UPDATE shipping.outbound_delivery SET version = version + 1`))
+			// (its version alone moves since 000508: a partial goods issue's reversal, S2b5)
+			return issued(s, s.shipmentSet("SH1", "NWT", 1, "CAD"),
+				step(`UPDATE shipping.outbound_delivery SET goods_issue_date = goods_issue_date + 1, version = version + 1`))
 		}, "its goods issue is posted, so it changes no more"},
 		{"an issued delivery's status with its shipment", func(s shippingScene) []stmt {
 			return issued(s, step(`UPDATE shipping.outbound_delivery SET status = 'created', goods_issue_date = NULL, material_document_id = NULL,
