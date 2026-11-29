@@ -126,8 +126,11 @@ func TestProofOfDelivery(t *testing.T) {
 	}
 	e.Problem(412, "request.version_mismatch", "POST", deliveries+"/"+id+":confirmProofOfDelivery", proofBody(t, day(t, issued, 0), ""), stale)
 	c := e.audits(t, id, "shipping.outbound_delivery.correct_proof_of_delivery")
-	if before, _ := c[0]["proof_of_delivery_before"].(map[string]any); len(c) != 1 || before == nil || proofItems(t, before) != "1: 7, 6, 1 short" {
-		t.Errorf("the correction's audit records: got %v, want one keeping the proof before", c)
+	if len(c) != 1 {
+		t.Fatalf("the correction's audit records: got %d, want 1", len(c))
+	}
+	if before, _ := c[0]["proof_of_delivery_before"].(map[string]any); before == nil || proofItems(t, before) != "1: 7, 6, 1 short" {
+		t.Errorf("the correction's audit record: got %v, want it keeping the proof before", c[0])
 	}
 	e.Problem(409, "shipping.proof_of_delivery_recorded", "POST", deliveries+"/"+id+":reverseGoodsIssue", "", tag)
 	e.Problem(409, "shipping.proof_of_delivery_recorded", "POST", deliveries+"/"+id+":reversePartialGoodsIssue", `{"goods_issue_no": 2}`, tag)
