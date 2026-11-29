@@ -2219,7 +2219,10 @@ schedule line, all from memory, for the SAP specialist):
   day; a line of nothing is left out, so an item confirmed nothing has
   none, and the lines add up to `confirmed_quantity`. A later part whose
   day the requested date has since reached (a change of the date alone
-  checks nothing again, S2j) is on the requested date's line.
+  checks nothing again, S2j) is on the requested date's line; so is an
+  S2j2 part on the lead time that is not later, even where such a change
+  asked for a date before its `lead_time_date`: deliveries take it at
+  once, as S2j2's do (review round 1).
 - **Deliveries take a later line from its day**: an outbound delivery is
   made on the company's date today (`Ship` reads it only for an order
   with a later part); before the later day what is open of the item is

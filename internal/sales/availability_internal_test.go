@@ -190,6 +190,32 @@ func TestJudged(t *testing.T) {
 	}
 }
 
+// TestScheduleLinesAPI (S2j3): an item not checked has no lines in the
+// API (absent), one confirmed nothing an empty list, and the lines are
+// numbered from 1 with their dates, none for an order asked for no date.
+func TestScheduleLinesAPI(t *testing.T) {
+	q := func(s string) *string { return &s }
+	if got := scheduleLinesAPI(OrderItem{Item: Item{Quantity: "2", Unit: "EA"}}, nil); got != nil {
+		t.Errorf("not checked: got %v, want none (absent)", got)
+	}
+	if got := scheduleLinesAPI(OrderItem{Item: Item{Quantity: "2", Unit: "EA"}, Confirmed: q("0")}, nil); got == nil || len(got) != 0 {
+		t.Errorf("confirmed nothing: got %v, want an empty list", got)
+	}
+	day := time.Date(2099, 1, 11, 0, 0, 0, 0, time.UTC)
+	got := scheduleLinesAPI(OrderItem{Item: Item{Quantity: "2", Unit: "EA"}, Confirmed: q("2"), LeadTime: &LeadPart{Quantity: "1", Date: day, Later: true}}, nil)
+	var lines []string
+	for _, l := range got {
+		d := "-"
+		if l.Date.Set {
+			d = l.Date.Value.Format(time.DateOnly)
+		}
+		lines = append(lines, fmt.Sprintf("%d:%s %s %s", l.LineNo, d, l.ConfirmedQuantity.Value, l.ConfirmedQuantity.Unit))
+	}
+	if g := strings.Join(lines, ", "); g != "1:- 1 EA, 2:2099-01-11 1 EA" {
+		t.Errorf("two lines, no requested date: got %s, want line 1 without a date and line 2 on 11 January", g)
+	}
+}
+
 // TestScheduleLines (S2j3): an item's confirmed quantity is one line on
 // the requested date, or two where part of it is confirmed later: the
 // rest on the requested date and that part on its day, a line of nothing

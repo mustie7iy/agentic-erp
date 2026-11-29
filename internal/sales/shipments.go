@@ -95,7 +95,7 @@ func (e *Endpoints) Ship(ctx context.Context, in ShipInput) (Shipped, error) {
 		items = openItems(o, in.Open, day)
 		if len(items) == 0 {
 			return Shipped{}, problem.Invalid("sales.nothing_to_deliver", "sales_order_id", "Sales order "+o.DocumentNumber+
-				" has nothing open to deliver of the items a delivery takes: what was ordered is delivered or held by other deliveries.")
+				" has nothing open to deliver of the items a delivery takes: what was ordered is delivered, held by other deliveries or confirmed for a later day (schedule_lines).")
 		}
 	} else if err := takeable(o, items, "An outbound delivery", "order_item_no", day); err != nil {
 		return Shipped{}, err

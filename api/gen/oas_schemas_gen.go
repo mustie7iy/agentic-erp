@@ -121754,9 +121754,11 @@ type SalesOrderItem struct {
 	// and that part, if any, on the day the replenishment lead time ends (`lead_time_date`), later than
 	// asked for, which only a company that confirms on a later date than asked for gives (its
 	// configuration's `companies[].availability.later_confirmation`). Each line is more than zero, and the
-	// lines add up to `confirmed_quantity`. An outbound delivery takes a later line from its day
-	// (`createOutboundDelivery`), and the planning run counts it due then. Absent with
-	// `confirmed_quantity`, and empty for an item confirmed nothing.
+	// lines add up to `confirmed_quantity`. A part on the lead time that is not confirmed later (S2j2's,
+	// in time for the date the check was for) is on the requested date's line even where a change has
+	// since asked for an earlier date than `lead_time_date`: it is delivered at once, as S2j2 delivers it.
+	// An outbound delivery takes a later line from its day (`createOutboundDelivery`), and the planning
+	// run counts it due then. Absent with `confirmed_quantity`, and empty for an item confirmed nothing.
 	ScheduleLines []SalesOrderScheduleLine `json:"schedule_lines"`
 	// The quantity billed so far by the order's billing documents (`createBillingDocument`), in the item's
 	// unit; at most `delivered_quantity`.
