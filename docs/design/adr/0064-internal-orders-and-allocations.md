@@ -1283,7 +1283,7 @@ and a second run of the period settles only what was posted since.
      test before the pilot (backlog).
   4. Batches of 50 orders per transaction.
   5. Reversing a whole run is not built: each settlement is reversed
-     with `:reverse` (T60i), latest first.
+     with `:reverse` (T60i), latest first. (Built since as T60n.)
 - **Walkthrough**: `step_order_settlement` extended
   (`order_settlement_run`): BOOTH and SIGNS, ruled to CC-1100, and
   PRINT, without a rule, each given a cost reposted from CC-1100; the
@@ -1410,3 +1410,119 @@ annual values, from memory).
   checked, overall or by year (`holdOrders`), as before. The analytics
   semantic layer does not read `controlling.order_budget_year`: an
   order's budget is not a plan category.
+
+### T60n: a settlement run reversed as a whole (migration 000517)
+An item of the leaf "later: order settlement variants". SAP S/4HANA's
+reversal of a collective settlement (KO88 or KO8G in reversal mode) is
+the reference, stated from memory for the specialist to confirm: it
+reverses the settlements a collective run posted for a period, and logs
+per order what it reversed and what it could not.
+- **Built on the single settlement's reversal (T60i).** The handler's
+  work after its `If-Match` moved into `reverseSettlement` (the order
+  released, `reversible`, the ledger's `Postings.Reverse` on the
+  settlement's own date, the reversal kept, audited and published as
+  InternalOrderSettlementReversed). A run's reversal passes each order
+  the run settled to it under the order's lock, without the order's
+  version: no posting, account, date or period rule is added, so the
+  reversal's date is the run's period's last day and that period must
+  still be open.
+- **API.** `POST /v1/internal-order-settlement-runs/{id}:reverse`
+  (`controlling.order.settle` and `ledger.entry.read`, `x-agent: false`,
+  `If-Match` the run's version, which the request moves; 202 with the
+  reversal's Operation, kind `controlling.reverse_settlement`, its
+  resource the run). Refused: a run not completed (409
+  `controlling.settlement_run_not_completed`), one whose reversal was
+  asked for already, whatever became of it (409
+  `controlling.settlement_run_reversed`, naming its Operation), one that
+  settled nothing (409 `controlling.settlement_run_nothing_to_reverse`).
+  `InternalOrderSettlementRun` gains `reversal` (status, outcome once
+  completed, Operation, requester and time, the orders to reverse,
+  reversed, refused and pending, the total reversed in the company's
+  currency, and the problem that failed it);
+  `InternalOrderSettlementRunOrder` gains `reversal_outcome` and
+  `reversal_refusal`, and the run's orders are filtered by
+  `reversal_outcome`.
+- **A long-running job, as the run itself.** The workflow
+  `SettlementRunReversal` (`{tenant}-settlement_run-{run}-reversal`,
+  started by the dispatcher for a queued Operation of the kind) or, in a
+  cell without a workflow engine, the `Settler`'s second pass carries it
+  out through `batchSteps` and `batchWorkflow`: the plan sets the
+  reversal running and returns batches of 50 over the orders the run
+  settled, in id order (the run's `settlement_run_order` rows, which no
+  longer change); each batch is one transaction; the finish completes
+  the reversal and succeeds its Operation; a business problem fails it
+  (`FailSettlementRunReversal`), the batches before staying reversed.
+  Each step acts as the requester: one blocked or deprovisioned since
+  fails the reversal at its next step with `identity.principal_blocked`
+  (PO 2026-11-03), one who may no longer act in the company with
+  `controlling.settlement_run_company`; a cancelled Operation with
+  `controlling.settlement_run_reversal_cancelled`; an error of the
+  machinery outlasting five tries with `platform.internal`.
+- **One order's refusal does not stop the others.** Each settlement is
+  reversed under a savepoint (`inSavepoint`, now shared with the run's
+  `settleInRun`): a business problem below 500 without Retry-After
+  rolls back that order's work and buffered audit records and is kept as
+  `refused` with the single reversal's code: reversed already on its own
+  (`controlling.settlement_reversed`), settled again since
+  (`controlling.settlement_not_latest`), a period no longer open
+  (`ledger.period_not_open`), an order closed or not released
+  (`TestSettlementRunPartlyReversed`). A completed reversal's outcome is
+  `reversed` (none refused), `partly_reversed` or `not_reversed` (none
+  reversed).
+- **Idempotent.** Every step holds the run FOR UPDATE first; the plan of
+  a running reversal returns its batches, a batch skips the orders with
+  an outcome (`settlement_run_reversal_order`, insert-only, one per run
+  and order), and a finish or failure of a reversal that ended does
+  nothing; each settlement is reversed and published once
+  (`TestSettlementRunReversalTwice`). A second request is refused and
+  changes nothing.
+- **Locks.** The run's row first, then the batch's settlements' entry
+  locks (`ledger.Postings.LockEntries`, sorted buckets), then its orders
+  FOR UPDATE in one statement in id order, then per order the ledger's
+  reversal (the entry lock and the order again, held; the period
+  statuses; the number range). The single reversal takes the entry lock
+  and then the order, a run's batch and a posting take the order and
+  then the number range, and the batch holds every entry and order
+  before its first posting takes the number range, so none waits for
+  another in a cycle (`TestSettlementRunReversalLockOrder`).
+- **Budget.** A reversal debits the order again and is never checked
+  against its budget, overall or by year (the ledger's `holdOrders`, as
+  T60h and T60m keep it): an order the debit takes above its refusal
+  limit is reversed all the same, and the next posting to it is refused
+  (`TestSettlementRunReversalBudget`).
+- **Tables** (000517): `controlling.settlement_run` gains the reversal's
+  status, Operation, requester, time and problem, with checks and its
+  trigger widened (`settlement_run_reversal_moves_on`); the new
+  `controlling.settlement_run_reversal_order` (insert-only, a trigger
+  past the grants). The down refuses while a reversal exists. Schema
+  tests: `TestSettlementRunReversalRules`,
+  `TestSettlementRunReversalOrderAsOwner`,
+  `TestSettlementRunReversalDownRefused`, `TestDownsRevert`.
+- **People only.** `x-agent: false`; the controlling agent's and the
+  close agent's never lists name `reverseInternalOrderSettlementRun`
+  (their TestNever: the controlling agent's by the path
+  `/v1/internal-order-settlement-runs`, the close agent's by name).
+- **Decided by default:**
+  1. A run is reversed once, whatever became of its reversal: a
+     settlement it refused, or left by a reversal that failed, is
+     reversed on its own with `:reverse` (T60i). Repeating a run's
+     reversal for what is left is in the leaf's remainder.
+  2. Only a completed run is reversed; a failed run's settlements are
+     reversed one at a time.
+  3. `If-Match` is the run's version, which the request and each of the
+     reversal's steps move; the run's own status, problem and orders do
+     not change.
+  4. The reversal's outcome is `not_reversed` when it reversed none
+     (every one refused), beside `reversed` and `partly_reversed`.
+  5. No run event is added: each reversal publishes
+     InternalOrderSettlementReversed, and the reversal is audited at its
+     request, plan and end, as the run is.
+  6. Reversing into a later period when the settled one is closed stays
+     in the leaf (a posting-date rule): such an order is refused with
+     `ledger.period_not_open`.
+- **Walkthrough**: `step_order_settlement` extended
+  (`order_settlement_run_reversal`): Carla reverses the first run of
+  `order_settlement_run` (BOOTH and SIGNS, CAD 320.00), both reversed;
+  their balances back (CAD 200.00, 120.00), CC-1100 giving them back; a
+  second reversal refused; a new run of the period settles both again
+  and CC-1100's costs end where they began.

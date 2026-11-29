@@ -9204,7 +9204,10 @@ paths:
       x-also-permissions:
         - ledger.entry.read
       x-agent: false
+      # controlling.settlement_run_in_progress is the constraint settlement_run_one_at_a_time's problem, which TestProblemCodes
+      # lists as the request writes the run's row; the reversal changes no run's status, so it is not expected to reach it.
       x-problem-codes:
+        - controlling.settlement_run_in_progress
         - controlling.settlement_run_not_completed
         - controlling.settlement_run_nothing_to_reverse
         - controlling.settlement_run_reversed

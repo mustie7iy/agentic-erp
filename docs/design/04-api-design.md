@@ -511,7 +511,16 @@ run of a company queued or running at a time (409
 `controlling.settlement_run_in_progress`). The run settles each order
 through `:settle`'s work and records its outcome; `GET
 /v1/internal-order-settlement-runs/{id}` counts them and `GET
-.../{id}/orders` lists them with each settlement or refusal.
+.../{id}/orders` lists them with each settlement or refusal. A completed
+run is reversed as a whole (As built T60n) with `POST
+.../{id}:reverse` (`controlling.order.settle` and `ledger.entry.read`,
+`x-agent: false`, `If-Match` the run's version), 202 with the
+reversal's Operation (kind `controlling.reverse_settlement`, its
+resource the run): each settlement through the single reversal's work,
+an order it refuses reported; the run shows its `reversal` (`reversed`,
+`partly_reversed`, `not_reversed`, with counts) and each order its
+`reversal_outcome`. A run is reversed once (409
+`controlling.settlement_run_reversed`).
 
 Allocation cycles (ADR-0064 §5, T60f, T60g) are the controlling context's.
 `POST /v1/allocation-cycles` (`controlling.allocation.write`, `x-agent:
