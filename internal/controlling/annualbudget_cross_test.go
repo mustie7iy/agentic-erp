@@ -14,11 +14,11 @@ import (
 // and a reversal give back budget in the year they are posted in.
 
 // TestAnnualBudgetSettlementRun: a settlement run over an order whose
-// year is above its refusal limit settles it, since a credit is never
-// refused by a budget, reports each order as it does for an order without
-// them, and leaves the order's actual at zero overall and in the settlement's
-// fiscal year. Each activity run twice settles once and publishes each
-// order's settlement once and no budget warning.
+// year is above its refusal limit settles it, its credit taking the
+// year's actual to zero, reports each order as it does for an order
+// without them, and leaves the order's actual at zero overall and in the
+// settlement's fiscal year. Each activity run twice settles once and
+// publishes each order's settlement once and no budget warning.
 func TestAnnualBudgetSettlementRun(t *testing.T) {
 	s := runSetup(t)
 	path := "/v1/internal-orders/" + s.a + "/budget"
@@ -55,11 +55,12 @@ func TestAnnualBudgetSettlementRun(t *testing.T) {
 }
 
 // TestAnnualBudgetReversalInALaterYear: with fiscal years starting in
-// April, a posting on 1 April 2026 is held to fiscal year 2027's budget,
-// and a reversal of a March 2026 posting dated in May 2026 gives the
-// budget back in fiscal year 2027, the reversal's own: fiscal year 2026
-// keeps its actual, as the overall actual counts the reversal when it is
-// posted.
+// April, a posting on 1 April 2026 is held to fiscal year 2027's budget
+// (its 50.00 is accepted, which fiscal year 2026's spent 80.00 would
+// refuse), and a reversal of a March 2026 posting dated in May 2026 gives
+// the budget back in fiscal year 2027, the reversal's own: fiscal year
+// 2026 keeps its actual, as the overall actual counts the reversal when it
+// is posted.
 func TestAnnualBudgetReversalInALaterYear(t *testing.T) {
 	e := fixture.NewWith(t, nil, shiftedYears, perms...)
 	p := plan{Env: e, c: e.CostCenters(t, shiftedYears), office: e.Account(t, "2000", "520000"), bank: e.Account(t, "2000", "100000")}

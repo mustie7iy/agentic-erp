@@ -424,7 +424,11 @@ exceptions.
   finds no fixable high or critical in it; its one other finding,
   CVE-2026-135901 in login.defs and passwd, has severity Unknown, below
   the scan's threshold. The integration did not pull the image: the
-  ship gate's `make image-scan` is the proof on the pinned digest.
+  ship gate's `make image-scan` is the proof on the pinned digest. Not
+  recorded, unlike the 2026-11-16 re-pin: that the build keeps the
+  entrypoint and the user 998 and group 996 the chart runs it as
+  (`deploy/helm/erp-cell/templates/pgbouncer.yaml`); to read from the
+  image's configuration before a cell runs it.
 - **Checked by** `scripts/test-images.sh` with a fake grype: every pin,
   PgBouncer's and NATS's, scanned once by digest on `linux/arm64` with the
   threshold and `.grype.yaml`; a fixable high in a pin fails the scan; a
