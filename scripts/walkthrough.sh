@@ -17387,7 +17387,7 @@ step_batches() {
 # naming the lot and its date, and moves nothing; the same 5 leave from
 # the good lot.
 batch_expiry() {
-  local sealant=$1 cc=$2 base cr expired good
+  local sealant=$1 center=$2 base cr expired good
   as ada
   say "Maple will not consume or ship a lot past its expiry date (SAP's shelf life expiration date check, from memory)."
   say "Ada proposes that its goods issues check it; it posts nothing: tier 2."
@@ -17420,13 +17420,13 @@ batch_expiry() {
   say "Maintenance asks for 5 tubes of L2608E: the lot holds them, but it has expired, so the issue is refused, naming it:"
   refused 422 inventory.batch_expired createMaterialDocument -body "{\"movement_type\": \"201\", \"items\": [{\"material_id\": \"$sealant\",
       \"plant_id\": \"$PLANT\", \"storage_location_id\": \"$MAIN_STORE\", \"batch_id\": \"$expired\", \"quantity\": {\"value\": \"5\", \"unit\": \"EA\"},
-      \"cost_center_id\": \"$cc\"}]}"
+      \"cost_center_id\": \"$center\"}]}"
   expect "the refusal's field" "$(field '.errors[0].field')" "items[0].batch_id"
   case "$(field .detail)" in *"Batch L2608E"*"expired on $(date_add "$TODAY" -30)"*) ;; *) fail "the refusal names neither the lot nor its expiry date" ;; esac
   say "The same 5 tubes leave from L2611G:"
   api 201 '"material document \(.number) (\(.movement_type))", (.lines[] | "  line \(.line_no): \(.storage_location_code) batch \(.batch_number) \(.quantity.value) \(.quantity.unit)")' \
     createMaterialDocument -body "{\"movement_type\": \"201\", \"items\": [{\"material_id\": \"$sealant\", \"plant_id\": \"$PLANT\",
-      \"storage_location_id\": \"$MAIN_STORE\", \"batch_id\": \"$good\", \"quantity\": {\"value\": \"5\", \"unit\": \"EA\"}, \"cost_center_id\": \"$cc\"}]}"
+      \"storage_location_id\": \"$MAIN_STORE\", \"batch_id\": \"$good\", \"quantity\": {\"value\": \"5\", \"unit\": \"EA\"}, \"cost_center_id\": \"$center\"}]}"
   expect "the issue's batch" "$(field '[.lines[] | "\(.batch_number):\(.quantity.value)"] | join(" ")')" "L2611G:-5"
   QUIET=1 api 200 '' listBatchStock -p "material_id=$sealant" -p "storage_location_id=$MAIN_STORE"
   expect "the main store's stock by batch" "$(field '[.items[] | "\(.batch_number) \(.quantity.value)"] | sort | join(", ")')" \

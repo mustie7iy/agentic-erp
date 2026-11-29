@@ -67,7 +67,7 @@ func TestExpiredBatches(t *testing.T) {
 		t.Fatalf("a batch expired yesterday: got %v, want a problem", err)
 	case p.Code != "inventory.batch_expired" || len(p.Errors) != 1 || p.Errors[0].Field != "items[3].batch_number":
 		t.Errorf("a batch expired yesterday: got %s %v, want inventory.batch_expired naming items[3].batch_number", p.Code, p.Errors)
-	case p.Detail != "Batch B-OLD of material M-1 expired on 2026-11-28, before today, 2026-11-29 in company 2000, which issues no expired batch "+
+	case p.Detail != "Batch B-OLD of material M-1 expired on 2026-11-28, before 2026-11-29, today in company 2000, which issues no expired batch "+
 		"to a customer or to consumption: it is scrapped (551) or moved to blocked stock (344).":
 		t.Errorf("the refusal's detail: got %q, want the batch, its expiry date and the day", p.Detail)
 	}

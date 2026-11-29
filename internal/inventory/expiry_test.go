@@ -114,4 +114,11 @@ func TestDeliveryBatchExpiry(t *testing.T) {
 	if d, err := issue(item("GOOD")); err != nil || len(d.Lines) != 1 || d.MovementType != "601" {
 		t.Errorf("a goods issue from GOOD: got %v %v, want one 601 line", d, err)
 	}
+	ctx := context.Background()
+	if _, err := h.IssueForDelivery(ctx, "OD1", []inventory.DeliveryItem{item("GOOD")}); err == nil {
+		t.Error("a goods issue outside a unit of work: got nil error, want an error")
+	}
+	if _, err := h.IssueForIntercompany(ctx, "PO1", []inventory.DeliveryItem{item("GOOD")}); err == nil {
+		t.Error("an intercompany goods issue outside a unit of work: got nil error, want an error")
+	}
 }

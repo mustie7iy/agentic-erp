@@ -100,18 +100,11 @@ func (e *Endpoints) IssueForDelivery(ctx context.Context, reference string, in [
 // carries no batch or serial number yet: it refuses a batch-managed or
 // serial-managed material, which procurement's order refuses first.
 func (e *Endpoints) IssueForIntercompany(ctx context.Context, reference string, in []DeliveryItem) (Document, error) {
-	return e.issueAgainstCost(ctx, "643", reference, in)
-}
-
-// issueAgainstCost posts a goods issue of movement type mt against cost
-// of goods sold, its reference the document it issues for, on the
-// company's date today.
-func (e *Endpoints) issueAgainstCost(ctx context.Context, mt, reference string, in []DeliveryItem) (Document, error) {
 	tx, p, err := reqctx.Request(ctx)
 	if err != nil {
 		return Document{}, err
 	}
-	post, r, err := e.prepare(ctx, tx, mt, reference, in)
+	post, r, err := e.prepare(ctx, tx, "643", reference, in)
 	if err != nil {
 		return Document{}, err
 	}
@@ -123,11 +116,15 @@ func (e *Endpoints) issueAgainstCost(ctx context.Context, mt, reference string, 
 // batch each names by number (deliveryBatches) and its serial numbers,
 // and gives the posting, dated the company's date today, and its refs.
 func (e *Endpoints) prepare(ctx context.Context, tx pgx.Tx, mt, reference string, in []DeliveryItem) (posting, refs, error) {
-	post, r, _, err := e.prepareIn(ctx, tx, mt, reference, in) // the company's settings are for IssueForDelivery's expiry check alone
+	post, r, _, err := e.prepareIn(ctx, tx, mt, reference, in)
 	return post, r, err
 }
 
-// prepareIn is prepare, with the company the posting is in.
+// prepareIn is prepare, with the company the posting is in, whose settings
+// IssueForDelivery's expiry check reads (expiredBatches). The check is
+// IssueForDelivery's own, not prepare's: the 643 and a customer's return
+// share prepare, and would otherwise reach a refusal they never answer
+// (TestProblemCodes reads the call graph).
 func (e *Endpoints) prepareIn(ctx context.Context, tx pgx.Tx, mt, reference string, in []DeliveryItem) (posting, refs, companyOf, error) {
 	items := make([]ItemInput, len(in))
 	for i, it := range in {
