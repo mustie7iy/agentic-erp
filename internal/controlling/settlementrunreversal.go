@@ -224,7 +224,7 @@ func (e *Endpoints) ReverseSettlementBatch(ctx context.Context, id uuid.UUID, ba
 		return fmt.Errorf("controlling: orders of batch %d of the reversal of settlement run %s: %w", batch, r.ID, err)
 	}
 	if err := e.holdForReversal(ctx, tx, pending); err != nil {
-		return fmt.Errorf("controlling: lock batch %d of the reversal of settlement run %s: %w", batch, r.ID, err)
+		return err
 	}
 	for _, so := range pending {
 		if err := e.reverseInRun(ctx, tx, p, r, so); err != nil {
@@ -242,7 +242,7 @@ func (e *Endpoints) holdForReversal(ctx context.Context, tx pgx.Tx, batch []sett
 		entries[i], orders[i] = so.Entry, so.Order
 	}
 	if err := e.Postings.LockEntries(ctx, entries); err != nil {
-		return err
+		return fmt.Errorf("controlling: lock the entries of %d settlements: %w", len(entries), err)
 	}
 	rows, _ := tx.Query(ctx, `SELECT o.id FROM controlling.internal_order o WHERE o.id = ANY($1) ORDER BY o.id FOR UPDATE OF o`, orders)
 	_, err := pgx.CollectRows(rows, pgx.RowTo[uuid.UUID])

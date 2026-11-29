@@ -270,8 +270,12 @@ func TestSettlementRunReversalTwice(t *testing.T) {
 				want(t, "its batches", len(b), 0)
 				return err
 			},
-			"batch":  func(ctx context.Context, e *controlling.Endpoints) error { return e.ReverseSettlementBatch(ctx, plain, 0) },
-			"finish": func(ctx context.Context, e *controlling.Endpoints) error { return e.FinishSettlementRunReversal(ctx, plain) },
+			"batch": func(ctx context.Context, e *controlling.Endpoints) error {
+				return e.ReverseSettlementBatch(ctx, plain, 0)
+			},
+			"finish": func(ctx context.Context, e *controlling.Endpoints) error {
+				return e.FinishSettlementRunReversal(ctx, plain)
+			},
 			"fail": func(ctx context.Context, e *controlling.Endpoints) error {
 				return e.FailSettlementRunReversal(ctx, plain, problem.Conflict("test.x", "X."))
 			},

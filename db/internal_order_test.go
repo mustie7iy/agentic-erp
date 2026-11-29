@@ -714,8 +714,20 @@ func TestSettlementRunReversalOrderAsOwner(t *testing.T) {
 // what became of each order (06 §6.4), whichever tenant holds it.
 func TestSettlementRunReversalDownRefused(t *testing.T) {
 	need(t)
-	tenant, run, actor := id(), id(), id()
-	downRefused(t, migrationNamed(t, "000517_settlement_run_reversal").Down, tenant,
-		[]stmt{step(settlementRunSQL, tenant, run, id(), id(), "completed", []uuid.UUID{}, nil, actor), queuedReversal(run, actor)},
-		"settlement run reversals exist")
+	down := migrationNamed(t, "000517_settlement_run_reversal").Down
+	t.Run("a run's reversal", func(t *testing.T) {
+		tenant, run, actor := id(), id(), id()
+		downRefused(t, down, tenant,
+			[]stmt{step(settlementRunSQL, tenant, run, id(), id(), "completed", []uuid.UUID{}, nil, actor), queuedReversal(run, actor)},
+			"settlement run reversals exist")
+	})
+	t.Run("an order's outcome", func(t *testing.T) {
+		// An outcome whose run's reversal is taken away, past the run's
+		// trigger (replica role): the guard reads the outcomes too.
+		f := newReversals(t)
+		downRefused(t, down, f.tenant, []stmt{step(`SET LOCAL session_replication_role = replica`),
+			step(`UPDATE controlling.settlement_run SET reversal_status = NULL, reversal_operation_id = NULL, reversal_requested_by = NULL,
+				reversal_requested_at = NULL, reversal_error = NULL WHERE reversal_status IS NOT NULL`),
+			step(`SET LOCAL session_replication_role = origin`)}, "settlement run reversals exist")
+	})
 }
