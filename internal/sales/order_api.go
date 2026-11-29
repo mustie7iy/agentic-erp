@@ -86,6 +86,25 @@ func orderAPI(o Order, refs references) gen.SalesOrder {
 		if l := it.LeadTime; l != nil {
 			out.Items[i].LeadTimeQuantity, out.Items[i].LeadTimeDate = gen.NewOptQuantity(gen.Quantity{Value: l.Quantity, Unit: it.Unit}), gen.NewOptDate(l.Date)
 		}
+		out.Items[i].ScheduleLines = scheduleLinesAPI(it, o.DeliveryDate)
+	}
+	return out
+}
+
+// scheduleLinesAPI are the item's schedule lines (S2j3), numbered from 1;
+// nil, absent, for an item not checked, and none for one confirmed
+// nothing.
+func scheduleLinesAPI(it OrderItem, requested *time.Time) []gen.SalesOrderScheduleLine {
+	if it.Confirmed == nil {
+		return nil
+	}
+	lines := it.ScheduleLines(requested)
+	out := make([]gen.SalesOrderScheduleLine, len(lines))
+	for i, l := range lines {
+		out[i] = gen.SalesOrderScheduleLine{LineNo: int32(i + 1), ConfirmedQuantity: gen.Quantity{Value: l.Quantity, Unit: it.Unit}} // at most two lines
+		if l.Date != nil {
+			out[i].Date = gen.NewOptDate(*l.Date)
+		}
 	}
 	return out
 }
