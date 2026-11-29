@@ -4853,6 +4853,18 @@ type Invoker interface {
 	//
 	// GET /v1/internal-orders/{id}/settlement-rule
 	GetInternalOrderSettlementRule(ctx context.Context, params GetInternalOrderSettlementRuleParams) (GetInternalOrderSettlementRuleRes, error)
+	// GetInternalOrderSettlementRun invokes getInternalOrderSettlementRun operation.
+	//
+	// One settlement run (ADR-0064 As built, settlement run): its company and period, the orders it was
+	// named (none: every released order with a balance), its status and Operation, once it started the
+	// number of orders it selected and how many it settled, found nothing to settle in, refused or has
+	// still to process, the total it settled, and the problem that failed it. What became of each order is
+	// `GET /v1/internal-order-settlement-runs/{id}/orders`. A run of a company the caller cannot act in is
+	// answered as missing (404). The amounts are ledger amounts, so besides `controlling.order.read` the
+	// caller needs `ledger.entry.read` (`x-also-permissions`).
+	//
+	// GET /v1/internal-order-settlement-runs/{id}
+	GetInternalOrderSettlementRun(ctx context.Context, params GetInternalOrderSettlementRunParams) (GetInternalOrderSettlementRunRes, error)
 	// GetJournalEntry invokes getJournalEntry operation.
 	//
 	// Returns one journal entry with its lines. Expandable: `partners`, the business partners its lines
@@ -7024,6 +7036,25 @@ type Invoker interface {
 	//
 	// GET /v1/internal-orders/{id}/budget-changes
 	ListInternalOrderBudgetChanges(ctx context.Context, params ListInternalOrderBudgetChangesParams) (ListInternalOrderBudgetChangesRes, error)
+	// ListInternalOrderSettlementRunOrders invokes listInternalOrderSettlementRunOrders operation.
+	//
+	// The orders a settlement run selected (ADR-0064 As built, settlement run), by order code, each with
+	// what became of it: `pending` until its batch ran, then `settled` with its settlement (as
+	// `GET /v1/internal-orders/{id}/settlements` gives it, its reversal included once reversed),
+	// `nothing_to_settle`, or `refused` with the problem its settlement was refused with. Empty while the
+	// run is queued, and for a run that failed before it selected. Filtered by outcome. A run of a company
+	// the caller cannot act in is answered as missing (404). Sortable by: `internal_order_code`.
+	//
+	// GET /v1/internal-order-settlement-runs/{id}/orders
+	ListInternalOrderSettlementRunOrders(ctx context.Context, params ListInternalOrderSettlementRunOrdersParams) (ListInternalOrderSettlementRunOrdersRes, error)
+	// ListInternalOrderSettlementRuns invokes listInternalOrderSettlementRuns operation.
+	//
+	// The settlement runs of the companies the caller may act in (ADR-0064 As built, settlement run), each
+	// as `getInternalOrderSettlementRun` gives it, in the order they were started. Filtered by company and
+	// status. Sortable by: `created_at`.
+	//
+	// GET /v1/internal-order-settlement-runs
+	ListInternalOrderSettlementRuns(ctx context.Context, params ListInternalOrderSettlementRunsParams) (ListInternalOrderSettlementRunsRes, error)
 	// ListInternalOrderSettlements invokes listInternalOrderSettlements operation.
 	//
 	// The settlements of one internal order (ADR-0064 §3), latest first: each with its period, the day it
@@ -8748,6 +8779,28 @@ type Invoker interface {
 	//
 	// POST /v1/depreciation-runs/preview
 	PreviewDepreciationRun(ctx context.Context, request *DepreciationRunPreviewRequest, params PreviewDepreciationRunParams) (PreviewDepreciationRunRes, error)
+	// PreviewInternalOrderSettlementRun invokes previewInternalOrderSettlementRun operation.
+	//
+	// What a settlement run of a company up to a fiscal period would settle (ADR-0064 As built, settlement
+	// run), without posting: the orders a run selects (without `internal_order_ids`, every released order
+	// of the company that holds a balance up to the period; with them, those orders), by order code, each
+	// with what its settlement would move (`settle`: the receiver of its rule, the unsettled balance and
+	// on how many accounts), `nothing_to_settle`, or `refused` with the problem the order's settlement
+	// would be refused with by controlling's checks: `controlling.internal_order_not_released`,
+	// `controlling.internal_order_closed`, `controlling.settlement_rule_missing`,
+	// `controlling.settlement_receiver_not_valid` and `controlling.settlement_period_before_last`. What
+	// the ledger refuses of an entry (a period not open, an account blocked, a receiver locked for actual
+	// costs) shows when the run posts, as for `:settle`. The totals count every order selected, not only
+	// this page's. The refusals' codes listed below in `x-problem-codes` beyond the request's own
+	// (`controlling.internal_order_closed`, `.internal_order_not_released`,
+	// `.settlement_period_before_last`, `.settlement_receiver_not_valid`, `.settlement_rule_missing`)
+	// appear only as `items[].refusal.code`; the preview answers none of them. A statement about the
+	// moment it ran. Refused as `startInternalOrderSettlementRun` refuses the request, a run in progress
+	// aside. The amounts are ledger amounts, so besides `controlling.order.read` the caller needs
+	// `ledger.entry.read` (`x-also-permissions`).
+	//
+	// POST /v1/internal-order-settlement-runs/preview
+	PreviewInternalOrderSettlementRun(ctx context.Context, request *InternalOrderSettlementRunRequest, params PreviewInternalOrderSettlementRunParams) (PreviewInternalOrderSettlementRunRes, error)
 	// PreviewRevaluation invokes previewRevaluation operation.
 	//
 	// Values, without posting, what a revaluation run of a legal entity and ledger at a key date would
@@ -9885,19 +9938,23 @@ type Invoker interface {
 	// same period a fiscal year before (`periods_ahead` at most a year's periods). A forecast is computed
 	// exactly from the minor units and rounded half away from zero to the metric's digits: an amount to
 	// its currency's, a count to a whole number. A ratio is refused (422 `analytics.forecast_ratio`): its
-	// average is not the ratio of averages. Too little history for the method is refused naming the
-	// periods it needs and those the history has (422 `analytics.forecast_history_short`); a history of
-	// more periods than a query answers (500 rows) is refused (422 `analytics.invalid_query`). The answer
-	// names the method, the periods it used (`used`) and says it is an arithmetic projection, not a
-	// statistical forecast. With a `scenario` (ADR-0077 §8, T97b), the history is read by period and by
-	// each dimension an adjustment names; the rows of each adjustment's value are forecast on their own by
-	// the method, and so are the rows of none; `forecast` is then the baseline, those forecasts summed,
-	// and `scenario` gives per period ahead the baseline, the scenario (each adjusted part changed by its
-	// percentage, rounded half away from zero to the metric's digits) and their difference, with their
-	// totals and each adjustment's part. A dimension the metric lacks or one of the forecast's periods is
-	// 422 `request.validation_failed` on the adjustment's `dimension`; two adjustments that would change
-	// one row are 422 `analytics.scenario_overlap`; a history by those dimensions of more than 500 rows is
-	// refused (422 `analytics.invalid_query`). Changes nothing: agents of any autonomy level may run it.
+	// average is not the ratio of averages. A metric read from a plan (`plan_amount`,
+	// `profit_center_plan_amount` and the variances against them) is refused (422
+	// `analytics.forecast_plan`): a plan states its periods ahead itself and is read with
+	// `runAnalyticsQuery` and its `plan_category`; forecast the actual instead. Too little history for the
+	// method is refused naming the periods it needs and those the history has (422
+	// `analytics.forecast_history_short`); a history of more periods than a query answers (500 rows) is
+	// refused (422 `analytics.invalid_query`). The answer names the method, the periods it used (`used`)
+	// and says it is an arithmetic projection, not a statistical forecast. With a `scenario` (ADR-0077
+	// §8, T97b), the history is read by period and by each dimension an adjustment names; the rows of
+	// each adjustment's value are forecast on their own by the method, and so are the rows of none;
+	// `forecast` is then the baseline, those forecasts summed, and `scenario` gives per period ahead the
+	// baseline, the scenario (each adjusted part changed by its percentage, rounded half away from zero to
+	// the metric's digits) and their difference, with their totals and each adjustment's part. A dimension
+	// the metric lacks or one of the forecast's periods is 422 `request.validation_failed` on the
+	// adjustment's `dimension`; two adjustments that would change one row are 422
+	// `analytics.scenario_overlap`; a history by those dimensions of more than 500 rows is refused (422
+	// `analytics.invalid_query`). Changes nothing: agents of any autonomy level may run it.
 	//
 	// POST /v1/analytics-forecasts
 	RunAnalyticsForecast(ctx context.Context, request *AnalyticsForecastRequest, params RunAnalyticsForecastParams) (RunAnalyticsForecastRes, error)
@@ -10253,6 +10310,40 @@ type Invoker interface {
 	//
 	// POST /v1/depreciation-runs
 	StartDepreciationRun(ctx context.Context, request *DepreciationRunStart, params StartDepreciationRunParams) (StartDepreciationRunRes, error)
+	// StartInternalOrderSettlementRun invokes startInternalOrderSettlementRun operation.
+	//
+	// Starts a settlement run of a company's internal orders up to a fiscal period (ADR-0064 As built,
+	// settlement run; SAP's collective settlement CO88, from memory): the run is written `queued` with its
+	// Operation (kind `controlling.settle`, its `resource` the run) and carried out as a workflow, or in
+	// process in a cell without a workflow engine, as the person who started it. It selects, once it
+	// starts, the orders `POST /v1/internal-order-settlement-runs/preview` shows: without
+	// `internal_order_ids`, every released order of the company that holds a balance up to the period;
+	// with them, those orders. It settles each in batches of 50 by order id, one transaction per batch
+	// holding all of its orders under their row locks before it posts, through the single order's
+	// settlement (`POST /v1/internal-orders/{id}:settle`, without its `If-Match`: the run reads each order
+	// under its row lock): one journal entry per order, kept, audited and published as
+	// InternalOrderSettled. An order that order's settlement refuses (no settlement rule, a receiver not
+	// valid on the period's last day, a period before its last settlement, a period not open, an order not
+	// released, ...) is recorded as `refused` with the problem and the run goes on; one with nothing left
+	// to settle is recorded as `nothing_to_settle`. What became of each order is
+	// `GET /v1/internal-order-settlement-runs/{id}/orders`. A run of a period settles each order's balance
+	// up to it once: a second run of the period settles nothing again, as a second `:settle` does not.
+	// Refused: a legal entity the caller cannot act in (422 `request.reference_not_found`); an order named
+	// twice (400 `request.invalid_body`); an order that is none of the company's (422
+	// `controlling.settlement_run_orders_invalid`, naming its place in the list); a fiscal year not set up
+	// (422 `ledger.no_fiscal_period`) or a period that is no regular posting period of it (422
+	// `controlling.period_not_regular`); a run of the company already queued or running (409
+	// `controlling.settlement_run_in_progress`, whose detail names it). Cancelling the Operation
+	// (`POST /v1/operations/{id}:cancel`) stops the run at its next step, which fails it with
+	// `controlling.settlement_run_cancelled`; the batches already settled stay settled. A requester
+	// blocked or deprovisioned since the start fails the run at its next step with
+	// `identity.principal_blocked` (PO 2026-11-03). A step failing on an error of the machinery is tried
+	// five times; one that outlasts them fails the run, and its Operation, with `platform.internal`.
+	// Audited. The amounts are ledger amounts, so besides `controlling.order.settle` the caller needs
+	// `ledger.entry.read` (`x-also-permissions`). Agents may not start a run.
+	//
+	// POST /v1/internal-order-settlement-runs
+	StartInternalOrderSettlementRun(ctx context.Context, request *InternalOrderSettlementRunRequest, params StartInternalOrderSettlementRunParams) (StartInternalOrderSettlementRunRes, error)
 	// StartMigrationRun invokes startMigrationRun operation.
 	//
 	// Extracts, transforms and loads the scope; the run becomes `loaded`, or `failed`. Requires status
@@ -53485,6 +53576,143 @@ func (c *Client) sendGetInternalOrderSettlementRule(ctx context.Context, params 
 	return result, nil
 }
 
+// GetInternalOrderSettlementRun invokes getInternalOrderSettlementRun operation.
+//
+// One settlement run (ADR-0064 As built, settlement run): its company and period, the orders it was
+// named (none: every released order with a balance), its status and Operation, once it started the
+// number of orders it selected and how many it settled, found nothing to settle in, refused or has
+// still to process, the total it settled, and the problem that failed it. What became of each order is
+// `GET /v1/internal-order-settlement-runs/{id}/orders`. A run of a company the caller cannot act in is
+// answered as missing (404). The amounts are ledger amounts, so besides `controlling.order.read` the
+// caller needs `ledger.entry.read` (`x-also-permissions`).
+//
+// GET /v1/internal-order-settlement-runs/{id}
+func (c *Client) GetInternalOrderSettlementRun(ctx context.Context, params GetInternalOrderSettlementRunParams) (GetInternalOrderSettlementRunRes, error) {
+	res, err := c.sendGetInternalOrderSettlementRun(ctx, params)
+	return res, err
+}
+
+func (c *Client) sendGetInternalOrderSettlementRun(ctx context.Context, params GetInternalOrderSettlementRunParams) (res GetInternalOrderSettlementRunRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("getInternalOrderSettlementRun"),
+		semconv.HTTPRequestMethodKey.String("GET"),
+		semconv.URLTemplateKey.String("/v1/internal-order-settlement-runs/{id}"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, GetInternalOrderSettlementRunOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [2]string
+	pathParts[0] = "/v1/internal-order-settlement-runs/"
+	{
+		// Encode "id" parameter.
+		e := uri.NewPathEncoder(uri.PathEncoderConfig{
+			Param:   "id",
+			Style:   uri.PathStyleSimple,
+			Explode: false,
+		})
+		if err := func() error {
+			return e.EncodeValue(conv.UUIDToString(params.ID))
+		}(); err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		encoded, err := e.Result()
+		if err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		pathParts[1] = encoded
+	}
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "GET", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:Oidc"
+			switch err := c.securityOidc(ctx, GetInternalOrderSettlementRunOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"Oidc\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer func() {
+		// Drain the body to EOF before closing, so the underlying
+		// connection can be reused by the Transport regardless of the
+		// response status code. See https://github.com/ogen-go/ogen/issues/1670.
+		_, _ = io.Copy(io.Discard, body)
+		_ = body.Close()
+	}()
+
+	stage = "DecodeResponse"
+	result, err := decodeGetInternalOrderSettlementRunResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
 // GetJournalEntry invokes getJournalEntry operation.
 //
 // Returns one journal entry with its lines. Expandable: `partners`, the business partners its lines
@@ -88558,6 +88786,419 @@ func (c *Client) sendListInternalOrderBudgetChanges(ctx context.Context, params 
 	return result, nil
 }
 
+// ListInternalOrderSettlementRunOrders invokes listInternalOrderSettlementRunOrders operation.
+//
+// The orders a settlement run selected (ADR-0064 As built, settlement run), by order code, each with
+// what became of it: `pending` until its batch ran, then `settled` with its settlement (as
+// `GET /v1/internal-orders/{id}/settlements` gives it, its reversal included once reversed),
+// `nothing_to_settle`, or `refused` with the problem its settlement was refused with. Empty while the
+// run is queued, and for a run that failed before it selected. Filtered by outcome. A run of a company
+// the caller cannot act in is answered as missing (404). Sortable by: `internal_order_code`.
+//
+// GET /v1/internal-order-settlement-runs/{id}/orders
+func (c *Client) ListInternalOrderSettlementRunOrders(ctx context.Context, params ListInternalOrderSettlementRunOrdersParams) (ListInternalOrderSettlementRunOrdersRes, error) {
+	res, err := c.sendListInternalOrderSettlementRunOrders(ctx, params)
+	return res, err
+}
+
+func (c *Client) sendListInternalOrderSettlementRunOrders(ctx context.Context, params ListInternalOrderSettlementRunOrdersParams) (res ListInternalOrderSettlementRunOrdersRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("listInternalOrderSettlementRunOrders"),
+		semconv.HTTPRequestMethodKey.String("GET"),
+		semconv.URLTemplateKey.String("/v1/internal-order-settlement-runs/{id}/orders"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, ListInternalOrderSettlementRunOrdersOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [3]string
+	pathParts[0] = "/v1/internal-order-settlement-runs/"
+	{
+		// Encode "id" parameter.
+		e := uri.NewPathEncoder(uri.PathEncoderConfig{
+			Param:   "id",
+			Style:   uri.PathStyleSimple,
+			Explode: false,
+		})
+		if err := func() error {
+			return e.EncodeValue(conv.UUIDToString(params.ID))
+		}(); err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		encoded, err := e.Result()
+		if err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		pathParts[1] = encoded
+	}
+	pathParts[2] = "/orders"
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeQueryParams"
+	q := uri.NewQueryEncoder()
+	{
+		// Encode "outcome" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "outcome",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.Outcome.Get(); ok {
+				return e.EncodeValue(conv.StringToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "page_size" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "page_size",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.PageSize.Get(); ok {
+				return e.EncodeValue(conv.Int32ToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "page_token" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "page_token",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.PageToken.Get(); ok {
+				return e.EncodeValue(conv.StringToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "order_by" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "order_by",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.OrderBy.Get(); ok {
+				return e.EncodeValue(conv.StringToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	u.RawQuery = q.Values().Encode()
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "GET", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:Oidc"
+			switch err := c.securityOidc(ctx, ListInternalOrderSettlementRunOrdersOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"Oidc\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer func() {
+		// Drain the body to EOF before closing, so the underlying
+		// connection can be reused by the Transport regardless of the
+		// response status code. See https://github.com/ogen-go/ogen/issues/1670.
+		_, _ = io.Copy(io.Discard, body)
+		_ = body.Close()
+	}()
+
+	stage = "DecodeResponse"
+	result, err := decodeListInternalOrderSettlementRunOrdersResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
+// ListInternalOrderSettlementRuns invokes listInternalOrderSettlementRuns operation.
+//
+// The settlement runs of the companies the caller may act in (ADR-0064 As built, settlement run), each
+// as `getInternalOrderSettlementRun` gives it, in the order they were started. Filtered by company and
+// status. Sortable by: `created_at`.
+//
+// GET /v1/internal-order-settlement-runs
+func (c *Client) ListInternalOrderSettlementRuns(ctx context.Context, params ListInternalOrderSettlementRunsParams) (ListInternalOrderSettlementRunsRes, error) {
+	res, err := c.sendListInternalOrderSettlementRuns(ctx, params)
+	return res, err
+}
+
+func (c *Client) sendListInternalOrderSettlementRuns(ctx context.Context, params ListInternalOrderSettlementRunsParams) (res ListInternalOrderSettlementRunsRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("listInternalOrderSettlementRuns"),
+		semconv.HTTPRequestMethodKey.String("GET"),
+		semconv.URLTemplateKey.String("/v1/internal-order-settlement-runs"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, ListInternalOrderSettlementRunsOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [1]string
+	pathParts[0] = "/v1/internal-order-settlement-runs"
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeQueryParams"
+	q := uri.NewQueryEncoder()
+	{
+		// Encode "legal_entity_id" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "legal_entity_id",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.LegalEntityID.Get(); ok {
+				return e.EncodeValue(conv.UUIDToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "status" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "status",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.Status.Get(); ok {
+				return e.EncodeValue(conv.StringToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "page_size" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "page_size",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.PageSize.Get(); ok {
+				return e.EncodeValue(conv.Int32ToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "page_token" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "page_token",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.PageToken.Get(); ok {
+				return e.EncodeValue(conv.StringToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "order_by" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "order_by",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.OrderBy.Get(); ok {
+				return e.EncodeValue(conv.StringToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	u.RawQuery = q.Values().Encode()
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "GET", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:Oidc"
+			switch err := c.securityOidc(ctx, ListInternalOrderSettlementRunsOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"Oidc\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer func() {
+		// Drain the body to EOF before closing, so the underlying
+		// connection can be reused by the Transport regardless of the
+		// response status code. See https://github.com/ogen-go/ogen/issues/1670.
+		_, _ = io.Copy(io.Discard, body)
+		_ = body.Close()
+	}()
+
+	stage = "DecodeResponse"
+	result, err := decodeListInternalOrderSettlementRunsResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
 // ListInternalOrderSettlements invokes listInternalOrderSettlements operation.
 //
 // The settlements of one internal order (ADR-0064 §3), latest first: each with its period, the day it
@@ -116399,6 +117040,190 @@ func (c *Client) sendPreviewDepreciationRun(ctx context.Context, request *Deprec
 	return result, nil
 }
 
+// PreviewInternalOrderSettlementRun invokes previewInternalOrderSettlementRun operation.
+//
+// What a settlement run of a company up to a fiscal period would settle (ADR-0064 As built, settlement
+// run), without posting: the orders a run selects (without `internal_order_ids`, every released order
+// of the company that holds a balance up to the period; with them, those orders), by order code, each
+// with what its settlement would move (`settle`: the receiver of its rule, the unsettled balance and
+// on how many accounts), `nothing_to_settle`, or `refused` with the problem the order's settlement
+// would be refused with by controlling's checks: `controlling.internal_order_not_released`,
+// `controlling.internal_order_closed`, `controlling.settlement_rule_missing`,
+// `controlling.settlement_receiver_not_valid` and `controlling.settlement_period_before_last`. What
+// the ledger refuses of an entry (a period not open, an account blocked, a receiver locked for actual
+// costs) shows when the run posts, as for `:settle`. The totals count every order selected, not only
+// this page's. The refusals' codes listed below in `x-problem-codes` beyond the request's own
+// (`controlling.internal_order_closed`, `.internal_order_not_released`,
+// `.settlement_period_before_last`, `.settlement_receiver_not_valid`, `.settlement_rule_missing`)
+// appear only as `items[].refusal.code`; the preview answers none of them. A statement about the
+// moment it ran. Refused as `startInternalOrderSettlementRun` refuses the request, a run in progress
+// aside. The amounts are ledger amounts, so besides `controlling.order.read` the caller needs
+// `ledger.entry.read` (`x-also-permissions`).
+//
+// POST /v1/internal-order-settlement-runs/preview
+func (c *Client) PreviewInternalOrderSettlementRun(ctx context.Context, request *InternalOrderSettlementRunRequest, params PreviewInternalOrderSettlementRunParams) (PreviewInternalOrderSettlementRunRes, error) {
+	res, err := c.sendPreviewInternalOrderSettlementRun(ctx, request, params)
+	return res, err
+}
+
+func (c *Client) sendPreviewInternalOrderSettlementRun(ctx context.Context, request *InternalOrderSettlementRunRequest, params PreviewInternalOrderSettlementRunParams) (res PreviewInternalOrderSettlementRunRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("previewInternalOrderSettlementRun"),
+		semconv.HTTPRequestMethodKey.String("POST"),
+		semconv.URLTemplateKey.String("/v1/internal-order-settlement-runs/preview"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, PreviewInternalOrderSettlementRunOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [1]string
+	pathParts[0] = "/v1/internal-order-settlement-runs/preview"
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeQueryParams"
+	q := uri.NewQueryEncoder()
+	{
+		// Encode "page_size" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "page_size",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.PageSize.Get(); ok {
+				return e.EncodeValue(conv.Int32ToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "page_token" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "page_token",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.PageToken.Get(); ok {
+				return e.EncodeValue(conv.StringToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	u.RawQuery = q.Values().Encode()
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "POST", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+	if err := encodePreviewInternalOrderSettlementRunRequest(request, r); err != nil {
+		return res, errors.Wrap(err, "encode request")
+	}
+
+	stage = "EncodeHeaderParams"
+	h := uri.NewHeaderEncoder(r.Header)
+	{
+		cfg := uri.HeaderParameterEncodingConfig{
+			Name:    "Idempotency-Key",
+			Explode: false,
+		}
+		if err := h.EncodeParam(cfg, func(e uri.Encoder) error {
+			return e.EncodeValue(conv.StringToString(params.IdempotencyKey))
+		}); err != nil {
+			return res, errors.Wrap(err, "encode header")
+		}
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:Oidc"
+			switch err := c.securityOidc(ctx, PreviewInternalOrderSettlementRunOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"Oidc\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer func() {
+		// Drain the body to EOF before closing, so the underlying
+		// connection can be reused by the Transport regardless of the
+		// response status code. See https://github.com/ogen-go/ogen/issues/1670.
+		_, _ = io.Copy(io.Discard, body)
+		_ = body.Close()
+	}()
+
+	stage = "DecodeResponse"
+	result, err := decodePreviewInternalOrderSettlementRunResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
 // PreviewRevaluation invokes previewRevaluation operation.
 //
 // Values, without posting, what a revaluation run of a legal entity and ledger at a key date would
@@ -127786,19 +128611,23 @@ func (c *Client) sendRunAllocationCycle(ctx context.Context, request *Allocation
 // same period a fiscal year before (`periods_ahead` at most a year's periods). A forecast is computed
 // exactly from the minor units and rounded half away from zero to the metric's digits: an amount to
 // its currency's, a count to a whole number. A ratio is refused (422 `analytics.forecast_ratio`): its
-// average is not the ratio of averages. Too little history for the method is refused naming the
-// periods it needs and those the history has (422 `analytics.forecast_history_short`); a history of
-// more periods than a query answers (500 rows) is refused (422 `analytics.invalid_query`). The answer
-// names the method, the periods it used (`used`) and says it is an arithmetic projection, not a
-// statistical forecast. With a `scenario` (ADR-0077 §8, T97b), the history is read by period and by
-// each dimension an adjustment names; the rows of each adjustment's value are forecast on their own by
-// the method, and so are the rows of none; `forecast` is then the baseline, those forecasts summed,
-// and `scenario` gives per period ahead the baseline, the scenario (each adjusted part changed by its
-// percentage, rounded half away from zero to the metric's digits) and their difference, with their
-// totals and each adjustment's part. A dimension the metric lacks or one of the forecast's periods is
-// 422 `request.validation_failed` on the adjustment's `dimension`; two adjustments that would change
-// one row are 422 `analytics.scenario_overlap`; a history by those dimensions of more than 500 rows is
-// refused (422 `analytics.invalid_query`). Changes nothing: agents of any autonomy level may run it.
+// average is not the ratio of averages. A metric read from a plan (`plan_amount`,
+// `profit_center_plan_amount` and the variances against them) is refused (422
+// `analytics.forecast_plan`): a plan states its periods ahead itself and is read with
+// `runAnalyticsQuery` and its `plan_category`; forecast the actual instead. Too little history for the
+// method is refused naming the periods it needs and those the history has (422
+// `analytics.forecast_history_short`); a history of more periods than a query answers (500 rows) is
+// refused (422 `analytics.invalid_query`). The answer names the method, the periods it used (`used`)
+// and says it is an arithmetic projection, not a statistical forecast. With a `scenario` (ADR-0077
+// §8, T97b), the history is read by period and by each dimension an adjustment names; the rows of
+// each adjustment's value are forecast on their own by the method, and so are the rows of none;
+// `forecast` is then the baseline, those forecasts summed, and `scenario` gives per period ahead the
+// baseline, the scenario (each adjusted part changed by its percentage, rounded half away from zero to
+// the metric's digits) and their difference, with their totals and each adjustment's part. A dimension
+// the metric lacks or one of the forecast's periods is 422 `request.validation_failed` on the
+// adjustment's `dimension`; two adjustments that would change one row are 422
+// `analytics.scenario_overlap`; a history by those dimensions of more than 500 rows is refused (422
+// `analytics.invalid_query`). Changes nothing: agents of any autonomy level may run it.
 //
 // POST /v1/analytics-forecasts
 func (c *Client) RunAnalyticsForecast(ctx context.Context, request *AnalyticsForecastRequest, params RunAnalyticsForecastParams) (RunAnalyticsForecastRes, error) {
@@ -129860,6 +130689,164 @@ func (c *Client) sendStartDepreciationRun(ctx context.Context, request *Deprecia
 
 	stage = "DecodeResponse"
 	result, err := decodeStartDepreciationRunResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
+// StartInternalOrderSettlementRun invokes startInternalOrderSettlementRun operation.
+//
+// Starts a settlement run of a company's internal orders up to a fiscal period (ADR-0064 As built,
+// settlement run; SAP's collective settlement CO88, from memory): the run is written `queued` with its
+// Operation (kind `controlling.settle`, its `resource` the run) and carried out as a workflow, or in
+// process in a cell without a workflow engine, as the person who started it. It selects, once it
+// starts, the orders `POST /v1/internal-order-settlement-runs/preview` shows: without
+// `internal_order_ids`, every released order of the company that holds a balance up to the period;
+// with them, those orders. It settles each in batches of 50 by order id, one transaction per batch
+// holding all of its orders under their row locks before it posts, through the single order's
+// settlement (`POST /v1/internal-orders/{id}:settle`, without its `If-Match`: the run reads each order
+// under its row lock): one journal entry per order, kept, audited and published as
+// InternalOrderSettled. An order that order's settlement refuses (no settlement rule, a receiver not
+// valid on the period's last day, a period before its last settlement, a period not open, an order not
+// released, ...) is recorded as `refused` with the problem and the run goes on; one with nothing left
+// to settle is recorded as `nothing_to_settle`. What became of each order is
+// `GET /v1/internal-order-settlement-runs/{id}/orders`. A run of a period settles each order's balance
+// up to it once: a second run of the period settles nothing again, as a second `:settle` does not.
+// Refused: a legal entity the caller cannot act in (422 `request.reference_not_found`); an order named
+// twice (400 `request.invalid_body`); an order that is none of the company's (422
+// `controlling.settlement_run_orders_invalid`, naming its place in the list); a fiscal year not set up
+// (422 `ledger.no_fiscal_period`) or a period that is no regular posting period of it (422
+// `controlling.period_not_regular`); a run of the company already queued or running (409
+// `controlling.settlement_run_in_progress`, whose detail names it). Cancelling the Operation
+// (`POST /v1/operations/{id}:cancel`) stops the run at its next step, which fails it with
+// `controlling.settlement_run_cancelled`; the batches already settled stay settled. A requester
+// blocked or deprovisioned since the start fails the run at its next step with
+// `identity.principal_blocked` (PO 2026-11-03). A step failing on an error of the machinery is tried
+// five times; one that outlasts them fails the run, and its Operation, with `platform.internal`.
+// Audited. The amounts are ledger amounts, so besides `controlling.order.settle` the caller needs
+// `ledger.entry.read` (`x-also-permissions`). Agents may not start a run.
+//
+// POST /v1/internal-order-settlement-runs
+func (c *Client) StartInternalOrderSettlementRun(ctx context.Context, request *InternalOrderSettlementRunRequest, params StartInternalOrderSettlementRunParams) (StartInternalOrderSettlementRunRes, error) {
+	res, err := c.sendStartInternalOrderSettlementRun(ctx, request, params)
+	return res, err
+}
+
+func (c *Client) sendStartInternalOrderSettlementRun(ctx context.Context, request *InternalOrderSettlementRunRequest, params StartInternalOrderSettlementRunParams) (res StartInternalOrderSettlementRunRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("startInternalOrderSettlementRun"),
+		semconv.HTTPRequestMethodKey.String("POST"),
+		semconv.URLTemplateKey.String("/v1/internal-order-settlement-runs"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, StartInternalOrderSettlementRunOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [1]string
+	pathParts[0] = "/v1/internal-order-settlement-runs"
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "POST", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+	if err := encodeStartInternalOrderSettlementRunRequest(request, r); err != nil {
+		return res, errors.Wrap(err, "encode request")
+	}
+
+	stage = "EncodeHeaderParams"
+	h := uri.NewHeaderEncoder(r.Header)
+	{
+		cfg := uri.HeaderParameterEncodingConfig{
+			Name:    "Idempotency-Key",
+			Explode: false,
+		}
+		if err := h.EncodeParam(cfg, func(e uri.Encoder) error {
+			return e.EncodeValue(conv.StringToString(params.IdempotencyKey))
+		}); err != nil {
+			return res, errors.Wrap(err, "encode header")
+		}
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:Oidc"
+			switch err := c.securityOidc(ctx, StartInternalOrderSettlementRunOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"Oidc\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer func() {
+		// Drain the body to EOF before closing, so the underlying
+		// connection can be reused by the Transport regardless of the
+		// response status code. See https://github.com/ogen-go/ogen/issues/1670.
+		_, _ = io.Copy(io.Discard, body)
+		_ = body.Close()
+	}()
+
+	stage = "DecodeResponse"
+	result, err := decodeStartInternalOrderSettlementRunResponse(resp)
 	if err != nil {
 		return res, errors.Wrap(err, "decode response")
 	}

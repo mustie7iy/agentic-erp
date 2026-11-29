@@ -31,7 +31,7 @@ func (w Watcher) query(m *analytics.Model, year int) analytics.Query {
 		by = append(by, "fiscal_month")
 	}
 	where := append(slices.Clone(w.Filters), analytics.Filter{Dim: "fiscal_year", Op: ">=", Values: []string{strconv.Itoa(year - yearsBack[w.Grain])}})
-	return analytics.Query{Measures: []string{w.Metric}, By: by, Where: where}
+	return analytics.Query{Measures: []string{w.Metric}, By: by, Where: where, PlanCategory: w.PlanCategory}
 }
 
 // period is a fiscal year and, for the month grain, its fiscal month (0

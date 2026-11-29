@@ -48,7 +48,7 @@ func conditionToAPI(c Condition) gen.MetricWatcherCondition {
 func toAPI(w Watcher) gen.MetricWatcher {
 	return gen.MetricWatcher{ID: w.ID, Version: w.Version, CreatedAt: w.CreatedAt, CreatedBy: w.CreatedBy, UpdatedAt: w.UpdatedAt,
 		UpdatedBy: gen.NewOptUUID(w.UpdatedBy), Name: w.Name, Metric: w.Metric, Filters: filtersToAPI(w.Filters),
-		Company: apitypes.OptText(w.Company), Grain: w.Grain, Condition: conditionToAPI(w.Condition), Status: w.Status,
+		Company: apitypes.OptText(w.Company), PlanCategory: apitypes.OptText(w.PlanCategory), Grain: w.Grain, Condition: conditionToAPI(w.Condition), Status: w.Status,
 		FailureCode: apitypes.OptText(w.FailureCode), FailureDetail: apitypes.OptText(w.FailureDetail)}
 }
 
@@ -60,7 +60,8 @@ func alertToAPI(a Alert, names map[uuid.UUID]string) gen.MetricAlert {
 		findings[i] = gen.MetricAlertFinding{Company: f.Company, Currency: apitypes.OptText(f.Currency), Figure: f.Figure,
 			ComparedWith: f.ComparedWith, Percent: apitypes.OptText(f.Percent)}
 	}
-	out := gen.MetricAlert{ID: a.ID, Version: a.Version, WatcherID: a.WatcherID, WatcherName: a.WatcherName, Metric: a.Metric, Grain: a.Grain,
+	out := gen.MetricAlert{ID: a.ID, Version: a.Version, WatcherID: a.WatcherID, WatcherName: a.WatcherName, Metric: a.Metric,
+		PlanCategory: apitypes.OptText(a.PlanCategory), Grain: a.Grain,
 		Condition: conditionToAPI(a.Condition), FiscalYear: a.FiscalYear, FiscalPeriod: apitypes.OptInt32(a.FiscalPeriod),
 		Companies: a.Companies, Findings: findings, Status: a.Status, RaisedAt: a.RaisedAt, RaisedAs: a.RaisedAs, RaisedAsName: names[a.RaisedAs],
 		AcknowledgedAt: apitypes.OptDateTime(a.AcknowledgedAt), AcknowledgedBy: apitypes.OptUUID(a.AcknowledgedBy)}
@@ -94,7 +95,7 @@ func tagOf(w Watcher) gen.OptString { return gen.NewOptString(etag.Format(w.Vers
 // CreateMetricWatcher implements POST /v1/metric-watchers.
 func (e *Endpoints) CreateMetricWatcher(ctx context.Context, req *gen.MetricWatcherCreate, _ gen.CreateMetricWatcherParams) (gen.CreateMetricWatcherRes, error) {
 	w, err := e.Set(ctx, NewWatcher{Name: req.Name, Metric: req.Metric, Filters: filtersFromAPI(req.Filters), Company: req.Company.Value,
-		Grain: req.Grain, Condition: conditionFromAPI(req.Condition)})
+		PlanCategory: req.PlanCategory.Value, Grain: req.Grain, Condition: conditionFromAPI(req.Condition)})
 	if err != nil {
 		return nil, err
 	}

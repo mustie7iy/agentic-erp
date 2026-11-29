@@ -451,3 +451,37 @@ func (AssignmentBalances) OrderAccountBalances(ctx context.Context, le, order uu
 	out, err := pgx.CollectRows(rows, pgx.RowToStructByPos[OrderAccountBalance])
 	return out, errs.Wrapf(err, "ledger: balances by account of internal order %s", order)
 }
+
+// OrderUnsettled is what an internal order holds up to a period: the
+// total of its accounts' balances, in local currency, debit positive, and
+// how many accounts hold a balance.
+type OrderUnsettled struct {
+	Amount   money.Minor
+	Accounts int32
+}
+
+// UnsettledOrders gives, of the internal orders with the ids, those that
+// hold a balance on an account up to the period (OrderAccountBalances of
+// each, in one read: a settlement run's selection, ADR-0064 As built,
+// settlement run), keyed by order. An order without one has no entry. A
+// tenant without a leading ledger has none.
+func (AssignmentBalances) UnsettledOrders(ctx context.Context, le uuid.UUID, orders []uuid.UUID, upTo PeriodKey) (map[uuid.UUID]OrderUnsettled, error) {
+	tx, _, err := reqctx.Request(ctx)
+	if err != nil {
+		return nil, err
+	}
+	leading, ok, err := ledgerOrLeading(ctx, tx, nil)
+	if err != nil || !ok {
+		return nil, err
+	}
+	rows, _ := tx.Query(ctx, `SELECT s.internal_order_id, sum(s.balance)::bigint, count(*)::int
+		FROM (SELECT l.internal_order_id, l.account_id, sum(l.amount_lc) FROM ledger.journal_line l
+			WHERE l.legal_entity_id = $1 AND l.ledger_id = $2 AND l.internal_order_id = ANY($3) AND (l.fiscal_year, l.fiscal_period) <= ($4, $5::smallint)
+			GROUP BY 1, 2 HAVING sum(l.amount_lc) <> 0) AS s(internal_order_id, account_id, balance)
+		GROUP BY 1`, le, leading, orders, upTo.FiscalYear, upTo.Period)
+	out := map[uuid.UUID]OrderUnsettled{}
+	var id uuid.UUID
+	var u OrderUnsettled
+	_, err = pgx.ForEachRow(rows, []any{&id, &u.Amount, &u.Accounts}, func() error { out[id] = u; return nil })
+	return out, errs.Wrapf(err, "ledger: unsettled balances of %d internal orders", len(orders))
+}

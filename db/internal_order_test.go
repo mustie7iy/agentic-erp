@@ -453,3 +453,103 @@ func TestOrderSettlementReversalRules(t *testing.T) {
 		}
 	})
 }
+
+// Settlement runs (T60l, migration 000510; ADR-0064 As built T60l): one
+// run queued or running per company, fixed once it ended, and per order
+// selected one outcome, insert-only, naming its settlement or its refusal.
+
+const settlementRunSQL = `INSERT INTO controlling.settlement_run (tenant_id, id, legal_entity_id, fiscal_year, fiscal_period, posting_date, operation_id,
+	status, selected_order_ids, error, created_by, updated_by) VALUES ($1, $2, $3, 2026, 5, '2026-05-31', $4, $5, $6, $7, $8, $8)`
+
+const runOrderSQL = `INSERT INTO controlling.settlement_run_order (tenant_id, run_id, internal_order_id, outcome, settlement_id, refusal_code, refusal_detail)
+	VALUES ($1, $2, $3, $4, $5, $6, $7)`
+
+func TestSettlementRunRules(t *testing.T) {
+	need(t)
+	f := newOrders(t)
+	done, running, settled := id(), id(), id()
+	selected := []uuid.UUID{f.released, f.created}
+	mustApp(t, f.tenant, func(tx pgx.Tx) error {
+		for _, s := range []struct {
+			sql  string
+			args []any
+		}{
+			{settlementRunSQL, []any{f.tenant, done, f.entity, id(), "completed", selected, nil, f.actor}},
+			{settlementRunSQL, []any{f.tenant, running, f.entity, id(), "running", selected, nil, f.actor}},
+			{orderSettlementSQL, []any{f.tenant, settled, f.released, f.entity, 5, f.cc, id(), "100000001", 500, 1, f.actor}},
+			{runOrderSQL, []any{f.tenant, done, f.released, "settled", settled, nil, nil}},
+		} {
+			if err := exec(tx, s.sql, s.args...); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	refused := func(run uuid.UUID, code, detail any) []any {
+		return []any{f.tenant, run, f.created, "refused", nil, code, detail}
+	}
+	for name, c := range map[string]struct {
+		sql  string
+		args []any
+		want string
+	}{
+		"a second run of the company in progress": {settlementRunSQL, []any{f.tenant, id(), f.entity, id(), "queued", nil, nil, f.actor}, "settlement_run_one_at_a_time"},
+		"a queued run that selected":              {settlementRunSQL, []any{f.tenant, id(), id(), id(), "queued", selected, nil, f.actor}, "settlement_run_outcome"},
+		"a running run that selected none":        {settlementRunSQL, []any{f.tenant, id(), id(), id(), "running", nil, nil, f.actor}, "settlement_run_outcome"},
+		"a failed run without its problem":        {settlementRunSQL, []any{f.tenant, id(), id(), id(), "failed", nil, nil, f.actor}, "settlement_run_error"},
+		"a run's problem while it runs":           {settlementRunSQL, []any{f.tenant, id(), id(), id(), "running", selected, []byte(`{}`), f.actor}, "settlement_run_error"},
+		"an unknown status":                       {settlementRunSQL, []any{f.tenant, id(), id(), id(), "paused", selected, nil, f.actor}, "settlement_run_status_check"},
+		"no orders named": {`INSERT INTO controlling.settlement_run (tenant_id, id, legal_entity_id, fiscal_year, fiscal_period, posting_date, operation_id,
+			named_order_ids, created_by, updated_by) VALUES ($1, $2, $3, 2026, 5, '2026-05-31', $4, '{}', $5, $5)`, []any{f.tenant, id(), id(), id(), f.actor},
+			"settlement_run_named_check"},
+		"a run that ended changed": {`UPDATE controlling.settlement_run SET status = 'failed', error = '{}', version = version + 1 WHERE id = $1`, []any{done},
+			"it is completed, so it changes no more"},
+		"a running run's orders changed": {`UPDATE controlling.settlement_run SET selected_order_ids = '{}', version = version + 1 WHERE id = $1`, []any{running},
+			"orders do not change"},
+		"a running run's period changed": {`UPDATE controlling.settlement_run SET fiscal_period = 6, version = version + 1 WHERE id = $1`, []any{running},
+			"its company, period, operation and orders do not change"},
+		"a run deleted":                  {`DELETE FROM controlling.settlement_run WHERE id = $1`, []any{running}, "permission denied"},
+		"an order's second outcome":      {runOrderSQL, []any{f.tenant, done, f.released, "nothing_to_settle", nil, nil, nil}, "settlement_run_order_pkey"},
+		"an outcome of no run":           {runOrderSQL, []any{f.tenant, id(), f.created, "nothing_to_settle", nil, nil, nil}, "settlement_run_order_run"},
+		"an outcome of no order":         {runOrderSQL, []any{f.tenant, running, id(), "nothing_to_settle", nil, nil, nil}, "settlement_run_order_order"},
+		"an outcome of no settlement":    {runOrderSQL, []any{f.tenant, running, f.created, "settled", id(), nil, nil}, "settlement_run_order_settlement"},
+		"a settlement two runs'":         {runOrderSQL, []any{f.tenant, running, f.released, "settled", settled, nil, nil}, "settlement_run_order_settlement_once"},
+		"settled without its settlement": {runOrderSQL, []any{f.tenant, running, f.created, "settled", nil, nil, nil}, "settlement_run_order_shape"},
+		"refused without its problem":    {runOrderSQL, refused(running, nil, nil), "settlement_run_order_shape"},
+		"refused without its detail":     {runOrderSQL, refused(running, "x.y", nil), "settlement_run_order_shape"},
+		"a refusal's empty code":         {runOrderSQL, refused(running, "", "d"), "settlement_run_order_code_check"},
+		"a refusal's empty detail":       {runOrderSQL, refused(running, "x.y", ""), "settlement_run_order_detail_check"},
+		"nothing to settle, refused":     {runOrderSQL, []any{f.tenant, running, f.created, "nothing_to_settle", nil, "x.y", "d"}, "settlement_run_order_shape"},
+		"an unknown outcome":             {runOrderSQL, []any{f.tenant, running, f.created, "pending", nil, nil, nil}, "settlement_run_order_outcome_check"},
+		"an outcome changed":             {`UPDATE controlling.settlement_run_order SET outcome = 'refused' WHERE run_id = $1`, []any{done}, "permission denied"},
+		"an outcome deleted":             {`DELETE FROM controlling.settlement_run_order WHERE run_id = $1`, []any{done}, "permission denied"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			failsWith(t, f.try(t, c.sql, c.args...), c.want)
+		})
+	}
+	t.Run("a running run completes", func(t *testing.T) {
+		if err := f.try(t, `UPDATE controlling.settlement_run SET status = 'completed', version = version + 1 WHERE id = $1`, running); err != nil {
+			t.Errorf("completing a running run: %v", err)
+		}
+	})
+	t.Run("another tenant sees none", func(t *testing.T) {
+		var n int
+		mustApp(t, id(), func(tx pgx.Tx) error {
+			return tx.QueryRow(t.Context(), `SELECT (SELECT count(*) FROM controlling.settlement_run) + (SELECT count(*) FROM controlling.settlement_run_order)`).Scan(&n)
+		})
+		if n != 0 {
+			t.Errorf("runs and outcomes another tenant sees: got %d, want 0", n)
+		}
+	})
+}
+
+// TestSettlementRunDownRefused: 000510's down migration refuses to drop a
+// settlement run, the record of what a person started and what became of
+// each order (06 §6.4), whichever tenant holds it.
+func TestSettlementRunDownRefused(t *testing.T) {
+	need(t)
+	tenant := id()
+	downRefused(t, migrationNamed(t, "000510_settlement_run").Down, tenant,
+		[]stmt{step(settlementRunSQL, tenant, id(), id(), id(), "queued", nil, nil, id())}, "settlement runs exist")
+}

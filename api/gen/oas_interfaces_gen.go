@@ -1097,6 +1097,10 @@ type GetInternalOrderSettlementRuleRes interface {
 	getInternalOrderSettlementRuleRes()
 }
 
+type GetInternalOrderSettlementRunRes interface {
+	getInternalOrderSettlementRunRes()
+}
+
 type GetJournalEntryRes interface {
 	getJournalEntryRes()
 }
@@ -1817,6 +1821,14 @@ type ListInternalOrderBudgetChangesRes interface {
 	listInternalOrderBudgetChangesRes()
 }
 
+type ListInternalOrderSettlementRunOrdersRes interface {
+	listInternalOrderSettlementRunOrdersRes()
+}
+
+type ListInternalOrderSettlementRunsRes interface {
+	listInternalOrderSettlementRunsRes()
+}
+
 type ListInternalOrderSettlementsRes interface {
 	listInternalOrderSettlementsRes()
 }
@@ -2329,6 +2341,10 @@ type PreviewDepreciationRunRes interface {
 	previewDepreciationRunRes()
 }
 
+type PreviewInternalOrderSettlementRunRes interface {
+	previewInternalOrderSettlementRunRes()
+}
+
 type PreviewRevaluationRes interface {
 	previewRevaluationRes()
 }
@@ -2643,6 +2659,10 @@ type StartAgentSessionRes interface {
 
 type StartDepreciationRunRes interface {
 	startDepreciationRunRes()
+}
+
+type StartInternalOrderSettlementRunRes interface {
+	startInternalOrderSettlementRunRes()
 }
 
 type StartMigrationRunRes interface {

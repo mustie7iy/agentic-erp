@@ -2759,6 +2759,20 @@ func encodePreviewDepreciationRunRequest(
 	return nil
 }
 
+func encodePreviewInternalOrderSettlementRunRequest(
+	req *InternalOrderSettlementRunRequest,
+	r *http.Request,
+) error {
+	const contentType = "application/json"
+	e := new(jx.Encoder)
+	{
+		req.Encode(e)
+	}
+	encoded := e.Bytes()
+	ht.SetBody(r, bytes.NewReader(encoded), contentType)
+	return nil
+}
+
 func encodePreviewRevaluationRequest(
 	req *RevaluationPreviewRequest,
 	r *http.Request,
@@ -3517,6 +3531,20 @@ func encodeStartAgentSessionRequest(
 
 func encodeStartDepreciationRunRequest(
 	req *DepreciationRunStart,
+	r *http.Request,
+) error {
+	const contentType = "application/json"
+	e := new(jx.Encoder)
+	{
+		req.Encode(e)
+	}
+	encoded := e.Bytes()
+	ht.SetBody(r, bytes.NewReader(encoded), contentType)
+	return nil
+}
+
+func encodeStartInternalOrderSettlementRunRequest(
+	req *InternalOrderSettlementRunRequest,
 	r *http.Request,
 ) error {
 	const contentType = "application/json"

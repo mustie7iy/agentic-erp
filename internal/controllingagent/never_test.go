@@ -13,10 +13,11 @@ import (
 // controllingPaths are the paths of the controlling operations (ADR-0050,
 // ADR-0064): the centers, segments and hierarchies the ledger keeps, their
 // changes and reports, and the controlling context's plans, orders,
-// allocations and key figures; each followed in the contract by "/",
-// "?", ":", "-" or nothing.
+// allocations, settlement runs and key figures; each followed in the
+// contract by "/", "?", ":", "-" or nothing.
 var controllingPaths = []string{"/v1/cost-center", "/v1/profit-center", "/v1/segments", "/v1/center-changes", "/v1/hierarchies",
-	"/v1/plan-categories", "/v1/plan-batches", "/v1/plan-lines", "/v1/internal-orders", "/v1/allocation-cycles", "/v1/allocation-runs", "/v1/statistical-key-figures"}
+	"/v1/plan-categories", "/v1/plan-batches", "/v1/plan-lines", "/v1/internal-orders", "/v1/internal-order-settlement-runs",
+	"/v1/allocation-cycles", "/v1/allocation-runs", "/v1/statistical-key-figures"}
 
 // controlling tells whether an operation is one of controlling's.
 func controlling(op api.Operation) bool {
@@ -59,7 +60,9 @@ func TestNever(t *testing.T) {
 		t.Errorf("%s: an operation of the contract, want the agent's own tool", controllingagent.Proposer)
 	}
 	for id, op := range ops {
-		if op.Method != http.MethodGet && id != controllingagent.Parker && covered(op) && !slices.Contains(controllingagent.Never, id) {
+		// A write that only reads (x-autonomy: read, a settlement run's
+		// preview) changes nothing, so the list need not hold it.
+		if op.Method != http.MethodGet && !op.Reads && id != controllingagent.Parker && covered(op) && !slices.Contains(controllingagent.Never, id) {
 			t.Errorf("never list: got %v, want it to hold %s", controllingagent.Never, id)
 		}
 	}
