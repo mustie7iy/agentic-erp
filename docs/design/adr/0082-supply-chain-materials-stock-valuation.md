@@ -3303,6 +3303,13 @@ itself; nothing per plant refused a document. Migration 000509.
     step as any is. Naming the material left out with its reason on the
     run is Later (it needs a run line or list of its own, and batch 101S
     changes the run's lines).
+- **Locks.** A new document and the planning run read the plant status
+  without a lock, as they read the material's own status: approving a
+  status writes `plant_data` and reads no document, so a document that
+  commits beside the approval is one made just before it, which the next
+  bullet keeps. Statuses change only through a material change, which the
+  material's row lock and its one pending change serialise; the SAP load's
+  extension locks the material and refuses while a change is pending.
 - **Documents made before keep the material (decided by default, as SAP
   checks a status when a document is created, from memory).** An open
   purchase order item is still received, returned and invoiced; an open
