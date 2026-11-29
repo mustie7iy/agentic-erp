@@ -257019,6 +257019,12 @@ func (s *PurchaseOrder) encodeFields(e *jx.Encoder) {
 		s.TotalAmount.Encode(e)
 	}
 	{
+		if s.DeliveryCompleted.Set {
+			e.FieldStart("delivery_completed")
+			s.DeliveryCompleted.Encode(e)
+		}
+	}
+	{
 		e.FieldStart("extensions")
 		s.Extensions.Encode(e)
 	}
@@ -257030,7 +257036,7 @@ func (s *PurchaseOrder) encodeFields(e *jx.Encoder) {
 	}
 }
 
-var jsonFieldsNameOfPurchaseOrder = [30]string{
+var jsonFieldsNameOfPurchaseOrder = [31]string{
 	0:  "id",
 	1:  "version",
 	2:  "created_at",
@@ -257059,8 +257065,9 @@ var jsonFieldsNameOfPurchaseOrder = [30]string{
 	25: "valuation",
 	26: "items",
 	27: "total_amount",
-	28: "extensions",
-	29: "expanded",
+	28: "delivery_completed",
+	29: "extensions",
+	30: "expanded",
 }
 
 // Decode decodes PurchaseOrder from json.
@@ -257384,8 +257391,18 @@ func (s *PurchaseOrder) Decode(d *jx.Decoder) error {
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"total_amount\"")
 			}
+		case "delivery_completed":
+			if err := func() error {
+				s.DeliveryCompleted.Reset()
+				if err := s.DeliveryCompleted.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"delivery_completed\"")
+			}
 		case "extensions":
-			requiredBitSet[3] |= 1 << 4
+			requiredBitSet[3] |= 1 << 5
 			if err := func() error {
 				if err := s.Extensions.Decode(d); err != nil {
 					return err
@@ -257417,7 +257434,7 @@ func (s *PurchaseOrder) Decode(d *jx.Decoder) error {
 		0b11011111,
 		0b10011110,
 		0b00000000,
-		0b00011100,
+		0b00101100,
 	} {
 		if result := (requiredBitSet[i] & mask) ^ mask; result != 0 {
 			// Mask only required fields and check equality to mask using XOR.
@@ -258635,6 +258652,12 @@ func (s *PurchaseOrderItem) encodeFields(e *jx.Encoder) {
 		}
 	}
 	{
+		if s.UnderDeliveryPct.Set {
+			e.FieldStart("under_delivery_pct")
+			s.UnderDeliveryPct.Encode(e)
+		}
+	}
+	{
 		if s.TaxCode.Set {
 			e.FieldStart("tax_code")
 			s.TaxCode.Encode(e)
@@ -258695,6 +258718,18 @@ func (s *PurchaseOrderItem) encodeFields(e *jx.Encoder) {
 		}
 	}
 	{
+		if s.DeliveryCompleted.Set {
+			e.FieldStart("delivery_completed")
+			s.DeliveryCompleted.Encode(e)
+		}
+	}
+	{
+		if s.OpenQuantity.Set {
+			e.FieldStart("open_quantity")
+			s.OpenQuantity.Encode(e)
+		}
+	}
+	{
 		if s.ValuationPrice.Set {
 			e.FieldStart("valuation_price")
 			s.ValuationPrice.Encode(e)
@@ -258708,7 +258743,7 @@ func (s *PurchaseOrderItem) encodeFields(e *jx.Encoder) {
 	}
 }
 
-var jsonFieldsNameOfPurchaseOrderItem = [22]string{
+var jsonFieldsNameOfPurchaseOrderItem = [25]string{
 	0:  "item_no",
 	1:  "material_id",
 	2:  "description",
@@ -258719,18 +258754,21 @@ var jsonFieldsNameOfPurchaseOrderItem = [22]string{
 	7:  "account_assignment",
 	8:  "cost_center_id",
 	9:  "over_delivery_pct",
-	10: "tax_code",
-	11: "contract_item_no",
-	12: "plant_id",
-	13: "storage_location_id",
-	14: "plant_code",
-	15: "plant_name",
-	16: "storage_location_code",
-	17: "storage_location_name",
-	18: "delivery_date",
-	19: "received_quantity",
-	20: "valuation_price",
-	21: "valuation_price_unit",
+	10: "under_delivery_pct",
+	11: "tax_code",
+	12: "contract_item_no",
+	13: "plant_id",
+	14: "storage_location_id",
+	15: "plant_code",
+	16: "plant_name",
+	17: "storage_location_code",
+	18: "storage_location_name",
+	19: "delivery_date",
+	20: "received_quantity",
+	21: "delivery_completed",
+	22: "open_quantity",
+	23: "valuation_price",
+	24: "valuation_price_unit",
 }
 
 // Decode decodes PurchaseOrderItem from json.
@@ -258738,7 +258776,7 @@ func (s *PurchaseOrderItem) Decode(d *jx.Decoder) error {
 	if s == nil {
 		return errors.New("invalid: unable to decode PurchaseOrderItem to nil")
 	}
-	var requiredBitSet [3]uint8
+	var requiredBitSet [4]uint8
 	s.setDefaults()
 
 	if err := d.ObjBytes(func(d *jx.Decoder, k []byte) error {
@@ -258847,6 +258885,16 @@ func (s *PurchaseOrderItem) Decode(d *jx.Decoder) error {
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"over_delivery_pct\"")
 			}
+		case "under_delivery_pct":
+			if err := func() error {
+				s.UnderDeliveryPct.Reset()
+				if err := s.UnderDeliveryPct.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"under_delivery_pct\"")
+			}
 		case "tax_code":
 			if err := func() error {
 				s.TaxCode.Reset()
@@ -258947,6 +258995,26 @@ func (s *PurchaseOrderItem) Decode(d *jx.Decoder) error {
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"received_quantity\"")
 			}
+		case "delivery_completed":
+			if err := func() error {
+				s.DeliveryCompleted.Reset()
+				if err := s.DeliveryCompleted.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"delivery_completed\"")
+			}
+		case "open_quantity":
+			if err := func() error {
+				s.OpenQuantity.Reset()
+				if err := s.OpenQuantity.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"open_quantity\"")
+			}
 		case "valuation_price":
 			if err := func() error {
 				s.ValuationPrice.Reset()
@@ -258976,8 +259044,9 @@ func (s *PurchaseOrderItem) Decode(d *jx.Decoder) error {
 	}
 	// Validate required fields.
 	var failures []validate.FieldError
-	for i, mask := range [3]uint8{
+	for i, mask := range [4]uint8{
 		0b01011100,
+		0b00000000,
 		0b00000000,
 		0b00000000,
 	} {

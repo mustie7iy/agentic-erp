@@ -1812,6 +1812,7 @@ erDiagram
     bigint unit_price
     int price_unit
     numeric over_delivery_pct
+    numeric under_delivery_pct "S1e3"
     text account_assignment "none | cost_center (T56e)"
     uuid cost_center_id "T56e"
     date delivery_date "T53g" }
@@ -7527,6 +7528,13 @@ erDiagram
   of `delivery_outbound_delivery_once`): an outbound delivery's partial
   goods issues and its goods issue each write a sales delivery of their
   own.
+- S1e3 (migration 000509; ADR-0082 As built S1e3): delivery tolerances.
+  `procurement.purchase_order_item.under_delivery_pct`, a percentage from
+  0 to 100 (`purchase_order_item_under_delivery_pct_check`), 0 for the
+  items there were: received to within it of its ordered quantity, the
+  item is delivered completely, which the order's read derives from what
+  is received and nothing stores. Its down refuses while an item has a
+  tolerance other than 0.
 
 ## 3.37 Material requirements planning (`mrp`)
 

@@ -105432,6 +105432,9 @@ type PurchaseOrder struct {
 	Items []PurchaseOrderItem `json:"items"`
 	// Derived total of the items.
 	TotalAmount Money `json:"total_amount"`
+	// Derived (S1e3): every item is `delivery_completed`, so no more goods are expected; the order stays
+	// `released`, its invoices still to be matched, until the buyer closes it (`closePurchaseOrder`).
+	DeliveryCompleted OptBool `json:"delivery_completed"`
 	// Custom fields.
 	Extensions Extensions `json:"extensions"`
 	// Expanded references.
@@ -105576,6 +105579,11 @@ func (s *PurchaseOrder) GetItems() []PurchaseOrderItem {
 // GetTotalAmount returns the value of TotalAmount.
 func (s *PurchaseOrder) GetTotalAmount() Money {
 	return s.TotalAmount
+}
+
+// GetDeliveryCompleted returns the value of DeliveryCompleted.
+func (s *PurchaseOrder) GetDeliveryCompleted() OptBool {
+	return s.DeliveryCompleted
 }
 
 // GetExtensions returns the value of Extensions.
@@ -105726,6 +105734,11 @@ func (s *PurchaseOrder) SetItems(val []PurchaseOrderItem) {
 // SetTotalAmount sets the value of TotalAmount.
 func (s *PurchaseOrder) SetTotalAmount(val Money) {
 	s.TotalAmount = val
+}
+
+// SetDeliveryCompleted sets the value of DeliveryCompleted.
+func (s *PurchaseOrder) SetDeliveryCompleted(val OptBool) {
+	s.DeliveryCompleted = val
 }
 
 // SetExtensions sets the value of Extensions.
@@ -106401,8 +106414,23 @@ type PurchaseOrderItem struct {
 	AccountAssignment OptString `json:"account_assignment"`
 	// Cost center the item is charged to, with `account_assignment` `cost_center`.
 	CostCenterID OptUUID `json:"cost_center_id"`
-	// Over-delivery tolerance in percent (0-100).
+	// Over-delivery tolerance in percent (0-100; 422 `procurement.invalid_tolerance` otherwise): the
+	// item's goods receipts take in at most its ordered quantity plus this share of it, a receipt beyond
+	// refused and nothing of it received (409 `procurement.over_delivery`); within it, received and valued
+	// as any receipt, at the order price. Absent: the company's `gr_over_delivery_percent`; on an
+	// intercompany order 0, and nothing else (422 `procurement.intercompany_over_delivery`); in an order
+	// change, an item the order has keeps its own.
 	OverDeliveryPct OptDecimal `json:"over_delivery_pct"`
+	// Under-delivery tolerance in percent (0-100; 422 `procurement.invalid_tolerance` otherwise; S1e3,
+	// ADR-0082 As built S1e3; SAP's EKPO-UNTTO, from memory): once its goods receipts have taken in at
+	// least its ordered quantity less this share of it, the item is delivered completely
+	// (`delivery_completed`) and nothing of it is open, without the order being closed. It values nothing
+	// and refuses no receipt: a later receipt is still taken in up to the over-delivery tolerance. Absent:
+	// the company's `gr_under_delivery_percent` (default 0: complete once the ordered quantity is
+	// received), 0 on an intercompany order; in an order change, an item the order has keeps its own.
+	// Absent from an order change's item proposed before the tolerance existed, which keeps the order
+	// item's when applied.
+	UnderDeliveryPct OptDecimal `json:"under_delivery_pct"`
 	// Tax code.
 	TaxCode OptString `json:"tax_code"`
 	// Contract item the price comes from.
@@ -106444,6 +106472,15 @@ type PurchaseOrderItem struct {
 	DeliveryDate OptDate `json:"delivery_date"`
 	// Derived: quantity received so far (101 receipts minus 102 reversals).
 	ReceivedQuantity OptQuantity `json:"received_quantity"`
+	// Derived (S1e3): something of the item is received and at least its ordered quantity less its
+	// `under_delivery_pct`, so no more of it is expected; read from what is received, never stored, so a
+	// reversal (102) or a return (122) that takes it below opens it again. On an order's read only, not on
+	// an order change's items. The supplier's invoices are still matched against `received_quantity`, not
+	// the ordered quantity.
+	DeliveryCompleted OptBool `json:"delivery_completed"`
+	// Derived (S1e3): what of the item is still to be received: none once `delivery_completed`, else
+	// `quantity` less `received_quantity`. On an order's read only, not on an order change's items.
+	OpenQuantity OptQuantity `json:"open_quantity"`
 	// Price per `valuation_price_unit` the item's goods movements are valued at through GR/IR: its price
 	// when it was released, fixed from then on, so a later change of its price reaches GR/IR only through
 	// the invoice's price difference. Absent while the order is a draft.
@@ -106502,6 +106539,11 @@ func (s *PurchaseOrderItem) GetOverDeliveryPct() OptDecimal {
 	return s.OverDeliveryPct
 }
 
+// GetUnderDeliveryPct returns the value of UnderDeliveryPct.
+func (s *PurchaseOrderItem) GetUnderDeliveryPct() OptDecimal {
+	return s.UnderDeliveryPct
+}
+
 // GetTaxCode returns the value of TaxCode.
 func (s *PurchaseOrderItem) GetTaxCode() OptString {
 	return s.TaxCode
@@ -106550,6 +106592,16 @@ func (s *PurchaseOrderItem) GetDeliveryDate() OptDate {
 // GetReceivedQuantity returns the value of ReceivedQuantity.
 func (s *PurchaseOrderItem) GetReceivedQuantity() OptQuantity {
 	return s.ReceivedQuantity
+}
+
+// GetDeliveryCompleted returns the value of DeliveryCompleted.
+func (s *PurchaseOrderItem) GetDeliveryCompleted() OptBool {
+	return s.DeliveryCompleted
+}
+
+// GetOpenQuantity returns the value of OpenQuantity.
+func (s *PurchaseOrderItem) GetOpenQuantity() OptQuantity {
+	return s.OpenQuantity
 }
 
 // GetValuationPrice returns the value of ValuationPrice.
@@ -106612,6 +106664,11 @@ func (s *PurchaseOrderItem) SetOverDeliveryPct(val OptDecimal) {
 	s.OverDeliveryPct = val
 }
 
+// SetUnderDeliveryPct sets the value of UnderDeliveryPct.
+func (s *PurchaseOrderItem) SetUnderDeliveryPct(val OptDecimal) {
+	s.UnderDeliveryPct = val
+}
+
 // SetTaxCode sets the value of TaxCode.
 func (s *PurchaseOrderItem) SetTaxCode(val OptString) {
 	s.TaxCode = val
@@ -106660,6 +106717,16 @@ func (s *PurchaseOrderItem) SetDeliveryDate(val OptDate) {
 // SetReceivedQuantity sets the value of ReceivedQuantity.
 func (s *PurchaseOrderItem) SetReceivedQuantity(val OptQuantity) {
 	s.ReceivedQuantity = val
+}
+
+// SetDeliveryCompleted sets the value of DeliveryCompleted.
+func (s *PurchaseOrderItem) SetDeliveryCompleted(val OptBool) {
+	s.DeliveryCompleted = val
+}
+
+// SetOpenQuantity sets the value of OpenQuantity.
+func (s *PurchaseOrderItem) SetOpenQuantity(val OptQuantity) {
+	s.OpenQuantity = val
 }
 
 // SetValuationPrice sets the value of ValuationPrice.

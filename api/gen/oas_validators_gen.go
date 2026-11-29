@@ -82154,6 +82154,24 @@ func (s *PurchaseOrderItem) Validate() error {
 		})
 	}
 	if err := func() error {
+		if value, ok := s.UnderDeliveryPct.Get(); ok {
+			if err := func() error {
+				if err := value.Validate(); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return err
+			}
+		}
+		return nil
+	}(); err != nil {
+		failures = append(failures, validate.FieldError{
+			Name:  "under_delivery_pct",
+			Error: err,
+		})
+	}
+	if err := func() error {
 		if value, ok := s.TaxCode.Get(); ok {
 			if err := func() error {
 				if err := (validate.String{
@@ -82226,6 +82244,24 @@ func (s *PurchaseOrderItem) Validate() error {
 	}(); err != nil {
 		failures = append(failures, validate.FieldError{
 			Name:  "received_quantity",
+			Error: err,
+		})
+	}
+	if err := func() error {
+		if value, ok := s.OpenQuantity.Get(); ok {
+			if err := func() error {
+				if err := value.Validate(); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return err
+			}
+		}
+		return nil
+	}(); err != nil {
+		failures = append(failures, validate.FieldError{
+			Name:  "open_quantity",
 			Error: err,
 		})
 	}

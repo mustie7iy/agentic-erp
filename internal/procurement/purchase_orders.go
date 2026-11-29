@@ -4,7 +4,6 @@ import (
 	"cmp"
 	"context"
 	"fmt"
-	"math/big"
 	"strconv"
 	"time"
 
@@ -72,7 +71,8 @@ const orderSelect = `SELECT o.id, o.document_number, o.legal_entity_id, o.purcha
 		o.supplying_plant_id, o.issue_document_id, o.issue_document_number, o.issue_date,
 		coalesce((SELECT json_agg(json_build_object('item_no', i.item_no, 'material_id', i.material_id, 'description', i.description,
 			'quantity', trim_scale(i.quantity)::text, 'unit', i.uom_code, 'unit_price', i.unit_price, 'price_unit', i.price_unit,
-			'account_id', i.account_id, 'over_delivery_pct', trim_scale(i.over_delivery_pct)::text, 'tax_code', i.tax_code,
+			'account_id', i.account_id, 'over_delivery_pct', trim_scale(i.over_delivery_pct)::text,
+			'under_delivery_pct', trim_scale(i.under_delivery_pct)::text, 'tax_code', i.tax_code,
 			'contract_item_no', i.contract_item_no, 'valuation_price', i.valuation_price, 'valuation_price_unit', i.valuation_price_unit,
 			'account_assignment', i.account_assignment, 'cost_center_id', i.cost_center_id, 'delivery_date', ` + deliveryDate + `,
 			'plant_id', i.plant_id, 'storage_location_id', i.storage_location_id,
@@ -175,6 +175,7 @@ type orderHeader struct {
 	orderDate time.Time
 	contract  *Contract
 	tolerance string // the company's default over-delivery percentage
+	under     string // and its default under-delivery percentage (S1e3)
 	// neededBy is the need date of the requisition the order was created
 	// from, which an item without a delivery date takes (T53g).
 	neededBy *time.Time
@@ -190,7 +191,8 @@ type orderHeader struct {
 }
 
 // orderItems validates order items. Contract items take the contract's
-// price; the over-delivery tolerance defaults to the company's.
+// price; the over- and under-delivery tolerances default to the
+// company's.
 func (e *Endpoints) orderItems(ctx context.Context, h orderHeader, in []ItemInput) ([]Item, error) {
 	items := make([]Item, len(in))
 	for i, it := range in {
@@ -223,14 +225,13 @@ func (e *Endpoints) orderItem(ctx context.Context, h orderHeader, i int, it Item
 		return Item{}, err
 	}
 	item := Item{No: int32(i + 1), MaterialID: it.MaterialID, Description: it.Description, Quantity: it.Quantity, Unit: it.Unit,
-		UnitPrice: price, PriceUnit: max(it.PriceUnit, 1), AccountID: it.AccountID, OverDelivery: h.tolerance, TaxCode: it.TaxCode,
+		UnitPrice: price, PriceUnit: max(it.PriceUnit, 1), AccountID: it.AccountID, TaxCode: it.TaxCode,
 		ContractItemNo: it.ContractItemNo, DeliveryDate: cmp.Or(it.DeliveryDate, h.neededBy), PlantID: it.PlantID, StorageLocationID: it.StorageLocationID}
-	if it.OverDelivery != nil {
-		pct, ok := new(big.Rat).SetString(*it.OverDelivery)
-		if !ok || pct.Sign() < 0 || pct.Cmp(big.NewRat(100, 1)) > 0 {
-			return Item{}, problem.Invalid("procurement.invalid_tolerance", field+".over_delivery_pct", "a percentage from 0 to 100")
-		}
-		item.OverDelivery = *it.OverDelivery
+	if item.OverDelivery, err = tolerance(it.OverDelivery, h.tolerance, field+".over_delivery_pct"); err != nil {
+		return Item{}, err
+	}
+	if item.UnderDelivery, err = tolerance(it.UnderDelivery, h.under, field+".under_delivery_pct"); err != nil {
+		return Item{}, err
 	}
 	if err := applyContractPrice(&item, h.contract, it, field); err != nil {
 		return Item{}, err
@@ -281,45 +282,50 @@ func applyContractPrice(item *Item, contract *Contract, it ItemInput, field stri
 // writeOrderItems writes an order's items and removes those beyond them.
 // valued values items not yet valued at their price, as an order change
 // adds them to a released order; a draft's are valued as it is released.
+// An item without an under-delivery tolerance (an order change's item
+// proposed before S1e3) keeps the one it has, a new one none.
 func writeOrderItems(ctx context.Context, tx pgx.Tx, tenant, id uuid.UUID, items []Item, valued bool) error {
 	n := len(items)
 	nos, materials, descriptions, quantities, units := make([]int32, n), make([]*uuid.UUID, n), make([]string, n), make([]string, n), make([]string, n)
 	prices, priceUnits, accounts, tolerances := make([]money.Minor, n), make([]int32, n), make([]uuid.UUID, n), make([]string, n)
 	taxes, contractItems, assigned, centers := make([]*string, n), make([]*int32, n), make([]string, n), make([]*uuid.UUID, n)
-	delivery, plants, locations := make([]*time.Time, n), make([]*uuid.UUID, n), make([]*uuid.UUID, n)
+	delivery, plants, locations, unders := make([]*time.Time, n), make([]*uuid.UUID, n), make([]*uuid.UUID, n), make([]string, n)
 	for i, it := range items {
-		plants[i], locations[i] = it.PlantID, it.StorageLocationID
+		plants[i], locations[i], unders[i] = it.PlantID, it.StorageLocationID, it.UnderDelivery
 		nos[i], materials[i], descriptions[i], quantities[i], units[i] = it.No, it.MaterialID, it.Description, it.Quantity, it.Unit
 		prices[i], priceUnits[i], accounts[i], tolerances[i] = it.UnitPrice, it.PriceUnit, it.AccountID, it.OverDelivery
 		taxes[i], contractItems[i], assigned[i], centers[i], delivery[i] = it.TaxCode, it.ContractItemNo, it.assignment(), it.CostCenterID, it.DeliveryDate
 	}
 	if _, err := tx.Exec(ctx, `INSERT INTO procurement.purchase_order_item AS i (tenant_id, purchase_order_id, item_no, material_id, description, quantity,
 			uom_code, unit_price, price_unit, account_id, over_delivery_pct, tax_code, contract_item_no, valuation_price, valuation_price_unit,
-			account_assignment, cost_center_id, delivery_date, plant_id, storage_location_id)
-		SELECT $1, $2, n, m, d, q::numeric, u, p, pu, a, t::numeric, tx, ci, CASE WHEN $14 THEN p END, CASE WHEN $14 THEN pu END, aa, cc, dd, pl, sl
+			account_assignment, cost_center_id, delivery_date, plant_id, storage_location_id, under_delivery_pct)
+		SELECT $1, $2, n, m, d, q::numeric, u, p, pu, a, t::numeric, tx, ci, CASE WHEN $14 THEN p END, CASE WHEN $14 THEN pu END, aa, cc, dd, pl, sl,
+			coalesce(nullif(ud, '')::numeric, (SELECT c.under_delivery_pct FROM procurement.purchase_order_item c
+				WHERE c.tenant_id = $1 AND c.purchase_order_id = $2 AND c.item_no = x.n), 0)
 		FROM unnest($3::int[], $4::uuid[], $5::text[], $6::text[], $7::text[], $8::bigint[], $9::int[], $10::uuid[], $11::text[], $12::text[], $13::int[],
-			$15::text[], $16::uuid[], $17::date[], $18::uuid[], $19::uuid[]) AS x(n, m, d, q, u, p, pu, a, t, tx, ci, aa, cc, dd, pl, sl)
+			$15::text[], $16::uuid[], $17::date[], $18::uuid[], $19::uuid[], $20::text[]) AS x(n, m, d, q, u, p, pu, a, t, tx, ci, aa, cc, dd, pl, sl, ud)
 		ON CONFLICT (tenant_id, purchase_order_id, item_no) DO UPDATE SET material_id = EXCLUDED.material_id, description = EXCLUDED.description,
 			quantity = EXCLUDED.quantity, uom_code = EXCLUDED.uom_code, unit_price = EXCLUDED.unit_price, price_unit = EXCLUDED.price_unit,
 			account_id = EXCLUDED.account_id, over_delivery_pct = EXCLUDED.over_delivery_pct, tax_code = EXCLUDED.tax_code,
 			contract_item_no = EXCLUDED.contract_item_no, account_assignment = EXCLUDED.account_assignment, cost_center_id = EXCLUDED.cost_center_id,
-			delivery_date = EXCLUDED.delivery_date, plant_id = EXCLUDED.plant_id, storage_location_id = EXCLUDED.storage_location_id, is_removed = false, valuation_price = coalesce(i.valuation_price, EXCLUDED.valuation_price),
+			delivery_date = EXCLUDED.delivery_date, plant_id = EXCLUDED.plant_id, storage_location_id = EXCLUDED.storage_location_id,
+			under_delivery_pct = EXCLUDED.under_delivery_pct, is_removed = false, valuation_price = coalesce(i.valuation_price, EXCLUDED.valuation_price),
 			valuation_price_unit = coalesce(i.valuation_price_unit, EXCLUDED.valuation_price_unit)`,
 		tenant, id, nos, materials, descriptions, quantities, units, prices, priceUnits, accounts, tolerances, taxes, contractItems, valued,
-		assigned, centers, delivery, plants, locations); err != nil {
+		assigned, centers, delivery, plants, locations, unders); err != nil {
 		return fmt.Errorf("procurement: write items of purchase order %s: %w", id, err)
 	}
 	return removeItems(ctx, tx, "purchase_order_item", "purchase_order_id", id, n)
 }
 
 // header checks what an order's items depend on: currency, contract,
-// purchasing organization, the company's default tolerance, the need
+// purchasing organization, the company's default tolerances, the need
 // date of the requisition the order is created from, if any, and the
 // plant supplying an intercompany order, if any (S2i1), whose items take
-// no over-delivery tolerance.
+// no over- or under-delivery tolerance by default.
 func (e *Endpoints) header(ctx context.Context, tx pgx.Tx, le tenancy.Entity, supplier uuid.UUID, currency string, orderDate time.Time,
 	contract, purchasingOrg, requisition, supplying *uuid.UUID) (orderHeader, error) {
-	h := orderHeader{le: le, currency: currency, orderDate: orderDate, tolerance: "0"}
+	h := orderHeader{le: le, currency: currency, orderDate: orderDate, tolerance: "0", under: "0"}
 	var err error
 	if h.exp, err = exponent(ctx, tx, currency, "currency"); err != nil {
 		return h, err
@@ -345,13 +351,13 @@ func (e *Endpoints) header(ctx context.Context, tx pgx.Tx, le tenancy.Entity, su
 		return h, err
 	}
 	if co := doc.Company(le.Code); co != nil {
-		h.tolerance = strconv.Itoa(co.OverDeliveryPercent)
+		h.tolerance, h.under = strconv.Itoa(co.OverDeliveryPercent), strconv.Itoa(co.UnderDeliveryPercent)
 	}
 	if h.intercompany, err = e.supplyingPlant(ctx, le.ID, supplier, supplying); err != nil {
 		return h, err
 	}
 	if h.intercompany != nil {
-		h.tolerance = "0"
+		h.tolerance, h.under = "0", "0"
 	}
 	return h, nil
 }
@@ -646,10 +652,14 @@ func currentItems(o PurchaseOrder) []ItemInput {
 	var in []ItemInput
 	for _, it := range o.Items {
 		price, assignment := it.UnitPrice, it.assignment()
+		var under *string // none on an order change's item proposed before S1e3, which keeps the order item's
+		if it.UnderDelivery != "" {
+			under = &it.UnderDelivery
+		}
 		in = append(in, ItemInput{MaterialID: it.MaterialID, Description: it.Description, Quantity: it.Quantity, Unit: it.Unit,
 			Price: money.Minor(price).Plain(o.Exponent), Currency: o.Currency, PriceUnit: it.PriceUnit, AccountID: it.AccountID,
-			OverDelivery: &it.OverDelivery, TaxCode: it.TaxCode, ContractItemNo: it.ContractItemNo, AccountAssignment: &assignment,
-			CostCenterID: it.CostCenterID, DeliveryDate: it.DeliveryDate})
+			OverDelivery: &it.OverDelivery, UnderDelivery: under, TaxCode: it.TaxCode, ContractItemNo: it.ContractItemNo,
+			AccountAssignment: &assignment, CostCenterID: it.CostCenterID, DeliveryDate: it.DeliveryDate})
 	}
 	return in
 }

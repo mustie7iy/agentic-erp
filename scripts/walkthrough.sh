@@ -14562,7 +14562,7 @@ stock_analytics() {
 # dates, and the wrenches naming each one's serial number; the rest of the
 # lot names the batch by number alone, and other dates for it are refused.
 step_stock_receipt() {
-  heading "Step 130 — Goods receipt into stock: an order's stock items received in two parts as material documents valued against GR/IR, at the order price and at a standard price with its price difference; a receipt reversed once; four brackets returned to the supplier out of stock and GR/IR and received again; the invoice at a higher price clearing GR/IR, its difference on the stock and the moving price after it; a batch-managed material received naming its batch, created by the receipt, and a serial-managed one naming each unit's serial number"
+  heading "Step 130 — Goods receipt into stock: an order's stock items received in two parts as material documents valued against GR/IR, at the order price and at a standard price with its price difference; a receipt reversed once; four brackets returned to the supplier out of stock and GR/IR and received again; the invoice at a higher price clearing GR/IR, its difference on the stock and the moving price after it; a batch-managed material received naming its batch, created by the receipt, and a serial-managed one naming each unit's serial number; an item delivered completely within its under-delivery tolerance, a receipt within its over-delivery tolerance taken in and one beyond it refused"
   local po first second rev entry inv
   [ -n "$BOLT" ] || fail "step 124's valuations are not there"
   accounts
@@ -14636,7 +14636,48 @@ step_stock_receipt() {
   say "Nor is a bracket returned now that it is invoiced: the supplier's credit memo comes first (S1e2):"
   refused 409 procurement.return_below_invoiced postGoodsReceipt -body "$(supplier_return "$po" 1)"
   stock_receipt_tracked
+  stock_receipt_tolerances
   passed
+}
+
+# stock_receipt_tolerances is step_stock_receipt's delivery tolerances
+# (S1e3): an order item Ben gives 10% over- and 5% under-delivery
+# tolerance is delivered completely at 19 of 20, takes in 3 more within
+# its 10% and refuses one beyond, each receipt at the order price.
+stock_receipt_tolerances() {
+  local po entry
+  as ben
+  say "Ben orders 20 boxes of packing tape at 4.00 CAD from Tyrell, who packs by the pallet: he lets the item take in"
+  say "up to 10% more and counts it delivered at 5% less (S1e3; the company's own tolerances are 0 and 0):"
+  api 201 '"purchase order \(.document_number // .id): \(.status)", (.items[] | "  item \(.item_no): \(.quantity.value) \(.quantity.unit), over \(.over_delivery_pct)%, under \(.under_delivery_pct)%")' \
+    createPurchaseOrder -body "{\"legal_entity_id\": \"$LE\", \"supplier_id\": \"$SUPPLIER\", \"currency\": \"CAD\", \"order_date\": \"$TODAY\", \"items\": [
+      {\"description\": \"Packing tape, box of 36 rolls\", \"quantity\": {\"value\": \"20\", \"unit\": \"EA\"}, \"unit_price\": {\"amount\": \"4.00\", \"currency\": \"CAD\"},
+       \"account_id\": \"$(account 6000)\", \"over_delivery_pct\": \"10\", \"under_delivery_pct\": \"5\"}]}"
+  po=$(field .id)
+  api 200 '"\(.status)"' releasePurchaseOrder -p "id=$po" -if-match "$ETAG"
+  if [ "$(field .status)" = pending_approval ]; then
+    approve priya "$(field .release_request_id)" "Packing tape"
+    as ben
+  fi
+  tape_receipt() { # quantity: a goods receipt of the order's item today
+    printf '{"legal_entity_id": "%s", "document_date": "%s", "posting_date": "%s", "items": [{"purchase_order_id": "%s", "po_item_no": 1, "quantity": {"value": "%s", "unit": "EA"}}]}' \
+      "$LE" "$TODAY" "$TODAY" "$po" "$1"
+  }
+  say "Tyrell delivers 19 boxes, within the 5%: the item is delivered completely, nothing of it open, while the order"
+  say "stays released for Tyrell's invoice:"
+  api 201 '"goods receipt \(.document_number), journal entry \(.journal_entry_id)"' postGoodsReceipt -body "$(tape_receipt 19)"
+  api 200 '"order \(.document_number): \(.status), delivered completely \(.delivery_completed)", (.items[] | "  item \(.item_no): \(.received_quantity.value) received, \(.open_quantity.value) open, delivered completely \(.delivery_completed)")' \
+    getPurchaseOrder -p "id=$po"
+  expect "the tape after 19" "$(field '"\(.status) \(.delivery_completed) \(.items[0].open_quantity.value)"')" "released true 0"
+  say "Three more boxes turn up on the next truck: 22 in all is within the 10%, so they are received, at the order"
+  say "price as any receipt; a 23rd is beyond it and refused, nothing of it received:"
+  api 201 '"goods receipt \(.document_number), journal entry \(.journal_entry_id)"' postGoodsReceipt -body "$(tape_receipt 3)"
+  entry=$(field .journal_entry_id)
+  api 200 '.lines[] | "\(.account_id | acct): \(.amount.amount) \(.amount.currency)"' getJournalEntry -p "id=$entry"
+  expect "the three boxes' WE entry" "$(field '[.lines[] | .amount.amount] | sort | join(" ")')" "-12.00 12.00"
+  refused 409 procurement.over_delivery postGoodsReceipt -body "$(tape_receipt 1)"
+  QUIET=1 api 200 '' getPurchaseOrder -p "id=$po"
+  expect "the tape received" "$(field '"\(.items[0].received_quantity.value) \(.items[0].open_quantity.value) \(.items[0].delivery_completed)"')" "22 0 true"
 }
 
 # supplier_return is a request returning n brackets of the order's item 1

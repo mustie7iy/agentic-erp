@@ -800,6 +800,102 @@ the product owner).
   types); a return delivery with its own outbound delivery and shipping
   papers; returns of an intercompany order's stock items.
 
+### S1e3: delivery tolerances (2026-11-29)
+
+The next item of the plan's "later: inventory posting variants" (plan
+§S1e3; lane grtol; decided by default where nothing above settles it,
+each listed for the product owner).
+
+- **What was there.** A purchase order item already carried an
+  over-delivery tolerance (`over_delivery_pct`, 0-100, migration 000006),
+  defaulted from the company's `gr_over_delivery_percent` (a whole
+  percentage, tier 2), kept by an order change that leaves it out, 0 and
+  nothing else on an intercompany order (As built S2i), and enforced at
+  the goods receipt twice: by procurement (409 `procurement.over_delivery`,
+  `receivedWithin`) and by the database (`check_receipt`). Nothing was
+  named delivery completed and there was no under-delivery tolerance: an
+  item delivered short stayed open until its order was closed by hand,
+  which also ends its invoices' matching (payables matches released
+  orders only).
+- **Under-delivery tolerance** (migration 000509):
+  `purchase_order_item.under_delivery_pct`, a decimal percentage from 0
+  to 100 (422 `procurement.invalid_tolerance`, the over-delivery
+  tolerance's code; `purchase_order_item_under_delivery_pct_check` in
+  the database), defaulted from the company's new
+  `gr_under_delivery_percent` (0-100, default 0, tier 2 as the
+  over-delivery percentage beside it), set by a person on the order's
+  write: the draft's create and update and a released order's change,
+  both under If-Match as before. An order change that leaves it out keeps
+  the item's (`keptTolerance`); an intercompany order's items take 0 by
+  default and may give their own, which changes nothing there, as the
+  receipt takes what the issue issued. A change proposed before the
+  column existed carries none on its items: its read omits the field and,
+  applied, the kept items keep theirs and an added one takes 0
+  (`writeOrderItems`). The down refuses while any item has one other
+  than 0.
+- **Delivered completely is derived, never stored** (decided by
+  default): an item is `delivery_completed` once something of it is
+  received and at least its ordered quantity less its under-delivery
+  tolerance (SAP sets the delivery completed indicator, EKPO-ELIKZ, at the
+  goods receipt within the under-delivery tolerance, from memory; a
+  derived flag cannot drift from the receipts, so a reversal (102) or a
+  return (122) that takes the item below opens it again, which SAP leaves
+  to the buyer). Its `open_quantity` is then 0, else the ordered less the
+  received quantity; the order is `delivery_completed` when every item
+  is. With the default 0 an item is complete exactly when its ordered
+  quantity is received, as before, so nothing changes for an order that
+  gives no tolerance. A person setting the indicator by hand on an item
+  delivered short beyond its tolerance is not built (Later).
+- **The order's status is unchanged** (decided by default): a completed
+  order stays `released`, so its invoices are still matched, until the
+  buyer closes it as before; closing it at the receipt would refuse the
+  supplier's invoice (payables' match takes released orders only).
+- **Receipts and their value are unchanged**: a receipt within the
+  over-delivery tolerance is received and valued as any receipt (the
+  quantity at the order item's valuation price, through GR/IR or not as
+  the order is valued), and the under-delivery tolerance refuses no
+  receipt: a receipt after the item is complete is still taken in up to
+  the over-delivery tolerance. No new valuation or price rule.
+- **Invoice verification still compares with what was received**:
+  payables' three-way match holds an invoice's quantity to the order
+  item's received quantity (`quantity_exceeds_received`), not to the
+  ordered or open one, so an item completed at 95 of 100 is invoiced for
+  95. Invoice tolerances (price and quantity variances) are payables'
+  own (Later, a money rule).
+- **Not in this slice: the planning run's open receipts.** Procurement's
+  `OpenReceipts` (planned.go, which batch 101S changes) still counts an
+  item's ordered less received quantity, so an item completed short
+  still counts its rest on order for the planning run and the S&OP
+  review until its order is closed. The change is one condition there
+  (an item counts only while not delivered completely: received below
+  its quantity × (1 − `under_delivery_pct` / 100)), left for when batch
+  101S's change is in (Later). Likewise the liquidity forecast of
+  released orders (payables, ordered less invoiced) still expects the
+  rest invoiced.
+- **Agents**: no agent creates or changes a purchase order: an agent
+  calls only the operations its tools list (reads), and the never lists
+  of the agents near purchasing name the writes, the replenishment and
+  demand forecasting agents' `createPurchaseOrder`, `updatePurchaseOrder`
+  and the order change operations, the savings agent's
+  `createPurchaseOrder`. An order an agent's proposal leads to is created
+  by a person, at the company's defaults unless that person gives others;
+  the planning run proposes requisitions, which carry no tolerance.
+- Contract (additive): `under_delivery_pct`, `delivery_completed` and
+  `open_quantity` on `PurchaseOrderItem` (the last two on an order's read
+  only), `delivery_completed` on `PurchaseOrder`; `over_delivery_pct`'s
+  description now says its default and refusal.
+- Walkthrough step 130, `step_stock_receipt`, extended
+  (`stock_receipt_tolerances`): 20 boxes of tape with 10% over and 5%
+  under, completed at 19 with the order still released, 3 more taken in
+  within the 10% at the order price, a 23rd refused.
+- **Not built** (plan §S1e3, Later): an unlimited over-delivery
+  (SAP's UEBTK, from memory: it needs the database's receipt check
+  rewritten beside procurement's, more than one line); the delivery
+  completed indicator set or taken off by hand; tolerances per material
+  or supplier (SAP's purchasing info record, from memory); the planning
+  run's and the liquidity forecast's reads of a completed item; invoice
+  tolerances.
+
 ### S1f (2026-11-19)
 
 Split into S1f1 (sales items) and S1f2 (purchasing items and the
