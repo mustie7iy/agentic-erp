@@ -167,11 +167,11 @@ runs() {
 }
 shard_of() { awk -v p="$1" '$2 == "internal/walk" && $3 == p {print $1}' <<<"$walkplan"; }
 is "a run of the heavy test is one go test of one run" "$(runs "$(shard_of 'TestStory#2')" | grep -F -- '-run ^TestStory$')" \
-  "test -race -shuffle=on -count=1 -timeout 35m -run ^TestStory$ ./internal/walk"
+  "test -race -shuffle=on -count=1 -timeout 45m -run ^TestStory$ ./internal/walk"
 is "a lighter test run alone has its three runs together" "$(runs "$(shard_of TestA)" | grep -F -- '-run ^TestA$')" \
-  "test -race -shuffle=on -count=3 -timeout 35m -run ^TestA$ ./internal/walk"
+  "test -race -shuffle=on -count=3 -timeout 45m -run ^TestA$ ./internal/walk"
 is "the other tests run as a part" "$(runs "$(shard_of 1/1)" | grep -F -- '-run ^(TestB|TestC)$')" \
-  "test -race -shuffle=on -count=3 -timeout 35m -run ^(TestB|TestC)$ ./internal/walk"
+  "test -race -shuffle=on -count=3 -timeout 45m -run ^(TestB|TestC)$ ./internal/walk"
 is "the tests run alone count as held" "$(PATH="$work/walkbin:$PATH" walk verify internal/walk 1 -race 2>&1)" ""
 walkghost() { PATH="$work/walkbin:$PATH" GHOST=TestNew walk verify internal/walk 1 -race; }
 refuses "a test no piece holds still fails the shard" "^TestNew\$" walkghost
