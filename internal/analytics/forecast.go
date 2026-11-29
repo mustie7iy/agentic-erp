@@ -48,6 +48,10 @@ const (
 	ForecastInvalid      = "request.validation_failed"
 	ForecastRatio        = "analytics.forecast_ratio"
 	ForecastHistoryShort = "analytics.forecast_history_short"
+	// ForecastPlan is a metric read from a plan, or derived from one: a
+	// plan states its periods ahead itself, so none is projected from its
+	// past (ADR-0044 As built, the plan category in the forecast).
+	ForecastPlan = "analytics.forecast_plan"
 	// ForecastCurrencies is a history in several currencies, refused as
 	// the semantic layer refuses amounts of two currencies summed, or one
 	// of more periods than a query answers.
@@ -56,10 +60,10 @@ const (
 
 // Check refuses a forecast the method or the metric cannot make: an
 // unknown grain or method, a window given to a method without one or
-// missing from moving_average, more periods ahead than a year has for
-// the same period a year before, and a ratio, whose average is not the
-// ratio of averages. An unknown metric is left to the query, which
-// refuses it.
+// missing from moving_average, more periods ahead than a year has for the
+// same period a year before, a ratio, whose average is not the ratio of
+// averages, and a metric read from a plan, whose periods ahead the plan
+// itself states. An unknown metric is left to the query, which refuses it.
 func (s ForecastSpec) Check(m *Model) error {
 	g, ok := grains[s.Grain]
 	invalid := func(field, detail string) error {
@@ -77,6 +81,10 @@ func (s ForecastSpec) Check(m *Model) error {
 	}
 	if met := m.Metric(s.Metric); met != nil && met.Type == Ratio {
 		return &ForecastError{Code: ForecastRatio, Field: "metric", Detail: s.Metric + " is a ratio: the average of a ratio is not the ratio of its averages, so it is not forecast."}
+	}
+	if ReadsPlan(m, s.Metric) {
+		return &ForecastError{Code: ForecastPlan, Field: "metric", Detail: s.Metric + " is read from a plan, which states its periods ahead itself: it is not " +
+			"projected from its past, so it is not forecast. Query the plan with its plan category, and forecast the actual."}
 	}
 	return s.checkScenario(m)
 }

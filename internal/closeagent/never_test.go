@@ -64,10 +64,11 @@ func TestNever(t *testing.T) {
 	}
 	// The writes the rule above does not find by path or name: the postings
 	// of the documents it reads, a held e-invoice's resolutions (T65f) and
-	// an asset's impairment (ADR-0057 As built), a valuation of the close.
+	// an asset's impairment (ADR-0057 As built), a valuation of the close,
+	// and a settlement run of internal orders (ADR-0064 As built T60l).
 	for _, id := range []string{"postSupplierInvoice", "reverseSupplierInvoice", "clearSupplierInvoiceDownPayments", "postGoodsReceipt",
 		"reverseGoodsReceipt", "retryEInvoice",
-		"linkEInvoice", "dismissEInvoice", "startDepreciationRun", "impairAsset"} {
+		"linkEInvoice", "dismissEInvoice", "startDepreciationRun", "impairAsset", "startInternalOrderSettlementRun"} {
 		if !slices.Contains(closeagent.Never, id) {
 			t.Errorf("never list: got %v, want it to hold %s", closeagent.Never, id)
 		}

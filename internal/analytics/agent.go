@@ -60,6 +60,9 @@ type queryArgs struct {
 	OrderBy  string       `json:"order_by,omitempty" jsonschema:"description=A measure or dimension in the query"`
 	Desc     bool         `json:"desc,omitempty"`
 	Limit    int          `json:"limit,omitempty"`
+	// PlanCategory is the query's plan category, which a metric read from
+	// a plan needs (ADR-0044 As built, the plan category in the agent).
+	PlanCategory string `json:"plan_category,omitempty" jsonschema:"description=The plan category's code (for example PLAN or FC) the question names; required when a measure reads a plan (reads_plan in list_metrics); one category per query"`
 }
 
 type filterArgs struct {
@@ -81,10 +84,14 @@ func (m *Model) catalog() map[string]any {
 		Synonyms    []string   `json:"synonyms,omitempty"`
 		Type        MetricType `json:"type"`
 		Dimensions  []string   `json:"dimensions"`
+		// ReadsPlan says the metric is a plan's, or derived from one: a
+		// query of it names its plan category (plan_category).
+		ReadsPlan bool `json:"reads_plan,omitempty"`
 	}
 	var metrics []metricInfo
 	for _, met := range m.Metrics {
-		metrics = append(metrics, metricInfo{met.Name, met.Label, met.Description, met.Synonyms, met.Type, m.AllowedDimensions(met.Name)})
+		metrics = append(metrics, metricInfo{met.Name, met.Label, met.Description, met.Synonyms, met.Type, m.AllowedDimensions(met.Name),
+			ReadsPlan(m, met.Name)})
 	}
 	return map[string]any{
 		"metrics": metrics, "dimensions": m.Dimensions, "defaults": m.Defaults,
@@ -122,9 +129,11 @@ func (a *Agent) tools(s *Session, built **Report, createdBy string) []anthropic.
 			return llm.Result(s.Model.catalog())
 		}))
 	run, _ := toolrunner.NewBetaToolFromJSONSchema("run_query",
-		"Run a semantic query. Returns query_id, columns, rows (money in major units, each quantity with its unit), data_through and the metric definitions used.",
+		"Run a semantic query. Returns query_id, columns, rows (money in major units, each quantity with its unit), data_through and the metric definitions used. "+
+			"A measure that reads a plan (reads_plan in list_metrics: a plan amount or a variance against it) needs plan_category, the code of the plan category the question names; "+
+			"two categories are never added together, so ask one query per category. Without it the query is refused.",
 		exclusive(&mu, func(ctx context.Context, in queryArgs) (anthropic.BetaToolResultBlockParamContentUnion, error) {
-			q := Query{Measures: in.Measures, By: in.By, OrderBy: in.OrderBy, Desc: in.Desc, Limit: in.Limit}
+			q := Query{Measures: in.Measures, By: in.By, OrderBy: in.OrderBy, Desc: in.Desc, Limit: in.Limit, PlanCategory: in.PlanCategory}
 			for _, f := range in.Where {
 				q.Where = append(q.Where, Filter(f))
 			}
