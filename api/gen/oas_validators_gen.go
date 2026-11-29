@@ -44064,6 +44064,30 @@ func (s *GetCycleCountAbcApplicationOKHeaders) Validate() error {
 	return nil
 }
 
+func (s *GetCycleCountAbcSharesBadRequest) Validate() error {
+	alias := (*Problem)(s)
+	if err := alias.Validate(); err != nil {
+		return err
+	}
+	return nil
+}
+
+func (s *GetCycleCountAbcSharesForbidden) Validate() error {
+	alias := (*Problem)(s)
+	if err := alias.Validate(); err != nil {
+		return err
+	}
+	return nil
+}
+
+func (s *GetCycleCountAbcSharesUnprocessableEntity) Validate() error {
+	alias := (*Problem)(s)
+	if err := alias.Validate(); err != nil {
+		return err
+	}
+	return nil
+}
+
 func (s *GetCycleCountIndicatorBadRequest) Validate() error {
 	alias := (*Problem)(s)
 	if err := alias.Validate(); err != nil {
@@ -70814,6 +70838,24 @@ func (s *MrpRunLine) Validate() error {
 	}(); err != nil {
 		failures = append(failures, validate.FieldError{
 			Name:  "shortage",
+			Error: err,
+		})
+	}
+	if err := func() error {
+		if value, ok := s.ReceiptsLate.Get(); ok {
+			if err := func() error {
+				if err := value.Validate(); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return err
+			}
+		}
+		return nil
+	}(); err != nil {
+		failures = append(failures, validate.FieldError{
+			Name:  "receipts_late",
 			Error: err,
 		})
 	}

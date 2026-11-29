@@ -21,8 +21,8 @@ import (
 // materials, the ledger's accounts and the configuration's company days,
 // and, through mrpSupply, sales' demand and that of the intercompany
 // and stock transport orders the plant supplies, inventory's stock and
-// prices and procurement's receipts (purchase and stock transport orders)
-// and requisitions, which it proposes and
+// prices and procurement's receipts (purchase orders by the day they are
+// due, stock transport orders) and requisitions, which it proposes and
 // withdraws through procurement's published API, and for S&OP reviews
 // inventory's goods issues, sales' and intercompany orders' demand by
 // the day it is due and procurement's stock in transit (S2n). Its runs'
@@ -66,16 +66,16 @@ func onOrder(o procurement.OnOrder) mrp.Open {
 	return mrp.Open{MaterialID: o.MaterialID, Unit: o.Unit, Quantity: o.Quantity}
 }
 
-func (mrpSupply) Receipts(ctx context.Context, plant uuid.UUID, ms []uuid.UUID) ([]mrp.Open, error) {
+func (mrpSupply) Receipts(ctx context.Context, plant uuid.UUID, ms []uuid.UUID) ([]mrp.Due, error) {
 	rs, err := procurement.Orders{}.OpenReceipts(ctx, plant, ms)
-	return opens(rs, onOrder), err
+	return opens(rs, dueOnOrder), err
 }
 
 func (mrpSupply) Requisitions(ctx context.Context, ids []uuid.UUID) (map[uuid.UUID]mrp.Requisition, error) {
 	rs, err := procurement.Orders{}.Requisitions(ctx, ids)
 	out := make(map[uuid.UUID]mrp.Requisition, len(rs))
 	for id, r := range rs {
-		out[id] = mrp.Requisition{Status: r.Status, Version: r.Version, Items: opens(r.Items, onOrder)}
+		out[id] = mrp.Requisition{Status: r.Status, Version: r.Version, NeededBy: r.NeededBy, Items: opens(r.Items, onOrder)}
 	}
 	return out, err
 }
@@ -115,9 +115,15 @@ func (mrpSupply) Transports(ctx context.Context, plant uuid.UUID, ms []uuid.UUID
 	return opens(rs, onOrder), err
 }
 
+// dueOnOrder is a procurement quantity due on a day in the mrp
+// context's type.
+func dueOnOrder(r procurement.DueOnOrder) mrp.Due {
+	return due(r.MaterialID, r.Unit, r.Quantity, r.Due)
+}
+
 func (mrpSupply) IntercompanyDue(ctx context.Context, plant uuid.UUID, ms []uuid.UUID) ([]mrp.Due, error) {
 	rs, err := procurement.Orders{}.IntercompanyDue(ctx, plant, ms)
-	return opens(rs, func(r procurement.DueOnOrder) mrp.Due { return due(r.MaterialID, r.Unit, r.Quantity, r.Due) }), err
+	return opens(rs, dueOnOrder), err
 }
 
 func (mrpSupply) TransportsDue(ctx context.Context, plant uuid.UUID, ms []uuid.UUID) ([]mrp.Open, error) {

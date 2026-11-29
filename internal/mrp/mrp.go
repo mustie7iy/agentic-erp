@@ -116,11 +116,13 @@ type Price struct {
 }
 
 // Requisition is a requisition a run proposed, as it stands now: its
-// status, version and items of materials.
+// status, version, the day it is needed by (nil for none) and items of
+// materials.
 type Requisition struct {
-	Status  string
-	Version int32
-	Items   []Open
+	Status   string
+	Version  int32
+	NeededBy *time.Time
+	Items    []Open
 }
 
 // Proposal is a requisition a run proposes: an item of the material per
@@ -142,7 +144,7 @@ type Proposed struct {
 }
 
 // Due is an Open quantity due on a day: what sales orders or
-// intercompany orders due then demand.
+// intercompany orders due then demand, or purchase orders due then bring.
 type Due struct {
 	Open
 	Day time.Time
@@ -153,8 +155,9 @@ type Due struct {
 // due of the confirmed sales orders (sales, DemandDue) and of the
 // intercompany orders (IntercompanyDue) and, undated, stock transport
 // orders (TransportsDue) the plant supplies (procurement), the stock and
-// prices (inventory), the open receipts of purchase orders (Receipts)
-// and stock transport orders (TransportsOnOrder) (procurement), and the
+// prices (inventory), the open receipts of purchase orders by the day
+// each is due (Receipts) and, undated, of stock transport orders
+// (TransportsOnOrder) (procurement), and the
 // requisitions it proposed, which it proposes and withdraws through
 // procurement. An S&OP review (S2n) reads besides the plant's goods
 // issues of the days (inventory), its demand by the day it is due and
@@ -162,7 +165,7 @@ type Due struct {
 type Supply interface {
 	Stock(ctx context.Context, plant uuid.UUID, materials []uuid.UUID) (map[uuid.UUID]string, error)
 	Prices(ctx context.Context, plant uuid.UUID, materials []uuid.UUID) (map[uuid.UUID]Price, error)
-	Receipts(ctx context.Context, plant uuid.UUID, materials []uuid.UUID) ([]Open, error)
+	Receipts(ctx context.Context, plant uuid.UUID, materials []uuid.UUID) ([]Due, error)
 	Requisitions(ctx context.Context, ids []uuid.UUID) (map[uuid.UUID]Requisition, error)
 	Propose(ctx context.Context, p Proposal) (Proposed, error)
 	Withdraw(ctx context.Context, requisition uuid.UUID, version int32) (bool, error)

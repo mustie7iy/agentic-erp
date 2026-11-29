@@ -53045,6 +53045,202 @@ func (s *Server) handleGetCycleCountAbcApplicationRequest(args [1]string, argsEs
 	}
 }
 
+// handleGetCycleCountAbcSharesRequest handles getCycleCountAbcShares operation.
+//
+// The shares by which a plant's materials are given their ABC class for cycle counting (ADR-0082 As
+// built S2c3, S2e2; SAP MIBC's percentages, from memory): its company's `cycle_count_abc_shares`
+// (`configured` true), or the defaults when the company names none, A 80 and B 15 (`configured`
+// false). They are the shares `getCycleCountAbcAnalysis` classes the plant's materials by and the
+// count planning agent classes a material without a cycle counting indicator by, so one rule gives a
+// material its class whoever asks: in the order of consumption value, the greatest first, a material
+// is A while the materials before it make up less than `share_a` percent of the plant's consumption
+// value, B while less than `share_a` + `share_b` percent, else C, as is one with none. Read from the
+// active configuration, stored nowhere. The plant is an active plant of a company the caller may act
+// in (422 `inventory.plant_invalid`).
+//
+// GET /v1/cycle-count-abc-shares
+func (s *Server) handleGetCycleCountAbcSharesRequest(args [0]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("getCycleCountAbcShares"),
+		semconv.HTTPRequestMethodKey.String("GET"),
+		semconv.HTTPRouteKey.String("/v1/cycle-count-abc-shares"),
+	}
+	// Add attributes from config.
+	otelAttrs = append(otelAttrs, s.cfg.Attributes...)
+
+	// Start a span for this request.
+	ctx, span := s.cfg.Tracer.Start(r.Context(), GetCycleCountAbcSharesOperation,
+		trace.WithAttributes(otelAttrs...),
+		serverSpanKind,
+	)
+	defer span.End()
+
+	// Add Labeler to context.
+	labeler := &Labeler{attrs: otelAttrs}
+	ctx = contextWithLabeler(ctx, labeler)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		elapsedDuration := time.Since(startTime)
+
+		attrSet := labeler.AttributeSet()
+		attrs := attrSet.ToSlice()
+		code := statusWriter.status
+		if code != 0 {
+			codeAttr := semconv.HTTPResponseStatusCode(code)
+			attrs = append(attrs, codeAttr)
+			span.SetAttributes(attrs...)
+		}
+		attrOpt := metric.WithAttributes(attrs...)
+
+		// Increment request counter.
+		s.requests.Add(ctx, 1, attrOpt)
+
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		s.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), attrOpt)
+	}()
+
+	var (
+		recordError = func(stage string, err error) {
+			span.RecordError(err)
+
+			// https://opentelemetry.io/docs/specs/semconv/http/http-spans/#status
+			// Span Status MUST be left unset if HTTP status code was in the 1xx, 2xx or 3xx ranges,
+			// unless there was another error (e.g., network error receiving the response body; or 3xx codes with
+			// max redirects exceeded), in which case status MUST be set to Error.
+			code := statusWriter.status
+			if code < 100 || code >= 500 {
+				span.SetStatus(codes.Error, stage)
+			}
+
+			attrSet := labeler.AttributeSet()
+			attrs := attrSet.ToSlice()
+			if code != 0 {
+				attrs = append(attrs, semconv.HTTPResponseStatusCode(code))
+			}
+
+			s.errors.Add(ctx, 1, metric.WithAttributes(attrs...))
+		}
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: GetCycleCountAbcSharesOperation,
+			ID:   "getCycleCountAbcShares",
+		}
+	)
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			sctx, ok, err := s.securityOidc(ctx, GetCycleCountAbcSharesOperation, r)
+			if err != nil {
+				err = &ogenerrors.SecurityError{
+					OperationContext: opErrContext,
+					Security:         "Oidc",
+					Err:              err,
+				}
+				defer recordError("Security:Oidc", err)
+				s.cfg.ErrorHandler(ctx, w, r, err)
+				return
+			}
+			if ok {
+				satisfied[0] |= 1 << 0
+				ctx = sctx
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			err = &ogenerrors.SecurityError{
+				OperationContext: opErrContext,
+				Err:              ogenerrors.ErrSecurityRequirementIsNotSatisfied,
+			}
+			defer recordError("Security", err)
+			s.cfg.ErrorHandler(ctx, w, r, err)
+			return
+		}
+	}
+	params, err := decodeGetCycleCountAbcSharesParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+
+	var response GetCycleCountAbcSharesRes
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    GetCycleCountAbcSharesOperation,
+			OperationSummary: "Get the ABC shares a plant's materials are classed by",
+			OperationID:      "getCycleCountAbcShares",
+			Body:             nil,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "plant_id",
+					In:   "query",
+				}: params.PlantID,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = struct{}
+			Params   = GetCycleCountAbcSharesParams
+			Response = GetCycleCountAbcSharesRes
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackGetCycleCountAbcSharesParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.GetCycleCountAbcShares(ctx, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.GetCycleCountAbcShares(ctx, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeGetCycleCountAbcSharesResponse(response, w, span); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
 // handleGetCycleCountIndicatorRequest handles getCycleCountIndicator operation.
 //
 // A plant's cycle counting indicator (ADR-0082 As built S2c2): its plant and company by code, its code
@@ -140899,22 +141095,28 @@ func (s *Server) handleStartMigrationRunRequest(args [1]string, argsEscaped bool
 // and its open receipts (the open quantities of the stock items of purchase orders not closed or
 // cancelled at the plant, the quantities of the stock transport orders within the company to the plant
 // that are not received, open or in transit, and the items of the requisitions earlier runs proposed
-// that a person took over and that are not ordered, cancelled or rejected). Where the stock and
-// receipts less the demand fall below the reorder point, the shortage, what brings them back to it, is
-// sized by the planning data's lot sizing procedure (lot for lot: the shortage itself; a fixed lot
-// size; up to the maximum stock level; or a lot per day, ISO week or calendar month of the company's
-// days for what the demand due in it, by the day each sales order's customer asked for, else its date,
-// and each intercompany order item's delivery date, else its date, the stock transport orders' and
-// demand overdue on the run's day, takes below the reorder point; with the minimum and maximum lot
-// sizes and the rounding value) and proposed as a draft purchase requisition of the material in its
-// base unit, an item per lot, raised by the person who started the run in the company's currency at
-// the material's valuation price at the plant (zero when it has none), naming the planning data's
-// account and needed by the run's day, or for period lots by the first lot's day (`lot_schedule` gives
-// each lot's). Before it plans, the run cancels the plant's earlier proposals still its own: drafts no
-// person changed since a run proposed them. A proposal a person changed or submitted is theirs from
-// then on and is never touched; a requisition a person raised is never touched either. The run's lines
-// say what it counted and proposed per material. The plant is an active plant of a company the caller
-// may act in (422 `mrp.plant_invalid`); a run of the plant already queued is 409
+// that a person took over and that are not ordered, cancelled or rejected). Each receipt is due on its
+// day: a purchase order item's delivery date, else its order's date, a proposal taken over by its
+// `needed_by`, a stock transport order (which has no delivery date) and anything overdue on the run's
+// day. Where the stock and receipts less the demand fall below the reorder point, or a demand is not
+// covered by the stock and the receipts due on or before its day (a receipt due later does not cover
+// it), the shortage, what brings them back to the reorder point or, when more, what the receipts due
+// in time leave uncovered, is sized by the planning data's lot sizing procedure (lot for lot: the
+// shortage itself; a fixed lot size; up to the maximum stock level; or a lot per day, ISO week or
+// calendar month of the company's days for what the demand due in it, by the day each sales order's
+// customer asked for, else its date, and each intercompany order item's delivery date, else its date,
+// the stock transport orders' and demand overdue on the run's day, takes below the reorder point or
+// leaves uncovered by the receipts due by then; with the minimum and maximum lot sizes and the
+// rounding value) and proposed as a draft purchase requisition of the material in its base unit, an
+// item per lot, raised by the person who started the run in the company's currency at the material's
+// valuation price at the plant (zero when it has none), naming the planning data's account and needed
+// by the run's day, or for period lots by the first lot's day (`lot_schedule` gives each lot's).
+// Before it plans, the run cancels the plant's earlier proposals still its own: drafts no person
+// changed since a run proposed them. A proposal a person changed or submitted is theirs from then on
+// and is never touched; a requisition a person raised is never touched either. The run's lines say
+// what it counted and proposed per material, and the receipts due after a demand they would have
+// covered (`receipts_late`), which a buyer could bring forward. The plant is an active plant of a
+// company the caller may act in (422 `mrp.plant_invalid`); a run of the plant already queued is 409
 // `mrp.run_in_progress`, whose detail names it. A business problem while planning (the company's
 // requisition number range exhausted, the account no longer postable, the requester no longer active,
 // an open quantity in a unit the material no longer has: `mrp.unit_not_convertible`; a shortage

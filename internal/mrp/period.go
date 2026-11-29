@@ -3,7 +3,6 @@ package mrp
 import (
 	"fmt"
 	"math/big"
-	"slices"
 	"time"
 
 	"github.com/mustie7iy/agentic-erp/internal/money"
@@ -20,9 +19,12 @@ import (
 // falls below the reorder point in it. The lot is bounded and rounded as
 // lot for lot is (bounded), and what it brings counts towards the next
 // periods. Demand overdue is needed on the run's day, the day a plant
-// already below its reorder point needs its first lot. Receipts carry no
-// date of their own here (the reads' open quantities), so they count
-// from the run's day, as the reorder point procedure counts them.
+// already below its reorder point needs its first lot. Since dated
+// receipts (dated.go) the projection is twofold: against the reorder
+// point every open receipt counts from the run's day, as the reorder
+// point procedure counts them, and against the demand only the stock and
+// the receipts due by its day, so a period whose demand a receipt due
+// later leaves uncovered needs what is uncovered, whichever is more.
 
 // lot is a quantity a run proposes, needed by a day.
 type lot struct {
@@ -30,7 +32,8 @@ type lot struct {
 	due      time.Time
 }
 
-// dated is a demand of a material in its base unit due on a day.
+// dated is a demand or a receipt of a material in its base unit due on
+// a day.
 type dated struct {
 	day      time.Time
 	quantity *big.Rat
@@ -59,30 +62,30 @@ func periodStart(procedure string, day time.Time) time.Time {
 	return day
 }
 
-// projection is a material's quantity projected through its demand by
-// day, against its reorder point, and the lots proposed so far.
+// projection is a material's quantity projected through its timeline,
+// against its reorder point the stock and every receipt less the demand
+// so far (projected) and against the demand the stock and the receipts
+// due so far less it (dated), with the lots proposed so far in both.
 type projection struct {
-	reorderPoint, projected *big.Rat
-	lots                    []lot
+	reorderPoint, projected, dated *big.Rat
+	lots                           []lot
 }
 
-// periodLots sizes a material's demand by period from the run's day: the
-// lots a run proposes, in the order of their days, none while the
-// projection stays at or above the reorder point. More than MaxLots lots
-// over the periods is 409 mrp.too_many_lots, naming the material.
-func (l LotSizing) periodLots(reorderPoint, supply *big.Rat, demand []dated, day time.Time, material string) ([]lot, error) {
-	// The run's day leads, with nothing due: a plant below its reorder
-	// point before any demand needs its first lot that day.
-	days := append([]dated{{day: day, quantity: new(big.Rat)}}, demand...)
-	for i := range days {
-		if days[i].day.Before(day) {
-			days[i].day = day
-		}
-	}
-	slices.SortStableFunc(days, func(a, b dated) int { return a.day.Compare(b.day) })
-	p := projection{reorderPoint: reorderPoint, projected: new(big.Rat).Set(supply)}
-	for i := 0; i < len(days); {
-		n, err := l.period(&p, days[i:], material)
+// need is what the projection lacks: what brings it back to the reorder
+// point or the dated one back to zero, whichever is more; zero or less
+// when neither falls short.
+func (p *projection) need() *big.Rat {
+	return money.MaxRat(new(big.Rat).Sub(p.reorderPoint, p.projected), new(big.Rat).Neg(p.dated))
+}
+
+// periodLots sizes a material's timeline (timeline) by period from the
+// run's day: the lots a run proposes, in the order of their days, none
+// while the projection lacks nothing. More than MaxLots lots over the
+// periods is 409 mrp.too_many_lots, naming the material.
+func (l LotSizing) periodLots(reorderPoint, stock, receipts *big.Rat, events []event, material string) ([]lot, error) {
+	p := projection{reorderPoint: reorderPoint, projected: new(big.Rat).Add(stock, receipts), dated: new(big.Rat).Set(stock)}
+	for i := 0; i < len(events); {
+		n, err := l.period(&p, events[i:], material)
 		if err != nil {
 			return nil, err
 		}
@@ -91,29 +94,40 @@ func (l LotSizing) periodLots(reorderPoint, supply *big.Rat, demand []dated, day
 	return p.lots, nil
 }
 
-// period projects the demand of the period the first of days falls in
-// and proposes its lots, needed by its first requirement date, when the
-// projection falls below the reorder point in it; it returns how many
-// of days were the period's.
-func (l LotSizing) period(p *projection, days []dated, material string) (int, error) {
-	start := periodStart(l.Procedure, days[0].day)
+// period projects the receipts and demand of the period the first of
+// events falls in and proposes its lots, of the most the projection
+// lacks in it, needed by its first requirement date, the first day it
+// lacks anything; it returns how many of events were the period's.
+func (l LotSizing) period(p *projection, events []event, material string) (int, error) {
+	start := periodStart(l.Procedure, events[0].day)
 	var first *time.Time
+	need := new(big.Rat)
 	n := 0
-	for ; n < len(days) && periodStart(l.Procedure, days[n].day).Equal(start); n++ {
-		p.projected.Sub(p.projected, days[n].quantity)
-		if first == nil && p.projected.Cmp(p.reorderPoint) < 0 {
-			first = &days[n].day
+	for ; n < len(events) && periodStart(l.Procedure, events[n].day).Equal(start); n++ {
+		x := events[n]
+		if x.receipt {
+			p.dated.Add(p.dated, x.quantity)
+			continue
+		}
+		p.projected.Sub(p.projected, x.quantity)
+		p.dated.Sub(p.dated, x.quantity)
+		if q := p.need(); q.Cmp(need) > 0 {
+			need = q
+			if first == nil {
+				first = &events[n].day
+			}
 		}
 	}
 	if first == nil {
 		return n, nil
 	}
-	quantities, err := l.bounded(money.CeilQuantity(new(big.Rat).Sub(p.reorderPoint, p.projected)), material)
+	quantities, err := l.bounded(money.CeilQuantity(need), material)
 	if err != nil {
 		return 0, err
 	}
 	for _, q := range quantities {
 		p.projected.Add(p.projected, q)
+		p.dated.Add(p.dated, q)
 	}
 	if p.lots = append(p.lots, onDay(quantities, *first)...); len(p.lots) > MaxLots {
 		return 0, problem.Conflict("mrp.too_many_lots", fmt.Sprintf("Material %s needs more than %d lots over its %s periods, more than a run "+

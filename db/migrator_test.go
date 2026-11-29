@@ -68,10 +68,10 @@ func downRefused(t *testing.T, down string, tenant uuid.UUID, rows []stmt, want 
 // 000500 (the forecast's receipts, T53l1), and batch 98S's of 000503 and
 // 000502 (returns to the supplier) and of 000505 and 000504 (customer
 // returns into stock), batch 99S's of 000506 (period lot sizes), batch
-// 100S's of 000507 (movement reasons) and 000508 (partial goods issues)
-// and batch 100F's of 000510 (settlement runs) revert what their ups added,
-// so that each up applies again after its down (06 §6.4: a down reverts its
-// up, and
+// 100S's of 000507 (movement reasons) and 000508 (partial goods issues),
+// batch 100F's of 000510 (settlement runs) and batch 101S's of 000511
+// (receipts due late) revert what their ups added, so that each up applies
+// again after its down (06 §6.4: a down reverts its up, and
 // TestMigrationsRevertCleanly, reverting the whole chain, would not see
 // one that left its columns behind).
 func TestDownsRevert(t *testing.T) {
@@ -88,6 +88,7 @@ func TestDownsRevert(t *testing.T) {
 		// the case in a failure.
 		check string
 	}{
+		{[]string{"000511_mrp_receipts_late"}, "mrp", "run_line", "receipts_late", ""},
 		{[]string{"000506_mrp_period_lots"}, "mrp", "run_line_lot", "needed_by", ""},
 		{[]string{"000496_cycle_count_removal"}, "inventory", "cycle_count_material", "status", ""},
 		{[]string{"000495_material_measures"}, "materials", "unit_measure", "gtin", ""},

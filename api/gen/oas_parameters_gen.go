@@ -32804,6 +32804,64 @@ func decodeGetCycleCountAbcApplicationParams(args [1]string, argsEscaped bool, r
 	return params, nil
 }
 
+// GetCycleCountAbcSharesParams is parameters of getCycleCountAbcShares operation.
+type GetCycleCountAbcSharesParams struct {
+	// The plant.
+	PlantID uuid.UUID
+}
+
+func unpackGetCycleCountAbcSharesParams(packed middleware.Parameters) (params GetCycleCountAbcSharesParams) {
+	{
+		key := middleware.ParameterKey{
+			Name: "plant_id",
+			In:   "query",
+		}
+		params.PlantID = packed[key].(uuid.UUID)
+	}
+	return params
+}
+
+func decodeGetCycleCountAbcSharesParams(args [0]string, argsEscaped bool, r *http.Request) (params GetCycleCountAbcSharesParams, _ error) {
+	q := uri.NewQueryDecoder(r.URL.Query())
+	// Decode query: plant_id.
+	if err := func() error {
+		cfg := uri.QueryParameterDecodingConfig{
+			Name:    "plant_id",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.HasParam(cfg); err == nil {
+			if err := q.DecodeParam(cfg, func(d uri.Decoder) error {
+				val, err := d.DecodeValue()
+				if err != nil {
+					return err
+				}
+
+				c, err := conv.ToUUID(val)
+				if err != nil {
+					return err
+				}
+
+				params.PlantID = c
+				return nil
+			}); err != nil {
+				return err
+			}
+		} else {
+			return err
+		}
+		return nil
+	}(); err != nil {
+		return params, &ogenerrors.DecodeParamError{
+			Name: "plant_id",
+			In:   "query",
+			Err:  err,
+		}
+	}
+	return params, nil
+}
+
 // GetCycleCountIndicatorParams is parameters of getCycleCountIndicator operation.
 type GetCycleCountIndicatorParams struct {
 	// Resource identifier (UUIDv7).

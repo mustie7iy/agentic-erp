@@ -22,21 +22,28 @@ import (
 // less its demand: its confirmed sales orders' and the intercompany
 // orders' and stock transport orders' it supplies and has not issued;
 // below the reorder point, the shortage is what brings it back there,
-// rounded up to six decimals, and is proposed as a requisition, sized
-// by the plan's lot sizing procedure (lotsize.go), by period from the
-// demand's days for a period procedure (period.go).
+// and, when more, what of the demand the stock and the receipts due by
+// its day do not cover (dated.go), rounded up to six decimals, and is
+// proposed as a requisition, sized by the plan's lot sizing procedure
+// (lotsize.go), by period from the demand's and receipts' days for a
+// period procedure (period.go).
 
-// counts are a run's quantities by material in the base unit, and its
-// demand by the day it is due.
+// counts are a run's quantities by material in the base unit, its
+// demand by the day it is due and its receipts by the day each is due
+// (arriving).
 type counts struct {
 	demand, stock, receipts map[uuid.UUID]*big.Rat
-	due                     map[uuid.UUID][]dated
+	due, arriving           map[uuid.UUID][]dated
 }
 
 // count reads the plant's demand, stock and open receipts of the planned
-// materials, the taken-over proposals' receipts added (settle).
+// materials, the taken-over proposals' receipts added (settle): purchase
+// orders by the day each item is due and proposals by the day each is
+// needed by; a stock transport order carries no delivery date, so it is
+// due on the run's day.
 func (e *Endpoints) count(ctx context.Context, w *work) (counts, error) {
-	c := counts{demand: map[uuid.UUID]*big.Rat{}, stock: map[uuid.UUID]*big.Rat{}, receipts: w.receipts, due: map[uuid.UUID][]dated{}}
+	c := counts{demand: map[uuid.UUID]*big.Rat{}, stock: map[uuid.UUID]*big.Rat{}, receipts: map[uuid.UUID]*big.Rat{}, due: map[uuid.UUID][]dated{},
+		arriving: map[uuid.UUID][]dated{}}
 	demand, err := e.demand(ctx, w)
 	if err != nil {
 		return counts{}, err
@@ -59,11 +66,11 @@ func (e *Endpoints) count(ctx context.Context, w *work) (counts, error) {
 	if err != nil {
 		return counts{}, fmt.Errorf("mrp: stock transport orders to plant %s: %w", w.plant.Code, err)
 	}
-	open := make([]Due, 0, len(receipts)+len(transports))
-	for _, o := range append(receipts, transports...) {
-		open = append(open, Due{Open: o}) // receipts carry no day (period.go)
+	receipts = append(receipts, w.taken...)
+	for _, o := range transports {
+		receipts = append(receipts, Due{Open: o, Day: w.day})
 	}
-	return c, w.tally(open, c.receipts, nil)
+	return c, w.tally(receipts, c.receipts, c.arriving)
 }
 
 // demand is what the plant must supply of the planned materials by the
@@ -99,13 +106,15 @@ func (e *Endpoints) demand(ctx context.Context, w *work) ([]Due, error) {
 }
 
 // shortage is what brings the available quantity (stock plus receipts
-// less demand) back to the reorder point, rounded up to six decimals;
-// zero when it is not below it.
-func shortage(reorderPoint, available *big.Rat) *big.Rat {
-	if available.Cmp(reorderPoint) >= 0 {
+// less demand) back to the reorder point or, when more, what the stock
+// and the receipts due in time do not cover of the demand (cover),
+// rounded up to six decimals; zero when neither falls short.
+func shortage(reorderPoint, available, uncovered *big.Rat) *big.Rat {
+	short := money.MaxRat(new(big.Rat).Sub(reorderPoint, available), uncovered)
+	if short.Sign() <= 0 {
 		return new(big.Rat)
 	}
-	return money.CeilQuantity(new(big.Rat).Sub(reorderPoint, available))
+	return money.CeilQuantity(short)
 }
 
 // net counts the planned materials and proposes a requisition for each
@@ -140,19 +149,21 @@ func (e *Endpoints) net(ctx context.Context, tx pgx.Tx, w *work) error {
 }
 
 // sized is a planned material's line and the lots it proposes: its
-// shortage below the reorder point sized by the plan's procedure, by
-// period from the demand's days for a period procedure, every other
+// shortage (shortage) sized by the plan's procedure, by period from the
+// days of its demand and receipts for a period procedure, every other
 // lot needed by the run's day. A period-sized line keeps its lots with
-// their days (Schedule).
+// their days (Schedule); a line whose demand a receipt due later leaves
+// uncovered reports the receipts due late (ReceiptsLate).
 func sized(pl Plan, w *work, c counts) (Line, []lot, error) {
 	m := w.materials[pl.MaterialID]
 	rop, demand, stock, receipts := money.ParseRat(pl.ReorderPoint), orZero(c.demand[m.ID]), orZero(c.stock[m.ID]), orZero(c.receipts[m.ID])
-	supply := new(big.Rat).Add(stock, receipts)
-	available := new(big.Rat).Sub(supply, demand)
-	short := shortage(rop, available)
+	available := new(big.Rat).Sub(new(big.Rat).Add(stock, receipts), demand)
+	events := eventsOf(c, m.ID, w.day)
+	uncovered, late := cover(stock, events)
+	short := shortage(rop, available, uncovered)
 	var lots []lot
 	if pl.Lots.periodic() {
-		ls, err := pl.Lots.periodLots(rop, supply, c.due[m.ID], w.day, m.Number)
+		ls, err := pl.Lots.periodLots(rop, stock, receipts, events, m.Number)
 		if err != nil {
 			return Line{}, nil, err
 		}
@@ -167,6 +178,12 @@ func sized(pl Plan, w *work, c counts) (Line, []lot, error) {
 	l := Line{MaterialID: m.ID, Unit: m.BaseUnit, ReorderPoint: money.PlainQuantity(rop), Demand: money.PlainQuantity(demand),
 		Stock: money.PlainQuantity(stock), Receipts: money.PlainQuantity(receipts), Shortage: money.PlainQuantity(short), LotSize: pl.Lots.Procedure,
 		Proposed: money.PlainQuantity(sum(lots))}
+	// Rounded down to a quantity's decimals, so what is reported is never
+	// more than the receipts, nor a zero that is no report.
+	if late = money.FloorQuantity(late); late.Sign() > 0 {
+		q := money.PlainQuantity(late)
+		l.ReceiptsLate = &q
+	}
 	if pl.Lots.periodic() {
 		for _, x := range lots {
 			l.Schedule = append(l.Schedule, LotDue{Quantity: money.PlainQuantity(x.quantity), NeededBy: x.due})
@@ -213,17 +230,18 @@ func writeRun(ctx context.Context, tx pgx.Tx, p reqctx.Principal, w work) error 
 	n := len(w.lines)
 	mats, units, rops, demands, stocks, receipts, shorts := make([]uuid.UUID, n), make([]string, n), make([]string, n), make([]string, n),
 		make([]string, n), make([]string, n), make([]string, n)
-	reqs, numbers, procs, proposed, lots := make([]*uuid.UUID, n), make([]*string, n), make([]string, n), make([]string, n), make([]*int32, n)
+	reqs, numbers, procs, proposed, lots, late := make([]*uuid.UUID, n), make([]*string, n), make([]string, n), make([]string, n), make([]*int32, n),
+		make([]*string, n)
 	for i, l := range w.lines {
 		mats[i], units[i], rops[i], demands[i], stocks[i], receipts[i], shorts[i] = l.MaterialID, l.Unit, l.ReorderPoint, l.Demand, l.Stock, l.Receipts, l.Shortage
-		reqs[i], numbers[i], procs[i], proposed[i], lots[i] = l.RequisitionID, l.RequisitionNumber, l.LotSize, l.Proposed, l.Lots
+		reqs[i], numbers[i], procs[i], proposed[i], lots[i], late[i] = l.RequisitionID, l.RequisitionNumber, l.LotSize, l.Proposed, l.Lots, l.ReceiptsLate
 	}
 	if _, err := tx.Exec(ctx, `INSERT INTO mrp.run_line (tenant_id, run_id, material_id, uom_code, reorder_point, demand, stock, receipts, shortage,
-			requisition_id, requisition_number, lot_size, proposed, lots)
-		SELECT $1, $2, m, u, r::numeric, d::numeric, s::numeric, x::numeric, sh::numeric, q, qn, ls, pr::numeric, lt
+			requisition_id, requisition_number, lot_size, proposed, lots, receipts_late)
+		SELECT $1, $2, m, u, r::numeric, d::numeric, s::numeric, x::numeric, sh::numeric, q, qn, ls, pr::numeric, lt, rl::numeric
 		FROM unnest($3::uuid[], $4::text[], $5::text[], $6::text[], $7::text[], $8::text[], $9::text[], $10::uuid[], $11::text[], $12::text[],
-			$13::text[], $14::int[]) AS t(m, u, r, d, s, x, sh, q, qn, ls, pr, lt)`, p.TenantID, w.run.ID, mats, units, rops, demands, stocks, receipts,
-		shorts, reqs, numbers, procs, proposed, lots); err != nil {
+			$13::text[], $14::int[], $15::text[]) AS t(m, u, r, d, s, x, sh, q, qn, ls, pr, lt, rl)`, p.TenantID, w.run.ID, mats, units, rops, demands, stocks,
+		receipts, shorts, reqs, numbers, procs, proposed, lots, late); err != nil {
 		return fmt.Errorf("mrp: lines of planning run %s: %w", w.run.ID, err)
 	}
 	if err := writeSchedules(ctx, tx, p, w); err != nil {

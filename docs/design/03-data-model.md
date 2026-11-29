@@ -7602,6 +7602,7 @@ erDiagram
     text lot_size "the plan's procedure"
     numeric proposed "the shortage or more; null before 000486"
     integer lots "with a requisition: its items"
+    numeric receipts_late "due after an uncovered demand; null for none"
     uuid requisition_id "procurement"
     text requisition_number }
   run_line_lot { uuid run_id PK
@@ -7653,7 +7654,11 @@ erDiagram
   sizing procedure it sized by (`run_line_lot_size_check`) and what it
   proposed, the shortage or more, above zero exactly with a shortage, in
   one lot or more exactly then (`run_line_lots`); a line written before
-  000486 names neither, read as the shortage in one lot.
+  000486 names neither, read as the shortage in one lot. Since 000511
+  (dated receipts) the receipts due after the first day the stock and the
+  receipts due by then do not cover the demand (`receipts_late`), above
+  zero, not above the receipts and only with a shortage
+  (`run_line_receipts_late`); null when none is late and before 000511.
   Insert-only (`run_line_immutable`).
 - `mrp.run_line_lot` (migration 000506, period lot sizes): a lot a
   period-sized line proposed (`run_line_lot_line_fkey`), numbered 1 to
