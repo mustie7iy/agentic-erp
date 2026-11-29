@@ -17166,7 +17166,7 @@ step_batches() {
 # a shortage refuses nothing. Wade's delivery of the second takes its 40
 # confirmed hinges; more is refused naming what is confirmed, and so is a
 # delivery from the Montreal plant. Wade enters 50 more and moves 48 into
-# quality inspection (S1c3); Sally's change of the third order to 5
+# quality inspection (S1c3); Sally's change of the third order to 4
 # confirms the 2 unrestricted; once Wade releases them, her change to 6
 # confirms all 6. A door latch with a
 # replenishment lead time is confirmed beyond its stock for an order asked
@@ -17244,7 +17244,7 @@ step_available_to_promise() {
     createOutboundDelivery -body "{\"sales_order_id\": \"$second\", \"plant_id\": \"$PLANT\", \"storage_location_id\": \"$MAIN_STORE\"}"
   expect "the delivery's quantity" "$(field '.items[0].quantity.value')" 40
   say "Wade enters 50 more hinges, and moves 48 of them into quality inspection at once (322, S1c3): a sample showed"
-  say "loose pins. Stock in quality inspection is not available: Sally raises the third order to 5, and its change"
+  say "loose pins. Stock in quality inspection is not available: Northwind cuts the third order to 4, and its change"
   say "confirms the 2 left unrestricted:"
   QUIET=1 api 201 '' createMaterialDocument -body "{\"movement_type\": \"561\", \"items\": [{\"material_id\": \"$hinge\", \"plant_id\": \"$PLANT\",
       \"storage_location_id\": \"$MAIN_STORE\", \"quantity\": {\"value\": \"50\", \"unit\": \"EA\"}}]}"
@@ -17257,7 +17257,7 @@ step_available_to_promise() {
   as sally
   QUIET=1 api 200 '' getSalesOrder -p "id=$third"
   api 200 '"sales order \(.document_number): \(.items[0].quantity.value) ordered, \(.items[0].confirmed_quantity.value) confirmed"' \
-    changeSalesOrder -p "id=$third" -if-match "$ETAG" -body '{"reason": "Northwind takes 5", "items": [{"item_no": 1, "quantity": {"value": "5", "unit": "EA"}}]}'
+    changeSalesOrder -p "id=$third" -if-match "$ETAG" -body '{"reason": "Northwind takes 4", "items": [{"item_no": 1, "quantity": {"value": "4", "unit": "EA"}}]}'
   expect "the third order's confirmed quantity, 48 in quality inspection" "$(field '.items[0].confirmed_quantity.value')" 2
   as wade
   say "The inspection passes; Wade releases the 48 to unrestricted stock (321). Sally raises the third order to 6, and"
