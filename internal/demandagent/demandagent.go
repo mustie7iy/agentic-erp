@@ -65,8 +65,8 @@ var Reads = []string{"getMaterial", "listMaterials", "listMaterialDocuments", "g
 // write of stock transport orders (their creation and cancellation);
 // every write of sales orders, returns orders and their deliveries (a
 // trade compliance block's release by hand and a goods issue's reversal
-// included, S2s, S2b3, and partial goods issues and their reversals,
-// S2b5); every write of requisitions and purchase orders, the
+// included, S2s, S2b3, partial goods issues and their reversals, S2b5,
+// and the customer's proof of delivery, S2a2); every write of requisitions and purchase orders, the
 // replenishment agent's never list (with a schedule line and its
 // call-off, which creates an order, and the GR/IR clearing); every write
 // of an RFQ (created, published, awarded, cancelled, closed); a planning
@@ -83,6 +83,7 @@ var Never = []string{
 	"createCycleCountAbcApplication",
 	"createSalesOrder", "captureSalesOrder", "createSalesOrderUpload", "confirmSalesOrder", "releaseSalesOrderCreditBlock", "changeSalesOrder",
 	"cancelSalesOrder", "confirmSalesDelivery", "createOutboundDelivery", "pickOutboundDelivery", "releaseOutboundDeliveryTradeComplianceBlock",
+	"confirmOutboundDeliveryProofOfDelivery",
 	"createReturnsOrder", "confirmReturnsOrder", "confirmReturnReceipt",
 	"createRequisition", "updateRequisition", "submitRequisition", "cancelRequisition",
 	"createPurchaseOrder", "updatePurchaseOrder", "releasePurchaseOrder", "closePurchaseOrder", "cancelPurchaseOrder",

@@ -65,6 +65,7 @@ const (
 	CompleteCloseTaskOperation                           OperationName = "CompleteCloseTask"
 	CompleteYearCloseTaskOperation                       OperationName = "CompleteYearCloseTask"
 	ConfirmDunningRunOperation                           OperationName = "ConfirmDunningRun"
+	ConfirmOutboundDeliveryProofOfDeliveryOperation      OperationName = "ConfirmOutboundDeliveryProofOfDelivery"
 	ConfirmReturnReceiptOperation                        OperationName = "ConfirmReturnReceipt"
 	ConfirmReturnsOrderOperation                         OperationName = "ConfirmReturnsOrder"
 	ConfirmSalesDeliveryOperation                        OperationName = "ConfirmSalesDelivery"

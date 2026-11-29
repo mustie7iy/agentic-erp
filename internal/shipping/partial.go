@@ -167,7 +167,9 @@ func writePartial(ctx context.Context, tx pgx.Tx, p reqctx.Principal, d Delivery
 // once: the delivery read under its row lock (ADR-0008) at the version
 // the caller read, whatever its status; an issue it does not have is
 // refused (422 shipping.unknown_goods_issue), as is one reversed already
-// (409 shipping.goods_issue_reversed). Inventory posts the issue's 601's
+// (409 shipping.goods_issue_reversed), as is any once the customer's
+// receipt is confirmed (409 shipping.proof_of_delivery_recorded, S2a2).
+// Inventory posts the issue's 601's
 // reversal, a 602 naming it, as the goods issue's reversal does
 // (ReverseForDelivery); sales then reverses the issue's delivery of the
 // order under the order's lock and the availability check's locks
@@ -186,6 +188,9 @@ func (e *Endpoints) ReversePartialGoodsIssue(ctx context.Context, id uuid.UUID, 
 		return Delivery{}, err
 	}
 	if err := ifMatch(d.Version); err != nil {
+		return Delivery{}, err
+	}
+	if err := proofRecorded(d); err != nil {
 		return Delivery{}, err
 	}
 	pi, err := partialIssue(d, no)

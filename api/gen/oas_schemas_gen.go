@@ -29208,6 +29208,81 @@ type ConfirmDunningRunUnprocessableEntity Problem
 
 func (*ConfirmDunningRunUnprocessableEntity) confirmDunningRunRes() {}
 
+type ConfirmOutboundDeliveryProofOfDeliveryBadRequest Problem
+
+func (*ConfirmOutboundDeliveryProofOfDeliveryBadRequest) confirmOutboundDeliveryProofOfDeliveryRes() {
+}
+
+type ConfirmOutboundDeliveryProofOfDeliveryForbidden Problem
+
+func (*ConfirmOutboundDeliveryProofOfDeliveryForbidden) confirmOutboundDeliveryProofOfDeliveryRes() {}
+
+type ConfirmOutboundDeliveryProofOfDeliveryNotFound Problem
+
+func (*ConfirmOutboundDeliveryProofOfDeliveryNotFound) confirmOutboundDeliveryProofOfDeliveryRes() {}
+
+// ConfirmOutboundDeliveryProofOfDeliveryOKHeaders wraps OutboundDelivery with response headers.
+type ConfirmOutboundDeliveryProofOfDeliveryOKHeaders struct {
+	ETag               OptString
+	IdempotentReplayed OptBool
+	Response           OutboundDelivery
+}
+
+// GetETag returns the value of ETag.
+func (s *ConfirmOutboundDeliveryProofOfDeliveryOKHeaders) GetETag() OptString {
+	return s.ETag
+}
+
+// GetIdempotentReplayed returns the value of IdempotentReplayed.
+func (s *ConfirmOutboundDeliveryProofOfDeliveryOKHeaders) GetIdempotentReplayed() OptBool {
+	return s.IdempotentReplayed
+}
+
+// GetResponse returns the value of Response.
+func (s *ConfirmOutboundDeliveryProofOfDeliveryOKHeaders) GetResponse() OutboundDelivery {
+	return s.Response
+}
+
+// SetETag sets the value of ETag.
+func (s *ConfirmOutboundDeliveryProofOfDeliveryOKHeaders) SetETag(val OptString) {
+	s.ETag = val
+}
+
+// SetIdempotentReplayed sets the value of IdempotentReplayed.
+func (s *ConfirmOutboundDeliveryProofOfDeliveryOKHeaders) SetIdempotentReplayed(val OptBool) {
+	s.IdempotentReplayed = val
+}
+
+// SetResponse sets the value of Response.
+func (s *ConfirmOutboundDeliveryProofOfDeliveryOKHeaders) SetResponse(val OutboundDelivery) {
+	s.Response = val
+}
+
+func (*ConfirmOutboundDeliveryProofOfDeliveryOKHeaders) confirmOutboundDeliveryProofOfDeliveryRes() {}
+func (*ConfirmOutboundDeliveryProofOfDeliveryOKHeaders) pickOutboundDeliveryRes()                   {}
+func (*ConfirmOutboundDeliveryProofOfDeliveryOKHeaders) postOutboundDeliveryGoodsIssueRes()         {}
+func (*ConfirmOutboundDeliveryProofOfDeliveryOKHeaders) postOutboundDeliveryPartialGoodsIssueRes()  {}
+func (*ConfirmOutboundDeliveryProofOfDeliveryOKHeaders) releaseOutboundDeliveryTradeComplianceBlockRes() {
+}
+func (*ConfirmOutboundDeliveryProofOfDeliveryOKHeaders) reverseOutboundDeliveryGoodsIssueRes() {}
+func (*ConfirmOutboundDeliveryProofOfDeliveryOKHeaders) reverseOutboundDeliveryPartialGoodsIssueRes() {
+}
+
+type ConfirmOutboundDeliveryProofOfDeliveryPreconditionFailed Problem
+
+func (*ConfirmOutboundDeliveryProofOfDeliveryPreconditionFailed) confirmOutboundDeliveryProofOfDeliveryRes() {
+}
+
+type ConfirmOutboundDeliveryProofOfDeliveryPreconditionRequired Problem
+
+func (*ConfirmOutboundDeliveryProofOfDeliveryPreconditionRequired) confirmOutboundDeliveryProofOfDeliveryRes() {
+}
+
+type ConfirmOutboundDeliveryProofOfDeliveryUnprocessableEntity Problem
+
+func (*ConfirmOutboundDeliveryProofOfDeliveryUnprocessableEntity) confirmOutboundDeliveryProofOfDeliveryRes() {
+}
+
 type ConfirmReturnReceiptBadRequest Problem
 
 func (*ConfirmReturnReceiptBadRequest) confirmReturnReceiptRes() {}
@@ -29416,6 +29491,7 @@ func (*ConflictHeaders) closeRiskRes()                                   {}
 func (*ConflictHeaders) completeCloseTaskRes()                           {}
 func (*ConflictHeaders) completeYearCloseTaskRes()                       {}
 func (*ConflictHeaders) confirmDunningRunRes()                           {}
+func (*ConflictHeaders) confirmOutboundDeliveryProofOfDeliveryRes()      {}
 func (*ConflictHeaders) confirmReturnReceiptRes()                        {}
 func (*ConflictHeaders) confirmReturnsOrderRes()                         {}
 func (*ConflictHeaders) confirmSalesDeliveryRes()                        {}
@@ -90476,6 +90552,52 @@ func (o OptOutboundDeliveryGoodsIssue) Or(d OutboundDeliveryGoodsIssue) Outbound
 	return d
 }
 
+// NewOptOutboundDeliveryProofOfDelivery returns new OptOutboundDeliveryProofOfDelivery with value set to v.
+func NewOptOutboundDeliveryProofOfDelivery(v OutboundDeliveryProofOfDelivery) OptOutboundDeliveryProofOfDelivery {
+	return OptOutboundDeliveryProofOfDelivery{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptOutboundDeliveryProofOfDelivery is optional OutboundDeliveryProofOfDelivery.
+type OptOutboundDeliveryProofOfDelivery struct {
+	Value OutboundDeliveryProofOfDelivery
+	Set   bool
+}
+
+// IsSet returns true if OptOutboundDeliveryProofOfDelivery was set.
+func (o OptOutboundDeliveryProofOfDelivery) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptOutboundDeliveryProofOfDelivery) Reset() {
+	var v OutboundDeliveryProofOfDelivery
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptOutboundDeliveryProofOfDelivery) SetTo(v OutboundDeliveryProofOfDelivery) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptOutboundDeliveryProofOfDelivery) Get() (v OutboundDeliveryProofOfDelivery, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptOutboundDeliveryProofOfDelivery) Or(d OutboundDeliveryProofOfDelivery) OutboundDeliveryProofOfDelivery {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
 // NewOptOutboundDeliveryShipment returns new OptOutboundDeliveryShipment with value set to v.
 func NewOptOutboundDeliveryShipment(v OutboundDeliveryShipment) OptOutboundDeliveryShipment {
 	return OptOutboundDeliveryShipment{
@@ -92288,7 +92410,9 @@ func (s *OrgUnitUpdate) SetRegion(val OptNilString) {
 // An outbound delivery (SAP LIKP with its LIPS items): what of a sales order ships from a plant's
 // storage location, its picking and its goods issue. Never deleted; it changes only until its goods
 // issue is posted, but for its shipment (S2r), recorded once, also after the goods issue, and for the
-// goods issue's reversal (S2b3), once, and for its partial goods issues' reversals (S2b5).
+// goods issue's reversal (S2b3), once, and for its partial goods issues' reversals (S2b5), and for its
+// proof of delivery (S2a2), confirmed and corrected after the goods issue, which then reverses no
+// more.
 // Ref: #/components/schemas/OutboundDelivery
 type OutboundDelivery struct {
 	// The delivery's id.
@@ -92352,6 +92476,9 @@ type OutboundDelivery struct {
 	// Its screening by a trade compliance service (S2s, `listGTSMessages`); absent when no active `gts`
 	// connector screened its plant when it was created.
 	TradeCompliance OptOutboundDeliveryTradeCompliance `json:"trade_compliance"`
+	// The customer's receipt of it as confirmed (S2a2, `confirmOutboundDeliveryProofOfDelivery`), its
+	// latest correction's; absent until confirmed. Nothing is posted by it.
+	ProofOfDelivery OptOutboundDeliveryProofOfDelivery `json:"proof_of_delivery"`
 	// `created` until its goods issue is posted, then `goods_issued`, and `goods_issue_reversed` once its
 	// goods issue is reversed (S2b3). Open enumeration: clients must accept and preserve values not listed
 	// here; values may be added within /v1.
@@ -92502,6 +92629,11 @@ func (s *OutboundDelivery) GetShipment() OptOutboundDeliveryShipment {
 // GetTradeCompliance returns the value of TradeCompliance.
 func (s *OutboundDelivery) GetTradeCompliance() OptOutboundDeliveryTradeCompliance {
 	return s.TradeCompliance
+}
+
+// GetProofOfDelivery returns the value of ProofOfDelivery.
+func (s *OutboundDelivery) GetProofOfDelivery() OptOutboundDeliveryProofOfDelivery {
+	return s.ProofOfDelivery
 }
 
 // GetStatus returns the value of Status.
@@ -92672,6 +92804,11 @@ func (s *OutboundDelivery) SetShipment(val OptOutboundDeliveryShipment) {
 // SetTradeCompliance sets the value of TradeCompliance.
 func (s *OutboundDelivery) SetTradeCompliance(val OptOutboundDeliveryTradeCompliance) {
 	s.TradeCompliance = val
+}
+
+// SetProofOfDelivery sets the value of ProofOfDelivery.
+func (s *OutboundDelivery) SetProofOfDelivery(val OptOutboundDeliveryProofOfDelivery) {
+	s.ProofOfDelivery = val
 }
 
 // SetStatus sets the value of Status.
@@ -93406,6 +93543,242 @@ func (s *OutboundDeliveryPickItem) SetItemNo(val int32) {
 // SetQuantity sets the value of Quantity.
 func (s *OutboundDeliveryPickItem) SetQuantity(val Quantity) {
 	s.Quantity = val
+}
+
+// An outbound delivery's proof of delivery (S2a2; ADR-0083 As built S2a2): the customer's receipt of
+// it as confirmed, or as its latest correction has it. A difference is reported only: nothing is
+// returned, posted, credited or billed by it.
+// Ref: #/components/schemas/OutboundDeliveryProofOfDelivery
+type OutboundDeliveryProofOfDelivery struct {
+	// The day the customer received it.
+	ReceivedDate time.Time `json:"received_date"`
+	// Who signed for it at the customer; absent when not given.
+	SignedBy OptString `json:"signed_by"`
+	// When it, or its latest correction, was recorded.
+	RecordedAt time.Time `json:"recorded_at"`
+	// Who recorded it, or its latest correction.
+	RecordedBy uuid.UUID `json:"recorded_by"`
+	// That person's name when they recorded it.
+	RecordedByName string `json:"recorded_by_name"`
+	// Every item of the delivery, by item number.
+	Items []OutboundDeliveryProofOfDeliveryItem `json:"items"`
+}
+
+// GetReceivedDate returns the value of ReceivedDate.
+func (s *OutboundDeliveryProofOfDelivery) GetReceivedDate() time.Time {
+	return s.ReceivedDate
+}
+
+// GetSignedBy returns the value of SignedBy.
+func (s *OutboundDeliveryProofOfDelivery) GetSignedBy() OptString {
+	return s.SignedBy
+}
+
+// GetRecordedAt returns the value of RecordedAt.
+func (s *OutboundDeliveryProofOfDelivery) GetRecordedAt() time.Time {
+	return s.RecordedAt
+}
+
+// GetRecordedBy returns the value of RecordedBy.
+func (s *OutboundDeliveryProofOfDelivery) GetRecordedBy() uuid.UUID {
+	return s.RecordedBy
+}
+
+// GetRecordedByName returns the value of RecordedByName.
+func (s *OutboundDeliveryProofOfDelivery) GetRecordedByName() string {
+	return s.RecordedByName
+}
+
+// GetItems returns the value of Items.
+func (s *OutboundDeliveryProofOfDelivery) GetItems() []OutboundDeliveryProofOfDeliveryItem {
+	return s.Items
+}
+
+// SetReceivedDate sets the value of ReceivedDate.
+func (s *OutboundDeliveryProofOfDelivery) SetReceivedDate(val time.Time) {
+	s.ReceivedDate = val
+}
+
+// SetSignedBy sets the value of SignedBy.
+func (s *OutboundDeliveryProofOfDelivery) SetSignedBy(val OptString) {
+	s.SignedBy = val
+}
+
+// SetRecordedAt sets the value of RecordedAt.
+func (s *OutboundDeliveryProofOfDelivery) SetRecordedAt(val time.Time) {
+	s.RecordedAt = val
+}
+
+// SetRecordedBy sets the value of RecordedBy.
+func (s *OutboundDeliveryProofOfDelivery) SetRecordedBy(val uuid.UUID) {
+	s.RecordedBy = val
+}
+
+// SetRecordedByName sets the value of RecordedByName.
+func (s *OutboundDeliveryProofOfDelivery) SetRecordedByName(val string) {
+	s.RecordedByName = val
+}
+
+// SetItems sets the value of Items.
+func (s *OutboundDeliveryProofOfDelivery) SetItems(val []OutboundDeliveryProofOfDeliveryItem) {
+	s.Items = val
+}
+
+// The customer's receipt of a goods-issued outbound delivery (S2a2): the day it was received, who
+// signed for it if given, and the items received other than as issued.
+// Ref: #/components/schemas/OutboundDeliveryProofOfDeliveryInput
+type OutboundDeliveryProofOfDeliveryInput struct {
+	// The day the customer received it, from its goods issue's day (`goods_issue_date`) to the company's
+	// date today.
+	ReceivedDate time.Time `json:"received_date"`
+	// Who signed for it at the customer, as the proof names them; absent when not given. A person's name,
+	// kept as the customer's personal data (`GET /v1/personal-data-inventory`).
+	SignedBy OptString `json:"signed_by"`
+	// The items received other than as issued, each once; an item not named is received as issued.
+	Items []OutboundDeliveryProofOfDeliveryItemInput `json:"items"`
+}
+
+// GetReceivedDate returns the value of ReceivedDate.
+func (s *OutboundDeliveryProofOfDeliveryInput) GetReceivedDate() time.Time {
+	return s.ReceivedDate
+}
+
+// GetSignedBy returns the value of SignedBy.
+func (s *OutboundDeliveryProofOfDeliveryInput) GetSignedBy() OptString {
+	return s.SignedBy
+}
+
+// GetItems returns the value of Items.
+func (s *OutboundDeliveryProofOfDeliveryInput) GetItems() []OutboundDeliveryProofOfDeliveryItemInput {
+	return s.Items
+}
+
+// SetReceivedDate sets the value of ReceivedDate.
+func (s *OutboundDeliveryProofOfDeliveryInput) SetReceivedDate(val time.Time) {
+	s.ReceivedDate = val
+}
+
+// SetSignedBy sets the value of SignedBy.
+func (s *OutboundDeliveryProofOfDeliveryInput) SetSignedBy(val OptString) {
+	s.SignedBy = val
+}
+
+// SetItems sets the value of Items.
+func (s *OutboundDeliveryProofOfDeliveryInput) SetItems(val []OutboundDeliveryProofOfDeliveryItemInput) {
+	s.Items = val
+}
+
+// What the customer received of an outbound delivery's item (S2a2).
+// Ref: #/components/schemas/OutboundDeliveryProofOfDeliveryItem
+type OutboundDeliveryProofOfDeliveryItem struct {
+	// The delivery's item.
+	ItemNo int32 `json:"item_no"`
+	// What its goods issue and partial goods issues issued of it and were not reversed, in its unit, when
+	// the receipt was confirmed.
+	IssuedQuantity Quantity `json:"issued_quantity"`
+	// What the customer received of it, in its unit.
+	ReceivedQuantity Quantity `json:"received_quantity"`
+	// Issued less received, in its unit; 0 when received in full.
+	DifferenceQuantity Quantity `json:"difference_quantity"`
+	// Why less was received: `short` or `damaged`; absent when received in full. Open enumeration: clients
+	// must accept and preserve values not listed here; values may be added within /v1.
+	DifferenceReason OptString `json:"difference_reason"`
+}
+
+// GetItemNo returns the value of ItemNo.
+func (s *OutboundDeliveryProofOfDeliveryItem) GetItemNo() int32 {
+	return s.ItemNo
+}
+
+// GetIssuedQuantity returns the value of IssuedQuantity.
+func (s *OutboundDeliveryProofOfDeliveryItem) GetIssuedQuantity() Quantity {
+	return s.IssuedQuantity
+}
+
+// GetReceivedQuantity returns the value of ReceivedQuantity.
+func (s *OutboundDeliveryProofOfDeliveryItem) GetReceivedQuantity() Quantity {
+	return s.ReceivedQuantity
+}
+
+// GetDifferenceQuantity returns the value of DifferenceQuantity.
+func (s *OutboundDeliveryProofOfDeliveryItem) GetDifferenceQuantity() Quantity {
+	return s.DifferenceQuantity
+}
+
+// GetDifferenceReason returns the value of DifferenceReason.
+func (s *OutboundDeliveryProofOfDeliveryItem) GetDifferenceReason() OptString {
+	return s.DifferenceReason
+}
+
+// SetItemNo sets the value of ItemNo.
+func (s *OutboundDeliveryProofOfDeliveryItem) SetItemNo(val int32) {
+	s.ItemNo = val
+}
+
+// SetIssuedQuantity sets the value of IssuedQuantity.
+func (s *OutboundDeliveryProofOfDeliveryItem) SetIssuedQuantity(val Quantity) {
+	s.IssuedQuantity = val
+}
+
+// SetReceivedQuantity sets the value of ReceivedQuantity.
+func (s *OutboundDeliveryProofOfDeliveryItem) SetReceivedQuantity(val Quantity) {
+	s.ReceivedQuantity = val
+}
+
+// SetDifferenceQuantity sets the value of DifferenceQuantity.
+func (s *OutboundDeliveryProofOfDeliveryItem) SetDifferenceQuantity(val Quantity) {
+	s.DifferenceQuantity = val
+}
+
+// SetDifferenceReason sets the value of DifferenceReason.
+func (s *OutboundDeliveryProofOfDeliveryItem) SetDifferenceReason(val OptString) {
+	s.DifferenceReason = val
+}
+
+// An item of a delivery the customer received other than as issued (S2a2).
+// Ref: #/components/schemas/OutboundDeliveryProofOfDeliveryItemInput
+type OutboundDeliveryProofOfDeliveryItemInput struct {
+	// The delivery's item.
+	ItemNo int32 `json:"item_no"`
+	// What the customer received of it, zero or more, in the item's unit, at most what its goods issues
+	// issued and were not reversed.
+	ReceivedQuantity Quantity `json:"received_quantity"`
+	// Why less was received than issued: `short` (it did not arrive) or `damaged` (it arrived unusable).
+	// Required when less is received, refused when all is (422 `shipping.difference_reason_required`,
+	// `shipping.unexpected_difference_reason`). Another value is refused (422
+	// `shipping.unknown_difference_reason`). Open enumeration: clients must accept and preserve values not
+	// listed here; values may be added within /v1.
+	DifferenceReason OptString `json:"difference_reason"`
+}
+
+// GetItemNo returns the value of ItemNo.
+func (s *OutboundDeliveryProofOfDeliveryItemInput) GetItemNo() int32 {
+	return s.ItemNo
+}
+
+// GetReceivedQuantity returns the value of ReceivedQuantity.
+func (s *OutboundDeliveryProofOfDeliveryItemInput) GetReceivedQuantity() Quantity {
+	return s.ReceivedQuantity
+}
+
+// GetDifferenceReason returns the value of DifferenceReason.
+func (s *OutboundDeliveryProofOfDeliveryItemInput) GetDifferenceReason() OptString {
+	return s.DifferenceReason
+}
+
+// SetItemNo sets the value of ItemNo.
+func (s *OutboundDeliveryProofOfDeliveryItemInput) SetItemNo(val int32) {
+	s.ItemNo = val
+}
+
+// SetReceivedQuantity sets the value of ReceivedQuantity.
+func (s *OutboundDeliveryProofOfDeliveryItemInput) SetReceivedQuantity(val Quantity) {
+	s.ReceivedQuantity = val
+}
+
+// SetDifferenceReason sets the value of DifferenceReason.
+func (s *OutboundDeliveryProofOfDeliveryItemInput) SetDifferenceReason(val OptString) {
+	s.DifferenceReason = val
 }
 
 // The shipment a transport management system planned an outbound delivery in (S2r; ADR-0082 As built
@@ -100357,50 +100730,6 @@ func (*PickOutboundDeliveryForbidden) pickOutboundDeliveryRes() {}
 type PickOutboundDeliveryNotFound Problem
 
 func (*PickOutboundDeliveryNotFound) pickOutboundDeliveryRes() {}
-
-// PickOutboundDeliveryOKHeaders wraps OutboundDelivery with response headers.
-type PickOutboundDeliveryOKHeaders struct {
-	ETag               OptString
-	IdempotentReplayed OptBool
-	Response           OutboundDelivery
-}
-
-// GetETag returns the value of ETag.
-func (s *PickOutboundDeliveryOKHeaders) GetETag() OptString {
-	return s.ETag
-}
-
-// GetIdempotentReplayed returns the value of IdempotentReplayed.
-func (s *PickOutboundDeliveryOKHeaders) GetIdempotentReplayed() OptBool {
-	return s.IdempotentReplayed
-}
-
-// GetResponse returns the value of Response.
-func (s *PickOutboundDeliveryOKHeaders) GetResponse() OutboundDelivery {
-	return s.Response
-}
-
-// SetETag sets the value of ETag.
-func (s *PickOutboundDeliveryOKHeaders) SetETag(val OptString) {
-	s.ETag = val
-}
-
-// SetIdempotentReplayed sets the value of IdempotentReplayed.
-func (s *PickOutboundDeliveryOKHeaders) SetIdempotentReplayed(val OptBool) {
-	s.IdempotentReplayed = val
-}
-
-// SetResponse sets the value of Response.
-func (s *PickOutboundDeliveryOKHeaders) SetResponse(val OutboundDelivery) {
-	s.Response = val
-}
-
-func (*PickOutboundDeliveryOKHeaders) pickOutboundDeliveryRes()                        {}
-func (*PickOutboundDeliveryOKHeaders) postOutboundDeliveryGoodsIssueRes()              {}
-func (*PickOutboundDeliveryOKHeaders) postOutboundDeliveryPartialGoodsIssueRes()       {}
-func (*PickOutboundDeliveryOKHeaders) releaseOutboundDeliveryTradeComplianceBlockRes() {}
-func (*PickOutboundDeliveryOKHeaders) reverseOutboundDeliveryGoodsIssueRes()           {}
-func (*PickOutboundDeliveryOKHeaders) reverseOutboundDeliveryPartialGoodsIssueRes()    {}
 
 type PickOutboundDeliveryPreconditionFailed Problem
 
@@ -132071,6 +132400,7 @@ func (*TooManyRequestsHeaders) closeRiskRes()                                   
 func (*TooManyRequestsHeaders) completeCloseTaskRes()                           {}
 func (*TooManyRequestsHeaders) completeYearCloseTaskRes()                       {}
 func (*TooManyRequestsHeaders) confirmDunningRunRes()                           {}
+func (*TooManyRequestsHeaders) confirmOutboundDeliveryProofOfDeliveryRes()      {}
 func (*TooManyRequestsHeaders) confirmReturnReceiptRes()                        {}
 func (*TooManyRequestsHeaders) confirmReturnsOrderRes()                         {}
 func (*TooManyRequestsHeaders) confirmSalesDeliveryRes()                        {}
@@ -133094,6 +133424,7 @@ func (*UnauthorizedHeaders) closeRiskRes()                                   {}
 func (*UnauthorizedHeaders) completeCloseTaskRes()                           {}
 func (*UnauthorizedHeaders) completeYearCloseTaskRes()                       {}
 func (*UnauthorizedHeaders) confirmDunningRunRes()                           {}
+func (*UnauthorizedHeaders) confirmOutboundDeliveryProofOfDeliveryRes()      {}
 func (*UnauthorizedHeaders) confirmReturnReceiptRes()                        {}
 func (*UnauthorizedHeaders) confirmReturnsOrderRes()                         {}
 func (*UnauthorizedHeaders) confirmSalesDeliveryRes()                        {}

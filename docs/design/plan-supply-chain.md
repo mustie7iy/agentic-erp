@@ -933,9 +933,47 @@ issue is reversed on its own.
   and the planning run's demand by day, ADR-0083 As built S2b5 ("With
   S1c2, S2b4 and S2k3").
 
+#### S2a2 Proof of delivery confirmed by a person
+
+One item of the leaf "later: delivery variants" (lane podproof,
+2026-11-28); what is left of it stays a leaf.
+
+**Capability.** A sales administrator records that the customer received
+a goods-issued delivery: the day, who signed for it if given, and per
+item what was received, with the reason (short or damaged) where less
+than was issued; a later call corrects it. Nothing moves in stock and
+nothing is posted.
+
+- **Adds:** `POST /v1/outbound-deliveries/{id}:confirmProofOfDelivery`
+  (`If-Match`, `shipping.delivery.write`, human-only); the delivery's
+  `proof_of_delivery`, also on OutboundDeliveryChanged (naming no
+  person); `shipping.outbound_delivery_proof` and `_proof_item`
+  (migration 000509); the problem codes `shipping.invalid_received_date`,
+  `shipping.exceeds_issued_quantity`, `shipping.difference_reason_required`,
+  `shipping.unexpected_difference_reason`,
+  `shipping.unknown_difference_reason` and
+  `shipping.proof_of_delivery_recorded`; the signer's and recorder's
+  names in the personal data inventory.
+- **Decided by default (ADR-0083 As built S2a2):** confirmed as a whole
+  once the goods issue closes the delivery, its partial goods issues
+  with it; reasons a fixed open list (`short`, `damaged`), not the
+  configured movement reasons; an item not named received as issued;
+  once confirmed the goods issue and partial goods issues are not
+  reversed (a return takes goods back).
+- **Walkthrough:** `step_goods_issue` (`goods_issue_partial`): the
+  delivery of 10 brackets issued as 6 and 4 is refused a proof before its
+  goods issue, then confirmed with 9 received, 1 short; stock, the order
+  and billing unchanged; its goods issue then not reversed.
+- **Acceptance:** the proof is recorded once and corrected in full; it
+  changes no stock, posting, billing or revenue.
+- **As built** (2026-11-28): ADR-0083 As built S2a2, migration 000509.
+
 **Later for Shipping and delivery:** packing and handling units, shipping
-points and routes, delivery split and grouping, proof of delivery,
-delivery notes, the returns deliveries S2b4 left (its Later), the
+points and routes, delivery split and grouping, a proof of delivery a
+carrier or transport system reports, billing and revenue held until the
+proof of delivery (a money rule for the product owner), a difference
+raising a return, credit memo or claim, proof of delivery required per
+customer, delivery notes, the returns deliveries S2b4 left (its Later), the
 order-to-delivery variants of `plan-breadth-week2.md` §T78c.
 
 ### S2c Physical inventory count documents (pilot)

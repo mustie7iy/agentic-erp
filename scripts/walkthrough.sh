@@ -16119,7 +16119,9 @@ step_goods_issue() {
 # the rest. Sally bills the order after the first truck: 6 brackets. The
 # goods issue then issues the 4 by a second 601 and closes the delivery,
 # and the second bill takes the 4. Both issues' costs count in the
-# bracket's cost of sales (goods_issue_margin).
+# bracket's cost of sales (goods_issue_margin). Its proof of delivery,
+# refused before the goods issue, then confirms 9 received and 1 short
+# (goods_issue_proof, S2a2).
 goods_issue_partial() {
   local order delivery tag sales first rest
   as sally
@@ -16152,6 +16154,10 @@ goods_issue_partial() {
   say "A partial goods issue of the 4 left is refused: the goods issue issues the rest and closes the delivery:"
   refused 422 shipping.issues_whole_delivery postOutboundDeliveryPartialGoodsIssue -p "id=$delivery" -if-match "$tag" \
     -body '{"items": [{"item_no": 1, "quantity": {"value": "4", "unit": "EA"}}]}'
+  say "Northwind's receipt of the first truck is not confirmed yet: the delivery is confirmed as a whole once its goods"
+  say "issue closes it (S2a2):"
+  refused 409 shipping.goods_issue_not_posted confirmOutboundDeliveryProofOfDelivery -p "id=$delivery" -if-match "$tag" \
+    -body "{\"received_date\": \"$(company_day)\"}"
   as sally
   say "Sally bills the order after the first truck: billing bills what is delivered, the 6 issued:"
   api 201 '"billing document \(.document_number): net \(.net_amount.amount) \(.net_amount.currency)", (.items[] | "  item \(.item_no) \(.description): \(.quantity.value) \(.quantity.unit) = \(.net_amount.amount)")' \
@@ -16170,7 +16176,41 @@ goods_issue_partial() {
     "10 delivered, 0 in delivery, 6 billed"
   api 201 '"billing document \(.document_number): \([.items[] | "\(.quantity.value) \(.quantity.unit)"] | join(", "))"' createBillingDocument -body "{\"sales_order_id\": \"$order\"}"
   expect "the items billed" "$(field '[.items[] | "\(.quantity.value) \(.quantity.unit)"] | join(", ")')" "4 EA"
+  goods_issue_proof "$delivery" "$order"
   ISSUED_COST=$(jq -rn --arg a "$ISSUED_COST" --arg f "$first" --arg r "$rest" '(($a | tonumber) * 100 + ($f | tonumber) * 100 + ($r | tonumber) * 100) | round / 100')
+}
+
+# goods_issue_proof is S2a2's part of goods_issue_partial (ADR-0083 As
+# built S2a2): Northwind's receiving clerk signs for the two trucks of
+# goods_issue_partial's delivery, but one bracket of the 10 is missing.
+# Sally confirms the proof of delivery: received on the goods issue's
+# day, 9 of 10, 1 short. Nothing moves: the bracket's stock, the order's
+# delivered and billed quantities stay as they were. The delivery's goods
+# issue is no longer reversed: what Northwind sends back is a return.
+goods_issue_proof() {
+  local delivery=$1 order=$2 stock ordered day tag
+  as sally
+  QUIET=1 api 200 '' listStock -p "material_id=$MATERIAL"
+  stock=$(field '[.items[] | "\(.storage_location_code) \(.quantity.value)"] | join(", ")')
+  QUIET=1 api 200 '' getSalesOrder -p "id=$order"
+  ordered=$(field '.items[0] | "\(.delivered_quantity.value) delivered, \(.billed_quantity.value) billed"')
+  QUIET=1 api 200 '' getOutboundDelivery -p "id=$delivery"
+  day=$(field .goods_issue_date)
+  say "Northwind signs for both trucks, but one bracket of the 10 is missing: Sally confirms the proof of delivery, 9"
+  say "received and 1 short (SAP VLPOD, from memory):"
+  api 200 '"outbound delivery \(.number): received on \(.proof_of_delivery.received_date), signed by \(.proof_of_delivery.signed_by)", (.proof_of_delivery.items[] | "  item \(.item_no): issued \(.issued_quantity.value), received \(.received_quantity.value) \(.received_quantity.unit), \(.difference_quantity.value) \(.difference_reason)")' \
+    confirmOutboundDeliveryProofOfDelivery -p "id=$delivery" -if-match "$ETAG" -body "{\"received_date\": \"$day\", \"signed_by\": \"Dana Fischer\",
+      \"items\": [{\"item_no\": 1, \"received_quantity\": {\"value\": \"9\", \"unit\": \"EA\"}, \"difference_reason\": \"short\"}]}"
+  expect "the proof's item" "$(field '.proof_of_delivery.items[0] | "\(.issued_quantity.value) \(.received_quantity.value) \(.difference_quantity.value) \(.difference_reason)"')" "10 9 1 short"
+  tag=$ETAG
+  say "Nothing moves: the stock, and what the order has delivered and billed, are as before:"
+  QUIET=1 api 200 '' listStock -p "material_id=$MATERIAL"
+  expect "the bracket's stock" "$(field '[.items[] | "\(.storage_location_code) \(.quantity.value)"] | join(", ")')" "$stock"
+  QUIET=1 api 200 '' getSalesOrder -p "id=$order"
+  expect "the order's bracket" "$(field '.items[0] | "\(.delivered_quantity.value) delivered, \(.billed_quantity.value) billed"')" "$ordered"
+  as wade
+  say "Its goods issue is no longer reversed: what Northwind sends back is a return:"
+  refused 409 shipping.proof_of_delivery_recorded reverseOutboundDeliveryGoodsIssue -p "id=$delivery" -if-match "$tag"
 }
 
 # goods_issue_tracked is S2f2's and S2g2's part of step_goods_issue

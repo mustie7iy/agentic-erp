@@ -685,3 +685,70 @@ for the product owner):
   (`TestPartialGoodsIssueTracked`). A warehouse system's confirmation
   that leaves out an item a partial goods issue took from is a tracker
   fix (src review:batch100).
+
+**S2a2** (lane podproof, 2026-11-28; migration 000509; walkthrough step
+143, `goods_issue_partial`): a proof of delivery confirmed by a person,
+one item of the leaf "later: delivery variants" (plan-supply-chain.md
+§S2a2). What a delivery recorded after its goods issue before: its
+status (`goods_issued`, or `goods_issue_reversed`), the goods issue's day
+and 601, its partial goods issues, a transport system's shipment (S2r:
+number, carrier, freight cost) and its trade compliance; nothing named
+received or delivered, and no carrier's confirmation of delivery.
+Decided by default while building (listed for the product owner):
+
+- **Its own operation.** `confirmOutboundDeliveryProofOfDelivery`
+  (`If-Match`; SAP VLPOD, from memory, specialist list) names the day the
+  customer received the delivery, from its goods issue's day to the
+  company's date today (422 `shipping.invalid_received_date`), who signed
+  for it if given (1 to 80 characters), and the items received other than
+  as issued; an item not named is received as issued. A second call
+  corrects it, replacing it in full (audit action
+  `correct_proof_of_delivery`, keeping `proof_of_delivery_before`); the
+  proof names who recorded it last and when, their name as then. The
+  delivery's write permission (`shipping.delivery.write`): a sales or
+  shipping clerk's record, not a posting, so no permission of its own.
+- **As a whole.** Only a goods-issued delivery is confirmed (409
+  `shipping.goods_issue_not_posted` while `created`, its partial goods
+  issues included; `shipping.goods_issue_reversed` once reversed): the
+  customer's receipt is of the delivery, as SAP confirms a delivery's
+  proof of delivery (from memory). An item's issued quantity is what the
+  goods issue and the partial goods issues not reversed issued of it,
+  stored with the proof (`issued_quantity`).
+- **Quantities and reasons.** Received from zero to what was issued (422
+  `shipping.exceeds_issued_quantity`; a surplus is not a proof of
+  delivery); a reason exactly when less (422
+  `shipping.difference_reason_required`,
+  `shipping.unexpected_difference_reason`) from a small fixed open list,
+  `short` and `damaged` (422 `shipping.unknown_difference_reason`), not
+  S1c2's configured movement reasons: those are per movement type, and a
+  proof of delivery is no goods movement. The database holds the same
+  rules (`outbound_delivery_proof_item_received_check`,
+  `_reason_check`, `_difference`).
+- **Names at rest.** The signer's name is kept
+  (`outbound_delivery_proof.signed_by_name`), declared in the personal
+  data inventory as the customer's personal data, linked by the proof's
+  `customer_id` (the delivery's, `outbound_delivery_proof_delivery_fkey`
+  on the delivery's new key `outbound_delivery_customer_once`), as
+  collections' contact names are; the recorder's as the other names
+  kept as acted (`recorded_by_name`). Neither is on the event or the
+  audit record: OutboundDeliveryChanged's `proof_of_delivery` gives the
+  day, `recorded_by` by id and the items. A deletion run blanks the
+  partner context's data only, so the signer's name stays, as a
+  collections contact's does (for the product owner).
+- **Nothing posted.** No stock moves, no journal entry, no return, credit
+  memo or claim; billing bills what is delivered as before and revenue
+  recognition is untouched. Billing or revenue held until the proof of
+  delivery is a money rule, left to the product owner (Later).
+- **Reversals after it.** Once a proof is recorded, the goods issue's
+  reversal and every partial goods issue's are refused (409
+  `shipping.proof_of_delivery_recorded`), under the delivery's row lock
+  both take first, and by the database (`outbound_delivery_proof_kept`):
+  what the customer sends back after confirming receipt is a return
+  (S2b4). There is no way to remove a proof; a correction changes it.
+- **People only.** Human-only; the demand forecasting agent's never list
+  gains the operation (it holds every write of deliveries); the count
+  planning agent's covers goods movements, which this is not.
+- **Later** (the leaf): a proof reported by a carrier or transport
+  system, billing and revenue by proof of delivery, a difference raising
+  a return, credit memo or claim, proof of delivery required per
+  customer.

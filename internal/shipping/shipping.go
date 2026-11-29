@@ -207,9 +207,12 @@ type Delivery struct {
 	// TradeCompliance is its screening by a trade compliance service
 	// (S2s); nil when none screened its plant when it was created.
 	TradeCompliance *TradeCompliance
-	Version         int32
-	CreatedAt       time.Time
-	CreatedBy       uuid.UUID
-	UpdatedAt       time.Time
-	UpdatedBy       uuid.UUID
+	// Proof is the customer's receipt of it as confirmed (S2a2); nil
+	// until one is recorded.
+	Proof     *ProofOfDelivery
+	Version   int32
+	CreatedAt time.Time
+	CreatedBy uuid.UUID
+	UpdatedAt time.Time
+	UpdatedBy uuid.UUID
 }

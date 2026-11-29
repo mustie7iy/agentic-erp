@@ -101,6 +101,10 @@ var Inventory = []Entry{
 	{"sales", "sales_order", "credit_released_by_name", CategoryName, "The name of the person who released an order's credit block, kept as released.", principal("credit_released_by")},
 	{"shipping", "outbound_delivery", "trade_compliance_released_by_name", CategoryName,
 		"The name of the person who released a delivery's trade compliance block, kept as released (S2s).", principal("trade_compliance_released_by")},
+	{"shipping", "outbound_delivery_proof", "recorded_by_name", CategoryName,
+		"The name of the person who recorded a delivery's proof of delivery, or its latest correction, kept as recorded (S2a2).", principal("recorded_by")},
+	{"shipping", "outbound_delivery_proof", "signed_by_name", CategoryName,
+		"Who at the customer signed for a delivery, as its proof of delivery names them, kept with it (S2a2).", partner("customer_id")},
 }
 
 // SchemasWithout are the schemas that hold no column of the inventory,
