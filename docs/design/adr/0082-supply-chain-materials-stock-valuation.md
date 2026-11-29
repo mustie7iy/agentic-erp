@@ -2177,6 +2177,100 @@ memory, for the SAP specialist):
   is confirmed 50, 30 on the lead time; one of 5 asked for in three days
   is confirmed none.
 
+### S2j3: confirmation on a later date than asked for (2026-11-28)
+
+The second item of the tracker's "later: ATP variants" (plan-supply-chain
+§S2j3; migration 000509). Decided by default, for the product owner's
+review (SAP's schedule lines VBEP, their material availability date, the
+delivery due list's selection by it and MD04's sales requirements by
+schedule line, all from memory, for the SAP specialist):
+
+- **Found first**: S2j2 confirms an order asked for on or after the
+  company's date today plus the material's lead time in full, the rest on
+  the lead time (`lead_time_quantity`, `lead_time_date`, the day on or
+  before the requested date); one asked for sooner gets the stock alone,
+  the rest unconfirmed; nothing confirms on a later date, no read shows
+  lines by day, deliveries take all that is confirmed at once and the
+  planning run's demand (`PlantRequirementsDue`) dates every item by its
+  requested date.
+- **Off by default, per company**: the configuration's
+  `companies[].availability.later_confirmation` (tier 2, operational:
+  it posts nothing and decides what new confirmations promise and when,
+  as the ABC shares decide what an analysis proposes). Off, every answer
+  is S2j2's.
+- **What it confirms**: on, an item of a material with a lead time at the
+  order's plant whose order asks for delivery before the lead time ends
+  is confirmed in full, as S2j2 confirms one asked for in time: what the
+  stock covers on the requested date and the rest on the day the lead
+  time ends (the earliest later date the existing rule gives; planned
+  receipts in the check, which could give an earlier one, are Later).
+  The rest is the item's part on the lead time, marked
+  `lead_time_later`; it counts as promised for later checks, as S2j2's
+  part does. An order asked for no date, a material without a lead time
+  and an item in a unit the material lacks keep S2j2's answer: the stock
+  alone (decided: no date is read as today, which a later line would
+  need to state, and S2j2 left such orders to the stock).
+- **Schedule lines** (`SalesOrderItem.schedule_lines`): read from the
+  stored columns, not kept as rows (decided: the rule computes at most
+  two lines, both already stored, so a table would repeat them and have
+  to be kept consistent with them; planned receipts, which could give
+  more lines, bring the table with them). Line 1 is what is confirmed
+  less a later part, on the requested date; line 2 the later part on its
+  day; a line of nothing is left out, so an item confirmed nothing has
+  none, and the lines add up to `confirmed_quantity`. A later part whose
+  day the requested date has since reached (a change of the date alone
+  checks nothing again, S2j) is on the requested date's line.
+- **Deliveries take a later line from its day**: an outbound delivery is
+  made on the company's date today (`Ship` reads it only for an order
+  with a later part); before the later day what is open of the item is
+  the first line's (422 `sales.exceeds_open_quantity` names the part and
+  its day; without items, 422 `sales.nothing_to_deliver` when nothing
+  else is open); from that day, all. Stock that arrives sooner does not
+  bring the line forward: that is a recheck, Later. A delivery confirmed
+  by hand is of items no check confirmed, so it is unchanged.
+- **The planning run's demand** (`PlantRequirementsDue`, decided: by the
+  confirmed date): an item with a later part is due in its two lines, the
+  later part on its day and the rest on the requested date, what is
+  delivered taken from the earlier line first; every other item as
+  before, by its requested date, unconfirmed quantities included. The
+  run then proposes the same quantity as before; a period lot sizes the
+  later line into its day's period, and the run's dated receipts (batch
+  101S, in flight) count a receipt due by that day as covering it, so the
+  run does not ask for the part sooner than the plant promised it (the
+  alternative, the requested date, would have the run chase a date the
+  lead time cannot reach). internal/mrp is unchanged.
+- **Checked again** (a change that adds an item or changes its
+  quantity): an order still asked for before the lead time ends has the
+  item confirmed in full again, the later part from the change's day, as
+  S2j2 dates its full confirmation on a change. With the setting turned
+  off since, the check of stock alone keeps what rested on the lead time
+  as S2j2 does, still later; a part confirmed later stays so until the
+  item is checked again (the flag is the check's, not the setting's).
+- **Locks, events, permissions**: unchanged (S2j, S2j2). Audited in the
+  confirmation's and change's `availability` detail: the item's
+  `lead_time` names `later: true`. No new operation, so no never list
+  changes; confirming stays human-only.
+- **Rollout**: 000509 adds `sales.sales_order_item.lead_time_later`
+  (false on every row) with `sales_order_item_lead_time_later` (only
+  beside a part on the lead time); a company that turns the setting on
+  during the rollout may meet one refusal of a previous server, which
+  clears the part of an item confirmed later without the flag (a 500).
+  The down refuses while any item is confirmed later.
+- `TestConfirmOnTheLeadTime`, `TestScheduleLines` (sales),
+  `TestConfirmationOnALaterDate`, `TestLaterLineDelivered`,
+  `TestLaterLineOnAChange`, `TestLaterConfirmationOff`,
+  `TestLaterConfirmationDatabaseFailures` (shipping, on injected clocks),
+  `TestLeadTimeRules`, `TestLeadTimeDownsRefused`, `TestDownsRevert` (db).
+  Walkthrough step 150 (`step_available_to_promise`, `lead_time_check`):
+  Maple confirms later; an order of 12 latches asked for in three days,
+  with 8 in stock, is confirmed in two lines, 8 then and 4 on the lead
+  time's end, and its delivery takes the 8.
+- **Later**: planned receipts in the check (earlier later lines, more
+  than two), a recheck when only the requested date changes or stock
+  arrives sooner (back-order processing), an order without a requested
+  date confirmed later, delivery creation by a due list of schedule
+  lines, the lines on the order's output and events.
+
 ### Planning (2026-11-21)
 
 Material requirements planning (S2k onward) is the leaf context `mrp`,

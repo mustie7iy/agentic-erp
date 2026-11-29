@@ -5663,6 +5663,7 @@ erDiagram
     numeric confirmed_quantity "optional, the availability check's (S2j)"
     numeric lead_time_quantity "optional, of it on the lead time (S2j2)"
     date lead_time_date "with lead_time_quantity (S2j2)"
+    boolean lead_time_later "the part confirmed for its later day (S2j3)"
   }
   sales_order ||--o{ delivery : "is delivered by"
   delivery ||--|{ delivery_item : "has"
@@ -5923,7 +5924,16 @@ erDiagram
   confirmed it, which the material's replenishment lead time covers by
   that day; set and cleared together, only beside a confirmed quantity,
   more than zero and at most what is confirmed
-  (`sales_order_item_lead_time`); the application may update them. S2j's
+  (`sales_order_item_lead_time`); the application may update them. S2j3
+  (migration 000509; ADR-0082 As built S2j3) adds `lead_time_later`,
+  false by default: the part on the lead time is confirmed for that day
+  because it is later than the requested delivery date (the item's
+  second schedule line, where its company confirms on a later date than
+  asked for, `companies[].availability.later_confirmation`), so its
+  deliveries take it only from then; set only beside a part on the lead
+  time (`sales_order_item_lead_time_later`); the application may update
+  it. The schedule lines are read from these columns, not kept as rows.
+  S2j's
   migration 000430 also adds `sales.delivery_assignment.plant_id`, the plant the delivery ships
   from (the existing ones take their delivery's; NOT NULL since the
   contract step 000458/000459, which gave any assignment still without it

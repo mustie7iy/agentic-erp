@@ -1472,6 +1472,35 @@ says which part rests on it.
   both, a merge patch naming one leaves the other, and a run sizes by the
   lot sizing alone.
 
+#### S2j3 Confirmation on a later date than asked for (ATP variants, second slice)
+
+**Capability.** Where a company says so, a sales clerk's confirmation of
+an order asked for before a material's replenishment lead time ends
+confirms the item in two schedule lines, what the stock covers on the
+requested date and the rest on the day the lead time ends; the order
+shows the lines, a delivery takes the later line from its day and the
+planning run counts each line due on its day.
+
+- **Adds** (lane atpdate, 2026-11-28; the tracker's "later: ATP
+  variants" split, its second item; decided by default, ADR-0082 As
+  built S2j3): `companies[].availability.later_confirmation` (tier 2,
+  off by default); `sales.sales_order_item.lead_time_later` (migration
+  000509); `SalesOrderItem.schedule_lines` (`SalesOrderScheduleLine`:
+  `line_no`, `date`, `confirmed_quantity`), read from the item's
+  confirmed quantity and its part on the lead time.
+- **The check, deliveries, demand**: as ADR-0082 As built S2j3 states
+  them; internal/mrp is unchanged (sales' `PlantRequirementsDue` dates
+  the later line by its day).
+- **Walkthrough:** extends `step_available_to_promise`
+  (`lead_time_check`). **Acceptance:** an order confirmed in two lines,
+  its delivery taking the first; with the setting off, S2j2's answers.
+- **Later:** planned receipts in the check, a recheck when only the
+  requested date changes or stock arrives sooner, an order without a
+  requested date confirmed later, a delivery due list by schedule line,
+  the lines on the order's output and events.
+- **As built** (2026-11-28): ADR-0082 As built S2j3, migration 000509,
+  walkthrough step 150.
+
 ### S2k MRP net requirements
 
 **Capability.** A planning run per plant computes net requirements

@@ -17121,12 +17121,14 @@ step_batches() {
 # delivery from the Montreal plant. Wade enters 50 more; Sally raises the
 # third order to 6, and its change confirms all 6. A door latch with a
 # replenishment lead time is confirmed beyond its stock for an order asked
-# for after the lead time (lead_time_check, S2j2). An order of the hinges
+# for after the lead time (lead_time_check, S2j2), and, once Maple confirms
+# on a later date than asked for, one asked for sooner in two schedule
+# lines (later_confirmation, S2j3). An order of the hinges
 # that names no plant, of Maple, which has two, is not confirmed (product
 # owner 2026-11-21); a UAE order of step 148's chair naming none delivers
 # from that company's only plant.
 step_available_to_promise() {
-  heading "Step 150 — Available-to-promise: an order delivered from the Toronto plant confirms what its stock has available less what confirmed orders promised; in full, in part, or nothing; deliveries take at most what is confirmed, from the order's plant; a raised quantity confirmed again as stock arrives; an order asked for beyond a material's replenishment lead time confirmed in full, the rest on the lead time; an order of stock items without a plant refused on confirm, the company's only plant defaulted"
+  heading "Step 150 — Available-to-promise: an order delivered from the Toronto plant confirms what its stock has available less what confirmed orders promised; in full, in part, or nothing; deliveries take at most what is confirmed, from the order's plant; a raised quantity confirmed again as stock arrives; an order asked for beyond a material's replenishment lead time confirmed in full, the rest on the lead time; one asked for sooner confirmed in two schedule lines where the company confirms later; an order of stock items without a plant refused on confirm, the company's only plant defaulted"
   local hinge sales montreal store first second third plantless ae desert
   [ -n "$PLANT" ] && [ -n "$MAIN_STORE" ] || fail "step 122's plant and storage locations are not there"
   accounts
@@ -17273,6 +17275,55 @@ lead_time_check() {
   say "An order of 5 asked for in three days is too soon to replenish: it has only what the stock has left, none:"
   latch_order 5 "$(date_add "$TODAY" 3)"
   expect "the order too soon" "$(field '"\(.items[0].confirmed_quantity.value) \(.items[0].lead_time_quantity.value // "none")"')" "0 none"
+  later_confirmation "$latch"
+}
+
+# later_confirmation is S2j3 (ADR-0082 As built S2j3), part of step 150
+# after lead_time_check: Ada has Maple confirm on a later date than asked
+# for (tier 2, Priya approves). Wade enters 38 latches, 30 of which the
+# first order's part on the lead time takes. Sally's order of 12 asked
+# for in three days is confirmed in two schedule lines: the 8 free on the
+# requested date and 4 on the day the lead time ends. Wade's delivery of
+# all 12 now is refused naming the later line; one of what is open takes
+# the 8.
+later_confirmation() {
+  local latch=$1 base cr order
+  as ada
+  say "Maple would rather promise a later date than leave part of an order unconfirmed (SAP's schedule lines, from memory)."
+  say "Ada proposes that its availability check confirm the rest on the day the lead time ends; it posts nothing: tier 2."
+  QUIET=1 api 200 '' listConfigVersions -p is_active=true
+  base=$(field '.items[0].number')
+  jq --arg cc "$CC" "{title: \"Confirm on a later date\", rationale: \"Schedule lines at the lead time's end (S2j3)\", base_version: $base,
+    proposed: (.items[0].document | .companies |= map(if .code == \$cc then .availability.later_confirmation = true else . end))}" \
+    "$WORK/last.json" >"$WORK/later_confirmation.json"
+  api 201 '"change request \(.number), \(.status): \(.title)"' createChangeRequest -body @later_confirmation.json
+  cr=$(field .id)
+  api 200 '"\(.status), tier \(.tier): \([.items[].path] | join(", "))"' submitChangeRequest -p "id=$cr" -if-match "$ETAG"
+  expect "the change's tier" "$(field .tier)" 2
+  approve priya "$(field .workflow_request_id)" "Later dates rather than open quantities, as sales asked"
+  as ada
+  QUIET=1 api 200 '' getChangeRequest -p "id=$cr"
+  api 200 '"\(.status): configuration version \(.activated_version)"' activateChangeRequest -p "id=$cr" -if-match "$ETAG"
+  expect "status after activation" "$(field .status)" active
+  as wade
+  say "Wade enters 38 latches: 30 of them are the first order's part on the lead time, 8 are free:"
+  QUIET=1 api 201 '' createMaterialDocument -body "{\"movement_type\": \"561\", \"items\": [{\"material_id\": \"$latch\", \"plant_id\": \"$PLANT\",
+      \"storage_location_id\": \"$MAIN_STORE\", \"quantity\": {\"value\": \"38\", \"unit\": \"EA\"}}]}"
+  as sally
+  say "Sally's order of 12 asked for in three days is confirmed in full, in two schedule lines: the 8 free on the day"
+  say "asked for, and 4 on the day the lead time ends:"
+  latch_order 12 "$(date_add "$TODAY" 3)"
+  api 200 '.items[0].schedule_lines[] | "  line \(.line_no): \(.confirmed_quantity.value) \(.confirmed_quantity.unit) on \(.date)"' getSalesOrder -p "id=$order"
+  expect "the schedule lines" "$(field '[.items[0].schedule_lines[] | "\(.date) \(.confirmed_quantity.value)"] | join(", ")')" \
+    "$(date_add "$TODAY" 3) 8, $(date_add "$TODAY" 10) 4"
+  as wade
+  say "Wade cannot deliver all 12 now: the second line is confirmed for the lead time's end. A delivery of what is open takes"
+  say "the first line's 8:"
+  refused 422 sales.exceeds_open_quantity createOutboundDelivery -body "{\"sales_order_id\": \"$order\", \"plant_id\": \"$PLANT\",
+      \"storage_location_id\": \"$MAIN_STORE\", \"items\": [{\"order_item_no\": 1, \"quantity\": {\"value\": \"12\", \"unit\": \"EA\"}}]}"
+  api 201 '"outbound delivery \(.number) of \(.sales_order_number): \(.items[0].quantity.value) \(.items[0].quantity.unit)"' \
+    createOutboundDelivery -body "{\"sales_order_id\": \"$order\", \"plant_id\": \"$PLANT\", \"storage_location_id\": \"$MAIN_STORE\"}"
+  expect "the delivery's quantity" "$(field '.items[0].quantity.value')" 8
 }
 
 # step_serial_numbers is S2g (ADR-0082 As built S2g, plan-supply-chain.md):

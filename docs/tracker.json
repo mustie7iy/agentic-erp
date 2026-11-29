@@ -6251,9 +6251,16 @@
       "c": []
      },
      {
+      "s": "D",
+      "t": "Confirmation on a later date than asked for: where its company confirms later (companies[].availability.later_confirmation, tier 2, off by default), an item of a material with a replenishment lead time whose order asks for delivery before the lead time ends is confirmed in two schedule lines, the stock on the requested date and the rest on the day the lead time ends; the order shows the lines, an outbound delivery takes the later line from its day, and the planning run's demand dates it by that day",
+      "r": "S2j3 · docs/design/plan-supply-chain.md §S2j3 · ADR-0082 As built S2j3 · db/migrations/000509 · sales.sales_order_item.lead_time_later · config companies[].availability.later_confirmation · SalesOrderItem.schedule_lines, SalesOrderScheduleLine · sales.OrderItem.ScheduleLines · sales.Orders.PlantRequirementsDue (by schedule line) · TestConfirmOnTheLeadTime, TestScheduleLines, TestConfirmationOnALaterDate, TestLaterLineDelivered, TestLaterLineOnAChange, TestLaterConfirmationOff, TestLaterConfirmationDatabaseFailures, TestLeadTimeRules, TestLeadTimeDownsRefused · walkthrough step_available_to_promise (lead_time_check, step 150)",
+      "src": "po:2026-11-17 · adr:ADR-0082",
+      "c": []
+     },
+     {
       "s": "T",
-      "t": "later: ATP variants: back-order processing, product allocation, global ATP across plants, planned receipts in the check, confirmation on a later date than asked for (schedule lines), a recheck when only the requested date changes, the lead time from planned delivery and goods receipt processing times, working-day calendars (after the plan's slices; product owner 2026-11-17; checking with the replenishment lead time split off as S2j2)",
-      "r": "docs/design/plan-supply-chain.md §S2j, Later; §S2j2, Later",
+      "t": "later: ATP variants: back-order processing, product allocation, global ATP across plants, planned receipts in the check, a recheck when only the requested date changes or stock arrives sooner, an order without a requested date confirmed later, a delivery due list by schedule line, schedule lines on the order's output and events, the lead time from planned delivery and goods receipt processing times, working-day calendars (after the plan's slices; product owner 2026-11-17; checking with the replenishment lead time split off as S2j2, confirmation on a later date than asked for as S2j3)",
+      "r": "docs/design/plan-supply-chain.md §S2j, Later; §S2j2, Later; §S2j3, Later",
       "src": "baseline",
       "c": []
      }
