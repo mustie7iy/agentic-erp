@@ -619,8 +619,24 @@ reorder point, **from memory**, for the SAP specialist):
   an order due in time). Walkthrough `step_mrp` (step 152): a draft order
   of 50 N10 nuts due after both weekly requirements covers neither, the
   two lots are proposed again and the 50 reported due late.
+- **Beside the other lanes** (batch 101S integration, on the merged
+  tree): a sales order partly goods-issued (S2b5) demands on its day only
+  what is still open, and a receipt due before that day covers it, one
+  due after it does not (`TestPlanningRunAfterPartialGoodsIssue`: 190
+  open of 250 against 140 in stock; 100 due a week before cover the 50
+  short, due a week after they are reported due late). A return to the
+  supplier (122) leaves the item's quantity to be received again, as
+  S1e2 decided (`TestPlanningRunAfterReturns`); it is due on the item's
+  delivery date, so a reopened quantity whose date has passed counts on
+  the run's day. Period lots meet dated receipts in `TestPeriodLots`
+  ("a receipt within the week, its earlier demand uncovered": one lot of
+  what the receipt does not cover, not a second). A stock transport
+  order counts on the run's day on both sides, the receiving plant's
+  receipt and the supplying plant's demand (`TestPlanningRunTransports`),
+  so the two agree until it carries a date.
 - Left in the tracker's "later: MRP variants": a stock transport order's
-  delivery date, rescheduling proposals, beside the items left before.
+  delivery date, rescheduling proposals, reorder point planning and the
+  S&OP review with receipts by their dates, beside the items left before.
 
 ### Replenishment lead time (S2j2, 2026-11-25)
 

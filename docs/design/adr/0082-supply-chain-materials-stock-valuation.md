@@ -2442,6 +2442,14 @@ memory, for the specialist):
   analysis follow them, the hinge in another class, and the agent's line
   gives it the analysis's class; the issue is then reversed (202), so the
   hinge's issues in step 158 are as before.
+- **Beside movement reasons and partial goods issues** (batch 101S
+  integration, on the merged tree): step 154's 201 and its 202 name no
+  reason, and the walkthrough requires one only on scrappings (551, step
+  125), so both post. The consumption the analysis and the agent class by
+  counts each posted movement once: an issue naming a reason as any
+  other, a delivery's partial goods issues (S2b5), each its own 601,
+  once each, and a part's reversal (602) takes it out
+  (`TestABCConsumptionReasonsAndParts`).
 
 **Later:** the tracker's "later: count variants" (sampling, counts by bin
 or handling unit, a book quantity frozen at a past date, float time and
