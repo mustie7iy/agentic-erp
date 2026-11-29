@@ -84048,12 +84048,19 @@ type MrpRunLine struct {
 	Demand Quantity `json:"demand"`
 	// The plant's stock at its storage locations.
 	Stock Quantity `json:"stock"`
-	// The plant's open receipts: purchase orders' open quantities, the quantities of the stock transport
-	// orders within the company to it that are not received, and the proposals a person took over.
+	// The plant's open receipts, whenever due: purchase orders' open quantities, the quantities of the
+	// stock transport orders within the company to it that are not received, and the proposals a person
+	// took over.
 	Receipts Quantity `json:"receipts"`
-	// What brings the stock and receipts less the demand back to the reorder point; zero when they are not
-	// below it.
+	// What brings the stock and receipts less the demand back to the reorder point or, when more, what of
+	// the demand the stock and the receipts due on or before its day do not cover (a receipt due later
+	// does not cover it); zero when neither falls short.
 	Shortage Quantity `json:"shortage"`
+	// The receipts due after the first day the stock and the receipts due by then do not cover the demand:
+	// what a buyer could bring forward to that day. The run proposed for the earlier need regardless, and
+	// leaves these receipts on order. Absent when every demand is covered in time, and on a line of a run
+	// before receipts were dated.
+	ReceiptsLate OptQuantity `json:"receipts_late"`
 	// The lot sizing procedure the run sized the shortage by (the planning data's). Open enumeration:
 	// clients must accept and preserve values not listed here; values may be added within /v1.
 	LotSize string `json:"lot_size"`
@@ -84064,9 +84071,10 @@ type MrpRunLine struct {
 	Lots OptInt32 `json:"lots"`
 	// The lots a period procedure (`daily`, `weekly`, `monthly`) proposed, in the order of the
 	// requisition's items, each with the day it is needed by: the first day of its period the demand takes
-	// the stock, receipts and earlier lots below the reorder point, the run's day for demand overdue or a
-	// plant already below it. The requisition is needed by the first lot's day. Absent for the other
-	// procedures, whose lots are all needed by the run's day, and without a shortage.
+	// the stock, receipts and earlier lots below the reorder point or beyond what the stock, the receipts
+	// due by then and earlier lots cover, the run's day for demand overdue or a plant already below it.
+	// The requisition is needed by the first lot's day. Absent for the other procedures, whose lots are
+	// all needed by the run's day, and without a shortage.
 	LotSchedule []MrpRunLot `json:"lot_schedule"`
 	// The draft requisition proposed for the shortage (`GET /v1/requisitions/{id}`); absent without a
 	// shortage.
@@ -84113,6 +84121,11 @@ func (s *MrpRunLine) GetReceipts() Quantity {
 // GetShortage returns the value of Shortage.
 func (s *MrpRunLine) GetShortage() Quantity {
 	return s.Shortage
+}
+
+// GetReceiptsLate returns the value of ReceiptsLate.
+func (s *MrpRunLine) GetReceiptsLate() OptQuantity {
+	return s.ReceiptsLate
 }
 
 // GetLotSize returns the value of LotSize.
@@ -84183,6 +84196,11 @@ func (s *MrpRunLine) SetReceipts(val Quantity) {
 // SetShortage sets the value of Shortage.
 func (s *MrpRunLine) SetShortage(val Quantity) {
 	s.Shortage = val
+}
+
+// SetReceiptsLate sets the value of ReceiptsLate.
+func (s *MrpRunLine) SetReceiptsLate(val OptQuantity) {
+	s.ReceiptsLate = val
 }
 
 // SetLotSize sets the value of LotSize.

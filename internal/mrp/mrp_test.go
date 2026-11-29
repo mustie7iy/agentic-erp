@@ -125,15 +125,25 @@ func (e env) confirmed(t *testing.T, quantity string) string {
 
 // ordered writes a purchase order of the bracket for P1/S1 in the status,
 // of the quantity in EA, straight into procurement, and returns its id.
+// Its item has no delivery date, so it is due on its order's date, 1
+// November 2026.
 func (e env) ordered(t *testing.T, number, status, qty string) uuid.UUID {
+	t.Helper()
+	return e.orderedBy(t, number, status, qty, nil)
+}
+
+// orderedBy is ordered with its item due on the delivery date (nil for
+// none).
+func (e env) orderedBy(t *testing.T, number, status, qty string, delivery any) uuid.UUID {
 	t.Helper()
 	id := uuid.Must(uuid.NewV7())
 	pgtest.Exec(t, `INSERT INTO procurement.purchase_order (tenant_id, id, document_number, legal_entity_id, supplier_id, currency, order_date,
 		payment_term_code, status, created_by, updated_by) VALUES ($1, $2, $3, $4, gen_random_uuid(), 'EUR', '2026-11-01', 'NT30', 'draft', $5, $5)`,
 		e.Tenant.ID, id, number, e.DE, e.Tenant.Human.ID)
 	pgtest.Exec(t, `INSERT INTO procurement.purchase_order_item (tenant_id, purchase_order_id, item_no, material_id, description, quantity, uom_code,
-		unit_price, price_unit, account_id, plant_id, storage_location_id) VALUES ($1, $2, 1, $3, 'Bracket', $4::numeric, 'EA', 200, 1, $5, $6, $7)`,
-		e.Tenant.ID, id, e.bracket, qty, e.stock, e.p1, e.s1)
+		unit_price, price_unit, account_id, plant_id, storage_location_id, delivery_date)
+		VALUES ($1, $2, 1, $3, 'Bracket', $4::numeric, 'EA', 200, 1, $5, $6, $7, $8::date)`,
+		e.Tenant.ID, id, e.bracket, qty, e.stock, e.p1, e.s1, delivery)
 	for _, s := range map[string][]string{"released": {"released"}, "closed": {"released", "closed"}}[status] {
 		pgtest.Exec(t, `UPDATE procurement.purchase_order SET status = $2, version = version + 1 WHERE id = $1`, id, s)
 	}

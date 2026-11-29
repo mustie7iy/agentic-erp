@@ -1595,8 +1595,51 @@ needed, instead of the whole shortage for today.
   by its run line's `lot_schedule` day, and a contract is its source only
   while valid on every lot's day; `evals/replenishment` version 4.
 - **Later:** the period's start or end as a lot's date, a factory
-  calendar, receipts and stock transport orders by their delivery dates,
+  calendar, receipts and stock transport orders by their delivery dates
+  (purchase orders' and taken-over proposals' since S2k4, below),
   optimising procedures.
+
+### S2k4 Dated receipts (MRP variants, the next item)
+
+**Capability.** A planner sees a run propose for a requirement that an
+open order due later would not arrive in time for, instead of counting
+that order as available from today, and sees on the run's line which
+receipts are due too late, so a buyer can ask the supplier to deliver
+earlier.
+
+- **Adds** (lane mrpdates, batch 101, 2026-11-28; the tracker's "later:
+  MRP variants" split again; decided by default, ADR-0084 As built,
+  dated receipts): procurement's `OpenReceipts` gives each purchase
+  order item's open quantity by the day it is due (its delivery date,
+  else its order's date) and `Requisitions` a requisition's `needed_by`;
+  a run counts each receipt from its day (overdue on the run's day; a
+  stock transport order, which has no delivery date, on the run's day)
+  and covers a requirement only with the stock and the receipts due on or
+  before its day, a day's receipts before its demand. The shortage is
+  what brings the stock and every open receipt less the demand back to
+  the reorder point (as before) or, when more, what the receipts due in
+  time leave uncovered; lot for lot, fixed and replenish-to-maximum lots
+  are still needed by the run's day, period lots by their periods' first
+  requirement dates over both projections. The line's new
+  `receipts_late` is what of the receipts is due after the first day the
+  demand is not covered: left on order, reported for a buyer to bring
+  forward; nothing new is proposed for them. Migration 000511;
+  `MrpRunLine` additive. The S&OP review still counts its purchase
+  orders in its first month.
+- **Walkthrough:** extends `step_mrp` (step 152): a draft order of 50 N10
+  nuts at Montreal due three weeks from today, after the orders of 25
+  and 20 due in one and two weeks: the rerun proposes the two weekly
+  lots again and reports the 50 as due late.
+  **Acceptance:** a receipt due after a requirement does not cover it
+  and the run proposes for the requirement; a receipt due on or before
+  its day covers it; the reorder point still counts every open receipt,
+  so a plant waiting for its order does not order again; the line names
+  the receipts due late; without dated receipts every run plans as
+  before.
+- **Later:** a stock transport order's delivery date (its receipt and
+  its demand at the supplying plant count on the run's day), rescheduling
+  proposals (bring forward or postpone an order, cancel one not needed),
+  a planning time fence.
 
 ### S2l Replenishment agent
 

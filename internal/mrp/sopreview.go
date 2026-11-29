@@ -210,7 +210,7 @@ func (e *Endpoints) countPlant(ctx context.Context, r *review, plant uuid.UUID) 
 		}
 		s.stock.Add(s.stock, orZero(money.ParseRat(stock[id])))
 	}
-	if err := r.add(receipts, code, func(s *sums) *big.Rat { return s.purchases }); err != nil {
+	if err := r.add(undated(receipts), code, func(s *sums) *big.Rat { return s.purchases }); err != nil {
 		return err
 	}
 	return r.add(transports, code, func(s *sums) *big.Rat { return s.transports })
@@ -247,6 +247,16 @@ func (e *Endpoints) ordersDue(ctx context.Context, r *review, plant uuid.UUID) (
 		out[d.MaterialID][i].Add(out[d.MaterialID][i], q)
 	}
 	return out, nil
+}
+
+// undated is the open quantities of what is due, whatever the day: a
+// review counts its purchase orders' receipts in its first month.
+func undated(due []Due) []Open {
+	out := make([]Open, len(due))
+	for i, d := range due {
+		out[i] = d.Open
+	}
+	return out
 }
 
 // add adds open quantities at the plant to the sums field gives of each

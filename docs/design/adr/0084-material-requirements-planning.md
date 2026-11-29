@@ -71,7 +71,8 @@ APIs, which `app` adapts into mrp's own types.
   as a receipt of the plant it goes to (below).
 - **Prices** (inventory, `PlantPrices`, new): the material's valuation
   price at the plant, which a proposal is estimated at.
-- **Receipts** (procurement, `Orders.OpenReceipts`, new): the open
+- **Receipts** (procurement, `Orders.OpenReceipts`, new; by the day each
+  item is due since dated receipts, As built): the open
   quantity (ordered less received) of stock items at the plant of
   purchase orders not closed or cancelled, draft and pending orders
   included (SAP counts a purchase order item whatever its release, from
@@ -114,7 +115,8 @@ they are no longer active (PO 2026-11-03). Its one step, `PlanRun`, is
    items as receipts; one ordered, cancelled or rejected is `closed`;
 4. per material, in its base unit: available = stock + receipts −
    demand; below the reorder point, the **shortage** is what brings it
-   back there, rounded up to six decimals (`money.CeilQuantity`), sized by
+   back there (or, when more, the demand the stock and the receipts due
+   by its day do not cover: As built, dated receipts), rounded up to six decimals (`money.CeilQuantity`), sized by
    the plan's lot sizing procedure (As built S2k2), and is
    proposed as a draft requisition of the material in its base unit, in
    the company's currency at its valuation price at the plant (zero when
@@ -499,7 +501,8 @@ date of a period's receipt, **from memory**, for the SAP specialist):
   in the read is Later). Lot for lot, fixed and replenish to maximum add
   the days up as before. Receipts carry no date in their reads, so they
   count from the run's day, as the reorder point counts them (receipts by
-  their delivery dates, Later).
+  their delivery dates, Later; purchase orders' and taken-over
+  proposals' since batch 101, As built, dated receipts).
 - **The requisition**: still one per material and run, an item per lot
   (§3, As built S2k2); it is needed by the first lot's day, and the run
   keeps each lot with its day (`mrp.run_line_lot`, insert-only, only of
@@ -542,6 +545,82 @@ date of a period's receipt, **from memory**, for the SAP specialist):
   lot's date, a factory calendar for periods and dates, receipts and
   stock transport orders by their delivery dates, scrap, firming in a
   planning time fence, beside safety stock, MRP areas and planned orders.
+
+### Dated receipts (batch 101, 2026-11-28; an item of "later: MRP variants")
+
+A run counted every open receipt as available from its day, whatever
+its delivery date (period lot sizes, above: "receipts carry no date"),
+so a requirement due before an order arrived counted that order and the
+plant proposed nothing for it. Decided by default (SAP's MD04 dated
+receipts, its exception messages to bring a receipt forward or postpone
+it, and its reorder point planning counting fixed receipts against the
+reorder point, **from memory**, for the SAP specialist):
+
+- **The receipts' days**: procurement's `Orders.OpenReceipts` now gives
+  each purchase order item's open quantity by the day it is due, its
+  delivery date, else its order's date (as `IntercompanyDue` dates the
+  other side), by material, unit and day; `Orders.Requisitions` gives a
+  requisition's `needed_by`, so a proposal a person took over is due on
+  the day it is needed by (the run's day when it has none). A stock
+  transport order carries no delivery date (its order date alone), so
+  its receipt, and its demand at the supplying plant, still count on the
+  run's day (Later). Overdue receipts count on the run's day.
+- **Covering a requirement** (`internal/mrp/dated.go`): the run projects
+  the stock through the receipts and the demand on their days, a day's
+  receipts before its demand (a receipt due on a requirement's day covers
+  it); what the projection falls below zero by at its lowest is the
+  demand the stock and the receipts due in time do not cover.
+- **The reorder point keeps its meaning**: it is compared, as before,
+  with the stock and every open receipt less the demand, whenever the
+  receipts are due. Reorder point planning counts what is on order
+  against the reorder point (the replenishment it waits for), so a plant
+  below its reorder point waiting for an order due next month does not
+  order again every run. The shortage is the greater of the two: what
+  brings that back to the reorder point, and the uncovered demand
+  (`shortage`). Without a receipt due after a requirement the two give
+  what every run gave before. The alternative, the reorder point as the
+  floor of the dated projection (a safety stock held physically every
+  day), would propose again on every run while an order is on its way,
+  until it arrives: for the product owner, reversible in `projection.need`.
+- **Sizing**: lot for lot and fixed lots size the shortage; replenishing
+  to the maximum proposes up to the level or, when more, the shortage
+  (an uncovered demand with late receipts above the level); their lots
+  are still needed by the run's day. A period procedure sizes over both
+  projections at once (`projection.need`): a period's lot is the most
+  either lacks in it, needed by the first day it lacks anything, and
+  what it brings counts in both towards the later periods.
+- **A receipt due late is left on order and reported**: the run proposes
+  for the earlier need, and the line's `receipts_late` (migration 000511,
+  `MrpRunLine.receipts_late`) is what of its receipts is due after the
+  first day the demand is not covered, which a buyer could bring forward
+  to it; absent when none is. Nothing else is proposed for it: no
+  rescheduling proposal, no change to the order (Later). Since the run
+  replaces its own open proposals every time, a buyer who brings the
+  order forward sees the next run propose less or nothing.
+- **The S&OP review** (S2n) reads the same receipts and still counts its
+  purchase orders in its first month, whatever their days.
+- **The replenishment agent's suite** (`evals/replenishment` version 4):
+  every case's purchase orders are received in full before its run, so
+  no case has an open receipt and each plans what it says; the version
+  stays 4. The agent reads the line's new field as any other, unchanged.
+- **Locks and writes**: nothing new is locked; the reads lock nothing, as
+  before. `run_line_receipts_late` holds a reported quantity above zero,
+  not above the line's receipts and only with a shortage (`TestMRPReceiptsLate`).
+- **Rolling upgrade** (expand only): a nullable column the release
+  before neither writes nor reads; its worker counts every receipt from
+  the run's day as it always did. The down refuses while a line reports
+  receipts due late (`TestMRPReceiptsLateDownRefused`) and otherwise
+  drops the column (`TestDownsRevert`).
+- Tests: `TestTimeline`, `TestCover`, `TestShortage` and `TestPeriodLots`
+  by hand (receipts before, on and after a requirement's day, within a
+  week, overdue, the reorder point counting a later receipt),
+  `TestLots` (to the maximum with a late receipt), `TestPlanningRunDatedReceipts`
+  through the API (an order due late, a taken-over proposal needed late,
+  an order due in time). Walkthrough `step_mrp` (step 152): a draft order
+  of 50 N10 nuts due after both weekly requirements covers neither, the
+  two lots are proposed again and the 50 reported due late.
+- Left in the tracker's "later: MRP variants": a stock transport order's
+  delivery date, rescheduling proposals, beside the items left before.
 
 ### Replenishment lead time (S2j2, 2026-11-25)
 
