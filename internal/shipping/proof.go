@@ -89,7 +89,8 @@ type ReceivedInput struct {
 // shipping.goods_issue_not_posted while created, its partial goods issues
 // included; shipping.goods_issue_reversed once reversed); received on a
 // day from its goods issue's to the company's date today (422
-// shipping.invalid_received_date); each item received as in names it
+// shipping.invalid_received_date); signed for by a name, if given, that
+// is not white space alone (422 request.validation_failed); each item received as in names it
 // (receipts), any other as issued. The proof and its items are written,
 // naming the caller as they are named now; the version moves; the audit
 // record, with the proof before on a correction, and
@@ -112,6 +113,11 @@ func (e *Endpoints) ConfirmProofOfDelivery(ctx context.Context, id uuid.UUID, if
 	}
 	if err := closed(d); err != nil {
 		return Delivery{}, err
+	}
+	if in.SignedBy != nil {
+		if err := problem.RequireText("signed_by", *in.SignedBy); err != nil {
+			return Delivery{}, err
+		}
 	}
 	if err := e.receivedOn(ctx, d, in.ReceivedDate); err != nil {
 		return Delivery{}, err

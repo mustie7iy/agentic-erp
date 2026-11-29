@@ -583,6 +583,22 @@ owner; SAP facts from memory, on the specialist list).
   SPEME, the ABC analysis's "holds stock" (`abc.go` reads `quantity`)
   for a location holding only other types.
 - Walkthrough: steps 125 (`stock_types`) and 150.
+- **With the batch's other slices** (batch 102S integration): where a
+  company confirms later (S2j3), stock in quality inspection or blocked
+  is not available on the requested date either: an item is confirmed
+  for the unrestricted stock then and the rest on the lead time's end,
+  and after the release a change of the quantity confirms it from the
+  stock (`TestLaterConfirmationOfUnrestrictedStock`). The planning run's
+  stock is unrestricted, its dated receipts unchanged: a material whose
+  stock is all in quality inspection is planned as short
+  (`TestPlanningRunUnrestrictedStock`). A partial goods issue (S2b5)
+  takes unrestricted stock alone
+  (`TestPartialGoodsIssueOfUnrestrictedStock`). The ABC analysis's
+  consumption takes none of the six (`TestTransfersNotConsumption`), and
+  a reason required on 322 is asked for and carried by its reversal
+  (`TestStockTypeReversed`). A change request naming one of the
+  inventory section and a company's availability leaves the other
+  (`TestSectionsApart`).
 
 ### S1d (2026-11-18)
 
@@ -2342,6 +2358,15 @@ schedule line, all from memory, for the SAP specialist):
   Maple confirms later; an order of 12 latches asked for in three days,
   with 8 in stock, is confirmed in two lines, 8 then and 4 on the lead
   time's end, and its delivery takes the 8.
+- **With the batch's other slices** (batch 102S integration): the
+  stock the check confirms on the requested date is unrestricted stock
+  (S1c3; `TestLaterConfirmationOfUnrestrictedStock`). The planning run's
+  demand dated by schedule line meets batch 101S's receipts dated by
+  their delivery dates: a purchase order due before the later line's day
+  covers it, one due after it leaves it short and is reported late
+  (`TestPlanningRunLaterLine`). A delivery of the first line is
+  goods-issued and confirmed as received (S2a2) and the later line is
+  delivered on its day (`TestProofOfFirstScheduleLine`).
 - **Later**: planned receipts in the check (earlier later lines, more
   than two), a recheck when only the requested date changes or stock
   arrives sooner (back-order processing), an order without a requested

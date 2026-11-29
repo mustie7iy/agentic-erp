@@ -137,7 +137,8 @@ func TestProofOfDelivery(t *testing.T) {
 }
 
 // TestProofOfDeliveryRefusals: a proof is received from the goods
-// issue's day to the company's date today; it names items the delivery
+// issue's day to the company's date today, signed for by a name if any;
+// it names items the delivery
 // has, once, in their unit, at most what was issued, with a reason,
 // short or damaged, exactly when less; a delivery reversed, or of a
 // company the caller cannot act in, is not confirmed.
@@ -160,6 +161,7 @@ func TestProofOfDeliveryRefusals(t *testing.T) {
 		{"less without a reason", proofBody(t, day(t, d, 0), "", "1 4 EA -"), "shipping.difference_reason_required", "items[0].difference_reason"},
 		{"all with a reason", proofBody(t, day(t, d, 0), "", "1 5 EA damaged"), "shipping.unexpected_difference_reason", "items[0].difference_reason"},
 		{"an unknown reason", proofBody(t, day(t, d, 0), "", "1 4 EA lost"), "shipping.unknown_difference_reason", "items[0].difference_reason"},
+		{"a signer of white space alone", proofBody(t, day(t, d, 0), "   "), "request.validation_failed", "signed_by"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			m := e.Problem(422, c.code, "POST", deliveries+"/"+id+":confirmProofOfDelivery", c.body, tag)

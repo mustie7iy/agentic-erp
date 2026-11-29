@@ -700,7 +700,8 @@ Decided by default while building (listed for the product owner):
   (`If-Match`; SAP VLPOD, from memory, specialist list) names the day the
   customer received the delivery, from its goods issue's day to the
   company's date today (422 `shipping.invalid_received_date`), who signed
-  for it if given (1 to 80 characters), and the items received other than
+  for it if given (1 to 80 characters, not white space alone: 422
+  `request.validation_failed`, batch 102S integration), and the items received other than
   as issued; an item not named is received as issued. A second call
   corrects it, replacing it in full (audit action
   `correct_proof_of_delivery`, keeping `proof_of_delivery_before`); the
@@ -752,3 +753,13 @@ Decided by default while building (listed for the product owner):
   system, billing and revenue by proof of delivery, a difference raising
   a return, credit memo or claim, proof of delivery required per
   customer.
+- **With the batch's other slices** (batch 102S integration, decided
+  by default): a delivery taking an order's first schedule line (S2j3)
+  is confirmed as any other, and the later line is delivered on its day
+  all the same (`TestProofOfFirstScheduleLine`). A customer's return
+  against a delivery issued in parts and confirmed received short is of
+  what was issued and billed, the reported shortfall not limiting it
+  (`TestReturnAfterProofOfPartialGoodsIssues`): the difference is the
+  customer's report, and turning it into a return, credit memo or claim
+  is Later (the leaf). A list of deliveries filtered by whether a proof
+  is recorded is Later too (src review:batch102).

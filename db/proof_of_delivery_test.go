@@ -99,7 +99,9 @@ func TestProofOfDeliveryRules(t *testing.T) {
 		{"issued below zero", func(s shippingScene) []stmt {
 			return append(s.issued(), s.proof("2026-11-20"), step(proofItem, s.tenant, s.delivery, 1, "-1", "0", "short"))
 		}, "outbound_delivery_proof_item_issued_check"},
-		{"received more than issued", func(s shippingScene) []stmt { return append(s.issued(), s.proof("2026-11-20"), s.received("6", "short")) },
+		{"received more than issued", func(s shippingScene) []stmt {
+			return append(s.issued(), s.proof("2026-11-20"), s.received("6", "short"))
+		},
 			"outbound_delivery_proof_item_received_check"},
 		{"received below zero", func(s shippingScene) []stmt {
 			return append(s.issued(), s.proof("2026-11-20"), s.received("-1", "short"))

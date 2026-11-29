@@ -85,7 +85,10 @@ func issued(ctx context.Context, tx pgx.Tx, id uuid.UUID, ifMatch func(int32) er
 	case GoodsIssueReversed:
 		return Delivery{}, reversedAlready(d)
 	}
-	return d, proofRecorded(d)
+	if err := proofRecorded(d); err != nil {
+		return Delivery{}, err
+	}
+	return d, nil
 }
 
 // reversedAlready refuses a change of a delivery whose goods issue is

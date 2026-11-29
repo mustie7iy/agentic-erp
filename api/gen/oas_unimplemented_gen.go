@@ -1157,21 +1157,22 @@ func (UnimplementedHandler) ConfirmDunningRun(ctx context.Context, params Confir
 // confirmed as a whole once its goods issue closes it; `shipping.goods_issue_reversed` once reversed).
 // The body names the day the customer received it, not before its goods issue's day nor after the
 // company's date today (422 `shipping.invalid_received_date`), who signed for it at the customer if
-// given (`signed_by`, kept as personal data of the customer), and each item received other than as
-// issued, once (422 `shipping.item_repeated`), of an item the delivery has (422
-// `shipping.unknown_item`), with a quantity of zero or more (422 `shipping.invalid_quantity`) in the
-// item's unit (422 `shipping.unit_mismatch`) of at most what its goods issues issued and were not
-// reversed (422 `shipping.exceeds_issued_quantity`); an item not named is received as issued. An item
-// received short names why (`difference_reason`: `short` or `damaged`, 422
-// `shipping.unknown_difference_reason` for another; 422 `shipping.difference_reason_required`
-// without), and one received in full names none (422 `shipping.unexpected_difference_reason`). A
-// second confirmation replaces the first in full, naming who recorded it and when; the audit records
-// keep both. It changes nothing in stock and posts nothing: a difference is reported, not returned,
-// credited or claimed, and billing bills what was issued as before. Once confirmed, the delivery's
-// goods issue and its partial goods issues are not reversed (409
-// `shipping.proof_of_delivery_recorded`): what the customer sends back is a return. Audited, and
-// published as OutboundDeliveryChanged, which names no person. A retry with the same `Idempotency-Key`
-// answers the delivery as it left it. Human-only (`x-agent: false`); the delivery's write permission.
+// given (`signed_by`, not white space alone, 422 `request.validation_failed`; kept as personal data of
+// the customer), and each item received other than as issued, once (422 `shipping.item_repeated`), of
+// an item the delivery has (422 `shipping.unknown_item`), with a quantity of zero or more (422
+// `shipping.invalid_quantity`) in the item's unit (422 `shipping.unit_mismatch`) of at most what its
+// goods issues issued and were not reversed (422 `shipping.exceeds_issued_quantity`); an item not
+// named is received as issued. An item received short names why (`difference_reason`: `short` or
+// `damaged`, 422 `shipping.unknown_difference_reason` for another; 422
+// `shipping.difference_reason_required` without), and one received in full names none (422
+// `shipping.unexpected_difference_reason`). A second confirmation replaces the first in full, naming
+// who recorded it and when; the audit records keep both. It changes nothing in stock and posts
+// nothing: a difference is reported, not returned, credited or claimed, and billing bills what was
+// issued as before. Once confirmed, the delivery's goods issue and its partial goods issues are not
+// reversed (409 `shipping.proof_of_delivery_recorded`): what the customer sends back is a return.
+// Audited, and published as OutboundDeliveryChanged, which names no person. A retry with the same
+// `Idempotency-Key` answers the delivery as it left it. Human-only (`x-agent: false`); the delivery's
+// write permission.
 //
 // POST /v1/outbound-deliveries/{id}:confirmProofOfDelivery
 func (UnimplementedHandler) ConfirmOutboundDeliveryProofOfDelivery(ctx context.Context, req *OutboundDeliveryProofOfDeliveryInput, params ConfirmOutboundDeliveryProofOfDeliveryParams) (r ConfirmOutboundDeliveryProofOfDeliveryRes, _ error) {

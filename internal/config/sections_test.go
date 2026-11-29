@@ -10,16 +10,21 @@ import (
 )
 
 // TestSectionsApart (batch 100S integration): the materials section
-// (S1a4) and the inventory section (S1c2) are changed apart. A change of
-// one on a document that holds the other is that section's paths only,
-// tier 2, passes both sections' transitions, and the document stored as
-// JSON and parsed again keeps the section it did not name, as the
-// walkthrough's steps 122 and 125 change them in turn.
+// (S1a4), the inventory section (S1c2, with S1c3's transfer types) and a
+// company's availability (S2j3, batch 102S integration) are changed
+// apart. A change of one on a document that holds the others is that
+// section's paths only, tier 2, passes the sections' transitions, and the
+// document stored as JSON and parsed again keeps the sections it did not
+// name, as the walkthrough's steps 122, 125 and 150 change them in turn.
 func TestSectionsApart(t *testing.T) {
 	both := func(t *testing.T) *Config {
 		t.Helper()
 		c := withMaterialLists(t)
 		c.Inventory = withMovementReasons(t).Inventory
+		return c
+	}
+	later := func(c *Config) *Config {
+		c.Company("2000").Availability.LaterConfirmation = true
 		return c
 	}
 	for _, tc := range []struct {
@@ -33,6 +38,13 @@ func TestSectionsApart(t *testing.T) {
 			c.Materials.MaterialGroups = append(c.Materials.MaterialGroups, MaterialGroup{Code: "NUTS", Name: "Nuts"})
 			return c
 		}(), "materials."},
+		{"later confirmation after both", both(t), later(both(t)), "companies["},
+		{"a transfer type's reasons after later confirmation", later(both(t)), func() *Config {
+			c := later(both(t))
+			c.Inventory.MovementTypes = append(c.Inventory.MovementTypes, MovementTypeReasons{MovementType: "322", ReasonRequired: true,
+				Reasons: []MovementReason{{Code: "QI01", Description: "Sample failed"}}})
+			return c
+		}(), "inventory."},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if fs := Validate(tc.new, currency.Seeded()); HasErrors(fs) {
@@ -64,6 +76,9 @@ func TestSectionsApart(t *testing.T) {
 			}
 			if got, want := len(stored.Inventory.MovementTypes), len(tc.new.Inventory.MovementTypes); got != want {
 				t.Errorf("movement types stored: got %d, want %d", got, want)
+			}
+			if got, want := stored.Company("2000").ConfirmsLater(), tc.new.Company("2000").ConfirmsLater(); got != want {
+				t.Errorf("later confirmation stored: got %v, want %v", got, want)
 			}
 		})
 	}

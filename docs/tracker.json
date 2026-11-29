@@ -5854,13 +5854,13 @@
      {
       "s": "D",
       "t": "A warehouse clerk holds stock back from use: at a storage location (and batch) stock is held as unrestricted, in quality inspection and blocked, moved between the types by 321, 322, 343, 344, 349 and 350, each a material document a person posts and reverses by its pair's other; only unrestricted stock is available to the availability check, the planning run, deliveries and counts; nothing is posted to the ledger and the valuation covers all three types",
-      "r": "S1c3 · docs/design/plan-supply-chain.md §S1c3 · ADR-0082 As built S1c3 · db/migrations/000513, 000514 · inventory.stock.quality_inspection, .blocked · inventory.batch_stock.quality_inspection, .blocked · inventory.movement.stock_type · internal/inventory/stocktypes.go · MaterialDocumentLine.stock_type · Stock and BatchStock quality_inspection_quantity, blocked_quantity · MaterialDocumentPosted lines[].stock_type · config.ReasonMovementTypes · TestStockTypes, TestStockTypeShortage, TestStockTypeReversed, TestOnlyUnrestrictedAvailable, TestStockTypesRevalued, TestBatchStockTypes, TestStockTypeRules, TestStockTypeDocuments, TestStockTypesDownRefused · walkthrough step_goods_movements (step 125), step_available_to_promise (step 150)",
+      "r": "S1c3 · docs/design/plan-supply-chain.md §S1c3 · ADR-0082 As built S1c3 · db/migrations/000513, 000514 · inventory.stock.quality_inspection, .blocked · inventory.batch_stock.quality_inspection, .blocked · inventory.movement.stock_type · internal/inventory/stocktypes.go · MaterialDocumentLine.stock_type · Stock and BatchStock quality_inspection_quantity, blocked_quantity · MaterialDocumentPosted lines[].stock_type · config.ReasonMovementTypes · TestStockTypes, TestStockTypeShortage, TestStockTypeReversed, TestOnlyUnrestrictedAvailable, TestStockTypesRevalued, TestBatchStockTypes, TestStockTypeRules, TestStockTypeDocuments, TestStockTypesDownRefused · walkthrough step_goods_movements (step 125), step_available_to_promise (step 150) · batch 102S integration: TestLaterConfirmationOfUnrestrictedStock, TestPartialGoodsIssueOfUnrestrictedStock, TestPlanningRunUnrestrictedStock, TestTransfersNotConsumption, TestSectionsApart",
       "src": "po:2026-11-17 · adr:ADR-0082",
       "c": []
      },
      {
       "s": "T",
-      "t": "later: stock variants: receipts into quality inspection or blocked stock (a goods receipt's inspection, 501 and 561 into a type), returns and issues out of blocked or quality inspection stock (122 and 161 from a type, 553, 555), restricted-use stock, counts per stock type, serial-managed materials between stock types, the SAP cutover's INSME and SPEME, special stocks (consignment, customer, project), negative stock, reservations (after the plan's slices; product owner 2026-11-17; stock types split off as S1c3)",
+      "t": "later: stock variants: receipts into quality inspection or blocked stock (a goods receipt's inspection, 501 and 561 into a type), returns and issues out of blocked or quality inspection stock (122 and 161 from a type, 553, 555), restricted-use stock, counts per stock type, serial-managed materials between stock types, the SAP cutover's INSME and SPEME, special stocks (consignment, customer, project), negative stock, reservations, the ABC analysis's and so the count planning agent's \"holds stock\" for a location holding only quality inspection or blocked stock (after the plan's slices; product owner 2026-11-17; stock types split off as S1c3)",
       "r": "docs/design/plan-supply-chain.md §S1c, Later · §S1c3, Later",
       "src": "baseline",
       "c": []
@@ -6176,7 +6176,7 @@
      {
       "s": "D",
       "t": "A sales administrator confirms a goods-issued outbound delivery as received by the customer, as a whole once its goods issue closes it: the day received, who signed for it if given, and per item the quantity received with the reason (short or damaged) where less than issued; corrected with If-Match; audited and published naming no person; no stock change, posting, return, credit memo, billing or revenue change; once confirmed, the goods issue and its partial goods issues are not reversed",
-      "r": "S2a2 · docs/design/plan-supply-chain.md §S2a2 · ADR-0083 As built S2a2 · db/migrations/000515 · shipping.outbound_delivery_proof, _proof_item · confirmOutboundDeliveryProofOfDelivery · OutboundDelivery.proof_of_delivery · OutboundDeliveryChanged proof_of_delivery · shipping.invalid_received_date, shipping.exceeds_issued_quantity, shipping.difference_reason_required, shipping.unexpected_difference_reason, shipping.unknown_difference_reason, shipping.proof_of_delivery_recorded · records inventory signed_by_name, recorded_by_name · demandagent never list · TestProofOfDelivery, TestProofOfDeliveryRefusals, TestProofOfDeliveryDatabaseFailures, TestProofOfDeliveryRules, TestProofOfDeliveryAsOwner, TestProofOfDeliveryDownRefused · walkthrough step_goods_issue (goods_issue_partial, step 143)",
+      "r": "S2a2 · docs/design/plan-supply-chain.md §S2a2 · ADR-0083 As built S2a2 · db/migrations/000515 · shipping.outbound_delivery_proof, _proof_item · confirmOutboundDeliveryProofOfDelivery · OutboundDelivery.proof_of_delivery · OutboundDeliveryChanged proof_of_delivery · shipping.invalid_received_date, shipping.exceeds_issued_quantity, shipping.difference_reason_required, shipping.unexpected_difference_reason, shipping.unknown_difference_reason, shipping.proof_of_delivery_recorded · records inventory signed_by_name, recorded_by_name · demandagent never list · TestProofOfDelivery, TestProofOfDeliveryRefusals, TestProofOfDeliveryDatabaseFailures, TestProofOfDeliveryRules, TestProofOfDeliveryAsOwner, TestProofOfDeliveryDownRefused · walkthrough step_goods_issue (goods_issue_partial, step 143) · batch 102S integration: TestProofOfFirstScheduleLine, TestReturnAfterProofOfPartialGoodsIssues",
       "src": "po:2026-11-17 · adr:ADR-0083",
       "c": []
      },
@@ -6227,6 +6227,13 @@
       "t": "walkthrough: a partial goods issue reversed through the public API (reverseOutboundDeliveryPartialGoodsIssue); step 143 never calls it, and a reversed part goes back to the order as open, not to the delivery, so it changes the step's later figures (the closing goods issue, the second bill, the bracket's cost of sales) and needs a delivery of its own",
       "r": "scripts/walkthrough.sh goods_issue_partial (step 143) · reverseOutboundDeliveryPartialGoodsIssue · S2b5 · ADR-0083 As built S2b5",
       "src": "review:batch100",
+      "c": []
+     },
+     {
+      "s": "T",
+      "t": "A shipping clerk lists the outbound deliveries whose proof of delivery is recorded, or not yet: listOutboundDeliveries has no filter for it (S2a2's review)",
+      "r": "listOutboundDeliveries · OutboundDelivery.proof_of_delivery · S2a2 · ADR-0083 As built S2a2",
+      "src": "review:batch102",
       "c": []
      }
     ]
@@ -6281,7 +6288,7 @@
      {
       "s": "D",
       "t": "Confirmation on a later date than asked for: where its company confirms later (companies[].availability.later_confirmation, tier 2, off by default), an item of a material with a replenishment lead time whose order asks for delivery before the lead time ends is confirmed in two schedule lines, the stock on the requested date and the rest on the day the lead time ends; the order shows the lines, an outbound delivery takes the later line from its day, and the planning run's demand dates it by that day",
-      "r": "S2j3 · docs/design/plan-supply-chain.md §S2j3 · ADR-0082 As built S2j3 · db/migrations/000516 · sales.sales_order_item.lead_time_later · config companies[].availability.later_confirmation · SalesOrderItem.schedule_lines, SalesOrderScheduleLine · sales.OrderItem.ScheduleLines · sales.Orders.PlantRequirementsDue (by schedule line) · TestConfirmOnTheLeadTime, TestScheduleLines, TestConfirmationOnALaterDate, TestLaterLineDelivered, TestLaterLineOnAChange, TestLaterConfirmationOff, TestLaterConfirmationDatabaseFailures, TestLeadTimeRules, TestLeadTimeDownsRefused · walkthrough step_available_to_promise (lead_time_check, step 150)",
+      "r": "S2j3 · docs/design/plan-supply-chain.md §S2j3 · ADR-0082 As built S2j3 · db/migrations/000516 · sales.sales_order_item.lead_time_later · config companies[].availability.later_confirmation · SalesOrderItem.schedule_lines, SalesOrderScheduleLine · sales.OrderItem.ScheduleLines · sales.Orders.PlantRequirementsDue (by schedule line) · TestConfirmOnTheLeadTime, TestScheduleLines, TestConfirmationOnALaterDate, TestLaterLineDelivered, TestLaterLineOnAChange, TestLaterConfirmationOff, TestLaterConfirmationDatabaseFailures, TestLeadTimeRules, TestLeadTimeDownsRefused · walkthrough step_available_to_promise (lead_time_check, step 150) · batch 102S integration: TestLaterConfirmationOfUnrestrictedStock, TestProofOfFirstScheduleLine, TestPlanningRunLaterLine, TestSectionsApart",
       "src": "po:2026-11-17 · adr:ADR-0082",
       "c": []
      },
@@ -13041,6 +13048,13 @@
       "t": "Agent loops against a scripted model",
       "r": "llmtest",
       "src": "baseline",
+      "c": []
+     },
+     {
+      "s": "T",
+      "t": "walkthrough: a run that crosses the company's midnight fails: scripts/walkthrough.sh takes TODAY once at the start, while every request sent without a date (step 6's credit memo, posted without a posting date, and the others) is dated by the server's day then, so step 7's payment run dated TODAY left out a credit memo dated the next day (main's run on batch 100S, 29 Nov). Every dated request naming TODAY, or the server on a clock the walkthrough fixes, is more than a small change of the script",
+      "r": "scripts/walkthrough.sh TODAY, company_day · scripts/walkthrough/dates.sh · step 6, step 7",
+      "src": "review:batch102",
       "c": []
      }
     ]
