@@ -64,7 +64,9 @@ type item struct {
 // they are of, the document dated the company's date today and numbered
 // from its material_document range, the stock locked and refused below
 // zero, the movements written, and the audit record and
-// MaterialDocumentPosted in the request's transaction.
+// MaterialDocumentPosted in the request's transaction. Where the company
+// checks batch expiry, an issue to a cost center from a batch expired
+// before the document's day is refused (expiredBatches; S2f3).
 func (e *Endpoints) Post(ctx context.Context, in Input) (Document, error) {
 	tx, p, err := reqctx.Request(ctx)
 	if err != nil {
@@ -94,6 +96,9 @@ func (e *Endpoints) Post(ctx context.Context, in Input) (Document, error) {
 		return Document{}, err
 	}
 	if err := movementReasons(in.MovementType, in.Items, c.cfg.Inventory); err != nil {
+		return Document{}, err
+	}
+	if err := expiredBatches(mt, in.Items, "batch_id", r, c); err != nil {
 		return Document{}, err
 	}
 	d, err := e.write(ctx, tx, p, posting{company: c.le, movementType: in.MovementType, day: c.day.Date, headerText: in.HeaderText, lines: lines,

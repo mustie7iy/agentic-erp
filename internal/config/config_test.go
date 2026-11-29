@@ -1062,4 +1062,14 @@ func TestInventoryAccounts(t *testing.T) {
 	if got := classify("companies[1000].availability.later_confirmation"); got != TierOperational {
 		t.Errorf("later confirmation's tier: got %v, want %v", got, TierOperational)
 	}
+	if none.ChecksBatchExpiry() || cfg.Companies[0].ChecksBatchExpiry() {
+		t.Error("a company the configuration lacks, and one naming no batches: got the expiry check, want none (the default)")
+	}
+	cfg.Companies[0].Batches.ExpiryCheck = true
+	if !cfg.Companies[0].ChecksBatchExpiry() {
+		t.Error("a company checking expiry: got no expiry check, want it")
+	}
+	if got := classify("companies[1000].batches.expiry_check"); got != TierOperational {
+		t.Errorf("the expiry check's tier: got %v, want %v", got, TierOperational)
+	}
 }

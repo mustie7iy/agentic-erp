@@ -108,6 +108,12 @@ type movementType struct {
 	// between stock types carries batches but not serial numbers yet
 	// (carriesSerials, S1c3).
 	tracked bool
+	// expiry: an issue to a customer or to consumption (a delivery's goods
+	// issue, an issue to a cost center), which a company checking batch
+	// expiry refuses from a batch expired before the posting's day (S2f3,
+	// expiry.go); a scrapping, transfer, return to the supplier, count or
+	// reversal never is, so expired stock can always leave.
+	expiry bool
 	// from and to are the stock types a transfer between stock types
 	// (betweenStockTypes) moves the stock from and to (S1c3); every other
 	// type's lines move unrestricted stock.
@@ -139,7 +145,7 @@ var movementTypes = map[string]movementType{
 	"502": {name: "Reversal of a receipt without purchase order", sign: -1, reverses: "501", tracked: true},
 	"561": {name: "Initial entry of stock", sign: 1, reversal: "562", tracked: true},
 	"562": {name: "Reversal of an initial entry of stock", sign: -1, reverses: "561", tracked: true},
-	"201": {name: "Issue to a cost center", sign: -1, costCenter: true, reversal: "202", tracked: true},
+	"201": {name: "Issue to a cost center", sign: -1, costCenter: true, reversal: "202", tracked: true, expiry: true},
 	"202": {name: "Reversal of an issue to a cost center", sign: 1, costCenter: true, reverses: "201", tracked: true},
 	"551": {name: "Scrapping", sign: -1, costCenter: true, reversal: "552", tracked: true},
 	"552": {name: "Reversal of a scrapping", sign: 1, costCenter: true, reverses: "551", tracked: true},
@@ -148,7 +154,7 @@ var movementTypes = map[string]movementType{
 	"301": {name: "Transfer between plants", sign: -1, transfer: betweenPlants, reversal: "302", tracked: true},
 	"302": {name: "Reversal of a transfer between plants", sign: 1, transfer: betweenPlants, reverses: "301", tracked: true},
 	"351": {name: "Goods issue for a stock transport order", sign: -1, transfer: betweenPlants, transport: true},
-	"601": {name: "Goods issue for a delivery", sign: -1, reversal: "602", delivery: true, tracked: true},
+	"601": {name: "Goods issue for a delivery", sign: -1, reversal: "602", delivery: true, tracked: true, expiry: true},
 	"602": {name: "Reversal of a goods issue for a delivery", sign: 1, reverses: "601", delivery: true, tracked: true},
 	"643": {name: "Goods issue for an intercompany stock transport order", sign: -1, intercompany: true},
 	"653": {name: "Customer return into stock", sign: 1, customerReturn: true, tracked: true},

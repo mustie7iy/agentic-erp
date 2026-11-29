@@ -339,6 +339,30 @@ type Company struct {
 	// availability beyond the stock (ADR-0082 As built S2j3). None, the
 	// default: as S2j and S2j2 check them.
 	Availability CompanyAvailability `yaml:"availability,omitempty" json:"availability,omitzero"`
+	// Batches is how the company's goods movements treat its batches
+	// (ADR-0082 As built S2f3). None, the default: as S2f, S2f1 and S2f2
+	// move them.
+	Batches CompanyBatches `yaml:"batches,omitempty" json:"batches,omitzero"`
+}
+
+// CompanyBatches is how a company's goods issues treat a batch past its
+// expiry date (ADR-0082 As built S2f3).
+type CompanyBatches struct {
+	// ExpiryCheck refuses a goods issue to a customer or to consumption
+	// (a delivery's goods issue and its parts, 601; an issue to a cost
+	// center, 201) from a batch whose expiry date is before the posting's
+	// day (SAP's shelf life expiration date check, from memory). Off, the
+	// default: an expired batch is issued as any other, as before it
+	// existed. Scrapping, transfers, returns to the supplier, counts and
+	// reversals are never checked, so expired stock can always leave.
+	ExpiryCheck bool `yaml:"expiry_check,omitempty" json:"expiry_check,omitempty"`
+}
+
+// ChecksBatchExpiry is whether the company refuses an issue from an
+// expired batch (CompanyBatches.ExpiryCheck); false for a company the
+// document does not name (nil).
+func (co *Company) ChecksBatchExpiry() bool {
+	return co != nil && co.Batches.ExpiryCheck
 }
 
 // CompanyAvailability is how a company's availability check confirms an

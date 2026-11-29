@@ -17315,9 +17315,10 @@ step_einvoice_billing() {
 # batch holds is refused though the store holds more; a transfer to the
 # spares store keeps its batch. The stock by batch adds up to each
 # store's stock; a count of the sealant, which counts no batches yet, is
-# refused.
+# refused. Maple then checks batch expiry at goods issue (batch_expiry,
+# S2f3).
 step_batches() {
-  heading "Step 149 — Batches: a sealant managed in batches, two supplier lots created with their manufacture and expiry dates and received each in its batch; an item without a batch refused, an issue beyond a batch refused though the store holds more, a transfer keeping its batch; the stock by batch adds up to each store's"
+  heading "Step 149 — Batches: a sealant managed in batches, two supplier lots created with their manufacture and expiry dates and received each in its batch; an item without a batch refused, an issue beyond a batch refused though the store holds more, a transfer keeping its batch; the stock by batch adds up to each store's; once Maple checks batch expiry, an issue from an expired lot refused and the same quantity issued from a good one"
   local sealant early late cc
   [ -n "$PLANT" ] || fail "step 122's plant is not there"
   as mira
@@ -17374,7 +17375,62 @@ step_batches() {
   say "A count of the sealant is refused: counts by batch are not built yet:"
   refused 422 inventory.batch_not_supported createPhysicalInventoryDocument -body "{\"plant_id\": \"$PLANT\", \"storage_location_id\": \"$SPARES_STORE\",
       \"items\": [{\"material_id\": \"$sealant\"}]}"
+  batch_expiry "$sealant" "$cc"
   passed
+}
+
+# batch_expiry is S2f3 (ADR-0082 As built S2f3), part of step 149: Ada
+# has Maple check batch expiry at goods issue (tier 2, Priya approves).
+# Wade receives two more lots of the sealant, one that expired a month
+# ago and one good for a year (dates from TODAY, so the step holds on any
+# day). Maintenance's issue of 5 tubes of the expired lot is refused,
+# naming the lot and its date, and moves nothing; the same 5 leave from
+# the good lot.
+batch_expiry() {
+  local sealant=$1 cc=$2 base cr expired good
+  as ada
+  say "Maple will not consume or ship a lot past its expiry date (SAP's shelf life expiration date check, from memory)."
+  say "Ada proposes that its goods issues check it; it posts nothing: tier 2."
+  QUIET=1 api 200 '' listConfigVersions -p is_active=true
+  base=$(field '.items[0].number')
+  jq --arg cc "$CC" "{title: \"Check batch expiry at goods issue\", rationale: \"No expired lot consumed or shipped (S2f3)\", base_version: $base,
+    proposed: (.items[0].document | .companies |= map(if .code == \$cc then .batches.expiry_check = true else . end))}" \
+    "$WORK/last.json" >"$WORK/batch_expiry.json"
+  api 201 '"change request \(.number), \(.status): \(.title)"' createChangeRequest -body @batch_expiry.json
+  cr=$(field .id)
+  api 200 '"\(.status), tier \(.tier): \([.items[].path] | join(", "))"' submitChangeRequest -p "id=$cr" -if-match "$ETAG"
+  expect "the change's tier" "$(field .tier)" 2
+  approve priya "$(field .workflow_request_id)" "Expired lots are scrapped, never used"
+  as ada
+  QUIET=1 api 200 '' getChangeRequest -p "id=$cr"
+  api 200 '"\(.status): configuration version \(.activated_version)"' activateChangeRequest -p "id=$cr" -if-match "$ETAG"
+  expect "status after activation" "$(field .status)" active
+  as wade
+  say "Wade receives 5 tubes each of lot L2608E, expired a month ago, and lot L2611G, good for a year:"
+  api 201 '"batch \(.number): made \(.manufacture_date), expires \(.expiry_date)"' createBatch -body "{\"material_id\": \"$sealant\",
+      \"number\": \"L2608E\", \"manufacture_date\": \"$(date_add "$TODAY" -120)\", \"expiry_date\": \"$(date_add "$TODAY" -30)\"}"
+  expired=$(field .id)
+  api 201 '"batch \(.number): made \(.manufacture_date), expires \(.expiry_date)"' createBatch -body "{\"material_id\": \"$sealant\",
+      \"number\": \"L2611G\", \"manufacture_date\": \"$(date_add "$TODAY" -5)\", \"expiry_date\": \"$(date_add "$TODAY" 365)\"}"
+  good=$(field .id)
+  QUIET=1 api 201 '' createMaterialDocument -body "{\"movement_type\": \"501\", \"items\": [{\"material_id\": \"$sealant\", \"plant_id\": \"$PLANT\",
+      \"storage_location_id\": \"$MAIN_STORE\", \"batch_id\": \"$expired\", \"quantity\": {\"value\": \"5\", \"unit\": \"EA\"}, \"amount\": {\"amount\": \"20.00\", \"currency\": \"CAD\"}},
+      {\"material_id\": \"$sealant\", \"plant_id\": \"$PLANT\", \"storage_location_id\": \"$MAIN_STORE\", \"batch_id\": \"$good\",
+      \"quantity\": {\"value\": \"5\", \"unit\": \"EA\"}, \"amount\": {\"amount\": \"20.00\", \"currency\": \"CAD\"}}]}"
+  say "Maintenance asks for 5 tubes of L2608E: the lot holds them, but it has expired, so the issue is refused, naming it:"
+  refused 422 inventory.batch_expired createMaterialDocument -body "{\"movement_type\": \"201\", \"items\": [{\"material_id\": \"$sealant\",
+      \"plant_id\": \"$PLANT\", \"storage_location_id\": \"$MAIN_STORE\", \"batch_id\": \"$expired\", \"quantity\": {\"value\": \"5\", \"unit\": \"EA\"},
+      \"cost_center_id\": \"$cc\"}]}"
+  expect "the refusal's field" "$(field '.errors[0].field')" "items[0].batch_id"
+  case "$(field .detail)" in *"Batch L2608E"*"expired on $(date_add "$TODAY" -30)"*) ;; *) fail "the refusal names neither the lot nor its expiry date" ;; esac
+  say "The same 5 tubes leave from L2611G:"
+  api 201 '"material document \(.number) (\(.movement_type))", (.lines[] | "  line \(.line_no): \(.storage_location_code) batch \(.batch_number) \(.quantity.value) \(.quantity.unit)")' \
+    createMaterialDocument -body "{\"movement_type\": \"201\", \"items\": [{\"material_id\": \"$sealant\", \"plant_id\": \"$PLANT\",
+      \"storage_location_id\": \"$MAIN_STORE\", \"batch_id\": \"$good\", \"quantity\": {\"value\": \"5\", \"unit\": \"EA\"}, \"cost_center_id\": \"$cc\"}]}"
+  expect "the issue's batch" "$(field '[.lines[] | "\(.batch_number):\(.quantity.value)"] | join(" ")')" "L2611G:-5"
+  QUIET=1 api 200 '' listBatchStock -p "material_id=$sealant" -p "storage_location_id=$MAIN_STORE"
+  expect "the main store's stock by batch" "$(field '[.items[] | "\(.batch_number) \(.quantity.value)"] | sort | join(", ")')" \
+    "L2608E 5, L2611A 20, L2611B 20"
 }
 
 # step_available_to_promise is S2j (ADR-0082 As built S2j,

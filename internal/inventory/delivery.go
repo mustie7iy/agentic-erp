@@ -68,8 +68,23 @@ type DeliveryItem struct {
 // by number and one of a serial-managed material its units' serial
 // numbers, each in stock at the location (deliveryBatches, takeBatches,
 // takeSerials; S2f2, S2g2).
+//
+// Where the company checks batch expiry, an item naming a batch expired
+// before the posting's day is refused (expiredBatches; S2f3), here and not
+// in prepare, which a 643 and a customer's return share.
 func (e *Endpoints) IssueForDelivery(ctx context.Context, reference string, in []DeliveryItem) (Document, error) {
-	return e.issueAgainstCost(ctx, "601", reference, in)
+	tx, p, err := reqctx.Request(ctx)
+	if err != nil {
+		return Document{}, err
+	}
+	post, r, c, err := e.prepareIn(ctx, tx, "601", reference, in)
+	if err != nil {
+		return Document{}, err
+	}
+	if err := expiredBatches(movementTypes["601"], post.items, "batch_number", r, c); err != nil {
+		return Document{}, err
+	}
+	return e.posted(ctx, tx, p, post, r)
 }
 
 // IssueForIntercompany posts an intercompany stock transport order's goods
@@ -108,6 +123,12 @@ func (e *Endpoints) issueAgainstCost(ctx context.Context, mt, reference string, 
 // batch each names by number (deliveryBatches) and its serial numbers,
 // and gives the posting, dated the company's date today, and its refs.
 func (e *Endpoints) prepare(ctx context.Context, tx pgx.Tx, mt, reference string, in []DeliveryItem) (posting, refs, error) {
+	post, r, _, err := e.prepareIn(ctx, tx, mt, reference, in) // the company's settings are for IssueForDelivery's expiry check alone
+	return post, r, err
+}
+
+// prepareIn is prepare, with the company the posting is in.
+func (e *Endpoints) prepareIn(ctx context.Context, tx pgx.Tx, mt, reference string, in []DeliveryItem) (posting, refs, companyOf, error) {
 	items := make([]ItemInput, len(in))
 	for i, it := range in {
 		items[i] = ItemInput{MaterialID: it.MaterialID, PlantID: it.PlantID, StorageLocationID: it.StorageLocationID, Quantity: it.Quantity, Unit: it.Unit,
@@ -115,20 +136,20 @@ func (e *Endpoints) prepare(ctx context.Context, tx pgx.Tx, mt, reference string
 	}
 	r, err := e.inputRefs(ctx, items)
 	if err != nil {
-		return posting{}, refs{}, err
+		return posting{}, refs{}, companyOf{}, err
 	}
 	if err := deliveryBatches(ctx, tx, movementTypes[mt], in, items, &r); err != nil {
-		return posting{}, refs{}, err
+		return posting{}, refs{}, companyOf{}, err
 	}
 	company, lines, err := e.items(items, movementTypes[mt], r)
 	if err != nil {
-		return posting{}, refs{}, err
+		return posting{}, refs{}, companyOf{}, err
 	}
 	c, err := e.companyOf(ctx, company)
 	if err != nil {
-		return posting{}, refs{}, err
+		return posting{}, refs{}, companyOf{}, err
 	}
-	return posting{company: c.le, movementType: mt, day: c.day.Date, reference: &reference, lines: lines, items: items}, r, nil
+	return posting{company: c.le, movementType: mt, day: c.day.Date, reference: &reference, lines: lines, items: items}, r, c, nil
 }
 
 // posted writes the prepared posting and its audit record and
