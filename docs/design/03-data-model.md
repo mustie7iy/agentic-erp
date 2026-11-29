@@ -7288,6 +7288,20 @@ erDiagram
   keeps its original's. Which codes a movement type has is configuration
   (`inventory.movement_types[].reasons`), not a database rule; its down
   refuses while any line names a reason.
+- S2d3 (migration 000509; ADR-0082 As built S2d3):
+  `inventory.count_item.reason_code`: the reason the item's count names
+  for its difference (SAP ISEG-GRUND, from memory), 1 to 10 capitals,
+  digits or underscores (`count_item_reason_code_check`), only with a
+  count that differs from the book quantity (`count_item_reason_check`),
+  entered with the count and never changed after (`count_item_once`,
+  widened: the reason goes with the count, taken off with it by a
+  recount); `inventory.count_item_recount.reason_code`, the earlier
+  count's, as the item's was (`count_item_recount_reason_code_check`;
+  `count_item_recount_check`, widened). The line of the 701 or 702 the
+  difference posts keeps it (`inventory.movement.reason_code`). Which codes
+  701 and 702 have, and whether they require one, is configuration, not a
+  database rule; the down refuses while a count or an earlier count names
+  a reason.
 - `inventory.outbox`, `inventory.inbox`: the context's events
   (`MaterialDocumentPosted`, `MaterialPriceChanged`,
   `PhysicalInventoryRecountRequested`, S2d2).
