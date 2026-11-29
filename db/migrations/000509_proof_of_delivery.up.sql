@@ -36,7 +36,7 @@ CREATE FUNCTION shipping.outbound_delivery_proof_issued() RETURNS trigger LANGUA
 BEGIN
   IF NOT EXISTS (SELECT FROM shipping.outbound_delivery d
       WHERE d.tenant_id = NEW.tenant_id AND d.id = NEW.outbound_delivery_id AND d.status = 'goods_issued' AND NEW.received_date >= d.goods_issue_date) THEN
-    RAISE EXCEPTION 'outbound delivery %: a proof of delivery is of a delivery goods-issued on or before its day', NEW.outbound_delivery_id
+    RAISE EXCEPTION 'outbound delivery %: a proof of delivery is of a goods-issued delivery, received on or after its goods issue''s day', NEW.outbound_delivery_id
       USING ERRCODE = 'check_violation', CONSTRAINT = 'outbound_delivery_proof_issued';
   END IF;
   RETURN NULL;

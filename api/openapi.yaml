@@ -29340,6 +29340,7 @@ paths:
       x-permission: shipping.delivery.write
       x-agent: false
       x-problem-codes:
+        - config.not_bootstrapped
         - request.version_mismatch
         - shipping.difference_reason_required
         - shipping.exceeds_issued_quantity

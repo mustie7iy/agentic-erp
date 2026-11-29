@@ -72,11 +72,11 @@ func TestProofOfDeliveryRules(t *testing.T) {
 			return append(s.issued(), step(`INSERT INTO shipping.outbound_delivery_proof (tenant_id, outbound_delivery_id, customer_id, received_date, recorded_at,
 				recorded_by, recorded_by_name) VALUES ($1, $2, gen_random_uuid(), '2026-11-20', now(), $1, 'Wade Clerk')`, s.tenant, s.delivery))
 		}, "outbound_delivery_proof_delivery_fkey"},
-		{"of a delivery created", func(s shippingScene) []stmt { return append(s.made(), s.proof("2026-11-20")) }, "outbound_delivery_proof_issued"},
-		{"received before the goods issue", func(s shippingScene) []stmt { return append(s.issued(), s.proof("2026-11-19")) }, "outbound_delivery_proof_issued"},
+		{"of a delivery created", func(s shippingScene) []stmt { return append(s.made(), s.proof("2026-11-20")) }, "received on or after its goods issue's day"},
+		{"received before the goods issue", func(s shippingScene) []stmt { return append(s.issued(), s.proof("2026-11-19")) }, "received on or after its goods issue's day"},
 		{"corrected to before the goods issue", func(s shippingScene) []stmt {
 			return append(s.issued(), s.proof("2026-11-20"), step(`UPDATE shipping.outbound_delivery_proof SET received_date = '2026-11-19'`))
-		}, "outbound_delivery_proof_issued"},
+		}, "received on or after its goods issue's day"},
 		{"corrected", func(s shippingScene) []stmt {
 			return append(s.issued(), s.proof("2026-11-20"), s.received("4", "short"),
 				step(`UPDATE shipping.outbound_delivery_proof SET received_date = '2026-11-22', signed_by_name = 'Dana', recorded_at = now(), recorded_by = $1,
@@ -99,7 +99,7 @@ func TestProofOfDeliveryRules(t *testing.T) {
 		{"issued below zero", func(s shippingScene) []stmt {
 			return append(s.issued(), s.proof("2026-11-20"), step(proofItem, s.tenant, s.delivery, 1, "-1", "0", "short"))
 		}, "outbound_delivery_proof_item_issued_check"},
-		{"received more than issued", func(s shippingScene) []stmt { return append(s.issued(), s.proof("2026-11-20"), s.received("6", nil)) },
+		{"received more than issued", func(s shippingScene) []stmt { return append(s.issued(), s.proof("2026-11-20"), s.received("6", "short")) },
 			"outbound_delivery_proof_item_received_check"},
 		{"received below zero", func(s shippingScene) []stmt {
 			return append(s.issued(), s.proof("2026-11-20"), s.received("-1", "short"))
