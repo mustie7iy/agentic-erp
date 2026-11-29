@@ -6140,7 +6140,9 @@ func (UnimplementedHandler) GetMigrationRun(ctx context.Context, params GetMigra
 // it planned on, the materials it planned, the requisitions it proposed and those of earlier runs it
 // replaced, the problem that failed it, and its lines: per material planned, in its base unit, the
 // reorder point, demand, stock and open receipts it counted, the shortage and the requisition proposed
-// for it. One of a company the caller cannot act in is not found.
+// for it. One of a company the caller cannot act in is not found. Read from one database state (a
+// repeatable-read snapshot), so its status, lines, their lots and the replaced requisitions agree
+// whatever the run's worker writes meanwhile.
 //
 // GET /v1/mrp-runs/{id}
 func (UnimplementedHandler) GetMrpRun(ctx context.Context, params GetMrpRunParams) (r GetMrpRunRes, _ error) {
@@ -6903,7 +6905,9 @@ func (UnimplementedHandler) GetSodRule(ctx context.Context, params GetSodRulePar
 //
 // One S&OP plan version (ADR-0084 As built S2n): its company, number, status, the day it reviewed on
 // and its horizon, who fixed it and when, and its lines by material group, unit and month, as
-// `createSopPlan` describes them. One of a company the caller cannot act in is not found.
+// `createSopPlan` describes them. One of a company the caller cannot act in is not found. Read from
+// one database state (a repeatable-read snapshot), so its status, version and lines agree whatever a
+// change writes meanwhile.
 //
 // GET /v1/sop-plans/{id}
 func (UnimplementedHandler) GetSopPlan(ctx context.Context, params GetSopPlanParams) (r GetSopPlanRes, _ error) {
@@ -8751,7 +8755,8 @@ func (UnimplementedHandler) ListMigrationRuns(ctx context.Context, params ListMi
 //
 // The planning runs of the plants of the companies the caller may act in (ADR-0084 §3), each as
 // `getMrpRun` gives it, in the order they were started. Filtered by plant and status. Sortable by:
-// `created_at`.
+// `created_at`. Read from one database state (a repeatable-read snapshot), so each run's status, lines
+// and their lots agree whatever the run's worker writes meanwhile.
 //
 // GET /v1/mrp-runs
 func (UnimplementedHandler) ListMrpRuns(ctx context.Context, params ListMrpRunsParams) (r ListMrpRunsRes, _ error) {
@@ -9400,7 +9405,9 @@ func (UnimplementedHandler) ListSodRules(ctx context.Context, params ListSodRule
 //
 // The S&OP plan versions of the companies the caller may act in (ADR-0084 As built S2n), each as
 // `getSopPlan` gives it, in the order they were started. Filtered by company and status: a company's
-// consensus plan is its fixed version with the highest number. Sortable by: `created_at`.
+// consensus plan is its fixed version with the highest number. Sortable by: `created_at`. Read from
+// one database state (a repeatable-read snapshot), so each version's status and lines agree whatever a
+// change writes meanwhile.
 //
 // GET /v1/sop-plans
 func (UnimplementedHandler) ListSopPlans(ctx context.Context, params ListSopPlansParams) (r ListSopPlansRes, _ error) {

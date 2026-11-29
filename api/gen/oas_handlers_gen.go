@@ -62124,7 +62124,9 @@ func (s *Server) handleGetMigrationRunRequest(args [1]string, argsEscaped bool, 
 // it planned on, the materials it planned, the requisitions it proposed and those of earlier runs it
 // replaced, the problem that failed it, and its lines: per material planned, in its base unit, the
 // reorder point, demand, stock and open receipts it counted, the shortage and the requisition proposed
-// for it. One of a company the caller cannot act in is not found.
+// for it. One of a company the caller cannot act in is not found. Read from one database state (a
+// repeatable-read snapshot), so its status, lines, their lots and the replaced requisitions agree
+// whatever the run's worker writes meanwhile.
 //
 // GET /v1/mrp-runs/{id}
 func (s *Server) handleGetMrpRunRequest(args [1]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
@@ -72280,7 +72282,9 @@ func (s *Server) handleGetSodRuleRequest(args [1]string, argsEscaped bool, w htt
 //
 // One S&OP plan version (ADR-0084 As built S2n): its company, number, status, the day it reviewed on
 // and its horizon, who fixed it and when, and its lines by material group, unit and month, as
-// `createSopPlan` describes them. One of a company the caller cannot act in is not found.
+// `createSopPlan` describes them. One of a company the caller cannot act in is not found. Read from
+// one database state (a repeatable-read snapshot), so its status, version and lines agree whatever a
+// change writes meanwhile.
 //
 // GET /v1/sop-plans/{id}
 func (s *Server) handleGetSopPlanRequest(args [1]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
@@ -100407,7 +100411,8 @@ func (s *Server) handleListMigrationRunsRequest(args [0]string, argsEscaped bool
 //
 // The planning runs of the plants of the companies the caller may act in (ADR-0084 §3), each as
 // `getMrpRun` gives it, in the order they were started. Filtered by plant and status. Sortable by:
-// `created_at`.
+// `created_at`. Read from one database state (a repeatable-read snapshot), so each run's status, lines
+// and their lots agree whatever the run's worker writes meanwhile.
 //
 // GET /v1/mrp-runs
 func (s *Server) handleListMrpRunsRequest(args [0]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
@@ -111690,7 +111695,9 @@ func (s *Server) handleListSodRulesRequest(args [0]string, argsEscaped bool, w h
 //
 // The S&OP plan versions of the companies the caller may act in (ADR-0084 As built S2n), each as
 // `getSopPlan` gives it, in the order they were started. Filtered by company and status: a company's
-// consensus plan is its fixed version with the highest number. Sortable by: `created_at`.
+// consensus plan is its fixed version with the highest number. Sortable by: `created_at`. Read from
+// one database state (a repeatable-read snapshot), so each version's status and lines agree whatever a
+// change writes meanwhile.
 //
 // GET /v1/sop-plans
 func (s *Server) handleListSopPlansRequest(args [0]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {

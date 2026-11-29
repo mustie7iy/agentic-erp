@@ -545,6 +545,18 @@ date of a period's receipt, **from memory**, for the SAP specialist):
   lot's date, a factory calendar for periods and dates, receipts and
   stock transport orders by their delivery dates, scrap, firming in a
   planning time fence, beside safety stock, MRP areas and planned orders.
+- **One state per read** (batch 103S, a fix; review:batch103): a run's
+  lots were read in a statement after its lines; at READ COMMITTED a run
+  its worker completed between the two gave lots of lines the read did
+  not hold, and the read failed (index out of range: a 500 seen once in
+  the replenishment suite's weekly lots case). Each line's lots are now
+  read in the line's own statement (`withDetails`), and `getMrpRun`,
+  `listMrpRuns`, `getSopPlan` and `listSopPlans` are `x-snapshot`
+  (ADR-0051 §6: REPEATABLE READ, as the consolidation runs' reads), so a
+  run's status, lines, lots and replacements, and a version's status and
+  lines, are of one database state. `TestRunReadOneState` commits the run
+  between the read's statements at both levels; `TestSnapshotOperations`
+  names the four reads.
 
 ### Dated receipts (batch 101, 2026-11-28; an item of "later: MRP variants")
 
