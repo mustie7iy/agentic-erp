@@ -2204,7 +2204,8 @@ OMCO, from memory) and computed by the agent's run, not by the model:
   differences are no consumption. In the order of consumption value,
   the greatest first, a material is A while the materials before it make
   up less than 80 percent of the plant's total, B while less than 95, C
-  otherwise; one with no consumption is C.
+  otherwise; one with no consumption is C. (Since S2e2 the percentages
+  are the company's ABC shares, by default these.)
 - **Intervals**: A every 90 days, B every 180, C every 365 (four, two and
   one counts a year). A material is due at a storage location when it
   was never counted there (a rejected or withdrawn count is none) or its
@@ -2221,9 +2222,9 @@ OMCO, from memory) and computed by the agent's run, not by the model:
   never first, then the oldest.
 
 **Later** (the plan's): materials with no stock counted, counts on a
-calendar, counting by risk learned from differences, the tenant's own
-shares of the ABC analysis. Cycle counting indicators on the plant data
-are S2c2's, which the agent reads.
+calendar, counting by risk learned from differences. The tenant's own
+shares of the ABC analysis are S2e2's; cycle counting indicators on the
+plant data are S2c2's, which the agent reads.
 
 ### S2c2 (2026-11-24)
 
@@ -2389,9 +2390,63 @@ already applies:
 
 **Later:** float time and a share of counts per period, counts due per
 storage location's own indicator, a calendar of planned counts; the
-count planning agent's own classes from `cycle_count_abc_shares` (it
-keeps S2e's fixed 80 and 95, S2e's Later); the tracker's "later: count
-variants".
+tracker's "later: count variants". The count planning agent's own
+classes from `cycle_count_abc_shares` are S2e2's.
+
+### S2e2 (2026-11-28)
+
+The count planning agent's classes from the company's ABC shares, an item
+of the tracker's "later: count variants" leaf (S2e's Later, S2c3's
+Later; plan-supply-chain.md §S2e2). Decided by default from S2c3 and SAP's
+ABC analysis for cycle counting (MIBC's percentages per class, from
+memory, for the specialist):
+
+- **One rule classes a material whoever asks.** The agent no longer
+  classes by S2e's fixed 80 and 95 percent: the run reads the plant's
+  shares before its session and classes the plant's consumption by them
+  exactly as `getCycleCountAbcAnalysis` does (A while the materials
+  before make up less than `a` percent of the plant's consumption value,
+  B while less than `a` + `b`, else C, as is one with none; ties by
+  material id; compared exactly in whole minor units). With no shares
+  configured they are the defaults, 80 and 15, which are S2e's 80 and
+  95, so a company that names none sees no change. The consumption is
+  S2e's, the year S2e's 365 days to the run's day (the analysis takes
+  any window up to 366 days; the walkthrough previews it over the
+  agent's year).
+- **Read through inventory's published API**
+  (`GET /v1/cycle-count-abc-shares?plant_id=`, `getCycleCountAbcShares`,
+  `inventory.stock.read`, a read the agent may call; additive): the
+  plant's company and code, `share_a`, `share_b` and `configured`
+  (whether the company names its own), read from the active configuration
+  (`config.Company.ABC`, the analysis's own source), stored nowhere; the
+  plant an active plant of a company the caller may act in (422
+  `inventory.plant_invalid`). A read of its own rather than the
+  analysis: the analysis refuses a plant that lacks an indicator of each
+  class its lines need (422 `inventory.abc_indicator_missing`) and lists
+  at most 1,000 materials, and the agent runs on plants without
+  indicators; nor does the agent read the configuration document, whose
+  permission it does not hold.
+- **Shares that leave a class none** (each at least 1, together at most
+  99, the configuration's validation) stop the run before a session,
+  never classed by. The prompt names the shares and whether they are the
+  company's own; a material with an indicator is still due by its
+  indicator's interval (S2c2) and keeps its computed class for the rank.
+- **Agents.** The agent gains a read only: its never list is unchanged.
+  Its evaluation suite rises to version 2: company 3000 names shares A 85
+  and B 10, and a case shows a hinge of the plant's next 15 percent after
+  the first 80 classed A (the defaults would class it B); the other
+  cases' materials have no consumption and are C by any shares.
+- **Walkthrough** (step 154): Wade issues 20 hinges to maintenance; the
+  analysis by the defaults classes the hinge one way, Ada sets Maple's
+  shares to A 95 and B 4 (tier 2, operational), the shares read and the
+  analysis follow them, the hinge in another class, and the agent's line
+  gives it the analysis's class; the issue is then reversed (202), so the
+  hinge's issues in step 158 are as before.
+
+**Later:** the tracker's "later: count variants" (sampling, counts by bin
+or handling unit, a book quantity frozen at a past date, float time and
+counts per period, counts due by a storage location's own indicator, a
+calendar of planned counts).
 
 ### S2m (2026-11-22)
 

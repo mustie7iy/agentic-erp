@@ -187,6 +187,37 @@ func (e *Endpoints) analyse(ctx context.Context, tx pgx.Tx, in ABCInput, lock bo
 	return a, nil
 }
 
+// PlantABCShares are the shares a plant's materials are classed by
+// (S2e2): its company's, or config.DefaultABCShares when it names none
+// (Configured false). The analysis classes by them, and the count
+// planning agent classes a material without an indicator by them, read
+// through GET /v1/cycle-count-abc-shares, so one rule gives a material
+// its class whoever asks.
+type PlantABCShares struct {
+	Plant       tenancy.Unit
+	CompanyCode string
+	Shares      config.ABCShares
+	Configured  bool
+}
+
+// ABCShares reads the shares of an active plant of a company the caller
+// may act in from the active configuration.
+func (e *Endpoints) ABCShares(ctx context.Context, plantID uuid.UUID) (PlantABCShares, error) {
+	r, err := e.read(ctx, nil, []uuid.UUID{plantID}, nil, nil)
+	if err != nil {
+		return PlantABCShares{}, err
+	}
+	plant, err := r.plant(plantID)
+	if err != nil {
+		return PlantABCShares{}, err
+	}
+	c, err := e.companyOf(ctx, plant.LegalEntityID)
+	if err != nil {
+		return PlantABCShares{}, err
+	}
+	return PlantABCShares{Plant: plant, CompanyCode: c.le.Code, Shares: c.co.ABC(), Configured: c.co != nil && c.co.CycleCountABCShares != nil}, nil
+}
+
 // dayOf is the calendar day of t, as a date of the API and the database
 // carries it.
 func dayOf(t time.Time) time.Time {

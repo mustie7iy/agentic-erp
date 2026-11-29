@@ -19,6 +19,7 @@ import (
 const (
 	abcAnalysis     = "/v1/cycle-count-abc-analysis"
 	abcApplications = "/v1/cycle-count-abc-applications"
+	abcShares       = "/v1/cycle-count-abc-shares"
 )
 
 // abcPerms are the permissions to post, count, plan counts and keep
@@ -227,6 +228,32 @@ func TestABCShares(t *testing.T) {
 	if got := fmt.Sprint(preview["share_a"], preview["share_b"]); got != "50 40" {
 		t.Errorf("shares: got %s, want 50 40", got)
 	}
+	// The shares read (S2e2) are the ones the analysis classed by: the
+	// count planning agent classes by them.
+	shares, _ := s.Must(200, "GET", abcShares+"?plant_id="+s.p1.String(), "", "")
+	if got, want := fmt.Sprint(shares["share_a"], shares["share_b"], shares["configured"]), "50 40 true"; got != want {
+		t.Errorf("shares read: got %s, want %s", got, want)
+	}
+}
+
+// TestABCSharesRead (S2e2): a plant's shares are its company's, or the
+// defaults, 80 and 15, when it names none, with the plant and company by
+// code; a storage location, or no plant at all, is refused.
+func TestABCSharesRead(t *testing.T) {
+	e := cycleSetup(t)
+	body, _ := e.Must(200, "GET", abcShares+"?plant_id="+e.p1.String(), "", "")
+	if got, want := fmt.Sprintf("%v %v %v %v", body["plant_id"], body["legal_entity_id"], body["company_code"], body["plant_code"]),
+		fmt.Sprintf("%v %v 2000 P1", e.p1, e.DE); got != want {
+		t.Errorf("the plant: got %s, want %s", got, want)
+	}
+	if got, want := fmt.Sprint(body["share_a"], body["share_b"], body["configured"]), "80 15 false"; got != want {
+		t.Errorf("the defaults: got %s, want %s", got, want)
+	}
+	if name, _ := body["plant_name"].(string); name == "" {
+		t.Errorf("the plant's name: got %v, want it named", body["plant_name"])
+	}
+	e.refused(t, "GET", abcShares+"?plant_id="+e.s1.String(), "", "", 422, "inventory.plant_invalid", "plant_id")
+	e.refused(t, "GET", abcShares+"?plant_id="+uuid.NewString(), "", "", 422, "inventory.plant_invalid", "plant_id")
 }
 
 // TestABCRefusals (S2c3): the window ends on or before the company's day
@@ -409,6 +436,10 @@ func TestABCDatabaseFailures(t *testing.T) {
 		},
 		"preview": func(ctx context.Context) error {
 			_, err := h.GetCycleCountAbcAnalysis(ctx, gen.GetCycleCountAbcAnalysisParams{PlantID: s.p1, From: from, To: today})
+			return err
+		},
+		"shares": func(ctx context.Context) error {
+			_, err := h.GetCycleCountAbcShares(ctx, gen.GetCycleCountAbcSharesParams{PlantID: s.p1})
 			return err
 		},
 		"apply": func(ctx context.Context) error {

@@ -1164,8 +1164,31 @@ first, then an apply of what the preview showed.
   is counted, and a recount once its indicator is off, each work
   (`TestABCWithAnOpenCount`).
 - **Later:** float time and a share of counts per period, counts due per
-  storage location's own indicator, a calendar of planned counts, the
-  count planning agent's classes from the company's shares.
+  storage location's own indicator, a calendar of planned counts (the
+  count planning agent's classes from the company's shares are S2e2's).
+
+### S2e2 The count planning agent's classes from the company's ABC shares (count variants)
+
+**Capability.** The count planning agent classes a material without a
+cycle counting indicator by the company's configured ABC shares, as the
+ABC analysis does, so an inventory controller who sets the shares sees
+the agent propose by them.
+
+- **Adds** (lane countabc, 2026-11-28; an item of the tracker's "later:
+  count variants"; decided by default, ADR-0082 As built S2e2): `GET
+  /v1/cycle-count-abc-shares?plant_id=` (`getCycleCountAbcShares`,
+  `inventory.stock.read`): the plant's `share_a`, `share_b` and whether
+  they are the company's own (`configured`), from the active
+  configuration, the defaults 80 and 15 otherwise; the agent reads it
+  before its session and classes by it in place of S2e's fixed 80 and
+  95, refusing shares that leave a class none; its prompt names them.
+  The suite `evals/count_planning` rises to version 2 with a case of the
+  company's own shares. No migration, no event, never list unchanged.
+- **Walkthrough:** extends `step_count_agent`. **Acceptance:** the
+  hinge, without an indicator, is classed by the analysis one way by the
+  defaults and another by Maple's shares, and the agent's line gives it
+  the analysis's class by the shares.
+- **Later:** the tracker's "later: count variants".
 
 **Later for Physical inventory and cycle counting:** cycle counting
 indicators on the plant data (first slice S2c2), sampling inventory, counts on handling units

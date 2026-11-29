@@ -127,6 +127,7 @@ type fakeAPI struct {
 	stock      string // replaces the stock
 	documents  string // replaces the documents
 	indicators string // the materials' cycle counting indicators; none when empty
+	shares     string // the plant's ABC shares; the defaults when empty
 }
 
 func (a *fakeAPI) answer(path string) (int, string) {
@@ -152,6 +153,8 @@ func (a *fakeAPI) answer(path string) (int, string) {
 		return 200, counts
 	case "/v1/cycle-count-materials":
 		return 200, cmpOr(a.indicators, `{"items": []}`)
+	case "/v1/cycle-count-abc-shares":
+		return 200, cmpOr(a.shares, `{"plant_id": "`+pl+`", "share_a": 80, "share_b": 15, "configured": false}`)
 	}
 	return 200, `{"items": []}`
 }
@@ -268,7 +271,9 @@ func TestPlan(t *testing.T) {
 	if got := len(a.sent("POST /v1/recommendations")); got != 1 {
 		t.Errorf("recommendations sent: got %d, want 1: the check keeps the others from the API", got)
 	}
-	want := "Due for a count, ranked, each with its line:\\n" + lineA + "\\n" + lineB + "\\n" + lineC + "\\n" + lineN + "\\nYou may"
+	want := "Classes are by the plant's ABC shares, the defaults, as the company names none: A the first 80 percent of its consumption " +
+		"value over the year, B the next 15, C the rest and those with no consumption.\\nDue for a count, ranked, each with its line:\\n" +
+		lineA + "\\n" + lineB + "\\n" + lineC + "\\n" + lineN + "\\nYou may"
 	if !strings.Contains(model.Requests[0], want) {
 		t.Errorf("prompt: got %s, want %q", model.Requests[0], want)
 	}
@@ -283,8 +288,32 @@ func TestPlan(t *testing.T) {
 	if got, want := res.Names[pl], "P100 Toronto plant"; got != want {
 		t.Errorf("the plant's name: got %q, want %q", got, want)
 	}
-	if got := a.sent("plant_id=" + pl); len(got) != 7 {
-		t.Errorf("reads of the plant: got %v, want the stock, materials, indicators, documents and counts before the session and the model's two", got)
+	if got := a.sent("plant_id=" + pl); len(got) != 8 {
+		t.Errorf("reads of the plant: got %v, want the shares, stock, materials, indicators, documents and counts before the session and the model's two", got)
+	}
+}
+
+// TestPlanShares (S2e2): a material without an indicator is classed by
+// the company's ABC shares, as inventory's analysis gives them, not by
+// fixed ones: with A 85 and B 10, B's 150.00 after A's 800.00 of 1000.00
+// is class A (the 80 percent before it is less than 85), due before A,
+// never counted; C's 50.00 after 95 percent is C. The prompt names the
+// shares as the company's own.
+func TestPlanShares(t *testing.T) {
+	model := llmtest.New(t, llmtest.Final("Nothing proposed."))
+	a := &fakeAPI{shares: `{"plant_id": "` + pl + `", "share_a": 85, "share_b": 10, "configured": true}`}
+	if _, err := agentOn(t, a, model).Plan(context.Background(), "3000", "P100"); err != nil {
+		t.Fatal(err)
+	}
+	lineB := strings.Replace(lineB, "class B", "class A", 1)
+	want := "Classes are by the plant's ABC shares, the company's own: A the first 85 percent of its consumption value over the year, B the " +
+		"next 10, C the rest and those with no consumption.\\nDue for a count, ranked, each with its line:\\n" + lineB + "\\n" + lineA + "\\n" +
+		lineC + "\\n" + lineN + "\\nYou may"
+	if !strings.Contains(model.Requests[0], want) {
+		t.Errorf("prompt: got %s, want %q", model.Requests[0], want)
+	}
+	if got, want := a.sent("abc-shares"), []string{"GET /v1/cycle-count-abc-shares?plant_id=" + pl}; !slices.Equal(got, want) {
+		t.Errorf("shares read: got %v, want %v", got, want)
 	}
 }
 
@@ -392,6 +421,10 @@ func TestPlanRefusals(t *testing.T) {
 		"the documents":       {client(t, &fakeAPI{refuse: "/v1/material-documents"}), "3000", "P100", "the material documents of plant P100"},
 		"the counts":          {client(t, &fakeAPI{refuse: "/v1/physical-inventory-documents"}), "3000", "P100", "the count documents of plant P100"},
 		"the indicators":      {client(t, &fakeAPI{refuse: "/v1/cycle-count-materials"}), "3000", "P100", "the cycle counting indicators of plant P100"},
+		"the shares":          {client(t, &fakeAPI{refuse: "/v1/cycle-count-abc-shares"}), "3000", "P100", "the ABC shares of plant P100: API 403"},
+		"no share left to C":  {client(t, &fakeAPI{shares: `{"share_a": 80, "share_b": 20}`}), "3000", "P100", "shares A 80 and B 20 leave a class no share"},
+		"no share of B":       {client(t, &fakeAPI{shares: `{"share_a": 80, "share_b": 0}`}), "3000", "P100", "shares A 80 and B 0 leave a class no share"},
+		"no share of A":       {client(t, &fakeAPI{shares: `{"share_a": 0, "share_b": 15}`}), "3000", "P100", "shares A 0 and B 15 leave a class no share"},
 		"another currency":    {client(t, &fakeAPI{documents: euro}), "3000", "P100", "an amount in EUR beside CAD"},
 		"another fraction":    {client(t, &fakeAPI{documents: `{"items": [` + doc("2026-11-20", "201", line(matA, main, pl, "-8.00", false), line(matA, main, pl, "-8.5", false)) + `]}`}), "3000", "P100", `amount "-8.5" must have exactly 2 decimals`},
 		"a material too much": {client(t, &fakeAPI{documents: huge}), "3000", "P100", "the consumption of material " + matA},
