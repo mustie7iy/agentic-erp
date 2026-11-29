@@ -52,15 +52,18 @@ type LeadPart struct {
 
 // leadTime is a material's lead time at the plant as a check counts it:
 // its days, the day it ends from the company's date today, and whether
-// the order is asked for on or after that day (reached), so its items of
-// the material are confirmed in full; later when it is not reached but
-// the company confirms on a later date than asked for (S2j3), so they are
-// confirmed in full all the same, the rest on that later day.
+// the order, asked for on requested, is asked for on or after that day
+// (reached), so its items of the material are confirmed in full; later
+// when it is not reached but the company confirms on a later date than
+// asked for (confirmsLater, S2j3), so they are confirmed in full all the
+// same, the rest on that later day.
 type leadTime struct {
-	days    int32
-	ends    time.Time
-	reached bool
-	later   bool
+	days          int32
+	ends          time.Time
+	requested     time.Time
+	reached       bool
+	later         bool
+	confirmsLater bool
 }
 
 // judged is a lead time of days judged on today for an order asked for
@@ -68,7 +71,29 @@ type leadTime struct {
 // context is.
 func judged(today, requested time.Time, days int32) leadTime {
 	ends := today.AddDate(0, 0, int(days))
-	return leadTime{days: days, ends: ends, reached: !requested.Before(ends)}
+	return leadTime{days: days, ends: ends, requested: requested, reached: !requested.Before(ends)}
+}
+
+// endingOn is the lead time judged as ending on day instead.
+func (lt leadTime) endingOn(day time.Time) leadTime {
+	lt.ends, lt.reached = day, !lt.requested.Before(day)
+	lt.later = !lt.reached && lt.confirmsLater
+	return lt
+}
+
+// held is the lead time an item checked again for its requested date
+// alone (S2j4) is confirmed on: its part already on the lead time keeps
+// its day where that is sooner than the lead time counted from today and
+// what would rest on the lead time (rest, in the item's unit) is no more
+// than that part, so a change of the date never moves a promise later
+// (ADR-0082 As built S2j4); a part that would grow is judged from today,
+// as any check judges it.
+func (lt leadTime) held(it OrderItem, rest *big.Rat) leadTime {
+	l := it.LeadTime
+	if l == nil || !l.Date.Before(lt.ends) || rest.Cmp(money.ParseRat(l.Quantity)) > 0 {
+		return lt
+	}
+	return lt.endingOn(l.Date)
 }
 
 // leadTimesOf are the lead times of the materials at the order's plant,
@@ -96,8 +121,8 @@ func (e *Endpoints) leadTimesOf(ctx context.Context, o Order, le tenancy.Entity,
 	out := make(map[uuid.UUID]leadTime, len(days))
 	for m, d := range days {
 		lt := judged(today.Date, *o.DeliveryDate, d)
-		lt.later = !lt.reached && confirmsLater
-		out[m] = lt
+		lt.confirmsLater = confirmsLater
+		out[m] = lt.endingOn(lt.ends)
 	}
 	return out, nil
 }

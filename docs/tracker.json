@@ -6322,8 +6322,8 @@
      },
      {
       "s": "D",
-      "t": "A recheck on a changed requested date: a change of a confirmed order's requested delivery date checks again, for the new date and by the existing rules (stock, lead time, later confirmation as configured), the items of a material with a replenishment lead time at the order's plant, as a change of quantity checks the items it changes; what is delivered or in delivery keeps its confirmation, an item of a material without a lead time and a cleared date check nothing again",
-      "r": "S2j4 · docs/design/plan-supply-chain.md §S2j4 · ADR-0082 As built S2j4 · changeSalesOrder (description) · sales rechecked, plan.narrowed · TestRecheckOnADateChange, TestRecheckOfALaterLine, TestDateChangeAndConfirmationRace, TestRecheckOnADateChangeDatabaseFailures, TestLaterLineOnAChange · walkthrough step_available_to_promise (date_recheck, step 150)",
+      "t": "A recheck on a changed requested date: a change of a confirmed order's requested delivery date checks again, for the new date and by the existing rules (stock, lead time, later confirmation as configured), the items of a material with a replenishment lead time at the order's plant, as a change of quantity checks the items it changes; what is delivered or in delivery keeps its confirmation and a part on the lead time its day, an item of a material without a lead time and a cleared date check nothing again",
+      "r": "S2j4 · docs/design/plan-supply-chain.md §S2j4 · ADR-0082 As built S2j4 · changeSalesOrder (description) · sales rechecked, plan.narrowed · TestRecheckOnADateChange, TestRecheckOfALaterLine, TestRecheckOnALaterDay, TestHeld, TestDateChangeAndConfirmationRace, TestRecheckOnADateChangeDatabaseFailures, TestLaterLineOnAChange · walkthrough step_available_to_promise (date_recheck, step 150)",
       "src": "po:2026-11-17 · adr:ADR-0082",
       "c": []
      },

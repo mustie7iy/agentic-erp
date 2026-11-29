@@ -1621,7 +1621,8 @@ reaches it.
   lead time at the order's plant, by the existing rules (stock, lead
   time, later confirmation as configured), as it checks the items whose
   quantity it changes. What is delivered or in delivery keeps its
-  confirmation; an item of a material without a lead time, and a cleared
+  confirmation, and a part on the lead time keeps its day where the lead
+  time counted from the change's day would end later; an item of a material without a lead time, and a cleared
   date, check nothing again.
 - **Walkthrough:** extends `step_available_to_promise` (`date_recheck`).
   **Acceptance:** an order confirmed the stock alone, its date moved
@@ -1629,8 +1630,8 @@ reaches it.
   later line and its first line in delivery is confirmed in one line on
   the new date.
 - **Later:** a recheck when stock arrives sooner (back-order
-  processing), planned receipts in the check, a promise taken back or
-  moved later when the date moves sooner.
+  processing), planned receipts in the check, a promise taken back when
+  the date moves sooner where the company does not confirm later.
 - **As built** (2026-11-29): ADR-0082 As built S2j4, walkthrough step
   150.
 

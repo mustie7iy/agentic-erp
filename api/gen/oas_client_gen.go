@@ -761,15 +761,15 @@ type Invoker interface {
 	// from the change's day, a later schedule line. A change of the requested delivery date checks again,
 	// by the same rules, the items of a material with a replenishment lead time at the order's plant,
 	// whose confirmation the date decides (an item keeps at least what it had confirmed, so what is
-	// delivered or in an outbound delivery stays confirmed, and the open rest is confirmed in full, the
-	// rest on the lead time, when the new date reaches it, or in a later schedule line where the company
-	// confirms later); an item of a material without a lead time keeps what it has, and a cleared date
-	// checks nothing. An item a change does not check again keeps its later line on its day, and a date
-	// asked for on or after that day takes the line onto the requested date's. The change is kept,
-	// numbered within the order, with its reason and its values before and after
-	// (`listSalesOrderChanges`), and the order's `changes` counts it. Nothing is posted. Audited, and
-	// published as SalesOrderChanged. A retry with the same `Idempotency-Key` answers the changed order.
-	// Human-only (`x-agent: false`).
+	// delivered or in an outbound delivery stays confirmed, and a part on the lead time keeps its day
+	// while it does not grow, and the open rest is confirmed in full, the rest on the lead time, when the
+	// new date reaches it, or in a later schedule line where the company confirms later); an item of a
+	// material without a lead time keeps what it has, and a cleared date checks nothing. An item a change
+	// does not check again keeps its later line on its day, and a date asked for on or after that day
+	// takes the line onto the requested date's. The change is kept, numbered within the order, with its
+	// reason and its values before and after (`listSalesOrderChanges`), and the order's `changes` counts
+	// it. Nothing is posted. Audited, and published as SalesOrderChanged. A retry with the same
+	// `Idempotency-Key` answers the changed order. Human-only (`x-agent: false`).
 	//
 	// POST /v1/sales-orders/{id}:change
 	ChangeSalesOrder(ctx context.Context, request *SalesOrderChangeRequest, params ChangeSalesOrderParams) (ChangeSalesOrderRes, error)
@@ -18970,15 +18970,15 @@ func (c *Client) sendChangeMaterialPrice(ctx context.Context, request *MaterialP
 // from the change's day, a later schedule line. A change of the requested delivery date checks again,
 // by the same rules, the items of a material with a replenishment lead time at the order's plant,
 // whose confirmation the date decides (an item keeps at least what it had confirmed, so what is
-// delivered or in an outbound delivery stays confirmed, and the open rest is confirmed in full, the
-// rest on the lead time, when the new date reaches it, or in a later schedule line where the company
-// confirms later); an item of a material without a lead time keeps what it has, and a cleared date
-// checks nothing. An item a change does not check again keeps its later line on its day, and a date
-// asked for on or after that day takes the line onto the requested date's. The change is kept,
-// numbered within the order, with its reason and its values before and after
-// (`listSalesOrderChanges`), and the order's `changes` counts it. Nothing is posted. Audited, and
-// published as SalesOrderChanged. A retry with the same `Idempotency-Key` answers the changed order.
-// Human-only (`x-agent: false`).
+// delivered or in an outbound delivery stays confirmed, and a part on the lead time keeps its day
+// while it does not grow, and the open rest is confirmed in full, the rest on the lead time, when the
+// new date reaches it, or in a later schedule line where the company confirms later); an item of a
+// material without a lead time keeps what it has, and a cleared date checks nothing. An item a change
+// does not check again keeps its later line on its day, and a date asked for on or after that day
+// takes the line onto the requested date's. The change is kept, numbered within the order, with its
+// reason and its values before and after (`listSalesOrderChanges`), and the order's `changes` counts
+// it. Nothing is posted. Audited, and published as SalesOrderChanged. A retry with the same
+// `Idempotency-Key` answers the changed order. Human-only (`x-agent: false`).
 //
 // POST /v1/sales-orders/{id}:change
 func (c *Client) ChangeSalesOrder(ctx context.Context, request *SalesOrderChangeRequest, params ChangeSalesOrderParams) (ChangeSalesOrderRes, error) {

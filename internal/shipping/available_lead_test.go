@@ -77,9 +77,16 @@ func (e env) confirmedOn(t *testing.T, id uuid.UUID) map[string]any {
 // changedOn changes the confirmed order on the checks' clock and reads it.
 func (e env) changedOn(t *testing.T, id uuid.UUID, in sales.OrderChangeInput) map[string]any {
 	t.Helper()
+	return e.changedAt(t, checkedOn, id, in)
+}
+
+// changedAt changes the confirmed order on a clock at the instant and
+// reads it.
+func (e env) changedAt(t *testing.T, at time.Time, id uuid.UUID, in sales.OrderChangeInput) map[string]any {
+	t.Helper()
 	_, tag := e.Must(200, "GET", "/v1/sales-orders/"+id.String(), "", "")
 	e.committed(t, func(ctx context.Context) error {
-		_, err := clocked(t).ChangeOrder(ctx, id, etag.IfMatch(tag), in)
+		_, err := endpointsOn(t, at).ChangeOrder(ctx, id, etag.IfMatch(tag), in)
 		return err
 	})
 	o, _ := e.Must(200, "GET", "/v1/sales-orders/"+id.String(), "", "")

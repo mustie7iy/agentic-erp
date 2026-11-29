@@ -2415,12 +2415,25 @@ specialist):
   is checked again: an item with its first line delivered, its date moved
   past the lead time, is confirmed in one line on the new date, and moved
   sooner, where the company confirms later, in two again.
+- **A promise is never moved later by a date change** (review round 1):
+  the lead time is counted from the change's day, as every check counts
+  it, so days after the confirmation it may end after the day the item's
+  part on the lead time rests on. An item checked again for its date
+  alone keeps that part on its day where that day is sooner and what
+  would rest on the lead time is no more than the part
+  (`leadTime.held`): the date is judged reached, or later, against that
+  day, so an item moved to a date after it is confirmed in one line on
+  the new date rather than moved to a later line. A part that would grow
+  (stock left the plant since) is judged from the change's day, as any
+  check judges it. A change of quantity keeps S2j3's rule (the rest on
+  the lead time's end from the change's day).
 - **A date moved sooner** keeps what the item was promised, with as much
   of it on the lead time as rested on it (S2j2's rule of a promise never
   taken back): where the company does not confirm later, that part is on
   the requested date's line though the lead time ends after it, as a
-  change of quantity leaves it today. Taking a promise back, or moving
-  it onto a later line, when the date moves sooner would be a new
+  change of quantity leaves it today (where it confirms later, the part
+  is on a later line, `TestRecheckOfALaterLine`). Taking such a promise
+  back where the company does not confirm later would be a new
   allocation rule: for the product owner, Later.
 - **Refusals**: unchanged. A date before the order's date stays refused
   (422 `sales.invalid_requested_delivery_date`, nothing checked, the
@@ -2442,7 +2455,7 @@ specialist):
   stays human-only (`x-agent: false`), and the demand forecast agent's
   never list names `changeSalesOrder` (`TestNever`, internal/demandagent).
 - `TestRecheckOnADateChange`, `TestRecheckOfALaterLine`,
-  `TestDateChangeAndConfirmationRace`,
+  `TestRecheckOnALaterDay`, `TestHeld`, `TestDateChangeAndConfirmationRace`,
   `TestRecheckOnADateChangeDatabaseFailures` (shipping, on the injected
   clock); `TestLaterLineOnAChange` now reads its date change as a recheck.
   Walkthrough step 150 (`step_available_to_promise`, `date_recheck`):
@@ -2451,8 +2464,8 @@ specialist):
   line of 12 on the new date, and the order of 5, confirmed none, in
   full, all 5 on the lead time.
 - **Later**: a recheck when stock arrives sooner (back-order
-  processing), planned receipts in the check, a promise taken back or
-  moved later when the date moves sooner.
+  processing), planned receipts in the check, a promise taken back when
+  the date moves sooner where the company does not confirm later.
 
 ### Planning (2026-11-21)
 

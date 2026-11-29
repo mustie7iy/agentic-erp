@@ -164,6 +164,31 @@ func TestRecheckOfALaterLine(t *testing.T) {
 	}
 }
 
+// TestRecheckOnALaterDay: a change of the date alone made days after
+// the confirmation, when the lead time counted from the change's day ends
+// later than the one the item's part on it rests on, keeps that part on
+// its day: moved to a date after it, the item is confirmed in one line on
+// the new date, not moved to a later line. Once stock leaves, so that more
+// would rest on the lead time than did, the part is judged from the
+// change's day, as any check judges it.
+func TestRecheckOnALaterDay(t *testing.T) {
+	e := confirmingLater(t)
+	id := e.askedFor(t, "2099-01-12", e.ofMaterial(e.bracket, "22 BOX"))
+	if got := linesOf(t, e.confirmedOn(t, id)); got != "1:2099-01-12 22 BOX" {
+		t.Fatalf("confirmed: got %s, want 22 BOX in one line, 12 of it on the lead time until 11 January", got)
+	}
+	ninth := time.Date(2099, 1, 9, 12, 0, 0, 0, time.UTC)
+	o := e.changedAt(t, ninth, id, redated(t, "2099-01-15"))
+	if got := linesOf(t, o) + "; " + onLeadOf(t, o); got != "1:2099-01-15 22 BOX; 12 BOX until 2099-01-11" {
+		t.Errorf("moved later on the 9th: got %s, want one line, the part on the lead time still until 11 January", got)
+	}
+	e.moved(t, "322", "100")
+	o = e.changedAt(t, ninth, id, redated(t, "2099-01-16"))
+	if got := linesOf(t, o) + "; " + onLeadOf(t, o); got != "1:2099-01-16 5 BOX + 2:2099-01-19 17 BOX; 17 BOX until 2099-01-19" {
+		t.Errorf("with 5 BOX in quality inspection: got %s, want 17 BOX on the lead time from the 9th, later", got)
+	}
+}
+
 // TestDateChangeAndConfirmationRace: a change of the date that checks an
 // item again takes the material's lock at the plant, so another order's
 // confirmation waits for it and counts what it promised: the changed
