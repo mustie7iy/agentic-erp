@@ -27,7 +27,9 @@ func withRepairs(c *config.Config) {
 // S2b5): the analysis counts each posted movement once, an issue naming
 // a reason as any other, and a delivery's parts, each its own material
 // document (601, as shipping posts them through IssueForDelivery), once
-// each, a part's reversal (602) taking it out. At 2.00 an EA: 10 issued
+// each, a part's reversal (602) taking it out. The analysis reads no
+// reason today: the reasoned issue guards against a join or filter on
+// reasons counting it twice or not at all later. At 2.00 an EA: 10 issued
 // for a repair (20.00), parts of 6 and 4 (12.00, 8.00), the 4 reversed:
 // 32.00.
 func TestABCConsumptionReasonsAndParts(t *testing.T) {
