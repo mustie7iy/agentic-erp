@@ -15,7 +15,9 @@ import (
 // failingSettings fails every read of the configuration.
 type failingSettings struct{ err error }
 
-func (s failingSettings) Document(context.Context) (*config.Config, int32, error) { return nil, 0, s.err }
+func (s failingSettings) Document(context.Context) (*config.Config, int32, error) {
+	return nil, 0, s.err
+}
 
 // TestPlantStatusUnread (ADR-0082 As built S1a5): a new stock item of a
 // material with a status at its plant fails when the company's day cannot
