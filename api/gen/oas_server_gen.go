@@ -6663,6 +6663,25 @@ type Handler interface {
 	//
 	// GET /v1/cycle-count-abc-applications
 	ListCycleCountAbcApplications(ctx context.Context, params ListCycleCountAbcApplicationsParams) (ListCycleCountAbcApplicationsRes, error)
+	// ListCycleCountCalendar implements listCycleCountCalendar operation.
+	//
+	// The calendar of the counts planned at a plant from `from` to `to` (ADR-0082 As built S2c4; SAP's
+	// planned count date of MICN, from memory), computed on read by the rule of the counts due
+	// (`listCycleCountsDue`) and stored nowhere: each material with an active cycle counting indicator at
+	// each storage location of the plant where it has stock now. Its next count is planned on the day its
+	// last posted count there plus its indicator's interval, or on the company's date today when that day
+	// has passed or it was never counted there (an overdue count is planned today, not on a day gone by);
+	// the following counts each an interval after the one before, as many as the range holds. Days are
+	// calendar days: there is no working-day or factory calendar. A material that an open count document
+	// holds there is shown once, on its next count's day, as `count_open` with that document, and not
+	// planned again: when its count is posted, its next count is an interval after it. An entry is one
+	// material at one storage location on one day; in the order of the day, then the stock row. The range
+	// starts on or after the company's date today, ends on or after its start and spans at most 92 days
+	// (422 `inventory.count_calendar_range_invalid`). The plant is an active plant of a company the caller
+	// may act in (422 `inventory.plant_invalid`). Sortable by: `planned_on`.
+	//
+	// GET /v1/cycle-count-calendar
+	ListCycleCountCalendar(ctx context.Context, params ListCycleCountCalendarParams) (ListCycleCountCalendarRes, error)
 	// ListCycleCountIndicators implements listCycleCountIndicators operation.
 	//
 	// The cycle counting indicators of the plants of the companies the caller may act in (ADR-0082 As

@@ -7282,7 +7282,8 @@ erDiagram
   that plant (`cycle_count_material_indicator_fkey`, to
   `cycle_count_indicator_plant`), `version`; the application updates its
   indicator and version alone. Neither is deleted. The counts due are
-  read, not stored (`GET /v1/cycle-counts-due`).
+  read, not stored (`GET /v1/cycle-counts-due`), as is the count calendar
+  (`GET /v1/cycle-count-calendar`, S2c4).
 - S2c3 (migration 000496): `inventory.cycle_count_material.status`,
   `active` or `removed` (`cycle_count_material_status_check`); a removed
   one never changes again (trigger `cycle_count_material_removed`), and

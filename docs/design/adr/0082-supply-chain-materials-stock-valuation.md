@@ -2454,7 +2454,57 @@ memory, for the specialist):
 **Later:** the tracker's "later: count variants" (sampling, counts by bin
 or handling unit, a book quantity frozen at a past date, float time and
 counts per period, counts due by a storage location's own indicator, a
-calendar of planned counts).
+calendar of planned counts, S2c4's).
+
+### S2c4 (2026-11-29)
+
+The count calendar, an item of the tracker's "later: count variants" leaf
+(S2c2's, S2c3's and S2e2's Later; plan-supply-chain.md §S2c4). Decided by
+default from S2c2's counts due and SAP's cycle counting (MICN's planned
+count date, from memory, for the specialist):
+
+- **One rule.** `GET /v1/cycle-count-calendar?plant_id=&from=&to=`
+  (`listCycleCountCalendar`, `inventory.stock.read`, the counts due's
+  permission; filtered by `storage_location_id` and `indicator_id` as
+  they are) reads the counts due's rows: the same SQL fragments
+  (`dueColumns`, `dueJoins`, `dueWhere` in cyclecount.go), so the list and
+  the calendar never disagree on what is counted where. It is computed on
+  read and stored nowhere, writes nothing and changes no rule.
+- **The days.** A material's next count is planned on its last posted
+  count's date there plus its indicator's interval as it is now (`due_on`,
+  as the counts due give it), or on the company's date today when that
+  day has passed or it was never counted there: an overdue count is
+  planned today, never on a day gone by, and its entry's `due_on` before
+  `planned_on` shows it overdue. The following counts are each an
+  interval after the one before, as many as the range holds (computed in
+  SQL: `generate_series` over the interval's multiples in the range).
+  Calendar days in the company's date: there is no working-day or factory
+  calendar (SAP shifts a planned date to a working day, from memory), so
+  a count may be planned on a weekend; Later.
+- **An open count document** (decided, the brief's best practice): a
+  material an open count holds at the storage location is shown once, on
+  its next count's day, as `count_open` with the document's id and number,
+  and not planned again: its next count follows from that count's posting
+  date, which is not known yet. When the day is outside the range, the
+  entry is not shown. The counts due leave such a material out; the
+  calendar shows it, so the controller sees the plan is in hand.
+- **The range** starts on or after the company's date today (days gone by
+  hold posted counts, not planned ones), ends on or after its start, and
+  spans at most 92 days, a quarter (422
+  `inventory.count_calendar_range_invalid`, naming `from` or `to`, and
+  today's date when it refuses `from`). With an interval of at least one
+  day a stock row has at most 92 entries, and the page (50 by default,
+  500 at most) is the keyset's, by `planned_on`, then the stock row
+  (`id`), one entry a day per row.
+- **Agents.** The count planning agent's tools are a fixed list
+  (internal/countagent); reading the calendar would add one, so it does
+  not, and its never list and evaluation suite are unchanged; the agent's
+  own scheduling of counts on a calendar is its variants leaf. No event,
+  no migration.
+
+**Later:** working days and a factory calendar for the planned day, float
+time and counts per period, the count planning agent reading the
+calendar; the tracker's "later: count variants".
 
 ### S2m (2026-11-22)
 

@@ -27818,6 +27818,79 @@ paths:
           $ref: "#/components/responses/Unprocessable"
         "429":
           $ref: "#/components/responses/TooManyRequests"
+  /v1/cycle-count-calendar:
+    get:
+      operationId: listCycleCountCalendar
+      tags:
+        - inventory
+      summary: List the cycle counts planned at a plant by day
+      description: "The calendar of the counts planned at a plant from `from` to `to` (ADR-0082 As built S2c4; SAP's planned count date of MICN, from memory), computed on read by the rule of the counts due (`listCycleCountsDue`) and stored nowhere: each material with an active cycle counting indicator at each storage location of the plant where it has stock now. Its next count is planned on the day its last posted count there plus its indicator's interval, or on the company's date today when that day has passed or it was never counted there (an overdue count is planned today, not on a day gone by); the following counts each an interval after the one before, as many as the range holds. Days are calendar days: there is no working-day or factory calendar. A material that an open count document holds there is shown once, on its next count's day, as `count_open` with that document, and not planned again: when its count is posted, its next count is an interval after it. An entry is one material at one storage location on one day; in the order of the day, then the stock row. The range starts on or after the company's date today, ends on or after its start and spans at most 92 days (422 `inventory.count_calendar_range_invalid`). The plant is an active plant of a company the caller may act in (422 `inventory.plant_invalid`). Sortable by: `planned_on`."
+      x-permission: inventory.stock.read
+      x-problem-codes:
+        - config.not_bootstrapped
+        - inventory.count_calendar_range_invalid
+        - inventory.plant_invalid
+        - request.invalid_order_by
+        - request.invalid_page_size
+        - request.invalid_page_token
+      parameters:
+        - name: plant_id
+          in: query
+          required: true
+          description: The plant.
+          schema:
+            type: string
+            format: uuid
+        - name: from
+          in: query
+          required: true
+          description: "The range's first day, on or after the company's date today."
+          schema:
+            type: string
+            format: date
+        - name: to
+          in: query
+          required: true
+          description: "The range's last day, at most 91 days after `from`."
+          schema:
+            type: string
+            format: date
+        - name: storage_location_id
+          in: query
+          required: false
+          description: Only the counts planned at this storage location.
+          schema:
+            type: string
+            format: uuid
+        - name: indicator_id
+          in: query
+          required: false
+          description: "Only the counts planned of materials carrying this indicator (`GET /v1/cycle-count-indicators/{id}`)."
+          schema:
+            type: string
+            format: uuid
+        - $ref: "#/components/parameters/PageSize"
+        - $ref: "#/components/parameters/PageToken"
+        - $ref: "#/components/parameters/OrderBy"
+      responses:
+        "200":
+          description: One page of the calendar.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CycleCountCalendarPage"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
   /v1/stock:
     get:
       operationId: listStock
@@ -70428,6 +70501,45 @@ components:
           type: array
           items: {$ref: "#/components/schemas/CycleCountDue"}
           description: The counts due on this page.
+        next_page_token: {type: string, maxLength: 2048, description: "Opaque cursor for the next page; absent on the last page."}
+    CycleCountPlanned:
+      type: object
+      description: "A count planned on a day of the calendar: a material with a cycle counting indicator at a storage location of its plant (ADR-0082 As built S2c4)."
+      required: [planned_on, status, legal_entity_id, company_code, plant_id, plant_code, storage_location_id, storage_location_code, storage_location_name, material_id, material_number, material_description, indicator_id, indicator_code, interval_days]
+      properties:
+        planned_on: {type: string, format: date, description: "The day the count is planned on."}
+        status:
+          type: string
+          x-extensible-enum: [planned, count_open]
+          description: "Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1. `planned`: a count to be made that day; `count_open`: an open count document holds the material there (`open_count_id`), shown on its next count's day and not planned again until it is posted."
+        open_count_id: {type: string, format: uuid, description: "The open count document holding the material there (`GET /v1/physical-inventory-documents/{id}`); present only with `count_open`."}
+        open_count_number: {type: string, description: "That document's number; present with it."}
+        legal_entity_id: {type: string, format: uuid, description: "The plant's company."}
+        company_code: {type: string, description: "That company's code."}
+        plant_id: {type: string, format: uuid, description: "The plant."}
+        plant_code: {type: string, description: "The plant's code."}
+        storage_location_id: {type: string, format: uuid, description: "The storage location the count is planned at, the one a count document of it names."}
+        storage_location_code: {type: string, description: "The storage location's code."}
+        storage_location_name: {type: string, description: "The storage location's name, as it is now."}
+        material_id: {type: string, format: uuid, description: "The material (`GET /v1/materials/{id}`), the one a count document's item names."}
+        material_number: {type: string, description: "The material's number."}
+        material_description: {type: string, description: "The material's description, as it is now."}
+        indicator_id: {type: string, format: uuid, description: "The material's indicator at the plant (`GET /v1/cycle-count-indicators/{id}`)."}
+        indicator_code: {type: string, description: "The indicator's code."}
+        interval_days: {type: integer, format: int32, description: "The indicator's interval in days, the days between the material's planned counts."}
+        last_count_id: {type: string, format: uuid, description: "The material's last posted count document there (`GET /v1/physical-inventory-documents/{id}`); absent when it was never counted there."}
+        last_count_number: {type: string, description: "That document's number; absent with it."}
+        last_counted_on: {type: string, format: date, description: "That document's date; absent with it."}
+        due_on: {type: string, format: date, description: "The day its next count falls due, its last count's date plus the interval, as `listCycleCountsDue` gives it: before `planned_on` on today's entry of an overdue count; absent when it was never counted there, which is due at once."}
+    CycleCountCalendarPage:
+      type: object
+      description: One page of the counts planned.
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: {$ref: "#/components/schemas/CycleCountPlanned"}
+          description: The counts planned on this page, by day.
         next_page_token: {type: string, maxLength: 2048, description: "Opaque cursor for the next page; absent on the last page."}
     CycleCountAbcApply:
       type: object

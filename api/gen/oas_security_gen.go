@@ -479,6 +479,7 @@ var operationRolesOidc = map[string][]string{
 	ListCustomerInvoicesOperation:                        []string{},
 	ListCustomerSalesDataOperation:                       []string{},
 	ListCycleCountAbcApplicationsOperation:               []string{},
+	ListCycleCountCalendarOperation:                      []string{},
 	ListCycleCountIndicatorsOperation:                    []string{},
 	ListCycleCountMaterialsOperation:                     []string{},
 	ListCycleCountsDueOperation:                          []string{},

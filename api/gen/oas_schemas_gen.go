@@ -29601,6 +29601,7 @@ func (*ConflictHeaders) listConsolidationBalancesRes()                   {}
 func (*ConflictHeaders) listConsolidationGroupsRes()                     {}
 func (*ConflictHeaders) listConsolidationRunsRes()                       {}
 func (*ConflictHeaders) listCustomerSalesDataRes()                       {}
+func (*ConflictHeaders) listCycleCountCalendarRes()                      {}
 func (*ConflictHeaders) listCycleCountsDueRes()                          {}
 func (*ConflictHeaders) listEInvoiceTransmissionDeadlinesRes()           {}
 func (*ConflictHeaders) listExpenseReportsRes()                          {}
@@ -44047,6 +44048,37 @@ func (s *CycleCountAbcShares) SetConfigured(val bool) {
 
 func (*CycleCountAbcShares) getCycleCountAbcSharesRes() {}
 
+// One page of the counts planned.
+// Ref: #/components/schemas/CycleCountCalendarPage
+type CycleCountCalendarPage struct {
+	// The counts planned on this page, by day.
+	Items []CycleCountPlanned `json:"items"`
+	// Opaque cursor for the next page; absent on the last page.
+	NextPageToken OptString `json:"next_page_token"`
+}
+
+// GetItems returns the value of Items.
+func (s *CycleCountCalendarPage) GetItems() []CycleCountPlanned {
+	return s.Items
+}
+
+// GetNextPageToken returns the value of NextPageToken.
+func (s *CycleCountCalendarPage) GetNextPageToken() OptString {
+	return s.NextPageToken
+}
+
+// SetItems sets the value of Items.
+func (s *CycleCountCalendarPage) SetItems(val []CycleCountPlanned) {
+	s.Items = val
+}
+
+// SetNextPageToken sets the value of NextPageToken.
+func (s *CycleCountCalendarPage) SetNextPageToken(val OptString) {
+	s.NextPageToken = val
+}
+
+func (*CycleCountCalendarPage) listCycleCountCalendarRes() {}
+
 // A count due: a material with a cycle counting indicator at a storage location of its plant, never
 // counted there or last counted there its indicator's interval or more days ago (ADR-0082 As built
 // S2c2).
@@ -44941,6 +44973,271 @@ func (s *CycleCountMaterialUpdate) GetIndicatorID() OptUUID {
 // SetIndicatorID sets the value of IndicatorID.
 func (s *CycleCountMaterialUpdate) SetIndicatorID(val OptUUID) {
 	s.IndicatorID = val
+}
+
+// A count planned on a day of the calendar: a material with a cycle counting indicator at a storage
+// location of its plant (ADR-0082 As built S2c4).
+// Ref: #/components/schemas/CycleCountPlanned
+type CycleCountPlanned struct {
+	// The day the count is planned on.
+	PlannedOn time.Time `json:"planned_on"`
+	// Open enumeration: clients must accept and preserve values not listed here; values may be added
+	// within /v1. `planned`: a count to be made that day; `count_open`: an open count document holds the
+	// material there (`open_count_id`), shown on its next count's day and not planned again until it is
+	// posted.
+	Status string `json:"status"`
+	// The open count document holding the material there (`GET /v1/physical-inventory-documents/{id}`);
+	// present only with `count_open`.
+	OpenCountID OptUUID `json:"open_count_id"`
+	// That document's number; present with it.
+	OpenCountNumber OptString `json:"open_count_number"`
+	// The plant's company.
+	LegalEntityID uuid.UUID `json:"legal_entity_id"`
+	// That company's code.
+	CompanyCode string `json:"company_code"`
+	// The plant.
+	PlantID uuid.UUID `json:"plant_id"`
+	// The plant's code.
+	PlantCode string `json:"plant_code"`
+	// The storage location the count is planned at, the one a count document of it names.
+	StorageLocationID uuid.UUID `json:"storage_location_id"`
+	// The storage location's code.
+	StorageLocationCode string `json:"storage_location_code"`
+	// The storage location's name, as it is now.
+	StorageLocationName string `json:"storage_location_name"`
+	// The material (`GET /v1/materials/{id}`), the one a count document's item names.
+	MaterialID uuid.UUID `json:"material_id"`
+	// The material's number.
+	MaterialNumber string `json:"material_number"`
+	// The material's description, as it is now.
+	MaterialDescription string `json:"material_description"`
+	// The material's indicator at the plant (`GET /v1/cycle-count-indicators/{id}`).
+	IndicatorID uuid.UUID `json:"indicator_id"`
+	// The indicator's code.
+	IndicatorCode string `json:"indicator_code"`
+	// The indicator's interval in days, the days between the material's planned counts.
+	IntervalDays int32 `json:"interval_days"`
+	// The material's last posted count document there (`GET /v1/physical-inventory-documents/{id}`);
+	// absent when it was never counted there.
+	LastCountID OptUUID `json:"last_count_id"`
+	// That document's number; absent with it.
+	LastCountNumber OptString `json:"last_count_number"`
+	// That document's date; absent with it.
+	LastCountedOn OptDate `json:"last_counted_on"`
+	// The day its next count falls due, its last count's date plus the interval, as `listCycleCountsDue`
+	// gives it: before `planned_on` on today's entry of an overdue count; absent when it was never counted
+	// there, which is due at once.
+	DueOn OptDate `json:"due_on"`
+}
+
+// GetPlannedOn returns the value of PlannedOn.
+func (s *CycleCountPlanned) GetPlannedOn() time.Time {
+	return s.PlannedOn
+}
+
+// GetStatus returns the value of Status.
+func (s *CycleCountPlanned) GetStatus() string {
+	return s.Status
+}
+
+// GetOpenCountID returns the value of OpenCountID.
+func (s *CycleCountPlanned) GetOpenCountID() OptUUID {
+	return s.OpenCountID
+}
+
+// GetOpenCountNumber returns the value of OpenCountNumber.
+func (s *CycleCountPlanned) GetOpenCountNumber() OptString {
+	return s.OpenCountNumber
+}
+
+// GetLegalEntityID returns the value of LegalEntityID.
+func (s *CycleCountPlanned) GetLegalEntityID() uuid.UUID {
+	return s.LegalEntityID
+}
+
+// GetCompanyCode returns the value of CompanyCode.
+func (s *CycleCountPlanned) GetCompanyCode() string {
+	return s.CompanyCode
+}
+
+// GetPlantID returns the value of PlantID.
+func (s *CycleCountPlanned) GetPlantID() uuid.UUID {
+	return s.PlantID
+}
+
+// GetPlantCode returns the value of PlantCode.
+func (s *CycleCountPlanned) GetPlantCode() string {
+	return s.PlantCode
+}
+
+// GetStorageLocationID returns the value of StorageLocationID.
+func (s *CycleCountPlanned) GetStorageLocationID() uuid.UUID {
+	return s.StorageLocationID
+}
+
+// GetStorageLocationCode returns the value of StorageLocationCode.
+func (s *CycleCountPlanned) GetStorageLocationCode() string {
+	return s.StorageLocationCode
+}
+
+// GetStorageLocationName returns the value of StorageLocationName.
+func (s *CycleCountPlanned) GetStorageLocationName() string {
+	return s.StorageLocationName
+}
+
+// GetMaterialID returns the value of MaterialID.
+func (s *CycleCountPlanned) GetMaterialID() uuid.UUID {
+	return s.MaterialID
+}
+
+// GetMaterialNumber returns the value of MaterialNumber.
+func (s *CycleCountPlanned) GetMaterialNumber() string {
+	return s.MaterialNumber
+}
+
+// GetMaterialDescription returns the value of MaterialDescription.
+func (s *CycleCountPlanned) GetMaterialDescription() string {
+	return s.MaterialDescription
+}
+
+// GetIndicatorID returns the value of IndicatorID.
+func (s *CycleCountPlanned) GetIndicatorID() uuid.UUID {
+	return s.IndicatorID
+}
+
+// GetIndicatorCode returns the value of IndicatorCode.
+func (s *CycleCountPlanned) GetIndicatorCode() string {
+	return s.IndicatorCode
+}
+
+// GetIntervalDays returns the value of IntervalDays.
+func (s *CycleCountPlanned) GetIntervalDays() int32 {
+	return s.IntervalDays
+}
+
+// GetLastCountID returns the value of LastCountID.
+func (s *CycleCountPlanned) GetLastCountID() OptUUID {
+	return s.LastCountID
+}
+
+// GetLastCountNumber returns the value of LastCountNumber.
+func (s *CycleCountPlanned) GetLastCountNumber() OptString {
+	return s.LastCountNumber
+}
+
+// GetLastCountedOn returns the value of LastCountedOn.
+func (s *CycleCountPlanned) GetLastCountedOn() OptDate {
+	return s.LastCountedOn
+}
+
+// GetDueOn returns the value of DueOn.
+func (s *CycleCountPlanned) GetDueOn() OptDate {
+	return s.DueOn
+}
+
+// SetPlannedOn sets the value of PlannedOn.
+func (s *CycleCountPlanned) SetPlannedOn(val time.Time) {
+	s.PlannedOn = val
+}
+
+// SetStatus sets the value of Status.
+func (s *CycleCountPlanned) SetStatus(val string) {
+	s.Status = val
+}
+
+// SetOpenCountID sets the value of OpenCountID.
+func (s *CycleCountPlanned) SetOpenCountID(val OptUUID) {
+	s.OpenCountID = val
+}
+
+// SetOpenCountNumber sets the value of OpenCountNumber.
+func (s *CycleCountPlanned) SetOpenCountNumber(val OptString) {
+	s.OpenCountNumber = val
+}
+
+// SetLegalEntityID sets the value of LegalEntityID.
+func (s *CycleCountPlanned) SetLegalEntityID(val uuid.UUID) {
+	s.LegalEntityID = val
+}
+
+// SetCompanyCode sets the value of CompanyCode.
+func (s *CycleCountPlanned) SetCompanyCode(val string) {
+	s.CompanyCode = val
+}
+
+// SetPlantID sets the value of PlantID.
+func (s *CycleCountPlanned) SetPlantID(val uuid.UUID) {
+	s.PlantID = val
+}
+
+// SetPlantCode sets the value of PlantCode.
+func (s *CycleCountPlanned) SetPlantCode(val string) {
+	s.PlantCode = val
+}
+
+// SetStorageLocationID sets the value of StorageLocationID.
+func (s *CycleCountPlanned) SetStorageLocationID(val uuid.UUID) {
+	s.StorageLocationID = val
+}
+
+// SetStorageLocationCode sets the value of StorageLocationCode.
+func (s *CycleCountPlanned) SetStorageLocationCode(val string) {
+	s.StorageLocationCode = val
+}
+
+// SetStorageLocationName sets the value of StorageLocationName.
+func (s *CycleCountPlanned) SetStorageLocationName(val string) {
+	s.StorageLocationName = val
+}
+
+// SetMaterialID sets the value of MaterialID.
+func (s *CycleCountPlanned) SetMaterialID(val uuid.UUID) {
+	s.MaterialID = val
+}
+
+// SetMaterialNumber sets the value of MaterialNumber.
+func (s *CycleCountPlanned) SetMaterialNumber(val string) {
+	s.MaterialNumber = val
+}
+
+// SetMaterialDescription sets the value of MaterialDescription.
+func (s *CycleCountPlanned) SetMaterialDescription(val string) {
+	s.MaterialDescription = val
+}
+
+// SetIndicatorID sets the value of IndicatorID.
+func (s *CycleCountPlanned) SetIndicatorID(val uuid.UUID) {
+	s.IndicatorID = val
+}
+
+// SetIndicatorCode sets the value of IndicatorCode.
+func (s *CycleCountPlanned) SetIndicatorCode(val string) {
+	s.IndicatorCode = val
+}
+
+// SetIntervalDays sets the value of IntervalDays.
+func (s *CycleCountPlanned) SetIntervalDays(val int32) {
+	s.IntervalDays = val
+}
+
+// SetLastCountID sets the value of LastCountID.
+func (s *CycleCountPlanned) SetLastCountID(val OptUUID) {
+	s.LastCountID = val
+}
+
+// SetLastCountNumber sets the value of LastCountNumber.
+func (s *CycleCountPlanned) SetLastCountNumber(val OptString) {
+	s.LastCountNumber = val
+}
+
+// SetLastCountedOn sets the value of LastCountedOn.
+func (s *CycleCountPlanned) SetLastCountedOn(val OptDate) {
+	s.LastCountedOn = val
+}
+
+// SetDueOn sets the value of DueOn.
+func (s *CycleCountPlanned) SetDueOn(val OptDate) {
+	s.DueOn = val
 }
 
 type DecideRecommendationBadRequest Problem
@@ -74929,6 +75226,18 @@ func (*ListCycleCountAbcApplicationsBadRequest) listCycleCountAbcApplicationsRes
 type ListCycleCountAbcApplicationsForbidden Problem
 
 func (*ListCycleCountAbcApplicationsForbidden) listCycleCountAbcApplicationsRes() {}
+
+type ListCycleCountCalendarBadRequest Problem
+
+func (*ListCycleCountCalendarBadRequest) listCycleCountCalendarRes() {}
+
+type ListCycleCountCalendarForbidden Problem
+
+func (*ListCycleCountCalendarForbidden) listCycleCountCalendarRes() {}
+
+type ListCycleCountCalendarUnprocessableEntity Problem
+
+func (*ListCycleCountCalendarUnprocessableEntity) listCycleCountCalendarRes() {}
 
 type ListCycleCountIndicatorsBadRequest Problem
 
@@ -133523,6 +133832,7 @@ func (*TooManyRequestsHeaders) listCustomerContactsRes()                        
 func (*TooManyRequestsHeaders) listCustomerInvoicesRes()                        {}
 func (*TooManyRequestsHeaders) listCustomerSalesDataRes()                       {}
 func (*TooManyRequestsHeaders) listCycleCountAbcApplicationsRes()               {}
+func (*TooManyRequestsHeaders) listCycleCountCalendarRes()                      {}
 func (*TooManyRequestsHeaders) listCycleCountIndicatorsRes()                    {}
 func (*TooManyRequestsHeaders) listCycleCountMaterialsRes()                     {}
 func (*TooManyRequestsHeaders) listCycleCountsDueRes()                          {}
@@ -134552,6 +134862,7 @@ func (*UnauthorizedHeaders) listCustomerContactsRes()                        {}
 func (*UnauthorizedHeaders) listCustomerInvoicesRes()                        {}
 func (*UnauthorizedHeaders) listCustomerSalesDataRes()                       {}
 func (*UnauthorizedHeaders) listCycleCountAbcApplicationsRes()               {}
+func (*UnauthorizedHeaders) listCycleCountCalendarRes()                      {}
 func (*UnauthorizedHeaders) listCycleCountIndicatorsRes()                    {}
 func (*UnauthorizedHeaders) listCycleCountMaterialsRes()                     {}
 func (*UnauthorizedHeaders) listCycleCountsDueRes()                          {}

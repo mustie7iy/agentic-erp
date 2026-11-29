@@ -6684,6 +6684,25 @@ type Invoker interface {
 	//
 	// GET /v1/cycle-count-abc-applications
 	ListCycleCountAbcApplications(ctx context.Context, params ListCycleCountAbcApplicationsParams) (ListCycleCountAbcApplicationsRes, error)
+	// ListCycleCountCalendar invokes listCycleCountCalendar operation.
+	//
+	// The calendar of the counts planned at a plant from `from` to `to` (ADR-0082 As built S2c4; SAP's
+	// planned count date of MICN, from memory), computed on read by the rule of the counts due
+	// (`listCycleCountsDue`) and stored nowhere: each material with an active cycle counting indicator at
+	// each storage location of the plant where it has stock now. Its next count is planned on the day its
+	// last posted count there plus its indicator's interval, or on the company's date today when that day
+	// has passed or it was never counted there (an overdue count is planned today, not on a day gone by);
+	// the following counts each an interval after the one before, as many as the range holds. Days are
+	// calendar days: there is no working-day or factory calendar. A material that an open count document
+	// holds there is shown once, on its next count's day, as `count_open` with that document, and not
+	// planned again: when its count is posted, its next count is an interval after it. An entry is one
+	// material at one storage location on one day; in the order of the day, then the stock row. The range
+	// starts on or after the company's date today, ends on or after its start and spans at most 92 days
+	// (422 `inventory.count_calendar_range_invalid`). The plant is an active plant of a company the caller
+	// may act in (422 `inventory.plant_invalid`). Sortable by: `planned_on`.
+	//
+	// GET /v1/cycle-count-calendar
+	ListCycleCountCalendar(ctx context.Context, params ListCycleCountCalendarParams) (ListCycleCountCalendarRes, error)
 	// ListCycleCountIndicators invokes listCycleCountIndicators operation.
 	//
 	// The cycle counting indicators of the plants of the companies the caller may act in (ADR-0082 As
@@ -82041,6 +82060,263 @@ func (c *Client) sendListCycleCountAbcApplications(ctx context.Context, params L
 
 	stage = "DecodeResponse"
 	result, err := decodeListCycleCountAbcApplicationsResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
+// ListCycleCountCalendar invokes listCycleCountCalendar operation.
+//
+// The calendar of the counts planned at a plant from `from` to `to` (ADR-0082 As built S2c4; SAP's
+// planned count date of MICN, from memory), computed on read by the rule of the counts due
+// (`listCycleCountsDue`) and stored nowhere: each material with an active cycle counting indicator at
+// each storage location of the plant where it has stock now. Its next count is planned on the day its
+// last posted count there plus its indicator's interval, or on the company's date today when that day
+// has passed or it was never counted there (an overdue count is planned today, not on a day gone by);
+// the following counts each an interval after the one before, as many as the range holds. Days are
+// calendar days: there is no working-day or factory calendar. A material that an open count document
+// holds there is shown once, on its next count's day, as `count_open` with that document, and not
+// planned again: when its count is posted, its next count is an interval after it. An entry is one
+// material at one storage location on one day; in the order of the day, then the stock row. The range
+// starts on or after the company's date today, ends on or after its start and spans at most 92 days
+// (422 `inventory.count_calendar_range_invalid`). The plant is an active plant of a company the caller
+// may act in (422 `inventory.plant_invalid`). Sortable by: `planned_on`.
+//
+// GET /v1/cycle-count-calendar
+func (c *Client) ListCycleCountCalendar(ctx context.Context, params ListCycleCountCalendarParams) (ListCycleCountCalendarRes, error) {
+	res, err := c.sendListCycleCountCalendar(ctx, params)
+	return res, err
+}
+
+func (c *Client) sendListCycleCountCalendar(ctx context.Context, params ListCycleCountCalendarParams) (res ListCycleCountCalendarRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("listCycleCountCalendar"),
+		semconv.HTTPRequestMethodKey.String("GET"),
+		semconv.URLTemplateKey.String("/v1/cycle-count-calendar"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, ListCycleCountCalendarOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [1]string
+	pathParts[0] = "/v1/cycle-count-calendar"
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeQueryParams"
+	q := uri.NewQueryEncoder()
+	{
+		// Encode "plant_id" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "plant_id",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			return e.EncodeValue(conv.UUIDToString(params.PlantID))
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "from" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "from",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			return e.EncodeValue(conv.DateToString(params.From))
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "to" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "to",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			return e.EncodeValue(conv.DateToString(params.To))
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "storage_location_id" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "storage_location_id",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.StorageLocationID.Get(); ok {
+				return e.EncodeValue(conv.UUIDToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "indicator_id" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "indicator_id",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.IndicatorID.Get(); ok {
+				return e.EncodeValue(conv.UUIDToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "page_size" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "page_size",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.PageSize.Get(); ok {
+				return e.EncodeValue(conv.Int32ToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "page_token" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "page_token",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.PageToken.Get(); ok {
+				return e.EncodeValue(conv.StringToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "order_by" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "order_by",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.OrderBy.Get(); ok {
+				return e.EncodeValue(conv.StringToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	u.RawQuery = q.Values().Encode()
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "GET", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:Oidc"
+			switch err := c.securityOidc(ctx, ListCycleCountCalendarOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"Oidc\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer func() {
+		// Drain the body to EOF before closing, so the underlying
+		// connection can be reused by the Transport regardless of the
+		// response status code. See https://github.com/ogen-go/ogen/issues/1670.
+		_, _ = io.Copy(io.Discard, body)
+		_ = body.Close()
+	}()
+
+	stage = "DecodeResponse"
+	result, err := decodeListCycleCountCalendarResponse(resp)
 	if err != nil {
 		return res, errors.Wrap(err, "decode response")
 	}

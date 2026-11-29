@@ -15956,8 +15956,8 @@ step_dispute_resolution() {
 # plant's indicators from its ABC analysis over the year, previewed and
 # then applied as previewed, once.
 step_count() {
-  local loss brackets ind_a ind_c due bolts from token apply
-  heading "Step 141 — Physical inventory: cycle counting indicators A and C given to the brackets and bolts, both due at the main store and counted from the list; a count document freezing their book quantities and blocking their postings; a second count of them refused; the counts entered in two entries, each item once until the brackets are sent for a recount, their first count kept and the latest posted; the differences posted (701, 702) within the tolerance at once and above it once the controller approves; counted, not due again until their intervals have passed; the bolts' indicator taken off, once; the ABC analysis of the plant previewed and applied as indicators, a stale preview refused"
+  local loss brackets ind_a ind_c due bolts from token apply weeks
+  heading "Step 141 — Physical inventory: cycle counting indicators A and C given to the brackets and bolts, both due at the main store and counted from the list; a count document freezing their book quantities and blocking their postings; a second count of them refused; the counts entered in two entries, each item once until the brackets are sent for a recount, their first count kept and the latest posted; the differences posted (701, 702) within the tolerance at once and above it once the controller approves; counted, not due again until their intervals have passed; the count calendar showing them held by the open document, then the brackets' next count 90 days on; the bolts' indicator taken off, once; the ABC analysis of the plant previewed and applied as indicators, a stale preview refused"
   local doc book
   [ -n "$BOLT" ] || fail "step 124's valuations are not there"
   as ines
@@ -15995,6 +15995,13 @@ step_count() {
   say "The list leaves out what an open count holds:"
   QUIET=1 api 200 '' listCycleCountsDue -p "plant_id=$PLANT" -p "storage_location_id=$MAIN_STORE"
   expect "the counts due while counted" "$(field '.items | length')" 0
+  weeks=$(date_add "$TODAY" 91)
+  say "The count calendar of the next thirteen weeks (S2c4; SAP's planned count date, from memory) shows them once,"
+  say "today, as held by that document, and plans no further count of them until it is posted:"
+  api 200 '.items[] | "  \(.planned_on): \(.material_number) \(.material_description) at \(.storage_location_code), \(.status) \(.open_count_number // "")"' \
+    listCycleCountCalendar -p "plant_id=$PLANT" -p "storage_location_id=$MAIN_STORE" -p "from=$TODAY" -p "to=$weeks"
+  expect "the calendar while counted" "$(field '"\(.items | length) " + ([.items[] | "\(.status) \(.open_count_id) \(.planned_on)"] | unique | join(","))')" \
+    "2 count_open $doc $TODAY"
   say "While it is counted no bracket leaves the main store, whatever posts it:"
   QUIET=1 api 200 '' listCostCenters -p "legal_entity_id=$LE" -p code=CC-1100
   refused 409 inventory.posting_blocked createMaterialDocument -body "{\"movement_type\": \"201\", \"items\": [{\"material_id\": \"$MATERIAL\", \"plant_id\": \"$PLANT\",
@@ -16067,6 +16074,11 @@ step_count() {
   say "Counted today, the brackets fall due again in 90 days and the bolts in 365; nothing is due at the main store:"
   api 200 '"  \(.items | length) counts due"' listCycleCountsDue -p "plant_id=$PLANT" -p "storage_location_id=$MAIN_STORE"
   expect "the counts due once counted" "$(field '.items | length')" 0
+  say "Her calendar of the next thirteen weeks plans the brackets' next count 90 days on, by their indicator's interval;"
+  say "the bolts' falls in a year, outside it. Days are calendar days: there is no factory calendar:"
+  api 200 '.items[] | "  \(.planned_on): \(.material_number) \(.material_description) at \(.storage_location_code), indicator \(.indicator_code) every \(.interval_days) days, last counted \(.last_counted_on), \(.status)"' \
+    listCycleCountCalendar -p "plant_id=$PLANT" -p "storage_location_id=$MAIN_STORE" -p "from=$TODAY" -p "to=$weeks"
+  expect "the main store's calendar" "$(field '[.items[] | "\(.material_id) \(.planned_on) \(.status)"] | join(",")')" "$MATERIAL $(date_add "$TODAY" 90) planned"
   say "Ines takes the bolts' indicator C off (S2c3; SAP MM02, from memory): kept as removed, they are counted by no"
   say "indicator at the plant from then on, and the count planning agent counts them by their class's interval; once:"
   QUIET=1 api 200 '' listCycleCountMaterials -p "plant_id=$PLANT" -p "material_id=$BOLT" -p status=active

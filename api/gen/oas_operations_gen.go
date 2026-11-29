@@ -433,6 +433,7 @@ const (
 	ListCustomerInvoicesOperation                        OperationName = "ListCustomerInvoices"
 	ListCustomerSalesDataOperation                       OperationName = "ListCustomerSalesData"
 	ListCycleCountAbcApplicationsOperation               OperationName = "ListCycleCountAbcApplications"
+	ListCycleCountCalendarOperation                      OperationName = "ListCycleCountCalendar"
 	ListCycleCountIndicatorsOperation                    OperationName = "ListCycleCountIndicators"
 	ListCycleCountMaterialsOperation                     OperationName = "ListCycleCountMaterials"
 	ListCycleCountsDueOperation                          OperationName = "ListCycleCountsDue"
