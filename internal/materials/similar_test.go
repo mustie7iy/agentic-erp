@@ -78,6 +78,12 @@ func TestSimilarOff(t *testing.T) {
 	if same["duplicate_confirmation_required"] != false {
 		t.Errorf("confirmation of a same description: got %v, want false (confirmed when requested)", same["duplicate_confirmation_required"])
 	}
+	pgtest.Exec(t, `UPDATE materials.material_change SET possible_duplicates = jsonb_build_array((possible_duplicates->0) - 'reason' - 'score'
+		- 'matched_description'), version = version + 1 WHERE tenant_id = $1 AND id = $2`, e.Tenant.ID, same["id"])
+	before, _ := e.Must(200, "GET", "/v1/material-changes/"+same["id"].(string), "", "")
+	if got, want := strings.Join(listed(t, before), "; "), first["number"].(string)+" same_description 100 Machined bracket M10, zinc plated"; got != want {
+		t.Errorf("a duplicate listed before S1b2: got %q, want %q", got, want)
+	}
 }
 
 // TestSimilarListed: with the threshold set, a material whose default
@@ -283,4 +289,12 @@ func TestSimilarDatabaseFailures(t *testing.T) {
 		})
 	}
 	t.Run("confirm as an approver", func(t *testing.T) { apitest.EveryFailure(t, e.Tenant, e.Approver, "confirm as an approver", confirm) })
+	t.Run("outside a unit of work", func(t *testing.T) {
+		if _, err := h.ConfirmNotDuplicate(context.Background(), id, func(int32) error { return nil }); err == nil {
+			t.Error("confirm: got nil error, want an error")
+		}
+		if _, err := h.Apply(context.Background(), id); err == nil {
+			t.Error("apply: got nil error, want an error")
+		}
+	})
 }
