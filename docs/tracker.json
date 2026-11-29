@@ -4050,7 +4050,7 @@
        {
         "s": "D",
         "t": "A controller reverses a completed settlement run as a whole: a long-running reversal that reverses each settlement the run posted through the single settlement's reversal and its rules alone, reports per order the settlement it reversed or why its reversal was refused, one refusal not stopping the others, shows the run reversed, partly reversed or not reversed with its counts, and refuses a second reversal of the run",
-        "r": "T60n · migration 000517 · internal/controlling/settlementrunreversal.go, settlementreversal.go reverseSettlement · internal/workflows/settlement.go SettlementRunReversal · POST /v1/internal-order-settlement-runs/{id}:reverse · ADR-0064 As built T60n · scripts/walkthrough.sh step_order_settlement (order_settlement_run_reversal)",
+        "r": "T60n · migration 000520 · internal/controlling/settlementrunreversal.go, settlementreversal.go reverseSettlement · internal/workflows/settlement.go SettlementRunReversal · POST /v1/internal-order-settlement-runs/{id}:reverse · ADR-0064 As built T60n · scripts/walkthrough.sh step_order_settlement (order_settlement_run_reversal)",
         "src": "split:T60e · adr:ADR-0064",
         "c": []
        },

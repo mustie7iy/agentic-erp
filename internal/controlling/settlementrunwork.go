@@ -170,8 +170,7 @@ func (e *Endpoints) workingRun(ctx context.Context, tx pgx.Tx, id uuid.UUID) (se
 // actable is the run's company with its currency's exponent, refused
 // (403 controlling.settlement_run_company) once the run's requester may
 // no longer act in it: the run, or its reversal, is stopped rather than
-// its orders recorded
-// as not found.
+// its orders recorded as not found.
 func (e *Endpoints) actable(ctx context.Context, tx pgx.Tx, r settlementRun) (tenancy.Entity, int, error) {
 	le, exp, ok, err := e.company(ctx, tx, r.LegalEntityID)
 	if err == nil && !ok {

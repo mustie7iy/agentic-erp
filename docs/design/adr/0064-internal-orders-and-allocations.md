@@ -1411,7 +1411,7 @@ annual values, from memory).
   semantic layer does not read `controlling.order_budget_year`: an
   order's budget is not a plan category.
 
-### T60n: a settlement run reversed as a whole (migration 000517)
+### T60n: a settlement run reversed as a whole (migration 000520)
 An item of the leaf "later: order settlement variants". SAP S/4HANA's
 reversal of a collective settlement (KO88 or KO8G in reversal mode) is
 the reference, stated from memory for the specialist to confirm: it
@@ -1490,7 +1490,7 @@ per order what it reversed and what it could not.
   T60h and T60m keep it): an order the debit takes above its refusal
   limit is reversed all the same, and the next posting to it is refused
   (`TestSettlementRunReversalBudget`).
-- **Tables** (000517): `controlling.settlement_run` gains the reversal's
+- **Tables** (000520): `controlling.settlement_run` gains the reversal's
   status, Operation, requester, time and problem, with checks and its
   trigger widened (`settlement_run_reversal_moves_on`); the new
   `controlling.settlement_run_reversal_order` (insert-only, a trigger
@@ -1520,6 +1520,39 @@ per order what it reversed and what it could not.
   6. Reversing into a later period when the settled one is closed stays
      in the leaf (a posting-date rule): such an order is refused with
      `ledger.period_not_open`.
+- **Checked at integration (batch 102F).**
+  - Budget: what an order's budget counts as assigned moves alike in the
+    overall and the annual check, each in the posting's fiscal year: the
+    settlement's credit takes it to nothing, the reversal's debit, on the
+    settlement's own day, back to the order's costs; the reversal asks
+    no budget, so it publishes no InternalOrderBudgetWarned, the first
+    time or when its batch runs twice (`TestSettlementRunReversalBudget`).
+  - Period lock and year-end: a run settles one period, every
+    settlement on its last day, so its reversal never spans an open and
+    a closed period; that period closed, or locked as a signed-off
+    period's or a closed year's are (ADR-0058), refuses every order with
+    `ledger.period_not_open`, the reversal ends `not_reversed` and
+    nothing is posted (`TestSettlementRunPartlyReversed`).
+  - A new run beside the reversal (not exclusive): the reversal's batch
+    and a new run's batch over the same order, at once, each hold their
+    run, then their orders FOR UPDATE in id order (the reversal its
+    entries' locks before them, which a settlement never takes), then
+    the number range: no cycle, both end without an error, one outcome
+    per order in each run and no settlement reversed twice, whichever
+    takes the order first (`TestSettlementRunReversalBesideANewRun`).
+  - A run is reversed once (default 1): what a failed or cancelled
+    reversal left is read as the run's orders with `reversal_outcome`
+    `pending`, each with its settlement's id for the single reversal
+    (`TestSettlementRunReversalStopped`); an order reversed so stays
+    `pending` there, its settlement showing its reversal.
+  - The workflow is new: no existing workflow's commands changed, so no
+    `workflow.GetVersion`; a cancelled or a blocked requester's reversal
+    run again changes nothing and is audited as failed once
+    (`TestSettlementRunReversalWorkflow`,
+    `TestSettlementRunReversalRequesterBlocked`). The analytics
+    semantic layer and the close agent read neither the run's reversal
+    nor `settlement_run_reversal_order`: postings are read from the
+    ledger alone.
 - **Walkthrough**: `step_order_settlement` extended
   (`order_settlement_run_reversal`): Carla reverses the first run of
   `order_settlement_run` (BOOTH and SIGNS, CAD 320.00), both reversed;

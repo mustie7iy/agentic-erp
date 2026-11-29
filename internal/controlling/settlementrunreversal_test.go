@@ -188,35 +188,70 @@ func TestSettlementRunPartlyReversed(t *testing.T) {
 		want(t, "its refused orders", len(s.reversalOrders(t, in.RunID, "?reversal_outcome=refused")), 2)
 		want(t, "the reversals published, A's own and F's", len(s.events(t, "internal_order_settlement_reversed")), 2)
 	})
-	t.Run("the period closed since", func(t *testing.T) {
-		s := runSetup(t)
-		in := s.completedRun(t)
-		periods, _ := s.Must(200, "GET", fmt.Sprintf("/v1/fiscal-periods?legal_entity_id=%s&fiscal_year=2026&order_by=period&page_size=5", s.DE), "", "")
-		may := apitest.List(t, periods, "items")[4].(map[string]any)
-		s.Must(200, "POST", "/v1/fiscal-periods/"+may["id"].(string)+":close", "", fmt.Sprintf(`"%v"`, may["version"]))
-		reverseRun(t, s.askReversal(t, in.RunID))
-		want(t, "the reversal", reversalLine(t, s.Client, in.RunID), "completed not_reversed 2/0/2/0 0.00 EUR")
-		want(t, "its orders", strings.Join(s.reversalOrders(t, in.RunID, ""), "; "), "A settled refused ledger.period_not_open; "+
-			"B settled refused ledger.period_not_open; C refused <nil> -")
-		want(t, "A's balance, settled still", strings.Join(balancesOf(t, s.plan, s.a), "; "), "totals 100.00 100.00 0.00 EUR")
-	})
+	// A run settles one period, all its settlements on its last day, so a
+	// run's reversal never spans an open and a closed period; a period
+	// closed, or locked as a signed-off period or a closed year's are
+	// (ADR-0058), refuses every order and posts nothing (batch 102F).
+	for _, status := range []string{"closed", "locked"} {
+		t.Run("the period "+status+" since", func(t *testing.T) {
+			s := runSetup(t)
+			in := s.completedRun(t)
+			periods, _ := s.Must(200, "GET", fmt.Sprintf("/v1/fiscal-periods?legal_entity_id=%s&fiscal_year=2026&order_by=period&page_size=5", s.DE), "", "")
+			may := apitest.List(t, periods, "items")[4].(map[string]any)
+			_, tag := s.Must(200, "POST", "/v1/fiscal-periods/"+may["id"].(string)+":close", "", fmt.Sprintf(`"%v"`, may["version"]))
+			if status == "locked" {
+				s.Tenant.Grant(t, "ledger.period.lock", s.Tenant.Human)
+				s.Must(200, "POST", "/v1/fiscal-periods/"+may["id"].(string)+":lock", "", tag)
+			}
+			reverseRun(t, s.askReversal(t, in.RunID))
+			want(t, "the reversal", reversalLine(t, s.Client, in.RunID), "completed not_reversed 2/0/2/0 0.00 EUR")
+			want(t, "its orders", strings.Join(s.reversalOrders(t, in.RunID, ""), "; "), "A settled refused ledger.period_not_open; "+
+				"B settled refused ledger.period_not_open; C refused <nil> -")
+			want(t, "A's balance, settled still", strings.Join(balancesOf(t, s.plan, s.a), "; "), "totals 100.00 100.00 0.00 EUR")
+			want(t, "the reversals published", len(s.events(t, "internal_order_settlement_reversed")), 0)
+			var reversals int
+			pgtest.Scan(t, `SELECT count(*) FROM controlling.order_settlement_reversal WHERE tenant_id = $1`, []any{s.Tenant.ID}, &reversals)
+			want(t, "the reversals kept", reversals, 0)
+		})
+	}
 }
 
 // TestSettlementRunReversalBudget: a run's reversal debits each order
 // again without asking its budget, as no reversal is asked (the ledger's
 // holdOrders, ADR-0064 As built T60h): an order whose budget the debit
-// takes above its refusal limit, overall and in the fiscal year, is
-// reversed all the same, and a posting to it afterwards is refused.
+// takes above its warning and refusal limits, overall and in the fiscal
+// year, is reversed all the same, and a posting to it afterwards is
+// refused. What the budget counts as assigned moves the same way in the
+// overall and the annual check (batch 102F): the settlement's credit took
+// it to nothing, its reversal back to the order's costs, both posted on
+// the settlement's day in fiscal year 2026; and a batch run twice
+// publishes no budget warning, either time.
 func TestSettlementRunReversalBudget(t *testing.T) {
 	s := runSetup(t)
 	in := s.completedRun(t)
 	path := "/v1/internal-orders/" + s.a + "/budget"
-	s.Must(200, "PATCH", path, `{"budget": {"amount": "50.00", "currency": "EUR"}, "availability_control": {"refuse_percent": 100},
+	s.Must(200, "PATCH", path, `{"budget": {"amount": "50.00", "currency": "EUR"}, "availability_control": {"warn_percent": 80, "refuse_percent": 100},
 		"annual_budgets": [{"fiscal_year": 2026, "budget": {"amount": "50.00", "currency": "EUR"}}]}`, `"0"`)
-	reverseRun(t, s.askReversal(t, in.RunID))
-	want(t, "the reversal", reversalLine(t, s.Client, in.RunID), "completed reversed 2/2/0/0 150.00 EUR")
 	got, _ := s.Must(200, "GET", path, "", "")
-	want(t, "A's overall after the reversal", availabilityLine(got), "budget 50.00 actual 100.00 consumed 200.00 limits <nil>/100 above_refusal")
+	want(t, "A's overall after the settlement", availabilityLine(got), "budget 50.00 actual 0.00 consumed 0.00 limits 80/100 within")
+	wantList(t, "A's year after the settlement", annualLines(t, got), []string{"2026 50.00 0.00 50.00 0.00% within false"})
+	rev := s.askReversal(t, in.RunID)
+	ctx, w := context.Background(), work(t)
+	if _, err := w.PlanSettlementRunReversal(ctx, rev); err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		if err := w.ReverseSettlementBatch(ctx, rev, 0); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := w.FinishSettlementRunReversal(ctx, rev); err != nil {
+		t.Fatal(err)
+	}
+	want(t, "the reversal", reversalLine(t, s.Client, in.RunID), "completed reversed 2/2/0/0 150.00 EUR")
+	want(t, "the budget warnings published", len(s.events(t, "internal_order_budget_warned")), 0)
+	got, _ = s.Must(200, "GET", path, "", "")
+	want(t, "A's overall after the reversal", availabilityLine(got), "budget 50.00 actual 100.00 consumed 200.00 limits 80/100 above_refusal")
 	wantList(t, "A's year after the reversal", annualLines(t, got), []string{"2026 50.00 100.00 -50.00 200.00% above_refusal true"})
 	refused := s.Problem(422, "ledger.internal_order_invalid", "POST", "/v1/journal-entries", fmt.Sprintf(`{"legal_entity_id": %q,
 		"document_date": "2026-05-20", "posting_date": "2026-05-20", "currency": "EUR", "lines": [{"account_id": %q, "amount": {"amount": "0.01", "currency": "EUR"},
@@ -352,6 +387,17 @@ func TestSettlementRunReversalStopped(t *testing.T) {
 		"completed failed <nil> controlling.settlement_run_reversal_cancelled")
 	o, _ := s.Must(200, "GET", path, "", "")
 	want(t, "its Operation", o["status"], any("cancelled"))
+	// What the failed reversal left is read, and reversed one order at a
+	// time, from the run's orders (the lane's default: a run is reversed
+	// once; batch 102F).
+	want(t, "the orders it left", strings.Join(s.reversalOrders(t, run, "?reversal_outcome=pending"), "; "),
+		"A settled pending reversed false; B settled pending reversed false")
+	left, _ := s.Must(200, "GET", fmt.Sprint(runsPath, "/", run, "/orders?reversal_outcome=pending&page_size=1"), "", "")
+	first := apitest.List(t, left, "items")[0].(map[string]any)
+	s.Must(200, "POST", fmt.Sprint("/v1/internal-orders/", first["internal_order_id"], "/settlements/", first["settlement"].(map[string]any)["id"], ":reverse"),
+		"", `"3"`)
+	want(t, "the orders it left after A's own reversal", strings.Join(s.reversalOrders(t, run, "?reversal_outcome=pending"), "; "),
+		"A settled pending reversed true; B settled pending reversed false")
 	_, runTag := s.Must(200, "GET", fmt.Sprint(runsPath, "/", run), "", "")
 	s.Problem(409, "controlling.settlement_run_reversed", "POST", fmt.Sprint(runsPath, "/", run, ":reverse"), "", runTag)
 
@@ -488,6 +534,82 @@ func TestSettlementRunReversalLockOrder(t *testing.T) {
 		t.Fatal(err)
 	}
 	want(t, "the reversal", reversalLine(t, s.Client, in.RunID), "completed reversed 2/2/0/0 150.00 EUR")
+}
+
+// TestSettlementRunReversalBesideANewRun (batch 102F; the lane's default:
+// a run's reversal and a new run of the company are not exclusive): the
+// reversal's batch over A and B and a June run's batch settling A again
+// run at once, both held at A by a person's lock and let go together.
+// Each holds its run, then its orders FOR UPDATE in id order (the
+// reversal its settlements' entry locks before them, which a settlement
+// never takes), then the number range, so neither waits for the other in
+// a cycle: both batches end without an error, each order has one outcome
+// in each run, and A ends settled whichever took it first: reversed and
+// settled again with its June costs, or settled in June and its May
+// settlement then refused as no longer its latest.
+func TestSettlementRunReversalBesideANewRun(t *testing.T) {
+	s := runSetup(t)
+	may := s.completedRun(t)
+	s.charge(t, s.a, "2026-06-10", s.office, "5.00")
+	june := s.startRun(t, runBody(s.DE, 2026, 6, s.a))
+	rev := s.askReversal(t, may.RunID)
+	ctx, w := context.Background(), work(t)
+	if _, err := w.PlanSettlementRun(ctx, june); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := w.PlanSettlementRunReversal(ctx, rev); err != nil {
+		t.Fatal(err)
+	}
+	person, err := pgtest.Pool(t).Begin(ctx, database.Scope{Role: "erp_app", TenantID: s.Tenant.ID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer person.Rollback(context.WithoutCancel(ctx))
+	if _, err := person.Exec(ctx, `SELECT FROM controlling.internal_order WHERE id = $1 FOR UPDATE`, s.a); err != nil {
+		t.Fatal(err)
+	}
+	reversed, settled := make(chan error, 1), make(chan error, 1)
+	go func() { reversed <- w.ReverseSettlementBatch(ctx, rev, 0) }()
+	go func() { settled <- w.SettleSettlementBatch(ctx, june, 0) }()
+	pgtest.Eventually(t, 10*time.Second, func() bool {
+		var waiting int
+		pgtest.Scan(t, `SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'
+			AND query LIKE '%ORDER BY o.id FOR UPDATE OF o%'`, nil, &waiting)
+		return waiting == 2
+	}, "the two batches never both waited for A")
+	if err := person.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-reversed; err != nil {
+		t.Fatalf("the reversal's batch: %v", err)
+	}
+	if err := <-settled; err != nil {
+		t.Fatalf("the June run's batch: %v", err)
+	}
+	if err := w.FinishSettlementRunReversal(ctx, rev); err != nil {
+		t.Fatal(err)
+	}
+	if err := w.FinishSettlementRun(ctx, june); err != nil {
+		t.Fatal(err)
+	}
+	m, _ := s.Must(200, "GET", fmt.Sprint(runsPath, "/", june.RunID), "", "")
+	juneLine, aReversal := settlementRunLine(m), s.reversalOrders(t, may.RunID, "")[0]
+	t.Logf("A in the reversal: %s", aReversal)
+	switch aReversal {
+	case "A settled reversed reversed true":
+		want(t, "June after A's reversal", juneLine, "completed 1/1/0/0/0 105.00 EUR")
+		want(t, "the reversal", reversalLine(t, s.Client, may.RunID), "completed reversed 2/2/0/0 150.00 EUR")
+	case "A settled refused controlling.settlement_not_latest":
+		want(t, "June before A's reversal", juneLine, "completed 1/1/0/0/0 5.00 EUR")
+		want(t, "the reversal", reversalLine(t, s.Client, may.RunID), "completed partly_reversed 2/1/1/0 50.00 EUR")
+	default:
+		t.Fatalf("A in the reversal: got %s, want reversed, or refused as settled again", aReversal)
+	}
+	want(t, "A's balance, settled", strings.Split(strings.Join(balancesOf(t, s.plan, s.a), ""), " ")[3], "0.00")
+	var twice int
+	pgtest.Scan(t, `SELECT count(*) FROM (SELECT settlement_id FROM controlling.order_settlement_reversal WHERE tenant_id = $1 GROUP BY settlement_id
+		HAVING count(*) > 1) AS d`, []any{s.Tenant.ID}, &twice)
+	want(t, "settlements reversed twice", twice, 0)
 }
 
 // TestSettlementRunReversalDatabaseFailures calls the reversal's request

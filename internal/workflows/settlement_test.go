@@ -322,6 +322,27 @@ func TestSettlementRunReversalWorkflow(t *testing.T) {
 	if got := reversalStateOf(t, again); got != "failed controlling.settlement_run_reversal_cancelled [] cancelled" {
 		t.Errorf("the cancelled reversal: got %s, want it failed with controlling.settlement_run_reversal_cancelled, its Operation cancelled", got)
 	}
+	// Run again, as after a lost completion (batch 102F): it finds the
+	// reversal failed and changes nothing.
+	if err := s.runReversal(t, again); err != nil {
+		t.Fatalf("the cancelled reversal run again: %v", err)
+	}
+	if got := reversalStateOf(t, again); got != "failed controlling.settlement_run_reversal_cancelled [] cancelled" {
+		t.Errorf("the cancelled reversal run again: got %s, want it unchanged", got)
+	}
+	if n := reversalFailures(t, again); n != 1 {
+		t.Errorf("the cancelled reversal's failure audit records: got %d, want 1", n)
+	}
+}
+
+// reversalFailures is how many times the run's reversal was audited as
+// failed.
+func reversalFailures(t *testing.T, in workflows.SettlementInput) int {
+	t.Helper()
+	var n int
+	pgtest.Scan(t, `SELECT count(*) FROM audit.audit_event WHERE tenant_id = $1 AND action = 'controlling.settlement_run.fail_reversal' AND object_id = $2`,
+		[]any{in.TenantID, in.RunID}, &n)
+	return n
 }
 
 func (s stuckSettlements) ReverseSettlementBatch(context.Context, uuid.UUID, int32) error {
@@ -361,6 +382,17 @@ func TestSettlementRunReversalRequesterBlocked(t *testing.T) {
 	}
 	if got := reversalStateOf(t, in); got != "failed identity.principal_blocked [] failed" {
 		t.Errorf("the reversal: got %s, want it and its Operation failed with identity.principal_blocked", got)
+	}
+	// Run again while the requester is still blocked, as after a lost
+	// completion (batch 102F): the reversal stays failed, audited once.
+	if err := s.runReversal(t, in); err != nil {
+		t.Fatalf("the workflow run again: %v", err)
+	}
+	if got := reversalStateOf(t, in); got != "failed identity.principal_blocked [] failed" {
+		t.Errorf("the reversal run again: got %s, want it unchanged", got)
+	}
+	if n := reversalFailures(t, in); n != 1 {
+		t.Errorf("the reversal's failure audit records: got %d, want 1", n)
 	}
 	pgtest.Exec(t, `UPDATE identity.principal SET status = 'active', version = version + 1 WHERE id = $1`, s.e.Tenant.Human.ID)
 }

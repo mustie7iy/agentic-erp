@@ -556,7 +556,7 @@ func TestSettlementRunDownRefused(t *testing.T) {
 		[]stmt{step(settlementRunSQL, tenant, id(), id(), id(), "queued", nil, nil, id())}, "settlement runs exist")
 }
 
-// A settlement run reversed (T60n, migration 000517; ADR-0064 As built
+// A settlement run reversed (T60n, migration 000520; ADR-0064 As built
 // T60n): a completed run's reversal names its Operation, requester and
 // time, moves queued, running, then completed or failed with its problem,
 // and changes no more once it ended; per order the run settled one
@@ -684,7 +684,7 @@ func TestSettlementRunReversalRules(t *testing.T) {
 	})
 }
 
-// TestSettlementRunReversalOrderAsOwner (T60n, migration 000517): past the
+// TestSettlementRunReversalOrderAsOwner (T60n, migration 000520): past the
 // grants, as the owner, a reversal's outcome is neither changed nor
 // deleted.
 func TestSettlementRunReversalOrderAsOwner(t *testing.T) {
@@ -709,12 +709,12 @@ func TestSettlementRunReversalOrderAsOwner(t *testing.T) {
 	}
 }
 
-// TestSettlementRunReversalDownRefused: 000517's down migration refuses
+// TestSettlementRunReversalDownRefused: 000520's down migration refuses
 // to drop a run's reversal, the record of what a person asked for and
 // what became of each order (06 §6.4), whichever tenant holds it.
 func TestSettlementRunReversalDownRefused(t *testing.T) {
 	need(t)
-	down := migrationNamed(t, "000517_settlement_run_reversal").Down
+	down := migrationNamed(t, "000520_settlement_run_reversal").Down
 	t.Run("a run's reversal", func(t *testing.T) {
 		tenant, run, actor := id(), id(), id()
 		downRefused(t, down, tenant,
