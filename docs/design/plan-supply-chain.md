@@ -683,8 +683,8 @@ received.
   keeps an item's tolerances unless it gives others.
 - **Later:** an unlimited over-delivery; the delivery completed
   indicator set by hand; tolerances per material or supplier; the
-  planning run's open receipts and the liquidity forecast leaving out a
-  completed item's rest (procurement's `OpenReceipts`, after batch 101S);
+  liquidity forecast leaving out a completed item's rest (the planning
+  run's open receipts leave it out since the batch 103S integration);
   a filter of the order list for orders still to receive; invoice
   tolerances (a money rule, payables).
 

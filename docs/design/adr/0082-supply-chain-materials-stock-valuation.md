@@ -955,16 +955,17 @@ each listed for the product owner).
   ordered or open one, so an item completed at 95 of 100 is invoiced for
   95. Invoice tolerances (price and quantity variances) are payables'
   own (Later, a money rule).
-- **Not in this slice: the planning run's open receipts.** Procurement's
-  `OpenReceipts` (planned.go, which batch 101S changes) still counts an
-  item's ordered less received quantity, so an item completed short
-  still counts its rest on order for the planning run and the S&OP
-  review until its order is closed. The change is one condition there
-  (an item counts only while not delivered completely: received below
-  its quantity × (1 − `under_delivery_pct` / 100)), left for when batch
-  101S's change is in (Later). Likewise the liquidity forecast of
-  released orders (payables, ordered less invoiced) still expects the
-  rest invoiced.
+- **The planning run's open receipts** (batch 103S integration, decided
+  by default): procurement's `OpenReceipts` counts an item's ordered
+  less received quantity only while it is not delivered completely, as
+  `delivery_completed` reads it (something received, and at least its
+  quantity × (1 − `under_delivery_pct` / 100)): an item completed short
+  is no receipt for the planning run, and a return (122) or a reversal
+  that takes it below its tolerance makes its rest a receipt again, on
+  its day (`TestPlanningRunUnderDeliveryTolerance`; an item without a
+  tolerance counts as before). The liquidity forecast of released orders
+  (payables, ordered less invoiced) still expects the rest invoiced
+  (Later).
 - **Agents**: no agent creates or changes a purchase order: an agent
   calls only the operations its tools list (reads), and the never lists
   of the agents near purchasing name the writes, the replenishment and
@@ -985,9 +986,8 @@ each listed for the product owner).
   (SAP's UEBTK, from memory: it needs the database's receipt check
   rewritten beside procurement's, more than one line); the delivery
   completed indicator set or taken off by hand; tolerances per material
-  or supplier (SAP's purchasing info record, from memory); the planning
-  run's and the liquidity forecast's reads of a completed item; invoice
-  tolerances.
+  or supplier (SAP's purchasing info record, from memory); the liquidity
+  forecast's read of a completed item; invoice tolerances.
 
 ### S1f (2026-11-19)
 
@@ -3737,7 +3737,12 @@ itself; nothing per plant refused a document. Migration 000519.
     an earlier run's open proposal of it is withdrawn by the run's settle
     step as any is. Naming the material left out with its reason on the
     run is Later (it needs a run line or list of its own, and batch 101S
-    changes the run's lines).
+    changes the run's lines). Whatever its dated receipts or lot size
+    (batch 103S integration, `TestPlanningRunPlantStatusDated`). A
+    material refused for purchasing alone is planned as any, its weekly
+    lots and their days unchanged, and its requisition proposed: the
+    purchase order made of it is what the status refuses (decided by
+    default; a line reason saying so is in the same Later item).
 - **Locks.** A new document and the planning run read the plant status
   without a lock, as they read the material's own status: approving a
   status writes `plant_data` and reads no document, so a document that

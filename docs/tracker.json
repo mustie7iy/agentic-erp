@@ -5839,6 +5839,20 @@
      },
      {
       "s": "T",
+      "t": "A material change's plant names its status by code only (MaterialChangePlant.status); the approver reads the status's description from the configuration, as the material's own read gives it (MaterialPlantStatus.description): the change's read would load the configuration too",
+      "r": "MaterialChangePlant.status · internal/materials/changes_api.go changeAPI · MaterialPlantStatus · ADR-0082 As built S1a5",
+      "src": "review:batch103",
+      "c": []
+     },
+     {
+      "s": "T",
+      "t": "getMaterial and listMaterials load the configuration on every call for the plant statuses' descriptions and answer 409 config.not_bootstrapped before it exists; reading it only when a plant of the material has a status spares the read and the refusal for every other material",
+      "r": "internal/materials/api.go getMaterial, listMaterials · internal/materials/plantstatus.go · config.not_bootstrapped · ADR-0082 As built S1a5",
+      "src": "review:batch103",
+      "c": []
+     },
+     {
+      "s": "T",
       "t": "later: units of measure variants: units and dimensions of the tenant's own beyond ref.unit_of_measure, variable conversions per batch, units of issue and order units per plant (after the plan's slices; product owner 2026-11-17)",
       "r": "docs/design/plan-supply-chain.md §S1a, Later",
       "src": "baseline",
@@ -5958,8 +5972,8 @@
      },
      {
       "s": "T",
-      "t": "The planning run's open receipts (procurement's OpenReceipts) and the liquidity forecast of released orders leave out the rest of a purchase order item delivered completely within its under-delivery tolerance: one condition in planned.go once batch 101S's receipts by delivery date are in (S1e3's lane left planned.go to batch 101S)",
-      "r": "docs/design/plan-supply-chain.md §S1e3, Later · ADR-0082 As built S1e3 · internal/procurement/planned.go · internal/payables/orders_forecast.go",
+      "t": "The liquidity forecast of released orders leaves out the rest of a purchase order item delivered completely within its under-delivery tolerance: payables' OpenOrders still forecasts every ordered quantity not yet invoiced (the planning run's open receipts, procurement's OpenReceipts, leave that rest out since the batch 103S integration, TestPlanningRunUnderDeliveryTolerance)",
+      "r": "docs/design/plan-supply-chain.md §S1e3, Later · ADR-0082 As built S1e3 · internal/payables/orders_forecast.go OpenOrders · internal/procurement/orders.go Released",
       "src": "adr:ADR-0082",
       "c": []
      },
@@ -13111,6 +13125,20 @@
       "t": "walkthrough: a run that crosses the company's midnight fails: scripts/walkthrough.sh takes TODAY once at the start, while every request sent without a date (step 6's credit memo, posted without a posting date, and the others) is dated by the server's day then, so step 7's payment run dated TODAY left out a credit memo dated the next day (main's run on batch 100S, 29 Nov). Every dated request naming TODAY, or the server on a clock the walkthrough fixes, is more than a small change of the script",
       "r": "scripts/walkthrough.sh TODAY, company_day · scripts/walkthrough/dates.sh · step 6, step 7",
       "src": "review:batch102",
+      "c": []
+     },
+     {
+      "s": "T",
+      "t": "Tests make a new active configuration version with the same two statements (a config.config_version row copied from the active one, then config.active_version moved to it), copied in nine test packages (closing, configuration, controlling, integration, inventory's count reasons, materials, payables, payments, workflows); a shared helper in internal/platform/fixture or pgtest would keep one copy",
+      "r": "internal/*/..._test.go configuration activation · internal/platform/fixture · CLAUDE.md: never copy a helper into another package",
+      "src": "review:batch103",
+      "c": []
+     },
+     {
+      "s": "T",
+      "t": "CI race shard 21 on main (run 46261532458, 29 Nov): the runner ran out of local ports for about a minute (12:25 to 12:26 UTC) while cmd/erp-server's tests ran beside internal/router's under -p 2: sixteen of its tests failed on `listen tcp 127.0.0.1:0: bind: address already in use`, the Temporal development servers they start (temporal CLI 1.10.1, server 1.32.2) panicked in NewHTTPAPIServer after their gRPC listener failed (an upstream fault of the child process, which workflowtest treats as an exit), and TestAtRestStatedAndChecked waited for the admin listener's address that never came until go test's 45-minute limit. Fixed in batch 103S: the three tests that waited on the address alone (TestServesTheAPIAndShutsDownCleanly, TestRegisteredProviderEndToEnd, TestAtRestStatedAndChecked) now fail at once with the server's exit code and logs (serving). Not found: what used the ports. Suspects: pgtest.Scan, Exec and Unguarded open and close a connection per call, so each leaves its client port in TIME_WAIT for 60 s on Linux, and a test polling with them (pgtest.Eventually every 10 ms) or a fixture loop can hold thousands; the runner's ephemeral range is about 28,000. Measuring needs `ss -s` in the shard's monitor line and a count of connections per package",
+      "r": ".github/workflows (the race job's monitor) · scripts/ci-shards.sh · internal/platform/pgtest Scan, Exec, Eventually · cmd/erp-server/main_test.go serving · internal/platform/workflow/workflowtest",
+      "src": "review:batch103",
       "c": []
      }
     ]
