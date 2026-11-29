@@ -93,9 +93,11 @@ func TestPlantStatusOnCreate(t *testing.T) {
 
 // TestPlantStatusOnChange: setting a status at a plant is a change of the
 // plant, approved as its storage locations are; the change shows it, the
-// audit names it before and after; a plant sent without its status lifts
-// it; a status the configuration does not list is refused; resending the
-// plant as it is changes nothing.
+// audit names it before and after; a plant sent without its status keeps
+// it through a change of its storage locations, and only an explicit null
+// lifts it; a status the configuration does not list, or a valid-from day
+// without a status value, is refused; resending the plant as it is
+// changes nothing.
 func TestPlantStatusOnChange(t *testing.T) {
 	e := setup(t)
 	e.configure(t, statuses)
@@ -121,9 +123,23 @@ func TestPlantStatusOnChange(t *testing.T) {
 	}
 	e.Problem(422, "materials.nothing_to_change", "PATCH", path+"/"+id, set, `"3"`)
 	e.Problem(422, "materials.unknown_plant_status", "PATCH", path+"/"+id, mustJSON(t, map[string]any{"plants": e.atP1("XX", "")}), `"3"`)
-	lifted := e.changed(t, id, mustJSON(t, map[string]any{"plants": e.atP1("", "")}))
+	e.Problem(422, "materials.invalid_plant_status", "PATCH", path+"/"+id, mustJSON(t, map[string]any{"plants": e.atP1("", "2026-12-01")}), `"3"`)
+	moved := e.changed(t, id, mustJSON(t, map[string]any{"plants": []any{map[string]any{"plant_id": e.p1, "storage_location_ids": []any{e.s1, e.s2}}}}))
+	if got, want := plantStatus(t, moved, "P1"), "BL Blocked at the plant <nil> [purchasing sales planning]"; got != want {
+		t.Errorf("status at P1 after a change of its storage locations: got %s, want %s kept", got, want)
+	}
+	if got := plants(t, moved); got != "P1:S1,S2" {
+		t.Errorf("plants after the change: got %s, want P1:S1,S2", got)
+	}
+	lift := e.change(t, id, `{"plants": [{"plant_id": "`+e.p1.String()+`", "storage_location_ids": ["`+e.s1.String()+`"], "status": null}]}`)
+	req, _ = lift["requested"].(map[string]any)
+	if p := rows(t, req, "plants"); len(p) != 1 || p[0]["status"] != nil {
+		t.Errorf("the lifting change's plants: got %v, want P1 without a status, for its approver to see", req["plants"])
+	}
+	e.Approve(t, lift["id"].(string))
+	lifted, _ := e.Must(200, "GET", path+"/"+id, "", "")
 	if got := plantStatus(t, lifted, "P1"); got != "" {
-		t.Errorf("status at P1 lifted: got %s, want none", got)
+		t.Errorf("status at P1 lifted by null: got %s, want none", got)
 	}
 }
 

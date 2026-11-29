@@ -78901,11 +78901,13 @@ type MaterialPlantInput struct {
 	// The material's status at the plant (ADR-0082 As built S1a5; SAP MARC's MMSTA): one of the
 	// configuration's plant statuses (`materials.plant_statuses`, 422 `materials.unknown_plant_status`),
 	// refusing what it is configured to refuse of the material at the plant (a new purchase order item, a
-	// new sales order item delivered from it, the planning run's proposal). None when absent: a change's
-	// `plants` replace the plants whole, so a plant sent without its status has none.
-	Status OptString `json:"status"`
-	// The plant company's day the status is in force from; at once when absent. Given only with `status`
-	// (422 `materials.invalid_plant_status`).
+	// new sales order item delivered from it, the planning run's proposal). A creation's plant has none
+	// when it is absent or null. In a change, absent keeps the status the plant has (with its
+	// `status_valid_from`), so a change of a plant's storage locations leaves its status as it is; null
+	// removes it, which the change shows (`MaterialChangePlant.status` absent) for its approval.
+	Status OptNilString `json:"status"`
+	// The plant company's day the status is in force from; at once when absent. Given only with a `status`
+	// value (422 `materials.invalid_plant_status`).
 	StatusValidFrom OptDate `json:"status_valid_from"`
 }
 
@@ -78920,7 +78922,7 @@ func (s *MaterialPlantInput) GetStorageLocationIds() []uuid.UUID {
 }
 
 // GetStatus returns the value of Status.
-func (s *MaterialPlantInput) GetStatus() OptString {
+func (s *MaterialPlantInput) GetStatus() OptNilString {
 	return s.Status
 }
 
@@ -78940,7 +78942,7 @@ func (s *MaterialPlantInput) SetStorageLocationIds(val []uuid.UUID) {
 }
 
 // SetStatus sets the value of Status.
-func (s *MaterialPlantInput) SetStatus(val OptString) {
+func (s *MaterialPlantInput) SetStatus(val OptNilString) {
 	s.Status = val
 }
 

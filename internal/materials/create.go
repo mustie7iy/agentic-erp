@@ -20,12 +20,14 @@ import (
 // PlantInput is a plant a request extends a material to, with the storage
 // locations it is kept in there and the material's status there (As built
 // S1a5; "" for none) in force from StatusValidFrom (YYYY-MM-DD; "" at
-// once).
+// once). KeepStatus is a request that names no status: a change keeps the
+// one the plant has (keptStatuses), a creation gives it none.
 type PlantInput struct {
 	PlantID          uuid.UUID
 	StorageLocations []uuid.UUID
 	Status           string
 	StatusValidFrom  string
+	KeepStatus       bool
 }
 
 // UnitInput is an alternative unit a request gives a material, with one

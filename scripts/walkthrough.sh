@@ -14304,7 +14304,7 @@ step_material_governance() {
 # bracket the status NP at the Toronto plant, which refuses purchasing
 # there, as a change of its plant that Priya approves; Ben's order of the
 # bracket into Toronto's main store is refused naming the item's plant;
-# Mira lifts the status, sending the plant without it, Priya approves, and
+# Mira lifts the status, sending it as null, Priya approves, and
 # the bracket is ordered again from step 130 on.
 material_plant_status() {
   local material=$1 stores="[\"$MAIN_STORE\", \"$SPARES_STORE\"]" order
@@ -14326,10 +14326,11 @@ material_plant_status() {
   refused 422 procurement.material_blocked_at_plant createPurchaseOrder -body "$order"
   expect "the refused item's field" "$(field '.errors[0].field')" "items[0].plant_id"
   as mira
-  say "The tooling is moved; Mira lifts the status, sending the plant without it, and Priya approves:"
+  say "The tooling is moved; Mira lifts the status, sending it as null (a plant sent without its status keeps it), and"
+  say "Priya approves:"
   QUIET=1 api 200 '' getMaterial -p "id=$material"
   QUIET=1 api 200 '' updateMaterial -p "id=$material" -if-match "$ETAG" \
-    -body "{\"plants\": [{\"plant_id\": \"$PLANT\", \"storage_location_ids\": $stores}], \"reason\": \"Tooling moved\"}"
+    -body "{\"plants\": [{\"plant_id\": \"$PLANT\", \"storage_location_ids\": $stores, \"status\": null}], \"reason\": \"Tooling moved\"}"
   approve priya "$(material_request "$material")" "Tooling moved."
   as mira
   QUIET=1 api 200 '' getMaterial -p "id=$material"

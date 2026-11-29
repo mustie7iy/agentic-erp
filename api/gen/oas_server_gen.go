@@ -10681,25 +10681,25 @@ type Handler interface {
 	// kept on the change. The number, the base unit and the material type do not change. `status` moves
 	// between `active` and `blocked` (422 `materials.unknown_status` for another value). `plants` replaces
 	// the material's plants in the companies the caller may act in, each with its storage locations and
-	// the material's status there (As built S1a5: a plant sent without `status` has none, so a change that
-	// lifts a status sends the plant without it), and leaves those of other companies as they are;
-	// `alternative_units` replaces its alternative units, an empty list removing them; `descriptions`
-	// replaces its further descriptions, an empty list removing them (S1a2), and `description` sets its
-	// default one; `base_unit_measures` replaces the base unit's dimensions, weights and GTIN, an empty
-	// object removing them, and each alternative unit's `measures` are replaced with `alternative_units`
-	// (S1a3); each is checked as `createMaterial` checks it (a `material_group` the change sets one the
-	// configuration allows, 422 `materials.unknown_material_group`; a group the change leaves as it is not
-	// checked, so a material created before the configuration listed groups keeps its own), a GTIN also
-	// against the units the change keeps (422 `materials.duplicate_gtin`) and again when the change is
-	// applied (409 `materials.gtin_taken` on the approval when another material took it meanwhile). A
-	// change that would leave the material as it is is refused (422 `materials.nothing_to_change`), as is
-	// a change of a `pending` material (409 `materials.invalid_status`) or of one with a pending change
-	// (409 `materials.change_pending`), but a block. A change that only blocks the material is applied at
-	// once, a pending change or not (the material answered blocked, with a material change of kind
-	// `block`, applied, read with `listMaterialChanges?material_id=&kind=block`); a change keeps only the
-	// fields it changes, so a pending update approved later leaves the block in place. Any other opens a
-	// pending material change (kind `unblock` when it only sets the status `active`, `update` otherwise;
-	// the material answered as it is, naming it in `pending_change_id`, `GET /v1/material-changes/{id}`),
+	// the material's status there (As built S1a5: a plant sent without `status` keeps the one it has;
+	// `status` null removes it), and leaves those of other companies as they are; `alternative_units`
+	// replaces its alternative units, an empty list removing them; `descriptions` replaces its further
+	// descriptions, an empty list removing them (S1a2), and `description` sets its default one;
+	// `base_unit_measures` replaces the base unit's dimensions, weights and GTIN, an empty object removing
+	// them, and each alternative unit's `measures` are replaced with `alternative_units` (S1a3); each is
+	// checked as `createMaterial` checks it (a `material_group` the change sets one the configuration
+	// allows, 422 `materials.unknown_material_group`; a group the change leaves as it is not checked, so a
+	// material created before the configuration listed groups keeps its own), a GTIN also against the
+	// units the change keeps (422 `materials.duplicate_gtin`) and again when the change is applied (409
+	// `materials.gtin_taken` on the approval when another material took it meanwhile). A change that would
+	// leave the material as it is is refused (422 `materials.nothing_to_change`), as is a change of a
+	// `pending` material (409 `materials.invalid_status`) or of one with a pending change (409
+	// `materials.change_pending`), but a block. A change that only blocks the material is applied at once,
+	// a pending change or not (the material answered blocked, with a material change of kind `block`,
+	// applied, read with `listMaterialChanges?material_id=&kind=block`); a change keeps only the fields it
+	// changes, so a pending update approved later leaves the block in place. Any other opens a pending
+	// material change (kind `unblock` when it only sets the status `active`, `update` otherwise; the
+	// material answered as it is, naming it in `pending_change_id`, `GET /v1/material-changes/{id}`),
 	// applied to the material as it is then when its approval request is approved by the role
 	// `process_owner`, and leaving it as it is when it is rejected or withdrawn. Audited with the values
 	// before and after, and published as MaterialChangeChanged, and MaterialChanged when the material

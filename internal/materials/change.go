@@ -208,6 +208,13 @@ func (e *Endpoints) requested(ctx context.Context, tx pgx.Tx, m Material, ch Cha
 			return Requested{}, nil, view{}, view{}, err
 		}
 	}
+	if ch.Plants != nil {
+		kept, err := keptStatuses(m, *ch.Plants)
+		if err != nil {
+			return Requested{}, nil, view{}, view{}, err
+		}
+		ch.Plants = &kept
+	}
 	ch = ch.canonical()
 	before := viewOf(m, access)
 	to, fields := ch.apply(before)

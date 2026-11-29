@@ -188,7 +188,8 @@ func descriptionsIn(ds []gen.MaterialDescription) []Description {
 func inputs(plants []gen.MaterialPlantInput, units []gen.MaterialUnitInput) ([]PlantInput, []UnitInput) {
 	ps, us := make([]PlantInput, len(plants)), make([]UnitInput, len(units))
 	for i, p := range plants {
-		ps[i] = PlantInput{PlantID: p.PlantID, StorageLocations: p.StorageLocationIds, Status: p.Status.Value, StatusValidFrom: dayText(p.StatusValidFrom)}
+		ps[i] = PlantInput{PlantID: p.PlantID, StorageLocations: p.StorageLocationIds, Status: p.Status.Value, StatusValidFrom: dayText(p.StatusValidFrom),
+			KeepStatus: !p.Status.Set}
 	}
 	for i, u := range units {
 		us[i] = UnitInput{Code: u.Unit, Numerator: u.Numerator, Denominator: u.Denominator, Measures: measuresIn(u.Measures.Value)}

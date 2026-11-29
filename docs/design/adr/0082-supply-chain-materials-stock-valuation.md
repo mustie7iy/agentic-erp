@@ -3269,9 +3269,12 @@ itself; nothing per plant refused a document. Migration 000509.
   storage locations are (§9, S1b); the change shows it
   (`MaterialChangePlant.status`), the audit names the plants' statuses
   before and after (`plant_statuses`), MaterialChanged carries each
-  plant's code and day. `plants` replaces the plants whole, so a plant
-  sent without its status has none: a change that lifts a status sends
-  the plant without it. Alternative: a status that refuses applied at
+  plant's code and day. `plants` replaces the plants whole, but a plant
+  sent without `status` keeps the status it has, with its day, so a change
+  of a plant's storage locations never lifts one unseen; only `status`
+  null lifts it, and that change shows the plant without a status for the
+  approver (coordinator, batch 103S: an omission must not unblock). A
+  valid-from day comes only with a status value. Alternative: a status that refuses applied at
   once, as a material's block is; refused for this slice, since a status
   may also lift a refusal or change what it refuses, which the approver
   should see; the material's block stays the at-once path.
@@ -3321,7 +3324,8 @@ itself; nothing per plant refused a document. Migration 000509.
   purchasing) and PH (refusing all three) with the material lists; step
   123 (`step_material_governance`) gives the bracket NP at Toronto,
   approved by Priya; Ben's order of it into the main store is refused
-  naming the item's plant; Mira lifts it, Priya approves, and step 130
+  naming the item's plant; Mira lifts it with `status` null, Priya
+  approves, and step 130
   orders the bracket as before.
 
 **Later for a material's status at a plant:** its block of goods

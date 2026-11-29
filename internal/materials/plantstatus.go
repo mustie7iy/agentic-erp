@@ -78,6 +78,28 @@ func checkPlantStatuses(lists config.Materials, plants []PlantInput) error {
 	return nil
 }
 
+// keptStatuses are the plants a change gives the material with the
+// status each one that names none keeps: its plant's, with its valid-from
+// day, none for a plant the material is not at; only an explicit null
+// lifts a status, so a change of a plant's storage locations never lifts
+// one unseen. A valid-from day without a status value is refused (422
+// materials.invalid_plant_status naming plants[i].status_valid_from).
+func keptStatuses(m Material, plants []PlantInput) ([]PlantInput, error) {
+	out := make([]PlantInput, len(plants))
+	for i, p := range plants {
+		if p.KeepStatus && p.StatusValidFrom != "" {
+			return nil, problem.Invalid("materials.invalid_plant_status", fmt.Sprintf("plants[%d].status_valid_from", i),
+				"A valid-from day is given with the plant's status.")
+		}
+		if have, ok := m.Plant(p.PlantID); ok && p.KeepStatus {
+			p.Status, p.StatusValidFrom = have.Status, have.StatusValidFrom
+		}
+		p.KeepStatus = false
+		out[i] = p
+	}
+	return out, nil
+}
+
 // changedPlants checks the plants a change gives the material as a
 // creation's are (checkPlants), their statuses against the active
 // configuration, and answers each plant's company.

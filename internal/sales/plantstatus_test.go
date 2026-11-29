@@ -1,11 +1,15 @@
 package sales_test
 
 import (
+	"context"
 	"fmt"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 
+	"github.com/mustie7iy/agentic-erp/api/gen"
+	"github.com/mustie7iy/agentic-erp/internal/app/apitest"
 	"github.com/mustie7iy/agentic-erp/internal/config"
 	"github.com/mustie7iy/agentic-erp/internal/platform/pgtest"
 )
@@ -42,7 +46,7 @@ func TestPlantStatusRefusesSales(t *testing.T) {
 	price := `, "unit_price": {"amount": "3.00", "currency": "EUR"}`
 	item := e.ofMaterial(bracket, "2 EA", price)
 	before, _ := e.Must(201, "POST", "/v1/sales-orders", e.direct(e.customer, "", item), "")
-	quoted := e.accepted(t, e.customer, item)
+	quoted := e.accepted(t, e.customer, item, e.item(line{}))
 	e.atPlant(t, bracket, plant, "NS", "")
 	got := e.Problem(422, "sales.material_blocked_at_plant", "POST", "/v1/sales-orders", e.direct(e.customer, "", item), "")
 	if field(got) != "items[0].material_id" {
@@ -70,4 +74,21 @@ func TestPlantStatusRefusesSales(t *testing.T) {
 		})
 	}
 	e.Must(201, "POST", "/v1/sales-orders", fromQuotation(quoted), "")
+}
+
+// TestPlantStatusFromQuotationFailures: an order from a quotation whose
+// material has a status at the order's plant, in force from a later day,
+// fails rather than being taken unjudged with each of its database
+// statements failing in turn.
+func TestPlantStatusFromQuotationFailures(t *testing.T) {
+	e := setupWith(t, withPlantStatuses)
+	plant := e.plant(t, "P1", "")
+	bracket := e.material(t, "100000001", "active")
+	quoted := uuid.MustParse(e.accepted(t, e.customer, e.ofMaterial(bracket, "2 EA", `, "unit_price": {"amount": "3.00", "currency": "EUR"}`)))
+	e.atPlant(t, bracket, plant, "NS", "2099-01-01")
+	h := endpoints(t, time.Now())
+	apitest.EveryFailure(t, e.Tenant, e.Tenant.Human, "an order from the quotation", func(ctx context.Context) error {
+		_, err := h.CreateSalesOrder(ctx, &gen.SalesOrderCreate{QuotationID: gen.NewOptUUID(quoted)}, gen.CreateSalesOrderParams{})
+		return err
+	})
 }

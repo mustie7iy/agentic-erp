@@ -329,7 +329,8 @@ was ordered before still arrives and is delivered.
 - **Decided by default (ADR-0082 As built S1a5):** refuse only, no
   warnings; goods movements not a function yet; a status never removed
   once activated, what it refuses changeable; set and lifted through the
-  plant's change, approved; in force from the plant company's day, at
+  plant's change, approved, a plant sent without its status keeping it and
+  only `status` null lifting it; in force from the plant company's day, at
   once without one; documents made before keep the material; the run
   leaves a planning-refused material out without a line.
 - **Walkthrough:** `step_material` configures NP and PH;
