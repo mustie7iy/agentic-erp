@@ -878,11 +878,14 @@ func (UnimplementedHandler) ChangeMaterialPrice(ctx context.Context, req *Materi
 // changes, checked for availability again as a confirmation checks them (`confirmSalesOrder`, S2j): an
 // item keeps what it had confirmed, up to its new quantity, and has more confirmed as far as the plant
 // has it available, or in full on the material's replenishment lead time when the order, as changed,
-// asks for delivery on or after the company's date today plus that lead time (S2j2). The change is
-// kept, numbered within the order, with its reason and its values before and after
-// (`listSalesOrderChanges`), and the order's `changes` counts it. Nothing is posted. Audited, and
-// published as SalesOrderChanged. A retry with the same `Idempotency-Key` answers the changed order.
-// Human-only (`x-agent: false`).
+// asks for delivery on or after the company's date today plus that lead time (S2j2), or, where its
+// company confirms on a later date than asked for, sooner (S2j3): the rest then on the lead time's end
+// from the change's day, a later schedule line. A change of the requested delivery date alone checks
+// nothing again: an item's later line stays on its day, and a date asked for on or after it takes the
+// line onto the requested date's. The change is kept, numbered within the order, with its reason and
+// its values before and after (`listSalesOrderChanges`), and the order's `changes` counts it. Nothing
+// is posted. Audited, and published as SalesOrderChanged. A retry with the same `Idempotency-Key`
+// answers the changed order. Human-only (`x-agent: false`).
 //
 // POST /v1/sales-orders/{id}:change
 func (UnimplementedHandler) ChangeSalesOrder(ctx context.Context, req *SalesOrderChangeRequest, params ChangeSalesOrderParams) (r ChangeSalesOrderRes, _ error) {
@@ -1305,12 +1308,17 @@ func (UnimplementedHandler) ConfirmSalesDelivery(ctx context.Context, req *Sales
 // time): an item of such a material whose order asks for delivery on or after the company's date today
 // plus the lead time is confirmed in full, what the stock does not cover resting on the lead time,
 // which the item names (`lead_time_quantity`, `lead_time_date`). An order without a requested delivery
-// date, or one asked for sooner, is checked against the stock alone. Its outbound deliveries take at
-// most what is confirmed (`createOutboundDelivery`). Two orders confirmed at once for the same
-// material and plant are checked one after the other, so the last quantity is confirmed once. Audited,
-// with the amount checked, the limit and the exposure when the customer has a limit and each item's
-// confirmed quantity, and published as SalesOrderChanged, and as SalesOrderCreditBlocked when the
-// order is blocked. A retry with the same `Idempotency-Key` answers the confirmed order. An order
+// date, or one asked for sooner, is checked against the stock alone, unless its company confirms on a
+// later date than asked for (S2j3, its configuration's `companies[].availability.later_confirmation`,
+// off by default): then an item of such a material asked for sooner is confirmed in full all the same,
+// in two schedule lines (`schedule_lines`): what the stock covers on the requested delivery date and
+// the rest on the day the lead time ends, later than asked for (`lead_time_quantity`,
+// `lead_time_date`). Its outbound deliveries take at most what is confirmed
+// (`createOutboundDelivery`), and of a later line only from its day. Two orders confirmed at once for
+// the same material and plant are checked one after the other, so the last quantity is confirmed once.
+// Audited, with the amount checked, the limit and the exposure when the customer has a limit and each
+// item's confirmed quantity, and published as SalesOrderChanged, and as SalesOrderCreditBlocked when
+// the order is blocked. A retry with the same `Idempotency-Key` answers the confirmed order. An order
 // without a plant that has an item of a material kept in stock is not confirmed (422
 // `sales.plant_required` naming `plant_id`; product owner 2026-11-21): its availability could not be
 // checked; such a draft is cancelled and created again with its `plant_id`. An order of services and
@@ -2954,14 +2962,16 @@ func (UnimplementedHandler) CreateOrgUnit(ctx context.Context, req *OrgUnitCreat
 // `shipping.material_not_at_location`), with a positive quantity (422 `sales.invalid_quantity`) in the
 // order item's unit (422 `sales.unit_mismatch`) of at most what is open of it: what was ordered (what
 // is confirmed of it, for an item of an order with a plant, S2j) less what is delivered and what other
-// deliveries not yet issued hold (422 `sales.exceeds_open_quantity`). An order that names a plant is
-// delivered from that plant (422 `shipping.plant_mismatch`). Without `items` the delivery takes what
-// is open of every order item of a material kept in stock at the location (422
-// `sales.nothing_to_deliver` when that is nothing). The quantities are held for the delivery on the
-// order (`in_delivery_quantity` of its items), so the order's items are not changed below them,
-// removed or cancelled while the delivery holds them. The delivery is created `created`, `not_picked`,
-// dated and numbered from its company's `outbound_delivery` range of the fiscal year of the company's
-// date today (422 `ledger.no_fiscal_period`, `config.no_number_range`). Audited, and published as
+// deliveries not yet issued hold, and less a schedule line confirmed for a day after the company's
+// date today (S2j3, `schedule_lines`), which a delivery takes from that day (422
+// `sales.exceeds_open_quantity`). An order that names a plant is delivered from that plant (422
+// `shipping.plant_mismatch`). Without `items` the delivery takes what is open of every order item of a
+// material kept in stock at the location (422 `sales.nothing_to_deliver` when that is nothing). The
+// quantities are held for the delivery on the order (`in_delivery_quantity` of its items), so the
+// order's items are not changed below them, removed or cancelled while the delivery holds them. The
+// delivery is created `created`, `not_picked`, dated and numbered from its company's
+// `outbound_delivery` range of the fiscal year of the company's date today (422
+// `ledger.no_fiscal_period`, `config.no_number_range`). Audited, and published as
 // OutboundDeliveryChanged. A retry with the same `Idempotency-Key` answers the delivery created.
 // Human-only (`x-agent: false`). An item of a batch-managed or serial-managed material is delivered as
 // any (S2f2, S2g2): its goods issue names its batches and serial numbers
