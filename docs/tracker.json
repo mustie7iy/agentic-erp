@@ -5838,9 +5838,16 @@
       "c": []
      },
      {
+      "s": "D",
+      "t": "A master data specialist requesting a material, and the process owner approving it, see the materials whose description in its language is similar to the new one's (pg_trgm, a score in percent), not only equal, while the tenant sets a similarity threshold; a person confirms the new material is no duplicate before it is approved",
+      "r": "S1b2 · docs/design/plan-supply-chain.md §S1b2 · ADR-0082 As built S1b2 · db/migrations/000512, 000513, 000514 · pg_trgm · materials.material_change.duplicate_confirmation_required, .duplicates_confirmed_by, .duplicates_confirmed_at · config materials.duplicate_check.similarity_threshold · internal/materials/similar.go · MaterialDuplicate.reason, .score, .matched_description · MaterialChange.duplicate_confirmation_required, .duplicates_confirmed_by, .duplicates_confirmed_at · POST /v1/material-changes/{id}:confirmNotDuplicate · materials.duplicate_unconfirmed, materials.nothing_to_confirm, materials.confirmation_not_allowed · MaterialChangeChanged.duplicate_confirmation · TestSimilarOff, TestSimilarListed, TestSimilarFirst, TestConfirmNotDuplicate, TestConfirmRefused, TestSimilarAtOnce, TestMaterialChangeConfirmationRules, TestMaterialSimilarDownRefused · walkthrough step_material_governance (step 123)",
+      "src": "po:2026-11-17 · adr:ADR-0082",
+      "c": []
+     },
+     {
       "s": "T",
-      "t": "later: material governance variants: approval by plant or material type, a configurable approver role and multi-step policies, a fuzzy duplicate check, change pointers for downstream systems, mass changes (after the plan's slices; product owner 2026-11-17)",
-      "r": "docs/design/plan-supply-chain.md §S1b, Later",
+      "t": "later: material governance variants: approval by plant or material type, a configurable approver role and multi-step policies, change pointers for downstream systems, mass changes; of the similar descriptions check: the check on a change of the description, across languages, the new material's further descriptions compared too, a manufacturer part number and its match, match profiles with weighted fields, the SAP load's materials checked, merging duplicates (after the plan's slices; product owner 2026-11-17; the fuzzy duplicate check split off as S1b2)",
+      "r": "docs/design/plan-supply-chain.md §S1b, Later; §S1b2, Later",
       "src": "baseline",
       "c": []
      }

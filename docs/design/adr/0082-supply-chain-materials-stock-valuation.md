@@ -3290,6 +3290,114 @@ for new materials; a hierarchy of groups; the type's and group's names on
 a material's read; changing a material's type once used (§7, the leaf's
 remainder).
 
+### S1b2 Similar descriptions in the duplicate check (2026-11-29)
+
+The first item of "later: material governance variants" (plan-supply-chain.md
+§S1b2, lane matdup): a new material's create change lists, beside the
+materials of its very description (§9, As built S1b), those whose
+description is similar, and a person confirms the new material is none
+of them before its approval. SAP MDG's duplicate check with its match
+profiles is the reference (from memory). Migrations 000512 to 000514.
+
+- **What was there.** A create change lists the materials of the same
+  default description, white space and case aside, whatever their
+  language and status, but a rejected or withdrawn create; such a create
+  is refused (409 `materials.duplicate_description`) unless it sets
+  `confirm_duplicate`; the description's advisory lock serializes two of
+  one description. A GTIN names one unit of one material in the tenant
+  (409 `materials.gtin_taken`, As built S1a3), a refusal rather than a
+  listing, and stays so. A material has no manufacturer part number. A
+  change of the description, and the SAP load's materials, are not
+  checked. Unchanged.
+- **Similarity by pg_trgm (decided by default).** Two descriptions are as
+  similar as the share of their three-letter groups they have in common
+  (pg_trgm's `similarity`, PostgreSQL's own contrib extension), which
+  ignores case, punctuation and white space by construction and forgives
+  a typo or a reordered word; the score is that share in whole percent,
+  rounded down. pg_trgm is trusted (a database owner creates it, as
+  btree_gist since 000001) and in the PostgreSQL 17 images the cells (RDS
+  for PostgreSQL, which lists it among its extensions, from memory) and
+  the tests run; ADR-0002 and the migrations' rules allow extensions.
+  Alternative: words normalised and compared in SQL or Go without an
+  extension; refused, it forgives no typo and has no index for
+  similarity, so it reads every material of the tenant.
+- **By language (decided by default).** The new material's default
+  description is compared with other materials' descriptions in its
+  language (`description_language`): their default ones and their further
+  ones not removed (S1a2), each material by its most similar. The new
+  material's further descriptions are not compared, as the equality check
+  stays on the default description (As built S1a2); across languages is
+  Later.
+- **The setting (decided by default).** `materials.duplicate_check.similarity_threshold`,
+  a whole percent from 30 to 100, tenant-wide as materials are (§4), tier
+  2 as the material lists beside it (`materials.*`); absent, the default,
+  the check is off and nothing is read beyond what S1b read. Below 30,
+  pg_trgm's own default limit (`SHOW pg_trgm.similarity_threshold`: 0.3),
+  descriptions sharing a word match; at 100 it still finds descriptions
+  that differ only in punctuation, which the equality check does not.
+- **Listed, not refused.** The change lists the materials of the same
+  description first (`reason` `same_description`, `score` 100), then the
+  similar ones (`similar_description`) by score, highest first, then
+  number, at most 20 in all (`MaxPossibleDuplicates`), each with the
+  description that matched (`matched_description`); a change listed
+  before S1b2 reads as `same_description`, 100, its default description.
+  A rejected or withdrawn create's material is left out, as by the
+  equality check. A create whose list fills with equal descriptions
+  looks for no similar ones.
+- **The confirmation (decided by default).** A create change listing a
+  similar material requires its material confirmed no duplicate
+  (`duplicate_confirmation_required`): `POST
+  /v1/material-changes/{id}:confirmNotDuplicate` (If-Match, once: 409
+  `materials.nothing_to_confirm` when there is nothing, or nothing left,
+  to confirm; 409 `materials.invalid_status` once decided) by its
+  requester or a holder of `materials.change.approve` (403
+  `materials.confirmation_not_allowed` for anyone else), keeping who and
+  when (`duplicates_confirmed_by`, `_at`); until then approving its
+  request is refused (409 `materials.duplicate_unconfirmed`, `Approvals.Approved`),
+  rejecting or withdrawing it is not. The operation's permission is
+  `materials.material.read`, which both requester and approver hold; who
+  may confirm is checked by the change, since the two hold different
+  permissions. Equal descriptions stay confirmed at the request
+  (`confirm_duplicate`), as before, and need no second confirmation.
+  Audited (`materials.change.confirm_not_duplicate`, with
+  `confirmed_as` requester or approver and the number of duplicates; the
+  create's audit names whether a confirmation is required) and published
+  (`MaterialChangeChanged.duplicate_confirmation`: `none`, `required`,
+  `confirmed`, on every step). Alternatives: refusing the create until
+  confirmed, as equal descriptions are (refused: the brief and SAP MDG
+  list candidates for a decision rather than block the request), or the
+  approval itself as the confirmation (refused: it would not be explicit).
+- **People only.** The operation is `x-agent: false`, as every material
+  write: no agent creates, changes or confirms a material, and no agent's
+  tools reach the material master's writes, so no never list gains it.
+- **Concurrency.** While the check is on, a create takes the tenant's
+  similarity lock (`pg_advisory_xact_lock` on `materials.similar:` and
+  the tenant) after the description's, every request in that order, so of
+  two similar materials requested at once the second waits and finds the
+  first (`TestSimilarAtOnce`); off, no lock beyond S1b's. A confirmation
+  locks as a decision does: the material, then the change.
+- **Bounded.** GiST trigram indexes led by `tenant_id` (btree_gist): 000513
+  on materials' default descriptions, 000514 on further descriptions not
+  removed, by language, each built concurrently in its own migration (06
+  §6.4). pg_trgm's limit is set for the transaction one percent below the
+  threshold, so the index never drops a description the rounded-down
+  score keeps; the candidates are scored, sorted and limited in one
+  statement. At 100,000 materials of a tenant (beside another tenant's
+  100,000) with deliberately repetitive descriptions, the index scan
+  found 1,212 candidates in 24 ms at 70 percent and 10,318 in 69 ms at
+  30 percent (lane measurement, 29 Nov 2026; no response-time budget).
+  With the check off the create runs no further statement; each material
+  written costs the index about 17 microseconds more.
+- **Down.** 000512's refuses while a change requires a confirmation;
+  000513's and 000514's drop their indexes concurrently, and 000512's
+  any left before it drops the extension.
+
+**Later** (the tracker's "later: material governance variants"): the check
+on a change of the description; across languages; the new material's
+further descriptions compared too; a manufacturer part number on the
+material and its match; match profiles with weighted fields (SAP MDG,
+from memory); the SAP load's materials checked; merging duplicates.
+
 ### S2l1: suppliers' delivery performance (2026-11-24)
 
 The replenishment agent's supplier choice by lead time and reliability

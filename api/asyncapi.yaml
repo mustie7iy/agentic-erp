@@ -5251,8 +5251,11 @@ components:
         at once) and when it is applied, rejected or withdrawn
         (`applied`, `rejected`, `cancelled`, status_before `pending`).
         `GET /v1/material-changes/{id}` returns the change at `version` or
-        later. Not offered to webhooks until a consumer asks. Subject is
-        the change id.
+        later. Also when a person confirms a pending create change's
+        material is no duplicate of a similar one (status and
+        status_before `pending`, duplicate_confirmation `confirmed`;
+        ADR-0082 As built S1b2). Not offered to webhooks until a consumer
+        asks. Subject is the change id.
       traits: [{$ref: '#/components/messageTraits/CloudEvent'}]
       headers:
         allOf:
@@ -5263,7 +5266,7 @@ components:
       examples:
         - name: requested
           headers: {specversion: '1.0', id: 0192a000-0000-7000-8000-e00000001302, source: /erp/eu-1/materials, type: com.example.erp.materials.material_change_changed.v1, subject: 0192a000-0000-7000-8000-000000001331, time: '2026-11-20T10:00:01Z', datacontenttype: application/json, tenantid: 0192a000-0000-7000-8000-000000000001, actorid: 0192a000-0000-7000-8000-000000000101}
-          payload: {material_change_id: 0192a000-0000-7000-8000-000000001331, number: MC00000001, kind: create, material_id: 0192a000-0000-7000-8000-000000001311, material_number: MA1, status: pending, status_before: null, workflow_request_id: null, version: 1}
+          payload: {material_change_id: 0192a000-0000-7000-8000-000000001331, number: MC00000001, kind: create, material_id: 0192a000-0000-7000-8000-000000001311, material_number: MA1, status: pending, status_before: null, workflow_request_id: null, version: 1, duplicate_confirmation: none}
     MaterialDocumentPosted:
       name: MaterialDocumentPosted
       title: Material document posted
@@ -7039,6 +7042,7 @@ components:
             - $ref: '#/components/schemas/Uuid'
             - type: 'null'
         version: {type: integer, description: "The change's version after the step."}
+        duplicate_confirmation: {type: string, description: "Present from S1b2 on (a consumer reads its absence as none). Whether the change waits for a person to confirm its new material is no duplicate of a similar one (ADR-0082 As built S1b2). Open enum: none (nothing to confirm), required (not confirmed yet), confirmed (the step that confirmed it, status_before pending, or a later one)."}
     MaterialDocumentPostedV1:
       type: object
       required: [material_document_id, number, legal_entity_id, legal_entity_code, fiscal_year, movement_type, posting_date, reversal_of_id, reversal_of_number, lines]

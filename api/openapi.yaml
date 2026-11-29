@@ -25765,7 +25765,7 @@ paths:
       tags:
         - materials
       summary: Create a material
-      description: "Creates a material (ADR-0082 §4-§6, S1a): tenant-wide master data with its description, base unit of measure, material type and material group, extended to plants and their storage locations and given alternative units of measure. The company (`legal_entity_id`) is one the caller may act in (422 `request.reference_not_found`); the material is numbered from its `material` number range of the fiscal year of its date today (422 `config.no_number_range` when there is none) and the number is unique in the tenant (409 `materials.number_taken` when another company's range issued it). The base unit and every alternative unit are known units of measure (422 `materials.unknown_unit`); the type is one of the material types and the group one of the material groups the configuration allows (ADR-0082 As built S1a4): every type while `materials.material_types` lists none, else one it lists (422 `materials.unknown_material_type`), and any group while `materials.material_groups` lists none, else one it lists (422 `materials.unknown_material_group`). Each plant is an active org unit of kind `plant` in a company the caller may act in, given once (422 `materials.plant_invalid`, `materials.duplicate_plant`); each of its storage locations an active org unit of kind `storage_location` under that plant, given once (422 `materials.storage_location_invalid`, `materials.duplicate_storage_location`). An alternative unit is not the base unit (422 `materials.base_unit_conversion`) and is given once (422 `materials.duplicate_unit`); its conversion says how many base units `numerator` divided by `denominator` one of it is, both whole numbers from 1 to 1000000, never a decimal. Each unit of measure, the base unit (`base_unit_measures`) and each alternative unit (`measures`), may carry its dimensions, weights and GTIN (S1a3): every value a decimal above zero of up to ten digits and three decimals, never a number, given with its unit and the unit only with a value, a weight unit of mass, a volume unit of volume and a length unit of length, and a net weight no more than the gross (422 `materials.invalid_measures`; a unit no unit of measure, 422 `materials.unknown_unit`); a GTIN of 8, 12, 13 or 14 digits with its GS1 check digit (422 `materials.invalid_gtin`), on one unit of the request (422 `materials.duplicate_gtin`) and of no other material in the tenant, compared right-justified in 14 digits, whatever that material's status (409 `materials.gtin_taken`, naming it). Its `description` is its default one, in `description_language` (`en` when absent); `descriptions` gives it further ones (S1a2), each in a BCP 47 language with known subtags in their canonical form (422 `materials.unknown_language`), each language once and none in the default's (422 `materials.duplicate_language`). The base unit, the material type and the default's language do not change afterwards. Created `pending` with a material change of kind `create` (`pending_change_id`; ADR-0082 §9, S1b), whose approval request the role `process_owner` decides (`approveApprovalRequest`); approved, the material becomes `active`, rejected or withdrawn it stays `pending` and is used nowhere, its GTINs free for another material. The change lists the existing materials with the same description, white space and case aside, whatever their status, a pending one whose create change was rejected or withdrawn aside (`possible_duplicates`); a material with such a description is refused (409 `materials.duplicate_description`, naming them) unless the request sets `confirm_duplicate`. Two requests with one description wait for one another, so the second finds the first. Audited, and published as MaterialChanged and MaterialChangeChanged. A retry with the same `Idempotency-Key` answers the material created. Human-only (`x-agent: false`)."
+      description: "Creates a material (ADR-0082 §4-§6, S1a): tenant-wide master data with its description, base unit of measure, material type and material group, extended to plants and their storage locations and given alternative units of measure. The company (`legal_entity_id`) is one the caller may act in (422 `request.reference_not_found`); the material is numbered from its `material` number range of the fiscal year of its date today (422 `config.no_number_range` when there is none) and the number is unique in the tenant (409 `materials.number_taken` when another company's range issued it). The base unit and every alternative unit are known units of measure (422 `materials.unknown_unit`); the type is one of the material types and the group one of the material groups the configuration allows (ADR-0082 As built S1a4): every type while `materials.material_types` lists none, else one it lists (422 `materials.unknown_material_type`), and any group while `materials.material_groups` lists none, else one it lists (422 `materials.unknown_material_group`). Each plant is an active org unit of kind `plant` in a company the caller may act in, given once (422 `materials.plant_invalid`, `materials.duplicate_plant`); each of its storage locations an active org unit of kind `storage_location` under that plant, given once (422 `materials.storage_location_invalid`, `materials.duplicate_storage_location`). An alternative unit is not the base unit (422 `materials.base_unit_conversion`) and is given once (422 `materials.duplicate_unit`); its conversion says how many base units `numerator` divided by `denominator` one of it is, both whole numbers from 1 to 1000000, never a decimal. Each unit of measure, the base unit (`base_unit_measures`) and each alternative unit (`measures`), may carry its dimensions, weights and GTIN (S1a3): every value a decimal above zero of up to ten digits and three decimals, never a number, given with its unit and the unit only with a value, a weight unit of mass, a volume unit of volume and a length unit of length, and a net weight no more than the gross (422 `materials.invalid_measures`; a unit no unit of measure, 422 `materials.unknown_unit`); a GTIN of 8, 12, 13 or 14 digits with its GS1 check digit (422 `materials.invalid_gtin`), on one unit of the request (422 `materials.duplicate_gtin`) and of no other material in the tenant, compared right-justified in 14 digits, whatever that material's status (409 `materials.gtin_taken`, naming it). Its `description` is its default one, in `description_language` (`en` when absent); `descriptions` gives it further ones (S1a2), each in a BCP 47 language with known subtags in their canonical form (422 `materials.unknown_language`), each language once and none in the default's (422 `materials.duplicate_language`). The base unit, the material type and the default's language do not change afterwards. Created `pending` with a material change of kind `create` (`pending_change_id`; ADR-0082 §9, S1b), whose approval request the role `process_owner` decides (`approveApprovalRequest`); approved, the material becomes `active`, rejected or withdrawn it stays `pending` and is used nowhere, its GTINs free for another material. The change lists the existing materials with the same description, white space and case aside, whatever their status, a pending one whose create change was rejected or withdrawn aside (`possible_duplicates`); a material with such a description is refused (409 `materials.duplicate_description`, naming them) unless the request sets `confirm_duplicate`. Two requests with one description wait for one another, so the second finds the first. While the configuration sets `materials.duplicate_check.similarity_threshold` (30 to 100 percent, tier 2; absent, the check is off), the change also lists, as `similar_description`, the materials one of whose descriptions in the new material's `description_language`, its default one or a further one, is at least that similar to its `description` (`score`; ADR-0082 As built S1b2), the most similar first, at most 20 duplicates in all; such a material is not refused, but its change is approved only once its requester or an approver confirms it is no duplicate (`duplicate_confirmation_required`, `confirmMaterialChangeNotDuplicate`). Two requests of the tenant checked for similar materials wait for one another, so the second finds the first. Audited, and published as MaterialChanged and MaterialChangeChanged. A retry with the same `Idempotency-Key` answers the material created. Human-only (`x-agent: false`)."
       x-permission: materials.material.write
       x-agent: false
       x-problem-codes:
@@ -26051,6 +26051,55 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+  "/v1/material-changes/{id}:confirmNotDuplicate":
+    post:
+      operationId: confirmMaterialChangeNotDuplicate
+      tags:
+        - materials
+      summary: Confirm a new material is no duplicate
+      description: "Confirms that a pending create change's material is no duplicate of the similar materials it lists (`possible_duplicates` of reason `similar_description`; ADR-0082 As built S1b2), with the caller's version of the change (`If-Match`; 412 when another step came first). Only a change whose `duplicate_confirmation_required` is true and that nobody has confirmed yet is confirmed (409 `materials.nothing_to_confirm` otherwise), and only while it is pending (409 `materials.invalid_status`). Its requester confirms it, or a holder of `materials.change.approve` (403 `materials.confirmation_not_allowed` for anyone else). Until it is confirmed, approving its approval request is refused (409 `materials.duplicate_unconfirmed` on `approveApprovalRequest`); rejecting or withdrawing it is not. The change keeps who confirmed it and when (`duplicates_confirmed_by`, `duplicates_confirmed_at`); audited, and published as MaterialChangeChanged (`duplicate_confirmation` `confirmed`). People decide a duplicate, never an agent (`x-agent: false`)."
+      x-permission: materials.material.read
+      x-agent: false
+      x-problem-codes:
+        # The database's answer to a second pending change of a material (material_change_one_pending), which TestProblemCodes
+        # lists for every operation that writes changes; confirming cannot reach it, as it changes a pending change in place.
+        - materials.change_pending
+        - materials.confirmation_not_allowed
+        - materials.invalid_status
+        - materials.nothing_to_confirm
+        - request.version_mismatch
+      parameters:
+        - $ref: "#/components/parameters/Id"
+        - $ref: "#/components/parameters/IfMatch"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      responses:
+        "200":
+          description: The material change, confirmed no duplicate.
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+            Idempotent-Replayed:
+              $ref: "#/components/headers/IdempotentReplayed"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MaterialChange"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "412":
+          $ref: "#/components/responses/PreconditionFailed"
+        "428":
+          $ref: "#/components/responses/PreconditionRequired"
         "429":
           $ref: "#/components/responses/TooManyRequests"
   /v1/material-documents:
@@ -38951,7 +39000,7 @@ paths:
       tags:
         - workflow
       summary: Approve an approval request
-      description: "Records an approval for the current step. Human-only (agents get 403 `identity.agent_not_allowed`); the requester cannot approve; a person approves a request at most once. Besides `workflow.request.decide` the caller must hold the step's role and the approval permission of the object type, listed in `x-object-permissions` (403 `identity.permission_missing` otherwise). The request is `approved` when the last step is complete, and the object moves on (a requisition becomes `approved`, a partner change is applied, a change request becomes `approved`, a manual journal entry is posted, a bank statement line is posted, a tax return becomes `approved` by a holder of `tax_manager` who did not prepare it, an S&OP plan version (`sop_plan`) becomes `fixed`, fixed by the approver of the last step). A manual entry is checked again as it is posted: when that refuses it (409 `ledger.period_not_open`, 422 `ledger.account_not_postable` and the like, whose fields name the parked entry's), the approval is refused and the request stays pending; so is a bank statement line's posting (`bank_clearing`) and a GR/IR clearing's (`gr_ir_clearing`, 409 `ledger.gr_ir_clearing_outdated` when a position moved since it was proposed), and whoever matched the line by hand cannot approve its posting (403 `workflow.segregation_of_duties`). A payment run's release (`payment_run_release`) is approved by a holder of the release role who did not propose the run (403 `workflow.segregation_of_duties`); the approval does not release it. A change request whose latest regression evidence replayed no case (a suite captured with `allow_empty`) is approved only with a comment acknowledging that (422 `workflow.acknowledgement_required`)."
+      description: "Records an approval for the current step. Human-only (agents get 403 `identity.agent_not_allowed`); the requester cannot approve; a person approves a request at most once. Besides `workflow.request.decide` the caller must hold the step's role and the approval permission of the object type, listed in `x-object-permissions` (403 `identity.permission_missing` otherwise). The request is `approved` when the last step is complete, and the object moves on (a requisition becomes `approved`, a partner change is applied, a change request becomes `approved`, a manual journal entry is posted, a bank statement line is posted, a tax return becomes `approved` by a holder of `tax_manager` who did not prepare it, an S&OP plan version (`sop_plan`) becomes `fixed`, fixed by the approver of the last step). A material change whose new material must first be confirmed no duplicate of a similar one is not approved until it is (409 `materials.duplicate_unconfirmed`; `confirmMaterialChangeNotDuplicate`). A manual entry is checked again as it is posted: when that refuses it (409 `ledger.period_not_open`, 422 `ledger.account_not_postable` and the like, whose fields name the parked entry's), the approval is refused and the request stays pending; so is a bank statement line's posting (`bank_clearing`) and a GR/IR clearing's (`gr_ir_clearing`, 409 `ledger.gr_ir_clearing_outdated` when a position moved since it was proposed), and whoever matched the line by hand cannot approve its posting (403 `workflow.segregation_of_duties`). A payment run's release (`payment_run_release`) is approved by a holder of the release role who did not propose the run (403 `workflow.segregation_of_duties`); the approval does not release it. A change request whose latest regression evidence replayed no case (a suite captured with `allow_empty`) is approved only with a comment acknowledging that (422 `workflow.acknowledgement_required`)."
       x-permission: workflow.request.decide
       x-agent: false
       x-problem-codes:
@@ -39055,6 +39104,7 @@ paths:
         - ledger.zero_amount
         - ledger.zero_tax_base
         - materials.change_pending
+        - materials.duplicate_unconfirmed
         - materials.gtin_taken
         - materials.invalid_status
         - materials.number_taken
@@ -69890,12 +69940,19 @@ components:
         next_page_token: {type: string, maxLength: 2048, description: "Opaque cursor for the next page; absent on the last page."}
     MaterialDuplicate:
       type: object
-      description: "An existing material a new one may duplicate: with the same description, white space and case aside."
-      required: [material_id, number, description]
+      description: "An existing material a new one may duplicate: with the same description, white space and case aside, or, while the configuration sets `materials.duplicate_check.similarity_threshold`, a similar one in the new material's language (ADR-0082 As built S1b2)."
+      required: [material_id, number, description, reason, score, matched_description]
       properties:
         material_id: {type: string, format: uuid, description: "The existing material (`GET /v1/materials/{id}`).", readOnly: true}
         number: {type: string, description: "Its number.", readOnly: true}
         description: {type: string, description: "Its description as it was when the change was requested.", readOnly: true}
+        reason:
+          type: string
+          x-extensible-enum: [same_description, similar_description]
+          description: "Why it is listed. `same_description`: its default description is the new one's, white space and case aside. `similar_description`: one of its descriptions in the new material's language, its default one or a further one, is similar to the new one's default description, at least the configured threshold (`score`). Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1."
+          readOnly: true
+        score: {type: integer, minimum: 1, maximum: 100, description: "How similar the descriptions are, in percent: the share of their three-letter groups the two have in common (PostgreSQL pg_trgm's similarity, rounded down); 100 for `same_description`.", readOnly: true}
+        matched_description: {type: string, description: "Its description that matched, as it was when the change was requested: its default one, or a further one in the new material's language.", readOnly: true}
     MaterialChangePlant:
       type: object
       description: "A plant a change extends the material to, with its storage locations."
@@ -69943,7 +70000,7 @@ components:
       allOf:
         - $ref: "#/components/schemas/AuditFields"
         - type: object
-          required: [number, kind, material_id, material_number, material_description, status, requested, reason, possible_duplicates, requested_by]
+          required: [number, kind, material_id, material_number, material_description, status, requested, reason, possible_duplicates, duplicate_confirmation_required, requested_by]
           properties:
             number: {type: string, description: "The change's number, MC and eight digits.", readOnly: true}
             kind:
@@ -69964,8 +70021,11 @@ components:
             possible_duplicates:
               type: array
               items: {$ref: "#/components/schemas/MaterialDuplicate"}
-              description: "The materials a create's material may duplicate, as they were when it was requested, by number; empty on another change."
+              description: "The materials a create's material may duplicate, as they were when it was requested: those of the same description by number, then the similar ones by `score`, highest first, then number; at most 20; empty on another change."
               readOnly: true
+            duplicate_confirmation_required: {type: boolean, description: "Whether a person must confirm the material is no duplicate of its similar ones before the change is applied (`confirmMaterialChangeNotDuplicate`): true when a create lists a `similar_description` duplicate (ADR-0082 As built S1b2).", readOnly: true}
+            duplicates_confirmed_by: {type: string, format: uuid, description: "Who confirmed it is no duplicate: its requester or a holder of `materials.change.approve`; absent until then.", readOnly: true}
+            duplicates_confirmed_at: {type: string, format: date-time, description: "When it was confirmed no duplicate; absent until then.", readOnly: true}
             workflow_request_id: {type: string, format: uuid, description: "Its approval request (`GET /v1/approval-requests/{id}`); absent on a block.", readOnly: true}
             requested_by: {type: string, format: uuid, description: "Who requested it.", readOnly: true}
             applied_at: {type: string, format: date-time, description: "When it was applied; absent until then.", readOnly: true}
@@ -69985,6 +70045,7 @@ components:
           requested: {description: Machined bracket M10, base_unit: EA, material_type: trading_good, material_group: BRACKETS, plants: [], alternative_units: [{unit: BOX, numerator: 20, denominator: 1}]}
           reason: ""
           possible_duplicates: []
+          duplicate_confirmation_required: false
           workflow_request_id: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d91"
           requested_by: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d08"
     MaterialChangePage:

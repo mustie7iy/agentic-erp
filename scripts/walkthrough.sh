@@ -14379,9 +14379,14 @@ step_material() {
 # and it stays pending, used nowhere. Mira asks to unblock the first
 # bracket; a second change of it is refused while that waits; Priya
 # approves. A change of its group is rejected and leaves it as it was.
+# Then S1b2 (ADR-0082 As built S1b2): Ada switches on the check for
+# similar descriptions; a bracket Mira enters with a typo is not refused,
+# its change lists the first as 84 percent similar, and Priya's approval
+# is refused until Mira confirms it is another material; Priya approves
+# it then, and Ada switches the check off again.
 step_material_governance() {
-  heading "Step 123 — Material governance: a material with another's description refused unless confirmed, its possible duplicate listed for the approver, who rejects it; an unblock approved; a second pending change refused; a rejected change leaving the material as it was"
-  local material=$MATERIAL second request version
+  heading "Step 123 — Material governance: a material with another's description refused unless confirmed, its possible duplicate listed for the approver, who rejects it; an unblock approved; a second pending change refused; a rejected change leaving the material as it was; the check for similar descriptions switched on, a nearly equal description listed with its score, its approval refused until confirmed no duplicate, then approved"
+  local material=$MATERIAL second request version change
   [ -n "$material" ] || fail "step 122's material is not there"
   as mira
   say "Mira enters the zinc-plated M10 bracket again, not knowing step 122's: the description is taken, white space and"
@@ -14427,7 +14432,62 @@ step_material_governance() {
   QUIET=1 api 200 '' getMaterial -p "id=$material"
   expect "the material after the rejection" "$(field '"\(.material_group) \(.version) \(.pending_change_id // "none")"')" "BRACKETS $version none"
   api 200 '.items[] | "  change \(.number) (\(.kind)): \(.status)"' listMaterialChanges -p "material_id=$material"
+  similar_materials 80
+  as mira
+  say "Mira enters the zinc-plated bracket once more, with a typo: not the same description, so it is not refused, but"
+  say "its change lists step 122's bracket as similar, with how similar, for whoever decides:"
+  api 201 '"material \(.number) \(.description): \(.status), change \(.pending_change_number)"' createMaterial -body "{\"legal_entity_id\": \"$LE\",
+      \"description\": \"Machined braket M10, zinc plated\", \"base_unit\": \"EA\", \"material_type\": \"trading_good\", \"material_group\": \"BRACKETS\"}"
+  second=$(field .id)
+  QUIET=1 api 200 '' getMaterialChange -p "id=$(field .pending_change_id)"
+  change=$(field .id) request=$(field .workflow_request_id)
+  api 200 '"change \(.number): confirmation required \(.duplicate_confirmation_required)", (.possible_duplicates[] | "  \(.reason), \(.score)%: \(.number) \(.matched_description)")' \
+    getMaterialChange -p "id=$change"
+  expect "the similar material" "$(field '[.possible_duplicates[] | "\(.material_id) \(.reason) \(.score)"] | join(" ")')" "$material similar_description 84"
+  as priya
+  say "Priya cannot approve it before someone has confirmed it is no duplicate:"
+  QUIET=1 api 200 '' getApprovalRequest -p "id=$request"
+  refused 409 materials.duplicate_unconfirmed approveApprovalRequest -p "id=$request" -if-match "$ETAG" -body '{"comment": "A new finish."}'
+  as mira
+  say "Mira checks the bracket's drawing: it is another part. She confirms it is no duplicate:"
+  QUIET=1 api 200 '' getMaterialChange -p "id=$change"
+  api 200 '"change \(.number): confirmed no duplicate, version \(.version)"' confirmMaterialChangeNotDuplicate -p "id=$change" -if-match "$ETAG"
+  expect "the confirmation" "$(field '"\(.status) \(.duplicates_confirmed_by != null) \(.duplicates_confirmed_at != null)"')" "pending true true"
+  approve priya "$request" "Another part, confirmed."
+  as mira
+  api 200 '"material \(.number) \(.description): \(.status)"' getMaterial -p "id=$second"
+  expect "the confirmed material" "$(field .status)" "active"
+  similar_materials
   passed
+}
+
+# similar_materials THRESHOLD has Ada set the check for similar material
+# descriptions (ADR-0082 As built S1b2) to THRESHOLD percent through a
+# governed change, tier 2, which Priya approves; without THRESHOLD it is
+# switched off, as it is by default.
+similar_materials() {
+  local base cr
+  as ada
+  if [ -n "${1:-}" ]; then
+    say "Ada switches on the check for similar descriptions: a new material's change also lists the materials whose"
+    say "description in its language is at least $1 percent similar (pg_trgm's trigrams). Tier 2, as the material lists:"
+  else
+    say "Ada switches the check for similar descriptions off again, as it is by default:"
+  fi
+  QUIET=1 api 200 '' listConfigVersions -p is_active=true
+  base=$(field '.items[0].number')
+  jq --arg threshold "${1:-}" "{title: \"Similar materials\", rationale: \"The duplicate check of new materials (S1b2)\", base_version: $base,
+    proposed: (.items[0].document | if \$threshold == \"\" then del(.materials.duplicate_check)
+      else .materials.duplicate_check = {similarity_threshold: (\$threshold | tonumber)} end)}" "$WORK/last.json" >"$WORK/similar_materials.json"
+  api 201 '"change request \(.number), \(.status): \(.title)"' createChangeRequest -body @similar_materials.json
+  cr=$(field .id)
+  api 200 '"\(.status), tier \(.tier): \([.items[].path] | join(", "))"' submitChangeRequest -p "id=$cr" -if-match "$ETAG"
+  expect "the check's tier" "$(field .tier)" 2
+  approve priya "$(field .workflow_request_id)" "The duplicate check of new materials"
+  as ada
+  QUIET=1 api 200 '' getChangeRequest -p "id=$cr"
+  api 200 '"\(.status): configuration version \(.activated_version)"' activateChangeRequest -p "id=$cr" -if-match "$ETAG"
+  expect "status after activation" "$(field .status)" active
 }
 
 # stock reads the material's stock at a storage location ("none" when it
