@@ -277,13 +277,15 @@ run_race() {
          printf "  %s%s (%s)\n", $2, p, $4 }' <<<"$mine"
   cd "$root"
   while read -r dir; do whole+=("./$dir"); done < <(awk '$3 == "-" {print $2}' <<<"$mine")
-  # -timeout 35m on each go test below: a shard is planned at about 20
-  # minutes of tests in all, and no piece near 35 (a test whose three runs
-  # would be is run as three pieces), so the limit only guards against a
-  # hang, which go test then names before the job's 60 minutes stop the
-  # runner.
+  # -timeout 45m on each go test below: a shard is planned at about 20
+  # minutes of tests in all (a test whose three runs would exceed that is
+  # run as three pieces), so the limit only guards against a hang, which go
+  # test then names before the job's 60 minutes stop the runner. It was 35m
+  # until PR #158: one of the walkthrough's three race runs, alone, was
+  # still running at 35 minutes (the other two took about 31 and 33) and
+  # go test stopped a run that was slow, not hung.
   if [ "${#whole[@]}" -gt 0 ]; then
-    go test -race -shuffle=on -count=3 -timeout 35m -p 2 "${whole[@]}" || rc=1
+    go test -race -shuffle=on -count=3 -timeout 45m -p 2 "${whole[@]}" || rc=1
   fi
   while read -r dir piece; do
     count=3
@@ -295,7 +297,7 @@ run_race() {
     *'#'*) expr="^${piece%#*}\$" count=1 ;;
     *) expr="^$piece\$" ;;
     esac
-    go test -race -shuffle=on -count="$count" -timeout 35m -run "$expr" "./$dir" || rc=1
+    go test -race -shuffle=on -count="$count" -timeout 45m -run "$expr" "./$dir" || rc=1
   done < <(awk '$3 != "-" {print $2, $3}' <<<"$mine")
   return "$rc"
 }
