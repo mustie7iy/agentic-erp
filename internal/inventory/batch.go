@@ -206,22 +206,33 @@ func takeBatches(ctx context.Context, tx pgx.Tx, p reqctx.Principal, company uui
 		return nil
 	}
 	slices.SortFunc(keys, batchKey.compare)
-	current, numbers, err := lockBatches(ctx, tx, p, company, keys)
+	held, numbers, err := lockBatches(ctx, tx, p, company, keys)
 	if err != nil {
 		return err
 	}
+	type typedBatch struct {
+		batchKey
+		stockType string
+	}
+	current := map[typedBatch]*big.Rat{}
 	for _, l := range lines {
-		k, ok := batchKeyOf(l)
+		bk, ok := batchKeyOf(l)
 		if !ok {
 			continue
 		}
+		k := typedBatch{bk, l.stockType()}
+		have, seen := current[k]
+		if !seen {
+			have = held[bk].of(k.stockType)
+		}
 		move := money.ParseRat(l.Quantity)
-		after := new(big.Rat).Add(current[k], move)
+		after := new(big.Rat).Add(have, move)
 		if after.Sign() < 0 {
 			m := r.materials[k.material]
-			return problem.Conflict("inventory.insufficient_stock", fmt.Sprintf("Batch %s of material %s %s has %s %s at %s when the document's line "+
-				"takes %s, more than that.", numbers[k.batch], m.Number, m.Description, money.PlainQuantity(current[k]), m.BaseUnit,
-				r.where(stockKey{material: k.material, plant: k.plant, location: k.location}), money.PlainQuantity(new(big.Rat).Neg(move))))
+			return problem.Conflict("inventory.insufficient_stock", fmt.Sprintf("Batch %s of material %s %s has %s %s %s at %s when the document's "+
+				"line takes %s, more than that.", numbers[k.batch], m.Number, m.Description, money.PlainQuantity(have), m.BaseUnit,
+				stockTypeName(k.stockType), r.where(stockKey{material: k.material, plant: k.plant, location: k.location}),
+				money.PlainQuantity(new(big.Rat).Neg(move))))
 		}
 		current[k] = after
 	}
@@ -240,8 +251,9 @@ func batchKeyOf(l Line) (batchKey, bool) {
 
 // lockBatches writes the batch stock rows of the keys a posting moves the
 // first time, with no quantity, and locks every one in the keys' order.
-// It answers each row's quantity and each batch's number.
-func lockBatches(ctx context.Context, tx pgx.Tx, p reqctx.Principal, company uuid.UUID, keys []batchKey) (map[batchKey]*big.Rat, map[uuid.UUID]string,
+// It answers what each row holds by stock type (S1c3) and each batch's
+// number.
+func lockBatches(ctx context.Context, tx pgx.Tx, p reqctx.Principal, company uuid.UUID, keys []batchKey) (map[batchKey]stockHeld, map[uuid.UUID]string,
 	error) {
 	n := len(keys)
 	ids, ms, plants, locations, batches := make([]uuid.UUID, n), make([]uuid.UUID, n), make([]uuid.UUID, n), make([]uuid.UUID, n), make([]uuid.UUID, n)
@@ -254,16 +266,17 @@ func lockBatches(ctx context.Context, tx pgx.Tx, p reqctx.Principal, company uui
 		p.TenantID, company, ids, ms, plants, locations, batches); err != nil {
 		return nil, nil, fmt.Errorf("inventory: batch stock rows of %d batches: %w", n, err)
 	}
-	rows, _ := tx.Query(ctx, `SELECT s.material_id, s.plant_id, s.storage_location_id, s.batch_id, b.number, s.quantity::text FROM inventory.batch_stock s
+	rows, _ := tx.Query(ctx, `SELECT s.material_id, s.plant_id, s.storage_location_id, s.batch_id, b.number, s.quantity::text, s.quality_inspection::text,
+			s.blocked::text FROM inventory.batch_stock s
 		JOIN inventory.batch b ON b.tenant_id = s.tenant_id AND b.id = s.batch_id
 		JOIN unnest($1::uuid[], $2::uuid[], $3::uuid[], $4::uuid[]) AS x (m, p, l, b)
 			ON s.material_id = x.m AND s.plant_id = x.p AND s.storage_location_id = x.l AND s.batch_id = x.b
 		ORDER BY s.material_id, s.plant_id, s.storage_location_id, s.batch_id FOR UPDATE OF s`, ms, plants, locations, batches)
-	out, numbers := map[batchKey]*big.Rat{}, map[uuid.UUID]string{}
+	out, numbers := map[batchKey]stockHeld{}, map[uuid.UUID]string{}
 	var k batchKey
-	var number, q string
-	if _, err := pgx.ForEachRow(rows, []any{&k.material, &k.plant, &k.location, &k.batch, &number, &q}, func() error {
-		out[k], numbers[k.batch] = money.ParseRat(q), number
+	var number, q, inspection, held string
+	if _, err := pgx.ForEachRow(rows, []any{&k.material, &k.plant, &k.location, &k.batch, &number, &q, &inspection, &held}, func() error {
+		out[k], numbers[k.batch] = stockHeld{money.ParseRat(q), money.ParseRat(inspection), money.ParseRat(held)}, number
 		return nil
 	}); err != nil {
 		return nil, nil, fmt.Errorf("inventory: lock the stock of %d batches: %w", n, err)

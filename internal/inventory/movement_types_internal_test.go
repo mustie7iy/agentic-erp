@@ -15,6 +15,9 @@ import (
 // by procurement alone; 653 is a customer's return, posted by sales'
 // return receipt and not reversed yet; all three carry batches and serial
 // numbers. A reversal reverses its forward type with the opposite sign.
+// The six transfers between stock types (S1c3) are posted by a person and
+// each reverses the other of its pair, moving the stock the other way;
+// they carry batches, but not serial numbers yet.
 func TestMovementTypes(t *testing.T) {
 	// kind is who posts the type: "person" through Post, or the document
 	// that does.
@@ -44,6 +47,8 @@ func TestMovementTypes(t *testing.T) {
 		"501": "+ person 502 tracked", "502": "- reversal of 501 tracked", "551": "- person 552 tracked", "552": "+ reversal of 551 tracked",
 		"561": "+ person 562 tracked", "562": "- reversal of 561 tracked", "601": "- delivery 602 tracked", "602": "+ delivery of 601 tracked",
 		"643": "- intercompany - untracked", "653": "+ customer return - tracked", "701": "+ count - untracked", "702": "- count - untracked",
+		"321": "- person 322 batches", "322": "- person 321 batches", "343": "- person 344 batches", "344": "- person 343 batches",
+		"349": "- person 350 batches", "350": "- person 349 batches",
 	}
 	codes := slices.Sorted(maps.Keys(movementTypes))
 	if got, wantCodes := codes, slices.Sorted(maps.Keys(want)); !slices.Equal(got, wantCodes) {
@@ -67,6 +72,15 @@ func TestMovementTypes(t *testing.T) {
 			}
 			if mt.tracked {
 				tracked = "tracked"
+			}
+			if mt.transfer == betweenStockTypes {
+				tracked = "batches"
+				if mt.carriesSerials() {
+					tracked = "tracked"
+				}
+				if r := movementTypes[mt.reversal]; r.reversal != code || r.from != mt.to || r.to != mt.from || mt.from == mt.to {
+					t.Errorf("its pair %s: got reversal %q, %s to %s; want %s, %s to %s", mt.reversal, r.reversal, r.from, r.to, code, mt.to, mt.from)
+				}
 			}
 			if got := fmt.Sprintf("%s %s %s %s", sign, kind(mt), pair, tracked); got != want[code] {
 				t.Errorf("got %s, want %s", got, want[code])

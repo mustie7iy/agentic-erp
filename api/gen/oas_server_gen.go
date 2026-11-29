@@ -990,23 +990,24 @@ type Handler interface {
 	// `items[i].storage_location_id`), with the batch and serial numbers of a tracked material; another
 	// item names none of these (422 `sales.return_not_stocked`). Those items are posted into stock as one
 	// material document of movement type `653` (`material_document_id`; SAP's return delivery into
-	// unrestricted-use stock, from memory: there are no stock types yet, so the goods are in the
-	// location's one stock, available to an order's availability check at once), dated `receipt_date`, its
-	// `reference` the returns order's number. Each goes back at the cost its sales order item's goods
-	// issues took out and did not get back since: its share by quantity of what the order item's goods
-	// issues not reversed cost, less what earlier receipts into stock took back, the last share taking the
-	// remainder; one beyond what those goods issues delivered and is not back in stock is refused (422
-	// `sales.exceeds_issued_quantity` naming `items[i].quantity.value`). An order item no goods issue
-	// delivered goes back as a receipt is valued: at a standard price at the price, at a moving price its
-	// quantity at the moving price (422 `inventory.no_price` when that is zero). Its value posts in one WA
-	// journal entry from the valuation class's cost of goods sold account back to its stock account (422
-	// `inventory.no_inventory_account` when the class names none), at a standard price the rest on its
-	// price difference account, so the cost of goods sold falls by each item's `cost`; the ledger's
-	// refusals apply (such as 422 `ledger.period_not_open`), as does a physical inventory count open on
-	// the material there (409 `inventory.posting_blocked`). The 653 is not reversed yet (Later). The
-	// credit memo for the return is unchanged: a credit memo request's. Audited, and published as
-	// ReturnReceived and MaterialDocumentPosted. A retry with the same `Idempotency-Key` answers the
-	// receipt recorded. Human-only (`x-agent: false`).
+	// unrestricted-use stock, from memory: the goods are in the location's unrestricted stock, available
+	// to an order's availability check at once; a return into quality inspection or blocked stock is not
+	// built yet, S1c3), dated `receipt_date`, its `reference` the returns order's number. Each goes back
+	// at the cost its sales order item's goods issues took out and did not get back since: its share by
+	// quantity of what the order item's goods issues not reversed cost, less what earlier receipts into
+	// stock took back, the last share taking the remainder; one beyond what those goods issues delivered
+	// and is not back in stock is refused (422 `sales.exceeds_issued_quantity` naming
+	// `items[i].quantity.value`). An order item no goods issue delivered goes back as a receipt is valued:
+	// at a standard price at the price, at a moving price its quantity at the moving price (422
+	// `inventory.no_price` when that is zero). Its value posts in one WA journal entry from the valuation
+	// class's cost of goods sold account back to its stock account (422 `inventory.no_inventory_account`
+	// when the class names none), at a standard price the rest on its price difference account, so the
+	// cost of goods sold falls by each item's `cost`; the ledger's refusals apply (such as 422
+	// `ledger.period_not_open`), as does a physical inventory count open on the material there (409
+	// `inventory.posting_blocked`). The 653 is not reversed yet (Later). The credit memo for the return is
+	// unchanged: a credit memo request's. Audited, and published as ReturnReceived and
+	// MaterialDocumentPosted. A retry with the same `Idempotency-Key` answers the receipt recorded.
+	// Human-only (`x-agent: false`).
 	//
 	// POST /v1/returns-orders/{id}/receipts
 	ConfirmReturnReceipt(ctx context.Context, req *ReturnReceiptCreate, params ConfirmReturnReceiptParams) (ConfirmReturnReceiptRes, error)
@@ -1072,23 +1073,24 @@ type Handler interface {
 	// confirmed order counts in its exposure. An exposure that adds up, with the order, to more than an
 	// amount holds is refused too (422 `credit.amount_too_large`). An order with a plant (`plant_id`) has
 	// the availability of its items of a material kept in stock checked there (S2j, available-to-promise):
-	// each item is confirmed as far as the plant has the material available, its stock at the plant's
-	// storage locations, in the base unit, less what the other confirmed orders of the plant confirmed and
-	// have not yet delivered, item after item in the order's item order. An item may be confirmed in full,
-	// in part or not at all (`confirmed_quantity`, in the item's unit, rounded down to six decimals); a
-	// shortage refuses nothing. The check is of stock on hand, so what it confirms is available on the
-	// requested delivery date as it is today, unless the material has a replenishment lead time at the
-	// plant (S2j2, `replenishment_lead_time_days` of `createMaterialPlan`; SAP's check with the
-	// replenishment lead time): an item of such a material whose order asks for delivery on or after the
-	// company's date today plus the lead time is confirmed in full, what the stock does not cover resting
-	// on the lead time, which the item names (`lead_time_quantity`, `lead_time_date`). An order without a
-	// requested delivery date, or one asked for sooner, is checked against the stock alone. Its outbound
-	// deliveries take at most what is confirmed (`createOutboundDelivery`). Two orders confirmed at once
-	// for the same material and plant are checked one after the other, so the last quantity is confirmed
-	// once. Audited, with the amount checked, the limit and the exposure when the customer has a limit and
-	// each item's confirmed quantity, and published as SalesOrderChanged, and as SalesOrderCreditBlocked
-	// when the order is blocked. A retry with the same `Idempotency-Key` answers the confirmed order. An
-	// order without a plant that has an item of a material kept in stock is not confirmed (422
+	// each item is confirmed as far as the plant has the material available, its unrestricted stock at the
+	// plant's storage locations (stock in quality inspection or blocked is not available, S1c3), in the
+	// base unit, less what the other confirmed orders of the plant confirmed and have not yet delivered,
+	// item after item in the order's item order. An item may be confirmed in full, in part or not at all
+	// (`confirmed_quantity`, in the item's unit, rounded down to six decimals); a shortage refuses
+	// nothing. The check is of stock on hand, so what it confirms is available on the requested delivery
+	// date as it is today, unless the material has a replenishment lead time at the plant (S2j2,
+	// `replenishment_lead_time_days` of `createMaterialPlan`; SAP's check with the replenishment lead
+	// time): an item of such a material whose order asks for delivery on or after the company's date today
+	// plus the lead time is confirmed in full, what the stock does not cover resting on the lead time,
+	// which the item names (`lead_time_quantity`, `lead_time_date`). An order without a requested delivery
+	// date, or one asked for sooner, is checked against the stock alone. Its outbound deliveries take at
+	// most what is confirmed (`createOutboundDelivery`). Two orders confirmed at once for the same
+	// material and plant are checked one after the other, so the last quantity is confirmed once. Audited,
+	// with the amount checked, the limit and the exposure when the customer has a limit and each item's
+	// confirmed quantity, and published as SalesOrderChanged, and as SalesOrderCreditBlocked when the
+	// order is blocked. A retry with the same `Idempotency-Key` answers the confirmed order. An order
+	// without a plant that has an item of a material kept in stock is not confirmed (422
 	// `sales.plant_required` naming `plant_id`; product owner 2026-11-21): its availability could not be
 	// checked; such a draft is cancelled and created again with its `plant_id`. An order of services and
 	// non-stock items needs none. Human-only (`x-agent: false`).
@@ -2364,12 +2366,15 @@ type Handler interface {
 	// Posts a goods movement of one movement type (ADR-0082 §7, S1c) as a material document: `501` a
 	// receipt without a purchase order, `561` an initial entry of stock, `201` an issue to a cost center,
 	// `551` a scrapping, `311` a transfer between storage locations of a plant, `301` a transfer between
-	// plants of one company; each item moves a quantity of a material at a plant's storage location. Each
-	// material is an `active` material (422 `inventory.material_invalid` when there is none with the id,
-	// `inventory.material_not_usable` when it is pending or blocked) kept in stock, so neither of type
-	// `non_stock` nor `service` (422 `inventory.material_not_stocked`); each plant an active plant of a
-	// company the caller may act in (422 `inventory.plant_invalid`) that the material is extended to (422
-	// `inventory.plant_not_extended`), each storage location an active one under it (422
+	// plants of one company, and the transfers between stock types at a storage location (S1c3; SAP's,
+	// from memory): `321` quality inspection to unrestricted, `322` unrestricted to quality inspection,
+	// `343` blocked to unrestricted, `344` unrestricted to blocked, `349` blocked to quality inspection,
+	// `350` quality inspection to blocked; each item moves a quantity of a material at a plant's storage
+	// location. Each material is an `active` material (422 `inventory.material_invalid` when there is none
+	// with the id, `inventory.material_not_usable` when it is pending or blocked) kept in stock, so
+	// neither of type `non_stock` nor `service` (422 `inventory.material_not_stocked`); each plant an
+	// active plant of a company the caller may act in (422 `inventory.plant_invalid`) that the material is
+	// extended to (422 `inventory.plant_not_extended`), each storage location an active one under it (422
 	// `inventory.storage_location_invalid`) the material is kept at (422
 	// `inventory.storage_location_not_extended`), and every plant of the document one company's (422
 	// `inventory.mixed_companies`). The quantity is positive (422 `inventory.invalid_quantity`), in the
@@ -2381,54 +2386,60 @@ type Handler interface {
 	// plant (`to_storage_location_id`); a `301` the plant and storage location received at (`to_plant_id`,
 	// `to_storage_location_id`), another plant of the company; each is checked as the issuing one is (422
 	// `inventory.transfer_target_required`, `inventory.same_location`); another movement type names
-	// neither (422 `inventory.transfer_not_allowed`). The reversal types (`502`, `562`, `202`, `552`,
-	// `312`, `302`) are posted by `reverseMaterialDocument` only, a purchase order's goods receipt (`101`)
-	// by `postGoodsReceipt`, an outbound delivery's goods issue (`601`) by
-	// `postOutboundDeliveryGoodsIssue`, a stock transport order's goods issue (`351`) by
-	// `postStockTransportGoodsIssue` and a count's differences (`701`, `702`) by
-	// `postPhysicalInventoryDifferences` (422 `inventory.unknown_movement_type`). The document is posted
-	// on the company's date today in its time zone and numbered from its `material_document` range of that
-	// date's fiscal year (422 `ledger.no_fiscal_period` when the date is in none, `config.no_number_range`
-	// when the range is missing). Stock never goes below zero: an issue of more than a storage location
-	// holds is refused naming the material, the location and both quantities (409
-	// `inventory.insufficient_stock`), and two issues of the last quantity at once post one; a stock that
-	// would exceed 14 integer digits is refused (422 `inventory.quantity_too_large`). Each item is one
-	// line in the base unit, signed (a receipt positive, an issue negative); a transfer's item is two, the
-	// issue and the receipt. The lines are applied in order, and each leaves its location's stock at zero
-	// or more, so items that move stock round a circle out of an empty location are refused though they
-	// change nothing in all. A material at a storage location an open physical inventory count document
-	// counts is not moved there (409 `inventory.posting_blocked`, naming the document; S2c). A
-	// batch-managed material's item names a batch of it (`batch_id`, S2f; 422 `inventory.batch_required`,
-	// `inventory.batch_invalid`), another material's none (422 `inventory.batch_not_allowed`); a transfer
-	// receives the same batch, and a batch's stock at a location never goes below zero either (409
-	// `inventory.insufficient_stock`, naming the batch), so a location's batches add up to its stock. A
-	// serial-managed material's item names the serial number of each unit it moves (`serial_numbers`,
-	// S2g): as many as its quantity in base units, a whole number (422 `inventory.serial_required`,
-	// `inventory.serial_quantity`), each once in the document (422 `inventory.serial_repeated`), and
-	// another material's none (422 `inventory.serial_not_allowed`); a receipt's serial numbers are in no
-	// stock, a new one created by it (409 `inventory.serial_in_stock`, naming it), an issue's in stock at
-	// the item's storage location (409 `inventory.serial_not_in_stock`), a transfer receives the same
-	// serial numbers and a reversal moves its original's back, so a serial number is in stock at most once
-	// (`GET /v1/serial-numbers`). An item names why it moves (`reason_code`, S1c2): a reason of the
-	// movement type in the active configuration (`inventory.movement_types[].reasons`, SAP's reasons for
-	// movement, from memory; 422 `inventory.unknown_movement_reason`), on every item when the
-	// configuration says the type requires one (422 `inventory.movement_reason_required`); without the
-	// configuration no item names one and none is required. Every line is valued (S1d): its material is
-	// valued in its plant (422 `inventory.no_valuation`; `createMaterialValuation`), an issue takes the
-	// value the stock leaves (at a standard price the rest is worth its quantity at the price; at a moving
-	// price the value in proportion, so issuing the whole stock takes its whole value), a receipt adds
-	// what it is worth (`amount`, only on a `501` or `561`, 422 `inventory.amount_not_allowed`, in the
-	// company's currency, 422 `inventory.currency_mismatch`; else its quantity at the moving price, 422
-	// `inventory.no_price` while that is zero; at a standard price what the stock is worth at it after the
-	// receipt, the rest a price difference), a transfer's receipt what its issue took. The value is posted
-	// through the ledger in one journal entry dated the posting date (document type `WE` for a receipt or
-	// initial entry, `WA` otherwise; none when the document moves no value): the valuation class's stock
-	// account against the account its movement type posts to (receipt, initial entry, consumption with the
-	// item's cost center, scrapping), and price differences on its price difference account (422
-	// `inventory.no_inventory_account` when the class lacks an account, and the ledger's refusals, such as
-	// 422 `ledger.period_not_open`); a refused posting moves nothing. Audited, and published as
-	// MaterialDocumentPosted. A retry with the same `Idempotency-Key` answers the document posted.
-	// Human-only (`x-agent: false`).
+	// neither (422 `inventory.transfer_not_allowed`). A transfer between stock types stays at the item's
+	// storage location: its item is two lines there, out of the type it moves from and into the type it
+	// moves to, of the same batch; it carries no serial numbers yet (422 `inventory.serial_not_supported`
+	// for a serial-managed material). Only unrestricted stock is available: every other movement type
+	// moves unrestricted stock, and the stock in quality inspection or blocked is moved only by these six.
+	// The reversal types (`502`, `562`, `202`, `552`, `312`, `302`) are posted by
+	// `reverseMaterialDocument` only, a purchase order's goods receipt (`101`) by `postGoodsReceipt`, an
+	// outbound delivery's goods issue (`601`) by `postOutboundDeliveryGoodsIssue`, a stock transport
+	// order's goods issue (`351`) by `postStockTransportGoodsIssue` and a count's differences (`701`,
+	// `702`) by `postPhysicalInventoryDifferences` (422 `inventory.unknown_movement_type`). The document
+	// is posted on the company's date today in its time zone and numbered from its `material_document`
+	// range of that date's fiscal year (422 `ledger.no_fiscal_period` when the date is in none,
+	// `config.no_number_range` when the range is missing). Stock never goes below zero, of any stock type:
+	// an issue of more than a storage location holds is refused naming the material, the stock type, the
+	// location and both quantities (409 `inventory.insufficient_stock`), and two issues of the last
+	// quantity at once post one; a stock that would exceed 14 integer digits is refused (422
+	// `inventory.quantity_too_large`). Each item is one line in the base unit, signed (a receipt positive,
+	// an issue negative); a transfer's item is two, the issue and the receipt. The lines are applied in
+	// order, and each leaves its location's stock at zero or more, so items that move stock round a circle
+	// out of an empty location are refused though they change nothing in all. A material at a storage
+	// location an open physical inventory count document counts is not moved there (409
+	// `inventory.posting_blocked`, naming the document; S2c). A batch-managed material's item names a
+	// batch of it (`batch_id`, S2f; 422 `inventory.batch_required`, `inventory.batch_invalid`), another
+	// material's none (422 `inventory.batch_not_allowed`); a transfer receives the same batch, and a
+	// batch's stock at a location never goes below zero either (409 `inventory.insufficient_stock`, naming
+	// the batch), so a location's batches add up to its stock. A serial-managed material's item names the
+	// serial number of each unit it moves (`serial_numbers`, S2g): as many as its quantity in base units,
+	// a whole number (422 `inventory.serial_required`, `inventory.serial_quantity`), each once in the
+	// document (422 `inventory.serial_repeated`), and another material's none (422
+	// `inventory.serial_not_allowed`); a receipt's serial numbers are in no stock, a new one created by it
+	// (409 `inventory.serial_in_stock`, naming it), an issue's in stock at the item's storage location
+	// (409 `inventory.serial_not_in_stock`), a transfer receives the same serial numbers and a reversal
+	// moves its original's back, so a serial number is in stock at most once (`GET /v1/serial-numbers`).
+	// An item names why it moves (`reason_code`, S1c2): a reason of the movement type in the active
+	// configuration (`inventory.movement_types[].reasons`, SAP's reasons for movement, from memory; 422
+	// `inventory.unknown_movement_reason`), on every item when the configuration says the type requires
+	// one (422 `inventory.movement_reason_required`); without the configuration no item names one and none
+	// is required. Every line is valued (S1d): its material is valued in its plant (422
+	// `inventory.no_valuation`; `createMaterialValuation`), an issue takes the value the stock leaves (at
+	// a standard price the rest is worth its quantity at the price; at a moving price the value in
+	// proportion, so issuing the whole stock takes its whole value), a receipt adds what it is worth
+	// (`amount`, only on a `501` or `561`, 422 `inventory.amount_not_allowed`, in the company's currency,
+	// 422 `inventory.currency_mismatch`; else its quantity at the moving price, 422 `inventory.no_price`
+	// while that is zero; at a standard price what the stock is worth at it after the receipt, the rest a
+	// price difference), a transfer's receipt what its issue took. The value is posted through the ledger
+	// in one journal entry dated the posting date (document type `WE` for a receipt or initial entry, `WA`
+	// otherwise; none when the document moves no value, as a `311` and a transfer between stock types do,
+	// which stay in the valuation: the material's valuation counts every stock type): the valuation
+	// class's stock account against the account its movement type posts to (receipt, initial entry,
+	// consumption with the item's cost center, scrapping), and price differences on its price difference
+	// account (422 `inventory.no_inventory_account` when the class lacks an account, and the ledger's
+	// refusals, such as 422 `ledger.period_not_open`); a refused posting moves nothing. Audited, and
+	// published as MaterialDocumentPosted. A retry with the same `Idempotency-Key` answers the document
+	// posted. Human-only (`x-agent: false`).
 	//
 	// POST /v1/material-documents
 	CreateMaterialDocument(ctx context.Context, req *MaterialDocumentCreate, params CreateMaterialDocumentParams) (CreateMaterialDocumentRes, error)
@@ -2650,8 +2661,9 @@ type Handler interface {
 	// CreatePhysicalInventoryDocument implements createPhysicalInventoryDocument operation.
 	//
 	// Creates a count document (ADR-0082 As built S2c; SAP MI01) for materials of one storage location of
-	// a plant, freezing each one's book quantity: the stock there as the document is created, in the
-	// material's base unit. The plant is an active plant of a company the caller may act in (422
+	// a plant, freezing each one's book quantity: the unrestricted stock there as the document is created,
+	// in the material's base unit (S1c3: stock in quality inspection or blocked is neither counted nor
+	// booked by a count). The plant is an active plant of a company the caller may act in (422
 	// `inventory.plant_invalid`), the storage location an active one under it (422
 	// `inventory.storage_location_invalid`); each material one of the tenant's (422
 	// `inventory.material_invalid`), not pending (422 `inventory.material_not_usable`; a blocked
@@ -6269,10 +6281,11 @@ type Handler interface {
 	// ListBatchStock implements listBatchStock operation.
 	//
 	// The stock of batches by plant and storage location in the companies the caller may act in (ADR-0082
-	// As built S2f; SAP MCHB, MMBE's batch view), now, in the material's base unit: the batches of a
-	// batch-managed material at a location add up to its stock there (`listStock`). A batch with no stock
-	// at a location is left out. Filtered by material, plant, storage location and batch; in the order
-	// each batch's stock was first moved. Sortable by: `created_at`.
+	// As built S2f; SAP MCHB, MMBE's batch view), now, in the material's base unit, by stock type (S1c3):
+	// the batches of a batch-managed material at a location add up to its stock there (`listStock`), each
+	// stock type of its own. A batch with no stock of any type at a location is left out. Filtered by
+	// material, plant, storage location and batch; in the order each batch's stock was first moved.
+	// Sortable by: `created_at`.
 	//
 	// GET /v1/batch-stock
 	ListBatchStock(ctx context.Context, params ListBatchStockParams) (ListBatchStockRes, error)
@@ -7715,10 +7728,12 @@ type Handler interface {
 	// ListStock implements listStock operation.
 	//
 	// The stock of materials by plant and storage location in the companies the caller may act in
-	// (ADR-0082 §7, S1c; SAP MMBE), in the material's base unit: as it is now, or as at the end of a day
-	// (`as_of`), the sum of the movements of material documents posted up to and including it. A location
-	// with no stock is left out. Filtered by material, plant and storage location; in the order each
-	// location's stock was first moved. Sortable by: `created_at`.
+	// (ADR-0082 §7, S1c; SAP MMBE), in the material's base unit, by stock type (S1c3: `quantity` the
+	// unrestricted stock, which alone is available, beside the stock in quality inspection and blocked):
+	// as it is now, or as at the end of a day (`as_of`), the sum of the movements of material documents
+	// posted up to and including it, each type of its own. A location with no stock of any type is left
+	// out. Filtered by material, plant and storage location; in the order each location's stock was first
+	// moved. Sortable by: `created_at`.
 	//
 	// GET /v1/stock
 	ListStock(ctx context.Context, params ListStockParams) (ListStockRes, error)
@@ -9704,29 +9719,30 @@ type Handler interface {
 	//
 	// Reverses a material document as a whole, once (ADR-0082 §7, S1c): a new document of the reversal
 	// movement type (`502` of a `501`, `562` of a `561`, `202` of a `201`, `552` of a `551`, `312` of a
-	// `311`, `302` of a `301`) whose lines are the original's with their quantities negated, last first
-	// (each keeping its original item's `item_no` and the reason it named, `reason_code`, S1c2: a reversal
-	// names no reason of its own), posted on the company's date today and numbered from its
-	// `material_document` range as a posting is, naming the original (`reversal_of_id`), which names it in
-	// turn (`reversed_by_id`). A reversal is not reversed (409 `inventory.cannot_reverse_reversal`), nor a
-	// document twice (409 `inventory.already_reversed`), nor a purchase order's goods receipt (101) or
-	// return to the supplier (122, S1e2), which are reversed by reversing their goods movement
-	// (`reverseGoodsReceipt`; 409 `inventory.reverse_goods_receipt`), nor an outbound delivery's goods
-	// issue (409 `inventory.reverse_goods_issue`: it is reversed by `reverseOutboundDeliveryGoodsIssue`,
-	// or, when the delivery lists the document in its `partial_goods_issues` (S2b5), by
-	// `reverseOutboundDeliveryPartialGoodsIssue` naming its `goods_issue_no`), nor a stock transport
-	// order's goods issue or receipt yet (409 `inventory.reverse_stock_transport`), nor a customer's
-	// return received into stock yet (653, S2b4; 409 `inventory.reverse_customer_return`), nor a count's
-	// differences (409 `inventory.reverse_count`: a new count corrects the stock); two reversals at once
-	// post one. The reversal moves the stock back, so it is refused when the stock the original received
-	// has gone (409 `inventory.insufficient_stock`, naming the material, the location and both
-	// quantities). It is refused, as a posting is, while an open count document counts one of its
-	// materials at one of its storage locations (409 `inventory.posting_blocked`). The material may have
-	// been blocked since; the reversal is still posted. Each line is valued at what its original line was,
-	// given back: what the stock does not take of it at its price now is a price difference, and the value
-	// is posted through the ledger as the original's was, reversed. A document of a company the caller may
-	// not act in is not found (404). Audited, and published as MaterialDocumentPosted. Human-only
-	// (`x-agent: false`).
+	// `311`, `302` of a `301`; a transfer between stock types by the other of its pair, `322` of a `321`
+	// and `321` of a `322`, likewise `343` and `344`, `349` and `350`, S1c3) whose lines are the
+	// original's with their quantities negated, last first (each keeping its original item's `item_no` and
+	// the reason it named, `reason_code`, S1c2: a reversal names no reason of its own), posted on the
+	// company's date today and numbered from its `material_document` range as a posting is, naming the
+	// original (`reversal_of_id`), which names it in turn (`reversed_by_id`). A reversal is not reversed
+	// (409 `inventory.cannot_reverse_reversal`), nor a document twice (409 `inventory.already_reversed`),
+	// nor a purchase order's goods receipt (101) or return to the supplier (122, S1e2), which are reversed
+	// by reversing their goods movement (`reverseGoodsReceipt`; 409 `inventory.reverse_goods_receipt`),
+	// nor an outbound delivery's goods issue (409 `inventory.reverse_goods_issue`: it is reversed by
+	// `reverseOutboundDeliveryGoodsIssue`, or, when the delivery lists the document in its
+	// `partial_goods_issues` (S2b5), by `reverseOutboundDeliveryPartialGoodsIssue` naming its
+	// `goods_issue_no`), nor a stock transport order's goods issue or receipt yet (409
+	// `inventory.reverse_stock_transport`), nor a customer's return received into stock yet (653, S2b4;
+	// 409 `inventory.reverse_customer_return`), nor a count's differences (409 `inventory.reverse_count`:
+	// a new count corrects the stock); two reversals at once post one. The reversal moves the stock back,
+	// so it is refused when the stock the original received has gone (409 `inventory.insufficient_stock`,
+	// naming the material, the location and both quantities). It is refused, as a posting is, while an
+	// open count document counts one of its materials at one of its storage locations (409
+	// `inventory.posting_blocked`). The material may have been blocked since; the reversal is still
+	// posted. Each line is valued at what its original line was, given back: what the stock does not take
+	// of it at its price now is a price difference, and the value is posted through the ledger as the
+	// original's was, reversed. A document of a company the caller may not act in is not found (404).
+	// Audited, and published as MaterialDocumentPosted. Human-only (`x-agent: false`).
 	//
 	// POST /v1/material-documents/{id}:reverse
 	ReverseMaterialDocument(ctx context.Context, params ReverseMaterialDocumentParams) (ReverseMaterialDocumentRes, error)

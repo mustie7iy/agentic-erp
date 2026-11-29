@@ -7053,7 +7053,8 @@ erDiagram
   stock row, which must exist (`movement_stock`, a security definer
   trigger).
 - `inventory.stock`: the quantity of a material at a storage location of a
-  plant (MARD's unrestricted stock), once (`stock_once`), with the plant's
+  plant (MARD's unrestricted stock; S1c3 adds the other stock types
+  below), once (`stock_once`), with the plant's
   company. Written empty by the application (`stock_from_movements`, a
   trigger) before the first movement of it, its quantity changed by
   `movement_stock` alone (the application may update `updated_at`, which
@@ -7288,6 +7289,28 @@ erDiagram
   keeps its original's. Which codes a movement type has is configuration
   (`inventory.movement_types[].reasons`), not a database rule; its down
   refuses while any line names a reason.
+- S1c3 (migrations 000509 and 000510; ADR-0082 As built S1c3): stock
+  types. `inventory.movement.stock_type`: the stock type the line moves,
+  `unrestricted` (the default, every line but a transfer's between stock
+  types), `quality_inspection` or `blocked`
+  (`movement_stock_type_check`), unrestricted when in transit
+  (`movement_stock_type_in_transit`). `inventory.stock` and
+  `inventory.batch_stock` gain `quality_inspection` and `blocked` (MARD's
+  and MCHB's INSME and SPEME, from memory) beside `quantity`, the
+  unrestricted stock, each never below zero
+  (`stock_quality_inspection_not_negative`, `stock_blocked_not_negative`,
+  `batch_stock_quality_inspection_not_negative`,
+  `batch_stock_blocked_not_negative`), written empty
+  (`stock_types_from_movements`, `batch_stock_types_from_movements`) and
+  changed by `movement_stock` alone, which adds a line to its type's
+  column; the valuation counts every type. The material document takes
+  the transfer types 321, 322, 343, 344, 349 and 350
+  (`material_document_movement_type_check`), each with or without an
+  original (`material_document_reversal_check`): each of a pair reverses
+  the other (`material_document_reversal`). Which stock types a movement
+  type's lines move is the application's, not a database rule. The down
+  refuses while any line moves another type than unrestricted or any
+  document is of the six.
 - `inventory.outbox`, `inventory.inbox`: the context's events
   (`MaterialDocumentPosted`, `MaterialPriceChanged`,
   `PhysicalInventoryRecountRequested`, S2d2).

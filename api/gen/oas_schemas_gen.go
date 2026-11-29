@@ -17913,8 +17913,8 @@ func (s *BatchPage) SetNextPageToken(val OptString) {
 
 func (*BatchPage) listBatchesRes() {}
 
-// The stock of a batch at a storage location of a plant (SAP MCHB's unrestricted stock), in its
-// material's base unit.
+// The stock of a batch at a storage location of a plant (SAP MCHB), in its material's base unit, by
+// stock type (S1c3): unrestricted, in quality inspection and blocked.
 // Ref: #/components/schemas/BatchStock
 type BatchStock struct {
 	// The material (`GET /v1/materials/{id}`).
@@ -17947,8 +17947,12 @@ type BatchStock struct {
 	LegalEntityID uuid.UUID `json:"legal_entity_id"`
 	// That company's code.
 	CompanyCode string `json:"company_code"`
-	// The batch's quantity in stock there, in the material's base unit.
+	// The batch's unrestricted-use stock there, in the material's base unit.
 	Quantity Quantity `json:"quantity"`
+	// The batch's stock in quality inspection there (S1c3), in the material's base unit; `0` when none.
+	QualityInspectionQuantity Quantity `json:"quality_inspection_quantity"`
+	// The batch's blocked stock there (S1c3), in the material's base unit; `0` when none.
+	BlockedQuantity Quantity `json:"blocked_quantity"`
 }
 
 // GetMaterialID returns the value of MaterialID.
@@ -18031,6 +18035,16 @@ func (s *BatchStock) GetQuantity() Quantity {
 	return s.Quantity
 }
 
+// GetQualityInspectionQuantity returns the value of QualityInspectionQuantity.
+func (s *BatchStock) GetQualityInspectionQuantity() Quantity {
+	return s.QualityInspectionQuantity
+}
+
+// GetBlockedQuantity returns the value of BlockedQuantity.
+func (s *BatchStock) GetBlockedQuantity() Quantity {
+	return s.BlockedQuantity
+}
+
 // SetMaterialID sets the value of MaterialID.
 func (s *BatchStock) SetMaterialID(val uuid.UUID) {
 	s.MaterialID = val
@@ -18109,6 +18123,16 @@ func (s *BatchStock) SetCompanyCode(val string) {
 // SetQuantity sets the value of Quantity.
 func (s *BatchStock) SetQuantity(val Quantity) {
 	s.Quantity = val
+}
+
+// SetQualityInspectionQuantity sets the value of QualityInspectionQuantity.
+func (s *BatchStock) SetQualityInspectionQuantity(val Quantity) {
+	s.QualityInspectionQuantity = val
+}
+
+// SetBlockedQuantity sets the value of BlockedQuantity.
+func (s *BatchStock) SetBlockedQuantity(val Quantity) {
+	s.BlockedQuantity = val
 }
 
 // One page of stock by batch.
@@ -77024,7 +77048,9 @@ type MaterialDocument struct {
 	PostingDate time.Time `json:"posting_date"`
 	// What the movement is for; absent when none was given.
 	HeaderText OptString `json:"header_text"`
-	// The document this one reverses; absent on a document that reverses none.
+	// The document this one reverses; absent on a document that reverses none. A transfer between stock
+	// types reverses the other of its pair (`321` and `322`, `343` and `344`, `349` and `350`, S1c3) and
+	// is posted on its own too, so one of those types names a document here only when it is a reversal.
 	ReversalOfID OptUUID `json:"reversal_of_id"`
 	// That document's number; absent with it.
 	ReversalOfNumber OptString `json:"reversal_of_number"`
@@ -77270,8 +77296,11 @@ func (s *MaterialDocument) SetCreatedBy(val uuid.UUID) {
 // Ref: #/components/schemas/MaterialDocumentCreate
 type MaterialDocumentCreate struct {
 	// `501` receipt without purchase order, `561` initial entry of stock, `201` issue to a cost center,
-	// `551` scrapping, `311` transfer between storage locations, `301` transfer between plants. Open
-	// enumeration: values may be added within /v1.
+	// `551` scrapping, `311` transfer between storage locations, `301` transfer between plants; transfers
+	// between stock types at a storage location (S1c3): `321` quality inspection to unrestricted, `322`
+	// unrestricted to quality inspection, `343` blocked to unrestricted, `344` unrestricted to blocked,
+	// `349` blocked to quality inspection, `350` quality inspection to blocked. Open enumeration: values
+	// may be added within /v1.
 	MovementType string `json:"movement_type"`
 	// What the movement is for, kept on the document.
 	HeaderText OptString `json:"header_text"`
@@ -77376,7 +77405,8 @@ type MaterialDocumentItemInput struct {
 	// The plant a `301` receives at, another of the company's.
 	ToPlantID OptUUID `json:"to_plant_id"`
 	// The storage location a `311` or `301` receives at: under the plant of a `311`, under `to_plant_id`
-	// of a `301`.
+	// of a `301`. A transfer between stock types (`321` to `350`) stays at `storage_location_id` and names
+	// none.
 	ToStorageLocationID OptUUID `json:"to_storage_location_id"`
 	// What a `501` or `561` receipt is worth, in the company's local currency (S1d); absent: its quantity
 	// at the material's price. No other movement type names one.
@@ -77561,6 +77591,13 @@ type MaterialDocumentLine struct {
 	// the stock at that location; stock in transit is in the plant's valuation but in no location's stock
 	// (`listStock`).
 	InTransit bool `json:"in_transit"`
+	// The stock type the line moves (S1c3; SAP's stock types, from memory): `unrestricted`
+	// (unrestricted-use stock, which alone is available to orders, deliveries, the planning run and
+	// counts), `quality_inspection` or `blocked`. Every line is `unrestricted` but those of a transfer
+	// between stock types (`321` to `350`), whose item's first line leaves the type it moves from and
+	// second enters the type it moves to, at the same storage location. Open enumeration: clients must
+	// accept and preserve values not listed here; values may be added within /v1.
+	StockType string `json:"stock_type"`
 	// The reason its item named (S1c2), one of the configuration's reasons of the document's movement type
 	// (`inventory.movement_types[].reasons`); a reversal's line carries its original's, a reason of the
 	// original's type. Absent when none was named.
@@ -77668,6 +77705,11 @@ func (s *MaterialDocumentLine) GetSerialNumbers() []string {
 // GetInTransit returns the value of InTransit.
 func (s *MaterialDocumentLine) GetInTransit() bool {
 	return s.InTransit
+}
+
+// GetStockType returns the value of StockType.
+func (s *MaterialDocumentLine) GetStockType() string {
+	return s.StockType
 }
 
 // GetReasonCode returns the value of ReasonCode.
@@ -77783,6 +77825,11 @@ func (s *MaterialDocumentLine) SetSerialNumbers(val []string) {
 // SetInTransit sets the value of InTransit.
 func (s *MaterialDocumentLine) SetInTransit(val bool) {
 	s.InTransit = val
+}
+
+// SetStockType sets the value of StockType.
+func (s *MaterialDocumentLine) SetStockType(val string) {
+	s.StockType = val
 }
 
 // SetReasonCode sets the value of ReasonCode.
@@ -126600,8 +126647,8 @@ func (s *StatisticalKeyFigureValuePage) SetNextPageToken(val OptString) {
 
 func (*StatisticalKeyFigureValuePage) listStatisticalKeyFigureValuesRes() {}
 
-// The stock of a material at a storage location of a plant (SAP MARD's unrestricted stock), in its
-// base unit.
+// The stock of a material at a storage location of a plant (SAP MARD), in its base unit, by stock type
+// (S1c3): unrestricted, in quality inspection and blocked.
 // Ref: #/components/schemas/Stock
 type Stock struct {
 	// The material (`GET /v1/materials/{id}`).
@@ -126626,8 +126673,15 @@ type Stock struct {
 	LegalEntityID uuid.UUID `json:"legal_entity_id"`
 	// That company's code.
 	CompanyCode string `json:"company_code"`
-	// The quantity in stock, in the material's base unit.
+	// The unrestricted-use stock (SAP MARD's LABST, from memory), in the material's base unit: the stock
+	// available to orders, deliveries, the planning run and counts.
 	Quantity Quantity `json:"quantity"`
+	// The stock in quality inspection (S1c3; MARD's INSME, from memory), in the material's base unit: in
+	// the material's valuation, not available; `0` when none.
+	QualityInspectionQuantity Quantity `json:"quality_inspection_quantity"`
+	// The blocked stock (S1c3; MARD's SPEME, from memory), in the material's base unit: in the material's
+	// valuation, not available; `0` when none.
+	BlockedQuantity Quantity `json:"blocked_quantity"`
 }
 
 // GetMaterialID returns the value of MaterialID.
@@ -126690,6 +126744,16 @@ func (s *Stock) GetQuantity() Quantity {
 	return s.Quantity
 }
 
+// GetQualityInspectionQuantity returns the value of QualityInspectionQuantity.
+func (s *Stock) GetQualityInspectionQuantity() Quantity {
+	return s.QualityInspectionQuantity
+}
+
+// GetBlockedQuantity returns the value of BlockedQuantity.
+func (s *Stock) GetBlockedQuantity() Quantity {
+	return s.BlockedQuantity
+}
+
 // SetMaterialID sets the value of MaterialID.
 func (s *Stock) SetMaterialID(val uuid.UUID) {
 	s.MaterialID = val
@@ -126748,6 +126812,16 @@ func (s *Stock) SetCompanyCode(val string) {
 // SetQuantity sets the value of Quantity.
 func (s *Stock) SetQuantity(val Quantity) {
 	s.Quantity = val
+}
+
+// SetQualityInspectionQuantity sets the value of QualityInspectionQuantity.
+func (s *Stock) SetQualityInspectionQuantity(val Quantity) {
+	s.QualityInspectionQuantity = val
+}
+
+// SetBlockedQuantity sets the value of BlockedQuantity.
+func (s *Stock) SetBlockedQuantity(val Quantity) {
+	s.BlockedQuantity = val
 }
 
 // One page of stock.

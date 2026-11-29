@@ -37,7 +37,7 @@ type MovementReason struct {
 // the ones a person posts as a material document (inventory's
 // movementType.byPerson, which inventory's tests hold this list to). A
 // reversal carries its original's reasons and is configured with none.
-var ReasonMovementTypes = []string{"201", "301", "311", "501", "551", "561"}
+var ReasonMovementTypes = []string{"201", "301", "311", "321", "322", "343", "344", "349", "350", "501", "551", "561"}
 
 // MaxMovementReasons bounds a movement type's reasons.
 const MaxMovementReasons = 100

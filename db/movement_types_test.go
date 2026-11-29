@@ -17,7 +17,9 @@ import (
 // inventory_cost_of_goods_sold keys, S2h's 351 (000418 and 000419) and
 // S2i1's 643 (000443 and 000444), S1e2's 122 and 123 (000502 and 000503)
 // and S2b4's 653 (000504 and 000505), which runs after S1e2's and keeps
-// its types. Reverting 000508 first (S2b5, which names no movement type)
+// its types, and S1c3's 321 to 350 (000509 and 000510), reverted first,
+// which restores 000505's checks, validated, 321 and 322 refused.
+// Reverting 000508 next (S2b5, which names no movement type)
 // gives sales.delivery back the rule 000410's down drops; 000507 (S1c2's
 // inventory.movement.reason_code) and 000506 (mrp's period lots) stay
 // applied, since nothing the older downs restore depends on them.
@@ -81,6 +83,8 @@ func TestMovementTypesOfCountAndShipping(t *testing.T) {
 			{"351", movementTypeDoc, []any{tenant, id(), "351", nil, "TO1"}},
 			{"643", movementTypeDoc, []any{tenant, id(), "643", nil, "PO1"}},
 			{"653", movementTypeDoc, []any{tenant, id(), "653", nil, "RO1"}},
+			{"321", movementTypeDoc, []any{tenant, id(), "321", nil, nil}},
+			{"322", movementTypeDoc, []any{tenant, id(), "322", nil, nil}},
 			{"601", movementTypeDoc, []any{tenant, issue, "601", nil, "OD1"}},
 			{"602", movementTypeDoc, []any{tenant, id(), "602", issue, "OD1"}},
 			{"701", movementTypeDoc, []any{tenant, id(), "701", nil, nil}},
@@ -99,6 +103,17 @@ func TestMovementTypesOfCountAndShipping(t *testing.T) {
 		}
 	}
 	check(t, "after the last migration", nil)
+	// 000509's down (S1c3) goes first: it refuses while a transfer between
+	// stock types or a line of another stock type exists (those other
+	// tests committed).
+	if err := all(tx, step("DELETE FROM inventory.movement WHERE stock_type <> 'unrestricted'"),
+		step("DELETE FROM inventory.material_document WHERE movement_type IN ('321', '322', '343', '344', '349', '350')"),
+		step(migrationNamed(t, "000510_validate_stock_types").Down), step(migrationNamed(t, "000509_stock_types").Down)); err != nil {
+		t.Fatalf("000510 and 000509's downs: %v", err)
+	}
+	stockTypes := refusedWith(nil, "321", "322")
+	check(t, "after reverting 000510 and 000509", stockTypes)
+	validated(t, "000510 and 000509", "material_document_movement_type_check", "material_document_reversal_check")
 	down := func(t *testing.T, transport bool, names ...string) {
 		t.Helper()
 		clear(t, transport)
@@ -130,7 +145,7 @@ func TestMovementTypesOfCountAndShipping(t *testing.T) {
 			t.Fatalf("%s's down: %v", name, err)
 		}
 	}
-	customerReturns := map[string]string{"653": "material_document_movement_type_check"}
+	customerReturns := refusedWith(stockTypes, "653")
 	check(t, "after reverting 000505 and 000504", customerReturns)
 	// 000503's state is validated checks.
 	validated(t, "000505 and 000504", "material_document_movement_type_check", "material_document_reversal_check", "material_document_reference")

@@ -102,8 +102,9 @@ type batchStockRow struct {
 }
 
 // ListBatchStock implements GET /v1/batch-stock: the stock by batch,
-// plant and storage location of the companies the caller may act in, now;
-// a batch with none at a location is left out.
+// plant and storage location of the companies the caller may act in, by
+// stock type (S1c3), now; a batch with none of any type at a location is
+// left out.
 func (e *Endpoints) ListBatchStock(ctx context.Context, params gen.ListBatchStockParams) (gen.ListBatchStockRes, error) {
 	tx, _, err := reqctx.Request(ctx)
 	if err != nil {
@@ -123,15 +124,17 @@ func (e *Endpoints) ListBatchStock(ctx context.Context, params gen.ListBatchStoc
 	// The rows' columns have names of their own, so the page's condition
 	// and order name them.
 	query, args := ks.SQL(`SELECT * FROM (SELECT s.id, s.legal_entity_id, s.material_id, s.plant_id, s.storage_location_id, s.created_at,
-			trim_scale(s.quantity)::text AS quantity, b.id AS batch_id, b.number, b.manufacture_date, b.expiry_date
+			trim_scale(s.quantity)::text AS quantity, trim_scale(s.quality_inspection)::text AS quality_inspection, trim_scale(s.blocked)::text AS blocked,
+			b.id AS batch_id, b.number, b.manufacture_date, b.expiry_date
 		FROM inventory.batch_stock s JOIN inventory.batch b ON b.tenant_id = s.tenant_id AND b.id = s.batch_id
-		WHERE s.quantity <> 0 AND ($1 OR s.legal_entity_id = ANY($2)) AND ($3::uuid IS NULL OR s.material_id = $3) AND ($4::uuid IS NULL OR s.plant_id = $4)
+		WHERE (s.quantity <> 0 OR s.quality_inspection <> 0 OR s.blocked <> 0) AND ($1 OR s.legal_entity_id = ANY($2)) AND ($3::uuid IS NULL OR s.material_id = $3) AND ($4::uuid IS NULL OR s.plant_id = $4)
 			AND ($5::uuid IS NULL OR s.storage_location_id = $5) AND ($6::uuid IS NULL OR s.batch_id = $6)) x WHERE true`,
 		[]any{a.All, a.IDs, material, plant, loc, batch})
 	rows, _ := tx.Query(ctx, query, args...)
 	ss, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (batchStockRow, error) {
 		var s batchStockRow
-		return s, r.Scan(&s.ID, &s.LegalEntityID, &s.MaterialID, &s.PlantID, &s.StorageLocationID, &s.CreatedAt, &s.Quantity, &s.batch.ID, &s.batch.Number,
+		return s, r.Scan(&s.ID, &s.LegalEntityID, &s.MaterialID, &s.PlantID, &s.StorageLocationID, &s.CreatedAt, &s.Quantity, &s.Inspection, &s.Blocked,
+			&s.batch.ID, &s.batch.Number,
 			&s.batch.ManufactureDate, &s.batch.ExpiryDate)
 	})
 	if err != nil {
@@ -156,5 +159,6 @@ func batchStockAPI(s batchStockRow, r refs) gen.BatchStock {
 	return gen.BatchStock{MaterialID: st.MaterialID, MaterialNumber: st.MaterialNumber, MaterialDescription: st.MaterialDescription, BatchID: s.batch.ID,
 		BatchNumber: s.batch.Number, ManufactureDate: s.batch.ManufactureDate, ExpiryDate: apitypes.OptDate(s.batch.ExpiryDate), PlantID: st.PlantID,
 		PlantCode: st.PlantCode, PlantName: st.PlantName, StorageLocationID: st.StorageLocationID, StorageLocationCode: st.StorageLocationCode,
-		StorageLocationName: st.StorageLocationName, LegalEntityID: st.LegalEntityID, CompanyCode: st.CompanyCode, Quantity: st.Quantity}
+		StorageLocationName: st.StorageLocationName, LegalEntityID: st.LegalEntityID, CompanyCode: st.CompanyCode, Quantity: st.Quantity,
+		QualityInspectionQuantity: st.QualityInspectionQuantity, BlockedQuantity: st.BlockedQuantity}
 }

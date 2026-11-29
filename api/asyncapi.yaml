@@ -7046,7 +7046,7 @@ components:
         legal_entity_id: {$ref: '#/components/schemas/Uuid', description: The company of its plants.}
         legal_entity_code: {type: string, description: 'The company code of `legal_entity_id`, as LegalEntityCreated gives it.'}
         fiscal_year: {type: integer, description: The fiscal year of its posting date.}
-        movement_type: {type: string, description: 'Open enum: 101, 102, 122, 123, 351, 501, 502, 561, 562, 201, 202, 551, 552, 311, 312, 301, 302, 601, 602, 643, 701, 702, 653.'}
+        movement_type: {type: string, description: 'Open enum: 101, 102, 122, 123, 351, 501, 502, 561, 562, 201, 202, 551, 552, 311, 312, 301, 302, 601, 602, 643, 701, 702, 653, 321, 322, 343, 344, 349, 350.'}
         posting_date: {$ref: '#/components/schemas/Date', description: "The company's date it was posted on."}
         reversal_of_id:
           description: "The document it reverses, `inventory.material_document.id`; null when it reverses none."
@@ -7092,6 +7092,7 @@ components:
               batch_number: {type: [string, 'null'], description: "That batch's number; null with it; not required (ADR-0041)."}
               serial_numbers: {type: [array, 'null'], items: {type: string}, description: "The serial numbers the line moves, of a serial-managed material (S2g), sorted by number; null on a line of another material; not required (ADR-0041)."}
               reason_code: {type: [string, 'null'], description: "The code of the movement reason its item named (S1c2), one of the configuration's `inventory.movement_types[].reasons` of the document's movement type, a reversal's line its original's; null when none was named; not required (ADR-0041)."}
+              stock_type: {type: string, description: "The stock type the line moves (S1c3), open enum: unrestricted, quality_inspection, blocked. Every line is unrestricted but a transfer between stock types' (321 to 350), whose item's first line leaves the type it moves from and second enters the type it moves to at the same storage location. Not required (ADR-0041)."}
     OutboundDeliveryChangedV1:
       type: object
       required: [outbound_delivery_id, number, legal_entity_id, legal_entity_code, sales_order_id, sales_order_number, customer_id, customer_number, plant_id, plant_code, storage_location_id, storage_location_code, status, picking_status, goods_issue_date, material_document_id, material_document_number, items, version]
