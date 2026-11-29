@@ -9,7 +9,11 @@
 -- difference posts (inventory.movement.reason_code, 000507). A count equal
 -- to the book moves nothing and names none. Expand only (06 §6.4): two
 -- nullable columns the previous version neither reads nor writes, and
--- triggers that refuse nothing the previous version writes.
+-- triggers that refuse nothing the previous version writes on its own
+-- rows. While a release rolls, a previous version's recount of a count a
+-- new version entered with a reason does not copy the reason, and
+-- count_item_recount_check refuses it: it fails closed, losing nothing,
+-- and succeeds once every replica runs this version.
 ALTER TABLE inventory.count_item
   ADD COLUMN reason_code text CONSTRAINT count_item_reason_code_check CHECK (reason_code ~ '^[A-Z0-9_]{1,10}$'),
   ADD CONSTRAINT count_item_reason_check CHECK (reason_code IS NULL OR (counted_quantity IS NOT NULL AND counted_quantity <> book_quantity));

@@ -66,9 +66,16 @@ func (d Document) reasonType() string {
 // documents names one, which their read describes; none otherwise, so a
 // read of documents without reasons reads no configuration.
 func (e *Endpoints) reasonsOf(ctx context.Context, ds []Document) (config.Inventory, error) {
-	if !slices.ContainsFunc(ds, func(d Document) bool {
+	return e.reasonsWhen(ctx, slices.ContainsFunc(ds, func(d Document) bool {
 		return slices.ContainsFunc(d.Lines, func(l Line) bool { return l.ReasonCode != nil })
-	}) {
+	}))
+}
+
+// reasonsWhen is the active configuration's movement reasons when needed,
+// none otherwise, so a read that describes no reason reads no
+// configuration.
+func (e *Endpoints) reasonsWhen(ctx context.Context, needed bool) (config.Inventory, error) {
+	if !needed {
 		return config.Inventory{}, nil
 	}
 	inv, err := e.Settings.Inventory(ctx)

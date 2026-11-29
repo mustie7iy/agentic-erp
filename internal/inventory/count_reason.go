@@ -1,7 +1,6 @@
 package inventory
 
 import (
-	"context"
 	"fmt"
 	"math/big"
 	"slices"
@@ -77,23 +76,14 @@ func requiredReasons(in countPost, inv config.Inventory) error {
 	return nil
 }
 
-// countReasons is the configuration's movement reasons when an item or an
-// earlier count of the documents names one, which their read describes;
-// none otherwise, so a read of counts without reasons reads no
-// configuration.
-func (e *Endpoints) countReasons(ctx context.Context, ds []CountDocument) (config.Inventory, error) {
-	if !slices.ContainsFunc(ds, func(d CountDocument) bool {
+// namesReason says whether an item or an earlier count of the documents
+// names a reason, which their read describes (reasonsWhen).
+func namesReason(ds []CountDocument) bool {
+	return slices.ContainsFunc(ds, func(d CountDocument) bool {
 		return slices.ContainsFunc(d.Items, func(it CountItem) bool {
 			return it.ReasonCode != nil || slices.ContainsFunc(it.Earlier, func(c EarlierCount) bool { return c.ReasonCode != nil })
 		})
-	}) {
-		return config.Inventory{}, nil
-	}
-	inv, err := e.Settings.Inventory(ctx)
-	if err != nil {
-		return config.Inventory{}, fmt.Errorf("inventory: reasons of count differences: %w", err)
-	}
-	return inv, nil
+	})
 }
 
 // countReasonDescription is the description of the reason a count of an

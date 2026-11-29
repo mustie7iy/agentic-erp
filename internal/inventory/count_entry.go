@@ -8,7 +8,6 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
-	"github.com/mustie7iy/agentic-erp/internal/config"
 	"github.com/mustie7iy/agentic-erp/internal/materials"
 	"github.com/mustie7iy/agentic-erp/internal/money"
 	"github.com/mustie7iy/agentic-erp/internal/platform/problem"
@@ -54,15 +53,13 @@ func (e *Endpoints) EnterCount(ctx context.Context, id uuid.UUID, ifMatch func(C
 		return CountDocument{}, problem.Conflict("inventory.count_invalid_status", "Count document "+d.Number+" is "+d.Status+"; counts are entered "+
 			"while it is counting.")
 	}
-	r, err := e.documentCountRefs(ctx, []CountDocument{d})
+	// The entries' reasons are checked against the configuration, so it is
+	// read whether or not the document names one yet.
+	r, err := e.countRefs(ctx, []CountDocument{d}, true)
 	if err != nil {
 		return CountDocument{}, err
 	}
-	inv, err := e.Settings.Inventory(ctx)
-	if err != nil {
-		return CountDocument{}, fmt.Errorf("inventory: movement reasons for count document %s: %w", d.Number, err)
-	}
-	counts, err := checkCounts(d, entries, r, inv)
+	counts, err := checkCounts(d, entries, r)
 	if err != nil {
 		return CountDocument{}, err
 	}
@@ -79,8 +76,9 @@ func (e *Endpoints) EnterCount(ctx context.Context, id uuid.UUID, ifMatch func(C
 // checkCounts checks the entries against the document's items: each an
 // item of the document, once in the request and not counted before, its
 // quantity zero or more in a unit of its material and exact in the base
-// unit, and its reason one the configuration allows (countReason).
-func checkCounts(d CountDocument, entries []CountEntry, r refs, inv config.Inventory) ([]counting, error) {
+// unit, and its reason one the configuration's movement reasons
+// (r.reasons) allow (countReason).
+func checkCounts(d CountDocument, entries []CountEntry, r refs) ([]counting, error) {
 	byNo := make(map[int]CountItem, len(d.Items))
 	for _, it := range d.Items {
 		byNo[int(it.ItemNo)] = it
@@ -104,7 +102,7 @@ func checkCounts(d CountDocument, entries []CountEntry, r refs, inv config.Inven
 		if err != nil {
 			return nil, err
 		}
-		if err := countReason(at+"reason_code", d, it, base, en.ReasonCode, inv); err != nil {
+		if err := countReason(at+"reason_code", d, it, base, en.ReasonCode, r.reasons); err != nil {
 			return nil, err
 		}
 		out = append(out, counting{itemNo: it.ItemNo, counted: money.PlainQuantity(base), entry: en.Quantity, unit: en.Unit, reason: en.ReasonCode})
@@ -155,6 +153,12 @@ func writeCounts(ctx context.Context, tx pgx.Tx, p reqctx.Principal, name string
 // plants, storage locations and companies, and the reasons their counts
 // name (S2d3).
 func (e *Endpoints) documentCountRefs(ctx context.Context, ds []CountDocument) (refs, error) {
+	return e.countRefs(ctx, ds, namesReason(ds))
+}
+
+// countRefs is documentCountRefs with the configuration's movement
+// reasons read when withReasons says so.
+func (e *Endpoints) countRefs(ctx context.Context, ds []CountDocument, withReasons bool) (refs, error) {
 	var ms, units, companies []uuid.UUID
 	for _, d := range ds {
 		ms, units, companies = append(ms, d.materialIDs()...), append(units, d.PlantID, d.StorageLocationID), append(companies, d.LegalEntityID)
@@ -163,7 +167,7 @@ func (e *Endpoints) documentCountRefs(ctx context.Context, ds []CountDocument) (
 	if err != nil {
 		return refs{}, err
 	}
-	if r.reasons, err = e.countReasons(ctx, ds); err != nil {
+	if r.reasons, err = e.reasonsWhen(ctx, withReasons); err != nil {
 		return refs{}, err
 	}
 	return r, nil
