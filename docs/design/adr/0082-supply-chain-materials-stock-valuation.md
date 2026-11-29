@@ -1613,8 +1613,8 @@ memory, for the specialist) and plan §S2i, which splits it into S2i1
   409 `procurement.not_intercompany` for another order), under the
   order's row lock at the version read, through inventory's
   `IssueForIntercompany` in the request's transaction: checked, valued
-  and posted as an outbound delivery's 601 is (one helper,
-  `issueAgainstCost`), in the supplying company, WA Dr cost of goods sold,
+  and posted as an outbound delivery's 601 is (`prepare`, `posted`;
+  S2f3 gave the 601 an expiry check of its own), in the supplying company, WA Dr cost of goods sold,
   Cr stock (SAP's 643, from memory). The caller acts in both companies:
   the order's and, as inventory checks, the supplying plant's. Audited
   (`procurement.purchase_order.goods_issue`); no event of the order, as
