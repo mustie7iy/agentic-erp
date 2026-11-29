@@ -4,9 +4,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/google/uuid"
 
+	"github.com/mustie7iy/agentic-erp/internal/config"
 	"github.com/mustie7iy/agentic-erp/internal/materials"
 	"github.com/mustie7iy/agentic-erp/internal/platform/problem"
 )
@@ -76,6 +78,59 @@ func (c itemCheck) material(field string, it ItemInput) (ItemInput, error) {
 	case err != nil:
 		return ItemInput{}, problem.Invalid("sales.invalid_material_quantity", field+".quantity.unit", m.UnitRefusal(it.Quantity, it.Unit, err))
 	}
+	if err := c.plantStatus(field+".material_id", it, m); err != nil {
+		return ItemInput{}, err
+	}
 	it.ItemKey, it.Description = &text.Key, text.Description
 	return it, nil
+}
+
+// plantStatus refuses a new item of an order with a plant whose material
+// has a status there that refuses sales on the company's day today (422
+// sales.material_blocked_at_plant naming field, the item's material_id;
+// ADR-0082 As built S1a5). An item an order change keeps, a quotation's
+// item and an item of an order without a plant are not judged: what was
+// ordered before the status is still delivered.
+func (c itemCheck) plantStatus(field string, it ItemInput, m materials.Material) error {
+	if it.Kept || c.doc.plant == nil {
+		return nil
+	}
+	if s, blocked := m.Blocks(c.doc.plant.ID, config.FunctionSales, c.doc.today, c.doc.statuses); blocked {
+		return problem.Invalid("sales.material_blocked_at_plant", field, m.BlockedText(s, "a new sales order item"))
+	}
+	return nil
+}
+
+// quotedPlantStatus judges the items an order takes from a quotation once
+// its plant is known, as plantStatus judges a new item, on the order's
+// day (naming quotation_id, the item in the message); the configuration
+// is read only for a material with a status at the plant.
+func (e *Endpoints) quotedPlantStatus(ctx context.Context, src ordered) error {
+	if src.doc.plant == nil {
+		return nil
+	}
+	in := make([]ItemInput, len(src.items))
+	for i, it := range src.items {
+		in[i] = ItemInput{MaterialID: it.MaterialID}
+	}
+	ms, err := e.itemMaterials(ctx, in)
+	if err != nil {
+		return err
+	}
+	day := func(context.Context) (time.Time, error) { return src.doc.date, nil }
+	for _, it := range src.items {
+		if it.MaterialID == nil {
+			continue
+		}
+		m := ms[*it.MaterialID] // a quotation's material exists
+		s, blocked, err := materials.Blocking(ctx, e.Settings, m, src.doc.plant.ID, config.FunctionSales, day)
+		switch {
+		case err != nil:
+			return fmt.Errorf("sales: status of material %s at plant %s: %w", m.Number, src.doc.plant.Code, err)
+		case blocked:
+			return problem.Invalid("sales.material_blocked_at_plant", "quotation_id", fmt.Sprintf("Item %d: %s", it.ItemNo,
+				m.BlockedText(s, "a new sales order item")))
+		}
+	}
+	return nil
 }

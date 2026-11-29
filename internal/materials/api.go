@@ -10,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/mustie7iy/agentic-erp/api/gen"
+	"github.com/mustie7iy/agentic-erp/internal/config"
 	"github.com/mustie7iy/agentic-erp/internal/platform/apitypes"
 	"github.com/mustie7iy/agentic-erp/internal/platform/authz"
 	"github.com/mustie7iy/agentic-erp/internal/platform/etag"
@@ -22,12 +23,15 @@ import (
 // (REVIEW.md, API-consumer classes): their companies by code and their
 // plants and storage locations by code and name; access is the companies
 // whose plants the caller sees; unitNames are the units of measure's
-// names by code, which the measures name (S1a3).
+// names by code, which the measures name (S1a3); statuses are the
+// configuration's, which a plant's status is described by (As built
+// S1a5).
 type references struct {
 	companies map[uuid.UUID]tenancy.Entity
 	units     map[uuid.UUID]tenancy.Unit
 	access    authz.Access
 	unitNames map[string]string
+	statuses  config.Materials
 }
 
 // references reads the companies the materials and their visible plants
@@ -53,6 +57,11 @@ func (e *Endpoints) references(ctx context.Context, ms []Material) (references, 
 	if refs.unitNames, err = unitNames(ctx); err != nil {
 		return references{}, err
 	}
+	doc, err := e.settings(ctx)
+	if err != nil {
+		return references{}, err
+	}
+	refs.statuses = doc.Materials
 	return refs, nil
 }
 
@@ -124,7 +133,8 @@ func materialAPI(m Material, refs references, language string) gen.Material {
 		}
 		plant := refs.units[p.PlantID]
 		row := gen.MaterialPlant{PlantID: p.PlantID, PlantCode: plant.Code, PlantName: plant.Name, LegalEntityID: p.LegalEntityID,
-			CompanyCode: refs.companies[p.LegalEntityID].Code, StorageLocations: make([]gen.MaterialStorageLocation, len(p.StorageLocations))}
+			CompanyCode: refs.companies[p.LegalEntityID].Code, StorageLocations: make([]gen.MaterialStorageLocation, len(p.StorageLocations)),
+			Status: plantStatusAPI(p, refs.statuses)}
 		for i, s := range p.StorageLocations {
 			l := refs.units[s]
 			row.StorageLocations[i] = gen.MaterialStorageLocation{StorageLocationID: s, Code: l.Code, Name: l.Name}
@@ -178,7 +188,7 @@ func descriptionsIn(ds []gen.MaterialDescription) []Description {
 func inputs(plants []gen.MaterialPlantInput, units []gen.MaterialUnitInput) ([]PlantInput, []UnitInput) {
 	ps, us := make([]PlantInput, len(plants)), make([]UnitInput, len(units))
 	for i, p := range plants {
-		ps[i] = PlantInput{PlantID: p.PlantID, StorageLocations: p.StorageLocationIds}
+		ps[i] = PlantInput{PlantID: p.PlantID, StorageLocations: p.StorageLocationIds, Status: p.Status.Value, StatusValidFrom: dayText(p.StatusValidFrom)}
 	}
 	for i, u := range units {
 		us[i] = UnitInput{Code: u.Unit, Numerator: u.Numerator, Denominator: u.Denominator, Measures: measuresIn(u.Measures.Value)}

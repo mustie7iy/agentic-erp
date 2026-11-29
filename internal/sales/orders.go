@@ -381,8 +381,10 @@ func (e *Endpoints) source(ctx context.Context, tx pgx.Tx, in OrderInput) (order
 		if err != nil {
 			return ordered{}, err
 		}
-		src.doc.plant, err = e.orderPlant(ctx, in.PlantID, src.doc.le)
-		return src, err
+		if src.doc.plant, err = e.orderPlant(ctx, in.PlantID, src.doc.le); err != nil {
+			return ordered{}, err
+		}
+		return src, e.quotedPlantStatus(ctx, src)
 	}
 	le, err := e.company(ctx, *in.LegalEntityID)
 	if err != nil {

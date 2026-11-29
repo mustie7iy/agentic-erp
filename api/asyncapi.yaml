@@ -6993,6 +6993,8 @@ components:
               legal_entity_id: {$ref: '#/components/schemas/Uuid', description: "The plant's company."}
               legal_entity_code: {type: string, description: "That company's code."}
               storage_location_ids: {type: array, items: {$ref: '#/components/schemas/Uuid'}, description: "Its storage locations there: `tenancy.org_unit.id`s."}
+              status: {type: [string, 'null'], description: "The material's status at the plant, a code of the configuration's plant statuses (`materials.plant_statuses`, ADR-0082 As built S1a5); null for none. What it refuses is the configuration's, read with getMaterial."}
+              status_valid_from: {type: [string, 'null'], format: date, description: "The plant company's day the status is in force from; null: at once, or no status."}
         alternative_units:
           type: array
           description: Its alternative units, by unit code.

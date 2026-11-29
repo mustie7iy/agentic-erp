@@ -50,11 +50,14 @@ type Opener interface {
 }
 
 // RequestedPlant is a plant a change extends a material to, with its
-// company and storage locations.
+// company and storage locations and the material's status there (As
+// built S1a5; absent from a change requested before, which sets none).
 type RequestedPlant struct {
 	PlantID          uuid.UUID   `json:"plant_id"`
 	LegalEntityID    uuid.UUID   `json:"legal_entity_id"`
 	StorageLocations []uuid.UUID `json:"storage_location_ids"`
+	Status           string      `json:"status,omitempty"`
+	StatusValidFrom  string      `json:"status_valid_from,omitempty"`
 }
 
 // RequestedUnit is an alternative unit a change gives a material, with

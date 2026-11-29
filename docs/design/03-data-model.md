@@ -6842,6 +6842,8 @@ erDiagram
   plant_data { uuid material_id PK
     uuid plant_id PK "tenancy: a plant"
     uuid legal_entity_id "tenancy: the plant's company"
+    text status "a configured plant status (S1a5)"
+    date status_valid_from
     timestamptz removed_at }
   storage_location_data { uuid material_id PK
     uuid storage_location_id PK "tenancy: under the plant"
@@ -6896,8 +6898,13 @@ erDiagram
   that exists (`plant_data_material_fkey`), once (`plant_data_pkey`), with
   the plant's company; a plant's materials are read by
   `plant_data_by_plant`. `removed_at` and `removed_by` are set together or
-  not at all (`plant_data_removed_check`); they are the only columns the
-  application updates.
+  not at all (`plant_data_removed_check`). The material's `status` at the
+  plant (S1a5, migration 000509; ADR-0082 As built S1a5) is a code of a
+  material group's form (`plant_data_status_check`), one of the
+  configuration's plant statuses as the application checks; it is in
+  force from `status_valid_from`, the plant company's day, given only with
+  a status (`plant_data_status_valid_from_check`), or at once. These four
+  are the only columns the application updates.
 - `materials.storage_location_data`: the material at a storage location
   (MARD's key; the stock is the inventory context's) of one of its plants
   (`storage_location_data_plant_fkey`), once

@@ -224,6 +224,9 @@ var tierRules = []struct {
 	// or changed material may take (ADR-0082 As built S1a4), as price
 	// groups decide which a customer may be in. Their names are texts.
 	{rx(`^materials\.(material_types|material_groups)\[\*\]\.name$`), TierCosmetic},
+	// A plant status's description is a text; what it blocks refuses
+	// documents, an operational setting as the lists (As built S1a5).
+	{rx(`^materials\.plant_statuses\[\*\]\.description$`), TierCosmetic},
 	{rx(`^materials(\.|$)`), TierOperational},
 	// Movement reasons post nothing: they say why stock moved and which
 	// movements must say it (ADR-0082 As built S1c2), as the pricing
@@ -302,6 +305,8 @@ var listKeys = map[string]string{
 	"price_groups":    "code",
 	// Material types and groups by code (ADR-0082 As built S1a4).
 	"material_types": "code", "material_groups": "code",
+	// Plant statuses by code (As built S1a5).
+	"plant_statuses": "code",
 	// Inventory's movement types by their type, a type's reasons by code
 	// (ADR-0082 As built S1c2).
 	"movement_types": "movement_type",

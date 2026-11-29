@@ -59,6 +59,7 @@ type review struct {
 	runDate, plant string
 	from           string                                      // the first day of the year ending on the run's day
 	read           func(url.Values) (apitools.Response, error) // getSupplierDeliveryPerformance, as the check reads it
+	material       func(id string) (apitools.Response, error)  // getMaterial, as the check reads it (As built S1a5)
 	proposals      map[string]proposal                         // requisition id to the proposal
 	schedules      map[string][]scheduled                      // requisition id to its run line's lots by period, in item order
 	sources        map[string]source                           // "contract <id> item <n>", "catalog item <id>", "purchase order <id>" to the source
@@ -82,8 +83,9 @@ func windowFrom(runDate string) (string, error) {
 
 // newReview is a run's review; schedules are its lines' lots by period
 // by requisition id, as the run read them before its session.
-func newReview(runDate, from, plant string, schedules map[string][]scheduled, read func(url.Values) (apitools.Response, error)) *review {
-	return &review{runDate: runDate, plant: plant, from: from, read: read, proposals: map[string]proposal{}, schedules: schedules,
+func newReview(runDate, from, plant string, schedules map[string][]scheduled, read func(url.Values) (apitools.Response, error),
+	material func(string) (apitools.Response, error)) *review {
+	return &review{runDate: runDate, plant: plant, from: from, read: read, material: material, proposals: map[string]proposal{}, schedules: schedules,
 		sources: map[string]source{}, suppliers: map[string]bool{}, measured: map[string]string{}}
 }
 
@@ -350,6 +352,9 @@ func (rv *review) check(r recommend.Proposed, f *recommend.Figures) error {
 	if !read || !slices.Contains(open, p.status) || p.material == "" {
 		return fmt.Errorf("%w: not %s", ErrProposal, r.ObjectID)
 	}
+	if err := rv.purchasable(p); err != nil {
+		return err
+	}
 	lines := strings.Split(r.Content, "\n")
 	first := strings.TrimSpace(lines[0])
 	if r.Kind == SourceNeeded {
@@ -518,4 +523,36 @@ func reasoned(lines []string) bool {
 		}
 	}
 	return false
+}
+
+// purchasable refuses a recommendation on a proposal whose material has a
+// status at the run's plant that refuses purchasing on the run's day, as
+// the check reads the material itself (getMaterial): a buyer could not
+// order it there (ADR-0082 As built S1a5), so neither an order nor a
+// source_needed helps. The run's day is the day the run judged its
+// materials on.
+func (rv *review) purchasable(p proposal) error {
+	resp, err := rv.material(p.material)
+	var m struct {
+		Plants []struct {
+			PlantID string `json:"plant_id"`
+			Status  *struct {
+				Code      string   `json:"code"`
+				ValidFrom string   `json:"valid_from"`
+				Blocks    []string `json:"blocks"`
+			} `json:"status"`
+		} `json:"plants"`
+	}
+	if err == nil {
+		err = resp.Decode(&m)
+	}
+	if err != nil {
+		return fmt.Errorf("replenishmentagent: material %s of the proposal: %w", p.material, err)
+	}
+	for _, pl := range m.Plants {
+		if s := pl.Status; pl.PlantID == rv.plant && s != nil && s.ValidFrom <= rv.runDate && slices.Contains(s.Blocks, "purchasing") {
+			return fmt.Errorf("%w: status %s", ErrBlocked, s.Code)
+		}
+	}
+	return nil
 }

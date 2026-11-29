@@ -105,7 +105,8 @@ func (e *Endpoints) PlanRun(ctx context.Context, id uuid.UUID) error {
 
 // prepare reads what a run plans: its plant and company, the company's
 // day now, and the plans by reorder point of materials still active, kept
-// in stock and extended to the plant, by material.
+// in stock, extended to the plant and in no status there that refuses
+// planning on that day (ADR-0082 As built S1a5), by material.
 func (e *Endpoints) prepare(ctx context.Context, tx pgx.Tx, r Run) (work, error) {
 	units, err := e.Plants.OrgUnits(ctx, []uuid.UUID{r.PlantID})
 	if err != nil {
@@ -131,10 +132,15 @@ func (e *Endpoints) prepare(ctx context.Context, tx pgx.Tx, r Run) (work, error)
 	if err != nil {
 		return work{}, fmt.Errorf("mrp: materials of planning run %s: %w", r.ID, err)
 	}
+	doc, _, err := e.Settings.Document(ctx)
+	if err != nil {
+		return work{}, fmt.Errorf("mrp: plant statuses of planning run %s: %w", r.ID, err)
+	}
 	w := work{run: r, plant: units[r.PlantID], le: le, day: day.Date, materials: ms, receipts: map[uuid.UUID]*big.Rat{}}
 	for _, pl := range plans {
 		m, ok := ms[pl.MaterialID]
-		if _, extended := m.Plant(r.PlantID); ok && m.Status == "active" && m.Stocked() && extended {
+		_, blocked := m.Blocks(r.PlantID, config.FunctionPlanning, day.Date, doc.Materials) // As built S1a5: left out, as an inactive material
+		if _, extended := m.Plant(r.PlantID); ok && m.Status == "active" && m.Stocked() && extended && !blocked {
 			w.plans, w.ids = append(w.plans, pl), append(w.ids, pl.MaterialID)
 		}
 	}
