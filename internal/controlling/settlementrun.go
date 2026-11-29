@@ -85,29 +85,62 @@ type settlementRun struct {
 	Version                        int32
 	CreatedAt, UpdatedAt           time.Time
 	CreatedBy, UpdatedBy           uuid.UUID
+	Reversal                       *runReversalState // once asked for (T60n)
 }
 
-// runCounts are what became of a run's orders, and what it settled.
+// runReversalState is a run's reversal (T60n), as its row carries it.
+type runReversalState struct {
+	Status      string
+	OperationID uuid.UUID
+	RequestedBy uuid.UUID
+	RequestedAt time.Time
+	Error       *gen.InternalOrderSettlementRunRefusal
+}
+
+// runCounts are what became of a run's orders, and what it settled; and
+// what its reversal did with the orders it settled (T60n).
 type runCounts struct {
 	settled, nothing, refused int32
 	amount                    money.Minor
+	reversed, reversalRefused int32
+	amountReversed            money.Minor
 }
 
 const settlementRunColumns = `id, legal_entity_id, operation_id, fiscal_year, fiscal_period, posting_date, named_order_ids, selected_order_ids, status, error,
-	version, created_at, updated_at, created_by, updated_by`
+	version, created_at, updated_at, created_by, updated_by, reversal_status, reversal_operation_id, reversal_requested_by, reversal_requested_at,
+	reversal_error`
 
 func scanSettlementRun(r pgx.Row) (settlementRun, error) {
 	var x settlementRun
-	var failure []byte
+	var failure, reversalFailure []byte
+	var status *string
+	var rev runReversalState
+	var op, by *uuid.UUID
+	var at *time.Time
 	err := r.Scan(&x.ID, &x.LegalEntityID, &x.OperationID, &x.FiscalYear, &x.FiscalPeriod, &x.PostingDate, &x.Named, &x.Selected, &x.Status, &failure, &x.Version,
-		&x.CreatedAt, &x.UpdatedAt, &x.CreatedBy, &x.UpdatedBy)
-	if err == nil && failure != nil {
-		x.Error = &gen.InternalOrderSettlementRunRefusal{}
-		// FailSettlementRun wrote it from a refusal; a document that does
-		// not decode shows as empty rather than failing the read.
-		_ = json.Unmarshal(failure, x.Error)
+		&x.CreatedAt, &x.UpdatedAt, &x.CreatedBy, &x.UpdatedBy, &status, &op, &by, &at, &reversalFailure)
+	if err != nil {
+		return x, fmt.Errorf("controlling: scan settlement run: %w", err)
 	}
-	return x, errs.Wrapf(err, "controlling: scan settlement run")
+	x.Error = refusalOf(failure)
+	if status != nil { // settlement_run_reversal_shape: the others are set with it
+		rev.Status, rev.OperationID, rev.RequestedBy, rev.RequestedAt, rev.Error = *status, *op, *by, *at, refusalOf(reversalFailure)
+		x.Reversal = &rev
+	}
+	return x, nil
+}
+
+// refusalOf is the problem a run's or its reversal's failure wrote, or
+// nil for none.
+func refusalOf(doc []byte) *gen.InternalOrderSettlementRunRefusal {
+	if doc == nil {
+		return nil
+	}
+	out := &gen.InternalOrderSettlementRunRefusal{}
+	// A failure step wrote it from a refusal; a document that does not
+	// decode shows as empty rather than failing the read.
+	_ = json.Unmarshal(doc, out)
+	return out
 }
 
 // settlementRunPath is a run's resource path.

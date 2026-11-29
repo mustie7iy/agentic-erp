@@ -1,8 +1,10 @@
 package db
 
 import (
+	"context"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -552,4 +554,180 @@ func TestSettlementRunDownRefused(t *testing.T) {
 	tenant := id()
 	downRefused(t, migrationNamed(t, "000510_settlement_run").Down, tenant,
 		[]stmt{step(settlementRunSQL, tenant, id(), id(), id(), "queued", nil, nil, id())}, "settlement runs exist")
+}
+
+// A settlement run reversed (T60n, migration 000517; ADR-0064 As built
+// T60n): a completed run's reversal names its Operation, requester and
+// time, moves queued, running, then completed or failed with its problem,
+// and changes no more once it ended; per order the run settled one
+// outcome, insert-only, naming its refusal.
+
+const reversalOrderSQL = `INSERT INTO controlling.settlement_run_reversal_order (tenant_id, run_id, internal_order_id, outcome, refusal_code, refusal_detail)
+	VALUES ($1, $2, $3, $4, $5, $6)`
+
+// reversedRunSQL writes a completed run with its reversal's columns as
+// given: status, Operation, requester, time and problem.
+const reversedRunSQL = `INSERT INTO controlling.settlement_run (tenant_id, id, legal_entity_id, fiscal_year, fiscal_period, posting_date, operation_id,
+	status, selected_order_ids, reversal_status, reversal_operation_id, reversal_requested_by, reversal_requested_at, reversal_error, created_by, updated_by)
+	VALUES ($1, $2, $3, 2026, 5, '2026-05-31', $4, 'completed', '{}', $5, $6, $7, $8, $9, $10, $10)`
+
+// queuedReversal asks for a run's reversal.
+func queuedReversal(run, actor uuid.UUID) stmt {
+	return step(`UPDATE controlling.settlement_run SET reversal_status = 'queued', reversal_operation_id = $2, reversal_requested_by = $3,
+		reversal_requested_at = now(), version = version + 1 WHERE id = $1`, run, id(), actor)
+}
+
+// reversalTo moves a run's reversal to a status, with a problem.
+func reversalTo(run uuid.UUID, status string, failure any) stmt {
+	return step(`UPDATE controlling.settlement_run SET reversal_status = $2, reversal_error = $3, version = version + 1 WHERE id = $1`, run, status, failure)
+}
+
+// runReversalScene is newOrders with a running run and four completed ones:
+// done, without a reversal, which settled the released order; queued,
+// running, ended and failed with a reversal so.
+type runReversalScene struct {
+	orderFixture
+	running, done, queued, runningRev, ended, failed uuid.UUID
+}
+
+func newReversals(t *testing.T) runReversalScene {
+	t.Helper()
+	f := runReversalScene{orderFixture: newOrders(t), running: id(), done: id(), queued: id(), runningRev: id(), ended: id(), failed: id()}
+	selected := []uuid.UUID{f.released, f.created}
+	settled := id()
+	stmts := []stmt{
+		step(settlementRunSQL, f.tenant, f.running, f.entity, id(), "running", selected, nil, f.actor),
+		step(orderSettlementSQL, f.tenant, settled, f.released, f.entity, 5, f.cc, id(), "100000001", 500, 1, f.actor),
+	}
+	for _, run := range []uuid.UUID{f.done, f.queued, f.runningRev, f.ended, f.failed} {
+		stmts = append(stmts, step(settlementRunSQL, f.tenant, run, f.entity, id(), "completed", selected, nil, f.actor))
+	}
+	stmts = append(stmts, step(runOrderSQL, f.tenant, f.done, f.released, "settled", settled, nil, nil),
+		queuedReversal(f.queued, f.actor), queuedReversal(f.runningRev, f.actor), reversalTo(f.runningRev, "running", nil),
+		queuedReversal(f.ended, f.actor), reversalTo(f.ended, "running", nil), reversalTo(f.ended, "completed", nil),
+		queuedReversal(f.failed, f.actor), reversalTo(f.failed, "failed", []byte(`{"code": "x.y"}`)),
+		queuedReversal(f.done, f.actor), step(reversalOrderSQL, f.tenant, f.done, f.released, "reversed", nil, nil))
+	mustApp(t, f.tenant, func(tx pgx.Tx) error { return all(tx, stmts...) })
+	return f
+}
+
+func TestSettlementRunReversalRules(t *testing.T) {
+	need(t)
+	f := newReversals(t)
+	set := func(run uuid.UUID, assignments string) stmt {
+		return step(`UPDATE controlling.settlement_run SET `+assignments+`, version = version + 1 WHERE id = $1`, run)
+	}
+	refused := func(code, detail any) stmt {
+		return step(reversalOrderSQL, f.tenant, f.done, f.created, "refused", code, detail)
+	}
+	now := time.Now()
+	reversed := func(status, op, by, at, failure any) stmt {
+		return step(reversedRunSQL, f.tenant, id(), f.entity, id(), status, op, by, at, failure, f.actor)
+	}
+	for name, c := range map[string]struct {
+		st   stmt
+		want string
+	}{
+		"a reversal of a running run":                   {queuedReversal(f.running, f.actor), "settlement_run_reversal_completed"},
+		"a reversal without its Operation":              {reversed("queued", nil, f.actor, now, nil), "settlement_run_reversal_shape"},
+		"a reversal without its requester":              {reversed("queued", id(), nil, now, nil), "settlement_run_reversal_shape"},
+		"a reversal without its time":                   {reversed("queued", id(), f.actor, nil, nil), "settlement_run_reversal_shape"},
+		"an Operation without a reversal":               {reversed(nil, id(), nil, nil, nil), "settlement_run_reversal_shape"},
+		"an unknown reversal status":                    {reversed("paused", id(), f.actor, now, nil), "settlement_run_reversal_status_check"},
+		"a failed reversal written without its problem": {reversed("failed", id(), f.actor, now, nil), "settlement_run_reversal_error"},
+		"a problem without a reversal":                  {reversed(nil, nil, nil, nil, []byte(`{}`)), "settlement_run_reversal_error"},
+		"a failed reversal without a problem":           {reversalTo(f.queued, "failed", nil), "settlement_run_reversal_error"},
+		"a running reversal's problem":                  {reversalTo(f.queued, "running", []byte(`{}`)), "settlement_run_reversal_error"},
+		"a reversal taken back":                         {set(f.queued, "reversal_status = NULL, reversal_operation_id = NULL, reversal_requested_by = NULL, reversal_requested_at = NULL"), "its reversal does not move from queued to none"},
+		"a queued reversal completed":                   {reversalTo(f.queued, "completed", nil), "its reversal does not move from queued to completed"},
+		"a running reversal queued again":               {reversalTo(f.runningRev, "queued", nil), "its reversal does not move from running to queued"},
+		"a completed reversal failed":                   {reversalTo(f.ended, "failed", []byte(`{}`)), "its reversal does not move from completed to failed"},
+		"a reversal's Operation changed":                {set(f.runningRev, "reversal_operation_id = gen_random_uuid()"), "operation, requester and problem do not change"},
+		"a reversal's requester changed":                {set(f.queued, "reversal_requested_by = gen_random_uuid()"), "operation, requester and problem do not change"},
+		"a reversal's time changed":                     {set(f.queued, "reversal_requested_at = now() - interval '1 day'"), "operation, requester and problem do not change"},
+		"a failed reversal's problem changed":           {set(f.failed, `reversal_error = '{"code": "z"}'`), "operation, requester and problem do not change"},
+		"a reversed run failed":                         {set(f.ended, `status = 'failed', error = '{}'`), "it is completed, so it changes no more"},
+		"a reversed run's problem":                      {set(f.ended, `error = '{}'`), "it is completed, so it changes no more"},
+		"a reversed run's orders changed":               {set(f.ended, `selected_order_ids = '{}'`), "orders do not change"},
+		"a run whose reversal failed, failed":           {set(f.failed, `status = 'failed', error = '{}'`), "it is completed, so it changes no more"},
+		"an order's second outcome":                     {step(reversalOrderSQL, f.tenant, f.done, f.released, "refused", "x.y", "d"), "settlement_run_reversal_order_pkey"},
+		"an outcome of no order of the run":             {refused("x.y", "d"), "settlement_run_reversal_order_run_order"},
+		"an outcome of no run":                          {step(reversalOrderSQL, f.tenant, id(), f.released, "reversed", nil, nil), "settlement_run_reversal_order_run_order"},
+		"refused without its problem":                   {step(reversalOrderSQL, f.tenant, f.done, f.released, "refused", nil, nil), "settlement_run_reversal_order_shape"},
+		"refused without its detail":                    {step(reversalOrderSQL, f.tenant, f.done, f.released, "refused", "x.y", nil), "settlement_run_reversal_order_shape"},
+		"reversed with a problem":                       {step(reversalOrderSQL, f.tenant, f.done, f.released, "reversed", "x.y", "d"), "settlement_run_reversal_order_shape"},
+		"a refusal's empty code":                        {step(reversalOrderSQL, f.tenant, f.done, f.released, "refused", "", "d"), "settlement_run_reversal_order_code_check"},
+		"a refusal's empty detail":                      {step(reversalOrderSQL, f.tenant, f.done, f.released, "refused", "x.y", ""), "settlement_run_reversal_order_detail_check"},
+		"an unknown outcome":                            {step(reversalOrderSQL, f.tenant, f.done, f.released, "pending", nil, nil), "settlement_run_reversal_order_outcome_check"},
+		"an outcome changed":                            {step(`UPDATE controlling.settlement_run_reversal_order SET outcome = 'refused' WHERE run_id = $1`, f.done), "permission denied"},
+		"an outcome deleted":                            {step(`DELETE FROM controlling.settlement_run_reversal_order WHERE run_id = $1`, f.done), "permission denied"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			failsWith(t, f.try(t, c.st.sql, c.st.args...), c.want)
+		})
+	}
+	t.Run("a queued reversal runs and completes, or fails", func(t *testing.T) {
+		if err := asApp(t, f.tenant, func(tx pgx.Tx) error {
+			return all(tx, reversalTo(f.queued, "running", nil), reversalTo(f.queued, "completed", nil), reversalTo(f.runningRev, "failed", []byte(`{}`)))
+		}); err != nil {
+			t.Errorf("a reversal moving on: %v", err)
+		}
+	})
+	t.Run("another tenant sees none", func(t *testing.T) {
+		var n int
+		mustApp(t, id(), func(tx pgx.Tx) error {
+			return tx.QueryRow(t.Context(), `SELECT count(*) FROM controlling.settlement_run_reversal_order`).Scan(&n)
+		})
+		if n != 0 {
+			t.Errorf("reversal outcomes another tenant sees: got %d, want 0", n)
+		}
+	})
+}
+
+// TestSettlementRunReversalOrderAsOwner (T60n, migration 000517): past the
+// grants, as the owner, a reversal's outcome is neither changed nor
+// deleted.
+func TestSettlementRunReversalOrderAsOwner(t *testing.T) {
+	need(t)
+	f := newReversals(t)
+	ctx := context.Background()
+	for name, sql := range map[string]string{
+		"changed": `UPDATE controlling.settlement_run_reversal_order SET outcome = 'refused', refusal_code = 'x', refusal_detail = 'd' WHERE run_id = $1`,
+		"deleted": `DELETE FROM controlling.settlement_run_reversal_order WHERE run_id = $1`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			tx, err := testDB.Begin(ctx)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer tx.Rollback(ctx)
+			if _, err := tx.Exec(ctx, "SELECT set_config('app.tenant_id', $1, true)", f.tenant.String()); err != nil {
+				t.Fatal(err)
+			}
+			failsWith(t, exec(tx, sql, f.done), "is insert-only")
+		})
+	}
+}
+
+// TestSettlementRunReversalDownRefused: 000517's down migration refuses
+// to drop a run's reversal, the record of what a person asked for and
+// what became of each order (06 §6.4), whichever tenant holds it.
+func TestSettlementRunReversalDownRefused(t *testing.T) {
+	need(t)
+	down := migrationNamed(t, "000517_settlement_run_reversal").Down
+	t.Run("a run's reversal", func(t *testing.T) {
+		tenant, run, actor := id(), id(), id()
+		downRefused(t, down, tenant,
+			[]stmt{step(settlementRunSQL, tenant, run, id(), id(), "completed", []uuid.UUID{}, nil, actor), queuedReversal(run, actor)},
+			"settlement run reversals exist")
+	})
+	t.Run("an order's outcome", func(t *testing.T) {
+		// An outcome whose run's reversal is taken away, past the run's
+		// trigger (replica role): the guard reads the outcomes too.
+		f := newReversals(t)
+		downRefused(t, down, f.tenant, []stmt{step(`SET LOCAL session_replication_role = replica`),
+			step(`UPDATE controlling.settlement_run SET reversal_status = NULL, reversal_operation_id = NULL, reversal_requested_by = NULL,
+				reversal_requested_at = NULL, reversal_error = NULL WHERE reversal_status IS NOT NULL`),
+			step(`SET LOCAL session_replication_role = origin`)}, "settlement run reversals exist")
+	})
 }

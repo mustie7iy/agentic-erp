@@ -4048,9 +4048,16 @@
         "c": []
        },
        {
+        "s": "D",
+        "t": "A controller reverses a completed settlement run as a whole: a long-running reversal that reverses each settlement the run posted through the single settlement's reversal and its rules alone, reports per order the settlement it reversed or why its reversal was refused, one refusal not stopping the others, shows the run reversed, partly reversed or not reversed with its counts, and refuses a second reversal of the run",
+        "r": "T60n · migration 000517 · internal/controlling/settlementrunreversal.go, settlementreversal.go reverseSettlement · internal/workflows/settlement.go SettlementRunReversal · POST /v1/internal-order-settlement-runs/{id}:reverse · ADR-0064 As built T60n · scripts/walkthrough.sh step_order_settlement (order_settlement_run_reversal)",
+        "src": "split:T60e · adr:ADR-0064",
+        "c": []
+       },
+       {
         "s": "T",
-        "t": "later: order settlement variants: settlement to assets under construction and G/L accounts, settlement through a settlement cost element, settlement as a close task, reversing into a later period when the settled one is closed, a run's selection by order type or code range (once orders carry a type), reversing a whole settlement run",
-        "r": "docs/design/plan-breadth-week1.md §T60e, Later · docs/design/plan-depth-1.md §T60i, Later · ADR-0064 As built T60l, decided by default 1 and 5",
+        "t": "later: order settlement variants: settlement to assets under construction and G/L accounts, settlement through a settlement cost element, settlement as a close task, reversing into a later period when the settled one is closed, a run's selection by order type or code range (once orders carry a type), repeating a run's reversal for the settlements it refused or a failed reversal left, reversing a failed run's settlements as a whole",
+        "r": "docs/design/plan-breadth-week1.md §T60e, Later · docs/design/plan-depth-1.md §T60i, Later · ADR-0064 As built T60l, decided by default 1 and 5 · ADR-0064 As built T60n, decided by default 1, 2 and 6",
         "src": "po:2026-11-10 · design:07 §7.6 · adr:ADR-0050 · adr:ADR-0064",
         "c": []
        },
