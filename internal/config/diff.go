@@ -104,6 +104,10 @@ var tierRules = []struct {
 	// The ABC shares decide which cycle counting indicators an analysis
 	// proposes, which a person then applies; nothing is posted (S2c3).
 	{rx(`^companies\[\*\]\.cycle_count_abc_shares`), TierOperational},
+	// Confirming on a later date than asked for posts nothing: it decides
+	// what new sales order confirmations promise and when (ADR-0082 As
+	// built S2j3), as the ABC shares decide what an analysis proposes.
+	{rx(`^companies\[\*\]\.availability(\.|$)`), TierOperational},
 	// A payment tolerance decides what an incoming payment writes off to
 	// the profit and loss account (T75f): tier 3, as the accounts it posts
 	// to are.

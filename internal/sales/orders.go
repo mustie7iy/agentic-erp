@@ -164,7 +164,8 @@ func orderQuery(extra string) string {
 		itemsJSON("sales_order_item", "sales_order_id", "o",
 			`, 'delivered_quantity', trim_scale(t.delivered_quantity)::text, 'in_delivery_quantity', trim_scale(t.in_delivery_quantity)::text,
 				'confirmed_quantity', trim_scale(t.confirmed_quantity)::text, 'lead_time', CASE WHEN t.lead_time_quantity IS NOT NULL THEN
-					json_build_object('quantity', trim_scale(t.lead_time_quantity)::text, 'date', to_char(t.lead_time_date, 'YYYY-MM-DD"T00:00:00Z"')) END,
+					json_build_object('quantity', trim_scale(t.lead_time_quantity)::text, 'date', to_char(t.lead_time_date, 'YYYY-MM-DD"T00:00:00Z"'),
+					'later', t.lead_time_later) END,
 				'billed_quantity', trim_scale(t.billed_quantity)::text,
 				'returned_quantity', trim_scale(t.returned_quantity)::text, 'removed_in_change', t.removed_in_change`+extra) + `,
 		o.capture, o.version, o.created_at, o.created_by, o.updated_at, o.updated_by

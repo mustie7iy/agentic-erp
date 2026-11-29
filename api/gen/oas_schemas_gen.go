@@ -78442,8 +78442,9 @@ type MaterialPlanCreate struct {
 	// The material's replenishment lead time at the plant in calendar days (S2j2; SAP MARC-WZEIT, from
 	// memory): how long the plant takes to have more of it. The availability check of a sales order
 	// delivering from the plant (`confirmSalesOrder`) confirms in full an item of the material asked for
-	// on or after the company's date today plus it, what the stock does not cover resting on it. Absent:
-	// none, and the check counts the stock alone.
+	// on or after the company's date today plus it, what the stock does not cover resting on it, and,
+	// where the order's company confirms on a later date than asked for (S2j3), one asked for sooner, the
+	// rest on the day it ends. Absent: none, and the check counts the stock alone.
 	ReplenishmentLeadTimeDays OptInt32 `json:"replenishment_lead_time_days"`
 }
 
@@ -121743,8 +121744,20 @@ type SalesOrderItem struct {
 	// lead time plus the material's lead time, on or before the requested delivery date that check was
 	// for. A later change that asks for an earlier date, or checks the item again for a date the lead time
 	// does not reach, keeps the part (less stock that arrived since) and this day, so it may fall after
-	// the order's requested delivery date as it is now. Absent with `lead_time_quantity`.
+	// the order's requested delivery date as it is now. Where the item's company confirms on a later date
+	// than asked for (S2j3), a check for a date the lead time does not reach confirms the part for this
+	// day, after the requested delivery date: the item's later schedule line (`schedule_lines`). Absent
+	// with `lead_time_quantity`.
 	LeadTimeDate OptDate `json:"lead_time_date"`
+	// What the availability check confirmed of the item by day (S2j3; SAP's schedule lines, from memory),
+	// the earlier first: `confirmed_quantity` less a part confirmed later on the requested delivery date,
+	// and that part, if any, on the day the replenishment lead time ends (`lead_time_date`), later than
+	// asked for, which only a company that confirms on a later date than asked for gives (its
+	// configuration's `companies[].availability.later_confirmation`). Each line is more than zero, and the
+	// lines add up to `confirmed_quantity`. An outbound delivery takes a later line from its day
+	// (`createOutboundDelivery`), and the planning run counts it due then. Absent with
+	// `confirmed_quantity`, and empty for an item confirmed nothing.
+	ScheduleLines []SalesOrderScheduleLine `json:"schedule_lines"`
 	// The quantity billed so far by the order's billing documents (`createBillingDocument`), in the item's
 	// unit; at most `delivered_quantity`.
 	BilledQuantity Quantity `json:"billed_quantity"`
@@ -121855,6 +121868,11 @@ func (s *SalesOrderItem) GetLeadTimeQuantity() OptQuantity {
 // GetLeadTimeDate returns the value of LeadTimeDate.
 func (s *SalesOrderItem) GetLeadTimeDate() OptDate {
 	return s.LeadTimeDate
+}
+
+// GetScheduleLines returns the value of ScheduleLines.
+func (s *SalesOrderItem) GetScheduleLines() []SalesOrderScheduleLine {
+	return s.ScheduleLines
 }
 
 // GetBilledQuantity returns the value of BilledQuantity.
@@ -121972,6 +121990,11 @@ func (s *SalesOrderItem) SetLeadTimeDate(val OptDate) {
 	s.LeadTimeDate = val
 }
 
+// SetScheduleLines sets the value of ScheduleLines.
+func (s *SalesOrderItem) SetScheduleLines(val []SalesOrderScheduleLine) {
+	s.ScheduleLines = val
+}
+
 // SetBilledQuantity sets the value of BilledQuantity.
 func (s *SalesOrderItem) SetBilledQuantity(val Quantity) {
 	s.BilledQuantity = val
@@ -122076,6 +122099,48 @@ func (s *SalesOrderPage) SetNextPageToken(val OptString) {
 }
 
 func (*SalesOrderPage) listSalesOrdersRes() {}
+
+// A quantity of a sales order item confirmed for delivery on a day (S2j3).
+// Ref: #/components/schemas/SalesOrderScheduleLine
+type SalesOrderScheduleLine struct {
+	// The line's number within the item, the earlier day first.
+	LineNo int32 `json:"line_no"`
+	// The day it is confirmed for: the order's requested delivery date, or a later line's day. Absent on
+	// the first line of an order asked for no date.
+	Date OptDate `json:"date"`
+	// What is confirmed for that day, in the item's unit.
+	ConfirmedQuantity Quantity `json:"confirmed_quantity"`
+}
+
+// GetLineNo returns the value of LineNo.
+func (s *SalesOrderScheduleLine) GetLineNo() int32 {
+	return s.LineNo
+}
+
+// GetDate returns the value of Date.
+func (s *SalesOrderScheduleLine) GetDate() OptDate {
+	return s.Date
+}
+
+// GetConfirmedQuantity returns the value of ConfirmedQuantity.
+func (s *SalesOrderScheduleLine) GetConfirmedQuantity() Quantity {
+	return s.ConfirmedQuantity
+}
+
+// SetLineNo sets the value of LineNo.
+func (s *SalesOrderScheduleLine) SetLineNo(val int32) {
+	s.LineNo = val
+}
+
+// SetDate sets the value of Date.
+func (s *SalesOrderScheduleLine) SetDate(val OptDate) {
+	s.Date = val
+}
+
+// SetConfirmedQuantity sets the value of ConfirmedQuantity.
+func (s *SalesOrderScheduleLine) SetConfirmedQuantity(val Quantity) {
+	s.ConfirmedQuantity = val
+}
 
 // What a direct upload of a customer's purchase order will carry.
 // Ref: #/components/schemas/SalesOrderUploadCreate

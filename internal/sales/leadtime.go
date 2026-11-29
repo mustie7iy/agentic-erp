@@ -2,6 +2,7 @@ package sales
 
 import (
 	"context"
+	"fmt"
 	"math/big"
 	"time"
 
@@ -21,7 +22,13 @@ import (
 // such an item in full: what the stock covers first, and the rest on the
 // lead time, which the item names with the day the lead time ends. An
 // order asked for sooner, or for no date, is checked against the stock
-// alone, and so is a material without a lead time at the plant.
+// alone, and so is a material without a lead time at the plant, unless
+// its company confirms on a later date than asked for (S2j3; ADR-0082 As
+// built S2j3, companies[].availability.later_confirmation): then such an
+// item is confirmed in two schedule lines, what the stock covers on the
+// requested date and the rest on the day the lead time ends, which is
+// later. The rest is the item's part on the lead time, marked Later, and
+// its outbound deliveries take it only from that day (OrderItem.open).
 
 // LeadTimes is what the availability check reads of materials'
 // replenishment lead times at a plant, in days: the mrp context's
@@ -34,20 +41,26 @@ type LeadTimes interface {
 // LeadPart is the part of an item's confirmed quantity that rests on its
 // material's replenishment lead time: what the plant's stock did not
 // cover when the check confirmed it, in the item's unit, and the day the
-// lead time ends.
+// lead time ends. Later is set when the check confirmed it for that day
+// because it is later than the requested delivery date (S2j3): the
+// item's second schedule line.
 type LeadPart struct {
 	Quantity string    `json:"quantity"`
 	Date     time.Time `json:"date"`
+	Later    bool      `json:"later,omitempty"`
 }
 
 // leadTime is a material's lead time at the plant as a check counts it:
 // its days, the day it ends from the company's date today, and whether
 // the order is asked for on or after that day (reached), so its items of
-// the material are confirmed in full.
+// the material are confirmed in full; later when it is not reached but
+// the company confirms on a later date than asked for (S2j3), so they are
+// confirmed in full all the same, the rest on that later day.
 type leadTime struct {
 	days    int32
 	ends    time.Time
 	reached bool
+	later   bool
 }
 
 // judged is a lead time of days judged on today for an order asked for
@@ -59,8 +72,10 @@ func judged(today, requested time.Time, days int32) leadTime {
 }
 
 // leadTimesOf are the lead times of the materials at the order's plant,
-// judged on the company's date today; none for an order asked for no
-// delivery date, which is checked against the stock alone, as for today.
+// judged on the company's date today, each later where the date does not
+// reach it and the company confirms on a later date than asked for
+// (S2j3); none for an order asked for no delivery date, which is checked
+// against the stock alone, as for today.
 func (e *Endpoints) leadTimesOf(ctx context.Context, o Order, le tenancy.Entity, ids []uuid.UUID) (map[uuid.UUID]leadTime, error) {
 	if o.DeliveryDate == nil {
 		return nil, nil
@@ -73,9 +88,16 @@ func (e *Endpoints) leadTimesOf(ctx context.Context, o Order, le tenancy.Entity,
 	if err != nil {
 		return nil, err
 	}
+	cfg, _, err := e.Settings.Document(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("sales: availability settings of company %s: %w", le.Code, err)
+	}
+	confirmsLater := cfg.Company(le.Code).ConfirmsLater()
 	out := make(map[uuid.UUID]leadTime, len(days))
 	for m, d := range days {
-		out[m] = judged(today.Date, *o.DeliveryDate, d)
+		lt := judged(today.Date, *o.DeliveryDate, d)
+		lt.later = !lt.reached && confirmsLater
+		out[m] = lt
 	}
 	return out, nil
 }
@@ -83,23 +105,25 @@ func (e *Endpoints) leadTimesOf(ctx context.Context, o Order, le tenancy.Entity,
 // onLead is the part of what an item confirms that rests on the lead
 // time, nil for none. beyond is what the stock does not reach of what it
 // confirms. An item confirmed in full on its lead time (full) rests all
-// of that on it, until lt ends; any other keeps as much of that as rested
-// on the lead time before, until the day that did: a check of stock
+// of that on it, until lt ends, Later when lt is later than the order's
+// date (S2j3); any other keeps as much of that as rested on the lead time
+// before, until the day that did and as Later as it was: a check of stock
 // alone never moves a promise onto the lead time, and stock that arrived
 // since takes its place.
 func onLead(it OrderItem, beyond *big.Rat, full bool, lt leadTime) *LeadPart {
 	var part *big.Rat
 	var ends time.Time
+	later := false
 	switch {
 	case full:
-		part, ends = beyond, lt.ends
+		part, ends, later = beyond, lt.ends, lt.later
 	case it.LeadTime != nil:
-		part, ends = money.MinRat(beyond, money.ParseRat(it.LeadTime.Quantity)), it.LeadTime.Date
+		part, ends, later = money.MinRat(beyond, money.ParseRat(it.LeadTime.Quantity)), it.LeadTime.Date, it.LeadTime.Later
 	default:
 		return nil
 	}
 	if part.Sign() <= 0 {
 		return nil
 	}
-	return &LeadPart{Quantity: money.PlainQuantity(part), Date: ends}
+	return &LeadPart{Quantity: money.PlainQuantity(part), Date: ends, Later: later}
 }

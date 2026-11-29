@@ -1052,4 +1052,14 @@ func TestInventoryAccounts(t *testing.T) {
 	if _, ok := none.InventoryClass("3000"); ok {
 		t.Error("a company the configuration lacks: got a class, want none")
 	}
+	if none.ConfirmsLater() || cfg.Companies[0].ConfirmsLater() {
+		t.Error("a company the configuration lacks, and one naming no availability: got later confirmation, want none (the default)")
+	}
+	cfg.Companies[0].Availability.LaterConfirmation = true
+	if !cfg.Companies[0].ConfirmsLater() {
+		t.Error("a company confirming later: got no later confirmation, want it")
+	}
+	if got := classify("companies[1000].availability.later_confirmation"); got != TierOperational {
+		t.Errorf("later confirmation's tier: got %v, want %v", got, TierOperational)
+	}
 }

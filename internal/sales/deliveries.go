@@ -211,7 +211,7 @@ func (e *Endpoints) notAfterToday(ctx context.Context, company string, date time
 // deliverable checks a delivery confirmation's items against the order's
 // (takeable), naming the request's items[i].item_no.
 func deliverable(o Order, in []DeliveryItemInput) error {
-	return takeable(o, in, "A delivery", "item_no")
+	return takeable(o, in, "A delivery", "item_no", nil) // of items no check confirmed, so none on a later day
 }
 
 // takeable checks the items a delivery or an outbound delivery takes of
@@ -219,11 +219,12 @@ func deliverable(o Order, in []DeliveryItemInput) error {
 // order, once, with a quantity more than zero in the item's unit that is
 // at most the item's open quantity, what was ordered (what was confirmed
 // of an item the availability check confirmed, S2j) less what is
-// delivered and what outbound deliveries hold (ADR-0083 §4); a removed
+// delivered and what outbound deliveries hold (ADR-0083 §4), less a part
+// confirmed for a day after day (S2j3; nil: none held back); a removed
 // item (T78e) takes none. Every refusal names the request's own field
 // (items[i].noField or .quantity), and the last the item with what is
 // open of it.
-func takeable(o Order, in []ItemQuantity, document, noField string) error {
+func takeable(o Order, in []ItemQuantity, document, noField string, day *time.Time) error {
 	ordered := make(map[int32]OrderItem, len(o.Items))
 	for _, it := range o.Items {
 		ordered[it.ItemNo] = it
@@ -239,7 +240,7 @@ func takeable(o Order, in []ItemQuantity, document, noField string) error {
 			if !ok {
 				return "", nil, false
 			}
-			return it.Unit, it.open(), true
+			return it.Unit, it.openOn(o.DeliveryDate, day), true
 		},
 		otherUnit: func(no int32, unit string) string {
 			return fmt.Sprintf("Item %d of sales order %s is in %s; its delivery is in that unit.", no, o.DocumentNumber, unit)
@@ -257,6 +258,9 @@ func takeable(o Order, in []ItemQuantity, document, noField string) error {
 	}
 	if it.Confirmed != nil {
 		confirmed = ", " + *it.Confirmed + " confirmed as available"
+	}
+	if l := it.notYet(o.DeliveryDate, day); l != nil {
+		confirmed += fmt.Sprintf(", %s of it for %s", l.Quantity, l.Date.Format(time.DateOnly))
 	}
 	return problem.Invalid("sales.exceeds_open_quantity", short.quantityField, fmt.Sprintf(
 		"Item %d of sales order %s has %s %s open for delivery (%s ordered%s, %s delivered%s); %s is more.",

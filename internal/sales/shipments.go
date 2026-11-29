@@ -67,7 +67,8 @@ type ShipInput struct {
 // sales.order_credit_blocked). Named items are checked as a delivery's
 // are (taking), the refusals naming the request's items[i].order_item_no
 // and items[i].quantity: each at most what is open, ordered less
-// delivered less what deliveries hold (422 sales.exceeds_open_quantity);
+// delivered less what deliveries hold, less a part confirmed for a later
+// day still to come (S2j3) (422 sales.exceeds_open_quantity);
 // without items each item of Open takes what is open of it, and an order
 // with nothing open of them is refused (422 sales.nothing_to_deliver
 // naming sales_order_id). Each quantity is an assignment, which adds it
@@ -85,14 +86,18 @@ func (e *Endpoints) Ship(ctx context.Context, in ShipInput) (Shipped, error) {
 	if err := shippable(o); err != nil {
 		return Shipped{}, err
 	}
+	day, err := e.deliveryDay(ctx, o)
+	if err != nil {
+		return Shipped{}, err
+	}
 	items := in.Items
 	if items == nil {
-		items = openItems(o, in.Open)
+		items = openItems(o, in.Open, day)
 		if len(items) == 0 {
 			return Shipped{}, problem.Invalid("sales.nothing_to_deliver", "sales_order_id", "Sales order "+o.DocumentNumber+
 				" has nothing open to deliver of the items a delivery takes: what was ordered is delivered or held by other deliveries.")
 		}
-	} else if err := takeable(o, items, "An outbound delivery", "order_item_no"); err != nil {
+	} else if err := takeable(o, items, "An outbound delivery", "order_item_no", day); err != nil {
 		return Shipped{}, err
 	}
 	names, err := e.Partners.Names(ctx, []uuid.UUID{o.CustomerID})
@@ -144,15 +149,16 @@ func (it OrderItem) open() *big.Rat {
 	return open.Sub(open, money.ParseRat(it.InDelivery))
 }
 
-// openItems are the open quantities of the order's items that nos name,
-// by item number, leaving out a removed item and one with nothing open.
-func openItems(o Order, nos []int32) []ItemQuantity {
+// openItems are the open quantities of the order's items that nos name
+// for a delivery made on day (openOn), by item number, leaving out a
+// removed item and one with nothing open.
+func openItems(o Order, nos []int32, day *time.Time) []ItemQuantity {
 	var out []ItemQuantity
 	for _, it := range o.Items {
 		if it.RemovedInChange != nil || !slices.Contains(nos, it.ItemNo) {
 			continue
 		}
-		if open := it.open(); open.Sign() > 0 {
+		if open := it.openOn(o.DeliveryDate, day); open.Sign() > 0 {
 			out = append(out, ItemQuantity{ItemNo: it.ItemNo, Quantity: money.PlainQuantity(open), Unit: it.Unit})
 		}
 	}
