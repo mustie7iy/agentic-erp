@@ -30,8 +30,9 @@ type ScheduleLine struct {
 // later is the item's part confirmed for a day later than the order's
 // requested date (requested, nil for none), nil when it has none: a part
 // on the lead time the check confirmed Later, while its day is still
-// after the requested date (a change of that date alone checks nothing
-// again, so a date asked for after it takes the part onto that date's
+// after the requested date (a change of that date checks the item again
+// only while its material has a lead time at the plant, rechecked, so a
+// date asked for after it takes the part of any other onto that date's
 // line).
 func (it OrderItem) later(requested *time.Time) *LeadPart {
 	l := it.LeadTime

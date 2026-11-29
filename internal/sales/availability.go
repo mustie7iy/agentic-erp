@@ -144,21 +144,37 @@ func promised(ps []promise, plant *uuid.UUID) map[string]any {
 }
 
 // availability checks the items of an order with a plant whose row lock
-// the caller holds, those check selects (checkPlan), and writes and
-// returns what each confirms, in item order; o's requested delivery date
-// is the one the check is for, and le its company, whose date today the
-// materials' lead times are counted from. The order of its steps is
-// what makes it safe: the materials' locks first (lockMaterials), then
-// what is promised (demand) before the stock (Stock.PlantStock), so a
-// goods issue committed between the two reads counts out of the stock
-// but still in the demand and the check promises less, never more.
-func (e *Endpoints) availability(ctx context.Context, tx pgx.Tx, o Order, le tenancy.Entity, items []OrderItem, check func(OrderItem) bool) ([]promise, error) {
+// the caller holds, those check selects, and writes and returns what each
+// confirms, in item order; o's requested delivery date is the one the
+// check is for, and le its company, whose date today the materials' lead
+// times are counted from. check is told whether the item's material has a
+// lead time at the plant that the order's date is judged against (judged:
+// S2j2, S2j3), which a change of the requested delivery date alone checks
+// again (rechecked). The order of its steps is what makes it safe: the
+// lead times, planning data read without a lock (ADR-0084 As built), and
+// then the materials' locks (lockMaterials), under which what is promised
+// (demand) is read before the stock (Stock.PlantStock), so a goods issue
+// committed between the two reads counts out of the stock but still in
+// the demand and the check promises less, never more.
+func (e *Endpoints) availability(ctx context.Context, tx pgx.Tx, o Order, le tenancy.Entity, items []OrderItem,
+	check func(it OrderItem, judged bool) bool) ([]promise, error) {
 	if o.PlantID == nil {
 		return nil, nil
 	}
-	plan, err := e.checkPlan(ctx, items, check)
+	plan, err := e.checkPlan(ctx, items, func(it OrderItem) bool { return check(it, true) })
 	if err != nil || len(plan.checked) == 0 {
 		return nil, err // nothing to check: no lock, no read
+	}
+	leads, err := e.leadTimesOf(ctx, o, le, plan.ids)
+	if err != nil {
+		return nil, err
+	}
+	plan = plan.narrowed(func(it OrderItem) bool {
+		_, judged := leads[*it.MaterialID]
+		return check(it, judged)
+	})
+	if len(plan.checked) == 0 {
+		return nil, nil // a change of the date alone, of no item it is judged for: no lock, no more reads
 	}
 	if err := lockMaterials(ctx, tx, *o.PlantID, plan.ids); err != nil {
 		return nil, err
@@ -168,10 +184,6 @@ func (e *Endpoints) availability(ctx context.Context, tx pgx.Tx, o Order, le ten
 		return nil, err
 	}
 	if err := e.addStock(ctx, *o.PlantID, plan.ids, available); err != nil {
-		return nil, err
-	}
-	leads, err := e.leadTimesOf(ctx, o, le, plan.ids)
-	if err != nil {
 		return nil, err
 	}
 	out := available.allocate(plan, leads)
@@ -217,6 +229,21 @@ func (e *Endpoints) checkPlan(ctx context.Context, items []OrderItem, check func
 	// As PostgreSQL orders uuids (bytewise): the order lockMaterials takes their locks in.
 	slices.SortFunc(p.ids, func(a, b uuid.UUID) int { return bytes.Compare(a[:], b[:]) })
 	return p, nil
+}
+
+// narrowed is the plan with the checked items selected does not select
+// kept instead: they keep what they confirmed, which counts as promised.
+func (p plan) narrowed(selected func(OrderItem) bool) plan {
+	checked, kept := []OrderItem(nil), slices.Clone(p.kept)
+	for _, it := range p.checked {
+		if selected(it) {
+			checked = append(checked, it)
+		} else {
+			kept = append(kept, it)
+		}
+	}
+	p.checked, p.kept = checked, kept
+	return p
 }
 
 // lockMaterials takes, for each material in order, the transaction's

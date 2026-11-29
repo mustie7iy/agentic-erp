@@ -159,9 +159,10 @@ func TestLaterLineDelivered(t *testing.T) {
 
 // TestLaterLineOnAChange: a change of the item's quantity checks it
 // again, the rest later from the change's day; a change of the requested
-// date alone checks nothing again, and a date asked for on or after the
-// later line's day takes the line onto it, which a delivery then takes
-// at once.
+// date to one on or after the later line's day checks it again too
+// (TestRecheckOnADateChange), in time for the lead time, so the part on
+// it is no longer later and the item has one line, which a delivery then
+// takes at once.
 func TestLaterLineOnAChange(t *testing.T) {
 	e := confirmingLater(t)
 	id := e.askedFor(t, "2099-01-05", e.ofMaterial(e.bracket, "12 BOX"))
@@ -174,7 +175,7 @@ func TestLaterLineOnAChange(t *testing.T) {
 	later := time.Date(2099, 1, 20, 0, 0, 0, 0, time.UTC)
 	o = e.changedOn(t, id, sales.OrderChangeInput{DeliveryDateSet: true, DeliveryDate: &later})
 	if got := linesOf(t, o) + "; " + onLeadOf(t, o); got != "1:2099-01-20 13 BOX; 3 BOX until 2099-01-11" {
-		t.Errorf("asked for after the later line's day: got %s, want one line, the part on the lead time kept", got)
+		t.Errorf("asked for after the later line's day: got %s, want one line, the part on the lead time in time", got)
 	}
 	d, _ := e.Must(201, "POST", deliveries, e.create(id.String()), "")
 	if got := fmt.Sprint(rows(t, d, "items")[0]["quantity"]); got != "map[unit:BOX value:13]" {
