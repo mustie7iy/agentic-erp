@@ -106414,16 +106414,16 @@ type PurchaseOrderItem struct {
 	AccountAssignment OptString `json:"account_assignment"`
 	// Cost center the item is charged to, with `account_assignment` `cost_center`.
 	CostCenterID OptUUID `json:"cost_center_id"`
-	// Over-delivery tolerance in percent (0-100; 422 `procurement.invalid_tolerance` otherwise): the
-	// item's goods receipts take in at most its ordered quantity plus this share of it, a receipt beyond
-	// refused and nothing of it received (409 `procurement.over_delivery`); within it, received and valued
-	// as any receipt, at the order price. Absent: the company's `gr_over_delivery_percent`; on an
-	// intercompany order 0, and nothing else (422 `procurement.intercompany_over_delivery`); in an order
-	// change, an item the order has keeps its own.
+	// Over-delivery tolerance in percent (0-100, at most 6 decimals; 422 `procurement.invalid_tolerance`
+	// otherwise): the item's goods receipts take in at most its ordered quantity plus this share of it, a
+	// receipt beyond refused and nothing of it received (409 `procurement.over_delivery`); within it,
+	// received and valued as any receipt, at the order price. Absent: the company's
+	// `gr_over_delivery_percent`; on an intercompany order 0, and nothing else (422
+	// `procurement.intercompany_over_delivery`); in an order change, an item the order has keeps its own.
 	OverDeliveryPct OptDecimal `json:"over_delivery_pct"`
-	// Under-delivery tolerance in percent (0-100; 422 `procurement.invalid_tolerance` otherwise; S1e3,
-	// ADR-0082 As built S1e3; SAP's EKPO-UNTTO, from memory): once its goods receipts have taken in at
-	// least its ordered quantity less this share of it, the item is delivered completely
+	// Under-delivery tolerance in percent (0-100, at most 6 decimals; 422 `procurement.invalid_tolerance`
+	// otherwise; S1e3, ADR-0082 As built S1e3; SAP's EKPO-UNTTO, from memory): once its goods receipts
+	// have taken in at least its ordered quantity less this share of it, the item is delivered completely
 	// (`delivery_completed`) and nothing of it is open, without the order being closed. It values nothing
 	// and refuses no receipt: a later receipt is still taken in up to the over-delivery tolerance. Absent:
 	// the company's `gr_under_delivery_percent` (default 0: complete once the ordered quantity is

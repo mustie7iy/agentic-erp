@@ -586,7 +586,8 @@ received.
   indicator set by hand; tolerances per material or supplier; the
   planning run's open receipts and the liquidity forecast leaving out a
   completed item's rest (procurement's `OpenReceipts`, after batch 101S);
-  invoice tolerances (a money rule, payables).
+  a filter of the order list for orders still to receive; invoice
+  tolerances (a money rule, payables).
 
 ### S1f Item keys of sales and procurement mapped onto materials (pilot)
 

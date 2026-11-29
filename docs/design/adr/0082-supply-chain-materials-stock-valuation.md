@@ -819,8 +819,9 @@ each listed for the product owner).
   orders only).
 - **Under-delivery tolerance** (migration 000509):
   `purchase_order_item.under_delivery_pct`, a decimal percentage from 0
-  to 100 (422 `procurement.invalid_tolerance`, the over-delivery
-  tolerance's code; `purchase_order_item_under_delivery_pct_check` in
+  to 100 with at most six decimals, the column's (422
+  `procurement.invalid_tolerance`, the over-delivery tolerance's code,
+  which now refuses a seventh decimal too rather than rounding it; `purchase_order_item_under_delivery_pct_check` in
   the database), defaulted from the company's new
   `gr_under_delivery_percent` (0-100, default 0, tier 2 as the
   over-delivery percentage beside it), set by a person on the order's
@@ -830,8 +831,8 @@ each listed for the product owner).
   default and may give their own, which changes nothing there, as the
   receipt takes what the issue issued. A change proposed before the
   column existed carries none on its items: its read omits the field and,
-  applied, the kept items keep theirs and an added one takes 0
-  (`writeOrderItems`). The down refuses while any item has one other
+  applied, the kept items keep theirs and an added one, or one added
+  back under a removed item's number, takes 0 (`writeOrderItems`). The down refuses while any item has one other
   than 0.
 - **Delivered completely is derived, never stored** (decided by
   default): an item is `delivery_completed` once something of it is

@@ -283,7 +283,8 @@ func applyContractPrice(item *Item, contract *Contract, it ItemInput, field stri
 // valued values items not yet valued at their price, as an order change
 // adds them to a released order; a draft's are valued as it is released.
 // An item without an under-delivery tolerance (an order change's item
-// proposed before S1e3) keeps the one it has, a new one none.
+// proposed before S1e3) keeps the one it has; one it adds, or adds back
+// under a removed item's number, takes none.
 func writeOrderItems(ctx context.Context, tx pgx.Tx, tenant, id uuid.UUID, items []Item, valued bool) error {
 	n := len(items)
 	nos, materials, descriptions, quantities, units := make([]int32, n), make([]*uuid.UUID, n), make([]string, n), make([]string, n), make([]string, n)
@@ -301,7 +302,7 @@ func writeOrderItems(ctx context.Context, tx pgx.Tx, tenant, id uuid.UUID, items
 			account_assignment, cost_center_id, delivery_date, plant_id, storage_location_id, under_delivery_pct)
 		SELECT $1, $2, n, m, d, q::numeric, u, p, pu, a, t::numeric, tx, ci, CASE WHEN $14 THEN p END, CASE WHEN $14 THEN pu END, aa, cc, dd, pl, sl,
 			coalesce(nullif(ud, '')::numeric, (SELECT c.under_delivery_pct FROM procurement.purchase_order_item c
-				WHERE c.tenant_id = $1 AND c.purchase_order_id = $2 AND c.item_no = x.n), 0)
+				WHERE c.tenant_id = $1 AND c.purchase_order_id = $2 AND c.item_no = x.n AND NOT c.is_removed), 0)
 		FROM unnest($3::int[], $4::uuid[], $5::text[], $6::text[], $7::text[], $8::bigint[], $9::int[], $10::uuid[], $11::text[], $12::text[], $13::int[],
 			$15::text[], $16::uuid[], $17::date[], $18::uuid[], $19::uuid[], $20::text[]) AS x(n, m, d, q, u, p, pu, a, t, tx, ci, aa, cc, dd, pl, sl, ud)
 		ON CONFLICT (tenant_id, purchase_order_id, item_no) DO UPDATE SET material_id = EXCLUDED.material_id, description = EXCLUDED.description,

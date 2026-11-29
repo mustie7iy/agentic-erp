@@ -15,14 +15,16 @@ import (
 // Neither values anything: a receipt is valued as any receipt is.
 
 // tolerance is an order item's delivery tolerance in percent as given,
-// a decimal from 0 to 100 (422 procurement.invalid_tolerance on field
-// otherwise), or the company's def when it gives none.
+// a decimal from 0 to 100 with at most the six decimals its column keeps
+// (422 procurement.invalid_tolerance on field otherwise, rather than
+// rounding it unseen), or the company's def when it gives none.
 func tolerance(pct *string, def, field string) (string, error) {
 	if pct == nil {
 		return def, nil
 	}
-	if r := money.ParseRat(*pct); r == nil || r.Sign() < 0 || r.Cmp(big.NewRat(100, 1)) > 0 {
-		return "", problem.Invalid("procurement.invalid_tolerance", field, "a percentage from 0 to 100")
+	r := money.ParseRat(*pct)
+	if r == nil || r.Sign() < 0 || r.Cmp(big.NewRat(100, 1)) > 0 || !new(big.Rat).Mul(r, big.NewRat(1_000_000, 1)).IsInt() {
+		return "", problem.Invalid("procurement.invalid_tolerance", field, "a percentage from 0 to 100 with at most 6 decimals")
 	}
 	return *pct, nil
 }

@@ -99,7 +99,7 @@ func TestDeliveryTolerances(t *testing.T) {
 // on both), each 0 to 100.
 func TestDeliveryToleranceWrites(t *testing.T) {
 	e := setup(t)
-	for name, pct := range map[string]string{"above 100": "100.5", "below 0": "-1"} {
+	for name, pct := range map[string]string{"above 100": "100.5", "below 0": "-1", "seven decimals": "5.0000001"} {
 		t.Run(name, func(t *testing.T) {
 			e := e.in(t)
 			m := e.Problem(422, "procurement.invalid_tolerance", "POST", "/v1/purchase-orders", fmt.Sprintf(`{"legal_entity_id": %q, "supplier_id": %q,
@@ -136,8 +136,8 @@ func TestDeliveryToleranceWrites(t *testing.T) {
 // proposed before the under-delivery tolerance existed shows none on its
 // items and, applied, keeps the order item's.
 func TestChangeProposedBeforeTolerance(t *testing.T) {
-	e := setup(t)
-	o := e.order(t, items(item(e.office, "10", "EA", "2.50", "EUR", `, "under_delivery_pct": "5"`)), "")
+	e := setupTolerances(t) // the company's 5%: the added item takes none, not the default
+	o := e.order(t, items(item(e.office, "10", "EA", "2.50", "EUR", `, "under_delivery_pct": "2"`)), "")
 	path := "/v1/purchase-orders/" + id(o)
 	e.act(t, path, "release", "")
 	cpath, _ := e.draftChange(t, path, items(item(e.office, "9", "EA", "2.50", "EUR", ""), item(e.office, "1", "EA", "1.00", "EUR", "")))
@@ -151,7 +151,7 @@ func TestChangeProposedBeforeTolerance(t *testing.T) {
 	applied, _ := e.Must(200, "POST", cpath+":submit", "", tag)
 	want(t, "the change", applied, map[string]any{"status": "applied"})
 	order, _ := e.Must(200, "GET", path, "", "")
-	want(t, "the kept item", orderItem(t, order, 0), map[string]any{"under_delivery_pct": "5"})
+	want(t, "the kept item", orderItem(t, order, 0), map[string]any{"under_delivery_pct": "2"})
 	want(t, "the kept item's quantity", orderItem(t, order, 0)["quantity"].(map[string]any), map[string]any{"value": "9"})
 	want(t, "the added item", orderItem(t, order, 1), map[string]any{"under_delivery_pct": "0"})
 }
