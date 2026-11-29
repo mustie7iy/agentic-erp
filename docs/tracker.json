@@ -3810,9 +3810,16 @@
         "c": []
        },
        {
+        "s": "D",
+        "t": "Analytics, what T56i3 leaves (its first part): the analytics agent's run_query, the metric watchers and the metric forecast name a plan category, so they answer the plan metrics they refused (422 analytics.invalid_query: a plan metric needs its category); the forecast refuses a plan plainly",
+        "r": "T56i3 · internal/analytics agent.go queryArgs.PlanCategory, catalog reads_plan; watchers Watcher.PlanCategory, NewWatcher.PlanCategory, Alert.PlanCategory; ForecastSpec.Check ForecastPlan (422 analytics.forecast_plan) · migration 000509_metric_watcher_plan_category · MetricWatcherCreate, MetricWatcher, MetricAlert plan_category · MetricAlertRaisedV1.plan_category · evals/analytics (a cost center's plan variance) · analytics TestAgentAsksAPlan, TestForecastRefusals · endpoint TestForecastRefusals · watchers TestPlanWatcher, TestRefusals · db TestMetricWatcherPlanCategory, TestMetricWatcherPlanCategoryDown · ADR-0044 As built (the plan category in the agent, the watchers and the forecast) · ADR-0077 As built · 03-data-model §3.23 · walkthrough step 81 (plan_variance_question), step 93",
+        "src": "split:T56i3 · adr:ADR-0050",
+        "c": []
+       },
+       {
         "s": "T",
-        "t": "Analytics, what T56i3 leaves: the analytics agent's run_query, the metric watchers and the metric forecast name a plan category, so they answer the plan metrics they refuse today (422 analytics.invalid_query: a plan metric needs its category); plan metrics of several categories side by side in one answer",
-        "r": "T56i3 · internal/analytics agent.go queryArgs, watchers Watcher, ForecastSpec · AnalyticsQuery.plan_category · ADR-0044 As built T56i3 (Not built) · ADR-0050 §7 (agents use the semantic layer)",
+        "t": "Analytics, what T56i3 leaves (the rest): plan metrics of several plan categories side by side in one answer (a query names one category today, so the budget and a forecast are two queries)",
+        "r": "T56i3 · AnalyticsQuery.plan_category (one per query) · ADR-0044 As built T56i3 (Not built)",
         "src": "split:T56i3 · adr:ADR-0050",
         "c": []
        },
@@ -4027,10 +4034,24 @@
         "c": []
        },
        {
+        "s": "D",
+        "t": "A controller settles a company's internal orders up to a period in one run: every released order holding a balance, or the orders named; a preview first, then a long-running run that settles each order through the single order's settlement, records per order its settlement or why it was refused, one refusal not stopping the others, and settles nothing twice when the period is run again",
+        "r": "T60l · migration 000510 · internal/controlling/settlementrun.go, settlementrunwork.go, settlementrunread.go · internal/workflows/settlement.go · ledger.AssignmentBalances.UnsettledOrders · POST /v1/internal-order-settlement-runs, /preview · ADR-0064 As built T60l · scripts/walkthrough.sh step_order_settlement (order_settlement_run)",
+        "src": "split:T60e · adr:ADR-0064",
+        "c": []
+       },
+       {
         "s": "T",
-        "t": "later: order settlement variants: settling many orders in one run, settlement to assets under construction and G/L accounts, settlement through a settlement cost element, settlement as a close task, reversing into a later period when the settled one is closed",
-        "r": "docs/design/plan-breadth-week1.md §T60e, Later · docs/design/plan-depth-1.md §T60i, Later",
-        "src": "po:2026-11-10 · design:07 §7.6 · adr:ADR-0050",
+        "t": "later: order settlement variants: settlement to assets under construction and G/L accounts, settlement through a settlement cost element, settlement as a close task, reversing into a later period when the settled one is closed, a run's selection by order type or code range (once orders carry a type), reversing a whole settlement run",
+        "r": "docs/design/plan-breadth-week1.md §T60e, Later · docs/design/plan-depth-1.md §T60i, Later · ADR-0064 As built T60l, decided by default 1 and 5",
+        "src": "po:2026-11-10 · design:07 §7.6 · adr:ADR-0050 · adr:ADR-0064",
+        "c": []
+       },
+       {
+        "s": "T",
+        "t": "A response-time test of the settlement run's preview before the pilot: the preview reads about three times per order on every page (its settlement rule, its last settlement and whether its receiver is valid on the period's last day), so a company of many released orders may answer a page slowly. To build: a budget test of a preview page at pilot volume (orders and their postings), and the reads batched per page if it does not hold",
+        "r": "internal/controlling/settlementrun.go previewOrder · POST /v1/internal-order-settlement-runs/preview · ADR-0064 As built T60l · settlerun's backlog",
+        "src": "review:batch100",
         "c": []
        }
       ]
@@ -7680,6 +7701,13 @@
       "t": "The analytics source names its permissions (Source.Permissions) in another order than its database path reads them, and the store path (store.Source.permitted) authorizes in Permissions' order to answer as the database path would: Facts lists the plan categories (controlling.plan.read) after the ledgers and before the centers and every company's accounts, journal and other lists, and reads ledger.account.read first through /v1/accounts only when it builds no journal lines, while Permissions names controlling.plan.read after the datasets before it. So a caller lacking two of them can be refused naming one permission on the database path and another on the store path (refused either way: no security effect). To build: Permissions in Facts' read order for every set of datasets, with a test that both paths name the same missing permission",
       "r": "internal/analytics source.go Permissions, Facts, FactDatasets · plan.go readPlanCategories · store/store.go permitted · ADR-0044 · ccplan's backlog",
       "src": "review:batch99",
+      "c": []
+     },
+     {
+      "s": "T",
+      "t": "An alert's reader does not see the filters of the watcher that raised it: GET /v1/metric-alerts and the MetricAlertRaised event name the watcher, its metric, plan category, grain and condition, but not the filters (dimensions and values) the figures were read under, so a reader of an alert on a filtered watcher must read the watcher to know what was measured. To build: the alert (and, additively, the event) carries the watcher's filters as they were when it was raised",
+      "r": "internal/analytics/watchers evaluate.go (alertSelect, the event's payload) · MetricAlert · MetricAlertRaisedV1 · ADR-0077 §5 · planquery's backlog",
+      "src": "review:batch100",
       "c": []
      }
     ]

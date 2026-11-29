@@ -52,6 +52,8 @@ func forecastProblem(err error) error {
 	switch fe.Code {
 	case analytics.ForecastRatio:
 		return problem.Unprocessable("analytics.forecast_ratio", fe.Detail)
+	case analytics.ForecastPlan:
+		return problem.Unprocessable("analytics.forecast_plan", fe.Detail)
 	case analytics.ForecastHistoryShort:
 		return problem.Unprocessable("analytics.forecast_history_short", fe.Detail)
 	case analytics.ForecastCurrencies:

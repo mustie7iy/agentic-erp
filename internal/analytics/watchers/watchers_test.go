@@ -287,10 +287,19 @@ func TestRefusals(t *testing.T) {
 		"currency of a count": {`"name": "x", "metric": "invoice_count", "grain": "year", "condition": {"kind": "above", "value": "1", "currency": "EUR"}`, "analytics.invalid_watcher", "condition.currency"},
 		"currency of a change": {`"name": "x", "metric": "revenue", "grain": "year", "condition": {"kind": "change", "currency": "EUR", "percent": "1"}`,
 			"analytics.invalid_watcher", "condition.currency"},
-		"no percent":         {`"name": "x", "metric": "revenue", "grain": "year", "condition": {"kind": "change"}`, "analytics.invalid_watcher", "condition.percent"},
-		"percent of a value": {`"name": "x", "metric": "revenue", "grain": "year", "condition": {"kind": "above", "value": "1", "currency": "EUR", "percent": "1"}`, "analytics.invalid_watcher", "condition.percent"},
-		"metric":             {`"name": "x", "metric": "nope", "grain": "year", "condition": {"kind": "change", "percent": "1"}`, "analytics.invalid_query", ""},
-		"filter":             {`"name": "x", "metric": "revenue", "grain": "year", "filters": [{"dim": "vendor", "op": "in", "values": ["1"]}], "condition": {"kind": "change", "percent": "1"}`, "analytics.invalid_query", ""},
+		"no percent":                  {`"name": "x", "metric": "revenue", "grain": "year", "condition": {"kind": "change"}`, "analytics.invalid_watcher", "condition.percent"},
+		"percent of a value":          {`"name": "x", "metric": "revenue", "grain": "year", "condition": {"kind": "above", "value": "1", "currency": "EUR", "percent": "1"}`, "analytics.invalid_watcher", "condition.percent"},
+		"metric":                      {`"name": "x", "metric": "nope", "grain": "year", "condition": {"kind": "change", "percent": "1"}`, "analytics.invalid_query", ""},
+		"filter":                      {`"name": "x", "metric": "revenue", "grain": "year", "filters": [{"dim": "vendor", "op": "in", "values": ["1"]}], "condition": {"kind": "change", "percent": "1"}`, "analytics.invalid_query", ""},
+		"a plan without its category": {`"name": "x", "metric": "plan_variance", "grain": "year", "condition": {"kind": "change", "percent": "1"}`, "analytics.invalid_query", ""},
+		"a category of no plan": {`"name": "x", "metric": "revenue", "plan_category": "FC", "grain": "year", "condition": {"kind": "change", "percent": "1"}`,
+			"analytics.invalid_watcher", "plan_category"},
+		// The stock metrics (batch 99F) are no plan's: a category is refused
+		// as on any other, and without one the query refuses them as before,
+		// a watcher's periods being fiscal ones the stock as it is now lacks.
+		"a category of the stock": {`"name": "x", "metric": "stock_value", "plan_category": "FC", "grain": "year", "condition": {"kind": "change", "percent": "1"}`,
+			"analytics.invalid_watcher", "plan_category"},
+		"the stock": {`"name": "x", "metric": "stock_quantity", "grain": "year", "condition": {"kind": "change", "percent": "1"}`, "analytics.invalid_query", ""},
 	} {
 		t.Run(name, func(t *testing.T) {
 			p := e.Problem(422, c.code, "POST", "/v1/metric-watchers", "{"+c.body+"}", "")
@@ -304,6 +313,8 @@ func TestRefusals(t *testing.T) {
 			}
 		})
 	}
+	e.Problem(400, "request.invalid_body", "POST", "/v1/metric-watchers",
+		`{"name": "x", "metric": "plan_amount", "plan_category": "fc", "grain": "year", "condition": {"kind": "change", "percent": "1"}}`, "")
 	e.As(e.Tenant.Agent).Problem(403, "identity.agent_not_allowed", "POST", "/v1/metric-watchers",
 		`{"name": "x", "metric": "revenue", "grain": "year", "condition": {"kind": "change", "percent": "1"}}`, "")
 }
@@ -315,4 +326,52 @@ func TestPermissions(t *testing.T) {
 	w := watch(t, e.Client, `{"name": "Orders", "metric": "purchase_order_value", "grain": "year", "condition": {"kind": "change", "percent": "1"}}`)
 	e.Tenant.Revoke(t, "procurement.order.read", e.Tenant.Human)
 	e.Problem(403, "identity.permission_missing", "POST", "/v1/metric-watchers/"+apitest.String(t, w, "id")+":evaluate", "", etag(w))
+}
+
+// TestPlanWatcher: a watcher of a metric read from a plan names its plan
+// category and every evaluation sets the figures against that category's
+// plan alone: CC100's actual of March, 300.00, against the forecast FC's
+// 250.00 is 50.00 over, above 40, and the alert and its event name FC; a
+// watcher of the budget PLAN, which has no plan of CC100, sets the actual
+// against none (ADR-0044 As built, the plan category in the watchers).
+func TestPlanWatcher(t *testing.T) {
+	e := setup(t, "ledger.cost_center.read", "ledger.cost_center.change", "ledger.period.read")
+	e.Controller(t)
+	c := e.Centers(t)
+	expense := e.Account(t, "2000", "610000")
+	e.Must(201, "POST", "/v1/journal-entries", fmt.Sprintf(`{"legal_entity_id": %q, "document_date": "2026-03-02", "posting_date": "2026-03-02",
+		"currency": "EUR", "lines": [{"account_id": %q, "amount": {"amount": "300.00", "currency": "EUR"}, "cost_center_id": %q},
+		{"account_id": %q, "amount": {"amount": "-300.00", "currency": "EUR"}}]}`, e.DE, expense, c.Cost, e.Account(t, "2000", "100000")), "")
+	e.Plan(t, "FC", e.DE, 2026, "f1", fixture.PlanLine(c.Cost, false, expense, 3, "250.00", "EUR"))
+	const variance = `{"name": %q, "metric": "plan_variance", "plan_category": %q, "company": "2000", "grain": "month",
+		"filters": [{"dim": "cost_center", "op": "in", "values": ["CC100"]}], "condition": {"kind": "above", "value": "40", "currency": "EUR"}}`
+	w := watch(t, e.Client, fmt.Sprintf(variance, "Over the forecast", "FC"))
+	if w["plan_category"] != "FC" {
+		t.Errorf("watcher's plan category: got %v, want FC", w["plan_category"])
+	}
+	read, _ := e.Must(200, "GET", "/v1/metric-watchers/"+apitest.String(t, w, "id"), "", "")
+	if read["plan_category"] != "FC" {
+		t.Errorf("watcher read: got plan category %v, want FC", read["plan_category"])
+	}
+	ev := evaluate(t, e.Client, w)
+	if got := fmt.Sprint(series(ev)); got != "[2000 EUR 50.00 40 - true]" {
+		t.Errorf("series: got %s, want March's actual less FC's plan", got)
+	}
+	alert := ev["alert"].(map[string]any)
+	if alert["plan_category"] != "FC" {
+		t.Errorf("alert's plan category: got %v, want FC", alert["plan_category"])
+	}
+	var event string
+	pgtest.Scan(t, `SELECT payload->>'plan_category' FROM analytics.outbox WHERE tenant_id = $1 AND payload->>'watcher_id' = $2`,
+		[]any{e.Tenant.ID, apitest.String(t, w, "id")}, &event)
+	if event != "FC" {
+		t.Errorf("event's plan category: got %q, want FC", event)
+	}
+	budget := evaluate(t, e.Client, watch(t, e.Client, fmt.Sprintf(variance, "Over the budget", "PLAN")))
+	if got := fmt.Sprint(series(budget)); got != "[2000 EUR 300.00 40 - true]" {
+		t.Errorf("the budget's series: got %s, want the actual against no plan", got)
+	}
+	if revenue := watch(t, e.Client, `{"name": "Revenue", "metric": "revenue", "grain": "year", "condition": {"kind": "change", "percent": "1"}}`); revenue["plan_category"] != nil {
+		t.Errorf("a watcher of revenue: got plan category %v, want none", revenue["plan_category"])
+	}
 }

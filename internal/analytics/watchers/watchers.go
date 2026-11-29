@@ -90,11 +90,14 @@ type Condition struct {
 
 // Watcher is a row of analytics.metric_watcher.
 type Watcher struct {
-	ID            uuid.UUID
-	Name          string
-	Metric        string
-	Filters       []analytics.Filter
-	Company       string // "": every company the creator may read
+	ID      uuid.UUID
+	Name    string
+	Metric  string
+	Filters []analytics.Filter
+	Company string // "": every company the creator may read
+	// PlanCategory is the plan category, by its code, of a metric read
+	// from a plan ("" for any other): every evaluation's query names it.
+	PlanCategory  string
 	Grain         string
 	Condition     Condition
 	Status        string
@@ -107,7 +110,7 @@ type Watcher struct {
 	UpdatedBy     uuid.UUID
 }
 
-const watcherSelect = `SELECT id, name, metric, filters, coalesce(company, ''), grain, condition, coalesce(threshold, ''),
+const watcherSelect = `SELECT id, name, metric, filters, coalesce(company, ''), coalesce(plan_category, ''), grain, condition, coalesce(threshold, ''),
 	coalesce(currency, ''), coalesce(percent, ''), coalesce(periods, 0), status, coalesce(failure_code, ''), coalesce(failure_detail, ''),
 	version, created_at, created_by, updated_at, updated_by FROM analytics.metric_watcher`
 
@@ -116,7 +119,7 @@ func scanWatcher(row pgx.Row) (Watcher, error) {
 		w       Watcher
 		filters []byte
 	)
-	if err := row.Scan(&w.ID, &w.Name, &w.Metric, &filters, &w.Company, &w.Grain, &w.Condition.Kind, &w.Condition.Value,
+	if err := row.Scan(&w.ID, &w.Name, &w.Metric, &filters, &w.Company, &w.PlanCategory, &w.Grain, &w.Condition.Kind, &w.Condition.Value,
 		&w.Condition.Currency, &w.Condition.Percent, &w.Condition.Periods, &w.Status, &w.FailureCode, &w.FailureDetail,
 		&w.Version, &w.CreatedAt, &w.CreatedBy, &w.UpdatedAt, &w.UpdatedBy); err != nil {
 		return Watcher{}, errs.Wrapf(err, "scan metric watcher")

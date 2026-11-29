@@ -29653,6 +29653,7 @@ func (*ConflictHeaders) postStockTransportGoodsReceiptRes()              {}
 func (*ConflictHeaders) postSupplierInvoiceRes()                         {}
 func (*ConflictHeaders) prepareTaxReturnRes()                            {}
 func (*ConflictHeaders) previewDepreciationRunRes()                      {}
+func (*ConflictHeaders) previewInternalOrderSettlementRunRes()           {}
 func (*ConflictHeaders) previewRevaluationRes()                          {}
 func (*ConflictHeaders) proposeAccrualRes()                              {}
 func (*ConflictHeaders) proposeBankStatementLineRes()                    {}
@@ -29732,6 +29733,7 @@ func (*ConflictHeaders) signOffYearCloseRes()                            {}
 func (*ConflictHeaders) simulateChangeRequestRes()                       {}
 func (*ConflictHeaders) startAgentSessionRes()                           {}
 func (*ConflictHeaders) startDepreciationRunRes()                        {}
+func (*ConflictHeaders) startInternalOrderSettlementRunRes()             {}
 func (*ConflictHeaders) startMigrationRunRes()                           {}
 func (*ConflictHeaders) startMrpRunRes()                                 {}
 func (*ConflictHeaders) submitChangeRequestRes()                         {}
@@ -57517,6 +57519,18 @@ type GetInternalOrderSettlementRuleNotFound Problem
 
 func (*GetInternalOrderSettlementRuleNotFound) getInternalOrderSettlementRuleRes() {}
 
+type GetInternalOrderSettlementRunBadRequest Problem
+
+func (*GetInternalOrderSettlementRunBadRequest) getInternalOrderSettlementRunRes() {}
+
+type GetInternalOrderSettlementRunForbidden Problem
+
+func (*GetInternalOrderSettlementRunForbidden) getInternalOrderSettlementRunRes() {}
+
+type GetInternalOrderSettlementRunNotFound Problem
+
+func (*GetInternalOrderSettlementRunNotFound) getInternalOrderSettlementRunRes() {}
+
 type GetJournalEntryBadRequest Problem
 
 func (*GetJournalEntryBadRequest) getJournalEntryRes() {}
@@ -67853,6 +67867,806 @@ func (s *InternalOrderSettlementRuleUpdate) SetReceiverCostCenterID(val uuid.UUI
 	s.ReceiverCostCenterID = val
 }
 
+// Merged schema.
+// Ref: #/components/schemas/InternalOrderSettlementRun
+type InternalOrderSettlementRun struct {
+	// Identifier (UUIDv7).
+	ID uuid.UUID `json:"id"`
+	// Optimistic-lock version; equals the ETag. Increases by one on every change.
+	Version int32 `json:"version"`
+	// Creation time (UTC).
+	CreatedAt time.Time `json:"created_at"`
+	// Principal that created the resource.
+	CreatedBy uuid.UUID `json:"created_by"`
+	// Time of the last change (UTC).
+	UpdatedAt time.Time `json:"updated_at"`
+	// Principal that made the last change. Absent on resources whose table does not record it.
+	UpdatedBy OptUUID `json:"updated_by"`
+	// The company.
+	LegalEntityID uuid.UUID `json:"legal_entity_id"`
+	// Its code.
+	CompanyCode string `json:"company_code"`
+	// The fiscal year.
+	FiscalYear int32 `json:"fiscal_year"`
+	// The period settled up to.
+	FiscalPeriod int32 `json:"fiscal_period"`
+	// The period's last day, the date its entries are posted on.
+	PostingDate time.Time `json:"posting_date"`
+	// The orders it was named; absent when it settles every released order holding a balance.
+	InternalOrderIds []uuid.UUID `json:"internal_order_ids"`
+	// `queued` until it starts, `running` once it selected its orders, then `completed` (each order
+	// settled, found with nothing to settle or refused) or `failed` (`error`). Open enumeration: clients
+	// must accept and preserve values not listed here; values may be added within /v1.
+	Status string `json:"status"`
+	// Its Operation (`GET /v1/operations/{id}`).
+	OperationID uuid.UUID `json:"operation_id"`
+	// The orders it selected; absent until it started.
+	OrdersSelected OptInt32 `json:"orders_selected"`
+	// Of them, those it settled; absent until it started.
+	OrdersSettled OptInt32 `json:"orders_settled"`
+	// Those it found with nothing to settle; absent until it started.
+	OrdersNothingToSettle OptInt32 `json:"orders_nothing_to_settle"`
+	// Those whose settlement was refused; absent until it started.
+	OrdersRefused OptInt32 `json:"orders_refused"`
+	// Those it has still to process (left so by a run that failed); absent until it started.
+	OrdersPending OptInt32 `json:"orders_pending"`
+	// What it settled in all, in the company's local currency, its settlements' amounts as they were
+	// posted (a settlement reversed since included); absent until it started.
+	AmountSettled OptMoney `json:"amount_settled"`
+	// The problem that failed it: `controlling.settlement_run_cancelled` (its Operation cancelled),
+	// `identity.principal_blocked` (its requester no longer active), `platform.internal` (an error that
+	// outlasted its retries); absent unless it failed.
+	Error OptInternalOrderSettlementRunRefusal `json:"error"`
+}
+
+// GetID returns the value of ID.
+func (s *InternalOrderSettlementRun) GetID() uuid.UUID {
+	return s.ID
+}
+
+// GetVersion returns the value of Version.
+func (s *InternalOrderSettlementRun) GetVersion() int32 {
+	return s.Version
+}
+
+// GetCreatedAt returns the value of CreatedAt.
+func (s *InternalOrderSettlementRun) GetCreatedAt() time.Time {
+	return s.CreatedAt
+}
+
+// GetCreatedBy returns the value of CreatedBy.
+func (s *InternalOrderSettlementRun) GetCreatedBy() uuid.UUID {
+	return s.CreatedBy
+}
+
+// GetUpdatedAt returns the value of UpdatedAt.
+func (s *InternalOrderSettlementRun) GetUpdatedAt() time.Time {
+	return s.UpdatedAt
+}
+
+// GetUpdatedBy returns the value of UpdatedBy.
+func (s *InternalOrderSettlementRun) GetUpdatedBy() OptUUID {
+	return s.UpdatedBy
+}
+
+// GetLegalEntityID returns the value of LegalEntityID.
+func (s *InternalOrderSettlementRun) GetLegalEntityID() uuid.UUID {
+	return s.LegalEntityID
+}
+
+// GetCompanyCode returns the value of CompanyCode.
+func (s *InternalOrderSettlementRun) GetCompanyCode() string {
+	return s.CompanyCode
+}
+
+// GetFiscalYear returns the value of FiscalYear.
+func (s *InternalOrderSettlementRun) GetFiscalYear() int32 {
+	return s.FiscalYear
+}
+
+// GetFiscalPeriod returns the value of FiscalPeriod.
+func (s *InternalOrderSettlementRun) GetFiscalPeriod() int32 {
+	return s.FiscalPeriod
+}
+
+// GetPostingDate returns the value of PostingDate.
+func (s *InternalOrderSettlementRun) GetPostingDate() time.Time {
+	return s.PostingDate
+}
+
+// GetInternalOrderIds returns the value of InternalOrderIds.
+func (s *InternalOrderSettlementRun) GetInternalOrderIds() []uuid.UUID {
+	return s.InternalOrderIds
+}
+
+// GetStatus returns the value of Status.
+func (s *InternalOrderSettlementRun) GetStatus() string {
+	return s.Status
+}
+
+// GetOperationID returns the value of OperationID.
+func (s *InternalOrderSettlementRun) GetOperationID() uuid.UUID {
+	return s.OperationID
+}
+
+// GetOrdersSelected returns the value of OrdersSelected.
+func (s *InternalOrderSettlementRun) GetOrdersSelected() OptInt32 {
+	return s.OrdersSelected
+}
+
+// GetOrdersSettled returns the value of OrdersSettled.
+func (s *InternalOrderSettlementRun) GetOrdersSettled() OptInt32 {
+	return s.OrdersSettled
+}
+
+// GetOrdersNothingToSettle returns the value of OrdersNothingToSettle.
+func (s *InternalOrderSettlementRun) GetOrdersNothingToSettle() OptInt32 {
+	return s.OrdersNothingToSettle
+}
+
+// GetOrdersRefused returns the value of OrdersRefused.
+func (s *InternalOrderSettlementRun) GetOrdersRefused() OptInt32 {
+	return s.OrdersRefused
+}
+
+// GetOrdersPending returns the value of OrdersPending.
+func (s *InternalOrderSettlementRun) GetOrdersPending() OptInt32 {
+	return s.OrdersPending
+}
+
+// GetAmountSettled returns the value of AmountSettled.
+func (s *InternalOrderSettlementRun) GetAmountSettled() OptMoney {
+	return s.AmountSettled
+}
+
+// GetError returns the value of Error.
+func (s *InternalOrderSettlementRun) GetError() OptInternalOrderSettlementRunRefusal {
+	return s.Error
+}
+
+// SetID sets the value of ID.
+func (s *InternalOrderSettlementRun) SetID(val uuid.UUID) {
+	s.ID = val
+}
+
+// SetVersion sets the value of Version.
+func (s *InternalOrderSettlementRun) SetVersion(val int32) {
+	s.Version = val
+}
+
+// SetCreatedAt sets the value of CreatedAt.
+func (s *InternalOrderSettlementRun) SetCreatedAt(val time.Time) {
+	s.CreatedAt = val
+}
+
+// SetCreatedBy sets the value of CreatedBy.
+func (s *InternalOrderSettlementRun) SetCreatedBy(val uuid.UUID) {
+	s.CreatedBy = val
+}
+
+// SetUpdatedAt sets the value of UpdatedAt.
+func (s *InternalOrderSettlementRun) SetUpdatedAt(val time.Time) {
+	s.UpdatedAt = val
+}
+
+// SetUpdatedBy sets the value of UpdatedBy.
+func (s *InternalOrderSettlementRun) SetUpdatedBy(val OptUUID) {
+	s.UpdatedBy = val
+}
+
+// SetLegalEntityID sets the value of LegalEntityID.
+func (s *InternalOrderSettlementRun) SetLegalEntityID(val uuid.UUID) {
+	s.LegalEntityID = val
+}
+
+// SetCompanyCode sets the value of CompanyCode.
+func (s *InternalOrderSettlementRun) SetCompanyCode(val string) {
+	s.CompanyCode = val
+}
+
+// SetFiscalYear sets the value of FiscalYear.
+func (s *InternalOrderSettlementRun) SetFiscalYear(val int32) {
+	s.FiscalYear = val
+}
+
+// SetFiscalPeriod sets the value of FiscalPeriod.
+func (s *InternalOrderSettlementRun) SetFiscalPeriod(val int32) {
+	s.FiscalPeriod = val
+}
+
+// SetPostingDate sets the value of PostingDate.
+func (s *InternalOrderSettlementRun) SetPostingDate(val time.Time) {
+	s.PostingDate = val
+}
+
+// SetInternalOrderIds sets the value of InternalOrderIds.
+func (s *InternalOrderSettlementRun) SetInternalOrderIds(val []uuid.UUID) {
+	s.InternalOrderIds = val
+}
+
+// SetStatus sets the value of Status.
+func (s *InternalOrderSettlementRun) SetStatus(val string) {
+	s.Status = val
+}
+
+// SetOperationID sets the value of OperationID.
+func (s *InternalOrderSettlementRun) SetOperationID(val uuid.UUID) {
+	s.OperationID = val
+}
+
+// SetOrdersSelected sets the value of OrdersSelected.
+func (s *InternalOrderSettlementRun) SetOrdersSelected(val OptInt32) {
+	s.OrdersSelected = val
+}
+
+// SetOrdersSettled sets the value of OrdersSettled.
+func (s *InternalOrderSettlementRun) SetOrdersSettled(val OptInt32) {
+	s.OrdersSettled = val
+}
+
+// SetOrdersNothingToSettle sets the value of OrdersNothingToSettle.
+func (s *InternalOrderSettlementRun) SetOrdersNothingToSettle(val OptInt32) {
+	s.OrdersNothingToSettle = val
+}
+
+// SetOrdersRefused sets the value of OrdersRefused.
+func (s *InternalOrderSettlementRun) SetOrdersRefused(val OptInt32) {
+	s.OrdersRefused = val
+}
+
+// SetOrdersPending sets the value of OrdersPending.
+func (s *InternalOrderSettlementRun) SetOrdersPending(val OptInt32) {
+	s.OrdersPending = val
+}
+
+// SetAmountSettled sets the value of AmountSettled.
+func (s *InternalOrderSettlementRun) SetAmountSettled(val OptMoney) {
+	s.AmountSettled = val
+}
+
+// SetError sets the value of Error.
+func (s *InternalOrderSettlementRun) SetError(val OptInternalOrderSettlementRunRefusal) {
+	s.Error = val
+}
+
+// InternalOrderSettlementRunHeaders wraps InternalOrderSettlementRun with response headers.
+type InternalOrderSettlementRunHeaders struct {
+	ETag     OptString
+	Response InternalOrderSettlementRun
+}
+
+// GetETag returns the value of ETag.
+func (s *InternalOrderSettlementRunHeaders) GetETag() OptString {
+	return s.ETag
+}
+
+// GetResponse returns the value of Response.
+func (s *InternalOrderSettlementRunHeaders) GetResponse() InternalOrderSettlementRun {
+	return s.Response
+}
+
+// SetETag sets the value of ETag.
+func (s *InternalOrderSettlementRunHeaders) SetETag(val OptString) {
+	s.ETag = val
+}
+
+// SetResponse sets the value of Response.
+func (s *InternalOrderSettlementRunHeaders) SetResponse(val InternalOrderSettlementRun) {
+	s.Response = val
+}
+
+func (*InternalOrderSettlementRunHeaders) getInternalOrderSettlementRunRes() {}
+
+// What became of one order a settlement run selected.
+// Ref: #/components/schemas/InternalOrderSettlementRunOrder
+type InternalOrderSettlementRunOrder struct {
+	// The order (`GET /v1/internal-orders/{id}`).
+	InternalOrderID uuid.UUID `json:"internal_order_id"`
+	// The order's code.
+	InternalOrderCode string `json:"internal_order_code"`
+	// The order's name, as it is now.
+	InternalOrderName string `json:"internal_order_name"`
+	// `pending` until its batch ran; then `settled` (`settlement`), `nothing_to_settle` (no balance left
+	// up to the period when its batch ran) or `refused` (`refusal`). Open enumeration: clients must accept
+	// and preserve values not listed here; values may be added within /v1.
+	Outcome string `json:"outcome"`
+	// Its settlement, with its journal entry; absent unless `settled`.
+	Settlement OptInternalOrderSettlement `json:"settlement"`
+	// Why its settlement was refused; absent unless `refused`.
+	Refusal OptInternalOrderSettlementRunRefusal `json:"refusal"`
+}
+
+// GetInternalOrderID returns the value of InternalOrderID.
+func (s *InternalOrderSettlementRunOrder) GetInternalOrderID() uuid.UUID {
+	return s.InternalOrderID
+}
+
+// GetInternalOrderCode returns the value of InternalOrderCode.
+func (s *InternalOrderSettlementRunOrder) GetInternalOrderCode() string {
+	return s.InternalOrderCode
+}
+
+// GetInternalOrderName returns the value of InternalOrderName.
+func (s *InternalOrderSettlementRunOrder) GetInternalOrderName() string {
+	return s.InternalOrderName
+}
+
+// GetOutcome returns the value of Outcome.
+func (s *InternalOrderSettlementRunOrder) GetOutcome() string {
+	return s.Outcome
+}
+
+// GetSettlement returns the value of Settlement.
+func (s *InternalOrderSettlementRunOrder) GetSettlement() OptInternalOrderSettlement {
+	return s.Settlement
+}
+
+// GetRefusal returns the value of Refusal.
+func (s *InternalOrderSettlementRunOrder) GetRefusal() OptInternalOrderSettlementRunRefusal {
+	return s.Refusal
+}
+
+// SetInternalOrderID sets the value of InternalOrderID.
+func (s *InternalOrderSettlementRunOrder) SetInternalOrderID(val uuid.UUID) {
+	s.InternalOrderID = val
+}
+
+// SetInternalOrderCode sets the value of InternalOrderCode.
+func (s *InternalOrderSettlementRunOrder) SetInternalOrderCode(val string) {
+	s.InternalOrderCode = val
+}
+
+// SetInternalOrderName sets the value of InternalOrderName.
+func (s *InternalOrderSettlementRunOrder) SetInternalOrderName(val string) {
+	s.InternalOrderName = val
+}
+
+// SetOutcome sets the value of Outcome.
+func (s *InternalOrderSettlementRunOrder) SetOutcome(val string) {
+	s.Outcome = val
+}
+
+// SetSettlement sets the value of Settlement.
+func (s *InternalOrderSettlementRunOrder) SetSettlement(val OptInternalOrderSettlement) {
+	s.Settlement = val
+}
+
+// SetRefusal sets the value of Refusal.
+func (s *InternalOrderSettlementRunOrder) SetRefusal(val OptInternalOrderSettlementRunRefusal) {
+	s.Refusal = val
+}
+
+// One page of a settlement run's orders.
+// Ref: #/components/schemas/InternalOrderSettlementRunOrderPage
+type InternalOrderSettlementRunOrderPage struct {
+	// The orders on this page.
+	Items []InternalOrderSettlementRunOrder `json:"items"`
+	// Opaque cursor for the next page; absent on the last page.
+	NextPageToken OptString `json:"next_page_token"`
+}
+
+// GetItems returns the value of Items.
+func (s *InternalOrderSettlementRunOrderPage) GetItems() []InternalOrderSettlementRunOrder {
+	return s.Items
+}
+
+// GetNextPageToken returns the value of NextPageToken.
+func (s *InternalOrderSettlementRunOrderPage) GetNextPageToken() OptString {
+	return s.NextPageToken
+}
+
+// SetItems sets the value of Items.
+func (s *InternalOrderSettlementRunOrderPage) SetItems(val []InternalOrderSettlementRunOrder) {
+	s.Items = val
+}
+
+// SetNextPageToken sets the value of NextPageToken.
+func (s *InternalOrderSettlementRunOrderPage) SetNextPageToken(val OptString) {
+	s.NextPageToken = val
+}
+
+func (*InternalOrderSettlementRunOrderPage) listInternalOrderSettlementRunOrdersRes() {}
+
+// One page of settlement runs.
+// Ref: #/components/schemas/InternalOrderSettlementRunPage
+type InternalOrderSettlementRunPage struct {
+	// The runs on this page.
+	Items []InternalOrderSettlementRun `json:"items"`
+	// Opaque cursor for the next page; absent on the last page.
+	NextPageToken OptString `json:"next_page_token"`
+}
+
+// GetItems returns the value of Items.
+func (s *InternalOrderSettlementRunPage) GetItems() []InternalOrderSettlementRun {
+	return s.Items
+}
+
+// GetNextPageToken returns the value of NextPageToken.
+func (s *InternalOrderSettlementRunPage) GetNextPageToken() OptString {
+	return s.NextPageToken
+}
+
+// SetItems sets the value of Items.
+func (s *InternalOrderSettlementRunPage) SetItems(val []InternalOrderSettlementRun) {
+	s.Items = val
+}
+
+// SetNextPageToken sets the value of NextPageToken.
+func (s *InternalOrderSettlementRunPage) SetNextPageToken(val OptString) {
+	s.NextPageToken = val
+}
+
+func (*InternalOrderSettlementRunPage) listInternalOrderSettlementRunsRes() {}
+
+// What a settlement run would settle (ADR-0064 As built, settlement run): one page of the orders it
+// selects, by order code, and the totals of all of them.
+// Ref: #/components/schemas/InternalOrderSettlementRunPreview
+type InternalOrderSettlementRunPreview struct {
+	// The company.
+	LegalEntityID uuid.UUID `json:"legal_entity_id"`
+	// Its code.
+	CompanyCode string `json:"company_code"`
+	// The fiscal year.
+	FiscalYear int32 `json:"fiscal_year"`
+	// The period settled up to.
+	FiscalPeriod int32 `json:"fiscal_period"`
+	// The period's last day, the date the entries would be posted on.
+	PostingDate time.Time `json:"posting_date"`
+	// The orders the run selects.
+	OrdersSelected int32 `json:"orders_selected"`
+	// Of them, those it would settle.
+	OrdersToSettle int32 `json:"orders_to_settle"`
+	// Of them, those whose settlement would be refused.
+	OrdersRefused int32 `json:"orders_refused"`
+	// What it would settle in all, in the company's local currency.
+	Amount Money `json:"amount"`
+	// The orders on this page.
+	Items []InternalOrderSettlementRunPreviewOrder `json:"items"`
+	// Opaque cursor for the next page; absent on the last page. Pass it with the same request body.
+	NextPageToken OptString `json:"next_page_token"`
+}
+
+// GetLegalEntityID returns the value of LegalEntityID.
+func (s *InternalOrderSettlementRunPreview) GetLegalEntityID() uuid.UUID {
+	return s.LegalEntityID
+}
+
+// GetCompanyCode returns the value of CompanyCode.
+func (s *InternalOrderSettlementRunPreview) GetCompanyCode() string {
+	return s.CompanyCode
+}
+
+// GetFiscalYear returns the value of FiscalYear.
+func (s *InternalOrderSettlementRunPreview) GetFiscalYear() int32 {
+	return s.FiscalYear
+}
+
+// GetFiscalPeriod returns the value of FiscalPeriod.
+func (s *InternalOrderSettlementRunPreview) GetFiscalPeriod() int32 {
+	return s.FiscalPeriod
+}
+
+// GetPostingDate returns the value of PostingDate.
+func (s *InternalOrderSettlementRunPreview) GetPostingDate() time.Time {
+	return s.PostingDate
+}
+
+// GetOrdersSelected returns the value of OrdersSelected.
+func (s *InternalOrderSettlementRunPreview) GetOrdersSelected() int32 {
+	return s.OrdersSelected
+}
+
+// GetOrdersToSettle returns the value of OrdersToSettle.
+func (s *InternalOrderSettlementRunPreview) GetOrdersToSettle() int32 {
+	return s.OrdersToSettle
+}
+
+// GetOrdersRefused returns the value of OrdersRefused.
+func (s *InternalOrderSettlementRunPreview) GetOrdersRefused() int32 {
+	return s.OrdersRefused
+}
+
+// GetAmount returns the value of Amount.
+func (s *InternalOrderSettlementRunPreview) GetAmount() Money {
+	return s.Amount
+}
+
+// GetItems returns the value of Items.
+func (s *InternalOrderSettlementRunPreview) GetItems() []InternalOrderSettlementRunPreviewOrder {
+	return s.Items
+}
+
+// GetNextPageToken returns the value of NextPageToken.
+func (s *InternalOrderSettlementRunPreview) GetNextPageToken() OptString {
+	return s.NextPageToken
+}
+
+// SetLegalEntityID sets the value of LegalEntityID.
+func (s *InternalOrderSettlementRunPreview) SetLegalEntityID(val uuid.UUID) {
+	s.LegalEntityID = val
+}
+
+// SetCompanyCode sets the value of CompanyCode.
+func (s *InternalOrderSettlementRunPreview) SetCompanyCode(val string) {
+	s.CompanyCode = val
+}
+
+// SetFiscalYear sets the value of FiscalYear.
+func (s *InternalOrderSettlementRunPreview) SetFiscalYear(val int32) {
+	s.FiscalYear = val
+}
+
+// SetFiscalPeriod sets the value of FiscalPeriod.
+func (s *InternalOrderSettlementRunPreview) SetFiscalPeriod(val int32) {
+	s.FiscalPeriod = val
+}
+
+// SetPostingDate sets the value of PostingDate.
+func (s *InternalOrderSettlementRunPreview) SetPostingDate(val time.Time) {
+	s.PostingDate = val
+}
+
+// SetOrdersSelected sets the value of OrdersSelected.
+func (s *InternalOrderSettlementRunPreview) SetOrdersSelected(val int32) {
+	s.OrdersSelected = val
+}
+
+// SetOrdersToSettle sets the value of OrdersToSettle.
+func (s *InternalOrderSettlementRunPreview) SetOrdersToSettle(val int32) {
+	s.OrdersToSettle = val
+}
+
+// SetOrdersRefused sets the value of OrdersRefused.
+func (s *InternalOrderSettlementRunPreview) SetOrdersRefused(val int32) {
+	s.OrdersRefused = val
+}
+
+// SetAmount sets the value of Amount.
+func (s *InternalOrderSettlementRunPreview) SetAmount(val Money) {
+	s.Amount = val
+}
+
+// SetItems sets the value of Items.
+func (s *InternalOrderSettlementRunPreview) SetItems(val []InternalOrderSettlementRunPreviewOrder) {
+	s.Items = val
+}
+
+// SetNextPageToken sets the value of NextPageToken.
+func (s *InternalOrderSettlementRunPreview) SetNextPageToken(val OptString) {
+	s.NextPageToken = val
+}
+
+// InternalOrderSettlementRunPreviewHeaders wraps InternalOrderSettlementRunPreview with response headers.
+type InternalOrderSettlementRunPreviewHeaders struct {
+	IdempotentReplayed OptBool
+	Response           InternalOrderSettlementRunPreview
+}
+
+// GetIdempotentReplayed returns the value of IdempotentReplayed.
+func (s *InternalOrderSettlementRunPreviewHeaders) GetIdempotentReplayed() OptBool {
+	return s.IdempotentReplayed
+}
+
+// GetResponse returns the value of Response.
+func (s *InternalOrderSettlementRunPreviewHeaders) GetResponse() InternalOrderSettlementRunPreview {
+	return s.Response
+}
+
+// SetIdempotentReplayed sets the value of IdempotentReplayed.
+func (s *InternalOrderSettlementRunPreviewHeaders) SetIdempotentReplayed(val OptBool) {
+	s.IdempotentReplayed = val
+}
+
+// SetResponse sets the value of Response.
+func (s *InternalOrderSettlementRunPreviewHeaders) SetResponse(val InternalOrderSettlementRunPreview) {
+	s.Response = val
+}
+
+func (*InternalOrderSettlementRunPreviewHeaders) previewInternalOrderSettlementRunRes() {}
+
+// What a settlement run would do with one order.
+// Ref: #/components/schemas/InternalOrderSettlementRunPreviewOrder
+type InternalOrderSettlementRunPreviewOrder struct {
+	// The order (`GET /v1/internal-orders/{id}`).
+	InternalOrderID uuid.UUID `json:"internal_order_id"`
+	// The order's code.
+	InternalOrderCode string `json:"internal_order_code"`
+	// The order's name.
+	InternalOrderName string `json:"internal_order_name"`
+	// `settle`: its settlement would move `amount`; `nothing_to_settle`: it holds no balance up to the
+	// period (only an order named); `refused`: its settlement would be refused (`refusal`). Open
+	// enumeration: clients must accept and preserve values not listed here; values may be added within
+	// /v1.
+	Outcome string `json:"outcome"`
+	// The receiver of its settlement rule; absent without a rule.
+	ReceiverCostCenterID OptUUID `json:"receiver_cost_center_id"`
+	// That cost center's code.
+	ReceiverCostCenterCode OptString `json:"receiver_cost_center_code"`
+	// Its unsettled balance up to the period, the total of its accounts' balances in the company's local
+	// currency; absent when it holds none.
+	Amount OptMoney `json:"amount"`
+	// On how many accounts it holds a balance up to the period.
+	AccountCount OptInt32 `json:"account_count"`
+	// Why its settlement would be refused; absent unless `refused`.
+	Refusal OptInternalOrderSettlementRunRefusal `json:"refusal"`
+}
+
+// GetInternalOrderID returns the value of InternalOrderID.
+func (s *InternalOrderSettlementRunPreviewOrder) GetInternalOrderID() uuid.UUID {
+	return s.InternalOrderID
+}
+
+// GetInternalOrderCode returns the value of InternalOrderCode.
+func (s *InternalOrderSettlementRunPreviewOrder) GetInternalOrderCode() string {
+	return s.InternalOrderCode
+}
+
+// GetInternalOrderName returns the value of InternalOrderName.
+func (s *InternalOrderSettlementRunPreviewOrder) GetInternalOrderName() string {
+	return s.InternalOrderName
+}
+
+// GetOutcome returns the value of Outcome.
+func (s *InternalOrderSettlementRunPreviewOrder) GetOutcome() string {
+	return s.Outcome
+}
+
+// GetReceiverCostCenterID returns the value of ReceiverCostCenterID.
+func (s *InternalOrderSettlementRunPreviewOrder) GetReceiverCostCenterID() OptUUID {
+	return s.ReceiverCostCenterID
+}
+
+// GetReceiverCostCenterCode returns the value of ReceiverCostCenterCode.
+func (s *InternalOrderSettlementRunPreviewOrder) GetReceiverCostCenterCode() OptString {
+	return s.ReceiverCostCenterCode
+}
+
+// GetAmount returns the value of Amount.
+func (s *InternalOrderSettlementRunPreviewOrder) GetAmount() OptMoney {
+	return s.Amount
+}
+
+// GetAccountCount returns the value of AccountCount.
+func (s *InternalOrderSettlementRunPreviewOrder) GetAccountCount() OptInt32 {
+	return s.AccountCount
+}
+
+// GetRefusal returns the value of Refusal.
+func (s *InternalOrderSettlementRunPreviewOrder) GetRefusal() OptInternalOrderSettlementRunRefusal {
+	return s.Refusal
+}
+
+// SetInternalOrderID sets the value of InternalOrderID.
+func (s *InternalOrderSettlementRunPreviewOrder) SetInternalOrderID(val uuid.UUID) {
+	s.InternalOrderID = val
+}
+
+// SetInternalOrderCode sets the value of InternalOrderCode.
+func (s *InternalOrderSettlementRunPreviewOrder) SetInternalOrderCode(val string) {
+	s.InternalOrderCode = val
+}
+
+// SetInternalOrderName sets the value of InternalOrderName.
+func (s *InternalOrderSettlementRunPreviewOrder) SetInternalOrderName(val string) {
+	s.InternalOrderName = val
+}
+
+// SetOutcome sets the value of Outcome.
+func (s *InternalOrderSettlementRunPreviewOrder) SetOutcome(val string) {
+	s.Outcome = val
+}
+
+// SetReceiverCostCenterID sets the value of ReceiverCostCenterID.
+func (s *InternalOrderSettlementRunPreviewOrder) SetReceiverCostCenterID(val OptUUID) {
+	s.ReceiverCostCenterID = val
+}
+
+// SetReceiverCostCenterCode sets the value of ReceiverCostCenterCode.
+func (s *InternalOrderSettlementRunPreviewOrder) SetReceiverCostCenterCode(val OptString) {
+	s.ReceiverCostCenterCode = val
+}
+
+// SetAmount sets the value of Amount.
+func (s *InternalOrderSettlementRunPreviewOrder) SetAmount(val OptMoney) {
+	s.Amount = val
+}
+
+// SetAccountCount sets the value of AccountCount.
+func (s *InternalOrderSettlementRunPreviewOrder) SetAccountCount(val OptInt32) {
+	s.AccountCount = val
+}
+
+// SetRefusal sets the value of Refusal.
+func (s *InternalOrderSettlementRunPreviewOrder) SetRefusal(val OptInternalOrderSettlementRunRefusal) {
+	s.Refusal = val
+}
+
+// The problem an order's settlement was, or would be, refused with: its code and detail, as
+// `POST /v1/internal-orders/{id}:settle` answers it.
+// Ref: #/components/schemas/InternalOrderSettlementRunRefusal
+type InternalOrderSettlementRunRefusal struct {
+	// The problem's code, such as `controlling.settlement_rule_missing`.
+	Code string `json:"code"`
+	// The problem's detail.
+	Detail string `json:"detail"`
+}
+
+// GetCode returns the value of Code.
+func (s *InternalOrderSettlementRunRefusal) GetCode() string {
+	return s.Code
+}
+
+// GetDetail returns the value of Detail.
+func (s *InternalOrderSettlementRunRefusal) GetDetail() string {
+	return s.Detail
+}
+
+// SetCode sets the value of Code.
+func (s *InternalOrderSettlementRunRefusal) SetCode(val string) {
+	s.Code = val
+}
+
+// SetDetail sets the value of Detail.
+func (s *InternalOrderSettlementRunRefusal) SetDetail(val string) {
+	s.Detail = val
+}
+
+// A settlement run of a company up to a fiscal period, or its preview: every released order of the
+// company that holds a balance up to the period, or the orders named.
+// Ref: #/components/schemas/InternalOrderSettlementRunRequest
+type InternalOrderSettlementRunRequest struct {
+	// The company whose orders are settled.
+	LegalEntityID uuid.UUID `json:"legal_entity_id"`
+	// The fiscal year of the period, one set up for the company.
+	FiscalYear int32 `json:"fiscal_year"`
+	// A regular posting period of the fiscal year: each order's balance up to it is settled, the entries
+	// dated its last day.
+	FiscalPeriod int32 `json:"fiscal_period"`
+	// Only these orders of the company, whatever their status or balance: each is settled, found with
+	// nothing to settle, or refused; absent, every released order holding a balance up to the period.
+	InternalOrderIds []uuid.UUID `json:"internal_order_ids"`
+}
+
+// GetLegalEntityID returns the value of LegalEntityID.
+func (s *InternalOrderSettlementRunRequest) GetLegalEntityID() uuid.UUID {
+	return s.LegalEntityID
+}
+
+// GetFiscalYear returns the value of FiscalYear.
+func (s *InternalOrderSettlementRunRequest) GetFiscalYear() int32 {
+	return s.FiscalYear
+}
+
+// GetFiscalPeriod returns the value of FiscalPeriod.
+func (s *InternalOrderSettlementRunRequest) GetFiscalPeriod() int32 {
+	return s.FiscalPeriod
+}
+
+// GetInternalOrderIds returns the value of InternalOrderIds.
+func (s *InternalOrderSettlementRunRequest) GetInternalOrderIds() []uuid.UUID {
+	return s.InternalOrderIds
+}
+
+// SetLegalEntityID sets the value of LegalEntityID.
+func (s *InternalOrderSettlementRunRequest) SetLegalEntityID(val uuid.UUID) {
+	s.LegalEntityID = val
+}
+
+// SetFiscalYear sets the value of FiscalYear.
+func (s *InternalOrderSettlementRunRequest) SetFiscalYear(val int32) {
+	s.FiscalYear = val
+}
+
+// SetFiscalPeriod sets the value of FiscalPeriod.
+func (s *InternalOrderSettlementRunRequest) SetFiscalPeriod(val int32) {
+	s.FiscalPeriod = val
+}
+
+// SetInternalOrderIds sets the value of InternalOrderIds.
+func (s *InternalOrderSettlementRunRequest) SetInternalOrderIds(val []uuid.UUID) {
+	s.InternalOrderIds = val
+}
+
 // Payment terms frozen when a document posted (T36b), as SAP keeps ZTERM, ZFBDT and ZBD1T..ZBD3T: a
 // later change to the payment term changes neither the net due date nor the discounts.
 // Ref: #/components/schemas/ItemPaymentTerms
@@ -74391,6 +75205,26 @@ func (*ListInternalOrderBudgetChangesForbidden) listInternalOrderBudgetChangesRe
 type ListInternalOrderBudgetChangesNotFound Problem
 
 func (*ListInternalOrderBudgetChangesNotFound) listInternalOrderBudgetChangesRes() {}
+
+type ListInternalOrderSettlementRunOrdersBadRequest Problem
+
+func (*ListInternalOrderSettlementRunOrdersBadRequest) listInternalOrderSettlementRunOrdersRes() {}
+
+type ListInternalOrderSettlementRunOrdersForbidden Problem
+
+func (*ListInternalOrderSettlementRunOrdersForbidden) listInternalOrderSettlementRunOrdersRes() {}
+
+type ListInternalOrderSettlementRunOrdersNotFound Problem
+
+func (*ListInternalOrderSettlementRunOrdersNotFound) listInternalOrderSettlementRunOrdersRes() {}
+
+type ListInternalOrderSettlementRunsBadRequest Problem
+
+func (*ListInternalOrderSettlementRunsBadRequest) listInternalOrderSettlementRunsRes() {}
+
+type ListInternalOrderSettlementRunsForbidden Problem
+
+func (*ListInternalOrderSettlementRunsForbidden) listInternalOrderSettlementRunsRes() {}
 
 type ListInternalOrderSettlementsBadRequest Problem
 
@@ -81250,6 +82084,9 @@ type MetricAlert struct {
 	WatcherName string `json:"watcher_name"`
 	// The governed metric watched.
 	Metric string `json:"metric"`
+	// The plan category, by its code, of the watcher of a metric read from a plan: whose plan the figures
+	// are set against; absent for any other metric.
+	PlanCategory OptString `json:"plan_category"`
 	// `month` or `year`. Open enumeration: clients must accept and preserve values not listed here; values
 	// may be added within /v1.
 	Grain     string                 `json:"grain"`
@@ -81302,6 +82139,11 @@ func (s *MetricAlert) GetWatcherName() string {
 // GetMetric returns the value of Metric.
 func (s *MetricAlert) GetMetric() string {
 	return s.Metric
+}
+
+// GetPlanCategory returns the value of PlanCategory.
+func (s *MetricAlert) GetPlanCategory() OptString {
+	return s.PlanCategory
 }
 
 // GetGrain returns the value of Grain.
@@ -81392,6 +82234,11 @@ func (s *MetricAlert) SetWatcherName(val string) {
 // SetMetric sets the value of Metric.
 func (s *MetricAlert) SetMetric(val string) {
 	s.Metric = val
+}
+
+// SetPlanCategory sets the value of PlanCategory.
+func (s *MetricAlert) SetPlanCategory(val OptString) {
+	s.PlanCategory = val
 }
 
 // SetGrain sets the value of Grain.
@@ -81607,6 +82454,9 @@ type MetricWatcher struct {
 	Filters []AnalyticsFilter `json:"filters"`
 	// The company watched, by its code; absent: every company the creator may read when it is evaluated.
 	Company OptString `json:"company"`
+	// The plan category, by its code, whose plan a metric read from a plan is evaluated with; absent for
+	// any other metric.
+	PlanCategory OptString `json:"plan_category"`
 	// `month` or `year`. Open enumeration: clients must accept and preserve values not listed here; values
 	// may be added within /v1.
 	Grain     string                 `json:"grain"`
@@ -81669,6 +82519,11 @@ func (s *MetricWatcher) GetFilters() []AnalyticsFilter {
 // GetCompany returns the value of Company.
 func (s *MetricWatcher) GetCompany() OptString {
 	return s.Company
+}
+
+// GetPlanCategory returns the value of PlanCategory.
+func (s *MetricWatcher) GetPlanCategory() OptString {
+	return s.PlanCategory
 }
 
 // GetGrain returns the value of Grain.
@@ -81744,6 +82599,11 @@ func (s *MetricWatcher) SetFilters(val []AnalyticsFilter) {
 // SetCompany sets the value of Company.
 func (s *MetricWatcher) SetCompany(val OptString) {
 	s.Company = val
+}
+
+// SetPlanCategory sets the value of PlanCategory.
+func (s *MetricWatcher) SetPlanCategory(val OptString) {
+	s.PlanCategory = val
 }
 
 // SetGrain sets the value of Grain.
@@ -81856,6 +82716,13 @@ type MetricWatcherCreate struct {
 	Filters []AnalyticsFilter `json:"filters"`
 	// One company by its code; left out, every company the creator may read when it is evaluated.
 	Company OptString `json:"company"`
+	// The plan category, by its code (`GET /v1/plan-categories`), of a metric read from a plan
+	// (`plan_amount`, `profit_center_plan_amount` and the variances against them), as `runAnalyticsQuery`
+	// takes it: such a watcher names one (422 `analytics.invalid_query` without it), and every evaluation
+	// reads that category's plan alone (ADR-0044 As built, the plan category in the watchers). A watcher
+	// of any other metric names none (422 `analytics.invalid_watcher`). A code no category has reads as no
+	// plan.
+	PlanCategory OptString `json:"plan_category"`
 	// The period a figure is of: `month` (fiscal year and month) or `year` (fiscal year). Open
 	// enumeration: clients must accept and preserve values not listed here; values may be added within
 	// /v1.
@@ -81881,6 +82748,11 @@ func (s *MetricWatcherCreate) GetFilters() []AnalyticsFilter {
 // GetCompany returns the value of Company.
 func (s *MetricWatcherCreate) GetCompany() OptString {
 	return s.Company
+}
+
+// GetPlanCategory returns the value of PlanCategory.
+func (s *MetricWatcherCreate) GetPlanCategory() OptString {
+	return s.PlanCategory
 }
 
 // GetGrain returns the value of Grain.
@@ -81911,6 +82783,11 @@ func (s *MetricWatcherCreate) SetFilters(val []AnalyticsFilter) {
 // SetCompany sets the value of Company.
 func (s *MetricWatcherCreate) SetCompany(val OptString) {
 	s.Company = val
+}
+
+// SetPlanCategory sets the value of PlanCategory.
+func (s *MetricWatcherCreate) SetPlanCategory(val OptString) {
+	s.PlanCategory = val
 }
 
 // SetGrain sets the value of Grain.
@@ -85677,6 +86554,7 @@ func (*OperationHeaders) retryOutgoingEInvoiceTaxDataRes()    {}
 func (*OperationHeaders) sendOutgoingEInvoiceRes()            {}
 func (*OperationHeaders) simulateChangeRequestRes()           {}
 func (*OperationHeaders) startDepreciationRunRes()            {}
+func (*OperationHeaders) startInternalOrderSettlementRunRes() {}
 func (*OperationHeaders) startMigrationRunRes()               {}
 func (*OperationHeaders) startMrpRunRes()                     {}
 func (*OperationHeaders) transmitBankFileRes()                {}
@@ -89074,6 +89952,52 @@ func (o OptInternalOrderSettlement) Get() (v InternalOrderSettlement, ok bool) {
 
 // Or returns value if set, or given parameter if does not.
 func (o OptInternalOrderSettlement) Or(d InternalOrderSettlement) InternalOrderSettlement {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewOptInternalOrderSettlementRunRefusal returns new OptInternalOrderSettlementRunRefusal with value set to v.
+func NewOptInternalOrderSettlementRunRefusal(v InternalOrderSettlementRunRefusal) OptInternalOrderSettlementRunRefusal {
+	return OptInternalOrderSettlementRunRefusal{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptInternalOrderSettlementRunRefusal is optional InternalOrderSettlementRunRefusal.
+type OptInternalOrderSettlementRunRefusal struct {
+	Value InternalOrderSettlementRunRefusal
+	Set   bool
+}
+
+// IsSet returns true if OptInternalOrderSettlementRunRefusal was set.
+func (o OptInternalOrderSettlementRunRefusal) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptInternalOrderSettlementRunRefusal) Reset() {
+	var v InternalOrderSettlementRunRefusal
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptInternalOrderSettlementRunRefusal) SetTo(v InternalOrderSettlementRunRefusal) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptInternalOrderSettlementRunRefusal) Get() (v InternalOrderSettlementRunRefusal, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptInternalOrderSettlementRunRefusal) Or(d InternalOrderSettlementRunRefusal) InternalOrderSettlementRunRefusal {
 	if v, ok := o.Get(); ok {
 		return v
 	}
@@ -102054,6 +102978,18 @@ func (*PreviewDepreciationRunPreconditionRequired) previewDepreciationRunRes() {
 type PreviewDepreciationRunUnprocessableEntity Problem
 
 func (*PreviewDepreciationRunUnprocessableEntity) previewDepreciationRunRes() {}
+
+type PreviewInternalOrderSettlementRunBadRequest Problem
+
+func (*PreviewInternalOrderSettlementRunBadRequest) previewInternalOrderSettlementRunRes() {}
+
+type PreviewInternalOrderSettlementRunForbidden Problem
+
+func (*PreviewInternalOrderSettlementRunForbidden) previewInternalOrderSettlementRunRes() {}
+
+type PreviewInternalOrderSettlementRunUnprocessableEntity Problem
+
+func (*PreviewInternalOrderSettlementRunUnprocessableEntity) previewInternalOrderSettlementRunRes() {}
 
 type PreviewRevaluationBadRequest Problem
 
@@ -125452,6 +126388,18 @@ type StartDepreciationRunUnprocessableEntity Problem
 
 func (*StartDepreciationRunUnprocessableEntity) startDepreciationRunRes() {}
 
+type StartInternalOrderSettlementRunBadRequest Problem
+
+func (*StartInternalOrderSettlementRunBadRequest) startInternalOrderSettlementRunRes() {}
+
+type StartInternalOrderSettlementRunForbidden Problem
+
+func (*StartInternalOrderSettlementRunForbidden) startInternalOrderSettlementRunRes() {}
+
+type StartInternalOrderSettlementRunUnprocessableEntity Problem
+
+func (*StartInternalOrderSettlementRunUnprocessableEntity) startInternalOrderSettlementRunRes() {}
+
 type StartMigrationRunBadRequest Problem
 
 func (*StartMigrationRunBadRequest) startMigrationRunRes() {}
@@ -132423,6 +133371,7 @@ func (*TooManyRequestsHeaders) getIntercompanyBillingRes()                      
 func (*TooManyRequestsHeaders) getInternalOrderBudgetRes()                      {}
 func (*TooManyRequestsHeaders) getInternalOrderRes()                            {}
 func (*TooManyRequestsHeaders) getInternalOrderSettlementRuleRes()              {}
+func (*TooManyRequestsHeaders) getInternalOrderSettlementRunRes()               {}
 func (*TooManyRequestsHeaders) getJournalEntryRes()                             {}
 func (*TooManyRequestsHeaders) getLeaseContractRes()                            {}
 func (*TooManyRequestsHeaders) getLeaseRunRes()                                 {}
@@ -132603,6 +133552,8 @@ func (*TooManyRequestsHeaders) listIntercompanyBillingsRes()                    
 func (*TooManyRequestsHeaders) listIntercompanyDifferencesRes()                 {}
 func (*TooManyRequestsHeaders) listInternalOrderBalancesRes()                   {}
 func (*TooManyRequestsHeaders) listInternalOrderBudgetChangesRes()              {}
+func (*TooManyRequestsHeaders) listInternalOrderSettlementRunOrdersRes()        {}
+func (*TooManyRequestsHeaders) listInternalOrderSettlementRunsRes()             {}
 func (*TooManyRequestsHeaders) listInternalOrderSettlementsRes()                {}
 func (*TooManyRequestsHeaders) listInternalOrdersRes()                          {}
 func (*TooManyRequestsHeaders) listJournalEntriesRes()                          {}
@@ -132731,6 +133682,7 @@ func (*TooManyRequestsHeaders) postStockTransportGoodsReceiptRes()              
 func (*TooManyRequestsHeaders) postSupplierInvoiceRes()                         {}
 func (*TooManyRequestsHeaders) prepareTaxReturnRes()                            {}
 func (*TooManyRequestsHeaders) previewDepreciationRunRes()                      {}
+func (*TooManyRequestsHeaders) previewInternalOrderSettlementRunRes()           {}
 func (*TooManyRequestsHeaders) previewRevaluationRes()                          {}
 func (*TooManyRequestsHeaders) proposeAccrualRes()                              {}
 func (*TooManyRequestsHeaders) proposeBankStatementLineRes()                    {}
@@ -132810,6 +133762,7 @@ func (*TooManyRequestsHeaders) signOffYearCloseRes()                            
 func (*TooManyRequestsHeaders) simulateChangeRequestRes()                       {}
 func (*TooManyRequestsHeaders) startAgentSessionRes()                           {}
 func (*TooManyRequestsHeaders) startDepreciationRunRes()                        {}
+func (*TooManyRequestsHeaders) startInternalOrderSettlementRunRes()             {}
 func (*TooManyRequestsHeaders) startMigrationRunRes()                           {}
 func (*TooManyRequestsHeaders) startMrpRunRes()                                 {}
 func (*TooManyRequestsHeaders) submitChangeRequestRes()                         {}
@@ -133447,6 +134400,7 @@ func (*UnauthorizedHeaders) getIntercompanyBillingRes()                      {}
 func (*UnauthorizedHeaders) getInternalOrderBudgetRes()                      {}
 func (*UnauthorizedHeaders) getInternalOrderRes()                            {}
 func (*UnauthorizedHeaders) getInternalOrderSettlementRuleRes()              {}
+func (*UnauthorizedHeaders) getInternalOrderSettlementRunRes()               {}
 func (*UnauthorizedHeaders) getJournalEntryRes()                             {}
 func (*UnauthorizedHeaders) getLeaseContractRes()                            {}
 func (*UnauthorizedHeaders) getLeaseRunRes()                                 {}
@@ -133627,6 +134581,8 @@ func (*UnauthorizedHeaders) listIntercompanyBillingsRes()                    {}
 func (*UnauthorizedHeaders) listIntercompanyDifferencesRes()                 {}
 func (*UnauthorizedHeaders) listInternalOrderBalancesRes()                   {}
 func (*UnauthorizedHeaders) listInternalOrderBudgetChangesRes()              {}
+func (*UnauthorizedHeaders) listInternalOrderSettlementRunOrdersRes()        {}
+func (*UnauthorizedHeaders) listInternalOrderSettlementRunsRes()             {}
 func (*UnauthorizedHeaders) listInternalOrderSettlementsRes()                {}
 func (*UnauthorizedHeaders) listInternalOrdersRes()                          {}
 func (*UnauthorizedHeaders) listJournalEntriesRes()                          {}
@@ -133755,6 +134711,7 @@ func (*UnauthorizedHeaders) postStockTransportGoodsReceiptRes()              {}
 func (*UnauthorizedHeaders) postSupplierInvoiceRes()                         {}
 func (*UnauthorizedHeaders) prepareTaxReturnRes()                            {}
 func (*UnauthorizedHeaders) previewDepreciationRunRes()                      {}
+func (*UnauthorizedHeaders) previewInternalOrderSettlementRunRes()           {}
 func (*UnauthorizedHeaders) previewRevaluationRes()                          {}
 func (*UnauthorizedHeaders) proposeAccrualRes()                              {}
 func (*UnauthorizedHeaders) proposeBankStatementLineRes()                    {}
@@ -133834,6 +134791,7 @@ func (*UnauthorizedHeaders) signOffYearCloseRes()                            {}
 func (*UnauthorizedHeaders) simulateChangeRequestRes()                       {}
 func (*UnauthorizedHeaders) startAgentSessionRes()                           {}
 func (*UnauthorizedHeaders) startDepreciationRunRes()                        {}
+func (*UnauthorizedHeaders) startInternalOrderSettlementRunRes()             {}
 func (*UnauthorizedHeaders) startMigrationRunRes()                           {}
 func (*UnauthorizedHeaders) startMrpRunRes()                                 {}
 func (*UnauthorizedHeaders) submitChangeRequestRes()                         {}

@@ -7054,7 +7054,8 @@ cents_plain() { printf '%d.%02d' $(($1 / 100)) $(($1 % 100)); }
 # is zero and the cost center's report shows the cost; settling again
 # posts nothing. She reverses the settlement (T60i), which gives the order
 # its cost back, and settles it again. The settled order is closed and
-# takes no posting.
+# takes no posting. Then three more orders are settled in one run (T60l,
+# order_settlement_run).
 step_order_settlement() {
   heading "Step 51 — An order's settlement: the trade fair's order names the cost center that receives its costs, is settled to it on the original account, and is closed"
   as carla
@@ -7141,7 +7142,77 @@ step_order_settlement() {
   refused 422 ledger.internal_order_invalid postJournalEntry \
     -body "{\"legal_entity_id\": \"$LE\", \"document_date\": \"$TODAY\", \"posting_date\": \"$TODAY\", \"currency\": \"CAD\", \"lines\": [{\"account_id\": \"$expense\", \"amount\": {\"amount\": \"10.00\", \"currency\": \"CAD\"}, \"internal_order_id\": \"$order\"}, {\"account_id\": \"$bank\", \"amount\": {\"amount\": \"-10.00\", \"currency\": \"CAD\"}}]}"
   expect "why a closed order takes no posting" "$(field '.errors[0] | "\(.field) \(.code)"')" "lines[0].internal_order_id closed"
+  order_settlement_run "$cc" "$expense" "$period"
   passed
+}
+
+# order_settlement_run CENTER ACCOUNT PERIOD is T60l's part of
+# step_order_settlement: three more orders of Maple, BOOTH and SIGNS ruled
+# to CC-1100 and PRINT without a rule, each given a cost reposted to it
+# from CC-1100 on the account, are settled in one run of the period: the
+# preview names what each would move and why PRINT would be refused, the
+# run settles BOOTH and SIGNS and reports PRINT, and a second run of the
+# period settles nothing. PRINT is then given its rule and settled alone,
+# so CC-1100's costs end where they began.
+order_settlement_run() {
+  local cc=$1 expense=$2 period=$3 code order before run body
+  local -A orders
+  as carla
+  say "Three more of Maple's orders: BOOTH and SIGNS name CC-1100 as their receiver, PRINT has no settlement rule yet."
+  for code in BOOTH SIGNS PRINT; do
+    QUIET=1 api 201 '' createInternalOrder \
+      -body "{\"legal_entity_id\": \"$LE\", \"code\": \"$code-$YEAR\", \"name\": \"Trade fair $code\", \"responsible_cost_center_id\": \"$cc\"}"
+    order=$(field .id)
+    QUIET=1 api 200 '' getInternalOrder -p "id=$order"
+    QUIET=1 api 200 '' releaseInternalOrder -p "id=$order" -if-match "$ETAG"
+    if [ "$code" != PRINT ]; then
+      QUIET=1 api 200 '' updateInternalOrderSettlementRule -p "id=$order" -if-match "$ETAG" -body "{\"receiver_cost_center_id\": \"$cc\"}"
+    fi
+    orders[$code]=$order
+  done
+  before=$(center_costs "$cc" "$expense")
+  as alex
+  say "Alex reposts part of CC-1100's costs to them: CAD 200.00 to BOOTH, 120.00 to SIGNS and 50.00 to PRINT."
+  for code in BOOTH:200.00 SIGNS:120.00 PRINT:50.00; do
+    api 201 '"journal entry \(.document_number): \([.lines[] | "\(.amount.amount) \(.internal_order_code // .cost_center_code)"] | join(" / "))"' postJournalEntry \
+      -body "{\"legal_entity_id\": \"$LE\", \"document_date\": \"$TODAY\", \"posting_date\": \"$TODAY\", \"currency\": \"CAD\", \"header_text\": \"Trade fair ${code%%:*}\", \"lines\": [{\"account_id\": \"$expense\", \"amount\": {\"amount\": \"${code#*:}\", \"currency\": \"CAD\"}, \"internal_order_id\": \"${orders[${code%%:*}]}\"}, {\"account_id\": \"$expense\", \"amount\": {\"amount\": \"-${code#*:}\", \"currency\": \"CAD\"}, \"cost_center_id\": \"$cc\"}]}"
+  done
+  as carla
+  body="{\"legal_entity_id\": \"$LE\", \"fiscal_year\": $YEAR, \"fiscal_period\": $period}"
+  say "Carla previews a settlement run of Maple's orders up to $YEAR/$period (T60l): every released order that holds a"
+  say "balance up to the period, each with what its settlement would move, or why it would be refused."
+  api 200 '"\(.orders_selected) orders selected, \(.orders_to_settle) to settle (\(.amount.amount) \(.amount.currency)), \(.orders_refused) refused:", (.items[] | "  \(.internal_order_code): \(.outcome)\(if .amount then " \(.amount.amount)" else "" end)\(if .receiver_cost_center_code then " to \(.receiver_cost_center_code)" else "" end)\(if .refusal then " (\(.refusal.code))" else "" end)")' \
+    previewInternalOrderSettlementRun -body "$body"
+  expect "the preview" "$(field '"\(.orders_selected) \(.orders_to_settle) \(.orders_refused) \(.amount.amount)"')" "3 2 1 320.00"
+  expect "the preview's orders" "$(field '[.items[] | "\(.internal_order_code) \(.outcome) \(.refusal.code // "-")"] | join("; ")')" \
+    "BOOTH-$YEAR settle -; PRINT-$YEAR refused controlling.settlement_rule_missing; SIGNS-$YEAR settle -"
+  say "She starts the run. It runs as a long-running job, as she who started it, each order through its own settlement:"
+  say "one entry per order, an order refused recorded without stopping the others."
+  api 202 '"\(.kind) \(.status): \(.resource)"' startInternalOrderSettlementRun -body "$body"
+  run=$(field .resource)
+  run=${run##*/}
+  wait_op
+  api 200 '"run \(.status): \(.orders_selected) selected, \(.orders_settled) settled (\(.amount_settled.amount) \(.amount_settled.currency)), \(.orders_refused) refused, \(.orders_nothing_to_settle) with nothing to settle"' \
+    getInternalOrderSettlementRun -p "id=$run"
+  expect "the run" "$(field '"\(.status) \(.orders_selected) \(.orders_settled) \(.orders_refused) \(.orders_pending) \(.amount_settled.amount)"')" "completed 3 2 1 0 320.00"
+  api 200 '.items[] | "  \(.internal_order_code): \(.outcome)\(if .settlement then " \(.settlement.amount.amount) to \(.settlement.receiver_cost_center_code), entry \(.settlement.journal_entry_number)" else "" end)\(if .refusal then " (\(.refusal.code))" else "" end)"' \
+    listInternalOrderSettlementRunOrders -p "id=$run"
+  expect "the run's orders" "$(field '[.items[] | "\(.internal_order_code) \(.outcome) \(.settlement.amount.amount // .refusal.code)"] | join("; ")')" \
+    "BOOTH-$YEAR settled 200.00; PRINT-$YEAR refused controlling.settlement_rule_missing; SIGNS-$YEAR settled 120.00"
+  expect "CC-1100's costs back but PRINT's, in cents" "$(( $(center_costs "$cc" "$expense") - before ))" -5000
+  say "A second run of the period settles nothing twice: BOOTH and SIGNS hold nothing more, PRINT is refused again."
+  api 202 '"\(.kind) \(.status): \(.resource)"' startInternalOrderSettlementRun -body "$body"
+  run=$(field .resource)
+  run=${run##*/}
+  wait_op
+  api 200 '"run \(.status): \(.orders_selected) selected, \(.orders_settled) settled, \(.orders_refused) refused"' getInternalOrderSettlementRun -p "id=$run"
+  expect "the second run" "$(field '"\(.status) \(.orders_selected) \(.orders_settled) \(.orders_refused) \(.amount_settled.amount)"')" "completed 1 0 1 0.00"
+  say "Carla gives PRINT its receiver and settles it alone; CC-1100's costs are where they began."
+  QUIET=1 api 200 '' getInternalOrderSettlementRule -p "id=${orders[PRINT]}"
+  QUIET=1 api 200 '' updateInternalOrderSettlementRule -p "id=${orders[PRINT]}" -if-match "$ETAG" -body "{\"receiver_cost_center_id\": \"$cc\"}"
+  api 200 '"order \(.internal_order_code) settled up to \(.fiscal_year)/\(.fiscal_period): \(.settlement.amount.amount) \(.settlement.amount.currency)"' \
+    settleInternalOrder -p "id=${orders[PRINT]}" -if-match "$ETAG" -body "{\"fiscal_year\": $YEAR, \"fiscal_period\": $period}"
+  expect "CC-1100's costs where they began, in cents" "$(( $(center_costs "$cc" "$expense") - before ))" 0
 }
 
 # step_distribution: a distribution cycle and its run (ADR-0064 §5, T60f):
@@ -10544,9 +10615,16 @@ step_drill_through() {
 # the company its first erp ask was scoped to, neither named again. The model is the stand-in, answering from
 # a script of turns as the analytics suite's follow-up cases replay them
 # (evals/analytics). The saved report keeps both turns, and erp report
-# reruns every query of the exchange.
+# reruns every query of the exchange. Then Carla asks the agent this
+# month's variance of CC-1100 against the forecast FC of step 79
+# (plan_variance_question, ADR-0044 As built, the plan category in the
+# agent): its query names the category the question names, and its
+# figure is the cost center plan against actual report's. The agent's role
+# reads the plans and the periods they are dated by, and the journal the
+# variance's actual is of (controlling.plan.read, ledger.period.read,
+# ledger.entry.read), as its caller would.
 step_follow_up() {
-  heading "Step 81 — A follow-up question in the same analysis: \"and by supplier?\" answered with the earlier question's year and the analysis's company, the report keeping the whole exchange"
+  heading "Step 81 — A follow-up question in the same analysis: \"and by supplier?\" answered with the earlier question's year and the analysis's company, the report keeping the whole exchange; a plan variance asked of the plan category the question names, the controlling report's figure"
   local role got id report follow q
   as ada
   say "Ada sets up the analytics agent (agent type analytics, ADR-0044): it runs governed queries on what its role reads"
@@ -10554,7 +10632,7 @@ step_follow_up() {
   api 201 '"role \(.code), \(.name)"' createRole -body '{"code": "analytics_agent", "name": "Analytics agent"}'
   role=$(field .id)
   grant "$role" analytics.query.run tenancy.org.read partner.supplier.read ledger.account.read payables.invoice.read procurement.order.read \
-    procurement.contract.read ledger.cost_center.read agents.model.invoke
+    procurement.contract.read ledger.cost_center.read ledger.entry.read controlling.plan.read ledger.period.read agents.model.invoke
   api 201 '"\(.kind) \(.display_name) of type \(.agent_profile.agent_type), level \(.agent_profile.autonomy_level) on \(.agent_profile.model)"' createPrincipal \
     -body '{"kind": "agent", "external_subject": "analytics-agent", "display_name": "Analytics agent", "all_companies": true, "agent_profile": {"autonomy_level": 0, "agent_type": "analytics", "model": "erp-analytics", "description": "Answers questions with governed metrics (ADR-0044)", "monthly_budget": {"amount": "2.00", "currency": "USD"}}}'
   QUIET=1 api 201 '' createRoleAssignment -body "{\"principal_id\": \"$(field .id)\", \"role_id\": \"$role\"}"
@@ -10600,7 +10678,59 @@ step_follow_up() {
     { sed 's/^/     /' "$WORK/report.out"; fail "erp report failed"; }
   sed 's/^/     /' "$WORK/report.out"
   grep -q "Refreshed \"Spend $YEAR by supplier\"" "$WORK/report.out" || fail "the report was not refreshed"
+  plan_variance_question
   passed
+}
+
+# plan_variance_question is step 81's plan question (ADR-0044 As built,
+# the plan category in the agent): the variance of CC-1100 against the
+# forecast FC this month, read first from the cost center plan against
+# actual report of FC (GET /v1/cost-center-plan-actual, its rows of
+# CC-1100 summed in cents), is what the agent answers: the stand-in's
+# run_query names plan_category FC, build_dashboard accepts a commentary
+# citing the figure only when the query's answer holds it, and the
+# agent's query, run again as Carla, gives that figure.
+plan_variance_question() {
+  local month fc cc1100 want got id report body
+  month=$((10#${TODAY:5:2}))
+  as carla
+  QUIET=1 api 200 '' listPlanCategories -p code=FC
+  fc=$(field '.items[0].id')
+  QUIET=1 api 200 '' listCostCenters -p "legal_entity_id=$LE" -p code=CC-1100
+  cc1100=$(field '.items[0].id')
+  QUIET=1 api 200 '' listCostCenterPlanActual -p "plan_category_id=$fc" -p "legal_entity_id=$LE" -p "fiscal_year=$YEAR" \
+    -p "fiscal_period_from=$month" -p "fiscal_period_to=$month" -p page_size=200
+  [ "$(field '.next_page_token // ""')" = "" ] || fail "the plan against actual report of FC has more than one page"
+  want=$(field '[.items[] | select(.cost_center_id == "'"$cc1100"'") | .variance.amount | sub("\\."; "") | tonumber] |
+    if length == 0 then "" else add | (if . < 0 then "-" else "" end) as $s | (if . < 0 then -. else . end) | "\($s)\(. / 100 | floor).\(. % 100 | tostring | if length < 2 then "0" + . else . end)" end')
+  [ -n "$want" ] || fail "the plan against actual report of FC has no row of CC-1100 this month: step 79 plans it"
+  say "Carla asks the agent this month's variance of CC-1100 against the forecast FC. The cost center plan against actual"
+  say "report of FC (GET /v1/cost-center-plan-actual) has it at $want CAD, its rows of CC-1100 summed. The stand-in's query"
+  say "names the plan category the question names (plan_category FC), without which a plan metric is refused; its"
+  say "commentary cites $want CAD, which build_dashboard accepts only when the query's answer holds it."
+  body="{\"measures\": [\"plan_variance\"], \"by\": [\"cost_center\"], \"where\": [{\"dim\": \"cost_center\", \"op\": \"in\", \"values\": [\"CC-1100\"]}, {\"dim\": \"fiscal_year\", \"op\": \"in\", \"values\": [\"$YEAR\"]}, {\"dim\": \"fiscal_month\", \"op\": \"in\", \"values\": [\"$month\"]}], \"plan_category\": \"FC\"}"
+  jq -n --argjson q "$body" --arg want "$want" '{vars: {query: "(q_[0-9a-f]{12})"}, turns: [
+    {tool: "run_query", input: $q},
+    {tool: "build_dashboard", input: {spec: {title: "CC-1100 against the forecast FC", assumptions: ["The forecast is plan category FC, as the question names it."],
+      tiles: [{label: "Variance this month", query_id: "{{query}}", measure: "plan_variance"}],
+      commentary: ("CC-1100 is " + $want + " CAD against the forecast FC this month.")}}},
+    {final: ("CC-1100 is " + $want + " CAD against the forecast FC this month.")}]}' >"$WORK/model-script.json"
+  show erp ask -companies "$CC" "What is CC-1100's variance against the forecast FC this month?"
+  got=$(ERP_TOKEN=$(cat "$WORK/tokens/analytics-agent") "$ERP" ask -companies "$CC" -out "$WORK/reports" "What is CC-1100's variance against the forecast FC this month?" 2>"$WORK/stderr") ||
+    { rm -f "$WORK/model-script.json"; fail "erp ask failed ($(cat "$WORK/stderr"))"; }
+  rm -f "$WORK/model-script.json"
+  printf '%s\n' "$got" | sed 's/^/     /'
+  expect "the agent's answer" "$(printf '%s\n' "$got" | head -n 1)" "CC-1100 is $want CAD against the forecast FC this month."
+  id=$(printf '%s\n' "$got" | sed -nE 's/^Rerun later with: erp report -id (rpt_[0-9a-f]+)$/\1/p')
+  [ -n "$id" ] || fail "erp ask named no report"
+  report="$WORK/reports/$id.json"
+  expect "the plan category of the agent's query" "$(jq -r '[.queries[].plan_category] | join(",")' "$report")" FC
+  say "The agent's query, run again as Carla, gives the report's figure:"
+  api 200 '(.rows[] | "  \(.[0].value): \(.[1].value) \(.[1].currency)")' runAnalyticsQuery \
+    -body "$(jq -c --arg cc "$CC" '.queries[] + {companies: [$cc]}' "$report")"
+  got=$(field '[.rows[] | "\(.[0].value) \(.[1].value) \(.[1].currency)"] | join("; ")')
+  expect "CC-1100's variance against FC, the plan against actual report's" "$got" "CC-1100 $want CAD"
+  say "The agent answers the plan variance of the category the question named: $want CAD, the controlling report's."
 }
 # step_revenue_schedule is T81c (ADR-0068 §8): Nora reads the recognition
 # schedule of step 67's active contract. Nothing of it is stored: it is
@@ -11570,6 +11700,10 @@ step_metric_forecast() {
   say "A ratio is not forecast, and the same month a year before is refused while the history is shorter than a year:"
   refused 422 analytics.forecast_ratio runAnalyticsForecast -body \
     "{\"metric\": \"operating_margin\", \"companies\": [\"$CC\"], \"grain\": \"month\", \"periods_ahead\": 3, \"method\": \"moving_average\", \"window\": 3}"
+  say "Nor is a plan, or a variance against one: a plan states its months ahead itself (ADR-0044 As built, the plan"
+  say "category in the forecast), so the forecast FC's variance is refused plainly, not as a query lacking its category:"
+  refused 422 analytics.forecast_plan runAnalyticsForecast -body \
+    "{\"metric\": \"plan_variance\", \"companies\": [\"$CC\"], \"grain\": \"month\", \"periods_ahead\": 3, \"method\": \"moving_average\", \"window\": 3}"
   if [ "$n" -lt 12 ]; then
     refused 422 analytics.forecast_history_short runAnalyticsForecast -body \
       "{\"metric\": \"revenue\", \"companies\": [\"$CC\"], \"grain\": \"month\", \"periods_ahead\": 3, \"method\": \"same_period_last_year\"}"

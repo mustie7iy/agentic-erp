@@ -499,6 +499,20 @@ released order whose balance is zero on every account (409
 `ledger.internal_order_invalid`, `closed`), and an entry that posted to
 it is not reversed (409 `ledger.internal_order_closed`).
 
+A company's orders are settled up to a period in one run (ADR-0064 As
+built T60l). `POST /v1/internal-order-settlement-runs/preview`
+(`controlling.order.read` and `ledger.entry.read`, `x-autonomy: read`,
+paged by order code) shows what a run would select and, per order,
+`settle` with its receiver and amount, `nothing_to_settle` or `refused`
+with the problem; `POST /v1/internal-order-settlement-runs`
+(`controlling.order.settle` and `ledger.entry.read`, `x-agent: false`)
+answers 202 with the run's Operation (kind `controlling.settle`), one
+run of a company queued or running at a time (409
+`controlling.settlement_run_in_progress`). The run settles each order
+through `:settle`'s work and records its outcome; `GET
+/v1/internal-order-settlement-runs/{id}` counts them and `GET
+.../{id}/orders` lists them with each settlement or refusal.
+
 Allocation cycles (ADR-0064 §5, T60f, T60g) are the controlling context's.
 `POST /v1/allocation-cycles` (`controlling.allocation.write`, `x-agent:
 false`) defines a cycle of a company: a `kind` (`distribution` or

@@ -63,10 +63,11 @@ func DepreciationWorkflowID(tenant, run uuid.UUID) string {
 	return fmt.Sprintf("%s-depreciation_run-%s", tenant, run)
 }
 
-// depreciationSteps are a run's steps. The workflow runs each as an
-// activity and the Depreciator calls them directly, so both share one
+// batchSteps are the steps of a run in batches: a depreciation run's, a
+// settlement run's (settlement.go). The workflow runs each as an activity
+// and the in-process runner calls them directly, so both share one
 // control flow (run).
-type depreciationSteps struct {
+type batchSteps struct {
 	plan   func() ([]int32, error)
 	post   func(batch int32) error
 	finish func() error
@@ -74,6 +75,9 @@ type depreciationSteps struct {
 	// final is true where a step's error is final: in the workflow, where
 	// it comes back only once the step's retries are spent.
 	final bool
+	// stopped is the problem the run fails with when a step's error
+	// outlasts its retries.
+	stopped func() problem.Problem
 }
 
 // interrupted is the problem a run fails with when a step's error outlasts
@@ -89,7 +93,7 @@ func interrupted() problem.Problem {
 // other error, which the run still returns once the run is failed, so the
 // workflow fails with it for the operators. In a workflow it only
 // sequences the steps, so it is deterministic.
-func (s depreciationSteps) run() error {
+func (s batchSteps) run() error {
 	batches, err := s.plan()
 	for _, b := range batches {
 		if err != nil {
@@ -104,7 +108,7 @@ func (s depreciationSteps) run() error {
 		return s.fail(why)
 	}
 	if err != nil && s.final {
-		if failed := s.fail(interrupted()); failed != nil {
+		if failed := s.fail(s.stopped()); failed != nil {
 			return failed
 		}
 	}
@@ -130,28 +134,37 @@ func (s depreciationSteps) run() error {
 // type and id, as the failure; a wrap would put a generic wrapError failure
 // on top and add no context.
 func DepreciationRun(ctx workflow.Context, in DepreciationInput) error {
+	var a *Depreciations
+	return batchWorkflow(ctx, in.TenantID, in, batchActivities{plan: a.PlanDepreciationRun, post: a.PostDepreciationBatch,
+		finish: a.FinishDepreciationRun, fail: a.FailDepreciationRun}, interrupted)
+}
+
+// batchActivities are a run's activities in batches, as perform executes
+// them: plan, post a batch, finish and fail.
+type batchActivities struct{ plan, post, finish, fail any }
+
+// batchWorkflow carries out a run in batches through its activities, as
+// DepreciationRun describes: a disconnected context, five tries with
+// backoff for the machinery, a business problem not retried, the failure
+// tried until it is recorded, and stopped the problem a run fails with
+// whose step outlasted its retries.
+func batchWorkflow(ctx workflow.Context, tenant uuid.UUID, in any, a batchActivities, stopped func() problem.Problem) error {
 	ctx, cancel := workflow.NewDisconnectedContext(ctx)
 	defer cancel()
 	ctx = workflow.WithActivityOptions(ctx, workflow.ActivityOptions{StartToCloseTimeout: 10 * time.Minute,
 		RetryPolicy: &temporal.RetryPolicy{InitialInterval: time.Second, BackoffCoefficient: 2, MaximumInterval: time.Minute, MaximumAttempts: 5,
 			NonRetryableErrorTypes: []string{ProblemError}}})
-	var a *Depreciations
-	return depreciationSteps{
+	return batchSteps{
 		plan: func() ([]int32, error) {
 			var batches []int32
-			err := perform(ctx, in.TenantID, &batches, a.PlanDepreciationRun, in)
+			err := perform(ctx, tenant, &batches, a.plan, in)
 			return batches, err
 		},
-		post: func(batch int32) error {
-			return perform(ctx, in.TenantID, nil, a.PostDepreciationBatch, in, batch)
-		},
-		finish: func() error {
-			return perform(ctx, in.TenantID, nil, a.FinishDepreciationRun, in)
-		},
-		fail: func(why problem.Problem) error {
-			return perform(recording(ctx), in.TenantID, nil, a.FailDepreciationRun, in, why)
-		},
-		final: true,
+		post:    func(batch int32) error { return perform(ctx, tenant, nil, a.post, in, batch) },
+		finish:  func() error { return perform(ctx, tenant, nil, a.finish, in) },
+		fail:    func(why problem.Problem) error { return perform(recording(ctx), tenant, nil, a.fail, in, why) },
+		final:   true,
+		stopped: stopped,
 	}.run()
 }
 
@@ -296,7 +309,7 @@ func tenantRuns(ctx context.Context, begin func(context.Context, database.Scope)
 // each called directly in its own transaction.
 func (w *Depreciator) Depreciate(ctx context.Context, in DepreciationInput) error {
 	d := w.Depreciations
-	return depreciationSteps{
+	return batchSteps{
 		plan:   func() ([]int32, error) { return d.PlanDepreciationRun(ctx, in) },
 		post:   func(batch int32) error { return d.PostDepreciationBatch(ctx, in, batch) },
 		finish: func() error { return d.FinishDepreciationRun(ctx, in) },

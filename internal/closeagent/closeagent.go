@@ -75,7 +75,7 @@ var Never = []string{
 	"postSupplierInvoice", "reverseSupplierInvoice", "clearSupplierInvoiceDownPayments", "postGoodsReceipt", "reverseGoodsReceipt",
 	"retryEInvoice", "linkEInvoice", "dismissEInvoice", "impairAsset",
 	"runBalanceCarryForward", "postRevaluationRun", "cancelRevaluationRun", "startDepreciationRun", "runAllocationCycle",
-	"reverseAllocationRun", "settleInternalOrder", "reverseInternalOrderSettlement", "createLeaseRun",
+	"reverseAllocationRun", "settleInternalOrder", "startInternalOrderSettlementRun", "reverseInternalOrderSettlement", "createLeaseRun",
 	"createRevenueRecognitionRun", "createConsolidationRun", "finalizeConsolidationRun", "createClearing", "createGrIrClearing",
 	"approveApprovalRequest", "rejectApprovalRequest", "cancelApprovalRequest",
 }

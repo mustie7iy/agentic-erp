@@ -312,7 +312,7 @@ func New(cfg Config) (http.Handler, error) {
 		closingAPI:     Closing(cfg),
 		consolAPI:      Consolidation(cfg),
 		einvoicingAPI:  EInvoicing(cfg),
-		controllingAPI: controllingEndpoints(cfg),
+		controllingAPI: Controlling(cfg),
 		taxfilingAPI:   taxFiling(cfg, library),
 	}
 	h.laterContexts(cfg)
@@ -332,11 +332,12 @@ func New(cfg Config) (http.Handler, error) {
 	})
 }
 
-// controllingEndpoints is the controlling context as the API wires it.
-func controllingEndpoints(cfg Config) *controlling.Endpoints {
+// Controlling is the controlling context as the API wires it, and as
+// the settlement run's workflow reaches it (T60l).
+func Controlling(cfg Config) *controlling.Endpoints {
 	return &controlling.Endpoints{Pages: cfg.Pages, LegalEntities: tenancy.Directory{}, Ledger: ledger.AssignmentBalances{},
 		Settings: configuration.Settings{}, Now: cfg.Now, Postings: controllingPostings(), Calendar: calendar(), Sales: sales.Orders{},
-		Partners: partner.Payees{}}
+		Partners: partner.Payees{}, Runs: runOperations{kind: controlling.KindSettle}}
 }
 
 // taxFiling is the tax filing context as the API wires it.
