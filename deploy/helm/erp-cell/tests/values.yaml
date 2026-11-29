@@ -11,7 +11,7 @@ images:
     digest: sha256:1111111111111111111111111111111111111111111111111111111111111111
   pgbouncer:
     repository: 111111111111.dkr.ecr.eu-central-1.amazonaws.com/erp-pgbouncer
-    digest: sha256:2df7fa827e3237c17ab1a1bc5278d1a4868ad713ab508b45e2cfcd323e65d748
+    digest: sha256:a27b752fa71bbbd60ca32207e239463f18ed7b7abc8d8e75db62b6b1096c0a81
   nats:
     repository: 111111111111.dkr.ecr.eu-central-1.amazonaws.com/erp-nats
     digest: sha256:104c96a9d513e93352d64daf2943cd9df629c4d4122508d4993d8704638468dc

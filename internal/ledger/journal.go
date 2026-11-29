@@ -420,7 +420,7 @@ func (e *Endpoints) postAll(ctx context.Context, tx pgx.Tx, p reqctx.Principal, 
 	ids := entryIDs(len(targets))
 	if d.reversalOf == nil {
 		d.lines = slices.Clone(d.lines)
-		if err := e.assignOrders(ctx, d.entity, d.lines, leadingEntry(targets, ids)); err != nil {
+		if err := e.assignOrders(ctx, d.entity, year, d.lines, leadingEntry(targets, ids)); err != nil {
 			return nil, err
 		}
 		if err := assign(ctx, tx, d.entity.ID, year, d.postingDate, d.lines, true); err != nil {

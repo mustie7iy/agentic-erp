@@ -26,16 +26,19 @@ import (
 // control, a warning and a refusal limit in percent of it, which the
 // ledger's postings to the order are checked against (Consume), and
 // every change is one version kept in the budget's history
-// (budgetchanges.go).
+// (budgetchanges.go). Since T60m it may be given per fiscal year besides
+// (annualbudget.go).
 
-// orderBudget is an order's budget row. Version 0 is an order whose
-// budget was never set: it has no row, and its first PATCH names version 0.
+// orderBudget is an order's budget row with its version's annual values
+// (T60m). Version 0 is an order whose budget was never set: it has no
+// row, and its first PATCH names version 0.
 type orderBudget struct {
 	Amount       money.Minor
 	Warn, Refuse *int32
 	Version      int32
 	UpdatedAt    time.Time
 	UpdatedBy    uuid.UUID
+	Annual       []annualBudget
 }
 
 const budgetColumns = `amount, warn_percent, refuse_percent, version, updated_at, updated_by`
@@ -46,9 +49,9 @@ func scanBudget(r pgx.Row) (orderBudget, error) {
 	return b, errs.Wrapf(err, "controlling: scan order budget")
 }
 
-// budgetOf reads the order's budget, the zero budget (version 0) when it
-// was never set. A caller that changes it holds the order FOR UPDATE, so
-// the row needs no lock of its own.
+// budgetOf reads the order's budget with its annual values, the zero
+// budget (version 0) when it was never set. A caller that changes it
+// holds the order FOR UPDATE, so the row needs no lock of its own.
 func budgetOf(ctx context.Context, tx pgx.Tx, order uuid.UUID) (orderBudget, error) {
 	b, err := scanBudget(tx.QueryRow(ctx, `SELECT `+budgetColumns+` FROM controlling.order_budget WHERE internal_order_id = $1`, order))
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -57,7 +60,8 @@ func budgetOf(ctx context.Context, tx pgx.Tx, order uuid.UUID) (orderBudget, err
 	if err != nil {
 		return orderBudget{}, fmt.Errorf("controlling: read budget of internal order %s: %w", order, err)
 	}
-	return b, nil
+	b.Annual, err = annualOf(ctx, tx, order, b.Version)
+	return b, err
 }
 
 // orderInCompany reads an order and its company with the digits of the
@@ -89,7 +93,7 @@ func (e *Endpoints) orderInCompany(ctx context.Context, tx pgx.Tx, id uuid.UUID,
 func orderNotFound() error { return problem.NotFoundOf("internal order") }
 
 // budgetInvalid is the refusal of a budget's field.
-func budgetInvalid(field, message string) error {
+func budgetInvalid(field, message string) *problem.Problem {
 	return problem.Unprocessable("controlling.order_budget_invalid", "The budget is not an amount the order can be given.",
 		problem.FieldError{Field: field, Code: "invalid", Message: message})
 }
@@ -167,7 +171,19 @@ func (e *Endpoints) budgetAgainstActual(ctx context.Context, o Order, le tenancy
 	}
 	out.UpdatedAt.SetTo(b.UpdatedAt)
 	out.UpdatedBy.SetTo(b.UpdatedBy)
-	return out, nil
+	if len(b.Annual) == 0 {
+		return out, nil
+	}
+	// A second read of the lines: a posting committed between the two may
+	// show in the years and not yet in the overall actual, as two reads
+	// of a report a moment apart would; the posting's own check reads
+	// both under the budget's lock (Consume).
+	years, err := e.Ledger.OrderYearBalances(ctx, le.ID, o.ID)
+	if err != nil {
+		return gen.InternalOrderBudget{}, fmt.Errorf("controlling: actual costs of internal order %s by fiscal year: %w", o.ID, err)
+	}
+	out.AnnualBudgets, err = annualToAPI(b, years, le.LocalCurrency, exp)
+	return out, errs.Wrapf(err, "controlling: annual budgets of internal order %s", o.ID)
 }
 
 // GetInternalOrderBudget implements GET /v1/internal-orders/{id}/budget.
@@ -226,15 +242,17 @@ func (e *Endpoints) UpdateInternalOrderBudget(ctx context.Context, req *gen.Inte
 	return &gen.UpdateInternalOrderBudgetOKHeaders{ETag: gen.NewOptString(etag.Format(after.Version)), Response: res}, nil
 }
 
-// patchedBudget is the budget a merge patch leaves: the amount and the
-// availability control each replaced when named and kept when not. A
-// patch naming neither, or one without an amount for an order that has
-// no budget yet, is refused; so is a warning limit not below the refusal
-// limit (the database's order_budget_warn_below_refuse besides).
+// patchedBudget is the budget a merge patch leaves: the amount, the
+// availability control and the annual values each replaced when named and
+// kept when not. A patch naming none, or one without an amount for an
+// order that has no budget yet, is refused; so is a warning limit not
+// below the refusal limit (the database's order_budget_warn_below_refuse
+// besides), and annual values above the overall budget
+// (order_budget_years_within_overall besides).
 func patchedBudget(req *gen.InternalOrderBudgetUpdate, before orderBudget, currency string, exp int) (orderBudget, error) {
 	next := before
-	if !req.Budget.Set && !req.AvailabilityControl.Set {
-		return orderBudget{}, budgetInvalid("budget", "a budget, an availability control or both")
+	if !req.Budget.Set && !req.AvailabilityControl.Set && req.AnnualBudgets == nil {
+		return orderBudget{}, budgetInvalid("budget", "a budget, an availability control, annual budgets or any of them")
 	}
 	if !req.Budget.Set && before.Version == 0 {
 		return orderBudget{}, budgetInvalid("budget", "the order's budget, which it does not have yet")
@@ -253,5 +271,12 @@ func patchedBudget(req *gen.InternalOrderBudgetUpdate, before orderBudget, curre
 	if next.Warn != nil && next.Refuse != nil && *next.Warn >= *next.Refuse {
 		return orderBudget{}, budgetInvalid("availability_control.warn_percent", fmt.Sprintf("a warning limit below the refusal limit, %d", *next.Refuse))
 	}
-	return next, nil
+	if req.AnnualBudgets != nil { // absent from the patch: nil; given, even empty: the list
+		annual, err := annualRequested(req.AnnualBudgets, currency, exp)
+		if err != nil {
+			return orderBudget{}, err
+		}
+		next.Annual = annual
+	}
+	return next, annualWithinOverall(next, req.AnnualBudgets != nil, currency, exp)
 }

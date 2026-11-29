@@ -4006,8 +4006,15 @@
         "c": []
        },
        {
+        "s": "D",
+        "t": "A controller gives an internal order's budget per fiscal year beside its overall amount, the years together at most the overall budget; a posting is held to its fiscal year's budget, as the ledger derives the year, as well as to the overall one, and the budget's read shows per year the budget, the actual and what is left",
+        "r": "T60m · docs/design/adr/0064-internal-orders-and-allocations.md As built T60m · migration 000512 · internal/controlling/annualbudget.go, availability.go · ledger.AssignmentBalances.OrderYearBalances · scripts/walkthrough.sh step_order_budget",
+        "src": "split:T60h · adr:ADR-0064",
+        "c": []
+       },
+       {
         "s": "T",
-        "t": "later: order budget variants: budgets per year, transfers, commitments counted against the budget, tolerances by activity group in a budget profile, approval of budget changes, a warning on the posting's own answer",
+        "t": "later: order budget variants: supplements, returns and transfers of an annual budget, commitments counted against the budget, tolerances by activity group in a budget profile, approval of budget changes, a warning on the posting's own answer",
         "r": "docs/design/plan-breadth-week1.md §T60c, Later · docs/design/plan-depth-1.md §T60h, Later",
         "src": "po:2026-11-10 · design:07 §7.6 · adr:ADR-0050",
         "c": []
@@ -13569,16 +13576,16 @@
       "c": []
      },
      {
-      "s": "T",
+      "s": "D",
       "t": "Pin a PgBouncer image carrying libcares2 >= 1.34.9-1~deb13u1 and krb5 >= 1.21.3-5+deb13u2 and remove the .grype.yaml libcares2 and Kerberos entries; by 2026-11-29 (CVE-2026-33630 and CVE-2026-69184, High, in libcares2 1.34.5 of the pinned PgBouncer 1.26.1-202611121015-trixie; accepted by the product owner on 2026-11-15 until then because no PgBouncer build carries Debian's fix: PgBouncer loads libcares for its DNS lookups; CVE-2026-112314, CVE-2026-112320, CVE-2026-112321, CVE-2026-112322, CVE-2026-112323 and CVE-2026-119079, High, in its libgssapi-krb5-2, libk5crypto3, libkrb5-3 and libkrb5support0 1.21.3-5+deb13u1, accepted by the product owner on 2026-11-23 until the same date on the same terms)",
-      "r": "deploy/images/upstream.txt · scripts/failover.sh · deploy/helm/erp-cell/tests/values.yaml · .grype.yaml · ADR-0032 As built",
+      "r": "deploy/images/upstream.txt · scripts/failover.sh · deploy/helm/erp-cell/tests/values.yaml · .grype.yaml · ADR-0032 As built · done 2026-11-29 (batch 101F): PgBouncer pinned to 1.26.1-202611251233-trixie sha256:a27b752f..., the entries removed (.grype.yaml ignore: [])",
       "src": "review:batch73 · po:2026-11-23",
       "c": []
      },
      {
-      "s": "T",
+      "s": "D",
       "t": "Pin images carrying glibc 2.41-12+deb13u5 (erp-analytics's distroless cc-debian13:nonroot base and PgBouncer) and remove the .grype.yaml libc6/libc-bin entries; by 2026-11-29 (CVE-2026-19499 and CVE-2026-5435, High, in glibc 2.41-12+deb13u4; accepted by the product owner on 2026-11-22 until then because neither image has a build carrying Debian's fix). erp-analytics's half done on 2026-11-23: its base pinned to cc-debian13:nonroot sha256:532c7a94... (libc6 2.41-12+deb13u5); the libc6/libc-bin entries stay for PgBouncer, which carries both at 2.41-12+deb13u4",
-      "r": "deploy/images/erp-analytics.Dockerfile · deploy/images/upstream.txt · .grype.yaml · ADR-0032 As built",
+      "r": "deploy/images/erp-analytics.Dockerfile · deploy/images/upstream.txt · .grype.yaml · ADR-0032 As built · done 2026-11-29 (batch 101F): PgBouncer pinned to 1.26.1-202611251233-trixie sha256:a27b752f..., the entries removed (.grype.yaml ignore: [])",
       "src": "po:2026-11-22",
       "c": []
      },

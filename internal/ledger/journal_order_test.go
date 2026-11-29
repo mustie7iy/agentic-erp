@@ -187,7 +187,7 @@ func (failingOrders) Orders(context.Context, []uuid.UUID, bool) (map[uuid.UUID]l
 	return nil, errors.New("controlling is away")
 }
 
-func (failingOrders) Consume(context.Context, uuid.UUID, string, uuid.UUID, map[uuid.UUID]money.Minor) (uuid.UUID, error) {
+func (failingOrders) Consume(context.Context, uuid.UUID, string, uuid.UUID, int16, map[uuid.UUID]money.Minor) (uuid.UUID, error) {
 	return uuid.Nil, errors.New("controlling is away")
 }
 
@@ -195,7 +195,7 @@ func (failingOrders) Consume(context.Context, uuid.UUID, string, uuid.UUID, map[
 // not for their budgets (T60h).
 type budgetsAway struct{ orders.CostObjects }
 
-func (budgetsAway) Consume(context.Context, uuid.UUID, string, uuid.UUID, map[uuid.UUID]money.Minor) (uuid.UUID, error) {
+func (budgetsAway) Consume(context.Context, uuid.UUID, string, uuid.UUID, int16, map[uuid.UUID]money.Minor) (uuid.UUID, error) {
 	return uuid.Nil, errors.New("budgets are away")
 }
 
