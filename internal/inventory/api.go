@@ -169,6 +169,11 @@ type stockRow struct {
 	Quantity, Inspection, Blocked                             string
 }
 
+// heldOfType is the condition of a batch stock row s holding stock of
+// any type, or of the stock type $7 names (S1c3; listStock's alike).
+const heldOfType = `CASE $7 WHEN '' THEN s.quantity <> 0 OR s.quality_inspection <> 0 OR s.blocked <> 0 WHEN 'unrestricted' THEN s.quantity <> 0
+	WHEN 'quality_inspection' THEN s.quality_inspection <> 0 WHEN 'blocked' THEN s.blocked <> 0 ELSE false END`
+
 var stockSort = pagination.Sort{Default: "created_at", Fields: []pagination.Field{{Name: "created_at", Column: "created_at", Type: "timestamptz"}}}
 
 // ListStock implements GET /v1/stock: the stock by plant and storage
@@ -211,7 +216,7 @@ func (e *Endpoints) ListStock(ctx context.Context, params gen.ListStockParams) (
 			WHERE ($2 OR s.legal_entity_id = ANY($3)) AND ($4::uuid IS NULL OR s.material_id = $4)
 				AND ($5::uuid IS NULL OR s.plant_id = $5) AND ($6::uuid IS NULL OR s.storage_location_id = $6)) x
 		WHERE CASE $7 WHEN '' THEN qty <> 0 OR inspection <> 0 OR held <> 0 WHEN 'unrestricted' THEN qty <> 0
-			WHEN 'quality_inspection' THEN inspection <> 0 WHEN 'blocked' THEN held <> 0 ELSE false END`,
+			WHEN 'quality_inspection' THEN inspection <> 0 WHEN 'blocked' THEN held <> 0 ELSE false END`, // as heldOfType
 		[]any{asOf, a.All, a.IDs, material, plant, loc, stockType})
 	rows, _ := tx.Query(ctx, query, args...)
 	ss, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (stockRow, error) {

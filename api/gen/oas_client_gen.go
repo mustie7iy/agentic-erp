@@ -6305,8 +6305,8 @@ type Invoker interface {
 	// As built S2f; SAP MCHB, MMBE's batch view), now, in the material's base unit, by stock type (S1c3):
 	// the batches of a batch-managed material at a location add up to its stock there (`listStock`), each
 	// stock type of its own. A batch with no stock of any type at a location is left out. Filtered by
-	// material, plant, storage location and batch; in the order each batch's stock was first moved.
-	// Sortable by: `created_at`.
+	// material, plant, storage location, batch and the stock type a batch holds; in the order each batch's
+	// stock was first moved. Sortable by: `created_at`.
 	//
 	// GET /v1/batch-stock
 	ListBatchStock(ctx context.Context, params ListBatchStockParams) (ListBatchStockRes, error)
@@ -73372,8 +73372,8 @@ func (c *Client) sendListBankStatements(ctx context.Context, params ListBankStat
 // As built S2f; SAP MCHB, MMBE's batch view), now, in the material's base unit, by stock type (S1c3):
 // the batches of a batch-managed material at a location add up to its stock there (`listStock`), each
 // stock type of its own. A batch with no stock of any type at a location is left out. Filtered by
-// material, plant, storage location and batch; in the order each batch's stock was first moved.
-// Sortable by: `created_at`.
+// material, plant, storage location, batch and the stock type a batch holds; in the order each batch's
+// stock was first moved. Sortable by: `created_at`.
 //
 // GET /v1/batch-stock
 func (c *Client) ListBatchStock(ctx context.Context, params ListBatchStockParams) (ListBatchStockRes, error) {
@@ -73486,6 +73486,23 @@ func (c *Client) sendListBatchStock(ctx context.Context, params ListBatchStockPa
 		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
 			if val, ok := params.BatchID.Get(); ok {
 				return e.EncodeValue(conv.UUIDToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "stock_type" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "stock_type",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.StockType.Get(); ok {
+				return e.EncodeValue(conv.StringToString(val))
 			}
 			return nil
 		}); err != nil {

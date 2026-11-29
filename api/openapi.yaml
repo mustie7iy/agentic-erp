@@ -27746,7 +27746,7 @@ paths:
       tags:
         - inventory
       summary: List stock by batch
-      description: "The stock of batches by plant and storage location in the companies the caller may act in (ADR-0082 As built S2f; SAP MCHB, MMBE's batch view), now, in the material's base unit, by stock type (S1c3): the batches of a batch-managed material at a location add up to its stock there (`listStock`), each stock type of its own. A batch with no stock of any type at a location is left out. Filtered by material, plant, storage location and batch; in the order each batch's stock was first moved. Sortable by: `created_at`."
+      description: "The stock of batches by plant and storage location in the companies the caller may act in (ADR-0082 As built S2f; SAP MCHB, MMBE's batch view), now, in the material's base unit, by stock type (S1c3): the batches of a batch-managed material at a location add up to its stock there (`listStock`), each stock type of its own. A batch with no stock of any type at a location is left out. Filtered by material, plant, storage location, batch and the stock type a batch holds; in the order each batch's stock was first moved. Sortable by: `created_at`."
       x-permission: inventory.stock.read
       x-problem-codes:
         - request.invalid_order_by
@@ -27781,6 +27781,15 @@ paths:
           schema:
             type: string
             format: uuid
+        - name: stock_type
+          in: query
+          required: false
+          description: "Only the batches holding stock of this stock type at a location (S1c3): `unrestricted`, `quality_inspection` or `blocked`; every type is still given. A value that is no stock type matches none."
+          schema:
+            type: string
+            maxLength: 20
+            description: "Stock type. Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1."
+            x-extensible-enum: [unrestricted, quality_inspection, blocked]
         - $ref: "#/components/parameters/PageSize"
         - $ref: "#/components/parameters/PageToken"
         - $ref: "#/components/parameters/OrderBy"

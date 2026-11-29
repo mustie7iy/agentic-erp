@@ -81044,8 +81044,8 @@ func (s *Server) handleListBankStatementsRequest(args [0]string, argsEscaped boo
 // As built S2f; SAP MCHB, MMBE's batch view), now, in the material's base unit, by stock type (S1c3):
 // the batches of a batch-managed material at a location add up to its stock there (`listStock`), each
 // stock type of its own. A batch with no stock of any type at a location is left out. Filtered by
-// material, plant, storage location and batch; in the order each batch's stock was first moved.
-// Sortable by: `created_at`.
+// material, plant, storage location, batch and the stock type a batch holds; in the order each batch's
+// stock was first moved. Sortable by: `created_at`.
 //
 // GET /v1/batch-stock
 func (s *Server) handleListBatchStockRequest(args [0]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
@@ -81202,6 +81202,10 @@ func (s *Server) handleListBatchStockRequest(args [0]string, argsEscaped bool, w
 					Name: "batch_id",
 					In:   "query",
 				}: params.BatchID,
+				{
+					Name: "stock_type",
+					In:   "query",
+				}: params.StockType,
 				{
 					Name: "page_size",
 					In:   "query",

@@ -103,6 +103,13 @@ type typedKey struct {
 	stockType string
 }
 
+// typedBatch is a batch's stock of one stock type (S1c3): a batch stock
+// row's column.
+type typedBatch struct {
+	batchKey
+	stockType string
+}
+
 // stockHeld is what a stock row holds, by stock type (S1c3); a row in
 // transit holds unrestricted stock alone.
 type stockHeld struct{ unrestricted, inspection, blocked *big.Rat }

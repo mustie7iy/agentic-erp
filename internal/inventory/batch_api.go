@@ -103,8 +103,8 @@ type batchStockRow struct {
 
 // ListBatchStock implements GET /v1/batch-stock: the stock by batch,
 // plant and storage location of the companies the caller may act in, by
-// stock type (S1c3), now; a batch with none of any type at a location is
-// left out.
+// stock type (S1c3), now; a batch with none of any type at a location, or
+// of the stock type the filter names, is left out.
 func (e *Endpoints) ListBatchStock(ctx context.Context, params gen.ListBatchStockParams) (gen.ListBatchStockRes, error) {
 	tx, _, err := reqctx.Request(ctx)
 	if err != nil {
@@ -112,7 +112,8 @@ func (e *Endpoints) ListBatchStock(ctx context.Context, params gen.ListBatchStoc
 	}
 	material, plant, loc := apitypes.Ptr[uuid.UUID](params.MaterialID), apitypes.Ptr[uuid.UUID](params.PlantID), apitypes.Ptr[uuid.UUID](params.StorageLocationID)
 	batch := apitypes.Ptr[uuid.UUID](params.BatchID)
-	ks, err := e.Pages.Keyset(stockSort, fmt.Sprintf("listBatchStock|%s|%s|%s|%s", material, plant, loc, batch),
+	stockType := params.StockType.Or("")
+	ks, err := e.Pages.Keyset(stockSort, fmt.Sprintf("listBatchStock|%s|%s|%s|%s|%s", material, plant, loc, batch, stockType),
 		apitypes.Page(params.OrderBy, params.PageSize, params.PageToken))
 	if err != nil {
 		return nil, fmt.Errorf("inventory: page of batch stock: %w", err)
@@ -127,9 +128,9 @@ func (e *Endpoints) ListBatchStock(ctx context.Context, params gen.ListBatchStoc
 			trim_scale(s.quantity)::text AS quantity, trim_scale(s.quality_inspection)::text AS quality_inspection, trim_scale(s.blocked)::text AS blocked,
 			b.id AS batch_id, b.number, b.manufacture_date, b.expiry_date
 		FROM inventory.batch_stock s JOIN inventory.batch b ON b.tenant_id = s.tenant_id AND b.id = s.batch_id
-		WHERE (s.quantity <> 0 OR s.quality_inspection <> 0 OR s.blocked <> 0) AND ($1 OR s.legal_entity_id = ANY($2)) AND ($3::uuid IS NULL OR s.material_id = $3) AND ($4::uuid IS NULL OR s.plant_id = $4)
+		WHERE `+heldOfType+` AND ($1 OR s.legal_entity_id = ANY($2)) AND ($3::uuid IS NULL OR s.material_id = $3) AND ($4::uuid IS NULL OR s.plant_id = $4)
 			AND ($5::uuid IS NULL OR s.storage_location_id = $5) AND ($6::uuid IS NULL OR s.batch_id = $6)) x WHERE true`,
-		[]any{a.All, a.IDs, material, plant, loc, batch})
+		[]any{a.All, a.IDs, material, plant, loc, batch, stockType})
 	rows, _ := tx.Query(ctx, query, args...)
 	ss, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (batchStockRow, error) {
 		var s batchStockRow

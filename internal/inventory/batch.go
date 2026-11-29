@@ -210,10 +210,6 @@ func takeBatches(ctx context.Context, tx pgx.Tx, p reqctx.Principal, company uui
 	if err != nil {
 		return err
 	}
-	type typedBatch struct {
-		batchKey
-		stockType string
-	}
 	current := map[typedBatch]*big.Rat{}
 	for _, l := range lines {
 		bk, ok := batchKeyOf(l)

@@ -325,9 +325,25 @@ func TestBatchStockTypes(t *testing.T) {
 		t.Errorf("batch stock: got %v, want L1 4 / 6 / 0, L2 4 / 0 / 0", got)
 	}
 	status, refused, _ := e.Do("POST", docs, body(t, "321", e.of(e.l2, "1", nil)), "")
-	if status != 409 || !strings.Contains(fmt.Sprint(refused["detail"]), "Batch L2 of material") ||
-		!strings.Contains(fmt.Sprint(refused["detail"]), "0 EA in quality inspection") {
-		t.Errorf("a release of L2: got %d %v, want 409 naming batch L2's stock in quality inspection", status, refused)
+	if status != 409 {
+		t.Errorf("a release of L2: got %d %v, want 409", status, refused)
+	}
+	for _, says := range []string{"Batch L2 of material", "0 EA in quality inspection"} {
+		if d := fmt.Sprint(refused["detail"]); !strings.Contains(d, says) {
+			t.Errorf("a release of L2's detail: got %q, want it to say %q", d, says)
+		}
+	}
+	for filter, want := range map[string]string{"quality_inspection": "L1", "blocked": "", "unrestricted": "L1 L2"} {
+		t.Run("batches of stock type "+filter, func(t *testing.T) {
+			page, _ := e.Must(200, "GET", "/v1/batch-stock?material_id="+e.sealant+"&stock_type="+filter, "", "")
+			var got []string
+			for _, r := range rows(t, page, "items") {
+				got = append(got, fmt.Sprint(r["batch_number"]))
+			}
+			if strings.Join(got, " ") != want {
+				t.Errorf("got %v, want %s", got, want)
+			}
+		})
 	}
 	page, _ = e.Must(200, "GET", "/v1/stock?material_id="+e.sealant, "", "")
 	if got := typed(rows(t, page, "items")[0]); got != "8 / 6 / 0" {

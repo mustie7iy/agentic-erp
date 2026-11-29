@@ -57139,6 +57139,10 @@ type ListBatchStockParams struct {
 	StorageLocationID OptUUID `json:",omitempty,omitzero"`
 	// Only the stock of this batch (`GET /v1/batches/{id}`).
 	BatchID OptUUID `json:",omitempty,omitzero"`
+	// Only the batches holding stock of this stock type at a location (S1c3): `unrestricted`,
+	// `quality_inspection` or `blocked`; every type is still given. A value that is no stock type matches
+	// none.
+	StockType OptString `json:",omitempty,omitzero"`
 	// Maximum number of items to return. Defaults to 50, maximum 500.
 	PageSize OptInt32 `json:",omitempty,omitzero"`
 	// Opaque cursor from `next_page_token` of the previous page. Tokens are signed and encode the sort
@@ -57184,6 +57188,15 @@ func unpackListBatchStockParams(packed middleware.Parameters) (params ListBatchS
 		}
 		if v, ok := packed[key]; ok {
 			params.BatchID = v.(OptUUID)
+		}
+	}
+	{
+		key := middleware.ParameterKey{
+			Name: "stock_type",
+			In:   "query",
+		}
+		if v, ok := packed[key]; ok {
+			params.StockType = v.(OptString)
 		}
 	}
 	{
@@ -57378,6 +57391,74 @@ func decodeListBatchStockParams(args [0]string, argsEscaped bool, r *http.Reques
 	}(); err != nil {
 		return params, &ogenerrors.DecodeParamError{
 			Name: "batch_id",
+			In:   "query",
+			Err:  err,
+		}
+	}
+	// Decode query: stock_type.
+	if err := func() error {
+		cfg := uri.QueryParameterDecodingConfig{
+			Name:    "stock_type",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.HasParam(cfg); err == nil {
+			if err := q.DecodeParam(cfg, func(d uri.Decoder) error {
+				var paramsDotStockTypeVal string
+				if err := func() error {
+					val, err := d.DecodeValue()
+					if err != nil {
+						return err
+					}
+
+					c, err := conv.ToString(val)
+					if err != nil {
+						return err
+					}
+
+					paramsDotStockTypeVal = c
+					return nil
+				}(); err != nil {
+					return err
+				}
+				params.StockType.SetTo(paramsDotStockTypeVal)
+				return nil
+			}); err != nil {
+				return err
+			}
+			if err := func() error {
+				if value, ok := params.StockType.Get(); ok {
+					if err := func() error {
+						if err := (validate.String{
+							MinLength:     0,
+							MinLengthSet:  false,
+							MaxLength:     20,
+							MaxLengthSet:  true,
+							Email:         false,
+							Hostname:      false,
+							Regex:         nil,
+							MinNumeric:    0,
+							MinNumericSet: false,
+							MaxNumeric:    0,
+							MaxNumericSet: false,
+						}).Validate(string(value)); err != nil {
+							return errors.Wrap(err, "string")
+						}
+						return nil
+					}(); err != nil {
+						return err
+					}
+				}
+				return nil
+			}(); err != nil {
+				return err
+			}
+		}
+		return nil
+	}(); err != nil {
+		return params, &ogenerrors.DecodeParamError{
+			Name: "stock_type",
 			In:   "query",
 			Err:  err,
 		}

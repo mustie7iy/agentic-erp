@@ -131,6 +131,7 @@ func TestStockTypeDocuments(t *testing.T) {
 		{"a 322 reversing a 321", "321", "322", ""},
 		{"a 321 reversing a 322", "322", "321", ""},
 		{"a 343 reversing a 344", "344", "343", ""},
+		{"a 344 reversing a 343", "343", "344", ""},
 		{"a 350 reversing a 349", "349", "350", ""},
 		{"a 349 reversing a 350", "350", "349", ""},
 		{"a 321 reversing a 321", "321", "321", "a reversal is of its original"},
