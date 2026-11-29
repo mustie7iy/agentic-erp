@@ -208,3 +208,31 @@ func TestBlocking(t *testing.T) {
 		t.Errorf("the configuration failing: got %v, want it", err)
 	}
 }
+
+// TestPlantStatusKeptByAnExtension: the SAP load extending a material to
+// another storage location of a plant where it has a status keeps the
+// status (As built S1a5).
+func TestPlantStatusKeptByAnExtension(t *testing.T) {
+	e := setup(t)
+	e.configure(t, statuses)
+	id := uuid.MustParse(e.active(t, map[string]any{"plants": e.atP1("NP", "2026-12-01")})["id"].(string))
+	m := materials.Migration{Endpoints: endpoints(t)}
+	var got materials.Material
+	if err := e.inRequest(t, func(ctx context.Context) error {
+		if _, err := m.ExtendMaterial(ctx, id, []materials.PlantInput{{PlantID: e.p1, StorageLocations: []uuid.UUID{e.s1, e.s2}}}, "SAP run"); err != nil {
+			return err
+		}
+		ms, err := materials.Materials{}.Materials(ctx, []uuid.UUID{id})
+		got = ms[id]
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	p, ok := got.Plant(e.p1)
+	if !ok || len(p.StorageLocations) != 2 {
+		t.Fatalf("P1 after the extension: got %v, want it in S1 and S2", got.Plants)
+	}
+	if s := p.Status + " " + p.StatusValidFrom; s != "NP 2026-12-01" {
+		t.Errorf("the status after the extension: got %s, want NP 2026-12-01 kept", s)
+	}
+}
