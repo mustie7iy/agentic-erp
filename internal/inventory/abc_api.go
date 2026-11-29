@@ -52,6 +52,16 @@ func (e *Endpoints) GetCycleCountAbcAnalysis(ctx context.Context, params gen.Get
 	return abcAPI(a), nil
 }
 
+// GetCycleCountAbcShares implements GET /v1/cycle-count-abc-shares.
+func (e *Endpoints) GetCycleCountAbcShares(ctx context.Context, params gen.GetCycleCountAbcSharesParams) (gen.GetCycleCountAbcSharesRes, error) {
+	s, err := e.ABCShares(ctx, params.PlantID)
+	if err != nil {
+		return nil, err
+	}
+	return &gen.CycleCountAbcShares{LegalEntityID: s.Plant.LegalEntityID, CompanyCode: s.CompanyCode, PlantID: s.Plant.ID, PlantCode: s.Plant.Code,
+		PlantName: s.Plant.Name, ShareA: int32(s.Shares.A), ShareB: int32(s.Shares.B), Configured: s.Configured}, nil
+}
+
 // applicationRefs are what applications name: their materials, plants
 // and companies, and who applied them by name.
 type applicationRefs struct {

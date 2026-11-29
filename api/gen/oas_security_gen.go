@@ -302,6 +302,7 @@ var operationRolesOidc = map[string][]string{
 	GetCustomerSalesDataOperation:                        []string{},
 	GetCycleCountAbcAnalysisOperation:                    []string{},
 	GetCycleCountAbcApplicationOperation:                 []string{},
+	GetCycleCountAbcSharesOperation:                      []string{},
 	GetCycleCountIndicatorOperation:                      []string{},
 	GetCycleCountMaterialOperation:                       []string{},
 	GetDepreciationRunOperation:                          []string{},

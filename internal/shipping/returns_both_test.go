@@ -34,6 +34,13 @@ type returnsEnv struct {
 
 func setupReturns(t *testing.T) returnsEnv {
 	t.Helper()
+	return setupReturnsDue(t, nil)
+}
+
+// setupReturnsDue is setupReturns with the order's item due on the day
+// (nil: none, so due on the order's date).
+func setupReturnsDue(t *testing.T, due *string) returnsEnv {
+	t.Helper()
 	e := returnsEnv{env: setupWith(t, func(c *config.Config) {
 		valued(c)
 		de := c.Company("2000")
@@ -48,9 +55,9 @@ func setupReturns(t *testing.T) returnsEnv {
 		payment_term_code, status, created_by, updated_by) VALUES ($1, $2, 'PO-1', $3, $4, 'EUR', '2026-11-01', 'NT30', 'draft', $5, $5)`,
 		e.Tenant.ID, e.po, e.DE, supplier, e.Tenant.Human.ID)
 	pgtest.Exec(t, `INSERT INTO procurement.purchase_order_item (tenant_id, purchase_order_id, item_no, material_id, description, quantity, uom_code,
-		unit_price, price_unit, account_id, valuation_price, valuation_price_unit, plant_id, storage_location_id)
-		VALUES ($1, $2, 1, $3, 'Bracket', 100, 'EA', 300, 1, $4, 300, 1, $5, $6)`,
-		e.Tenant.ID, e.po, e.bracket, e.Account(t, "2000", "150000"), e.p1, e.s1)
+		unit_price, price_unit, account_id, valuation_price, valuation_price_unit, plant_id, storage_location_id, delivery_date)
+		VALUES ($1, $2, 1, $3, 'Bracket', 100, 'EA', 300, 1, $4, 300, 1, $5, $6, $7::date)`,
+		e.Tenant.ID, e.po, e.bracket, e.Account(t, "2000", "150000"), e.p1, e.s1, due)
 	pgtest.Exec(t, `UPDATE procurement.purchase_order SET status = 'released', valuation = 'gr_ir', version = version + 1 WHERE id = $1`, e.po)
 	return e
 }
@@ -185,11 +192,21 @@ func TestPlanningRunAfterReturns(t *testing.T) {
 	back, _ := e.returning(t, e.posted(t, order), "1 20 EA")
 	e.Must(201, "POST", returnsOrders+"/"+back+"/receipts", receipt(t, d["goods_issue_date"].(string), received("1 20 EA", at(e.s1))), "")
 	e.confirmedAt(t, e.p1, e.ofMaterial(e.bracket, "30 EA"))
+	if got, want := e.planned(t, mrp.Weekly), "176 94 30 0 -"; got != want {
+		t.Errorf("the run's stock, receipts, demand, shortage and receipts due late: got %s, want %s", got, want)
+	}
+}
+
+// planned plans the bracket at P1 by a reorder point of 0 with the lot
+// sizing procedure, plans a run of P1 and gives the bracket's line as
+// "stock receipts demand shortage receipts-due-late" ("-" for none).
+func (e returnsEnv) planned(t *testing.T, procedure string) string {
+	t.Helper()
 	m := app.MRP(app.Config{})
 	var run uuid.UUID
 	e.committed(t, func(ctx context.Context) error {
 		_, err := m.CreatePlan(ctx, mrp.PlanInput{PlantID: e.p1, MaterialID: uuid.MustParse(e.bracket), AccountID: e.Account(t, "2000", "150000"),
-			MRPType: mrp.ReorderPoint, ReorderPoint: "0", Lots: mrp.LotSizing{Procedure: "weekly"}})
+			MRPType: mrp.ReorderPoint, ReorderPoint: "0", Lots: mrp.LotSizing{Procedure: procedure}})
 		return err
 	})
 	e.committed(t, func(ctx context.Context) error {
@@ -199,9 +216,40 @@ func TestPlanningRunAfterReturns(t *testing.T) {
 	pgtest.Scan(t, `SELECT id FROM mrp.run WHERE tenant_id = $1 AND plant_id = $2`, []any{e.Tenant.ID, e.p1}, &run)
 	e.committed(t, func(ctx context.Context) error { return m.PlanRun(ctx, run) })
 	var got string
-	pgtest.Scan(t, `SELECT trim_scale(stock)::text || ' ' || trim_scale(receipts)::text || ' ' || trim_scale(demand)::text || ' ' || trim_scale(shortage)::text
+	pgtest.Scan(t, `SELECT concat_ws(' ', trim_scale(stock), trim_scale(receipts), trim_scale(demand), trim_scale(shortage), coalesce(trim_scale(receipts_late)::text, '-'))
 		FROM mrp.run_line WHERE tenant_id = $1 AND run_id = $2 AND material_id = $3`, []any{e.Tenant.ID, run, e.bracket}, &got)
-	if want := "176 94 30 0"; got != want {
-		t.Errorf("the run's stock, receipts, demand and shortage: got %s, want %s", got, want)
+	return got
+}
+
+// TestPlanningRunAfterPartialGoodsIssue (batch 101S integration: dated
+// receipts, ADR-0084 As built, beside batch 100S's partial goods issues,
+// ADR-0083 As built S2b5): an order of 250 EA asked for in 14 days, 60
+// of it issued in part from a delivery of 100, demands on that day the
+// 190 still open, against the 140 EA the issue leaves in stock. The
+// purchase order's 100 EA due a week before that day cover the 50 short;
+// due a week after it, they cover none of it: the run is 50 short and
+// reports the 100 as due late.
+func TestPlanningRunAfterPartialGoodsIssue(t *testing.T) {
+	today := time.Now().UTC()
+	for name, c := range map[string]struct {
+		days int
+		want string
+	}{
+		"a receipt due before the requirement": {7, "140 100 190 0 -"},
+		"a receipt due after the requirement":  {21, "140 100 190 50 100"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			due := today.AddDate(0, 0, c.days).Format(time.DateOnly)
+			e := setupReturnsDue(t, &due)
+			order := e.askedFor(t, today.AddDate(0, 0, 14).Format(time.DateOnly), e.ofMaterial(e.bracket, "250 EA")).String()
+			e.Must(200, "POST", "/v1/sales-orders/"+order+":confirm", "", `"1"`)
+			d, tag := e.Must(201, "POST", deliveries, e.create(order, "1 100 EA"), "")
+			id := d["id"].(string)
+			_, tag = e.Must(200, "POST", deliveries+"/"+id+":pick", pick("1 100 EA"), tag)
+			e.partly(t, id, tag, part("1 60 EA", ""))
+			if got := e.planned(t, mrp.LotForLot); got != c.want {
+				t.Errorf("the run's stock, receipts, demand, shortage and receipts due late: got %s, want %s", got, c.want)
+			}
+		})
 	}
 }

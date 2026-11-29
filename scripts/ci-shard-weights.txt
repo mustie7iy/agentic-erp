@@ -20,7 +20,7 @@
 # apart builds the binaries afresh, as only the first of three did. The
 # package's other tests take some 150 s a run (that 145 s and the PR's other
 # part, 10.5 s for three runs), so cmd/erp is 950 in all.
-1780 cmd/erp
+1980 cmd/erp
 1450 internal/integration
 514 internal/web
 421 internal/web/ui
@@ -57,7 +57,7 @@
 23 internal/credit
 61 internal/analytics/endpoint
 20 internal/controlplane
-1400 cmd/erp TestWalkthrough
+1600 cmd/erp TestWalkthrough
 # internal/integration: PR #135's run 44665181443 (batch 84, S2p's tests)
 # timed part 1/2 out at 2103 s for three runs with
 # TestMigratedStockDatabaseFailures 321 s into a run, and part 2/2 took
@@ -145,3 +145,10 @@
 133 internal/analytics/reports
 86 internal/revenue
 52 internal/materials
+# PR #158's run 46238355165 (22 shards): one of the walkthrough's three runs
+# apart was stopped by go test's 35 minutes (2100 s; the other two shards
+# holding one took 41 and 43 minutes in all), behind 9 minutes of other
+# packages on the same shard. TestWalkthrough is raised from 1400 to 1600 (a
+# piece run apart costs half as much again: 2400 s, a shard of its own), and
+# cmd/erp with it to 1980 (the others' 380 unchanged); the limit of each go
+# test is 45 minutes (scripts/ci-shards.sh).

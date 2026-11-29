@@ -59,6 +59,7 @@ func TestLots(t *testing.T) {
 		{"to the maximum: the minimum", hb("60", s("80"), nil, nil), "37", "13", "80"},
 		{"to the maximum: a fraction of the base unit rounded up to six decimals", hb("60", nil, nil, nil), "36.666667", "13.3333333", "46.666667"},
 		{"to the maximum: no shortage", hb("200", nil, nil, nil), "0", "60", ""},
+		{"to the maximum: demand a later receipt leaves uncovered, more than the level", hb("200", nil, nil, nil), "50", "250", "50"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			lots, err := c.lots.lots(money.ParseRat(c.shortage), money.ParseRat(c.available), "MA1")

@@ -5999,8 +5999,15 @@
       "c": []
      },
      {
+      "s": "D",
+      "t": "The count planning agent's classes from the company's ABC shares: a material without a cycle counting indicator classed by the company's cycle_count_abc_shares (the defaults 80 and 15 when it names none), read through inventory's published API, as the ABC analysis classes it, in place of the agent's fixed 80 and 95 percent",
+      "r": "S2e2 · docs/design/plan-supply-chain.md §S2e2 · ADR-0082 As built S2e2 · ADR-0072 As built S2e · GET /v1/cycle-count-abc-shares (getCycleCountAbcShares, CycleCountAbcShares) · internal/inventory/abc.go ABCShares · internal/countagent due.go shares, classify · evals/count_planning version 2 · TestABCSharesRead, TestABCShares, TestABCDatabaseFailures, TestPlanShares, TestPlanRefusals, TestABCConsumptionReasonsAndParts · walkthrough step_count_agent (count_agent_shares)",
+      "src": "po:2026-11-17 · adr:ADR-0082",
+      "c": []
+     },
+     {
       "s": "T",
-      "t": "later: count variants: sampling inventory, counts by bin or handling unit, book quantity frozen at a past date, float time and counts per period, counts due by a storage location's own indicator, a calendar of planned counts, the count planning agent's classes from the company's ABC shares (ADR-0082 As built S2e, Later; S2c3, Later) (after the plan's slices; product owner 2026-11-17)",
+      "t": "later: count variants: sampling inventory, counts by bin or handling unit, book quantity frozen at a past date, float time and counts per period, counts due by a storage location's own indicator, a calendar of planned counts (ADR-0082 As built S2c3, Later; S2e2, Later) (after the plan's slices; product owner 2026-11-17)",
       "r": "docs/design/plan-supply-chain.md §S2c, Later; §S2c2, Later; §S2c3, Later",
       "src": "baseline",
       "c": []
@@ -6228,6 +6235,13 @@
       "r": "internal/integration/wms_receive.go pickedOf · internal/app/shipping.go IssueReported · S2b5 · ADR-0083 As built S2b5 · plan-supply-chain.md §S2b5",
       "src": "review:batch100",
       "c": []
+     },
+     {
+      "s": "T",
+      "t": "walkthrough: a partial goods issue reversed through the public API (reverseOutboundDeliveryPartialGoodsIssue); step 143 never calls it, and a reversed part goes back to the order as open, not to the delivery, so it changes the step's later figures (the closing goods issue, the second bill, the bracket's cost of sales) and needs a delivery of its own",
+      "r": "scripts/walkthrough.sh goods_issue_partial (step 143) · reverseOutboundDeliveryPartialGoodsIssue · S2b5 · ADR-0083 As built S2b5",
+      "src": "review:batch100",
+      "c": []
      }
     ]
    },
@@ -6342,9 +6356,16 @@
       "c": []
      },
      {
+      "s": "D",
+      "t": "Dated receipts: a planning run counts each open purchase order item from its delivery date (else its order's date) and each proposal a person took over from the day it is needed by, and covers a requirement only with the stock and the receipts due on or before its day, so a receipt due later does not cover it and the run proposes for the earlier need; the reorder point still counts every open receipt; the line reports the receipts due late, which a buyer could bring forward",
+      "r": "S2k4 · docs/design/plan-supply-chain.md §S2k4 · ADR-0084 As built (dated receipts) · db/migrations/000511 · mrp.run_line.receipts_late · internal/mrp/dated.go, period.go, net.go · procurement.Orders.OpenReceipts, Requisitions · startMrpRun, MrpRunLine.receipts_late · TestTimeline, TestCover, TestShortage, TestPeriodLots, TestPlanningRunDatedReceipts, TestMRPReceiptsLate, TestMRPReceiptsLateDownRefused, TestPlanningRunAfterPartialGoodsIssue · walkthrough step_mrp (step 152)",
+      "src": "po:2026-11-17 · adr:ADR-0084",
+      "c": []
+     },
+     {
       "s": "T",
-      "t": "later: MRP variants: optimising lot sizing procedures (part period, least unit cost, Groff), a period lot's date at the period's start or end, scrap, safety stock calculation, MRP areas, planned orders for production, scheduling with calendars (a factory calendar for periods and need dates), receipts and stock transport orders' demand by their delivery dates, firming in a planning time fence (after the plan's slices; product owner 2026-11-17; lot for lot, fixed and replenish-to-maximum lot sizes split off as S2k2, period lot sizes as S2k3)",
-      "r": "docs/design/plan-supply-chain.md §S2k, Later; §S2k2, Later; §S2k3, Later",
+      "t": "later: MRP variants: optimising lot sizing procedures (part period, least unit cost, Groff), a period lot's date at the period's start or end, scrap, safety stock calculation, MRP areas, planned orders for production, scheduling with calendars (a factory calendar for periods and need dates), a stock transport order's delivery date for its receipt and its demand at the supplying plant (the order carries none; both count on the run's day), rescheduling proposals for a receipt due late or early (the run reports receipts due late on its line, S2k4), reorder point planning with receipts by their dates (it compares the reorder point with every open receipt whatever its date, S2k4), the S&OP review's receipts by their delivery dates (its first month counts every open purchase order, S2k4), firming in a planning time fence (after the plan's slices; product owner 2026-11-17; lot for lot, fixed and replenish-to-maximum lot sizes split off as S2k2, period lot sizes as S2k3, purchase orders' and taken-over proposals' receipts by their dates as S2k4)",
+      "r": "docs/design/plan-supply-chain.md §S2k, Later; §S2k2, Later; §S2k3, Later; §S2k4, Later",
       "src": "baseline",
       "c": []
      },

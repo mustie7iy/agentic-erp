@@ -3,7 +3,9 @@ package mrp_test
 import (
 	"context"
 	"fmt"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -88,9 +90,9 @@ func TestPlanningRun(t *testing.T) {
 	}
 	r2 := rows(t, second, "lines")[0]["requisition_id"].(string)
 	_, tag := e.requisition(t, r2)
-	e.Must(200, "PATCH", "/v1/requisitions/"+r2, fmt.Sprintf(`{"needed_by": "2026-12-31", "items": [{"material_id": %q, "quantity": {"value": "3", "unit": "BOX"},
+	e.Must(200, "PATCH", "/v1/requisitions/"+r2, fmt.Sprintf(`{"needed_by": %q, "items": [{"material_id": %q, "quantity": {"value": "3", "unit": "BOX"},
 		"unit_price": {"amount": "40.00", "currency": "EUR"}, "account_id": %q}, {"material_id": %q, "quantity": {"value": "1", "unit": "EA"},
-		"unit_price": {"amount": "9.00", "currency": "EUR"}, "account_id": %q}]}`, e.bracket, e.stock, e.service, e.stock), tag) // 60 EA as 3 BOX, and a service
+		"unit_price": {"amount": "9.00", "currency": "EUR"}, "account_id": %q}]}`, first["run_date"], e.bracket, e.stock, e.service, e.stock), tag) // 60 EA as 3 BOX, and a service, needed on the run's day: in time
 	third := e.run(t)
 	if got := line(t, third, e.bracket); got != "230 200 80 0 -" {
 		t.Errorf("after a person changed the proposal: got %s, want it counted as a receipt and nothing proposed", got)
@@ -140,17 +142,31 @@ func TestPlanningRunIntercompany(t *testing.T) {
 		t.Errorf("the run's line: got %s, want demand 230 (30 sold, 140 to P9, 60 to another plant), stock 200, receipts 14 and a shortage of 66 proposed",
 			got)
 	}
-	var receipts []procurement.OnOrder
+	if got, want := e.openReceipts(t, e.p9), "BOX 2@2030-01-01, EA 170@2026-11-01"; got != want {
+		t.Errorf("P9's receipts: got %s, want %s (IC2 by its item's delivery date; IC1 and the issued IC3 by their order's date)", got, want)
+	}
+}
+
+// openReceipts is procurement's open receipts of the bracket at the
+// plant as "unit quantity@due, ...".
+func (e env) openReceipts(t *testing.T, plant uuid.UUID) string {
+	t.Helper()
+	var receipts []procurement.DueOnOrder
 	if err := apitest.InRequest(t, e.Tenant, e.Tenant.Human, func(ctx context.Context) error {
 		var err error
-		receipts, err = procurement.Orders{}.OpenReceipts(ctx, e.p9, []uuid.UUID{uuid.MustParse(e.bracket)})
+		receipts, err = procurement.Orders{}.OpenReceipts(ctx, plant, []uuid.UUID{uuid.MustParse(e.bracket)})
 		return err
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if got, want := fmt.Sprint(receipts), fmt.Sprintf("[{%s BOX 2} {%s EA 170}]", e.bracket, e.bracket); got != want {
-		t.Errorf("P9's receipts: got %s, want %s (IC1, IC2 and the issued IC3)", got, want)
+	out := make([]string, len(receipts))
+	for i, r := range receipts {
+		if r.MaterialID.String() != e.bracket {
+			t.Errorf("a receipt of material %s, want the bracket's alone", r.MaterialID)
+		}
+		out[i] = fmt.Sprintf("%s %s@%s", r.Unit, r.Quantity, r.Due.Format(time.DateOnly))
 	}
+	return strings.Join(out, ", ")
 }
 
 // extend extends the bracket to the plant's storage location through a
@@ -199,15 +215,7 @@ func TestPlanningRunTransports(t *testing.T) {
 	if got := line(t, e.runAt(t, p2), e.bracket); got != "15 0 85 30 PR100000" {
 		t.Errorf("P2's line: got %s, want demand 15 (to P1, open), no stock, receipts 85 (60 and 25 from P1) and 30 short of 100 proposed", got)
 	}
-	var receipts []procurement.OnOrder
-	if err := apitest.InRequest(t, e.Tenant, e.Tenant.Human, func(ctx context.Context) error {
-		var err error
-		receipts, err = procurement.Orders{}.OpenReceipts(ctx, e.p9, []uuid.UUID{uuid.MustParse(e.bracket)})
-		return err
-	}); err != nil {
-		t.Fatal(err)
-	}
-	if got, want := fmt.Sprint(receipts), fmt.Sprintf("[{%s EA 40}]", e.bracket); got != want {
+	if got, want := e.openReceipts(t, e.p9), "EA 40@2026-11-01"; got != want {
 		t.Errorf("P9's receipts: got %s, want %s (IC1)", got, want)
 	}
 }

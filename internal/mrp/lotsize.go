@@ -158,9 +158,10 @@ func roundUp(q, r *big.Rat) *big.Rat {
 // shortage. A fixed procedure proposes as many lots of its size as cover
 // the shortage; the others size a quantity, the shortage itself (lot for
 // lot) or what brings the available quantity up to the maximum stock
-// level, raise it to the minimum lot size, round it up to a multiple of
-// the rounding value and split it into lots of the maximum lot size and
-// a last lot of the rest, itself raised to the minimum. More than
+// level (the shortage when more: demand a receipt due later leaves
+// uncovered, dated.go), raise it to the minimum lot size, round it up to
+// a multiple of the rounding value and split it into lots of the maximum
+// lot size and a last lot of the rest, itself raised to the minimum. More than
 // MaxLots lots is 409 mrp.too_many_lots, naming the material.
 func (l LotSizing) lots(shortage, available *big.Rat, material string) ([]*big.Rat, error) {
 	if shortage.Sign() <= 0 {
@@ -172,7 +173,7 @@ func (l LotSizing) lots(shortage, available *big.Rat, material string) ([]*big.R
 	}
 	q := shortage
 	if l.Procedure == ReplenishToMaximum {
-		q = money.CeilQuantity(new(big.Rat).Sub(rat(l.MaximumLevel), available))
+		q = money.MaxRat(money.CeilQuantity(new(big.Rat).Sub(rat(l.MaximumLevel), available)), shortage)
 	}
 	return l.bounded(q, material)
 }

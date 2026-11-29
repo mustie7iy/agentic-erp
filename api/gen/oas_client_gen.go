@@ -4619,6 +4619,21 @@ type Invoker interface {
 	//
 	// GET /v1/cycle-count-abc-applications/{id}
 	GetCycleCountAbcApplication(ctx context.Context, params GetCycleCountAbcApplicationParams) (GetCycleCountAbcApplicationRes, error)
+	// GetCycleCountAbcShares invokes getCycleCountAbcShares operation.
+	//
+	// The shares by which a plant's materials are given their ABC class for cycle counting (ADR-0082 As
+	// built S2c3, S2e2; SAP MIBC's percentages, from memory): its company's `cycle_count_abc_shares`
+	// (`configured` true), or the defaults when the company names none, A 80 and B 15 (`configured`
+	// false). They are the shares `getCycleCountAbcAnalysis` classes the plant's materials by and the
+	// count planning agent classes a material without a cycle counting indicator by, so one rule gives a
+	// material its class whoever asks: in the order of consumption value, the greatest first, a material
+	// is A while the materials before it make up less than `share_a` percent of the plant's consumption
+	// value, B while less than `share_a` + `share_b` percent, else C, as is one with none. Read from the
+	// active configuration, stored nowhere. The plant is an active plant of a company the caller may act
+	// in (422 `inventory.plant_invalid`).
+	//
+	// GET /v1/cycle-count-abc-shares
+	GetCycleCountAbcShares(ctx context.Context, params GetCycleCountAbcSharesParams) (GetCycleCountAbcSharesRes, error)
 	// GetCycleCountIndicator invokes getCycleCountIndicator operation.
 	//
 	// A plant's cycle counting indicator (ADR-0082 As built S2c2): its plant and company by code, its code
@@ -10372,22 +10387,28 @@ type Invoker interface {
 	// and its open receipts (the open quantities of the stock items of purchase orders not closed or
 	// cancelled at the plant, the quantities of the stock transport orders within the company to the plant
 	// that are not received, open or in transit, and the items of the requisitions earlier runs proposed
-	// that a person took over and that are not ordered, cancelled or rejected). Where the stock and
-	// receipts less the demand fall below the reorder point, the shortage, what brings them back to it, is
-	// sized by the planning data's lot sizing procedure (lot for lot: the shortage itself; a fixed lot
-	// size; up to the maximum stock level; or a lot per day, ISO week or calendar month of the company's
-	// days for what the demand due in it, by the day each sales order's customer asked for, else its date,
-	// and each intercompany order item's delivery date, else its date, the stock transport orders' and
-	// demand overdue on the run's day, takes below the reorder point; with the minimum and maximum lot
-	// sizes and the rounding value) and proposed as a draft purchase requisition of the material in its
-	// base unit, an item per lot, raised by the person who started the run in the company's currency at
-	// the material's valuation price at the plant (zero when it has none), naming the planning data's
-	// account and needed by the run's day, or for period lots by the first lot's day (`lot_schedule` gives
-	// each lot's). Before it plans, the run cancels the plant's earlier proposals still its own: drafts no
-	// person changed since a run proposed them. A proposal a person changed or submitted is theirs from
-	// then on and is never touched; a requisition a person raised is never touched either. The run's lines
-	// say what it counted and proposed per material. The plant is an active plant of a company the caller
-	// may act in (422 `mrp.plant_invalid`); a run of the plant already queued is 409
+	// that a person took over and that are not ordered, cancelled or rejected). Each receipt is due on its
+	// day: a purchase order item's delivery date, else its order's date, a proposal taken over by its
+	// `needed_by`, a stock transport order (which has no delivery date) and anything overdue on the run's
+	// day. Where the stock and receipts less the demand fall below the reorder point, or a demand is not
+	// covered by the stock and the receipts due on or before its day (a receipt due later does not cover
+	// it), the shortage, what brings them back to the reorder point or, when more, what the receipts due
+	// in time leave uncovered, is sized by the planning data's lot sizing procedure (lot for lot: the
+	// shortage itself; a fixed lot size; up to the maximum stock level; or a lot per day, ISO week or
+	// calendar month of the company's days for what the demand due in it, by the day each sales order's
+	// customer asked for, else its date, and each intercompany order item's delivery date, else its date,
+	// the stock transport orders' and demand overdue on the run's day, takes below the reorder point or
+	// leaves uncovered by the receipts due by then; with the minimum and maximum lot sizes and the
+	// rounding value) and proposed as a draft purchase requisition of the material in its base unit, an
+	// item per lot, raised by the person who started the run in the company's currency at the material's
+	// valuation price at the plant (zero when it has none), naming the planning data's account and needed
+	// by the run's day, or for period lots by the first lot's day (`lot_schedule` gives each lot's).
+	// Before it plans, the run cancels the plant's earlier proposals still its own: drafts no person
+	// changed since a run proposed them. A proposal a person changed or submitted is theirs from then on
+	// and is never touched; a requisition a person raised is never touched either. The run's lines say
+	// what it counted and proposed per material, and the receipts due after a demand they would have
+	// covered (`receipts_late`), which a buyer could bring forward. The plant is an active plant of a
+	// company the caller may act in (422 `mrp.plant_invalid`); a run of the plant already queued is 409
 	// `mrp.run_in_progress`, whose detail names it. A business problem while planning (the company's
 	// requisition number range exhausted, the account no longer postable, the requester no longer active,
 	// an open quantity in a unit the material no longer has: `mrp.unit_not_convertible`; a shortage
@@ -50275,6 +50296,146 @@ func (c *Client) sendGetCycleCountAbcApplication(ctx context.Context, params Get
 
 	stage = "DecodeResponse"
 	result, err := decodeGetCycleCountAbcApplicationResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
+// GetCycleCountAbcShares invokes getCycleCountAbcShares operation.
+//
+// The shares by which a plant's materials are given their ABC class for cycle counting (ADR-0082 As
+// built S2c3, S2e2; SAP MIBC's percentages, from memory): its company's `cycle_count_abc_shares`
+// (`configured` true), or the defaults when the company names none, A 80 and B 15 (`configured`
+// false). They are the shares `getCycleCountAbcAnalysis` classes the plant's materials by and the
+// count planning agent classes a material without a cycle counting indicator by, so one rule gives a
+// material its class whoever asks: in the order of consumption value, the greatest first, a material
+// is A while the materials before it make up less than `share_a` percent of the plant's consumption
+// value, B while less than `share_a` + `share_b` percent, else C, as is one with none. Read from the
+// active configuration, stored nowhere. The plant is an active plant of a company the caller may act
+// in (422 `inventory.plant_invalid`).
+//
+// GET /v1/cycle-count-abc-shares
+func (c *Client) GetCycleCountAbcShares(ctx context.Context, params GetCycleCountAbcSharesParams) (GetCycleCountAbcSharesRes, error) {
+	res, err := c.sendGetCycleCountAbcShares(ctx, params)
+	return res, err
+}
+
+func (c *Client) sendGetCycleCountAbcShares(ctx context.Context, params GetCycleCountAbcSharesParams) (res GetCycleCountAbcSharesRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("getCycleCountAbcShares"),
+		semconv.HTTPRequestMethodKey.String("GET"),
+		semconv.URLTemplateKey.String("/v1/cycle-count-abc-shares"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, GetCycleCountAbcSharesOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [1]string
+	pathParts[0] = "/v1/cycle-count-abc-shares"
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeQueryParams"
+	q := uri.NewQueryEncoder()
+	{
+		// Encode "plant_id" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "plant_id",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			return e.EncodeValue(conv.UUIDToString(params.PlantID))
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	u.RawQuery = q.Values().Encode()
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "GET", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:Oidc"
+			switch err := c.securityOidc(ctx, GetCycleCountAbcSharesOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"Oidc\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer func() {
+		// Drain the body to EOF before closing, so the underlying
+		// connection can be reused by the Transport regardless of the
+		// response status code. See https://github.com/ogen-go/ogen/issues/1670.
+		_, _ = io.Copy(io.Discard, body)
+		_ = body.Close()
+	}()
+
+	stage = "DecodeResponse"
+	result, err := decodeGetCycleCountAbcSharesResponse(resp)
 	if err != nil {
 		return res, errors.Wrap(err, "decode response")
 	}
@@ -131049,22 +131210,28 @@ func (c *Client) sendStartMigrationRun(ctx context.Context, params StartMigratio
 // and its open receipts (the open quantities of the stock items of purchase orders not closed or
 // cancelled at the plant, the quantities of the stock transport orders within the company to the plant
 // that are not received, open or in transit, and the items of the requisitions earlier runs proposed
-// that a person took over and that are not ordered, cancelled or rejected). Where the stock and
-// receipts less the demand fall below the reorder point, the shortage, what brings them back to it, is
-// sized by the planning data's lot sizing procedure (lot for lot: the shortage itself; a fixed lot
-// size; up to the maximum stock level; or a lot per day, ISO week or calendar month of the company's
-// days for what the demand due in it, by the day each sales order's customer asked for, else its date,
-// and each intercompany order item's delivery date, else its date, the stock transport orders' and
-// demand overdue on the run's day, takes below the reorder point; with the minimum and maximum lot
-// sizes and the rounding value) and proposed as a draft purchase requisition of the material in its
-// base unit, an item per lot, raised by the person who started the run in the company's currency at
-// the material's valuation price at the plant (zero when it has none), naming the planning data's
-// account and needed by the run's day, or for period lots by the first lot's day (`lot_schedule` gives
-// each lot's). Before it plans, the run cancels the plant's earlier proposals still its own: drafts no
-// person changed since a run proposed them. A proposal a person changed or submitted is theirs from
-// then on and is never touched; a requisition a person raised is never touched either. The run's lines
-// say what it counted and proposed per material. The plant is an active plant of a company the caller
-// may act in (422 `mrp.plant_invalid`); a run of the plant already queued is 409
+// that a person took over and that are not ordered, cancelled or rejected). Each receipt is due on its
+// day: a purchase order item's delivery date, else its order's date, a proposal taken over by its
+// `needed_by`, a stock transport order (which has no delivery date) and anything overdue on the run's
+// day. Where the stock and receipts less the demand fall below the reorder point, or a demand is not
+// covered by the stock and the receipts due on or before its day (a receipt due later does not cover
+// it), the shortage, what brings them back to the reorder point or, when more, what the receipts due
+// in time leave uncovered, is sized by the planning data's lot sizing procedure (lot for lot: the
+// shortage itself; a fixed lot size; up to the maximum stock level; or a lot per day, ISO week or
+// calendar month of the company's days for what the demand due in it, by the day each sales order's
+// customer asked for, else its date, and each intercompany order item's delivery date, else its date,
+// the stock transport orders' and demand overdue on the run's day, takes below the reorder point or
+// leaves uncovered by the receipts due by then; with the minimum and maximum lot sizes and the
+// rounding value) and proposed as a draft purchase requisition of the material in its base unit, an
+// item per lot, raised by the person who started the run in the company's currency at the material's
+// valuation price at the plant (zero when it has none), naming the planning data's account and needed
+// by the run's day, or for period lots by the first lot's day (`lot_schedule` gives each lot's).
+// Before it plans, the run cancels the plant's earlier proposals still its own: drafts no person
+// changed since a run proposed them. A proposal a person changed or submitted is theirs from then on
+// and is never touched; a requisition a person raised is never touched either. The run's lines say
+// what it counted and proposed per material, and the receipts due after a demand they would have
+// covered (`receipts_late`), which a buyer could bring forward. The plant is an active plant of a
+// company the caller may act in (422 `mrp.plant_invalid`); a run of the plant already queued is 409
 // `mrp.run_in_progress`, whose detail names it. A business problem while planning (the company's
 // requisition number range exhausted, the account no longer postable, the requester no longer active,
 // an open quantity in a unit the material no longer has: `mrp.unit_not_convertible`; a shortage

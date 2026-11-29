@@ -3,7 +3,8 @@
 # Canada pack 2026.6, with what goods movements and counts need: the
 # valuation class 3100's accounts (stock 1416, initial entry 3996,
 # consumption 5116, differences 5198), a tolerance for count differences,
-# and the number ranges of materials, material documents, their journal
+# ABC shares of its own, A 85 and B 10 (S2e2: the agent classes by them,
+# not by the defaults 80 and 15), a cost center category, and the number ranges of materials, material documents, their journal
 # entries (WE, WA, PR for price changes) and count documents of 2026, the year of the replay
 # cell's day (cmd/erp cellClock).
 version: 1
@@ -96,6 +97,7 @@ companies:
     manual_entry_approval_limit: "10000.00"
     gr_over_delivery_percent: 0
     inventory_difference_tolerance: "50.00"
+    cycle_count_abc_shares: {a: 85, b: 10}
 packs:
   - {company: "3000", country: CA, version: "2026.6", applied_on: "2026-01-01"}
 payment_terms:

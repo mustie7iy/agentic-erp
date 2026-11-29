@@ -29560,6 +29560,7 @@ func (*ConflictHeaders) getControlMatrixRes()                            {}
 func (*ConflictHeaders) getCreditExposureRes()                           {}
 func (*ConflictHeaders) getCustomerSalesDataRes()                        {}
 func (*ConflictHeaders) getCycleCountAbcAnalysisRes()                    {}
+func (*ConflictHeaders) getCycleCountAbcSharesRes()                      {}
 func (*ConflictHeaders) getEInvoiceContentRes()                          {}
 func (*ConflictHeaders) getExpenseReportRes()                            {}
 func (*ConflictHeaders) getGroupLiquidityForecastRes()                   {}
@@ -43941,6 +43942,111 @@ func (s *CycleCountAbcLine) SetCycleCountMaterialVersion(val OptInt32) {
 	s.CycleCountMaterialVersion = val
 }
 
+// The ABC shares a plant's materials are classed by for cycle counting (ADR-0082 As built S2c3, S2e2):
+// its company's, or the defaults.
+// Ref: #/components/schemas/CycleCountAbcShares
+type CycleCountAbcShares struct {
+	// The plant's company.
+	LegalEntityID uuid.UUID `json:"legal_entity_id"`
+	// That company's code.
+	CompanyCode string `json:"company_code"`
+	// The plant.
+	PlantID uuid.UUID `json:"plant_id"`
+	// The plant's code.
+	PlantCode string `json:"plant_code"`
+	// The plant's name, as it is now.
+	PlantName string `json:"plant_name"`
+	// Class A's percent of the plant's consumption value (the company's `cycle_count_abc_shares.a`,
+	// default 80).
+	ShareA int32 `json:"share_a"`
+	// Class B's percent after A's (`cycle_count_abc_shares.b`, default 15); class C has the rest.
+	ShareB int32 `json:"share_b"`
+	// Whether the company names its own shares; false when they are the defaults.
+	Configured bool `json:"configured"`
+}
+
+// GetLegalEntityID returns the value of LegalEntityID.
+func (s *CycleCountAbcShares) GetLegalEntityID() uuid.UUID {
+	return s.LegalEntityID
+}
+
+// GetCompanyCode returns the value of CompanyCode.
+func (s *CycleCountAbcShares) GetCompanyCode() string {
+	return s.CompanyCode
+}
+
+// GetPlantID returns the value of PlantID.
+func (s *CycleCountAbcShares) GetPlantID() uuid.UUID {
+	return s.PlantID
+}
+
+// GetPlantCode returns the value of PlantCode.
+func (s *CycleCountAbcShares) GetPlantCode() string {
+	return s.PlantCode
+}
+
+// GetPlantName returns the value of PlantName.
+func (s *CycleCountAbcShares) GetPlantName() string {
+	return s.PlantName
+}
+
+// GetShareA returns the value of ShareA.
+func (s *CycleCountAbcShares) GetShareA() int32 {
+	return s.ShareA
+}
+
+// GetShareB returns the value of ShareB.
+func (s *CycleCountAbcShares) GetShareB() int32 {
+	return s.ShareB
+}
+
+// GetConfigured returns the value of Configured.
+func (s *CycleCountAbcShares) GetConfigured() bool {
+	return s.Configured
+}
+
+// SetLegalEntityID sets the value of LegalEntityID.
+func (s *CycleCountAbcShares) SetLegalEntityID(val uuid.UUID) {
+	s.LegalEntityID = val
+}
+
+// SetCompanyCode sets the value of CompanyCode.
+func (s *CycleCountAbcShares) SetCompanyCode(val string) {
+	s.CompanyCode = val
+}
+
+// SetPlantID sets the value of PlantID.
+func (s *CycleCountAbcShares) SetPlantID(val uuid.UUID) {
+	s.PlantID = val
+}
+
+// SetPlantCode sets the value of PlantCode.
+func (s *CycleCountAbcShares) SetPlantCode(val string) {
+	s.PlantCode = val
+}
+
+// SetPlantName sets the value of PlantName.
+func (s *CycleCountAbcShares) SetPlantName(val string) {
+	s.PlantName = val
+}
+
+// SetShareA sets the value of ShareA.
+func (s *CycleCountAbcShares) SetShareA(val int32) {
+	s.ShareA = val
+}
+
+// SetShareB sets the value of ShareB.
+func (s *CycleCountAbcShares) SetShareB(val int32) {
+	s.ShareB = val
+}
+
+// SetConfigured sets the value of Configured.
+func (s *CycleCountAbcShares) SetConfigured(val bool) {
+	s.Configured = val
+}
+
+func (*CycleCountAbcShares) getCycleCountAbcSharesRes() {}
+
 // A count due: a material with a cycle counting indicator at a storage location of its plant, never
 // counted there or last counted there its indicator's interval or more days ago (ADR-0082 As built
 // S2c2).
@@ -56701,6 +56807,18 @@ func (s *GetCycleCountAbcApplicationOKHeaders) SetResponse(val CycleCountAbcAppl
 }
 
 func (*GetCycleCountAbcApplicationOKHeaders) getCycleCountAbcApplicationRes() {}
+
+type GetCycleCountAbcSharesBadRequest Problem
+
+func (*GetCycleCountAbcSharesBadRequest) getCycleCountAbcSharesRes() {}
+
+type GetCycleCountAbcSharesForbidden Problem
+
+func (*GetCycleCountAbcSharesForbidden) getCycleCountAbcSharesRes() {}
+
+type GetCycleCountAbcSharesUnprocessableEntity Problem
+
+func (*GetCycleCountAbcSharesUnprocessableEntity) getCycleCountAbcSharesRes() {}
 
 type GetCycleCountIndicatorBadRequest Problem
 
@@ -85096,12 +85214,19 @@ type MrpRunLine struct {
 	Demand Quantity `json:"demand"`
 	// The plant's stock at its storage locations.
 	Stock Quantity `json:"stock"`
-	// The plant's open receipts: purchase orders' open quantities, the quantities of the stock transport
-	// orders within the company to it that are not received, and the proposals a person took over.
+	// The plant's open receipts, whenever due: purchase orders' open quantities, the quantities of the
+	// stock transport orders within the company to it that are not received, and the proposals a person
+	// took over.
 	Receipts Quantity `json:"receipts"`
-	// What brings the stock and receipts less the demand back to the reorder point; zero when they are not
-	// below it.
+	// What brings the stock and receipts less the demand back to the reorder point or, when more, what of
+	// the demand the stock and the receipts due on or before its day do not cover (a receipt due later
+	// does not cover it); zero when neither falls short.
 	Shortage Quantity `json:"shortage"`
+	// The receipts due after the first day the stock and the receipts due by then do not cover the demand:
+	// what a buyer could bring forward to that day. The run proposed for the earlier need regardless, and
+	// leaves these receipts on order. Absent when every demand is covered in time, and on a line of a run
+	// before receipts were dated.
+	ReceiptsLate OptQuantity `json:"receipts_late"`
 	// The lot sizing procedure the run sized the shortage by (the planning data's). Open enumeration:
 	// clients must accept and preserve values not listed here; values may be added within /v1.
 	LotSize string `json:"lot_size"`
@@ -85112,9 +85237,10 @@ type MrpRunLine struct {
 	Lots OptInt32 `json:"lots"`
 	// The lots a period procedure (`daily`, `weekly`, `monthly`) proposed, in the order of the
 	// requisition's items, each with the day it is needed by: the first day of its period the demand takes
-	// the stock, receipts and earlier lots below the reorder point, the run's day for demand overdue or a
-	// plant already below it. The requisition is needed by the first lot's day. Absent for the other
-	// procedures, whose lots are all needed by the run's day, and without a shortage.
+	// the stock, receipts and earlier lots below the reorder point or beyond what the stock, the receipts
+	// due by then and earlier lots cover, the run's day for demand overdue or a plant already below it.
+	// The requisition is needed by the first lot's day. Absent for the other procedures, whose lots are
+	// all needed by the run's day, and without a shortage.
 	LotSchedule []MrpRunLot `json:"lot_schedule"`
 	// The draft requisition proposed for the shortage (`GET /v1/requisitions/{id}`); absent without a
 	// shortage.
@@ -85161,6 +85287,11 @@ func (s *MrpRunLine) GetReceipts() Quantity {
 // GetShortage returns the value of Shortage.
 func (s *MrpRunLine) GetShortage() Quantity {
 	return s.Shortage
+}
+
+// GetReceiptsLate returns the value of ReceiptsLate.
+func (s *MrpRunLine) GetReceiptsLate() OptQuantity {
+	return s.ReceiptsLate
 }
 
 // GetLotSize returns the value of LotSize.
@@ -85231,6 +85362,11 @@ func (s *MrpRunLine) SetReceipts(val Quantity) {
 // SetShortage sets the value of Shortage.
 func (s *MrpRunLine) SetShortage(val Quantity) {
 	s.Shortage = val
+}
+
+// SetReceiptsLate sets the value of ReceiptsLate.
+func (s *MrpRunLine) SetReceiptsLate(val OptQuantity) {
+	s.ReceiptsLate = val
 }
 
 // SetLotSize sets the value of LotSize.
@@ -133381,6 +133517,7 @@ func (*TooManyRequestsHeaders) getCustomerInvoiceRes()                          
 func (*TooManyRequestsHeaders) getCustomerSalesDataRes()                        {}
 func (*TooManyRequestsHeaders) getCycleCountAbcAnalysisRes()                    {}
 func (*TooManyRequestsHeaders) getCycleCountAbcApplicationRes()                 {}
+func (*TooManyRequestsHeaders) getCycleCountAbcSharesRes()                      {}
 func (*TooManyRequestsHeaders) getCycleCountIndicatorRes()                      {}
 func (*TooManyRequestsHeaders) getCycleCountMaterialRes()                       {}
 func (*TooManyRequestsHeaders) getDepreciationRunRes()                          {}
@@ -134409,6 +134546,7 @@ func (*UnauthorizedHeaders) getCustomerInvoiceRes()                          {}
 func (*UnauthorizedHeaders) getCustomerSalesDataRes()                        {}
 func (*UnauthorizedHeaders) getCycleCountAbcAnalysisRes()                    {}
 func (*UnauthorizedHeaders) getCycleCountAbcApplicationRes()                 {}
+func (*UnauthorizedHeaders) getCycleCountAbcSharesRes()                      {}
 func (*UnauthorizedHeaders) getCycleCountIndicatorRes()                      {}
 func (*UnauthorizedHeaders) getCycleCountMaterialRes()                       {}
 func (*UnauthorizedHeaders) getDepreciationRunRes()                          {}

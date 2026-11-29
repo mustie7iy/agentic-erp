@@ -1269,8 +1269,16 @@ A later slice adds its row here and its section under "As built".
   (`listCycleCountMaterials`, also among its reads): a material with one
   is due by its indicator's interval rather than its class's, and its
   line adds `, cycle counting indicator <code> every <n> days` after its
-  class (ADR-0082 As built S2c2). Any of them the agent may not read
-  stops it there. Its never list holds the four writes of the indicators
+  class (ADR-0082 As built S2c2), and, since S2e2 (2026-11-28), the
+  plant's ABC shares (`getCycleCountAbcShares`, also among its reads):
+  the company's `cycle_count_abc_shares`, or the defaults 80 and 15, the
+  ones inventory's ABC analysis classes by, which replace S2e's fixed 80
+  and 95 percent, so a material without an indicator gets the class the
+  analysis gives it; shares that leave a class none (each at least 1,
+  together at most 99, as the configuration's validation holds them) are
+  refused, never classed by, and the prompt names the shares and whether
+  they are the company's own (ADR-0082 As built S2e2). Any of them the
+  agent may not read stops it there. Its never list holds the four writes of the indicators
   too, as does the demand forecasting agent's (S2m).
 - **What is due is computed, not judged** (as T110a's failing objects):
   each material in stock at a storage location of the plant gets its

@@ -51,7 +51,7 @@ type work struct {
 	plans     []Plan
 	materials map[uuid.UUID]materials.Material
 	ids       []uuid.UUID
-	receipts  map[uuid.UUID]*big.Rat // what proposals a person took over have open, by material, in its base unit
+	taken     []Due // what proposals a person took over have open, by the day each is needed by (the run's day for none)
 	replaced  int
 	lines     []Line
 	proposed  []proposal
@@ -131,7 +131,7 @@ func (e *Endpoints) prepare(ctx context.Context, tx pgx.Tx, r Run) (work, error)
 	if err != nil {
 		return work{}, fmt.Errorf("mrp: materials of planning run %s: %w", r.ID, err)
 	}
-	w := work{run: r, plant: units[r.PlantID], le: le, day: day.Date, materials: ms, receipts: map[uuid.UUID]*big.Rat{}}
+	w := work{run: r, plant: units[r.PlantID], le: le, day: day.Date, materials: ms}
 	for _, pl := range plans {
 		m, ok := ms[pl.MaterialID]
 		if _, extended := m.Plant(r.PlantID); ok && m.Status == "active" && m.Stocked() && extended {
@@ -158,8 +158,9 @@ var counted = map[string]bool{"draft": true, "pending_approval": true, "approved
 // one still a draft at the version its run created it in is withdrawn
 // (cancelled) and marked replaced by this run; one a person changed or
 // submitted since is taken over, theirs from then on; one taken over and
-// still to be ordered counts its items as the plant's receipts, and one
-// ordered, cancelled or rejected is closed, counted no more.
+// still to be ordered counts its items as the plant's receipts by the
+// day it is needed by, and one ordered, cancelled or rejected is closed,
+// counted no more.
 func (e *Endpoints) settle(ctx context.Context, tx pgx.Tx, w *work) error {
 	rows, _ := tx.Query(ctx, `SELECT requisition_id, material_id, requisition_version, status FROM mrp.proposal
 		WHERE plant_id = $1 AND status IN ('open', 'taken_over') ORDER BY requisition_id FOR UPDATE`, w.run.PlantID)
@@ -191,8 +192,8 @@ func (e *Endpoints) settle(ctx context.Context, tx pgx.Tx, w *work) error {
 }
 
 // settled is what becomes of an earlier proposal (settle), the
-// requisition as it stands: replaced, taken over (counting its items)
-// or closed.
+// requisition as it stands: replaced, taken over (counting its items,
+// due on the day it is needed by, else the run's) or closed.
 func (e *Endpoints) settled(ctx context.Context, w *work, x earlier, r Requisition) (string, error) {
 	if x.status == proposalOpen && r.Status == "draft" && r.Version == x.version {
 		withdrawn, err := e.Supply.Withdraw(ctx, x.requisition, x.version)
@@ -215,14 +216,12 @@ func (e *Endpoints) settled(ctx context.Context, w *work, x earlier, r Requisiti
 	if !counted[r.Status] {
 		return proposalClosed, nil
 	}
+	day := w.day
+	if r.NeededBy != nil {
+		day = *r.NeededBy
+	}
 	for _, it := range r.Items {
-		q, err := w.inBase(it)
-		if err != nil {
-			return "", err
-		}
-		if q != nil {
-			w.receipts[it.MaterialID] = new(big.Rat).Add(orZero(w.receipts[it.MaterialID]), q)
-		}
+		w.taken = append(w.taken, Due{Open: it, Day: day})
 	}
 	return proposalTaken, nil
 }
@@ -276,9 +275,9 @@ func inBase(ms map[uuid.UUID]materials.Material, o Open, plant, counter string) 
 }
 
 // tally adds the open quantities up per material in its base unit into
-// into and, with due, keeps each by its day: one conversion for the
-// demand and the receipts, so a unit no longer the material's is refused
-// alike for both.
+// into and keeps each by its day in due: one conversion for the demand
+// and the receipts, so a unit no longer the material's is refused alike
+// for both.
 func (w *work) tally(open []Due, into map[uuid.UUID]*big.Rat, due map[uuid.UUID][]dated) error {
 	for _, o := range open {
 		q, err := w.inBase(o.Open)
