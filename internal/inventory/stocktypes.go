@@ -34,13 +34,16 @@ const (
 func init() {
 	// takeStock and takeBatches refuse a shortage of a stock type first,
 	// naming it; these are the database's answers should one pass them.
-	for _, c := range []string{"stock_quality_inspection_not_negative", "stock_blocked_not_negative", "batch_stock_quality_inspection_not_negative",
-		"batch_stock_blocked_not_negative"} {
-		problem.RegisterConstraint(c, func() *problem.Problem {
-			return problem.Conflict("inventory.insufficient_stock", "A goods movement would take a location's stock in quality inspection or blocked "+
-				"below zero.")
-		})
-	}
+	problem.RegisterConstraint("stock_quality_inspection_not_negative", typeShortage)
+	problem.RegisterConstraint("stock_blocked_not_negative", typeShortage)
+	problem.RegisterConstraint("batch_stock_quality_inspection_not_negative", typeShortage)
+	problem.RegisterConstraint("batch_stock_blocked_not_negative", typeShortage)
+}
+
+// typeShortage is the database's refusal of a stock type below zero.
+func typeShortage() *problem.Problem {
+	return problem.Conflict("inventory.insufficient_stock", "A goods movement would take a location's stock in quality inspection or blocked "+
+		"below zero.")
 }
 
 // stockType is the stock type the line moves: unrestricted when it names

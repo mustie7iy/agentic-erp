@@ -39,7 +39,11 @@ func stockTypes(t *testing.T, d map[string]any) string {
 	t.Helper()
 	var out []string
 	for _, l := range rows(t, d, "lines") {
-		out = append(out, fmt.Sprintf("%v %v", l["stock_type"], l["quantity"].(map[string]any)["value"]))
+		q := l["quantity"] // a decimal string in the event and the audit
+		if m, ok := q.(map[string]any); ok {
+			q = m["value"]
+		}
+		out = append(out, fmt.Sprintf("%v %v", l["stock_type"], q))
 	}
 	return strings.Join(out, ", ")
 }

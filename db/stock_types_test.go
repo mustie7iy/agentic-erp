@@ -60,16 +60,16 @@ func TestStockTypeRules(t *testing.T) {
 		{"a stock row written with stock in quality inspection", func(s batchScene) []stmt {
 			return []stmt{step(`INSERT INTO inventory.stock (tenant_id, id, legal_entity_id, material_id, plant_id, storage_location_id, quality_inspection)
 				VALUES ($1, $2, $3, $4, $5, $6, 1)`, s.tenant, s.stock, s.company, s.material, s.plant, s.location)}
-		}, "stock_types_from_movements"},
+		}, "a stock row starts with nothing in quality inspection or blocked"},
 		{"a stock row written blocked", func(s batchScene) []stmt {
 			return []stmt{step(`INSERT INTO inventory.stock (tenant_id, id, legal_entity_id, material_id, plant_id, storage_location_id, blocked)
 				VALUES ($1, $2, $3, $4, $5, $6, 1)`, s.tenant, s.stock, s.company, s.material, s.plant, s.location)}
-		}, "stock_types_from_movements"},
+		}, "a stock row starts with nothing in quality inspection or blocked"},
 		{"a batch stock row written with stock in quality inspection", func(s batchScene) []stmt {
 			return []stmt{s.batch(s.l1, s.material, "L1", "2026-11-01", nil), step(`INSERT INTO inventory.batch_stock (tenant_id, id, legal_entity_id,
 				material_id, plant_id, storage_location_id, batch_id, quality_inspection) VALUES ($1, $2, $3, $4, $5, $6, $7, 1)`,
 				s.tenant, s.s1, s.company, s.material, s.plant, s.location, s.l1)}
-		}, "batch_stock_types_from_movements"},
+		}, "a stock row starts with nothing in quality inspection or blocked"},
 		{"a stock row's quality inspection set", func(s batchScene) []stmt {
 			return append(s.received(), step(`UPDATE inventory.stock SET quality_inspection = 1`))
 		}, "permission denied"},
@@ -135,7 +135,9 @@ func TestStockTypeDocuments(t *testing.T) {
 		{"a 349 reversing a 350", "350", "349", ""},
 		{"a 321 reversing a 321", "321", "321", "a reversal is of its original"},
 		{"a 344 reversing a 322", "322", "344", "a reversal is of its original"},
-		{"a 323 reversing a 322", "322", "323", "material_document_movement_type_check"},
+		// The reversal trigger fires before the checks.
+		{"a 323 reversing a 322", "322", "323", "a reversal is of its original"},
+		{"a 323", "", "323", "material_document_movement_type_check"},
 		{"a 312 reversing a 322", "322", "312", "a reversal is of its original"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
