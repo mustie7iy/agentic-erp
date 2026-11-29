@@ -568,8 +568,8 @@ owner; SAP facts from memory, on the specialist list).
   at its location, as every movement there.
 - **Reads**: `listStock` and `listBatchStock` give `quality_inspection_quantity`
   and `blocked_quantity` beside `quantity`, list a location holding any
-  type (`listStock`'s `stock_type` filter: the locations holding that
-  type), and as at a day sum each type's movements; the material
+  type (`listStock`'s and `listBatchStock`'s `stock_type` filter: the
+  locations and batches holding that type), and as at a day sum each type's movements; the material
   document's lines and MaterialDocumentPosted's carry `stock_type`.
 - **Agents**: no agent posts goods movements. The count planning and
   demand agents' never lists hold `createMaterialDocument` and
