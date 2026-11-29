@@ -413,6 +413,18 @@ exceptions.
   yet (the newest trixie tag is still the pinned build); the tracker item
   that pins a PgBouncer build for libcares2 also requires the fixed krb5 and
   removes these entries.
+- **Third, fourth and fifth ended (2026-11-29, batch 101F).** PgBouncer
+  is pinned to 1.26.1-202611251233-trixie (linux/arm64
+  `sha256:a27b752f...`, again a dated build tag) in
+  `deploy/images/upstream.txt`, the chart's test values and
+  `scripts/failover.sh`, and the libcares2, libc6/libc-bin and MIT
+  Kerberos entries are gone from `.grype.yaml`, which accepts nothing
+  (`ignore: []`). The coordinator checked the registry and scanned the
+  build on 2026-11-29: grype v0.120.1, with an empty exception file,
+  finds no fixable high or critical in it; its one other finding,
+  CVE-2026-135901 in login.defs and passwd, has severity Unknown, below
+  the scan's threshold. The integration did not pull the image: the
+  ship gate's `make image-scan` is the proof on the pinned digest.
 - **Checked by** `scripts/test-images.sh` with a fake grype: every pin,
   PgBouncer's and NATS's, scanned once by digest on `linux/arm64` with the
   threshold and `.grype.yaml`; a fixable high in a pin fails the scan; a
