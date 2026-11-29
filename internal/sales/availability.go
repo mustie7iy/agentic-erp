@@ -149,7 +149,7 @@ func promised(ps []promise, plant *uuid.UUID) map[string]any {
 // check is for, and le its company, whose date today the materials' lead
 // times are counted from. check is told whether the item's material has a
 // lead time at the plant that the order's date is judged against (judged:
-// S2j2, S2j3), which a change of the requested delivery date alone checks
+// S2j2, S2j3), which a change of the requested delivery date checks
 // again (rechecked). The order of its steps is what makes it safe: the
 // lead times, planning data read without a lock (ADR-0084 As built), and
 // then the materials' locks (lockMaterials), under which what is promised
