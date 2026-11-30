@@ -14940,7 +14940,7 @@ stock_analytics() {
 # dates, and the wrenches naming each one's serial number; the rest of the
 # lot names the batch by number alone, and other dates for it are refused.
 step_stock_receipt() {
-  heading "Step 130 — Goods receipt into stock: an order's stock items received in two parts as material documents valued against GR/IR, at the order price and at a standard price with its price difference; a receipt reversed once; four brackets returned to the supplier out of stock and GR/IR and received again; the invoice at a higher price clearing GR/IR, its difference on the stock and the moving price after it; a batch-managed material received naming its batch, created by the receipt, and a serial-managed one naming each unit's serial number; an item delivered completely within its under-delivery tolerance, a receipt within its over-delivery tolerance taken in and one beyond it refused"
+  heading "Step 130 — Goods receipt into stock: an order's stock items received in two parts as material documents valued against GR/IR, at the order price and at a standard price with its price difference; a receipt reversed once; four brackets returned to the supplier out of stock and GR/IR and received again; the invoice at a higher price clearing GR/IR, its difference on the stock and the moving price after it; a batch-managed material received naming its batch, created by the receipt, and a serial-managed one naming each unit's serial number; an item delivered completely within its under-delivery tolerance, a receipt within its over-delivery tolerance taken in and one beyond it refused; a receipt into quality inspection stock, not available until released to unrestricted stock"
   local po first second rev entry inv
   [ -n "$BOLT" ] || fail "step 124's valuations are not there"
   accounts
@@ -15015,7 +15015,80 @@ step_stock_receipt() {
   refused 409 procurement.return_below_invoiced postGoodsReceipt -body "$(supplier_return "$po" 1)"
   stock_receipt_tracked
   stock_receipt_tolerances
+  stock_receipt_inspection
   passed
+}
+
+# stock_receipt_inspection is step_stock_receipt's receipt into quality
+# inspection (S1c4, ADR-0082 As built S1c4): Mira has Toronto send the
+# bracket's receipts into quality inspection, a change of its plant Priya
+# approves; Ben's receipt of ten brackets, naming no stock type, goes
+# there, valued as any receipt, and is not available; Wade releases them
+# (321), after which the receipt is not reversed out of quality
+# inspection; Mira stops the inspection again, Priya approving, so later
+# steps receive brackets into unrestricted stock as before.
+stock_receipt_inspection() {
+  local stores="[\"$MAIN_STORE\", \"$SPARES_STORE\"]" po gr before
+  as mira
+  say "Tyrell moves the bracket's tooling to a new shop; until its parts are proven, Mira has Toronto send the bracket's"
+  say "purchase order receipts into quality inspection (SAP's inspection stock indicator, from memory), a change of its"
+  say "plant that Priya approves:"
+  QUIET=1 api 200 '' getMaterial -p "id=$MATERIAL"
+  api 200 '"material \(.number): change \(.pending_change_number) pending"' updateMaterial -p "id=$MATERIAL" -if-match "$ETAG" \
+    -body "{\"plants\": [{\"plant_id\": \"$PLANT\", \"storage_location_ids\": $stores, \"receipts_to_quality_inspection\": true}], \"reason\": \"Tyrell's new tooling\"}"
+  approve priya "$(material_request "$MATERIAL")" "Inspect until the tooling is proven."
+  as mira
+  QUIET=1 api 200 '' getMaterial -p "id=$MATERIAL"
+  expect "Toronto's receipts of the bracket" "$(field '.plants[] | select(.plant_id == "'"$PLANT"'") | .receipts_to_quality_inspection')" true
+  as ben
+  say "Ben orders ten brackets from the new tooling, and receives them naming no stock type: they go into quality"
+  say "inspection at the main store, valued at the order price against GR/IR as any receipt:"
+  api 201 '"purchase order \(.document_number // .id): \(.status)"' createPurchaseOrder -body "{\"legal_entity_id\": \"$LE\", \"supplier_id\": \"$SUPPLIER\",
+      \"currency\": \"CAD\", \"order_date\": \"$TODAY\", \"items\": [{\"material_id\": \"$MATERIAL\", \"description\": \"Machined bracket M10\",
+      \"quantity\": {\"value\": \"10\", \"unit\": \"EA\"}, \"unit_price\": {\"amount\": \"2.50\", \"currency\": \"CAD\"}, \"account_id\": \"$(account 6000)\",
+      \"plant_id\": \"$PLANT\", \"storage_location_id\": \"$MAIN_STORE\"}]}"
+  po=$(field .id)
+  api 200 '"\(.status)"' releasePurchaseOrder -p "id=$po" -if-match "$ETAG"
+  if [ "$(field .status)" = pending_approval ]; then
+    approve priya "$(field .release_request_id)" "Brackets from the new tooling"
+    as ben
+  fi
+  as wade
+  before=$(stock_at "$MAIN_STORE")
+  as ben
+  api 201 '"goods receipt \(.document_number): material document \(.material_document_number)", (.items[] | "  item \(.po_item_no): \(.quantity.value) \(.quantity.unit) into \(.stock_type)")' \
+    postGoodsReceipt -body "{\"legal_entity_id\": \"$LE\", \"document_date\": \"$TODAY\", \"posting_date\": \"$TODAY\", \"items\": [
+      {\"purchase_order_id\": \"$po\", \"po_item_no\": 1, \"quantity\": {\"value\": \"10\", \"unit\": \"EA\"}}]}"
+  gr=$(field .id)
+  expect "the receipt's stock type" "$(field '.items[0].stock_type')" quality_inspection
+  api 200 '"material document \(.number) (\(.movement_type)): \([.lines[] | "\(.stock_type) \(.quantity.value) worth \(.amount.amount)"] | join(", "))"' \
+    getMaterialDocument -p "id=$(field .material_document_id)"
+  expect "the receipt's line" "$(field '.lines[0] | "\(.stock_type) \(.amount.amount)"')" "quality_inspection 25.00"
+  as wade
+  say "Stock in quality inspection is not available: the main store's unrestricted stock, which orders, deliveries"
+  say "and the planning run read, is as it was, the ten beside it:"
+  api 200 '.items[] | "  \(.storage_location_code): \(.quantity.value) unrestricted, \(.quality_inspection_quantity.value) in quality inspection"' \
+    listStock -p "material_id=$MATERIAL" -p "storage_location_id=$MAIN_STORE"
+  expect "the main store's unrestricted brackets" "$(stock_at "$MAIN_STORE")" "$before"
+  expect "the main store's brackets in quality inspection" "$(field '.items[0].quality_inspection_quantity.value')" 10
+  say "The inspection passes; Wade releases the ten to unrestricted stock (321):"
+  api 201 '"material document \(.number) (\(.movement_type) \(.movement_type_name))"' createMaterialDocument -body "{\"movement_type\": \"321\",
+      \"items\": [{\"material_id\": \"$MATERIAL\", \"plant_id\": \"$PLANT\", \"storage_location_id\": \"$MAIN_STORE\", \"quantity\": {\"value\": \"10\", \"unit\": \"EA\"}}]}"
+  QUIET=1 api 200 '' listStock -p "material_id=$MATERIAL" -p "storage_location_id=$MAIN_STORE"
+  expect "the main store after the release" "$(field '.items[0] | "\(.quantity.value) \(.quality_inspection_quantity.value)"')" "$(( ${before% EA} + 10 )) 0"
+  as ben
+  say "Released, the receipt is no longer reversed out of quality inspection, as a receipt whose stock has gone is not:"
+  QUIET=1 api 200 '' getGoodsReceipt -p "id=$gr"
+  refused 409 inventory.insufficient_stock reverseGoodsReceipt -p "id=$gr" -if-match "$ETAG" -body '{}'
+  as mira
+  say "The tooling is proven; Mira stops the inspection, and Priya approves:"
+  QUIET=1 api 200 '' getMaterial -p "id=$MATERIAL"
+  QUIET=1 api 200 '' updateMaterial -p "id=$MATERIAL" -if-match "$ETAG" \
+    -body "{\"plants\": [{\"plant_id\": \"$PLANT\", \"storage_location_ids\": $stores, \"receipts_to_quality_inspection\": false}], \"reason\": \"Tooling proven\"}"
+  approve priya "$(material_request "$MATERIAL")" "Tooling proven."
+  as mira
+  QUIET=1 api 200 '' getMaterial -p "id=$MATERIAL"
+  expect "Toronto's receipts of the bracket" "$(field '.plants[] | select(.plant_id == "'"$PLANT"'") | .receipts_to_quality_inspection')" false
 }
 
 # stock_receipt_tolerances is step_stock_receipt's delivery tolerances

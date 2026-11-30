@@ -50,7 +50,8 @@ func viewOf(m Material, access authz.Access) view {
 		Plants: map[uuid.UUID]plantView{}, Units: map[string][2]int32{}, UnitMeasures: map[string]Measures{}, Base: m.BaseMeasures}
 	for _, p := range m.Plants {
 		if access.Allows(p.LegalEntityID) {
-			v.Plants[p.PlantID] = plantView{Locations: p.StorageLocations, Status: p.Status, ValidFrom: p.StatusValidFrom}
+			v.Plants[p.PlantID] = plantView{Locations: p.StorageLocations, Status: p.Status, ValidFrom: p.StatusValidFrom,
+				Inspection: p.ReceiptsToQualityInspection}
 		}
 	}
 	for _, u := range m.Units {
@@ -89,7 +90,7 @@ func (ch Change) apply(v view) (view, []string) {
 		to.Plants = map[uuid.UUID]plantView{}
 		for _, p := range *ch.Plants {
 			to.Plants[p.PlantID] = plantView{Locations: slices.SortedFunc(slices.Values(p.StorageLocations), byBytes), Status: p.Status,
-				ValidFrom: p.StatusValidFrom}
+				ValidFrom: p.StatusValidFrom, Inspection: p.QualityInspection}
 		}
 		set("plants", !maps.EqualFunc(to.Plants, v.Plants, plantView.equal))
 	}
@@ -124,7 +125,7 @@ func (v view) detail(fields []string) map[string]any {
 		out["alternative_unit_measures"] = v.UnitMeasures
 	}
 	if slices.Contains(fields, "plants") {
-		out["plant_statuses"] = v.statuses()
+		out["plant_statuses"], out["plants_receiving_into_quality_inspection"] = v.statuses(), v.inspected()
 	}
 	return out
 }
@@ -192,7 +193,8 @@ func (e *Endpoints) Change(ctx context.Context, id uuid.UUID, ifMatch func(int32
 // is what it asks for, the fields it changes, and the material before and
 // after it as the caller sees them (422 materials.unknown_status,
 // materials.nothing_to_change, materials.unknown_material_group,
-// materials.unknown_plant_status, materials.invalid_plant_status). Its descriptions are checked before they
+// materials.unknown_plant_status, materials.invalid_plant_status,
+// materials.inspection_not_supported). Its descriptions are checked before they
 // are compared, so a language given twice is refused as such.
 func (e *Endpoints) requested(ctx context.Context, tx pgx.Tx, m Material, ch Change) (Requested, []string, view, view, error) {
 	access, err := authz.Companies(ctx)
@@ -211,6 +213,10 @@ func (e *Endpoints) requested(ctx context.Context, tx pgx.Tx, m Material, ch Cha
 	if ch.Plants != nil {
 		kept, err := keptStatuses(m, *ch.Plants)
 		if err != nil {
+			return Requested{}, nil, view{}, view{}, err
+		}
+		kept = keptInspection(m, kept)
+		if err := checkInspection(m.SerialManaged, kept); err != nil {
 			return Requested{}, nil, view{}, view{}, err
 		}
 		ch.Plants = &kept
@@ -344,7 +350,7 @@ func requestedPlants(plants []PlantInput, companies map[uuid.UUID]uuid.UUID) *[]
 	out := make([]RequestedPlant, len(plants))
 	for i, p := range plants {
 		out[i] = RequestedPlant{PlantID: p.PlantID, LegalEntityID: companies[p.PlantID], StorageLocations: append([]uuid.UUID{}, p.StorageLocations...),
-			Status: p.Status, StatusValidFrom: p.StatusValidFrom}
+			Status: p.Status, StatusValidFrom: p.StatusValidFrom, ReceiptsToQualityInspection: p.QualityInspection}
 	}
 	return &out
 }
@@ -440,7 +446,7 @@ func replacePlants(ctx context.Context, tx pgx.Tx, p reqctx.Principal, m Materia
 	for i, pl := range plants {
 		kept, locations = append(kept, pl.PlantID), append(locations, pl.StorageLocations...)
 		companies[pl.PlantID], given[i] = pl.LegalEntityID, PlantInput{PlantID: pl.PlantID, StorageLocations: pl.StorageLocations, Status: pl.Status,
-			StatusValidFrom: pl.StatusValidFrom}
+			StatusValidFrom: pl.StatusValidFrom, QualityInspection: pl.ReceiptsToQualityInspection}
 	}
 	if _, err := tx.Exec(ctx, `UPDATE materials.storage_location_data s SET removed_at = now(), removed_by = $5
 		FROM materials.plant_data d

@@ -32,11 +32,14 @@ import (
 type plantView struct {
 	Locations         []uuid.UUID
 	Status, ValidFrom string
+	// Inspection sends the plant's receipts into quality inspection
+	// (As built S1c4).
+	Inspection bool
 }
 
 // equal reports whether two plants are alike.
 func (p plantView) equal(o plantView) bool {
-	return p.Status == o.Status && p.ValidFrom == o.ValidFrom && slices.Equal(p.Locations, o.Locations)
+	return p.Status == o.Status && p.ValidFrom == o.ValidFrom && p.Inspection == o.Inspection && slices.Equal(p.Locations, o.Locations)
 }
 
 // statuses are the view's plants with a status, as the audit names them:

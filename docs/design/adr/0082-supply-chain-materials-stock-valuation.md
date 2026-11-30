@@ -602,6 +602,82 @@ owner; SAP facts from memory, on the specialist list).
   inventory section and a company's availability leaves the other
   (`TestSectionsApart`).
 
+### S1c4: goods receipts into quality inspection (2026-11-30)
+
+The next item of the plan's "later: stock variants" (plan §S1c4; decided
+by default where nothing above settles it, each listed for the product
+owner; SAP facts from memory, on the specialist list).
+
+- **The receipt names the stock type** (`GoodsReceiptItemInput.stock_type`):
+  `unrestricted`, `quality_inspection` or `blocked`, the three of S1c3
+  (SAP's 101 into stock type X or S, from memory). Blocked is accepted as
+  well, decided: it is the same value passed to the same line, and the
+  release is S1c3's 343. Naming none, a stock item goes into quality
+  inspection where its material's plant says so
+  (`receipts_to_quality_inspection`, SAP MARC's INSMK, from memory), else
+  unrestricted, as before. Inventory decides it (`receiptTypes`, in
+  `ReceiveForOrder`) from the material it already reads, and the 101's line
+  carries it (`inventory.movement.stock_type`), so `movement_stock` adds the
+  quantity to that type's column (000513); nothing else in inventory
+  changed.
+- **Valued exactly as today.** The line's value, the WE entry against
+  GR/IR, the moving price and the invoice's coverage are those of a receipt
+  into unrestricted stock: the valuation counts every type (S1c3). No new
+  valuation or posting rule.
+- **Not available.** The stock in quality inspection is read by none of
+  the reads S1c3 holds to unrestricted stock: the availability check and
+  the planning run (`PlantStock`), a pick (`Held`), every issue and a
+  count's book quantity (`TestOnlyUnrestrictedAvailable`,
+  `TestPlanningRunUnrestrictedStock`, `TestLaterConfirmationOfUnrestrictedStock`;
+  the receipt's own `TestReceiptIntoQualityInspection` reads `PlantStock`
+  and `Held` before and after the release). A receipt also takes the order
+  item's quantity out of the planning run's open receipts, as any receipt
+  does, so a quantity in inspection is neither a receipt to come nor
+  stock to the run (in SAP inspection stock can count as available to MRP
+  by a plant setting, from memory: specialist list; no new rule here).
+  Releasing it is S1c3's transfer posting (321, or 343 from blocked).
+- **The reversal (102)** negates the receipt's lines (`negated`), each
+  with its stock type, so it takes the quantity out of the type it went
+  into; once that stock has been released or moved, it is refused below
+  zero naming the type (409 `inventory.insufficient_stock`), the existing
+  rule for a receipt whose stock has gone (S1e). Decided by that rule:
+  the person reverses the release (322) first, or returns the goods.
+- **Procurement** stores each stock item's type on its goods movement item
+  (`goods_movement_item.stock_type`, migration 000525, its check validated
+  by 000526), as its material document's line moved it, a reversal's its
+  original's (`tracked`), answers it on the receipt and GoodsReceived (an
+  open enumeration; null on an item that is no stock item), and refuses a
+  stock type on an item that is no stock item (422
+  `procurement.not_stock_item`, `items[i].stock_type`) and on a return
+  (422 `procurement.stock_type_not_allowed`: a return takes unrestricted
+  stock; returns out of quality inspection or blocked stock are Later). A
+  stock item received before this version moved unrestricted stock and
+  reads `unrestricted` (the read's coalesce, so no insert-only row is
+  rewritten); a migration run's receipt, which moved no stock, none.
+- **Serial-managed materials**: a receipt into another type than
+  unrestricted is refused (422 `inventory.serial_not_supported`), as S1c3
+  refuses their transfers between types, and their plants do not send
+  receipts into quality inspection (422 `materials.inspection_not_supported`).
+  A batch-managed material goes into its batch's stock of that type.
+- **The plant field** is governed as its neighbours (S1a5's status): set
+  on a creation's plant, or by a change of the plant approved by
+  `process_owner`; a change's plant that does not say keeps what it has,
+  false stops it; the change and the audit (`plants_receiving_into_quality_inspection`)
+  name it, MaterialChanged carries it, and the SAP load keeps it on a plant
+  it extends (INSMK is not loaded: Later). `updateMaterial` and
+  `createMaterial` are human-only.
+- **Who posts receipts**: people (`postGoodsReceipt`). A warehouse
+  system's reported receipt (S2q2) names no stock type, so it follows the
+  plant's setting; no agent posts a goods receipt (the count planning,
+  demand and close agents' never lists hold `postGoodsReceipt`). No
+  operation was added.
+- Walkthrough step 130 (`stock_receipt_inspection`).
+- **Not built** (Later): a supplier return out of quality inspection or
+  blocked stock (122 or 161 from a type), receipts into a type by a 501,
+  561, a stock transport order's receipt or a customer return, quality
+  inspection lots and usage decisions, INSMK from the SAP load, and the
+  planning run counting inspection stock as available.
+
 ### S1d (2026-11-18)
 
 - Migrations 000377 and 000378: `inventory.valuation` (MBEW: price

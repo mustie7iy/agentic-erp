@@ -134,7 +134,7 @@ func materialAPI(m Material, refs references, language string) gen.Material {
 		plant := refs.units[p.PlantID]
 		row := gen.MaterialPlant{PlantID: p.PlantID, PlantCode: plant.Code, PlantName: plant.Name, LegalEntityID: p.LegalEntityID,
 			CompanyCode: refs.companies[p.LegalEntityID].Code, StorageLocations: make([]gen.MaterialStorageLocation, len(p.StorageLocations)),
-			Status: plantStatusAPI(p, refs.statuses)}
+			Status: plantStatusAPI(p, refs.statuses), ReceiptsToQualityInspection: p.ReceiptsToQualityInspection}
 		for i, s := range p.StorageLocations {
 			l := refs.units[s]
 			row.StorageLocations[i] = gen.MaterialStorageLocation{StorageLocationID: s, Code: l.Code, Name: l.Name}
@@ -189,7 +189,7 @@ func inputs(plants []gen.MaterialPlantInput, units []gen.MaterialUnitInput) ([]P
 	ps, us := make([]PlantInput, len(plants)), make([]UnitInput, len(units))
 	for i, p := range plants {
 		ps[i] = PlantInput{PlantID: p.PlantID, StorageLocations: p.StorageLocationIds, Status: p.Status.Value, StatusValidFrom: dayText(p.StatusValidFrom),
-			KeepStatus: !p.Status.Set}
+			KeepStatus: !p.Status.Set, QualityInspection: p.ReceiptsToQualityInspection.Value, KeepQualityInspection: !p.ReceiptsToQualityInspection.Set}
 	}
 	for i, u := range units {
 		us[i] = UnitInput{Code: u.Unit, Numerator: u.Numerator, Denominator: u.Denominator, Measures: measuresIn(u.Measures.Value)}

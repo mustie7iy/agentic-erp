@@ -5929,9 +5929,16 @@
       "c": []
      },
      {
+      "s": "D",
+      "t": "A buyer receives a purchase order's stock item into quality inspection (or blocked) stock: the receipt's item names its stock type, or, naming none, follows the material's plant (receipts_to_quality_inspection, governed as the plant's status); valued and posted exactly as a receipt into unrestricted stock, not available to the availability check, the planning run, deliveries and counts until a person releases it (321); the receipt's reversal takes it out of the type it went into, refused once released; a serial-managed material is received into unrestricted stock alone",
+      "r": "S1c4 · docs/design/plan-supply-chain.md §S1c4 · ADR-0082 As built S1c4 · db/migrations/000525, 000526 · procurement.goods_movement_item.stock_type · materials.plant_data.receipts_to_quality_inspection · internal/inventory/receipt_inspection.go receiptTypes · internal/materials/inspection.go · GoodsReceiptItemInput.stock_type, GoodsReceiptItem.stock_type, GoodsReceived items[].stock_type · MaterialPlantInput, MaterialPlant, MaterialChangePlant receipts_to_quality_inspection, MaterialChanged plants[].receipts_to_quality_inspection · 422 procurement.stock_type_not_allowed, materials.inspection_not_supported · TestReceiptIntoQualityInspection, TestReceiptStockTypeRefused, TestReceiptStockTypeBefore, TestReceiptTypes, TestInspectionOnCreate, TestInspectionOnChange, TestReceiptStockTypeRules, TestReceiptStockTypeDownRefused · walkthrough step_stock_receipt (step 130)",
+      "src": "po:2026-11-17 · adr:ADR-0082",
+      "c": []
+     },
+     {
       "s": "T",
-      "t": "later: stock variants: receipts into quality inspection or blocked stock (a goods receipt's inspection, 501 and 561 into a type), returns and issues out of blocked or quality inspection stock (122 and 161 from a type, 553, 555), restricted-use stock, counts per stock type, serial-managed materials between stock types, the SAP cutover's INSME and SPEME, special stocks (consignment, customer, project), negative stock, reservations, the ABC analysis's and so the count planning agent's \"holds stock\" for a location holding only quality inspection or blocked stock (after the plan's slices; product owner 2026-11-17; stock types split off as S1c3)",
-      "r": "docs/design/plan-supply-chain.md §S1c, Later · §S1c3, Later",
+      "t": "later: stock variants: receipts into quality inspection or blocked stock by 501 and 561, a stock transport order's receipt and a customer return, quality inspection lots and usage decisions, the planning run counting inspection stock as available, returns and issues out of blocked or quality inspection stock (122 and 161 from a type, 553, 555), restricted-use stock, counts per stock type, serial-managed materials between stock types, the SAP cutover's INSME and SPEME, special stocks (consignment, customer, project), negative stock, reservations, the ABC analysis's and so the count planning agent's \"holds stock\" for a location holding only quality inspection or blocked stock (after the plan's slices; product owner 2026-11-17; stock types split off as S1c3, a purchase order's receipt into a stock type as S1c4)",
+      "r": "docs/design/plan-supply-chain.md §S1c, Later · §S1c3, Later · §S1c4, Later",
       "src": "baseline",
       "c": []
      },
@@ -6007,7 +6014,7 @@
      },
      {
       "s": "T",
-      "t": "later: inventory posting variants: receipts into quality inspection, evaluated receipt settlement, returns to the supplier naming the receipt they return at its value, from quality inspection or blocked stock (161) and of an intercompany order's stock items, planned delivery costs on the stock value, and of the delivery tolerances an unlimited over-delivery, the delivery completed indicator set by hand and tolerances per material or supplier (after the plan's slices; product owner 2026-11-17; returns out of stock split off as S1e2, delivery tolerances as S1e3)",
+      "t": "later: inventory posting variants: evaluated receipt settlement, returns to the supplier naming the receipt they return at its value, from quality inspection or blocked stock (161) and of an intercompany order's stock items, planned delivery costs on the stock value, and of the delivery tolerances an unlimited over-delivery, the delivery completed indicator set by hand and tolerances per material or supplier (after the plan's slices; product owner 2026-11-17; returns out of stock split off as S1e2, delivery tolerances as S1e3, a receipt into quality inspection as S1c4)",
       "r": "docs/design/plan-supply-chain.md §S1e, Later; §S1e2, Later; §S1e3, Later",
       "src": "baseline",
       "c": []

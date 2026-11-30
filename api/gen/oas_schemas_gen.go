@@ -6,6 +6,7 @@ import (
 	"io"
 	"time"
 
+	"github.com/go-faster/errors"
 	"github.com/go-faster/jx"
 	"github.com/google/uuid"
 )
@@ -61131,6 +61132,11 @@ type GoodsReceiptItem struct {
 	// serial-managed material (`GET /v1/serial-numbers?number=`, S2g1), sorted by number; absent on
 	// another item.
 	SerialNumbers []string `json:"serial_numbers"`
+	// The stock type a stock item's receipt moved, or its reversal took back (ADR-0082 As built S1c4):
+	// `unrestricted`, `quality_inspection` or `blocked`; a return's is `unrestricted`. Absent on an item
+	// that is no stock item and on one a migration run recorded, which moved no stock. Open enumeration:
+	// values may be added within /v1.
+	StockType OptString `json:"stock_type"`
 }
 
 // GetItemNo returns the value of ItemNo.
@@ -61168,6 +61174,11 @@ func (s *GoodsReceiptItem) GetSerialNumbers() []string {
 	return s.SerialNumbers
 }
 
+// GetStockType returns the value of StockType.
+func (s *GoodsReceiptItem) GetStockType() OptString {
+	return s.StockType
+}
+
 // SetItemNo sets the value of ItemNo.
 func (s *GoodsReceiptItem) SetItemNo(val OptInt32) {
 	s.ItemNo = val
@@ -61203,6 +61214,11 @@ func (s *GoodsReceiptItem) SetSerialNumbers(val []string) {
 	s.SerialNumbers = val
 }
 
+// SetStockType sets the value of StockType.
+func (s *GoodsReceiptItem) SetStockType(val OptString) {
+	s.StockType = val
+}
+
 // An item to receive.
 // Ref: #/components/schemas/GoodsReceiptItemInput
 type GoodsReceiptItemInput struct {
@@ -61226,6 +61242,14 @@ type GoodsReceiptItemInput struct {
 	// numbers of the units it gives back, each in stock at the order item's storage location (409
 	// `inventory.serial_not_in_stock`; S1e2).
 	SerialNumbers []string `json:"serial_numbers"`
+	// The stock type a stock item's receipt goes into (ADR-0082 As built S1c4): unrestricted, quality
+	// inspection or blocked stock, only unrestricted stock being available. Absent: quality inspection
+	// when the material's plant sends its receipts there (`receipts_to_quality_inspection`), else
+	// unrestricted. A serial-managed material's receipt goes into unrestricted stock alone (422
+	// `inventory.serial_not_supported`); an item that is no stock item names none (422
+	// `procurement.not_stock_item`), nor does a return (122), which takes unrestricted stock (422
+	// `procurement.stock_type_not_allowed`).
+	StockType OptGoodsReceiptItemInputStockType `json:"stock_type"`
 }
 
 // GetPurchaseOrderID returns the value of PurchaseOrderID.
@@ -61253,6 +61277,11 @@ func (s *GoodsReceiptItemInput) GetSerialNumbers() []string {
 	return s.SerialNumbers
 }
 
+// GetStockType returns the value of StockType.
+func (s *GoodsReceiptItemInput) GetStockType() OptGoodsReceiptItemInputStockType {
+	return s.StockType
+}
+
 // SetPurchaseOrderID sets the value of PurchaseOrderID.
 func (s *GoodsReceiptItemInput) SetPurchaseOrderID(val uuid.UUID) {
 	s.PurchaseOrderID = val
@@ -61276,6 +61305,66 @@ func (s *GoodsReceiptItemInput) SetBatch(val OptGoodsReceiptBatch) {
 // SetSerialNumbers sets the value of SerialNumbers.
 func (s *GoodsReceiptItemInput) SetSerialNumbers(val []string) {
 	s.SerialNumbers = val
+}
+
+// SetStockType sets the value of StockType.
+func (s *GoodsReceiptItemInput) SetStockType(val OptGoodsReceiptItemInputStockType) {
+	s.StockType = val
+}
+
+// The stock type a stock item's receipt goes into (ADR-0082 As built S1c4): unrestricted, quality
+// inspection or blocked stock, only unrestricted stock being available. Absent: quality inspection
+// when the material's plant sends its receipts there (`receipts_to_quality_inspection`), else
+// unrestricted. A serial-managed material's receipt goes into unrestricted stock alone (422
+// `inventory.serial_not_supported`); an item that is no stock item names none (422
+// `procurement.not_stock_item`), nor does a return (122), which takes unrestricted stock (422
+// `procurement.stock_type_not_allowed`).
+type GoodsReceiptItemInputStockType string
+
+const (
+	GoodsReceiptItemInputStockTypeUnrestricted      GoodsReceiptItemInputStockType = "unrestricted"
+	GoodsReceiptItemInputStockTypeQualityInspection GoodsReceiptItemInputStockType = "quality_inspection"
+	GoodsReceiptItemInputStockTypeBlocked           GoodsReceiptItemInputStockType = "blocked"
+)
+
+// AllValues returns all GoodsReceiptItemInputStockType values.
+func (GoodsReceiptItemInputStockType) AllValues() []GoodsReceiptItemInputStockType {
+	return []GoodsReceiptItemInputStockType{
+		GoodsReceiptItemInputStockTypeUnrestricted,
+		GoodsReceiptItemInputStockTypeQualityInspection,
+		GoodsReceiptItemInputStockTypeBlocked,
+	}
+}
+
+// MarshalText implements encoding.TextMarshaler.
+func (s GoodsReceiptItemInputStockType) MarshalText() ([]byte, error) {
+	switch s {
+	case GoodsReceiptItemInputStockTypeUnrestricted:
+		return []byte(s), nil
+	case GoodsReceiptItemInputStockTypeQualityInspection:
+		return []byte(s), nil
+	case GoodsReceiptItemInputStockTypeBlocked:
+		return []byte(s), nil
+	default:
+		return nil, errors.Errorf("invalid value: %q", s)
+	}
+}
+
+// UnmarshalText implements encoding.TextUnmarshaler.
+func (s *GoodsReceiptItemInputStockType) UnmarshalText(data []byte) error {
+	switch GoodsReceiptItemInputStockType(data) {
+	case GoodsReceiptItemInputStockTypeUnrestricted:
+		*s = GoodsReceiptItemInputStockTypeUnrestricted
+		return nil
+	case GoodsReceiptItemInputStockTypeQualityInspection:
+		*s = GoodsReceiptItemInputStockTypeQualityInspection
+		return nil
+	case GoodsReceiptItemInputStockTypeBlocked:
+		*s = GoodsReceiptItemInputStockTypeBlocked
+		return nil
+	default:
+		return errors.Errorf("invalid value: %q", data)
+	}
 }
 
 // One page of goods receipts.
@@ -78407,6 +78496,9 @@ type MaterialChangePlant struct {
 	Status OptString `json:"status"`
 	// The day the status is in force from; at once when absent.
 	StatusValidFrom OptDate `json:"status_valid_from"`
+	// Whether the change sends the plant's purchase order receipts that name no stock type into quality
+	// inspection (As built S1c4); false when absent.
+	ReceiptsToQualityInspection OptBool `json:"receipts_to_quality_inspection"`
 }
 
 // GetPlantID returns the value of PlantID.
@@ -78444,6 +78536,11 @@ func (s *MaterialChangePlant) GetStatusValidFrom() OptDate {
 	return s.StatusValidFrom
 }
 
+// GetReceiptsToQualityInspection returns the value of ReceiptsToQualityInspection.
+func (s *MaterialChangePlant) GetReceiptsToQualityInspection() OptBool {
+	return s.ReceiptsToQualityInspection
+}
+
 // SetPlantID sets the value of PlantID.
 func (s *MaterialChangePlant) SetPlantID(val uuid.UUID) {
 	s.PlantID = val
@@ -78477,6 +78574,11 @@ func (s *MaterialChangePlant) SetStatus(val OptString) {
 // SetStatusValidFrom sets the value of StatusValidFrom.
 func (s *MaterialChangePlant) SetStatusValidFrom(val OptDate) {
 	s.StatusValidFrom = val
+}
+
+// SetReceiptsToQualityInspection sets the value of ReceiptsToQualityInspection.
+func (s *MaterialChangePlant) SetReceiptsToQualityInspection(val OptBool) {
+	s.ReceiptsToQualityInspection = val
 }
 
 // What a material change asks for: the fields it sets, absent when it leaves them. A create's names
@@ -80759,6 +80861,10 @@ type MaterialPlant struct {
 	StorageLocations []MaterialStorageLocation `json:"storage_locations"`
 	// The material's status at the plant (As built S1a5); absent when it has none.
 	Status OptMaterialPlantStatus `json:"status"`
+	// Whether a purchase order's goods receipt of the material at the plant that names no `stock_type`
+	// goes into quality inspection stock (As built S1c4), where it is not available until a transfer
+	// posting (`321`) releases it.
+	ReceiptsToQualityInspection bool `json:"receipts_to_quality_inspection"`
 }
 
 // GetPlantID returns the value of PlantID.
@@ -80796,6 +80902,11 @@ func (s *MaterialPlant) GetStatus() OptMaterialPlantStatus {
 	return s.Status
 }
 
+// GetReceiptsToQualityInspection returns the value of ReceiptsToQualityInspection.
+func (s *MaterialPlant) GetReceiptsToQualityInspection() bool {
+	return s.ReceiptsToQualityInspection
+}
+
 // SetPlantID sets the value of PlantID.
 func (s *MaterialPlant) SetPlantID(val uuid.UUID) {
 	s.PlantID = val
@@ -80831,6 +80942,11 @@ func (s *MaterialPlant) SetStatus(val OptMaterialPlantStatus) {
 	s.Status = val
 }
 
+// SetReceiptsToQualityInspection sets the value of ReceiptsToQualityInspection.
+func (s *MaterialPlant) SetReceiptsToQualityInspection(val bool) {
+	s.ReceiptsToQualityInspection = val
+}
+
 // A plant a material is extended to, with the storage locations it is kept in there.
 // Ref: #/components/schemas/MaterialPlantInput
 type MaterialPlantInput struct {
@@ -80851,6 +80967,12 @@ type MaterialPlantInput struct {
 	// The plant company's day the status is in force from; at once when absent. Given only with a `status`
 	// value (422 `materials.invalid_plant_status`).
 	StatusValidFrom OptDate `json:"status_valid_from"`
+	// Whether a purchase order's goods receipt of the material at the plant that names no `stock_type`
+	// goes into quality inspection stock rather than unrestricted stock (ADR-0082 As built S1c4; SAP
+	// MARC's INSMK, from memory). Not for a serial-managed material, whose serial numbers are not held by
+	// stock type yet (422 `materials.inspection_not_supported`). A creation's plant has it false when it
+	// is absent; in a change, absent keeps what the plant has.
+	ReceiptsToQualityInspection OptBool `json:"receipts_to_quality_inspection"`
 }
 
 // GetPlantID returns the value of PlantID.
@@ -80873,6 +80995,11 @@ func (s *MaterialPlantInput) GetStatusValidFrom() OptDate {
 	return s.StatusValidFrom
 }
 
+// GetReceiptsToQualityInspection returns the value of ReceiptsToQualityInspection.
+func (s *MaterialPlantInput) GetReceiptsToQualityInspection() OptBool {
+	return s.ReceiptsToQualityInspection
+}
+
 // SetPlantID sets the value of PlantID.
 func (s *MaterialPlantInput) SetPlantID(val uuid.UUID) {
 	s.PlantID = val
@@ -80891,6 +81018,11 @@ func (s *MaterialPlantInput) SetStatus(val OptNilString) {
 // SetStatusValidFrom sets the value of StatusValidFrom.
 func (s *MaterialPlantInput) SetStatusValidFrom(val OptDate) {
 	s.StatusValidFrom = val
+}
+
+// SetReceiptsToQualityInspection sets the value of ReceiptsToQualityInspection.
+func (s *MaterialPlantInput) SetReceiptsToQualityInspection(val OptBool) {
+	s.ReceiptsToQualityInspection = val
 }
 
 // A material's status at a plant (ADR-0082 As built S1a5; SAP MARC's MMSTA and MMSTD with T141's
@@ -90445,6 +90577,52 @@ func (o OptGoodsReceiptBatch) Get() (v GoodsReceiptBatch, ok bool) {
 
 // Or returns value if set, or given parameter if does not.
 func (o OptGoodsReceiptBatch) Or(d GoodsReceiptBatch) GoodsReceiptBatch {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewOptGoodsReceiptItemInputStockType returns new OptGoodsReceiptItemInputStockType with value set to v.
+func NewOptGoodsReceiptItemInputStockType(v GoodsReceiptItemInputStockType) OptGoodsReceiptItemInputStockType {
+	return OptGoodsReceiptItemInputStockType{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptGoodsReceiptItemInputStockType is optional GoodsReceiptItemInputStockType.
+type OptGoodsReceiptItemInputStockType struct {
+	Value GoodsReceiptItemInputStockType
+	Set   bool
+}
+
+// IsSet returns true if OptGoodsReceiptItemInputStockType was set.
+func (o OptGoodsReceiptItemInputStockType) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptGoodsReceiptItemInputStockType) Reset() {
+	var v GoodsReceiptItemInputStockType
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptGoodsReceiptItemInputStockType) SetTo(v GoodsReceiptItemInputStockType) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptGoodsReceiptItemInputStockType) Get() (v GoodsReceiptItemInputStockType, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptGoodsReceiptItemInputStockType) Or(d GoodsReceiptItemInputStockType) GoodsReceiptItemInputStockType {
 	if v, ok := o.Get(); ok {
 		return v
 	}

@@ -156454,9 +156454,15 @@ func (s *GoodsReceiptItem) encodeFields(e *jx.Encoder) {
 			e.ArrEnd()
 		}
 	}
+	{
+		if s.StockType.Set {
+			e.FieldStart("stock_type")
+			s.StockType.Encode(e)
+		}
+	}
 }
 
-var jsonFieldsNameOfGoodsReceiptItem = [7]string{
+var jsonFieldsNameOfGoodsReceiptItem = [8]string{
 	0: "item_no",
 	1: "purchase_order_id",
 	2: "po_item_no",
@@ -156464,6 +156470,7 @@ var jsonFieldsNameOfGoodsReceiptItem = [7]string{
 	4: "batch_id",
 	5: "batch_number",
 	6: "serial_numbers",
+	7: "stock_type",
 }
 
 // Decode decodes GoodsReceiptItem from json.
@@ -156558,6 +156565,16 @@ func (s *GoodsReceiptItem) Decode(d *jx.Decoder) error {
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"serial_numbers\"")
 			}
+		case "stock_type":
+			if err := func() error {
+				s.StockType.Reset()
+				if err := s.StockType.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"stock_type\"")
+			}
 		default:
 			return d.Skip()
 		}
@@ -156651,14 +156668,21 @@ func (s *GoodsReceiptItemInput) encodeFields(e *jx.Encoder) {
 			e.ArrEnd()
 		}
 	}
+	{
+		if s.StockType.Set {
+			e.FieldStart("stock_type")
+			s.StockType.Encode(e)
+		}
+	}
 }
 
-var jsonFieldsNameOfGoodsReceiptItemInput = [5]string{
+var jsonFieldsNameOfGoodsReceiptItemInput = [6]string{
 	0: "purchase_order_id",
 	1: "po_item_no",
 	2: "quantity",
 	3: "batch",
 	4: "serial_numbers",
+	5: "stock_type",
 }
 
 // Decode decodes GoodsReceiptItemInput from json.
@@ -156733,6 +156757,16 @@ func (s *GoodsReceiptItemInput) Decode(d *jx.Decoder) error {
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"serial_numbers\"")
 			}
+		case "stock_type":
+			if err := func() error {
+				s.StockType.Reset()
+				if err := s.StockType.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"stock_type\"")
+			}
 		default:
 			return errors.Errorf("unexpected field %q", k)
 		}
@@ -156785,6 +156819,48 @@ func (s *GoodsReceiptItemInput) MarshalJSON() ([]byte, error) {
 
 // UnmarshalJSON implements stdjson.Unmarshaler.
 func (s *GoodsReceiptItemInput) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode encodes GoodsReceiptItemInputStockType as json.
+func (s GoodsReceiptItemInputStockType) Encode(e *jx.Encoder) {
+	e.Str(string(s))
+}
+
+// Decode decodes GoodsReceiptItemInputStockType from json.
+func (s *GoodsReceiptItemInputStockType) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode GoodsReceiptItemInputStockType to nil")
+	}
+	v, err := d.StrBytes()
+	if err != nil {
+		return err
+	}
+	// Try to use constant string.
+	switch GoodsReceiptItemInputStockType(v) {
+	case GoodsReceiptItemInputStockTypeUnrestricted:
+		*s = GoodsReceiptItemInputStockTypeUnrestricted
+	case GoodsReceiptItemInputStockTypeQualityInspection:
+		*s = GoodsReceiptItemInputStockTypeQualityInspection
+	case GoodsReceiptItemInputStockTypeBlocked:
+		*s = GoodsReceiptItemInputStockTypeBlocked
+	default:
+		*s = GoodsReceiptItemInputStockType(v)
+	}
+
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s GoodsReceiptItemInputStockType) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *GoodsReceiptItemInputStockType) UnmarshalJSON(data []byte) error {
 	d := jx.DecodeBytes(data)
 	return s.Decode(d)
 }
@@ -206711,9 +206787,15 @@ func (s *MaterialChangePlant) encodeFields(e *jx.Encoder) {
 			s.StatusValidFrom.Encode(e, json.EncodeDate)
 		}
 	}
+	{
+		if s.ReceiptsToQualityInspection.Set {
+			e.FieldStart("receipts_to_quality_inspection")
+			s.ReceiptsToQualityInspection.Encode(e)
+		}
+	}
 }
 
-var jsonFieldsNameOfMaterialChangePlant = [7]string{
+var jsonFieldsNameOfMaterialChangePlant = [8]string{
 	0: "plant_id",
 	1: "plant_code",
 	2: "legal_entity_id",
@@ -206721,6 +206803,7 @@ var jsonFieldsNameOfMaterialChangePlant = [7]string{
 	4: "storage_locations",
 	5: "status",
 	6: "status_valid_from",
+	7: "receipts_to_quality_inspection",
 }
 
 // Decode decodes MaterialChangePlant from json.
@@ -206817,6 +206900,16 @@ func (s *MaterialChangePlant) Decode(d *jx.Decoder) error {
 				return nil
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"status_valid_from\"")
+			}
+		case "receipts_to_quality_inspection":
+			if err := func() error {
+				s.ReceiptsToQualityInspection.Reset()
+				if err := s.ReceiptsToQualityInspection.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"receipts_to_quality_inspection\"")
 			}
 		default:
 			return d.Skip()
@@ -210845,9 +210938,13 @@ func (s *MaterialPlant) encodeFields(e *jx.Encoder) {
 			s.Status.Encode(e)
 		}
 	}
+	{
+		e.FieldStart("receipts_to_quality_inspection")
+		e.Bool(s.ReceiptsToQualityInspection)
+	}
 }
 
-var jsonFieldsNameOfMaterialPlant = [7]string{
+var jsonFieldsNameOfMaterialPlant = [8]string{
 	0: "plant_id",
 	1: "plant_code",
 	2: "plant_name",
@@ -210855,6 +210952,7 @@ var jsonFieldsNameOfMaterialPlant = [7]string{
 	4: "company_code",
 	5: "storage_locations",
 	6: "status",
+	7: "receipts_to_quality_inspection",
 }
 
 // Decode decodes MaterialPlant from json.
@@ -210954,6 +211052,18 @@ func (s *MaterialPlant) Decode(d *jx.Decoder) error {
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"status\"")
 			}
+		case "receipts_to_quality_inspection":
+			requiredBitSet[0] |= 1 << 7
+			if err := func() error {
+				v, err := d.Bool()
+				s.ReceiptsToQualityInspection = bool(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"receipts_to_quality_inspection\"")
+			}
 		default:
 			return d.Skip()
 		}
@@ -210964,7 +211074,7 @@ func (s *MaterialPlant) Decode(d *jx.Decoder) error {
 	// Validate required fields.
 	var failures []validate.FieldError
 	for i, mask := range [1]uint8{
-		0b00111111,
+		0b10111111,
 	} {
 		if result := (requiredBitSet[i] & mask) ^ mask; result != 0 {
 			// Mask only required fields and check equality to mask using XOR.
@@ -211045,13 +211155,20 @@ func (s *MaterialPlantInput) encodeFields(e *jx.Encoder) {
 			s.StatusValidFrom.Encode(e, json.EncodeDate)
 		}
 	}
+	{
+		if s.ReceiptsToQualityInspection.Set {
+			e.FieldStart("receipts_to_quality_inspection")
+			s.ReceiptsToQualityInspection.Encode(e)
+		}
+	}
 }
 
-var jsonFieldsNameOfMaterialPlantInput = [4]string{
+var jsonFieldsNameOfMaterialPlantInput = [5]string{
 	0: "plant_id",
 	1: "storage_location_ids",
 	2: "status",
 	3: "status_valid_from",
+	4: "receipts_to_quality_inspection",
 }
 
 // Decode decodes MaterialPlantInput from json.
@@ -211113,6 +211230,16 @@ func (s *MaterialPlantInput) Decode(d *jx.Decoder) error {
 				return nil
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"status_valid_from\"")
+			}
+		case "receipts_to_quality_inspection":
+			if err := func() error {
+				s.ReceiptsToQualityInspection.Reset()
+				if err := s.ReceiptsToQualityInspection.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"receipts_to_quality_inspection\"")
 			}
 		default:
 			return errors.Errorf("unexpected field %q", k)
@@ -226806,6 +226933,39 @@ func (s OptGoodsReceiptBatch) MarshalJSON() ([]byte, error) {
 
 // UnmarshalJSON implements stdjson.Unmarshaler.
 func (s *OptGoodsReceiptBatch) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode encodes GoodsReceiptItemInputStockType as json.
+func (o OptGoodsReceiptItemInputStockType) Encode(e *jx.Encoder) {
+	if !o.Set {
+		return
+	}
+	e.Str(string(o.Value))
+}
+
+// Decode decodes GoodsReceiptItemInputStockType from json.
+func (o *OptGoodsReceiptItemInputStockType) Decode(d *jx.Decoder) error {
+	if o == nil {
+		return errors.New("invalid: unable to decode OptGoodsReceiptItemInputStockType to nil")
+	}
+	o.Set = true
+	if err := o.Value.Decode(d); err != nil {
+		return err
+	}
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s OptGoodsReceiptItemInputStockType) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *OptGoodsReceiptItemInputStockType) UnmarshalJSON(data []byte) error {
 	d := jx.DecodeBytes(data)
 	return s.Decode(d)
 }

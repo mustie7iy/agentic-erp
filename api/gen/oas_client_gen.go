@@ -2411,37 +2411,39 @@ type Invoker interface {
 	// `storage_location` under that plant, given once (422 `materials.storage_location_invalid`,
 	// `materials.duplicate_storage_location`); its `status`, the material's status at the plant (ADR-0082
 	// As built S1a5), one of the configuration's plant statuses (422 `materials.unknown_plant_status`), in
-	// force from `status_valid_from` (only with a status, 422 `materials.invalid_plant_status`). An
-	// alternative unit is not the base unit (422 `materials.base_unit_conversion`) and is given once (422
-	// `materials.duplicate_unit`); its conversion says how many base units `numerator` divided by
-	// `denominator` one of it is, both whole numbers from 1 to 1000000, never a decimal. Each unit of
-	// measure, the base unit (`base_unit_measures`) and each alternative unit (`measures`), may carry its
-	// dimensions, weights and GTIN (S1a3): every value a decimal above zero of up to ten digits and three
-	// decimals, never a number, given with its unit and the unit only with a value, a weight unit of mass,
-	// a volume unit of volume and a length unit of length, and a net weight no more than the gross (422
-	// `materials.invalid_measures`; a unit no unit of measure, 422 `materials.unknown_unit`); a GTIN of 8,
-	// 12, 13 or 14 digits with its GS1 check digit (422 `materials.invalid_gtin`), on one unit of the
-	// request (422 `materials.duplicate_gtin`) and of no other material in the tenant, compared
-	// right-justified in 14 digits, whatever that material's status (409 `materials.gtin_taken`, naming
-	// it). Its `description` is its default one, in `description_language` (`en` when absent);
-	// `descriptions` gives it further ones (S1a2), each in a BCP 47 language with known subtags in their
-	// canonical form (422 `materials.unknown_language`), each language once and none in the default's (422
-	// `materials.duplicate_language`). The base unit, the material type and the default's language do not
-	// change afterwards. Created `pending` with a material change of kind `create` (`pending_change_id`;
-	// ADR-0082 §9, S1b), whose approval request the role `process_owner` decides
-	// (`approveApprovalRequest`); approved, the material becomes `active`, rejected or withdrawn it stays
-	// `pending` and is used nowhere, its GTINs free for another material. The change lists the existing
-	// materials with the same description, white space and case aside, whatever their status, a pending
-	// one whose create change was rejected or withdrawn aside (`possible_duplicates`); a material with
-	// such a description is refused (409 `materials.duplicate_description`, naming them) unless the
-	// request sets `confirm_duplicate`. Two requests with one description wait for one another, so the
-	// second finds the first. While the configuration sets
-	// `materials.duplicate_check.similarity_threshold` (30 to 100 percent, tier 2; absent, the check is
-	// off), the change also lists, as `similar_description`, the materials one of whose descriptions in
-	// the new material's `description_language`, its default one or a further one, is at least that
-	// similar to its `description` (`score`; ADR-0082 As built S1b2), the most similar first, at most 20
-	// duplicates in all; such a material is not refused, but its change is approved only once its
-	// requester or an approver confirms it is no duplicate (`duplicate_confirmation_required`,
+	// force from `status_valid_from` (only with a status, 422 `materials.invalid_plant_status`); and
+	// `receipts_to_quality_inspection`, whether the plant's purchase order receipts of the material that
+	// name no stock type go into quality inspection stock (As built S1c4; not for a serial-managed
+	// material, 422 `materials.inspection_not_supported`). An alternative unit is not the base unit (422
+	// `materials.base_unit_conversion`) and is given once (422 `materials.duplicate_unit`); its conversion
+	// says how many base units `numerator` divided by `denominator` one of it is, both whole numbers from
+	// 1 to 1000000, never a decimal. Each unit of measure, the base unit (`base_unit_measures`) and each
+	// alternative unit (`measures`), may carry its dimensions, weights and GTIN (S1a3): every value a
+	// decimal above zero of up to ten digits and three decimals, never a number, given with its unit and
+	// the unit only with a value, a weight unit of mass, a volume unit of volume and a length unit of
+	// length, and a net weight no more than the gross (422 `materials.invalid_measures`; a unit no unit of
+	// measure, 422 `materials.unknown_unit`); a GTIN of 8, 12, 13 or 14 digits with its GS1 check digit
+	// (422 `materials.invalid_gtin`), on one unit of the request (422 `materials.duplicate_gtin`) and of
+	// no other material in the tenant, compared right-justified in 14 digits, whatever that material's
+	// status (409 `materials.gtin_taken`, naming it). Its `description` is its default one, in
+	// `description_language` (`en` when absent); `descriptions` gives it further ones (S1a2), each in a
+	// BCP 47 language with known subtags in their canonical form (422 `materials.unknown_language`), each
+	// language once and none in the default's (422 `materials.duplicate_language`). The base unit, the
+	// material type and the default's language do not change afterwards. Created `pending` with a material
+	// change of kind `create` (`pending_change_id`; ADR-0082 §9, S1b), whose approval request the role
+	// `process_owner` decides (`approveApprovalRequest`); approved, the material becomes `active`,
+	// rejected or withdrawn it stays `pending` and is used nowhere, its GTINs free for another material.
+	// The change lists the existing materials with the same description, white space and case aside,
+	// whatever their status, a pending one whose create change was rejected or withdrawn aside
+	// (`possible_duplicates`); a material with such a description is refused (409
+	// `materials.duplicate_description`, naming them) unless the request sets `confirm_duplicate`. Two
+	// requests with one description wait for one another, so the second finds the first. While the
+	// configuration sets `materials.duplicate_check.similarity_threshold` (30 to 100 percent, tier 2;
+	// absent, the check is off), the change also lists, as `similar_description`, the materials one of
+	// whose descriptions in the new material's `description_language`, its default one or a further one,
+	// is at least that similar to its `description` (`score`; ADR-0082 As built S1b2), the most similar
+	// first, at most 20 duplicates in all; such a material is not refused, but its change is approved only
+	// once its requester or an approver confirms it is no duplicate (`duplicate_confirmation_required`,
 	// `confirmMaterialChangeNotDuplicate`). Two requests of the tenant checked for similar materials wait
 	// for one another, so the second finds the first. Audited, and published as MaterialChanged and
 	// MaterialChangeChanged. A retry with the same `Idempotency-Key` answers the material created.
@@ -8593,7 +8595,19 @@ type Invoker interface {
 	// `inventory.insufficient_stock`) and when it would leave the item received below what was invoiced
 	// (409 `procurement.return_below_invoiced`: post the credit memo first); an intercompany stock
 	// transport order's stock items are not returned (422 `procurement.stock_item_return`). What was
-	// returned is received again by a receipt.
+	// returned is received again by a receipt. A stock item's receipt goes into the stock type it names
+	// (`stock_type`, ADR-0082 As built S1c4; SAP's 101 into stock type X or S, from memory):
+	// `unrestricted`, `quality_inspection` or `blocked`; naming none, into quality inspection when the
+	// material's plant says its receipts go there (`receipts_to_quality_inspection`, `updateMaterial`),
+	// else unrestricted, which is how a warehouse system's reported receipt (S2q2) is received too. It is
+	// valued and posted exactly as a receipt into unrestricted stock; stock in quality inspection or
+	// blocked is not available (to the availability check, the planning run, deliveries, issues and
+	// counts) until a transfer posting (`createMaterialDocument`, `321` or `343`) releases it. A
+	// serial-managed material is received into unrestricted stock alone (422
+	// `inventory.serial_not_supported`); an item that is no stock item names no stock type (422
+	// `procurement.not_stock_item`), nor does a return, which takes unrestricted stock (422
+	// `procurement.stock_type_not_allowed`). Its reversal (`reverseGoodsReceipt`) takes the quantity out
+	// of the stock type it went into.
 	//
 	// POST /v1/goods-receipts
 	PostGoodsReceipt(ctx context.Context, request *GoodsReceiptCreate, params PostGoodsReceiptParams) (PostGoodsReceiptRes, error)
@@ -9864,7 +9878,10 @@ type Invoker interface {
 	// found. Returns the reversal. A return of a stock item (S1e2) is reversed by a 123 that puts back
 	// into its storage location what the 122 took out, at that value (a standard-priced material at its
 	// price), its batch and serial numbers with it; refused (409 `inventory.serial_in_stock`) when a
-	// returned unit has been received again since.
+	// returned unit has been received again since. A stock item's receipt is reversed out of the stock
+	// type it went into (S1c4, the item's `stock_type`): a receipt into quality inspection whose stock has
+	// been released or moved since is refused (409 `inventory.insufficient_stock`, naming the stock type),
+	// as a receipt whose stock has gone is.
 	//
 	// POST /v1/goods-receipts/{id}:reverse
 	ReverseGoodsReceipt(ctx context.Context, request OptGoodsReceiptReverse, params ReverseGoodsReceiptParams) (ReverseGoodsReceiptRes, error)
@@ -11002,28 +11019,30 @@ type Invoker interface {
 	// between `active` and `blocked` (422 `materials.unknown_status` for another value). `plants` replaces
 	// the material's plants in the companies the caller may act in, each with its storage locations and
 	// the material's status there (As built S1a5: a plant sent without `status` keeps the one it has;
-	// `status` null removes it), and leaves those of other companies as they are; `alternative_units`
-	// replaces its alternative units, an empty list removing them; `descriptions` replaces its further
-	// descriptions, an empty list removing them (S1a2), and `description` sets its default one;
-	// `base_unit_measures` replaces the base unit's dimensions, weights and GTIN, an empty object removing
-	// them, and each alternative unit's `measures` are replaced with `alternative_units` (S1a3); each is
-	// checked as `createMaterial` checks it (a `material_group` the change sets one the configuration
-	// allows, 422 `materials.unknown_material_group`; a group the change leaves as it is not checked, so a
-	// material created before the configuration listed groups keeps its own), a GTIN also against the
-	// units the change keeps (422 `materials.duplicate_gtin`) and again when the change is applied (409
-	// `materials.gtin_taken` on the approval when another material took it meanwhile). A change that would
-	// leave the material as it is is refused (422 `materials.nothing_to_change`), as is a change of a
-	// `pending` material (409 `materials.invalid_status`) or of one with a pending change (409
-	// `materials.change_pending`), but a block. A change that only blocks the material is applied at once,
-	// a pending change or not (the material answered blocked, with a material change of kind `block`,
-	// applied, read with `listMaterialChanges?material_id=&kind=block`); a change keeps only the fields it
-	// changes, so a pending update approved later leaves the block in place. Any other opens a pending
-	// material change (kind `unblock` when it only sets the status `active`, `update` otherwise; the
-	// material answered as it is, naming it in `pending_change_id`, `GET /v1/material-changes/{id}`),
-	// applied to the material as it is then when its approval request is approved by the role
-	// `process_owner`, and leaving it as it is when it is rejected or withdrawn. Audited with the values
-	// before and after, and published as MaterialChangeChanged, and MaterialChanged when the material
-	// changes. Human-only (`x-agent: false`).
+	// `status` null removes it) and whether its purchase order receipts go into quality inspection (As
+	// built S1c4: a plant sent without `receipts_to_quality_inspection` keeps what it has; not for a
+	// serial-managed material, 422 `materials.inspection_not_supported`), and leaves those of other
+	// companies as they are; `alternative_units` replaces its alternative units, an empty list removing
+	// them; `descriptions` replaces its further descriptions, an empty list removing them (S1a2), and
+	// `description` sets its default one; `base_unit_measures` replaces the base unit's dimensions,
+	// weights and GTIN, an empty object removing them, and each alternative unit's `measures` are replaced
+	// with `alternative_units` (S1a3); each is checked as `createMaterial` checks it (a `material_group`
+	// the change sets one the configuration allows, 422 `materials.unknown_material_group`; a group the
+	// change leaves as it is not checked, so a material created before the configuration listed groups
+	// keeps its own), a GTIN also against the units the change keeps (422 `materials.duplicate_gtin`) and
+	// again when the change is applied (409 `materials.gtin_taken` on the approval when another material
+	// took it meanwhile). A change that would leave the material as it is is refused (422
+	// `materials.nothing_to_change`), as is a change of a `pending` material (409
+	// `materials.invalid_status`) or of one with a pending change (409 `materials.change_pending`), but a
+	// block. A change that only blocks the material is applied at once, a pending change or not (the
+	// material answered blocked, with a material change of kind `block`, applied, read with
+	// `listMaterialChanges?material_id=&kind=block`); a change keeps only the fields it changes, so a
+	// pending update approved later leaves the block in place. Any other opens a pending material change
+	// (kind `unblock` when it only sets the status `active`, `update` otherwise; the material answered as
+	// it is, naming it in `pending_change_id`, `GET /v1/material-changes/{id}`), applied to the material
+	// as it is then when its approval request is approved by the role `process_owner`, and leaving it as
+	// it is when it is rejected or withdrawn. Audited with the values before and after, and published as
+	// MaterialChangeChanged, and MaterialChanged when the material changes. Human-only (`x-agent: false`).
 	//
 	// PATCH /v1/materials/{id}
 	UpdateMaterial(ctx context.Context, request *MaterialUpdate, params UpdateMaterialParams) (UpdateMaterialRes, error)
@@ -29897,37 +29916,39 @@ func (c *Client) sendCreateLegalEntity(ctx context.Context, request *LegalEntity
 // `storage_location` under that plant, given once (422 `materials.storage_location_invalid`,
 // `materials.duplicate_storage_location`); its `status`, the material's status at the plant (ADR-0082
 // As built S1a5), one of the configuration's plant statuses (422 `materials.unknown_plant_status`), in
-// force from `status_valid_from` (only with a status, 422 `materials.invalid_plant_status`). An
-// alternative unit is not the base unit (422 `materials.base_unit_conversion`) and is given once (422
-// `materials.duplicate_unit`); its conversion says how many base units `numerator` divided by
-// `denominator` one of it is, both whole numbers from 1 to 1000000, never a decimal. Each unit of
-// measure, the base unit (`base_unit_measures`) and each alternative unit (`measures`), may carry its
-// dimensions, weights and GTIN (S1a3): every value a decimal above zero of up to ten digits and three
-// decimals, never a number, given with its unit and the unit only with a value, a weight unit of mass,
-// a volume unit of volume and a length unit of length, and a net weight no more than the gross (422
-// `materials.invalid_measures`; a unit no unit of measure, 422 `materials.unknown_unit`); a GTIN of 8,
-// 12, 13 or 14 digits with its GS1 check digit (422 `materials.invalid_gtin`), on one unit of the
-// request (422 `materials.duplicate_gtin`) and of no other material in the tenant, compared
-// right-justified in 14 digits, whatever that material's status (409 `materials.gtin_taken`, naming
-// it). Its `description` is its default one, in `description_language` (`en` when absent);
-// `descriptions` gives it further ones (S1a2), each in a BCP 47 language with known subtags in their
-// canonical form (422 `materials.unknown_language`), each language once and none in the default's (422
-// `materials.duplicate_language`). The base unit, the material type and the default's language do not
-// change afterwards. Created `pending` with a material change of kind `create` (`pending_change_id`;
-// ADR-0082 §9, S1b), whose approval request the role `process_owner` decides
-// (`approveApprovalRequest`); approved, the material becomes `active`, rejected or withdrawn it stays
-// `pending` and is used nowhere, its GTINs free for another material. The change lists the existing
-// materials with the same description, white space and case aside, whatever their status, a pending
-// one whose create change was rejected or withdrawn aside (`possible_duplicates`); a material with
-// such a description is refused (409 `materials.duplicate_description`, naming them) unless the
-// request sets `confirm_duplicate`. Two requests with one description wait for one another, so the
-// second finds the first. While the configuration sets
-// `materials.duplicate_check.similarity_threshold` (30 to 100 percent, tier 2; absent, the check is
-// off), the change also lists, as `similar_description`, the materials one of whose descriptions in
-// the new material's `description_language`, its default one or a further one, is at least that
-// similar to its `description` (`score`; ADR-0082 As built S1b2), the most similar first, at most 20
-// duplicates in all; such a material is not refused, but its change is approved only once its
-// requester or an approver confirms it is no duplicate (`duplicate_confirmation_required`,
+// force from `status_valid_from` (only with a status, 422 `materials.invalid_plant_status`); and
+// `receipts_to_quality_inspection`, whether the plant's purchase order receipts of the material that
+// name no stock type go into quality inspection stock (As built S1c4; not for a serial-managed
+// material, 422 `materials.inspection_not_supported`). An alternative unit is not the base unit (422
+// `materials.base_unit_conversion`) and is given once (422 `materials.duplicate_unit`); its conversion
+// says how many base units `numerator` divided by `denominator` one of it is, both whole numbers from
+// 1 to 1000000, never a decimal. Each unit of measure, the base unit (`base_unit_measures`) and each
+// alternative unit (`measures`), may carry its dimensions, weights and GTIN (S1a3): every value a
+// decimal above zero of up to ten digits and three decimals, never a number, given with its unit and
+// the unit only with a value, a weight unit of mass, a volume unit of volume and a length unit of
+// length, and a net weight no more than the gross (422 `materials.invalid_measures`; a unit no unit of
+// measure, 422 `materials.unknown_unit`); a GTIN of 8, 12, 13 or 14 digits with its GS1 check digit
+// (422 `materials.invalid_gtin`), on one unit of the request (422 `materials.duplicate_gtin`) and of
+// no other material in the tenant, compared right-justified in 14 digits, whatever that material's
+// status (409 `materials.gtin_taken`, naming it). Its `description` is its default one, in
+// `description_language` (`en` when absent); `descriptions` gives it further ones (S1a2), each in a
+// BCP 47 language with known subtags in their canonical form (422 `materials.unknown_language`), each
+// language once and none in the default's (422 `materials.duplicate_language`). The base unit, the
+// material type and the default's language do not change afterwards. Created `pending` with a material
+// change of kind `create` (`pending_change_id`; ADR-0082 §9, S1b), whose approval request the role
+// `process_owner` decides (`approveApprovalRequest`); approved, the material becomes `active`,
+// rejected or withdrawn it stays `pending` and is used nowhere, its GTINs free for another material.
+// The change lists the existing materials with the same description, white space and case aside,
+// whatever their status, a pending one whose create change was rejected or withdrawn aside
+// (`possible_duplicates`); a material with such a description is refused (409
+// `materials.duplicate_description`, naming them) unless the request sets `confirm_duplicate`. Two
+// requests with one description wait for one another, so the second finds the first. While the
+// configuration sets `materials.duplicate_check.similarity_threshold` (30 to 100 percent, tier 2;
+// absent, the check is off), the change also lists, as `similar_description`, the materials one of
+// whose descriptions in the new material's `description_language`, its default one or a further one,
+// is at least that similar to its `description` (`score`; ADR-0082 As built S1b2), the most similar
+// first, at most 20 duplicates in all; such a material is not refused, but its change is approved only
+// once its requester or an approver confirms it is no duplicate (`duplicate_confirmation_required`,
 // `confirmMaterialChangeNotDuplicate`). Two requests of the tenant checked for similar materials wait
 // for one another, so the second finds the first. Audited, and published as MaterialChanged and
 // MaterialChangeChanged. A retry with the same `Idempotency-Key` answers the material created.
@@ -115905,7 +115926,19 @@ func (c *Client) sendPostExpenseReport(ctx context.Context, request OptExpenseRe
 // `inventory.insufficient_stock`) and when it would leave the item received below what was invoiced
 // (409 `procurement.return_below_invoiced`: post the credit memo first); an intercompany stock
 // transport order's stock items are not returned (422 `procurement.stock_item_return`). What was
-// returned is received again by a receipt.
+// returned is received again by a receipt. A stock item's receipt goes into the stock type it names
+// (`stock_type`, ADR-0082 As built S1c4; SAP's 101 into stock type X or S, from memory):
+// `unrestricted`, `quality_inspection` or `blocked`; naming none, into quality inspection when the
+// material's plant says its receipts go there (`receipts_to_quality_inspection`, `updateMaterial`),
+// else unrestricted, which is how a warehouse system's reported receipt (S2q2) is received too. It is
+// valued and posted exactly as a receipt into unrestricted stock; stock in quality inspection or
+// blocked is not available (to the availability check, the planning run, deliveries, issues and
+// counts) until a transfer posting (`createMaterialDocument`, `321` or `343`) releases it. A
+// serial-managed material is received into unrestricted stock alone (422
+// `inventory.serial_not_supported`); an item that is no stock item names no stock type (422
+// `procurement.not_stock_item`), nor does a return, which takes unrestricted stock (422
+// `procurement.stock_type_not_allowed`). Its reversal (`reverseGoodsReceipt`) takes the quantity out
+// of the stock type it went into.
 //
 // POST /v1/goods-receipts
 func (c *Client) PostGoodsReceipt(ctx context.Context, request *GoodsReceiptCreate, params PostGoodsReceiptParams) (PostGoodsReceiptRes, error) {
@@ -128092,7 +128125,10 @@ func (c *Client) sendReverseCustomerInvoice(ctx context.Context, request *Custom
 // found. Returns the reversal. A return of a stock item (S1e2) is reversed by a 123 that puts back
 // into its storage location what the 122 took out, at that value (a standard-priced material at its
 // price), its batch and serial numbers with it; refused (409 `inventory.serial_in_stock`) when a
-// returned unit has been received again since.
+// returned unit has been received again since. A stock item's receipt is reversed out of the stock
+// type it went into (S1c4, the item's `stock_type`): a receipt into quality inspection whose stock has
+// been released or moved since is refused (409 `inventory.insufficient_stock`, naming the stock type),
+// as a receipt whose stock has gone is.
 //
 // POST /v1/goods-receipts/{id}:reverse
 func (c *Client) ReverseGoodsReceipt(ctx context.Context, request OptGoodsReceiptReverse, params ReverseGoodsReceiptParams) (ReverseGoodsReceiptRes, error) {
@@ -137759,28 +137795,30 @@ func (c *Client) sendUpdateLegalEntity(ctx context.Context, request *LegalEntity
 // between `active` and `blocked` (422 `materials.unknown_status` for another value). `plants` replaces
 // the material's plants in the companies the caller may act in, each with its storage locations and
 // the material's status there (As built S1a5: a plant sent without `status` keeps the one it has;
-// `status` null removes it), and leaves those of other companies as they are; `alternative_units`
-// replaces its alternative units, an empty list removing them; `descriptions` replaces its further
-// descriptions, an empty list removing them (S1a2), and `description` sets its default one;
-// `base_unit_measures` replaces the base unit's dimensions, weights and GTIN, an empty object removing
-// them, and each alternative unit's `measures` are replaced with `alternative_units` (S1a3); each is
-// checked as `createMaterial` checks it (a `material_group` the change sets one the configuration
-// allows, 422 `materials.unknown_material_group`; a group the change leaves as it is not checked, so a
-// material created before the configuration listed groups keeps its own), a GTIN also against the
-// units the change keeps (422 `materials.duplicate_gtin`) and again when the change is applied (409
-// `materials.gtin_taken` on the approval when another material took it meanwhile). A change that would
-// leave the material as it is is refused (422 `materials.nothing_to_change`), as is a change of a
-// `pending` material (409 `materials.invalid_status`) or of one with a pending change (409
-// `materials.change_pending`), but a block. A change that only blocks the material is applied at once,
-// a pending change or not (the material answered blocked, with a material change of kind `block`,
-// applied, read with `listMaterialChanges?material_id=&kind=block`); a change keeps only the fields it
-// changes, so a pending update approved later leaves the block in place. Any other opens a pending
-// material change (kind `unblock` when it only sets the status `active`, `update` otherwise; the
-// material answered as it is, naming it in `pending_change_id`, `GET /v1/material-changes/{id}`),
-// applied to the material as it is then when its approval request is approved by the role
-// `process_owner`, and leaving it as it is when it is rejected or withdrawn. Audited with the values
-// before and after, and published as MaterialChangeChanged, and MaterialChanged when the material
-// changes. Human-only (`x-agent: false`).
+// `status` null removes it) and whether its purchase order receipts go into quality inspection (As
+// built S1c4: a plant sent without `receipts_to_quality_inspection` keeps what it has; not for a
+// serial-managed material, 422 `materials.inspection_not_supported`), and leaves those of other
+// companies as they are; `alternative_units` replaces its alternative units, an empty list removing
+// them; `descriptions` replaces its further descriptions, an empty list removing them (S1a2), and
+// `description` sets its default one; `base_unit_measures` replaces the base unit's dimensions,
+// weights and GTIN, an empty object removing them, and each alternative unit's `measures` are replaced
+// with `alternative_units` (S1a3); each is checked as `createMaterial` checks it (a `material_group`
+// the change sets one the configuration allows, 422 `materials.unknown_material_group`; a group the
+// change leaves as it is not checked, so a material created before the configuration listed groups
+// keeps its own), a GTIN also against the units the change keeps (422 `materials.duplicate_gtin`) and
+// again when the change is applied (409 `materials.gtin_taken` on the approval when another material
+// took it meanwhile). A change that would leave the material as it is is refused (422
+// `materials.nothing_to_change`), as is a change of a `pending` material (409
+// `materials.invalid_status`) or of one with a pending change (409 `materials.change_pending`), but a
+// block. A change that only blocks the material is applied at once, a pending change or not (the
+// material answered blocked, with a material change of kind `block`, applied, read with
+// `listMaterialChanges?material_id=&kind=block`); a change keeps only the fields it changes, so a
+// pending update approved later leaves the block in place. Any other opens a pending material change
+// (kind `unblock` when it only sets the status `active`, `update` otherwise; the material answered as
+// it is, naming it in `pending_change_id`, `GET /v1/material-changes/{id}`), applied to the material
+// as it is then when its approval request is approved by the role `process_owner`, and leaving it as
+// it is when it is rejected or withdrawn. Audited with the values before and after, and published as
+// MaterialChangeChanged, and MaterialChanged when the material changes. Human-only (`x-agent: false`).
 //
 // PATCH /v1/materials/{id}
 func (c *Client) UpdateMaterial(ctx context.Context, request *MaterialUpdate, params UpdateMaterialParams) (UpdateMaterialRes, error) {
