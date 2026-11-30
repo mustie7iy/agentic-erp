@@ -7429,12 +7429,13 @@ erDiagram
     text customer_number
     uuid plant_id "tenancy"
     uuid storage_location_id "tenancy"
-    text status "created, goods_issued, goods_issue_reversed"
+    text status "created, goods_issued, goods_issue_reversed, closed_short"
     date goods_issue_date "once issued"
     uuid material_document_id "inventory: the 601, once issued"
     text currency "the costs', once issued"
     date goods_issue_reversal_date "once reversed (S2b3)"
     uuid reversal_material_document_id "inventory: the 602, once reversed"
+    date closed_short_date "once closed short (S2b6)"
     integer version }
   outbound_delivery_item { uuid outbound_delivery_id PK
     integer item_no PK
@@ -7656,6 +7657,20 @@ erDiagram
   Once a proof exists the delivery's status stays `goods_issued` and no
   partial goods issue of it is reversed (`outbound_delivery_proof_kept`,
   `outbound_delivery_partial_issue_proof_kept`).
+- S2b6 (migrations 000525, 000526; ADR-0083 As built S2b6): a delivery
+  closed short. `shipping.outbound_delivery.status` takes `closed_short`
+  (`outbound_delivery_status_check`), with `closed_short_date`, the
+  company's date it was closed, exactly then
+  (`outbound_delivery_closed_short`); the application sets both once,
+  while the delivery is created (`outbound_delivery_issued_fixed`), after
+  which it changes by its shipment and a partial goods issue's reversal
+  alone, its items no more (`outbound_delivery_item_issued_fixed`) and
+  it takes no partial goods issue (`outbound_delivery_partial_issue_picked`).
+  Its proof of delivery is received on or after its last partial goods
+  issue's day (`outbound_delivery_proof_issued`, widened). What it held of
+  the order goes back as a goods issue gives it back, by negated
+  `sales.delivery_assignment` rows. The down refuses while a delivery is
+  closed short.
 - S1e3 (migration 000517; ADR-0082 As built S1e3): delivery tolerances.
   `procurement.purchase_order_item.under_delivery_pct`, a percentage from
   0 to 100 (`purchase_order_item_under_delivery_pct_check`), 0 for the

@@ -618,9 +618,8 @@ for the product owner):
   for the goods issue, which can close the delivery as it could before
   (review round 1). Closing a delivery short when nothing
   picked is left to issue (the goods issue answers 409
-  `shipping.nothing_picked`) is Later, with deleting a delivery (S2b3
-  As built); until then such a delivery holds what is not picked on the
-  order until more is picked, as a delivery never picked does.
+  `shipping.nothing_picked`) is S2b6's (below); deleting a delivery
+  stays Later (S2b3 As built).
 - **Postings.** Each partial goods issue is a 601 of its own through
   `inventory.Endpoints.IssueForDelivery`, at the valuation's price as any
   goods issue (no new money rule), and a sales delivery of its own
@@ -654,7 +653,7 @@ for the product owner):
   `shipping.below_issued_quantity`); what is picked and not issued is
   what the pick holds against the stock. Picking back down to what the
   partial goods issues took can still leave nothing for the goods issue
-  to issue: closing short (Later) is the remedy. A warehouse system's
+  to issue: closing short (S2b6) is the remedy. A warehouse system's
   confirmation picks every item it does not report at 0, so after a
   partial goods issue by hand it is refused for such an item (with the
   WMS-reported partial goods issue, Later).
@@ -764,3 +763,78 @@ Decided by default while building (listed for the product owner):
   customer's report, and turning it into a return, credit memo or claim
   is Later (the leaf). A list of deliveries filtered by whether a proof
   is recorded is Later too (src review:batch102).
+
+**S2b6** (lane delshort, 2026-11-30; migrations 000525, 000526;
+walkthrough step 143, `goods_issue_short`): closing a delivery short,
+one item of the leaf "later: goods issue variants" left by S2b5
+(plan-supply-chain.md §S2b6). What was there: after partial goods
+issues a delivery stayed `created` holding the rest on the order until
+its goods issue issued what was picked and gave back what was not; a
+delivery picked down to what its partial goods issues took had nothing
+for the goods issue (409 `shipping.nothing_picked`) and held the rest on
+the order for good. Nothing cancelled, deleted or reduced a delivery,
+and deliveries carry no reason. Decided by default while building
+(listed for the product owner):
+
+- **Its own operation and status.** `closeOutboundDeliveryShort`
+  (`If-Match`; SAP's delivery quantity reduced to what was picked and
+  issued, VL02N, from memory, specialist list) ends the delivery
+  `closed_short` on the company's date today (`closed_short_date`), not
+  `goods_issued`: it has no goods issue, material document or cost of
+  its own, so `goods_issue_date`, `material_document_id` and
+  `cost_of_goods_sold` stay absent (the read now gives them when a goods
+  issue was posted, not for any status other than `created`). Its items'
+  quantities are kept as delivered; `open_quantity` is zero. The goods
+  issue's permission (`shipping.goods_issue.post`): closing short ends
+  the delivery in the goods issue's place.
+- **When.** Only a delivery `created` (409 `shipping.goods_issued`,
+  `shipping.goods_issue_reversed`, `shipping.closed_short`), with
+  something issued by a partial goods issue not reversed (409
+  `shipping.nothing_issued`: a delivery nothing was issued of is not
+  closed short; cancelling or deleting one is Later), and nothing picked
+  that its partial goods issues did not take (409
+  `shipping.picked_not_issued`, naming the first such item: its goods
+  issue issues that, or the clerk picks down to what was issued first, as
+  SAP reduces the delivery quantity to the picked quantity, from memory).
+  Picking down and closing in one call is Later.
+- **The rest back to the order.** By the rule a goods issue gives back
+  what is not picked (S2b1): `sales.Endpoints.CloseShort` writes, under
+  the order's lock, a negated `sales.delivery_assignment` per order item
+  for what the delivery still held (its quantity less what its partial
+  goods issues took, reversed ones included, whose quantity went back to
+  the order when reversed), so the item's `in_delivery_quantity` falls by
+  it and it is open again for another delivery. No new allocation,
+  confirmation or billing rule: the confirmation and schedule lines are
+  unchanged, the availability check reads the order as it reads it after
+  a goods issue's give-back, and a credit block does not stop it (it
+  ships nothing). Billing bills what was delivered, the partial goods
+  issues' sales deliveries, as before (`TestCloseShort`). Audited on the
+  order (`sales.sales_order.close_delivery_short`, naming the delivery
+  and the quantities) as the delivery's taking is (`ship`); no sales
+  event, as none is for a delivery's taking.
+- **Postings.** None: no stock moves and no journal entry; the partial
+  goods issues' 601s stay as posted.
+- **After it.** The delivery changes no more (pick, goods issue, partial
+  goods issue, trade compliance release, the goods issue's reversal and
+  closing again: 409 `shipping.closed_short`), but for its shipment, its
+  partial goods issues' reversals (each quantity open on the order again,
+  as S2b5 decided, the delivery staying `closed_short`) and its proof of
+  delivery, confirmed as a goods-issued delivery's (S2a2), received on
+  or after its last partial goods issue's day (`lastIssued`; the
+  database's `outbound_delivery_proof_issued` widened). The database
+  holds the status and day together (`outbound_delivery_closed_short`)
+  and, through the existing triggers, the delivery, its items and its
+  partial goods issues fixed once it is no longer `created`.
+- **No reason.** Deliveries carry no reason code or text, and closing
+  short posts no goods movement, so S1c2's movement reasons do not
+  apply; a reason for the shortfall is Later. The audit record names the
+  quantities returned to the order.
+- **Locks.** The delivery's row lock, then the order's (sales' `order`
+  FOR UPDATE), as the goods issue takes them; the assignments' foreign
+  key to the order item takes its key share after the order's lock, as
+  a goods issue's give-back does. An order change takes the order's lock
+  and no delivery's, so no writer takes them the other way round.
+- **People only.** Human-only; the demand forecasting agent's never list
+  gains it (it holds every write of deliveries); the count planning
+  agent's covers goods movements, which this is not. A warehouse system
+  reporting a delivery closed short is Later.

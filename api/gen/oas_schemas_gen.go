@@ -124476,8 +124476,9 @@ type SalesOrderItem struct {
 	// at most `quantity`, the quantity ordered, and what is open for delivery is the difference.
 	DeliveredQuantity Quantity `json:"delivered_quantity"`
 	// The quantity outbound deliveries whose goods issue is not posted hold (`createOutboundDelivery`,
-	// ADR-0083 §4), in the item's unit: the item's quantity is not changed below what is delivered and in
-	// delivery, and the item is not removed nor its order cancelled while it is more than zero.
+	// ADR-0083 §4; one closed short holds none, S2b6), in the item's unit: the item's quantity is not
+	// changed below what is delivered and in delivery, and the item is not removed nor its order cancelled
+	// while it is more than zero.
 	InDeliveryQuantity Quantity `json:"in_delivery_quantity"`
 	// What the availability check confirmed of the item (S2j, `confirmSalesOrder`), in the item's unit: at
 	// most `quantity`, and what its outbound deliveries take at most, with `delivered_quantity` and
