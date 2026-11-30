@@ -77,7 +77,23 @@ func (e *Endpoints) Reverse(ctx context.Context, id uuid.UUID, reason *string, i
 		return Document{}, problem.Conflict("inventory.reverse_customer_return", "Material document "+orig.Number+" receives a customer's return of "+
 			"returns order "+*orig.Reference+" into stock; it is not reversed yet.")
 	}
+	if err := e.reversalReason(ctx, mt.reversal, reason); err != nil {
+		return Document{}, err
+	}
 	return e.reversal(ctx, tx, p, orig, nil, reason)
+}
+
+// reversalReason checks a reversal's own reason (S1c5) against its
+// movement type in the active configuration, before anything is locked
+// but the original (movementReason, field reason_code): one of the
+// type's reasons, and one when the type requires it. Only Reverse names
+// one; the reversals other documents post name none.
+func (e *Endpoints) reversalReason(ctx context.Context, movementType string, reason *string) error {
+	inv, err := e.reasonsWhen(ctx, true)
+	if err != nil {
+		return err
+	}
+	return movementReason(movementType, "reason_code", reason, inv)
 }
 
 // ReverseForDelivery posts the reversal (602) of an outbound delivery's
@@ -120,14 +136,11 @@ func original(ctx context.Context, tx pgx.Tx, id uuid.UUID) (Document, error) {
 // lines negated (negated), moving the stock back under the same locks
 // and checks as a posting; its audit record names the original.
 //
-// The reason is the reversal's own (S1c5): one of its movement type's
-// reasons in the active configuration, required when that type requires
-// one (movementReason, before anything is locked but the original),
-// kept by the document and named by its event and audit record. Its
-// lines keep their original's reasons, as before, whether it names one
-// or not, and it posts nothing: the lines are valued and posted as
-// without it. Shipping's 602 names none, and the configuration gives
-// that type none (config.ReasonMovementTypes).
+// The reason is the reversal's own (S1c5), which Reverse has checked
+// (reversalReason): the document keeps it and its event and audit record
+// name it. Its lines keep their original's reasons, as before, whether it
+// names one or not, and it posts nothing: the lines are valued and posted
+// as without it. Shipping's 602 names none.
 func (e *Endpoints) reversal(ctx context.Context, tx pgx.Tx, p reqctx.Principal, orig Document, reference, reason *string) (Document, error) {
 	r, err := e.documentRefs(ctx, []Document{orig})
 	if err != nil {
@@ -137,12 +150,8 @@ func (e *Endpoints) reversal(ctx context.Context, tx pgx.Tx, p reqctx.Principal,
 	if err != nil {
 		return Document{}, err
 	}
-	movementType := movementTypes[orig.MovementType].reversal
-	if err := movementReason(movementType, "reason_code", reason, c.cfg.Inventory); err != nil {
-		return Document{}, err
-	}
-	d, err := e.write(ctx, tx, p, posting{company: c.le, movementType: movementType, day: c.day.Date, reversalOf: &orig.ID, reference: reference,
-		reason: reason, lines: negated(orig.Lines)}, r)
+	d, err := e.write(ctx, tx, p, posting{company: c.le, movementType: movementTypes[orig.MovementType].reversal, day: c.day.Date, reversalOf: &orig.ID,
+		reference: reference, reason: reason, lines: negated(orig.Lines)}, r)
 	if err != nil {
 		return Document{}, err
 	}
