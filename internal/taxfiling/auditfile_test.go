@@ -225,6 +225,17 @@ func (s *ae) books(t *testing.T) {
 	s.f.Must(200, "POST", "/v1/customer-invoices/"+memo+":reverse", `{"reason": "Discount withdrawn", "posting_date": "2026-03-25"}`, tag)
 }
 
+// proposal parks an entry of 5000 dated in March as the agent, which no
+// person takes on: an agent's proposal (T64p), parked and never posted.
+func (s *ae) proposal(t *testing.T) {
+	t.Helper()
+	s.f.Tenant.Grant(t, "ledger.entry.park", s.f.Tenant.Agent)
+	s.f.Tenant.AllCompanies(t, s.f.Tenant.Agent)
+	s.f.As(s.f.Tenant.Agent).Must(201, "POST", "/v1/parked-journal-entries", fmt.Sprintf(`{"legal_entity_id": %q, "document_date": "2026-03-18",
+		"posting_date": "2026-03-18", "currency": "AED", "lines": [{"account_id": %q, "amount": {"amount": "75.00", "currency": "AED"}},
+		{"account_id": %q, "amount": {"amount": "-75.00", "currency": "AED"}}]}`, s.le, s.expense, s.revenue), "")
+}
+
 // writer is the audit file writer on the package's database, its day
 // 2026-04-02 in Dubai.
 func (s *ae) writer(t *testing.T) *taxfiling.AuditFileWriter {
@@ -274,11 +285,13 @@ func (s *ae) content(t *testing.T, id string) string {
 // at its share of the whole base in AED, the credit memo's line
 // negative and its reversal's positive on the 25th; the general ledger's
 // lines by date, account and entry with each account's running balance;
-// each table's totals row. The file is ready with its counts, its
-// Operation succeeded, the writing audited and published once.
+// each table's totals row; an agent's proposal parked in March is in no
+// table, being parked, not posted (T64p). The file is ready with its
+// counts, its Operation succeeded, the writing audited and published once.
 func TestAuditFileGolden(t *testing.T) {
 	s := aeSetup(t)
 	s.books(t)
+	s.proposal(t)
 	op, id := s.generate(t)
 	want(t, "the operation", fmt.Sprint(op["kind"], " ", op["status"]), "tax.audit_file queued")
 	queued, _ := s.f.Must(200, "GET", "/v1/tax-audit-files/"+id, "", "")
