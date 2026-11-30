@@ -42,10 +42,12 @@ type Requesters interface {
 // (FOR UPDATE SKIP LOCKED, so replicas share the queue), checks that its
 // Operation was not cancelled and that its requester may still act,
 // builds the file, writes it to object storage under the file's id and
-// records it ready, all in that transaction. A round run again after a
-// commit whose acknowledgement was lost finds the file still queued and
-// bytes under its key, which it takes as the file: they were built for
-// the same request. So a file is written, recorded and published once. A
+// records it ready, all in that transaction. The object's key names the
+// file and the bytes' hash, so a round run again after a commit whose
+// acknowledgement was lost finds the file still queued, builds it again
+// and finds the same bytes under the same key (or, the books changed
+// meanwhile, writes its own beside the unrecorded ones); either way the
+// file records the bytes it names and is recorded and published once. A
 // business problem fails the file and its Operation; the store not
 // answering leaves it queued for the next round.
 type AuditFileWriter struct {
@@ -169,12 +171,12 @@ func (w *AuditFileWriter) write(ctx context.Context, tx pgx.Tx, tenant uuid.UUID
 	if err != nil {
 		return err
 	}
-	key := auditFileKey(tenant, f.ID)
-	content, err := e.keep(ctx, key, built)
-	if err != nil {
+	sum := sha256.Sum256(built)
+	key := auditFileKey(tenant, f.ID, sum)
+	if err := e.keep(ctx, key, built); err != nil {
 		return err
 	}
-	return w.complete(ctx, tx, f, key, content, counts)
+	return w.complete(ctx, tx, f, key, built, counts)
 }
 
 // auditScope is what the file covers: the registration's companies,
@@ -222,22 +224,15 @@ func (e *Endpoints) auditScope(ctx context.Context, f AuditFile) (fafScope, erro
 	return s, nil
 }
 
-// keep writes the file under its key and returns the bytes the store
-// holds there: these, or an earlier round's, whose transaction was lost,
-// built for the same request.
-func (e *Endpoints) keep(ctx context.Context, key string, content []byte) ([]byte, error) {
+// keep writes the file under its key. A key that holds bytes already
+// holds these (the key names their hash): an earlier round's, whose
+// transaction was lost.
+func (e *Endpoints) keep(ctx context.Context, key string, content []byte) error {
 	err := e.Objects.Put(ctx, key, content, blobstore.PutOptions{ContentType: "text/csv"})
-	if err == nil {
-		return content, nil
+	if err == nil || errors.Is(err, blobstore.ErrExists) {
+		return nil
 	}
-	if !errors.Is(err, blobstore.ErrExists) {
-		return nil, problem.Unavailable("The file store did not take the audit file; the writer tries again.", 30).WithCause(err)
-	}
-	stored, _, err := e.Objects.Get(ctx, key)
-	if err != nil {
-		return nil, problem.Unavailable("The file store did not return the audit file it holds; the writer tries again.", 30).WithCause(err)
-	}
-	return stored, nil
+	return problem.Unavailable("The file store did not take the audit file; the writer tries again.", 30).WithCause(err)
 }
 
 // complete records the file ready with its hash, size and counts,

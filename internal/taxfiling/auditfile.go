@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"slices"
@@ -92,9 +93,11 @@ func scanAuditFile(row pgx.Row) (AuditFile, error) {
 // auditFilePath is an audit file's path, its Operation's resource.
 func auditFilePath(id uuid.UUID) string { return "/v1/tax-audit-files/" + id.String() }
 
-// auditFileKey is where an audit file's bytes are kept: once, under its id.
-func auditFileKey(tenant, id uuid.UUID) string {
-	return blobstore.Key(tenant, blobstore.KindTaxAuditFiles, id.String()+".csv")
+// auditFileKey is where an audit file's bytes are kept, written once:
+// under its id and their SHA-256, so the key names exactly the bytes the
+// file records.
+func auditFileKey(tenant, id uuid.UUID, sum [32]byte) string {
+	return blobstore.Key(tenant, blobstore.KindTaxAuditFiles, id.String()+"."+hex.EncodeToString(sum[:])+".csv")
 }
 
 func auditFileNotFound() error { return problem.NotFoundOf("tax audit file") }

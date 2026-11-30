@@ -497,10 +497,9 @@ func (noParties) Parties(context.Context, []uuid.UUID, time.Time) (map[uuid.UUID
 	return map[uuid.UUID]taxfiling.AuditParty{}, nil
 }
 
-// TestAuditFileWriterWaits: the store not taking the file, not returning
-// the one it holds, and a partner not read leave the file queued, which
-// the next round writes once they answer; the sources leave out an id
-// that names no partner.
+// TestAuditFileWriterWaits: the store not taking the file and a partner
+// not read leave the file queued, which the next round writes once they
+// answer; the sources leave out an id that names no partner.
 func TestAuditFileWriterWaits(t *testing.T) {
 	s := aeSetup(t)
 	s.books(t)
@@ -508,10 +507,7 @@ func TestAuditFileWriterWaits(t *testing.T) {
 	down := errors.New("store down")
 	for name, change := range map[string]func(w *taxfiling.AuditFileWriter){
 		"the store refusing the file": func(w *taxfiling.AuditFileWriter) { w.Endpoints.Objects = failingStore{Store: s.store, put: down} },
-		"the store not returning a file": func(w *taxfiling.AuditFileWriter) {
-			w.Endpoints.Objects = failingStore{Store: s.store, put: blobstore.ErrExists, get: down}
-		},
-		"a partner not found": func(w *taxfiling.AuditFileWriter) { w.Endpoints.Sources = noParties{w.Endpoints.Sources} },
+		"a partner not found":         func(w *taxfiling.AuditFileWriter) { w.Endpoints.Sources = noParties{w.Endpoints.Sources} },
 	} {
 		t.Run(name, func(t *testing.T) {
 			w := s.writer(t)
@@ -549,8 +545,9 @@ func loseCommit(t *testing.T) database.BeginFunc {
 }
 
 // TestAuditFileWriterRunTwice: a round whose commit is lost after it
-// wrote the file leaves the file queued; the next round takes the bytes
-// under its key as the file and records it ready, once, with one event
+// wrote the file leaves the file queued; the next round builds the same
+// bytes, finds them under their key and records the file ready, once,
+// with one event
 // and its Operation succeeded once (ADR-0012: idempotent work); a further
 // round finds nothing to do.
 func TestAuditFileWriterRunTwice(t *testing.T) {

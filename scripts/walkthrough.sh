@@ -20071,19 +20071,20 @@ step_tax_audit_file() {
   sha=$(field .sha256)
   api 200 '' getTaxAuditFileContent -p "id=$file" -out "$WORK/faf.csv"
   expect "the download's SHA-256, the file's" "$(shasum -a 256 "$WORK/faf.csv" | cut -d' ' -f1)" "$sha"
+  tr -d '\r' <"$WORK/faf.csv" >"$WORK/faf.txt" # its lines end in CRLF; read without the CR
   say "Its tables, each headed by its field names, and the company's row: its name, TRN, period and FAF version"
   say "(dates as DD-MM-YYYY; no tax agent, which the ERP does not hold):"
-  grep -E '^(TaxablePersonNameEn|SupplierName|PurchaseTotalAED|Customer Name|SupplyTotalAED|TransactionDate|TotalDebit),' "$WORK/faf.csv" |
+  grep -E '^(TaxablePersonNameEn|SupplierName|PurchaseTotalAED|Customer Name|SupplyTotalAED|TransactionDate|TotalDebit),' "$WORK/faf.txt" |
     cut -d, -f1-4 | sed 's/^/  /'
-  sed -n 2p "$WORK/faf.csv" | sed 's/^/  /'
-  expect "the company's row" "$(sed -n 2p "$WORK/faf.csv" | cut -d, -f1,3,8,12)" "Maple Gulf Trading,100123456789003,${from:8:2}-${from:5:2}-${from:0:4},FAFv1.0.0"
+  sed -n 2p "$WORK/faf.txt" | sed 's/^/  /'
+  expect "the company's row" "$(sed -n 2p "$WORK/faf.txt" | cut -d, -f1,3,8,12)" "Maple Gulf Trading,100123456789003,${from:8:2}-${from:5:2}-${from:0:4},FAFv1.0.0"
   say "Step 41's purchases by their Appendix 3 codes: the blocked staff entertainment (VB5) a standard-rated purchase"
   say "SR, the mobile phones under the domestic reverse charge (DR5) RC, its VAT the 5% Maple Gulf accounts for itself:"
-  grep -E ',GOI-100[34],' "$WORK/faf.csv" | cut -d, -f1,5,10-13 | sed 's/^/  /'
-  expect "GOI-1004's line" "$(grep ',GOI-1004,' "$WORK/faf.csv" | cut -d, -f10-13)" "1000.00,50.00,SR,XXX"
-  expect "GOI-1003's line" "$(grep ',GOI-1003,' "$WORK/faf.csv" | cut -d, -f10-13)" "2000.00,100.00,RC,XXX"
+  grep -E ',GOI-100[34],' "$WORK/faf.txt" | cut -d, -f1,5,10-13 | sed 's/^/  /'
+  expect "GOI-1004's line" "$(grep ',GOI-1004,' "$WORK/faf.txt" | cut -d, -f10-13)" "1000.00,50.00,SR,XXX"
+  expect "GOI-1003's line" "$(grep ',GOI-1003,' "$WORK/faf.txt" | cut -d, -f10-13)" "2000.00,100.00,RC,XXX"
   expect "the general ledger's totals, in AED, balanced" \
-    "$(grep -A1 '^TotalDebit,' "$WORK/faf.csv" | tail -1 | awk -F, '{print ($1 == $2) ? "balanced " $4 : "unbalanced"}')" "balanced AED"
+    "$(grep -A1 '^TotalDebit,' "$WORK/faf.txt" | tail -1 | awk -F, '{print ($1 == $2) ? "balanced " $4 : "unbalanced"}')" "balanced AED"
   say "The file exports the books in bulk with suppliers' and customers' names and TRNs: people only. The tax agent's"
   say "calls are refused (x-agent: false):"
   as tax-agent
