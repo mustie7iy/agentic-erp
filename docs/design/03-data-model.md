@@ -1939,10 +1939,10 @@ by id and number together (`goods_movement_item_batch`), and the serial
 numbers of a serial-managed material's units, one to 1000
 (`goods_movement_item_serial_numbers`); a reversal's item names its
 original's. The batch is the inventory context's (§3.35), by id. A stock
-item's item names the stock type its line moved (S1c4, migrations 000525
-and 000526; ADR-0082 As built S1c4), one of inventory's three
+item's item names the stock type its line moved (S1c4, migrations 000530
+and 000531; ADR-0082 As built S1c4), one of inventory's three
 (`goods_movement_item_stock_type`), a reversal's its original's; an item
-that is no stock item, and one received before 000525 (read as
+that is no stock item, and one received before 000530 (read as
 unrestricted), names none.
 `check_receipt` keeps the received quantity, the net of every movement,
 between zero and the tolerance, so a return never exceeds what was
@@ -6965,11 +6965,11 @@ erDiagram
   configuration's plant statuses as the application checks; it is in
   force from `status_valid_from`, the plant company's day, given only with
   a status (`plant_data_status_valid_from_check`), or at once. Its
-  planned delivery time (S2l2, migration 000525; ADR-0084 As built S2l2,
+  planned delivery time (S2l2, migration 000527; ADR-0084 As built S2l2,
   ADR-0082 As built S2l2) is absent or 1 to 999 calendar days
   (`plant_data_planned_delivery_days_check`); the planning run dates its
   proposals back by it. `receipts_to_quality_inspection` (S1c4, migration
-  000525; ADR-0082 As built S1c4), false unless set, sends the plant's
+  000530; ADR-0082 As built S1c4), false unless set, sends the plant's
   purchase order receipts that name no stock type into quality
   inspection. These six are the only columns the application updates.
 - `materials.storage_location_data`: the material at a storage location
@@ -7675,7 +7675,7 @@ erDiagram
   Once a proof exists the delivery's status stays `goods_issued` and no
   partial goods issue of it is reversed (`outbound_delivery_proof_kept`,
   `outbound_delivery_partial_issue_proof_kept`).
-- S2b6 (migrations 000525, 000526; ADR-0083 As built S2b6): a delivery
+- S2b6 (migrations 000528, 000529; ADR-0083 As built S2b6): a delivery
   closed short. `shipping.outbound_delivery.status` takes `closed_short`
   (`outbound_delivery_status_check`), with `closed_short_date`, the
   company's date it was closed, exactly then
@@ -7755,7 +7755,7 @@ erDiagram
     integer lots "with a requisition: its items"
     numeric receipts_late "due after an uncovered demand; null for none"
     text period_lot_date "a period line's: the plan's; null otherwise and before 000521"
-    integer planned_delivery_days "the material's at the plant (S2l2); null for none and before 000525"
+    integer planned_delivery_days "the material's at the plant (S2l2); null for none and before 000527"
     date order_by "its first lot's order-by day: with a requisition and the days"
     numeric proposed_late "what cannot arrive in time; null for none"
     uuid requisition_id "procurement"
@@ -7822,7 +7822,7 @@ erDiagram
   Since 000521 a period-sized line names the day its plan dated its lots
   by (`period_lot_date`, `run_line_period_lot_date_check`), only with a
   period procedure (`run_line_period_lot_date_fields`); null on the other
-  lines and before 000521. Since 000525 (a planned delivery time, S2l2)
+  lines and before 000521. Since 000527 (a planned delivery time, S2l2)
   the material's planned delivery time at the plant the run dated by
   (`planned_delivery_days`, 1 to 999, `run_line_planned_delivery_days_check`),
   the day its first lot is to be ordered by, exactly on a line that
@@ -7830,13 +7830,13 @@ erDiagram
   the proposal cannot arrive in time, above zero, not above what was
   proposed and only with an order-by day (`proposed_late`,
   `run_line_proposed_late`); null without a planned delivery time and
-  before 000525. Insert-only (`run_line_immutable`).
+  before 000527. Insert-only (`run_line_immutable`).
 - `mrp.run_line_lot` (migration 000506, period lot sizes): a lot a
   period-sized line proposed (`run_line_lot_line_fkey`), numbered 1 to
   100 (`run_line_lot_no_check`) within the line's lots, of a line sized
   `daily`, `weekly` or `monthly` (`run_line_lot_of_period_line`, a
   trigger), above zero (`run_line_lot_quantity_check`), with the day it is
-  needed by and, since 000525, the day it is to be ordered by, not after
+  needed by and, since 000527, the day it is to be ordered by, not after
   it (`run_line_lot_order_by`), exactly when its line names a planned
   delivery time (the same trigger); read with its run's lines by its key. Insert-only
   (`run_line_lot_immutable`).

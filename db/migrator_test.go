@@ -101,7 +101,7 @@ func TestDownsRevert(t *testing.T) {
 		check string
 	}{
 		{[]string{"000521_mrp_period_lot_date"}, "mrp", "material_plan", "period_lot_date", ""},
-		{[]string{"000525_planned_delivery_time"}, "materials", "plant_data", "planned_delivery_days", ""},
+		{[]string{"000527_planned_delivery_time"}, "materials", "plant_data", "planned_delivery_days", ""},
 		{[]string{"000522_material_similar_duplicates"}, "materials", "material_change", "duplicate_confirmation_required", ""},
 		{[]string{"000511_mrp_receipts_late"}, "mrp", "run_line", "receipts_late", ""},
 		{[]string{"000506_mrp_period_lots"}, "mrp", "run_line_lot", "needed_by", ""},
@@ -136,9 +136,9 @@ func TestDownsRevert(t *testing.T) {
 		{[]string{"000518_count_difference_reasons"}, "inventory", "count_item_recount", "reason_code", ""},
 		{[]string{"000519_material_plant_status"}, "materials", "plant_data", "status", ""},
 		{[]string{"000526_validate_order_budget_change_kinds", "000525_order_budget_change_kinds"}, "controlling", "order_budget_change", "fiscal_year", ""},
-		{[]string{"000526_validate_delivery_closed_short", "000525_delivery_closed_short"}, "shipping", "outbound_delivery", "closed_short_date", ""},
-		{[]string{"000526_validate_receipt_stock_type", "000525_receipts_into_quality_inspection"}, "materials", "plant_data", "receipts_to_quality_inspection", ""},
-		{[]string{"000526_validate_receipt_stock_type", "000525_receipts_into_quality_inspection"}, "procurement", "goods_movement_item", "stock_type", ""},
+		{[]string{"000529_validate_delivery_closed_short", "000528_delivery_closed_short"}, "shipping", "outbound_delivery", "closed_short_date", ""},
+		{[]string{"000531_validate_receipt_stock_type", "000530_receipts_into_quality_inspection"}, "materials", "plant_data", "receipts_to_quality_inspection", ""},
+		{[]string{"000531_validate_receipt_stock_type", "000530_receipts_into_quality_inspection"}, "procurement", "goods_movement_item", "stock_type", ""},
 	} {
 		t.Run(c.names[len(c.names)-1], func(t *testing.T) {
 			tx, err := conn.Begin(ctx)

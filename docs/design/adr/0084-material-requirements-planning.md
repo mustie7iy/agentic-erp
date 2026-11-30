@@ -754,7 +754,7 @@ release date from its delivery date, **from memory**, for the SAP
 specialist):
 
 - **Master data, on the material's plant data**
-  (`materials.plant_data.planned_delivery_days`, migration 000525): one
+  (`materials.plant_data.planned_delivery_days`, migration 000527): one
   to 999 calendar days, or none, set and changed as the plant's status
   is (ADR-0082 As built S2l2): through the plant in `createMaterial` and
   `updateMaterial`, a material change approved as the plant's other

@@ -1,7 +1,7 @@
 -- Planned delivery times, and run lines dated back by one, which the
 -- previous version cannot hold, are refused rather than dropped (06 §6.4:
 -- a down migration loses no data); with neither, the down reverts what
--- 000525 added.
+-- 000527 added.
 SET LOCAL row_security = off; -- the guard reads every tenant's rows: a role held to row-level security fails here, not on zero rows (06 §6.4)
 DO $$
 BEGIN

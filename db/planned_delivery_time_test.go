@@ -7,7 +7,7 @@ import (
 )
 
 // deliveryPlant is a material of the scene at its plant with the planned
-// delivery time in days (nil for none; S2l2, migration 000525).
+// delivery time in days (nil for none; S2l2, migration 000527).
 func (s mrpScene) deliveryPlant(days any) []stmt {
 	return []stmt{
 		step(`INSERT INTO materials.material (tenant_id, id, number, legal_entity_id, description, base_uom_code, material_type, material_group,
@@ -39,7 +39,7 @@ func (s mrpScene) deliveryLot(no int, orderBy any) stmt {
 		VALUES ($1, $2, $3, $4, 15, '2026-12-07', $5::date)`, s.tenant, s.run, s.material, no, orderBy)
 }
 
-// TestPlannedDeliveryRules (S2l2, migration 000525; ADR-0084 As built
+// TestPlannedDeliveryRules (S2l2, migration 000527; ADR-0084 As built
 // S2l2): a plant's planned delivery time is 1 to 999 days or none; a run
 // line names its days, an order-by day exactly when it proposed with
 // them, and a late quantity only with an order-by day, more than nothing
@@ -116,13 +116,13 @@ func TestPlannedDeliveryRules(t *testing.T) {
 	}
 }
 
-// TestPlannedDeliveryDownRefused (migration 000525): the down refuses,
+// TestPlannedDeliveryDownRefused (migration 000527): the down refuses,
 // rather than drops, planned delivery times, which the previous version
 // cannot hold: a plant's or a run line's (06 §6.4), reading every
 // tenant's rows.
 func TestPlannedDeliveryDownRefused(t *testing.T) {
 	need(t)
-	down := migrationNamed(t, "000525_planned_delivery_time").Down
+	down := migrationNamed(t, "000527_planned_delivery_time").Down
 	for name, rows := range map[string]func(s mrpScene) []stmt{
 		"a plant's":    func(s mrpScene) []stmt { return s.deliveryPlant(5) },
 		"a run line's": func(s mrpScene) []stmt { return []stmt{s.queued(), s.deliveryLine(false, 5, nil, nil)} },

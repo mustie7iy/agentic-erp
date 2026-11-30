@@ -8,7 +8,7 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-// TestReceiptStockTypeRules (S1c4; migrations 000525, 000526): a goods
+// TestReceiptStockTypeRules (S1c4; migrations 000530, 000531): a goods
 // receipt's item names the stock type its material document's line moved,
 // one of inventory's three, or none; a material's plant sends its receipts
 // into quality inspection or not, not unless it is set, and the
@@ -77,7 +77,7 @@ func TestReceiptStockTypeRules(t *testing.T) {
 	})
 }
 
-// TestReceiptStockTypeDownRefused: 000525's down migration refuses to drop
+// TestReceiptStockTypeDownRefused: 000530's down migration refuses to drop
 // a plant that sends its receipts into quality inspection, or a goods
 // receipt item that moved stock other than unrestricted (06 §6.4: a down
 // migration loses no data), reading every tenant's rows; items that moved
@@ -86,7 +86,7 @@ func TestReceiptStockTypeRules(t *testing.T) {
 func TestReceiptStockTypeDownRefused(t *testing.T) {
 	need(t)
 	const want = "plants send receipts into quality inspection or goods receipts moved stock other than unrestricted"
-	down := migrationNamed(t, "000525_receipts_into_quality_inspection").Down
+	down := migrationNamed(t, "000530_receipts_into_quality_inspection").Down
 	t.Run("a plant", func(t *testing.T) {
 		s := plantStatusScene{tenant: id(), material: id(), plant: id()}
 		downRefused(t, down, s.tenant, append(s.rows("", ""), step(`UPDATE materials.plant_data SET receipts_to_quality_inspection = true`)), want)

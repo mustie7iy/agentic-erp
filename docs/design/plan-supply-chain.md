@@ -597,7 +597,7 @@ it to unrestricted stock (321).
   or the order item saying "inspect on receipt".
 - **Adds:** `stock_type` on a goods receipt's item (request and read,
   GoodsReceived), `receipts_to_quality_inspection` on a material's plant
-  (create, change, read, MaterialChanged); migrations 000525 and 000526;
+  (create, change, read, MaterialChanged); migrations 000530 and 000531;
   422 `procurement.stock_type_not_allowed`, `materials.inspection_not_supported`;
   ADR-0082 As built S1c4.
 - **Walkthrough:** extends `step_stock_receipt` (step 130): ten brackets
@@ -1158,8 +1158,8 @@ not picked (S2b1). Billing bills what the partial goods issues issued.
 - **Adds:** `POST /v1/outbound-deliveries/{id}:closeShort` (`If-Match`,
   the goods issue's permission, human-only); the delivery's status
   `closed_short` and `closed_short_date`, also on OutboundDeliveryChanged;
-  `shipping.outbound_delivery.closed_short_date` (migrations 000525,
-  000526); sales' `Endpoints.CloseShort`, giving back what the delivery
+  `shipping.outbound_delivery.closed_short_date` (migrations 000528,
+  000529); sales' `Endpoints.CloseShort`, giving back what the delivery
   held under the order's lock; the problem codes `shipping.closed_short`,
   `shipping.nothing_issued` and `shipping.picked_not_issued`.
 - **Decided by default (ADR-0083 As built S2b6):** a status of its own,
@@ -1186,8 +1186,8 @@ not picked (S2b1). Billing bills what the partial goods issues issued.
 - **Later:** a warehouse system closing a delivery short; a reason for
   the shortfall; picking down and closing in one call; a delivery
   nothing was issued of cancelled or deleted.
-- **As built** (2026-11-30): ADR-0083 As built S2b6, migrations 000525
-  and 000526, walkthrough step 143 (`goods_issue_short`).
+- **As built** (2026-11-30): ADR-0083 As built S2b6, migrations 000528
+  and 000529, walkthrough step 143 (`goods_issue_short`).
 
 #### S2a2 Proof of delivery confirmed by a person
 
@@ -2222,7 +2222,7 @@ lot, fixed and replenish to maximum first, slice S2k2), safety stock calculation
     The requisition stays needed by its first lot's day. The agent's
     order carries `Order by <day>: planned delivery <n> days[, too late
     for <day>]`, checked (`ErrOrderBy`); `createMaterial` and
-    `updateMaterial` join its never list. Migration 000525; suite
+    `updateMaterial` join its never list. Migration 000527; suite
     `evals/replenishment` version 6.
   - **Walkthrough:** `step_mrp` (step 152): Mira gives the N10 nut 8 days
     at Montreal, Priya approves; Montreal's rerun dates its weekly lots

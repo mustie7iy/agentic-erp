@@ -9,7 +9,7 @@
 -- and a stock item received before this version, names none. Expand only
 -- (06 §6.4): a column with a default the previous version never sets and a
 -- nullable one it neither reads nor writes, whose check it always passes,
--- added NOT VALID (validated by 000526).
+-- added NOT VALID (validated by 000531).
 ALTER TABLE materials.plant_data ADD COLUMN receipts_to_quality_inspection boolean NOT NULL DEFAULT false;
 GRANT UPDATE (receipts_to_quality_inspection) ON materials.plant_data TO erp_app;
 

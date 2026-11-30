@@ -643,8 +643,8 @@ owner; SAP facts from memory, on the specialist list).
   rule for a receipt whose stock has gone (S1e). Decided by that rule:
   the person reverses the release (322) first, or returns the goods.
 - **Procurement** stores each stock item's type on its goods movement item
-  (`goods_movement_item.stock_type`, migration 000525, its check validated
-  by 000526), as its material document's line moved it, a reversal's its
+  (`goods_movement_item.stock_type`, migration 000530, its check validated
+  by 000531), as its material document's line moved it, a reversal's its
   original's (`tracked`), answers it on the receipt and GoodsReceived (an
   open enumeration; null on an item that is no stock item), and refuses a
   stock type on an item that is no stock item (422

@@ -7,7 +7,7 @@ import (
 )
 
 // closeShort closes the scene's delivery short on the day (S2b6,
-// migration 000525), as the application does.
+// migration 000528), as the application does.
 const closeShort = `UPDATE shipping.outbound_delivery SET status = 'closed_short', closed_short_date = $2, version = version + 1 WHERE id = $1`
 
 // closed is the scene's delivery picked, issued in part by partial goods
@@ -19,7 +19,7 @@ func (s shippingScene) closed() []stmt {
 		step(closeShort, s.delivery, "2026-11-21"))
 }
 
-// TestDeliveryClosedShortRules (S2b6, migrations 000525 and 000526;
+// TestDeliveryClosedShortRules (S2b6, migrations 000528 and 000529;
 // ADR-0083 As built S2b6): a delivery closed short names its day, one in
 // any other status none; closed, it changes no more, its items neither,
 // and it takes no partial goods issue, but a partial goods issue of it is
@@ -94,11 +94,11 @@ func TestDeliveryClosedShortRules(t *testing.T) {
 	}
 }
 
-// TestDeliveryClosedShortDownRefused (S2b6, migration 000525): the down
+// TestDeliveryClosedShortDownRefused (S2b6, migration 000528): the down
 // refuses, rather than drops, deliveries closed short (06 §6.4), reading
 // every tenant's rows.
 func TestDeliveryClosedShortDownRefused(t *testing.T) {
 	need(t)
 	s := shippingScene{tenant: id(), company: id(), delivery: id(), document: id()}
-	downRefused(t, migrationNamed(t, "000525_delivery_closed_short").Down, s.tenant, s.closed(), "outbound deliveries closed short exist")
+	downRefused(t, migrationNamed(t, "000528_delivery_closed_short").Down, s.tenant, s.closed(), "outbound deliveries closed short exist")
 }

@@ -764,7 +764,7 @@ Decided by default while building (listed for the product owner):
   is Later (the leaf). A list of deliveries filtered by whether a proof
   is recorded is Later too (src review:batch102).
 
-**S2b6** (lane delshort, 2026-11-30; migrations 000525, 000526;
+**S2b6** (lane delshort, 2026-11-30; migrations 000528, 000529;
 walkthrough step 143, `goods_issue_short`): closing a delivery short,
 one item of the leaf "later: goods issue variants" left by S2b5
 (plan-supply-chain.md §S2b6). What was there: after partial goods

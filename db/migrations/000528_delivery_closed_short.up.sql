@@ -7,7 +7,7 @@
 -- then confirmed as a goods-issued delivery's is (S2a2), received on or
 -- after its last partial goods issue's day not reversed. Expand only (06 §6.4): a
 -- nullable column the previous version neither reads nor writes, checks
--- widened or added NOT VALID (validated by 000526), and the proof's rule
+-- widened or added NOT VALID (validated by 000529), and the proof's rule
 -- widened to a status the previous version never writes.
 
 -- A delivery closed short names its day; one in any other status, none.
