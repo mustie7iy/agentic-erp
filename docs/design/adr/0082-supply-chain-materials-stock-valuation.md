@@ -674,7 +674,9 @@ owner; SAP facts from memory, on the specialist list).
 - Walkthrough step 130 (`stock_receipt_inspection`).
 - **Not built** (Later): a supplier return out of quality inspection or
   blocked stock (122 or 161 from a type), receipts into a type by a 501,
-  561, a stock transport order's receipt or a customer return, quality
+  561, a stock transport order's receipt within a company (S2h) or a
+  customer return (an intercompany stock transport order's receipt is a
+  purchase order's 101 and follows S1c4), quality
   inspection lots and usage decisions, INSMK from the SAP load, and the
   planning run counting inspection stock as available.
 

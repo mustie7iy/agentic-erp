@@ -162,8 +162,8 @@ func (e *Endpoints) postOrder(ctx context.Context, tx pgx.Tx, p reqctx.Principal
 	if err != nil {
 		return Document{}, err
 	}
-	for i := range lines {
-		if in.stockTypes != nil { // a receipt's document has one line per item
+	if in.stockTypes != nil {
+		for i := range lines { // a receipt's document has one line per item
 			lines[i].StockType = in.stockTypes[lines[i].ItemNo-1]
 		}
 	}

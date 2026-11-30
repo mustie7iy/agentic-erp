@@ -609,8 +609,9 @@ it to unrestricted stock (321).
   read the unrestricted stock alone until the release; the reversal takes
   the quantity out of its type, refused once released.
 - **Later:** a supplier return out of quality inspection or blocked stock;
-  receipts into a type by 501, 561, a stock transport order or a customer
-  return; inspection lots and usage decisions; INSMK from the SAP load; the
+  receipts into a type by 501, 561, a stock transport order within a
+  company (S2h) or a customer return (an intercompany order's receipt is a
+  purchase order's 101 and is included); inspection lots and usage decisions; INSMK from the SAP load; the
   planning run counting inspection stock.
 
 ### S1d Valuation and inventory postings (pilot)

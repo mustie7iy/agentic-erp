@@ -60391,6 +60391,7 @@ components:
           description: "The serial numbers of the units a stock item of a serial-managed material receives (S2g1), one for each unit of the base unit (422 `inventory.serial_required`; the quantity a whole number of base units, 422 `inventory.serial_quantity`), each once in the receipt (422 `inventory.serial_repeated`) and in no stock (409 `inventory.serial_in_stock`; a new one is created); another item names none (422 `inventory.serial_not_allowed`, `procurement.not_stock_item`). A return (122) names the serial numbers of the units it gives back, each in stock at the order item's storage location (409 `inventory.serial_not_in_stock`; S1e2)."
         stock_type:
           type: string
+          minLength: 1
           maxLength: 30
           x-extensible-enum: [unrestricted, quality_inspection, blocked]
           description: "The stock type a stock item's receipt goes into (ADR-0082 As built S1c4): `unrestricted`, `quality_inspection` or `blocked` (422 `inventory.unknown_stock_type` for another value), only unrestricted stock being available. Open enumeration: values may be added within /v1. Absent: quality inspection when the material's plant sends its receipts there (`receipts_to_quality_inspection`), else unrestricted. A serial-managed material's receipt goes into unrestricted stock alone (422 `inventory.serial_not_supported`); an item that is no stock item names none (422 `procurement.not_stock_item`), nor does a return (122), which takes unrestricted stock (422 `procurement.stock_type_not_allowed`)."
