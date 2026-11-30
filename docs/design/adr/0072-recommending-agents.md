@@ -1837,6 +1837,10 @@ back from the day it is needed. Decided by default:
   lots with a planned delivery time of 2 days at P100, the order naming
   `Order by 2026-11-16`. Tests `TestReviewOrderBy`,
   `TestReviewOrderByRequisitionDay`.
+- **Integration (batch 106S)**: `closeOutboundDeliveryShort` (S2b6) is
+  on the demand forecasting agent's never list, which its test's
+  `OutboundDelivery` pattern requires; every other agent's tools are
+  reads alone (each `TestNever`), so none can close a delivery short.
 
 ### S2m, the demand forecasting agent (plan-supply-chain.md §S2m, 2026-11-22)
 

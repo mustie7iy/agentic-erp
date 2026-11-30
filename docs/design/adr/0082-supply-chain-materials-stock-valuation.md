@@ -679,6 +679,18 @@ owner; SAP facts from memory, on the specialist list).
   purchase order's 101 and follows S1c4), quality
   inspection lots and usage decisions, INSMK from the SAP load, and the
   planning run counting inspection stock as available.
+- **Integration (batch 106S)**: a material's plant carries its status
+  (S1a5), its planned delivery time (S2l2) and whether its receipts go
+  into quality inspection, each kept by a change or the SAP load's
+  extension that does not name it (`TestPlantFieldsTogether`). A
+  batch-managed material received into quality inspection keeps its
+  batch's dates; an issue from that stock answers
+  `inventory.batch_expired` for an expired batch (S2f3, read before any
+  stock) and `inventory.insufficient_stock` otherwise
+  (`TestReceiptIntoInspectionKeepsBatchDates`). Stock in quality
+  inspection is not the planning run's (`TestPlanningRunUnrestrictedStock`),
+  and a proposal for the material still carries its order-by day
+  (`TestPlanningRunInspectionStockWithPlannedDelivery`).
 
 ### S1d (2026-11-18)
 

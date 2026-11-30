@@ -841,3 +841,12 @@ and deliveries carry no reason. Decided by default while building
   gains it (it holds every write of deliveries); the count planning
   agent's covers goods movements, which this is not. A warehouse system
   reporting a delivery closed short is Later.
+- **Integration (batch 106S)**: a delivery whose rest cannot be issued
+  because its batch expired (ADR-0082 As built S2f3) is closed short as
+  any other: the clerk picks it down to what was issued, then closes it
+  (`TestCloseShortOfAnExpiredRest`). The rest back on the order keeps the
+  confirmation it had, as what a goods issue gives back keeps it, and a
+  later change of the requested date checks it again as any open item,
+  never moving the promise later (`TestRecheckAfterCloseShort`). Billing
+  and the proof of delivery as the lane's tests state them
+  (`TestCloseShort`, `TestCloseShortProofOfDelivery`).

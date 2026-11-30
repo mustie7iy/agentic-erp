@@ -599,7 +599,8 @@ it to unrestricted stock (321).
   GoodsReceived), `receipts_to_quality_inspection` on a material's plant
   (create, change, read, MaterialChanged); migrations 000530 and 000531;
   422 `procurement.stock_type_not_allowed`, `materials.inspection_not_supported`;
-  ADR-0082 As built S1c4.
+  ADR-0082 As built S1c4 (its integration bullet names batch 106S's
+  cross-lane tests).
 - **Walkthrough:** extends `step_stock_receipt` (step 130): ten brackets
   received into quality inspection by their plant's setting, not
   available, released (321), the receipt's reversal then refused.
@@ -1187,7 +1188,8 @@ not picked (S2b1). Billing bills what the partial goods issues issued.
   the shortfall; picking down and closing in one call; a delivery
   nothing was issued of cancelled or deleted.
 - **As built** (2026-11-30): ADR-0083 As built S2b6, migrations 000528
-  and 000529, walkthrough step 143 (`goods_issue_short`).
+  and 000529, walkthrough step 143 (`goods_issue_short`); batch 106S's
+  cross-lane tests in its integration bullet.
 
 #### S2a2 Proof of delivery confirmed by a person
 
@@ -2223,7 +2225,8 @@ lot, fixed and replenish to maximum first, slice S2k2), safety stock calculation
     order carries `Order by <day>: planned delivery <n> days[, too late
     for <day>]`, checked (`ErrOrderBy`); `createMaterial` and
     `updateMaterial` join its never list. Migration 000527; suite
-    `evals/replenishment` version 6.
+    `evals/replenishment` version 6. Batch 106S's cross-lane tests in
+    ADR-0084 As built S2l2's integration bullet.
   - **Walkthrough:** `step_mrp` (step 152): Mira gives the N10 nut 8 days
     at Montreal, Priya approves; Montreal's rerun dates its weekly lots
     back: the first, needed on its Monday within the week, to be ordered
