@@ -6111,9 +6111,16 @@
       "c": []
      },
      {
+      "s": "D",
+      "t": "A difference's reason named or changed when the differences are posted: the posting names an item's reason where its count named none or replaces it, from the configured reasons of the type its difference posts, never removing one; kept with the item's latest count so the 701 or 702 posted, at once or by the approval, carries it; the required-reason rule reads the final reason; the change audited with the reason it replaced and who named it",
+      "r": "S2d4 · docs/design/plan-supply-chain.md §S2d4 · ADR-0082 As built S2d4 · db/migrations/000527 · inventory.count_item.reason_code, count_item_once · internal/inventory/count_reason.go postingReasons, writeReasons · PhysicalInventoryDifferencePosting · PhysicalInventoryDifferenceReasonInput · postPhysicalInventoryDifferences · inventory.count_document.reason (audit) · inventory.unknown_item, inventory.duplicate_item, inventory.unknown_movement_reason, inventory.reason_without_difference, inventory.movement_reason_required · TestCountReasonAtPosting, TestCountReasonAtPostingRefused, TestCountReasonAtPostingRequired, TestCountReasonAtPostingDatabaseFailures, TestCountReasonAtPostingRules, TestCountReasonAtPostingAsOwner, TestDownsRevert · walkthrough step_count (step 141)",
+      "src": "po:2026-11-17 · adr:ADR-0082",
+      "c": []
+     },
+     {
       "s": "T",
-      "t": "later: difference posting variants: a recount by a new document linked to the first (SAP MI11's), a recount while differences wait for approval, approval tiers by value, a difference's reason named or changed when the differences are posted, a reason that decides the account (after the plan's slices; product owner 2026-11-17; difference reasons with the count split off as S2d3)",
-      "r": "docs/design/plan-supply-chain.md §S2d, Later; §S2d3, Later",
+      "t": "later: difference posting variants: a recount by a new document linked to the first (SAP MI11's), a recount while differences wait for approval, approval tiers by value, a posted difference's reason changed afterwards, a reason changed while the differences wait for approval, a reason that decides the account (after the plan's slices; product owner 2026-11-17; difference reasons with the count split off as S2d3, a reason named or changed at posting as S2d4)",
+      "r": "docs/design/plan-supply-chain.md §S2d, Later; §S2d3, Later; §S2d4, Later",
       "src": "baseline",
       "c": []
      },

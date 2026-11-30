@@ -16280,10 +16280,13 @@ step_dispute_resolution() {
 # built S2c3): Ines takes the bolts' indicator off, once, and sets the
 # plant's indicators from its ABC analysis over the year, previewed and
 # then applied as previewed, once. Between, S2d3 (count_reasons, ADR-0082
-# As built S2d3): a count's differences name why, a loss requiring one.
+# As built S2d3): a count's differences name why, a loss requiring one;
+# and S2d4 (ADR-0082 As built S2d4): Ines names the reason of a gain the
+# count named none for as she posts the differences, a loss's reason on
+# it refused, and the approved 701 carries it.
 step_count() {
   local loss brackets ind_a ind_c due bolts from token apply weeks
-  heading "Step 141 — Physical inventory: cycle counting indicators A and C given to the brackets and bolts, both due at the main store and counted from the list; a count document freezing their book quantities and blocking their postings; a second count of them refused; the counts entered in two entries, each item once until the brackets are sent for a recount, their first count kept and the latest posted; the differences posted (701, 702) within the tolerance at once and above it once the controller approves; counted, not due again until their intervals have passed; the count calendar showing them held by the open document, then the brackets' next count 90 days on; the bolts' indicator taken off, once; the ABC analysis of the plant previewed and applied as indicators, a stale preview refused; a loss counted naming its reason, refused without one, carried onto its 702 and found by it"
+  heading "Step 141 — Physical inventory: cycle counting indicators A and C given to the brackets and bolts, both due at the main store and counted from the list; a count document freezing their book quantities and blocking their postings; a second count of them refused; the counts entered in two entries, each item once until the brackets are sent for a recount, their first count kept and the latest posted; the differences posted (701, 702) within the tolerance at once and above it once the controller approves; counted, not due again until their intervals have passed; the count calendar showing them held by the open document, then the brackets' next count 90 days on; the bolts' indicator taken off, once; the ABC analysis of the plant previewed and applied as indicators, a stale preview refused; a loss counted naming its reason, refused without one, carried onto its 702 and found by it; a gain's reason named as the differences are posted, carried onto its 701"
   local doc book
   [ -n "$BOLT" ] || fail "step 124's valuations are not there"
   as ines
@@ -16407,14 +16410,27 @@ step_count() {
       {\"item_no\": 1, \"quantity\": {\"value\": \"$(( $(field '.items[0].book_quantity.value') + 2 ))\", \"unit\": \"EA\"}},
       {\"item_no\": 2, \"quantity\": {\"value\": \"$(( $(field '.items[1].book_quantity.value') - 100 ))\", \"unit\": \"EA\"}, \"reason_code\": \"MISS\"}]}"
   as ines
-  api 200 '"\(.status): \(.difference_value.amount) \(.difference_value.currency) asked of approval request \(.workflow_request_id)"' \
-    postPhysicalInventoryDifferences -p "id=$doc" -if-match "$ETAG"
+  say "Wade tells Ines the 2 extra brackets were found in another bin; he named no reason for the gain. She names it as"
+  say "she posts the differences (S2d4; SAP MI07's, from memory), from the same list: FOUND is a gain's reason, not the"
+  say "bolts' loss's:"
+  QUIET=1 api 200 '' getPhysicalInventoryDocument -p "id=$doc"
+  refused 422 inventory.unknown_movement_reason postPhysicalInventoryDifferences -p "id=$doc" -if-match "$ETAG" \
+    -body '{"items": [{"item_no": 2, "reason_code": "FOUND"}]}'
+  expect "the field refused" "$(field '.errors[0].field')" "items[0].reason_code"
+  QUIET=1 api 200 '' getPhysicalInventoryDocument -p "id=$doc"
+  api 200 '"\(.status): \(.difference_value.amount) \(.difference_value.currency) asked of approval request \(.workflow_request_id)", (.items[] | "  item \(.item_no) \(.material_number): reason \(.reason_code // "none")")' \
+    postPhysicalInventoryDifferences -p "id=$doc" -if-match "$ETAG" -body '{"items": [{"item_no": 1, "reason_code": "FOUND"}]}'
   expect "above the tolerance" "$(field '"\(.status) \(.difference_value.amount)"')" "pending_approval 60.02"
+  expect "the reasons as posted" "$(field '[.items[].reason_code] | join(" ")')" "FOUND MISS"
   approve carla "$(field .workflow_request_id)" "Bolts were scrapped without a document; recount confirmed."
   as ines
   api 200 '"count document \(.number): \(.status)", (.items[] | "  item \(.item_no) \(.material_number): \(.difference.value) \(.difference.unit) worth \(.difference_value.amount), material document \(.material_document_number)")' \
     getPhysicalInventoryDocument -p "id=$doc"
   expect "after the approval" "$(field '[.status, (.items[] | .difference_value.amount)] | join(" ")')" "posted 5.02 -55.00"
+  say "The brackets' 701 carries the reason Ines named:"
+  api 200 '"material document \(.number) (\(.movement_type)): line 1 reason \(.lines[0].reason_code) \(.lines[0].reason_description)"' \
+    getMaterialDocument -p "id=$(field '.items[0].material_document_id')"
+  expect "the 701's reason, named as posted" "$(field '"\(.movement_type) \(.lines[0].reason_code) \(.lines[0].reason_description)"')" "701 FOUND Found in another bin"
   say "Counted today, the brackets fall due again in 90 days and the bolts in 365; nothing is due at the main store:"
   api 200 '"  \(.items | length) counts due"' listCycleCountsDue -p "plant_id=$PLANT" -p "storage_location_id=$MAIN_STORE"
   expect "the counts due once counted" "$(field '.items | length')" 0

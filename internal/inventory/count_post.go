@@ -33,10 +33,11 @@ type Opener interface {
 // its materials locked after the document, the differences valued at
 // their materials' prices, and, when their value, gains and losses alike,
 // is within the company's tolerance, posted; above it the document waits
-// for the controller's approval, which posts them (Approvals). A
-// difference without a reason its movement type now requires is refused
-// first (S2d3, requiredReasons).
-func (e *Endpoints) PostDifferences(ctx context.Context, id uuid.UUID, ifMatch func(CountDocument) error) (CountDocument, error) {
+// for the controller's approval, which posts them (Approvals). The
+// reasons the request names are checked and kept with their items first
+// (S2d4, postingReasons), and a difference without a reason its movement
+// type now requires is then refused (S2d3, requiredReasons).
+func (e *Endpoints) PostDifferences(ctx context.Context, id uuid.UUID, ifMatch func(CountDocument) error, reasons []DifferenceReason) (CountDocument, error) {
 	tx, p, err := reqctx.Request(ctx)
 	if err != nil {
 		return CountDocument{}, err
@@ -52,7 +53,7 @@ func (e *Endpoints) PostDifferences(ctx context.Context, id uuid.UUID, ifMatch f
 		return CountDocument{}, problem.Conflict("inventory.count_invalid_status", "Count document "+d.Number+" is "+d.Status+"; its differences are "+
 			"posted once every item is counted, once.")
 	}
-	in, err := e.countPosting(ctx, d)
+	in, err := e.reasonedPosting(ctx, tx, d, reasons)
 	if err != nil {
 		return CountDocument{}, err
 	}
@@ -82,15 +83,40 @@ type countPost struct {
 // all are the lines of both movement types.
 func (in countPost) all() []Line { return append(append([]Line{}, in.gains...), in.losses...) }
 
-// countPosting reads what a document's posting needs and makes its lines:
-// each item's difference, counted less book, in the material's base unit,
-// with the reason its count names (S2d3); an item without one moves
-// nothing.
+// reasonedPosting is countPosting with the reasons a posting names
+// (S2d4) checked, kept with their items and audited first, the
+// configuration's reasons read when either the request or a count names
+// one.
+func (e *Endpoints) reasonedPosting(ctx context.Context, tx pgx.Tx, d CountDocument, reasons []DifferenceReason) (countPost, error) {
+	r, err := e.countRefs(ctx, []CountDocument{d}, len(reasons) > 0 || namesReason([]CountDocument{d}))
+	if err != nil {
+		return countPost{}, err
+	}
+	changes, err := postingReasons(&d, reasons, r)
+	if err != nil {
+		return countPost{}, err
+	}
+	if err := writeReasons(ctx, tx, d, changes); err != nil {
+		return countPost{}, err
+	}
+	return e.postingOf(ctx, d, r)
+}
+
+// countPosting reads what a document's posting needs and makes its lines
+// (postingOf).
 func (e *Endpoints) countPosting(ctx context.Context, d CountDocument) (countPost, error) {
 	r, err := e.documentCountRefs(ctx, []CountDocument{d})
 	if err != nil {
 		return countPost{}, err
 	}
+	return e.postingOf(ctx, d, r)
+}
+
+// postingOf makes a document's lines from what it names (r): each item's
+// difference, counted less book, in the material's base unit, with the
+// reason its count names (S2d3) or its posting named (S2d4); an item
+// without one moves nothing.
+func (e *Endpoints) postingOf(ctx context.Context, d CountDocument, r refs) (countPost, error) {
 	c, err := e.companyOf(ctx, d.LegalEntityID)
 	if err != nil {
 		return countPost{}, err

@@ -39,11 +39,11 @@ func TestCountDatabaseFailures(t *testing.T) {
 	a := inventory.Approvals{Endpoints: h}
 	calls := map[string]func(ctx context.Context) error{
 		"post differences": func(ctx context.Context) error {
-			_, err := h.PostPhysicalInventoryDifferences(ctx, gen.PostPhysicalInventoryDifferencesParams{ID: uuid.MustParse(small), IfMatch: smallTag})
+			_, err := h.PostPhysicalInventoryDifferences(ctx, gen.OptPhysicalInventoryDifferencePosting{}, gen.PostPhysicalInventoryDifferencesParams{ID: uuid.MustParse(small), IfMatch: smallTag})
 			return err
 		},
 		"ask for approval": func(ctx context.Context) error {
-			_, err := h.PostPhysicalInventoryDifferences(ctx, gen.PostPhysicalInventoryDifferencesParams{ID: uuid.MustParse(large), IfMatch: largeTag})
+			_, err := h.PostPhysicalInventoryDifferences(ctx, gen.OptPhysicalInventoryDifferencePosting{}, gen.PostPhysicalInventoryDifferencesParams{ID: uuid.MustParse(large), IfMatch: largeTag})
 			return err
 		},
 		"approved": func(ctx context.Context) error { return a.Approved(ctx, pending, uuid.Nil) },

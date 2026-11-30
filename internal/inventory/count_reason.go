@@ -1,12 +1,17 @@
 package inventory
 
 import (
+	"context"
 	"fmt"
 	"math/big"
 	"slices"
 
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+
 	"github.com/mustie7iy/agentic-erp/internal/config"
 	"github.com/mustie7iy/agentic-erp/internal/money"
+	"github.com/mustie7iy/agentic-erp/internal/platform/audit"
 	"github.com/mustie7iy/agentic-erp/internal/platform/problem"
 )
 
@@ -24,8 +29,18 @@ import (
 // 702, a count of that difference is refused without one, and so is the
 // posting of a count entered before the rule (the rule binds documents
 // posted after it, as MovementReasonTransitions says): the item is
-// recounted with one. An approval completing later checks nothing again:
-// its request was opened for the counts as they were.
+// recounted with one, or the posting names it (S2d4). An approval
+// completing later checks nothing again: its request was opened for the
+// counts as they were.
+//
+// Named or changed when the differences are posted (S2d4; ADR-0082 As
+// built S2d4; SAP MI07's reason, from memory): the posting names an item's
+// reason where its count named none and replaces the one it named, checked
+// as the count's is, against the same list. The reason is kept with the
+// item's latest count, so an approval posting later posts it, and the
+// change is audited (inventory.count_document.reason) with the reason it
+// replaced; who named it is the audit record's actor. A posted item's
+// reason is not changed again (count_item_once).
 
 // differenceType is the movement type the difference of a count from its
 // book posts: 701 for a gain, 702 for a loss, "" when they are equal.
@@ -69,8 +84,9 @@ func requiredReasons(in countPost, inv config.Inventory) error {
 		}
 		if i := slices.IndexFunc(m.lines, func(l Line) bool { return l.ReasonCode == nil }); i >= 0 {
 			return problem.Unprocessable("inventory.movement_reason_required", fmt.Sprintf("Item %d of count document %s differs from its book "+
-				"(movement type %s), which requires a reason (inventory.movement_types[].reason_required of the configuration); send it for a "+
-				"recount (:recount) and enter its count with one.", m.lines[i].ItemNo, in.doc.Number, m.code))
+				"(movement type %s), which requires a reason (inventory.movement_types[].reason_required of the configuration); name it as "+
+				"the differences are posted (items[].reason_code), or send it for a recount (:recount) and enter its count with one.",
+				m.lines[i].ItemNo, in.doc.Number, m.code))
 		}
 	}
 	return nil
@@ -93,4 +109,77 @@ func namesReason(ds []CountDocument) bool {
 func countReasonDescription(book, counted, code string, inv config.Inventory) string {
 	r, _ := inv.MovementReason(differenceType(book, money.ParseRat(counted)), code) // found: see above
 	return r.Description
+}
+
+// DifferenceReason is the reason a posting names for an item's difference
+// (S2d4), by the item's number.
+type DifferenceReason struct {
+	ItemNo     int
+	ReasonCode string
+}
+
+// reasonChange is an item's reason a posting names or changes, with the
+// one its count named, nil for none.
+type reasonChange struct {
+	itemNo         int16
+	reason         string
+	former         *string
+	materialID     uuid.UUID
+	materialNumber string
+}
+
+// postingReasons checks the reasons a posting names (S2d4): each of an
+// item of the document (422 inventory.unknown_item), once (422
+// inventory.duplicate_item), as a count's reason is checked against the
+// difference of the item's latest count (countReason). It sets each on
+// its item of the document and returns those that differ from the
+// count's, in the request's order. Every item of a counted document is
+// counted.
+func postingReasons(d *CountDocument, reasons []DifferenceReason, r refs) ([]reasonChange, error) {
+	var out []reasonChange
+	seen := map[int]bool{}
+	for i, rs := range reasons {
+		at := fmt.Sprintf("items[%d].", i)
+		k := slices.IndexFunc(d.Items, func(it CountItem) bool { return int(it.ItemNo) == rs.ItemNo })
+		switch {
+		case k < 0:
+			return nil, problem.Invalid("inventory.unknown_item", at+"item_no", fmt.Sprintf("Count document %s has no item %d.", d.Number, rs.ItemNo))
+		case seen[rs.ItemNo]:
+			return nil, problem.Invalid("inventory.duplicate_item", at+"item_no", fmt.Sprintf("Item %d is named once in a request.", rs.ItemNo))
+		}
+		seen[rs.ItemNo] = true
+		it, code := &d.Items[k], rs.ReasonCode
+		if err := countReason(at+"reason_code", *d, *it, money.ParseRat(*it.Counted), &code, r.reasons); err != nil {
+			return nil, err
+		}
+		if it.ReasonCode != nil && *it.ReasonCode == code {
+			continue
+		}
+		out = append(out, reasonChange{itemNo: it.ItemNo, reason: code, former: it.ReasonCode, materialID: it.MaterialID,
+			materialNumber: r.materials[it.MaterialID].Number})
+		it.ReasonCode = &code
+	}
+	return out, nil
+}
+
+// writeReasons keeps the reasons a posting names or changes with their
+// items' counts and adds the audit record of the change (ADR-0011): each
+// item's number, material, reason and the reason it replaced; its actor is
+// who named them. The caller holds the document's row lock.
+func writeReasons(ctx context.Context, tx pgx.Tx, d CountDocument, changes []reasonChange) error {
+	if len(changes) == 0 {
+		return nil
+	}
+	nos, codes := make([]int16, len(changes)), make([]string, len(changes))
+	items := make([]map[string]any, len(changes))
+	for i, c := range changes {
+		nos[i], codes[i] = c.itemNo, c.reason
+		items[i] = map[string]any{"item_no": c.itemNo, "material_id": c.materialID, "material_number": c.materialNumber, "reason_code": c.reason, "former_reason_code": c.former}
+	}
+	if _, err := tx.Exec(ctx, `UPDATE inventory.count_item i SET reason_code = x.r FROM unnest($2::smallint[], $3::text[]) AS x (n, r)
+		WHERE i.count_document_id = $1 AND i.item_no = x.n`, d.ID, nos, codes); err != nil {
+		return fmt.Errorf("inventory: reasons of count document %s: %w", d.Number, err)
+	}
+	return audit.Record(ctx, "inventory.count_document.reason", "inventory.count_document", d.ID, map[string]any{"number": d.Number,
+		"legal_entity_id": d.LegalEntityID, "items": items}) // its error names the action
 }

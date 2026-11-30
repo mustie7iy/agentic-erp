@@ -1614,6 +1614,74 @@ reasons by plant, approval tiers by value (product owner: a money rule),
 a recount by a new document linked to the first, a recount while
 differences wait for approval.
 
+### S2d4 (2026-11-30)
+
+A difference's reason named or changed when the differences are posted,
+an item of the tracker's "later: difference posting variants" leaf
+(plan-supply-chain.md §S2d4), decided by default from SAP's reason for an
+inventory difference entered when the differences are posted (MI07, and
+MI20's, from memory, for the specialist):
+
+- **On the posting, not a new operation.** `:postDifferences` takes an
+  optional body (`PhysicalInventoryDifferencePosting`, additive): items by
+  number, each with a `reason_code`. Without a body, or for an item it does
+  not name, the posting is today's. The permission stays
+  `inventory.count.post`: whoever posts the differences names their
+  reasons, as SAP's MI07 lets the poster (from memory).
+- **Named where none, replaced otherwise, never taken off.** A reason the
+  posting names is checked as the count's is (`countReason`, S1c2's
+  `movementReason`): one of the configured reasons of the type the item's
+  difference posts (422 `inventory.unknown_movement_reason`, a gain's
+  reason on a loss included), none on an item counted as its book (422
+  `inventory.reason_without_difference`), each item of the document once
+  (422 `inventory.unknown_item`, `inventory.duplicate_item`), each naming
+  `items[i]`. The same list, no second one. A reason is not removed at
+  posting: a count that should name none is recounted (S2d2).
+- **The rule that requires a reason** (S2d3) reads the final reason: a
+  difference without one, from its count or from the posting, while its
+  type requires one is refused (422 `inventory.movement_reason_required`,
+  the existing code, its detail now saying the posting can name it).
+- **Kept with the latest count.** The reason is written to
+  `inventory.count_item.reason_code` under the document's row lock before
+  the differences are valued, so the material document's line carries it
+  (`inventory.movement.reason_code`, MaterialDocumentPosted, the read and
+  `listMaterialDocuments?reason_code=`), and so a posting above the
+  tolerance keeps it while it waits: the approval posts it, checking
+  nothing again (S2d3's rule). Earlier counts keep theirs. A refused
+  posting rolls the reasons back with it. The database lets the reason
+  change only on an open, counted item whose difference is not posted
+  while its document is `counted`, never to none (`count_item_once`,
+  migration 000527; schema tests `TestCountReasonAtPostingRules`,
+  `TestCountReasonAtPostingAsOwner`, the down's revert in
+  `TestDownsRevert`).
+- **Audited, with the former value.** Each reason the posting names or
+  changes is recorded in one audit record per posting,
+  `inventory.count_document.reason` (item, material by id and number, the
+  reason and the one it replaced, none where the count named none), whose
+  actor is who named it; the posting's own record follows as before. A
+  reason named as the count named it changes nothing and is not recorded.
+  No event of its own: a count document's steps publish none but a
+  recount, and MaterialDocumentPosted names the final reason.
+- **People only**: `postPhysicalInventoryDifferences` is human-only
+  (`x-agent: false`) and on the never lists of the count planning and
+  demand forecasting agents by name (`countagent.Never`, `demandagent`'s),
+  so the body adds no agent path.
+- **Locks**: none new. The posting takes the document's row lock first, as
+  before; the reasons are a column of its items, written before the
+  valuations and stock rows are locked in the order every posting takes
+  them.
+- Walkthrough step 141, `step_count`, extended: in the second count, Wade
+  named no reason for the brackets' gain; Ines names FOUND as she posts,
+  FOUND on the bolts' loss is refused naming `items[0].reason_code`, the
+  differences wait for Carla's approval with FOUND kept, and the approved
+  701's line carries FOUND.
+
+**Later** (the leaf's remainder): a posted difference's reason changed
+afterwards, a reason changed while the differences wait for approval, a
+reason that decides the account (a money rule, product owner), approval
+tiers by value, a recount by a new document linked to the first, a recount
+while differences wait for approval.
+
 **S2b1** (ADR-0083, lane ship, 2026-11-19): movement types `601` (goods
 issue for a delivery, posted by shipping through
 `Endpoints.IssueForDelivery`, its reference the outbound delivery's

@@ -8783,11 +8783,19 @@ type Handler interface {
 	// `inventory.no_price` while a moving price is zero; a loss at the value it takes from the stock) and
 	// posted (document type `WA`) between the valuation class's stock and `difference` accounts (422
 	// `inventory.no_inventory_account`; the ledger's refusals, such as 422 `ledger.period_not_open`). Each
-	// line names the reason its item's count names (S2d3); a difference without a reason while the
-	// configuration now requires one of its type is refused (422 `inventory.movement_reason_required`),
-	// and the item is recounted with one; an approval completing later checks no reason again. When the
-	// value of the differences, gains and losses alike, is more than the company's
-	// `inventory_difference_tolerance` (none: zero), nothing is posted: the document is
+	// line names the reason its item's count names (S2d3), or the one the request names for the item
+	// (S2d4; `items[].reason_code`, SAP MI07's, from memory): one of the configuration's reasons of the
+	// movement type its difference posts (422 `inventory.unknown_movement_reason`), none for an item
+	// counted as its book quantity (422 `inventory.reason_without_difference`), each item once (422
+	// `inventory.unknown_item`, `inventory.duplicate_item`, each naming `items[i]`), named where the count
+	// named none and replacing the one it named otherwise; each item's reason so named or changed is kept
+	// with its count, audited (`inventory.count_document.reason`, with the reason it replaced and who
+	// named it) and posted, or posted by the approval when the differences wait for one. A difference
+	// without a reason, from its count or from the request, while the configuration now requires one of
+	// its type is refused (422 `inventory.movement_reason_required`): name it in the request, or recount
+	// the item with one; an approval completing later checks no reason again. A posted difference's reason
+	// is not changed afterwards. When the value of the differences, gains and losses alike, is more than
+	// the company's `inventory_difference_tolerance` (none: zero), nothing is posted: the document is
 	// `pending_approval`, naming the approval request (`workflow_request_id`, object type
 	// `inventory_difference`, the controller's, never the requester's) and the value asked for
 	// (`difference_value`); approval posts the differences as valued then, rejection (`rejected`) or
@@ -8800,7 +8808,7 @@ type Handler interface {
 	// (`x-agent: false`).
 	//
 	// POST /v1/physical-inventory-documents/{id}:postDifferences
-	PostPhysicalInventoryDifferences(ctx context.Context, params PostPhysicalInventoryDifferencesParams) (PostPhysicalInventoryDifferencesRes, error)
+	PostPhysicalInventoryDifferences(ctx context.Context, req OptPhysicalInventoryDifferencePosting, params PostPhysicalInventoryDifferencesParams) (PostPhysicalInventoryDifferencesRes, error)
 	// PostRevaluationRun implements postRevaluationRun operation.
 	//
 	// Values what `previewRevaluation` values and, in one transaction, posts the differences (ADR-0042,
