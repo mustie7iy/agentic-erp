@@ -145,8 +145,9 @@ func controlToAPI(warn, refuse *int32) gen.OptInternalOrderAvailabilityControl {
 }
 
 // budgetAgainstActual is the order's budget beside its actual costs, the
-// ledger's balance of the order over every year, and what remains.
-func (e *Endpoints) budgetAgainstActual(ctx context.Context, o Order, le tenancy.Entity, exp int, b orderBudget) (gen.InternalOrderBudget, error) {
+// ledger's balance of the order over every year, and what remains, with
+// its original, supplements and returns (T60o).
+func (e *Endpoints) budgetAgainstActual(ctx context.Context, tx pgx.Tx, o Order, le tenancy.Entity, exp int, b orderBudget) (gen.InternalOrderBudget, error) {
 	actual, err := e.Ledger.OrderBalance(ctx, le.ID, o.ID)
 	if err != nil {
 		return gen.InternalOrderBudget{}, fmt.Errorf("controlling: actual costs of internal order %s: %w", o.ID, err)
@@ -160,7 +161,15 @@ func (e *Endpoints) budgetAgainstActual(ctx context.Context, o Order, le tenancy
 	if err != nil {
 		return gen.InternalOrderBudget{}, fmt.Errorf("controlling: what remains of the budget of internal order %s: %w", o.ID, err)
 	}
+	figures, err := figuresOf(ctx, tx, o.ID, b.Version)
+	if err != nil {
+		return gen.InternalOrderBudget{}, err
+	}
 	out.Budget.SetTo(apitypes.Money(b.Amount, le.LocalCurrency, exp))
+	figures.overall.value = b.Amount // the figures were read at the budget's version, whose amount it is
+	out.Original.SetTo(apitypes.Money(figures.overall.original(), le.LocalCurrency, exp))
+	out.Supplements.SetTo(apitypes.Money(figures.overall.supplements, le.LocalCurrency, exp))
+	out.Returns.SetTo(apitypes.Money(figures.overall.returns, le.LocalCurrency, exp))
 	out.Remaining.SetTo(apitypes.Money(remaining, le.LocalCurrency, exp))
 	out.Exceeded = actual > b.Amount
 	if b.Amount != 0 {
@@ -182,7 +191,7 @@ func (e *Endpoints) budgetAgainstActual(ctx context.Context, o Order, le tenancy
 	if err != nil {
 		return gen.InternalOrderBudget{}, fmt.Errorf("controlling: actual costs of internal order %s by fiscal year: %w", o.ID, err)
 	}
-	out.AnnualBudgets, err = annualToAPI(b, years, le.LocalCurrency, exp)
+	out.AnnualBudgets, err = annualToAPI(b, years, figures.years, le.LocalCurrency, exp)
 	return out, errs.Wrapf(err, "controlling: annual budgets of internal order %s", o.ID)
 }
 
@@ -200,7 +209,7 @@ func (e *Endpoints) GetInternalOrderBudget(ctx context.Context, params gen.GetIn
 	if err != nil {
 		return nil, err
 	}
-	res, err := e.budgetAgainstActual(ctx, o, le, exp, b)
+	res, err := e.budgetAgainstActual(ctx, tx, o, le, exp, b)
 	if err != nil {
 		return nil, err
 	}
@@ -231,11 +240,11 @@ func (e *Endpoints) UpdateInternalOrderBudget(ctx context.Context, req *gen.Inte
 	if err != nil {
 		return nil, err
 	}
-	after, _, err := writeBudget(ctx, tx, p, budgetWrite{order: o, currency: le.LocalCurrency, exp: exp, kind: changeSet, before: before, next: next})
+	after, _, err := writeBudget(ctx, tx, p, budgetWrite{order: o, currency: le.LocalCurrency, exp: exp, kind: changeOriginal, before: before, next: next})
 	if err != nil {
 		return nil, err
 	}
-	res, err := e.budgetAgainstActual(ctx, o, le, exp, after)
+	res, err := e.budgetAgainstActual(ctx, tx, o, le, exp, after)
 	if err != nil {
 		return nil, err
 	}

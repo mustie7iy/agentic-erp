@@ -74,11 +74,12 @@ func downRefused(t *testing.T, down string, tenant uuid.UUID, rows []stmt, want 
 // budgets), batch 102S's of 000514 and 000513 (stock types), 000515
 // (proofs of delivery) and 000516 (later confirmation), batch 103S's of
 // 000517 (under-delivery tolerances), 000518 (reasons on count
-// differences) and 000519 (a material's status at a plant) and batch
-// 102F's of 000520 (a settlement run's reversal, reverted with 000510
-// too, whose table its outcomes reference) revert what their ups added,
-// so that each up applies again after its down (06 §6.4: a down reverts
-// its up, and
+// differences) and 000519 (a material's status at a plant), batch 102F's
+// of 000520 (a settlement run's reversal, reverted with 000510 too, whose
+// table its outcomes reference) and batch 103F's of 000522 and 000521 (a
+// budget change's kinds and fiscal year) revert what their ups added, so
+// that each up applies again after its down (06 §6.4: a down reverts its
+// up, and
 // TestMigrationsRevertCleanly, reverting the whole chain, would not see
 // one that left its columns behind).
 func TestDownsRevert(t *testing.T) {
@@ -127,6 +128,7 @@ func TestDownsRevert(t *testing.T) {
 		{[]string{"000518_count_difference_reasons"}, "inventory", "count_item", "reason_code", ""},
 		{[]string{"000518_count_difference_reasons"}, "inventory", "count_item_recount", "reason_code", ""},
 		{[]string{"000519_material_plant_status"}, "materials", "plant_data", "status", ""},
+		{[]string{"000522_validate_order_budget_change_kinds", "000521_order_budget_change_kinds"}, "controlling", "order_budget_change", "fiscal_year", ""},
 	} {
 		t.Run(c.names[len(c.names)-1], func(t *testing.T) {
 			tx, err := conn.Begin(ctx)

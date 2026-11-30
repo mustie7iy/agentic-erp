@@ -6958,10 +6958,15 @@ step_internal_order() {
 # shown as exceeded. She then supplements the budget and returns part of
 # it, each change a version kept in its history, and gives it an
 # availability control (T60h): a posting above its refusal limit is
-# refused. Last she gives the budget annual values (T60m): a posting the
-# overall budget would hold is refused against this fiscal year's.
+# refused. She gives the budget annual values (T60m): a posting the
+# overall budget would hold is refused against this fiscal year's. Last
+# she supplements this fiscal year's budget (T60o), which lets the
+# posting through, and a return below the year's actual costs is refused;
+# the read shows each budget's original, supplements and returns. Alex
+# reverses the posting, so the order's costs are what the settlement step
+# settles.
 step_order_budget() {
-  heading "Step 50 — An order's budget: the trade fair's order is given a budget, supplemented and partly returned; a posting above its availability control's refusal limit is refused, overall or in its fiscal year"
+  heading "Step 50 — An order's budget: the trade fair's order is given a budget, supplemented and partly returned; a posting above its availability control's refusal limit is refused, overall or in its fiscal year, until the year's budget is supplemented"
   as carla
   local order line tag
   line='"order \(.internal_order_code) \(.internal_order_name): budget \(.budget.amount // "none"), actual \(.actual.amount), remaining \(.remaining.amount // "none") \(.actual.currency)\(if .exceeded then ", exceeded" else "" end) (version \(.version))"'
@@ -7010,7 +7015,7 @@ step_order_budget() {
     "5 4000.00 37.50 30 100 above_warning"
   api 200 '.items[] | "  version \(.version) \(.kind): \(.budget_before.amount // "none") -> \(.budget.amount) \(.budget.currency)\(if .availability_control then ", limits \(.availability_control.warn_percent)/\(.availability_control.refuse_percent)" else "" end)"' \
     listInternalOrderBudgetChanges -p "id=$order"
-  expect "the budget's versions, latest first" "$(field '[.items[] | "\(.version) \(.kind)"] | join("; ")')" "5 set; 4 return; 3 supplement; 2 set; 1 set"
+  expect "the budget's versions, latest first" "$(field '[.items[] | "\(.version) \(.kind)"] | join("; ")')" "5 original; 4 return; 3 supplement; 2 original; 1 original"
   as alex
   accounts
   expense=$(account 510000)
@@ -7055,6 +7060,41 @@ step_order_budget() {
   api 200 "$years" getInternalOrderBudget -p "id=$order"
   expect "the overall budget, unchanged" "$(field '"\(.consumed_percent) \(.availability)"')" "37.50 above_warning"
   expect "this year's actual, unchanged" "$(field ".annual_budgets[] | select(.fiscal_year == $YEAR) | .actual.amount")" 1500.00
+  tag=$ETAG
+  local figures carpet
+  figures='"\(.original.amount) + \(.supplements.amount) - \(.returns.amount) = \(.budget.amount) \(.budget.currency)"'
+  say "The carpet is needed. Carla supplements this fiscal year's budget by CAD 100.00 (T60o): the year's budget and the"
+  say "overall budget move together, so the years stay within it. The change names the year:"
+  api 201 "$change" createInternalOrderBudgetChange -p "id=$order" -if-match "$tag" \
+    -body "{\"kind\": \"supplement\", \"fiscal_year\": $YEAR, \"amount\": {\"amount\": \"100.00\", \"currency\": \"CAD\"}, \"text\": \"Carpet for the stand\"}"
+  tag=$ETAG
+  expect "the year's supplement" "$(field '"\(.version) \(.kind) \(.fiscal_year) \(.budget_before.amount) \(.budget.amount) \(.change.amount)"')" \
+    "7 supplement $YEAR 4000.00 4100.00 100.00"
+  as alex
+  say "Alex posts the carpet's CAD 600.00 again: this year it costs CAD 2,100.00 of the year's CAD 2,100.00, within the"
+  say "refusal limit, so the entry is posted:"
+  api 201 '"journal entry \(.document_number) on \(.posting_date)"' postJournalEntry \
+    -body "{\"legal_entity_id\": \"$LE\", \"document_date\": \"$TODAY\", \"posting_date\": \"$TODAY\", \"currency\": \"CAD\", \"lines\": [{\"account_id\": \"$expense\", \"amount\": {\"amount\": \"600.00\", \"currency\": \"CAD\"}, \"internal_order_id\": \"$order\"}, {\"account_id\": \"$bank\", \"amount\": {\"amount\": \"-600.00\", \"currency\": \"CAD\"}}]}"
+  carpet=$(field .id)
+  as carla
+  say "The year's budget is used now: none of it may be returned, so a return of CAD 50.00 is refused:"
+  refused 409 controlling.order_budget_return_too_large createInternalOrderBudgetChange -p "id=$order" -if-match "$tag" \
+    -body "{\"kind\": \"return\", \"fiscal_year\": $YEAR, \"amount\": {\"amount\": \"50.00\", \"currency\": \"CAD\"}}"
+  expect "what may be returned" "$(field .detail)" \
+    "At most 0.00 CAD of fiscal year $YEAR's budget may be returned: the year's budget less the order's actual costs in that fiscal year."
+  say "Each budget's read shows its original, the supplements added and the returns taken off: overall the CAD 5,000.00"
+  say "Carla entered last, CAD 1,100.00 supplemented and CAD 2,000.00 returned; this year CAD 2,000.00 and CAD 100.00:"
+  api 200 "\"overall: \"+($figures), (.annual_budgets[] | \"  \\(.fiscal_year): \"+($figures))" getInternalOrderBudget -p "id=$order"
+  expect "the overall budget's figures" "$(field "$figures")" "5000.00 + 1100.00 - 2000.00 = 4100.00 CAD"
+  expect "the years' figures" "$(field "[.annual_budgets[] | \"\\(.fiscal_year): \"+($figures)] | join(\"; \")")" \
+    "$YEAR: 2000.00 + 100.00 - 0.00 = 2100.00 CAD; $next: 2000.00 + 0.00 - 0.00 = 2000.00 CAD"
+  as alex
+  say "The carpet's supplier cancels the order; Alex reverses its entry, and the fair's costs are CAD 1,500.00 again:"
+  QUIET=1 api 200 '' getJournalEntry -p "id=$carpet"
+  api 200 '"journal entry \(.document_number) of \(.posting_date): the carpet reversed"' reverseJournalEntry -p "id=$carpet" -if-match "$ETAG" -body '{}'
+  as carla
+  api 200 "$line" getInternalOrderBudget -p "id=$order"
+  expect "the order's actual costs, the carpet reversed" "$(field .actual.amount)" 1500.00
   passed
 }
 
@@ -7155,7 +7195,7 @@ step_order_settlement() {
   say "The order's balance is zero, and the cost center's report shows the cost:"
   api 200 '"order \(.internal_order_code), \(.fiscal_year): debit \(.totals.debit.amount), credit \(.totals.credit.amount), balance \(.totals.balance.amount) \(.totals.balance.currency)"' \
     listInternalOrderBalances -p "internal_order_id=$order" -p "fiscal_year=$YEAR"
-  expect "the settled order's totals" "$(field '"\(.totals.debit.amount) \(.totals.credit.amount) \(.totals.balance.amount) \(.totals.balance.currency)"')" "1500.00 1500.00 0.00 CAD"
+  expect "the settled order's totals" "$(field '"\(.totals.debit.amount) \(.totals.credit.amount) \(.totals.balance.amount) \(.totals.balance.currency)"')" "2100.00 2100.00 0.00 CAD"
   after=$(center_costs "$cc" "$expense")
   say "cost center CC-1100 on account 510000: $(cents_plain $((after - before))) CAD more than before the settlement"
   expect "the cost the cost center's report gained, in cents" "$((after - before))" 150000
@@ -7169,7 +7209,7 @@ step_order_settlement() {
     reverseInternalOrderSettlement -p "id=$order" -p "settlement_id=$settlement" -if-match "$tag"
   expect "the reversal names its entry" "$(field '.reversal_journal_entry_id != null')" true
   QUIET=1 api 200 '' listInternalOrderBalances -p "internal_order_id=$order" -p "fiscal_year=$YEAR"
-  expect "the order's balance restored" "$(field '"\(.totals.debit.amount) \(.totals.credit.amount) \(.totals.balance.amount)"')" "3000.00 1500.00 1500.00"
+  expect "the order's balance restored" "$(field '"\(.totals.debit.amount) \(.totals.credit.amount) \(.totals.balance.amount)"')" "3600.00 2100.00 1500.00"
   expect "the cost center's cost taken back, in cents" "$(( $(center_costs "$cc" "$expense") - before ))" 0
   say "A settlement is reversed once:"
   refused 409 controlling.settlement_reversed reverseInternalOrderSettlement -p "id=$order" -p "settlement_id=$settlement" -if-match "$tag"

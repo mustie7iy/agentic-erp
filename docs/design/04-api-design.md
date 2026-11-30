@@ -444,7 +444,12 @@ above the warning limit is published as `InternalOrderBudgetWarned`. `POST
 returns the budget at its version (409 `controlling.order_budget_missing`
 without one, 409 `controlling.order_budget_return_too_large` below the
 actual), answering 201 with the change and the budget's new version as
-`ETag`; `GET` on the same path lists every version since T60h.
+`ETag`; `GET` on the same path lists every version since T60h. Since
+T60o a supplement or return may name a `fiscal_year`, whose budget moves
+with the overall one (409 `controlling.order_budget_annual_missing` for a
+budget without annual budgets), each change carries its kind
+(`original`, `supplement`, `return`) and the read gives each budget's
+`original`, `supplements` and `returns`.
 
 An order's settlement rule (ADR-0064 §3, T60d) is likewise a part of the
 order: `PATCH /v1/internal-orders/{id}/settlement-rule`

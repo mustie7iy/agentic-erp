@@ -4013,9 +4013,16 @@
         "c": []
        },
        {
+        "s": "D",
+        "t": "A controller supplements or returns an internal order's budget overall or for one fiscal year, the year's budget and the overall budget moving together, and reads each budget's original, supplements and returns; every change carries its kind (original, supplement, return), and a year's return is refused below the order's actual costs in that year",
+        "r": "T60o · docs/design/adr/0064-internal-orders-and-allocations.md As built T60o · migrations 000521, 000522 · internal/controlling/budgetchanges.go, budgetfigures.go, annualbudget.go · POST /v1/internal-orders/{id}/budget-changes fiscal_year · scripts/walkthrough.sh step_order_budget",
+        "src": "split:T60c · adr:ADR-0064",
+        "c": []
+       },
+       {
         "s": "T",
-        "t": "later: order budget variants: supplements, returns and transfers of an annual budget, commitments counted against the budget, tolerances by activity group in a budget profile, approval of budget changes, a warning on the posting's own answer",
-        "r": "docs/design/plan-breadth-week1.md §T60c, Later · docs/design/plan-depth-1.md §T60h, Later",
+        "t": "later: order budget variants: transfers of a budget between fiscal years or between orders, commitments counted against the budget, tolerances by activity group in a budget profile, approval of budget changes, a warning on the posting's own answer",
+        "r": "docs/design/plan-breadth-week1.md §T60c, Later · docs/design/plan-depth-1.md §T60h, Later · ADR-0064 As built T60o",
         "src": "po:2026-11-10 · design:07 §7.6 · adr:ADR-0050",
         "c": []
        }
