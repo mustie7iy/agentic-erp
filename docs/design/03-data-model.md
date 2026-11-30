@@ -6874,6 +6874,8 @@ erDiagram
     text kind "create, update, block, unblock"
     jsonb payload
     jsonb possible_duplicates
+    bool duplicate_confirmation_required
+    uuid duplicates_confirmed_by
     text status "pending, applied, rejected, cancelled"
     uuid workflow_request_id "workflow" }
   plant_data { uuid material_id PK
@@ -7006,7 +7008,21 @@ erDiagram
   The application writes changes and their status; it deletes none.
   `materials.material.status` gains `pending` (000374, validated by
   000375), and `material_normalized_description` serves the duplicate
-  check by `platform.normalized_text(description)`.
+  check by `platform.normalized_text(description)`. S1b2 (migrations
+  000522 to 000524): a create change that lists a similar material
+  (a possible duplicate of reason `similar_description`) requires its
+  material confirmed no duplicate (`duplicate_confirmation_required`, a
+  create's only, `material_change_confirmation_kind_check`), and
+  `duplicates_confirmed_by` and `_at` say who confirmed it and when,
+  together and only of such a change
+  (`material_change_duplicates_confirmed_check`); the possible duplicates
+  carry their `reason`, `score` and `matched_description` (a change
+  listed before carries none: materials of the same description). The
+  extension `pg_trgm` and two GiST trigram indexes led by `tenant_id`
+  serve the similarity check: `material_description_similar` on
+  materials' default descriptions and `material_description_text_similar`
+  on their further descriptions by language, not removed. The down
+  refuses while a change requires a confirmation.
 - `materials.outbox`, `materials.inbox`: the context's events
   (`MaterialChanged`, `MaterialChangeChanged`).
 - Permissions `materials.material.read` and `.write`, and the approval

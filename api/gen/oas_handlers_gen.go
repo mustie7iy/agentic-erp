@@ -3667,10 +3667,12 @@ func (s *Server) handleApplyPlanBatchRequest(args [0]string, argsEscaped bool, w
 // `approved`, a partner change is applied, a change request becomes `approved`, a manual journal entry
 // is posted, a bank statement line is posted, a tax return becomes `approved` by a holder of
 // `tax_manager` who did not prepare it, an S&OP plan version (`sop_plan`) becomes `fixed`, fixed by
-// the approver of the last step). A manual entry is checked again as it is posted: when that refuses
-// it (409 `ledger.period_not_open`, 422 `ledger.account_not_postable` and the like, whose fields name
-// the parked entry's), the approval is refused and the request stays pending; so is a bank statement
-// line's posting (`bank_clearing`) and a GR/IR clearing's (`gr_ir_clearing`, 409
+// the approver of the last step). A material change whose new material must first be confirmed no
+// duplicate of a similar one is not approved until it is (409 `materials.duplicate_unconfirmed`;
+// `confirmMaterialChangeNotDuplicate`). A manual entry is checked again as it is posted: when that
+// refuses it (409 `ledger.period_not_open`, 422 `ledger.account_not_postable` and the like, whose
+// fields name the parked entry's), the approval is refused and the request stays pending; so is a bank
+// statement line's posting (`bank_clearing`) and a GR/IR clearing's (`gr_ir_clearing`, 409
 // `ledger.gr_ir_clearing_outdated` when a position moved since it was proposed), and whoever matched
 // the line by hand cannot approve its posting (403 `workflow.segregation_of_duties`). A payment run's
 // release (`payment_run_release`) is approved by a holder of the release role who did not propose the
@@ -12704,6 +12706,212 @@ func (s *Server) handleConfirmDunningRunRequest(args [1]string, argsEscaped bool
 	}
 
 	if err := encodeConfirmDunningRunResponse(response, w, span); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
+// handleConfirmMaterialChangeNotDuplicateRequest handles confirmMaterialChangeNotDuplicate operation.
+//
+// Confirms that a pending create change's material is no duplicate of the similar materials it lists
+// (`possible_duplicates` of reason `similar_description`; ADR-0082 As built S1b2), with the caller's
+// version of the change (`If-Match`; 412 when another step came first). Only a change whose
+// `duplicate_confirmation_required` is true and that nobody has confirmed yet is confirmed (409
+// `materials.nothing_to_confirm` otherwise), and only while it is pending (409
+// `materials.invalid_status`). Its requester confirms it, or a holder of `materials.change.approve`
+// (403 `materials.confirmation_not_allowed` for anyone else). Until it is confirmed, approving its
+// approval request is refused (409 `materials.duplicate_unconfirmed` on `approveApprovalRequest`);
+// rejecting or withdrawing it is not. The change keeps who confirmed it and when
+// (`duplicates_confirmed_by`, `duplicates_confirmed_at`); audited, and published as
+// MaterialChangeChanged (`duplicate_confirmation` `confirmed`). People decide a duplicate, never an
+// agent (`x-agent: false`).
+//
+// POST /v1/material-changes/{id}:confirmNotDuplicate
+func (s *Server) handleConfirmMaterialChangeNotDuplicateRequest(args [1]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("confirmMaterialChangeNotDuplicate"),
+		semconv.HTTPRequestMethodKey.String("POST"),
+		semconv.HTTPRouteKey.String("/v1/material-changes/{id}:confirmNotDuplicate"),
+	}
+	// Add attributes from config.
+	otelAttrs = append(otelAttrs, s.cfg.Attributes...)
+
+	// Start a span for this request.
+	ctx, span := s.cfg.Tracer.Start(r.Context(), ConfirmMaterialChangeNotDuplicateOperation,
+		trace.WithAttributes(otelAttrs...),
+		serverSpanKind,
+	)
+	defer span.End()
+
+	// Add Labeler to context.
+	labeler := &Labeler{attrs: otelAttrs}
+	ctx = contextWithLabeler(ctx, labeler)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		elapsedDuration := time.Since(startTime)
+
+		attrSet := labeler.AttributeSet()
+		attrs := attrSet.ToSlice()
+		code := statusWriter.status
+		if code != 0 {
+			codeAttr := semconv.HTTPResponseStatusCode(code)
+			attrs = append(attrs, codeAttr)
+			span.SetAttributes(attrs...)
+		}
+		attrOpt := metric.WithAttributes(attrs...)
+
+		// Increment request counter.
+		s.requests.Add(ctx, 1, attrOpt)
+
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		s.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), attrOpt)
+	}()
+
+	var (
+		recordError = func(stage string, err error) {
+			span.RecordError(err)
+
+			// https://opentelemetry.io/docs/specs/semconv/http/http-spans/#status
+			// Span Status MUST be left unset if HTTP status code was in the 1xx, 2xx or 3xx ranges,
+			// unless there was another error (e.g., network error receiving the response body; or 3xx codes with
+			// max redirects exceeded), in which case status MUST be set to Error.
+			code := statusWriter.status
+			if code < 100 || code >= 500 {
+				span.SetStatus(codes.Error, stage)
+			}
+
+			attrSet := labeler.AttributeSet()
+			attrs := attrSet.ToSlice()
+			if code != 0 {
+				attrs = append(attrs, semconv.HTTPResponseStatusCode(code))
+			}
+
+			s.errors.Add(ctx, 1, metric.WithAttributes(attrs...))
+		}
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: ConfirmMaterialChangeNotDuplicateOperation,
+			ID:   "confirmMaterialChangeNotDuplicate",
+		}
+	)
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			sctx, ok, err := s.securityOidc(ctx, ConfirmMaterialChangeNotDuplicateOperation, r)
+			if err != nil {
+				err = &ogenerrors.SecurityError{
+					OperationContext: opErrContext,
+					Security:         "Oidc",
+					Err:              err,
+				}
+				defer recordError("Security:Oidc", err)
+				s.cfg.ErrorHandler(ctx, w, r, err)
+				return
+			}
+			if ok {
+				satisfied[0] |= 1 << 0
+				ctx = sctx
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			err = &ogenerrors.SecurityError{
+				OperationContext: opErrContext,
+				Err:              ogenerrors.ErrSecurityRequirementIsNotSatisfied,
+			}
+			defer recordError("Security", err)
+			s.cfg.ErrorHandler(ctx, w, r, err)
+			return
+		}
+	}
+	params, err := decodeConfirmMaterialChangeNotDuplicateParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+
+	var response ConfirmMaterialChangeNotDuplicateRes
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    ConfirmMaterialChangeNotDuplicateOperation,
+			OperationSummary: "Confirm a new material is no duplicate",
+			OperationID:      "confirmMaterialChangeNotDuplicate",
+			Body:             nil,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "id",
+					In:   "path",
+				}: params.ID,
+				{
+					Name: "If-Match",
+					In:   "header",
+				}: params.IfMatch,
+				{
+					Name: "Idempotency-Key",
+					In:   "header",
+				}: params.IdempotencyKey,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = struct{}
+			Params   = ConfirmMaterialChangeNotDuplicateParams
+			Response = ConfirmMaterialChangeNotDuplicateRes
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackConfirmMaterialChangeNotDuplicateParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.ConfirmMaterialChangeNotDuplicate(ctx, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.ConfirmMaterialChangeNotDuplicate(ctx, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeConfirmMaterialChangeNotDuplicateResponse(response, w, span); err != nil {
 		defer recordError("EncodeResponse", err)
 		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
 			s.cfg.ErrorHandler(ctx, w, r, err)
@@ -24759,8 +24967,17 @@ func (s *Server) handleCreateLegalEntityRequest(args [0]string, argsEscaped bool
 // one whose create change was rejected or withdrawn aside (`possible_duplicates`); a material with
 // such a description is refused (409 `materials.duplicate_description`, naming them) unless the
 // request sets `confirm_duplicate`. Two requests with one description wait for one another, so the
-// second finds the first. Audited, and published as MaterialChanged and MaterialChangeChanged. A retry
-// with the same `Idempotency-Key` answers the material created. Human-only (`x-agent: false`).
+// second finds the first. While the configuration sets
+// `materials.duplicate_check.similarity_threshold` (30 to 100 percent, tier 2; absent, the check is
+// off), the change also lists, as `similar_description`, the materials one of whose descriptions in
+// the new material's `description_language`, its default one or a further one, is at least that
+// similar to its `description` (`score`; ADR-0082 As built S1b2), the most similar first, at most 20
+// duplicates in all; such a material is not refused, but its change is approved only once its
+// requester or an approver confirms it is no duplicate (`duplicate_confirmation_required`,
+// `confirmMaterialChangeNotDuplicate`). Two requests of the tenant checked for similar materials wait
+// for one another, so the second finds the first. Audited, and published as MaterialChanged and
+// MaterialChangeChanged. A retry with the same `Idempotency-Key` answers the material created.
+// Human-only (`x-agent: false`).
 //
 // POST /v1/materials
 func (s *Server) handleCreateMaterialRequest(args [0]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {

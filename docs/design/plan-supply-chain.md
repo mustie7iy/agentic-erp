@@ -412,10 +412,47 @@ by description are listed for the approver, and blocking applies at once.
   as approvals refuses it).
 
 **Later for Governance for materials:** approval by plant or material
-type, a configurable approver role and multi-step policies; a fuzzy
-duplicate check (similar, not equal, descriptions; SAP MDG's match
-profiles); field-level change tracking for downstream systems (change
-pointers, ALE distribution); mass changes.
+type, a configurable approver role and multi-step policies; field-level
+change tracking for downstream systems (change pointers, ALE
+distribution); mass changes. (A fuzzy duplicate check split off as
+S1b2.)
+
+### S1b2 Similar descriptions in the duplicate check (governance variants, first slice)
+
+**Capability.** A master data specialist requesting a material, and the
+process owner approving it, see the existing materials whose description
+is similar to the new one's, not only equal, with how similar each is;
+while there are any, one of them confirms the new material is no
+duplicate before it is approved.
+
+- **Adds** (lane matdup, 2026-11-29; the tracker's "later: material
+  governance variants" split, its fuzzy duplicate check; decided by
+  default, ADR-0082 As built S1b2): the configuration's
+  `materials.duplicate_check.similarity_threshold` (30 to 100 percent,
+  tier 2, absent by default: the check off); pg_trgm's trigram similarity
+  of the new default description with the tenant's descriptions in its
+  language, default and further ones; `reason`, `score` and
+  `matched_description` on `MaterialDuplicate`;
+  `duplicate_confirmation_required`, `duplicates_confirmed_by`, `_at` on
+  `MaterialChange`; `POST /v1/material-changes/{id}:confirmNotDuplicate`
+  (the requester or an approver); 409 `materials.duplicate_unconfirmed` on
+  the approval, `materials.nothing_to_confirm`, 403
+  `materials.confirmation_not_allowed`;
+  `MaterialChangeChanged.duplicate_confirmation`; migrations 000522 to
+  000524 (the extension, the change's columns, two GiST indexes).
+- **Walkthrough:** extends `step_material_governance` (step 123).
+- **Acceptance:** without the setting nothing changes; with it a
+  material whose description nearly matches another's is created, its
+  change lists the other with its score, its approval is refused until
+  its requester confirms it is no duplicate, and is then approved; the
+  same description is listed first, as before; another language's
+  description, a removed one and a rejected create's material are not
+  listed; two similar requests at once find each other.
+- **Later:** the check on a change of the description; across languages;
+  the new material's further descriptions compared too; a manufacturer
+  part number and its match; match profiles with weighted fields (SAP
+  MDG, from memory); the SAP load's materials checked; merging
+  duplicates.
 
 ### S1c Stock by location and goods movements (pilot)
 

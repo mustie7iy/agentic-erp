@@ -68760,6 +68760,196 @@ func (s *ConfirmDunningRunUnprocessableEntity) UnmarshalJSON(data []byte) error 
 	return s.Decode(d)
 }
 
+// Encode encodes ConfirmMaterialChangeNotDuplicateBadRequest as json.
+func (s *ConfirmMaterialChangeNotDuplicateBadRequest) Encode(e *jx.Encoder) {
+	unwrapped := (*Problem)(s)
+
+	unwrapped.Encode(e)
+}
+
+// Decode decodes ConfirmMaterialChangeNotDuplicateBadRequest from json.
+func (s *ConfirmMaterialChangeNotDuplicateBadRequest) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode ConfirmMaterialChangeNotDuplicateBadRequest to nil")
+	}
+	var unwrapped Problem
+	if err := func() error {
+		if err := unwrapped.Decode(d); err != nil {
+			return err
+		}
+		return nil
+	}(); err != nil {
+		return errors.Wrap(err, "alias")
+	}
+	*s = ConfirmMaterialChangeNotDuplicateBadRequest(unwrapped)
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s *ConfirmMaterialChangeNotDuplicateBadRequest) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *ConfirmMaterialChangeNotDuplicateBadRequest) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode encodes ConfirmMaterialChangeNotDuplicateForbidden as json.
+func (s *ConfirmMaterialChangeNotDuplicateForbidden) Encode(e *jx.Encoder) {
+	unwrapped := (*Problem)(s)
+
+	unwrapped.Encode(e)
+}
+
+// Decode decodes ConfirmMaterialChangeNotDuplicateForbidden from json.
+func (s *ConfirmMaterialChangeNotDuplicateForbidden) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode ConfirmMaterialChangeNotDuplicateForbidden to nil")
+	}
+	var unwrapped Problem
+	if err := func() error {
+		if err := unwrapped.Decode(d); err != nil {
+			return err
+		}
+		return nil
+	}(); err != nil {
+		return errors.Wrap(err, "alias")
+	}
+	*s = ConfirmMaterialChangeNotDuplicateForbidden(unwrapped)
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s *ConfirmMaterialChangeNotDuplicateForbidden) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *ConfirmMaterialChangeNotDuplicateForbidden) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode encodes ConfirmMaterialChangeNotDuplicateNotFound as json.
+func (s *ConfirmMaterialChangeNotDuplicateNotFound) Encode(e *jx.Encoder) {
+	unwrapped := (*Problem)(s)
+
+	unwrapped.Encode(e)
+}
+
+// Decode decodes ConfirmMaterialChangeNotDuplicateNotFound from json.
+func (s *ConfirmMaterialChangeNotDuplicateNotFound) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode ConfirmMaterialChangeNotDuplicateNotFound to nil")
+	}
+	var unwrapped Problem
+	if err := func() error {
+		if err := unwrapped.Decode(d); err != nil {
+			return err
+		}
+		return nil
+	}(); err != nil {
+		return errors.Wrap(err, "alias")
+	}
+	*s = ConfirmMaterialChangeNotDuplicateNotFound(unwrapped)
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s *ConfirmMaterialChangeNotDuplicateNotFound) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *ConfirmMaterialChangeNotDuplicateNotFound) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode encodes ConfirmMaterialChangeNotDuplicatePreconditionFailed as json.
+func (s *ConfirmMaterialChangeNotDuplicatePreconditionFailed) Encode(e *jx.Encoder) {
+	unwrapped := (*Problem)(s)
+
+	unwrapped.Encode(e)
+}
+
+// Decode decodes ConfirmMaterialChangeNotDuplicatePreconditionFailed from json.
+func (s *ConfirmMaterialChangeNotDuplicatePreconditionFailed) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode ConfirmMaterialChangeNotDuplicatePreconditionFailed to nil")
+	}
+	var unwrapped Problem
+	if err := func() error {
+		if err := unwrapped.Decode(d); err != nil {
+			return err
+		}
+		return nil
+	}(); err != nil {
+		return errors.Wrap(err, "alias")
+	}
+	*s = ConfirmMaterialChangeNotDuplicatePreconditionFailed(unwrapped)
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s *ConfirmMaterialChangeNotDuplicatePreconditionFailed) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *ConfirmMaterialChangeNotDuplicatePreconditionFailed) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode encodes ConfirmMaterialChangeNotDuplicatePreconditionRequired as json.
+func (s *ConfirmMaterialChangeNotDuplicatePreconditionRequired) Encode(e *jx.Encoder) {
+	unwrapped := (*Problem)(s)
+
+	unwrapped.Encode(e)
+}
+
+// Decode decodes ConfirmMaterialChangeNotDuplicatePreconditionRequired from json.
+func (s *ConfirmMaterialChangeNotDuplicatePreconditionRequired) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode ConfirmMaterialChangeNotDuplicatePreconditionRequired to nil")
+	}
+	var unwrapped Problem
+	if err := func() error {
+		if err := unwrapped.Decode(d); err != nil {
+			return err
+		}
+		return nil
+	}(); err != nil {
+		return errors.Wrap(err, "alias")
+	}
+	*s = ConfirmMaterialChangeNotDuplicatePreconditionRequired(unwrapped)
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s *ConfirmMaterialChangeNotDuplicatePreconditionRequired) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *ConfirmMaterialChangeNotDuplicatePreconditionRequired) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
 // Encode encodes ConfirmOutboundDeliveryProofOfDeliveryBadRequest as json.
 func (s *ConfirmOutboundDeliveryProofOfDeliveryBadRequest) Encode(e *jx.Encoder) {
 	unwrapped := (*Problem)(s)
@@ -204992,6 +205182,22 @@ func (s *MaterialChange) encodeFields(e *jx.Encoder) {
 		e.ArrEnd()
 	}
 	{
+		e.FieldStart("duplicate_confirmation_required")
+		e.Bool(s.DuplicateConfirmationRequired)
+	}
+	{
+		if s.DuplicatesConfirmedBy.Set {
+			e.FieldStart("duplicates_confirmed_by")
+			s.DuplicatesConfirmedBy.Encode(e)
+		}
+	}
+	{
+		if s.DuplicatesConfirmedAt.Set {
+			e.FieldStart("duplicates_confirmed_at")
+			s.DuplicatesConfirmedAt.Encode(e, json.EncodeDateTime)
+		}
+	}
+	{
 		if s.WorkflowRequestID.Set {
 			e.FieldStart("workflow_request_id")
 			s.WorkflowRequestID.Encode(e)
@@ -205009,7 +205215,7 @@ func (s *MaterialChange) encodeFields(e *jx.Encoder) {
 	}
 }
 
-var jsonFieldsNameOfMaterialChange = [18]string{
+var jsonFieldsNameOfMaterialChange = [21]string{
 	0:  "id",
 	1:  "version",
 	2:  "created_at",
@@ -205025,9 +205231,12 @@ var jsonFieldsNameOfMaterialChange = [18]string{
 	12: "requested",
 	13: "reason",
 	14: "possible_duplicates",
-	15: "workflow_request_id",
-	16: "requested_by",
-	17: "applied_at",
+	15: "duplicate_confirmation_required",
+	16: "duplicates_confirmed_by",
+	17: "duplicates_confirmed_at",
+	18: "workflow_request_id",
+	19: "requested_by",
+	20: "applied_at",
 }
 
 // Decode decodes MaterialChange from json.
@@ -205221,6 +205430,38 @@ func (s *MaterialChange) Decode(d *jx.Decoder) error {
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"possible_duplicates\"")
 			}
+		case "duplicate_confirmation_required":
+			requiredBitSet[1] |= 1 << 7
+			if err := func() error {
+				v, err := d.Bool()
+				s.DuplicateConfirmationRequired = bool(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"duplicate_confirmation_required\"")
+			}
+		case "duplicates_confirmed_by":
+			if err := func() error {
+				s.DuplicatesConfirmedBy.Reset()
+				if err := s.DuplicatesConfirmedBy.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"duplicates_confirmed_by\"")
+			}
+		case "duplicates_confirmed_at":
+			if err := func() error {
+				s.DuplicatesConfirmedAt.Reset()
+				if err := s.DuplicatesConfirmedAt.Decode(d, json.DecodeDateTime); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"duplicates_confirmed_at\"")
+			}
 		case "workflow_request_id":
 			if err := func() error {
 				s.WorkflowRequestID.Reset()
@@ -205232,7 +205473,7 @@ func (s *MaterialChange) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"workflow_request_id\"")
 			}
 		case "requested_by":
-			requiredBitSet[2] |= 1 << 0
+			requiredBitSet[2] |= 1 << 3
 			if err := func() error {
 				v, err := json.DecodeUUID(d)
 				s.RequestedBy = v
@@ -205264,8 +205505,8 @@ func (s *MaterialChange) Decode(d *jx.Decoder) error {
 	var failures []validate.FieldError
 	for i, mask := range [3]uint8{
 		0b11011111,
-		0b01111111,
-		0b00000001,
+		0b11111111,
+		0b00001000,
 	} {
 		if result := (requiredBitSet[i] & mask) ^ mask; result != 0 {
 			// Mask only required fields and check equality to mask using XOR.
@@ -207881,12 +208122,27 @@ func (s *MaterialDuplicate) encodeFields(e *jx.Encoder) {
 		e.FieldStart("description")
 		e.Str(s.Description)
 	}
+	{
+		e.FieldStart("reason")
+		e.Str(s.Reason)
+	}
+	{
+		e.FieldStart("score")
+		e.Int(s.Score)
+	}
+	{
+		e.FieldStart("matched_description")
+		e.Str(s.MatchedDescription)
+	}
 }
 
-var jsonFieldsNameOfMaterialDuplicate = [3]string{
+var jsonFieldsNameOfMaterialDuplicate = [6]string{
 	0: "material_id",
 	1: "number",
 	2: "description",
+	3: "reason",
+	4: "score",
+	5: "matched_description",
 }
 
 // Decode decodes MaterialDuplicate from json.
@@ -207934,6 +208190,42 @@ func (s *MaterialDuplicate) Decode(d *jx.Decoder) error {
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"description\"")
 			}
+		case "reason":
+			requiredBitSet[0] |= 1 << 3
+			if err := func() error {
+				v, err := d.Str()
+				s.Reason = string(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"reason\"")
+			}
+		case "score":
+			requiredBitSet[0] |= 1 << 4
+			if err := func() error {
+				v, err := d.Int()
+				s.Score = int(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"score\"")
+			}
+		case "matched_description":
+			requiredBitSet[0] |= 1 << 5
+			if err := func() error {
+				v, err := d.Str()
+				s.MatchedDescription = string(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"matched_description\"")
+			}
 		default:
 			return d.Skip()
 		}
@@ -207944,7 +208236,7 @@ func (s *MaterialDuplicate) Decode(d *jx.Decoder) error {
 	// Validate required fields.
 	var failures []validate.FieldError
 	for i, mask := range [1]uint8{
-		0b00000111,
+		0b00111111,
 	} {
 		if result := (requiredBitSet[i] & mask) ^ mask; result != 0 {
 			// Mask only required fields and check equality to mask using XOR.

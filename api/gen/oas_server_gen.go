@@ -287,10 +287,12 @@ type Handler interface {
 	// `approved`, a partner change is applied, a change request becomes `approved`, a manual journal entry
 	// is posted, a bank statement line is posted, a tax return becomes `approved` by a holder of
 	// `tax_manager` who did not prepare it, an S&OP plan version (`sop_plan`) becomes `fixed`, fixed by
-	// the approver of the last step). A manual entry is checked again as it is posted: when that refuses
-	// it (409 `ledger.period_not_open`, 422 `ledger.account_not_postable` and the like, whose fields name
-	// the parked entry's), the approval is refused and the request stays pending; so is a bank statement
-	// line's posting (`bank_clearing`) and a GR/IR clearing's (`gr_ir_clearing`, 409
+	// the approver of the last step). A material change whose new material must first be confirmed no
+	// duplicate of a similar one is not approved until it is (409 `materials.duplicate_unconfirmed`;
+	// `confirmMaterialChangeNotDuplicate`). A manual entry is checked again as it is posted: when that
+	// refuses it (409 `ledger.period_not_open`, 422 `ledger.account_not_postable` and the like, whose
+	// fields name the parked entry's), the approval is refused and the request stays pending; so is a bank
+	// statement line's posting (`bank_clearing`) and a GR/IR clearing's (`gr_ir_clearing`, 409
 	// `ledger.gr_ir_clearing_outdated` when a position moved since it was proposed), and whoever matched
 	// the line by hand cannot approve its posting (403 `workflow.segregation_of_duties`). A payment run's
 	// release (`payment_run_release`) is approved by a holder of the release role who did not propose the
@@ -966,6 +968,23 @@ type Handler interface {
 	//
 	// POST /v1/dunning-runs/{id}:confirm
 	ConfirmDunningRun(ctx context.Context, params ConfirmDunningRunParams) (ConfirmDunningRunRes, error)
+	// ConfirmMaterialChangeNotDuplicate implements confirmMaterialChangeNotDuplicate operation.
+	//
+	// Confirms that a pending create change's material is no duplicate of the similar materials it lists
+	// (`possible_duplicates` of reason `similar_description`; ADR-0082 As built S1b2), with the caller's
+	// version of the change (`If-Match`; 412 when another step came first). Only a change whose
+	// `duplicate_confirmation_required` is true and that nobody has confirmed yet is confirmed (409
+	// `materials.nothing_to_confirm` otherwise), and only while it is pending (409
+	// `materials.invalid_status`). Its requester confirms it, or a holder of `materials.change.approve`
+	// (403 `materials.confirmation_not_allowed` for anyone else). Until it is confirmed, approving its
+	// approval request is refused (409 `materials.duplicate_unconfirmed` on `approveApprovalRequest`);
+	// rejecting or withdrawing it is not. The change keeps who confirmed it and when
+	// (`duplicates_confirmed_by`, `duplicates_confirmed_at`); audited, and published as
+	// MaterialChangeChanged (`duplicate_confirmation` `confirmed`). People decide a duplicate, never an
+	// agent (`x-agent: false`).
+	//
+	// POST /v1/material-changes/{id}:confirmNotDuplicate
+	ConfirmMaterialChangeNotDuplicate(ctx context.Context, params ConfirmMaterialChangeNotDuplicateParams) (ConfirmMaterialChangeNotDuplicateRes, error)
 	// ConfirmOutboundDeliveryProofOfDelivery implements confirmOutboundDeliveryProofOfDelivery operation.
 	//
 	// Records the customer's proof of delivery of a goods-issued outbound delivery (S2a2; ADR-0083 As
@@ -2395,8 +2414,17 @@ type Handler interface {
 	// one whose create change was rejected or withdrawn aside (`possible_duplicates`); a material with
 	// such a description is refused (409 `materials.duplicate_description`, naming them) unless the
 	// request sets `confirm_duplicate`. Two requests with one description wait for one another, so the
-	// second finds the first. Audited, and published as MaterialChanged and MaterialChangeChanged. A retry
-	// with the same `Idempotency-Key` answers the material created. Human-only (`x-agent: false`).
+	// second finds the first. While the configuration sets
+	// `materials.duplicate_check.similarity_threshold` (30 to 100 percent, tier 2; absent, the check is
+	// off), the change also lists, as `similar_description`, the materials one of whose descriptions in
+	// the new material's `description_language`, its default one or a further one, is at least that
+	// similar to its `description` (`score`; ADR-0082 As built S1b2), the most similar first, at most 20
+	// duplicates in all; such a material is not refused, but its change is approved only once its
+	// requester or an approver confirms it is no duplicate (`duplicate_confirmation_required`,
+	// `confirmMaterialChangeNotDuplicate`). Two requests of the tenant checked for similar materials wait
+	// for one another, so the second finds the first. Audited, and published as MaterialChanged and
+	// MaterialChangeChanged. A retry with the same `Idempotency-Key` answers the material created.
+	// Human-only (`x-agent: false`).
 	//
 	// POST /v1/materials
 	CreateMaterial(ctx context.Context, req *MaterialCreate, params CreateMaterialParams) (CreateMaterialRes, error)

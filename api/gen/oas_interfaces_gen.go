@@ -237,6 +237,10 @@ type ConfirmDunningRunRes interface {
 	confirmDunningRunRes()
 }
 
+type ConfirmMaterialChangeNotDuplicateRes interface {
+	confirmMaterialChangeNotDuplicateRes()
+}
+
 type ConfirmOutboundDeliveryProofOfDeliveryRes interface {
 	confirmOutboundDeliveryProofOfDeliveryRes()
 }

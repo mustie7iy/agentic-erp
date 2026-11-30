@@ -29232,6 +29232,66 @@ type ConfirmDunningRunUnprocessableEntity Problem
 
 func (*ConfirmDunningRunUnprocessableEntity) confirmDunningRunRes() {}
 
+type ConfirmMaterialChangeNotDuplicateBadRequest Problem
+
+func (*ConfirmMaterialChangeNotDuplicateBadRequest) confirmMaterialChangeNotDuplicateRes() {}
+
+type ConfirmMaterialChangeNotDuplicateForbidden Problem
+
+func (*ConfirmMaterialChangeNotDuplicateForbidden) confirmMaterialChangeNotDuplicateRes() {}
+
+type ConfirmMaterialChangeNotDuplicateNotFound Problem
+
+func (*ConfirmMaterialChangeNotDuplicateNotFound) confirmMaterialChangeNotDuplicateRes() {}
+
+// ConfirmMaterialChangeNotDuplicateOKHeaders wraps MaterialChange with response headers.
+type ConfirmMaterialChangeNotDuplicateOKHeaders struct {
+	ETag               OptString
+	IdempotentReplayed OptBool
+	Response           MaterialChange
+}
+
+// GetETag returns the value of ETag.
+func (s *ConfirmMaterialChangeNotDuplicateOKHeaders) GetETag() OptString {
+	return s.ETag
+}
+
+// GetIdempotentReplayed returns the value of IdempotentReplayed.
+func (s *ConfirmMaterialChangeNotDuplicateOKHeaders) GetIdempotentReplayed() OptBool {
+	return s.IdempotentReplayed
+}
+
+// GetResponse returns the value of Response.
+func (s *ConfirmMaterialChangeNotDuplicateOKHeaders) GetResponse() MaterialChange {
+	return s.Response
+}
+
+// SetETag sets the value of ETag.
+func (s *ConfirmMaterialChangeNotDuplicateOKHeaders) SetETag(val OptString) {
+	s.ETag = val
+}
+
+// SetIdempotentReplayed sets the value of IdempotentReplayed.
+func (s *ConfirmMaterialChangeNotDuplicateOKHeaders) SetIdempotentReplayed(val OptBool) {
+	s.IdempotentReplayed = val
+}
+
+// SetResponse sets the value of Response.
+func (s *ConfirmMaterialChangeNotDuplicateOKHeaders) SetResponse(val MaterialChange) {
+	s.Response = val
+}
+
+func (*ConfirmMaterialChangeNotDuplicateOKHeaders) confirmMaterialChangeNotDuplicateRes() {}
+
+type ConfirmMaterialChangeNotDuplicatePreconditionFailed Problem
+
+func (*ConfirmMaterialChangeNotDuplicatePreconditionFailed) confirmMaterialChangeNotDuplicateRes() {}
+
+type ConfirmMaterialChangeNotDuplicatePreconditionRequired Problem
+
+func (*ConfirmMaterialChangeNotDuplicatePreconditionRequired) confirmMaterialChangeNotDuplicateRes() {
+}
+
 type ConfirmOutboundDeliveryProofOfDeliveryBadRequest Problem
 
 func (*ConfirmOutboundDeliveryProofOfDeliveryBadRequest) confirmOutboundDeliveryProofOfDeliveryRes() {
@@ -29515,6 +29575,7 @@ func (*ConflictHeaders) closeRiskRes()                                   {}
 func (*ConflictHeaders) completeCloseTaskRes()                           {}
 func (*ConflictHeaders) completeYearCloseTaskRes()                       {}
 func (*ConflictHeaders) confirmDunningRunRes()                           {}
+func (*ConflictHeaders) confirmMaterialChangeNotDuplicateRes()           {}
 func (*ConflictHeaders) confirmOutboundDeliveryProofOfDeliveryRes()      {}
 func (*ConflictHeaders) confirmReturnReceiptRes()                        {}
 func (*ConflictHeaders) confirmReturnsOrderRes()                         {}
@@ -77538,9 +77599,19 @@ type MaterialChange struct {
 	Requested MaterialChangeRequested `json:"requested"`
 	// Its requester's reason, empty when none was given.
 	Reason string `json:"reason"`
-	// The materials a create's material may duplicate, as they were when it was requested, by number;
-	// empty on another change.
+	// The materials a create's material may duplicate, as they were when it was requested: those of the
+	// same description by number, then the similar ones by `score`, highest first, then number; at most
+	// 20; empty on another change.
 	PossibleDuplicates []MaterialDuplicate `json:"possible_duplicates"`
+	// Whether a person must confirm the material is no duplicate of its similar ones before the change is
+	// applied (`confirmMaterialChangeNotDuplicate`): true when a create lists a `similar_description`
+	// duplicate (ADR-0082 As built S1b2).
+	DuplicateConfirmationRequired bool `json:"duplicate_confirmation_required"`
+	// Who confirmed it is no duplicate: its requester or a holder of `materials.change.approve`; absent
+	// until then.
+	DuplicatesConfirmedBy OptUUID `json:"duplicates_confirmed_by"`
+	// When it was confirmed no duplicate; absent until then.
+	DuplicatesConfirmedAt OptDateTime `json:"duplicates_confirmed_at"`
 	// Its approval request (`GET /v1/approval-requests/{id}`); absent on a block.
 	WorkflowRequestID OptUUID `json:"workflow_request_id"`
 	// Who requested it.
@@ -77622,6 +77693,21 @@ func (s *MaterialChange) GetReason() string {
 // GetPossibleDuplicates returns the value of PossibleDuplicates.
 func (s *MaterialChange) GetPossibleDuplicates() []MaterialDuplicate {
 	return s.PossibleDuplicates
+}
+
+// GetDuplicateConfirmationRequired returns the value of DuplicateConfirmationRequired.
+func (s *MaterialChange) GetDuplicateConfirmationRequired() bool {
+	return s.DuplicateConfirmationRequired
+}
+
+// GetDuplicatesConfirmedBy returns the value of DuplicatesConfirmedBy.
+func (s *MaterialChange) GetDuplicatesConfirmedBy() OptUUID {
+	return s.DuplicatesConfirmedBy
+}
+
+// GetDuplicatesConfirmedAt returns the value of DuplicatesConfirmedAt.
+func (s *MaterialChange) GetDuplicatesConfirmedAt() OptDateTime {
+	return s.DuplicatesConfirmedAt
 }
 
 // GetWorkflowRequestID returns the value of WorkflowRequestID.
@@ -77712,6 +77798,21 @@ func (s *MaterialChange) SetReason(val string) {
 // SetPossibleDuplicates sets the value of PossibleDuplicates.
 func (s *MaterialChange) SetPossibleDuplicates(val []MaterialDuplicate) {
 	s.PossibleDuplicates = val
+}
+
+// SetDuplicateConfirmationRequired sets the value of DuplicateConfirmationRequired.
+func (s *MaterialChange) SetDuplicateConfirmationRequired(val bool) {
+	s.DuplicateConfirmationRequired = val
+}
+
+// SetDuplicatesConfirmedBy sets the value of DuplicatesConfirmedBy.
+func (s *MaterialChange) SetDuplicatesConfirmedBy(val OptUUID) {
+	s.DuplicatesConfirmedBy = val
+}
+
+// SetDuplicatesConfirmedAt sets the value of DuplicatesConfirmedAt.
+func (s *MaterialChange) SetDuplicatesConfirmedAt(val OptDateTime) {
+	s.DuplicatesConfirmedAt = val
 }
 
 // SetWorkflowRequestID sets the value of WorkflowRequestID.
@@ -79108,7 +79209,9 @@ func (s *MaterialDocumentPage) SetNextPageToken(val OptString) {
 
 func (*MaterialDocumentPage) listMaterialDocumentsRes() {}
 
-// An existing material a new one may duplicate: with the same description, white space and case aside.
+// An existing material a new one may duplicate: with the same description, white space and case aside,
+// or, while the configuration sets `materials.duplicate_check.similarity_threshold`, a similar one in
+// the new material's language (ADR-0082 As built S1b2).
 // Ref: #/components/schemas/MaterialDuplicate
 type MaterialDuplicate struct {
 	// The existing material (`GET /v1/materials/{id}`).
@@ -79117,6 +79220,18 @@ type MaterialDuplicate struct {
 	Number string `json:"number"`
 	// Its description as it was when the change was requested.
 	Description string `json:"description"`
+	// Why it is listed. `same_description`: its default description is the new one's, white space and case
+	// aside. `similar_description`: one of its descriptions in the new material's language, its default
+	// one or a further one, is similar to the new one's default description, at least the configured
+	// threshold (`score`). Open enumeration: clients must accept and preserve values not listed here;
+	// values may be added within /v1.
+	Reason string `json:"reason"`
+	// How similar the descriptions are, in percent: the share of their three-letter groups the two have in
+	// common (PostgreSQL pg_trgm's similarity, rounded down); 100 for `same_description`.
+	Score int `json:"score"`
+	// Its description that matched, as it was when the change was requested: its default one, or a further
+	// one in the new material's language.
+	MatchedDescription string `json:"matched_description"`
 }
 
 // GetMaterialID returns the value of MaterialID.
@@ -79134,6 +79249,21 @@ func (s *MaterialDuplicate) GetDescription() string {
 	return s.Description
 }
 
+// GetReason returns the value of Reason.
+func (s *MaterialDuplicate) GetReason() string {
+	return s.Reason
+}
+
+// GetScore returns the value of Score.
+func (s *MaterialDuplicate) GetScore() int {
+	return s.Score
+}
+
+// GetMatchedDescription returns the value of MatchedDescription.
+func (s *MaterialDuplicate) GetMatchedDescription() string {
+	return s.MatchedDescription
+}
+
 // SetMaterialID sets the value of MaterialID.
 func (s *MaterialDuplicate) SetMaterialID(val uuid.UUID) {
 	s.MaterialID = val
@@ -79147,6 +79277,21 @@ func (s *MaterialDuplicate) SetNumber(val string) {
 // SetDescription sets the value of Description.
 func (s *MaterialDuplicate) SetDescription(val string) {
 	s.Description = val
+}
+
+// SetReason sets the value of Reason.
+func (s *MaterialDuplicate) SetReason(val string) {
+	s.Reason = val
+}
+
+// SetScore sets the value of Score.
+func (s *MaterialDuplicate) SetScore(val int) {
+	s.Score = val
+}
+
+// SetMatchedDescription sets the value of MatchedDescription.
+func (s *MaterialDuplicate) SetMatchedDescription(val string) {
+	s.MatchedDescription = val
 }
 
 // MaterialHeaders wraps Material with response headers.
@@ -134177,6 +134322,7 @@ func (*TooManyRequestsHeaders) closeRiskRes()                                   
 func (*TooManyRequestsHeaders) completeCloseTaskRes()                           {}
 func (*TooManyRequestsHeaders) completeYearCloseTaskRes()                       {}
 func (*TooManyRequestsHeaders) confirmDunningRunRes()                           {}
+func (*TooManyRequestsHeaders) confirmMaterialChangeNotDuplicateRes()           {}
 func (*TooManyRequestsHeaders) confirmOutboundDeliveryProofOfDeliveryRes()      {}
 func (*TooManyRequestsHeaders) confirmReturnReceiptRes()                        {}
 func (*TooManyRequestsHeaders) confirmReturnsOrderRes()                         {}
@@ -135207,6 +135353,7 @@ func (*UnauthorizedHeaders) closeRiskRes()                                   {}
 func (*UnauthorizedHeaders) completeCloseTaskRes()                           {}
 func (*UnauthorizedHeaders) completeYearCloseTaskRes()                       {}
 func (*UnauthorizedHeaders) confirmDunningRunRes()                           {}
+func (*UnauthorizedHeaders) confirmMaterialChangeNotDuplicateRes()           {}
 func (*UnauthorizedHeaders) confirmOutboundDeliveryProofOfDeliveryRes()      {}
 func (*UnauthorizedHeaders) confirmReturnReceiptRes()                        {}
 func (*UnauthorizedHeaders) confirmReturnsOrderRes()                         {}

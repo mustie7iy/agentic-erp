@@ -245,7 +245,8 @@ func (e *Endpoints) says(ctx context.Context, tx pgx.Tx, in Input, lists config.
 }
 
 // Create creates a material (ADR-0082 §4-§6, §9): the request checked,
-// the materials of its description found and refused unless confirmed, the
+// the materials of its description found and refused unless confirmed, and
+// the similar ones found while the configuration says so (As built S1b2), the
 // material numbered from its company's material range and written pending
 // with its plants, storage locations and alternative units, and its create
 // change opened with the possible duplicates for its approval; the audit
@@ -269,11 +270,8 @@ func (e *Endpoints) Create(ctx context.Context, in Input) (Material, error) {
 	if err != nil {
 		return Material{}, err
 	}
-	dups, err := duplicates(ctx, tx, in.Description)
+	dups, err := possibleDuplicates(ctx, tx, in, doc.Materials.DuplicateCheck)
 	if err != nil {
-		return Material{}, err
-	}
-	if err := confirmed(dups, in.ConfirmDuplicate); err != nil {
 		return Material{}, err
 	}
 	number, err := e.number(ctx, le, doc)
@@ -291,7 +289,8 @@ func (e *Endpoints) Create(ctx context.Context, in Input) (Material, error) {
 	if err := e.record(ctx, m, change{action: "create", name: "created", detail: map[string]any{"number": m.Number, "description": m.Description,
 		"description_language": m.DescriptionLanguage, "descriptions": descriptionDetail(m.Descriptions), "base_unit": m.BaseUnit, "material_type": m.Type, "material_group": m.Group, "status": m.Status, "batch_managed": m.BatchManaged,
 		"serial_managed": m.SerialManaged, "plants": plantIDs(m.Plants), "alternative_units": unitDetail(m.Units),
-		"measures": measureDetail(m.BaseUnit, m.BaseMeasures, m.Units), "material_change_id": c.ID, "possible_duplicates": len(dups)}}, nil); err != nil {
+		"measures": measureDetail(m.BaseUnit, m.BaseMeasures, m.Units), "material_change_id": c.ID, "possible_duplicates": len(dups),
+		"duplicate_confirmation_required": c.ConfirmationRequired}}, nil); err != nil {
 		return Material{}, err
 	}
 	if err := recordChange(ctx, c, m, "materials.change.request", nil, nil); err != nil {

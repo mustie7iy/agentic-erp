@@ -19,6 +19,9 @@ type Materials struct {
 	MaterialTypes  []MaterialType  `yaml:"material_types,omitempty" json:"material_types,omitempty"`
 	MaterialGroups []MaterialGroup `yaml:"material_groups,omitempty" json:"material_groups,omitempty"`
 	PlantStatuses  []PlantStatus   `yaml:"plant_statuses,omitempty" json:"plant_statuses,omitempty"`
+	// DuplicateCheck finds similar materials as well as equal ones (As
+	// built S1b2).
+	DuplicateCheck DuplicateCheck `yaml:"duplicate_check,omitempty" json:"duplicate_check,omitzero"`
 }
 
 // MaterialType is a material type the tenant uses, one of the platform's
@@ -146,6 +149,7 @@ func (v *validator) materials(c *Config) {
 		seen[g.Code] = true
 	}
 	v.plantStatuses(c)
+	v.duplicateCheck(c.Materials.DuplicateCheck)
 }
 
 // MaterialsTransitions checks the material types and groups against the
