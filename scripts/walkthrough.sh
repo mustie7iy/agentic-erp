@@ -20091,8 +20091,9 @@ one_flow_page() {
 # is receivable_blocked, apart from the totals and summed in
 # blocked_receipts; released, it counts again. Sally's sales order for a
 # delivery date, not yet billed, is a planned sales_order receipt on the
-# delivery date plus NT30. The order is cancelled at the end; the
-# invoice stays Northwind's open item.
+# delivery date plus NT30, and no term exception (T53l2: only an order
+# whose payment term cannot be resolved is one). The order is cancelled
+# at the end; the invoice stays Northwind's open item.
 step_cash_receipts() {
   heading "Step 165 — Receipts from customers in the liquidity forecast: an open customer invoice on its due date, held back apart while a dunning block holds it, and a sales order not yet billed on its delivery date plus its term"
   local customer=$CUSTOMER sales invoice entry due item year line block tag deliver order flow read
@@ -20173,6 +20174,13 @@ step_cash_receipts() {
   flow=$(field "[.items[] | select(any(.documents[]; .id == \"$order\"))][0]")
   expect "the order's receipt" "$(jq -r '"\(.source) \(.certainty) \(.amount.amount) \(.customer.id) \(.documents | length)"' <<<"$flow")" "sales_order planned 250.00 $customer 1"
   expect "on or after the delivery date plus NT30" "$(jq -r --arg d "$read" '.date >= $d' <<<"$flow")" true
+  say "Dated by its own term, the order is no term exception (T53l2): the forecast lists only orders whose payment term"
+  say "cannot be resolved, each dated by its customer's term in the company, else on its billing day, so one order no"
+  say "longer refuses the forecast. Sales takes only configured terms and terms are never removed, so such an order comes"
+  say "only from data written outside sales (TestLiquidityForecastTermFallback shows both fallbacks):"
+  api 200 '"  term exceptions: \(.term_exceptions.count) \([.term_exceptions.sales_orders[] | "\(.sales_order_number) \(.fallback)"] | join(", "))"' \
+    getLiquidityForecast -p "legal_entity_id=$LE"
+  expect "the term exceptions" "$(field '"\(.term_exceptions.count) \(.term_exceptions.sales_orders | length)"')" "0 0"
   as sally
   say "Northwind calls the second day off: Sally cancels the order, and its receipt leaves the forecast."
   QUIET=1 api 200 '' getSalesOrder -p "id=$order"

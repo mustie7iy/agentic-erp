@@ -62520,7 +62520,8 @@ func (s *GroupLiquidityForecast) SetConverted(val GroupLiquidityForecastConverte
 func (*GroupLiquidityForecast) getGroupLiquidityForecastRes() {}
 
 // A company the group forecast sums (T53e5): its legal entity, the read date its own figures are read
-// on, and how they were converted into the group currency.
+// on, how they were converted into the group currency, and its sales orders dated by a fallback for
+// their payment term, as its own forecast lists them (`term_exceptions`, T53l2).
 // Ref: #/components/schemas/GroupLiquidityForecastCompany
 type GroupLiquidityForecastCompany struct {
 	// The legal entity.
@@ -62540,7 +62541,8 @@ type GroupLiquidityForecastCompany struct {
 	Rates []CashPositionRate `json:"rates"`
 	// The company's currencies without a rate into the group currency, left out of every converted figure;
 	// empty when the company's are complete.
-	IncompleteCurrencies []string `json:"incomplete_currencies"`
+	IncompleteCurrencies []string                        `json:"incomplete_currencies"`
+	TermExceptions       LiquidityForecastTermExceptions `json:"term_exceptions"`
 }
 
 // GetLegalEntityID returns the value of LegalEntityID.
@@ -62578,6 +62580,11 @@ func (s *GroupLiquidityForecastCompany) GetIncompleteCurrencies() []string {
 	return s.IncompleteCurrencies
 }
 
+// GetTermExceptions returns the value of TermExceptions.
+func (s *GroupLiquidityForecastCompany) GetTermExceptions() LiquidityForecastTermExceptions {
+	return s.TermExceptions
+}
+
 // SetLegalEntityID sets the value of LegalEntityID.
 func (s *GroupLiquidityForecastCompany) SetLegalEntityID(val uuid.UUID) {
 	s.LegalEntityID = val
@@ -62611,6 +62618,11 @@ func (s *GroupLiquidityForecastCompany) SetRates(val []CashPositionRate) {
 // SetIncompleteCurrencies sets the value of IncompleteCurrencies.
 func (s *GroupLiquidityForecastCompany) SetIncompleteCurrencies(val []string) {
 	s.IncompleteCurrencies = val
+}
+
+// SetTermExceptions sets the value of TermExceptions.
+func (s *GroupLiquidityForecastCompany) SetTermExceptions(val LiquidityForecastTermExceptions) {
+	s.TermExceptions = val
 }
 
 // The group forecast in the group currency (ADR-0051 §10, T53e5): each company's converted figures,
@@ -73655,8 +73667,9 @@ type LiquidityForecast struct {
 	// The columns, in order: consecutive periods from the read date.
 	Buckets []LiquidityForecastBucket `json:"buckets"`
 	// The flows of each currency with any flow or an active house bank, by currency code.
-	Currencies []LiquidityForecastCurrency   `json:"currencies"`
-	Converted  OptLiquidityForecastConverted `json:"converted"`
+	Currencies     []LiquidityForecastCurrency     `json:"currencies"`
+	Converted      OptLiquidityForecastConverted   `json:"converted"`
+	TermExceptions LiquidityForecastTermExceptions `json:"term_exceptions"`
 }
 
 // GetLegalEntityID returns the value of LegalEntityID.
@@ -73699,6 +73712,11 @@ func (s *LiquidityForecast) GetConverted() OptLiquidityForecastConverted {
 	return s.Converted
 }
 
+// GetTermExceptions returns the value of TermExceptions.
+func (s *LiquidityForecast) GetTermExceptions() LiquidityForecastTermExceptions {
+	return s.TermExceptions
+}
+
 // SetLegalEntityID sets the value of LegalEntityID.
 func (s *LiquidityForecast) SetLegalEntityID(val uuid.UUID) {
 	s.LegalEntityID = val
@@ -73737,6 +73755,11 @@ func (s *LiquidityForecast) SetCurrencies(val []LiquidityForecastCurrency) {
 // SetConverted sets the value of Converted.
 func (s *LiquidityForecast) SetConverted(val OptLiquidityForecastConverted) {
 	s.Converted = val
+}
+
+// SetTermExceptions sets the value of TermExceptions.
+func (s *LiquidityForecast) SetTermExceptions(val LiquidityForecastTermExceptions) {
+	s.TermExceptions = val
 }
 
 func (*LiquidityForecast) getLiquidityForecastRes() {}
@@ -74761,6 +74784,123 @@ func (s *LiquidityForecastOpening) SetStale(val bool) {
 // SetGap sets the value of Gap.
 func (s *LiquidityForecastOpening) SetGap(val bool) {
 	s.Gap = val
+}
+
+// A sales order whose payment term cannot be resolved (its `payment_term_code` is not a configured
+// term) and the fallback its receipt was dated by (T53l2): `customer_term`, the customer's payment
+// term in the company (`fallback_payment_term_code`); `no_term`, the customer has none there either,
+// so the order is due on the day it is billed (net 0). Either way it is billed on its requested
+// delivery date, else its order date plus `cash.order_lead_days`, as every order is.
+// Ref: #/components/schemas/LiquidityForecastTermException
+type LiquidityForecastTermException struct {
+	// The sales order.
+	SalesOrderID uuid.UUID `json:"sales_order_id"`
+	// The sales order's document number.
+	SalesOrderNumber string `json:"sales_order_number"`
+	// The order's own payment term, which is not configured.
+	PaymentTermCode string `json:"payment_term_code"`
+	// What dated its receipt. Open enumeration: clients must accept and preserve values not listed here;
+	// values may be added within /v1.
+	Fallback string `json:"fallback"`
+	// The customer's payment term the order was dated by; absent for `no_term`.
+	FallbackPaymentTermCode OptString `json:"fallback_payment_term_code"`
+	// The net days after the billing day the receipt is expected (0 for `no_term`).
+	NetDays int32 `json:"net_days"`
+}
+
+// GetSalesOrderID returns the value of SalesOrderID.
+func (s *LiquidityForecastTermException) GetSalesOrderID() uuid.UUID {
+	return s.SalesOrderID
+}
+
+// GetSalesOrderNumber returns the value of SalesOrderNumber.
+func (s *LiquidityForecastTermException) GetSalesOrderNumber() string {
+	return s.SalesOrderNumber
+}
+
+// GetPaymentTermCode returns the value of PaymentTermCode.
+func (s *LiquidityForecastTermException) GetPaymentTermCode() string {
+	return s.PaymentTermCode
+}
+
+// GetFallback returns the value of Fallback.
+func (s *LiquidityForecastTermException) GetFallback() string {
+	return s.Fallback
+}
+
+// GetFallbackPaymentTermCode returns the value of FallbackPaymentTermCode.
+func (s *LiquidityForecastTermException) GetFallbackPaymentTermCode() OptString {
+	return s.FallbackPaymentTermCode
+}
+
+// GetNetDays returns the value of NetDays.
+func (s *LiquidityForecastTermException) GetNetDays() int32 {
+	return s.NetDays
+}
+
+// SetSalesOrderID sets the value of SalesOrderID.
+func (s *LiquidityForecastTermException) SetSalesOrderID(val uuid.UUID) {
+	s.SalesOrderID = val
+}
+
+// SetSalesOrderNumber sets the value of SalesOrderNumber.
+func (s *LiquidityForecastTermException) SetSalesOrderNumber(val string) {
+	s.SalesOrderNumber = val
+}
+
+// SetPaymentTermCode sets the value of PaymentTermCode.
+func (s *LiquidityForecastTermException) SetPaymentTermCode(val string) {
+	s.PaymentTermCode = val
+}
+
+// SetFallback sets the value of Fallback.
+func (s *LiquidityForecastTermException) SetFallback(val string) {
+	s.Fallback = val
+}
+
+// SetFallbackPaymentTermCode sets the value of FallbackPaymentTermCode.
+func (s *LiquidityForecastTermException) SetFallbackPaymentTermCode(val OptString) {
+	s.FallbackPaymentTermCode = val
+}
+
+// SetNetDays sets the value of NetDays.
+func (s *LiquidityForecastTermException) SetNetDays(val int32) {
+	s.NetDays = val
+}
+
+// The forecast's sales orders whose own payment term cannot be resolved (T53l2, product owner
+// 2026-11-30): each is still forecast, its receipt dated by a fallback
+// (`LiquidityForecastTermException.fallback`) rather than refusing the forecast, and listed here so a
+// person can correct it. Only orders whose `sales_order` flow the forecast counts are listed (a
+// `min_certainty` that cuts `planned` cuts them too).
+// Ref: #/components/schemas/LiquidityForecastTermExceptions
+type LiquidityForecastTermExceptions struct {
+	// How many sales orders were dated by a fallback, shown to every caller of the forecast.
+	Count int32 `json:"count"`
+	// The orders, by order number; listed only to a caller who may use `sales.order.read` (as
+	// `listLiquidityForecastFlows` shows a flow's documents), empty otherwise. At most the company's open
+	// sales orders.
+	SalesOrders []LiquidityForecastTermException `json:"sales_orders"`
+}
+
+// GetCount returns the value of Count.
+func (s *LiquidityForecastTermExceptions) GetCount() int32 {
+	return s.Count
+}
+
+// GetSalesOrders returns the value of SalesOrders.
+func (s *LiquidityForecastTermExceptions) GetSalesOrders() []LiquidityForecastTermException {
+	return s.SalesOrders
+}
+
+// SetCount sets the value of Count.
+func (s *LiquidityForecastTermExceptions) SetCount(val int32) {
+	s.Count = val
+}
+
+// SetSalesOrders sets the value of SalesOrders.
+func (s *LiquidityForecastTermExceptions) SetSalesOrders(val []LiquidityForecastTermException) {
+	s.SalesOrders = val
 }
 
 // A legal entity's forecast variance over a period (ADR-0051 §11, T53f3): the forecast of a snapshot

@@ -56,15 +56,17 @@ type GroupForecast struct {
 }
 
 // GroupCompany is a company the group forecast sums: its read date and
-// zone, and the rates its currencies were converted at and those it has
-// none for.
+// zone, the rates its currencies were converted at and those it has none
+// for, and its sales orders dated by a fallback for their payment term,
+// as its own forecast lists them (PO 2026-11-30).
 type GroupCompany struct {
-	LegalEntity uuid.UUID
-	Code, Name  string
-	ReadDate    time.Time
-	TimeZone    string
-	Rates       []CurrencyRate
-	Incomplete  []string
+	LegalEntity    uuid.UUID
+	Code, Name     string
+	ReadDate       time.Time
+	TimeZone       string
+	Rates          []CurrencyRate
+	Incomplete     []string
+	TermExceptions TermExceptions
 }
 
 // member is a legal entity the caller may act in, with its read date.
@@ -139,12 +141,14 @@ func (e *Endpoints) members(ctx context.Context, doc *config.Config, now time.Ti
 }
 
 // group is a group forecast being summed: the forecast, its currencies by
-// code, its sums, and the active document every company is read by.
+// code, its sums, the active document every company is read by, and the
+// caller's permissions, each read once for all of them (mayUse).
 type group struct {
 	forecast GroupForecast
 	at       map[string]int
 	sums     *sums
 	active   activeDocument
+	mayUse   func(string) (bool, error)
 }
 
 // groupOf is the empty group forecast: in the group currency, its buckets
@@ -170,7 +174,7 @@ func (e *Endpoints) groupOf(ctx context.Context, tx pgx.Tx, active activeDocumen
 	if err != nil {
 		return group{}, err
 	}
-	return group{at: map[string]int{}, sums: &sums{}, active: active, forecast: GroupForecast{ReadDate: start, IncludeBlocked: q.IncludeBlocked, Companies: []GroupCompany{},
+	return group{at: map[string]int{}, sums: &sums{}, active: active, mayUse: mayUse(ctx), forecast: GroupForecast{ReadDate: start, IncludeBlocked: q.IncludeBlocked, Companies: []GroupCompany{},
 		Buckets: bs, Currencies: []ForecastCurrency{}, Converted: ForecastConverted{Currency: code, Exponent: exp, Rates: []CurrencyRate{}, Incomplete: []string{},
 			Totals: make([]money.Minor, len(bs)), Closing: make([]money.Minor, len(bs))}}}, nil
 }
@@ -197,8 +201,12 @@ func (e *Endpoints) addCompany(ctx context.Context, tx pgx.Tx, g *group, m membe
 	if fr.r.sums.overflow {
 		return errForecastTooLarge()
 	}
+	exceptions, err := termExceptions(fr.flows, g.mayUse)
+	if err != nil {
+		return err
+	}
 	g.forecast.Companies = append(g.forecast.Companies, GroupCompany{LegalEntity: m.ID, Code: m.Code, Name: m.Name, ReadDate: fr.r.read, TimeZone: fr.zone,
-		Rates: c.Rates, Incomplete: c.Incomplete})
+		Rates: c.Rates, Incomplete: c.Incomplete, TermExceptions: exceptions})
 	for _, fc := range cs {
 		g.addCurrency(fc)
 	}

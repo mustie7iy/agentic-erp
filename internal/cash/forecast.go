@@ -168,6 +168,9 @@ type Forecast struct {
 	// Converted are the currencies in the display currency, nil when none
 	// was asked for (ADR-0051 §10, T53e4).
 	Converted *ForecastConverted
+	// TermExceptions are the sales orders dated by a fallback for their
+	// payment term (PO 2026-11-30).
+	TermExceptions TermExceptions
 }
 
 // Bucket is a column of the forecast: the days from Start to End.
@@ -241,6 +244,9 @@ type datedFlow struct {
 	// for every other flow.
 	customer  *uuid.UUID
 	documents []paidDocument
+	// exception is a sales order's receipt dated by a fallback for its
+	// payment term (PO 2026-11-30), nil for every other flow.
+	exception *TermException
 	// identity tells a flow from others of its day, source and documents
 	// (a run's payments, a payment's lines in transit, a series'
 	// occurrences) in the drill-down's keys; "" when its documents do.
@@ -289,6 +295,9 @@ func (e *Endpoints) Forecast(ctx context.Context, q ForecastQuery) (Forecast, er
 	}
 	if fr.r.sums.overflow {
 		return Forecast{}, errForecastTooLarge()
+	}
+	if f.TermExceptions, err = termExceptions(fr.flows, mayUse(ctx)); err != nil {
+		return Forecast{}, err
 	}
 	return f, nil
 }
