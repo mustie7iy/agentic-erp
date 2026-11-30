@@ -20092,6 +20092,7 @@ step_tax_audit_file() {
   refused 403 identity.agent_not_allowed generateTaxAuditFile -body "$body"
   refused 403 identity.agent_not_allowed getTaxAuditFileContent -p "id=$file"
   as ada
+  passed
 }
 
 # step_close is the financial close (ADR-0058), the story's last step: it

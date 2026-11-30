@@ -61,6 +61,8 @@ type ae struct {
 	supplier uuid.UUID
 	customer uuid.UUID
 	foreign  uuid.UUID
+	revenue  uuid.UUID // 400000, which sales post to
+	expense  uuid.UUID // 520000, which purchases post to
 }
 
 // aeCodes are the UAE pack's tax codes on 5000's accounts.
@@ -121,6 +123,7 @@ func aeSetup(t *testing.T) *ae {
 		VALUES ($1, gen_random_uuid(), 'average', 'USD', 'AED', '2026-01-01', 3.6725, 'CBUAE', $2),
 		       ($1, gen_random_uuid(), 'average', 'AED', 'EUR', '2026-01-01', 0.25, 'CBUAE', $2),
 		       ($1, gen_random_uuid(), 'average', 'USD', 'EUR', '2026-01-01', 0.9, 'CBUAE', $2)`, f.Tenant.ID, f.Tenant.Human.ID)
+	s.revenue, s.expense = f.Account(t, "5000", "400000"), f.Account(t, "5000", "520000")
 	s.supplier = f.NewSupplier(t, "BP70000001")
 	pgtest.Exec(t, `UPDATE partner.business_partner SET name = 'Gulf Office Supplies LLC', country_code = 'AE', version = version + 1 WHERE id = $1`, s.supplier)
 	s.address(t, s.supplier, "AE", "AE-DU")
@@ -176,7 +179,7 @@ func (s *ae) sale(t *testing.T, customer uuid.UUID, extra, day, currency string,
 			tax += fmt.Sprintf(`, "tax_jurisdiction": %q`, emirate)
 		}
 		lines = append(lines, fmt.Sprintf(`{"account_id": %q, "description": %q, "net_amount": {"amount": %q, "currency": %q}%s}`,
-			s.f.Account(t, "5000", "400000"), strings.ReplaceAll(f[1], "_", " "), f[0], currency, tax))
+			s.revenue, strings.ReplaceAll(f[1], "_", " "), f[0], currency, tax))
 	}
 	doc, tag := s.f.Must(201, "POST", "/v1/customer-invoices", fmt.Sprintf(`{%s"legal_entity_id": %q, "customer_id": %q, "invoice_date": %q,
 		"currency": %q, "items": [%s]}`, extra, s.le, customer, day, currency, strings.Join(lines, ", ")), "")
@@ -193,7 +196,7 @@ func (s *ae) purchase(t *testing.T, ref, day, gross, tax string, items ...string
 	for _, it := range items {
 		f := strings.SplitN(it, " ", 3)
 		lines = append(lines, fmt.Sprintf(`{"account_id": %q, "description": %q, "quantity": {"value": "1", "unit": "EA"}, "amount": {"amount": %q,
-			"currency": "AED"}, "tax_code": %q}`, s.f.Account(t, "5000", "520000"), strings.ReplaceAll(f[1], "_", " "), f[0], f[2]))
+			"currency": "AED"}, "tax_code": %q}`, s.expense, strings.ReplaceAll(f[1], "_", " "), f[0], f[2]))
 	}
 	inv, tag := s.f.Must(201, "POST", "/v1/supplier-invoices", fmt.Sprintf(`{"legal_entity_id": %q, "supplier_id": %q, "supplier_reference": %q,
 		"invoice_date": %q, "gross_amount": {"amount": %q, "currency": "AED"}, "tax_amount": {"amount": %q, "currency": "AED"}, "items": [%s]}`,

@@ -15,9 +15,10 @@ import (
 // company: 250 supplier invoices and 250 customer invoices of two lines
 // each, a third of the customer invoices in USD, so 1,000 listing rows
 // and about 2,250 general ledger lines (the pilot's own volumes are not
-// known, ADR-0052 facts). p95 5 s, set from the measured median and p95
-// with room for a loaded machine, as earlier budgets were; the FTA sets
-// no deadline shorter than a day (ADR-0061 §10, C9).
+// known, ADR-0052 facts). p95 1 s, set from the measured median of 156 ms
+// and p95 of 161 ms (30 Nov 2026, load 7) with room for a loaded machine,
+// as earlier budgets were; the FTA sets no deadline shorter than a day
+// (ADR-0061 §10, C9).
 func TestAuditFileBudget(t *testing.T) {
 	nfr.Measure(t)
 	s := aeSetup(t)
@@ -43,7 +44,7 @@ func TestAuditFileBudget(t *testing.T) {
 	slices.Sort(times)
 	p95 := times[len(times)*95/100]
 	t.Logf("an audit file of 1,000 listing rows: median %v, p95 %v", times[len(times)/2], p95)
-	if budget := nfr.Budget(5 * time.Second); p95 > budget {
-		t.Fatalf("p95 %v exceeds the %v budget (5 s scaled by ERP_BUDGET_SCALE)", p95, budget)
+	if budget := nfr.Budget(time.Second); p95 > budget {
+		t.Fatalf("p95 %v exceeds the %v budget (1 s scaled by ERP_BUDGET_SCALE)", p95, budget)
 	}
 }
