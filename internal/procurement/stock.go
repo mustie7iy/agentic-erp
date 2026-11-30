@@ -94,8 +94,9 @@ func (e *Endpoints) stockItem(ctx context.Context, h orderHeader, field string, 
 }
 
 // usableAt checks an added stock item's plant, an active one of the
-// company, and that its material is active, kept in stock and kept at its
-// storage location there. A batch-managed or serial-managed material's
+// company, and that its material is active, kept in stock, kept at its
+// storage location there and in no status there that refuses purchasing
+// (plantStatus). A batch-managed or serial-managed material's
 // goods receipt names its batch or serial numbers (S2f1, S2g1), but an
 // intercompany stock transport order's goods issue carries neither yet
 // (ADR-0082 As built S2f, S2g), so such an order refuses one.
@@ -117,7 +118,7 @@ func (e *Endpoints) usableAt(ctx context.Context, h orderHeader, field string, i
 		return problem.Invalid("procurement.invalid_stock_item", field+".storage_location_id", "Material "+m.Number+
 			" is not kept at this storage location of the plant.")
 	}
-	return nil
+	return e.plantStatus(ctx, h, field, m, *it.PlantID)
 }
 
 // postedMovement is what a goods movement posted: its WE entry and the

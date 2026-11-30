@@ -5818,7 +5818,7 @@
      },
      {
       "s": "T",
-      "t": "later: material master variants: sales and purchasing views, plant-specific status and MRP data, external numbers, classification, changing the base unit or type once used; of material types and groups: a tenant's own material types with their attributes (SAP T134), SAP's own types mapped onto the platform's by the load, T023T's texts loaded into the configuration, a group retired for new materials, a hierarchy of groups, the type's and group's names on a material's read; of descriptions by language: changing a material's default language, documents and outputs in their partner's language, the duplicate check across languages, a later SAP run's new or changed descriptions of a material an earlier run created; of dimensions, weights and GTINs: a delivery's gross weight and volume from its items' units, GTINs on documents and e-invoice lines and items found by GTIN, GTIN types beyond GS1's four lengths and several GTINs per unit, a later SAP run's new or changed measures of a material an earlier run created, units of measure for dimensions in centimetres and millimetres (the SAP load leaves those out with a warning) (after the plan's slices; product owner 2026-11-17; descriptions by language split off as S1a2, dimensions, weights and GTINs as S1a3, material types and groups from configuration as S1a4)",
+      "t": "later: material master variants: sales and purchasing views, plant-specific MRP data, external numbers, classification, changing the base unit or type once used; of material types and groups: a tenant's own material types with their attributes (SAP T134), SAP's own types mapped onto the platform's by the load, T023T's texts loaded into the configuration, a group retired for new materials, a hierarchy of groups, the type's and group's names on a material's read; of descriptions by language: changing a material's default language, documents and outputs in their partner's language, the duplicate check across languages, a later SAP run's new or changed descriptions of a material an earlier run created; of dimensions, weights and GTINs: a delivery's gross weight and volume from its items' units, GTINs on documents and e-invoice lines and items found by GTIN, GTIN types beyond GS1's four lengths and several GTINs per unit, a later SAP run's new or changed measures of a material an earlier run created, units of measure for dimensions in centimetres and millimetres (the SAP load leaves those out with a warning); of a material's status at a plant: its block of goods movements (after batch 102S's stock types), warnings beside refusals, a status across plants (SAP MARA-MSTAE) and per distribution chain (MVKE-VMSTA), requisitions, RFQs and catalog items judged by it, the planning run naming a material it left out with the reason, the SAP load taking MMSTA and MMSTD (after the plan's slices; product owner 2026-11-17; descriptions by language split off as S1a2, dimensions, weights and GTINs as S1a3, material types and groups from configuration as S1a4, a material's status at a plant as S1a5)",
       "r": "docs/design/plan-supply-chain.md §S1a, Later",
       "src": "baseline",
       "c": []
@@ -5842,6 +5842,27 @@
       "t": "A configuration manager lists the material types the tenant uses (of the platform's six) and its material groups, each with a name, through a governed change of tier 2; once a list has an entry, a material created, or changed in its group, takes only what it lists, materials created before keeping theirs; an entry is never removed once activated; the SAP load holds back a material whose type or group the lists leave out",
       "r": "S1a4 · docs/design/plan-supply-chain.md §S1a4 · ADR-0082 As built S1a4 · internal/config/materials.go (materials.material_types, materials.material_groups, config.MaterialsTransitions, config.MaterialTypeCodes) · internal/materials/lists.go · materials.unknown_material_type, materials.unknown_material_group · internal/integration/materials.go typeAndGroup (MTART, MATKL) · walkthrough step_material (step 122)",
       "src": "po:2026-11-17 · adr:ADR-0082",
+      "c": []
+     },
+     {
+      "s": "D",
+      "t": "A master data specialist gives a material a status at a plant from the configuration's plant statuses (each refusing purchasing, sales or planning there), in force from a valid-from day, through the plant's governed change; while it stands, a new purchase order item of the material at the plant, a new sales order item delivered from it and the plant's planning run are refused or leave it out as configured, documents made before keeping it; the replenishment agent's check recommends nothing on a material refused for purchasing",
+      "r": "S1a5 · docs/design/plan-supply-chain.md §S1a5 · ADR-0082 As built S1a5 · db/migrations/000519 · materials.plant_data.status, .status_valid_from · internal/config/plantstatus.go (materials.plant_statuses) · internal/materials/plantstatus.go (Material.Blocks, materials.Blocking) · internal/procurement/plantstatus.go · internal/sales/material_items.go plantStatus, quotedPlantStatus · internal/mrp/runwork.go prepare · internal/replenishmentagent purchasable, ErrBlocked · materials.unknown_plant_status, materials.invalid_plant_status, procurement.material_blocked_at_plant, sales.material_blocked_at_plant · MaterialPlantInput.status, .status_valid_from · MaterialPlant.status (MaterialPlantStatus) · MaterialChangePlant.status, .status_valid_from · MaterialChanged plants[].status, .status_valid_from · evals/replenishment version 5 · walkthrough step_material (step 122), step_material_governance (step 123)",
+      "src": "po:2026-11-17 · adr:ADR-0082",
+      "c": []
+     },
+     {
+      "s": "T",
+      "t": "A material change's plant names its status by code only (MaterialChangePlant.status); the approver reads the status's description from the configuration, as the material's own read gives it (MaterialPlantStatus.description): the change's read would load the configuration too",
+      "r": "MaterialChangePlant.status · internal/materials/changes_api.go changeAPI · MaterialPlantStatus · ADR-0082 As built S1a5",
+      "src": "review:batch103",
+      "c": []
+     },
+     {
+      "s": "T",
+      "t": "getMaterial and listMaterials load the configuration on every call for the plant statuses' descriptions and answer 409 config.not_bootstrapped before it exists; reading it only when a plant of the material has a status spares the read and the refusal for every other material",
+      "r": "internal/materials/api.go getMaterial, listMaterials · internal/materials/plantstatus.go · config.not_bootstrapped · ADR-0082 As built S1a5",
+      "src": "review:batch103",
       "c": []
      },
      {
@@ -5957,9 +5978,23 @@
       "c": []
      },
      {
+      "s": "D",
+      "t": "A buyer gives a purchase order item an under-delivery tolerance beside its over-delivery tolerance (company defaults gr_under_delivery_percent and gr_over_delivery_percent, default 0): a receipt beyond the over-delivery tolerance is refused and one within it received at the order price as any receipt; received to within the under-delivery tolerance the item reads delivered completely with nothing open, derived from what is received, while the order stays released for its invoices, matched against what was received",
+      "r": "S1e3 · docs/design/plan-supply-chain.md §S1e3 · ADR-0082 As built S1e3 · db/migrations/000517 · procurement.purchase_order_item.under_delivery_pct · PurchaseOrderItem.under_delivery_pct, delivery_completed, open_quantity · PurchaseOrder.delivery_completed · companies[].gr_under_delivery_percent · TestDeliveryTolerances, TestDeliveryToleranceWrites, TestChangeProposedBeforeTolerance, TestDeliveryCompleted, TestUnderDeliveryTolerance, TestUnderDeliveryDownRefused · walkthrough step_stock_receipt (step 130)",
+      "src": "po:2026-11-17 · adr:ADR-0082",
+      "c": []
+     },
+     {
       "s": "T",
-      "t": "later: inventory posting variants: receipts into quality inspection, delivery tolerances, evaluated receipt settlement, returns to the supplier naming the receipt they return at its value, from quality inspection or blocked stock (161) and of an intercompany order's stock items, planned delivery costs on the stock value (after the plan's slices; product owner 2026-11-17; returns out of stock split off as S1e2)",
-      "r": "docs/design/plan-supply-chain.md §S1e, Later; §S1e2, Later",
+      "t": "The liquidity forecast of released orders leaves out the rest of a purchase order item delivered completely within its under-delivery tolerance: payables' OpenOrders still forecasts every ordered quantity not yet invoiced (the planning run's open receipts, procurement's OpenReceipts, leave that rest out since the batch 103S integration, TestPlanningRunUnderDeliveryTolerance)",
+      "r": "docs/design/plan-supply-chain.md §S1e3, Later · ADR-0082 As built S1e3 · internal/payables/orders_forecast.go OpenOrders · internal/procurement/orders.go Released",
+      "src": "adr:ADR-0082",
+      "c": []
+     },
+     {
+      "s": "T",
+      "t": "later: inventory posting variants: receipts into quality inspection, evaluated receipt settlement, returns to the supplier naming the receipt they return at its value, from quality inspection or blocked stock (161) and of an intercompany order's stock items, planned delivery costs on the stock value, and of the delivery tolerances an unlimited over-delivery, the delivery completed indicator set by hand and tolerances per material or supplier (after the plan's slices; product owner 2026-11-17; returns out of stock split off as S1e2, delivery tolerances as S1e3)",
+      "r": "docs/design/plan-supply-chain.md §S1e, Later; §S1e2, Later; §S1e3, Later",
       "src": "baseline",
       "c": []
      }
@@ -6034,9 +6069,16 @@
       "c": []
      },
      {
+      "s": "D",
+      "t": "Reasons on physical inventory differences: a count names why it differs from the book, a reason the tenant configures for a count's gain (701) or loss (702), required where the configuration says so and none on a count equal to the book; kept with the count and set aside with it by a recount, carried onto the line of the 701 or 702 its difference posts, shown on the count's read and found by the list",
+      "r": "S2d3 · docs/design/plan-supply-chain.md §S2d3 · ADR-0082 As built S2d3 · db/migrations/000518 · inventory.count_item.reason_code, count_item_recount.reason_code · config inventory.movement_types 701, 702, config.ReasonMovementTypes · internal/inventory/count_reason.go · PhysicalInventoryCountInput.reason_code · PhysicalInventoryItem.reason_code, .reason_description · PhysicalInventoryEarlierCount.reason_code, .reason_description · listPhysicalInventoryDocuments reason_code · PhysicalInventoryRecountRequested items[].reason_code · inventory.reason_without_difference, inventory.movement_reason_required, inventory.unknown_movement_reason · TestCountReasons, TestCountReasonRefused, TestCountReasonRequiredLater, TestCountReasonDatabaseFailures, TestCountReasonRules, TestCountReasonTriggersAsOwner, TestCountReasonDownRefused · walkthrough step_count (step 141)",
+      "src": "po:2026-11-17 · adr:ADR-0082",
+      "c": []
+     },
+     {
       "s": "T",
-      "t": "later: difference posting variants: a recount by a new document linked to the first (SAP MI11's), a recount while differences wait for approval, difference reasons, approval tiers by value (after the plan's slices; product owner 2026-11-17)",
-      "r": "docs/design/plan-supply-chain.md §S2d, Later",
+      "t": "later: difference posting variants: a recount by a new document linked to the first (SAP MI11's), a recount while differences wait for approval, approval tiers by value, a difference's reason named or changed when the differences are posted, a reason that decides the account (after the plan's slices; product owner 2026-11-17; difference reasons with the count split off as S2d3)",
+      "r": "docs/design/plan-supply-chain.md §S2d, Later; §S2d3, Later",
       "src": "baseline",
       "c": []
      },
@@ -13097,6 +13139,20 @@
       "t": "walkthrough: a run that crosses the company's midnight fails: scripts/walkthrough.sh takes TODAY once at the start, while every request sent without a date (step 6's credit memo, posted without a posting date, and the others) is dated by the server's day then, so step 7's payment run dated TODAY left out a credit memo dated the next day (main's run on batch 100S, 29 Nov). Every dated request naming TODAY, or the server on a clock the walkthrough fixes, is more than a small change of the script",
       "r": "scripts/walkthrough.sh TODAY, company_day · scripts/walkthrough/dates.sh · step 6, step 7",
       "src": "review:batch102",
+      "c": []
+     },
+     {
+      "s": "T",
+      "t": "Tests make a new active configuration version with the same two statements (a config.config_version row copied from the active one, then config.active_version moved to it), copied in nine test packages (closing, configuration, controlling, integration, inventory's count reasons, materials, payables, payments, workflows); a shared helper in internal/platform/fixture or pgtest would keep one copy",
+      "r": "internal/*/..._test.go configuration activation · internal/platform/fixture · CLAUDE.md: never copy a helper into another package",
+      "src": "review:batch103",
+      "c": []
+     },
+     {
+      "s": "T",
+      "t": "CI race shard 21 on main (run 46261532458, 29 Nov): the runner ran out of local ports for about a minute (12:25 to 12:26 UTC) while cmd/erp-server's tests ran beside internal/router's under -p 2: sixteen of its tests failed on `listen tcp 127.0.0.1:0: bind: address already in use`, the Temporal development servers they start (temporal CLI 1.10.1, server 1.32.2) panicked in NewHTTPAPIServer after their gRPC listener failed (an upstream fault of the child process, which workflowtest treats as an exit), and TestAtRestStatedAndChecked waited for the admin listener's address that never came until go test's 45-minute limit. Fixed in batch 103S: the three tests that waited on the address alone (TestServesTheAPIAndShutsDownCleanly, TestRegisteredProviderEndToEnd, TestAtRestStatedAndChecked) now fail at once with the server's exit code and logs (serving). Not found: what used the ports. Suspects: pgtest.Scan, Exec and Unguarded open and close a connection per call, so each leaves its client port in TIME_WAIT for 60 s on Linux, and a test polling with them (pgtest.Eventually every 10 ms) or a fixture loop can hold thousands; the runner's ephemeral range is about 28,000. Measuring needs `ss -s` in the shard's monitor line and a count of connections per package",
+      "r": ".github/workflows (the race job's monitor) · scripts/ci-shards.sh · internal/platform/pgtest Scan, Exec, Eventually · cmd/erp-server/main_test.go serving · internal/platform/workflow/workflowtest",
+      "src": "review:batch103",
       "c": []
      }
     ]

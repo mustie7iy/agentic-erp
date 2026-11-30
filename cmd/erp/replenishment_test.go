@@ -17,7 +17,8 @@ import (
 // id, reads the run, runs the replenishment agent's session and prints
 // what it recommended on each proposal, named, and the model's reply; a
 // run that proposed nothing starts no session and says so (ADR-0072,
-// S2l).
+// S2l). The check reads the proposal's material, whose plant has no
+// status (ADR-0082 As built S1a5).
 func TestAgentReplenish(t *testing.T) {
 	t.Chdir(t.TempDir())
 	model(t)
@@ -46,6 +47,8 @@ func TestAgentReplenish(t *testing.T) {
 		"GET /v1/catalog-items": {ok(`{"items": [{"id": "` + item + `", "legal_entity_id": "le", "supplier_id": "` + supplier + `", "material_id": "` + material +
 			`", "status": "active", "unit_price": {"amount": "1.10", "currency": "CAD"}}]}`)},
 		"GET /v1/business-partners/" + supplier: {ok(`{"id": "` + supplier + `", "status": "active", "roles": ["supplier"]}`)},
+		// the check reads the material's plants for a status refusing purchasing (S1a5): none
+		"GET /v1/materials/" + material:         {ok(`{"id": "` + material + `", "plants": [{"plant_id": "p100"}]}`)},
 		"GET /v1/supplier-delivery-performance": {ok(`{"plant_id": "p100", "material_id": "` + material + `", "from": "2025-11-22", "to": "2026-11-21", "suppliers": []}`)},
 		"POST /v1/recommendations":              {reply{201, `{"id": "r1", "object_type": "requisition", "object_id": "` + req + `", "kind": "order", "content": "` + order + `\nWhy: 1.10 CAD."}`}}}))
 	model(t, llmtest.Tool("getRequisition", map[string]any{"id": req}),

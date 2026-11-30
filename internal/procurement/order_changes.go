@@ -327,7 +327,7 @@ func removedItems(ctx context.Context, tx pgx.Tx, order uuid.UUID) ([]Item, erro
 			storage_location_id
 		FROM procurement.purchase_order_item WHERE purchase_order_id = $1 AND is_removed ORDER BY item_no`, order)
 	items, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (Item, error) {
-		it := Item{Received: "0", Quantity: "0", OverDelivery: "0"}
+		it := Item{Received: "0", Quantity: "0", OverDelivery: "0", UnderDelivery: "0"}
 		return it, r.Scan(&it.No, &it.MaterialID, &it.Unit, &it.AccountID, &it.ContractItemNo, &it.AccountAssignment, &it.CostCenterID, &it.PlantID,
 			&it.StorageLocationID)
 	})
@@ -337,10 +337,10 @@ func removedItems(ctx context.Context, tx pgx.Tx, order uuid.UUID) ([]Item, erro
 	return items, nil
 }
 
-// keptTolerance gives an item the change keeps the tolerance it has when
-// the change leaves it out, rather than the company default a new item
-// takes: a change of price alone does not move the tolerance, nor refuse
-// an item over-delivered within it. Likewise its assignment (T56e), which
+// keptTolerance gives an item the change keeps the tolerances it has
+// when the change leaves them out, rather than the company defaults a new
+// item takes: a change of price alone does not move a tolerance, nor
+// refuse an item over-delivered within it. Likewise its assignment (T56e), which
 // a released item keeps: a client that sends neither field keeps it; and
 // its delivery date (T53g), which a client that sends none keeps; and a
 // stock item's plant and storage location (S1e), which a client that
@@ -353,6 +353,9 @@ func keptTolerance(current []Item, in []ItemInput) []ItemInput {
 		}
 		if out[i].OverDelivery == nil {
 			out[i].OverDelivery = &current[i].OverDelivery
+		}
+		if out[i].UnderDelivery == nil {
+			out[i].UnderDelivery = &current[i].UnderDelivery
 		}
 		if out[i].AccountAssignment == nil && out[i].CostCenterID == nil {
 			assignment := current[i].assignment()

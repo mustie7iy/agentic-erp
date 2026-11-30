@@ -207,8 +207,8 @@ func missingPlants(m Material, plants []PlantInput) []PlantInput {
 			continue
 		}
 		locations := slices.DeleteFunc(slices.Clone(pl.StorageLocations), func(s uuid.UUID) bool { return slices.Contains(have.StorageLocations, s) })
-		if len(locations) > 0 {
-			out = append(out, PlantInput{PlantID: pl.PlantID, StorageLocations: locations})
+		if len(locations) > 0 { // the plant keeps its status (As built S1a5): writePlants writes it back as it is
+			out = append(out, PlantInput{PlantID: pl.PlantID, StorageLocations: locations, Status: have.Status, StatusValidFrom: have.StatusValidFrom})
 		}
 	}
 	return out
@@ -226,7 +226,8 @@ func extended(m Material, companies map[uuid.UUID]uuid.UUID) Requested {
 	owners := map[uuid.UUID]uuid.UUID{}
 	for _, pl := range m.Plants {
 		if in[pl.LegalEntityID] {
-			plants, owners[pl.PlantID] = append(plants, PlantInput{PlantID: pl.PlantID, StorageLocations: pl.StorageLocations}), pl.LegalEntityID
+			plants, owners[pl.PlantID] = append(plants, PlantInput{PlantID: pl.PlantID, StorageLocations: pl.StorageLocations, Status: pl.Status,
+				StatusValidFrom: pl.StatusValidFrom}), pl.LegalEntityID
 		}
 	}
 	scope := slices.SortedFunc(maps.Keys(in), byBytes)

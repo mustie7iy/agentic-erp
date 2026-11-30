@@ -104,6 +104,11 @@ type document struct {
 	// item's jurisdiction defaults from (defaultJurisdiction).
 	establishment *string
 	plant         *tenancy.Unit
+	// today is the company's day the document is checked on, which a new
+	// item's plant status is judged by, and statuses the configuration's
+	// plant statuses (As built S1a5).
+	today    time.Time
+	statuses config.Materials
 }
 
 // errTooLarge refuses a document whose amounts are out of range.

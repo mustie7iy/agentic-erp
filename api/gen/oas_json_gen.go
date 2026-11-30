@@ -205783,14 +205783,28 @@ func (s *MaterialChangePlant) encodeFields(e *jx.Encoder) {
 		}
 		e.ArrEnd()
 	}
+	{
+		if s.Status.Set {
+			e.FieldStart("status")
+			s.Status.Encode(e)
+		}
+	}
+	{
+		if s.StatusValidFrom.Set {
+			e.FieldStart("status_valid_from")
+			s.StatusValidFrom.Encode(e, json.EncodeDate)
+		}
+	}
 }
 
-var jsonFieldsNameOfMaterialChangePlant = [5]string{
+var jsonFieldsNameOfMaterialChangePlant = [7]string{
 	0: "plant_id",
 	1: "plant_code",
 	2: "legal_entity_id",
 	3: "company_code",
 	4: "storage_locations",
+	5: "status",
+	6: "status_valid_from",
 }
 
 // Decode decodes MaterialChangePlant from json.
@@ -205867,6 +205881,26 @@ func (s *MaterialChangePlant) Decode(d *jx.Decoder) error {
 				return nil
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"storage_locations\"")
+			}
+		case "status":
+			if err := func() error {
+				s.Status.Reset()
+				if err := s.Status.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"status\"")
+			}
+		case "status_valid_from":
+			if err := func() error {
+				s.StatusValidFrom.Reset()
+				if err := s.StatusValidFrom.Decode(d, json.DecodeDate); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"status_valid_from\"")
 			}
 		default:
 			return d.Skip()
@@ -209787,15 +209821,22 @@ func (s *MaterialPlant) encodeFields(e *jx.Encoder) {
 		}
 		e.ArrEnd()
 	}
+	{
+		if s.Status.Set {
+			e.FieldStart("status")
+			s.Status.Encode(e)
+		}
+	}
 }
 
-var jsonFieldsNameOfMaterialPlant = [6]string{
+var jsonFieldsNameOfMaterialPlant = [7]string{
 	0: "plant_id",
 	1: "plant_code",
 	2: "plant_name",
 	3: "legal_entity_id",
 	4: "company_code",
 	5: "storage_locations",
+	6: "status",
 }
 
 // Decode decodes MaterialPlant from json.
@@ -209885,6 +209926,16 @@ func (s *MaterialPlant) Decode(d *jx.Decoder) error {
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"storage_locations\"")
 			}
+		case "status":
+			if err := func() error {
+				s.Status.Reset()
+				if err := s.Status.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"status\"")
+			}
 		default:
 			return d.Skip()
 		}
@@ -209964,11 +210015,25 @@ func (s *MaterialPlantInput) encodeFields(e *jx.Encoder) {
 			e.ArrEnd()
 		}
 	}
+	{
+		if s.Status.Set {
+			e.FieldStart("status")
+			s.Status.Encode(e)
+		}
+	}
+	{
+		if s.StatusValidFrom.Set {
+			e.FieldStart("status_valid_from")
+			s.StatusValidFrom.Encode(e, json.EncodeDate)
+		}
+	}
 }
 
-var jsonFieldsNameOfMaterialPlantInput = [2]string{
+var jsonFieldsNameOfMaterialPlantInput = [4]string{
 	0: "plant_id",
 	1: "storage_location_ids",
+	2: "status",
+	3: "status_valid_from",
 }
 
 // Decode decodes MaterialPlantInput from json.
@@ -210010,6 +210075,26 @@ func (s *MaterialPlantInput) Decode(d *jx.Decoder) error {
 				return nil
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"storage_location_ids\"")
+			}
+		case "status":
+			if err := func() error {
+				s.Status.Reset()
+				if err := s.Status.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"status\"")
+			}
+		case "status_valid_from":
+			if err := func() error {
+				s.StatusValidFrom.Reset()
+				if err := s.StatusValidFrom.Decode(d, json.DecodeDate); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"status_valid_from\"")
 			}
 		default:
 			return errors.Errorf("unexpected field %q", k)
@@ -210063,6 +210148,165 @@ func (s *MaterialPlantInput) MarshalJSON() ([]byte, error) {
 
 // UnmarshalJSON implements stdjson.Unmarshaler.
 func (s *MaterialPlantInput) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode implements json.Marshaler.
+func (s *MaterialPlantStatus) Encode(e *jx.Encoder) {
+	e.ObjStart()
+	s.encodeFields(e)
+	e.ObjEnd()
+}
+
+// encodeFields encodes fields.
+func (s *MaterialPlantStatus) encodeFields(e *jx.Encoder) {
+	{
+		e.FieldStart("code")
+		e.Str(s.Code)
+	}
+	{
+		e.FieldStart("description")
+		e.Str(s.Description)
+	}
+	{
+		if s.ValidFrom.Set {
+			e.FieldStart("valid_from")
+			s.ValidFrom.Encode(e, json.EncodeDate)
+		}
+	}
+	{
+		e.FieldStart("blocks")
+		e.ArrStart()
+		for _, elem := range s.Blocks {
+			e.Str(elem)
+		}
+		e.ArrEnd()
+	}
+}
+
+var jsonFieldsNameOfMaterialPlantStatus = [4]string{
+	0: "code",
+	1: "description",
+	2: "valid_from",
+	3: "blocks",
+}
+
+// Decode decodes MaterialPlantStatus from json.
+func (s *MaterialPlantStatus) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode MaterialPlantStatus to nil")
+	}
+	var requiredBitSet [1]uint8
+
+	if err := d.ObjBytes(func(d *jx.Decoder, k []byte) error {
+		switch string(k) {
+		case "code":
+			requiredBitSet[0] |= 1 << 0
+			if err := func() error {
+				v, err := d.Str()
+				s.Code = string(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"code\"")
+			}
+		case "description":
+			requiredBitSet[0] |= 1 << 1
+			if err := func() error {
+				v, err := d.Str()
+				s.Description = string(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"description\"")
+			}
+		case "valid_from":
+			if err := func() error {
+				s.ValidFrom.Reset()
+				if err := s.ValidFrom.Decode(d, json.DecodeDate); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"valid_from\"")
+			}
+		case "blocks":
+			requiredBitSet[0] |= 1 << 3
+			if err := func() error {
+				s.Blocks = make([]string, 0)
+				if err := d.Arr(func(d *jx.Decoder) error {
+					var elem string
+					v, err := d.Str()
+					elem = string(v)
+					if err != nil {
+						return err
+					}
+					s.Blocks = append(s.Blocks, elem)
+					return nil
+				}); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"blocks\"")
+			}
+		default:
+			return d.Skip()
+		}
+		return nil
+	}); err != nil {
+		return errors.Wrap(err, "decode MaterialPlantStatus")
+	}
+	// Validate required fields.
+	var failures []validate.FieldError
+	for i, mask := range [1]uint8{
+		0b00001011,
+	} {
+		if result := (requiredBitSet[i] & mask) ^ mask; result != 0 {
+			// Mask only required fields and check equality to mask using XOR.
+			//
+			// If XOR result is not zero, result is not equal to expected, so some fields are missed.
+			// Bits of fields which would be set are actually bits of missed fields.
+			missed := bits.OnesCount8(result)
+			for bitN := 0; bitN < missed; bitN++ {
+				bitIdx := bits.TrailingZeros8(result)
+				fieldIdx := i*8 + bitIdx
+				var name string
+				if fieldIdx < len(jsonFieldsNameOfMaterialPlantStatus) {
+					name = jsonFieldsNameOfMaterialPlantStatus[fieldIdx]
+				} else {
+					name = strconv.Itoa(fieldIdx)
+				}
+				failures = append(failures, validate.FieldError{
+					Name:  name,
+					Error: validate.ErrFieldRequired,
+				})
+				// Reset bit.
+				result &^= 1 << bitIdx
+			}
+		}
+	}
+	if len(failures) > 0 {
+		return &validate.Error{Fields: failures}
+	}
+
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s *MaterialPlantStatus) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *MaterialPlantStatus) UnmarshalJSON(data []byte) error {
 	d := jx.DecodeBytes(data)
 	return s.Decode(d)
 }
@@ -226325,6 +226569,39 @@ func (s OptMaterialMeasures) MarshalJSON() ([]byte, error) {
 
 // UnmarshalJSON implements stdjson.Unmarshaler.
 func (s *OptMaterialMeasures) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode encodes MaterialPlantStatus as json.
+func (o OptMaterialPlantStatus) Encode(e *jx.Encoder) {
+	if !o.Set {
+		return
+	}
+	o.Value.Encode(e)
+}
+
+// Decode decodes MaterialPlantStatus from json.
+func (o *OptMaterialPlantStatus) Decode(d *jx.Decoder) error {
+	if o == nil {
+		return errors.New("invalid: unable to decode OptMaterialPlantStatus to nil")
+	}
+	o.Set = true
+	if err := o.Value.Decode(d); err != nil {
+		return err
+	}
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s OptMaterialPlantStatus) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *OptMaterialPlantStatus) UnmarshalJSON(data []byte) error {
 	d := jx.DecodeBytes(data)
 	return s.Decode(d)
 }
@@ -244524,11 +244801,18 @@ func (s *PhysicalInventoryCountInput) encodeFields(e *jx.Encoder) {
 		e.FieldStart("quantity")
 		s.Quantity.Encode(e)
 	}
+	{
+		if s.ReasonCode.Set {
+			e.FieldStart("reason_code")
+			s.ReasonCode.Encode(e)
+		}
+	}
 }
 
-var jsonFieldsNameOfPhysicalInventoryCountInput = [2]string{
+var jsonFieldsNameOfPhysicalInventoryCountInput = [3]string{
 	0: "item_no",
 	1: "quantity",
+	2: "reason_code",
 }
 
 // Decode decodes PhysicalInventoryCountInput from json.
@@ -244561,6 +244845,16 @@ func (s *PhysicalInventoryCountInput) Decode(d *jx.Decoder) error {
 				return nil
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"quantity\"")
+			}
+		case "reason_code":
+			if err := func() error {
+				s.ReasonCode.Reset()
+				if err := s.ReasonCode.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"reason_code\"")
 			}
 		default:
 			return errors.Errorf("unexpected field %q", k)
@@ -245365,6 +245659,18 @@ func (s *PhysicalInventoryEarlierCount) encodeFields(e *jx.Encoder) {
 		}
 	}
 	{
+		if s.ReasonCode.Set {
+			e.FieldStart("reason_code")
+			s.ReasonCode.Encode(e)
+		}
+	}
+	{
+		if s.ReasonDescription.Set {
+			e.FieldStart("reason_description")
+			s.ReasonDescription.Encode(e)
+		}
+	}
+	{
 		e.FieldStart("recounted_at")
 		json.EncodeDateTime(e, s.RecountedAt)
 	}
@@ -245378,16 +245684,18 @@ func (s *PhysicalInventoryEarlierCount) encodeFields(e *jx.Encoder) {
 	}
 }
 
-var jsonFieldsNameOfPhysicalInventoryEarlierCount = [9]string{
-	0: "count_no",
-	1: "counted_quantity",
-	2: "entry_quantity",
-	3: "counted_at",
-	4: "counted_by",
-	5: "counted_by_name",
-	6: "recounted_at",
-	7: "recounted_by",
-	8: "recounted_by_name",
+var jsonFieldsNameOfPhysicalInventoryEarlierCount = [11]string{
+	0:  "count_no",
+	1:  "counted_quantity",
+	2:  "entry_quantity",
+	3:  "counted_at",
+	4:  "counted_by",
+	5:  "counted_by_name",
+	6:  "reason_code",
+	7:  "reason_description",
+	8:  "recounted_at",
+	9:  "recounted_by",
+	10: "recounted_by_name",
 }
 
 // Decode decodes PhysicalInventoryEarlierCount from json.
@@ -245465,8 +245773,28 @@ func (s *PhysicalInventoryEarlierCount) Decode(d *jx.Decoder) error {
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"counted_by_name\"")
 			}
+		case "reason_code":
+			if err := func() error {
+				s.ReasonCode.Reset()
+				if err := s.ReasonCode.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"reason_code\"")
+			}
+		case "reason_description":
+			if err := func() error {
+				s.ReasonDescription.Reset()
+				if err := s.ReasonDescription.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"reason_description\"")
+			}
 		case "recounted_at":
-			requiredBitSet[0] |= 1 << 6
+			requiredBitSet[1] |= 1 << 0
 			if err := func() error {
 				v, err := json.DecodeDateTime(d)
 				s.RecountedAt = v
@@ -245478,7 +245806,7 @@ func (s *PhysicalInventoryEarlierCount) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"recounted_at\"")
 			}
 		case "recounted_by":
-			requiredBitSet[0] |= 1 << 7
+			requiredBitSet[1] |= 1 << 1
 			if err := func() error {
 				v, err := json.DecodeUUID(d)
 				s.RecountedBy = v
@@ -245490,7 +245818,7 @@ func (s *PhysicalInventoryEarlierCount) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"recounted_by\"")
 			}
 		case "recounted_by_name":
-			requiredBitSet[1] |= 1 << 0
+			requiredBitSet[1] |= 1 << 2
 			if err := func() error {
 				v, err := d.Str()
 				s.RecountedByName = string(v)
@@ -245511,8 +245839,8 @@ func (s *PhysicalInventoryEarlierCount) Decode(d *jx.Decoder) error {
 	// Validate required fields.
 	var failures []validate.FieldError
 	for i, mask := range [2]uint8{
-		0b11011111,
-		0b00000001,
+		0b00011111,
+		0b00000111,
 	} {
 		if result := (requiredBitSet[i] & mask) ^ mask; result != 0 {
 			// Mask only required fields and check equality to mask using XOR.
@@ -245618,6 +245946,18 @@ func (s *PhysicalInventoryItem) encodeFields(e *jx.Encoder) {
 		}
 	}
 	{
+		if s.ReasonCode.Set {
+			e.FieldStart("reason_code")
+			s.ReasonCode.Encode(e)
+		}
+	}
+	{
+		if s.ReasonDescription.Set {
+			e.FieldStart("reason_description")
+			s.ReasonDescription.Encode(e)
+		}
+	}
+	{
 		if s.Difference.Set {
 			e.FieldStart("difference")
 			s.Difference.Encode(e)
@@ -245655,7 +245995,7 @@ func (s *PhysicalInventoryItem) encodeFields(e *jx.Encoder) {
 	}
 }
 
-var jsonFieldsNameOfPhysicalInventoryItem = [16]string{
+var jsonFieldsNameOfPhysicalInventoryItem = [18]string{
 	0:  "item_no",
 	1:  "material_id",
 	2:  "material_number",
@@ -245666,12 +246006,14 @@ var jsonFieldsNameOfPhysicalInventoryItem = [16]string{
 	7:  "counted_at",
 	8:  "counted_by",
 	9:  "counted_by_name",
-	10: "difference",
-	11: "difference_value",
-	12: "material_document_id",
-	13: "material_document_number",
-	14: "count_no",
-	15: "earlier_counts",
+	10: "reason_code",
+	11: "reason_description",
+	12: "difference",
+	13: "difference_value",
+	14: "material_document_id",
+	15: "material_document_number",
+	16: "count_no",
+	17: "earlier_counts",
 }
 
 // Decode decodes PhysicalInventoryItem from json.
@@ -245679,7 +246021,7 @@ func (s *PhysicalInventoryItem) Decode(d *jx.Decoder) error {
 	if s == nil {
 		return errors.New("invalid: unable to decode PhysicalInventoryItem to nil")
 	}
-	var requiredBitSet [2]uint8
+	var requiredBitSet [3]uint8
 
 	if err := d.ObjBytes(func(d *jx.Decoder, k []byte) error {
 		switch string(k) {
@@ -245791,6 +246133,26 @@ func (s *PhysicalInventoryItem) Decode(d *jx.Decoder) error {
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"counted_by_name\"")
 			}
+		case "reason_code":
+			if err := func() error {
+				s.ReasonCode.Reset()
+				if err := s.ReasonCode.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"reason_code\"")
+			}
+		case "reason_description":
+			if err := func() error {
+				s.ReasonDescription.Reset()
+				if err := s.ReasonDescription.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"reason_description\"")
+			}
 		case "difference":
 			if err := func() error {
 				s.Difference.Reset()
@@ -245832,7 +246194,7 @@ func (s *PhysicalInventoryItem) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"material_document_number\"")
 			}
 		case "count_no":
-			requiredBitSet[1] |= 1 << 6
+			requiredBitSet[2] |= 1 << 0
 			if err := func() error {
 				v, err := d.Int32()
 				s.CountNo = int32(v)
@@ -245844,7 +246206,7 @@ func (s *PhysicalInventoryItem) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"count_no\"")
 			}
 		case "earlier_counts":
-			requiredBitSet[1] |= 1 << 7
+			requiredBitSet[2] |= 1 << 1
 			if err := func() error {
 				s.EarlierCounts = make([]PhysicalInventoryEarlierCount, 0)
 				if err := d.Arr(func(d *jx.Decoder) error {
@@ -245870,9 +246232,10 @@ func (s *PhysicalInventoryItem) Decode(d *jx.Decoder) error {
 	}
 	// Validate required fields.
 	var failures []validate.FieldError
-	for i, mask := range [2]uint8{
+	for i, mask := range [3]uint8{
 		0b00011111,
-		0b11000000,
+		0b00000000,
+		0b00000011,
 	} {
 		if result := (requiredBitSet[i] & mask) ^ mask; result != 0 {
 			// Mask only required fields and check equality to mask using XOR.
@@ -261206,6 +261569,12 @@ func (s *PurchaseOrder) encodeFields(e *jx.Encoder) {
 		s.TotalAmount.Encode(e)
 	}
 	{
+		if s.DeliveryCompleted.Set {
+			e.FieldStart("delivery_completed")
+			s.DeliveryCompleted.Encode(e)
+		}
+	}
+	{
 		e.FieldStart("extensions")
 		s.Extensions.Encode(e)
 	}
@@ -261217,7 +261586,7 @@ func (s *PurchaseOrder) encodeFields(e *jx.Encoder) {
 	}
 }
 
-var jsonFieldsNameOfPurchaseOrder = [30]string{
+var jsonFieldsNameOfPurchaseOrder = [31]string{
 	0:  "id",
 	1:  "version",
 	2:  "created_at",
@@ -261246,8 +261615,9 @@ var jsonFieldsNameOfPurchaseOrder = [30]string{
 	25: "valuation",
 	26: "items",
 	27: "total_amount",
-	28: "extensions",
-	29: "expanded",
+	28: "delivery_completed",
+	29: "extensions",
+	30: "expanded",
 }
 
 // Decode decodes PurchaseOrder from json.
@@ -261571,8 +261941,18 @@ func (s *PurchaseOrder) Decode(d *jx.Decoder) error {
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"total_amount\"")
 			}
+		case "delivery_completed":
+			if err := func() error {
+				s.DeliveryCompleted.Reset()
+				if err := s.DeliveryCompleted.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"delivery_completed\"")
+			}
 		case "extensions":
-			requiredBitSet[3] |= 1 << 4
+			requiredBitSet[3] |= 1 << 5
 			if err := func() error {
 				if err := s.Extensions.Decode(d); err != nil {
 					return err
@@ -261604,7 +261984,7 @@ func (s *PurchaseOrder) Decode(d *jx.Decoder) error {
 		0b11011111,
 		0b10011110,
 		0b00000000,
-		0b00011100,
+		0b00101100,
 	} {
 		if result := (requiredBitSet[i] & mask) ^ mask; result != 0 {
 			// Mask only required fields and check equality to mask using XOR.
@@ -262822,6 +263202,12 @@ func (s *PurchaseOrderItem) encodeFields(e *jx.Encoder) {
 		}
 	}
 	{
+		if s.UnderDeliveryPct.Set {
+			e.FieldStart("under_delivery_pct")
+			s.UnderDeliveryPct.Encode(e)
+		}
+	}
+	{
 		if s.TaxCode.Set {
 			e.FieldStart("tax_code")
 			s.TaxCode.Encode(e)
@@ -262882,6 +263268,18 @@ func (s *PurchaseOrderItem) encodeFields(e *jx.Encoder) {
 		}
 	}
 	{
+		if s.DeliveryCompleted.Set {
+			e.FieldStart("delivery_completed")
+			s.DeliveryCompleted.Encode(e)
+		}
+	}
+	{
+		if s.OpenQuantity.Set {
+			e.FieldStart("open_quantity")
+			s.OpenQuantity.Encode(e)
+		}
+	}
+	{
 		if s.ValuationPrice.Set {
 			e.FieldStart("valuation_price")
 			s.ValuationPrice.Encode(e)
@@ -262895,7 +263293,7 @@ func (s *PurchaseOrderItem) encodeFields(e *jx.Encoder) {
 	}
 }
 
-var jsonFieldsNameOfPurchaseOrderItem = [22]string{
+var jsonFieldsNameOfPurchaseOrderItem = [25]string{
 	0:  "item_no",
 	1:  "material_id",
 	2:  "description",
@@ -262906,18 +263304,21 @@ var jsonFieldsNameOfPurchaseOrderItem = [22]string{
 	7:  "account_assignment",
 	8:  "cost_center_id",
 	9:  "over_delivery_pct",
-	10: "tax_code",
-	11: "contract_item_no",
-	12: "plant_id",
-	13: "storage_location_id",
-	14: "plant_code",
-	15: "plant_name",
-	16: "storage_location_code",
-	17: "storage_location_name",
-	18: "delivery_date",
-	19: "received_quantity",
-	20: "valuation_price",
-	21: "valuation_price_unit",
+	10: "under_delivery_pct",
+	11: "tax_code",
+	12: "contract_item_no",
+	13: "plant_id",
+	14: "storage_location_id",
+	15: "plant_code",
+	16: "plant_name",
+	17: "storage_location_code",
+	18: "storage_location_name",
+	19: "delivery_date",
+	20: "received_quantity",
+	21: "delivery_completed",
+	22: "open_quantity",
+	23: "valuation_price",
+	24: "valuation_price_unit",
 }
 
 // Decode decodes PurchaseOrderItem from json.
@@ -262925,7 +263326,7 @@ func (s *PurchaseOrderItem) Decode(d *jx.Decoder) error {
 	if s == nil {
 		return errors.New("invalid: unable to decode PurchaseOrderItem to nil")
 	}
-	var requiredBitSet [3]uint8
+	var requiredBitSet [4]uint8
 	s.setDefaults()
 
 	if err := d.ObjBytes(func(d *jx.Decoder, k []byte) error {
@@ -263034,6 +263435,16 @@ func (s *PurchaseOrderItem) Decode(d *jx.Decoder) error {
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"over_delivery_pct\"")
 			}
+		case "under_delivery_pct":
+			if err := func() error {
+				s.UnderDeliveryPct.Reset()
+				if err := s.UnderDeliveryPct.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"under_delivery_pct\"")
+			}
 		case "tax_code":
 			if err := func() error {
 				s.TaxCode.Reset()
@@ -263134,6 +263545,26 @@ func (s *PurchaseOrderItem) Decode(d *jx.Decoder) error {
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"received_quantity\"")
 			}
+		case "delivery_completed":
+			if err := func() error {
+				s.DeliveryCompleted.Reset()
+				if err := s.DeliveryCompleted.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"delivery_completed\"")
+			}
+		case "open_quantity":
+			if err := func() error {
+				s.OpenQuantity.Reset()
+				if err := s.OpenQuantity.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"open_quantity\"")
+			}
 		case "valuation_price":
 			if err := func() error {
 				s.ValuationPrice.Reset()
@@ -263163,8 +263594,9 @@ func (s *PurchaseOrderItem) Decode(d *jx.Decoder) error {
 	}
 	// Validate required fields.
 	var failures []validate.FieldError
-	for i, mask := range [3]uint8{
+	for i, mask := range [4]uint8{
 		0b01011100,
+		0b00000000,
 		0b00000000,
 		0b00000000,
 	} {

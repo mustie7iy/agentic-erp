@@ -292,6 +292,9 @@ func (v *validator) company(p string, co *Company) {
 	if co.OverDeliveryPercent < 0 || co.OverDeliveryPercent > 100 {
 		v.err(p+".gr_over_delivery_percent", "must be 0-100")
 	}
+	if co.UnderDeliveryPercent < 0 || co.UnderDeliveryPercent > 100 {
+		v.err(p+".gr_under_delivery_percent", "must be 0-100")
+	}
 	if s := co.CycleCountABCShares; s != nil && (s.A < 1 || s.B < 1 || s.A+s.B > 99) {
 		v.err(p+".cycle_count_abc_shares", "a and b must each be at least 1 and together at most 99, leaving class C a share")
 	}

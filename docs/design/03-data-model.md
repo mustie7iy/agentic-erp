@@ -1812,6 +1812,7 @@ erDiagram
     bigint unit_price
     int price_unit
     numeric over_delivery_pct
+    numeric under_delivery_pct "S1e3"
     text account_assignment "none | cost_center (T56e)"
     uuid cost_center_id "T56e"
     date delivery_date "T53g" }
@@ -6888,6 +6889,8 @@ erDiagram
   plant_data { uuid material_id PK
     uuid plant_id PK "tenancy: a plant"
     uuid legal_entity_id "tenancy: the plant's company"
+    text status "a configured plant status (S1a5)"
+    date status_valid_from
     timestamptz removed_at }
   storage_location_data { uuid material_id PK
     uuid storage_location_id PK "tenancy: under the plant"
@@ -6942,8 +6945,13 @@ erDiagram
   that exists (`plant_data_material_fkey`), once (`plant_data_pkey`), with
   the plant's company; a plant's materials are read by
   `plant_data_by_plant`. `removed_at` and `removed_by` are set together or
-  not at all (`plant_data_removed_check`); they are the only columns the
-  application updates.
+  not at all (`plant_data_removed_check`). The material's `status` at the
+  plant (S1a5, migration 000519; ADR-0082 As built S1a5) is a code of a
+  material group's form (`plant_data_status_check`), one of the
+  configuration's plant statuses as the application checks; it is in
+  force from `status_valid_from`, the plant company's day, given only with
+  a status (`plant_data_status_valid_from_check`), or at once. These four
+  are the only columns the application updates.
 - `materials.storage_location_data`: the material at a storage location
   (MARD's key; the stock is the inventory context's) of one of its plants
   (`storage_location_data_plant_fkey`), once
@@ -7357,6 +7365,20 @@ erDiagram
   type's lines move is the application's, not a database rule. The down
   refuses while any line moves another type than unrestricted or any
   document is of the six.
+- S2d3 (migration 000518; ADR-0082 As built S2d3):
+  `inventory.count_item.reason_code`: the reason the item's count names
+  for its difference (SAP ISEG-GRUND, from memory), 1 to 10 capitals,
+  digits or underscores (`count_item_reason_code_check`), only with a
+  count that differs from the book quantity (`count_item_reason_check`),
+  entered with the count and never changed after (`count_item_once`,
+  widened: the reason goes with the count, taken off with it by a
+  recount); `inventory.count_item_recount.reason_code`, the earlier
+  count's, as the item's was (`count_item_recount_reason_code_check`;
+  `count_item_recount_check`, widened). The line of the 701 or 702 the
+  difference posts keeps it (`inventory.movement.reason_code`). Which codes
+  701 and 702 have, and whether they require one, is configuration, not a
+  database rule; the down refuses while a count or an earlier count names
+  a reason.
 - `inventory.outbox`, `inventory.inbox`: the context's events
   (`MaterialDocumentPosted`, `MaterialPriceChanged`,
   `PhysicalInventoryRecountRequested`, S2d2).
@@ -7617,6 +7639,13 @@ erDiagram
   Once a proof exists the delivery's status stays `goods_issued` and no
   partial goods issue of it is reversed (`outbound_delivery_proof_kept`,
   `outbound_delivery_partial_issue_proof_kept`).
+- S1e3 (migration 000517; ADR-0082 As built S1e3): delivery tolerances.
+  `procurement.purchase_order_item.under_delivery_pct`, a percentage from
+  0 to 100 (`purchase_order_item_under_delivery_pct_check`), 0 for the
+  items there were: received to within it of its ordered quantity, the
+  item is delivered completely, which the order's read derives from what
+  is received and nothing stores. Its down refuses while an item has a
+  tolerance other than 0.
 
 ## 3.37 Material requirements planning (`mrp`)
 

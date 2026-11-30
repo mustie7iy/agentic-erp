@@ -75,6 +75,24 @@ func TestMain(m *testing.M) { pgtest.Main(m) }
 
 func quiet() *slog.Logger { return slog.New(slog.NewTextHandler(io.Discard, nil)) }
 
+// serving waits until the server the test started serves, and returns
+// what its listener callback sent; a server that stops first fails the
+// test with its exit code and logs, the code given back for the test's
+// deferred stop, which reads it. Waiting on addrs alone hung a test for
+// 42 minutes when the server could not listen (no free port).
+func serving[A any](t *testing.T, addrs <-chan A, done chan int, logs *pgtest.SyncBuffer) A {
+	t.Helper()
+	select {
+	case a := <-addrs:
+		return a
+	case code := <-done:
+		done <- code
+		t.Fatalf("the server stopped with %d before serving:\n%s", code, logs.String())
+	}
+	var none A
+	return none // not reached: Fatalf stops the test
+}
+
 // environment is a valid configuration on the package database.
 func environment(t *testing.T, is *authntest.Issuer, natsURL string) map[string]string {
 	t.Helper()
@@ -143,7 +161,7 @@ func TestServesTheAPIAndShutsDownCleanly(t *testing.T) {
 	// A failed wait below must stop the server before maintenanceInterval
 	// is reset, or the server outlives the test and races the reset.
 	defer stop()
-	a := <-addrs
+	a := serving(t, addrs, done, &logs)
 	get := func(u, token string) (int, map[string]any) {
 		req := request(t, "GET", u, "")
 		if token != "" {
@@ -1660,7 +1678,7 @@ func TestRegisteredProviderEndToEnd(t *testing.T) {
 			t.Errorf("exit %d\n%s", code, logs.String())
 		}
 	}()
-	a := <-addrs
+	a := serving(t, addrs, done, &logs)
 	doc, err := json.Marshal(fixture.Document(t))
 	if err != nil {
 		t.Fatal(err)
@@ -2209,7 +2227,7 @@ func TestAtRestStatedAndChecked(t *testing.T) {
 	}()
 	stop := sync.OnceValue(func() int { cancel(); return <-done })
 	defer stop()
-	admin := <-addrs
+	admin := serving(t, addrs, done, &logs)
 	key := "tenants/" + ten.ID.String() + "/audit/anchors/000000000001.json"
 	pgtest.Eventually(t, 30*time.Second, func() bool { _, ok := s3.Object(key); return ok }, "no anchor %s: %v", key, lazy(func() string { return fmt.Sprint(s3.Keys()) }))
 	if o, _ := s3.Object(key); o.Encryption != "aws:kms" || o.KeyID != s3.BucketKeyID {

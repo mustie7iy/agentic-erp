@@ -17,28 +17,38 @@ import (
 // line of the item keeps the code (a transfer's two alike), the read
 // gives it with its description and the event with its code. A reversal
 // carries its original's reasons, line by line, and names none of its
-// own; the reversal types are configured with none. The movements other
-// documents post (an order's goods receipt or return, a delivery's goods
-// issue, a count's differences, a customer's return) name none yet.
+// own; the reversal types are configured with none. A count's differences
+// (701, 702) carry the reason its item's count names (S2d3, count_reason.go).
+// The movements other documents post (an order's goods receipt or return,
+// a delivery's goods issue, a customer's return) name none yet.
 
 // movementReasons checks the reason each item of a goods movement of the
-// movement type names: one the active configuration gives the type (422
-// inventory.unknown_movement_reason), and one on every item when the type
-// requires it (422 inventory.movement_reason_required).
+// movement type names (movementReason).
 func movementReasons(movementType string, items []ItemInput, inv config.Inventory) error {
 	for i, it := range items {
-		field := fmt.Sprintf("items[%d].reason_code", i)
-		if it.ReasonCode == nil {
-			if inv.ReasonRequired(movementType) {
-				return problem.Invalid("inventory.movement_reason_required", field, "Movement type "+movementType+
-					" requires a reason on every item (inventory.movement_types[].reason_required of the configuration).")
-			}
-			continue
+		if err := movementReason(movementType, fmt.Sprintf("items[%d].reason_code", i), it.ReasonCode, inv); err != nil {
+			return err
 		}
-		if _, ok := inv.MovementReason(movementType, *it.ReasonCode); !ok {
-			return problem.Invalid("inventory.unknown_movement_reason", field, *it.ReasonCode+" is not a reason of movement type "+movementType+
-				" (inventory.movement_types[].reasons of the configuration).")
+	}
+	return nil
+}
+
+// movementReason checks the reason an item moving stock by the movement
+// type names (field in the request): one the active configuration gives
+// the type (422 inventory.unknown_movement_reason), and one when the type
+// requires it (422 inventory.movement_reason_required). A goods movement's
+// items (S1c2) and a count's differences (S2d3) are checked by it.
+func movementReason(movementType, field string, code *string, inv config.Inventory) error {
+	if code == nil {
+		if inv.ReasonRequired(movementType) {
+			return problem.Invalid("inventory.movement_reason_required", field, "Movement type "+movementType+
+				" requires a reason on every item (inventory.movement_types[].reason_required of the configuration).")
 		}
+		return nil
+	}
+	if _, ok := inv.MovementReason(movementType, *code); !ok {
+		return problem.Invalid("inventory.unknown_movement_reason", field, *code+" is not a reason of movement type "+movementType+
+			" (inventory.movement_types[].reasons of the configuration).")
 	}
 	return nil
 }
@@ -47,9 +57,16 @@ func movementReasons(movementType string, items []ItemInput, inv config.Inventor
 // documents names one, which their read describes; none otherwise, so a
 // read of documents without reasons reads no configuration.
 func (e *Endpoints) reasonsOf(ctx context.Context, ds []Document) (config.Inventory, error) {
-	if !slices.ContainsFunc(ds, func(d Document) bool {
+	return e.reasonsWhen(ctx, slices.ContainsFunc(ds, func(d Document) bool {
 		return slices.ContainsFunc(d.Lines, func(l Line) bool { return l.ReasonCode != nil })
-	}) {
+	}))
+}
+
+// reasonsWhen is the active configuration's movement reasons when needed,
+// none otherwise, so a read that describes no reason reads no
+// configuration.
+func (e *Endpoints) reasonsWhen(ctx context.Context, needed bool) (config.Inventory, error) {
+	if !needed {
 		return config.Inventory{}, nil
 	}
 	inv, err := e.Settings.Inventory(ctx)

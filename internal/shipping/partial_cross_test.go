@@ -16,10 +16,11 @@ import (
 // planning run's demand by day (sales' PlantRequirementsDue, ADR-0084 As
 // built, period lot sizes).
 
-// reasonsEverywhere is valued with every movement type a person posts
-// requiring a reason (S1c2) but the initial entry (561), which setup
-// posts without one. The goods issue's 601 and its 602 are not among
-// them: the configuration takes none (config.ReasonMovementTypes).
+// reasonsEverywhere is valued with every movement type that takes a
+// reason (config.ReasonMovementTypes: those a person posts, S1c2, and a
+// count's differences, 701 and 702, S2d3) requiring one, but the initial
+// entry (561), which setup posts without one. The goods issue's 601 and
+// its 602 are not among them: the configuration takes none.
 func reasonsEverywhere(c *config.Config) {
 	valued(c)
 	for _, mt := range config.ReasonMovementTypes {

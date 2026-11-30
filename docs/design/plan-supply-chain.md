@@ -298,6 +298,56 @@ material of another.
   loads the rest.
 - **As built** (2026-11-27): ADR-0082 As built S1a4, walkthrough step 122.
 
+#### S1a5 A material's status at a plant
+
+The fourth item of the leaf "later: material master variants" (lane
+matstatus, 2026-11-29); what is left of it stays a leaf (Later, below).
+
+**Capability.** A configuration manager lists the statuses a material may
+have at a plant, each saying whether it refuses purchasing, sales or
+planning there; a master data specialist gives a material one of them at
+a plant, from a day, through the plant's governed change; while it
+stands, a buyer cannot order the material into that plant, a sales clerk
+cannot sell it from there and the planning run leaves it out, while what
+was ordered before still arrives and is delivered.
+
+- **Reuses:** S1a's plants (`materials.plant_data`), S1b's material
+  changes, S1a4's `materials` section, the configuration's tiers and
+  company days, procurement's stock item check (S1e), sales' item check
+  (S1f1), the planning run's material selection (S2k), the replenishment
+  agent's check (S2l).
+- **Adds:** `materials.plant_statuses[]` (`code`, `description`,
+  `purchasing`, `sales`, `planning`: `refuse` or absent); migration
+  000519 (`plant_data.status`, `.status_valid_from`); `plants[].status`
+  and `.status_valid_from` on the material's request, its change and its
+  event, `plants[].status` (`MaterialPlantStatus`) on its read;
+  `Material.Blocks`, `materials.Blocking`; problem codes
+  `materials.unknown_plant_status`, `materials.invalid_plant_status`,
+  `procurement.material_blocked_at_plant`,
+  `sales.material_blocked_at_plant`; the replenishment agent's
+  `ErrBlocked` and its suite's version 5; ADR-0082 As built S1a5.
+- **Decided by default (ADR-0082 As built S1a5):** refuse only, no
+  warnings; goods movements not a function yet; a status never removed
+  once activated, what it refuses changeable; set and lifted through the
+  plant's change, approved, a plant sent without its status keeping it and
+  only `status` null lifting it; in force from the plant company's day, at
+  once without one; documents made before keep the material; the run
+  leaves a planning-refused material out without a line.
+- **Walkthrough:** `step_material` configures NP and PH;
+  `step_material_governance` gives the bracket NP at Toronto, approved;
+  an order item of it there is refused; the status is lifted, approved.
+- **Acceptance:** a status outside the configuration, or a day without a
+  status, is refused naming the field; with NP in force at a plant, a new
+  purchase order item there is refused naming its plant, one at another
+  plant or before the day is ordered; a status refusing sales refuses a
+  new sales order item from the plant, directly, added or from a
+  quotation; one refusing planning leaves the material out of the plant's
+  run; an order made before is still received and changed; the
+  replenishment agent recommends nothing on a material refused for
+  purchasing.
+- **As built** (2026-11-29): ADR-0082 As built S1a5, walkthrough steps
+  122 and 123.
+
 **Later for Material master:** changing a material's default language,
 documents and outputs taking the material's description in their
 partner's language, the duplicate check across languages, a later SAP
@@ -313,8 +363,13 @@ of material types and groups (S1a4): a tenant's own material types with
 their attributes (T134), SAP's own types mapped onto the platform's by
 the load, T023T's texts loaded into the configuration, a group retired
 for new materials, a hierarchy of groups, the type's and group's names on
-a material's read; plant-specific status and MRP data (MARC
-fields beyond the assignment, S2k); external number assignment;
+a material's read; of a material's status at a plant (S1a5): its block
+of goods movements, warnings beside refusals, a status across plants
+(MARA-MSTAE) and per distribution chain (MVKE-VMSTA), requisitions, RFQs
+and catalog items judged by it, the planning run naming a material it
+left out with the reason, the SAP load taking MMSTA and MMSTD;
+plant-specific MRP data (MARC fields beyond the assignment, S2k);
+external number assignment;
 classification and characteristics; changing a material's base unit or
 type once used (SAP's MM02 refusal and MMAM).
 
@@ -595,6 +650,43 @@ replacement is received again.
 - **Integrated** (batch 98S, with S2b4): ADR-0082 As built S1e2's last
   bullet; a return of a material blocked since its receipt is a tracker
   leaf (review:batch98).
+
+### S1e3 Delivery tolerances at the goods receipt (inventory posting variants)
+
+The next item of the leaf "later: inventory posting variants" (lane
+grtol, 2026-11-29); what is left of it stays a leaf.
+
+**Capability.** A buyer gives a purchase order item an over- and an
+under-delivery tolerance: its goods receipts take in at most the ordered
+quantity plus the first, and received to within the second the item is
+delivered completely, nothing of it open, without the order being
+closed, so the supplier's invoice is still matched against what was
+received.
+
+- **Found already there:** the over-delivery tolerance on the item
+  (`over_delivery_pct`, the company's `gr_over_delivery_percent`), its
+  refusal at the receipt (409 `procurement.over_delivery`, also in the
+  database), kept by an order change; no under-delivery tolerance, no
+  notion of delivered completely.
+- **Adds:** `under_delivery_pct` on the item (migration 000517), the
+  company's `gr_under_delivery_percent` (tier 2, default 0), the item's
+  derived `delivery_completed` and `open_quantity`, the order's
+  `delivery_completed`; ADR-0082 As built S1e3.
+- **Walkthrough:** extends `step_stock_receipt` (step 130): 20 boxes of
+  tape, 10% over and 5% under, complete at 19, 3 more within the 10%, a
+  23rd refused.
+- **Acceptance:** with no tolerance given an order behaves as before; a
+  receipt within the over-delivery tolerance is valued as any receipt and
+  one beyond it receives nothing; an item received to within its
+  under-delivery tolerance reads delivered completely with nothing open,
+  and a reversal that takes it below opens it again; an order change
+  keeps an item's tolerances unless it gives others.
+- **Later:** an unlimited over-delivery; the delivery completed
+  indicator set by hand; tolerances per material or supplier; the
+  liquidity forecast leaving out a completed item's rest (the planning
+  run's open receipts leave it out since the batch 103S integration);
+  a filter of the order list for orders still to receive; invoice
+  tolerances (a money rule, payables).
 
 ### S1f Item keys of sales and procurement mapped onto materials (pilot)
 
@@ -1135,6 +1227,39 @@ and only the latest count is posted.
 - **Integration** (batch 96S, migration 000490): the names kept with
   counts and recounts are in the personal data inventory (ADR-0082 As
   built S2d2).
+
+### S2d3 Reasons on count differences (difference posting variants, second slice)
+
+**Capability.** A warehouse clerk counting a material names why the
+count differs from the book (missing, damaged, found elsewhere): a
+reason the tenant configures for a count's gain (701) or loss (702),
+required where the configuration says so; the 701 or 702 the difference
+posts keeps it, and the inventory controller finds the counts by it.
+
+- **Adds** (lane countreason, 2026-11-29; the tracker's "later:
+  difference posting variants" split, its difference reasons; decided by
+  default, ADR-0082 As built S2d3): movement types `701` and `702` in
+  S1c2's configuration section `inventory.movement_types` (its reasons
+  and `reason_required`, governed as before); `reason_code` on
+  `:enterCount`'s items, checked against the type the difference posts
+  (422 `inventory.unknown_movement_reason`,
+  `inventory.movement_reason_required`), none on a count equal to the
+  book (422 `inventory.reason_without_difference`); kept with the count
+  (`inventory.count_item.reason_code`, migration 000518) and set aside
+  with it by a recount; refused at `:postDifferences` when the type now
+  requires one (422 `inventory.movement_reason_required`); carried onto
+  the 701's or 702's lines; `reason_code` and `reason_description` on
+  each item and earlier count; `listPhysicalInventoryDocuments`
+  `reason_code`; named by code in the audit records and in
+  PhysicalInventoryRecountRequested.
+- **Walkthrough:** extends `step_count` (step 141). **Acceptance:** a
+  difference with a reason is shown on the read and on its 702's line, a
+  loss without one is refused while 702 requires one, the list finds the
+  document by the reason.
+- **Later:** a reason named or changed when the differences are posted,
+  a reason that decides the account, reasons by plant, approval tiers by
+  value (product owner), a recount by a new document linked to the
+  first, a recount while differences wait for approval.
 
 ### S2e Count planning agent
 
@@ -2177,6 +2302,19 @@ S2a–S2d, S2o and S2p (twelve).
   field selection making the reason required, optional or hidden, and a
   reversal (MBST) taking over its original item's reason — all from
   memory.
+- For S1e3: EKPO's UEBTO (over-delivery tolerance), UNTTO
+  (under-delivery tolerance), UEBTK (unlimited over-delivery) and ELIKZ
+  (delivery completed indicator), the goods receipt setting ELIKZ when
+  the quantity received is within the under-delivery tolerance, the
+  indicator being left as set when a receipt is reversed, and the
+  tolerances defaulted from the purchasing info record — all from
+  memory.
+- For S2d3: the reason for an inventory difference entered with the
+  count (MI04) or when the differences are posted (MI07), kept on the
+  count item (ISEG-GRUND) and carried onto the material document item of
+  movement type 701 or 702 (MSEG-GRUND), the reasons of 701 and 702 kept
+  per movement type in T157D, and the movement type's field selection
+  making it required — all from memory.
 - For S2s: SAP GTS's sanctioned party list screening and its legal
   control blocking a feeder system's delivery for goods issue until GTS
   releases it, the release of a blocked document done in GTS, and GTS

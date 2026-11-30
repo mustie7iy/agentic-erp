@@ -29668,6 +29668,7 @@ func (*ConflictHeaders) getLegalEntityTodayRes()                         {}
 func (*ConflictHeaders) getLiquidityForecastRes()                        {}
 func (*ConflictHeaders) getLiquidityForecastVarianceRes()                {}
 func (*ConflictHeaders) getMarginReportRes()                             {}
+func (*ConflictHeaders) getMaterialRes()                                 {}
 func (*ConflictHeaders) getMemoRecordRes()                               {}
 func (*ConflictHeaders) getOutgoingEInvoiceContentRes()                  {}
 func (*ConflictHeaders) getPeriodCloseRes()                              {}
@@ -29707,6 +29708,7 @@ func (*ConflictHeaders) listExpenseReportsRes()                          {}
 func (*ConflictHeaders) listForecastVarianceDocumentsRes()               {}
 func (*ConflictHeaders) listGroupAccountsRes()                           {}
 func (*ConflictHeaders) listLiquidityForecastFlowsRes()                  {}
+func (*ConflictHeaders) listMaterialsRes()                               {}
 func (*ConflictHeaders) listMemoRecordsRes()                             {}
 func (*ConflictHeaders) listPeriodCloseVariancesRes()                    {}
 func (*ConflictHeaders) listPeriodClosesRes()                            {}
@@ -77991,6 +77993,10 @@ type MaterialChangePlant struct {
 	CompanyCode string `json:"company_code"`
 	// Its storage locations, as given.
 	StorageLocations []MaterialStorageLocation `json:"storage_locations"`
+	// The material's status the change gives it at the plant (As built S1a5); none when absent.
+	Status OptString `json:"status"`
+	// The day the status is in force from; at once when absent.
+	StatusValidFrom OptDate `json:"status_valid_from"`
 }
 
 // GetPlantID returns the value of PlantID.
@@ -78018,6 +78024,16 @@ func (s *MaterialChangePlant) GetStorageLocations() []MaterialStorageLocation {
 	return s.StorageLocations
 }
 
+// GetStatus returns the value of Status.
+func (s *MaterialChangePlant) GetStatus() OptString {
+	return s.Status
+}
+
+// GetStatusValidFrom returns the value of StatusValidFrom.
+func (s *MaterialChangePlant) GetStatusValidFrom() OptDate {
+	return s.StatusValidFrom
+}
+
 // SetPlantID sets the value of PlantID.
 func (s *MaterialChangePlant) SetPlantID(val uuid.UUID) {
 	s.PlantID = val
@@ -78041,6 +78057,16 @@ func (s *MaterialChangePlant) SetCompanyCode(val string) {
 // SetStorageLocations sets the value of StorageLocations.
 func (s *MaterialChangePlant) SetStorageLocations(val []MaterialStorageLocation) {
 	s.StorageLocations = val
+}
+
+// SetStatus sets the value of Status.
+func (s *MaterialChangePlant) SetStatus(val OptString) {
+	s.Status = val
+}
+
+// SetStatusValidFrom sets the value of StatusValidFrom.
+func (s *MaterialChangePlant) SetStatusValidFrom(val OptDate) {
+	s.StatusValidFrom = val
 }
 
 // What a material change asks for: the fields it sets, absent when it leaves them. A create's names
@@ -80228,6 +80254,8 @@ type MaterialPlant struct {
 	CompanyCode string `json:"company_code"`
 	// Its storage locations, by code.
 	StorageLocations []MaterialStorageLocation `json:"storage_locations"`
+	// The material's status at the plant (As built S1a5); absent when it has none.
+	Status OptMaterialPlantStatus `json:"status"`
 }
 
 // GetPlantID returns the value of PlantID.
@@ -80260,6 +80288,11 @@ func (s *MaterialPlant) GetStorageLocations() []MaterialStorageLocation {
 	return s.StorageLocations
 }
 
+// GetStatus returns the value of Status.
+func (s *MaterialPlant) GetStatus() OptMaterialPlantStatus {
+	return s.Status
+}
+
 // SetPlantID sets the value of PlantID.
 func (s *MaterialPlant) SetPlantID(val uuid.UUID) {
 	s.PlantID = val
@@ -80290,6 +80323,11 @@ func (s *MaterialPlant) SetStorageLocations(val []MaterialStorageLocation) {
 	s.StorageLocations = val
 }
 
+// SetStatus sets the value of Status.
+func (s *MaterialPlant) SetStatus(val OptMaterialPlantStatus) {
+	s.Status = val
+}
+
 // A plant a material is extended to, with the storage locations it is kept in there.
 // Ref: #/components/schemas/MaterialPlantInput
 type MaterialPlantInput struct {
@@ -80299,6 +80337,17 @@ type MaterialPlantInput struct {
 	// The plant's storage locations the material is kept in: active org units of kind `storage_location`
 	// under the plant, each once; none when absent.
 	StorageLocationIds []uuid.UUID `json:"storage_location_ids"`
+	// The material's status at the plant (ADR-0082 As built S1a5; SAP MARC's MMSTA): one of the
+	// configuration's plant statuses (`materials.plant_statuses`, 422 `materials.unknown_plant_status`),
+	// refusing what it is configured to refuse of the material at the plant (a new purchase order item, a
+	// new sales order item delivered from it, the planning run's proposal). A creation's plant has none
+	// when it is absent or null. In a change, absent keeps the status the plant has (with its
+	// `status_valid_from`), so a change of a plant's storage locations leaves its status as it is; null
+	// removes it, which the change shows (`MaterialChangePlant.status` absent) for its approval.
+	Status OptNilString `json:"status"`
+	// The plant company's day the status is in force from; at once when absent. Given only with a `status`
+	// value (422 `materials.invalid_plant_status`).
+	StatusValidFrom OptDate `json:"status_valid_from"`
 }
 
 // GetPlantID returns the value of PlantID.
@@ -80311,6 +80360,16 @@ func (s *MaterialPlantInput) GetStorageLocationIds() []uuid.UUID {
 	return s.StorageLocationIds
 }
 
+// GetStatus returns the value of Status.
+func (s *MaterialPlantInput) GetStatus() OptNilString {
+	return s.Status
+}
+
+// GetStatusValidFrom returns the value of StatusValidFrom.
+func (s *MaterialPlantInput) GetStatusValidFrom() OptDate {
+	return s.StatusValidFrom
+}
+
 // SetPlantID sets the value of PlantID.
 func (s *MaterialPlantInput) SetPlantID(val uuid.UUID) {
 	s.PlantID = val
@@ -80319,6 +80378,75 @@ func (s *MaterialPlantInput) SetPlantID(val uuid.UUID) {
 // SetStorageLocationIds sets the value of StorageLocationIds.
 func (s *MaterialPlantInput) SetStorageLocationIds(val []uuid.UUID) {
 	s.StorageLocationIds = val
+}
+
+// SetStatus sets the value of Status.
+func (s *MaterialPlantInput) SetStatus(val OptNilString) {
+	s.Status = val
+}
+
+// SetStatusValidFrom sets the value of StatusValidFrom.
+func (s *MaterialPlantInput) SetStatusValidFrom(val OptDate) {
+	s.StatusValidFrom = val
+}
+
+// A material's status at a plant (ADR-0082 As built S1a5; SAP MARC's MMSTA and MMSTD with T141's
+// per-function messages): one of the configuration's plant statuses, in force from `valid_from` (the
+// plant company's day; at once when absent), refusing what `blocks` names of the material at the
+// plant: a new purchase order item (`purchasing`), a new sales order item delivered from the plant
+// (`sales`), the plant's planning run planning it (`planning`). Documents made before keep the
+// material.
+// Ref: #/components/schemas/MaterialPlantStatus
+type MaterialPlantStatus struct {
+	// The status's code.
+	Code string `json:"code"`
+	// The status's description in the active configuration.
+	Description string `json:"description"`
+	// The day it is in force from; absent: at once.
+	ValidFrom OptDate `json:"valid_from"`
+	// What the status refuses, as the active configuration says: `purchasing`, `sales`, `planning`; empty
+	// when it refuses nothing. Open enumeration: values may be added within /v1.
+	Blocks []string `json:"blocks"`
+}
+
+// GetCode returns the value of Code.
+func (s *MaterialPlantStatus) GetCode() string {
+	return s.Code
+}
+
+// GetDescription returns the value of Description.
+func (s *MaterialPlantStatus) GetDescription() string {
+	return s.Description
+}
+
+// GetValidFrom returns the value of ValidFrom.
+func (s *MaterialPlantStatus) GetValidFrom() OptDate {
+	return s.ValidFrom
+}
+
+// GetBlocks returns the value of Blocks.
+func (s *MaterialPlantStatus) GetBlocks() []string {
+	return s.Blocks
+}
+
+// SetCode sets the value of Code.
+func (s *MaterialPlantStatus) SetCode(val string) {
+	s.Code = val
+}
+
+// SetDescription sets the value of Description.
+func (s *MaterialPlantStatus) SetDescription(val string) {
+	s.Description = val
+}
+
+// SetValidFrom sets the value of ValidFrom.
+func (s *MaterialPlantStatus) SetValidFrom(val OptDate) {
+	s.ValidFrom = val
+}
+
+// SetBlocks sets the value of Blocks.
+func (s *MaterialPlantStatus) SetBlocks(val []string) {
+	s.Blocks = val
 }
 
 // A valuation's new price.
@@ -90906,6 +91034,52 @@ func (o OptMaterialMeasures) Or(d MaterialMeasures) MaterialMeasures {
 	return d
 }
 
+// NewOptMaterialPlantStatus returns new OptMaterialPlantStatus with value set to v.
+func NewOptMaterialPlantStatus(v MaterialPlantStatus) OptMaterialPlantStatus {
+	return OptMaterialPlantStatus{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptMaterialPlantStatus is optional MaterialPlantStatus.
+type OptMaterialPlantStatus struct {
+	Value MaterialPlantStatus
+	Set   bool
+}
+
+// IsSet returns true if OptMaterialPlantStatus was set.
+func (o OptMaterialPlantStatus) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptMaterialPlantStatus) Reset() {
+	var v MaterialPlantStatus
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptMaterialPlantStatus) SetTo(v MaterialPlantStatus) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptMaterialPlantStatus) Get() (v MaterialPlantStatus, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptMaterialPlantStatus) Or(d MaterialPlantStatus) MaterialPlantStatus {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
 // NewOptMaterialValuationPriceChange returns new OptMaterialValuationPriceChange with value set to v.
 func NewOptMaterialValuationPriceChange(v MaterialValuationPriceChange) OptMaterialValuationPriceChange {
 	return OptMaterialValuationPriceChange{
@@ -101458,6 +101632,13 @@ type PhysicalInventoryCountInput struct {
 	ItemNo int32 `json:"item_no"`
 	// The quantity counted, zero or more, in the material's base unit or one of its alternative units.
 	Quantity Quantity `json:"quantity"`
+	// Why the count differs from the book (S2d3; SAP's reason for an inventory difference, from memory):
+	// the code of one of the configuration's reasons of the movement type the difference posts, `701` for
+	// a gain, `702` for a loss (`inventory.movement_types[].reasons`, `GET /v1/config-versions`; 422
+	// `inventory.unknown_movement_reason`). Required when the configuration says that type requires a
+	// reason (`reason_required`; 422 `inventory.movement_reason_required`), optional otherwise; none on a
+	// count equal to the book (422 `inventory.reason_without_difference`).
+	ReasonCode OptString `json:"reason_code"`
 }
 
 // GetItemNo returns the value of ItemNo.
@@ -101470,6 +101651,11 @@ func (s *PhysicalInventoryCountInput) GetQuantity() Quantity {
 	return s.Quantity
 }
 
+// GetReasonCode returns the value of ReasonCode.
+func (s *PhysicalInventoryCountInput) GetReasonCode() OptString {
+	return s.ReasonCode
+}
+
 // SetItemNo sets the value of ItemNo.
 func (s *PhysicalInventoryCountInput) SetItemNo(val int32) {
 	s.ItemNo = val
@@ -101478,6 +101664,11 @@ func (s *PhysicalInventoryCountInput) SetItemNo(val int32) {
 // SetQuantity sets the value of Quantity.
 func (s *PhysicalInventoryCountInput) SetQuantity(val Quantity) {
 	s.Quantity = val
+}
+
+// SetReasonCode sets the value of ReasonCode.
+func (s *PhysicalInventoryCountInput) SetReasonCode(val OptString) {
+	s.ReasonCode = val
 }
 
 // Merged schema.
@@ -101882,6 +102073,11 @@ type PhysicalInventoryEarlierCount struct {
 	// That person's name as it was when they entered it; absent for a count entered before names were
 	// kept.
 	CountedByName OptString `json:"counted_by_name"`
+	// The reason it named for its difference from the item's book quantity (S2d3); absent when it named
+	// none.
+	ReasonCode OptString `json:"reason_code"`
+	// That reason's description in the active configuration, as it is now; absent with it.
+	ReasonDescription OptString `json:"reason_description"`
 	// When the item was sent for a recount, which set this count aside.
 	RecountedAt time.Time `json:"recounted_at"`
 	// Who sent it for the recount.
@@ -101918,6 +102114,16 @@ func (s *PhysicalInventoryEarlierCount) GetCountedBy() uuid.UUID {
 // GetCountedByName returns the value of CountedByName.
 func (s *PhysicalInventoryEarlierCount) GetCountedByName() OptString {
 	return s.CountedByName
+}
+
+// GetReasonCode returns the value of ReasonCode.
+func (s *PhysicalInventoryEarlierCount) GetReasonCode() OptString {
+	return s.ReasonCode
+}
+
+// GetReasonDescription returns the value of ReasonDescription.
+func (s *PhysicalInventoryEarlierCount) GetReasonDescription() OptString {
+	return s.ReasonDescription
 }
 
 // GetRecountedAt returns the value of RecountedAt.
@@ -101965,6 +102171,16 @@ func (s *PhysicalInventoryEarlierCount) SetCountedByName(val OptString) {
 	s.CountedByName = val
 }
 
+// SetReasonCode sets the value of ReasonCode.
+func (s *PhysicalInventoryEarlierCount) SetReasonCode(val OptString) {
+	s.ReasonCode = val
+}
+
+// SetReasonDescription sets the value of ReasonDescription.
+func (s *PhysicalInventoryEarlierCount) SetReasonDescription(val OptString) {
+	s.ReasonDescription = val
+}
+
 // SetRecountedAt sets the value of RecountedAt.
 func (s *PhysicalInventoryEarlierCount) SetRecountedAt(val time.Time) {
 	s.RecountedAt = val
@@ -102007,6 +102223,12 @@ type PhysicalInventoryItem struct {
 	// That person's name as it was when they entered it (S2d2); absent with it, and for a count entered
 	// before names were kept.
 	CountedByName OptString `json:"counted_by_name"`
+	// The reason the count names for its difference from the book (S2d3), one of the configuration's
+	// reasons of the movement type it posts (`701` a gain, `702` a loss), which the line of its material
+	// document carries; absent when it names none.
+	ReasonCode OptString `json:"reason_code"`
+	// That reason's description in the active configuration, as it is now; absent with it.
+	ReasonDescription OptString `json:"reason_description"`
 	// Once the document is posted, the counted quantity less the book quantity, in the base unit: positive
 	// a gain, negative a loss, zero none (S2d); absent before.
 	Difference OptQuantity `json:"difference"`
@@ -102074,6 +102296,16 @@ func (s *PhysicalInventoryItem) GetCountedBy() OptUUID {
 // GetCountedByName returns the value of CountedByName.
 func (s *PhysicalInventoryItem) GetCountedByName() OptString {
 	return s.CountedByName
+}
+
+// GetReasonCode returns the value of ReasonCode.
+func (s *PhysicalInventoryItem) GetReasonCode() OptString {
+	return s.ReasonCode
+}
+
+// GetReasonDescription returns the value of ReasonDescription.
+func (s *PhysicalInventoryItem) GetReasonDescription() OptString {
+	return s.ReasonDescription
 }
 
 // GetDifference returns the value of Difference.
@@ -102154,6 +102386,16 @@ func (s *PhysicalInventoryItem) SetCountedBy(val OptUUID) {
 // SetCountedByName sets the value of CountedByName.
 func (s *PhysicalInventoryItem) SetCountedByName(val OptString) {
 	s.CountedByName = val
+}
+
+// SetReasonCode sets the value of ReasonCode.
+func (s *PhysicalInventoryItem) SetReasonCode(val OptString) {
+	s.ReasonCode = val
+}
+
+// SetReasonDescription sets the value of ReasonDescription.
+func (s *PhysicalInventoryItem) SetReasonDescription(val OptString) {
+	s.ReasonDescription = val
 }
 
 // SetDifference sets the value of Difference.
@@ -107291,6 +107533,9 @@ type PurchaseOrder struct {
 	Items []PurchaseOrderItem `json:"items"`
 	// Derived total of the items.
 	TotalAmount Money `json:"total_amount"`
+	// Derived (S1e3): every item is `delivery_completed`, so no more goods are expected; the order stays
+	// `released`, its invoices still to be matched, until the buyer closes it (`closePurchaseOrder`).
+	DeliveryCompleted OptBool `json:"delivery_completed"`
 	// Custom fields.
 	Extensions Extensions `json:"extensions"`
 	// Expanded references.
@@ -107435,6 +107680,11 @@ func (s *PurchaseOrder) GetItems() []PurchaseOrderItem {
 // GetTotalAmount returns the value of TotalAmount.
 func (s *PurchaseOrder) GetTotalAmount() Money {
 	return s.TotalAmount
+}
+
+// GetDeliveryCompleted returns the value of DeliveryCompleted.
+func (s *PurchaseOrder) GetDeliveryCompleted() OptBool {
+	return s.DeliveryCompleted
 }
 
 // GetExtensions returns the value of Extensions.
@@ -107585,6 +107835,11 @@ func (s *PurchaseOrder) SetItems(val []PurchaseOrderItem) {
 // SetTotalAmount sets the value of TotalAmount.
 func (s *PurchaseOrder) SetTotalAmount(val Money) {
 	s.TotalAmount = val
+}
+
+// SetDeliveryCompleted sets the value of DeliveryCompleted.
+func (s *PurchaseOrder) SetDeliveryCompleted(val OptBool) {
+	s.DeliveryCompleted = val
 }
 
 // SetExtensions sets the value of Extensions.
@@ -108260,8 +108515,23 @@ type PurchaseOrderItem struct {
 	AccountAssignment OptString `json:"account_assignment"`
 	// Cost center the item is charged to, with `account_assignment` `cost_center`.
 	CostCenterID OptUUID `json:"cost_center_id"`
-	// Over-delivery tolerance in percent (0-100).
+	// Over-delivery tolerance in percent (0-100, at most 6 decimals; 422 `procurement.invalid_tolerance`
+	// otherwise): the item's goods receipts take in at most its ordered quantity plus this share of it, a
+	// receipt beyond refused and nothing of it received (409 `procurement.over_delivery`); within it,
+	// received and valued as any receipt, at the order price. Absent: the company's
+	// `gr_over_delivery_percent`; on an intercompany order 0, and nothing else (422
+	// `procurement.intercompany_over_delivery`); in an order change, an item the order has keeps its own.
 	OverDeliveryPct OptDecimal `json:"over_delivery_pct"`
+	// Under-delivery tolerance in percent (0-100, at most 6 decimals; 422 `procurement.invalid_tolerance`
+	// otherwise; S1e3, ADR-0082 As built S1e3; SAP's EKPO-UNTTO, from memory): once its goods receipts
+	// have taken in at least its ordered quantity less this share of it, the item is delivered completely
+	// (`delivery_completed`) and nothing of it is open, without the order being closed. It values nothing
+	// and refuses no receipt: a later receipt is still taken in up to the over-delivery tolerance. Absent:
+	// the company's `gr_under_delivery_percent` (default 0: complete once the ordered quantity is
+	// received), 0 on an intercompany order; in an order change, an item the order has keeps its own.
+	// Absent from an order change's item proposed before the tolerance existed, which keeps the order
+	// item's when applied.
+	UnderDeliveryPct OptDecimal `json:"under_delivery_pct"`
 	// Tax code.
 	TaxCode OptString `json:"tax_code"`
 	// Contract item the price comes from.
@@ -108272,7 +108542,10 @@ type PurchaseOrderItem struct {
 	// to no cost center (`account_assignment` `none`), is ordered in the company's currency, which its
 	// stock is valued in, of an active material kept at that storage location, in a unit of the material
 	// whose ordered quantity converts exactly to its base unit (422 `procurement.invalid_stock_item`
-	// otherwise). Its goods receipt (101) is also a material document (`material_document_id` on the goods
+	// otherwise). A new stock item of a material whose status at the plant refuses purchasing on the
+	// company's day today (`Material.plants[].status`, ADR-0082 As built S1a5) is refused (422
+	// `procurement.material_blocked_at_plant` naming `items[i].plant_id`); an item a released order keeps
+	// is not. Its goods receipt (101) is also a material document (`material_document_id` on the goods
 	// receipt) that moves the stock, valued by the material's valuation in the plant (refused, receiving
 	// nothing, without one: 422 `inventory.no_valuation`); its WE entry debits the valuation class's stock
 	// account rather than `account_id` (at a standard price its quantity at the price, the rest on the
@@ -108303,6 +108576,15 @@ type PurchaseOrderItem struct {
 	DeliveryDate OptDate `json:"delivery_date"`
 	// Derived: quantity received so far (101 receipts minus 102 reversals).
 	ReceivedQuantity OptQuantity `json:"received_quantity"`
+	// Derived (S1e3): something of the item is received and at least its ordered quantity less its
+	// `under_delivery_pct`, so no more of it is expected; read from what is received, never stored, so a
+	// reversal (102) or a return (122) that takes it below opens it again. On an order's read only, not on
+	// an order change's items. The supplier's invoices are still matched against `received_quantity`, not
+	// the ordered quantity.
+	DeliveryCompleted OptBool `json:"delivery_completed"`
+	// Derived (S1e3): what of the item is still to be received: none once `delivery_completed`, else
+	// `quantity` less `received_quantity`. On an order's read only, not on an order change's items.
+	OpenQuantity OptQuantity `json:"open_quantity"`
 	// Price per `valuation_price_unit` the item's goods movements are valued at through GR/IR: its price
 	// when it was released, fixed from then on, so a later change of its price reaches GR/IR only through
 	// the invoice's price difference. Absent while the order is a draft.
@@ -108361,6 +108643,11 @@ func (s *PurchaseOrderItem) GetOverDeliveryPct() OptDecimal {
 	return s.OverDeliveryPct
 }
 
+// GetUnderDeliveryPct returns the value of UnderDeliveryPct.
+func (s *PurchaseOrderItem) GetUnderDeliveryPct() OptDecimal {
+	return s.UnderDeliveryPct
+}
+
 // GetTaxCode returns the value of TaxCode.
 func (s *PurchaseOrderItem) GetTaxCode() OptString {
 	return s.TaxCode
@@ -108409,6 +108696,16 @@ func (s *PurchaseOrderItem) GetDeliveryDate() OptDate {
 // GetReceivedQuantity returns the value of ReceivedQuantity.
 func (s *PurchaseOrderItem) GetReceivedQuantity() OptQuantity {
 	return s.ReceivedQuantity
+}
+
+// GetDeliveryCompleted returns the value of DeliveryCompleted.
+func (s *PurchaseOrderItem) GetDeliveryCompleted() OptBool {
+	return s.DeliveryCompleted
+}
+
+// GetOpenQuantity returns the value of OpenQuantity.
+func (s *PurchaseOrderItem) GetOpenQuantity() OptQuantity {
+	return s.OpenQuantity
 }
 
 // GetValuationPrice returns the value of ValuationPrice.
@@ -108471,6 +108768,11 @@ func (s *PurchaseOrderItem) SetOverDeliveryPct(val OptDecimal) {
 	s.OverDeliveryPct = val
 }
 
+// SetUnderDeliveryPct sets the value of UnderDeliveryPct.
+func (s *PurchaseOrderItem) SetUnderDeliveryPct(val OptDecimal) {
+	s.UnderDeliveryPct = val
+}
+
 // SetTaxCode sets the value of TaxCode.
 func (s *PurchaseOrderItem) SetTaxCode(val OptString) {
 	s.TaxCode = val
@@ -108519,6 +108821,16 @@ func (s *PurchaseOrderItem) SetDeliveryDate(val OptDate) {
 // SetReceivedQuantity sets the value of ReceivedQuantity.
 func (s *PurchaseOrderItem) SetReceivedQuantity(val OptQuantity) {
 	s.ReceivedQuantity = val
+}
+
+// SetDeliveryCompleted sets the value of DeliveryCompleted.
+func (s *PurchaseOrderItem) SetDeliveryCompleted(val OptBool) {
+	s.DeliveryCompleted = val
+}
+
+// SetOpenQuantity sets the value of OpenQuantity.
+func (s *PurchaseOrderItem) SetOpenQuantity(val OptQuantity) {
+	s.OpenQuantity = val
 }
 
 // SetValuationPrice sets the value of ValuationPrice.
@@ -122141,8 +122453,10 @@ type SalesItemCreate struct {
 	// The material sold (S1f1, `GET /v1/materials/{id}`): an `active` material of the tenant. Its number
 	// is the item's `item_key`, so the price records find it by that number, and its description the
 	// item's when `description` is absent; `quantity` is in its base unit or one of its alternative units,
-	// converting to the base unit exactly. Absent: the item is described by `description` and `item_key`
-	// alone.
+	// converting to the base unit exactly. A new item of an order with a plant whose material's status
+	// there refuses sales on the company's day today (`Material.plants[].status`, ADR-0082 As built S1a5)
+	// is refused (422 `sales.material_blocked_at_plant`); an item an order keeps is not. Absent: the item
+	// is described by `description` and `item_key` alone.
 	MaterialID OptUUID `json:"material_id"`
 	// What is sold. Required for an item without `material_id` (422 `request.validation_failed`); for an
 	// item of a material it is the material's description when absent.

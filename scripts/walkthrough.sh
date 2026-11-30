@@ -14353,7 +14353,8 @@ step_material() {
   far=$(field .id)
   QUIET=1 api 200 '' activateOrgUnit -p "id=$far" -if-match "$ETAG"
   say "Ada configures the material types Maple uses, all but services, and its material groups (SAP's T134 and"
-  say "T023, from memory; ADR-0082 As built S1a4). They post nothing: tier 2, as price groups are:"
+  say "T023, from memory; ADR-0082 As built S1a4), and the statuses a material may have at a plant, each saying what it"
+  say "refuses there (SAP's MMSTA and T141, from memory; As built S1a5). They post nothing: tier 2, as price groups are:"
   QUIET=1 api 200 '' listConfigVersions -p is_active=true
   base=$(field '.items[0].number')
   jq "{title: \"Material types and groups\", rationale: \"Maple's material master (S1a4)\", base_version: $base,
@@ -14361,7 +14362,9 @@ step_material() {
       {code: \"semi_finished\", name: \"Semi-finished goods\"}, {code: \"finished_good\", name: \"Finished goods\"},
       {code: \"trading_good\", name: \"Trading goods\"}, {code: \"non_stock\", name: \"Non-stock materials\"}],
       material_groups: ([\"BRACKETS\", \"FASTENERS\", \"FURNITURE\", \"GAUGES\", \"LATCHES\", \"NUTS\", \"OILS\", \"SEALANTS\", \"SEALS\",
-        \"TOOLS\", \"WASHERS\"] | map({code: ., name: (.[0:1] + (.[1:] | ascii_downcase))}))})}" "$WORK/last.json" >"$WORK/material_lists.json"
+        \"TOOLS\", \"WASHERS\"] | map({code: ., name: (.[0:1] + (.[1:] | ascii_downcase))})),
+      plant_statuses: [{code: \"NP\", description: \"Not purchased at the plant\", purchasing: \"refuse\"},
+        {code: \"PH\", description: \"Phased out at the plant\", purchasing: \"refuse\", sales: \"refuse\", planning: \"refuse\"}]})}" "$WORK/last.json" >"$WORK/material_lists.json"
   api 201 '"change request \(.number), \(.status): \(.title)"' createChangeRequest -body @material_lists.json
   cr=$(field .id)
   api 200 '"\(.status), tier \(.tier): \([.items[].path] | join(", "))"' submitChangeRequest -p "id=$cr" -if-match "$ETAG"
@@ -14476,7 +14479,7 @@ step_material() {
 # bracket; a second change of it is refused while that waits; Priya
 # approves. A change of its group is rejected and leaves it as it was.
 step_material_governance() {
-  heading "Step 123 — Material governance: a material with another's description refused unless confirmed, its possible duplicate listed for the approver, who rejects it; an unblock approved; a second pending change refused; a rejected change leaving the material as it was"
+  heading "Step 123 — Material governance: a material with another's description refused unless confirmed, its possible duplicate listed for the approver, who rejects it; an unblock approved; a second pending change refused; a rejected change leaving the material as it was; a status at the Toronto plant refusing purchasing approved, an order item of the bracket there refused, the status lifted"
   local material=$MATERIAL second request version
   [ -n "$material" ] || fail "step 122's material is not there"
   as mira
@@ -14523,7 +14526,45 @@ step_material_governance() {
   QUIET=1 api 200 '' getMaterial -p "id=$material"
   expect "the material after the rejection" "$(field '"\(.material_group) \(.version) \(.pending_change_id // "none")"')" "BRACKETS $version none"
   api 200 '.items[] | "  change \(.number) (\(.kind)): \(.status)"' listMaterialChanges -p "material_id=$material"
+  material_plant_status "$material"
   passed
+}
+
+# material_plant_status is S1a5 (ADR-0082 As built S1a5): Mira gives the
+# bracket the status NP at the Toronto plant, which refuses purchasing
+# there, as a change of its plant that Priya approves; Ben's order of the
+# bracket into Toronto's main store is refused naming the item's plant;
+# Mira lifts the status, sending it as null, Priya approves, and
+# the bracket is ordered again from step 130 on.
+material_plant_status() {
+  local material=$1 stores="[\"$MAIN_STORE\", \"$SPARES_STORE\"]" order
+  say "Tyrell stops supplying the bracket to Toronto until its tooling is moved; Mira gives the bracket the status NP"
+  say "there, a change of its Toronto plant, which waits for Priya as the plant's storage locations do (S1a5):"
+  QUIET=1 api 200 '' getMaterial -p "id=$material"
+  api 200 '"material \(.number): change \(.pending_change_number) pending"' updateMaterial -p "id=$material" -if-match "$ETAG" \
+    -body "{\"plants\": [{\"plant_id\": \"$PLANT\", \"storage_location_ids\": $stores, \"status\": \"NP\"}], \"reason\": \"Tyrell moves its tooling\"}"
+  approve priya "$(material_request "$material")" "Until the tooling is moved."
+  as mira
+  api 200 '.plants[] | "  plant \(.plant_code): status \(.status.code // "none") \(.status.description // "") refusing \(.status.blocks // [] | join(", "))"' getMaterial -p "id=$material"
+  expect "the bracket's status at Toronto" "$(field '.plants[0].status | "\(.code) \(.blocks | join(","))"')" "NP purchasing"
+  as ben
+  accounts
+  order="{\"legal_entity_id\": \"$LE\", \"supplier_id\": \"$SUPPLIER\", \"currency\": \"CAD\", \"order_date\": \"$TODAY\", \"items\": [
+    {\"material_id\": \"$material\", \"description\": \"Machined bracket M10\", \"quantity\": {\"value\": \"10\", \"unit\": \"EA\"}, \"unit_price\": {\"amount\": \"2.50\", \"currency\": \"CAD\"},
+     \"account_id\": \"$(account 6000)\", \"plant_id\": \"$PLANT\", \"storage_location_id\": \"$MAIN_STORE\"}]}"
+  say "Ben's order of ten brackets into Toronto's main store is refused while the status stands:"
+  refused 422 procurement.material_blocked_at_plant createPurchaseOrder -body "$order"
+  expect "the refused item's field" "$(field '.errors[0].field')" "items[0].plant_id"
+  as mira
+  say "The tooling is moved; Mira lifts the status, sending it as null (a plant sent without its status keeps it), and"
+  say "Priya approves:"
+  QUIET=1 api 200 '' getMaterial -p "id=$material"
+  QUIET=1 api 200 '' updateMaterial -p "id=$material" -if-match "$ETAG" \
+    -body "{\"plants\": [{\"plant_id\": \"$PLANT\", \"storage_location_ids\": $stores, \"status\": null}], \"reason\": \"Tooling moved\"}"
+  approve priya "$(material_request "$material")" "Tooling moved."
+  as mira
+  QUIET=1 api 200 '' getMaterial -p "id=$material"
+  expect "the bracket's status at Toronto lifted" "$(field '.plants[0].status.code // "none"')" "none"
 }
 
 # stock reads the material's stock at a storage location ("none" when it
@@ -14839,7 +14880,7 @@ stock_analytics() {
 # dates, and the wrenches naming each one's serial number; the rest of the
 # lot names the batch by number alone, and other dates for it are refused.
 step_stock_receipt() {
-  heading "Step 130 — Goods receipt into stock: an order's stock items received in two parts as material documents valued against GR/IR, at the order price and at a standard price with its price difference; a receipt reversed once; four brackets returned to the supplier out of stock and GR/IR and received again; the invoice at a higher price clearing GR/IR, its difference on the stock and the moving price after it; a batch-managed material received naming its batch, created by the receipt, and a serial-managed one naming each unit's serial number"
+  heading "Step 130 — Goods receipt into stock: an order's stock items received in two parts as material documents valued against GR/IR, at the order price and at a standard price with its price difference; a receipt reversed once; four brackets returned to the supplier out of stock and GR/IR and received again; the invoice at a higher price clearing GR/IR, its difference on the stock and the moving price after it; a batch-managed material received naming its batch, created by the receipt, and a serial-managed one naming each unit's serial number; an item delivered completely within its under-delivery tolerance, a receipt within its over-delivery tolerance taken in and one beyond it refused"
   local po first second rev entry inv
   [ -n "$BOLT" ] || fail "step 124's valuations are not there"
   accounts
@@ -14913,7 +14954,48 @@ step_stock_receipt() {
   say "Nor is a bracket returned now that it is invoiced: the supplier's credit memo comes first (S1e2):"
   refused 409 procurement.return_below_invoiced postGoodsReceipt -body "$(supplier_return "$po" 1)"
   stock_receipt_tracked
+  stock_receipt_tolerances
   passed
+}
+
+# stock_receipt_tolerances is step_stock_receipt's delivery tolerances
+# (S1e3): an order item Ben gives 10% over- and 5% under-delivery
+# tolerance is delivered completely at 19 of 20, takes in 3 more within
+# its 10% and refuses one beyond, each receipt at the order price.
+stock_receipt_tolerances() {
+  local po entry
+  as ben
+  say "Ben orders 20 boxes of packing tape at 4.00 CAD from Tyrell, who packs by the pallet: he lets the item take in"
+  say "up to 10% more and counts it delivered at 5% less (S1e3; the company's own tolerances are 0 and 0):"
+  api 201 '"purchase order \(.document_number // .id): \(.status)", (.items[] | "  item \(.item_no): \(.quantity.value) \(.quantity.unit), over \(.over_delivery_pct)%, under \(.under_delivery_pct)%")' \
+    createPurchaseOrder -body "{\"legal_entity_id\": \"$LE\", \"supplier_id\": \"$SUPPLIER\", \"currency\": \"CAD\", \"order_date\": \"$TODAY\", \"items\": [
+      {\"description\": \"Packing tape, box of 36 rolls\", \"quantity\": {\"value\": \"20\", \"unit\": \"EA\"}, \"unit_price\": {\"amount\": \"4.00\", \"currency\": \"CAD\"},
+       \"account_id\": \"$(account 6000)\", \"over_delivery_pct\": \"10\", \"under_delivery_pct\": \"5\"}]}"
+  po=$(field .id)
+  api 200 '"\(.status)"' releasePurchaseOrder -p "id=$po" -if-match "$ETAG"
+  if [ "$(field .status)" = pending_approval ]; then
+    approve priya "$(field .release_request_id)" "Packing tape"
+    as ben
+  fi
+  tape_receipt() { # quantity: a goods receipt of the order's item today
+    printf '{"legal_entity_id": "%s", "document_date": "%s", "posting_date": "%s", "items": [{"purchase_order_id": "%s", "po_item_no": 1, "quantity": {"value": "%s", "unit": "EA"}}]}' \
+      "$LE" "$TODAY" "$TODAY" "$po" "$1"
+  }
+  say "Tyrell delivers 19 boxes, within the 5%: the item is delivered completely, nothing of it open, while the order"
+  say "stays released for Tyrell's invoice:"
+  api 201 '"goods receipt \(.document_number), journal entry \(.journal_entry_id)"' postGoodsReceipt -body "$(tape_receipt 19)"
+  api 200 '"order \(.document_number): \(.status), delivered completely \(.delivery_completed)", (.items[] | "  item \(.item_no): \(.received_quantity.value) received, \(.open_quantity.value) open, delivered completely \(.delivery_completed)")' \
+    getPurchaseOrder -p "id=$po"
+  expect "the tape after 19" "$(field '"\(.status) \(.delivery_completed) \(.items[0].open_quantity.value)"')" "released true 0"
+  say "Three more boxes turn up on the next truck: 22 in all is within the 10%, so they are received, at the order"
+  say "price as any receipt; a 23rd is beyond it and refused, nothing of it received:"
+  api 201 '"goods receipt \(.document_number), journal entry \(.journal_entry_id)"' postGoodsReceipt -body "$(tape_receipt 3)"
+  entry=$(field .journal_entry_id)
+  api 200 '.lines[] | "\(.account_id | acct): \(.amount.amount) \(.amount.currency)"' getJournalEntry -p "id=$entry"
+  expect "the three boxes' WE entry" "$(field '[.lines[] | .amount.amount] | sort | join(" ")')" "-12.00 12.00"
+  refused 409 procurement.over_delivery postGoodsReceipt -body "$(tape_receipt 1)"
+  QUIET=1 api 200 '' getPurchaseOrder -p "id=$po"
+  expect "the tape received" "$(field '"\(.items[0].received_quantity.value) \(.items[0].open_quantity.value) \(.items[0].delivery_completed)"')" "22 0 true"
 }
 
 # supplier_return is a request returning n brackets of the order's item 1
@@ -16097,10 +16179,11 @@ step_dispute_resolution() {
 # due again until their intervals have passed. Last, S2c3 (ADR-0082 As
 # built S2c3): Ines takes the bolts' indicator off, once, and sets the
 # plant's indicators from its ABC analysis over the year, previewed and
-# then applied as previewed, once.
+# then applied as previewed, once. Between, S2d3 (count_reasons, ADR-0082
+# As built S2d3): a count's differences name why, a loss requiring one.
 step_count() {
   local loss brackets ind_a ind_c due bolts from token apply
-  heading "Step 141 — Physical inventory: cycle counting indicators A and C given to the brackets and bolts, both due at the main store and counted from the list; a count document freezing their book quantities and blocking their postings; a second count of them refused; the counts entered in two entries, each item once until the brackets are sent for a recount, their first count kept and the latest posted; the differences posted (701, 702) within the tolerance at once and above it once the controller approves; counted, not due again until their intervals have passed; the bolts' indicator taken off, once; the ABC analysis of the plant previewed and applied as indicators, a stale preview refused"
+  heading "Step 141 — Physical inventory: cycle counting indicators A and C given to the brackets and bolts, both due at the main store and counted from the list; a count document freezing their book quantities and blocking their postings; a second count of them refused; the counts entered in two entries, each item once until the brackets are sent for a recount, their first count kept and the latest posted; the differences posted (701, 702) within the tolerance at once and above it once the controller approves; counted, not due again until their intervals have passed; the bolts' indicator taken off, once; the ABC analysis of the plant previewed and applied as indicators, a stale preview refused; a loss counted naming its reason, refused without one, carried onto its 702 and found by it"
   local doc book
   [ -n "$BOLT" ] || fail "step 124's valuations are not there"
   as ines
@@ -16145,10 +16228,19 @@ step_count() {
   say "A material is counted at a storage location by one open document at a time:"
   refused 409 inventory.count_open createPhysicalInventoryDocument -body "{\"plant_id\": \"$PLANT\", \"storage_location_id\": \"$MAIN_STORE\",
       \"items\": [{\"material_id\": \"$MATERIAL\"}]}"
-  say "Wade finds $((book - 9)) brackets on the shelves, 9 fewer than the book, and enters them (SAP MI04):"
+  count_reasons
+  as wade
+  say "Wade finds $((book - 9)) brackets on the shelves, 9 fewer than the book. A loss now names why, so without a reason"
+  say "it is refused:"
   QUIET=1 api 200 '' getPhysicalInventoryDocument -p "id=$doc"
-  api 200 '"\(.status): " + ([.items[] | "item \(.item_no) \(.counted_quantity.value // "-")"] | join(", "))' enterPhysicalInventoryCount -p "id=$doc" -if-match "$ETAG" \
+  refused 422 inventory.movement_reason_required enterPhysicalInventoryCount -p "id=$doc" -if-match "$ETAG" \
     -body "{\"items\": [{\"item_no\": 1, \"quantity\": {\"value\": \"$((book - 9))\", \"unit\": \"EA\"}}]}"
+  expect "the field refused" "$(field '.errors[0].field')" "items[0].reason_code"
+  say "He enters them as missing on the shelf (SAP MI04; MISS):"
+  QUIET=1 api 200 '' getPhysicalInventoryDocument -p "id=$doc"
+  api 200 '"\(.status): " + ([.items[] | "item \(.item_no) \(.counted_quantity.value // "-") \(.reason_code // "")"] | join(", "))' enterPhysicalInventoryCount -p "id=$doc" -if-match "$ETAG" \
+    -body "{\"items\": [{\"item_no\": 1, \"quantity\": {\"value\": \"$((book - 9))\", \"unit\": \"EA\"}, \"reason_code\": \"MISS\"}]}"
+  expect "the brackets' reason" "$(field '.items[0] | "\(.reason_code) \(.reason_description)"')" "MISS Missing on the shelf"
   say "An item is counted once, until it is sent for a recount:"
   refused 409 inventory.item_counted enterPhysicalInventoryCount -p "id=$doc" -if-match "$ETAG" \
     -body '{"items": [{"item_no": 1, "quantity": {"value": "1", "unit": "BOX"}}]}'
@@ -16160,16 +16252,20 @@ step_count() {
     recountPhysicalInventoryItems -p "id=$doc" -if-match "$ETAG" -body '{"items": [{"item_no": 1}]}'
   expect "the brackets sent for a recount" "$(field '.items[0] | "\(.count_no) \(.counted_quantity.value // "-") \([.earlier_counts[].counted_quantity.value] | join(","))"')" "2 - $((book - 9))"
   expect "who counted and who sent it back" "$(field '.items[0].earlier_counts[0] | "\(.counted_by_name), \(.recounted_by_name)"')" "Wade Warehouse, Ines Inventory"
+  expect "the first count's reason, kept with it" "$(field '"\(.items[0].earlier_counts[0].reason_code) \(.items[0].reason_code // "none")"')" "MISS none"
   refused 409 inventory.item_not_counted recountPhysicalInventoryItems -p "id=$doc" -if-match "$ETAG" -body '{"items": [{"item_no": 2}]}'
   as wade
-  say "Wade recounts and finds $((book - 8)), 8 fewer; the document shows the brackets' counts in order:"
+  say "Wade recounts and finds $((book - 8)), 8 fewer, still missing; the document shows the brackets' counts in order:"
   QUIET=1 api 200 '' getPhysicalInventoryDocument -p "id=$doc"
   api 200 '"\(.status): " + ([.items[] | "item \(.item_no) count \(.count_no): \(.counted_quantity.value // "-")"] | join(", "))' enterPhysicalInventoryCount -p "id=$doc" -if-match "$ETAG" \
-    -body "{\"items\": [{\"item_no\": 1, \"quantity\": {\"value\": \"$((book - 8))\", \"unit\": \"EA\"}}]}"
+    -body "{\"items\": [{\"item_no\": 1, \"quantity\": {\"value\": \"$((book - 8))\", \"unit\": \"EA\"}, \"reason_code\": \"MISS\"}]}"
   expect "the brackets' counts in order" "$(field '.items[0] | [(.earlier_counts[].counted_quantity.value), .counted_quantity.value] | join(" ")')" "$((book - 9)) $((book - 8))"
   QUIET=1 api 200 '' getPhysicalInventoryDocument -p "id=$doc"
   book=$(field '.items[1].book_quantity.value')
-  say "He counts the bolts as the book has them, $book:"
+  say "He counts the bolts as the book has them, $book; a count without a difference names no reason:"
+  refused 422 inventory.reason_without_difference enterPhysicalInventoryCount -p "id=$doc" -if-match "$ETAG" \
+    -body "{\"items\": [{\"item_no\": 2, \"quantity\": {\"value\": \"$book\", \"unit\": \"EA\"}, \"reason_code\": \"MISS\"}]}"
+  QUIET=1 api 200 '' getPhysicalInventoryDocument -p "id=$doc"
   api 200 '"\(.status): " + ([.items[] | "item \(.item_no) \(.counted_quantity.value) \(.counted_quantity.unit)"] | join(", "))' enterPhysicalInventoryCount -p "id=$doc" -if-match "$ETAG" \
     -body "{\"items\": [{\"item_no\": 2, \"quantity\": {\"value\": \"$book\", \"unit\": \"EA\"}}]}"
   expect "the count document" "$(field .status)" counted
@@ -16177,7 +16273,7 @@ step_count() {
   say "Ines posts the differences (SAP MI07): the 8 missing brackets as a 702 valued at their moving price, against"
   say "the inventory differences account 5198; within Maple's tolerance of 50.00 CAD, so at once. The book is the count:"
   QUIET=1 api 200 '' getPhysicalInventoryDocument -p "id=$doc"
-  api 200 '"count document \(.number): \(.status)", (.items[] | "  item \(.item_no) \(.material_number): difference \(.difference.value) \(.difference.unit) worth \(.difference_value.amount) \(.difference_value.currency), material document \(.material_document_number // "none")")' \
+  api 200 '"count document \(.number): \(.status)", (.items[] | "  item \(.item_no) \(.material_number): difference \(.difference.value) \(.difference.unit) worth \(.difference_value.amount) \(.difference_value.currency), reason \(.reason_code // "none"), material document \(.material_document_number // "none")")' \
     postPhysicalInventoryDifferences -p "id=$doc" -if-match "$ETAG"
   expect "the count document" "$(field .status)" posted
   loss=$(field '.items[0].material_document_id')
@@ -16186,9 +16282,14 @@ step_count() {
 
   api 200 '.lines[] | "\(.account_id | acct): \(.amount.amount) \(.amount.currency)"' getJournalEntry -p "id=$(QUIET=1 api 200 '' getMaterialDocument -p "id=$loss"; field .journal_entry_id)"
   expect "the main store's brackets, the count" "$(stock_at "$MAIN_STORE")" "$((brackets - 8)) EA"
-  say "The count's material document is not reversed; a new count corrects the stock:"
+  say "The count's material document is not reversed; a new count corrects the stock. Its line keeps the reason:"
   QUIET=1 api 200 '' getMaterialDocument -p "id=$loss"
+  expect "the 702's reason" "$(field '"\(.movement_type) \(.lines[0].reason_code) \(.lines[0].reason_description)"')" "702 MISS Missing on the shelf"
   refused 409 inventory.reverse_count reverseMaterialDocument -p "id=$loss" -if-match "$ETAG"
+  say "The count documents with brackets missing on the shelf:"
+  api 200 '.items[] | "  count document \(.number): \([.items[] | select(.reason_code == "MISS") | "item \(.item_no) \(.material_number)"] | join(", "))"' \
+    listPhysicalInventoryDocuments -p reason_code=MISS
+  expect "the documents of reason MISS" "$(field '[.items[].id] | join(" ")')" "$doc"
   as wade
   say "A month on, Wade counts the bolts again and finds 100 missing, 55.00 CAD at their standard price, and 2 more"
   say "brackets than the book: 60.02 CAD of differences, above the tolerance, so they wait for Carla, the controller:"
@@ -16197,7 +16298,7 @@ step_count() {
   doc=$(field .id)
   api 200 '"\(.status)"' enterPhysicalInventoryCount -p "id=$doc" -if-match "$ETAG" -body "{\"items\": [
       {\"item_no\": 1, \"quantity\": {\"value\": \"$(( $(field '.items[0].book_quantity.value') + 2 ))\", \"unit\": \"EA\"}},
-      {\"item_no\": 2, \"quantity\": {\"value\": \"$(( $(field '.items[1].book_quantity.value') - 100 ))\", \"unit\": \"EA\"}}]}"
+      {\"item_no\": 2, \"quantity\": {\"value\": \"$(( $(field '.items[1].book_quantity.value') - 100 ))\", \"unit\": \"EA\"}, \"reason_code\": \"MISS\"}]}"
   as ines
   api 200 '"\(.status): \(.difference_value.amount) \(.difference_value.currency) asked of approval request \(.workflow_request_id)"' \
     postPhysicalInventoryDifferences -p "id=$doc" -if-match "$ETAG"
@@ -16252,6 +16353,33 @@ step_count() {
   QUIET=1 api 200 '' listCycleCountMaterials -p "plant_id=$PLANT" -p "material_id=$BOLT" -p status=active
   expect "the bolts' indicator from the analysis" "$(field '.items | length')" 1
   passed
+}
+
+# count_reasons is S2d3 (ADR-0082 As built S2d3), part of step 141: Ada
+# configures the reasons of a count's differences through a governed
+# change beside the scrapping's (step 125): a loss (702) requires one of
+# MISS Missing on the shelf and DMG Damaged in store, a gain (701) may
+# name FOUND Found in another bin.
+count_reasons() {
+  local base cr
+  as ada
+  say "Maple wants to know why counts differ from the book (S2d3; SAP's reasons for inventory differences, from memory)."
+  say "Ada proposes the reasons of a count's gain (701) and loss (702), a loss requiring one; tier 2:"
+  QUIET=1 api 200 '' listConfigVersions -p is_active=true
+  base=$(field '.items[0].number')
+  jq "{title: \"Reasons for count differences\", rationale: \"Why counts differ from the book (S2d3)\", base_version: $base,
+    proposed: (.items[0].document | .inventory.movement_types += [{movement_type: \"701\", reasons: [{code: \"FOUND\", description: \"Found in another bin\"}]},
+      {movement_type: \"702\", reason_required: true, reasons: [{code: \"MISS\", description: \"Missing on the shelf\"}, {code: \"DMG\", description: \"Damaged in store\"}]}])}" \
+    "$WORK/last.json" >"$WORK/count_reasons.json"
+  api 201 '"change request \(.number), \(.status): \(.title)"' createChangeRequest -body @count_reasons.json
+  cr=$(field .id)
+  api 200 '"\(.status), tier \(.tier): \([.items[].path] | join(", "))"' submitChangeRequest -p "id=$cr" -if-match "$ETAG"
+  expect "the change's tier" "$(field .tier)" 2
+  approve priya "$(field .workflow_request_id)" "Reasons for count differences, as the controller asked"
+  as ada
+  QUIET=1 api 200 '' getChangeRequest -p "id=$cr"
+  api 200 '"\(.status): configuration version \(.activated_version)"' activateChangeRequest -p "id=$cr" -if-match "$ETAG"
+  expect "status after activation" "$(field .status)" active
 }
 
 # step_outbound_delivery is S2a (ADR-0083, plan-supply-chain.md): Sally

@@ -10,12 +10,14 @@ import (
 )
 
 // TestSectionsApart (batch 100S integration): the materials section
-// (S1a4), the inventory section (S1c2, with S1c3's transfer types) and a
-// company's availability (S2j3, batch 102S integration) are changed
-// apart. A change of one on a document that holds the others is that
-// section's paths only, tier 2, passes the sections' transitions, and the
-// document stored as JSON and parsed again keeps the sections it did not
-// name, as the walkthrough's steps 122, 125 and 150 change them in turn.
+// (S1a4, with S1a5's plant statuses, batch 103S integration), the
+// inventory section (S1c2, with S1c3's transfer types and S2d3's count
+// differences), a company's availability (S2j3, batch 102S integration)
+// and its under-delivery tolerance (S1e3) are changed apart. A change of
+// one on a document that holds the others is that section's paths only,
+// tier 2, passes the sections' transitions, and the document stored as
+// JSON and parsed again keeps the sections it did not name, as the
+// walkthrough's steps 122, 125, 130, 141 and 150 change them in turn.
 func TestSectionsApart(t *testing.T) {
 	both := func(t *testing.T) *Config {
 		t.Helper()
@@ -25,6 +27,19 @@ func TestSectionsApart(t *testing.T) {
 	}
 	later := func(c *Config) *Config {
 		c.Company("2000").Availability.LaterConfirmation = true
+		return c
+	}
+	counted := func(c *Config) *Config {
+		c.Inventory.MovementTypes = append(c.Inventory.MovementTypes, MovementTypeReasons{MovementType: "702", ReasonRequired: true,
+			Reasons: []MovementReason{{Code: "MISS", Description: "Missing"}}})
+		return c
+	}
+	tolerant := func(c *Config) *Config {
+		c.Company("2000").UnderDeliveryPercent = 5
+		return c
+	}
+	statuses := func(c *Config) *Config {
+		c.Materials.PlantStatuses = []PlantStatus{{Code: "NP", Description: "Not purchased here", Purchasing: BlockRefuse}}
 		return c
 	}
 	for _, tc := range []struct {
@@ -45,6 +60,9 @@ func TestSectionsApart(t *testing.T) {
 				Reasons: []MovementReason{{Code: "QI01", Description: "Sample failed"}}})
 			return c
 		}(), "inventory."},
+		{"count reasons after later confirmation", later(both(t)), counted(later(both(t))), "inventory."},
+		{"an under-delivery tolerance after the count reasons", counted(later(both(t))), tolerant(counted(later(both(t)))), "companies["},
+		{"plant statuses after the tolerance", tolerant(counted(later(both(t)))), statuses(tolerant(counted(later(both(t))))), "materials."},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if fs := Validate(tc.new, currency.Seeded()); HasErrors(fs) {
@@ -79,6 +97,12 @@ func TestSectionsApart(t *testing.T) {
 			}
 			if got, want := stored.Company("2000").ConfirmsLater(), tc.new.Company("2000").ConfirmsLater(); got != want {
 				t.Errorf("later confirmation stored: got %v, want %v", got, want)
+			}
+			if got, want := stored.Company("2000").UnderDeliveryPercent, tc.new.Company("2000").UnderDeliveryPercent; got != want {
+				t.Errorf("under-delivery tolerance stored: got %v, want %v", got, want)
+			}
+			if got, want := len(stored.Materials.PlantStatuses), len(tc.new.Materials.PlantStatuses); got != want {
+				t.Errorf("plant statuses stored: got %d, want %d", got, want)
 			}
 		})
 	}

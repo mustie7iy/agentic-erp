@@ -240,7 +240,8 @@ func (e *Endpoints) document(ctx context.Context, tx pgx.Tx, le tenancy.Entity, 
 	if err != nil {
 		return document{}, err
 	}
-	doc := document{le: le, customer: customer, priceGroup: group, procedure: cfg.Pricing.Steps(), currency: code, exp: exp, date: day.Date, zone: day.Zone}
+	doc := document{le: le, customer: customer, priceGroup: group, procedure: cfg.Pricing.Steps(), currency: code, exp: exp, date: day.Date, zone: day.Zone,
+		today: day.Date, statuses: cfg.Materials}
 	if co := cfg.Company(le.Code); co != nil && co.PostalAddress != nil && co.PostalAddress.Region != "" {
 		region := co.PostalAddress.Region // a copy: the configuration is shared
 		doc.establishment = &region

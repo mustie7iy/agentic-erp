@@ -24733,32 +24733,34 @@ func (s *Server) handleCreateLegalEntityRequest(args [0]string, argsEscaped bool
 // `plant` in a company the caller may act in, given once (422 `materials.plant_invalid`,
 // `materials.duplicate_plant`); each of its storage locations an active org unit of kind
 // `storage_location` under that plant, given once (422 `materials.storage_location_invalid`,
-// `materials.duplicate_storage_location`). An alternative unit is not the base unit (422
-// `materials.base_unit_conversion`) and is given once (422 `materials.duplicate_unit`); its conversion
-// says how many base units `numerator` divided by `denominator` one of it is, both whole numbers from
-// 1 to 1000000, never a decimal. Each unit of measure, the base unit (`base_unit_measures`) and each
-// alternative unit (`measures`), may carry its dimensions, weights and GTIN (S1a3): every value a
-// decimal above zero of up to ten digits and three decimals, never a number, given with its unit and
-// the unit only with a value, a weight unit of mass, a volume unit of volume and a length unit of
-// length, and a net weight no more than the gross (422 `materials.invalid_measures`; a unit no unit of
-// measure, 422 `materials.unknown_unit`); a GTIN of 8, 12, 13 or 14 digits with its GS1 check digit
-// (422 `materials.invalid_gtin`), on one unit of the request (422 `materials.duplicate_gtin`) and of
-// no other material in the tenant, compared right-justified in 14 digits, whatever that material's
-// status (409 `materials.gtin_taken`, naming it). Its `description` is its default one, in
-// `description_language` (`en` when absent); `descriptions` gives it further ones (S1a2), each in a
-// BCP 47 language with known subtags in their canonical form (422 `materials.unknown_language`), each
-// language once and none in the default's (422 `materials.duplicate_language`). The base unit, the
-// material type and the default's language do not change afterwards. Created `pending` with a material
-// change of kind `create` (`pending_change_id`; ADR-0082 §9, S1b), whose approval request the role
-// `process_owner` decides (`approveApprovalRequest`); approved, the material becomes `active`,
-// rejected or withdrawn it stays `pending` and is used nowhere, its GTINs free for another material.
-// The change lists the existing materials with the same description, white space and case aside,
-// whatever their status, a pending one whose create change was rejected or withdrawn aside
-// (`possible_duplicates`); a material with such a description is refused (409
-// `materials.duplicate_description`, naming them) unless the request sets `confirm_duplicate`. Two
-// requests with one description wait for one another, so the second finds the first. Audited, and
-// published as MaterialChanged and MaterialChangeChanged. A retry with the same `Idempotency-Key`
-// answers the material created. Human-only (`x-agent: false`).
+// `materials.duplicate_storage_location`); its `status`, the material's status at the plant (ADR-0082
+// As built S1a5), one of the configuration's plant statuses (422 `materials.unknown_plant_status`), in
+// force from `status_valid_from` (only with a status, 422 `materials.invalid_plant_status`). An
+// alternative unit is not the base unit (422 `materials.base_unit_conversion`) and is given once (422
+// `materials.duplicate_unit`); its conversion says how many base units `numerator` divided by
+// `denominator` one of it is, both whole numbers from 1 to 1000000, never a decimal. Each unit of
+// measure, the base unit (`base_unit_measures`) and each alternative unit (`measures`), may carry its
+// dimensions, weights and GTIN (S1a3): every value a decimal above zero of up to ten digits and three
+// decimals, never a number, given with its unit and the unit only with a value, a weight unit of mass,
+// a volume unit of volume and a length unit of length, and a net weight no more than the gross (422
+// `materials.invalid_measures`; a unit no unit of measure, 422 `materials.unknown_unit`); a GTIN of 8,
+// 12, 13 or 14 digits with its GS1 check digit (422 `materials.invalid_gtin`), on one unit of the
+// request (422 `materials.duplicate_gtin`) and of no other material in the tenant, compared
+// right-justified in 14 digits, whatever that material's status (409 `materials.gtin_taken`, naming
+// it). Its `description` is its default one, in `description_language` (`en` when absent);
+// `descriptions` gives it further ones (S1a2), each in a BCP 47 language with known subtags in their
+// canonical form (422 `materials.unknown_language`), each language once and none in the default's (422
+// `materials.duplicate_language`). The base unit, the material type and the default's language do not
+// change afterwards. Created `pending` with a material change of kind `create` (`pending_change_id`;
+// ADR-0082 §9, S1b), whose approval request the role `process_owner` decides
+// (`approveApprovalRequest`); approved, the material becomes `active`, rejected or withdrawn it stays
+// `pending` and is used nowhere, its GTINs free for another material. The change lists the existing
+// materials with the same description, white space and case aside, whatever their status, a pending
+// one whose create change was rejected or withdrawn aside (`possible_duplicates`); a material with
+// such a description is refused (409 `materials.duplicate_description`, naming them) unless the
+// request sets `confirm_duplicate`. Two requests with one description wait for one another, so the
+// second finds the first. Audited, and published as MaterialChanged and MaterialChangeChanged. A retry
+// with the same `Idempotency-Key` answers the material created. Human-only (`x-agent: false`).
 //
 // POST /v1/materials
 func (s *Server) handleCreateMaterialRequest(args [0]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
@@ -39117,13 +39119,19 @@ func (s *Server) handleEnterIntercompanySupplierInvoiceRequest(args [1]string, a
 // request, 422 `inventory.duplicate_item`): each a quantity of zero or more (422
 // `inventory.invalid_quantity`; nothing found is `0`) in the material's base unit or one of its
 // alternative units (422 `inventory.unknown_unit`), converted exactly to the base unit, never rounded
-// (422 `inventory.inexact_quantity`). An item is counted once (409 `inventory.item_counted`) until it
-// is sent for a recount (`recountPhysicalInventoryItems`, S2d2), which keeps its count as an earlier
-// count; its recount is entered here as its first count was. A material blocked since is still
-// counted. Items may be entered in several calls; once every item is counted the document is
-// `counted`, its differences ready to post (S2d). A document no longer `counting` takes no count (409
-// `inventory.count_invalid_status`); one of a company the caller may not act in is not found (404).
-// Audited. Human-only (`x-agent: false`).
+// (422 `inventory.inexact_quantity`). A count that differs from the book may name why (`reason_code`,
+// S2d3; SAP's reason for an inventory difference, from memory): one of the configuration's reasons of
+// the movement type its difference posts, `701` for a gain and `702` for a loss (422
+// `inventory.unknown_movement_reason`), required when the configuration says that type requires one
+// (422 `inventory.movement_reason_required`); a count equal to the book names none (422
+// `inventory.reason_without_difference`). The reason is kept with the count and carried onto the line
+// of the material document the difference posts. An item is counted once (409
+// `inventory.item_counted`) until it is sent for a recount (`recountPhysicalInventoryItems`, S2d2),
+// which keeps its count as an earlier count; its recount is entered here as its first count was. A
+// material blocked since is still counted. Items may be entered in several calls; once every item is
+// counted the document is `counted`, its differences ready to post (S2d). A document no longer
+// `counting` takes no count (409 `inventory.count_invalid_status`); one of a company the caller may
+// not act in is not found (404). Audited. Human-only (`x-agent: false`).
 //
 // POST /v1/physical-inventory-documents/{id}:enterCount
 func (s *Server) handleEnterPhysicalInventoryCountRequest(args [1]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
@@ -62124,7 +62132,9 @@ func (s *Server) handleGetMigrationRunRequest(args [1]string, argsEscaped bool, 
 // it planned on, the materials it planned, the requisitions it proposed and those of earlier runs it
 // replaced, the problem that failed it, and its lines: per material planned, in its base unit, the
 // reorder point, demand, stock and open receipts it counted, the shortage and the requisition proposed
-// for it. One of a company the caller cannot act in is not found.
+// for it. One of a company the caller cannot act in is not found. Read from one database state (a
+// repeatable-read snapshot), so its status, lines, their lots and the replaced requisitions agree
+// whatever the run's worker writes meanwhile.
 //
 // GET /v1/mrp-runs/{id}
 func (s *Server) handleGetMrpRunRequest(args [1]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
@@ -72280,7 +72290,9 @@ func (s *Server) handleGetSodRuleRequest(args [1]string, argsEscaped bool, w htt
 //
 // One S&OP plan version (ADR-0084 As built S2n): its company, number, status, the day it reviewed on
 // and its horizon, who fixed it and when, and its lines by material group, unit and month, as
-// `createSopPlan` describes them. One of a company the caller cannot act in is not found.
+// `createSopPlan` describes them. One of a company the caller cannot act in is not found. Read from
+// one database state (a repeatable-read snapshot), so its status, version and lines agree whatever a
+// change writes meanwhile.
 //
 // GET /v1/sop-plans/{id}
 func (s *Server) handleGetSopPlanRequest(args [1]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
@@ -100415,7 +100427,8 @@ func (s *Server) handleListMigrationRunsRequest(args [0]string, argsEscaped bool
 //
 // The planning runs of the plants of the companies the caller may act in (ADR-0084 §3), each as
 // `getMrpRun` gives it, in the order they were started. Filtered by plant and status. Sortable by:
-// `created_at`.
+// `created_at`. Read from one database state (a repeatable-read snapshot), so each run's status, lines
+// and their lots agree whatever the run's worker writes meanwhile.
 //
 // GET /v1/mrp-runs
 func (s *Server) handleListMrpRunsRequest(args [0]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
@@ -103624,8 +103637,8 @@ func (s *Server) handleListPersonalDataDeletionSubjectsRequest(args [1]string, a
 //
 // The count documents of the companies the caller may act in (ADR-0082 As built S2c), each as
 // `getPhysicalInventoryDocument` gives it, the latest first. Filtered by plant, storage location,
-// status and material (a document matches a material when one of its items counts it). Sortable by:
-// `created_at`.
+// status, material (a document matches a material when one of its items counts it) and reason (when an
+// item's latest count names it, S2d3). Sortable by: `created_at`.
 //
 // GET /v1/physical-inventory-documents
 func (s *Server) handleListPhysicalInventoryDocumentsRequest(args [0]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
@@ -103782,6 +103795,10 @@ func (s *Server) handleListPhysicalInventoryDocumentsRequest(args [0]string, arg
 					Name: "status",
 					In:   "query",
 				}: params.Status,
+				{
+					Name: "reason_code",
+					In:   "query",
+				}: params.ReasonCode,
 				{
 					Name: "page_size",
 					In:   "query",
@@ -111694,7 +111711,9 @@ func (s *Server) handleListSodRulesRequest(args [0]string, argsEscaped bool, w h
 //
 // The S&OP plan versions of the companies the caller may act in (ADR-0084 As built S2n), each as
 // `getSopPlan` gives it, in the order they were started. Filtered by company and status: a company's
-// consensus plan is its fixed version with the highest number. Sortable by: `created_at`.
+// consensus plan is its fixed version with the highest number. Sortable by: `created_at`. Read from
+// one database state (a repeatable-read snapshot), so each version's status and lines agree whatever a
+// change writes meanwhile.
 //
 // GET /v1/sop-plans
 func (s *Server) handleListSopPlansRequest(args [0]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
@@ -122010,8 +122029,11 @@ func (s *Server) handlePostParkedJournalEntryRequest(args [1]string, argsEscaped
 // each valued as any receipt or issue (a gain at the moving or standard price, 422
 // `inventory.no_price` while a moving price is zero; a loss at the value it takes from the stock) and
 // posted (document type `WA`) between the valuation class's stock and `difference` accounts (422
-// `inventory.no_inventory_account`; the ledger's refusals, such as 422 `ledger.period_not_open`). When
-// the value of the differences, gains and losses alike, is more than the company's
+// `inventory.no_inventory_account`; the ledger's refusals, such as 422 `ledger.period_not_open`). Each
+// line names the reason its item's count names (S2d3); a difference without a reason while the
+// configuration now requires one of its type is refused (422 `inventory.movement_reason_required`),
+// and the item is recounted with one; an approval completing later checks no reason again. When the
+// value of the differences, gains and losses alike, is more than the company's
 // `inventory_difference_tolerance` (none: zero), nothing is posted: the document is
 // `pending_approval`, naming the approval request (`workflow_request_id`, object type
 // `inventory_difference`, the controller's, never the requester's) and the value asked for
@@ -126126,12 +126148,12 @@ func (s *Server) handleRecordAgentToolCallRequest(args [1]string, argsEscaped bo
 // Sends counted items of a `counting` or `counted` document for a recount at the caller's version
 // (`If-Match`; ADR-0082 As built S2d2; SAP MI11, from memory), by item number (422
 // `inventory.unknown_item`, each once in the request, 422 `inventory.duplicate_item`): each item's
-// count is kept as an earlier count (`earlier_counts`, numbered from 1, with who counted it and when
-// and who sent it for the recount and when, each by id and by name as named then) and the item is open
-// to be counted again (`enterPhysicalInventoryCount`), its `count_no` one more; the document is
-// `counting` until every item is counted again. Only an item's latest count is posted
-// (`postPhysicalInventoryDifferences`). An item not counted (its first count or its recount not
-// entered yet) is not recounted (409 `inventory.item_not_counted`), nor one counted 99 times (409
+// count is kept as an earlier count (`earlier_counts`, numbered from 1, with who counted it and when,
+// the reason it named (S2d3), and who sent it for the recount and when, each by id and by name as
+// named then) and the item is open to be counted again (`enterPhysicalInventoryCount`), its `count_no`
+// one more; the document is `counting` until every item is counted again. Only an item's latest count
+// is posted (`postPhysicalInventoryDifferences`). An item not counted (its first count or its recount
+// not entered yet) is not recounted (409 `inventory.item_not_counted`), nor one counted 99 times (409
 // `inventory.recount_limit`). A document whose differences are posted, wait for approval, or were
 // rejected or withdrawn takes no recount (409 `inventory.count_invalid_status`): its materials are
 // counted by a new document. One of a company the caller may not act in is not found (404). The
@@ -148619,16 +148641,17 @@ func (s *Server) handleUpdateLegalEntityRequest(args [1]string, argsEscaped bool
 // first; ADR-0082 §9, S1b). JSON Merge Patch (RFC 7396): absent fields are unchanged; `reason` is
 // kept on the change. The number, the base unit and the material type do not change. `status` moves
 // between `active` and `blocked` (422 `materials.unknown_status` for another value). `plants` replaces
-// the material's plants in the companies the caller may act in, each with its storage locations, and
-// leaves those of other companies as they are; `alternative_units` replaces its alternative units, an
-// empty list removing them; `descriptions` replaces its further descriptions, an empty list removing
-// them (S1a2), and `description` sets its default one; `base_unit_measures` replaces the base unit's
-// dimensions, weights and GTIN, an empty object removing them, and each alternative unit's `measures`
-// are replaced with `alternative_units` (S1a3); each is checked as `createMaterial` checks it (a
-// `material_group` the change sets one the configuration allows, 422
-// `materials.unknown_material_group`; a group the change leaves as it is not checked, so a material
-// created before the configuration listed groups keeps its own), a GTIN also against the units the
-// change keeps (422 `materials.duplicate_gtin`) and again when the change is applied (409
+// the material's plants in the companies the caller may act in, each with its storage locations and
+// the material's status there (As built S1a5: a plant sent without `status` keeps the one it has;
+// `status` null removes it), and leaves those of other companies as they are; `alternative_units`
+// replaces its alternative units, an empty list removing them; `descriptions` replaces its further
+// descriptions, an empty list removing them (S1a2), and `description` sets its default one;
+// `base_unit_measures` replaces the base unit's dimensions, weights and GTIN, an empty object removing
+// them, and each alternative unit's `measures` are replaced with `alternative_units` (S1a3); each is
+// checked as `createMaterial` checks it (a `material_group` the change sets one the configuration
+// allows, 422 `materials.unknown_material_group`; a group the change leaves as it is not checked, so a
+// material created before the configuration listed groups keeps its own), a GTIN also against the
+// units the change keeps (422 `materials.duplicate_gtin`) and again when the change is applied (409
 // `materials.gtin_taken` on the approval when another material took it meanwhile). A change that would
 // leave the material as it is is refused (422 `materials.nothing_to_change`), as is a change of a
 // `pending` material (409 `materials.invalid_status`) or of one with a pending change (409

@@ -127,6 +127,18 @@ var answers = map[string]string{
 	"/v1/business-partners/" + s2: partner(s2, "active", "supplier"),
 	"/v1/business-partners/" + s3: partner(s3, "blocked", "supplier"),
 	"/v1/business-partners/" + s5: partner(s5, "active", "customer"),
+	"/v1/materials/" + hinge:      material(hinge, ""),
+	"/v1/materials/" + gasket:     material(gasket, ""),
+}
+
+// material is a material extended to the run's plant, with the status
+// there (a MaterialPlantStatus's JSON, ADR-0082 As built S1a5; "" for
+// none).
+func material(id, status string) string {
+	if status != "" {
+		status = `, "status": ` + status
+	}
+	return fmt.Sprintf(`{"id": %q, "plants": [{"plant_id": %q%s}]}`, id, plant, status)
 }
 
 func requisition(id, status, day, material, value, unit string) string {
@@ -233,6 +245,7 @@ type fakeAPI struct {
 	runs    string   // the run's answer instead of answers'
 	perf    string   // the delivery performance's answer instead of deliveries'
 	perfAt  int      // its status; 0: 200
+	hinge   string   // the hinge's answer instead of answers'
 	fails   int      // the delivery performance reads answered 503 before any is answered
 	status  int      // every read's but the run's; 0: 200
 	made    int
@@ -255,6 +268,8 @@ func (a *fakeAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	switch body, known := answers[path]; {
 	case path == "/v1/mrp-runs/"+run && a.runs != "":
 		answer(200, a.runs)
+	case path == "/v1/materials/"+hinge && a.hinge != "":
+		answer(200, a.hinge)
 	case path == "/v1/supplier-delivery-performance" && a.perf != "":
 		answer(cmp.Or(a.perfAt, 200), a.perf)
 	case path == "/v1/supplier-delivery-performance" && a.failed():
