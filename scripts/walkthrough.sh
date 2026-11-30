@@ -20663,12 +20663,13 @@ close_accrual_agent() {
 # close_accrual_decisions is T64f's part of step_close (ADR-0058 §6, §8):
 # the proposal Carla posted reads posted with its journal entry's number,
 # derived from its parked entry; the agent proposes a second accrual, may
-# neither reject it nor sign the close off (its never list), and Carla
+# neither reject it nor sign the close off (its never list) nor cancel its
+# parked entry (the ledger's refusal, PO 2026-11-30), and Carla
 # rejects it with a reason, cancelling its parked entry; the close's
 # proposals are summed per status in CAD; and the check that every
 # proposal is decided passes.
 close_accrual_decisions() {
-  local close=$1 proposal=$2 journal=$3 invoice=$4 session second number tag
+  local close=$1 proposal=$2 journal=$3 invoice=$4 session second entry number tag
   as carla
   say "A proposal's status is derived from its parked entry (ADR-0058 §8): Carla posted it, so it reads posted, with"
   say "the journal entry's number, and as proposed:"
@@ -20686,11 +20687,16 @@ close_accrual_decisions() {
   api 201 '"  proposal \(.id[0:8])…: \(.status), Dr \(.account_number) \(.account_name) \(.amount.amount) \(.amount.currency)"' \
     proposeAccrual -body "{\"session_id\": \"$session\", \"close_id\": \"$close\", \"account_id\": \"$(account 6100)\", \"supplier_id\": \"$SUPPLIER\", \"amount\": {\"amount\": \"45.00\", \"currency\": \"CAD\"}, \"description\": \"Implementation services of ${TODAY:0:7}\", \"reason\": \"Tyrell billed implementation services before; more may be owed for this month.\", \"evidence\": [{\"kind\": \"supplier_invoice\", \"document_id\": \"$invoice\"}]}"
   second=$(field .id)
+  entry=$(field .parked_entry_id)
   tag=$ETAG
   say "It decides nothing (its never list, ADR-0058 §12): rejecting its own proposal and signing the close off are a"
   say "person's, refused to an agent whatever its level."
   refused 403 identity.agent_not_allowed rejectAccrualProposal -p "id=$second" -if-match "$tag" -body '{"reason": "Not needed after all."}'
   refused 403 identity.agent_not_allowed signOffPeriodClose -p "id=$close" -if-match '"1"' -body '{}'
+  say "Nor does it withdraw the proposal by cancelling its parked entry: the ledger refuses an agent's proposal to every"
+  say "agent, its own included, so a person decides it (PO 2026-11-30)."
+  QUIET=1 api 200 '' getParkedJournalEntry -p "id=$entry"
+  refused 403 ledger.proposal_decided_by_person cancelParkedJournalEntry -p "id=$entry" -if-match "$ETAG" -body '{"reason": "Superseded."}'
   QUIET=1 api 200 '' endAgentSession -p "id=$session" -if-match '*' -body '{"status": "completed", "input_tokens": 0, "output_tokens": 0}'
   as carla
   QUIET=1 api 200 '' getAccrualProposal -p "id=$second"
