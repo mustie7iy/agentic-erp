@@ -55,8 +55,10 @@ var (
 	doc                        = extensions.Document{Company: company, Date: time.Date(2026, 3, 31, 0, 0, 0, 0, time.UTC)}
 	center                     = uuid.New() // a valid cost center and profit center of the costs below
 	elsewhere, inactive, ended = uuid.New(), uuid.New(), uuid.New()
+	closed, unreleased         = uuid.New(), uuid.New() // internal orders
 	ledgerCosts                = costs{states: map[uuid.UUID]extensions.CostObjectState{center: extensions.CostObjectValid, elsewhere: extensions.CostObjectNotInCompany,
-		inactive: extensions.CostObjectNotActive, ended: extensions.CostObjectNotValidOnDate}}
+		inactive: extensions.CostObjectNotActive, ended: extensions.CostObjectNotValidOnDate,
+		closed: extensions.CostObjectClosed, unreleased: extensions.CostObjectNotReleased}}
 )
 
 func every() *extensions.Schema {
@@ -71,6 +73,7 @@ func every() *extensions.Schema {
 			"p":   {Type: "string", Format: "partner", PII: extensions.PIISensitive},
 			"cc":  {Type: "string", Format: "cost_object", CostObject: "cost_center", PII: none},
 			"pc":  {Type: "string", Format: "cost_object", CostObject: "profit_center", PII: none},
+			"io":  {Type: "string", Format: "cost_object", CostObject: "internal_order", PII: none},
 			"req": {Type: "string", PII: none},
 		}}
 }
@@ -96,7 +99,7 @@ func TestWritesCheck(t *testing.T) {
 	w := extensions.Writes{Entity: "supplier_invoice", Schemas: schemas{s: every()}, References: partner.References{}, CostObjects: ledgerCosts}
 	valid := func() map[string]any {
 		return map[string]any{"req": "r", "s": "abc", "t": "long text", "n": float64(10), "d": "-12.345", "m": map[string]any{"amount": "1.50", "currency": "EUR"},
-			"dt": "2026-02-28", "b": false, "e": "b", "p": f.Supplier.String(), "cc": center.String(), "pc": center.String()}
+			"dt": "2026-02-28", "b": false, "e": "b", "p": f.Supplier.String(), "cc": center.String(), "pc": center.String(), "io": center.String()}
 	}
 	for name, c := range map[string]struct {
 		change map[string]any
@@ -130,6 +133,10 @@ func TestWritesCheck(t *testing.T) {
 		"other company":      {map[string]any{"cc": elsewhere.String(), "pc": elsewhere.String()}, "extensions.cc:not_in_company extensions.pc:not_in_company"},
 		"center inactive":    {map[string]any{"pc": inactive.String()}, "extensions.pc:not_active"},
 		"center ended":       {map[string]any{"cc": ended.String()}, "extensions.cc:not_valid_on_date"},
+		"order closed":       {map[string]any{"io": closed.String()}, "extensions.io:closed"},
+		"order not released": {map[string]any{"io": unreleased.String()}, "extensions.io:not_released"},
+		"order missing":      {map[string]any{"io": uuid.NewString()}, "extensions.io:not_found"},
+		"order elsewhere":    {map[string]any{"io": elsewhere.String()}, "extensions.io:not_in_company"},
 		"several in order":   {map[string]any{"zz": 1, "b": 1, "req": nil}, "extensions.b:invalid_type extensions.req:required extensions.zz:unknown_key"},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -261,10 +268,10 @@ func TestWritesCheckFailures(t *testing.T) {
 func TestWritesCheckCostObjectDocument(t *testing.T) {
 	var seen []string
 	w := extensions.Writes{Entity: "purchase_order", Schemas: schemas{s: every()}, CostObjects: costs{states: ledgerCosts.states, seen: &seen}}
-	if _, err := w.Check(context.Background(), doc, map[string]any{"req": "r", "cc": center.String(), "pc": center.String()}); err != nil {
-		t.Fatalf("got %v, want the centers valid", err)
+	if _, err := w.Check(context.Background(), doc, map[string]any{"req": "r", "cc": center.String(), "io": center.String(), "pc": center.String()}); err != nil {
+		t.Fatalf("got %v, want the cost objects valid", err)
 	}
-	if got, want := strings.Join(seen, ", "), "cost_center "+company.String()+" 2026-03-31, profit_center "+company.String()+" 2026-03-31"; got != want {
+	if got, want := strings.Join(seen, ", "), "cost_center "+company.String()+" 2026-03-31, internal_order "+company.String()+" 2026-03-31, profit_center "+company.String()+" 2026-03-31"; got != want {
 		t.Errorf("got questions %s, want %s", got, want)
 	}
 	for name, d := range map[string]extensions.Document{"no company": {Date: doc.Date}, "no date": {Company: company}} {
@@ -277,6 +284,26 @@ func TestWritesCheckCostObjectDocument(t *testing.T) {
 				t.Errorf("got questions %v, want none", seen)
 			}
 		})
+	}
+}
+
+// TestWritesCheckCostObjectMessages: a refusal names the kind with its
+// article and says why, without the value.
+func TestWritesCheckCostObjectMessages(t *testing.T) {
+	w := extensions.Writes{Entity: "purchase_order", Schemas: schemas{s: every()}, CostObjects: ledgerCosts}
+	_, err := w.Check(context.Background(), doc, map[string]any{"req": "r", "cc": elsewhere.String(), "io": closed.String(), "pc": unreleased.String()})
+	var p *problem.Problem
+	if !errors.As(err, &p) {
+		t.Fatalf("got %v, want a refusal", err)
+	}
+	var got []string
+	for _, f := range p.Errors {
+		got = append(got, f.Field+": "+f.Message)
+	}
+	want := "extensions.cc: a cost center of another company: a document names its own company's | " +
+		"extensions.io: an internal order that is closed and takes no posting | extensions.pc: a profit center that is not released for posting"
+	if strings.Join(got, " | ") != want {
+		t.Errorf("got %s, want %s", strings.Join(got, " | "), want)
 	}
 }
 

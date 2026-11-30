@@ -19821,29 +19821,20 @@ wms_acknowledged() {
 # format cost_object (tier 1, approved on submission); the schema is read
 # back; Ben's order names Maple's CC-1100 and PC-MTL in them, and a profit
 # center named as a cost center, or CC-1100 on an order dated before the
-# cost center's validity, is refused, each naming the field and why.
+# cost center's validity, is refused, each naming the field and why. Then
+# (T56k2, PO 2026-11-30) Ada adds a benefiting internal order: Ben's order
+# names step 51's BOOTH, released, and step 49's FAIR, closed since, is
+# refused.
 step_custom_fields() {
-  heading "Step 163 — Cost object custom fields: a purchase order names a benefiting cost center and profit center, checked against the ledger on the order's date"
-  local base cr cc pc
+  heading "Step 163 — Cost object custom fields: a purchase order names a benefiting cost center and profit center, checked against the ledger on the order's date, and an internal order, a closed one refused"
+  local cc pc booth fair
   as ada
   say "Ada adds two optional custom fields to the purchase order: the cost center and the profit center that benefit"
   say "from an order, beside its items' own account assignment. Each is of format cost_object, naming in x-cost-object"
   say "what it refers to; adding an optional field is tier 1, approved as it is submitted (ADR-0046)."
-  QUIET=1 api 200 '' listConfigVersions -p is_active=true
-  base=$(field '.items[0].number')
-  jq --argjson base "$base" '{title: "Benefiting centers on purchase orders", rationale: "Controlling reports orders by the centers they serve (T56k)",
-    base_version: $base, proposed: (.items[0].document | .extensions.purchase_order = ((.extensions.purchase_order
-      // {version: 0, type: "object", additionalProperties: false, properties: {}}) | .version += 1
-      | .properties += {benefiting_cost_center: {type: "string", format: "cost_object", "x-cost-object": "cost_center", title: "Benefiting cost center", "x-pii": "none"},
-        benefiting_profit_center: {type: "string", format: "cost_object", "x-cost-object": "profit_center", title: "Benefiting profit center", "x-pii": "none"}}))}' \
-    "$WORK/last.json" >"$WORK/cost-object-fields.json"
-  api 201 '"change request \(.number), \(.status): \(.title)"' createChangeRequest -body @cost-object-fields.json
-  cr=$(field .id)
-  api 200 '"\(.status), tier \(.tier): \([.items[].path] | join(", "))"' submitChangeRequest -p "id=$cr" -if-match "$ETAG"
-  expect "the change's tier" "$(field .tier)" 1
-  expect "status after submit" "$(field .status)" approved
-  api 200 '"\(.status): configuration version \(.activated_version)"' activateChangeRequest -p "id=$cr" -if-match "$ETAG"
-  expect "status after activation" "$(field .status)" active
+  purchase_order_fields "Benefiting centers on purchase orders" "Controlling reports orders by the centers they serve (T56k)" \
+    '{benefiting_cost_center: {type: "string", format: "cost_object", "x-cost-object": "cost_center", title: "Benefiting cost center", "x-pii": "none"},
+      benefiting_profit_center: {type: "string", format: "cost_object", "x-cost-object": "profit_center", title: "Benefiting profit center", "x-pii": "none"}}'
   as ben
   api 200 '"schema version \(.version): " + ([.schema.properties | to_entries[] | select(.value.format == "cost_object") | "\(.key) (\(.value["x-cost-object"]))"] | join(", "))' \
     getSchema -p entity=purchase_order
@@ -19866,7 +19857,51 @@ step_custom_fields() {
   say "CC-1100 is valid from 1 January $YEAR, so an order dated the day before cannot name it:"
   refused 422 request.invalid_extension createPurchaseOrder -body "$(cost_object_order "$((YEAR - 1))-12-31" "{\"benefiting_cost_center\": \"$cc\"}" "$cc")"
   expect "the field error" "$(field '.errors | map("\(.field) \(.code)") | join(", ")')" "extensions.benefiting_cost_center not_valid_on_date"
+  as ada
+  say "An internal order is a cost object too (ADR-0064 §2): Ada adds a third field, naming one in x-cost-object."
+  purchase_order_fields "Benefiting internal order on purchase orders" "Controlling reports orders by the internal orders they serve (T56k2)" \
+    '{benefiting_internal_order: {type: "string", format: "cost_object", "x-cost-object": "internal_order", title: "Benefiting internal order", "x-pii": "none"}}'
+  api 200 '"schema version \(.version): " + ([.schema.properties | to_entries[] | select(.value["x-cost-object"] == "internal_order") | "\(.key) (\(.value["x-cost-object"]))"] | join(", "))' \
+    getSchema -p entity=purchase_order
+  as carla
+  QUIET=1 api 200 '' listInternalOrders -p "legal_entity_id=$LE" -p "code=BOOTH-$YEAR"
+  booth=$(field '.items[0].id')
+  expect "BOOTH's status" "$(field '.items[0].status')" released
+  QUIET=1 api 200 '' listInternalOrders -p "legal_entity_id=$LE" -p "code=FAIR-$YEAR"
+  fair=$(field '.items[0].id')
+  expect "FAIR's status" "$(field '.items[0].status')" closed
+  as ben
+  say "Ben's next order serves the trade fair's booth: BOOTH-$YEAR, released for posting, is named; the order is a"
+  say "reference only and posts nothing to it:"
+  api 201 '"purchase order \(.document_number // .id): \(.status), benefiting internal order \(.extensions.benefiting_internal_order)"' \
+    createPurchaseOrder -body "$(cost_object_order "$TODAY" "{\"benefiting_internal_order\": \"$booth\"}" "$cc")"
+  expect "the order's benefiting internal order" "$(field .extensions.benefiting_internal_order)" "$booth"
+  say "FAIR-$YEAR was closed after its settlement (step 49) and takes no posting, so it cannot be named:"
+  refused 422 request.invalid_extension createPurchaseOrder -body "$(cost_object_order "$TODAY" "{\"benefiting_internal_order\": \"$fair\"}" "$cc")"
+  expect "the field error" "$(field '.errors | map("\(.field) \(.code)") | join(", ")')" "extensions.benefiting_internal_order closed"
   passed
+}
+
+# purchase_order_fields TITLE RATIONALE PROPERTIES is Ada's change request
+# adding PROPERTIES (a jq object of custom fields) to the purchase order's
+# schema at its next version: tier 1, approved as submitted, activated
+# (step_custom_fields).
+purchase_order_fields() {
+  local base cr
+  QUIET=1 api 200 '' listConfigVersions -p is_active=true
+  base=$(field '.items[0].number')
+  jq --argjson base "$base" --arg title "$1" --arg why "$2" '{title: $title, rationale: $why,
+    base_version: $base, proposed: (.items[0].document | .extensions.purchase_order = ((.extensions.purchase_order
+      // {version: 0, type: "object", additionalProperties: false, properties: {}}) | .version += 1
+      | .properties += '"$3"'))}' \
+    "$WORK/last.json" >"$WORK/cost-object-fields.json"
+  api 201 '"change request \(.number), \(.status): \(.title)"' createChangeRequest -body @cost-object-fields.json
+  cr=$(field .id)
+  api 200 '"\(.status), tier \(.tier): \([.items[].path] | join(", "))"' submitChangeRequest -p "id=$cr" -if-match "$ETAG"
+  expect "the change's tier" "$(field .tier)" 1
+  expect "status after submit" "$(field .status)" approved
+  api 200 '"\(.status): configuration version \(.activated_version)"' activateChangeRequest -p "id=$cr" -if-match "$ETAG"
+  expect "status after activation" "$(field .status)" active
 }
 
 # cost_object_order DATE EXTENSIONS CENTER is the body of Ben's order of a
