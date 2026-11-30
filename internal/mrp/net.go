@@ -154,7 +154,9 @@ func (e *Endpoints) net(ctx context.Context, tx pgx.Tx, w *work) error {
 // lot needed by the run's day. A period-sized line keeps its lots with
 // their days (Schedule) and the plan's day they were dated by
 // (PeriodLotDate); a line whose demand a receipt due later leaves
-// uncovered reports the receipts due late (ReceiptsLate).
+// uncovered reports the receipts due late (ReceiptsLate); a material with
+// a planned delivery time at the plant dates its lots back by it
+// (dateBack).
 func sized(pl Plan, w *work, c counts) (Line, []lot, error) {
 	m := w.materials[pl.MaterialID]
 	rop, demand, stock, receipts := money.ParseRat(pl.ReorderPoint), orZero(c.demand[m.ID]), orZero(c.stock[m.ID]), orZero(c.receipts[m.ID])
@@ -191,6 +193,9 @@ func sized(pl Plan, w *work, c counts) (Line, []lot, error) {
 		for _, x := range lots {
 			l.Schedule = append(l.Schedule, LotDue{Quantity: money.PlainQuantity(x.quantity), NeededBy: x.due})
 		}
+	}
+	if p, ok := m.Plant(w.run.PlantID); ok { // prepare planned only materials at the plant
+		l.dateBack(lots, p.PlannedDeliveryDays, w.day)
 	}
 	return l, lots, nil
 }
@@ -235,17 +240,20 @@ func writeRun(ctx context.Context, tx pgx.Tx, p reqctx.Principal, w work) error 
 		make([]string, n), make([]string, n), make([]string, n)
 	reqs, numbers, procs, proposed, lots, late, dated := make([]*uuid.UUID, n), make([]*string, n), make([]string, n), make([]string, n), make([]*int32, n),
 		make([]*string, n), make([]*string, n)
+	deliveries, orderBy, proposedLate := make([]*int32, n), make([]*time.Time, n), make([]*string, n)
 	for i, l := range w.lines {
 		mats[i], units[i], rops[i], demands[i], stocks[i], receipts[i], shorts[i] = l.MaterialID, l.Unit, l.ReorderPoint, l.Demand, l.Stock, l.Receipts, l.Shortage
 		reqs[i], numbers[i], procs[i], proposed[i], lots[i], late[i], dated[i] = l.RequisitionID, l.RequisitionNumber, l.LotSize, l.Proposed, l.Lots,
 			l.ReceiptsLate, l.PeriodLotDate
+		deliveries[i], orderBy[i], proposedLate[i] = l.PlannedDeliveryDays, l.OrderBy, l.ProposedLate
 	}
 	if _, err := tx.Exec(ctx, `INSERT INTO mrp.run_line (tenant_id, run_id, material_id, uom_code, reorder_point, demand, stock, receipts, shortage,
-			requisition_id, requisition_number, lot_size, proposed, lots, receipts_late, period_lot_date)
-		SELECT $1, $2, m, u, r::numeric, d::numeric, s::numeric, x::numeric, sh::numeric, q, qn, ls, pr::numeric, lt, rl::numeric, pd
+			requisition_id, requisition_number, lot_size, proposed, lots, receipts_late, period_lot_date, planned_delivery_days, order_by, proposed_late)
+		SELECT $1, $2, m, u, r::numeric, d::numeric, s::numeric, x::numeric, sh::numeric, q, qn, ls, pr::numeric, lt, rl::numeric, pd, pdd, ob, pl::numeric
 		FROM unnest($3::uuid[], $4::text[], $5::text[], $6::text[], $7::text[], $8::text[], $9::text[], $10::uuid[], $11::text[], $12::text[],
-			$13::text[], $14::int[], $15::text[], $16::text[]) AS t(m, u, r, d, s, x, sh, q, qn, ls, pr, lt, rl, pd)`, p.TenantID, w.run.ID, mats, units, rops,
-		demands, stocks, receipts, shorts, reqs, numbers, procs, proposed, lots, late, dated); err != nil {
+			$13::text[], $14::int[], $15::text[], $16::text[], $17::int[], $18::date[], $19::text[])
+			AS t(m, u, r, d, s, x, sh, q, qn, ls, pr, lt, rl, pd, pdd, ob, pl)`, p.TenantID, w.run.ID, mats, units, rops,
+		demands, stocks, receipts, shorts, reqs, numbers, procs, proposed, lots, late, dated, deliveries, orderBy, proposedLate); err != nil {
 		return fmt.Errorf("mrp: lines of planning run %s: %w", w.run.ID, err)
 	}
 	if err := writeSchedules(ctx, tx, p, w); err != nil {
@@ -269,18 +277,20 @@ func writeSchedules(ctx context.Context, tx pgx.Tx, p reqctx.Principal, w work) 
 	var nos []int32
 	var quantities []string
 	var days []time.Time
+	var orderBy []*time.Time
 	for _, l := range w.lines {
 		for i, x := range l.Schedule {
 			no := int32(i + 1) // at most MaxLots
 			mats, nos, quantities, days = append(mats, l.MaterialID), append(nos, no), append(quantities, x.Quantity), append(days, x.NeededBy)
+			orderBy = append(orderBy, x.OrderBy)
 		}
 	}
 	if len(mats) == 0 {
 		return nil
 	}
-	_, err := tx.Exec(ctx, `INSERT INTO mrp.run_line_lot (tenant_id, run_id, material_id, lot_no, quantity, needed_by)
-		SELECT $1, $2, m, n, q::numeric, d FROM unnest($3::uuid[], $4::int[], $5::text[], $6::date[]) AS t(m, n, q, d)`,
-		p.TenantID, w.run.ID, mats, nos, quantities, days)
+	_, err := tx.Exec(ctx, `INSERT INTO mrp.run_line_lot (tenant_id, run_id, material_id, lot_no, quantity, needed_by, order_by)
+		SELECT $1, $2, m, n, q::numeric, d, o FROM unnest($3::uuid[], $4::int[], $5::text[], $6::date[], $7::date[]) AS t(m, n, q, d, o)`,
+		p.TenantID, w.run.ID, mats, nos, quantities, days, orderBy)
 	return errs.Wrapf(err, "mrp: lots of planning run %s", w.run.ID)
 }
 

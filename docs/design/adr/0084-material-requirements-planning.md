@@ -736,6 +736,87 @@ specialist):
   open receipt, and the period lot's quantity is the same whatever its
   day (`TestPlanningRunUnderDeliveryToleranceAtPeriodStart`).
 
+### A planned delivery time (S2l2, batch 106, 2026-11-30; an item of "later: replenishment agent variants")
+
+A run's proposal was needed by the day of its need and said nothing of
+when it had to be ordered, so a buyer could not tell a proposal due next
+month from one already too late to arrive. Found first: no lead time
+reached the run. The material's planning data carries a replenishment
+lead time (S2j2, `mrp.material_plan.replenishment_lead_time_days`, SAP
+MARC-WZEIT **from memory**), which the availability check alone reads
+(sales' `lead_time_later` and schedule lines, S2j2/S2j3); the supplier's
+observed and planned lead times are measured per supplier from posted
+orders and receipts (S2l1, `getSupplierDeliveryPerformance`) and inform
+the agent's choice of supplier only; there was no planned delivery time
+on the material. Decided by default (SAP's planned delivery time,
+MARC-PLIFZ, and the backward scheduling of a purchase requisition's
+release date from its delivery date, **from memory**, for the SAP
+specialist):
+
+- **Master data, on the material's plant data**
+  (`materials.plant_data.planned_delivery_days`, migration 000525): one
+  to 999 calendar days, or none, set and changed as the plant's status
+  is (ADR-0082 As built S2l2): through the plant in `createMaterial` and
+  `updateMaterial`, a material change approved as the plant's other
+  fields are; absent in a change keeps it, null removes it. Not on the
+  planning data beside WZEIT: SAP keeps PLIFZ on the plant view of the
+  material master (from memory), and the brief places it there.
+- **A day is a calendar day**: the run has no factory calendar (period
+  lots, a period lot's date, Later), so the days are counted as a
+  period's are; working days stay Later with the factory calendar.
+- **Dating back, never before the run's day**: each lot the run proposes
+  is to be ordered by the day it is needed less the planned delivery
+  time (`dateBack`); a lot whose day is nearer than that is to be
+  ordered on the run's day and counts as late. The line names the days
+  it dated by (`planned_delivery_days`), the day its first lot is to be
+  ordered by, the requisition's (`order_by`), and what of the proposal
+  is late (`proposed_late`, a quantity, as `receipts_late` marks receipts
+  due after the need); a period line's lots each name their own
+  `order_by`. A procedure whose lots are all needed by the run's day
+  (lot for lot, fixed, to a maximum) is late in full whenever the
+  material has a planned delivery time: the run cannot bring it sooner,
+  and forward scheduling (a delivery date of the run's day plus the
+  time, SAP's for a reorder point proposal, from memory) is Later.
+- **Only the dating**: the requisition is still needed by its first
+  lot's day, of the same lots and quantities; what is short, what is
+  proposed and what covers it are as before. The requisition carries no
+  order-by day of its own: it is the run line's (the procurement
+  context's requisition is not changed in this slice; Later).
+- **None without one**: a material with no planned delivery time at the
+  plant plans exactly as before, its line naming none of the three. A
+  line without a shortage names the days and no order-by day.
+- **The database** holds the form: the days 1 to 999 on the plant and
+  the line (`plant_data_planned_delivery_days_check`,
+  `run_line_planned_delivery_days_check`), an order-by day exactly on a
+  line that proposed with the days (`run_line_order_by`), a late
+  quantity above zero, no more than proposed and only with an order-by
+  day (`run_line_proposed_late`), a lot's order-by day not after its day
+  (`run_line_lot_order_by`) and given exactly when its line has the days
+  (`run_line_lot_of_period_line`, the 000506 trigger extended).
+- **The replenishment agent** names the day in its order (ADR-0072 As
+  built S2l2).
+- **Locks and writes**: nothing new is locked; the plant's column is
+  written by the material change's existing upsert under the material's
+  row lock, the line's and lots' by the run's existing inserts.
+- **Rolling upgrade** (expand only): nullable columns the release before
+  neither writes nor reads; its worker plans as before and its approval
+  of a material change leaves the plant's days as they are. The down
+  refuses while a plant or a run line has a planned delivery time
+  (`TestPlannedDeliveryDownRefused`) and otherwise reverts the up
+  (`TestDownsRevert`).
+- Tests: `TestDateBack` by hand, `TestPlanningRunPlannedDelivery` and
+  `TestPlanningRunPlannedDeliveryWithoutShortage` through the API,
+  schema `TestPlannedDeliveryRules`. Walkthrough `step_mrp` (step 152):
+  the N10 nut given 8 days at Montreal, its first weekly lot too late,
+  to be ordered today, its second 8 days before its Monday.
+- Left in the tracker's "later: replenishment agent variants": a
+  supplier's own delivery time from a purchasing info record (EINE-APLFZ,
+  from memory), goods receipt processing and purchasing processing
+  times, working days by a factory calendar, forward scheduling of a
+  proposal needed now, the order-by day on the requisition itself, the
+  planned delivery time loaded from SAP (the SAP load's MARC), and the
+  availability check's and sales' confirmation by it (S2j's "later").
+
 ### Replenishment lead time (S2j2, 2026-11-25)
 
 A material's planning data at a plant gains its replenishment lead time

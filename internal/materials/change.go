@@ -50,7 +50,7 @@ func viewOf(m Material, access authz.Access) view {
 		Plants: map[uuid.UUID]plantView{}, Units: map[string][2]int32{}, UnitMeasures: map[string]Measures{}, Base: m.BaseMeasures}
 	for _, p := range m.Plants {
 		if access.Allows(p.LegalEntityID) {
-			v.Plants[p.PlantID] = plantView{Locations: p.StorageLocations, Status: p.Status, ValidFrom: p.StatusValidFrom}
+			v.Plants[p.PlantID] = plantView{Locations: p.StorageLocations, Status: p.Status, ValidFrom: p.StatusValidFrom, Delivery: days(p.PlannedDeliveryDays)}
 		}
 	}
 	for _, u := range m.Units {
@@ -89,7 +89,7 @@ func (ch Change) apply(v view) (view, []string) {
 		to.Plants = map[uuid.UUID]plantView{}
 		for _, p := range *ch.Plants {
 			to.Plants[p.PlantID] = plantView{Locations: slices.SortedFunc(slices.Values(p.StorageLocations), byBytes), Status: p.Status,
-				ValidFrom: p.StatusValidFrom}
+				ValidFrom: p.StatusValidFrom, Delivery: days(p.PlannedDeliveryDays)}
 		}
 		set("plants", !maps.EqualFunc(to.Plants, v.Plants, plantView.equal))
 	}
@@ -124,7 +124,7 @@ func (v view) detail(fields []string) map[string]any {
 		out["alternative_unit_measures"] = v.UnitMeasures
 	}
 	if slices.Contains(fields, "plants") {
-		out["plant_statuses"] = v.statuses()
+		out["plant_statuses"], out["plant_planned_delivery_days"] = v.statuses(), v.deliveries()
 	}
 	return out
 }
@@ -213,6 +213,7 @@ func (e *Endpoints) requested(ctx context.Context, tx pgx.Tx, m Material, ch Cha
 		if err != nil {
 			return Requested{}, nil, view{}, view{}, err
 		}
+		kept = keptDeliveries(m, kept)
 		ch.Plants = &kept
 	}
 	ch = ch.canonical()
@@ -344,7 +345,7 @@ func requestedPlants(plants []PlantInput, companies map[uuid.UUID]uuid.UUID) *[]
 	out := make([]RequestedPlant, len(plants))
 	for i, p := range plants {
 		out[i] = RequestedPlant{PlantID: p.PlantID, LegalEntityID: companies[p.PlantID], StorageLocations: append([]uuid.UUID{}, p.StorageLocations...),
-			Status: p.Status, StatusValidFrom: p.StatusValidFrom}
+			Status: p.Status, StatusValidFrom: p.StatusValidFrom, PlannedDeliveryDays: p.PlannedDeliveryDays}
 	}
 	return &out
 }
@@ -440,7 +441,7 @@ func replacePlants(ctx context.Context, tx pgx.Tx, p reqctx.Principal, m Materia
 	for i, pl := range plants {
 		kept, locations = append(kept, pl.PlantID), append(locations, pl.StorageLocations...)
 		companies[pl.PlantID], given[i] = pl.LegalEntityID, PlantInput{PlantID: pl.PlantID, StorageLocations: pl.StorageLocations, Status: pl.Status,
-			StatusValidFrom: pl.StatusValidFrom}
+			StatusValidFrom: pl.StatusValidFrom, PlannedDeliveryDays: pl.PlannedDeliveryDays}
 	}
 	if _, err := tx.Exec(ctx, `UPDATE materials.storage_location_data s SET removed_at = now(), removed_by = $5
 		FROM materials.plant_data d

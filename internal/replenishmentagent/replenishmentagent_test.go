@@ -48,6 +48,9 @@ const (
 	ro      = "01a1aa00-0000-7000-8000-000000000d0f" // weekly lots whose requisition a person has moved to another day
 	rp      = "01a1aa00-0000-7000-8000-000000000d10" // weekly lots in another unit than the requisition's items
 	rq      = "01a1aa00-0000-7000-8000-000000000d11" // lots whose second is needed before the first, before con1 is valid
+	rr      = "01a1aa00-0000-7000-8000-000000000d12" // a proposal whose run line has a planned delivery time of 7 days (S2l2), needed in 10
+	rs      = "01a1aa00-0000-7000-8000-000000000d13" // one with a planned delivery time of 5 days, needed the day after the run's: late
+	rt      = "01a1aa00-0000-7000-8000-000000000d14" // one with a planned delivery time, needed by a day that is no date
 	s1      = "01a1aa00-0000-7000-8000-000000000e01" // an active supplier, of the catalog
 	s2      = "01a1aa00-0000-7000-8000-000000000e02" // an active supplier, of the contract
 	s3      = "01a1aa00-0000-7000-8000-000000000e03" // a blocked supplier, last ordered from
@@ -95,9 +98,16 @@ var answers = map[string]string{
 			"lot_schedule": [{"quantity": {"value": "30", "unit": "EA"}, "needed_by": "2026-11-23"}, {"quantity": {"value": "20", "unit": "BOX"}, "needed_by": "2026-11-30"}]},
 		{"material_number": "MA-HINGE", "lot_size": "weekly", "lots": 2, "requisition_id": "` + rq + `", "requisition_number": "PR17",
 			"lot_schedule": [{"quantity": {"value": "30", "unit": "EA"}, "needed_by": "2026-01-05"}, {"quantity": {"value": "20", "unit": "EA"}, "needed_by": "2025-12-29"}]},
+		{"material_number": "MA-HINGE", "requisition_id": "` + rr + `", "requisition_number": "PR18", "planned_delivery_days": 7, "order_by": "2026-11-23"},
+		{"material_number": "MA-HINGE", "requisition_id": "` + rs + `", "requisition_number": "PR19", "planned_delivery_days": 5, "order_by": "2026-11-20",
+			"proposed_late": {"value": "30", "unit": "EA"}},
+		{"material_number": "MA-HINGE", "requisition_id": "` + rt + `", "requisition_number": "PR20", "planned_delivery_days": 5},
 		{"material_number": "MA-NONE", "shortage": {"value": "0", "unit": "EA"}}]}`,
 	"/v1/requisitions/" + ra: requisition(ra, "draft", `"needed_by": "2026-11-21", `, hinge, "30", "EA"),
 	"/v1/requisitions/" + rb: requisition(rb, "draft", "", gasket, "2.5", "KG"),
+	"/v1/requisitions/" + rr: requisition(rr, "draft", `"needed_by": "2026-11-30", `, hinge, "30", "EA"),
+	"/v1/requisitions/" + rs: requisition(rs, "draft", `"needed_by": "2026-11-21", `, hinge, "30", "EA"),
+	"/v1/requisitions/" + rt: requisition(rt, "draft", `"needed_by": "2026-02-30", `, hinge, "30", "EA"),
 	"/v1/requisitions/" + rc: requisition(rc, "cancelled", "", hinge, "30", "EA"),
 	"/v1/requisitions/" + re: lots(re, lot{1, hinge, "25", "EA"}, lot{2, hinge, "15", "EA"}),
 	"/v1/requisitions/" + rf: lots(rf, lot{2, hinge, "7.5", "EA"}, lot{1, hinge, "12.5", "EA"}, lot{3, hinge, "0.25", "EA"}),
@@ -562,7 +572,7 @@ func TestNever(t *testing.T) {
 				t.Errorf("never list: got %v, want it to hold %s", replenishmentagent.Never, id)
 			}
 		}
-		for _, path := range []string{"/v1/requisitions", "/v1/purchase-orders"} {
+		for _, path := range []string{"/v1/requisitions", "/v1/purchase-orders", "/v1/materials"} {
 			if writes && strings.HasPrefix(op.Path, path) && !slices.Contains(replenishmentagent.Never, id) {
 				t.Errorf("never list: got %v, want it to hold %s (%s %s)", replenishmentagent.Never, id, op.Method, op.Path)
 			}

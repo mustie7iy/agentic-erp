@@ -3847,6 +3847,22 @@ status across plants (MARA-MSTAE) and per distribution chain
 planning run naming a material it left out with the reason; the SAP load
 taking MMSTA and MMSTD.
 
+### S2l2 A planned delivery time on the plant data (2026-11-30)
+
+(plan-supply-chain.md §S2l, lane plandeliv, batch 106S; the planning
+side is ADR-0084 As built S2l2.) A material's plant data carries its
+planned delivery time there, `planned_delivery_days`, one to 999
+calendar days or none (SAP MARC-PLIFZ, **from memory**), governed as the
+plant's status is (As built S1a5): given with the plant in a creation or
+a change, a change of the plant approved through the material change;
+absent in a change keeps the plant's, null removes it, and the change
+shows it for its approval (`MaterialChangePlant.planned_delivery_days`).
+`getMaterial` gives it on the plant, `MaterialChanged` on each plant
+(null for none), and a change's audit names the plants' days before and
+after (`plant_planned_delivery_days`) when it changes the plants. The SAP
+load's extension of a material keeps a plant's days, as it keeps its
+status; loading PLIFZ from SAP is Later. Only the planning run reads it.
+
 ### S1b2 Similar descriptions in the duplicate check (2026-11-29)
 
 The first item of "later: material governance variants" (plan-supply-chain.md

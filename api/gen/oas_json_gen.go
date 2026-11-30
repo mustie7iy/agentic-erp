@@ -206711,9 +206711,15 @@ func (s *MaterialChangePlant) encodeFields(e *jx.Encoder) {
 			s.StatusValidFrom.Encode(e, json.EncodeDate)
 		}
 	}
+	{
+		if s.PlannedDeliveryDays.Set {
+			e.FieldStart("planned_delivery_days")
+			s.PlannedDeliveryDays.Encode(e)
+		}
+	}
 }
 
-var jsonFieldsNameOfMaterialChangePlant = [7]string{
+var jsonFieldsNameOfMaterialChangePlant = [8]string{
 	0: "plant_id",
 	1: "plant_code",
 	2: "legal_entity_id",
@@ -206721,6 +206727,7 @@ var jsonFieldsNameOfMaterialChangePlant = [7]string{
 	4: "storage_locations",
 	5: "status",
 	6: "status_valid_from",
+	7: "planned_delivery_days",
 }
 
 // Decode decodes MaterialChangePlant from json.
@@ -206817,6 +206824,16 @@ func (s *MaterialChangePlant) Decode(d *jx.Decoder) error {
 				return nil
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"status_valid_from\"")
+			}
+		case "planned_delivery_days":
+			if err := func() error {
+				s.PlannedDeliveryDays.Reset()
+				if err := s.PlannedDeliveryDays.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"planned_delivery_days\"")
 			}
 		default:
 			return d.Skip()
@@ -210845,9 +210862,15 @@ func (s *MaterialPlant) encodeFields(e *jx.Encoder) {
 			s.Status.Encode(e)
 		}
 	}
+	{
+		if s.PlannedDeliveryDays.Set {
+			e.FieldStart("planned_delivery_days")
+			s.PlannedDeliveryDays.Encode(e)
+		}
+	}
 }
 
-var jsonFieldsNameOfMaterialPlant = [7]string{
+var jsonFieldsNameOfMaterialPlant = [8]string{
 	0: "plant_id",
 	1: "plant_code",
 	2: "plant_name",
@@ -210855,6 +210878,7 @@ var jsonFieldsNameOfMaterialPlant = [7]string{
 	4: "company_code",
 	5: "storage_locations",
 	6: "status",
+	7: "planned_delivery_days",
 }
 
 // Decode decodes MaterialPlant from json.
@@ -210954,6 +210978,16 @@ func (s *MaterialPlant) Decode(d *jx.Decoder) error {
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"status\"")
 			}
+		case "planned_delivery_days":
+			if err := func() error {
+				s.PlannedDeliveryDays.Reset()
+				if err := s.PlannedDeliveryDays.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"planned_delivery_days\"")
+			}
 		default:
 			return d.Skip()
 		}
@@ -211045,13 +211079,20 @@ func (s *MaterialPlantInput) encodeFields(e *jx.Encoder) {
 			s.StatusValidFrom.Encode(e, json.EncodeDate)
 		}
 	}
+	{
+		if s.PlannedDeliveryDays.Set {
+			e.FieldStart("planned_delivery_days")
+			s.PlannedDeliveryDays.Encode(e)
+		}
+	}
 }
 
-var jsonFieldsNameOfMaterialPlantInput = [4]string{
+var jsonFieldsNameOfMaterialPlantInput = [5]string{
 	0: "plant_id",
 	1: "storage_location_ids",
 	2: "status",
 	3: "status_valid_from",
+	4: "planned_delivery_days",
 }
 
 // Decode decodes MaterialPlantInput from json.
@@ -211113,6 +211154,16 @@ func (s *MaterialPlantInput) Decode(d *jx.Decoder) error {
 				return nil
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"status_valid_from\"")
+			}
+		case "planned_delivery_days":
+			if err := func() error {
+				s.PlannedDeliveryDays.Reset()
+				if err := s.PlannedDeliveryDays.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"planned_delivery_days\"")
 			}
 		default:
 			return errors.Errorf("unexpected field %q", k)
@@ -221730,9 +221781,27 @@ func (s *MrpRunLine) encodeFields(e *jx.Encoder) {
 			s.RequisitionNumber.Encode(e)
 		}
 	}
+	{
+		if s.PlannedDeliveryDays.Set {
+			e.FieldStart("planned_delivery_days")
+			s.PlannedDeliveryDays.Encode(e)
+		}
+	}
+	{
+		if s.OrderBy.Set {
+			e.FieldStart("order_by")
+			s.OrderBy.Encode(e, json.EncodeDate)
+		}
+	}
+	{
+		if s.ProposedLate.Set {
+			e.FieldStart("proposed_late")
+			s.ProposedLate.Encode(e)
+		}
+	}
 }
 
-var jsonFieldsNameOfMrpRunLine = [16]string{
+var jsonFieldsNameOfMrpRunLine = [19]string{
 	0:  "material_id",
 	1:  "material_number",
 	2:  "material_description",
@@ -221749,6 +221818,9 @@ var jsonFieldsNameOfMrpRunLine = [16]string{
 	13: "period_lot_date",
 	14: "requisition_id",
 	15: "requisition_number",
+	16: "planned_delivery_days",
+	17: "order_by",
+	18: "proposed_late",
 }
 
 // Decode decodes MrpRunLine from json.
@@ -221756,7 +221828,7 @@ func (s *MrpRunLine) Decode(d *jx.Decoder) error {
 	if s == nil {
 		return errors.New("invalid: unable to decode MrpRunLine to nil")
 	}
-	var requiredBitSet [2]uint8
+	var requiredBitSet [3]uint8
 
 	if err := d.ObjBytes(func(d *jx.Decoder, k []byte) error {
 		switch string(k) {
@@ -221935,6 +222007,36 @@ func (s *MrpRunLine) Decode(d *jx.Decoder) error {
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"requisition_number\"")
 			}
+		case "planned_delivery_days":
+			if err := func() error {
+				s.PlannedDeliveryDays.Reset()
+				if err := s.PlannedDeliveryDays.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"planned_delivery_days\"")
+			}
+		case "order_by":
+			if err := func() error {
+				s.OrderBy.Reset()
+				if err := s.OrderBy.Decode(d, json.DecodeDate); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"order_by\"")
+			}
+		case "proposed_late":
+			if err := func() error {
+				s.ProposedLate.Reset()
+				if err := s.ProposedLate.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"proposed_late\"")
+			}
 		default:
 			return d.Skip()
 		}
@@ -221944,9 +222046,10 @@ func (s *MrpRunLine) Decode(d *jx.Decoder) error {
 	}
 	// Validate required fields.
 	var failures []validate.FieldError
-	for i, mask := range [2]uint8{
+	for i, mask := range [3]uint8{
 		0b11111111,
 		0b00000110,
+		0b00000000,
 	} {
 		if result := (requiredBitSet[i] & mask) ^ mask; result != 0 {
 			// Mask only required fields and check equality to mask using XOR.
@@ -222009,11 +222112,18 @@ func (s *MrpRunLot) encodeFields(e *jx.Encoder) {
 		e.FieldStart("needed_by")
 		json.EncodeDate(e, s.NeededBy)
 	}
+	{
+		if s.OrderBy.Set {
+			e.FieldStart("order_by")
+			s.OrderBy.Encode(e, json.EncodeDate)
+		}
+	}
 }
 
-var jsonFieldsNameOfMrpRunLot = [2]string{
+var jsonFieldsNameOfMrpRunLot = [3]string{
 	0: "quantity",
 	1: "needed_by",
+	2: "order_by",
 }
 
 // Decode decodes MrpRunLot from json.
@@ -222046,6 +222156,16 @@ func (s *MrpRunLot) Decode(d *jx.Decoder) error {
 				return nil
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"needed_by\"")
+			}
+		case "order_by":
+			if err := func() error {
+				s.OrderBy.Reset()
+				if err := s.OrderBy.Decode(d, json.DecodeDate); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"order_by\"")
 			}
 		default:
 			return d.Skip()

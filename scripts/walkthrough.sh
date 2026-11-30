@@ -17957,8 +17957,8 @@ step_serial_numbers() {
 # by the Monday of its order's week (both after today), the requisition
 # by the first, and its line names the plan's day.
 step_mrp() {
-  heading "Step 152 — Material requirements planning: a run of the Toronto plant proposes a purchase requisition for the H30 hinge's shortage below its reorder point; a rerun replaces its own proposal; a proposal a person took over and a person's own requisition are left alone; a stock transport order is the supplying plant's demand and the receiving plant's receipt, one cancelled neither; a washer planned in fixed lots is proposed in whole lots; a nut planned in weekly lots with orders due in two weeks gets a lot for each week, and a purchase order due after both covers neither; dated at their weeks' start, the lots are needed by each week's Monday"
-  local hinge sales own own_version run first second montreal store gasket plant mistake washer nut nutplan week fortnight due order late starts
+  heading "Step 152 — Material requirements planning: a run of the Toronto plant proposes a purchase requisition for the H30 hinge's shortage below its reorder point; a rerun replaces its own proposal; a proposal a person took over and a person's own requisition are left alone; a stock transport order is the supplying plant's demand and the receiving plant's receipt, one cancelled neither; a washer planned in fixed lots is proposed in whole lots; a nut planned in weekly lots with orders due in two weeks gets a lot for each week, and a purchase order due after both covers neither; dated at their weeks' start, the lots are needed by each week's Monday; given a planned delivery time of 8 days, the proposal is to be ordered today, its first lot too late for its Monday and its second by 8 days before its own"
+  local hinge sales own own_version run first second montreal store gasket plant mistake washer nut nutplan week fortnight due order late starts second_by
   [ -n "$PLANT" ] && [ -n "$MAIN_STORE" ] || fail "step 122's plant and storage locations are not there"
   accounts
   sales=$(account 4000)
@@ -18202,6 +18202,28 @@ step_mrp() {
     "period_start 30@${starts% *} 20@${starts#* }"
   QUIET=1 api 200 '' getRequisition -p "id=$(field '.lines[] | select(.material_id == "'"$nut"'") | .requisition_id')"
   expect "the nut's proposal at the week's start" "$(field '"\([.items[] | .quantity.value] | join(" ")) \(.needed_by)"')" "30 20 ${starts% *}"
+  as mira
+  say "A planned delivery time (S2l2; SAP's MARC-PLIFZ, from memory): Tyrell takes 8 days to deliver nuts to Montreal."
+  say "Mira gives the nut that planned delivery time at Montreal, a change of its plant that Priya approves:"
+  QUIET=1 api 200 '' getMaterial -p "id=$nut"
+  api 200 '"material \(.number): change \(.pending_change_number) pending"' updateMaterial -p "id=$nut" -if-match "$ETAG" \
+    -body "{\"plants\": [{\"plant_id\": \"$montreal\", \"storage_location_ids\": [\"$store\"], \"planned_delivery_days\": 8}], \"reason\": \"Tyrell's delivery time\"}"
+  approve priya "$(material_request "$nut")" "Eight days from order to receipt."
+  as mira
+  api 200 '.plants[] | "  plant \(.plant_code): planned delivery \(.planned_delivery_days // "none") days"' getMaterial -p "id=$nut"
+  expect "the nut's planned delivery time at Montreal" "$(field '.plants[0].planned_delivery_days')" 8
+  as ben
+  second_by=$(date_add "${starts#* }" -8)
+  say "Ben runs Montreal again: the same two lots on their Mondays. The first, needed on ${starts% *}, within 7 days,"
+  say "cannot arrive in 8: it is to be ordered today, $TODAY, and is reported late; the second is to be ordered by"
+  say "$second_by, 8 days before ${starts#* }. The proposal is to be ordered by today and is still needed by ${starts% *}:"
+  mrp_run "$montreal" "$nut"
+  say "  the nut's dating: $(field '.lines[] | select(.material_id == "'"$nut"'") | "planned delivery \(.planned_delivery_days) days, order by \(.order_by), \(.proposed_late.value) \(.proposed_late.unit) late; lots \([.lot_schedule[] | "\(.quantity.value) needed \(.needed_by) ordered by \(.order_by)"] | join(", "))"')"
+  expect "the nut's proposal dated back by its planned delivery time" \
+    "$(field '.lines[] | select(.material_id == "'"$nut"'") | "\(.planned_delivery_days) \(.order_by) \(.proposed_late.value) \([.lot_schedule[] | "\(.quantity.value)@\(.needed_by)<\(.order_by)"] | join(" "))"')" \
+    "8 $TODAY 30 30@${starts% *}<$TODAY 20@${starts#* }<$second_by"
+  QUIET=1 api 200 '' getRequisition -p "id=$(field '.lines[] | select(.material_id == "'"$nut"'") | .requisition_id')"
+  expect "the nut's proposal still needed by its first lot's day" "$(field .needed_by)" "${starts% *}"
   HINGE=$hinge WASHER=$washer MONTREAL=$montreal
   passed
 }

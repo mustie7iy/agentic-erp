@@ -70112,6 +70112,7 @@ components:
           description: "The plant's storage locations the material is kept in: active org units of kind `storage_location` under the plant, each once; none when absent."
         status: {type: [string, "null"], pattern: "^[A-Z0-9_-]{1,9}$", description: "The material's status at the plant (ADR-0082 As built S1a5; SAP MARC's MMSTA): one of the configuration's plant statuses (`materials.plant_statuses`, 422 `materials.unknown_plant_status`), refusing what it is configured to refuse of the material at the plant (a new purchase order item, a new sales order item delivered from it, the planning run's proposal). A creation's plant has none when it is absent or null. In a change, absent keeps the status the plant has (with its `status_valid_from`), so a change of a plant's storage locations leaves its status as it is; null removes it, which the change shows (`MaterialChangePlant.status` absent) for its approval."}
         status_valid_from: {type: string, format: date, description: "The plant company's day the status is in force from; at once when absent. Given only with a `status` value (422 `materials.invalid_plant_status`)."}
+        planned_delivery_days: {type: [integer, "null"], format: int32, minimum: 1, maximum: 999, description: "The material's planned delivery time at the plant (ADR-0084 As built S2l2; SAP MARC's PLIFZ, from memory): the calendar days an order of it takes to arrive. The planning run dates its proposals of the material at the plant back from the day each is needed by it (`MrpRunLine.order_by`). A creation's plant has none when it is absent or null. In a change, absent keeps the one the plant has, as `status` is kept; null removes it, which the change shows (`MaterialChangePlant.planned_delivery_days` absent) for its approval."}
     MaterialUnitInput:
       type: object
       description: "An alternative unit of measure of a material and its exact conversion: one of it is `numerator` divided by `denominator` base units (SAP MARM's UMREZ and UMREN)."
@@ -70257,6 +70258,7 @@ components:
           description: "Its storage locations, by code."
           readOnly: true
         status: {$ref: "#/components/schemas/MaterialPlantStatus", description: "The material's status at the plant (As built S1a5); absent when it has none."}
+        planned_delivery_days: {type: integer, format: int32, description: "The material's planned delivery time at the plant, in calendar days (ADR-0084 As built S2l2), which the planning run dates its proposals back by; absent when it has none.", readOnly: true}
     MaterialPlantStatus:
       type: object
       description: "A material's status at a plant (ADR-0082 As built S1a5; SAP MARC's MMSTA and MMSTD with T141's per-function messages): one of the configuration's plant statuses, in force from `valid_from` (the plant company's day; at once when absent), refusing what `blocks` names of the material at the plant: a new purchase order item (`purchasing`), a new sales order item delivered from the plant (`sales`), the plant's planning run planning it (`planning`). Documents made before keep the material."
@@ -70402,6 +70404,7 @@ components:
           readOnly: true
         status: {type: string, description: "The material's status the change gives it at the plant (As built S1a5); none when absent.", readOnly: true}
         status_valid_from: {type: string, format: date, description: "The day the status is in force from; at once when absent.", readOnly: true}
+        planned_delivery_days: {type: integer, format: int32, description: "The planned delivery time in calendar days the change gives the material at the plant (ADR-0084 As built S2l2); none when absent.", readOnly: true}
     MaterialChangeRequested:
       type: object
       description: "What a material change asks for: the fields it sets, absent when it leaves them. A create's names the whole material; an update's `plants` replace the material's plants in the companies its requester could act in."
@@ -71910,6 +71913,11 @@ components:
           description: "The day the run dated a period procedure's lots by, the planning data's (`MaterialPlan.period_lot_date`): `first_requirement` or `period_start`. Absent for the other procedures, and on a line of a run before lots could be dated at their period's start (its lots are dated by their first requirement dates). Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1."
         requisition_id: {type: string, format: uuid, description: "The draft requisition proposed for the shortage (`GET /v1/requisitions/{id}`); absent without a shortage."}
         requisition_number: {type: string, description: "That requisition's number."}
+        planned_delivery_days: {type: integer, format: int32, description: "The material's planned delivery time at the plant, in calendar days, that the run dated the proposal back by (`MaterialPlant.planned_delivery_days`, ADR-0084 As built S2l2). Absent when the material has none there, and on a line of a run before; the proposal is then dated as before, with no `order_by`."}
+        order_by: {type: string, format: date, description: "The day the requisition must be ordered by for its first lot to arrive by the day it is needed (the requisition's `needed_by`, which stays that day): that day less `planned_delivery_days` calendar days, or the run's day when that is earlier. Absent without a shortage or without a planned delivery time."}
+        proposed_late:
+          $ref: "#/components/schemas/Quantity"
+          description: "What of the proposal its planned delivery time cannot bring by the day it is needed, ordered on the run's day: the lots whose day less `planned_delivery_days` is before the run's day (dated `order_by` the run's day), the whole proposal for a procedure whose lots are needed by the run's day. The run proposed them regardless, needed by their day, for a buyer to expedite. Absent when every lot can arrive in time, and without a planned delivery time."
     MrpRunLot:
       type: object
       description: "A lot a run proposed by period: an item of the requisition proposed."
@@ -71917,6 +71925,7 @@ components:
       properties:
         quantity: {$ref: "#/components/schemas/Quantity", description: "The lot, in the material's base unit."}
         needed_by: {type: string, format: date, description: "The day the plant needs it by (a company day): its period's first requirement date, or its period's first day (the run's day when that is later) by the line's `period_lot_date` `period_start`."}
+        order_by: {type: string, format: date, description: "The day it must be ordered by to arrive by `needed_by`: that day less the line's `planned_delivery_days`, or the run's day when that is earlier (the lot then counts in the line's `proposed_late`). Absent when the line has no planned delivery time."}
     MrpRunReplaced:
       type: object
       description: "A requisition an earlier run proposed that this run cancelled."

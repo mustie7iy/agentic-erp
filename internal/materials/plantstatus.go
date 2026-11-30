@@ -28,15 +28,17 @@ import (
 // they are, so what was ordered is still received and issued.
 
 // plantView is a plant as a change compares it: its storage locations in
-// the order they are read in, and the material's status there.
+// the order they are read in, the material's status there and its
+// planned delivery time in days (As built S2l2; 0 for none).
 type plantView struct {
 	Locations         []uuid.UUID
 	Status, ValidFrom string
+	Delivery          int32
 }
 
 // equal reports whether two plants are alike.
 func (p plantView) equal(o plantView) bool {
-	return p.Status == o.Status && p.ValidFrom == o.ValidFrom && slices.Equal(p.Locations, o.Locations)
+	return p.Status == o.Status && p.ValidFrom == o.ValidFrom && p.Delivery == o.Delivery && slices.Equal(p.Locations, o.Locations)
 }
 
 // statuses are the view's plants with a status, as the audit names them:

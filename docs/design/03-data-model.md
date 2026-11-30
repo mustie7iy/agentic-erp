@@ -6893,6 +6893,7 @@ erDiagram
     uuid legal_entity_id "tenancy: the plant's company"
     text status "a configured plant status (S1a5)"
     date status_valid_from
+    integer planned_delivery_days "1 to 999 calendar days (S2l2); null for none"
     timestamptz removed_at }
   storage_location_data { uuid material_id PK
     uuid storage_location_id PK "tenancy: under the plant"
@@ -6952,8 +6953,12 @@ erDiagram
   material group's form (`plant_data_status_check`), one of the
   configuration's plant statuses as the application checks; it is in
   force from `status_valid_from`, the plant company's day, given only with
-  a status (`plant_data_status_valid_from_check`), or at once. These four
-  are the only columns the application updates.
+  a status (`plant_data_status_valid_from_check`), or at once. Its
+  planned delivery time (S2l2, migration 000525; ADR-0084 As built S2l2,
+  ADR-0082 As built S2l2) is absent or 1 to 999 calendar days
+  (`plant_data_planned_delivery_days_check`); the planning run dates its
+  proposals back by it. These five are the only columns the application
+  updates.
 - `materials.storage_location_data`: the material at a storage location
   (MARD's key; the stock is the inventory context's) of one of its plants
   (`storage_location_data_plant_fkey`), once
@@ -7721,13 +7726,17 @@ erDiagram
     integer lots "with a requisition: its items"
     numeric receipts_late "due after an uncovered demand; null for none"
     text period_lot_date "a period line's: the plan's; null otherwise and before 000521"
+    integer planned_delivery_days "the material's at the plant (S2l2); null for none and before 000525"
+    date order_by "its first lot's order-by day: with a requisition and the days"
+    numeric proposed_late "what cannot arrive in time; null for none"
     uuid requisition_id "procurement"
     text requisition_number }
   run_line_lot { uuid run_id PK
     uuid material_id PK
     integer lot_no PK "1 to 100, within the line's lots"
     numeric quantity "above 0, base unit"
-    date needed_by "its period's first requirement date or first day" }
+    date needed_by "its period's first requirement date or first day"
+    date order_by "needed_by less the line's days, not before the run's day; null without" }
   proposal { uuid requisition_id PK "procurement"
     text requisition_number
     integer requisition_version "as proposed"
@@ -7784,13 +7793,23 @@ erDiagram
   Since 000521 a period-sized line names the day its plan dated its lots
   by (`period_lot_date`, `run_line_period_lot_date_check`), only with a
   period procedure (`run_line_period_lot_date_fields`); null on the other
-  lines and before 000521. Insert-only (`run_line_immutable`).
+  lines and before 000521. Since 000525 (a planned delivery time, S2l2)
+  the material's planned delivery time at the plant the run dated by
+  (`planned_delivery_days`, 1 to 999, `run_line_planned_delivery_days_check`),
+  the day its first lot is to be ordered by, exactly on a line that
+  proposed with the days (`order_by`, `run_line_order_by`), and what of
+  the proposal cannot arrive in time, above zero, not above what was
+  proposed and only with an order-by day (`proposed_late`,
+  `run_line_proposed_late`); null without a planned delivery time and
+  before 000525. Insert-only (`run_line_immutable`).
 - `mrp.run_line_lot` (migration 000506, period lot sizes): a lot a
   period-sized line proposed (`run_line_lot_line_fkey`), numbered 1 to
   100 (`run_line_lot_no_check`) within the line's lots, of a line sized
   `daily`, `weekly` or `monthly` (`run_line_lot_of_period_line`, a
   trigger), above zero (`run_line_lot_quantity_check`), with the day it is
-  needed by; read with its run's lines by its key. Insert-only
+  needed by and, since 000525, the day it is to be ordered by, not after
+  it (`run_line_lot_order_by`), exactly when its line names a planned
+  delivery time (the same trigger); read with its run's lines by its key. Insert-only
   (`run_line_lot_immutable`).
 - `mrp.proposal`: a requisition a run proposed (`proposal_run_fkey`), with
   its number (`proposal_requisition_number_check`) and the version it was

@@ -65,6 +65,7 @@ type review struct {
 	sources        map[string]source                           // "contract <id> item <n>", "catalog item <id>", "purchase order <id>" to the source
 	suppliers      map[string]bool                             // business partners read: id to whether it is an active supplier
 	measured       map[string]string                           // "<material> <supplier>" to the line naming the supplier's measures
+	deliveries     map[string]int                              // requisition id to its run line's planned delivery days (S2l2), none without
 }
 
 // window is the days, both counted, a supplier's measures are read over:
@@ -373,6 +374,9 @@ func (rv *review) check(r recommend.Proposed, f *recommend.Figures) error {
 	if err := rv.lotsNamed(p, lines[1:]); err != nil {
 		return err
 	}
+	if err := rv.orderByNamed(r.ObjectID, p, lines[1:]); err != nil {
+		return err
+	}
 	return rv.measuresNamed(p, m[3], lines[1:])
 }
 
@@ -428,12 +432,12 @@ func (rv *review) measuresNamed(p proposal, supplier string, lines []string) err
 }
 
 // figured is a content's lines whose numbers must be ones the run read:
-// every line but an order's first, its lots and its measures, which the
-// check holds whole to what it read.
+// every line but an order's first, its lots, its order-by day and its
+// measures, which the check holds whole to what it read.
 func figured(lines []string) string {
 	rest := make([]string, 0, len(lines))
 	for _, l := range lines[1:] {
-		if t := strings.TrimSpace(l); !strings.HasPrefix(t, measuresPrefix) && !strings.HasPrefix(t, lotPrefix) {
+		if t := strings.TrimSpace(l); !strings.HasPrefix(t, measuresPrefix) && !strings.HasPrefix(t, lotPrefix) && !strings.HasPrefix(t, orderByPrefix) {
 			rest = append(rest, l)
 		}
 	}

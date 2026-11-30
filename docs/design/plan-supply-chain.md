@@ -2063,9 +2063,49 @@ lot, fixed and replenish to maximum first, slice S2k2), safety stock calculation
   - **Later** (the leaf's remainder): orders created on acceptance; a
     planned delivery time kept as master data (SAP's info record or
     material master, from memory) and the order dated back from the need
-    by it; a weighted supplier score with price, quantity reliability and
-    quality (SAP's vendor evaluation, from memory); source lists and
-    quota arrangements.
+    by it (S2l2 below); a weighted supplier score with price, quantity
+    reliability and quality (SAP's vendor evaluation, from memory);
+    source lists and quota arrangements.
+- **S2l2 A planned delivery time and the order-by day** (lane plandeliv,
+  batch 106S, 2026-11-30; an item of the tracker's "later: replenishment
+  agent variants", split; ADR-0084 As built S2l2, ADR-0082 As built S2l2
+  and ADR-0072 As built S2l2, decided by default).
+  - **Capability:** a master data specialist gives a material a planned
+    delivery time at a plant (calendar days), and a buyer reading a
+    planning run sees, for each proposal, the day it must be ordered by
+    and what of it cannot arrive in time; the replenishment agent's order
+    names that day.
+  - **Adds:** `planned_delivery_days` on a material's plant
+    (`MaterialPlantInput`, `MaterialPlant`, `MaterialChangePlant`,
+    `MaterialChanged`; 1 to 999, absent keeps it in a change, null
+    removes it; governed as the plant's status); on `MrpRunLine`
+    `planned_delivery_days`, `order_by` (the first lot's day less the
+    days, never before the run's day) and `proposed_late` (the lots whose
+    order-by day would be before the run's day); `MrpRunLot.order_by`.
+    The requisition stays needed by its first lot's day. The agent's
+    order carries `Order by <day>: planned delivery <n> days[, too late
+    for <day>]`, checked (`ErrOrderBy`); `createMaterial` and
+    `updateMaterial` join its never list. Migration 000525; suite
+    `evals/replenishment` version 6.
+  - **Walkthrough:** `step_mrp` (step 152): Mira gives the N10 nut 8 days
+    at Montreal, Priya approves; Montreal's rerun dates its weekly lots
+    back: the first, needed on its Monday within the week, to be ordered
+    today and 30 late, the second 8 days before its Monday; the proposal
+    still needed by the first Monday.
+  - **Acceptance:** a lot is to be ordered by its day less the planned
+    delivery time, or on the run's day and late when that is earlier; a
+    material without one plans as before; the requisition's day does not
+    move; the plant's days are kept by a change that does not name them
+    and removed only by null; the agent's order names the day its check
+    works out.
+  - **Later** (the leaf's remainder): a supplier's own delivery time from
+    an info record (SAP EINE-APLFZ, from memory), goods receipt and
+    purchasing processing times, working days by a factory calendar,
+    forward scheduling of a proposal needed now, the order-by day on the
+    requisition, loading the planned delivery time from SAP, and the
+    availability check's lead time from it; with orders created on
+    acceptance, a weighted supplier score, source lists and quota
+    arrangements.
 
 ### S2m Demand forecasting agent
 
