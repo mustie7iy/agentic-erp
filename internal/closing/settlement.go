@@ -35,12 +35,12 @@ type foundOrder struct {
 // costs unsettled up to its fiscal year and period, and names the first of
 // those that do by code.
 func (e *Endpoints) ordersSettled(ctx context.Context, tx pgx.Tx, t task) (bool, found, error) {
-	n, os, err := e.Settlement.Unsettled(ctx, t.LegalEntityID, t.FiscalYear, t.FiscalPeriod, maxNamed)
+	n, orders, err := e.Settlement.Unsettled(ctx, t.LegalEntityID, t.FiscalYear, t.FiscalPeriod, maxNamed)
 	if err != nil {
 		return false, found{}, fmt.Errorf("closing: unsettled internal orders of %s: %w", t.LegalEntityID, err)
 	}
-	f := found{Settlement: true, OrdersCount: n, Orders: make([]foundOrder, len(os))}
-	if len(os) > 0 {
+	f := found{Settlement: true, OrdersCount: n, Orders: make([]foundOrder, len(orders))}
+	if len(orders) > 0 {
 		co, err := e.company(ctx, t.LegalEntityID)
 		if err != nil {
 			return false, found{}, err
@@ -49,7 +49,7 @@ func (e *Endpoints) ordersSettled(ctx context.Context, tx pgx.Tx, t task) (bool,
 		if err != nil {
 			return false, found{}, fmt.Errorf("closing: digits of %s: %w", co.LocalCurrency, err)
 		}
-		for i, o := range os {
+		for i, o := range orders {
 			f.Orders[i] = foundOrder{ID: o.ID, Code: o.Code, Name: o.Name, Unsettled: o.Amount.Plain(exp), Currency: co.LocalCurrency}
 		}
 	}
