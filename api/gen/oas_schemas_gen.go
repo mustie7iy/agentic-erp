@@ -79085,6 +79085,13 @@ type MaterialDocument struct {
 	ReversedByID OptUUID `json:"reversed_by_id"`
 	// That document's number; absent with it.
 	ReversedByNumber OptString `json:"reversed_by_number"`
+	// A reversal's own reason (S1c5), named when it was reversed (`reverseMaterialDocument`'s
+	// `reason_code`): one of the configuration's reasons of this document's movement type
+	// (`inventory.movement_types[].reasons`). Absent on a reversal that named none and on every other
+	// document; its lines' `reason_code` are their original's.
+	ReasonCode OptString `json:"reason_code"`
+	// That reason's description in the active configuration, as it is now; absent with it.
+	ReasonDescription OptString `json:"reason_description"`
 	// The journal entry that posted its value (`GET /v1/journal-entries/{id}`); absent when it moved none.
 	JournalEntryID OptUUID `json:"journal_entry_id"`
 	// That entry's fiscal year; absent with it.
@@ -79182,6 +79189,16 @@ func (s *MaterialDocument) GetReversedByID() OptUUID {
 // GetReversedByNumber returns the value of ReversedByNumber.
 func (s *MaterialDocument) GetReversedByNumber() OptString {
 	return s.ReversedByNumber
+}
+
+// GetReasonCode returns the value of ReasonCode.
+func (s *MaterialDocument) GetReasonCode() OptString {
+	return s.ReasonCode
+}
+
+// GetReasonDescription returns the value of ReasonDescription.
+func (s *MaterialDocument) GetReasonDescription() OptString {
+	return s.ReasonDescription
 }
 
 // GetJournalEntryID returns the value of JournalEntryID.
@@ -79282,6 +79299,16 @@ func (s *MaterialDocument) SetReversedByID(val OptUUID) {
 // SetReversedByNumber sets the value of ReversedByNumber.
 func (s *MaterialDocument) SetReversedByNumber(val OptString) {
 	s.ReversedByNumber = val
+}
+
+// SetReasonCode sets the value of ReasonCode.
+func (s *MaterialDocument) SetReasonCode(val OptString) {
+	s.ReasonCode = val
+}
+
+// SetReasonDescription sets the value of ReasonDescription.
+func (s *MaterialDocument) SetReasonDescription(val OptString) {
+	s.ReasonDescription = val
 }
 
 // SetJournalEntryID sets the value of JournalEntryID.
@@ -79627,7 +79654,8 @@ type MaterialDocumentLine struct {
 	StockType string `json:"stock_type"`
 	// The reason its item named (S1c2), one of the configuration's reasons of the document's movement type
 	// (`inventory.movement_types[].reasons`); a reversal's line carries its original's, a reason of the
-	// original's type. Absent when none was named.
+	// original's type (the reversal's own reason, if it named one, is the document's `reason_code`, S1c5).
+	// Absent when none was named.
 	ReasonCode OptString `json:"reason_code"`
 	// That reason's description in the active configuration, as it is now; absent with it.
 	ReasonDescription OptString `json:"reason_description"`
@@ -79909,6 +79937,28 @@ func (s *MaterialDocumentPage) SetNextPageToken(val OptString) {
 }
 
 func (*MaterialDocumentPage) listMaterialDocumentsRes() {}
+
+// Options for a material document's reversal (S1c5).
+// Ref: #/components/schemas/MaterialDocumentReversal
+type MaterialDocumentReversal struct {
+	// Why the document is reversed (S1c5; SAP's reason for movement of the reversal movement type, from
+	// memory): the code of one of the reversal's movement type's reasons in the active configuration
+	// (`inventory.movement_types[].reasons`, `GET /v1/config-versions`; 422
+	// `inventory.unknown_movement_reason`). Required when the configuration says that movement type
+	// requires a reason (`reason_required`; 422 `inventory.movement_reason_required`); optional otherwise.
+	// The reversal document keeps it as its `reason_code`.
+	ReasonCode OptString `json:"reason_code"`
+}
+
+// GetReasonCode returns the value of ReasonCode.
+func (s *MaterialDocumentReversal) GetReasonCode() OptString {
+	return s.ReasonCode
+}
+
+// SetReasonCode sets the value of ReasonCode.
+func (s *MaterialDocumentReversal) SetReasonCode(val OptString) {
+	s.ReasonCode = val
+}
 
 // An existing material a new one may duplicate: with the same description, white space and case aside,
 // or, while the configuration sets `materials.duplicate_check.similarity_threshold`, a similar one in
@@ -91703,6 +91753,52 @@ func (o OptMatchDecision) Get() (v MatchDecision, ok bool) {
 
 // Or returns value if set, or given parameter if does not.
 func (o OptMatchDecision) Or(d MatchDecision) MatchDecision {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewOptMaterialDocumentReversal returns new OptMaterialDocumentReversal with value set to v.
+func NewOptMaterialDocumentReversal(v MaterialDocumentReversal) OptMaterialDocumentReversal {
+	return OptMaterialDocumentReversal{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptMaterialDocumentReversal is optional MaterialDocumentReversal.
+type OptMaterialDocumentReversal struct {
+	Value MaterialDocumentReversal
+	Set   bool
+}
+
+// IsSet returns true if OptMaterialDocumentReversal was set.
+func (o OptMaterialDocumentReversal) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptMaterialDocumentReversal) Reset() {
+	var v MaterialDocumentReversal
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptMaterialDocumentReversal) SetTo(v MaterialDocumentReversal) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptMaterialDocumentReversal) Get() (v MaterialDocumentReversal, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptMaterialDocumentReversal) Or(d MaterialDocumentReversal) MaterialDocumentReversal {
 	if v, ok := o.Get(); ok {
 		return v
 	}

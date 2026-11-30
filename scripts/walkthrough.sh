@@ -14742,7 +14742,7 @@ step_valuation() {
 # plant's stock from the semantic layer, which Ines compares with the
 # valuations (stock_analytics).
 step_goods_movements() {
-  heading "Step 125 — Goods movements: an initial entry by the box and a receipt at a price, an issue to a cost center posted to consumption, a transfer between storage locations and its reversal, each a numbered material document; an issue beyond the stock refused; the stock now and as at the day before; a scrapping's reasons configured and required, two brackets scrapped as damaged and the scrapping reversed with its reason; brackets moved to quality inspection, some of them blocked and the block reversed, the rest released, the valuation unchanged and nothing posted; a standard price changed, the stock revalued; the plant's stock from the semantic layer, equal to the valuations both ways"
+  heading "Step 125 — Goods movements: an initial entry by the box and a receipt at a price, an issue to a cost center posted to consumption, a transfer between storage locations and its reversal, each a numbered material document; an issue beyond the stock refused; the stock now and as at the day before; a scrapping's reasons configured and required, two brackets scrapped as damaged and the scrapping reversed with its reason and a reason of its own; brackets moved to quality inspection, some of them blocked and the block reversed, the rest released, the valuation unchanged and nothing posted; a standard price changed, the stock revalued; the plant's stock from the semantic layer, equal to the valuations both ways"
   local cc doc transfer yesterday
   [ -n "$BOLT" ] || fail "step 124's valuations are not there"
   accounts
@@ -14829,18 +14829,22 @@ step_goods_movements() {
 # scrapping without a reason, and with one the scrapping has not, is
 # refused; two damaged brackets are scrapped naming 0001, which the
 # document's line keeps with its description and the list finds; their
-# reversal carries the reason, and stock and value are as before.
+# reversal carries the reason, and stock and value are as before. The
+# same change gives the scrapping's reversal (552) a reason of its own,
+# 0010 Usable after all, and requires it (S1c5): the reversal without one
+# is refused, and with it the reversal names it beside its line's 0001.
 movement_reasons() {
   local cc=$1 base cr doc scrap
   as ada
   say "Scrapped stock is written off, and Maple wants to know why (S1c2; SAP's reasons for movement, from memory)."
-  say "Ada proposes the scrapping's reasons, 0001 Damaged and 0002 Expired, and that every scrapping names one. They"
-  say "post nothing: tier 2."
+  say "Ada proposes the scrapping's reasons, 0001 Damaged and 0002 Expired, and that every scrapping names one, and a"
+  say "reason for reversing a scrapping (552), 0010 Usable after all, required too (S1c5). They post nothing: tier 2."
   QUIET=1 api 200 '' listConfigVersions -p is_active=true
   base=$(field '.items[0].number')
   jq "{title: \"Reasons for scrapping\", rationale: \"Why stock is scrapped (S1c2)\", base_version: $base,
     proposed: (.items[0].document | .inventory.movement_types = [{movement_type: \"551\", reason_required: true,
-      reasons: [{code: \"0001\", description: \"Damaged\"}, {code: \"0002\", description: \"Expired\"}]}])}" \
+      reasons: [{code: \"0001\", description: \"Damaged\"}, {code: \"0002\", description: \"Expired\"}]},
+      {movement_type: \"552\", reason_required: true, reasons: [{code: \"0010\", description: \"Usable after all\"}]}])}" \
     "$WORK/last.json" >"$WORK/movement_reasons.json"
   api 201 '"change request \(.number), \(.status): \(.title)"' createChangeRequest -body @movement_reasons.json
   cr=$(field .id)
@@ -14865,15 +14869,25 @@ movement_reasons() {
   doc=$(field .id)
   expect "the scrapping's reason" "$(field '.lines[0] | "\(.reason_code) \(.reason_description)"')" "0001 Damaged"
   expect "the main store after the scrapping" "$(stock_at "$MAIN_STORE")" "186 EA"
-  say "The brackets turn out to be usable after all; Wade reverses the scrapping (552), which keeps its reason:"
+  say "The brackets turn out to be usable after all. A reversal of a scrapping now names why (S1c5): without a reason it"
+  say "is refused,"
   QUIET=1 api 200 '' getMaterialDocument -p "id=$doc"
-  api 200 '"material document \(.number) (\(.movement_type)) reverses \(.reversal_of_number), reason \(.lines[0].reason_code) \(.lines[0].reason_description)"' \
-    reverseMaterialDocument -p "id=$doc" -if-match "$ETAG"
+  refused 422 inventory.movement_reason_required reverseMaterialDocument -p "id=$doc" -if-match "$ETAG" -body '{}'
+  expect "the field refused" "$(field '.errors[0].field')" "reason_code"
+  say "so Wade reverses the scrapping (552) naming 0010; its line keeps the scrapping's reason:"
+  QUIET=1 api 200 '' getMaterialDocument -p "id=$doc"
+  api 200 '"material document \(.number) (\(.movement_type)) reverses \(.reversal_of_number), own reason \(.reason_code) \(.reason_description), line reason \(.lines[0].reason_code) \(.lines[0].reason_description)"' \
+    reverseMaterialDocument -p "id=$doc" -if-match "$ETAG" -body '{"reason_code": "0010"}'
   expect "the reversal's reason" "$(field '"\(.movement_type) \(.lines[0].reason_code)"')" "552 0001"
+  expect "the reversal's own reason" "$(field '"\(.reason_code) \(.reason_description)"')" "0010 Usable after all"
   say "The documents of reason 0001, the scrapping and its reversal:"
   api 200 '.items[] | "  \(.number) \(.movement_type) \(.movement_type_name): \([.lines[].reason_code] | join(", "))"' \
     listMaterialDocuments -p "material_id=$MATERIAL" -p reason_code=0001
   expect "the documents of reason 0001" "$(field '[.items[].movement_type] | join(" ")')" "552 551"
+  say "and the one reversed for reason 0010, the reversal alone:"
+  api 200 '.items[] | "  \(.number) \(.movement_type) \(.movement_type_name): \(.reason_code) \(.reason_description)"' \
+    listMaterialDocuments -p "material_id=$MATERIAL" -p reason_code=0010
+  expect "the documents of reason 0010" "$(field '[.items[].movement_type] | join(" ")')" "552"
   expect "the main store after the reversal" "$(stock_at "$MAIN_STORE")" "188 EA"
   expect "the bracket's valuation after the reversal" "$(valuation "$MATERIAL")" "188 EA: 470.00 CAD at 2.50 per 1 EA"
 }

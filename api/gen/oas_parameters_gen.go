@@ -95271,7 +95271,8 @@ type ListMaterialDocumentsParams struct {
 	// Only documents of this movement type. A value that is no movement type matches none.
 	MovementType OptString `json:",omitempty,omitzero"`
 	// Only the documents a line of which names this movement reason (S1c2,
-	// `inventory.movement_types[].reasons` of the configuration). A code that is no reason matches none.
+	// `inventory.movement_types[].reasons` of the configuration), or that name it as a reversal's own
+	// reason (`reason_code` of the document, S1c5). A code that is no reason matches none.
 	ReasonCode OptString `json:",omitempty,omitzero"`
 	// Maximum number of items to return. Defaults to 50, maximum 500.
 	PageSize OptInt32 `json:",omitempty,omitzero"`

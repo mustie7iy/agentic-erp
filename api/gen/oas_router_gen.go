@@ -1031,7 +1031,7 @@ var (
 		"GET": "Authorization",
 	}
 	rn875AllowedHeaders = map[string]string{
-		"POST": "Authorization,Idempotency-Key,If-Match",
+		"POST": "Authorization,Content-Type,Idempotency-Key,If-Match",
 	}
 	rn272AllowedHeaders = map[string]string{
 		"GET":  "Authorization",
@@ -12757,7 +12757,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 													s.notAllowed(w, r, notAllowedParams{
 														allowedMethods: "POST",
 														allowedHeaders: rn875AllowedHeaders,
-														acceptPost:     "",
+														acceptPost:     "application/json",
 														acceptPatch:    "",
 													})
 												}
