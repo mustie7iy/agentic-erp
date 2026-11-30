@@ -51,11 +51,14 @@ type Opener interface {
 }
 
 // RequestedPlant is a plant a change extends a material to, with its
-// company and storage locations.
+// company and storage locations and the material's status there (As
+// built S1a5; absent from a change requested before, which sets none).
 type RequestedPlant struct {
 	PlantID          uuid.UUID   `json:"plant_id"`
 	LegalEntityID    uuid.UUID   `json:"legal_entity_id"`
 	StorageLocations []uuid.UUID `json:"storage_location_ids"`
+	Status           string      `json:"status,omitempty"`
+	StatusValidFrom  string      `json:"status_valid_from,omitempty"`
 }
 
 // RequestedUnit is an alternative unit a change gives a material, with
@@ -296,8 +299,8 @@ func decided(ctx context.Context, tx pgx.Tx, id uuid.UUID, action string) (Mater
 // Apply applies an approved pending change (ADR-0082 §9): a create makes
 // the material active, an update or unblock writes what it asks for on
 // the material as it is now, over the plants of the companies its
-// requester could act in. The approvals context calls it when the
-// change's request is approved.
+// requester could act in. A change no approval is needed for is applied
+// so when it is requested (open).
 func (e *Endpoints) Apply(ctx context.Context, id uuid.UUID) (MaterialChange, error) {
 	tx, p, err := reqctx.Request(ctx)
 	if err != nil {
@@ -307,6 +310,13 @@ func (e *Endpoints) Apply(ctx context.Context, id uuid.UUID) (MaterialChange, er
 	if err != nil {
 		return MaterialChange{}, err
 	}
+	return e.applyDecided(ctx, tx, p, c, m)
+}
+
+// applyDecided applies the change decided read under its locks, with its
+// material.
+func (e *Endpoints) applyDecided(ctx context.Context, tx pgx.Tx, p reqctx.Principal, c MaterialChange, m Material) (MaterialChange, error) {
+	var err error
 	name := "activated"
 	if c.Kind == KindCreate {
 		_, err = tx.Exec(ctx, `UPDATE materials.material SET status = 'active', version = version + 1, updated_by = $2 WHERE id = $1`, m.ID, p.ID)
@@ -425,13 +435,24 @@ type Approvals struct{ Endpoints *Endpoints }
 // Approved applies the change, once a change that lists similar
 // materials has been confirmed no duplicate of them (409
 // materials.duplicate_unconfirmed, As built S1b2): the approval waits for
-// it. A change needs approval always (approvals.DefaultMaterialChangeRole),
-// so every applied change with a similar material passes here.
+// it. The confirmation is checked on the change as decided reads it under
+// its locks, so one that ConfirmNotDuplicate holds uncommitted is waited
+// for, not missed. A change needs approval always
+// (approvals.DefaultMaterialChangeRole), so every applied change with a
+// similar material passes here.
 func (a Approvals) Approved(ctx context.Context, change, _ uuid.UUID) error {
-	if err := unconfirmed(ctx, change); err != nil {
+	tx, p, err := reqctx.Request(ctx)
+	if err != nil {
 		return err
 	}
-	_, err := a.Endpoints.Apply(ctx, change)
+	c, m, err := decided(ctx, tx, change, "applying")
+	if err != nil {
+		return err
+	}
+	if c.confirmation() == ConfirmationRequired {
+		return unconfirmed(c)
+	}
+	_, err = a.Endpoints.applyDecided(ctx, tx, p, c, m)
 	return err
 }
 

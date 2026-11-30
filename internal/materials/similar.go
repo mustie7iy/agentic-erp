@@ -127,20 +127,10 @@ func similarDuplicates(ctx context.Context, tx pgx.Tx, in Input, threshold int, 
 	return out, nil
 }
 
-// unconfirmed refuses to approve a change whose material waits for a
-// person's confirmation that it is no duplicate of the similar materials
-// it lists (409 materials.duplicate_unconfirmed). Apply reads the change
-// again under its locks; a confirmation is never taken back, so what this
-// read finds confirmed stays so.
-func unconfirmed(ctx context.Context, id uuid.UUID) error {
-	tx, _, err := reqctx.Request(ctx)
-	if err != nil {
-		return err
-	}
-	c, err := getChange(ctx, tx, id, false)
-	if err != nil || c.confirmation() != ConfirmationRequired {
-		return err
-	}
+// unconfirmed is the refusal to approve a change whose material waits for
+// a person's confirmation that it is no duplicate of the similar
+// materials it lists (409 materials.duplicate_unconfirmed).
+func unconfirmed(c MaterialChange) error {
 	return problem.Conflict("materials.duplicate_unconfirmed", "Material change "+c.Number+" lists materials similar to its material; "+
 		"its requester or an approver confirms it is none of them (confirmMaterialChangeNotDuplicate) before it is approved.")
 }

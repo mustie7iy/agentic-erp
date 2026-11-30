@@ -12,7 +12,9 @@ import (
 	"github.com/mustie7iy/agentic-erp/api/gen"
 	"github.com/mustie7iy/agentic-erp/internal/app/apitest"
 	"github.com/mustie7iy/agentic-erp/internal/config"
+	"github.com/mustie7iy/agentic-erp/internal/materials"
 	"github.com/mustie7iy/agentic-erp/internal/platform/pgtest"
+	"github.com/mustie7iy/agentic-erp/internal/platform/problem"
 )
 
 // nearly is a description 84 percent similar to the zinc-plated bracket
@@ -28,7 +30,7 @@ func similarity(threshold int) config.Materials {
 // pendingChange is the material's pending change.
 func (e env) pendingChange(t *testing.T, m map[string]any) (map[string]any, string) {
 	t.Helper()
-	return e.Must(200, "GET", "/v1/material-changes/"+m["pending_change_id"].(string), "", "")
+	return e.Must(200, "GET", "/v1/material-changes/"+apitest.String(t, m, "pending_change_id"), "", "")
 }
 
 // listed are a change's possible duplicates as "number reason score
@@ -142,8 +144,11 @@ func TestSimilarFirst(t *testing.T) {
 	}
 	c, _ := e.pendingChange(t, e.create(t, map[string]any{"description": "spacer ring 20 MM", "confirm_duplicate": true}))
 	got := listed(t, c)
-	if len(got) != 20 || got[0] != same["number"].(string)+" same_description 100 Spacer ring 20 mm" {
-		t.Errorf("possible duplicates: got %d, first %q; want 20, the same description first", len(got), got[0])
+	if len(got) != 20 {
+		t.Fatalf("possible duplicates: got %d %v, want 20", len(got), got)
+	}
+	if want := apitest.String(t, same, "number") + " same_description 100 Spacer ring 20 mm"; got[0] != want {
+		t.Errorf("the first possible duplicate: got %q, want %q, the same description first", got[0], want)
 	}
 	for i := 1; i < len(got); i++ {
 		if !strings.Contains(got[i], " similar_description ") {
@@ -237,16 +242,21 @@ func TestConfirmRefused(t *testing.T) {
 func TestSimilarAtOnce(t *testing.T) {
 	e := setup(t)
 	e.configure(t, similarity(70))
-	created := make([]map[string]any, 2)
+	created, statuses := make([]map[string]any, 2), make([]int, 2)
 	var wg sync.WaitGroup
 	for i, d := range []string{"Spacer ring 20 mm, steel", "Spacer ring 20mm steel"} {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			_, created[i], _ = e.Do("POST", path, e.bracket(t, map[string]any{"description": d}), "")
+			statuses[i], created[i], _ = e.Do("POST", path, e.bracket(t, map[string]any{"description": d}), "")
 		}()
 	}
 	wg.Wait()
+	for i, status := range statuses {
+		if status != 201 {
+			t.Fatalf("create %d: got %d %v, want 201", i, status, created[i])
+		}
+	}
 	listing := 0
 	for _, m := range created {
 		if c, _ := e.pendingChange(t, m); len(listed(t, c)) == 1 {
@@ -255,6 +265,46 @@ func TestSimilarAtOnce(t *testing.T) {
 	}
 	if listing != 1 {
 		t.Errorf("changes listing the other: got %d, want 1", listing)
+	}
+}
+
+// TestConfirmWhileApproving: an approval applied while the change's
+// confirmation is being given waits for it under the change's locks and
+// applies the change once it is committed, rather than refusing it as
+// unconfirmed; approved or applied again, it is refused.
+func TestConfirmWhileApproving(t *testing.T) {
+	e := setup(t)
+	h := endpoints(t)
+	e.active(t, map[string]any{"description": "Machined bracket M10, zinc plated"})
+	e.configure(t, similarity(70))
+	m := e.create(t, map[string]any{"description": nearly})
+	c, _ := e.pendingChange(t, m)
+	id := uuid.MustParse(apitest.String(t, c, "id"))
+	decide := materials.Approvals{Endpoints: h}
+	confirmErr, approveErr := apitest.Serialized(t, e.Tenant, e.Tenant.Human,
+		func(ctx context.Context) error {
+			_, err := h.ConfirmNotDuplicate(ctx, id, func(int32) error { return nil })
+			return err
+		},
+		func(ctx context.Context) error { return decide.Approved(ctx, id, uuid.Nil) })
+	if confirmErr != nil || approveErr != nil {
+		t.Fatalf("confirm, approve: got %v, %v; want both nil", confirmErr, approveErr)
+	}
+	if got, _ := e.Must(200, "GET", path+"/"+apitest.String(t, m, "id"), "", ""); got["status"] != "active" {
+		t.Errorf("the material: got %v, want active", got["status"])
+	}
+	for name, again := range map[string]func(ctx context.Context) error{
+		"approved again": func(ctx context.Context) error { return decide.Approved(ctx, id, uuid.Nil) },
+		"applied again": func(ctx context.Context) error {
+			_, err := h.Apply(ctx, id)
+			return err
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			if p := problem.From(apitest.InRequest(t, e.Tenant, e.Tenant.Human, again)); p == nil || p.Code != "materials.invalid_status" {
+				t.Errorf("got %v, want materials.invalid_status", p)
+			}
+		})
 	}
 }
 
@@ -295,6 +345,9 @@ func TestSimilarDatabaseFailures(t *testing.T) {
 		}
 		if _, err := h.Apply(context.Background(), id); err == nil {
 			t.Error("apply: got nil error, want an error")
+		}
+		if err := (materials.Approvals{Endpoints: h}).Approved(context.Background(), id, uuid.Nil); err == nil {
+			t.Error("approved: got nil error, want an error")
 		}
 	})
 }
