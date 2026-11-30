@@ -72,11 +72,13 @@ func downRefused(t *testing.T, down string, tenant uuid.UUID, rows []stmt, want 
 // issues), batch 100F's of 000510 (settlement runs), batch 101S's of
 // 000511 (receipts due late), batch 101F's of 000512 (annual order
 // budgets), batch 102S's of 000514 and 000513 (stock types), 000515
-// (proofs of delivery) and 000516 (later confirmation) and batch 103S's
-// of 000517 (under-delivery tolerances), 000518 (reasons on count
-// differences) and 000519 (a material's status at a plant) revert what
-// their ups added, so that each up applies again after its down (06
-// §6.4: a down reverts its up, and
+// (proofs of delivery) and 000516 (later confirmation), batch 103S's of
+// 000517 (under-delivery tolerances), 000518 (reasons on count
+// differences) and 000519 (a material's status at a plant) and batch
+// 102F's of 000520 (a settlement run's reversal, reverted with 000510
+// too, whose table its outcomes reference) revert what their ups added,
+// so that each up applies again after its down (06 §6.4: a down reverts
+// its up, and
 // TestMigrationsRevertCleanly, reverting the whole chain, would not see
 // one that left its columns behind).
 func TestDownsRevert(t *testing.T) {
@@ -118,7 +120,8 @@ func TestDownsRevert(t *testing.T) {
 		{[]string{"000508_partial_goods_issue"}, "shipping", "outbound_delivery_partial_issue", "issue_no", ""},
 		{[]string{"000514_validate_stock_types", "000513_stock_types"}, "inventory", "movement", "stock_type", ""},
 		{[]string{"000516_sales_later_confirmation"}, "sales", "sales_order_item", "lead_time_later", ""},
-		{[]string{"000510_settlement_run"}, "controlling", "settlement_run", "selected_order_ids", ""},
+		{[]string{"000520_settlement_run_reversal", "000510_settlement_run"}, "controlling", "settlement_run", "selected_order_ids", ""},
+		{[]string{"000520_settlement_run_reversal"}, "controlling", "settlement_run", "reversal_status", ""},
 		{[]string{"000512_order_budget_years"}, "controlling", "order_budget_year", "amount", ""},
 		{[]string{"000517_under_delivery_tolerance"}, "procurement", "purchase_order_item", "under_delivery_pct", ""},
 		{[]string{"000518_count_difference_reasons"}, "inventory", "count_item", "reason_code", ""},

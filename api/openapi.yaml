@@ -9112,7 +9112,7 @@ paths:
       tags:
         - controlling
       summary: Get a settlement run
-      description: "One settlement run (ADR-0064 As built, settlement run): its company and period, the orders it was named (none: every released order with a balance), its status and Operation, once it started the number of orders it selected and how many it settled, found nothing to settle in, refused or has still to process, the total it settled, and the problem that failed it. What became of each order is `GET /v1/internal-order-settlement-runs/{id}/orders`. A run of a company the caller cannot act in is answered as missing (404). The amounts are ledger amounts, so besides `controlling.order.read` the caller needs `ledger.entry.read` (`x-also-permissions`)."
+      description: "One settlement run (ADR-0064 As built, settlement run): its company and period, the orders it was named (none: every released order with a balance), its status and Operation, once it started the number of orders it selected and how many it settled, found nothing to settle in, refused or has still to process, the total it settled, the problem that failed it, and once asked for its reversal (`reversal`, T60n) with its status, outcome and counts. What became of each order is `GET /v1/internal-order-settlement-runs/{id}/orders`. Its ETag is the run's version, which `:reverse` takes. A run of a company the caller cannot act in is answered as missing (404). The amounts are ledger amounts, so besides `controlling.order.read` the caller needs `ledger.entry.read` (`x-also-permissions`)."
       x-permission: controlling.order.read
       x-also-permissions:
         - ledger.entry.read
@@ -9145,7 +9145,7 @@ paths:
       tags:
         - controlling
       summary: List a settlement run's orders
-      description: "The orders a settlement run selected (ADR-0064 As built, settlement run), by order code, each with what became of it: `pending` until its batch ran, then `settled` with its settlement (as `GET /v1/internal-orders/{id}/settlements` gives it, its reversal included once reversed), `nothing_to_settle`, or `refused` with the problem its settlement was refused with. Empty while the run is queued, and for a run that failed before it selected. Filtered by outcome. A run of a company the caller cannot act in is answered as missing (404). Sortable by: `internal_order_code`."
+      description: "The orders a settlement run selected (ADR-0064 As built, settlement run), by order code, each with what became of it: `pending` until its batch ran, then `settled` with its settlement (as `GET /v1/internal-orders/{id}/settlements` gives it, its reversal included once reversed), `nothing_to_settle`, or `refused` with the problem its settlement was refused with. Once the run's reversal was asked for (`POST /v1/internal-order-settlement-runs/{id}:reverse`, T60n), each order it settled also has its `reversal_outcome`: `pending` until its batch of the reversal ran, then `reversed` (its settlement's reversal) or `refused` (`reversal_refusal`). Empty while the run is queued, and for a run that failed before it selected. Filtered by outcome and by the reversal's outcome. A run of a company the caller cannot act in is answered as missing (404). Sortable by: `internal_order_code`."
       x-permission: controlling.order.read
       x-also-permissions:
         - ledger.entry.read
@@ -9164,6 +9164,15 @@ paths:
             maxLength: 20
             description: "Outcome of an order in a settlement run. Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1."
             x-extensible-enum: [pending, settled, nothing_to_settle, refused]
+        - name: reversal_outcome
+          in: query
+          required: false
+          description: "Only the orders with this outcome of the run's reversal (T60n): the orders the run settled, once its reversal was asked for."
+          schema:
+            type: string
+            maxLength: 20
+            description: "Outcome of an order in a settlement run's reversal. Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1."
+            x-extensible-enum: [pending, reversed, refused]
         - $ref: "#/components/parameters/PageSize"
         - $ref: "#/components/parameters/PageToken"
         - $ref: "#/components/parameters/OrderBy"
@@ -9182,6 +9191,57 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+  "/v1/internal-order-settlement-runs/{id}:reverse":
+    post:
+      operationId: reverseInternalOrderSettlementRun
+      tags:
+        - controlling
+      summary: Reverse a settlement run
+      description: "Reverses every settlement a completed settlement run posted (ADR-0064 As built T60n; SAP's reversal of a collective settlement, KO88 or KO8G in reversal mode, from memory): the run's reversal is written `queued` with its Operation (kind `controlling.reverse_settlement`, its `resource` the run) and carried out as a workflow, or in process in a cell without a workflow engine, as the person who asked for it. It reverses the orders the run `settled`, in batches of 50 by order id, one transaction per batch holding the batch's settlement entries' locks and then its orders under their row locks before it posts, each through the single settlement's reversal (`POST /v1/internal-orders/{id}/settlements/{settlement_id}:reverse`, without its `If-Match`: the run reads each order under its row lock) with that reversal's rules and posting alone: the settlement's entry reversed in every ledger on its own posting date, the run's period's last day, so the period must still be open; only an order's latest settlement in force; a released order that is not closed; and no check against the order's budget, which no reversal is held to. Each reversal is kept on its settlement, audited and published as InternalOrderSettlementReversed. An order whose settlement that reversal refuses (reversed already on its own, `controlling.settlement_reversed`; settled again since, `controlling.settlement_not_latest`; a period no longer open, `ledger.period_not_open`; an order closed, `controlling.internal_order_closed`; ...) is recorded as `refused` with the problem, and the others are reversed. The run then shows its reversal (`reversal` on `GET /v1/internal-order-settlement-runs/{id}`): once completed `reversed` when every settlement was reversed, `partly_reversed` when some were and some refused, `not_reversed` when every one was refused, with the counts and the total reversed; and each order its `reversal_outcome` (`GET /v1/internal-order-settlement-runs/{id}/orders`). A run is reversed once: a second request is refused (409 `controlling.settlement_run_reversed`, whose detail names the reversal's Operation) and changes nothing; an order the reversal refused is reversed on its own. `If-Match` is the run's version, which the reversal moves. Refused besides: a run that is not `completed` (409 `controlling.settlement_run_not_completed`) and one that settled no order (409 `controlling.settlement_run_nothing_to_reverse`). Cancelling the Operation (`POST /v1/operations/{id}:cancel`) stops the reversal at its next step, which fails it with `controlling.settlement_run_reversal_cancelled`; the batches already reversed stay reversed, and the other settlements are reversed one at a time. A requester blocked or deprovisioned since the request fails it at its next step with `identity.principal_blocked` (PO 2026-11-03), and one who may no longer act in the run's company with `controlling.settlement_run_company`. A step failing on an error of the machinery is tried five times; one that outlasts them fails the reversal, and its Operation, with `platform.internal`. Audited. A run of a company the caller cannot act in is answered as missing (404). The amounts are ledger amounts, so besides `controlling.order.settle` the caller needs `ledger.entry.read` (`x-also-permissions`). Agents may not reverse a run."
+      x-permission: controlling.order.settle
+      x-also-permissions:
+        - ledger.entry.read
+      x-agent: false
+      # controlling.settlement_run_in_progress is the constraint settlement_run_one_at_a_time's problem, which TestProblemCodes
+      # lists as the request writes the run's row; the reversal changes no run's status, so it is not expected to reach it.
+      x-problem-codes:
+        - controlling.settlement_run_in_progress
+        - controlling.settlement_run_not_completed
+        - controlling.settlement_run_nothing_to_reverse
+        - controlling.settlement_run_reversed
+        - request.version_mismatch
+      parameters:
+        - $ref: "#/components/parameters/Id"
+        - $ref: "#/components/parameters/IfMatch"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      responses:
+        "202":
+          description: "Accepted; the reversal continues as a long-running operation. Poll the Operation at `Location`; its `resource` is the run (`GET /v1/internal-order-settlement-runs/{id}`, its `reversal`)."
+          headers:
+            Location:
+              $ref: "#/components/headers/Location"
+            Idempotent-Replayed:
+              $ref: "#/components/headers/IdempotentReplayed"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Operation"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "412":
+          $ref: "#/components/responses/PreconditionFailed"
+        "428":
+          $ref: "#/components/responses/PreconditionRequired"
         "429":
           $ref: "#/components/responses/TooManyRequests"
   "/v1/internal-orders/{id}:close":
@@ -55425,6 +55485,31 @@ components:
             orders_pending: {type: integer, format: int32, minimum: 0, description: "Those it has still to process (left so by a run that failed); absent until it started.", readOnly: true}
             amount_settled: {$ref: "#/components/schemas/Money", description: "What it settled in all, in the company's local currency, its settlements' amounts as they were posted (a settlement reversed since included); absent until it started."}
             error: {$ref: "#/components/schemas/InternalOrderSettlementRunRefusal", description: "The problem that failed it: `controlling.settlement_run_cancelled` (its Operation cancelled), `identity.principal_blocked` (its requester no longer active), `platform.internal` (an error that outlasted its retries); absent unless it failed."}
+            reversal: {$ref: "#/components/schemas/InternalOrderSettlementRunReversal", description: "Its reversal (`POST /v1/internal-order-settlement-runs/{id}:reverse`, T60n); absent unless one was asked for."}
+    InternalOrderSettlementRunReversal:
+      type: object
+      description: "A settlement run's reversal (ADR-0064 As built T60n): every settlement the run posted reversed through the single settlement's reversal, the orders it refused counted."
+      required: [status, operation_id, requested_at, requested_by, orders_to_reverse, orders_reversed, orders_refused, orders_pending, amount_reversed]
+      properties:
+        status:
+          type: string
+          x-extensible-enum: [queued, running, completed, failed]
+          description: "`queued` until it starts, `running` once it started, then `completed` (each order the run settled reversed or refused) or `failed` (`error`). Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1."
+          readOnly: true
+        outcome:
+          type: string
+          x-extensible-enum: [reversed, partly_reversed, not_reversed]
+          description: "Once `completed`: `reversed` (every settlement of the run reversed), `partly_reversed` (some reversed, some refused) or `not_reversed` (every one refused); absent before, and for a reversal that failed. Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1."
+          readOnly: true
+        operation_id: {type: string, format: uuid, description: "Its Operation (`GET /v1/operations/{id}`).", readOnly: true}
+        requested_at: {type: string, format: date-time, description: "When it was asked for.", readOnly: true}
+        requested_by: {type: string, format: uuid, description: "Who asked for it; it is carried out as them.", readOnly: true}
+        orders_to_reverse: {type: integer, format: int32, minimum: 0, description: "The orders the run settled, whose settlements it reverses.", readOnly: true}
+        orders_reversed: {type: integer, format: int32, minimum: 0, description: "Of them, those whose settlement it reversed.", readOnly: true}
+        orders_refused: {type: integer, format: int32, minimum: 0, description: "Those whose settlement's reversal was refused (`reversal_refusal` on the run's orders).", readOnly: true}
+        orders_pending: {type: integer, format: int32, minimum: 0, description: "Those it has still to process (left so by a reversal that failed).", readOnly: true}
+        amount_reversed: {$ref: "#/components/schemas/Money", description: "What it reversed in all, in the company's local currency: the reversed settlements' amounts as they were posted."}
+        error: {$ref: "#/components/schemas/InternalOrderSettlementRunRefusal", description: "The problem that failed it: `controlling.settlement_run_reversal_cancelled` (its Operation cancelled), `identity.principal_blocked` (its requester no longer active), `controlling.settlement_run_company` (its requester no longer acting in the company), `platform.internal` (an error that outlasted its retries); absent unless it failed."}
     InternalOrderSettlementRunPage:
       type: object
       description: One page of settlement runs.
@@ -55452,8 +55537,13 @@ components:
           type: string
           x-extensible-enum: [pending, settled, nothing_to_settle, refused]
           description: "`pending` until its batch ran; then `settled` (`settlement`), `nothing_to_settle` (no balance left up to the period when its batch ran) or `refused` (`refusal`). Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1."
-        settlement: {$ref: "#/components/schemas/InternalOrderSettlement", description: "Its settlement, with its journal entry; absent unless `settled`."}
+        settlement: {$ref: "#/components/schemas/InternalOrderSettlement", description: "Its settlement, with its journal entry and, once reversed, its reversal; absent unless `settled`."}
         refusal: {$ref: "#/components/schemas/InternalOrderSettlementRunRefusal", description: "Why its settlement was refused; absent unless `refused`."}
+        reversal_outcome:
+          type: string
+          x-extensible-enum: [pending, reversed, refused]
+          description: "What the run's reversal did with its settlement (T60n): `pending` until the reversal's batch ran, then `reversed` (the reversal on `settlement`) or `refused` (`reversal_refusal`); absent unless `settled` and the run's reversal was asked for. An order a failed or cancelled reversal left stays `pending`, also once its settlement is reversed on its own: `settlement` then shows its reversal, and `:reverse` refuses it as reversed already. Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1."
+        reversal_refusal: {$ref: "#/components/schemas/InternalOrderSettlementRunRefusal", description: "Why its settlement's reversal was refused, as `POST /v1/internal-orders/{id}/settlements/{settlement_id}:reverse` answers it; absent unless `reversal_outcome` is `refused`."}
     InternalOrderSettlementRunOrderPage:
       type: object
       description: One page of a settlement run's orders.

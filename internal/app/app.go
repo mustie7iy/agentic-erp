@@ -333,11 +333,11 @@ func New(cfg Config) (http.Handler, error) {
 }
 
 // Controlling is the controlling context as the API wires it, and as
-// the settlement run's workflow reaches it (T60l).
+// the settlement run's workflows reach it (T60l, T60n).
 func Controlling(cfg Config) *controlling.Endpoints {
 	return &controlling.Endpoints{Pages: cfg.Pages, LegalEntities: tenancy.Directory{}, Ledger: ledger.AssignmentBalances{},
 		Settings: configuration.Settings{}, Now: cfg.Now, Postings: controllingPostings(), Calendar: calendar(), Sales: sales.Orders{},
-		Partners: partner.Payees{}, Runs: runOperations{kind: controlling.KindSettle}}
+		Partners: partner.Payees{}, Runs: runOperations{kind: controlling.KindSettle}, Reversals: runOperations{kind: controlling.KindReverseSettlement}}
 }
 
 // taxFiling is the tax filing context as the API wires it.

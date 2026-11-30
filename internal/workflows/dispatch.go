@@ -116,6 +116,9 @@ func start(w operations.Waiting, queue string) workflow.Start {
 	case SettleKind:
 		return workflow.Start{ID: SettlementWorkflowID(w.TenantID, w.Resource), Queue: queue, Name: SettlementWorkflow,
 			Args: []any{SettlementInput{TenantID: w.TenantID, RunID: w.Resource, OperationID: w.ID}}}
+	case ReverseSettlementKind:
+		return workflow.Start{ID: SettlementReversalWorkflowID(w.TenantID, w.Resource), Queue: queue, Name: SettlementReversalWorkflow,
+			Args: []any{SettlementInput{TenantID: w.TenantID, RunID: w.Resource, OperationID: w.ID}}}
 	case EInvoiceFetchKind:
 		return workflow.Start{ID: EInvoiceFetchWorkflowID(w.TenantID, w.ID), Queue: queue, Name: EInvoiceFetchWorkflow,
 			Args: []any{EInvoiceFetchInput{TenantID: w.TenantID, ConnectorID: w.Resource, OperationID: w.ID}}}
@@ -284,10 +287,10 @@ func (d *Dispatcher) startPeriodic(ctx context.Context, p periodic, done *time.T
 // queued reads the operations waiting for a workflow: payment proposals
 // and releases, configuration simulations, migrations and reconciliations,
 // each listed by the context that owns its resource, and depreciation,
-// consolidation, planning and settlement runs and e-invoice fetches, sends and tax
+// consolidation, planning and settlement runs, settlement runs' reversals and e-invoice fetches, sends and tax
 // data requests, whose leaf contexts' tables the dispatcher may not read,
 // from their operations alone (ADR-0057 §7, ADR-0059 §6, ADR-0061 §4 and
-// As built E3, E4, ADR-0084 §3, ADR-0064 As built T60l), in the order they were queued (operation ids are UUIDv7, and PostgreSQL orders uuids by
+// As built E3, E4, ADR-0084 §3, ADR-0064 As built T60l and T60n), in the order they were queued (operation ids are UUIDv7, and PostgreSQL orders uuids by
 // their bytes, as bytes.Compare does).
 func queued(ctx context.Context, tx pgx.Tx) ([]operations.Waiting, error) {
 	var jobs []operations.Waiting
@@ -312,8 +315,11 @@ func queued(ctx context.Context, tx pgx.Tx) ([]operations.Waiting, error) {
 	settlements := func(ctx context.Context, tx pgx.Tx) ([]operations.Waiting, error) {
 		return operations.QueuedOf(ctx, tx, SettleKind)
 	}
+	reversals := func(ctx context.Context, tx pgx.Tx) ([]operations.Waiting, error) {
+		return operations.QueuedOf(ctx, tx, ReverseSettlementKind)
+	}
 	for _, list := range []func(context.Context, pgx.Tx) ([]operations.Waiting, error){payments.Queued, configuration.QueuedSimulations, integration.QueuedRuns,
-		depreciations, consolidations, fetches, sends, requests, plans, settlements} {
+		depreciations, consolidations, fetches, sends, requests, plans, settlements, reversals} {
 		more, err := list(ctx, tx)
 		if err != nil {
 			return nil, fmt.Errorf("dispatcher: reading queued operations: %w", err)
@@ -540,5 +546,6 @@ func Register(r workflow.Registry, p *Payments, s *Simulations, m *Migrations, a
 	r.RegisterWorkflowWithOptions(MrpRun, sdkworkflow.RegisterOptions{Name: MrpWorkflow})
 	r.RegisterActivity(mr)
 	r.RegisterWorkflowWithOptions(SettlementRun, sdkworkflow.RegisterOptions{Name: SettlementWorkflow})
+	r.RegisterWorkflowWithOptions(SettlementRunReversal, sdkworkflow.RegisterOptions{Name: SettlementReversalWorkflow})
 	r.RegisterActivity(se)
 }

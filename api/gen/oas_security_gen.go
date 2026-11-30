@@ -700,6 +700,7 @@ var operationRolesOidc = map[string][]string{
 	ReverseCustomerInvoiceOperation:                      []string{},
 	ReverseGoodsReceiptOperation:                         []string{},
 	ReverseInternalOrderSettlementOperation:              []string{},
+	ReverseInternalOrderSettlementRunOperation:           []string{},
 	ReverseJournalEntryOperation:                         []string{},
 	ReverseMaterialDocumentOperation:                     []string{},
 	ReverseOutboundDeliveryGoodsIssueOperation:           []string{},
