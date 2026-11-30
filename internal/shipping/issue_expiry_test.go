@@ -28,10 +28,9 @@ func TestGoodsIssueBatchExpiry(t *testing.T) {
 	today := time.Now().UTC() // a month either side, so no company's time zone moves a date across its day
 	day := func(months int) string { return today.AddDate(0, months, 0).Format(time.DateOnly) }
 	for number, expires := range map[string]string{"OLD": day(-1), "GOOD": day(12)} {
-		b, _ := e.Must(201, "POST", "/v1/batches", mustJSON(t, map[string]any{"material_id": sealant, "number": number, "manufacture_date": day(-3),
-			"expiry_date": expires}), "")
+		b := e.datedBatch(t, sealant, number, day(-3), expires)
 		e.Must(201, "POST", "/v1/material-documents", mustJSON(t, map[string]any{"movement_type": "561", "items": []any{
-			e.stockItem(sealant, "10", map[string]any{"batch_id": b["id"]})}}), "")
+			e.stockItem(sealant, "10", map[string]any{"batch_id": b})}}), "")
 	}
 	id, tag := e.picked(t, e.order(t, false, e.ofMaterial(sealant, "7 EA")), "1 7 EA")
 	for _, c := range []struct{ name, action, good string }{{"a partial goods issue", ":postPartialGoodsIssue", "1 2 EA"},

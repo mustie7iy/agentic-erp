@@ -45,10 +45,9 @@ func TestPromiseOnExpiredStock(t *testing.T) {
 		c.Company("2000").Batches.ExpiryCheck = true
 	})
 	sealant := e.trackedMaterial(t, "Thread sealant", true, false)
-	b, _ := e.Must(201, "POST", "/v1/batches", mustJSON(t, map[string]any{"material_id": sealant, "number": "OLD", "manufacture_date": "2020-01-01",
-		"expiry_date": "2020-06-01"}), "")
+	old := e.datedBatch(t, sealant, "OLD", "2020-01-01", "2020-06-01")
 	e.Must(201, "POST", "/v1/material-documents", mustJSON(t, map[string]any{"movement_type": "561", "items": []any{
-		e.stockItem(sealant, "10", map[string]any{"batch_id": b["id"]})}}), "")
+		e.stockItem(sealant, "10", map[string]any{"batch_id": old})}}), "")
 	order, o := e.confirmedAt(t, e.p1, e.ofMaterial(sealant, "7 EA"))
 	if got := confirmedOf(t, o); got != "7 EA" {
 		t.Errorf("confirmed: got %s, want 7 EA, from the expired batch's stock", got)

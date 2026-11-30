@@ -169,10 +169,14 @@ func (e *Endpoints) availability(ctx context.Context, tx pgx.Tx, o Order, le ten
 	if err != nil {
 		return nil, err
 	}
-	plan = plan.narrowed(func(it OrderItem) bool {
+	selected := func(it OrderItem) bool {
 		_, judged := leads[*it.MaterialID]
 		return check(it, judged)
-	}, func(it OrderItem) bool { return !check(it, false) })
+	}
+	// An item check would not select without a lead time judged for the
+	// date is checked again for the requested date alone (S2j4).
+	forDateAlone := func(it OrderItem) bool { return !check(it, false) }
+	plan = plan.narrowed(selected, forDateAlone)
 	if len(plan.checked) == 0 {
 		return nil, nil // a change of the date alone, of no item it is judged for: no lock, no more reads
 	}

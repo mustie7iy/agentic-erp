@@ -17,8 +17,9 @@ import (
 // expiryEnv is batchSetup's with company 2000 checking batch expiry or
 // not (S2f3), and the sealant's batches OLD, expired a month ago, and
 // GOOD, expiring in a year, 10 EA of each received at S1 (501), and L2,
-// which never expires, 5 EA. Its dates are about a month from the host's
-// day either way, so no company's time zone moves them across it.
+// which never expires, 5 EA (L1 holds none). Its dates are about a month
+// from the host's day either way, so no company's time zone moves them
+// across it.
 type expiryEnv struct {
 	batchEnv
 	old, good, expiredOn string
@@ -33,13 +34,11 @@ func expirySetup(t *testing.T, check bool) expiryEnv {
 // besides.
 func expirySetupWith(t *testing.T, configure func(*config.Config)) expiryEnv {
 	t.Helper()
-	e := batchEnv{env: setupConfigured(t, func(c *config.Config) {
+	e := batchSetupConfigured(t, func(c *config.Config) {
 		valued(c)
 		c.Company("2000").AccountDetermination.Inventory[0].CostOfGoodsSold = "515000" // a delivery's goods issue posts to it
 		configure(c)
-	}, batchPerms...)}
-	e.sealant = e.batchMaterial(t, "Thread sealant")
-	e.l2 = e.batch(t, e.sealant, "L2", "2026-11-10", "")["id"].(string)
+	})
 	today := time.Now().UTC()
 	day := func(months int) string { return today.AddDate(0, months, 0).Format(time.DateOnly) }
 	x := expiryEnv{batchEnv: e, expiredOn: day(-1)}
