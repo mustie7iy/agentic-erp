@@ -478,10 +478,13 @@ jobs:
 
   race:
     # The suite with the race detector, three times in random order (07
-    # §7.7), one shard of it per job. Until 2026-11-10 the three runs were
-    # the author's (scripts/ci-local.sh, 58 minutes with the machine to
-    # itself) and main's manual run did one, 75 minutes in one job; a shard
-    # is planned at about 25 minutes (scripts/ci-shards.sh).
+    # §7.7), one shard of it per job; the walkthrough once (product owner
+    # 2026-11-30: it builds its binaries without the race detector, so its
+    # three runs were identical; scripts/ci-shards.sh's ONCE). Until
+    # 2026-11-10 the three runs were the author's (scripts/ci-local.sh, 58
+    # minutes with the machine to itself) and main's manual run did one, 75
+    # minutes in one job; a shard is planned at about 25 minutes
+    # (scripts/ci-shards.sh).
     needs: [changes, shards]
     if: (github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch') && needs.changes.outputs.run != 'false'
     strategy:
@@ -491,7 +494,8 @@ jobs:
     runs-on: ubuntu-latest
     # A shard is planned at about 25 minutes with its set-up. Each go test in it (the whole
     # packages together, then each other piece: a part of a split package, a
-    # test run alone, or one of the walkthrough's three runs) has -timeout
+    # test run alone, one of three runs of a test run alone, or the
+    # walkthrough's one run, since 2026-11-30 its only one) has -timeout
     # 45m (scripts/ci-shards.sh), so a hung one is named by go test before
     # this limit stops the runner.
     timeout-minutes: 60

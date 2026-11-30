@@ -152,3 +152,7 @@
 # piece run apart costs half as much again: 2400 s, a shard of its own), and
 # cmd/erp with it to 1980 (the others' 380 unchanged); the limit of each go
 # test is 45 minutes (scripts/ci-shards.sh).
+# 2026-11-30 (product owner): the walkthrough runs once, not three times
+# (scripts/ci-shards.sh's ONCE). Its 1600 stays the measured one run: the
+# plan costs its one piece half as much again, 2400 s, a shard of its own,
+# where its three pieces took three such shards.
