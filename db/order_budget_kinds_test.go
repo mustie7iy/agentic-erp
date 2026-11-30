@@ -7,7 +7,7 @@ import (
 )
 
 // Original budgets, and supplements and returns of a fiscal year's budget
-// (T60o, migrations 000521 and 000522; ADR-0064 As built T60o): a change
+// (T60o, migrations 000525 and 000526; ADR-0064 As built T60o): a change
 // may be of kind original besides set, supplement and return, and only a
 // supplement or a return names a fiscal year, from 1900 to 2999.
 
@@ -47,12 +47,12 @@ func TestOrderBudgetChangeKindRules(t *testing.T) {
 	})
 }
 
-// TestOrderBudgetChangeKindsDownRefused (migration 000521): the down
+// TestOrderBudgetChangeKindsDownRefused (migration 000525): the down
 // refuses, rather than drops, original changes and fiscal years'
 // supplements and returns the previous version cannot hold (06 §6.4).
 func TestOrderBudgetChangeKindsDownRefused(t *testing.T) {
 	need(t)
-	down := migrationNamed(t, "000521_order_budget_change_kinds").Down
+	down := migrationNamed(t, "000525_order_budget_change_kinds").Down
 	for name, rows := range map[string]func(f orderFixture) []stmt{
 		"an original change": func(f orderFixture) []stmt {
 			return []stmt{step(budgetYearChangeSQL, f.tenant, id(), f.released, 1, "original", nil, 100_000, nil, f.actor)}

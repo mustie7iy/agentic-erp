@@ -4015,7 +4015,7 @@
        {
         "s": "D",
         "t": "A controller supplements or returns an internal order's budget overall or for one fiscal year, the year's budget and the overall budget moving together, and reads each budget's original, supplements and returns; every change carries its kind (original, supplement, return), and a year's return is refused below the order's actual costs in that year",
-        "r": "T60o · docs/design/adr/0064-internal-orders-and-allocations.md As built T60o · migrations 000521, 000522 · internal/controlling/budgetchanges.go, budgetfigures.go, annualbudget.go · POST /v1/internal-orders/{id}/budget-changes fiscal_year · scripts/walkthrough.sh step_order_budget",
+        "r": "T60o · docs/design/adr/0064-internal-orders-and-allocations.md As built T60o · migrations 000525, 000526 · internal/controlling/budgetchanges.go, budgetfigures.go, annualbudget.go · POST /v1/internal-orders/{id}/budget-changes fiscal_year · scripts/walkthrough.sh step_order_budget",
         "src": "split:T60c · adr:ADR-0064",
         "c": []
        },

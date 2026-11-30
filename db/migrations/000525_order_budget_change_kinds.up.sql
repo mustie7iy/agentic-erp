@@ -17,7 +17,7 @@
 --
 -- Expand only: a nullable column the previous version neither reads nor
 -- writes, and checks the previous version's rows all pass, added NOT
--- VALID and validated by 000522 (06 §6.4).
+-- VALID and validated by 000526 (06 §6.4).
 ALTER TABLE controlling.order_budget_change
   ADD COLUMN fiscal_year smallint,
   ADD CONSTRAINT order_budget_change_fiscal_year CHECK (fiscal_year BETWEEN 1900 AND 2999) NOT VALID,

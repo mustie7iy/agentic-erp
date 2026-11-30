@@ -1563,7 +1563,7 @@ per order what it reversed and what it could not.
   second reversal refused; a new run of the period settles both again
   and CC-1100's costs end where they began.
 
-### T60o: original budgets, and supplements and returns of a fiscal year's budget (migrations 000521, 000522)
+### T60o: original budgets, and supplements and returns of a fiscal year's budget (migrations 000525, 000526)
 An item of the leaf "later: order budget variants". SAP S/4HANA is the
 reference, stated from memory for the specialist to confirm: an order's
 budget is entered as its original (KO22), raised by supplements (KO24,
@@ -1620,7 +1620,7 @@ that is not used.
   history with the change and refuses what the read could not replay; a
   history the previous version wrote that cannot be replayed is a 500 of
   the read, never a wrong figure.
-- **Table** (000521, validated by 000522): `controlling.order_budget_change`
+- **Table** (000525, validated by 000526): `controlling.order_budget_change`
   gains `fiscal_year` (`order_budget_change_fiscal_year`, 1900-2999; only
   a supplement or a return names one, `order_budget_change_year_kind`)
   and the kind `original` (`order_budget_change_kind`), the checks added
