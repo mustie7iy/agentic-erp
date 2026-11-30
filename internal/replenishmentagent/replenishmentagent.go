@@ -42,8 +42,8 @@
 // read as inactive. An order of a proposal whose run line has a planned
 // delivery time names the day it must be ordered by, which the check
 // works out itself from the requisition's day, the days and the run's day
-// (ADR-0084 As built S2l2); one without names none. Every number the content writes is one the run read
-// (recommend.Figures). It never creates, changes, submits, cancels or
+// (ADR-0084 As built S2l2); one without names none. Every number the
+// content writes is one the run read (recommend.Figures). It never creates, changes, submits, cancels or
 // orders a requisition, creates or changes a purchase order, starts a
 // planning run or changes planning data: those are no tools of its
 // (Never). What a supplier or a person wrote (descriptions, names) is
@@ -274,12 +274,11 @@ func (a *Agent) Review(ctx context.Context, runID string) (recommend.Result, err
 	if err != nil {
 		return recommend.Result{}, err
 	}
-	rv := newReview(r.RunDate, from, r.PlantID, schedules, func(q url.Values) (apitools.Response, error) {
+	rv := newReview(r.RunDate, from, r.PlantID, schedules, deliveries, func(q url.Values) (apitools.Response, error) {
 		return a.API.Do(ctx, http.MethodGet, "/v1/supplier-delivery-performance", q, nil, "")
 	}, func(id string) (apitools.Response, error) {
 		return a.API.Do(ctx, http.MethodGet, "/v1/materials/"+url.PathEscape(id), nil, nil, "")
 	})
-	rv.deliveries = deliveries
 	task := recommend.Task{
 		Purpose: fmt.Sprintf("Recommend what to order for planning run %s of plant %s", r.ID, r.PlantCode),
 		Prompt: fmt.Sprintf("Planning run %s of plant %s, %s, in company %s (legal entity %s), planned on %s. Recommend, for each requisition it "+

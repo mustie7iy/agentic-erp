@@ -24,7 +24,7 @@ import (
 // one the plant has (keptStatuses), a creation gives it none.
 // PlannedDeliveryDays is the material's planned delivery time there (As
 // built S2l2; nil for none), kept alike when KeepPlannedDelivery
-// (keptDeliveries).
+// (keptStatuses).
 type PlantInput struct {
 	PlantID             uuid.UUID
 	StorageLocations    []uuid.UUID

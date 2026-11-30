@@ -14,24 +14,8 @@ import (
 // as its status is, through a material change approved as the plant's
 // other fields are. The planning run dates its proposals of the material
 // at the plant back from the day each is needed by it; nothing else
-// reads it.
-
-// keptDeliveries are the plants a change gives the material with the
-// planned delivery time each one that names none keeps: its plant's, none
-// for a plant the material is not at; only an explicit null removes one,
-// so a change of a plant's storage locations or status never removes it
-// unseen.
-func keptDeliveries(m Material, plants []PlantInput) []PlantInput {
-	out := make([]PlantInput, len(plants))
-	for i, p := range plants {
-		if have, ok := m.Plant(p.PlantID); ok && p.KeepPlannedDelivery {
-			p.PlannedDeliveryDays = have.PlannedDeliveryDays
-		}
-		p.KeepPlannedDelivery = false
-		out[i] = p
-	}
-	return out
-}
+// reads it. A change that names none for a plant keeps the plant's
+// (keptStatuses, as for its status).
 
 // days is a planned delivery time as a change compares it: 0 for none.
 func days(d *int32) int32 {

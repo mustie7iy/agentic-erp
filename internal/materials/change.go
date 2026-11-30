@@ -213,7 +213,6 @@ func (e *Endpoints) requested(ctx context.Context, tx pgx.Tx, m Material, ch Cha
 		if err != nil {
 			return Requested{}, nil, view{}, view{}, err
 		}
-		kept = keptDeliveries(m, kept)
 		ch.Plants = &kept
 	}
 	ch = ch.canonical()

@@ -83,11 +83,12 @@ func windowFrom(runDate string) (string, error) {
 }
 
 // newReview is a run's review; schedules are its lines' lots by period
-// by requisition id, as the run read them before its session.
-func newReview(runDate, from, plant string, schedules map[string][]scheduled, read func(url.Values) (apitools.Response, error),
+// and deliveries their planned delivery days (S2l2), by requisition id, as
+// the run read them before its session.
+func newReview(runDate, from, plant string, schedules map[string][]scheduled, deliveries map[string]int, read func(url.Values) (apitools.Response, error),
 	material func(string) (apitools.Response, error)) *review {
 	return &review{runDate: runDate, plant: plant, from: from, read: read, material: material, proposals: map[string]proposal{}, schedules: schedules,
-		sources: map[string]source{}, suppliers: map[string]bool{}, measured: map[string]string{}}
+		deliveries: deliveries, sources: map[string]source{}, suppliers: map[string]bool{}, measured: map[string]string{}}
 }
 
 // quantity is a Quantity as an answer gives it.

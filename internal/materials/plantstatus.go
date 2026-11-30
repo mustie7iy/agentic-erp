@@ -84,8 +84,10 @@ func checkPlantStatuses(lists config.Materials, plants []PlantInput) error {
 // status each one that names none keeps: its plant's, with its valid-from
 // day, none for a plant the material is not at; only an explicit null
 // lifts a status, so a change of a plant's storage locations never lifts
-// one unseen. A valid-from day without a status value is refused (422
-// materials.invalid_plant_status naming plants[i].status_valid_from).
+// one unseen. A plant's planned delivery time is kept alike (As built
+// S2l2): only an explicit null removes it. A valid-from day without a
+// status value is refused (422 materials.invalid_plant_status naming
+// plants[i].status_valid_from).
 func keptStatuses(m Material, plants []PlantInput) ([]PlantInput, error) {
 	out := make([]PlantInput, len(plants))
 	for i, p := range plants {
@@ -93,10 +95,14 @@ func keptStatuses(m Material, plants []PlantInput) ([]PlantInput, error) {
 			return nil, problem.Invalid("materials.invalid_plant_status", fmt.Sprintf("plants[%d].status_valid_from", i),
 				"A valid-from day is given with the plant's status.")
 		}
-		if have, ok := m.Plant(p.PlantID); ok && p.KeepStatus {
+		have, ok := m.Plant(p.PlantID)
+		if ok && p.KeepStatus {
 			p.Status, p.StatusValidFrom = have.Status, have.StatusValidFrom
 		}
-		p.KeepStatus = false
+		if ok && p.KeepPlannedDelivery {
+			p.PlannedDeliveryDays = have.PlannedDeliveryDays
+		}
+		p.KeepStatus, p.KeepPlannedDelivery = false, false
 		out[i] = p
 	}
 	return out, nil

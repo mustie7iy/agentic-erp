@@ -194,7 +194,7 @@ func sized(pl Plan, w *work, c counts) (Line, []lot, error) {
 			l.Schedule = append(l.Schedule, LotDue{Quantity: money.PlainQuantity(x.quantity), NeededBy: x.due})
 		}
 	}
-	if p, ok := m.Plant(w.run.PlantID); ok { // prepare planned only materials at the plant
+	if p, ok := m.Plant(w.run.PlantID); ok { // always: prepare plans only materials extended to the plant
 		l.dateBack(lots, p.PlannedDeliveryDays, w.day)
 	}
 	return l, lots, nil
