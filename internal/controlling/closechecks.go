@@ -36,13 +36,13 @@ type Unsettled struct {
 // Unsettled reads the legal entity's released internal orders that hold a
 // balance on an account up to the fiscal year and period in the leading
 // ledger, through a settlement run's own selection (runSelection), and
-// names the first limit of them by code. A settlement up to the period, single or a run's, leaves its order
-// nothing there, and its reversal gives it back. An order settled up to a
-// later period by a settlement in force is left out: that settlement moved
-// what it held up to this period too, and one of this period is refused
-// (notBeforeLastSettlement). A legal entity the caller may not act in is
-// an error, not "nothing unsettled": a check must not pass on what it
-// could not read.
+// names the first limit of them by code. A settlement up to the period,
+// single or a run's, leaves its order nothing there, and its reversal
+// gives it back. An order settled up to a later period by a settlement in
+// force is left out: that settlement moved what it held up to this period
+// too, and one of this period is refused (notBeforeLastSettlement). A
+// legal entity the caller may not act in is an error, not "nothing
+// unsettled": a check must not pass on what it could not read.
 func (CloseChecks) Unsettled(ctx context.Context, legalEntity uuid.UUID, fiscalYear, period int16, limit int) (Unsettled, error) {
 	tx, _, err := reqctx.Request(ctx)
 	if err != nil {
