@@ -79,7 +79,8 @@ func downRefused(t *testing.T, down string, tenant uuid.UUID, rows []stmt, want 
 // whose table its outcomes reference), batch 104S's of 000521 (a period
 // lot's date) and 000522 (similar duplicates), batch 103F's of 000526
 // and 000525 (a budget change's kinds and fiscal year) and batch 106S's
-// of 000527 (planned delivery times) revert what their
+// of 000527 (planned delivery times) and 000529 and 000528 (a delivery
+// closed short) revert what their
 // ups added, so that each up applies again after its down (06 §6.4: a
 // down reverts its up, and
 // TestMigrationsRevertCleanly, reverting the whole chain, would not see
@@ -134,6 +135,7 @@ func TestDownsRevert(t *testing.T) {
 		{[]string{"000518_count_difference_reasons"}, "inventory", "count_item_recount", "reason_code", ""},
 		{[]string{"000519_material_plant_status"}, "materials", "plant_data", "status", ""},
 		{[]string{"000526_validate_order_budget_change_kinds", "000525_order_budget_change_kinds"}, "controlling", "order_budget_change", "fiscal_year", ""},
+		{[]string{"000526_validate_delivery_closed_short", "000525_delivery_closed_short"}, "shipping", "outbound_delivery", "closed_short_date", ""},
 	} {
 		t.Run(c.names[len(c.names)-1], func(t *testing.T) {
 			tx, err := conn.Begin(ctx)

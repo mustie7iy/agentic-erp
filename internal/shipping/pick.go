@@ -61,7 +61,8 @@ func (e *Endpoints) Pick(ctx context.Context, id uuid.UUID, ifMatch func(int32) 
 // open reads a delivery of a company the caller may act in under its row
 // lock at the version the caller read, refusing one whose goods issue is
 // posted (409 shipping.goods_issued) or reversed
-// (shipping.goods_issue_reversed).
+// (shipping.goods_issue_reversed), and one closed short
+// (shipping.closed_short, S2b6).
 func open(ctx context.Context, tx pgx.Tx, id uuid.UUID, ifMatch func(int32) error) (Delivery, error) {
 	d, err := accessible(ctx, tx, id, true)
 	if err != nil {
@@ -76,6 +77,8 @@ func open(ctx context.Context, tx pgx.Tx, id uuid.UUID, ifMatch func(int32) erro
 			*d.MaterialDocumentNumber+"); it changes no more.")
 	case GoodsIssueReversed:
 		return Delivery{}, reversedAlready(d)
+	case ClosedShort:
+		return Delivery{}, closedShort(d)
 	}
 	return d, nil
 }

@@ -19,7 +19,8 @@ import (
 // What outbound deliveries hold of a sales order (ADR-0083 §4): the
 // shipping context takes quantities of an order's items into a delivery
 // (Ship) and, at its goods issue, gives them back and delivers what it
-// issued (S2b1). Sales keeps them as assignments
+// issued (S2b1), or, closing it short, gives back what it still holds
+// (CloseShort, S2b6). Sales keeps them as assignments
 // (sales.delivery_assignment), which the database adds to each item's
 // in_delivery_quantity, so an order change, an item's removal and the
 // order's cancellation are judged on them as on what is delivered.
@@ -276,6 +277,49 @@ func (e *Endpoints) Issue(ctx context.Context, in GoodsIssue) (Delivery, error) 
 		return Delivery{}, err
 	}
 	return d, recordDelivery(ctx, d, after, le, names[o.CustomerID].Number)
+}
+
+// ShortClosure is an outbound delivery closed short as sales records it
+// (S2b6; ADR-0083 As built S2b6): the order, the delivery by id and
+// number, the plant it ships from and what it still held of each order
+// item, in the item's unit, which goes back to the order.
+type ShortClosure struct {
+	OrderID        uuid.UUID
+	DeliveryID     uuid.UUID
+	DeliveryNumber string
+	PlantID        uuid.UUID
+	Items          []ItemQuantity
+}
+
+// CloseShort gives back to the order what an outbound delivery closed
+// short still held of its items (S2b6), in the request's transaction, as
+// Issue gives back what a goods issue did not issue: the order read under
+// its row lock (ADR-0008), then an assignment per item negating what the
+// delivery held, which the database takes off the item's quantity in
+// delivery, so it is open again for another delivery, moving the order's
+// version. Nothing is delivered, so billing bills nothing more; a credit
+// block does not stop it, as it ships nothing. Its audit record names the
+// delivery, as Ship's does. Shipping closes a delivery short once, under
+// the delivery's row lock taken before the order's, as the goods issue
+// takes them.
+func (e *Endpoints) CloseShort(ctx context.Context, in ShortClosure) error {
+	tx, p, err := reqctx.Request(ctx)
+	if err != nil {
+		return err
+	}
+	o, err := order(ctx, tx, in.OrderID, true)
+	if err != nil {
+		return fmt.Errorf("sales: sales order %s of outbound delivery %s: %w", in.OrderID, in.DeliveryNumber, err)
+	}
+	if err := assign(ctx, tx, p, held{order: o.ID, delivery: in.DeliveryID, number: in.DeliveryNumber, plant: in.PlantID}, in.Items, true); err != nil {
+		return err
+	}
+	detail := map[string]any{"document_number": o.DocumentNumber, "outbound_delivery_id": in.DeliveryID, "outbound_delivery_number": in.DeliveryNumber,
+		"items": shippedDetail(o, in.Items)}
+	if err := audit.Record(ctx, "sales.sales_order.close_delivery_short", "sales.sales_order", o.ID, detail); err != nil {
+		return fmt.Errorf("sales: record outbound delivery %s of sales order %s closed short: %w", in.DeliveryNumber, o.ID, err)
+	}
+	return nil
 }
 
 // insertIssue writes the goods issue's delivery of the order, numbered

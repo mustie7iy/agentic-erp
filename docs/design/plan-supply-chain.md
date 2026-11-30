@@ -1106,6 +1106,56 @@ issue is reversed on its own.
   and the planning run's demand by day, ADR-0083 As built S2b5 ("With
   S1c2, S2b4 and S2k3").
 
+#### S2b6 Closing a delivery short
+
+One item of the leaf "later: goods issue variants" left by S2b5 (lane
+delshort, 2026-11-30); what is left of it stays a leaf: picking by wave
+or bin, a warehouse system's partial goods issue and its closing short,
+a reason for the shortfall, a delivery nothing was issued of cancelled
+or deleted.
+
+**Capability.** A warehouse clerk closes a delivery its partial goods
+issues issued in part when the rest will not be picked (damaged, not
+found): picked down to what was issued, it is closed at that, with no
+goods issue of its own. Nothing is posted and no stock moves; what the
+delivery still held of the order is open on the order again, for another
+delivery or for the order's change, as a goods issue gives back what is
+not picked (S2b1). Billing bills what the partial goods issues issued.
+
+- **Adds:** `POST /v1/outbound-deliveries/{id}:closeShort` (`If-Match`,
+  the goods issue's permission, human-only); the delivery's status
+  `closed_short` and `closed_short_date`, also on OutboundDeliveryChanged;
+  `shipping.outbound_delivery.closed_short_date` (migrations 000525,
+  000526); sales' `Endpoints.CloseShort`, giving back what the delivery
+  held under the order's lock; the problem codes `shipping.closed_short`,
+  `shipping.nothing_issued` and `shipping.picked_not_issued`.
+- **Decided by default (ADR-0083 As built S2b6):** a status of its own,
+  not `goods_issued` (it has no goods issue, material document or cost
+  of its own); closed short only with something issued by a partial
+  goods issue not reversed (409 `shipping.nothing_issued`) and nothing
+  picked left to issue (409 `shipping.picked_not_issued`: the goods
+  issue issues it, or it is picked down first); no reason (deliveries
+  carry none; Later); the rest given back to the order whatever its
+  credit block, its confirmation and schedule lines unchanged; once
+  closed, its partial goods issues are still reversed and its proof of
+  delivery is confirmed, received from its last partial goods issue's
+  day not reversed (none once every one is reversed: 409
+  `shipping.nothing_issued`).
+- **Walkthrough:** `step_goods_issue` (`goods_issue_short`): a delivery
+  of 5 brackets issued 3, closing short refused while the 2 are picked,
+  picked down and closed short: nothing posted, the 2 open on the order
+  again; the order reduced to the 3 delivered, then billed for them.
+- **Acceptance:** the delivery closes once, at what was issued; no stock
+  or posting changes; the order item's quantity in delivery falls by
+  what the delivery held and is open again; billing bills the issued
+  quantity; a delivery nothing was issued of, or with picked quantity
+  not issued, is refused.
+- **Later:** a warehouse system closing a delivery short; a reason for
+  the shortfall; picking down and closing in one call; a delivery
+  nothing was issued of cancelled or deleted.
+- **As built** (2026-11-30): ADR-0083 As built S2b6, migrations 000525
+  and 000526, walkthrough step 143 (`goods_issue_short`).
+
 #### S2a2 Proof of delivery confirmed by a person
 
 One item of the leaf "later: delivery variants" (lane podproof,

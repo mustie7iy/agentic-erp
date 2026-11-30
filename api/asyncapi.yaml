@@ -5302,13 +5302,14 @@ components:
     OutboundDeliveryChanged:
       name: OutboundDeliveryChanged
       title: Outbound delivery changed
-      summary: An outbound delivery was created, picked, goods-issued or its goods issue reversed.
+      summary: An outbound delivery was created, picked, goods-issued, closed short or its goods issue reversed.
       description: |
         Emitted when an outbound delivery is created, when its picking is
         recorded, when its goods issue is posted and when it is reversed,
-        when a partial goods issue of it is posted or reversed, and when the
-        customer's receipt of it is confirmed or the confirmation corrected
-        (ADR-0083, S2a, S2b1, S2b3, S2b5, S2a2):
+        when a partial goods issue of it is posted or reversed, when it is
+        closed short, and when the customer's receipt of it is confirmed or
+        the confirmation corrected (ADR-0083, S2a, S2b1, S2b3, S2b5, S2b6,
+        S2a2):
         the delivery as it is after the change, its number, company, sales
         order and customer by id and number (never by name), plant and
         storage location by id and code, status and picking status, and
@@ -7125,7 +7126,7 @@ components:
         plant_code: {type: string, description: "The plant's code."}
         storage_location_id: {$ref: '#/components/schemas/Uuid', description: 'The storage location it ships from: `tenancy.org_unit.id`.'}
         storage_location_code: {type: string, description: "The storage location's code."}
-        status: {type: string, description: 'Open enum: created, goods_issued, goods_issue_reversed.'}
+        status: {type: string, description: 'Open enum: created, goods_issued, goods_issue_reversed, closed_short.'}
         picking_status: {type: string, description: 'Open enum: not_picked, partly_picked, picked.'}
         goods_issue_date:
           description: "The company's date its goods issue was posted on; null before."
@@ -7232,6 +7233,11 @@ components:
                       material_document_id: {$ref: '#/components/schemas/Uuid', description: "The reversal's material document (602)."}
                       material_document_number: {type: string, description: "That document's number."}
                   - type: 'null'
+        closed_short_date:
+          description: "The company's date it was closed short on (S2b6; ADR-0083 As built S2b6): its partial goods issues issued part of it and what it held is open on the order again; null while it is not. Not required (ADR-0041)."
+          oneOf:
+            - $ref: '#/components/schemas/Date'
+            - type: 'null'
         goods_issue_reversal:
           description: "Once its goods issue is reversed (S2b3; ADR-0083 As built S2b3): the company's `date` it was reversed on and the reversal's material document (602) by `material_document_id` and `material_document_number`; null before. Not required (ADR-0041)."
           oneOf:

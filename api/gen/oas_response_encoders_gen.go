@@ -13045,6 +13045,216 @@ func encodeCloseInternalOrderResponse(response CloseInternalOrderRes, w http.Res
 	}
 }
 
+func encodeCloseOutboundDeliveryShortResponse(response CloseOutboundDeliveryShortRes, w http.ResponseWriter, span trace.Span) error {
+	switch response := response.(type) {
+	case *CloseOutboundDeliveryShortOKHeaders:
+		w.Header().Set("Content-Type", "application/json; charset=utf-8")
+		w.Header().Set("Access-Control-Expose-Headers", "Etag,Idempotent-Replayed")
+		// Encoding response headers.
+		{
+			h := uri.NewHeaderEncoder(w.Header())
+			// Encode "ETag" header.
+			{
+				cfg := uri.HeaderParameterEncodingConfig{
+					Name:    "ETag",
+					Explode: false,
+				}
+				if err := h.EncodeParam(cfg, func(e uri.Encoder) error {
+					if val, ok := response.ETag.Get(); ok {
+						return e.EncodeValue(conv.StringToString(val))
+					}
+					return nil
+				}); err != nil {
+					return errors.Wrap(err, "encode ETag header")
+				}
+			}
+			// Encode "Idempotent-Replayed" header.
+			{
+				cfg := uri.HeaderParameterEncodingConfig{
+					Name:    "Idempotent-Replayed",
+					Explode: false,
+				}
+				if err := h.EncodeParam(cfg, func(e uri.Encoder) error {
+					if val, ok := response.IdempotentReplayed.Get(); ok {
+						return e.EncodeValue(conv.BoolToString(val))
+					}
+					return nil
+				}); err != nil {
+					return errors.Wrap(err, "encode Idempotent-Replayed header")
+				}
+			}
+		}
+		w.WriteHeader(200)
+
+		e := new(jx.Encoder)
+		response.Response.Encode(e)
+		if _, err := e.WriteTo(w); err != nil {
+			return errors.Wrap(err, "write")
+		}
+
+		return nil
+
+	case *CloseOutboundDeliveryShortBadRequest:
+		w.Header().Set("Content-Type", "application/problem+json")
+		w.WriteHeader(400)
+
+		e := new(jx.Encoder)
+		response.Encode(e)
+		if _, err := e.WriteTo(w); err != nil {
+			return errors.Wrap(err, "write")
+		}
+
+		return nil
+
+	case *UnauthorizedHeaders:
+		w.Header().Set("Content-Type", "application/problem+json")
+		w.Header().Set("Access-Control-Expose-Headers", "Www-Authenticate")
+		// Encoding response headers.
+		{
+			h := uri.NewHeaderEncoder(w.Header())
+			// Encode "WWW-Authenticate" header.
+			{
+				cfg := uri.HeaderParameterEncodingConfig{
+					Name:    "WWW-Authenticate",
+					Explode: false,
+				}
+				if err := h.EncodeParam(cfg, func(e uri.Encoder) error {
+					if val, ok := response.WWWAuthenticate.Get(); ok {
+						return e.EncodeValue(conv.StringToString(val))
+					}
+					return nil
+				}); err != nil {
+					return errors.Wrap(err, "encode WWW-Authenticate header")
+				}
+			}
+		}
+		w.WriteHeader(401)
+
+		e := new(jx.Encoder)
+		response.Response.Encode(e)
+		if _, err := e.WriteTo(w); err != nil {
+			return errors.Wrap(err, "write")
+		}
+
+		return nil
+
+	case *CloseOutboundDeliveryShortForbidden:
+		w.Header().Set("Content-Type", "application/problem+json")
+		w.WriteHeader(403)
+
+		e := new(jx.Encoder)
+		response.Encode(e)
+		if _, err := e.WriteTo(w); err != nil {
+			return errors.Wrap(err, "write")
+		}
+
+		return nil
+
+	case *CloseOutboundDeliveryShortNotFound:
+		w.Header().Set("Content-Type", "application/problem+json")
+		w.WriteHeader(404)
+
+		e := new(jx.Encoder)
+		response.Encode(e)
+		if _, err := e.WriteTo(w); err != nil {
+			return errors.Wrap(err, "write")
+		}
+
+		return nil
+
+	case *ConflictHeaders:
+		w.Header().Set("Content-Type", "application/problem+json")
+		w.Header().Set("Access-Control-Expose-Headers", "Retry-After")
+		// Encoding response headers.
+		{
+			h := uri.NewHeaderEncoder(w.Header())
+			// Encode "Retry-After" header.
+			{
+				cfg := uri.HeaderParameterEncodingConfig{
+					Name:    "Retry-After",
+					Explode: false,
+				}
+				if err := h.EncodeParam(cfg, func(e uri.Encoder) error {
+					if val, ok := response.RetryAfter.Get(); ok {
+						return e.EncodeValue(conv.Int32ToString(val))
+					}
+					return nil
+				}); err != nil {
+					return errors.Wrap(err, "encode Retry-After header")
+				}
+			}
+		}
+		w.WriteHeader(409)
+
+		e := new(jx.Encoder)
+		response.Response.Encode(e)
+		if _, err := e.WriteTo(w); err != nil {
+			return errors.Wrap(err, "write")
+		}
+
+		return nil
+
+	case *CloseOutboundDeliveryShortPreconditionFailed:
+		w.Header().Set("Content-Type", "application/problem+json")
+		w.WriteHeader(412)
+
+		e := new(jx.Encoder)
+		response.Encode(e)
+		if _, err := e.WriteTo(w); err != nil {
+			return errors.Wrap(err, "write")
+		}
+
+		return nil
+
+	case *CloseOutboundDeliveryShortPreconditionRequired:
+		w.Header().Set("Content-Type", "application/problem+json")
+		w.WriteHeader(428)
+
+		e := new(jx.Encoder)
+		response.Encode(e)
+		if _, err := e.WriteTo(w); err != nil {
+			return errors.Wrap(err, "write")
+		}
+
+		return nil
+
+	case *TooManyRequestsHeaders:
+		w.Header().Set("Content-Type", "application/problem+json")
+		w.Header().Set("Access-Control-Expose-Headers", "Retry-After")
+		// Encoding response headers.
+		{
+			h := uri.NewHeaderEncoder(w.Header())
+			// Encode "Retry-After" header.
+			{
+				cfg := uri.HeaderParameterEncodingConfig{
+					Name:    "Retry-After",
+					Explode: false,
+				}
+				if err := h.EncodeParam(cfg, func(e uri.Encoder) error {
+					if val, ok := response.RetryAfter.Get(); ok {
+						return e.EncodeValue(conv.Int32ToString(val))
+					}
+					return nil
+				}); err != nil {
+					return errors.Wrap(err, "encode Retry-After header")
+				}
+			}
+		}
+		w.WriteHeader(429)
+
+		e := new(jx.Encoder)
+		response.Response.Encode(e)
+		if _, err := e.WriteTo(w); err != nil {
+			return errors.Wrap(err, "write")
+		}
+
+		return nil
+
+	default:
+		return errors.Errorf("unexpected response type: %T", response)
+	}
+}
+
 func encodeClosePurchaseOrderResponse(response ClosePurchaseOrderRes, w http.ResponseWriter, span trace.Span) error {
 	switch response := response.(type) {
 	case *UpdatePurchaseOrderOKHeaders:
@@ -14721,7 +14931,7 @@ func encodeConfirmMaterialChangeNotDuplicateResponse(response ConfirmMaterialCha
 
 func encodeConfirmOutboundDeliveryProofOfDeliveryResponse(response ConfirmOutboundDeliveryProofOfDeliveryRes, w http.ResponseWriter, span trace.Span) error {
 	switch response := response.(type) {
-	case *ConfirmOutboundDeliveryProofOfDeliveryOKHeaders:
+	case *CloseOutboundDeliveryShortOKHeaders:
 		w.Header().Set("Content-Type", "application/json; charset=utf-8")
 		w.Header().Set("Access-Control-Expose-Headers", "Etag,Idempotent-Replayed")
 		// Encoding response headers.
@@ -96160,7 +96370,7 @@ func encodePauseWebhookSubscriptionResponse(response PauseWebhookSubscriptionRes
 
 func encodePickOutboundDeliveryResponse(response PickOutboundDeliveryRes, w http.ResponseWriter, span trace.Span) error {
 	switch response := response.(type) {
-	case *ConfirmOutboundDeliveryProofOfDeliveryOKHeaders:
+	case *CloseOutboundDeliveryShortOKHeaders:
 		w.Header().Set("Content-Type", "application/json; charset=utf-8")
 		w.Header().Set("Access-Control-Expose-Headers", "Etag,Idempotent-Replayed")
 		// Encoding response headers.
@@ -98844,7 +99054,7 @@ func encodePostJournalEntryResponse(response PostJournalEntryRes, w http.Respons
 
 func encodePostOutboundDeliveryGoodsIssueResponse(response PostOutboundDeliveryGoodsIssueRes, w http.ResponseWriter, span trace.Span) error {
 	switch response := response.(type) {
-	case *ConfirmOutboundDeliveryProofOfDeliveryOKHeaders:
+	case *CloseOutboundDeliveryShortOKHeaders:
 		w.Header().Set("Content-Type", "application/json; charset=utf-8")
 		w.Header().Set("Access-Control-Expose-Headers", "Etag,Idempotent-Replayed")
 		// Encoding response headers.
@@ -99066,7 +99276,7 @@ func encodePostOutboundDeliveryGoodsIssueResponse(response PostOutboundDeliveryG
 
 func encodePostOutboundDeliveryPartialGoodsIssueResponse(response PostOutboundDeliveryPartialGoodsIssueRes, w http.ResponseWriter, span trace.Span) error {
 	switch response := response.(type) {
-	case *ConfirmOutboundDeliveryProofOfDeliveryOKHeaders:
+	case *CloseOutboundDeliveryShortOKHeaders:
 		w.Header().Set("Content-Type", "application/json; charset=utf-8")
 		w.Header().Set("Access-Control-Expose-Headers", "Etag,Idempotent-Replayed")
 		// Encoding response headers.
@@ -107933,7 +108143,7 @@ func encodeReleaseInternalOrderResponse(response ReleaseInternalOrderRes, w http
 
 func encodeReleaseOutboundDeliveryTradeComplianceBlockResponse(response ReleaseOutboundDeliveryTradeComplianceBlockRes, w http.ResponseWriter, span trace.Span) error {
 	switch response := response.(type) {
-	case *ConfirmOutboundDeliveryProofOfDeliveryOKHeaders:
+	case *CloseOutboundDeliveryShortOKHeaders:
 		w.Header().Set("Content-Type", "application/json; charset=utf-8")
 		w.Header().Set("Access-Control-Expose-Headers", "Etag,Idempotent-Replayed")
 		// Encoding response headers.
@@ -116786,7 +116996,7 @@ func encodeReverseMaterialDocumentResponse(response ReverseMaterialDocumentRes, 
 
 func encodeReverseOutboundDeliveryGoodsIssueResponse(response ReverseOutboundDeliveryGoodsIssueRes, w http.ResponseWriter, span trace.Span) error {
 	switch response := response.(type) {
-	case *ConfirmOutboundDeliveryProofOfDeliveryOKHeaders:
+	case *CloseOutboundDeliveryShortOKHeaders:
 		w.Header().Set("Content-Type", "application/json; charset=utf-8")
 		w.Header().Set("Access-Control-Expose-Headers", "Etag,Idempotent-Replayed")
 		// Encoding response headers.
@@ -117008,7 +117218,7 @@ func encodeReverseOutboundDeliveryGoodsIssueResponse(response ReverseOutboundDel
 
 func encodeReverseOutboundDeliveryPartialGoodsIssueResponse(response ReverseOutboundDeliveryPartialGoodsIssueRes, w http.ResponseWriter, span trace.Span) error {
 	switch response := response.(type) {
-	case *ConfirmOutboundDeliveryProofOfDeliveryOKHeaders:
+	case *CloseOutboundDeliveryShortOKHeaders:
 		w.Header().Set("Content-Type", "application/json; charset=utf-8")
 		w.Header().Set("Access-Control-Expose-Headers", "Etag,Idempotent-Replayed")
 		// Encoding response headers.
