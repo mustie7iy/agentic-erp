@@ -6141,13 +6141,13 @@
      {
       "s": "D",
       "t": "S2f3 A company can refuse goods issues from an expired batch: with its configuration's batch expiry check on (tier 2, off by default), a delivery's goods issue and its partial goods issues (601) and a person's issue to a cost center (201) naming a batch whose expiry date is before the posting's day are refused, naming the batch and its date; a batch expiring that day or with no expiry date is issued, and scrapping, transfers, returns to the supplier, counts and reversals still move expired stock",
-      "r": "S2f3 · docs/design/plan-supply-chain.md §S2f, S2f3 · ADR-0082 As built S2f3 · config companies[].batches.expiry_check, config.Company.ChecksBatchExpiry · internal/inventory/expiry.go · inventory.batch_expired on createMaterialDocument, postOutboundDeliveryGoodsIssue, postOutboundDeliveryPartialGoodsIssue · TestExpiryMovementTypes, TestExpiredBatches, TestBatchExpiryAtIssue, TestBatchExpiryOff, TestDeliveryBatchExpiry, TestGoodsIssueBatchExpiry · walkthrough step_batches (step 149)",
+      "r": "S2f3 · docs/design/plan-supply-chain.md §S2f, S2f3 · ADR-0082 As built S2f3 · config companies[].batches.expiry_check, config.Company.ChecksBatchExpiry · internal/inventory/expiry.go · inventory.batch_expired on createMaterialDocument, postOutboundDeliveryGoodsIssue, postOutboundDeliveryPartialGoodsIssue · TestExpiryMovementTypes, TestExpiredBatches, TestBatchExpiryAtIssue, TestBatchExpiryOff, TestDeliveryBatchExpiry, TestGoodsIssueBatchExpiry · integration (batch 105S): TestExpiredStockBetweenStockTypes, TestExpiredBatchReturnedToSupplier, TestPromiseOnExpiredStock · walkthrough step_batches (step 149, the check switched off again after it)",
       "src": "po:2026-11-17 · adr:ADR-0082",
       "c": []
      },
      {
       "s": "T",
-      "t": "later: batch variants: batches in stock transport orders (an intercompany one's 643 goods issue included, which still refuses a batch-managed material), counts, the SAP stock take-over and a WMS-reported goods receipt or goods issue (refused for a batch-managed material until then), batches named at picking, internal batch numbers, batch dates changed, batch status, a minimum remaining shelf life per customer, stock by batch as at a date, transfer to another batch (309), classification, batch determination (FEFO), where-used lists and recall (after the plan's slices; product owner 2026-11-17; an expired batch's check at goods issue split off as S2f3)",
+      "t": "later: batch variants: batches in stock transport orders (an intercompany one's 643 goods issue included, which still refuses a batch-managed material), counts, the SAP stock take-over and a WMS-reported goods receipt or goods issue (refused for a batch-managed material until then), batches named at picking, internal batch numbers, batch dates changed, batch status, a minimum remaining shelf life per customer, a shelf life check at goods receipt, stock by batch as at a date, transfer to another batch (309), classification, batch determination (FEFO), where-used lists and recall (after the plan's slices; product owner 2026-11-17; an expired batch's check at goods issue split off as S2f3)",
       "r": "docs/design/plan-supply-chain.md §S2f, Later",
       "src": "baseline",
       "c": []
@@ -6393,13 +6393,13 @@
      {
       "s": "D",
       "t": "A recheck on a changed requested date: a change of a confirmed order's requested delivery date checks again, for the new date and by the existing rules (stock, lead time, later confirmation as configured), the items of a material with a replenishment lead time at the order's plant, as a change of quantity checks the items it changes; what is delivered or in delivery keeps its confirmation and a part on the lead time its day, an item of a material without a lead time and a cleared date check nothing again",
-      "r": "S2j4 · docs/design/plan-supply-chain.md §S2j4 · ADR-0082 As built S2j4 · changeSalesOrder (description) · sales rechecked, plan.narrowed · TestRecheckOnADateChange, TestRecheckOfALaterLine, TestRecheckOnALaterDay, TestHeld, TestDateChangeAndConfirmationRace, TestRecheckOnADateChangeDatabaseFailures, TestLaterLineOnAChange · walkthrough step_available_to_promise (date_recheck, step 150)",
+      "r": "S2j4 · docs/design/plan-supply-chain.md §S2j4 · ADR-0082 As built S2j4 · changeSalesOrder (description) · sales rechecked, plan.narrowed · TestRecheckOnADateChange, TestRecheckOfALaterLine, TestRecheckOnALaterDay, TestHeld, TestDateChangeAndConfirmationRace, TestRecheckOnADateChangeDatabaseFailures, TestLaterLineOnAChange · integration (batch 105S): TestDateRecheckOfABlockedMaterial · walkthrough step_available_to_promise (date_recheck, step 150)",
       "src": "po:2026-11-17 · adr:ADR-0082",
       "c": []
      },
      {
       "s": "T",
-      "t": "later: ATP variants: back-order processing, product allocation, global ATP across plants, planned receipts in the check, a recheck when stock arrives sooner, an order without a requested date confirmed later, a delivery due list by schedule line, schedule lines on the order's output and events, the lead time from planned delivery and goods receipt processing times, working-day calendars (after the plan's slices; product owner 2026-11-17; checking with the replenishment lead time split off as S2j2, confirmation on a later date than asked for as S2j3, a recheck on a changed requested date as S2j4)",
+      "t": "later: ATP variants: back-order processing, product allocation, global ATP across plants, planned receipts in the check, a recheck when stock arrives sooner, expired batches left out of the stock the check counts, an order without a requested date confirmed later, a delivery due list by schedule line, schedule lines on the order's output and events, the lead time from planned delivery and goods receipt processing times, working-day calendars (after the plan's slices; product owner 2026-11-17; checking with the replenishment lead time split off as S2j2, confirmation on a later date than asked for as S2j3, a recheck on a changed requested date as S2j4)",
       "r": "docs/design/plan-supply-chain.md §S2j, Later; §S2j2, Later; §S2j3, Later; §S2j4, Later",
       "src": "baseline",
       "c": []

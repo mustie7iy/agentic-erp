@@ -1554,8 +1554,13 @@ storage location's.
   from a batch expiring that day or later or never; scrapping (551),
   transfers, returns to the supplier, counts and reversals still move
   expired stock; with it off, nothing changes. **Later:** the batch
-  variants left, a minimum remaining shelf life per customer, batch
-  status and batch determination (FEFO) among them.
+  variants left, a minimum remaining shelf life per customer, a shelf
+  life check at goods receipt, batch status and batch determination
+  (FEFO) among them. **Integration** (batch 105S): a reason a 201
+  requires is asked before the expiry; an expired batch answers
+  `inventory.batch_expired` whichever stock type holds it; expired stock
+  moves between stock types and goes back to the supplier; step 149
+  switches the check off again after it (ADR-0082 As built S2f3).
 
 ### S2g Serial numbers
 
@@ -1830,8 +1835,8 @@ reaches it.
   time, later confirmation as configured), as it checks the items whose
   quantity it changes. What is delivered or in delivery keeps its
   confirmation, and a part on the lead time keeps its day where the lead
-  time counted from the change's day would end later; an item of a material without a lead time, and a cleared
-  date, check nothing again.
+  time counted from the change's day would end later; an item of a
+  material without a lead time, and a cleared date, check nothing again.
 - **Walkthrough:** extends `step_available_to_promise` (`date_recheck`).
   **Acceptance:** an order confirmed the stock alone, its date moved
   past the lead time, is confirmed in full on the new date; one with a
@@ -1839,9 +1844,13 @@ reaches it.
   the new date.
 - **Later:** a recheck when stock arrives sooner (back-order
   processing), planned receipts in the check, a promise taken back when
-  the date moves sooner where the company does not confirm later.
+  the date moves sooner where the company does not confirm later,
+  expired batches left out of the stock the check counts.
 - **As built** (2026-11-29): ADR-0082 As built S2j4, walkthrough step
-  150.
+  150. **Integration** (batch 105S): an item of a material a status now
+  refuses for sales is checked again on a date change as before (only
+  new items are refused); a promise can rest on an expired batch's stock
+  (ADR-0082 As built S2j4).
 
 ### S2k MRP net requirements
 

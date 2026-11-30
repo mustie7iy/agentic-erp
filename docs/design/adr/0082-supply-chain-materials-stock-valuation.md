@@ -2143,6 +2143,21 @@ movement type, from memory, for the SAP specialist):
   (shipping). Walkthrough step 149 (`step_batches`, `batch_expiry`):
   Maple checks batch expiry; 5 tubes of a lot that expired a month ago
   are refused to maintenance and the same 5 leave from a good lot.
+- **Integration (batch 105S)**: with reasons required on the 201
+  (S1c2), an item without one is refused for it first
+  (`inventory.movement_reason_required`), then for the expiry. The check
+  reads the batch's dates before the posting's locks and its stock, so an
+  expired batch answers `inventory.batch_expired` whichever stock type
+  holds it, and a batch that has not expired, held in blocked or quality
+  inspection stock alone, answers `inventory.insufficient_stock` (S1c3);
+  expired stock moves between every pair of stock types
+  (`TestExpiredStockBetweenStockTypes`) and goes back to the supplier,
+  122, with its reversal (`TestExpiredBatchReturnedToSupplier`). Each
+  part of a delivery's goods issue is its own `IssueForDelivery`, dated
+  and checked on the company's day it is posted. A count carries no
+  batch yet (a count of a batch-managed material is refused), and 701
+  and 702 are not marked `expiry`. Walkthrough step 149 switches the
+  check off again after `batch_expiry`, its default.
 - **Later**: a minimum remaining shelf life per customer, a shelf life
   check at goods receipt, batch status, batch determination (FEFO), and
   the check on a stock transport order's issue once it carries batches.
@@ -2481,9 +2496,10 @@ memory, for the SAP specialist):
   with as much of it on the lead time as rested on it before, less the
   stock that arrived since, until the day it did; a check of stock alone
   never moves a promise onto the lead time. A change of the requested
-  date alone checks nothing again (S2j); a recheck on it is Later, with
-  confirmation on a later date than asked for (schedule lines at the lead
-  time's end) and planned receipts in the check (built as S2j4, below).
+  date alone checks nothing again (S2j); a recheck on it is Later (built
+  as S2j4, below), with confirmation on a later date than asked for
+  (schedule lines at the lead time's end, S2j3) and planned receipts in
+  the check.
 - **Locks**: unchanged. The lead times are read after the materials'
   locks (before them since S2j4, below) (`database.LockTenant` `sales.availability`), under which the
   demand and stock are read; the goods issue reversal takes the same
@@ -2702,9 +2718,20 @@ specialist):
   weeks: the order of 12, 8 of them in delivery, is confirmed in one
   line of 12 on the new date, and the order of 5, confirmed none, in
   full, all 5 on the lead time.
+- **Integration (batch 105S)**: a material status refusing sales at the
+  plant (S1a5) refuses new items alone, so an item confirmed before the
+  status is checked again on a date change and confirmed by the rules
+  above, as a change of its quantity is (`TestDateRecheckOfABlockedMaterial`,
+  shipping). The stock the check counts is every batch's, an expired
+  one's too (S2f3 refuses its goods issue, not its promise): an order can
+  be confirmed from stock the delivery's goods issue then may not take
+  where the company checks batch expiry (`TestPromiseOnExpiredStock`);
+  leaving expired batches out of the check is Later, with the ATP
+  variants.
 - **Later**: a recheck when stock arrives sooner (back-order
   processing), planned receipts in the check, a promise taken back when
-  the date moves sooner where the company does not confirm later.
+  the date moves sooner where the company does not confirm later,
+  expired batches left out of the stock the check counts.
 
 ### Planning (2026-11-21)
 

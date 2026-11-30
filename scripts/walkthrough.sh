@@ -17585,26 +17585,14 @@ step_batches() {
 # ago and one good for a year (dates from TODAY, so the step holds on any
 # day). Maintenance's issue of 5 tubes of the expired lot is refused,
 # naming the lot and its date, and moves nothing; the same 5 leave from
-# the good lot.
+# the good lot. Ada then switches the check off again, its default, so
+# later steps issue as before (batch 105S).
 batch_expiry() {
-  local sealant=$1 center=$2 base cr expired good
+  local sealant=$1 center=$2 expired good
   as ada
   say "Maple will not consume or ship a lot past its expiry date (SAP's shelf life expiration date check, from memory)."
   say "Ada proposes that its goods issues check it; it posts nothing: tier 2."
-  QUIET=1 api 200 '' listConfigVersions -p is_active=true
-  base=$(field '.items[0].number')
-  jq --arg cc "$CC" "{title: \"Check batch expiry at goods issue\", rationale: \"No expired lot consumed or shipped (S2f3)\", base_version: $base,
-    proposed: (.items[0].document | .companies |= map(if .code == \$cc then .batches.expiry_check = true else . end))}" \
-    "$WORK/last.json" >"$WORK/batch_expiry.json"
-  api 201 '"change request \(.number), \(.status): \(.title)"' createChangeRequest -body @batch_expiry.json
-  cr=$(field .id)
-  api 200 '"\(.status), tier \(.tier): \([.items[].path] | join(", "))"' submitChangeRequest -p "id=$cr" -if-match "$ETAG"
-  expect "the change's tier" "$(field .tier)" 2
-  approve priya "$(field .workflow_request_id)" "Expired lots are scrapped, never used"
-  as ada
-  QUIET=1 api 200 '' getChangeRequest -p "id=$cr"
-  api 200 '"\(.status): configuration version \(.activated_version)"' activateChangeRequest -p "id=$cr" -if-match "$ETAG"
-  expect "status after activation" "$(field .status)" active
+  expiry_check on
   as wade
   say "Wade receives 5 tubes each of lot L2608E, expired a month ago, and lot L2611G, good for a year:"
   api 201 '"batch \(.number): made \(.manufacture_date), expires \(.expiry_date)"' createBatch -body "{\"material_id\": \"$sealant\",
@@ -17631,6 +17619,30 @@ batch_expiry() {
   QUIET=1 api 200 '' listBatchStock -p "material_id=$sealant" -p "storage_location_id=$MAIN_STORE"
   expect "the main store's stock by batch" "$(field '[.items[] | "\(.batch_number) \(.quantity.value)"] | sort | join(", ")')" \
     "L2608E 5, L2611A 20, L2611B 20"
+  as ada
+  say "Ada switches the check off again, as it is by default, so the later steps issue as before:"
+  expiry_check off
+}
+
+# expiry_check on|off has Ada switch Maple's batch expiry check at goods
+# issue (companies[].batches.expiry_check, S2f3) on, or off as it is by
+# default, through a governed change, tier 2, which Priya approves.
+expiry_check() {
+  local base cr
+  QUIET=1 api 200 '' listConfigVersions -p is_active=true
+  base=$(field '.items[0].number')
+  jq --arg cc "$CC" --arg on "$1" "{title: \"Batch expiry check at goods issue: \\(\$on)\", rationale: \"No expired lot consumed or shipped (S2f3)\",
+    base_version: $base, proposed: (.items[0].document | .companies |= map(if .code != \$cc then . elif \$on == \"on\"
+      then .batches.expiry_check = true else del(.batches) end))}" "$WORK/last.json" >"$WORK/batch_expiry.json"
+  api 201 '"change request \(.number), \(.status): \(.title)"' createChangeRequest -body @batch_expiry.json
+  cr=$(field .id)
+  api 200 '"\(.status), tier \(.tier): \([.items[].path] | join(", "))"' submitChangeRequest -p "id=$cr" -if-match "$ETAG"
+  expect "the change's tier" "$(field .tier)" 2
+  approve priya "$(field .workflow_request_id)" "Expired lots are scrapped, never used"
+  as ada
+  QUIET=1 api 200 '' getChangeRequest -p "id=$cr"
+  api 200 '"\(.status): configuration version \(.activated_version)"' activateChangeRequest -p "id=$cr" -if-match "$ETAG"
+  expect "status after activation" "$(field .status)" active
 }
 
 # step_available_to_promise is S2j (ADR-0082 As built S2j,

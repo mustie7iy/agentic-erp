@@ -26,10 +26,17 @@ type expiryEnv struct {
 
 func expirySetup(t *testing.T, check bool) expiryEnv {
 	t.Helper()
+	return expirySetupWith(t, func(c *config.Config) { c.Company("2000").Batches.ExpiryCheck = check })
+}
+
+// expirySetupWith is expirySetup under the configuration configure sets
+// besides.
+func expirySetupWith(t *testing.T, configure func(*config.Config)) expiryEnv {
+	t.Helper()
 	e := batchEnv{env: setupConfigured(t, func(c *config.Config) {
 		valued(c)
 		c.Company("2000").AccountDetermination.Inventory[0].CostOfGoodsSold = "515000" // a delivery's goods issue posts to it
-		c.Company("2000").Batches.ExpiryCheck = check
+		configure(c)
 	}, batchPerms...)}
 	e.sealant = e.batchMaterial(t, "Thread sealant")
 	e.l2 = e.batch(t, e.sealant, "L2", "2026-11-10", "")["id"].(string)
