@@ -26,6 +26,17 @@ const (
 // procedures are the lot sizing procedures a plan may name.
 var procedures = map[string]bool{LotForLot: true, FixedLot: true, ReplenishToMaximum: true, Daily: true, Weekly: true, Monthly: true}
 
+// The days a period procedure's lots are needed by (period.go): its
+// period's first requirement date, the default, or its period's first
+// day.
+const (
+	FirstRequirement = "first_requirement"
+	PeriodStart      = "period_start"
+)
+
+// lotDates are the days a plan may date its period lots by.
+var lotDates = map[string]bool{FirstRequirement: true, PeriodStart: true}
+
 // periodic reports whether the procedure sizes by period.
 func (l LotSizing) periodic() bool {
 	return l.Procedure == Daily || l.Procedure == Weekly || l.Procedure == Monthly
@@ -41,9 +52,11 @@ const MaxLots = 100
 // plain decimals in the material's base unit, nil when not given: Fixed
 // the fixed procedure's lot, MaximumLevel the replenish-to-maximum
 // procedure's stock level, and the bounds and rounding value of the
-// other two.
+// other two; and the day a period procedure's lots are needed by
+// (LotDate: FirstRequirement or PeriodStart, the former for the other
+// procedures).
 type LotSizing struct {
-	Procedure                                       string
+	Procedure, LotDate                              string
 	Fixed, MaximumLevel, Minimum, Maximum, Rounding *string
 }
 
@@ -59,10 +72,10 @@ type lotField struct {
 	value *string
 }
 
-// auditOf is a lot sizing as an audit record holds it: its procedure and
-// the quantities given.
+// auditOf is a lot sizing as an audit record holds it: its procedure,
+// the day its period lots are needed by and the quantities given.
 func (l LotSizing) auditOf() map[string]any {
-	out := map[string]any{"lot_size": l.Procedure}
+	out := map[string]any{"lot_size": l.Procedure, "period_lot_date": l.LotDate}
 	for _, f := range l.lotFields() {
 		if f.value != nil {
 			out[f.name] = *f.value
@@ -71,10 +84,11 @@ func (l LotSizing) auditOf() map[string]any {
 	return out
 }
 
-// same reports whether two lot sizings are one: the same procedure and
-// the same quantities given ("40" and "40.0" alike).
+// same reports whether two lot sizings are one: the same procedure, the
+// same day for period lots and the same quantities given ("40" and
+// "40.0" alike).
 func (l LotSizing) same(o LotSizing) bool {
-	if l.Procedure != o.Procedure {
+	if l.Procedure != o.Procedure || l.LotDate != o.LotDate {
 		return false
 	}
 	a, b := l.lotFields(), o.lotFields()
@@ -92,11 +106,15 @@ func (l LotSizing) same(o LotSizing) bool {
 // given exactly with the fixed procedure and the maximum stock level,
 // not below the reorder point, exactly with replenishing to it; no
 // bounds or rounding with a fixed lot; the minimum lot size not above
-// the maximum, and both multiples of the rounding value (422
+// the maximum, and both multiples of the rounding value; a known period
+// lot date, the period's start with a period procedure alone (422
 // mrp.invalid_lot_size naming the field).
 func (l LotSizing) check(reorderPoint string) error {
 	if !procedures[l.Procedure] {
 		return problem.Invalid("mrp.invalid_lot_size", "lot_size", "lot_for_lot, fixed, replenish_to_maximum, daily, weekly or monthly")
+	}
+	if !lotDates[l.LotDate] {
+		return problem.Invalid("mrp.invalid_lot_size", "period_lot_date", "first_requirement or period_start")
 	}
 	for _, f := range l.lotFields() {
 		if f.value != nil && money.PositiveQuantity(*f.value) != nil {
@@ -118,6 +136,8 @@ func (l LotSizing) consistent(reorderPoint string) error {
 		return invalid("maximum_stock_level", "Given with lot_size replenish_to_maximum, and only with it (send null to remove it).")
 	case l.MaximumLevel != nil && money.ParseRat(*l.MaximumLevel).Cmp(money.ParseRat(reorderPoint)) < 0:
 		return invalid("maximum_stock_level", "Not below the reorder point "+reorderPoint+".")
+	case l.LotDate == PeriodStart && !l.periodic():
+		return invalid("period_lot_date", "period_start is given with lot_size daily, weekly or monthly alone (send first_requirement with another procedure).")
 	}
 	if l.Procedure == FixedLot {
 		for _, f := range l.lotFields()[2:] {

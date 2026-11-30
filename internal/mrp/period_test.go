@@ -49,6 +49,15 @@ func periodOf(t *testing.T, l LotSizing, reorderPoint, stock, receipts, demand s
 	return l.periodLots(money.ParseRat(reorderPoint), money.ParseRat(stock), total, timeline(date(t, runDay), in, due(t, demand)), "MA1")
 }
 
+// lotsAt is lots as "quantity@day ...".
+func lotsAt(lots []lot) string {
+	out := make([]string, len(lots))
+	for i, x := range lots {
+		out[i] = money.PlainQuantity(x.quantity) + "@" + x.due.Format(time.DateOnly)
+	}
+	return strings.Join(out, " ")
+}
+
 // TestPeriodLots (ADR-0084 As built, period lot sizes and dated
 // receipts): each period procedure sizes a material's demand by
 // hand-computed figures from the run's day, in the base unit, exactly: a
@@ -118,12 +127,53 @@ func TestPeriodLots(t *testing.T) {
 			if err != nil {
 				t.Fatalf("got %v, want lots", err)
 			}
-			got := make([]string, len(lots))
-			for i, x := range lots {
-				got[i] = money.PlainQuantity(x.quantity) + "@" + x.due.Format(time.DateOnly)
+			if got := lotsAt(lots); got != c.want {
+				t.Errorf("got %s, want %s", got, c.want)
 			}
-			if strings.Join(got, " ") != c.want {
-				t.Errorf("got %v, want %s", got, c.want)
+		})
+	}
+}
+
+// TestPeriodLotsAtPeriodStart (ADR-0084 As built, a period lot's date):
+// a plan dated at the period's start needs each lot by its period's
+// first day, the Monday of its ISO week or the first of its month, and
+// by the run's day when that is later; the quantities, and the receipts
+// due in a period that cover its demand, are those its first requirement
+// dates give, and a plan dated by them (named or by default) dates its
+// lots so.
+func TestPeriodLotsAtPeriodStart(t *testing.T) {
+	at := func(procedure string, rounding *string) LotSizing {
+		return LotSizing{Procedure: procedure, LotDate: PeriodStart, Rounding: rounding}
+	}
+	for _, c := range []struct {
+		name                         string
+		lots                         LotSizing
+		reorderPoint, supply, demand string
+		receipts, want               string
+	}{
+		{"weekly: two weeks, each lot on its Monday", at(Weekly, nil), "0", "0", "30@2026-12-01 20@2026-12-08", "", "30@2026-11-30 20@2026-12-07"},
+		{"weekly: by the first requirement date as named", LotSizing{Procedure: Weekly, LotDate: FirstRequirement}, "0", "0",
+			"30@2026-12-01 20@2026-12-08", "", "30@2026-12-01 20@2026-12-08"},
+		{"weekly: the run's own week on the run's day, not its Monday", at(Weekly, nil), "0", "0", "10@2026-11-29", "", "10@2026-11-25"},
+		{"weekly: below the reorder point before any demand", at(Weekly, nil), "50", "30", "10@2026-12-10", "", "20@2026-11-25 10@2026-12-07"},
+		{"weekly: rounded, the surplus counting next week", at(Weekly, s("10")), "0", "0", "25@2026-12-01 20@2026-12-08", "",
+			"30@2026-11-30 20@2026-12-07"},
+		{"weekly: an ISO week across the year end", at(Weekly, nil), "0", "0", "10@2026-12-31 10@2027-01-03 5@2027-01-04", "",
+			"20@2026-12-28 5@2027-01-04"},
+		{"weekly: a receipt within the week, its earlier demand uncovered", at(Weekly, nil), "0", "0", "10@2026-12-01 20@2026-12-04",
+			"20@2026-12-03", "10@2026-11-30"},
+		{"weekly: a receipt within the week covering its demand", at(Weekly, nil), "0", "0", "30@2026-12-04", "30@2026-12-02", ""},
+		{"daily: the day itself", at(Daily, nil), "0", "0", "10@2026-12-01 7@2026-12-02", "", "10@2026-12-01 7@2026-12-02"},
+		{"monthly: the first of the month, the run's month on the run's day", at(Monthly, nil), "0", "0",
+			"10@2026-11-30 10@2026-12-15 10@2027-01-20", "", "10@2026-11-25 10@2026-12-01 10@2027-01-01"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			lots, err := periodOf(t, c.lots, c.reorderPoint, c.supply, c.receipts, c.demand)
+			if err != nil {
+				t.Fatalf("got %v, want lots", err)
+			}
+			if got := lotsAt(lots); got != c.want {
+				t.Errorf("got %s, want %s", got, c.want)
 			}
 		})
 	}

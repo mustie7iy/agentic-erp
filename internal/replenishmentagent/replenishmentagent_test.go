@@ -41,7 +41,7 @@ const (
 	rh      = "01a1aa00-0000-7000-8000-000000000d08" // items in two units: no proposal of one
 	ri      = "01a1aa00-0000-7000-8000-000000000d09" // no item
 	rj      = "01a1aa00-0000-7000-8000-000000000d0a" // a quantity that is no plain decimal
-	rk      = "01a1aa00-0000-7000-8000-000000000d0b" // a proposal in weekly lots (ADR-0084 As built S2k3), needed by its first lot's day
+	rk      = "01a1aa00-0000-7000-8000-000000000d0b" // a proposal in weekly lots (ADR-0084 As built S2k3) dated at their weeks' Mondays (S2k5), needed by its first lot's day
 	rl      = "01a1aa00-0000-7000-8000-000000000d0c" // weekly lots, the last one after con1's validity ends
 	rm      = "01a1aa00-0000-7000-8000-000000000d0d" // weekly lots whose items a person has changed: no longer the run line's
 	rn      = "01a1aa00-0000-7000-8000-000000000d0e" // a run line's lots not in the contract's shape: no day of the line's
@@ -81,7 +81,7 @@ var answers = map[string]string{
 		{"material_number": "MA-HINGE", "requisition_id": "` + rh + `", "requisition_number": "PR8"},
 		{"material_number": "MA-HINGE", "requisition_id": "` + ri + `", "requisition_number": "PR9"},
 		{"material_number": "MA-HINGE", "requisition_id": "` + rj + `", "requisition_number": "PR10"},
-		{"material_number": "MA-HINGE", "lot_size": "weekly", "lots": 2, "requisition_id": "` + rk + `", "requisition_number": "PR11",
+		{"material_number": "MA-HINGE", "lot_size": "weekly", "lots": 2, "requisition_id": "` + rk + `", "requisition_number": "PR11", "period_lot_date": "period_start",
 			"lot_schedule": [{"quantity": {"value": "30", "unit": "EA"}, "needed_by": "2026-11-23"}, {"quantity": {"value": "20", "unit": "EA"}, "needed_by": "2026-11-30"}]},
 		{"material_number": "MA-HINGE", "lot_size": "weekly", "lots": 2, "requisition_id": "` + rl + `", "requisition_number": "PR12",
 			"lot_schedule": [{"quantity": {"value": "30", "unit": "EA"}, "needed_by": "2026-12-28"}, {"quantity": {"value": "20", "unit": "EA"}, "needed_by": "2027-01-04"}]},
@@ -815,7 +815,10 @@ func refusedFirst(t *testing.T, res recommend.Result, a *fakeAPI, requests []str
 // so are those of one moved to another day, and of a run line whose lots
 // are in another unit or not in the contract's shape. A contract is no
 // source of lots any of which is needed before it is valid, whatever
-// their order.
+// their order. Lots dated at their period's start (rk, the line's
+// period_lot_date period_start; S2k5) are named by the days lot_schedule
+// gives, as any period lots are: the check reads the days, not the
+// plan's setting.
 func TestReviewPeriodLots(t *testing.T) {
 	onContract := func(qty, by string) string {
 		return "Order " + qty + " EA from supplier " + s2 + " by " + by + ": contract " + con1 + " item 1\n"

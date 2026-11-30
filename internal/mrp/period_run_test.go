@@ -5,6 +5,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/mustie7iy/agentic-erp/internal/platform/pgtest"
 )
 
 // confirmedOn creates and confirms Northwind's order of the bracket from
@@ -70,8 +72,8 @@ func TestPlanningRunPeriodLots(t *testing.T) {
 	if got := line(t, r, e.bracket); got != "205 200 0 55 PR100000" {
 		t.Errorf("the line: got %s, want a demand of 205 against 200 in stock, 55 short", got)
 	}
-	if got := lotLine(t, r, e.bracket); got != "weekly 60 2 PR100000" {
-		t.Errorf("the line's lots: got %s, want 60 in two weekly lots", got)
+	if got := lotLine(t, r, e.bracket) + " " + lotDate(t, r, e.bracket); got != "weekly 60 2 PR100000 first_requirement" {
+		t.Errorf("the line's lots: got %s, want 60 in two weekly lots dated by their first requirement dates", got)
 	}
 	if got, want := schedule(t, r, e.bracket), "30@"+week+" 30@"+fortnight; got != want {
 		t.Errorf("the schedule: got %s, want %s", got, want)
@@ -93,6 +95,78 @@ func TestPlanningRunPeriodLots(t *testing.T) {
 	listed, _ := e.Must(200, "GET", runs+"?plant_id="+e.p1.String(), "", "")
 	if got, want := schedule(t, rows(t, listed, "items")[0], e.bracket), "30@"+week+" 30@"+fortnight; got != want {
 		t.Errorf("the first run listed: got %s, want its schedule %s", got, want)
+	}
+}
+
+// monday is the Monday of the day's ISO week.
+func monday(day time.Time) time.Time { return day.AddDate(0, 0, -((int(day.Weekday()) + 6) % 7)) }
+
+// lotDate is a run's line of the material's period_lot_date, "-" when it
+// gives none.
+func lotDate(t *testing.T, r map[string]any, material string) string {
+	t.Helper()
+	for _, l := range rows(t, r, "lines") {
+		if l["material_id"] == material {
+			if d, ok := l["period_lot_date"].(string); ok {
+				return d
+			}
+			return "-"
+		}
+	}
+	return "none"
+}
+
+// TestPlanningRunPeriodLotsAtStart (ADR-0084 As built, a period lot's
+// date): the bracket of TestPlanningRunPeriodLots planned in weekly lots
+// dated at the period's start proposes the same two lots of 30, each
+// needed by the Monday of its order's week (after the run's day: the
+// orders are due a week and two weeks on), the requisition by the first;
+// the line names the plan's day. Changed to lot for lot while dated at
+// the period's start is refused (422 mrp.invalid_lot_size naming
+// period_lot_date) and accepted with first_requirement; the lot for lot
+// line names no period lot date. Audited before and after.
+func TestPlanningRunPeriodLotsAtStart(t *testing.T) {
+	e := setup(t)
+	first := e.confirmedOn(t, "150", "")
+	today, err := time.Parse(time.DateOnly, first["order_date"].(string))
+	if err != nil {
+		t.Fatal(err)
+	}
+	week, fortnight := today.AddDate(0, 0, 7), today.AddDate(0, 0, 14)
+	e.confirmedOn(t, "30", week.Format(time.DateOnly))
+	e.confirmedOn(t, "25", fortnight.Format(time.DateOnly))
+	plan, tag := e.Must(201, "POST", plans, mustJSON(t, map[string]any{"plant_id": e.p1, "material_id": e.bracket, "mrp_type": "reorder_point",
+		"reorder_point": "50", "account_id": e.stock, "lot_size": "weekly", "rounding_value": "10", "period_lot_date": "period_start"}), "")
+	if got := fmt.Sprint(plan["lot_size"], " ", plan["period_lot_date"]); got != "weekly period_start" {
+		t.Errorf("the plan: got %s, want weekly lots dated at the period's start", got)
+	}
+	r := e.run(t)
+	starts := monday(week).Format(time.DateOnly) + " " + monday(fortnight).Format(time.DateOnly)
+	if got, want := schedule(t, r, e.bracket), "30@"+monday(week).Format(time.DateOnly)+" 30@"+monday(fortnight).Format(time.DateOnly); got != want {
+		t.Errorf("the schedule: got %s, want the two lots on their weeks' Mondays (%s)", got, starts)
+	}
+	if got := lotLine(t, r, e.bracket) + " " + lotDate(t, r, e.bracket); got != "weekly 60 2 PR100000 period_start" {
+		t.Errorf("the line: got %s, want 60 in two weekly lots dated at the period's start", got)
+	}
+	if got, _ := e.requisition(t, rows(t, r, "lines")[0]["requisition_id"].(string)); !strings.Contains(got, " "+monday(week).Format(time.DateOnly)+" ") {
+		t.Errorf("the requisition: got %s, want it needed by the first lot's Monday", got)
+	}
+	id := plans + "/" + plan["id"].(string)
+	if got := field(e.Problem(422, "mrp.invalid_lot_size", "PATCH", id, `{"lot_size": "lot_for_lot", "rounding_value": null}`, tag)); got != "period_lot_date" {
+		t.Errorf("lot for lot at the period's start: got the field %v, want period_lot_date", got)
+	}
+	plan, _ = e.Must(200, "PATCH", id, `{"lot_size": "lot_for_lot", "rounding_value": null, "period_lot_date": "first_requirement"}`, tag)
+	if got := fmt.Sprint(plan["lot_size"], " ", plan["period_lot_date"]); got != "lot_for_lot first_requirement" {
+		t.Errorf("the changed plan: got %s, want lot for lot by the first requirement date", got)
+	}
+	var detail string
+	pgtest.Scan(t, `SELECT detail::text FROM audit.audit_event WHERE tenant_id = $1 AND action = 'mrp.material_plan.change'`, []any{e.Tenant.ID}, &detail)
+	if !strings.Contains(detail, `"before": {"lot_size": "weekly"`) || !strings.Contains(detail, `"period_lot_date": "period_start"`) ||
+		!strings.Contains(detail, `"period_lot_date": "first_requirement"`) {
+		t.Errorf("the change's audit: got %s, want the period lot date before and after", detail)
+	}
+	if got := lotDate(t, e.run(t), e.bracket); got != "-" {
+		t.Errorf("the lot for lot line: got %s, want no period lot date", got)
 	}
 }
 

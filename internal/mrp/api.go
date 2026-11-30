@@ -70,7 +70,7 @@ func planAPI(p Plan, r refs) gen.MaterialPlan {
 		MrpType: p.MRPType, ReorderPoint: gen.Quantity{Value: p.ReorderPoint, Unit: m.BaseUnit}, AccountID: p.AccountID, AccountNumber: r.accounts[p.AccountID],
 		LotSize: p.Lots.Procedure, FixedLotSize: optQuantity(p.Lots.Fixed, m.BaseUnit), MaximumStockLevel: optQuantity(p.Lots.MaximumLevel, m.BaseUnit),
 		MinimumLotSize: optQuantity(p.Lots.Minimum, m.BaseUnit), MaximumLotSize: optQuantity(p.Lots.Maximum, m.BaseUnit),
-		RoundingValue:             optQuantity(p.Lots.Rounding, m.BaseUnit),
+		RoundingValue: optQuantity(p.Lots.Rounding, m.BaseUnit), PeriodLotDate: p.Lots.LotDate,
 		ReplenishmentLeadTimeDays: apitypes.OptInt32(p.LeadDays)}
 }
 
@@ -97,7 +97,7 @@ func (e *Endpoints) onePlan(ctx context.Context, p Plan, err error) (gen.Materia
 // CreateMaterialPlan implements POST /v1/material-plans.
 func (e *Endpoints) CreateMaterialPlan(ctx context.Context, req *gen.MaterialPlanCreate, _ gen.CreateMaterialPlanParams) (gen.CreateMaterialPlanRes, error) {
 	p, err := e.CreatePlan(ctx, PlanInput{PlantID: req.PlantID, MaterialID: req.MaterialID, AccountID: req.AccountID, MRPType: req.MrpType,
-		ReorderPoint: req.ReorderPoint, Lots: LotSizing{Procedure: req.LotSize.Value, Fixed: apitypes.Ptr[string](req.FixedLotSize),
+		ReorderPoint: req.ReorderPoint, Lots: LotSizing{Procedure: req.LotSize.Value, LotDate: req.PeriodLotDate.Value, Fixed: apitypes.Ptr[string](req.FixedLotSize),
 			MaximumLevel: apitypes.Ptr[string](req.MaximumStockLevel), Minimum: apitypes.Ptr[string](req.MinimumLotSize),
 			Maximum: apitypes.Ptr[string](req.MaximumLotSize), Rounding: apitypes.Ptr[string](req.RoundingValue)},
 		LeadDays: apitypes.Ptr[int32](req.ReplenishmentLeadTimeDays)})
@@ -126,7 +126,7 @@ func (e *Endpoints) GetMaterialPlan(ctx context.Context, params gen.GetMaterialP
 func (e *Endpoints) UpdateMaterialPlan(ctx context.Context, req *gen.MaterialPlanUpdate, params gen.UpdateMaterialPlanParams) (gen.UpdateMaterialPlanRes, error) {
 	p, err := e.ChangePlan(ctx, params.ID, etag.IfMatch(params.IfMatch), PlanChange{MRPType: apitypes.Ptr[string](req.MrpType),
 		ReorderPoint: apitypes.Ptr[string](req.ReorderPoint), AccountID: apitypes.Ptr[uuid.UUID](req.AccountID), LotSize: apitypes.Ptr[string](req.LotSize),
-		FixedLotSize: apitypes.OptNilString(req.FixedLotSize), MaximumStockLevel: apitypes.OptNilString(req.MaximumStockLevel),
+		PeriodLotDate: apitypes.Ptr[string](req.PeriodLotDate), FixedLotSize: apitypes.OptNilString(req.FixedLotSize), MaximumStockLevel: apitypes.OptNilString(req.MaximumStockLevel),
 		MinimumLotSize: apitypes.OptNilString(req.MinimumLotSize), MaximumLotSize: apitypes.OptNilString(req.MaximumLotSize),
 		Rounding: apitypes.OptNilString(req.RoundingValue), LeadDays: apitypes.OptNil[int32](req.ReplenishmentLeadTimeDays)})
 	out, tag, err := e.onePlan(ctx, p, err)
@@ -212,7 +212,8 @@ func runAPI(r Run, x refs) gen.MrpRun {
 		out.Lines[i] = gen.MrpRunLine{MaterialID: l.MaterialID, MaterialNumber: m.Number, MaterialDescription: m.Description,
 			ReorderPoint: q(l.ReorderPoint), Demand: q(l.Demand), Stock: q(l.Stock), Receipts: q(l.Receipts), Shortage: q(l.Shortage),
 			LotSize: l.LotSize, Proposed: q(l.Proposed), Lots: apitypes.OptInt32(l.Lots),
-			RequisitionID: apitypes.OptUUID(l.RequisitionID), RequisitionNumber: apitypes.OptString(l.RequisitionNumber)}
+			RequisitionID: apitypes.OptUUID(l.RequisitionID), RequisitionNumber: apitypes.OptString(l.RequisitionNumber),
+			PeriodLotDate: apitypes.OptString(l.PeriodLotDate)}
 		if l.ReceiptsLate != nil {
 			out.Lines[i].ReceiptsLate = gen.NewOptQuantity(q(*l.ReceiptsLate))
 		}

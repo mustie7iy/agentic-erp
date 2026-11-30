@@ -208439,6 +208439,10 @@ func (s *MaterialPlan) encodeFields(e *jx.Encoder) {
 		}
 	}
 	{
+		e.FieldStart("period_lot_date")
+		e.Str(s.PeriodLotDate)
+	}
+	{
 		e.FieldStart("account_id")
 		json.EncodeUUID(e, s.AccountID)
 	}
@@ -208454,7 +208458,7 @@ func (s *MaterialPlan) encodeFields(e *jx.Encoder) {
 	}
 }
 
-var jsonFieldsNameOfMaterialPlan = [25]string{
+var jsonFieldsNameOfMaterialPlan = [26]string{
 	0:  "id",
 	1:  "version",
 	2:  "created_at",
@@ -208477,9 +208481,10 @@ var jsonFieldsNameOfMaterialPlan = [25]string{
 	19: "minimum_lot_size",
 	20: "maximum_lot_size",
 	21: "rounding_value",
-	22: "account_id",
-	23: "account_number",
-	24: "replenishment_lead_time_days",
+	22: "period_lot_date",
+	23: "account_id",
+	24: "account_number",
+	25: "replenishment_lead_time_days",
 }
 
 // Decode decodes MaterialPlan from json.
@@ -208741,8 +208746,20 @@ func (s *MaterialPlan) Decode(d *jx.Decoder) error {
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"rounding_value\"")
 			}
-		case "account_id":
+		case "period_lot_date":
 			requiredBitSet[2] |= 1 << 6
+			if err := func() error {
+				v, err := d.Str()
+				s.PeriodLotDate = string(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"period_lot_date\"")
+			}
+		case "account_id":
+			requiredBitSet[2] |= 1 << 7
 			if err := func() error {
 				v, err := json.DecodeUUID(d)
 				s.AccountID = v
@@ -208754,7 +208771,7 @@ func (s *MaterialPlan) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"account_id\"")
 			}
 		case "account_number":
-			requiredBitSet[2] |= 1 << 7
+			requiredBitSet[3] |= 1 << 0
 			if err := func() error {
 				v, err := d.Str()
 				s.AccountNumber = string(v)
@@ -208788,7 +208805,7 @@ func (s *MaterialPlan) Decode(d *jx.Decoder) error {
 		0b11011111,
 		0b11111111,
 		0b11000001,
-		0b00000000,
+		0b00000001,
 	} {
 		if result := (requiredBitSet[i] & mask) ^ mask; result != 0 {
 			// Mask only required fields and check equality to mask using XOR.
@@ -208900,6 +208917,12 @@ func (s *MaterialPlanCreate) encodeFields(e *jx.Encoder) {
 		}
 	}
 	{
+		if s.PeriodLotDate.Set {
+			e.FieldStart("period_lot_date")
+			s.PeriodLotDate.Encode(e)
+		}
+	}
+	{
 		if s.ReplenishmentLeadTimeDays.Set {
 			e.FieldStart("replenishment_lead_time_days")
 			s.ReplenishmentLeadTimeDays.Encode(e)
@@ -208907,7 +208930,7 @@ func (s *MaterialPlanCreate) encodeFields(e *jx.Encoder) {
 	}
 }
 
-var jsonFieldsNameOfMaterialPlanCreate = [12]string{
+var jsonFieldsNameOfMaterialPlanCreate = [13]string{
 	0:  "plant_id",
 	1:  "material_id",
 	2:  "mrp_type",
@@ -208919,7 +208942,8 @@ var jsonFieldsNameOfMaterialPlanCreate = [12]string{
 	8:  "minimum_lot_size",
 	9:  "maximum_lot_size",
 	10: "rounding_value",
-	11: "replenishment_lead_time_days",
+	11: "period_lot_date",
+	12: "replenishment_lead_time_days",
 }
 
 // Decode decodes MaterialPlanCreate from json.
@@ -209050,6 +209074,16 @@ func (s *MaterialPlanCreate) Decode(d *jx.Decoder) error {
 				return nil
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"rounding_value\"")
+			}
+		case "period_lot_date":
+			if err := func() error {
+				s.PeriodLotDate.Reset()
+				if err := s.PeriodLotDate.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"period_lot_date\"")
 			}
 		case "replenishment_lead_time_days":
 			if err := func() error {
@@ -209305,6 +209339,12 @@ func (s *MaterialPlanUpdate) encodeFields(e *jx.Encoder) {
 		}
 	}
 	{
+		if s.PeriodLotDate.Set {
+			e.FieldStart("period_lot_date")
+			s.PeriodLotDate.Encode(e)
+		}
+	}
+	{
 		if s.ReplenishmentLeadTimeDays.Set {
 			e.FieldStart("replenishment_lead_time_days")
 			s.ReplenishmentLeadTimeDays.Encode(e)
@@ -209312,17 +209352,18 @@ func (s *MaterialPlanUpdate) encodeFields(e *jx.Encoder) {
 	}
 }
 
-var jsonFieldsNameOfMaterialPlanUpdate = [10]string{
-	0: "mrp_type",
-	1: "reorder_point",
-	2: "account_id",
-	3: "lot_size",
-	4: "fixed_lot_size",
-	5: "maximum_stock_level",
-	6: "minimum_lot_size",
-	7: "maximum_lot_size",
-	8: "rounding_value",
-	9: "replenishment_lead_time_days",
+var jsonFieldsNameOfMaterialPlanUpdate = [11]string{
+	0:  "mrp_type",
+	1:  "reorder_point",
+	2:  "account_id",
+	3:  "lot_size",
+	4:  "fixed_lot_size",
+	5:  "maximum_stock_level",
+	6:  "minimum_lot_size",
+	7:  "maximum_lot_size",
+	8:  "rounding_value",
+	9:  "period_lot_date",
+	10: "replenishment_lead_time_days",
 }
 
 // Decode decodes MaterialPlanUpdate from json.
@@ -209424,6 +209465,16 @@ func (s *MaterialPlanUpdate) Decode(d *jx.Decoder) error {
 				return nil
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"rounding_value\"")
+			}
+		case "period_lot_date":
+			if err := func() error {
+				s.PeriodLotDate.Reset()
+				if err := s.PeriodLotDate.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"period_lot_date\"")
 			}
 		case "replenishment_lead_time_days":
 			if err := func() error {
@@ -220379,6 +220430,12 @@ func (s *MrpRunLine) encodeFields(e *jx.Encoder) {
 		}
 	}
 	{
+		if s.PeriodLotDate.Set {
+			e.FieldStart("period_lot_date")
+			s.PeriodLotDate.Encode(e)
+		}
+	}
+	{
 		if s.RequisitionID.Set {
 			e.FieldStart("requisition_id")
 			s.RequisitionID.Encode(e)
@@ -220392,7 +220449,7 @@ func (s *MrpRunLine) encodeFields(e *jx.Encoder) {
 	}
 }
 
-var jsonFieldsNameOfMrpRunLine = [15]string{
+var jsonFieldsNameOfMrpRunLine = [16]string{
 	0:  "material_id",
 	1:  "material_number",
 	2:  "material_description",
@@ -220406,8 +220463,9 @@ var jsonFieldsNameOfMrpRunLine = [15]string{
 	10: "proposed",
 	11: "lots",
 	12: "lot_schedule",
-	13: "requisition_id",
-	14: "requisition_number",
+	13: "period_lot_date",
+	14: "requisition_id",
+	15: "requisition_number",
 }
 
 // Decode decodes MrpRunLine from json.
@@ -220563,6 +220621,16 @@ func (s *MrpRunLine) Decode(d *jx.Decoder) error {
 				return nil
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"lot_schedule\"")
+			}
+		case "period_lot_date":
+			if err := func() error {
+				s.PeriodLotDate.Reset()
+				if err := s.PeriodLotDate.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"period_lot_date\"")
 			}
 		case "requisition_id":
 			if err := func() error {

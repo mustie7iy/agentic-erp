@@ -79411,6 +79411,11 @@ type MaterialPlan struct {
 	MaximumLotSize OptQuantity `json:"maximum_lot_size"`
 	// The rounding value, in the base unit; absent when none is given.
 	RoundingValue OptQuantity `json:"rounding_value"`
+	// The day a period lot is needed by: `first_requirement` (its period's first requirement date, the
+	// default and the only value for the other procedures) or `period_start` (its period's first day, or
+	// the run's day when that is later; `createMaterialPlan`). Open enumeration: clients must accept and
+	// preserve values not listed here; values may be added within /v1.
+	PeriodLotDate string `json:"period_lot_date"`
 	// The account its proposals name.
 	AccountID uuid.UUID `json:"account_id"`
 	// That account's number.
@@ -79528,6 +79533,11 @@ func (s *MaterialPlan) GetMaximumLotSize() OptQuantity {
 // GetRoundingValue returns the value of RoundingValue.
 func (s *MaterialPlan) GetRoundingValue() OptQuantity {
 	return s.RoundingValue
+}
+
+// GetPeriodLotDate returns the value of PeriodLotDate.
+func (s *MaterialPlan) GetPeriodLotDate() string {
+	return s.PeriodLotDate
 }
 
 // GetAccountID returns the value of AccountID.
@@ -79655,6 +79665,11 @@ func (s *MaterialPlan) SetRoundingValue(val OptQuantity) {
 	s.RoundingValue = val
 }
 
+// SetPeriodLotDate sets the value of PeriodLotDate.
+func (s *MaterialPlan) SetPeriodLotDate(val string) {
+	s.PeriodLotDate = val
+}
+
 // SetAccountID sets the value of AccountID.
 func (s *MaterialPlan) SetAccountID(val uuid.UUID) {
 	s.AccountID = val
@@ -79691,10 +79706,11 @@ type MaterialPlanCreate struct {
 	// `fixed_lot_size` as cover it; `replenish_to_maximum` (HB), what brings the available quantity up to
 	// `maximum_stock_level`; `daily`, `weekly` or `monthly` (TB, WB, MB), a lot per period of the
 	// company's days (a day; an ISO week, Monday to Sunday; a calendar month) for what the demand due in
-	// it takes below the reorder point, needed by its first requirement date. A lot-for-lot,
-	// replenish-to-maximum or period quantity is raised to `minimum_lot_size`, rounded up to a multiple of
-	// `rounding_value` and split into lots of at most `maximum_lot_size`; each lot is an item of the
-	// material's one proposed requisition. Open enumeration: values may be added within /v1.
+	// it takes below the reorder point, needed by its first requirement date or its first day
+	// (`period_lot_date`). A lot-for-lot, replenish-to-maximum or period quantity is raised to
+	// `minimum_lot_size`, rounded up to a multiple of `rounding_value` and split into lots of at most
+	// `maximum_lot_size`; each lot is an item of the material's one proposed requisition. Open
+	// enumeration: values may be added within /v1.
 	LotSize OptString `json:"lot_size"`
 	// The fixed procedure's lot in the material's base unit, more than zero; given with `lot_size` `fixed`
 	// alone.
@@ -79711,6 +79727,14 @@ type MaterialPlanCreate struct {
 	// A lot is rounded up to a multiple of it, in the base unit, more than zero (a pack size); the minimum
 	// and maximum lot sizes are multiples of it. Not given with a fixed lot.
 	RoundingValue OptString `json:"rounding_value"`
+	// The day a period lot (`lot_size` `daily`, `weekly` or `monthly`) is needed by (S2k5; SAP's
+	// scheduling of a period lot size, from memory): `first_requirement` (the default), its period's first
+	// requirement date, the first day in it the demand takes the plant below its reorder point or beyond
+	// what the stock and the receipts due by then cover; `period_start`, the period's first day (the day;
+	// the Monday of its ISO week; the first of its month), or the run's day when that is later. The
+	// quantities are the same either way. `period_start` is given with a period procedure alone. Open
+	// enumeration: values may be added within /v1.
+	PeriodLotDate OptString `json:"period_lot_date"`
 	// The material's replenishment lead time at the plant in calendar days (S2j2; SAP MARC-WZEIT, from
 	// memory): how long the plant takes to have more of it. The availability check of a sales order
 	// delivering from the plant (`confirmSalesOrder`) confirms in full an item of the material asked for
@@ -79775,6 +79799,11 @@ func (s *MaterialPlanCreate) GetRoundingValue() OptString {
 	return s.RoundingValue
 }
 
+// GetPeriodLotDate returns the value of PeriodLotDate.
+func (s *MaterialPlanCreate) GetPeriodLotDate() OptString {
+	return s.PeriodLotDate
+}
+
 // GetReplenishmentLeadTimeDays returns the value of ReplenishmentLeadTimeDays.
 func (s *MaterialPlanCreate) GetReplenishmentLeadTimeDays() OptInt32 {
 	return s.ReplenishmentLeadTimeDays
@@ -79833,6 +79862,11 @@ func (s *MaterialPlanCreate) SetMaximumLotSize(val OptString) {
 // SetRoundingValue sets the value of RoundingValue.
 func (s *MaterialPlanCreate) SetRoundingValue(val OptString) {
 	s.RoundingValue = val
+}
+
+// SetPeriodLotDate sets the value of PeriodLotDate.
+func (s *MaterialPlanCreate) SetPeriodLotDate(val OptString) {
+	s.PeriodLotDate = val
 }
 
 // SetReplenishmentLeadTimeDays sets the value of ReplenishmentLeadTimeDays.
@@ -79942,6 +79976,11 @@ type MaterialPlanUpdate struct {
 	MaximumLotSize OptNilString `json:"maximum_lot_size"`
 	// The rounding value; null removes it.
 	RoundingValue OptNilString `json:"rounding_value"`
+	// The day a period lot is needed by (`createMaterialPlan`): `first_requirement` or `period_start`,
+	// `period_start` with a period procedure alone, so a change to another procedure of a plan dated at
+	// its periods' start sends `first_requirement` with it (422 `mrp.invalid_lot_size` otherwise). Open
+	// enumeration: values may be added within /v1.
+	PeriodLotDate OptString `json:"period_lot_date"`
 	// The replenishment lead time in calendar days; `null` removes it, so the availability check counts
 	// the stock alone.
 	ReplenishmentLeadTimeDays OptNilInt32 `json:"replenishment_lead_time_days"`
@@ -79992,6 +80031,11 @@ func (s *MaterialPlanUpdate) GetRoundingValue() OptNilString {
 	return s.RoundingValue
 }
 
+// GetPeriodLotDate returns the value of PeriodLotDate.
+func (s *MaterialPlanUpdate) GetPeriodLotDate() OptString {
+	return s.PeriodLotDate
+}
+
 // GetReplenishmentLeadTimeDays returns the value of ReplenishmentLeadTimeDays.
 func (s *MaterialPlanUpdate) GetReplenishmentLeadTimeDays() OptNilInt32 {
 	return s.ReplenishmentLeadTimeDays
@@ -80040,6 +80084,11 @@ func (s *MaterialPlanUpdate) SetMaximumLotSize(val OptNilString) {
 // SetRoundingValue sets the value of RoundingValue.
 func (s *MaterialPlanUpdate) SetRoundingValue(val OptNilString) {
 	s.RoundingValue = val
+}
+
+// SetPeriodLotDate sets the value of PeriodLotDate.
+func (s *MaterialPlanUpdate) SetPeriodLotDate(val OptString) {
+	s.PeriodLotDate = val
 }
 
 // SetReplenishmentLeadTimeDays sets the value of ReplenishmentLeadTimeDays.
@@ -85488,12 +85537,19 @@ type MrpRunLine struct {
 	// In how many lots, the items of the requisition proposed; absent without a shortage.
 	Lots OptInt32 `json:"lots"`
 	// The lots a period procedure (`daily`, `weekly`, `monthly`) proposed, in the order of the
-	// requisition's items, each with the day it is needed by: the first day of its period the demand takes
-	// the stock, receipts and earlier lots below the reorder point or beyond what the stock, the receipts
-	// due by then and earlier lots cover, the run's day for demand overdue or a plant already below it.
-	// The requisition is needed by the first lot's day. Absent for the other procedures, whose lots are
-	// all needed by the run's day, and without a shortage.
+	// requisition's items, each with the day it is needed by: by `period_lot_date` `first_requirement`,
+	// the first day of its period the demand takes the stock, receipts and earlier lots below the reorder
+	// point or beyond what the stock, the receipts due by then and earlier lots cover, the run's day for
+	// demand overdue or a plant already below it; by `period_start`, its period's first day, or the run's
+	// day when that is later. The requisition is needed by the first lot's day. Absent for the other
+	// procedures, whose lots are all needed by the run's day, and without a shortage.
 	LotSchedule []MrpRunLot `json:"lot_schedule"`
+	// The day the run dated a period procedure's lots by, the planning data's
+	// (`MaterialPlan.period_lot_date`): `first_requirement` or `period_start`. Absent for the other
+	// procedures, and on a line of a run before lots could be dated at their period's start (its lots are
+	// dated by their first requirement dates). Open enumeration: clients must accept and preserve values
+	// not listed here; values may be added within /v1.
+	PeriodLotDate OptString `json:"period_lot_date"`
 	// The draft requisition proposed for the shortage (`GET /v1/requisitions/{id}`); absent without a
 	// shortage.
 	RequisitionID OptUUID `json:"requisition_id"`
@@ -85564,6 +85620,11 @@ func (s *MrpRunLine) GetLots() OptInt32 {
 // GetLotSchedule returns the value of LotSchedule.
 func (s *MrpRunLine) GetLotSchedule() []MrpRunLot {
 	return s.LotSchedule
+}
+
+// GetPeriodLotDate returns the value of PeriodLotDate.
+func (s *MrpRunLine) GetPeriodLotDate() OptString {
+	return s.PeriodLotDate
 }
 
 // GetRequisitionID returns the value of RequisitionID.
@@ -85641,6 +85702,11 @@ func (s *MrpRunLine) SetLotSchedule(val []MrpRunLot) {
 	s.LotSchedule = val
 }
 
+// SetPeriodLotDate sets the value of PeriodLotDate.
+func (s *MrpRunLine) SetPeriodLotDate(val OptString) {
+	s.PeriodLotDate = val
+}
+
 // SetRequisitionID sets the value of RequisitionID.
 func (s *MrpRunLine) SetRequisitionID(val OptUUID) {
 	s.RequisitionID = val
@@ -85656,7 +85722,8 @@ func (s *MrpRunLine) SetRequisitionNumber(val OptString) {
 type MrpRunLot struct {
 	// The lot, in the material's base unit.
 	Quantity Quantity `json:"quantity"`
-	// The day the plant needs it by: its period's first requirement date (a company day).
+	// The day the plant needs it by (a company day): its period's first requirement date, or its period's
+	// first day (the run's day when that is later) by the line's `period_lot_date` `period_start`.
 	NeededBy time.Time `json:"needed_by"`
 }
 

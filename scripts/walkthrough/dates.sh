@@ -36,6 +36,20 @@ date_add() {
   fi
 }
 
+# week_start DATE is the Monday of DATE's ISO week (DATE itself on a
+# Monday), the first day of a weekly period lot (S2k5; ADR-0084 As built,
+# a period lot's date): calendar arithmetic in UTC, as date_add's, the
+# weekday by its number (1 Monday to 7 Sunday), never by its name.
+week_start() {
+  local n
+  if date -u -d "$1" +%u >/dev/null 2>&1; then
+    n=$(date -u -d "$1" +%u)
+  else
+    n=$(date -u -j -f %F "$1" +%u)
+  fi
+  date_add "$1" $((1 - n))
+}
+
 # utc_day [SECONDS] is UTC's date now, or at SECONDS since the epoch: the
 # database's day (current_date), by which identity judges its grants and
 # the access agent its periods. company_day in zone UTC.

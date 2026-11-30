@@ -1853,7 +1853,8 @@ needed, instead of the whole shortage for today.
   "S2k3 in the agent"): an order of a period-lot proposal names each lot
   by its run line's `lot_schedule` day, and a contract is its source only
   while valid on every lot's day; `evals/replenishment` version 4.
-- **Later:** the period's start or end as a lot's date, a factory
+- **Later:** the period's end as a lot's date (its start since S2k5,
+  below), a factory
   calendar, receipts and stock transport orders by their delivery dates
   (purchase orders' and taken-over proposals' since S2k4, below),
   optimising procedures.
@@ -1899,6 +1900,40 @@ earlier.
   its demand at the supplying plant count on the run's day), rescheduling
   proposals (bring forward or postpone an order, cancel one not needed),
   a planning time fence.
+
+### S2k5 A period lot's date at the period's start (MRP variants, the next item)
+
+**Capability.** A planner whose supplier delivers at the start of each
+week or month dates a material's period lots at the period's first day
+instead of the day the period is first short, so the proposal asks for
+the week's or month's need on its first day.
+
+- **Adds** (lane mrplotdate, batch 104, 2026-11-29; the tracker's
+  "later: MRP variants" split again; decided by default, ADR-0084 As
+  built, a period lot's date): the planning data's `period_lot_date`,
+  `first_requirement` (the default: every plan as before) or
+  `period_start`, the latter with `daily`, `weekly` or `monthly` alone
+  (422 `mrp.invalid_lot_size` naming the field). A run dates a period
+  lot dated so at its period's first day (the day; the Monday of its ISO
+  week; the first of its month), or the run's day when that is later;
+  the quantities, and the receipts due in the period that cover its
+  demand, are as before. The requisition is needed by the first lot's
+  day, `MrpRunLine.lot_schedule` gives each lot's, and the line names the
+  day it dated by (`MrpRunLine.period_lot_date`). The replenishment
+  agent reads each lot's day from `lot_schedule`, unchanged. Migration
+  000521; `createMaterialPlan`, `updateMaterialPlan`, `MaterialPlan` and
+  `MrpRunLine` additive.
+- **Walkthrough:** extends `step_mrp` (step 152): Mira dates the N10
+  nut's weekly lots at their weeks' start; Montreal's rerun proposes the
+  same 30 and 20, needed by the Mondays of the two orders' weeks.
+  **Acceptance:** a period lot dated at the period's start is needed by
+  the period's first day, never before the run's day; its quantity is
+  the one its first requirement date gives; a plan dated by first
+  requirement dates (the default) plans as before; the period's start is
+  refused with another procedure; the line and the proposal follow.
+- **Later:** the period's end as a lot's date (after the demand it
+  covers, so only with a lead time offset or a factory calendar), a
+  factory calendar for periods and need dates.
 
 ### S2l Replenishment agent
 

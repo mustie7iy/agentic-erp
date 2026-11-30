@@ -650,6 +650,80 @@ reorder point, **from memory**, for the SAP specialist):
   delivery date, rescheduling proposals, reorder point planning and the
   S&OP review with receipts by their dates, beside the items left before.
 
+### A period lot's date (batch 104, 2026-11-29; an item of "later: MRP variants")
+
+A period lot was needed by its period's first requirement date (period
+lot sizes, above), so a plant whose supplier delivers at the start of
+each week could not ask for the week's need on its Monday. Decided by
+default (SAP's scheduling of a period lot size in the lot-sizing
+procedure's customising, T439A, the receipt at the period's start, its
+end or the first requirement date, **from memory**, for the SAP
+specialist):
+
+- **Where the setting lives**: on the material's planning data
+  (`mrp.material_plan.period_lot_date`, migration 000521), beside the
+  lot sizing procedure and its quantities, which are kept there rather
+  than in a table of procedures (there is no customising table of lot
+  sizing procedures here; the procedure is a fixed list). Values
+  `first_requirement`, the default, so every plan dates its lots as
+  before, and `period_start`; an open enumeration in the contract.
+  Governed as the other planning fields: `createMaterialPlan`,
+  `updateMaterialPlan` at the plan's version (If-Match), audited before
+  and after (`period_lot_date` in every plan's audit record from now
+  on), human-only (both operations are on the replenishment agent's
+  never list already).
+- **With a period procedure alone**: `period_start` with `lot_for_lot`,
+  `fixed` or `replenish_to_maximum` is refused (422
+  `mrp.invalid_lot_size` naming `period_lot_date`), their lots being
+  needed by the run's day; a change to such a procedure sends
+  `first_requirement` in the same patch, as a change of procedure
+  removes the quantities it does not take
+  (`material_plan_period_lot_date_fields`). With `daily` the period's
+  first day is the requirement's day, so both values date alike.
+- **The period's first day, not before the run's day**: the day itself,
+  the Monday of its ISO week or the first of its month (`periodStart`,
+  as the periods are cut), and the run's day for the period the run
+  falls in once its first day has passed: no lot is needed in the past,
+  as overdue demand is needed on the run's day.
+- **Only the day moves**: the period's quantity is the one the first
+  requirement date gives (`period`), and the receipts due in the period
+  cover its demand as before; a lot dated earlier than its first need
+  changes no quantity in this run or the next (the run replaces its own
+  proposals). The requisition is needed by the first lot's day.
+- **The run line** names the day its period lots were dated by
+  (`mrp.run_line.period_lot_date`, `MrpRunLine.period_lot_date`), so a
+  run read later says why its lots fall on Mondays though the plan may
+  have changed since; null on the other procedures' lines and on lines
+  before 000521 (`run_line_period_lot_date_fields`).
+- **The replenishment agent** reads each lot's day from the line's
+  `lot_schedule` (ADR-0072 As built "S2k3 in the agent"), so its check
+  follows the setting with no change (`TestReviewPeriodLots`, a line
+  dated at the period's start); its suite is not changed.
+- **Not offered**: the period's last day, which falls after the demand
+  it covers and without a lead time offset or factory calendar would
+  leave the period's first requirements uncovered (Later), and a factory
+  calendar.
+- **Locks and writes**: nothing new is locked; the plan's column is
+  written by the existing insert and update under the plan's row lock,
+  the line's by the run's one insert.
+- **Rolling upgrade** (expand only): a column with a default and a
+  nullable one, which the release before neither writes nor reads; its
+  worker dates every period lot by the first requirement date, and a
+  change of a plan dated at the period's start to a procedure not by
+  period fails on the check there until the upgrade ends. The down
+  refuses while a plan or line is dated at the period's start
+  (`TestMRPPeriodLotDateDownRefused`) and otherwise drops what the up
+  added (`TestDownsRevert`).
+- Tests: `TestPeriodLotsAtPeriodStart` by hand (weeks, the run's own
+  week, a plant below its reorder point, rounding, a year end, a receipt
+  within the week, days, months), `TestLotSizingChecks`,
+  `TestLotSizingSame`, `TestPlanningRunPeriodLotsAtStart` through the
+  API, schema `TestMRPPeriodLotDate`, `TestMRPPeriodLotDateDefault`.
+  Walkthrough `step_mrp` (step 152): the N10 nut's weekly lots dated at
+  their weeks' start, needed by the Mondays of the orders' weeks.
+- Left in the tracker's "later: MRP variants": the period's end as a
+  lot's date and a factory calendar, beside the items left before.
+
 ### Replenishment lead time (S2j2, 2026-11-25)
 
 A material's planning data at a plant gains its replenishment lead time
