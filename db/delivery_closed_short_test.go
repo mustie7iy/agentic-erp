@@ -24,7 +24,8 @@ func (s shippingScene) closed() []stmt {
 // any other status none; closed, it changes no more, its items neither,
 // and it takes no partial goods issue, but a partial goods issue of it is
 // reversed and its version moves alone. Its proof of delivery is received
-// on or after its last partial goods issue's day.
+// on or after its last partial goods issue's day not reversed, and not at
+// all once every one is reversed.
 func TestDeliveryClosedShortRules(t *testing.T) {
 	need(t)
 	cases := []struct {
@@ -65,6 +66,14 @@ func TestDeliveryClosedShortRules(t *testing.T) {
 			"received on or after its goods issue's day"},
 		{"its proof corrected to before it", func(s shippingScene) []stmt {
 			return append(s.closed(), s.proof("2026-11-20"), step(`UPDATE shipping.outbound_delivery_proof SET received_date = '2026-11-19'`))
+		}, "received on or after its goods issue's day"},
+		{"its proof on a kept issue's day, a later one reversed", func(s shippingScene) []stmt {
+			return append(s.closed(), step(`INSERT INTO shipping.outbound_delivery_partial_issue (tenant_id, outbound_delivery_id, issue_no, goods_issue_date,
+				material_document_id, material_document_number, currency, created_by) VALUES ($1, $2, 2, '2026-11-22', gen_random_uuid(), 'MD3', 'EUR', $1)`,
+				s.tenant, s.delivery), step(partialReversal, s.delivery, 2, "2026-11-22", id(), "MD4"), s.proof("2026-11-20"))
+		}, ""},
+		{"its proof once every partial goods issue is reversed", func(s shippingScene) []stmt {
+			return append(s.closed(), step(partialReversal, s.delivery, 1, "2026-11-22", id(), "MD2"), s.proof("2026-11-22"))
 		}, "received on or after its goods issue's day"},
 		{"a proof of one created", func(s shippingScene) []stmt {
 			return append(s.picked(), s.partial(1), s.partialOf(1, "2"), s.proof("2026-11-20"))

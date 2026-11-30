@@ -900,9 +900,9 @@ type Invoker interface {
 	// `open_quantity` zero; it changes no more but for its shipment, its partial goods issues' reversals
 	// (`reverseOutboundDeliveryPartialGoodsIssue`, each quantity open on the order again) and its proof of
 	// delivery (`confirmOutboundDeliveryProofOfDelivery`, received on or after its last partial goods
-	// issue's day). Audited, and published as OutboundDeliveryChanged. A retry with the same
-	// `Idempotency-Key` answers the delivery as it left it. Human-only (`x-agent: false`); the goods
-	// issue's permission.
+	// issue's day not reversed; 409 `shipping.nothing_issued` once every one is reversed). Audited, and
+	// published as OutboundDeliveryChanged. A retry with the same `Idempotency-Key` answers the delivery
+	// as it left it. Human-only (`x-agent: false`); the goods issue's permission.
 	//
 	// POST /v1/outbound-deliveries/{id}:closeShort
 	CloseOutboundDeliveryShort(ctx context.Context, params CloseOutboundDeliveryShortParams) (CloseOutboundDeliveryShortRes, error)
@@ -1038,12 +1038,13 @@ type Invoker interface {
 	// 412 `request.version_mismatch`). Only a delivery whose goods issue is posted is confirmed (409
 	// `shipping.goods_issue_not_posted` while it is `created`, its partial goods issues included: it is
 	// confirmed as a whole once its goods issue closes it, or once it is closed short, S2b6;
-	// `shipping.goods_issue_reversed` once reversed). The body names the day the customer received it, not
-	// before its goods issue's day (closed short, its last partial goods issue's) nor after the company's
-	// date today (422 `shipping.invalid_received_date`), who signed for it at the customer if given
-	// (`signed_by`, not white space alone, 422 `request.validation_failed`; kept as personal data of the
-	// customer), and each item received other than as issued, once (422 `shipping.item_repeated`), of an
-	// item the delivery has (422 `shipping.unknown_item`), with a quantity of zero or more (422
+	// `shipping.goods_issue_reversed` once reversed; 409 `shipping.nothing_issued` once a delivery closed
+	// short has every partial goods issue reversed). The body names the day the customer received it, not
+	// before its goods issue's day (closed short, its last partial goods issue's not reversed) nor after
+	// the company's date today (422 `shipping.invalid_received_date`), who signed for it at the customer
+	// if given (`signed_by`, not white space alone, 422 `request.validation_failed`; kept as personal data
+	// of the customer), and each item received other than as issued, once (422 `shipping.item_repeated`),
+	// of an item the delivery has (422 `shipping.unknown_item`), with a quantity of zero or more (422
 	// `shipping.invalid_quantity`) in the item's unit (422 `shipping.unit_mismatch`) of at most what its
 	// goods issues issued and were not reversed (422 `shipping.exceeds_issued_quantity`); an item not
 	// named is received as issued. An item received short names why (`difference_reason`: `short` or
@@ -20356,9 +20357,9 @@ func (c *Client) sendCloseInternalOrder(ctx context.Context, params CloseInterna
 // `open_quantity` zero; it changes no more but for its shipment, its partial goods issues' reversals
 // (`reverseOutboundDeliveryPartialGoodsIssue`, each quantity open on the order again) and its proof of
 // delivery (`confirmOutboundDeliveryProofOfDelivery`, received on or after its last partial goods
-// issue's day). Audited, and published as OutboundDeliveryChanged. A retry with the same
-// `Idempotency-Key` answers the delivery as it left it. Human-only (`x-agent: false`); the goods
-// issue's permission.
+// issue's day not reversed; 409 `shipping.nothing_issued` once every one is reversed). Audited, and
+// published as OutboundDeliveryChanged. A retry with the same `Idempotency-Key` answers the delivery
+// as it left it. Human-only (`x-agent: false`); the goods issue's permission.
 //
 // POST /v1/outbound-deliveries/{id}:closeShort
 func (c *Client) CloseOutboundDeliveryShort(ctx context.Context, params CloseOutboundDeliveryShortParams) (CloseOutboundDeliveryShortRes, error) {
@@ -21752,12 +21753,13 @@ func (c *Client) sendConfirmMaterialChangeNotDuplicate(ctx context.Context, para
 // 412 `request.version_mismatch`). Only a delivery whose goods issue is posted is confirmed (409
 // `shipping.goods_issue_not_posted` while it is `created`, its partial goods issues included: it is
 // confirmed as a whole once its goods issue closes it, or once it is closed short, S2b6;
-// `shipping.goods_issue_reversed` once reversed). The body names the day the customer received it, not
-// before its goods issue's day (closed short, its last partial goods issue's) nor after the company's
-// date today (422 `shipping.invalid_received_date`), who signed for it at the customer if given
-// (`signed_by`, not white space alone, 422 `request.validation_failed`; kept as personal data of the
-// customer), and each item received other than as issued, once (422 `shipping.item_repeated`), of an
-// item the delivery has (422 `shipping.unknown_item`), with a quantity of zero or more (422
+// `shipping.goods_issue_reversed` once reversed; 409 `shipping.nothing_issued` once a delivery closed
+// short has every partial goods issue reversed). The body names the day the customer received it, not
+// before its goods issue's day (closed short, its last partial goods issue's not reversed) nor after
+// the company's date today (422 `shipping.invalid_received_date`), who signed for it at the customer
+// if given (`signed_by`, not white space alone, 422 `request.validation_failed`; kept as personal data
+// of the customer), and each item received other than as issued, once (422 `shipping.item_repeated`),
+// of an item the delivery has (422 `shipping.unknown_item`), with a quantity of zero or more (422
 // `shipping.invalid_quantity`) in the item's unit (422 `shipping.unit_mismatch`) of at most what its
 // goods issues issued and were not reversed (422 `shipping.exceeds_issued_quantity`); an item not
 // named is received as issued. An item received short names why (`difference_reason`: `short` or

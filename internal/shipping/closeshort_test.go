@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -15,6 +16,7 @@ import (
 	"github.com/mustie7iy/agentic-erp/internal/platform/pgtest"
 	"github.com/mustie7iy/agentic-erp/internal/platform/reqctx"
 	"github.com/mustie7iy/agentic-erp/internal/sales"
+	"github.com/mustie7iy/agentic-erp/internal/shipping"
 )
 
 // Closing a delivery short (S2b6; ADR-0083 As built S2b6), through the
@@ -188,6 +190,52 @@ func TestCloseShortProofOfDelivery(t *testing.T) {
 		t.Errorf("the proof: got %s on a delivery %v, want 2 issued (the reversed 1 not), 1 received, 1 short, still closed_short", r, got["status"])
 	}
 	e.Problem(409, "shipping.proof_of_delivery_recorded", "POST", deliveries+"/"+id+":reversePartialGoodsIssue", `{"goods_issue_no": 2}`, tag)
+}
+
+// TestCloseShortProofOfIssuesOnTwoDays: the customer's receipt of a
+// delivery closed short is received from its last partial goods issue's
+// day not reversed: a later issue reversed does not move it, as its goods
+// came back. Once every partial goods issue of one is reversed, nothing
+// issued of it is received (409 shipping.nothing_issued).
+func TestCloseShortProofOfIssuesOnTwoDays(t *testing.T) {
+	e := setup(t)
+	later := endpointsAt(t, func() time.Time { return time.Now().Add(48 * time.Hour) })
+	order := e.order(t, false, e.ofMaterial(e.bracket, "10 EA"))
+	id, tag := e.picked(t, order, "1 10 EA")
+	first, _ := e.partly(t, id, tag, part("1 2 EA", ""))
+	day0 := rows(t, first, "partial_goods_issues")[0]["goods_issue_date"].(string)
+	d, match := uuid.MustParse(id), func(int32) error { return nil }
+	if err := apitest.Committed(t, e.Tenant, e.Tenant.Human, func(ctx context.Context) error {
+		if _, err := later.PostPartialGoodsIssue(ctx, d, match, []shipping.IssueInput{{ItemNo: 1, Quantity: "3", Unit: "EA"}}); err != nil {
+			return err
+		}
+		if _, err := later.ReversePartialGoodsIssue(ctx, d, match, 2); err != nil {
+			return err
+		}
+		if _, err := later.Pick(ctx, d, match, []shipping.PickInput{{ItemNo: 1, Quantity: "5", Unit: "EA"}}); err != nil {
+			return err
+		}
+		_, err := later.CloseShort(ctx, d, match)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	closed, tag := e.Must(200, "GET", deliveries+"/"+id, "", "")
+	if issues := rows(t, closed, "partial_goods_issues"); len(issues) != 2 || issues[1]["goods_issue_date"] == day0 {
+		t.Fatalf("the partial goods issues: got %v, want the second on a later day than %s", issues, day0)
+	}
+	got, _ := e.confirm(t, id, tag, proofBody(t, day0, ""))
+	if r := proofItems(t, got["proof_of_delivery"].(map[string]any)); r != "1: 2, 2, 0 <nil>" {
+		t.Errorf("the proof on the kept issue's day: got %s, want the 2 EA issued and received", r)
+	}
+
+	other := e.order(t, false, e.ofMaterial(e.bracket, "3 EA"))
+	oid, otag := e.picked(t, other, "1 3 EA")
+	_, otag = e.partly(t, oid, otag, part("1 1 EA", ""))
+	_, otag = e.Must(200, "POST", deliveries+"/"+oid+":pick", pick("1 1 EA"), otag)
+	_, otag = e.closeShort(t, oid, otag)
+	_, otag = e.unpartly(t, oid, otag, 1)
+	e.Problem(409, "shipping.nothing_issued", "POST", deliveries+"/"+oid+":confirmProofOfDelivery", proofBody(t, day0, ""), otag)
 }
 
 // TestCloseShortDatabaseFailures: every statement of closing a delivery

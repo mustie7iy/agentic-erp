@@ -89,9 +89,10 @@ type ReceivedInput struct {
 // corrects the one recorded: the delivery read under its row lock
 // (ADR-0008) at the version the caller read, goods-issued or closed short
 // (409 shipping.goods_issue_not_posted while created, its partial goods
-// issues included; shipping.goods_issue_reversed once reversed); received
-// on a day from its last goods issue's (lastIssued) to the company's date
-// today (422
+// issues included; shipping.goods_issue_reversed once reversed;
+// shipping.nothing_issued once a delivery closed short has every partial
+// goods issue reversed); received on a day from its last goods issue's
+// not reversed (lastIssued) to the company's date today (422
 // shipping.invalid_received_date); signed for by a name, if given, that is
 // not white space alone (422 request.validation_failed); each item
 // received as in names it (receipts), any other as issued. The proof and
@@ -148,9 +149,13 @@ func (e *Endpoints) ConfirmProofOfDelivery(ctx context.Context, id uuid.UUID, if
 }
 
 // closed refuses a delivery whose goods issue is not posted, or is
-// reversed: only a goods-issued delivery, or one closed short (S2b6), is
-// received as a whole.
+// reversed: only a goods-issued delivery, or one closed short (S2b6) with
+// a partial goods issue not reversed, is received as a whole.
 func closed(d Delivery) error {
+	if _, ok := d.lastIssued(); d.Status == ClosedShort && !ok {
+		return problem.Conflict("shipping.nothing_issued", "Every partial goods issue of outbound delivery "+d.Number+", closed short, is "+
+			"reversed; nothing issued of it is received.")
+	}
 	switch d.Status {
 	case Created:
 		return problem.Conflict("shipping.goods_issue_not_posted", "Outbound delivery "+d.Number+"'s goods issue is not posted; its receipt is "+
@@ -169,7 +174,7 @@ func (e *Endpoints) receivedOn(ctx context.Context, d Delivery, day time.Time) e
 	if err != nil {
 		return err
 	}
-	if last := d.lastIssued(); day.Before(last) || day.After(today) {
+	if last, _ := d.lastIssued(); day.Before(last) || day.After(today) { // closed checked there is one
 		return problem.Invalid("shipping.invalid_received_date", "received_date", fmt.Sprintf("Outbound delivery %s was last goods-issued on %s "+
 			"and company %s's date today is %s; it is received on a day from the one to the other.", d.Number, last.Format(time.DateOnly),
 			le.Code, today.Format(time.DateOnly)))
@@ -192,19 +197,22 @@ func (e *Endpoints) today(ctx context.Context, d Delivery) (tenancy.Entity, time
 }
 
 // lastIssued is the day the delivery's last goods left: its goods
-// issue's, or, closed short (S2b6), its latest partial goods issue's, as
-// the database's rule reads it (outbound_delivery_proof_issued).
-func (d Delivery) lastIssued() time.Time {
+// issue's, or, closed short (S2b6), its latest partial goods issue's not
+// reversed (the goods of a reversed one came back), as the database's
+// rule reads it (outbound_delivery_proof_issued); false when every
+// partial goods issue is reversed.
+func (d Delivery) lastIssued() (time.Time, bool) {
 	if d.GoodsIssueDate != nil {
-		return *d.GoodsIssueDate
+		return *d.GoodsIssueDate, true
 	}
 	var last time.Time
-	for _, pi := range d.PartialIssues { // a delivery is closed short only once something was issued
-		if pi.Date.After(last) {
-			last = pi.Date
+	found := false
+	for _, pi := range d.PartialIssues {
+		if pi.Reversal == nil && (!found || pi.Date.After(last)) {
+			last, found = pi.Date, true
 		}
 	}
-	return last
+	return last, found
 }
 
 // receipts are what the customer received of each of the delivery's

@@ -1139,7 +1139,8 @@ not picked (S2b1). Billing bills what the partial goods issues issued.
   credit block, its confirmation and schedule lines unchanged; once
   closed, its partial goods issues are still reversed and its proof of
   delivery is confirmed, received from its last partial goods issue's
-  day.
+  day not reversed (none once every one is reversed: 409
+  `shipping.nothing_issued`).
 - **Walkthrough:** `step_goods_issue` (`goods_issue_short`): a delivery
   of 5 brackets issued 3, closing short refused while the 2 are picked,
   picked down and closed short: nothing posted, the 2 open on the order

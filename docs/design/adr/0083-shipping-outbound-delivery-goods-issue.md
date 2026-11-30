@@ -820,8 +820,11 @@ and deliveries carry no reason. Decided by default while building
   partial goods issues' reversals (each quantity open on the order again,
   as S2b5 decided, the delivery staying `closed_short`) and its proof of
   delivery, confirmed as a goods-issued delivery's (S2a2), received on
-  or after its last partial goods issue's day (`lastIssued`; the
-  database's `outbound_delivery_proof_issued` widened). The database
+  or after its last partial goods issue's day not reversed, the goods of
+  a reversed one having come back (`lastIssued`; the database's
+  `outbound_delivery_proof_issued` widened), and refused once every
+  partial goods issue is reversed (409 `shipping.nothing_issued`: nothing
+  issued is received; review round 1). The database
   holds the status and day together (`outbound_delivery_closed_short`)
   and, through the existing triggers, the delivery, its items and its
   partial goods issues fixed once it is no longer `created`.

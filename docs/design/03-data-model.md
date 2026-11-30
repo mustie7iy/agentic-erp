@@ -7667,7 +7667,8 @@ erDiagram
   alone, its items no more (`outbound_delivery_item_issued_fixed`) and
   it takes no partial goods issue (`outbound_delivery_partial_issue_picked`).
   Its proof of delivery is received on or after its last partial goods
-  issue's day (`outbound_delivery_proof_issued`, widened). What it held of
+  issue's day not reversed, and not once every one is reversed
+  (`outbound_delivery_proof_issued`, widened). What it held of
   the order goes back as a goods issue gives it back, by negated
   `sales.delivery_assignment` rows. The down refuses while a delivery is
   closed short.

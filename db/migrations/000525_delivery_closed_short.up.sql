@@ -5,7 +5,7 @@
 -- held goes back to the order, as its goods issue gives back what is not
 -- picked (sales.delivery_assignment, negated). Its customer's receipt is
 -- then confirmed as a goods-issued delivery's is (S2a2), received on or
--- after its last partial goods issue's day. Expand only (06 §6.4): a
+-- after its last partial goods issue's day not reversed. Expand only (06 §6.4): a
 -- nullable column the previous version neither reads nor writes, checks
 -- widened or added NOT VALID (validated by 000526), and the proof's rule
 -- widened to a status the previous version never writes.
@@ -26,15 +26,15 @@ GRANT UPDATE (closed_short_date) ON shipping.outbound_delivery TO erp_app;
 -- 000515's rule, widened: a proof is of a delivery whose goods issue is
 -- posted and not reversed, received on or after the goods issue's day, or
 -- of one closed short, received on or after its last partial goods
--- issue's day (it has one: it is closed short only when something was
--- issued).
+-- issue's day not reversed (the goods of a reversed one came back; with
+-- every one reversed, nothing issued is received).
 CREATE OR REPLACE FUNCTION shipping.outbound_delivery_proof_issued() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
   IF NOT EXISTS (SELECT FROM shipping.outbound_delivery d
       WHERE d.tenant_id = NEW.tenant_id AND d.id = NEW.outbound_delivery_id
         AND ((d.status = 'goods_issued' AND NEW.received_date >= d.goods_issue_date)
           OR (d.status = 'closed_short' AND NEW.received_date >= (SELECT max(p.goods_issue_date) FROM shipping.outbound_delivery_partial_issue p
-            WHERE p.tenant_id = d.tenant_id AND p.outbound_delivery_id = d.id)))) THEN
+            WHERE p.tenant_id = d.tenant_id AND p.outbound_delivery_id = d.id AND p.reversal_date IS NULL)))) THEN
     RAISE EXCEPTION 'outbound delivery %: a proof of delivery is of a goods-issued delivery, received on or after its goods issue''s day', NEW.outbound_delivery_id
       USING ERRCODE = 'check_violation', CONSTRAINT = 'outbound_delivery_proof_issued';
   END IF;
