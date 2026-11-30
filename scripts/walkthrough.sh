@@ -19823,7 +19823,7 @@ wms_acknowledged() {
 # center named as a cost center, or CC-1100 on an order dated before the
 # cost center's validity, is refused, each naming the field and why. Then
 # (T56k2, PO 2026-11-30) Ada adds a benefiting internal order: Ben's order
-# names step 51's BOOTH, released, and step 49's FAIR, closed since, is
+# names step 51's BOOTH, released, and FAIR, which step 51 closed, is
 # refused.
 step_custom_fields() {
   heading "Step 163 — Cost object custom fields: a purchase order names a benefiting cost center and profit center, checked against the ledger on the order's date, and an internal order, a closed one refused"
@@ -19876,7 +19876,7 @@ step_custom_fields() {
   api 201 '"purchase order \(.document_number // .id): \(.status), benefiting internal order \(.extensions.benefiting_internal_order)"' \
     createPurchaseOrder -body "$(cost_object_order "$TODAY" "{\"benefiting_internal_order\": \"$booth\"}" "$cc")"
   expect "the order's benefiting internal order" "$(field .extensions.benefiting_internal_order)" "$booth"
-  say "FAIR-$YEAR was closed after its settlement (step 49) and takes no posting, so it cannot be named:"
+  say "FAIR-$YEAR was closed after its settlement (step 51) and takes no posting, so it cannot be named:"
   refused 422 request.invalid_extension createPurchaseOrder -body "$(cost_object_order "$TODAY" "{\"benefiting_internal_order\": \"$fair\"}" "$cc")"
   expect "the field error" "$(field '.errors | map("\(.field) \(.code)") | join(", ")')" "extensions.benefiting_internal_order closed"
   passed
