@@ -1144,7 +1144,7 @@ not picked (S2b1). Billing bills what the partial goods issues issued.
 - **Walkthrough:** `step_goods_issue` (`goods_issue_short`): a delivery
   of 5 brackets issued 3, closing short refused while the 2 are picked,
   picked down and closed short: nothing posted, the 2 open on the order
-  again, the bill takes the 3; the order reduced to the 3 delivered.
+  again; the order reduced to the 3 delivered, then billed for them.
 - **Acceptance:** the delivery closes once, at what was issued; no stock
   or posting changes; the order item's quantity in delivery falls by
   what the delivery held and is open again; billing bills the issued

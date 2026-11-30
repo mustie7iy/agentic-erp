@@ -16665,9 +16665,9 @@ goods_issue_partial() {
 # will not ship: closing the delivery short is refused while they are
 # picked and not issued; picked down to the 3 issued, it is closed short
 # on the company's date. Nothing is posted and no stock moves; the order
-# has the 3 delivered and the 2 open again; billing bills the 3, and the
-# closed delivery takes no goods issue. Northwind will not wait for the 2:
-# Sally reduces the order to the 3 delivered, so nothing stays promised.
+# has the 3 delivered and the 2 open again, and the closed delivery takes
+# no goods issue. Northwind will not wait for the 2: Sally reduces the
+# order to the 3 delivered, so nothing stays promised, and bills the 3.
 # The 3's cost counts in the bracket's cost of sales (goods_issue_margin).
 goods_issue_short() {
   local order delivery tag sales issued stock
@@ -16710,17 +16710,18 @@ goods_issue_short() {
   say "A delivery closed short takes no goods issue:"
   refused 409 shipping.closed_short postOutboundDeliveryGoodsIssue -p "id=$delivery" -if-match "$tag"
   as sally
-  say "The order has the 3 delivered and the 2 open again; billing bills the 3:"
+  say "The order has the 3 delivered and the 2 open again:"
   QUIET=1 api 200 '' getSalesOrder -p "id=$order"
   expect "the order's bracket" "$(field '.items[0] | "\(.quantity.value) ordered, \(.delivered_quantity.value) delivered, \(.in_delivery_quantity.value) in delivery"')" \
     "5 ordered, 3 delivered, 0 in delivery"
-  api 201 '"billing document \(.document_number): \([.items[] | "\(.quantity.value) \(.quantity.unit)"] | join(", "))"' createBillingDocument -body "{\"sales_order_id\": \"$order\"}"
-  expect "the items billed" "$(field '[.items[] | "\(.quantity.value) \(.quantity.unit)"] | join(", ")')" "3 EA"
   say "Northwind will not wait for the 2: Sally reduces the order to the 3 delivered, so nothing stays promised:"
   QUIET=1 api 200 '' getSalesOrder -p "id=$order"
   api 200 '"sales order \(.document_number): \(.items[0].quantity.value) \(.items[0].quantity.unit), \(.items[0].delivered_quantity.value) delivered"' \
     changeSalesOrder -p "id=$order" -if-match "$ETAG" -body '{"reason": "Northwind takes the 3 delivered", "items": [{"item_no": 1, "quantity": {"value": "3", "unit": "EA"}}]}'
   expect "the order's bracket" "$(field '.items[0].quantity.value')" 3
+  say "Billing bills the 3 issued:"
+  api 201 '"billing document \(.document_number): \([.items[] | "\(.quantity.value) \(.quantity.unit)"] | join(", "))"' createBillingDocument -body "{\"sales_order_id\": \"$order\"}"
+  expect "the items billed" "$(field '[.items[] | "\(.quantity.value) \(.quantity.unit)"] | join(", ")')" "3 EA"
   ISSUED_COST=$(jq -rn --arg a "$ISSUED_COST" --arg i "$issued" '(($a | tonumber) * 100 + ($i | tonumber) * 100) | round / 100')
 }
 
