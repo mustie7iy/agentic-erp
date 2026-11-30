@@ -1,6 +1,6 @@
 -- Audit files generated, which the previous version cannot hold (or
 -- serve), are refused (06 §6.4: a down migration loses no data); otherwise
--- the down drops what 000525 added: the table, its permissions, their
+-- the down drops what 000532 added: the table, its permissions, their
 -- grants and any segregation-of-duties rule naming them.
 SET LOCAL row_security = off; -- the guard reads every tenant's rows: a role held to row-level security fails here, not on zero rows (06 §6.4)
 DO $$

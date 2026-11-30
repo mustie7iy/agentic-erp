@@ -8,7 +8,7 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-// TestTaxAuditFileRules (T65g, migration 000525; ADR-0061 §10): an audit
+// TestTaxAuditFileRules (T65g, migration 000532; ADR-0061 §10): an audit
 // file is of a registration of the tenant, for a period of one day to 371
 // days, in format FAFv1.0.0; a ready file names its object, hash, size and
 // counts, and when, a failed one its code, and neither is changed again,
@@ -104,7 +104,7 @@ func TestTaxAuditFileRules(t *testing.T) {
 	}
 }
 
-// TestTaxAuditFileTouched (T65g, migration 000525): settling a file moves
+// TestTaxAuditFileTouched (T65g, migration 000532): settling a file moves
 // its updated_at, which the application cannot set itself.
 func TestTaxAuditFileTouched(t *testing.T) {
 	need(t)
@@ -132,7 +132,7 @@ func TestTaxAuditFileTouched(t *testing.T) {
 	}
 }
 
-// TestTaxAuditFilePermissions (T65g, migration 000525): generating and
+// TestTaxAuditFilePermissions (T65g, migration 000532): generating and
 // reading audit files are seeded, neither an approval permission.
 func TestTaxAuditFilePermissions(t *testing.T) {
 	need(t)

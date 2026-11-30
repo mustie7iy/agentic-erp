@@ -2222,6 +2222,13 @@
       "c": []
      },
      {
+      "s": "T",
+      "t": "Agents can still change their own entry templates: createEntryTemplate and updateEntryTemplate are x-autonomy: propose, and T64p's refusal covers parked entries only, so an agent that made a template changes it afterwards without a person; to decide whether a template an agent wrote is a proposal a person takes on, as its parked entries are (ADR-0058 §12)",
+      "r": "api/openapi.yaml createEntryTemplate, updateEntryTemplate · internal/ledger parked.go ownerAfter (T64p) · ADR-0058 As built T64p",
+      "src": "review:batch104",
+      "c": []
+     },
+     {
       "s": "D",
       "t": "Variance commentary by agent",
       "r": "T64 · ADR-0058 §9, §10, §12 · T64h, T64i, T64j · done by T64h (the variance report), T64i (variance comments: proposals, people's comments, their decisions and the check variances_explained) and T64j (the close agent's variance run: erp agent close-variances, its tools and prompt, the variance cases of evals/close replayed against the model stand-in, walkthrough step_close) under Financial close designed, and by accrualagent (batch 96): the close agent's never list (closeagent.Never, TestNever), which holds writing, accepting and rejecting a variance comment · ADR-0058 As built (accrual proposals by agent) · its live evaluation is the close agent's leaf above",
@@ -3015,8 +3022,8 @@
        },
        {
         "s": "D",
-        "t": "FTA VAT Audit File from the FTA's specification (Requirements Document for Tax Accounting Software, October 2017, Appendix 5; supplied by the product owner 2026-11-30): tax.audit_file (migration 000525); POST /v1/tax-audit-files as an Operation whose resource is the file, written once to object storage by the audit file writer (a replica worker, as the archiver); GET list per registration (status filter, cursor paging), /{id} and /{id}/content; tax.audit_file.generate and read, copied from the tax return grants; people only (x-agent: false, the tax agent's never list); TaxAuditFileGenerated; audited; the four tables with Appendix 5's fields, order, types and defaults, each listing and the ledger followed by its totals row; a row per document line by invoice date and line, values in AED from the posted entries, foreign currency fields when not in AED; tax codes by Appendix 3, an uncovered code refused (tax.audit_file_tax_code_unmapped); golden test of a whole file; nfr budget; walkthrough step 167: Carla generates and downloads company 5000's file, an agent refused; the specialist's facts of po:2026-11-09 (C9) checked against the document, none differing (it names no encoding and no deadline)",
-        "r": "ADR-0061 §10, §11 and As built T65g · T65g · db/migrations/000525 · generateTaxAuditFile, listTaxAuditFiles, getTaxAuditFile, getTaxAuditFileContent · taxfiling.AuditFileWriter · internal/taxfiling/faf.go, faf_build.go · app.auditSources · ledger.Archive.LeadingLines, ledger.TaxItems.OfEntries · payables.Invoices.Posted · receivables.PostedInvoices · TestAuditFileGolden (testdata/faf_golden.csv) · TestAuditFileBudget · walkthrough step_tax_audit_file",
+        "t": "FTA VAT Audit File from the FTA's specification (Requirements Document for Tax Accounting Software, October 2017, Appendix 5; supplied by the product owner 2026-11-30): tax.audit_file (migration 000532); POST /v1/tax-audit-files as an Operation whose resource is the file, written once to object storage by the audit file writer (a replica worker, as the archiver); GET list per registration (status filter, cursor paging), /{id} and /{id}/content; tax.audit_file.generate and read, copied from the tax return grants; people only (x-agent: false, the tax agent's never list); TaxAuditFileGenerated; audited; the four tables with Appendix 5's fields, order, types and defaults, each listing and the ledger followed by its totals row; a row per document line by invoice date and line, values in AED from the posted entries, foreign currency fields when not in AED; tax codes by Appendix 3, an uncovered code refused (tax.audit_file_tax_code_unmapped); golden test of a whole file; nfr budget; walkthrough step 167: Carla generates and downloads company 5000's file, an agent refused; the specialist's facts of po:2026-11-09 (C9) checked against the document, none differing (it names no encoding and no deadline)",
+        "r": "ADR-0061 §10, §11 and As built T65g · T65g · db/migrations/000532 · generateTaxAuditFile, listTaxAuditFiles, getTaxAuditFile, getTaxAuditFileContent · taxfiling.AuditFileWriter · internal/taxfiling/faf.go, faf_build.go · app.auditSources · ledger.Archive.LeadingLines, ledger.TaxItems.OfEntries · payables.Invoices.Posted · receivables.PostedInvoices · TestAuditFileGolden (testdata/faf_golden.csv) · TestAuditFileBudget · walkthrough step_tax_audit_file",
         "src": "adr:ADR-0061 \u00b7 po:2026-11-09 \u00b7 po:2026-11-30",
         "c": []
        },
@@ -11338,6 +11345,13 @@
     "sap": "GRC",
     "ph": 2,
     "c": [
+     {
+      "s": "T",
+      "t": "Audited reads of stored documents' downloads: no download in the product records who read it (the FTA VAT Audit File's content, e-invoices, exports), since a read runs in a read-only transaction and the audit record is written with a state change (ADR-0011); a platform-level audited read (who, which document, when) for downloads of documents that name people or partners, the FTA VAT Audit File's first",
+      "r": "getTaxAuditFileContent · getEInvoiceContent · internal/platform/audit · ADR-0011 · ADR-0061 As built T65g",
+      "src": "review:batch104",
+      "c": []
+     },
      {
       "s": "D",
       "t": "Audit evidence: every decision with actor, outcome and detail",

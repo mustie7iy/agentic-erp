@@ -2190,7 +2190,7 @@ totals row (pp. 28-32); one TRN and a period are the company table's
 as the [L] facts said. No fact differs.
 
 **Built.**
-- `tax.audit_file` (migration 000525): one file of an FTA registration
+- `tax.audit_file` (migration 000532): one file of an FTA registration
   and a period (one to 371 days), format `FAFv1.0.0`, `queued`, then
   `ready` with its object key, SHA-256, size and the three tables' row
   counts, or `failed` with the problem code; settled once, by trigger
