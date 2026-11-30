@@ -149,7 +149,7 @@ func (t cashTerms) date(ctx context.Context, o *CashOrder) error {
 	if err != nil {
 		return err
 	}
-	if code != "" {
+	if code != "" { // a customer's term references the term table, so it resolves; read as any term
 		if days, err = t.netDays(ctx, code, o.Number); err != nil {
 			return err
 		}

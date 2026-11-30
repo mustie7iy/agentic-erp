@@ -323,7 +323,9 @@ func TestLiquidityForecastReceiptsRefused(t *testing.T) {
 // 400.00 for delivery on Thursday 30 April, Northwind having NT14 in
 // Maple Inc, so due on Thursday 14 May; SO-F, Fabrikam's, 600.00 for
 // delivery on Monday 4 May, Fabrikam having no data in Maple Inc, so due
-// that day (net 0). Their numbers are SO-E and SO-F.
+// that day (net 0); SO-G, Northwind's too, 50.00 for delivery on Monday
+// 11 May with another term not configured, Z045, due by NT14 on Monday 25
+// May (the customer read once). Their numbers are SO-E, SO-F and SO-G.
 func (e drillEnv) termScenario(t *testing.T) {
 	t.Helper()
 	e.receiptsScenario(t)
@@ -332,11 +334,12 @@ func (e drillEnv) termScenario(t *testing.T) {
 		VALUES ($1, $2, $3, $4, 'NT14', $5, $5)`, e.Tenant.ID, north, e.le, e.Account(t, "3000", "121000"), e.Tenant.Human.ID)
 	e.docs["SO-E"] = e.SalesOrder(t, e.le, north, "CAD", "2026-04-10", "confirmed", fixture.SalesItem{Net: 40000})
 	e.docs["SO-F"] = e.SalesOrder(t, e.le, fab, "CAD", "2026-04-10", "confirmed", fixture.SalesItem{Net: 60000})
+	e.docs["SO-G"] = e.SalesOrder(t, e.le, north, "CAD", "2026-04-10", "confirmed", fixture.SalesItem{Net: 5000})
 	e.exec(t, `SET session_replication_role = replica`)
 	defer e.exec(t, `RESET session_replication_role`)
-	for number, delivery := range map[string]string{"SO-E": "2026-04-30", "SO-F": "2026-05-04"} {
-		e.exec(t, `UPDATE sales.sales_order SET payment_term_code = 'Z030', requested_delivery_date = $2, document_number = $3 WHERE id = $1`,
-			e.docs[number], delivery, number)
+	for _, o := range []struct{ number, term, delivery string }{{"SO-E", "Z030", "2026-04-30"}, {"SO-F", "Z030", "2026-05-04"}, {"SO-G", "Z045", "2026-05-11"}} {
+		e.exec(t, `UPDATE sales.sales_order SET payment_term_code = $2, requested_delivery_date = $3, document_number = $4 WHERE id = $1`,
+			e.docs[o.number], o.term, o.delivery, o.number)
 	}
 }
 
@@ -377,25 +380,28 @@ func TestLiquidityForecastTermFallback(t *testing.T) {
 		"CAD 2026-04-24: receivable/expected 250.00 CAD x1, receivable_blocked/expected 700.00 CAD x2 = 250.00 CAD",
 		"CAD 2026-05-01: receivable/expected 1190.00 CAD x1, sales_order/planned 1600.00 CAD x2 = 2790.00 CAD",
 		"CAD 2026-05-08: sales_order/planned 400.00 CAD x1 = 400.00 CAD",
+		"CAD 2026-05-22: sales_order/planned 50.00 CAD x1 = 50.00 CAD",
 		"CAD 2026-05-29: sales_order/planned 1000.00 CAD x1 = 1000.00 CAD",
-		"CAD total 5266.00 CAD, held 700.00 CAD x2",
+		"CAD total 5316.00 CAD, held 700.00 CAD x2",
 		"USD 2026-04-21: receivable/expected 100.00 USD x1 = 100.00 USD",
 		"USD total 100.00 USD, held 0.00 USD x0",
 	})
-	want(t, "the exceptions", exceptionsOf(t, f), []string{"count 2", "SO-E Z030 customer_term NT14 14", "SO-F Z030 no_term <nil> 0"})
-	_, flows := e.drill(t, "&currency=CAD&from=2026-05-04&to=2026-05-14", 50)
+	want(t, "the exceptions", exceptionsOf(t, f), []string{"count 3", "SO-E Z030 customer_term NT14 14", "SO-F Z030 no_term <nil> 0",
+		"SO-G Z045 customer_term NT14 14"})
+	_, flows := e.drill(t, "&currency=CAD&from=2026-05-04&to=2026-05-25", 50)
 	slices.Sort(flows)
 	want(t, "their days", flows, []string{
 		"2026-05-04 sales_order/planned counted=true 600.00 CAD share 600.00: BP70000002; sales_order SO-F true 600.00 (1)",
 		"2026-05-14 sales_order/planned counted=true 400.00 CAD share 400.00: BP70000001; sales_order SO-E true 400.00 (1)",
+		"2026-05-25 sales_order/planned counted=true 50.00 CAD share 50.00: BP70000001; sales_order SO-G true 50.00 (1)",
 	})
 	want(t, "none once planned flows are cut", exceptionsOf(t, e.forecastOf(t, "&min_certainty=expected")), []string{"count 0"})
 	want(t, "the group's Maple Inc", exceptionsOf(t, e.groupCompany(t)), exceptionsOf(t, f))
 	cad := e.take(t, "Fallback")["currencies"].([]any)[0].(map[string]any)
-	want(t, "a snapshot's total", amount(cad["total"]), "5266.00 CAD")
+	want(t, "a snapshot's total", amount(cad["total"]), "5316.00 CAD")
 	e.Tenant.Revoke(t, "sales.order.read", e.Tenant.Human)
-	want(t, "counted, not listed, without sales.order.read", exceptionsOf(t, e.forecastOf(t, "")), []string{"count 2"})
-	want(t, "the group's, not listed", exceptionsOf(t, e.groupCompany(t)), []string{"count 2"})
+	want(t, "counted, not listed, without sales.order.read", exceptionsOf(t, e.forecastOf(t, "")), []string{"count 3"})
+	want(t, "the group's, not listed", exceptionsOf(t, e.groupCompany(t)), []string{"count 3"})
 }
 
 // groupCompany is Maple Inc's entry in the group forecast.

@@ -734,11 +734,14 @@ product owner):
   tools are unchanged and it writes nothing new (cashagent.Never
   unchanged).
 - **Evidence.** `cash.TestLiquidityForecastTermFallback` (Northwind's
-  order by its NT14, Fabrikam's on its billing day, both listed; none
+  two orders of two unknown terms by its NT14, Fabrikam's on its billing
+  day, all listed; none
   under `min_certainty=expected`; the group's company the same; a snapshot
   taken; counted but not listed without `sales.order.read`),
   `TestLiquidityForecastTermFallbackFailures` (every database failure, the
-  forecast and the group's), `TestLiquidityForecastReceiptsRefused` (the
+  forecast and the group's), `app.TestTermFallback` (a fallback code
+  the adapter does not know is kept, not dropped),
+  `TestLiquidityForecastReceiptsRefused` (the
   order with an unknown term answered); the walkthrough's
   `step_cash_receipts` (step 165): Sally's order, dated by its own NT30,
   is no exception and the forecast lists none, since no order the API
