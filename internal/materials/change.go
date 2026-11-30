@@ -125,8 +125,9 @@ func (v view) detail(fields []string) map[string]any {
 		out["alternative_unit_measures"] = v.UnitMeasures
 	}
 	if slices.Contains(fields, "plants") {
-		out["plant_statuses"], out["plant_planned_delivery_days"], out["plants_receiving_into_quality_inspection"] = v.statuses(), v.deliveries(),
-			v.inspected()
+		out["plant_statuses"] = v.statuses()
+		out["plant_planned_delivery_days"] = v.deliveries()
+		out["plants_receiving_into_quality_inspection"] = v.inspected()
 	}
 	return out
 }
