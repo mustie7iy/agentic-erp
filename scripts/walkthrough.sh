@@ -14518,9 +14518,14 @@ step_material() {
 # and it stays pending, used nowhere. Mira asks to unblock the first
 # bracket; a second change of it is refused while that waits; Priya
 # approves. A change of its group is rejected and leaves it as it was.
+# Then S1b2 (ADR-0082 As built S1b2): Ada switches on the check for
+# similar descriptions; a bracket Mira enters with a typo is not refused,
+# its change lists the first as 84 percent similar, and Priya's approval
+# is refused until Mira confirms it is another material; Priya approves
+# it then, and Ada switches the check off again.
 step_material_governance() {
-  heading "Step 123 — Material governance: a material with another's description refused unless confirmed, its possible duplicate listed for the approver, who rejects it; an unblock approved; a second pending change refused; a rejected change leaving the material as it was; a status at the Toronto plant refusing purchasing approved, an order item of the bracket there refused, the status lifted"
-  local material=$MATERIAL second request version
+  heading "Step 123 — Material governance: a material with another's description refused unless confirmed, its possible duplicate listed for the approver, who rejects it; an unblock approved; a second pending change refused; a rejected change leaving the material as it was; a status at the Toronto plant refusing purchasing approved, an order item of the bracket there refused, the status lifted; the check for similar descriptions switched on, a nearly equal description listed with its score, its approval refused until confirmed no duplicate, then approved"
+  local material=$MATERIAL second request version change
   [ -n "$material" ] || fail "step 122's material is not there"
   as mira
   say "Mira enters the zinc-plated M10 bracket again, not knowing step 122's: the description is taken, white space and"
@@ -14567,6 +14572,32 @@ step_material_governance() {
   expect "the material after the rejection" "$(field '"\(.material_group) \(.version) \(.pending_change_id // "none")"')" "BRACKETS $version none"
   api 200 '.items[] | "  change \(.number) (\(.kind)): \(.status)"' listMaterialChanges -p "material_id=$material"
   material_plant_status "$material"
+  similar_materials 80
+  as mira
+  say "Mira enters the zinc-plated bracket once more, with a typo: not the same description, so it is not refused, but"
+  say "its change lists step 122's bracket as similar, with how similar, for whoever decides:"
+  api 201 '"material \(.number) \(.description): \(.status), change \(.pending_change_number)"' createMaterial -body "{\"legal_entity_id\": \"$LE\",
+      \"description\": \"Machined braket M10, zinc plated\", \"base_unit\": \"EA\", \"material_type\": \"trading_good\", \"material_group\": \"BRACKETS\"}"
+  second=$(field .id)
+  QUIET=1 api 200 '' getMaterialChange -p "id=$(field .pending_change_id)"
+  change=$(field .id) request=$(field .workflow_request_id)
+  api 200 '"change \(.number): confirmation required \(.duplicate_confirmation_required)", (.possible_duplicates[] | "  \(.reason), \(.score)%: \(.number) \(.matched_description)")' \
+    getMaterialChange -p "id=$change"
+  expect "the similar material" "$(field '[.possible_duplicates[] | "\(.material_id) \(.reason) \(.score)"] | join(" ")')" "$material similar_description 84"
+  as priya
+  say "Priya cannot approve it before someone has confirmed it is no duplicate:"
+  QUIET=1 api 200 '' getApprovalRequest -p "id=$request"
+  refused 409 materials.duplicate_unconfirmed approveApprovalRequest -p "id=$request" -if-match "$ETAG" -body '{"comment": "A new finish."}'
+  as mira
+  say "Mira checks the bracket's drawing: it is another part. She confirms it is no duplicate:"
+  QUIET=1 api 200 '' getMaterialChange -p "id=$change"
+  api 200 '"change \(.number): confirmed no duplicate, version \(.version)"' confirmMaterialChangeNotDuplicate -p "id=$change" -if-match "$ETAG"
+  expect "the confirmation" "$(field '"\(.status) \(.duplicates_confirmed_by != null) \(.duplicates_confirmed_at != null)"')" "pending true true"
+  approve priya "$request" "Another part, confirmed."
+  as mira
+  api 200 '"material \(.number) \(.description): \(.status)"' getMaterial -p "id=$second"
+  expect "the confirmed material" "$(field .status)" "active"
+  similar_materials
   passed
 }
 
@@ -14605,6 +14636,35 @@ material_plant_status() {
   as mira
   QUIET=1 api 200 '' getMaterial -p "id=$material"
   expect "the bracket's status at Toronto lifted" "$(field '.plants[0].status.code // "none"')" "none"
+}
+
+# similar_materials THRESHOLD has Ada set the check for similar material
+# descriptions (ADR-0082 As built S1b2) to THRESHOLD percent through a
+# governed change, tier 2, which Priya approves; without THRESHOLD it is
+# switched off, as it is by default.
+similar_materials() {
+  local base cr
+  as ada
+  if [ -n "${1:-}" ]; then
+    say "Ada switches on the check for similar descriptions: a new material's change also lists the materials whose"
+    say "description in its language is at least $1 percent similar (pg_trgm's trigrams). Tier 2, as the material lists:"
+  else
+    say "Ada switches the check for similar descriptions off again, as it is by default:"
+  fi
+  QUIET=1 api 200 '' listConfigVersions -p is_active=true
+  base=$(field '.items[0].number')
+  jq --arg threshold "${1:-}" "{title: \"Similar materials\", rationale: \"The duplicate check of new materials (S1b2)\", base_version: $base,
+    proposed: (.items[0].document | if \$threshold == \"\" then del(.materials.duplicate_check)
+      else .materials.duplicate_check = {similarity_threshold: (\$threshold | tonumber)} end)}" "$WORK/last.json" >"$WORK/similar_materials.json"
+  api 201 '"change request \(.number), \(.status): \(.title)"' createChangeRequest -body @similar_materials.json
+  cr=$(field .id)
+  api 200 '"\(.status), tier \(.tier): \([.items[].path] | join(", "))"' submitChangeRequest -p "id=$cr" -if-match "$ETAG"
+  expect "the check's tier" "$(field .tier)" 2
+  approve priya "$(field .workflow_request_id)" "The duplicate check of new materials"
+  as ada
+  QUIET=1 api 200 '' getChangeRequest -p "id=$cr"
+  api 200 '"\(.status): configuration version \(.activated_version)"' activateChangeRequest -p "id=$cr" -if-match "$ETAG"
+  expect "status after activation" "$(field .status)" active
 }
 
 # stock reads the material's stock at a storage location ("none" when it
@@ -16222,8 +16282,8 @@ step_dispute_resolution() {
 # then applied as previewed, once. Between, S2d3 (count_reasons, ADR-0082
 # As built S2d3): a count's differences name why, a loss requiring one.
 step_count() {
-  local loss brackets ind_a ind_c due bolts from token apply
-  heading "Step 141 — Physical inventory: cycle counting indicators A and C given to the brackets and bolts, both due at the main store and counted from the list; a count document freezing their book quantities and blocking their postings; a second count of them refused; the counts entered in two entries, each item once until the brackets are sent for a recount, their first count kept and the latest posted; the differences posted (701, 702) within the tolerance at once and above it once the controller approves; counted, not due again until their intervals have passed; the bolts' indicator taken off, once; the ABC analysis of the plant previewed and applied as indicators, a stale preview refused; a loss counted naming its reason, refused without one, carried onto its 702 and found by it"
+  local loss brackets ind_a ind_c due bolts from token apply weeks
+  heading "Step 141 — Physical inventory: cycle counting indicators A and C given to the brackets and bolts, both due at the main store and counted from the list; a count document freezing their book quantities and blocking their postings; a second count of them refused; the counts entered in two entries, each item once until the brackets are sent for a recount, their first count kept and the latest posted; the differences posted (701, 702) within the tolerance at once and above it once the controller approves; counted, not due again until their intervals have passed; the count calendar showing them held by the open document, then the brackets' next count 90 days on; the bolts' indicator taken off, once; the ABC analysis of the plant previewed and applied as indicators, a stale preview refused; a loss counted naming its reason, refused without one, carried onto its 702 and found by it"
   local doc book
   [ -n "$BOLT" ] || fail "step 124's valuations are not there"
   as ines
@@ -16261,6 +16321,13 @@ step_count() {
   say "The list leaves out what an open count holds:"
   QUIET=1 api 200 '' listCycleCountsDue -p "plant_id=$PLANT" -p "storage_location_id=$MAIN_STORE"
   expect "the counts due while counted" "$(field '.items | length')" 0
+  weeks=$(date_add "$TODAY" 91)
+  say "The count calendar of the next thirteen weeks (S2c4; SAP's planned count date, from memory) shows them once,"
+  say "today, as held by that document, and plans no further count of them until it is posted:"
+  api 200 '.items[] | "  \(.planned_on): \(.material_number) \(.material_description) at \(.storage_location_code), \(.status) \(.open_count_number // "")"' \
+    listCycleCountCalendar -p "plant_id=$PLANT" -p "storage_location_id=$MAIN_STORE" -p "from=$TODAY" -p "to=$weeks"
+  expect "the calendar while counted" "$(field '"\(.items | length) " + ([.items[] | "\(.status) \(.open_count_id) \(.planned_on)"] | unique | join(","))')" \
+    "2 count_open $doc $TODAY"
   say "While it is counted no bracket leaves the main store, whatever posts it:"
   QUIET=1 api 200 '' listCostCenters -p "legal_entity_id=$LE" -p code=CC-1100
   refused 409 inventory.posting_blocked createMaterialDocument -body "{\"movement_type\": \"201\", \"items\": [{\"material_id\": \"$MATERIAL\", \"plant_id\": \"$PLANT\",
@@ -16351,6 +16418,11 @@ step_count() {
   say "Counted today, the brackets fall due again in 90 days and the bolts in 365; nothing is due at the main store:"
   api 200 '"  \(.items | length) counts due"' listCycleCountsDue -p "plant_id=$PLANT" -p "storage_location_id=$MAIN_STORE"
   expect "the counts due once counted" "$(field '.items | length')" 0
+  say "Her calendar of the next thirteen weeks plans the brackets' next count 90 days on, by their indicator's interval;"
+  say "the bolts' falls in a year, outside it. Days are calendar days: there is no factory calendar:"
+  api 200 '.items[] | "  \(.planned_on): \(.material_number) \(.material_description) at \(.storage_location_code), indicator \(.indicator_code) every \(.interval_days) days, last counted \(.last_counted_on), \(.status)"' \
+    listCycleCountCalendar -p "plant_id=$PLANT" -p "storage_location_id=$MAIN_STORE" -p "from=$TODAY" -p "to=$weeks"
+  expect "the main store's calendar" "$(field '[.items[] | "\(.material_id) \(.planned_on) \(.status)"] | join(",")')" "$MATERIAL $(date_add "$TODAY" 90) planned"
   say "Ines takes the bolts' indicator C off (S2c3; SAP MM02, from memory): kept as removed, they are counted by no"
   say "indicator at the plant from then on, and the count planning agent counts them by their class's interval; once:"
   QUIET=1 api 200 '' listCycleCountMaterials -p "plant_id=$PLANT" -p "material_id=$BOLT" -p status=active
@@ -17919,10 +17991,14 @@ step_serial_numbers() {
 # purchase order of 50 nuts due three weeks from today, after both
 # requirements; Montreal's rerun proposes the two lots again, since a
 # receipt due later covers no earlier requirement, and its line reports
-# the 50 as due late.
+# the 50 as due late. A period lot's date (S2k5; ADR-0084 As built, a
+# period lot's date): Mira dates the nut's weekly lots at their weeks'
+# start, and Montreal's next run proposes the same two lots, each needed
+# by the Monday of its order's week (both after today), the requisition
+# by the first, and its line names the plan's day.
 step_mrp() {
-  heading "Step 152 — Material requirements planning: a run of the Toronto plant proposes a purchase requisition for the H30 hinge's shortage below its reorder point; a rerun replaces its own proposal; a proposal a person took over and a person's own requisition are left alone; a stock transport order is the supplying plant's demand and the receiving plant's receipt, one cancelled neither; a washer planned in fixed lots is proposed in whole lots; a nut planned in weekly lots with orders due in two weeks gets a lot for each week, and a purchase order due after both covers neither"
-  local hinge sales own own_version run first second montreal store gasket plant mistake washer nut week fortnight due order late
+  heading "Step 152 — Material requirements planning: a run of the Toronto plant proposes a purchase requisition for the H30 hinge's shortage below its reorder point; a rerun replaces its own proposal; a proposal a person took over and a person's own requisition are left alone; a stock transport order is the supplying plant's demand and the receiving plant's receipt, one cancelled neither; a washer planned in fixed lots is proposed in whole lots; a nut planned in weekly lots with orders due in two weeks gets a lot for each week, and a purchase order due after both covers neither; dated at their weeks' start, the lots are needed by each week's Monday"
+  local hinge sales own own_version run first second montreal store gasket plant mistake washer nut nutplan week fortnight due order late starts
   [ -n "$PLANT" ] && [ -n "$MAIN_STORE" ] || fail "step 122's plant and storage locations are not there"
   accounts
   sales=$(account 4000)
@@ -18100,6 +18176,8 @@ step_mrp() {
   api 201 '"\(.material_number) at \(.plant_code): reorder point \(.reorder_point.value), \(.lot_size) lots rounded to \(.rounding_value.value) \(.rounding_value.unit)"' \
     createMaterialPlan -body "{\"plant_id\": \"$montreal\", \"material_id\": \"$nut\", \"mrp_type\": \"reorder_point\", \"reorder_point\": \"0\",
       \"lot_size\": \"weekly\", \"rounding_value\": \"10\", \"account_id\": \"$(account 6000)\"}"
+  nutplan=$(field .id)
+  expect "the nut's plan" "$(field .period_lot_date)" "first_requirement"
   week=$(date_add "$TODAY" 7)
   fortnight=$(date_add "$TODAY" 14)
   as sally
@@ -18148,6 +18226,22 @@ step_mrp() {
     "$(field '.lines[] | select(.material_id == "'"$nut"'") | "\(.demand.value) \(.receipts.value) \(.shortage.value) \(.proposed.value) \(.receipts_late.value // "none")"')" "45 50 45 50 50"
   expect "the nut's lots again" "$(field '[.lines[] | select(.material_id == "'"$nut"'") | .lot_schedule[] | "\(.quantity.value)@\(.needed_by)"] | join(" ")')" \
     "30@$week 20@$fortnight"
+  as mira
+  say "A period lot's date (S2k5): Mira dates the nut's weekly lots at their weeks' start (SAP's scheduling of a period"
+  say "lot size, from memory), so each week's lot is there on its Monday:"
+  QUIET=1 api 200 '' getMaterialPlan -p "id=$nutplan"
+  api 200 '"\(.material_number) at \(.plant_code): \(.lot_size) lots needed by \(.period_lot_date)"' updateMaterialPlan -p "id=$nutplan" \
+    -if-match "$ETAG" -body '{"period_lot_date": "period_start"}'
+  as ben
+  starts="$(week_start "$week") $(week_start "$fortnight")"
+  say "Ben runs Montreal again: the same two lots, the first needed on ${starts% *}, the Monday of $week's week, the"
+  say "second on ${starts#* }, both after today; the proposal is needed by the first:"
+  mrp_run "$montreal" "$nut"
+  expect "the nut's lots at their weeks' start" \
+    "$(field '.lines[] | select(.material_id == "'"$nut"'") | "\(.period_lot_date) \([.lot_schedule[] | "\(.quantity.value)@\(.needed_by)"] | join(" "))"')" \
+    "period_start 30@${starts% *} 20@${starts#* }"
+  QUIET=1 api 200 '' getRequisition -p "id=$(field '.lines[] | select(.material_id == "'"$nut"'") | .requisition_id')"
+  expect "the nut's proposal at the week's start" "$(field '"\([.items[] | .quantity.value] | join(" ")) \(.needed_by)"')" "30 20 ${starts% *}"
   HINGE=$hinge WASHER=$washer MONTREAL=$montreal
   passed
 }

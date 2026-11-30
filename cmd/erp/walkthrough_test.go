@@ -77,7 +77,8 @@ func TestWalkthrough(t *testing.T) {
 // (partner.Migration, ADR-0051 As built; PO 2026-11-02), which is never
 // after the company's day, in winter, in summer and on New Year's Eve,
 // when the walkthrough used to stop. The instants are read with the
-// system's date, GNU's or BSD's.
+// system's date, GNU's or BSD's, and so is a day's week's Monday
+// (week_start).
 func TestWalkthroughDates(t *testing.T) {
 	for name, c := range map[string]struct {
 		at        time.Time
@@ -117,6 +118,18 @@ func TestWalkthroughDates(t *testing.T) {
 	}
 	if got, want := strings.Fields(string(out)), []string{"2027-01-01", "2026-02-28"}; strings.Join(got, " ") != strings.Join(want, " ") {
 		t.Errorf("date_add: got %v, want %v", got, want)
+	}
+	// week_start is the Monday of a day's ISO week (step_mrp's lots dated
+	// at their weeks' start, S2k5): a Monday itself, a Sunday's the six
+	// days before, across a month's and a year's end.
+	out, err = exec.CommandContext(t.Context(), "bash", "-c", `. ../../scripts/walkthrough/dates.sh && for d in "$@"; do week_start "$d"; done`, "dates",
+		"2026-11-23", "2026-11-29", "2026-12-02", "2027-01-01", "2027-01-04").CombinedOutput()
+	if err != nil {
+		t.Fatalf("week_start: %v\n%s", err, out)
+	}
+	if got, want := strings.Fields(string(out)), []string{"2026-11-23", "2026-11-23", "2026-11-30", "2026-12-28", "2027-01-04"}; strings.Join(got, " ") !=
+		strings.Join(want, " ") {
+		t.Errorf("week_start: got %v, want %v", got, want)
 	}
 }
 

@@ -37,6 +37,7 @@ type env struct {
 	s1, s2, s3, s4 uuid.UUID
 	bracket        string
 	c1, c9         uuid.UUID
+	now            time.Time // calendarSetup's clock, zero elsewhere
 }
 
 func setup(t *testing.T) env {

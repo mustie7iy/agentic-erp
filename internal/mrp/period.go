@@ -25,6 +25,16 @@ import (
 // point procedure counts them, and against the demand only the stock and
 // the receipts due by its day, so a period whose demand a receipt due
 // later leaves uncovered needs what is uncovered, whichever is more.
+//
+// A period lot's date (ADR-0084 As built, a period lot's date; SAP's
+// scheduling of a period lot size, from memory): a plan dates its lots
+// by the first requirement date (FirstRequirement, the default) or by
+// the period's first day (PeriodStart), the day itself, the Monday of
+// its week or the first of its month, and the run's day when that is
+// later, since no lot is needed before the run. Only the day moves: the
+// period's quantity, and the receipts due in it that cover its demand,
+// are the same either way. The period's last day is not offered (it
+// would be after the demand it covers; Later), nor a factory calendar.
 
 // lot is a quantity a run proposes, needed by a day.
 type lot struct {
@@ -65,10 +75,12 @@ func periodStart(procedure string, day time.Time) time.Time {
 // projection is a material's quantity projected through its timeline,
 // against its reorder point the stock and every receipt less the demand
 // so far (projected) and against the demand the stock and the receipts
-// due so far less it (dated), with the lots proposed so far in both.
+// due so far less it (dated), with the lots proposed so far in both,
+// from the run's day (from).
 type projection struct {
 	reorderPoint, projected, dated *big.Rat
 	lots                           []lot
+	from                           time.Time
 }
 
 // need is what the projection lacks: what brings it back to the reorder
@@ -78,12 +90,13 @@ func (p *projection) need() *big.Rat {
 	return money.MaxRat(new(big.Rat).Sub(p.reorderPoint, p.projected), new(big.Rat).Neg(p.dated))
 }
 
-// periodLots sizes a material's timeline (timeline) by period from the
-// run's day: the lots a run proposes, in the order of their days, none
-// while the projection lacks nothing. More than MaxLots lots over the
-// periods is 409 mrp.too_many_lots, naming the material.
+// periodLots sizes a material's timeline (timeline, which leads with
+// the run's day) by period from the run's day: the lots a run proposes,
+// in the order of their days, none while the projection lacks nothing.
+// More than MaxLots lots over the periods is 409 mrp.too_many_lots,
+// naming the material.
 func (l LotSizing) periodLots(reorderPoint, stock, receipts *big.Rat, events []event, material string) ([]lot, error) {
-	p := projection{reorderPoint: reorderPoint, projected: new(big.Rat).Add(stock, receipts), dated: new(big.Rat).Set(stock)}
+	p := projection{reorderPoint: reorderPoint, projected: new(big.Rat).Add(stock, receipts), dated: new(big.Rat).Set(stock), from: events[0].day}
 	for i := 0; i < len(events); {
 		n, err := l.period(&p, events[i:], material)
 		if err != nil {
@@ -97,7 +110,9 @@ func (l LotSizing) periodLots(reorderPoint, stock, receipts *big.Rat, events []e
 // period projects the receipts and demand of the period the first of
 // events falls in and proposes its lots, of the most the projection
 // lacks in it, needed by its first requirement date, the first day it
-// lacks anything; it returns how many of events were the period's.
+// lacks anything, or by its first day (not before the run's) for a plan
+// dated at the period's start; it returns how many of events were the
+// period's.
 func (l LotSizing) period(p *projection, events []event, material string) (int, error) {
 	start := periodStart(l.Procedure, events[0].day)
 	var first *time.Time
@@ -129,7 +144,11 @@ func (l LotSizing) period(p *projection, events []event, material string) (int, 
 		p.projected.Add(p.projected, q)
 		p.dated.Add(p.dated, q)
 	}
-	if p.lots = append(p.lots, onDay(quantities, *first)...); len(p.lots) > MaxLots {
+	due := *first
+	if l.LotDate == PeriodStart {
+		due = notBefore(start, p.from)
+	}
+	if p.lots = append(p.lots, onDay(quantities, due)...); len(p.lots) > MaxLots {
 		return 0, problem.Conflict("mrp.too_many_lots", fmt.Sprintf("Material %s needs more than %d lots over its %s periods, more than a run "+
 			"proposes; size it by a longer period or a larger maximum lot size (updateMaterialPlan).", material, MaxLots, l.Procedure))
 	}

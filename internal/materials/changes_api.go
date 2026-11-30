@@ -110,16 +110,41 @@ func changeAPI(c MaterialChange, refs changeRefs) gen.MaterialChange {
 	}
 	dups := make([]gen.MaterialDuplicate, len(c.PossibleDuplicates))
 	for i, d := range c.PossibleDuplicates {
-		dups[i] = gen.MaterialDuplicate{MaterialID: d.MaterialID, Number: d.Number, Description: d.Description}
+		d = d.listed()
+		dups[i] = gen.MaterialDuplicate{MaterialID: d.MaterialID, Number: d.Number, Description: d.Description, Reason: d.Reason, Score: int(d.Score),
+			MatchedDescription: d.Matched}
 	}
 	out := gen.MaterialChange{ID: c.ID, Version: c.Version, CreatedAt: c.CreatedAt, CreatedBy: c.CreatedBy, UpdatedAt: c.UpdatedAt,
 		UpdatedBy: gen.NewOptUUID(c.UpdatedBy), Number: c.Number, Kind: c.Kind, MaterialID: c.MaterialID, MaterialNumber: m.Number,
 		MaterialDescription: m.Description, Status: c.Status, Requested: req, Reason: c.Reason, PossibleDuplicates: dups,
-		WorkflowRequestID: apitypes.OptUUID(c.WorkflowRequestID), RequestedBy: c.RequestedBy}
+		WorkflowRequestID: apitypes.OptUUID(c.WorkflowRequestID), RequestedBy: c.RequestedBy, DuplicateConfirmationRequired: c.ConfirmationRequired,
+		DuplicatesConfirmedBy: apitypes.OptUUID(c.ConfirmedBy)}
+	if c.ConfirmedAt != nil {
+		out.DuplicatesConfirmedAt = gen.NewOptDateTime(*c.ConfirmedAt)
+	}
 	if c.AppliedAt != nil {
 		out.AppliedAt = gen.NewOptDateTime(*c.AppliedAt)
 	}
 	return out
+}
+
+// ConfirmMaterialChangeNotDuplicate implements POST
+// /v1/material-changes/{id}:confirmNotDuplicate (ConfirmNotDuplicate).
+func (e *Endpoints) ConfirmMaterialChangeNotDuplicate(ctx context.Context, params gen.ConfirmMaterialChangeNotDuplicateParams) (
+	gen.ConfirmMaterialChangeNotDuplicateRes, error) {
+	tx, _, err := reqctx.Request(ctx)
+	if err != nil {
+		return nil, err
+	}
+	c, err := e.ConfirmNotDuplicate(ctx, params.ID, etag.IfMatch(params.IfMatch))
+	if err != nil {
+		return nil, err
+	}
+	refs, err := e.changeReferences(ctx, tx, []MaterialChange{c})
+	if err != nil {
+		return nil, err
+	}
+	return &gen.ConfirmMaterialChangeNotDuplicateOKHeaders{ETag: gen.NewOptString(etag.Format(c.Version)), Response: changeAPI(c, refs)}, nil
 }
 
 // GetMaterialChange implements GET /v1/material-changes/{id}.

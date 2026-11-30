@@ -6888,6 +6888,8 @@ erDiagram
     text kind "create, update, block, unblock"
     jsonb payload
     jsonb possible_duplicates
+    bool duplicate_confirmation_required
+    uuid duplicates_confirmed_by
     text status "pending, applied, rejected, cancelled"
     uuid workflow_request_id "workflow" }
   plant_data { uuid material_id PK
@@ -7020,7 +7022,21 @@ erDiagram
   The application writes changes and their status; it deletes none.
   `materials.material.status` gains `pending` (000374, validated by
   000375), and `material_normalized_description` serves the duplicate
-  check by `platform.normalized_text(description)`.
+  check by `platform.normalized_text(description)`. S1b2 (migrations
+  000522 to 000524): a create change that lists a similar material
+  (a possible duplicate of reason `similar_description`) requires its
+  material confirmed no duplicate (`duplicate_confirmation_required`, a
+  create's only, `material_change_confirmation_kind_check`), and
+  `duplicates_confirmed_by` and `_at` say who confirmed it and when,
+  together and only of such a change
+  (`material_change_duplicates_confirmed_check`); the possible duplicates
+  carry their `reason`, `score` and `matched_description` (a change
+  listed before carries none: materials of the same description). The
+  extension `pg_trgm` and two GiST trigram indexes led by `tenant_id`
+  serve the similarity check: `material_description_similar` on
+  materials' default descriptions and `material_description_text_similar`
+  on their further descriptions by language, not removed. The down
+  refuses while a change requires a confirmation.
 - `materials.outbox`, `materials.inbox`: the context's events
   (`MaterialChanged`, `MaterialChangeChanged`).
 - Permissions `materials.material.read` and `.write`, and the approval
@@ -7321,7 +7337,8 @@ erDiagram
   that plant (`cycle_count_material_indicator_fkey`, to
   `cycle_count_indicator_plant`), `version`; the application updates its
   indicator and version alone. Neither is deleted. The counts due are
-  read, not stored (`GET /v1/cycle-counts-due`).
+  read, not stored (`GET /v1/cycle-counts-due`), as is the count calendar
+  (`GET /v1/cycle-count-calendar`, S2c4).
 - S2c3 (migration 000496): `inventory.cycle_count_material.status`,
   `active` or `removed` (`cycle_count_material_status_check`); a removed
   one never changes again (trigger `cycle_count_material_removed`), and
@@ -7680,6 +7697,7 @@ erDiagram
     numeric minimum_lot_size "not with fixed"
     numeric maximum_lot_size "not with fixed"
     numeric rounding_value "not with fixed"
+    text period_lot_date "first_requirement; period_start with daily, weekly, monthly"
     uuid account_id "ledger: its proposals'"
     integer replenishment_lead_time_days "optional, 1 to 999 (S2j2)"
     integer version }
@@ -7706,13 +7724,14 @@ erDiagram
     numeric proposed "the shortage or more; null before 000486"
     integer lots "with a requisition: its items"
     numeric receipts_late "due after an uncovered demand; null for none"
+    text period_lot_date "a period line's: the plan's; null otherwise and before 000521"
     uuid requisition_id "procurement"
     text requisition_number }
   run_line_lot { uuid run_id PK
     uuid material_id PK
     integer lot_no PK "1 to 100, within the line's lots"
     numeric quantity "above 0, base unit"
-    date needed_by "its period's first requirement date" }
+    date needed_by "its period's first requirement date or first day" }
   proposal { uuid requisition_id PK "procurement"
     text requisition_number
     integer requisition_version "as proposed"
@@ -7741,6 +7760,10 @@ erDiagram
   (migration 000492, S2j2) is absent or 1 to 999 calendar days
   (`material_plan_replenishment_lead_time_days_check`); sales orders'
   availability checks read it by `material_plan_once`, without a lock.
+  Since 000521 (a period lot's date, S2k5) it dates its period lots by
+  `first_requirement`, the default, or `period_start`
+  (`material_plan_period_lot_date_check`), the latter with `daily`,
+  `weekly` or `monthly` alone (`material_plan_period_lot_date_fields`).
 - `mrp.run`: a planning run of a plant with its Operation, `queued`,
   `completed` or `failed` (`run_status_check`), one queued per plant
   (`run_one_at_a_time`); a completed run names its day and counts, not
@@ -7762,7 +7785,10 @@ erDiagram
   receipts due by then do not cover the demand (`receipts_late`), above
   zero, not above the receipts and only with a shortage
   (`run_line_receipts_late`); null when none is late and before 000511.
-  Insert-only (`run_line_immutable`).
+  Since 000521 a period-sized line names the day its plan dated its lots
+  by (`period_lot_date`, `run_line_period_lot_date_check`), only with a
+  period procedure (`run_line_period_lot_date_fields`); null on the other
+  lines and before 000521. Insert-only (`run_line_immutable`).
 - `mrp.run_line_lot` (migration 000506, period lot sizes): a lot a
   period-sized line proposed (`run_line_lot_line_fkey`), numbered 1 to
   100 (`run_line_lot_no_check`) within the line's lots, of a line sized

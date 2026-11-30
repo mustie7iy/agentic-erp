@@ -68950,6 +68950,196 @@ func (s *ConfirmDunningRunUnprocessableEntity) UnmarshalJSON(data []byte) error 
 	return s.Decode(d)
 }
 
+// Encode encodes ConfirmMaterialChangeNotDuplicateBadRequest as json.
+func (s *ConfirmMaterialChangeNotDuplicateBadRequest) Encode(e *jx.Encoder) {
+	unwrapped := (*Problem)(s)
+
+	unwrapped.Encode(e)
+}
+
+// Decode decodes ConfirmMaterialChangeNotDuplicateBadRequest from json.
+func (s *ConfirmMaterialChangeNotDuplicateBadRequest) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode ConfirmMaterialChangeNotDuplicateBadRequest to nil")
+	}
+	var unwrapped Problem
+	if err := func() error {
+		if err := unwrapped.Decode(d); err != nil {
+			return err
+		}
+		return nil
+	}(); err != nil {
+		return errors.Wrap(err, "alias")
+	}
+	*s = ConfirmMaterialChangeNotDuplicateBadRequest(unwrapped)
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s *ConfirmMaterialChangeNotDuplicateBadRequest) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *ConfirmMaterialChangeNotDuplicateBadRequest) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode encodes ConfirmMaterialChangeNotDuplicateForbidden as json.
+func (s *ConfirmMaterialChangeNotDuplicateForbidden) Encode(e *jx.Encoder) {
+	unwrapped := (*Problem)(s)
+
+	unwrapped.Encode(e)
+}
+
+// Decode decodes ConfirmMaterialChangeNotDuplicateForbidden from json.
+func (s *ConfirmMaterialChangeNotDuplicateForbidden) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode ConfirmMaterialChangeNotDuplicateForbidden to nil")
+	}
+	var unwrapped Problem
+	if err := func() error {
+		if err := unwrapped.Decode(d); err != nil {
+			return err
+		}
+		return nil
+	}(); err != nil {
+		return errors.Wrap(err, "alias")
+	}
+	*s = ConfirmMaterialChangeNotDuplicateForbidden(unwrapped)
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s *ConfirmMaterialChangeNotDuplicateForbidden) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *ConfirmMaterialChangeNotDuplicateForbidden) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode encodes ConfirmMaterialChangeNotDuplicateNotFound as json.
+func (s *ConfirmMaterialChangeNotDuplicateNotFound) Encode(e *jx.Encoder) {
+	unwrapped := (*Problem)(s)
+
+	unwrapped.Encode(e)
+}
+
+// Decode decodes ConfirmMaterialChangeNotDuplicateNotFound from json.
+func (s *ConfirmMaterialChangeNotDuplicateNotFound) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode ConfirmMaterialChangeNotDuplicateNotFound to nil")
+	}
+	var unwrapped Problem
+	if err := func() error {
+		if err := unwrapped.Decode(d); err != nil {
+			return err
+		}
+		return nil
+	}(); err != nil {
+		return errors.Wrap(err, "alias")
+	}
+	*s = ConfirmMaterialChangeNotDuplicateNotFound(unwrapped)
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s *ConfirmMaterialChangeNotDuplicateNotFound) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *ConfirmMaterialChangeNotDuplicateNotFound) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode encodes ConfirmMaterialChangeNotDuplicatePreconditionFailed as json.
+func (s *ConfirmMaterialChangeNotDuplicatePreconditionFailed) Encode(e *jx.Encoder) {
+	unwrapped := (*Problem)(s)
+
+	unwrapped.Encode(e)
+}
+
+// Decode decodes ConfirmMaterialChangeNotDuplicatePreconditionFailed from json.
+func (s *ConfirmMaterialChangeNotDuplicatePreconditionFailed) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode ConfirmMaterialChangeNotDuplicatePreconditionFailed to nil")
+	}
+	var unwrapped Problem
+	if err := func() error {
+		if err := unwrapped.Decode(d); err != nil {
+			return err
+		}
+		return nil
+	}(); err != nil {
+		return errors.Wrap(err, "alias")
+	}
+	*s = ConfirmMaterialChangeNotDuplicatePreconditionFailed(unwrapped)
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s *ConfirmMaterialChangeNotDuplicatePreconditionFailed) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *ConfirmMaterialChangeNotDuplicatePreconditionFailed) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode encodes ConfirmMaterialChangeNotDuplicatePreconditionRequired as json.
+func (s *ConfirmMaterialChangeNotDuplicatePreconditionRequired) Encode(e *jx.Encoder) {
+	unwrapped := (*Problem)(s)
+
+	unwrapped.Encode(e)
+}
+
+// Decode decodes ConfirmMaterialChangeNotDuplicatePreconditionRequired from json.
+func (s *ConfirmMaterialChangeNotDuplicatePreconditionRequired) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode ConfirmMaterialChangeNotDuplicatePreconditionRequired to nil")
+	}
+	var unwrapped Problem
+	if err := func() error {
+		if err := unwrapped.Decode(d); err != nil {
+			return err
+		}
+		return nil
+	}(); err != nil {
+		return errors.Wrap(err, "alias")
+	}
+	*s = ConfirmMaterialChangeNotDuplicatePreconditionRequired(unwrapped)
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s *ConfirmMaterialChangeNotDuplicatePreconditionRequired) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *ConfirmMaterialChangeNotDuplicatePreconditionRequired) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
 // Encode encodes ConfirmOutboundDeliveryProofOfDeliveryBadRequest as json.
 func (s *ConfirmOutboundDeliveryProofOfDeliveryBadRequest) Encode(e *jx.Encoder) {
 	unwrapped := (*Problem)(s)
@@ -109480,6 +109670,129 @@ func (s *CycleCountAbcShares) UnmarshalJSON(data []byte) error {
 }
 
 // Encode implements json.Marshaler.
+func (s *CycleCountCalendarPage) Encode(e *jx.Encoder) {
+	e.ObjStart()
+	s.encodeFields(e)
+	e.ObjEnd()
+}
+
+// encodeFields encodes fields.
+func (s *CycleCountCalendarPage) encodeFields(e *jx.Encoder) {
+	{
+		e.FieldStart("items")
+		e.ArrStart()
+		for _, elem := range s.Items {
+			elem.Encode(e)
+		}
+		e.ArrEnd()
+	}
+	{
+		if s.NextPageToken.Set {
+			e.FieldStart("next_page_token")
+			s.NextPageToken.Encode(e)
+		}
+	}
+}
+
+var jsonFieldsNameOfCycleCountCalendarPage = [2]string{
+	0: "items",
+	1: "next_page_token",
+}
+
+// Decode decodes CycleCountCalendarPage from json.
+func (s *CycleCountCalendarPage) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode CycleCountCalendarPage to nil")
+	}
+	var requiredBitSet [1]uint8
+
+	if err := d.ObjBytes(func(d *jx.Decoder, k []byte) error {
+		switch string(k) {
+		case "items":
+			requiredBitSet[0] |= 1 << 0
+			if err := func() error {
+				s.Items = make([]CycleCountPlanned, 0)
+				if err := d.Arr(func(d *jx.Decoder) error {
+					var elem CycleCountPlanned
+					if err := elem.Decode(d); err != nil {
+						return err
+					}
+					s.Items = append(s.Items, elem)
+					return nil
+				}); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"items\"")
+			}
+		case "next_page_token":
+			if err := func() error {
+				s.NextPageToken.Reset()
+				if err := s.NextPageToken.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"next_page_token\"")
+			}
+		default:
+			return d.Skip()
+		}
+		return nil
+	}); err != nil {
+		return errors.Wrap(err, "decode CycleCountCalendarPage")
+	}
+	// Validate required fields.
+	var failures []validate.FieldError
+	for i, mask := range [1]uint8{
+		0b00000001,
+	} {
+		if result := (requiredBitSet[i] & mask) ^ mask; result != 0 {
+			// Mask only required fields and check equality to mask using XOR.
+			//
+			// If XOR result is not zero, result is not equal to expected, so some fields are missed.
+			// Bits of fields which would be set are actually bits of missed fields.
+			missed := bits.OnesCount8(result)
+			for bitN := 0; bitN < missed; bitN++ {
+				bitIdx := bits.TrailingZeros8(result)
+				fieldIdx := i*8 + bitIdx
+				var name string
+				if fieldIdx < len(jsonFieldsNameOfCycleCountCalendarPage) {
+					name = jsonFieldsNameOfCycleCountCalendarPage[fieldIdx]
+				} else {
+					name = strconv.Itoa(fieldIdx)
+				}
+				failures = append(failures, validate.FieldError{
+					Name:  name,
+					Error: validate.ErrFieldRequired,
+				})
+				// Reset bit.
+				result &^= 1 << bitIdx
+			}
+		}
+	}
+	if len(failures) > 0 {
+		return &validate.Error{Fields: failures}
+	}
+
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s *CycleCountCalendarPage) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *CycleCountCalendarPage) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode implements json.Marshaler.
 func (s *CycleCountDue) Encode(e *jx.Encoder) {
 	e.ObjStart()
 	s.encodeFields(e)
@@ -111293,6 +111606,444 @@ func (s *CycleCountMaterialUpdate) MarshalJSON() ([]byte, error) {
 
 // UnmarshalJSON implements stdjson.Unmarshaler.
 func (s *CycleCountMaterialUpdate) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode implements json.Marshaler.
+func (s *CycleCountPlanned) Encode(e *jx.Encoder) {
+	e.ObjStart()
+	s.encodeFields(e)
+	e.ObjEnd()
+}
+
+// encodeFields encodes fields.
+func (s *CycleCountPlanned) encodeFields(e *jx.Encoder) {
+	{
+		e.FieldStart("planned_on")
+		json.EncodeDate(e, s.PlannedOn)
+	}
+	{
+		e.FieldStart("status")
+		e.Str(s.Status)
+	}
+	{
+		if s.OpenCountID.Set {
+			e.FieldStart("open_count_id")
+			s.OpenCountID.Encode(e)
+		}
+	}
+	{
+		if s.OpenCountNumber.Set {
+			e.FieldStart("open_count_number")
+			s.OpenCountNumber.Encode(e)
+		}
+	}
+	{
+		e.FieldStart("legal_entity_id")
+		json.EncodeUUID(e, s.LegalEntityID)
+	}
+	{
+		e.FieldStart("company_code")
+		e.Str(s.CompanyCode)
+	}
+	{
+		e.FieldStart("plant_id")
+		json.EncodeUUID(e, s.PlantID)
+	}
+	{
+		e.FieldStart("plant_code")
+		e.Str(s.PlantCode)
+	}
+	{
+		e.FieldStart("storage_location_id")
+		json.EncodeUUID(e, s.StorageLocationID)
+	}
+	{
+		e.FieldStart("storage_location_code")
+		e.Str(s.StorageLocationCode)
+	}
+	{
+		e.FieldStart("storage_location_name")
+		e.Str(s.StorageLocationName)
+	}
+	{
+		e.FieldStart("material_id")
+		json.EncodeUUID(e, s.MaterialID)
+	}
+	{
+		e.FieldStart("material_number")
+		e.Str(s.MaterialNumber)
+	}
+	{
+		e.FieldStart("material_description")
+		e.Str(s.MaterialDescription)
+	}
+	{
+		e.FieldStart("indicator_id")
+		json.EncodeUUID(e, s.IndicatorID)
+	}
+	{
+		e.FieldStart("indicator_code")
+		e.Str(s.IndicatorCode)
+	}
+	{
+		e.FieldStart("interval_days")
+		e.Int32(s.IntervalDays)
+	}
+	{
+		if s.LastCountID.Set {
+			e.FieldStart("last_count_id")
+			s.LastCountID.Encode(e)
+		}
+	}
+	{
+		if s.LastCountNumber.Set {
+			e.FieldStart("last_count_number")
+			s.LastCountNumber.Encode(e)
+		}
+	}
+	{
+		if s.LastCountedOn.Set {
+			e.FieldStart("last_counted_on")
+			s.LastCountedOn.Encode(e, json.EncodeDate)
+		}
+	}
+	{
+		if s.DueOn.Set {
+			e.FieldStart("due_on")
+			s.DueOn.Encode(e, json.EncodeDate)
+		}
+	}
+}
+
+var jsonFieldsNameOfCycleCountPlanned = [21]string{
+	0:  "planned_on",
+	1:  "status",
+	2:  "open_count_id",
+	3:  "open_count_number",
+	4:  "legal_entity_id",
+	5:  "company_code",
+	6:  "plant_id",
+	7:  "plant_code",
+	8:  "storage_location_id",
+	9:  "storage_location_code",
+	10: "storage_location_name",
+	11: "material_id",
+	12: "material_number",
+	13: "material_description",
+	14: "indicator_id",
+	15: "indicator_code",
+	16: "interval_days",
+	17: "last_count_id",
+	18: "last_count_number",
+	19: "last_counted_on",
+	20: "due_on",
+}
+
+// Decode decodes CycleCountPlanned from json.
+func (s *CycleCountPlanned) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode CycleCountPlanned to nil")
+	}
+	var requiredBitSet [3]uint8
+
+	if err := d.ObjBytes(func(d *jx.Decoder, k []byte) error {
+		switch string(k) {
+		case "planned_on":
+			requiredBitSet[0] |= 1 << 0
+			if err := func() error {
+				v, err := json.DecodeDate(d)
+				s.PlannedOn = v
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"planned_on\"")
+			}
+		case "status":
+			requiredBitSet[0] |= 1 << 1
+			if err := func() error {
+				v, err := d.Str()
+				s.Status = string(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"status\"")
+			}
+		case "open_count_id":
+			if err := func() error {
+				s.OpenCountID.Reset()
+				if err := s.OpenCountID.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"open_count_id\"")
+			}
+		case "open_count_number":
+			if err := func() error {
+				s.OpenCountNumber.Reset()
+				if err := s.OpenCountNumber.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"open_count_number\"")
+			}
+		case "legal_entity_id":
+			requiredBitSet[0] |= 1 << 4
+			if err := func() error {
+				v, err := json.DecodeUUID(d)
+				s.LegalEntityID = v
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"legal_entity_id\"")
+			}
+		case "company_code":
+			requiredBitSet[0] |= 1 << 5
+			if err := func() error {
+				v, err := d.Str()
+				s.CompanyCode = string(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"company_code\"")
+			}
+		case "plant_id":
+			requiredBitSet[0] |= 1 << 6
+			if err := func() error {
+				v, err := json.DecodeUUID(d)
+				s.PlantID = v
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"plant_id\"")
+			}
+		case "plant_code":
+			requiredBitSet[0] |= 1 << 7
+			if err := func() error {
+				v, err := d.Str()
+				s.PlantCode = string(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"plant_code\"")
+			}
+		case "storage_location_id":
+			requiredBitSet[1] |= 1 << 0
+			if err := func() error {
+				v, err := json.DecodeUUID(d)
+				s.StorageLocationID = v
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"storage_location_id\"")
+			}
+		case "storage_location_code":
+			requiredBitSet[1] |= 1 << 1
+			if err := func() error {
+				v, err := d.Str()
+				s.StorageLocationCode = string(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"storage_location_code\"")
+			}
+		case "storage_location_name":
+			requiredBitSet[1] |= 1 << 2
+			if err := func() error {
+				v, err := d.Str()
+				s.StorageLocationName = string(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"storage_location_name\"")
+			}
+		case "material_id":
+			requiredBitSet[1] |= 1 << 3
+			if err := func() error {
+				v, err := json.DecodeUUID(d)
+				s.MaterialID = v
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"material_id\"")
+			}
+		case "material_number":
+			requiredBitSet[1] |= 1 << 4
+			if err := func() error {
+				v, err := d.Str()
+				s.MaterialNumber = string(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"material_number\"")
+			}
+		case "material_description":
+			requiredBitSet[1] |= 1 << 5
+			if err := func() error {
+				v, err := d.Str()
+				s.MaterialDescription = string(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"material_description\"")
+			}
+		case "indicator_id":
+			requiredBitSet[1] |= 1 << 6
+			if err := func() error {
+				v, err := json.DecodeUUID(d)
+				s.IndicatorID = v
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"indicator_id\"")
+			}
+		case "indicator_code":
+			requiredBitSet[1] |= 1 << 7
+			if err := func() error {
+				v, err := d.Str()
+				s.IndicatorCode = string(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"indicator_code\"")
+			}
+		case "interval_days":
+			requiredBitSet[2] |= 1 << 0
+			if err := func() error {
+				v, err := d.Int32()
+				s.IntervalDays = int32(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"interval_days\"")
+			}
+		case "last_count_id":
+			if err := func() error {
+				s.LastCountID.Reset()
+				if err := s.LastCountID.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"last_count_id\"")
+			}
+		case "last_count_number":
+			if err := func() error {
+				s.LastCountNumber.Reset()
+				if err := s.LastCountNumber.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"last_count_number\"")
+			}
+		case "last_counted_on":
+			if err := func() error {
+				s.LastCountedOn.Reset()
+				if err := s.LastCountedOn.Decode(d, json.DecodeDate); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"last_counted_on\"")
+			}
+		case "due_on":
+			if err := func() error {
+				s.DueOn.Reset()
+				if err := s.DueOn.Decode(d, json.DecodeDate); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"due_on\"")
+			}
+		default:
+			return d.Skip()
+		}
+		return nil
+	}); err != nil {
+		return errors.Wrap(err, "decode CycleCountPlanned")
+	}
+	// Validate required fields.
+	var failures []validate.FieldError
+	for i, mask := range [3]uint8{
+		0b11110011,
+		0b11111111,
+		0b00000001,
+	} {
+		if result := (requiredBitSet[i] & mask) ^ mask; result != 0 {
+			// Mask only required fields and check equality to mask using XOR.
+			//
+			// If XOR result is not zero, result is not equal to expected, so some fields are missed.
+			// Bits of fields which would be set are actually bits of missed fields.
+			missed := bits.OnesCount8(result)
+			for bitN := 0; bitN < missed; bitN++ {
+				bitIdx := bits.TrailingZeros8(result)
+				fieldIdx := i*8 + bitIdx
+				var name string
+				if fieldIdx < len(jsonFieldsNameOfCycleCountPlanned) {
+					name = jsonFieldsNameOfCycleCountPlanned[fieldIdx]
+				} else {
+					name = strconv.Itoa(fieldIdx)
+				}
+				failures = append(failures, validate.FieldError{
+					Name:  name,
+					Error: validate.ErrFieldRequired,
+				})
+				// Reset bit.
+				result &^= 1 << bitIdx
+			}
+		}
+	}
+	if len(failures) > 0 {
+		return &validate.Error{Fields: failures}
+	}
+
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s *CycleCountPlanned) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *CycleCountPlanned) UnmarshalJSON(data []byte) error {
 	d := jx.DecodeBytes(data)
 	return s.Decode(d)
 }
@@ -191191,6 +191942,120 @@ func (s *ListCycleCountAbcApplicationsForbidden) UnmarshalJSON(data []byte) erro
 	return s.Decode(d)
 }
 
+// Encode encodes ListCycleCountCalendarBadRequest as json.
+func (s *ListCycleCountCalendarBadRequest) Encode(e *jx.Encoder) {
+	unwrapped := (*Problem)(s)
+
+	unwrapped.Encode(e)
+}
+
+// Decode decodes ListCycleCountCalendarBadRequest from json.
+func (s *ListCycleCountCalendarBadRequest) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode ListCycleCountCalendarBadRequest to nil")
+	}
+	var unwrapped Problem
+	if err := func() error {
+		if err := unwrapped.Decode(d); err != nil {
+			return err
+		}
+		return nil
+	}(); err != nil {
+		return errors.Wrap(err, "alias")
+	}
+	*s = ListCycleCountCalendarBadRequest(unwrapped)
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s *ListCycleCountCalendarBadRequest) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *ListCycleCountCalendarBadRequest) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode encodes ListCycleCountCalendarForbidden as json.
+func (s *ListCycleCountCalendarForbidden) Encode(e *jx.Encoder) {
+	unwrapped := (*Problem)(s)
+
+	unwrapped.Encode(e)
+}
+
+// Decode decodes ListCycleCountCalendarForbidden from json.
+func (s *ListCycleCountCalendarForbidden) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode ListCycleCountCalendarForbidden to nil")
+	}
+	var unwrapped Problem
+	if err := func() error {
+		if err := unwrapped.Decode(d); err != nil {
+			return err
+		}
+		return nil
+	}(); err != nil {
+		return errors.Wrap(err, "alias")
+	}
+	*s = ListCycleCountCalendarForbidden(unwrapped)
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s *ListCycleCountCalendarForbidden) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *ListCycleCountCalendarForbidden) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode encodes ListCycleCountCalendarUnprocessableEntity as json.
+func (s *ListCycleCountCalendarUnprocessableEntity) Encode(e *jx.Encoder) {
+	unwrapped := (*Problem)(s)
+
+	unwrapped.Encode(e)
+}
+
+// Decode decodes ListCycleCountCalendarUnprocessableEntity from json.
+func (s *ListCycleCountCalendarUnprocessableEntity) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode ListCycleCountCalendarUnprocessableEntity to nil")
+	}
+	var unwrapped Problem
+	if err := func() error {
+		if err := unwrapped.Decode(d); err != nil {
+			return err
+		}
+		return nil
+	}(); err != nil {
+		return errors.Wrap(err, "alias")
+	}
+	*s = ListCycleCountCalendarUnprocessableEntity(unwrapped)
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s *ListCycleCountCalendarUnprocessableEntity) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *ListCycleCountCalendarUnprocessableEntity) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
 // Encode encodes ListCycleCountIndicatorsBadRequest as json.
 func (s *ListCycleCountIndicatorsBadRequest) Encode(e *jx.Encoder) {
 	unwrapped := (*Problem)(s)
@@ -205630,6 +206495,22 @@ func (s *MaterialChange) encodeFields(e *jx.Encoder) {
 		e.ArrEnd()
 	}
 	{
+		e.FieldStart("duplicate_confirmation_required")
+		e.Bool(s.DuplicateConfirmationRequired)
+	}
+	{
+		if s.DuplicatesConfirmedBy.Set {
+			e.FieldStart("duplicates_confirmed_by")
+			s.DuplicatesConfirmedBy.Encode(e)
+		}
+	}
+	{
+		if s.DuplicatesConfirmedAt.Set {
+			e.FieldStart("duplicates_confirmed_at")
+			s.DuplicatesConfirmedAt.Encode(e, json.EncodeDateTime)
+		}
+	}
+	{
 		if s.WorkflowRequestID.Set {
 			e.FieldStart("workflow_request_id")
 			s.WorkflowRequestID.Encode(e)
@@ -205647,7 +206528,7 @@ func (s *MaterialChange) encodeFields(e *jx.Encoder) {
 	}
 }
 
-var jsonFieldsNameOfMaterialChange = [18]string{
+var jsonFieldsNameOfMaterialChange = [21]string{
 	0:  "id",
 	1:  "version",
 	2:  "created_at",
@@ -205663,9 +206544,12 @@ var jsonFieldsNameOfMaterialChange = [18]string{
 	12: "requested",
 	13: "reason",
 	14: "possible_duplicates",
-	15: "workflow_request_id",
-	16: "requested_by",
-	17: "applied_at",
+	15: "duplicate_confirmation_required",
+	16: "duplicates_confirmed_by",
+	17: "duplicates_confirmed_at",
+	18: "workflow_request_id",
+	19: "requested_by",
+	20: "applied_at",
 }
 
 // Decode decodes MaterialChange from json.
@@ -205859,6 +206743,38 @@ func (s *MaterialChange) Decode(d *jx.Decoder) error {
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"possible_duplicates\"")
 			}
+		case "duplicate_confirmation_required":
+			requiredBitSet[1] |= 1 << 7
+			if err := func() error {
+				v, err := d.Bool()
+				s.DuplicateConfirmationRequired = bool(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"duplicate_confirmation_required\"")
+			}
+		case "duplicates_confirmed_by":
+			if err := func() error {
+				s.DuplicatesConfirmedBy.Reset()
+				if err := s.DuplicatesConfirmedBy.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"duplicates_confirmed_by\"")
+			}
+		case "duplicates_confirmed_at":
+			if err := func() error {
+				s.DuplicatesConfirmedAt.Reset()
+				if err := s.DuplicatesConfirmedAt.Decode(d, json.DecodeDateTime); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"duplicates_confirmed_at\"")
+			}
 		case "workflow_request_id":
 			if err := func() error {
 				s.WorkflowRequestID.Reset()
@@ -205870,7 +206786,7 @@ func (s *MaterialChange) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"workflow_request_id\"")
 			}
 		case "requested_by":
-			requiredBitSet[2] |= 1 << 0
+			requiredBitSet[2] |= 1 << 3
 			if err := func() error {
 				v, err := json.DecodeUUID(d)
 				s.RequestedBy = v
@@ -205902,8 +206818,8 @@ func (s *MaterialChange) Decode(d *jx.Decoder) error {
 	var failures []validate.FieldError
 	for i, mask := range [3]uint8{
 		0b11011111,
-		0b01111111,
-		0b00000001,
+		0b11111111,
+		0b00001000,
 	} {
 		if result := (requiredBitSet[i] & mask) ^ mask; result != 0 {
 			// Mask only required fields and check equality to mask using XOR.
@@ -208519,12 +209435,27 @@ func (s *MaterialDuplicate) encodeFields(e *jx.Encoder) {
 		e.FieldStart("description")
 		e.Str(s.Description)
 	}
+	{
+		e.FieldStart("reason")
+		e.Str(s.Reason)
+	}
+	{
+		e.FieldStart("score")
+		e.Int(s.Score)
+	}
+	{
+		e.FieldStart("matched_description")
+		e.Str(s.MatchedDescription)
+	}
 }
 
-var jsonFieldsNameOfMaterialDuplicate = [3]string{
+var jsonFieldsNameOfMaterialDuplicate = [6]string{
 	0: "material_id",
 	1: "number",
 	2: "description",
+	3: "reason",
+	4: "score",
+	5: "matched_description",
 }
 
 // Decode decodes MaterialDuplicate from json.
@@ -208572,6 +209503,42 @@ func (s *MaterialDuplicate) Decode(d *jx.Decoder) error {
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"description\"")
 			}
+		case "reason":
+			requiredBitSet[0] |= 1 << 3
+			if err := func() error {
+				v, err := d.Str()
+				s.Reason = string(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"reason\"")
+			}
+		case "score":
+			requiredBitSet[0] |= 1 << 4
+			if err := func() error {
+				v, err := d.Int()
+				s.Score = int(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"score\"")
+			}
+		case "matched_description":
+			requiredBitSet[0] |= 1 << 5
+			if err := func() error {
+				v, err := d.Str()
+				s.MatchedDescription = string(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"matched_description\"")
+			}
 		default:
 			return d.Skip()
 		}
@@ -208582,7 +209549,7 @@ func (s *MaterialDuplicate) Decode(d *jx.Decoder) error {
 	// Validate required fields.
 	var failures []validate.FieldError
 	for i, mask := range [1]uint8{
-		0b00000111,
+		0b00111111,
 	} {
 		if result := (requiredBitSet[i] & mask) ^ mask; result != 0 {
 			// Mask only required fields and check equality to mask using XOR.
@@ -209077,6 +210044,10 @@ func (s *MaterialPlan) encodeFields(e *jx.Encoder) {
 		}
 	}
 	{
+		e.FieldStart("period_lot_date")
+		e.Str(s.PeriodLotDate)
+	}
+	{
 		e.FieldStart("account_id")
 		json.EncodeUUID(e, s.AccountID)
 	}
@@ -209092,7 +210063,7 @@ func (s *MaterialPlan) encodeFields(e *jx.Encoder) {
 	}
 }
 
-var jsonFieldsNameOfMaterialPlan = [25]string{
+var jsonFieldsNameOfMaterialPlan = [26]string{
 	0:  "id",
 	1:  "version",
 	2:  "created_at",
@@ -209115,9 +210086,10 @@ var jsonFieldsNameOfMaterialPlan = [25]string{
 	19: "minimum_lot_size",
 	20: "maximum_lot_size",
 	21: "rounding_value",
-	22: "account_id",
-	23: "account_number",
-	24: "replenishment_lead_time_days",
+	22: "period_lot_date",
+	23: "account_id",
+	24: "account_number",
+	25: "replenishment_lead_time_days",
 }
 
 // Decode decodes MaterialPlan from json.
@@ -209379,8 +210351,20 @@ func (s *MaterialPlan) Decode(d *jx.Decoder) error {
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"rounding_value\"")
 			}
-		case "account_id":
+		case "period_lot_date":
 			requiredBitSet[2] |= 1 << 6
+			if err := func() error {
+				v, err := d.Str()
+				s.PeriodLotDate = string(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"period_lot_date\"")
+			}
+		case "account_id":
+			requiredBitSet[2] |= 1 << 7
 			if err := func() error {
 				v, err := json.DecodeUUID(d)
 				s.AccountID = v
@@ -209392,7 +210376,7 @@ func (s *MaterialPlan) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"account_id\"")
 			}
 		case "account_number":
-			requiredBitSet[2] |= 1 << 7
+			requiredBitSet[3] |= 1 << 0
 			if err := func() error {
 				v, err := d.Str()
 				s.AccountNumber = string(v)
@@ -209426,7 +210410,7 @@ func (s *MaterialPlan) Decode(d *jx.Decoder) error {
 		0b11011111,
 		0b11111111,
 		0b11000001,
-		0b00000000,
+		0b00000001,
 	} {
 		if result := (requiredBitSet[i] & mask) ^ mask; result != 0 {
 			// Mask only required fields and check equality to mask using XOR.
@@ -209538,6 +210522,12 @@ func (s *MaterialPlanCreate) encodeFields(e *jx.Encoder) {
 		}
 	}
 	{
+		if s.PeriodLotDate.Set {
+			e.FieldStart("period_lot_date")
+			s.PeriodLotDate.Encode(e)
+		}
+	}
+	{
 		if s.ReplenishmentLeadTimeDays.Set {
 			e.FieldStart("replenishment_lead_time_days")
 			s.ReplenishmentLeadTimeDays.Encode(e)
@@ -209545,7 +210535,7 @@ func (s *MaterialPlanCreate) encodeFields(e *jx.Encoder) {
 	}
 }
 
-var jsonFieldsNameOfMaterialPlanCreate = [12]string{
+var jsonFieldsNameOfMaterialPlanCreate = [13]string{
 	0:  "plant_id",
 	1:  "material_id",
 	2:  "mrp_type",
@@ -209557,7 +210547,8 @@ var jsonFieldsNameOfMaterialPlanCreate = [12]string{
 	8:  "minimum_lot_size",
 	9:  "maximum_lot_size",
 	10: "rounding_value",
-	11: "replenishment_lead_time_days",
+	11: "period_lot_date",
+	12: "replenishment_lead_time_days",
 }
 
 // Decode decodes MaterialPlanCreate from json.
@@ -209688,6 +210679,16 @@ func (s *MaterialPlanCreate) Decode(d *jx.Decoder) error {
 				return nil
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"rounding_value\"")
+			}
+		case "period_lot_date":
+			if err := func() error {
+				s.PeriodLotDate.Reset()
+				if err := s.PeriodLotDate.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"period_lot_date\"")
 			}
 		case "replenishment_lead_time_days":
 			if err := func() error {
@@ -209943,6 +210944,12 @@ func (s *MaterialPlanUpdate) encodeFields(e *jx.Encoder) {
 		}
 	}
 	{
+		if s.PeriodLotDate.Set {
+			e.FieldStart("period_lot_date")
+			s.PeriodLotDate.Encode(e)
+		}
+	}
+	{
 		if s.ReplenishmentLeadTimeDays.Set {
 			e.FieldStart("replenishment_lead_time_days")
 			s.ReplenishmentLeadTimeDays.Encode(e)
@@ -209950,17 +210957,18 @@ func (s *MaterialPlanUpdate) encodeFields(e *jx.Encoder) {
 	}
 }
 
-var jsonFieldsNameOfMaterialPlanUpdate = [10]string{
-	0: "mrp_type",
-	1: "reorder_point",
-	2: "account_id",
-	3: "lot_size",
-	4: "fixed_lot_size",
-	5: "maximum_stock_level",
-	6: "minimum_lot_size",
-	7: "maximum_lot_size",
-	8: "rounding_value",
-	9: "replenishment_lead_time_days",
+var jsonFieldsNameOfMaterialPlanUpdate = [11]string{
+	0:  "mrp_type",
+	1:  "reorder_point",
+	2:  "account_id",
+	3:  "lot_size",
+	4:  "fixed_lot_size",
+	5:  "maximum_stock_level",
+	6:  "minimum_lot_size",
+	7:  "maximum_lot_size",
+	8:  "rounding_value",
+	9:  "period_lot_date",
+	10: "replenishment_lead_time_days",
 }
 
 // Decode decodes MaterialPlanUpdate from json.
@@ -210062,6 +211070,16 @@ func (s *MaterialPlanUpdate) Decode(d *jx.Decoder) error {
 				return nil
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"rounding_value\"")
+			}
+		case "period_lot_date":
+			if err := func() error {
+				s.PeriodLotDate.Reset()
+				if err := s.PeriodLotDate.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"period_lot_date\"")
 			}
 		case "replenishment_lead_time_days":
 			if err := func() error {
@@ -221017,6 +222035,12 @@ func (s *MrpRunLine) encodeFields(e *jx.Encoder) {
 		}
 	}
 	{
+		if s.PeriodLotDate.Set {
+			e.FieldStart("period_lot_date")
+			s.PeriodLotDate.Encode(e)
+		}
+	}
+	{
 		if s.RequisitionID.Set {
 			e.FieldStart("requisition_id")
 			s.RequisitionID.Encode(e)
@@ -221030,7 +222054,7 @@ func (s *MrpRunLine) encodeFields(e *jx.Encoder) {
 	}
 }
 
-var jsonFieldsNameOfMrpRunLine = [15]string{
+var jsonFieldsNameOfMrpRunLine = [16]string{
 	0:  "material_id",
 	1:  "material_number",
 	2:  "material_description",
@@ -221044,8 +222068,9 @@ var jsonFieldsNameOfMrpRunLine = [15]string{
 	10: "proposed",
 	11: "lots",
 	12: "lot_schedule",
-	13: "requisition_id",
-	14: "requisition_number",
+	13: "period_lot_date",
+	14: "requisition_id",
+	15: "requisition_number",
 }
 
 // Decode decodes MrpRunLine from json.
@@ -221201,6 +222226,16 @@ func (s *MrpRunLine) Decode(d *jx.Decoder) error {
 				return nil
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"lot_schedule\"")
+			}
+		case "period_lot_date":
+			if err := func() error {
+				s.PeriodLotDate.Reset()
+				if err := s.PeriodLotDate.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"period_lot_date\"")
 			}
 		case "requisition_id":
 			if err := func() error {
