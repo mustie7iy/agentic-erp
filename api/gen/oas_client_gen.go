@@ -8777,8 +8777,9 @@ type Invoker interface {
 	// requester and can never approve it. Requires status `parked` (409 `ledger.invalid_parked_status`)
 	// and the entry's owner (403 `ledger.not_entry_owner`; a person posting an agent's proposal takes it
 	// on). Posting checks the entry again, with the open period (409 `ledger.period_not_open`) and the
-	// rates. Human-only: agents propose, never post; the ledger's owner rule also refuses every agent an
-	// agent's proposal (403 `ledger.proposal_decided_by_person`, PO 2026-11-30).
+	// rates. Human-only: agents propose, never post (`identity.agent_not_allowed`);
+	// `ledger.proposal_decided_by_person` is declared because the owner rule it shares with changing and
+	// cancelling answers it to an agent.
 	//
 	// POST /v1/parked-journal-entries/{id}:post
 	PostParkedJournalEntry(ctx context.Context, params PostParkedJournalEntryParams) (PostParkedJournalEntryRes, error)
@@ -9235,9 +9236,10 @@ type Invoker interface {
 	// A person rejects the close agent's accrual proposal, with a reason (ADR-0058 §8, T64f): its parked
 	// entry is cancelled in the ledger, as `cancelParkedJournalEntry` cancels it and under the ledger's
 	// owner rule (the person rejecting an agent's entry no person has taken on becomes its owner for this;
-	// an entry another person took on is theirs to cancel, 403 `ledger.not_entry_owner`; no agent cancels
-	// it, 403 `ledger.proposal_decided_by_person`), and the proposal is `rejected` with who decided, when
-	// and why. Only a proposal whose parked entry is still `parked` is rejected (409
+	// an entry another person took on is theirs to cancel, 403 `ledger.not_entry_owner`;
+	// `ledger.proposal_decided_by_person` is declared because that rule answers it to an agent, which this
+	// operation refuses first, `identity.agent_not_allowed`), and the proposal is `rejected` with who
+	// decided, when and why. Only a proposal whose parked entry is still `parked` is rejected (409
 	// `closing.accrual_not_open`, naming its status, for one pending approval, posted, reversed or
 	// rejected; a posted one is reversed in the ledger). `If-Match` is the proposal's ETag. Under a lock
 	// on the close; a signed-off close whose covered periods are all locked refuses it (409
@@ -116826,8 +116828,9 @@ func (c *Client) sendPostOutboundDeliveryPartialGoodsIssue(ctx context.Context, 
 // requester and can never approve it. Requires status `parked` (409 `ledger.invalid_parked_status`)
 // and the entry's owner (403 `ledger.not_entry_owner`; a person posting an agent's proposal takes it
 // on). Posting checks the entry again, with the open period (409 `ledger.period_not_open`) and the
-// rates. Human-only: agents propose, never post; the ledger's owner rule also refuses every agent an
-// agent's proposal (403 `ledger.proposal_decided_by_person`, PO 2026-11-30).
+// rates. Human-only: agents propose, never post (`identity.agent_not_allowed`);
+// `ledger.proposal_decided_by_person` is declared because the owner rule it shares with changing and
+// cancelling answers it to an agent.
 //
 // POST /v1/parked-journal-entries/{id}:post
 func (c *Client) PostParkedJournalEntry(ctx context.Context, params PostParkedJournalEntryParams) (PostParkedJournalEntryRes, error) {
@@ -120781,9 +120784,10 @@ func (c *Client) sendRedeliverWebhookDelivery(ctx context.Context, params Redeli
 // A person rejects the close agent's accrual proposal, with a reason (ADR-0058 §8, T64f): its parked
 // entry is cancelled in the ledger, as `cancelParkedJournalEntry` cancels it and under the ledger's
 // owner rule (the person rejecting an agent's entry no person has taken on becomes its owner for this;
-// an entry another person took on is theirs to cancel, 403 `ledger.not_entry_owner`; no agent cancels
-// it, 403 `ledger.proposal_decided_by_person`), and the proposal is `rejected` with who decided, when
-// and why. Only a proposal whose parked entry is still `parked` is rejected (409
+// an entry another person took on is theirs to cancel, 403 `ledger.not_entry_owner`;
+// `ledger.proposal_decided_by_person` is declared because that rule answers it to an agent, which this
+// operation refuses first, `identity.agent_not_allowed`), and the proposal is `rejected` with who
+// decided, when and why. Only a proposal whose parked entry is still `parked` is rejected (409
 // `closing.accrual_not_open`, naming its status, for one pending approval, posted, reversed or
 // rejected; a posted one is reversed in the ledger). `If-Match` is the proposal's ETag. Under a lock
 // on the close; a signed-off close whose covered periods are all locked refuses it (409

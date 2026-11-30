@@ -2033,8 +2033,8 @@ default, for the product owner to overrule:
   agent's accruals (closing parks them as the agent through
   `ledger.ParkedEntries.Park`, §8), the controlling agent's repostings
   (`parkJournalEntry`, reference `RP …`, ADR-0050 §12) and the tax agent's
-  adjustments (`parkJournalEntry`) are all such entries, and no other agent
-  parks one. So the ledger knows a proposal from the entry alone
+  adjustments (`parkJournalEntry`) are all such entries, and so is any
+  other agent's, an agent host's through `erp mcp` (step 103) included. So the ledger knows a proposal from the entry alone
   (`created_by_kind = 'agent'` and no `owner_id`, `ParkedEntry.proposal`):
   no read of closing or controlling, no new dependency, no column and no
   migration. The alternative the brief named, a column marking the entry

@@ -18,12 +18,30 @@ import (
 // companies as its human.
 func (e env) colleague(tb testing.TB) env {
 	tb.Helper()
-	other := pgtest.Actor{ID: uuid.Must(uuid.NewV7()), Kind: "human"}
-	other.Subject = "human|" + other.ID.String()
+	return e.another(tb, e.ten.Human, "")
+}
+
+// otherAgent is another agent of the tenant, of the agent type kind, with
+// the same roles, level and companies as its agent.
+func (e env) otherAgent(tb testing.TB, kind string) env {
+	tb.Helper()
+	return e.another(tb, e.ten.Agent, kind)
+}
+
+// another is a new principal of like's kind acting as e, holding like's
+// roles and every company; for an agent, like's level and model and the
+// agent type kind.
+func (e env) another(tb testing.TB, like pgtest.Actor, kind string) env {
+	tb.Helper()
+	other := pgtest.Actor{ID: uuid.Must(uuid.NewV7()), Kind: like.Kind}
+	other.Subject = like.Kind + "|" + other.ID.String()
 	pgtest.Exec(tb, `INSERT INTO identity.principal (tenant_id, id, kind, external_issuer, external_subject, display_name, status, created_by, updated_by)
-		VALUES ($1, $2, 'human', $3, $4, 'Colleague', 'active', $2, $2)`, e.ten.ID, other.ID, pgtest.Issuer(tb), other.Subject)
+		VALUES ($1, $2, $3, $4, $5, 'Another', 'active', $6, $6)`, e.ten.ID, other.ID, like.Kind, pgtest.Issuer(tb), other.Subject, e.ten.Human.ID)
+	pgtest.Exec(tb, `INSERT INTO identity.agent_profile (tenant_id, principal_id, autonomy_level, model, description, agent_type, created_by, updated_by)
+		SELECT tenant_id, $2, autonomy_level, model, 'Another agent', $3, $4, $4 FROM identity.agent_profile WHERE principal_id = $1`,
+		like.ID, other.ID, kind, e.ten.Human.ID)
 	pgtest.Exec(tb, `INSERT INTO identity.principal_role (tenant_id, id, principal_id, role_id, valid_from, created_by)
-		SELECT $1, gen_random_uuid(), $2, role_id, current_date - 1, $2 FROM identity.principal_role WHERE principal_id = $3`, e.ten.ID, other.ID, e.ten.Human.ID)
+		SELECT $1, gen_random_uuid(), $2, role_id, current_date - 1, $3 FROM identity.principal_role WHERE principal_id = $4`, e.ten.ID, other.ID, e.ten.Human.ID, like.ID)
 	e.ten.AllCompanies(tb, other)
 	e.As = other
 	return e
@@ -210,24 +228,6 @@ func TestProposalDecidedByPerson(t *testing.T) {
 			want(t, "the person's decision", got, map[string]any{"status": "cancelled", "owner_id": e.ten.Human.ID.String(), "created_by_kind": "agent"})
 		})
 	}
-}
-
-// otherAgent is another agent of the tenant, of the agent type kind, with
-// the same roles, level and companies as its agent.
-func (e env) otherAgent(tb testing.TB, kind string) env {
-	tb.Helper()
-	other := pgtest.Actor{ID: uuid.Must(uuid.NewV7()), Kind: "agent"}
-	other.Subject = "agent|" + other.ID.String()
-	pgtest.Exec(tb, `INSERT INTO identity.principal (tenant_id, id, kind, external_issuer, external_subject, display_name, status, created_by, updated_by)
-		VALUES ($1, $2, 'agent', $3, $4, 'Other agent', 'active', $5, $5)`, e.ten.ID, other.ID, pgtest.Issuer(tb), other.Subject, e.ten.Human.ID)
-	pgtest.Exec(tb, `INSERT INTO identity.agent_profile (tenant_id, principal_id, autonomy_level, model, description, agent_type, created_by, updated_by)
-		SELECT tenant_id, $2, autonomy_level, model, 'Other agent', $3, $4, $4 FROM identity.agent_profile WHERE principal_id = $1`,
-		e.ten.Agent.ID, other.ID, kind, e.ten.Human.ID)
-	pgtest.Exec(tb, `INSERT INTO identity.principal_role (tenant_id, id, principal_id, role_id, valid_from, created_by)
-		SELECT $1, gen_random_uuid(), $2, role_id, current_date - 1, $3 FROM identity.principal_role WHERE principal_id = $4`, e.ten.ID, other.ID, e.ten.Human.ID, e.ten.Agent.ID)
-	e.ten.AllCompanies(tb, other)
-	e.As = other
-	return e
 }
 
 // TestChangeWaitsForTheEntry: a change reads the entry FOR UPDATE, so one
