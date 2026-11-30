@@ -82,7 +82,7 @@ func TestMaterialPlans(t *testing.T) {
 		}
 		var detail string
 		pgtest.Scan(t, `SELECT detail::text FROM audit.audit_event WHERE tenant_id = $1 AND action = 'mrp.material_plan.change'`, []any{e.Tenant.ID}, &detail)
-		want := fmt.Sprintf(`{"after": {"lot_size": "lot_for_lot", "mrp_type": "no_planning", "account_id": "%s", "reorder_point": "40"}, "before": {"lot_size": "lot_for_lot", "mrp_type": "reorder_point", "account_id": "%s", "reorder_point": "50.5"}}`,
+		want := fmt.Sprintf(`{"after": {"lot_size": "lot_for_lot", "mrp_type": "no_planning", "account_id": "%s", "reorder_point": "40", "period_lot_date": "first_requirement"}, "before": {"lot_size": "lot_for_lot", "mrp_type": "reorder_point", "account_id": "%s", "reorder_point": "50.5", "period_lot_date": "first_requirement"}}`,
 			e.stock, e.stock)
 		if detail != want {
 			t.Errorf("the audit: got %s, want %s", detail, want)

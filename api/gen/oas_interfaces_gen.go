@@ -237,6 +237,10 @@ type ConfirmDunningRunRes interface {
 	confirmDunningRunRes()
 }
 
+type ConfirmMaterialChangeNotDuplicateRes interface {
+	confirmMaterialChangeNotDuplicateRes()
+}
+
 type ConfirmOutboundDeliveryProofOfDeliveryRes interface {
 	confirmOutboundDeliveryProofOfDeliveryRes()
 }
@@ -1711,6 +1715,10 @@ type ListCustomerSalesDataRes interface {
 
 type ListCycleCountAbcApplicationsRes interface {
 	listCycleCountAbcApplicationsRes()
+}
+
+type ListCycleCountCalendarRes interface {
+	listCycleCountCalendarRes()
 }
 
 type ListCycleCountIndicatorsRes interface {

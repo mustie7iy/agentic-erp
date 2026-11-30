@@ -79,7 +79,7 @@ func TestPlanningRunLotSizing(t *testing.T) {
 	var detail string
 	pgtest.Scan(t, `SELECT detail::text FROM audit.audit_event WHERE tenant_id = $1 AND action = 'mrp.material_plan.change'`, []any{e.Tenant.ID}, &detail)
 	if want := `"after": {"lot_size": "replenish_to_maximum", "mrp_type": "reorder_point", "account_id": "` + e.stock.String() +
-		`", "reorder_point": "250", "rounding_value": "25", "maximum_lot_size": "150", "minimum_lot_size": "50", "maximum_stock_level": "400"}`; !strings.Contains(detail, want) ||
+		`", "reorder_point": "250", "rounding_value": "25", "period_lot_date": "first_requirement", "maximum_lot_size": "150", "minimum_lot_size": "50", "maximum_stock_level": "400"}`; !strings.Contains(detail, want) ||
 		!strings.Contains(detail, `"fixed_lot_size": "70"`) {
 		t.Errorf("the change's audit: got %s, want the lot sizing after (%s) and the fixed lot before", detail, want)
 	}

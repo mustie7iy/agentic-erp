@@ -2826,7 +2826,72 @@ memory, for the specialist):
 **Later:** the tracker's "later: count variants" (sampling, counts by bin
 or handling unit, a book quantity frozen at a past date, float time and
 counts per period, counts due by a storage location's own indicator, a
-calendar of planned counts).
+calendar of planned counts, S2c4's).
+
+### S2c4 (2026-11-29)
+
+The count calendar, an item of the tracker's "later: count variants" leaf
+(S2c2's, S2c3's and S2e2's Later; plan-supply-chain.md §S2c4). Decided by
+default from S2c2's counts due and SAP's cycle counting (MICN's planned
+count date, from memory, for the specialist):
+
+- **One rule.** `GET /v1/cycle-count-calendar?plant_id=&from=&to=`
+  (`listCycleCountCalendar`, `inventory.stock.read`, the counts due's
+  permission; filtered by `storage_location_id` and `indicator_id` as
+  they are) reads the counts due's rows: the same SQL fragments
+  (`dueColumns`, `dueJoins`, `dueWhere` in cyclecount.go), so the list and
+  the calendar never disagree on what is counted where. It is computed on
+  read and stored nowhere, writes nothing and changes no rule.
+- **The days.** A material's next count is planned on its last posted
+  count's date there plus its indicator's interval as it is now (`due_on`,
+  as the counts due give it), or on the company's date today when that
+  day has passed or it was never counted there: an overdue count is
+  planned today, never on a day gone by, and its entry's `due_on` before
+  `planned_on` shows it overdue. The following counts are each an
+  interval after the one before, as many as the range holds (computed in
+  SQL: `generate_series` over the interval's multiples in the range).
+  Calendar days in the company's date: there is no working-day or factory
+  calendar (SAP shifts a planned date to a working day, from memory), so
+  a count may be planned on a weekend; Later.
+- **An open count document** (decided, the brief's best practice): a
+  material an open count holds at the storage location is shown once, on
+  its next count's day, as `count_open` with the document's id and number,
+  and not planned again: its next count follows from that count's posting
+  date, which is not known yet. When the day is outside the range, the
+  entry is not shown. The counts due leave such a material out; the
+  calendar shows it, so the controller sees the plan is in hand.
+- **The range** starts on or after the company's date today (days gone by
+  hold posted counts, not planned ones), ends on or after its start, and
+  spans at most 92 days, a quarter (422
+  `inventory.count_calendar_range_invalid`, naming `from` or `to`, and
+  today's date when it refuses `from`). With an interval of at least one
+  day a stock row has at most 92 entries, and the page (50 by default,
+  500 at most) is the keyset's, by `planned_on`, then the stock row
+  (`id`), one entry a day per row.
+- **Agents.** The count planning agent's tools are a fixed list
+  (internal/countagent); reading the calendar would add one, so it does
+  not, and its never list and evaluation suite are unchanged; the agent's
+  own scheduling of counts on a calendar is its variants leaf. No event,
+  no migration.
+- **Integration (batch 104S).** The counts due's query, put together from
+  the shared fragments, is the one before them (TestDueSelectUnchanged).
+  "Holds stock" is the counts due's rule for both reads: unrestricted
+  stock (`inventory.stock.quantity`) other than zero, so a material held
+  only in quality inspection or blocked (S1c3) is in neither. A count
+  posted with a difference and its reason (S2d3) moves the next planned
+  count as any posted count does (TestCountCalendarAfterAReason). A page
+  token belongs to the company's day it was given on, which its keyset
+  scope names: the entries' days depend on it (an overdue count is
+  planned today), so after the company's midnight the token is refused
+  (400 `request.invalid_page_token`) rather than skipping or repeating
+  entries (TestCountCalendarTokenOfADay). The tests run on a stopped
+  clock (calendarSetup), so a run across midnight UTC passes; the ABC
+  analysis reads its plant and company through the calendar's
+  `plantCompany`.
+
+**Later:** working days and a factory calendar for the planned day, float
+time and counts per period, the count planning agent reading the
+calendar; the tracker's "later: count variants".
 
 ### S2m (2026-11-22)
 
@@ -3781,6 +3846,133 @@ status across plants (MARA-MSTAE) and per distribution chain
 (MVKE-VMSTA); requisitions, RFQs and catalog items judged by it; the
 planning run naming a material it left out with the reason; the SAP load
 taking MMSTA and MMSTD.
+
+### S1b2 Similar descriptions in the duplicate check (2026-11-29)
+
+The first item of "later: material governance variants" (plan-supply-chain.md
+§S1b2, lane matdup): a new material's create change lists, beside the
+materials of its very description (§9, As built S1b), those whose
+description is similar, and a person confirms the new material is none
+of them before its approval. SAP MDG's duplicate check with its match
+profiles is the reference (from memory). Migrations 000522 to 000524.
+
+- **What was there.** A create change lists the materials of the same
+  default description, white space and case aside, whatever their
+  language and status, but a rejected or withdrawn create; such a create
+  is refused (409 `materials.duplicate_description`) unless it sets
+  `confirm_duplicate`; the description's advisory lock serializes two of
+  one description. A GTIN names one unit of one material in the tenant
+  (409 `materials.gtin_taken`, As built S1a3), a refusal rather than a
+  listing, and stays so. A material has no manufacturer part number. A
+  change of the description, and the SAP load's materials, are not
+  checked. Unchanged.
+- **Similarity by pg_trgm (decided by default).** Two descriptions are as
+  similar as the share of their three-letter groups they have in common
+  (pg_trgm's `similarity`, PostgreSQL's own contrib extension), which
+  ignores case, punctuation and white space by construction and forgives
+  a typo or a reordered word; the score is that share in whole percent,
+  rounded down. pg_trgm is trusted (a database owner creates it, as
+  btree_gist since 000001) and in the PostgreSQL 17 images the cells (RDS
+  for PostgreSQL, which lists it among its extensions, from memory) and
+  the tests run; ADR-0002 and the migrations' rules allow extensions.
+  Alternative: words normalised and compared in SQL or Go without an
+  extension; refused, it forgives no typo and has no index for
+  similarity, so it reads every material of the tenant.
+- **By language (decided by default).** The new material's default
+  description is compared with other materials' descriptions in its
+  language (`description_language`): their default ones and their further
+  ones not removed (S1a2), each material by its most similar. The new
+  material's further descriptions are not compared, as the equality check
+  stays on the default description (As built S1a2); across languages is
+  Later.
+- **The setting (decided by default).** `materials.duplicate_check.similarity_threshold`,
+  a whole percent from 30 to 100, tenant-wide as materials are (§4), tier
+  2 as the material lists beside it (`materials.*`); absent, the default,
+  the check is off and nothing is read beyond what S1b read. Below 30,
+  pg_trgm's own default limit (`SHOW pg_trgm.similarity_threshold`: 0.3),
+  descriptions sharing a word match; at 100 it still finds descriptions
+  that differ only in punctuation, which the equality check does not.
+- **Listed, not refused.** The change lists the materials of the same
+  description first (`reason` `same_description`, `score` 100), then the
+  similar ones (`similar_description`) by score, highest first, then
+  number, at most 20 in all (`MaxPossibleDuplicates`), each with the
+  description that matched (`matched_description`); a change listed
+  before S1b2 reads as `same_description`, 100, its default description.
+  A rejected or withdrawn create's material is left out, as by the
+  equality check. A create whose list fills with equal descriptions
+  looks for no similar ones.
+- **The confirmation (decided by default).** A create change listing a
+  similar material requires its material confirmed no duplicate
+  (`duplicate_confirmation_required`): `POST
+  /v1/material-changes/{id}:confirmNotDuplicate` (If-Match, once: 409
+  `materials.nothing_to_confirm` when there is nothing, or nothing left,
+  to confirm; 409 `materials.invalid_status` once decided) by its
+  requester or a holder of `materials.change.approve` (403
+  `materials.confirmation_not_allowed` for anyone else), keeping who and
+  when (`duplicates_confirmed_by`, `_at`); until then approving its
+  request is refused (409 `materials.duplicate_unconfirmed`, `Approvals.Approved`),
+  rejecting or withdrawing it is not. The operation's permission is
+  `materials.material.read`, which both requester and approver hold; who
+  may confirm is checked by the change, since the two hold different
+  permissions. Equal descriptions stay confirmed at the request
+  (`confirm_duplicate`), as before, and need no second confirmation.
+  Audited (`materials.change.confirm_not_duplicate`, with
+  `confirmed_as` requester or approver and the number of duplicates; the
+  create's audit names whether a confirmation is required) and published
+  (`MaterialChangeChanged.duplicate_confirmation`: `none`, `required`,
+  `confirmed`, on every step). Alternatives: refusing the create until
+  confirmed, as equal descriptions are (refused: the brief and SAP MDG
+  list candidates for a decision rather than block the request), or the
+  approval itself as the confirmation (refused: it would not be explicit).
+- **People only.** The operation is `x-agent: false`, as every material
+  write: no agent creates, changes or confirms a material, and no agent's
+  tools reach the material master's writes, so no never list gains it.
+- **Concurrency.** While the check is on, a create takes the tenant's
+  similarity lock (`pg_advisory_xact_lock` on `materials.similar:` and
+  the tenant) after the description's, every request in that order, so of
+  two similar materials requested at once the second waits and finds the
+  first (`TestSimilarAtOnce`); off, no lock beyond S1b's. A confirmation
+  locks as a decision does: the material, then the change.
+- **Bounded.** GiST trigram indexes led by `tenant_id` (btree_gist): 000523
+  on materials' default descriptions, 000524 on further descriptions not
+  removed, by language, each built concurrently in its own migration (06
+  §6.4). pg_trgm's limit is set for the transaction one percent below the
+  threshold, so the index never drops a description the rounded-down
+  score keeps; the candidates are scored, sorted and limited in one
+  statement. At 100,000 materials of a tenant (beside another tenant's
+  100,000) with deliberately repetitive descriptions, the index scan
+  found 1,212 candidates in 24 ms at 70 percent and 10,318 in 69 ms at
+  30 percent (lane measurement, 29 Nov 2026; no response-time budget).
+  With the check off the create runs no further statement; each material
+  written costs the index about 17 microseconds more.
+- **Down.** 000522's refuses while a change requires a confirmation;
+  000523's and 000524's drop their indexes concurrently, and 000522's
+  any left before it drops the extension.
+
+- **Integration (batch 104S).** The approval checks the change's
+  confirmation as `decided` reads the change under its locks
+  (`Approvals.Approved`, then `applyDecided`), not by a read before them,
+  so an approval made while a confirmation is held uncommitted waits for
+  it and applies the change (TestConfirmWhileApproving); a change no
+  approval is needed for is applied as before (`Apply`). pg_trgm is
+  created `WITH SCHEMA public`: the check names `public.similarity` and
+  `OPERATOR(public.%)`, so its schema is not left to the migrating role's
+  search_path; btree_gist (000001) is created without one and is used only
+  through its operator classes. The migrations run as the database's
+  owner (the Helm release's migrate hook with the RDS master URL), which
+  creates either trusted extension; that RDS offers pg_trgm is from memory
+  and a tracker leaf (review:batch104). With the check off and on, the
+  equal-description refusal and `materials.gtin_taken` are as before
+  (TestExactChecksWithSimilarity); a change of a material's status at a
+  plant (S1a5) asks for no confirmation and its approval is not refused
+  (TestPlantStatusChangeNeedsNoConfirmation); the configuration keeps
+  `plant_statuses` and `duplicate_check` apart (TestSectionsApart).
+
+**Later** (the tracker's "later: material governance variants"): the check
+on a change of the description; across languages; the new material's
+further descriptions compared too; a manufacturer part number on the
+material and its match; match profiles with weighted fields (SAP MDG,
+from memory); the SAP load's materials checked; merging duplicates.
 
 ### S2l1: suppliers' delivery performance (2026-11-24)
 

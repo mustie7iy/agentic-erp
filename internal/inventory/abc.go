@@ -149,15 +149,7 @@ func (e *Endpoints) ABC(ctx context.Context, in ABCInput) (ABCAnalysis, error) {
 // analyse computes the analysis, holding the plant's materials' active
 // indicators under their row locks with lock.
 func (e *Endpoints) analyse(ctx context.Context, tx pgx.Tx, in ABCInput, lock bool) (ABCAnalysis, error) {
-	r, err := e.read(ctx, nil, []uuid.UUID{in.PlantID}, nil, nil)
-	if err != nil {
-		return ABCAnalysis{}, err
-	}
-	plant, err := r.plant(in.PlantID)
-	if err != nil {
-		return ABCAnalysis{}, err
-	}
-	c, err := e.companyOf(ctx, plant.LegalEntityID)
+	plant, c, err := e.plantCompany(ctx, in.PlantID)
 	if err != nil {
 		return ABCAnalysis{}, err
 	}
@@ -203,15 +195,7 @@ type PlantABCShares struct {
 // ABCShares reads the shares of an active plant of a company the caller
 // may act in from the active configuration.
 func (e *Endpoints) ABCShares(ctx context.Context, plantID uuid.UUID) (PlantABCShares, error) {
-	r, err := e.read(ctx, nil, []uuid.UUID{plantID}, nil, nil)
-	if err != nil {
-		return PlantABCShares{}, err
-	}
-	plant, err := r.plant(plantID)
-	if err != nil {
-		return PlantABCShares{}, err
-	}
-	c, err := e.companyOf(ctx, plant.LegalEntityID)
+	plant, c, err := e.plantCompany(ctx, plantID)
 	if err != nil {
 		return PlantABCShares{}, err
 	}

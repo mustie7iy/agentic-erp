@@ -382,18 +382,22 @@ func (d Due) dueKey() string {
 	return d.DueOn.Format(time.DateOnly)
 }
 
-// dueSelect reads the counts due at a plant ($1) on a day ($4), at a
-// storage location ($2) and of an indicator ($3) when given: the stock
-// rows holding stock (as listStock and the count planning agent read
-// them) of the materials with an active indicator at the plant that no open
-// count holds, with their last posted count there (the latest by its date) and
-// the day their count fell due. The page's condition and order name the
-// columns due_key and id, which only orders.
-const dueSelect = `SELECT id, legal_entity_id, plant_id, storage_location_id, material_id, indicator_id, code, interval_days, last_id, last_number,
-		last_date, due_on FROM (
-	SELECT s.id, s.legal_entity_id, s.plant_id, s.storage_location_id, s.material_id, a.indicator_id, i.code, i.interval_days,
-		l.id AS last_id, l.number AS last_number, l.document_date AS last_date, l.document_date + i.interval_days AS due_on,
-		coalesce(l.document_date + i.interval_days, '-infinity'::date) AS due_key
+// The rule a count falls due by, which the counts due (dueSelect) and the
+// count calendar (calendarSelect, countcal.go) both read, so the two never
+// disagree on what is counted when. dueColumns are a count's columns as
+// Due scans them (dueOutput their names outside the subquery); dueJoins
+// are the stock rows of the materials with an active indicator at their
+// plant, with their last posted count at the storage location (l: the
+// latest by its date; a rejected or withdrawn count is none); dueWhere
+// keeps a plant's ($1) rows holding stock (as listStock and the count
+// planning agent read them), at a storage location ($2) and of an
+// indicator ($3) when given.
+const (
+	dueColumns = `s.id, s.legal_entity_id, s.plant_id, s.storage_location_id, s.material_id, a.indicator_id, i.code, i.interval_days,
+		l.id AS last_id, l.number AS last_number, l.document_date AS last_date, l.document_date + i.interval_days AS due_on`
+	dueOutput = `id, legal_entity_id, plant_id, storage_location_id, material_id, indicator_id, code, interval_days, last_id, last_number, last_date,
+		due_on`
+	dueJoins = `
 	FROM inventory.stock s
 	JOIN inventory.cycle_count_material a ON a.tenant_id = s.tenant_id AND a.plant_id = s.plant_id AND a.material_id = s.material_id
 		AND a.status = 'active'
@@ -402,15 +406,29 @@ const dueSelect = `SELECT id, legal_entity_id, plant_id, storage_location_id, ma
 			JOIN inventory.count_document d ON d.tenant_id = c.tenant_id AND d.id = c.count_document_id
 			WHERE c.tenant_id = s.tenant_id AND c.material_id = s.material_id AND c.plant_id = s.plant_id AND c.storage_location_id = s.storage_location_id
 				AND d.status = 'posted'
-			ORDER BY d.document_date DESC, d.created_at DESC, d.id DESC LIMIT 1) l ON true
-	WHERE s.plant_id = $1 AND s.quantity <> 0 AND ($2::uuid IS NULL OR s.storage_location_id = $2) AND ($3::uuid IS NULL OR a.indicator_id = $3)
+			ORDER BY d.document_date DESC, d.created_at DESC, d.id DESC LIMIT 1) l ON true`
+	dueWhere = `
+	WHERE s.plant_id = $1 AND s.quantity <> 0 AND ($2::uuid IS NULL OR s.storage_location_id = $2) AND ($3::uuid IS NULL OR a.indicator_id = $3)`
+)
+
+// dueSelect reads the counts due at a plant on a day ($4): the rule's rows
+// that no open count holds and whose count fell due on or before the day.
+// The page's condition and order name the columns due_key and id, which
+// only orders.
+const dueSelect = `SELECT ` + dueOutput + ` FROM (
+	SELECT ` + dueColumns + `, coalesce(l.document_date + i.interval_days, '-infinity'::date) AS due_key` + dueJoins + dueWhere + `
 		AND NOT EXISTS (SELECT FROM inventory.count_item o WHERE o.tenant_id = s.tenant_id AND o.material_id = s.material_id AND o.plant_id = s.plant_id
 			AND o.storage_location_id = s.storage_location_id AND o.open)) x
 	WHERE x.due_key <= $4`
 
+// fields are a count due's columns in dueOutput's order, to scan into.
+func (d *Due) fields() []any {
+	return []any{&d.StockID, &d.LegalEntityID, &d.PlantID, &d.StorageLocationID, &d.MaterialID, &d.IndicatorID, &d.IndicatorCode, &d.IntervalDays,
+		&d.LastCountID, &d.LastCountNumber, &d.LastCountedOn, &d.DueOn}
+}
+
 func scanDue(row pgx.Row) (Due, error) {
 	var d Due
-	err := row.Scan(&d.StockID, &d.LegalEntityID, &d.PlantID, &d.StorageLocationID, &d.MaterialID, &d.IndicatorID, &d.IndicatorCode, &d.IntervalDays,
-		&d.LastCountID, &d.LastCountNumber, &d.LastCountedOn, &d.DueOn)
+	err := row.Scan(d.fields()...)
 	return d, errs.Wrapf(err, "scan count due")
 }

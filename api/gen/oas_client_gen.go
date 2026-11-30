@@ -308,10 +308,12 @@ type Invoker interface {
 	// `approved`, a partner change is applied, a change request becomes `approved`, a manual journal entry
 	// is posted, a bank statement line is posted, a tax return becomes `approved` by a holder of
 	// `tax_manager` who did not prepare it, an S&OP plan version (`sop_plan`) becomes `fixed`, fixed by
-	// the approver of the last step). A manual entry is checked again as it is posted: when that refuses
-	// it (409 `ledger.period_not_open`, 422 `ledger.account_not_postable` and the like, whose fields name
-	// the parked entry's), the approval is refused and the request stays pending; so is a bank statement
-	// line's posting (`bank_clearing`) and a GR/IR clearing's (`gr_ir_clearing`, 409
+	// the approver of the last step). A material change whose new material must first be confirmed no
+	// duplicate of a similar one is not approved until it is (409 `materials.duplicate_unconfirmed`;
+	// `confirmMaterialChangeNotDuplicate`). A manual entry is checked again as it is posted: when that
+	// refuses it (409 `ledger.period_not_open`, 422 `ledger.account_not_postable` and the like, whose
+	// fields name the parked entry's), the approval is refused and the request stays pending; so is a bank
+	// statement line's posting (`bank_clearing`) and a GR/IR clearing's (`gr_ir_clearing`, 409
 	// `ledger.gr_ir_clearing_outdated` when a position moved since it was proposed), and whoever matched
 	// the line by hand cannot approve its posting (403 `workflow.segregation_of_duties`). A payment run's
 	// release (`payment_run_release`) is approved by a holder of the release role who did not propose the
@@ -987,6 +989,23 @@ type Invoker interface {
 	//
 	// POST /v1/dunning-runs/{id}:confirm
 	ConfirmDunningRun(ctx context.Context, params ConfirmDunningRunParams) (ConfirmDunningRunRes, error)
+	// ConfirmMaterialChangeNotDuplicate invokes confirmMaterialChangeNotDuplicate operation.
+	//
+	// Confirms that a pending create change's material is no duplicate of the similar materials it lists
+	// (`possible_duplicates` of reason `similar_description`; ADR-0082 As built S1b2), with the caller's
+	// version of the change (`If-Match`; 412 when another step came first). Only a change whose
+	// `duplicate_confirmation_required` is true and that nobody has confirmed yet is confirmed (409
+	// `materials.nothing_to_confirm` otherwise), and only while it is pending (409
+	// `materials.invalid_status`). Its requester confirms it, or a holder of `materials.change.approve`
+	// (403 `materials.confirmation_not_allowed` for anyone else). Until it is confirmed, approving its
+	// approval request is refused (409 `materials.duplicate_unconfirmed` on `approveApprovalRequest`);
+	// rejecting or withdrawing it is not. The change keeps who confirmed it and when
+	// (`duplicates_confirmed_by`, `duplicates_confirmed_at`); audited, and published as
+	// MaterialChangeChanged (`duplicate_confirmation` `confirmed`). People decide a duplicate, never an
+	// agent (`x-agent: false`).
+	//
+	// POST /v1/material-changes/{id}:confirmNotDuplicate
+	ConfirmMaterialChangeNotDuplicate(ctx context.Context, params ConfirmMaterialChangeNotDuplicateParams) (ConfirmMaterialChangeNotDuplicateRes, error)
 	// ConfirmOutboundDeliveryProofOfDelivery invokes confirmOutboundDeliveryProofOfDelivery operation.
 	//
 	// Records the customer's proof of delivery of a goods-issued outbound delivery (S2a2; ADR-0083 As
@@ -2416,8 +2435,17 @@ type Invoker interface {
 	// one whose create change was rejected or withdrawn aside (`possible_duplicates`); a material with
 	// such a description is refused (409 `materials.duplicate_description`, naming them) unless the
 	// request sets `confirm_duplicate`. Two requests with one description wait for one another, so the
-	// second finds the first. Audited, and published as MaterialChanged and MaterialChangeChanged. A retry
-	// with the same `Idempotency-Key` answers the material created. Human-only (`x-agent: false`).
+	// second finds the first. While the configuration sets
+	// `materials.duplicate_check.similarity_threshold` (30 to 100 percent, tier 2; absent, the check is
+	// off), the change also lists, as `similar_description`, the materials one of whose descriptions in
+	// the new material's `description_language`, its default one or a further one, is at least that
+	// similar to its `description` (`score`; ADR-0082 As built S1b2), the most similar first, at most 20
+	// duplicates in all; such a material is not refused, but its change is approved only once its
+	// requester or an approver confirms it is no duplicate (`duplicate_confirmation_required`,
+	// `confirmMaterialChangeNotDuplicate`). Two requests of the tenant checked for similar materials wait
+	// for one another, so the second finds the first. Audited, and published as MaterialChanged and
+	// MaterialChangeChanged. A retry with the same `Idempotency-Key` answers the material created.
+	// Human-only (`x-agent: false`).
 	//
 	// POST /v1/materials
 	CreateMaterial(ctx context.Context, request *MaterialCreate, params CreateMaterialParams) (CreateMaterialRes, error)
@@ -2516,11 +2544,12 @@ type Invoker interface {
 	// with up to six decimals (422 `mrp.invalid_quantity`): a fixed lot size exactly with `fixed`, a
 	// maximum stock level not below the reorder point exactly with `replenish_to_maximum`, no minimum or
 	// maximum lot size or rounding value with a fixed lot, a minimum lot size not above the maximum and
-	// both multiples of the rounding value (422 `mrp.invalid_lot_size`, naming the field); a replenishment
-	// lead time, if given, of 1 to 999 days (422 `mrp.invalid_lead_time`), which sales orders'
-	// availability checks at the plant confirm on (S2j2), whatever the MRP type. A material is planned
-	// once at a plant (409 `mrp.material_plan_exists`). Audited. A retry with the same `Idempotency-Key`
-	// answers the planning data created. Human-only (`x-agent: false`).
+	// both multiples of the rounding value, and a period lot date of the list, `first_requirement` unless
+	// named, `period_start` with a period procedure alone (422 `mrp.invalid_lot_size`, naming the field);
+	// a replenishment lead time, if given, of 1 to 999 days (422 `mrp.invalid_lead_time`), which sales
+	// orders' availability checks at the plant confirm on (S2j2), whatever the MRP type. A material is
+	// planned once at a plant (409 `mrp.material_plan_exists`). Audited. A retry with the same
+	// `Idempotency-Key` answers the planning data created. Human-only (`x-agent: false`).
 	//
 	// POST /v1/material-plans
 	CreateMaterialPlan(ctx context.Context, request *MaterialPlanCreate, params CreateMaterialPlanParams) (CreateMaterialPlanRes, error)
@@ -6755,6 +6784,28 @@ type Invoker interface {
 	//
 	// GET /v1/cycle-count-abc-applications
 	ListCycleCountAbcApplications(ctx context.Context, params ListCycleCountAbcApplicationsParams) (ListCycleCountAbcApplicationsRes, error)
+	// ListCycleCountCalendar invokes listCycleCountCalendar operation.
+	//
+	// The calendar of the counts planned at a plant from `from` to `to` (ADR-0082 As built S2c4; SAP's
+	// planned count date of MICN, from memory), computed on read by the rule of the counts due
+	// (`listCycleCountsDue`) and stored nowhere: each material with an active cycle counting indicator at
+	// each storage location of the plant where it has stock now. Its next count is planned on the day its
+	// last posted count there plus its indicator's interval, or on the company's date today when that day
+	// has passed or it was never counted there (an overdue count is planned today, not on a day gone by);
+	// the following counts each an interval after the one before, as many as the range holds. Days are
+	// calendar days: there is no working-day or factory calendar. A material that an open count document
+	// holds there is shown once, on its next count's day, as `count_open` with that document, and not
+	// planned again: when its count is posted, its next count is an interval after it. An entry is one
+	// material at one storage location on one day; in the order of the day, then the stock row. A page
+	// token belongs to the company's day it was given on, since the entries are planned from that day:
+	// after the company's midnight it is refused (400 `request.invalid_page_token`); read the calendar
+	// again from its first page. The range starts on or after the company's date today, ends on or after
+	// its start and spans at most 92 days (422 `inventory.count_calendar_range_invalid`). The plant is an
+	// active plant of a company the caller may act in (422 `inventory.plant_invalid`). Sortable by:
+	// `planned_on`.
+	//
+	// GET /v1/cycle-count-calendar
+	ListCycleCountCalendar(ctx context.Context, params ListCycleCountCalendarParams) (ListCycleCountCalendarRes, error)
 	// ListCycleCountIndicators invokes listCycleCountIndicators operation.
 	//
 	// The cycle counting indicators of the plants of the companies the caller may act in (ADR-0082 As
@@ -10523,20 +10574,21 @@ type Invoker interface {
 	// rounding value) and proposed as a draft purchase requisition of the material in its base unit, an
 	// item per lot, raised by the person who started the run in the company's currency at the material's
 	// valuation price at the plant (zero when it has none), naming the planning data's account and needed
-	// by the run's day, or for period lots by the first lot's day (`lot_schedule` gives each lot's).
-	// Before it plans, the run cancels the plant's earlier proposals still its own: drafts no person
-	// changed since a run proposed them. A proposal a person changed or submitted is theirs from then on
-	// and is never touched; a requisition a person raised is never touched either. The run's lines say
-	// what it counted and proposed per material, and the receipts due after a demand they would have
-	// covered (`receipts_late`), which a buyer could bring forward. The plant is an active plant of a
-	// company the caller may act in (422 `mrp.plant_invalid`); a run of the plant already queued is 409
-	// `mrp.run_in_progress`, whose detail names it. A business problem while planning (the company's
-	// requisition number range exhausted, the account no longer postable, the requester no longer active,
-	// an open quantity in a unit the material no longer has: `mrp.unit_not_convertible`; a shortage
-	// needing more than 100 lots of a material's fixed or maximum lot size or over its periods:
-	// `mrp.too_many_lots`; `MrpRunError` lists them) fails the run and its Operation with the problem,
-	// nothing proposed or cancelled. Cancelling the Operation before the run is carried out fails it with
-	// `mrp.run_cancelled`. Audited. Human-only (`x-agent: false`).
+	// by the run's day, or for period lots by the first lot's day (`lot_schedule` gives each lot's: its
+	// period's first requirement date, or by the planning data's `period_lot_date` `period_start` its
+	// period's first day, the run's day when that is later). Before it plans, the run cancels the plant's
+	// earlier proposals still its own: drafts no person changed since a run proposed them. A proposal a
+	// person changed or submitted is theirs from then on and is never touched; a requisition a person
+	// raised is never touched either. The run's lines say what it counted and proposed per material, and
+	// the receipts due after a demand they would have covered (`receipts_late`), which a buyer could bring
+	// forward. The plant is an active plant of a company the caller may act in (422 `mrp.plant_invalid`);
+	// a run of the plant already queued is 409 `mrp.run_in_progress`, whose detail names it. A business
+	// problem while planning (the company's requisition number range exhausted, the account no longer
+	// postable, the requester no longer active, an open quantity in a unit the material no longer has:
+	// `mrp.unit_not_convertible`; a shortage needing more than 100 lots of a material's fixed or maximum
+	// lot size or over its periods: `mrp.too_many_lots`; `MrpRunError` lists them) fails the run and its
+	// Operation with the problem, nothing proposed or cancelled. Cancelling the Operation before the run
+	// is carried out fails it with `mrp.run_cancelled`. Audited. Human-only (`x-agent: false`).
 	//
 	// POST /v1/mrp-runs
 	StartMrpRun(ctx context.Context, request *MrpRunStart, params StartMrpRunParams) (StartMrpRunRes, error)
@@ -10983,8 +11035,9 @@ type Invoker interface {
 	// sizing leaves the lead time and a change of lead time the lot sizing, checked as on creation, the
 	// planning data as it is after the change (422 `mrp.invalid_mrp_type`, `mrp.invalid_quantity`,
 	// `mrp.invalid_lot_size`, `mrp.account_not_postable`, `mrp.invalid_lead_time`: changing `lot_size`
-	// removes or adds the quantities the procedures use in the same patch); a change to what it already is
-	// is 422 `mrp.nothing_to_change`. The plant and material do not change. The next planning run of the
+	// removes or adds the quantities the procedures use, and to a procedure not by period sets
+	// `period_lot_date` back to `first_requirement`, in the same patch); a change to what it already is is
+	// 422 `mrp.nothing_to_change`. The plant and material do not change. The next planning run of the
 	// plant plans by it. JSON Merge Patch. Audited with the values before and after. Human-only
 	// (`x-agent: false`).
 	//
@@ -14156,10 +14209,12 @@ func (c *Client) sendApplyPlanBatch(ctx context.Context, request *PlanBatchCreat
 // `approved`, a partner change is applied, a change request becomes `approved`, a manual journal entry
 // is posted, a bank statement line is posted, a tax return becomes `approved` by a holder of
 // `tax_manager` who did not prepare it, an S&OP plan version (`sop_plan`) becomes `fixed`, fixed by
-// the approver of the last step). A manual entry is checked again as it is posted: when that refuses
-// it (409 `ledger.period_not_open`, 422 `ledger.account_not_postable` and the like, whose fields name
-// the parked entry's), the approval is refused and the request stays pending; so is a bank statement
-// line's posting (`bank_clearing`) and a GR/IR clearing's (`gr_ir_clearing`, 409
+// the approver of the last step). A material change whose new material must first be confirmed no
+// duplicate of a similar one is not approved until it is (409 `materials.duplicate_unconfirmed`;
+// `confirmMaterialChangeNotDuplicate`). A manual entry is checked again as it is posted: when that
+// refuses it (409 `ledger.period_not_open`, 422 `ledger.account_not_postable` and the like, whose
+// fields name the parked entry's), the approval is refused and the request stays pending; so is a bank
+// statement line's posting (`bank_clearing`) and a GR/IR clearing's (`gr_ir_clearing`, 409
 // `ledger.gr_ir_clearing_outdated` when a position moved since it was proposed), and whoever matched
 // the line by hand cannot approve its posting (403 `workflow.segregation_of_duties`). A payment run's
 // release (`payment_run_release`) is approved by a holder of the release role who did not propose the
@@ -21308,6 +21363,174 @@ func (c *Client) sendConfirmDunningRun(ctx context.Context, params ConfirmDunnin
 
 	stage = "DecodeResponse"
 	result, err := decodeConfirmDunningRunResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
+// ConfirmMaterialChangeNotDuplicate invokes confirmMaterialChangeNotDuplicate operation.
+//
+// Confirms that a pending create change's material is no duplicate of the similar materials it lists
+// (`possible_duplicates` of reason `similar_description`; ADR-0082 As built S1b2), with the caller's
+// version of the change (`If-Match`; 412 when another step came first). Only a change whose
+// `duplicate_confirmation_required` is true and that nobody has confirmed yet is confirmed (409
+// `materials.nothing_to_confirm` otherwise), and only while it is pending (409
+// `materials.invalid_status`). Its requester confirms it, or a holder of `materials.change.approve`
+// (403 `materials.confirmation_not_allowed` for anyone else). Until it is confirmed, approving its
+// approval request is refused (409 `materials.duplicate_unconfirmed` on `approveApprovalRequest`);
+// rejecting or withdrawing it is not. The change keeps who confirmed it and when
+// (`duplicates_confirmed_by`, `duplicates_confirmed_at`); audited, and published as
+// MaterialChangeChanged (`duplicate_confirmation` `confirmed`). People decide a duplicate, never an
+// agent (`x-agent: false`).
+//
+// POST /v1/material-changes/{id}:confirmNotDuplicate
+func (c *Client) ConfirmMaterialChangeNotDuplicate(ctx context.Context, params ConfirmMaterialChangeNotDuplicateParams) (ConfirmMaterialChangeNotDuplicateRes, error) {
+	res, err := c.sendConfirmMaterialChangeNotDuplicate(ctx, params)
+	return res, err
+}
+
+func (c *Client) sendConfirmMaterialChangeNotDuplicate(ctx context.Context, params ConfirmMaterialChangeNotDuplicateParams) (res ConfirmMaterialChangeNotDuplicateRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("confirmMaterialChangeNotDuplicate"),
+		semconv.HTTPRequestMethodKey.String("POST"),
+		semconv.URLTemplateKey.String("/v1/material-changes/{id}:confirmNotDuplicate"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, ConfirmMaterialChangeNotDuplicateOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [3]string
+	pathParts[0] = "/v1/material-changes/"
+	{
+		// Encode "id" parameter.
+		e := uri.NewPathEncoder(uri.PathEncoderConfig{
+			Param:   "id",
+			Style:   uri.PathStyleSimple,
+			Explode: false,
+		})
+		if err := func() error {
+			return e.EncodeValue(conv.UUIDToString(params.ID))
+		}(); err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		encoded, err := e.Result()
+		if err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		pathParts[1] = encoded
+	}
+	pathParts[2] = ":confirmNotDuplicate"
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "POST", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+
+	stage = "EncodeHeaderParams"
+	h := uri.NewHeaderEncoder(r.Header)
+	{
+		cfg := uri.HeaderParameterEncodingConfig{
+			Name:    "If-Match",
+			Explode: false,
+		}
+		if err := h.EncodeParam(cfg, func(e uri.Encoder) error {
+			return e.EncodeValue(conv.StringToString(params.IfMatch))
+		}); err != nil {
+			return res, errors.Wrap(err, "encode header")
+		}
+	}
+	{
+		cfg := uri.HeaderParameterEncodingConfig{
+			Name:    "Idempotency-Key",
+			Explode: false,
+		}
+		if err := h.EncodeParam(cfg, func(e uri.Encoder) error {
+			return e.EncodeValue(conv.StringToString(params.IdempotencyKey))
+		}); err != nil {
+			return res, errors.Wrap(err, "encode header")
+		}
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:Oidc"
+			switch err := c.securityOidc(ctx, ConfirmMaterialChangeNotDuplicateOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"Oidc\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer func() {
+		// Drain the body to EOF before closing, so the underlying
+		// connection can be reused by the Transport regardless of the
+		// response status code. See https://github.com/ogen-go/ogen/issues/1670.
+		_, _ = io.Copy(io.Discard, body)
+		_ = body.Close()
+	}()
+
+	stage = "DecodeResponse"
+	result, err := decodeConfirmMaterialChangeNotDuplicateResponse(resp)
 	if err != nil {
 		return res, errors.Wrap(err, "decode response")
 	}
@@ -29698,8 +29921,17 @@ func (c *Client) sendCreateLegalEntity(ctx context.Context, request *LegalEntity
 // one whose create change was rejected or withdrawn aside (`possible_duplicates`); a material with
 // such a description is refused (409 `materials.duplicate_description`, naming them) unless the
 // request sets `confirm_duplicate`. Two requests with one description wait for one another, so the
-// second finds the first. Audited, and published as MaterialChanged and MaterialChangeChanged. A retry
-// with the same `Idempotency-Key` answers the material created. Human-only (`x-agent: false`).
+// second finds the first. While the configuration sets
+// `materials.duplicate_check.similarity_threshold` (30 to 100 percent, tier 2; absent, the check is
+// off), the change also lists, as `similar_description`, the materials one of whose descriptions in
+// the new material's `description_language`, its default one or a further one, is at least that
+// similar to its `description` (`score`; ADR-0082 As built S1b2), the most similar first, at most 20
+// duplicates in all; such a material is not refused, but its change is approved only once its
+// requester or an approver confirms it is no duplicate (`duplicate_confirmation_required`,
+// `confirmMaterialChangeNotDuplicate`). Two requests of the tenant checked for similar materials wait
+// for one another, so the second finds the first. Audited, and published as MaterialChanged and
+// MaterialChangeChanged. A retry with the same `Idempotency-Key` answers the material created.
+// Human-only (`x-agent: false`).
 //
 // POST /v1/materials
 func (c *Client) CreateMaterial(ctx context.Context, request *MaterialCreate, params CreateMaterialParams) (CreateMaterialRes, error) {
@@ -30046,11 +30278,12 @@ func (c *Client) sendCreateMaterialDocument(ctx context.Context, request *Materi
 // with up to six decimals (422 `mrp.invalid_quantity`): a fixed lot size exactly with `fixed`, a
 // maximum stock level not below the reorder point exactly with `replenish_to_maximum`, no minimum or
 // maximum lot size or rounding value with a fixed lot, a minimum lot size not above the maximum and
-// both multiples of the rounding value (422 `mrp.invalid_lot_size`, naming the field); a replenishment
-// lead time, if given, of 1 to 999 days (422 `mrp.invalid_lead_time`), which sales orders'
-// availability checks at the plant confirm on (S2j2), whatever the MRP type. A material is planned
-// once at a plant (409 `mrp.material_plan_exists`). Audited. A retry with the same `Idempotency-Key`
-// answers the planning data created. Human-only (`x-agent: false`).
+// both multiples of the rounding value, and a period lot date of the list, `first_requirement` unless
+// named, `period_start` with a period procedure alone (422 `mrp.invalid_lot_size`, naming the field);
+// a replenishment lead time, if given, of 1 to 999 days (422 `mrp.invalid_lead_time`), which sales
+// orders' availability checks at the plant confirm on (S2j2), whatever the MRP type. A material is
+// planned once at a plant (409 `mrp.material_plan_exists`). Audited. A retry with the same
+// `Idempotency-Key` answers the planning data created. Human-only (`x-agent: false`).
 //
 // POST /v1/material-plans
 func (c *Client) CreateMaterialPlan(ctx context.Context, request *MaterialPlanCreate, params CreateMaterialPlanParams) (CreateMaterialPlanRes, error) {
@@ -82428,6 +82661,266 @@ func (c *Client) sendListCycleCountAbcApplications(ctx context.Context, params L
 	return result, nil
 }
 
+// ListCycleCountCalendar invokes listCycleCountCalendar operation.
+//
+// The calendar of the counts planned at a plant from `from` to `to` (ADR-0082 As built S2c4; SAP's
+// planned count date of MICN, from memory), computed on read by the rule of the counts due
+// (`listCycleCountsDue`) and stored nowhere: each material with an active cycle counting indicator at
+// each storage location of the plant where it has stock now. Its next count is planned on the day its
+// last posted count there plus its indicator's interval, or on the company's date today when that day
+// has passed or it was never counted there (an overdue count is planned today, not on a day gone by);
+// the following counts each an interval after the one before, as many as the range holds. Days are
+// calendar days: there is no working-day or factory calendar. A material that an open count document
+// holds there is shown once, on its next count's day, as `count_open` with that document, and not
+// planned again: when its count is posted, its next count is an interval after it. An entry is one
+// material at one storage location on one day; in the order of the day, then the stock row. A page
+// token belongs to the company's day it was given on, since the entries are planned from that day:
+// after the company's midnight it is refused (400 `request.invalid_page_token`); read the calendar
+// again from its first page. The range starts on or after the company's date today, ends on or after
+// its start and spans at most 92 days (422 `inventory.count_calendar_range_invalid`). The plant is an
+// active plant of a company the caller may act in (422 `inventory.plant_invalid`). Sortable by:
+// `planned_on`.
+//
+// GET /v1/cycle-count-calendar
+func (c *Client) ListCycleCountCalendar(ctx context.Context, params ListCycleCountCalendarParams) (ListCycleCountCalendarRes, error) {
+	res, err := c.sendListCycleCountCalendar(ctx, params)
+	return res, err
+}
+
+func (c *Client) sendListCycleCountCalendar(ctx context.Context, params ListCycleCountCalendarParams) (res ListCycleCountCalendarRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("listCycleCountCalendar"),
+		semconv.HTTPRequestMethodKey.String("GET"),
+		semconv.URLTemplateKey.String("/v1/cycle-count-calendar"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, ListCycleCountCalendarOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [1]string
+	pathParts[0] = "/v1/cycle-count-calendar"
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeQueryParams"
+	q := uri.NewQueryEncoder()
+	{
+		// Encode "plant_id" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "plant_id",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			return e.EncodeValue(conv.UUIDToString(params.PlantID))
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "from" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "from",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			return e.EncodeValue(conv.DateToString(params.From))
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "to" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "to",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			return e.EncodeValue(conv.DateToString(params.To))
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "storage_location_id" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "storage_location_id",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.StorageLocationID.Get(); ok {
+				return e.EncodeValue(conv.UUIDToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "indicator_id" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "indicator_id",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.IndicatorID.Get(); ok {
+				return e.EncodeValue(conv.UUIDToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "page_size" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "page_size",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.PageSize.Get(); ok {
+				return e.EncodeValue(conv.Int32ToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "page_token" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "page_token",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.PageToken.Get(); ok {
+				return e.EncodeValue(conv.StringToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "order_by" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "order_by",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.OrderBy.Get(); ok {
+				return e.EncodeValue(conv.StringToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	u.RawQuery = q.Values().Encode()
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "GET", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:Oidc"
+			switch err := c.securityOidc(ctx, ListCycleCountCalendarOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"Oidc\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer func() {
+		// Drain the body to EOF before closing, so the underlying
+		// connection can be reused by the Transport regardless of the
+		// response status code. See https://github.com/ogen-go/ogen/issues/1670.
+		_, _ = io.Copy(io.Discard, body)
+		_ = body.Close()
+	}()
+
+	stage = "DecodeResponse"
+	result, err := decodeListCycleCountCalendarResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
 // ListCycleCountIndicators invokes listCycleCountIndicators operation.
 //
 // The cycle counting indicators of the plants of the companies the caller may act in (ADR-0082 As
@@ -131841,20 +132334,21 @@ func (c *Client) sendStartMigrationRun(ctx context.Context, params StartMigratio
 // rounding value) and proposed as a draft purchase requisition of the material in its base unit, an
 // item per lot, raised by the person who started the run in the company's currency at the material's
 // valuation price at the plant (zero when it has none), naming the planning data's account and needed
-// by the run's day, or for period lots by the first lot's day (`lot_schedule` gives each lot's).
-// Before it plans, the run cancels the plant's earlier proposals still its own: drafts no person
-// changed since a run proposed them. A proposal a person changed or submitted is theirs from then on
-// and is never touched; a requisition a person raised is never touched either. The run's lines say
-// what it counted and proposed per material, and the receipts due after a demand they would have
-// covered (`receipts_late`), which a buyer could bring forward. The plant is an active plant of a
-// company the caller may act in (422 `mrp.plant_invalid`); a run of the plant already queued is 409
-// `mrp.run_in_progress`, whose detail names it. A business problem while planning (the company's
-// requisition number range exhausted, the account no longer postable, the requester no longer active,
-// an open quantity in a unit the material no longer has: `mrp.unit_not_convertible`; a shortage
-// needing more than 100 lots of a material's fixed or maximum lot size or over its periods:
-// `mrp.too_many_lots`; `MrpRunError` lists them) fails the run and its Operation with the problem,
-// nothing proposed or cancelled. Cancelling the Operation before the run is carried out fails it with
-// `mrp.run_cancelled`. Audited. Human-only (`x-agent: false`).
+// by the run's day, or for period lots by the first lot's day (`lot_schedule` gives each lot's: its
+// period's first requirement date, or by the planning data's `period_lot_date` `period_start` its
+// period's first day, the run's day when that is later). Before it plans, the run cancels the plant's
+// earlier proposals still its own: drafts no person changed since a run proposed them. A proposal a
+// person changed or submitted is theirs from then on and is never touched; a requisition a person
+// raised is never touched either. The run's lines say what it counted and proposed per material, and
+// the receipts due after a demand they would have covered (`receipts_late`), which a buyer could bring
+// forward. The plant is an active plant of a company the caller may act in (422 `mrp.plant_invalid`);
+// a run of the plant already queued is 409 `mrp.run_in_progress`, whose detail names it. A business
+// problem while planning (the company's requisition number range exhausted, the account no longer
+// postable, the requester no longer active, an open quantity in a unit the material no longer has:
+// `mrp.unit_not_convertible`; a shortage needing more than 100 lots of a material's fixed or maximum
+// lot size or over its periods: `mrp.too_many_lots`; `MrpRunError` lists them) fails the run and its
+// Operation with the problem, nothing proposed or cancelled. Cancelling the Operation before the run
+// is carried out fails it with `mrp.run_cancelled`. Audited. Human-only (`x-agent: false`).
 //
 // POST /v1/mrp-runs
 func (c *Client) StartMrpRun(ctx context.Context, request *MrpRunStart, params StartMrpRunParams) (StartMrpRunRes, error) {
@@ -137451,8 +137945,9 @@ func (c *Client) sendUpdateMaterial(ctx context.Context, request *MaterialUpdate
 // sizing leaves the lead time and a change of lead time the lot sizing, checked as on creation, the
 // planning data as it is after the change (422 `mrp.invalid_mrp_type`, `mrp.invalid_quantity`,
 // `mrp.invalid_lot_size`, `mrp.account_not_postable`, `mrp.invalid_lead_time`: changing `lot_size`
-// removes or adds the quantities the procedures use in the same patch); a change to what it already is
-// is 422 `mrp.nothing_to_change`. The plant and material do not change. The next planning run of the
+// removes or adds the quantities the procedures use, and to a procedure not by period sets
+// `period_lot_date` back to `first_requirement`, in the same patch); a change to what it already is is
+// 422 `mrp.nothing_to_change`. The plant and material do not change. The next planning run of the
 // plant plans by it. JSON Merge Patch. Audited with the values before and after. Human-only
 // (`x-agent: false`).
 //

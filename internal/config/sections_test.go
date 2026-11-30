@@ -10,7 +10,8 @@ import (
 )
 
 // TestSectionsApart (batch 100S integration): the materials section
-// (S1a4, with S1a5's plant statuses, batch 103S integration), the
+// (S1a4, with S1a5's plant statuses, batch 103S integration, and
+// S1b2's duplicate check, batch 104S integration), the
 // inventory section (S1c2, with S1c3's transfer types and S2d3's count
 // differences), a company's availability (S2j3, batch 102S integration)
 // and its under-delivery tolerance (S1e3) are changed apart. A change of
@@ -42,6 +43,10 @@ func TestSectionsApart(t *testing.T) {
 		c.Materials.PlantStatuses = []PlantStatus{{Code: "NP", Description: "Not purchased here", Purchasing: BlockRefuse}}
 		return c
 	}
+	checked := func(c *Config) *Config {
+		c.Materials.DuplicateCheck.SimilarityThreshold = 80
+		return c
+	}
 	for _, tc := range []struct {
 		name     string
 		old, new *Config
@@ -63,6 +68,13 @@ func TestSectionsApart(t *testing.T) {
 		{"count reasons after later confirmation", later(both(t)), counted(later(both(t))), "inventory."},
 		{"an under-delivery tolerance after the count reasons", counted(later(both(t))), tolerant(counted(later(both(t)))), "companies["},
 		{"plant statuses after the tolerance", tolerant(counted(later(both(t)))), statuses(tolerant(counted(later(both(t))))), "materials."},
+		{"the duplicate check after the plant statuses", statuses(tolerant(counted(later(both(t))))), checked(statuses(tolerant(counted(later(both(t)))))),
+			"materials.duplicate_check."},
+		{"a plant status after the duplicate check", checked(statuses(tolerant(counted(later(both(t)))))), func() *Config {
+			c := checked(statuses(tolerant(counted(later(both(t))))))
+			c.Materials.PlantStatuses = append(c.Materials.PlantStatuses, PlantStatus{Code: "NM", Description: "Not planned here", Planning: BlockRefuse})
+			return c
+		}(), "materials.plant_statuses"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if fs := Validate(tc.new, currency.Seeded()); HasErrors(fs) {
@@ -103,6 +115,9 @@ func TestSectionsApart(t *testing.T) {
 			}
 			if got, want := len(stored.Materials.PlantStatuses), len(tc.new.Materials.PlantStatuses); got != want {
 				t.Errorf("plant statuses stored: got %d, want %d", got, want)
+			}
+			if got, want := stored.Materials.DuplicateCheck, tc.new.Materials.DuplicateCheck; got != want {
+				t.Errorf("duplicate check stored: got %v, want %v", got, want)
 			}
 		})
 	}

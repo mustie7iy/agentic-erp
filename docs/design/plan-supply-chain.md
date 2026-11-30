@@ -412,10 +412,47 @@ by description are listed for the approver, and blocking applies at once.
   as approvals refuses it).
 
 **Later for Governance for materials:** approval by plant or material
-type, a configurable approver role and multi-step policies; a fuzzy
-duplicate check (similar, not equal, descriptions; SAP MDG's match
-profiles); field-level change tracking for downstream systems (change
-pointers, ALE distribution); mass changes.
+type, a configurable approver role and multi-step policies; field-level
+change tracking for downstream systems (change pointers, ALE
+distribution); mass changes. (A fuzzy duplicate check split off as
+S1b2.)
+
+### S1b2 Similar descriptions in the duplicate check (governance variants, first slice)
+
+**Capability.** A master data specialist requesting a material, and the
+process owner approving it, see the existing materials whose description
+is similar to the new one's, not only equal, with how similar each is;
+while there are any, one of them confirms the new material is no
+duplicate before it is approved.
+
+- **Adds** (lane matdup, 2026-11-29; the tracker's "later: material
+  governance variants" split, its fuzzy duplicate check; decided by
+  default, ADR-0082 As built S1b2): the configuration's
+  `materials.duplicate_check.similarity_threshold` (30 to 100 percent,
+  tier 2, absent by default: the check off); pg_trgm's trigram similarity
+  of the new default description with the tenant's descriptions in its
+  language, default and further ones; `reason`, `score` and
+  `matched_description` on `MaterialDuplicate`;
+  `duplicate_confirmation_required`, `duplicates_confirmed_by`, `_at` on
+  `MaterialChange`; `POST /v1/material-changes/{id}:confirmNotDuplicate`
+  (the requester or an approver); 409 `materials.duplicate_unconfirmed` on
+  the approval, `materials.nothing_to_confirm`, 403
+  `materials.confirmation_not_allowed`;
+  `MaterialChangeChanged.duplicate_confirmation`; migrations 000522 to
+  000524 (the extension, the change's columns, two GiST indexes).
+- **Walkthrough:** extends `step_material_governance` (step 123).
+- **Acceptance:** without the setting nothing changes; with it a
+  material whose description nearly matches another's is created, its
+  change lists the other with its score, its approval is refused until
+  its requester confirms it is no duplicate, and is then approved; the
+  same description is listed first, as before; another language's
+  description, a removed one and a rejected create's material are not
+  listed; two similar requests at once find each other.
+- **Later:** the check on a change of the description; across languages;
+  the new material's further descriptions compared too; a manufacturer
+  part number and its match; match profiles with weighted fields (SAP
+  MDG, from memory); the SAP load's materials checked; merging
+  duplicates.
 
 ### S1c Stock by location and goods movements (pilot)
 
@@ -1397,6 +1434,36 @@ the agent propose by them.
   the analysis's class by the shares.
 - **Later:** the tracker's "later: count variants".
 
+### S2c4 The count calendar (count variants)
+
+**Capability.** An inventory controller reads, for a plant (and a storage
+location) over a range of days, which materials are planned for a cycle
+count on each day, by the rule of the counts due.
+
+- **Adds** (lane countcal, 2026-11-29; an item of the tracker's "later:
+  count variants"; decided by default, ADR-0082 As built S2c4): `GET
+  /v1/cycle-count-calendar?plant_id=&from=&to=` (`listCycleCountCalendar`,
+  `inventory.stock.read`, as the counts due; filtered by storage location
+  and indicator; paged by day, then stock row), computed on read and
+  stored nowhere. Each material with an active indicator at each storage
+  location of the plant where it has stock now (the counts due's rows) is
+  planned on its next count's day, its last posted count's date plus the
+  interval, or the company's date today when that day has passed or it
+  was never counted there, and every interval after it within the range.
+  One an open count document holds is shown once, on its next count's
+  day, as `count_open` with that document, and not planned again. The
+  range starts on or after today and spans at most 92 days (422
+  `inventory.count_calendar_range_invalid`). No migration, no event; the
+  count planning agent's tools are unchanged.
+- **Walkthrough:** extends `step_count`. **Acceptance:** while the count
+  document is open, the calendar shows the brackets and bolts once, today,
+  as held by it; once counted, the brackets' next count is planned 90 days
+  on and the bolts' (365) falls outside thirteen weeks.
+- **Later:** working days and a factory calendar for the planned day,
+  counts spread evenly over the days of a period (float time and counts
+  per period), the count planning agent reading the calendar (its
+  variants leaf, "scheduling counts on a calendar").
+
 **Later for Physical inventory and cycle counting:** cycle counting
 indicators on the plant data (first slice S2c2), sampling inventory, counts on handling units
 or bins (EWM), freeze of the book quantity at a past date.
@@ -1853,7 +1920,8 @@ needed, instead of the whole shortage for today.
   "S2k3 in the agent"): an order of a period-lot proposal names each lot
   by its run line's `lot_schedule` day, and a contract is its source only
   while valid on every lot's day; `evals/replenishment` version 4.
-- **Later:** the period's start or end as a lot's date, a factory
+- **Later:** the period's end as a lot's date (its start since S2k5,
+  below), a factory
   calendar, receipts and stock transport orders by their delivery dates
   (purchase orders' and taken-over proposals' since S2k4, below),
   optimising procedures.
@@ -1899,6 +1967,40 @@ earlier.
   its demand at the supplying plant count on the run's day), rescheduling
   proposals (bring forward or postpone an order, cancel one not needed),
   a planning time fence.
+
+### S2k5 A period lot's date at the period's start (MRP variants, the next item)
+
+**Capability.** A planner whose supplier delivers at the start of each
+week or month dates a material's period lots at the period's first day
+instead of the day the period is first short, so the proposal asks for
+the week's or month's need on its first day.
+
+- **Adds** (lane mrplotdate, batch 104, 2026-11-29; the tracker's
+  "later: MRP variants" split again; decided by default, ADR-0084 As
+  built, a period lot's date): the planning data's `period_lot_date`,
+  `first_requirement` (the default: every plan as before) or
+  `period_start`, the latter with `daily`, `weekly` or `monthly` alone
+  (422 `mrp.invalid_lot_size` naming the field). A run dates a period
+  lot dated so at its period's first day (the day; the Monday of its ISO
+  week; the first of its month), or the run's day when that is later;
+  the quantities, and the receipts due in the period that cover its
+  demand, are as before. The requisition is needed by the first lot's
+  day, `MrpRunLine.lot_schedule` gives each lot's, and the line names the
+  day it dated by (`MrpRunLine.period_lot_date`). The replenishment
+  agent reads each lot's day from `lot_schedule`, unchanged. Migration
+  000521; `createMaterialPlan`, `updateMaterialPlan`, `MaterialPlan` and
+  `MrpRunLine` additive.
+- **Walkthrough:** extends `step_mrp` (step 152): Mira dates the N10
+  nut's weekly lots at their weeks' start; Montreal's rerun proposes the
+  same 30 and 20, needed by the Mondays of the two orders' weeks.
+  **Acceptance:** a period lot dated at the period's start is needed by
+  the period's first day, never before the run's day; its quantity is
+  the one its first requirement date gives; a plan dated by first
+  requirement dates (the default) plans as before; the period's start is
+  refused with another procedure; the line and the proposal follow.
+- **Later:** the period's end as a lot's date (after the demand it
+  covers, so only with a lead time offset or a factory calendar), a
+  factory calendar for periods and need dates.
 
 ### S2l Replenishment agent
 

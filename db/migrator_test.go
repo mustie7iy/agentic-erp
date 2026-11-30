@@ -74,11 +74,12 @@ func downRefused(t *testing.T, down string, tenant uuid.UUID, rows []stmt, want 
 // budgets), batch 102S's of 000514 and 000513 (stock types), 000515
 // (proofs of delivery) and 000516 (later confirmation), batch 103S's of
 // 000517 (under-delivery tolerances), 000518 (reasons on count
-// differences) and 000519 (a material's status at a plant) and batch
-// 102F's of 000520 (a settlement run's reversal, reverted with 000510
-// too, whose table its outcomes reference) revert what their ups added,
-// so that each up applies again after its down (06 §6.4: a down reverts
-// its up, and
+// differences) and 000519 (a material's status at a plant), batch 102F's
+// of 000520 (a settlement run's reversal, reverted with 000510 too,
+// whose table its outcomes reference) and batch 104S's of 000521 (a
+// period lot's date) and 000522 (similar duplicates) revert what their
+// ups added, so that each up applies again after its down (06 §6.4: a
+// down reverts its up, and
 // TestMigrationsRevertCleanly, reverting the whole chain, would not see
 // one that left its columns behind).
 func TestDownsRevert(t *testing.T) {
@@ -95,6 +96,8 @@ func TestDownsRevert(t *testing.T) {
 		// the case in a failure.
 		check string
 	}{
+		{[]string{"000521_mrp_period_lot_date"}, "mrp", "material_plan", "period_lot_date", ""},
+		{[]string{"000522_material_similar_duplicates"}, "materials", "material_change", "duplicate_confirmation_required", ""},
 		{[]string{"000511_mrp_receipts_late"}, "mrp", "run_line", "receipts_late", ""},
 		{[]string{"000506_mrp_period_lots"}, "mrp", "run_line_lot", "needed_by", ""},
 		{[]string{"000496_cycle_count_removal"}, "inventory", "cycle_count_material", "status", ""},

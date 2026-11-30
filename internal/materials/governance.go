@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -122,11 +123,17 @@ func (r Requested) gtins() []string {
 }
 
 // Duplicate is an existing material a new one may duplicate: by id,
-// number and description.
+// number and description, why it is listed, how similar it is in percent
+// and the description that matched (As built S1b2). A change listed
+// before S1b2 holds only the first three: it listed materials of the same
+// description (listed).
 type Duplicate struct {
 	MaterialID  uuid.UUID `json:"material_id"`
 	Number      string    `json:"number"`
 	Description string    `json:"description"`
+	Reason      string    `json:"reason,omitempty"`
+	Score       int32     `json:"score,omitempty"`
+	Matched     string    `json:"matched_description,omitempty"`
 }
 
 // MaterialChange is a row of materials.material_change.
@@ -138,24 +145,31 @@ type MaterialChange struct {
 	Requested          Requested
 	Reason             string
 	PossibleDuplicates []Duplicate
-	Status             string
-	WorkflowRequestID  *uuid.UUID
-	RequestedBy        uuid.UUID
-	AppliedAt          *time.Time
-	Version            int32
-	CreatedAt          time.Time
-	CreatedBy          uuid.UUID
-	UpdatedAt          time.Time
-	UpdatedBy          uuid.UUID
+	// ConfirmationRequired is a create's that lists a similar material,
+	// applied only once ConfirmedBy confirmed it is none (As built S1b2).
+	ConfirmationRequired bool
+	ConfirmedBy          *uuid.UUID
+	ConfirmedAt          *time.Time
+	Status               string
+	WorkflowRequestID    *uuid.UUID
+	RequestedBy          uuid.UUID
+	AppliedAt            *time.Time
+	Version              int32
+	CreatedAt            time.Time
+	CreatedBy            uuid.UUID
+	UpdatedAt            time.Time
+	UpdatedBy            uuid.UUID
 }
 
-const changeColumns = `id, number, kind, material_id, payload, reason, possible_duplicates, status, workflow_request_id, requested_by,
-	applied_at, version, created_at, created_by, updated_at, updated_by`
+const changeColumns = `id, number, kind, material_id, payload, reason, possible_duplicates, duplicate_confirmation_required,
+	duplicates_confirmed_by, duplicates_confirmed_at, status, workflow_request_id, requested_by, applied_at, version, created_at, created_by,
+	updated_at, updated_by`
 
 func scanChange(row pgx.Row) (MaterialChange, error) {
 	var c MaterialChange
-	err := row.Scan(&c.ID, &c.Number, &c.Kind, &c.MaterialID, &c.Requested, &c.Reason, &c.PossibleDuplicates, &c.Status, &c.WorkflowRequestID,
-		&c.RequestedBy, &c.AppliedAt, &c.Version, &c.CreatedAt, &c.CreatedBy, &c.UpdatedAt, &c.UpdatedBy)
+	err := row.Scan(&c.ID, &c.Number, &c.Kind, &c.MaterialID, &c.Requested, &c.Reason, &c.PossibleDuplicates, &c.ConfirmationRequired,
+		&c.ConfirmedBy, &c.ConfirmedAt, &c.Status, &c.WorkflowRequestID, &c.RequestedBy, &c.AppliedAt, &c.Version, &c.CreatedAt, &c.CreatedBy,
+		&c.UpdatedAt, &c.UpdatedBy)
 	return c, errs.Wrapf(err, "scan material change")
 }
 
@@ -191,9 +205,10 @@ func insertChange(ctx context.Context, tx pgx.Tx, p reqctx.Principal, kind strin
 		dups = []Duplicate{}
 	}
 	c, err := scanChange(tx.QueryRow(ctx, `INSERT INTO materials.material_change (tenant_id, id, number, kind, material_id, payload, reason,
-			possible_duplicates, status, requested_by, applied_at, created_by, updated_by)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, CASE WHEN $11 THEN now() END, $10, $10) RETURNING `+changeColumns,
-		p.TenantID, uuid.Must(uuid.NewV7()), number, kind, material, req, reason, dups, status, p.ID, applied))
+			possible_duplicates, duplicate_confirmation_required, status, requested_by, applied_at, created_by, updated_by)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, CASE WHEN $12 THEN now() END, $11, $11) RETURNING `+changeColumns,
+		p.TenantID, uuid.Must(uuid.NewV7()), number, kind, material, req, reason, dups, slices.ContainsFunc(dups, Duplicate.similar), status, p.ID,
+		applied))
 	if err != nil {
 		return c, fmt.Errorf("materials: insert %s change %s of material %s: %w", kind, number, material, err)
 	}
@@ -212,11 +227,11 @@ func duplicates(ctx context.Context, tx pgx.Tx, description string) ([]Duplicate
 		|| platform.normalized_text($1), 0))`, description); err != nil {
 		return nil, fmt.Errorf("materials: lock the description %q: %w", description, err)
 	}
-	rows, _ := tx.Query(ctx, `SELECT m.id, m.number, m.description FROM materials.material m
+	rows, _ := tx.Query(ctx, `SELECT m.id, m.number, m.description, $3::text, 100, m.description FROM materials.material m
 		WHERE platform.normalized_text(m.description) = platform.normalized_text($1)
 			AND (m.status <> 'pending' OR EXISTS (SELECT FROM materials.material_change c
 				WHERE c.tenant_id = m.tenant_id AND c.material_id = m.id AND c.kind = 'create' AND c.status = 'pending'))
-		ORDER BY m.number, m.id LIMIT $2`, description, MaxPossibleDuplicates)
+		ORDER BY m.number, m.id LIMIT $2`, description, MaxPossibleDuplicates, SameDescription)
 	out, err := pgx.CollectRows(rows, pgx.RowToStructByPos[Duplicate])
 	if err != nil {
 		return nil, fmt.Errorf("materials: possible duplicates of %q: %w", description, err)
@@ -284,8 +299,8 @@ func decided(ctx context.Context, tx pgx.Tx, id uuid.UUID, action string) (Mater
 // Apply applies an approved pending change (ADR-0082 §9): a create makes
 // the material active, an update or unblock writes what it asks for on
 // the material as it is now, over the plants of the companies its
-// requester could act in. The approvals context calls it when the
-// change's request is approved.
+// requester could act in. A change no approval is needed for is applied
+// so when it is requested (open).
 func (e *Endpoints) Apply(ctx context.Context, id uuid.UUID) (MaterialChange, error) {
 	tx, p, err := reqctx.Request(ctx)
 	if err != nil {
@@ -295,6 +310,13 @@ func (e *Endpoints) Apply(ctx context.Context, id uuid.UUID) (MaterialChange, er
 	if err != nil {
 		return MaterialChange{}, err
 	}
+	return e.applyDecided(ctx, tx, p, c, m)
+}
+
+// applyDecided applies the change decided read under its locks, with its
+// material.
+func (e *Endpoints) applyDecided(ctx context.Context, tx pgx.Tx, p reqctx.Principal, c MaterialChange, m Material) (MaterialChange, error) {
+	var err error
 	name := "activated"
 	if c.Kind == KindCreate {
 		_, err = tx.Exec(ctx, `UPDATE materials.material SET status = 'active', version = version + 1, updated_by = $2 WHERE id = $1`, m.ID, p.ID)
@@ -393,7 +415,8 @@ func closeChange(ctx context.Context, tx pgx.Tx, p reqctx.Principal, c MaterialC
 // detail is the audit's, nil for the change's own.
 func recordChange(ctx context.Context, c MaterialChange, m Material, action string, before *string, detail map[string]any) error {
 	payload := map[string]any{"material_change_id": c.ID, "number": c.Number, "kind": c.Kind, "material_id": m.ID, "material_number": m.Number,
-		"status": c.Status, "status_before": before, "workflow_request_id": c.WorkflowRequestID, "version": c.Version}
+		"status": c.Status, "status_before": before, "workflow_request_id": c.WorkflowRequestID, "version": c.Version,
+		"duplicate_confirmation": c.confirmation()}
 	if detail == nil {
 		detail = map[string]any{"number": c.Number, "kind": c.Kind, "material_id": m.ID, "material_number": m.Number, "status": c.Status}
 	}
@@ -409,9 +432,27 @@ func recordChange(ctx context.Context, c MaterialChange, m Material, action stri
 // complete (approvals.Handler, approvals.Locator).
 type Approvals struct{ Endpoints *Endpoints }
 
-// Approved applies the change.
+// Approved applies the change, once a change that lists similar
+// materials has been confirmed no duplicate of them (409
+// materials.duplicate_unconfirmed, As built S1b2): the approval waits for
+// it. The confirmation is checked on the change as decided reads it under
+// its locks, so one that ConfirmNotDuplicate holds uncommitted is waited
+// for, not missed. A change needs approval always
+// (approvals.DefaultMaterialChangeRole), so every applied change with a
+// similar material passes here.
 func (a Approvals) Approved(ctx context.Context, change, _ uuid.UUID) error {
-	_, err := a.Endpoints.Apply(ctx, change)
+	tx, p, err := reqctx.Request(ctx)
+	if err != nil {
+		return err
+	}
+	c, m, err := decided(ctx, tx, change, "applying")
+	if err != nil {
+		return err
+	}
+	if c.confirmation() == ConfirmationRequired {
+		return unconfirmed(c)
+	}
+	_, err = a.Endpoints.applyDecided(ctx, tx, p, c, m)
 	return err
 }
 
