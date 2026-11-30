@@ -48977,8 +48977,20 @@ func (s *GoodsReceiptItemInput) Validate() error {
 	if err := func() error {
 		if value, ok := s.StockType.Get(); ok {
 			if err := func() error {
-				if err := value.Validate(); err != nil {
-					return err
+				if err := (validate.String{
+					MinLength:     0,
+					MinLengthSet:  false,
+					MaxLength:     30,
+					MaxLengthSet:  true,
+					Email:         false,
+					Hostname:      false,
+					Regex:         nil,
+					MinNumeric:    0,
+					MinNumericSet: false,
+					MaxNumeric:    0,
+					MaxNumericSet: false,
+				}).Validate(string(value)); err != nil {
+					return errors.Wrap(err, "string")
 				}
 				return nil
 			}(); err != nil {
@@ -48996,19 +49008,6 @@ func (s *GoodsReceiptItemInput) Validate() error {
 		return &validate.Error{Fields: failures}
 	}
 	return nil
-}
-
-func (s GoodsReceiptItemInputStockType) Validate() error {
-	switch s {
-	case "unrestricted":
-		return nil
-	case "quality_inspection":
-		return nil
-	case "blocked":
-		return nil
-	default:
-		return errors.Errorf("invalid value: %v", s)
-	}
 }
 
 func (s *GoodsReceiptPage) Validate() error {

@@ -14340,6 +14340,7 @@ paths:
         - inventory.storage_location_not_extended
         - inventory.transfer_not_allowed
         - inventory.transfer_target_required
+        - inventory.unknown_stock_type
         - inventory.unknown_unit
         - ledger.account_not_postable
         - ledger.amount_too_large
@@ -14538,6 +14539,9 @@ paths:
         - inventory.storage_location_not_extended
         - inventory.transfer_not_allowed
         - inventory.transfer_target_required
+        # Listed because TestProblemCodes reads the receipt's code a reversal posts through; a reversal takes its original's stock
+        # types and names none (S1c4), so it is not expected to reach it.
+        - inventory.unknown_stock_type
         - inventory.unknown_unit
         - ledger.account_not_postable
         - ledger.amount_too_large
@@ -42745,6 +42749,7 @@ paths:
         - inventory.transfer_not_allowed
         - inventory.transfer_target_required
         - inventory.unknown_price_control
+        - inventory.unknown_stock_type
         - inventory.unknown_unit
         - inventory.unknown_valuation_class
         - inventory.valuation_exists
@@ -42835,6 +42840,7 @@ paths:
         - materials.duplicate_storage_location
         - materials.duplicate_unit
         - materials.gtin_taken
+        - materials.inspection_not_supported
         - materials.invalid_gtin
         - materials.invalid_measures
         - materials.invalid_plant_status
@@ -42960,6 +42966,7 @@ paths:
         - procurement.reversal_exceeds_receipts
         - procurement.stock_item_not_valued
         - procurement.stock_item_return
+        - procurement.stock_type_not_allowed
         - procurement.supplier_not_usable
         - procurement.supplying_plant_invalid
         - procurement.supplying_plant_own_company
@@ -60384,8 +60391,9 @@ components:
           description: "The serial numbers of the units a stock item of a serial-managed material receives (S2g1), one for each unit of the base unit (422 `inventory.serial_required`; the quantity a whole number of base units, 422 `inventory.serial_quantity`), each once in the receipt (422 `inventory.serial_repeated`) and in no stock (409 `inventory.serial_in_stock`; a new one is created); another item names none (422 `inventory.serial_not_allowed`, `procurement.not_stock_item`). A return (122) names the serial numbers of the units it gives back, each in stock at the order item's storage location (409 `inventory.serial_not_in_stock`; S1e2)."
         stock_type:
           type: string
-          enum: [unrestricted, quality_inspection, blocked]
-          description: "The stock type a stock item's receipt goes into (ADR-0082 As built S1c4): unrestricted, quality inspection or blocked stock, only unrestricted stock being available. Absent: quality inspection when the material's plant sends its receipts there (`receipts_to_quality_inspection`), else unrestricted. A serial-managed material's receipt goes into unrestricted stock alone (422 `inventory.serial_not_supported`); an item that is no stock item names none (422 `procurement.not_stock_item`), nor does a return (122), which takes unrestricted stock (422 `procurement.stock_type_not_allowed`)."
+          maxLength: 30
+          x-extensible-enum: [unrestricted, quality_inspection, blocked]
+          description: "The stock type a stock item's receipt goes into (ADR-0082 As built S1c4): `unrestricted`, `quality_inspection` or `blocked` (422 `inventory.unknown_stock_type` for another value), only unrestricted stock being available. Open enumeration: values may be added within /v1. Absent: quality inspection when the material's plant sends its receipts there (`receipts_to_quality_inspection`), else unrestricted. A serial-managed material's receipt goes into unrestricted stock alone (422 `inventory.serial_not_supported`); an item that is no stock item names none (422 `procurement.not_stock_item`), nor does a return (122), which takes unrestricted stock (422 `procurement.stock_type_not_allowed`)."
       additionalProperties: false
       examples:
         - purchase_order_id: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d5c"

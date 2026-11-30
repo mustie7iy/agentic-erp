@@ -6,7 +6,6 @@ import (
 	"io"
 	"time"
 
-	"github.com/go-faster/errors"
 	"github.com/go-faster/jx"
 	"github.com/google/uuid"
 )
@@ -61242,14 +61241,15 @@ type GoodsReceiptItemInput struct {
 	// numbers of the units it gives back, each in stock at the order item's storage location (409
 	// `inventory.serial_not_in_stock`; S1e2).
 	SerialNumbers []string `json:"serial_numbers"`
-	// The stock type a stock item's receipt goes into (ADR-0082 As built S1c4): unrestricted, quality
-	// inspection or blocked stock, only unrestricted stock being available. Absent: quality inspection
-	// when the material's plant sends its receipts there (`receipts_to_quality_inspection`), else
-	// unrestricted. A serial-managed material's receipt goes into unrestricted stock alone (422
-	// `inventory.serial_not_supported`); an item that is no stock item names none (422
-	// `procurement.not_stock_item`), nor does a return (122), which takes unrestricted stock (422
-	// `procurement.stock_type_not_allowed`).
-	StockType OptGoodsReceiptItemInputStockType `json:"stock_type"`
+	// The stock type a stock item's receipt goes into (ADR-0082 As built S1c4): `unrestricted`,
+	// `quality_inspection` or `blocked` (422 `inventory.unknown_stock_type` for another value), only
+	// unrestricted stock being available. Open enumeration: values may be added within /v1. Absent:
+	// quality inspection when the material's plant sends its receipts there
+	// (`receipts_to_quality_inspection`), else unrestricted. A serial-managed material's receipt goes into
+	// unrestricted stock alone (422 `inventory.serial_not_supported`); an item that is no stock item names
+	// none (422 `procurement.not_stock_item`), nor does a return (122), which takes unrestricted stock
+	// (422 `procurement.stock_type_not_allowed`).
+	StockType OptString `json:"stock_type"`
 }
 
 // GetPurchaseOrderID returns the value of PurchaseOrderID.
@@ -61278,7 +61278,7 @@ func (s *GoodsReceiptItemInput) GetSerialNumbers() []string {
 }
 
 // GetStockType returns the value of StockType.
-func (s *GoodsReceiptItemInput) GetStockType() OptGoodsReceiptItemInputStockType {
+func (s *GoodsReceiptItemInput) GetStockType() OptString {
 	return s.StockType
 }
 
@@ -61308,63 +61308,8 @@ func (s *GoodsReceiptItemInput) SetSerialNumbers(val []string) {
 }
 
 // SetStockType sets the value of StockType.
-func (s *GoodsReceiptItemInput) SetStockType(val OptGoodsReceiptItemInputStockType) {
+func (s *GoodsReceiptItemInput) SetStockType(val OptString) {
 	s.StockType = val
-}
-
-// The stock type a stock item's receipt goes into (ADR-0082 As built S1c4): unrestricted, quality
-// inspection or blocked stock, only unrestricted stock being available. Absent: quality inspection
-// when the material's plant sends its receipts there (`receipts_to_quality_inspection`), else
-// unrestricted. A serial-managed material's receipt goes into unrestricted stock alone (422
-// `inventory.serial_not_supported`); an item that is no stock item names none (422
-// `procurement.not_stock_item`), nor does a return (122), which takes unrestricted stock (422
-// `procurement.stock_type_not_allowed`).
-type GoodsReceiptItemInputStockType string
-
-const (
-	GoodsReceiptItemInputStockTypeUnrestricted      GoodsReceiptItemInputStockType = "unrestricted"
-	GoodsReceiptItemInputStockTypeQualityInspection GoodsReceiptItemInputStockType = "quality_inspection"
-	GoodsReceiptItemInputStockTypeBlocked           GoodsReceiptItemInputStockType = "blocked"
-)
-
-// AllValues returns all GoodsReceiptItemInputStockType values.
-func (GoodsReceiptItemInputStockType) AllValues() []GoodsReceiptItemInputStockType {
-	return []GoodsReceiptItemInputStockType{
-		GoodsReceiptItemInputStockTypeUnrestricted,
-		GoodsReceiptItemInputStockTypeQualityInspection,
-		GoodsReceiptItemInputStockTypeBlocked,
-	}
-}
-
-// MarshalText implements encoding.TextMarshaler.
-func (s GoodsReceiptItemInputStockType) MarshalText() ([]byte, error) {
-	switch s {
-	case GoodsReceiptItemInputStockTypeUnrestricted:
-		return []byte(s), nil
-	case GoodsReceiptItemInputStockTypeQualityInspection:
-		return []byte(s), nil
-	case GoodsReceiptItemInputStockTypeBlocked:
-		return []byte(s), nil
-	default:
-		return nil, errors.Errorf("invalid value: %q", s)
-	}
-}
-
-// UnmarshalText implements encoding.TextUnmarshaler.
-func (s *GoodsReceiptItemInputStockType) UnmarshalText(data []byte) error {
-	switch GoodsReceiptItemInputStockType(data) {
-	case GoodsReceiptItemInputStockTypeUnrestricted:
-		*s = GoodsReceiptItemInputStockTypeUnrestricted
-		return nil
-	case GoodsReceiptItemInputStockTypeQualityInspection:
-		*s = GoodsReceiptItemInputStockTypeQualityInspection
-		return nil
-	case GoodsReceiptItemInputStockTypeBlocked:
-		*s = GoodsReceiptItemInputStockTypeBlocked
-		return nil
-	default:
-		return errors.Errorf("invalid value: %q", data)
-	}
 }
 
 // One page of goods receipts.
@@ -90577,52 +90522,6 @@ func (o OptGoodsReceiptBatch) Get() (v GoodsReceiptBatch, ok bool) {
 
 // Or returns value if set, or given parameter if does not.
 func (o OptGoodsReceiptBatch) Or(d GoodsReceiptBatch) GoodsReceiptBatch {
-	if v, ok := o.Get(); ok {
-		return v
-	}
-	return d
-}
-
-// NewOptGoodsReceiptItemInputStockType returns new OptGoodsReceiptItemInputStockType with value set to v.
-func NewOptGoodsReceiptItemInputStockType(v GoodsReceiptItemInputStockType) OptGoodsReceiptItemInputStockType {
-	return OptGoodsReceiptItemInputStockType{
-		Value: v,
-		Set:   true,
-	}
-}
-
-// OptGoodsReceiptItemInputStockType is optional GoodsReceiptItemInputStockType.
-type OptGoodsReceiptItemInputStockType struct {
-	Value GoodsReceiptItemInputStockType
-	Set   bool
-}
-
-// IsSet returns true if OptGoodsReceiptItemInputStockType was set.
-func (o OptGoodsReceiptItemInputStockType) IsSet() bool { return o.Set }
-
-// Reset unsets value.
-func (o *OptGoodsReceiptItemInputStockType) Reset() {
-	var v GoodsReceiptItemInputStockType
-	o.Value = v
-	o.Set = false
-}
-
-// SetTo sets value to v.
-func (o *OptGoodsReceiptItemInputStockType) SetTo(v GoodsReceiptItemInputStockType) {
-	o.Set = true
-	o.Value = v
-}
-
-// Get returns value and boolean that denotes whether value was set.
-func (o OptGoodsReceiptItemInputStockType) Get() (v GoodsReceiptItemInputStockType, ok bool) {
-	if !o.Set {
-		return v, false
-	}
-	return o.Value, true
-}
-
-// Or returns value if set, or given parameter if does not.
-func (o OptGoodsReceiptItemInputStockType) Or(d GoodsReceiptItemInputStockType) GoodsReceiptItemInputStockType {
 	if v, ok := o.Get(); ok {
 		return v
 	}

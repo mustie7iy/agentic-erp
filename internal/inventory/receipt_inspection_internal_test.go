@@ -11,9 +11,8 @@ import (
 
 // TestReceiptTypes (S1c4): each receipt item's stock type, its own or its
 // material's plant's, unrestricted at a plant that does not inspect; a
-// type none of the three is the caller's error (the contract's enum keeps
-// it out), and a serial-managed material goes into unrestricted stock
-// alone.
+// type none of the three is refused, and a serial-managed material goes
+// into unrestricted stock alone.
 func TestReceiptTypes(t *testing.T) {
 	inspected, plain, serial, p1, p2 := uuid.New(), uuid.New(), uuid.New(), uuid.New(), uuid.New()
 	r := refs{materials: map[uuid.UUID]materials.Material{
@@ -34,7 +33,7 @@ func TestReceiptTypes(t *testing.T) {
 		item OrderItem
 		want string
 	}{
-		{"a type of none of the three", OrderItem{MaterialID: plain, PlantID: p1, StockType: "restricted"}, `names stock type "restricted"`},
+		{"a type of none of the three", OrderItem{MaterialID: plain, PlantID: p1, StockType: "restricted"}, "inventory.unknown_stock_type"},
 		{"a serial-managed material into quality inspection", OrderItem{MaterialID: serial, PlantID: p1, StockType: QualityInspection}, "inventory.serial_not_supported"},
 	} {
 		t.Run(c.name, func(t *testing.T) {

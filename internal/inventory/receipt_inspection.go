@@ -22,8 +22,9 @@ import (
 
 // receiptTypes is the stock type each of a receipt's items goes into, in
 // item order, by its own or its material's plant's (refs r read the
-// materials): a serial-managed material into unrestricted stock alone
-// (422 inventory.serial_not_supported naming items[k].stock_type).
+// materials), one of the three (422 inventory.unknown_stock_type naming
+// items[k].stock_type); a serial-managed material into unrestricted stock
+// alone (422 inventory.serial_not_supported naming it).
 func receiptTypes(items []OrderItem, r refs) ([]string, error) {
 	out := make([]string, len(items))
 	for k, it := range items {
@@ -37,7 +38,7 @@ func receiptTypes(items []OrderItem, r refs) ([]string, error) {
 		}
 		switch {
 		case t != Unrestricted && t != QualityInspection && t != Blocked:
-			return nil, fmt.Errorf("inventory: receipt item %d names stock type %q, none of unrestricted, quality_inspection and blocked", k+1, t)
+			return nil, problem.Invalid("inventory.unknown_stock_type", fmt.Sprintf("items[%d].stock_type", k), "unrestricted, quality_inspection or blocked")
 		case t != Unrestricted && m.SerialManaged:
 			return nil, problem.Invalid("inventory.serial_not_supported", fmt.Sprintf("items[%d].stock_type", k), "Material "+m.Number+
 				" is serial-managed: it is received into unrestricted stock, its serial numbers not being held by stock type yet.")

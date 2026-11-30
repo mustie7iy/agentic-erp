@@ -156823,48 +156823,6 @@ func (s *GoodsReceiptItemInput) UnmarshalJSON(data []byte) error {
 	return s.Decode(d)
 }
 
-// Encode encodes GoodsReceiptItemInputStockType as json.
-func (s GoodsReceiptItemInputStockType) Encode(e *jx.Encoder) {
-	e.Str(string(s))
-}
-
-// Decode decodes GoodsReceiptItemInputStockType from json.
-func (s *GoodsReceiptItemInputStockType) Decode(d *jx.Decoder) error {
-	if s == nil {
-		return errors.New("invalid: unable to decode GoodsReceiptItemInputStockType to nil")
-	}
-	v, err := d.StrBytes()
-	if err != nil {
-		return err
-	}
-	// Try to use constant string.
-	switch GoodsReceiptItemInputStockType(v) {
-	case GoodsReceiptItemInputStockTypeUnrestricted:
-		*s = GoodsReceiptItemInputStockTypeUnrestricted
-	case GoodsReceiptItemInputStockTypeQualityInspection:
-		*s = GoodsReceiptItemInputStockTypeQualityInspection
-	case GoodsReceiptItemInputStockTypeBlocked:
-		*s = GoodsReceiptItemInputStockTypeBlocked
-	default:
-		*s = GoodsReceiptItemInputStockType(v)
-	}
-
-	return nil
-}
-
-// MarshalJSON implements stdjson.Marshaler.
-func (s GoodsReceiptItemInputStockType) MarshalJSON() ([]byte, error) {
-	e := jx.Encoder{}
-	s.Encode(&e)
-	return e.Bytes(), nil
-}
-
-// UnmarshalJSON implements stdjson.Unmarshaler.
-func (s *GoodsReceiptItemInputStockType) UnmarshalJSON(data []byte) error {
-	d := jx.DecodeBytes(data)
-	return s.Decode(d)
-}
-
 // Encode implements json.Marshaler.
 func (s *GoodsReceiptPage) Encode(e *jx.Encoder) {
 	e.ObjStart()
@@ -226933,39 +226891,6 @@ func (s OptGoodsReceiptBatch) MarshalJSON() ([]byte, error) {
 
 // UnmarshalJSON implements stdjson.Unmarshaler.
 func (s *OptGoodsReceiptBatch) UnmarshalJSON(data []byte) error {
-	d := jx.DecodeBytes(data)
-	return s.Decode(d)
-}
-
-// Encode encodes GoodsReceiptItemInputStockType as json.
-func (o OptGoodsReceiptItemInputStockType) Encode(e *jx.Encoder) {
-	if !o.Set {
-		return
-	}
-	e.Str(string(o.Value))
-}
-
-// Decode decodes GoodsReceiptItemInputStockType from json.
-func (o *OptGoodsReceiptItemInputStockType) Decode(d *jx.Decoder) error {
-	if o == nil {
-		return errors.New("invalid: unable to decode OptGoodsReceiptItemInputStockType to nil")
-	}
-	o.Set = true
-	if err := o.Value.Decode(d); err != nil {
-		return err
-	}
-	return nil
-}
-
-// MarshalJSON implements stdjson.Marshaler.
-func (s OptGoodsReceiptItemInputStockType) MarshalJSON() ([]byte, error) {
-	e := jx.Encoder{}
-	s.Encode(&e)
-	return e.Bytes(), nil
-}
-
-// UnmarshalJSON implements stdjson.Unmarshaler.
-func (s *OptGoodsReceiptItemInputStockType) UnmarshalJSON(data []byte) error {
 	d := jx.DecodeBytes(data)
 	return s.Decode(d)
 }
