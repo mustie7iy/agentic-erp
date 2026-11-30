@@ -2,7 +2,6 @@ package app
 
 import (
 	"context"
-	"fmt"
 	"time"
 
 	"github.com/google/uuid"
@@ -87,7 +86,8 @@ func withEntries(ctx context.Context, docs []taxfiling.TaxDocument) error {
 	return nil
 }
 
-// Parties reads the partners as a UAE tax invoice names them on the day.
+// Parties reads the partners as a UAE tax invoice names them on the day;
+// an id of none is left out.
 func (s auditSources) Parties(ctx context.Context, ids []uuid.UUID, day time.Time) (map[uuid.UUID]taxfiling.AuditParty, error) {
 	out := make(map[uuid.UUID]taxfiling.AuditParty, len(ids))
 	for _, id := range ids {
@@ -95,8 +95,8 @@ func (s auditSources) Parties(ctx context.Context, ids []uuid.UUID, day time.Tim
 		if err != nil {
 			return nil, err
 		}
-		if !ok { // a posted document's partner is never deleted
-			return nil, fmt.Errorf("app: no business partner %s", id)
+		if !ok {
+			continue
 		}
 		party := taxfiling.AuditParty{Name: p.Name, TRN: p.TaxID}
 		if p.Address != nil {

@@ -71,10 +71,15 @@ type AuditFile struct {
 	Version          int32
 }
 
-const auditFileSelect = `SELECT f.id, f.registration_id, r.code, r.legal_entity_id || r.group_member_ids, f.period_from, f.period_to, f.format_version,
-		f.status, f.operation_id, f.object_key, f.sha256, f.size_bytes, f.purchase_lines, f.supply_lines, f.ledger_lines, f.failure_code, f.ready_at,
-		f.requested_by, f.created_at, f.version
-	FROM tax.audit_file f JOIN tax.registration r ON r.tenant_id = f.tenant_id AND r.id = f.registration_id`
+// auditFileSelect reads files with their registration's code and
+// companies, registrant first, by subqueries, so that a listing's keyset
+// (f's created_at and id) names its own columns.
+const auditFileSelect = `SELECT f.id, f.registration_id,
+		(SELECT r.code FROM tax.registration r WHERE r.tenant_id = f.tenant_id AND r.id = f.registration_id),
+		(SELECT r.legal_entity_id || r.group_member_ids FROM tax.registration r WHERE r.tenant_id = f.tenant_id AND r.id = f.registration_id),
+		f.period_from, f.period_to, f.format_version, f.status, f.operation_id, f.object_key, f.sha256, f.size_bytes, f.purchase_lines,
+		f.supply_lines, f.ledger_lines, f.failure_code, f.ready_at, f.requested_by, f.created_at, f.version
+	FROM tax.audit_file f`
 
 func scanAuditFile(row pgx.Row) (AuditFile, error) {
 	var f AuditFile

@@ -90,7 +90,8 @@ const (
 // transaction, each without company access (the caller checked it):
 // Purchases and Supplies a company's posted supplier and customer
 // documents dated in a period, by date and number, with their entries'
-// numbers and tax items; Parties business partners on a day; Ledger the
+// tax items; Parties business partners on a day (an id of none left
+// out); Ledger the
 // companies' leading ledger lines posted in a period, in the general
 // ledger table's order (ledger.Archive.LeadingLines).
 type AuditSources interface {
@@ -239,9 +240,13 @@ func (l *fafLister) named(ctx context.Context, ids []uuid.UUID) error {
 		return fmt.Errorf("taxfiling: business partners of audit file of %s: %w", l.s.code, err)
 	}
 	var codes []string
-	for id, p := range found {
+	for _, id := range missing {
+		p, ok := found[id]
+		if !ok { // a posted document's or entry's partner is never deleted
+			return fmt.Errorf("taxfiling: business partner %s of audit file of %s not found", id, l.s.code)
+		}
 		l.partners[id] = p
-		if _, ok := l.countries[p.CountryCode]; !ok && p.CountryCode != "" {
+		if _, ok := l.countries[p.CountryCode]; !ok && p.CountryCode != "" && !slices.Contains(codes, p.CountryCode) {
 			codes = append(codes, p.CountryCode)
 		}
 	}

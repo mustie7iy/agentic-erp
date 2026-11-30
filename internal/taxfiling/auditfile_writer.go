@@ -100,7 +100,7 @@ func (w *AuditFileWriter) one(ctx context.Context, tenant uuid.UUID) (bool, erro
 	did := false
 	err := uow.Job{Begin: w.begin, Scope: database.Scope{Role: w.AppRole, TenantID: tenant}, Name: "taxfiling: audit file", Now: w.Endpoints.Now}.Tx(ctx,
 		func(ctx context.Context, tx pgx.Tx) (bool, error) {
-			f, err := scanAuditFile(tx.QueryRow(ctx, auditFileSelect+` WHERE f.status = 'queued' ORDER BY f.created_at, f.id LIMIT 1 FOR UPDATE OF f SKIP LOCKED`))
+			f, err := scanAuditFile(tx.QueryRow(ctx, auditFileSelect+` WHERE f.status = 'queued' ORDER BY f.created_at, f.id LIMIT 1 FOR UPDATE SKIP LOCKED`))
 			if errors.Is(err, pgx.ErrNoRows) {
 				return false, nil
 			}
