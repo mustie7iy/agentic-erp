@@ -2834,16 +2834,22 @@ func (UnimplementedHandler) CreateMaterial(ctx context.Context, req *MaterialCre
 // batch of it (`batch_id`, S2f; 422 `inventory.batch_required`, `inventory.batch_invalid`), another
 // material's none (422 `inventory.batch_not_allowed`); a transfer receives the same batch, and a
 // batch's stock at a location never goes below zero either (409 `inventory.insufficient_stock`, naming
-// the batch), so a location's batches add up to its stock. A serial-managed material's item names the
-// serial number of each unit it moves (`serial_numbers`, S2g): as many as its quantity in base units,
-// a whole number (422 `inventory.serial_required`, `inventory.serial_quantity`), each once in the
-// document (422 `inventory.serial_repeated`), and another material's none (422
-// `inventory.serial_not_allowed`); a receipt's serial numbers are in no stock, a new one created by it
-// (409 `inventory.serial_in_stock`, naming it), an issue's in stock at the item's storage location
-// (409 `inventory.serial_not_in_stock`), a transfer receives the same serial numbers and a reversal
-// moves its original's back, so a serial number is in stock at most once (`GET /v1/serial-numbers`).
-// An item names why it moves (`reason_code`, S1c2): a reason of the movement type in the active
-// configuration (`inventory.movement_types[].reasons`, SAP's reasons for movement, from memory; 422
+// the batch), so a location's batches add up to its stock. Where the company checks batch expiry
+// (S2f3, its configuration's `companies[].batches.expiry_check`, off by default; SAP's shelf life
+// expiration date check, from memory), a `201` naming a batch whose expiry date is before the
+// document's day is refused, naming the item's `batch_id`, the batch and its expiry date (422
+// `inventory.batch_expired`); a batch expiring that day, or with no expiry date, is issued, and an
+// expired batch still leaves by a `551`, a transfer (to blocked stock with a `344`) or a reversal, and
+// is still received. A serial-managed material's item names the serial number of each unit it moves
+// (`serial_numbers`, S2g): as many as its quantity in base units, a whole number (422
+// `inventory.serial_required`, `inventory.serial_quantity`), each once in the document (422
+// `inventory.serial_repeated`), and another material's none (422 `inventory.serial_not_allowed`); a
+// receipt's serial numbers are in no stock, a new one created by it (409 `inventory.serial_in_stock`,
+// naming it), an issue's in stock at the item's storage location (409
+// `inventory.serial_not_in_stock`), a transfer receives the same serial numbers and a reversal moves
+// its original's back, so a serial number is in stock at most once (`GET /v1/serial-numbers`). An item
+// names why it moves (`reason_code`, S1c2): a reason of the movement type in the active configuration
+// (`inventory.movement_types[].reasons`, SAP's reasons for movement, from memory; 422
 // `inventory.unknown_movement_reason`), on every item when the configuration says the type requires
 // one (422 `inventory.movement_reason_required`); without the configuration no item names one and none
 // is required. Every line is valued (S1d): its material is valued in its plant (422
@@ -10423,8 +10429,11 @@ func (UnimplementedHandler) PostJournalEntry(ctx context.Context, req *JournalEn
 // serial-managed material's units, one per unit of the base unit (422 `inventory.serial_required`,
 // `inventory.serial_quantity`; another material's none, `inventory.serial_not_allowed`), each once
 // (422 `inventory.serial_repeated`) and in stock at the storage location (409
-// `inventory.serial_not_in_stock`), out of stock once issued. A batch's expiry date is not checked,
-// and no batch is chosen for the person (batch determination is Later). The delivery's items name what
+// `inventory.serial_not_in_stock`), out of stock once issued. Where the company checks batch expiry
+// (S2f3, `companies[].batches.expiry_check`, off by default), an entry naming a batch whose expiry
+// date is before the goods issue's day is refused, naming its `batch_number`, the batch and its expiry
+// date (422 `inventory.batch_expired`); a batch expiring that day, or with no expiry date, is issued.
+// No batch is chosen for the person (batch determination is Later). The delivery's items name what
 // each line issued (`issue_lines`). A goods issue reported by a warehouse system names no batch or
 // serial number yet, so such an item is refused there too. After partial goods issues (S2b5;
 // `postOutboundDeliveryPartialGoodsIssue`, `partial_goods_issues`) it issues what is picked of each
@@ -10447,18 +10456,19 @@ func (UnimplementedHandler) PostOutboundDeliveryGoodsIssue(ctx context.Context, 
 // item it issues, with a quantity more than zero (422 `shipping.invalid_quantity`) in the item's unit
 // (422 `shipping.unit_mismatch`), of an item the delivery has (422 `shipping.unknown_item`); an item
 // of a batch-managed material is named once per batch it leaves from, with its batch's number, and one
-// of a serial-managed material with its units' serial numbers, checked against the stock as the goods
-// issue checks them (`postOutboundDeliveryGoodsIssue`); another item names neither (422
-// `inventory.batch_not_allowed`, `inventory.serial_not_allowed`). An item's entries issue at most what
-// is picked of it and no earlier partial goods issue took (422 `shipping.exceeds_picked_quantity`),
-// and something picked is left after it for the goods issue: a partial goods issue taking all that is
-// picked and not issued is refused (422 `shipping.issues_whole_delivery`): the goods issue
-// (`postOutboundDeliveryGoodsIssue`) issues it, gives back what is not picked and closes the delivery.
-// The issue is a material document of movement type `601` of its own, posted as the goods issue's (on
-// the company's date today, its `reference` the delivery's number, the stock there enough, valued, its
-// value posted in one WA entry to the cost of goods sold), and the order's delivery by it is a
-// delivery of its own (`listSalesDeliveries`), delivering what it issued with its cost, which billing
-// bills (`createBillingDocument`); the delivery holds that much less of the order. The delivery stays
+// of a serial-managed material with its units' serial numbers, checked against the stock, and a batch
+// against its expiry date (422 `inventory.batch_expired`, S2f3), as the goods issue checks them
+// (`postOutboundDeliveryGoodsIssue`); another item names neither (422 `inventory.batch_not_allowed`,
+// `inventory.serial_not_allowed`). An item's entries issue at most what is picked of it and no earlier
+// partial goods issue took (422 `shipping.exceeds_picked_quantity`), and something picked is left
+// after it for the goods issue: a partial goods issue taking all that is picked and not issued is
+// refused (422 `shipping.issues_whole_delivery`): the goods issue (`postOutboundDeliveryGoodsIssue`)
+// issues it, gives back what is not picked and closes the delivery. The issue is a material document
+// of movement type `601` of its own, posted as the goods issue's (on the company's date today, its
+// `reference` the delivery's number, the stock there enough, valued, its value posted in one WA entry
+// to the cost of goods sold), and the order's delivery by it is a delivery of its own
+// (`listSalesDeliveries`), delivering what it issued with its cost, which billing bills
+// (`createBillingDocument`); the delivery holds that much less of the order. The delivery stays
 // `created`, lists the issue in `partial_goods_issues` (numbered from 1) and holds the rest
 // (`open_quantity`), which further partial goods issues or its goods issue issue; picking it again
 // keeps at least what its partial goods issues took. Audited, and published as

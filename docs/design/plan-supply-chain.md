@@ -1540,6 +1540,22 @@ storage location's.
   **Integration** (batch 96S, migration 000491): an item confirmed in part
   on the lead time (S2j2) is issued by batch and reversed under the
   availability lock (ADR-0083 As built S2f2).
+- **S2f3 An expired batch's check at goods issue** (lane batchexp,
+  2026-11-29; split from the batch variants, decided by default, ADR-0082
+  As built S2f3). **Adds:** a company setting,
+  `companies[].batches.expiry_check` (tier 2, off by default), under
+  which a goods issue to a customer or to consumption (a delivery's goods
+  issue and its partial goods issues, 601; a person's issue to a cost
+  center, 201) naming a batch whose expiry date is before the posting's
+  day, the company's day, is refused (422 `inventory.batch_expired`,
+  naming the batch and its date; SAP's shelf life expiration date check,
+  from memory). **Acceptance:** with the check on, an issue from an
+  expired batch is refused and moves nothing, the same quantity issues
+  from a batch expiring that day or later or never; scrapping (551),
+  transfers, returns to the supplier, counts and reversals still move
+  expired stock; with it off, nothing changes. **Later:** the batch
+  variants left, a minimum remaining shelf life per customer, batch
+  status and batch determination (FEFO) among them.
 
 ### S2g Serial numbers
 

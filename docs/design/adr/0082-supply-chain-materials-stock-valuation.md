@@ -1789,8 +1789,8 @@ memory, for the specialist) and plan §S2i, which splits it into S2i1
   409 `procurement.not_intercompany` for another order), under the
   order's row lock at the version read, through inventory's
   `IssueForIntercompany` in the request's transaction: checked, valued
-  and posted as an outbound delivery's 601 is (one helper,
-  `issueAgainstCost`), in the supplying company, WA Dr cost of goods sold,
+  and posted as an outbound delivery's 601 is (`prepare`, `posted`;
+  S2f3 gave the 601 an expiry check of its own), in the supplying company, WA Dr cost of goods sold,
   Cr stock (SAP's 643, from memory). The caller acts in both companies:
   the order's and, as inventory checks, the supplying plant's. Audited
   (`procurement.purchase_order.goods_issue`); no event of the order, as
@@ -2083,6 +2083,69 @@ specialist) and S2i's and S2i2's decisions above.
   stock); stock by batch as at a date; transfer to another batch (309);
   expiry checks and batch determination (FEFO), classification,
   where-used and recall.
+
+### S2f3: an expired batch's check at goods issue (2026-11-29)
+
+One item of the tracker's "later: batch variants" (plan-supply-chain
+§S2f3; no migration). Decided by default, for the product owner's review
+(SAP's shelf life expiration date check, its activation per plant and per
+movement type, from memory, for the SAP specialist):
+
+- **Found first**: a batch carries a manufacture date and an optional
+  expiry date, not before it (S2f), given at its creation or by the
+  purchase order's goods receipt that creates it (S2f1), and never
+  changed; nothing read the expiry date but the batch's own reads. No
+  movement checked it: a delivery's goods issue and its parts (S2f2,
+  S2b5) and a person's issue checked the batch's material and stock only.
+- **Off by default, per company**: the configuration's
+  `companies[].batches.expiry_check` (tier 2, operational: it posts
+  nothing and decides which batches an issue may take, as later
+  confirmation decides what an order promises). Decided off because the
+  tests and the walkthrough hold batches with fixed expiry dates
+  (2027-05-01, 2027-11-02) that steps 143 and 149 and tests issue from: a check
+  on by default would start refusing them once those days pass. Off,
+  every movement is as before.
+- **Which movements**: an issue to a customer or to consumption, the
+  movement types marked `expiry`: a delivery's goods issue (601), its
+  partial goods issues being 601s too, and a person's issue to a cost
+  center (201), the only consumption issue posted today. Never a
+  scrapping (551), a transfer (311, 301, or to blocked stock, 344, and
+  the other transfers between stock types), a return to the supplier
+  (122), a count (701, 702), a reversal (102, 502, 562 and the others) or
+  a receipt (a receipt of an expired batch, 501 or 101, is a goods
+  receipt check, Later): expired stock must always be able to leave.
+  `TestExpiryMovementTypes` holds the list.
+- **The rule**: refused when the batch's expiry date is before the
+  posting's day, the company's day the document is dated (the expiry
+  date is the last day a batch is used: one expiring today is issued);
+  a batch with no expiry date is never refused. 422
+  `inventory.batch_expired` naming the item's field (`batch_id` of a
+  person's item, `batch_number` of a delivery's entry, which shipping
+  renames to the request's entry), the batch's number, its expiry date
+  and the day. The first such item in the items' order is named.
+- **Where it runs**: in `Post` and `IssueForDelivery`, after the company's
+  day is read and before the posting's locks: a batch's dates never
+  change, so nothing the check reads can change under the locks
+  (ADR-0008 holds). Not in `prepare`, which the 643 and a customer's
+  return (653) share, so their operations declare no code they cannot
+  answer.
+- **Agents**: the check is deterministic, in inventory's posting path, so
+  every caller meets it: the two goods issue operations and
+  `createMaterialDocument` are human-only (`x-agent: false`), and the
+  agents that read stock and propose deliveries' or orders' work
+  (demand, count planning) hold them on their never lists
+  (`TestNever`, internal/demandagent and internal/countagent); a delivery
+  made by anyone reaches stock only through them
+  (`TestGoodsIssueBatchExpiry`).
+- `TestExpiredBatches`, `TestExpiryMovementTypes`,
+  `TestBatchExpiryAtIssue`, `TestBatchExpiryOff`,
+  `TestDeliveryBatchExpiry` (inventory), `TestGoodsIssueBatchExpiry`
+  (shipping). Walkthrough step 149 (`step_batches`, `batch_expiry`):
+  Maple checks batch expiry; 5 tubes of a lot that expired a month ago
+  are refused to maintenance and the same 5 leave from a good lot.
+- **Later**: a minimum remaining shelf life per customer, a shelf life
+  check at goods receipt, batch status, batch determination (FEFO), and
+  the check on a stock transport order's issue once it carries batches.
 
 ### S2g (2026-11-21)
 
