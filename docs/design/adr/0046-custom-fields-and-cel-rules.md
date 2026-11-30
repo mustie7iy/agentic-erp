@@ -39,7 +39,8 @@ needs.
   (coordinator, 2026-10-20); T56 lifts the refusal (amended by T56k: a
   cost object field names a cost center or a profit center of the
   document's company, valid on the document's date; see "As built T56k"
-  below).
+  below; T56k2 adds an internal order of the company that takes postings,
+  see "As built T56k2").
 - **Limits.** At most 50 fields per entity and 16 KiB of extensions per row.
 - **Privacy.** Every field declares `x-pii: none | personal | sensitive`.
   Personal and sensitive values are masked in logs, traces and events,
@@ -224,7 +225,8 @@ needs.
   other; no `enum` or `maxLength` (the value is an id). Internal orders
   (ADR-0064 §2), the second real cost object of the posting, are not a
   value of `x-cost-object` in this step: ADR-0046 and ADR-0050 name the
-  centers only (decided by default; listed for the product owner).
+  centers only (decided by default; listed for the product owner, who
+  decided on 30 Nov 2026 to offer them: As built T56k2).
 - **Entities.** Only the purchase order and the supplier invoice take one:
   a cost object is valid for a company on a date, and a business partner
   has neither, so the compiler refuses one on `business_partner` (a
@@ -260,6 +262,45 @@ needs.
   /v1/schemas/{entity}` treat them as any field. Wiring that gives the
   check no reader, or a document without a company or a date, fails closed
   (500), never passes the reference unchecked.
+
+### As built T56k2: an internal order as a cost object (amendment)
+The product owner decided on 30 Nov 2026 (PO 2026-11-30, question 9: "proceed
+as recommended") that an internal order is a cost object value.
+- **Declaration.** `x-cost-object: internal_order` beside `cost_center` and
+  `profit_center`, on the same two entities, with the same rules (an id, no
+  `enum` or `maxLength`; another `x-cost-object` on an existing field is a
+  retyping, tier 2). The value is the order's id: its code is unique only
+  within its company. The contract describes `x-cost-object`'s values as an
+  open enumeration in the schema's description; the schema itself is a
+  free-form object, so the change is additive and no enum in the contract
+  changes.
+- **Check on write.** The ledger judges the order as a posting's line
+  judges it (`orderState`, ADR-0064 §2), through the port its postings
+  already ask the controlling context by (`ledger.CostObjects.Orders`,
+  implemented by `controlling.CostObjects`), wired into
+  `ledger.CostObjectReferences.Orders`; no new dependency direction and no
+  new controlling code. In `orderState`'s order: unknown (`not_found`,
+  also a center's id given as an order), another company's
+  (`not_in_company`), `closed`, not yet released (`not_released`). The two
+  new field error codes are the posting's own reasons for an order
+  (`ledger.internal_order_invalid`), so a client reads one vocabulary; the
+  problem stays `request.invalid_extension`.
+- **Today, not the document's date.** An order has no validity dates: its
+  status as it stands decides, whatever the document's date. An order that
+  can be posted to now is accepted.
+- **Not asked.** The order's budget and availability control (a
+  consumption, which a reference does not make) and its responsible cost
+  center's period on the document's date (the posting's derivation of the
+  line's profit center): a custom field posts nothing and assigns no cost.
+  The order is read without a hold, as the centers are: a status change
+  committed after the write applies from the document's next write.
+- **An existing value.** It stays readable whatever becomes of the order;
+  each later write of the document judges every value again, as it judges a
+  center that has ended since (T56k): a person clears or changes the field
+  on a document whose order has been closed. Closing an order does not
+  look for documents naming it.
+- **No migration**, no new problem code, no new permission; wiring without
+  the port fails closed (500), as for the centers.
 
 ### Agents
 Agents may propose custom fields and rules as change requests. They never

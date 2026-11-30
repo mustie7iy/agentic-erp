@@ -3901,6 +3901,13 @@
         "c": []
        },
        {
+        "s": "D",
+        "t": "An internal order as a cost object custom field value: x-cost-object internal_order beside cost_center and profit_center, judged on write as a posting's line judges the order (the company's, released, not closed: not_found, not_in_company, closed, not_released), its status now whatever the document's date; a reference only (no budget, no posting); an existing value stays readable and each later write judges it again",
+        "r": "T56k2 · internal/platform/extensions schema.go (InternalOrder), write.go (CostObjectClosed, CostObjectNotReleased) · internal/ledger costobjects.go (CostObjectReferences.Orders, the port ledger.CostObjects that controlling.CostObjects implements) · internal/app/app.go wiring · api/openapi.yaml (CustomFieldSchema description) · TestCostObjectReferencesInternalOrders, TestCostObjectFields (procurement, payables), TestWritesCheck, TestWritesCheckCostObjectMessages, TestCompile · ADR-0046 As built T56k2, ADR-0064 As built T56k2 · scripts/walkthrough.sh step_custom_fields",
+        "src": "po:2026-11-30 · adr:ADR-0046",
+        "c": []
+       },
+       {
         "s": "T",
         "t": "A posting naming a pending profit center is refused not_active, not not_in_company: internal/ledger assignment.go's centerState judges the company before activity, and a pending profit center is assigned to its companies only at approval, so the posting's refusal names the wrong reason (the cost object check, costObjectState, already judges activity first)",
         "r": "internal/ledger assignment.go centerState · costobjects.go costObjectState · ADR-0050 §5 · ADR-0046 As built T56k · costobj's review",

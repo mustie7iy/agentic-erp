@@ -2,6 +2,7 @@ package ledger
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"time"
 
@@ -24,11 +25,24 @@ import (
 // document's next write and its posting check again. The centers' locks
 // are not read: they hold back postings of actual costs, revenue or plan,
 // and a custom field posts nothing.
-type CostObjectReferences struct{}
+//
+// An internal order (ADR-0046 As built T56k2) is judged as a posting's
+// line judges it (orderState), through the port the postings ask the
+// controlling context by, Orders: the company's, not closed, released.
+// An order has no validity period: its status now decides, whatever the
+// document's date. Neither its budget nor its responsible cost center's
+// period is asked: they are the posting's consumption and derivation, and
+// a custom field posts nothing.
+type CostObjectReferences struct {
+	Orders CostObjects // the controlling context's internal orders (ADR-0064 §2)
+}
 
 // CostObject implements extensions.CostObjects.
-func (CostObjectReferences) CostObject(ctx context.Context, kind extensions.Kind, company uuid.UUID, date time.Time,
+func (r CostObjectReferences) CostObject(ctx context.Context, kind extensions.Kind, company uuid.UUID, date time.Time,
 	id uuid.UUID) (extensions.CostObjectState, error) {
+	if kind == extensions.InternalOrder {
+		return r.internalOrder(ctx, company, id)
+	}
 	judge, ok := costObjectJudges[kind]
 	if !ok {
 		return "", fmt.Errorf("ledger: %q is no cost object the ledger holds", kind)
@@ -65,6 +79,30 @@ func profitCenterObject(ctx context.Context, tx pgx.Tx, company uuid.UUID, date 
 	}
 	c := centers[id]
 	return costObjectState(c.status, c.inCompany, onDate(c.spans, date)), nil
+}
+
+// internalOrder judges an internal order for a document of the company,
+// in orderState's order, read without a hold, as the centers are. Wiring
+// without the port fails closed rather than passing the order unchecked.
+func (r CostObjectReferences) internalOrder(ctx context.Context, company, id uuid.UUID) (extensions.CostObjectState, error) {
+	if r.Orders == nil {
+		return "", errors.New("ledger: a custom field names an internal order where the cost objects port is not wired")
+	}
+	orders, err := r.Orders.Orders(ctx, []uuid.UUID{id}, false)
+	if err != nil {
+		return "", fmt.Errorf("ledger: the internal order a custom field names: %w", err)
+	}
+	switch o, known := orders[id]; {
+	case !known:
+		return extensions.CostObjectNotFound, nil
+	case o.LegalEntityID != company:
+		return extensions.CostObjectNotInCompany, nil
+	case o.Closed:
+		return extensions.CostObjectClosed, nil
+	case !o.Postable:
+		return extensions.CostObjectNotReleased, nil
+	}
+	return extensions.CostObjectValid, nil
 }
 
 // costObjectState is why a known center cannot be named. Its activity
