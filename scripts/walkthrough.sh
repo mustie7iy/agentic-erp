@@ -20080,9 +20080,10 @@ step_tax_audit_file() {
   expect "the company's row" "$(sed -n 2p "$WORK/faf.txt" | cut -d, -f1,3,8,12)" "Maple Gulf Trading,100123456789003,${from:8:2}-${from:5:2}-${from:0:4},FAFv1.0.0"
   say "Step 41's purchases by their Appendix 3 codes: the blocked staff entertainment (VB5) a standard-rated purchase"
   say "SR, the mobile phones under the domestic reverse charge (DR5) RC, its VAT the 5% Maple Gulf accounts for itself:"
-  grep -E ',GOI-100[34],' "$WORK/faf.txt" | cut -d, -f1,5,10-13 | sed 's/^/  /'
-  expect "GOI-1004's line" "$(grep ',GOI-1004,' "$WORK/faf.txt" | cut -d, -f10-13)" "1000.00,50.00,SR,XXX"
-  expect "GOI-1003's line" "$(grep ',GOI-1003,' "$WORK/faf.txt" | cut -d, -f10-13)" "2000.00,100.00,RC,XXX"
+  # the supplier table's rows (15 fields) whose InvoiceNo is step 41's
+  awk -F, 'NF == 15 && $5 ~ /^GOI-100[34]$/' "$WORK/faf.txt" | cut -d, -f1,5,10-13 | sed 's/^/  /'
+  expect "GOI-1004's line" "$(awk -F, 'NF == 15 && $5 == "GOI-1004"' "$WORK/faf.txt" | cut -d, -f10-13)" "1000.00,50.00,SR,XXX"
+  expect "GOI-1003's line" "$(awk -F, 'NF == 15 && $5 == "GOI-1003"' "$WORK/faf.txt" | cut -d, -f10-13)" "2000.00,100.00,RC,XXX"
   expect "the general ledger's totals, in AED, balanced" \
     "$(grep -A1 '^TotalDebit,' "$WORK/faf.txt" | tail -1 | awk -F, '{print ($1 == $2) ? "balanced " $4 : "unbalanced"}')" "balanced AED"
   say "The file exports the books in bulk with suppliers' and customers' names and TRNs: people only. The tax agent's"
