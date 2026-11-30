@@ -1829,7 +1829,8 @@ erDiagram
     numeric quantity
     uuid batch_id "S2f1: inventory.batch, by id"
     text batch_number "S2f1"
-    text_array serial_numbers "S2g1" }
+    text_array serial_numbers "S2g1"
+    text stock_type "S1c4: unrestricted, quality_inspection, blocked" }
   rfq { uuid id PK
     text document_number
     uuid legal_entity_id
@@ -1937,7 +1938,12 @@ S2g1, migrations 000473 and 000474): the batch of a batch-managed material
 by id and number together (`goods_movement_item_batch`), and the serial
 numbers of a serial-managed material's units, one to 1000
 (`goods_movement_item_serial_numbers`); a reversal's item names its
-original's. The batch is the inventory context's (§3.35), by id.
+original's. The batch is the inventory context's (§3.35), by id. A stock
+item's item names the stock type its line moved (S1c4, migrations 000525
+and 000526; ADR-0082 As built S1c4), one of inventory's three
+(`goods_movement_item_stock_type`), a reversal's its original's; an item
+that is no stock item, and one received before 000525 (read as
+unrestricted), names none.
 `check_receipt` keeps the received quantity, the net of every movement,
 between zero and the tolerance, so a return never exceeds what was
 received (409 `procurement.return_exceeds_receipts`) and a 123 never
@@ -6898,6 +6904,7 @@ erDiagram
     text status "a configured plant status (S1a5)"
     date status_valid_from
     integer planned_delivery_days "1 to 999 calendar days (S2l2); null for none"
+    boolean receipts_to_quality_inspection "S1c4"
     timestamptz removed_at }
   storage_location_data { uuid material_id PK
     uuid storage_location_id PK "tenancy: under the plant"
@@ -6961,8 +6968,10 @@ erDiagram
   planned delivery time (S2l2, migration 000525; ADR-0084 As built S2l2,
   ADR-0082 As built S2l2) is absent or 1 to 999 calendar days
   (`plant_data_planned_delivery_days_check`); the planning run dates its
-  proposals back by it. These five are the only columns the application
-  updates.
+  proposals back by it. `receipts_to_quality_inspection` (S1c4, migration
+  000525; ADR-0082 As built S1c4), false unless set, sends the plant's
+  purchase order receipts that name no stock type into quality
+  inspection. These six are the only columns the application updates.
 - `materials.storage_location_data`: the material at a storage location
   (MARD's key; the stock is the inventory context's) of one of its plants
   (`storage_location_data_plant_fkey`), once

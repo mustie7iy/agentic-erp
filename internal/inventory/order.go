@@ -32,12 +32,15 @@ import (
 // OrderItem is a stock item of a purchase order a goods receipt moves: a
 // positive quantity of its material in the order item's unit, into a
 // storage location of a plant; the batch of a batch-managed material, and
-// the serial number of each unit of a serial-managed one (S2f1, S2g1).
+// the serial number of each unit of a serial-managed one (S2f1, S2g1);
+// the stock type it goes into, "" for the one its material's plant says
+// (S1c4, receiptTypes).
 type OrderItem struct {
 	MaterialID, PlantID, StorageLocationID uuid.UUID
 	Quantity, Unit                         string
 	Batch                                  *ReceiptBatch
 	SerialNumbers                          []string
+	StockType                              string
 }
 
 // OrderReceipt is a purchase order goods receipt's stock items, in the
@@ -84,7 +87,12 @@ func (e *Endpoints) ReceiveForOrder(ctx context.Context, in OrderReceipt, post P
 	if err := e.receiptBatches(ctx, tx, p, in.Items, items, &r); err != nil {
 		return Document{}, err
 	}
-	return e.postOrder(ctx, tx, p, orderPosting{movementType: "101", company: in.Company, day: in.Day, reference: in.Reference}, items, r, post)
+	types, err := receiptTypes(in.Items, r)
+	if err != nil {
+		return Document{}, err
+	}
+	return e.postOrder(ctx, tx, p, orderPosting{movementType: "101", company: in.Company, day: in.Day, reference: in.Reference, stockTypes: types}, items,
+		r, post)
 }
 
 // OrderReturn is a return to the supplier of a purchase order's stock
@@ -134,12 +142,15 @@ func (e *Endpoints) ReturnForOrder(ctx context.Context, in OrderReturn, post Pos
 }
 
 // orderPosting is a material document procurement's goods movement posts
-// for its stock items: its movement type, company, day and reference.
+// for its stock items: its movement type, company, day and reference, and
+// for a receipt the stock type each item's line goes into (S1c4; nil:
+// unrestricted, as a return's).
 type orderPosting struct {
 	movementType string
 	company      uuid.UUID
 	day          time.Time
 	reference    string
+	stockTypes   []string
 }
 
 // postOrder checks a goods movement's stock items (items, with their
@@ -150,6 +161,11 @@ func (e *Endpoints) postOrder(ctx context.Context, tx pgx.Tx, p reqctx.Principal
 	company, lines, err := e.items(items, movementTypes[in.movementType], r)
 	if err != nil {
 		return Document{}, err
+	}
+	if in.stockTypes != nil {
+		for i := range lines { // a receipt's document has one line per item
+			lines[i].StockType = in.stockTypes[lines[i].ItemNo-1]
+		}
 	}
 	if company != in.company {
 		return Document{}, problem.Invalid("inventory.mixed_companies", "items", "A goods movement of a purchase order moves the stock of its own company's plants.")

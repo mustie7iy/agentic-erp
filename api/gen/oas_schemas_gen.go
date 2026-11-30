@@ -61236,6 +61236,11 @@ type GoodsReceiptItem struct {
 	// serial-managed material (`GET /v1/serial-numbers?number=`, S2g1), sorted by number; absent on
 	// another item.
 	SerialNumbers []string `json:"serial_numbers"`
+	// The stock type a stock item's receipt moved, or its reversal took back (ADR-0082 As built S1c4):
+	// `unrestricted`, `quality_inspection` or `blocked`; a return's is `unrestricted`. Absent on an item
+	// that is no stock item and on one a migration run recorded, which moved no stock. Open enumeration:
+	// values may be added within /v1.
+	StockType OptString `json:"stock_type"`
 }
 
 // GetItemNo returns the value of ItemNo.
@@ -61273,6 +61278,11 @@ func (s *GoodsReceiptItem) GetSerialNumbers() []string {
 	return s.SerialNumbers
 }
 
+// GetStockType returns the value of StockType.
+func (s *GoodsReceiptItem) GetStockType() OptString {
+	return s.StockType
+}
+
 // SetItemNo sets the value of ItemNo.
 func (s *GoodsReceiptItem) SetItemNo(val OptInt32) {
 	s.ItemNo = val
@@ -61308,6 +61318,11 @@ func (s *GoodsReceiptItem) SetSerialNumbers(val []string) {
 	s.SerialNumbers = val
 }
 
+// SetStockType sets the value of StockType.
+func (s *GoodsReceiptItem) SetStockType(val OptString) {
+	s.StockType = val
+}
+
 // An item to receive.
 // Ref: #/components/schemas/GoodsReceiptItemInput
 type GoodsReceiptItemInput struct {
@@ -61331,6 +61346,15 @@ type GoodsReceiptItemInput struct {
 	// numbers of the units it gives back, each in stock at the order item's storage location (409
 	// `inventory.serial_not_in_stock`; S1e2).
 	SerialNumbers []string `json:"serial_numbers"`
+	// The stock type a stock item's receipt goes into (ADR-0082 As built S1c4): `unrestricted`,
+	// `quality_inspection` or `blocked` (422 `inventory.unknown_stock_type` for another value), only
+	// unrestricted stock being available. Open enumeration: values may be added within /v1. Absent:
+	// quality inspection when the material's plant sends its receipts there
+	// (`receipts_to_quality_inspection`), else unrestricted. A serial-managed material's receipt goes into
+	// unrestricted stock alone (422 `inventory.serial_not_supported`); an item that is no stock item names
+	// none (422 `procurement.not_stock_item`), nor does a return (122), which takes unrestricted stock
+	// (422 `procurement.stock_type_not_allowed`).
+	StockType OptString `json:"stock_type"`
 }
 
 // GetPurchaseOrderID returns the value of PurchaseOrderID.
@@ -61358,6 +61382,11 @@ func (s *GoodsReceiptItemInput) GetSerialNumbers() []string {
 	return s.SerialNumbers
 }
 
+// GetStockType returns the value of StockType.
+func (s *GoodsReceiptItemInput) GetStockType() OptString {
+	return s.StockType
+}
+
 // SetPurchaseOrderID sets the value of PurchaseOrderID.
 func (s *GoodsReceiptItemInput) SetPurchaseOrderID(val uuid.UUID) {
 	s.PurchaseOrderID = val
@@ -61381,6 +61410,11 @@ func (s *GoodsReceiptItemInput) SetBatch(val OptGoodsReceiptBatch) {
 // SetSerialNumbers sets the value of SerialNumbers.
 func (s *GoodsReceiptItemInput) SetSerialNumbers(val []string) {
 	s.SerialNumbers = val
+}
+
+// SetStockType sets the value of StockType.
+func (s *GoodsReceiptItemInput) SetStockType(val OptString) {
+	s.StockType = val
 }
 
 // One page of goods receipts.
@@ -78630,6 +78664,9 @@ type MaterialChangePlant struct {
 	// The planned delivery time in calendar days the change gives the material at the plant (ADR-0084 As
 	// built S2l2); none when absent.
 	PlannedDeliveryDays OptInt32 `json:"planned_delivery_days"`
+	// Whether the change sends the plant's purchase order receipts that name no stock type into quality
+	// inspection (As built S1c4); false when absent.
+	ReceiptsToQualityInspection OptBool `json:"receipts_to_quality_inspection"`
 }
 
 // GetPlantID returns the value of PlantID.
@@ -78672,6 +78709,11 @@ func (s *MaterialChangePlant) GetPlannedDeliveryDays() OptInt32 {
 	return s.PlannedDeliveryDays
 }
 
+// GetReceiptsToQualityInspection returns the value of ReceiptsToQualityInspection.
+func (s *MaterialChangePlant) GetReceiptsToQualityInspection() OptBool {
+	return s.ReceiptsToQualityInspection
+}
+
 // SetPlantID sets the value of PlantID.
 func (s *MaterialChangePlant) SetPlantID(val uuid.UUID) {
 	s.PlantID = val
@@ -78710,6 +78752,11 @@ func (s *MaterialChangePlant) SetStatusValidFrom(val OptDate) {
 // SetPlannedDeliveryDays sets the value of PlannedDeliveryDays.
 func (s *MaterialChangePlant) SetPlannedDeliveryDays(val OptInt32) {
 	s.PlannedDeliveryDays = val
+}
+
+// SetReceiptsToQualityInspection sets the value of ReceiptsToQualityInspection.
+func (s *MaterialChangePlant) SetReceiptsToQualityInspection(val OptBool) {
+	s.ReceiptsToQualityInspection = val
 }
 
 // What a material change asks for: the fields it sets, absent when it leaves them. A create's names
@@ -80995,6 +81042,10 @@ type MaterialPlant struct {
 	// The material's planned delivery time at the plant, in calendar days (ADR-0084 As built S2l2), which
 	// the planning run dates its proposals back by; absent when it has none.
 	PlannedDeliveryDays OptInt32 `json:"planned_delivery_days"`
+	// Whether a purchase order's goods receipt of the material at the plant that names no `stock_type`
+	// goes into quality inspection stock (As built S1c4), where it is not available until a transfer
+	// posting (`321`) releases it.
+	ReceiptsToQualityInspection bool `json:"receipts_to_quality_inspection"`
 }
 
 // GetPlantID returns the value of PlantID.
@@ -81037,6 +81088,11 @@ func (s *MaterialPlant) GetPlannedDeliveryDays() OptInt32 {
 	return s.PlannedDeliveryDays
 }
 
+// GetReceiptsToQualityInspection returns the value of ReceiptsToQualityInspection.
+func (s *MaterialPlant) GetReceiptsToQualityInspection() bool {
+	return s.ReceiptsToQualityInspection
+}
+
 // SetPlantID sets the value of PlantID.
 func (s *MaterialPlant) SetPlantID(val uuid.UUID) {
 	s.PlantID = val
@@ -81077,6 +81133,11 @@ func (s *MaterialPlant) SetPlannedDeliveryDays(val OptInt32) {
 	s.PlannedDeliveryDays = val
 }
 
+// SetReceiptsToQualityInspection sets the value of ReceiptsToQualityInspection.
+func (s *MaterialPlant) SetReceiptsToQualityInspection(val bool) {
+	s.ReceiptsToQualityInspection = val
+}
+
 // A plant a material is extended to, with the storage locations it is kept in there.
 // Ref: #/components/schemas/MaterialPlantInput
 type MaterialPlantInput struct {
@@ -81104,6 +81165,12 @@ type MaterialPlantInput struct {
 	// has, as `status` is kept; null removes it, which the change shows
 	// (`MaterialChangePlant.planned_delivery_days` absent) for its approval.
 	PlannedDeliveryDays OptNilInt32 `json:"planned_delivery_days"`
+	// Whether a purchase order's goods receipt of the material at the plant that names no `stock_type`
+	// goes into quality inspection stock rather than unrestricted stock (ADR-0082 As built S1c4; SAP
+	// MARC's INSMK, from memory). Not for a serial-managed material, whose serial numbers are not held by
+	// stock type yet (422 `materials.inspection_not_supported`). A creation's plant has it false when it
+	// is absent; in a change, absent keeps what the plant has.
+	ReceiptsToQualityInspection OptBool `json:"receipts_to_quality_inspection"`
 }
 
 // GetPlantID returns the value of PlantID.
@@ -81131,6 +81198,11 @@ func (s *MaterialPlantInput) GetPlannedDeliveryDays() OptNilInt32 {
 	return s.PlannedDeliveryDays
 }
 
+// GetReceiptsToQualityInspection returns the value of ReceiptsToQualityInspection.
+func (s *MaterialPlantInput) GetReceiptsToQualityInspection() OptBool {
+	return s.ReceiptsToQualityInspection
+}
+
 // SetPlantID sets the value of PlantID.
 func (s *MaterialPlantInput) SetPlantID(val uuid.UUID) {
 	s.PlantID = val
@@ -81154,6 +81226,11 @@ func (s *MaterialPlantInput) SetStatusValidFrom(val OptDate) {
 // SetPlannedDeliveryDays sets the value of PlannedDeliveryDays.
 func (s *MaterialPlantInput) SetPlannedDeliveryDays(val OptNilInt32) {
 	s.PlannedDeliveryDays = val
+}
+
+// SetReceiptsToQualityInspection sets the value of ReceiptsToQualityInspection.
+func (s *MaterialPlantInput) SetReceiptsToQualityInspection(val OptBool) {
+	s.ReceiptsToQualityInspection = val
 }
 
 // A material's status at a plant (ADR-0082 As built S1a5; SAP MARC's MMSTA and MMSTD with T141's

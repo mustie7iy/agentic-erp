@@ -25,14 +25,20 @@ import (
 // PlannedDeliveryDays is the material's planned delivery time there (As
 // built S2l2; nil for none), kept alike when KeepPlannedDelivery
 // (keptStatuses).
+// QualityInspection sends the plant's purchase order receipts that name no
+// stock type into quality inspection (As built S1c4);
+// KeepQualityInspection is a request that does not say: a change keeps
+// what the plant has (keptInspection), a creation gives it false.
 type PlantInput struct {
-	PlantID             uuid.UUID
-	StorageLocations    []uuid.UUID
-	Status              string
-	StatusValidFrom     string
-	KeepStatus          bool
-	PlannedDeliveryDays *int32
-	KeepPlannedDelivery bool
+	PlantID               uuid.UUID
+	StorageLocations      []uuid.UUID
+	Status                string
+	StatusValidFrom       string
+	KeepStatus            bool
+	PlannedDeliveryDays   *int32
+	KeepPlannedDelivery   bool
+	QualityInspection     bool
+	KeepQualityInspection bool
 }
 
 // UnitInput is an alternative unit a request gives a material, with one
@@ -211,7 +217,8 @@ func canonicalUnits(units []UnitInput) []UnitInput {
 // says checks what a request says of a material before anything is
 // written: its descriptions and their languages, a type and a group the
 // configuration's lists allow (checkType, checkGroup), then its units,
-// their measures and plants with their statuses (checkPlantStatuses). The texts' lengths and the group's form are
+// their measures and plants with their statuses (checkPlantStatuses) and
+// receipts into quality inspection (checkInspection). The texts' lengths and the group's form are
 // the contract's and the database's.
 func (e *Endpoints) says(ctx context.Context, tx pgx.Tx, in Input, lists config.Materials) (map[uuid.UUID]uuid.UUID, error) {
 	if err := problem.RequireText("description", in.Description); err != nil {
@@ -244,6 +251,9 @@ func (e *Endpoints) says(ctx context.Context, tx pgx.Tx, in Input, lists config.
 		return nil, err
 	}
 	if err := checkPlantStatuses(lists, in.Plants); err != nil {
+		return nil, err
+	}
+	if err := checkInspection(in.SerialManaged, in.Plants); err != nil {
 		return nil, err
 	}
 	return e.checkPlants(ctx, in.Plants)
@@ -357,11 +367,11 @@ func requestedOf(m Material, in Input, companies map[uuid.UUID]uuid.UUID) Reques
 func writePlants(ctx context.Context, tx pgx.Tx, p reqctx.Principal, material uuid.UUID, plants []PlantInput, companies map[uuid.UUID]uuid.UUID) error {
 	for _, pl := range plants {
 		if _, err := tx.Exec(ctx, `INSERT INTO materials.plant_data (tenant_id, material_id, plant_id, legal_entity_id, created_by, status, status_valid_from,
-				planned_delivery_days)
-			VALUES ($1, $2, $3, $4, $5, nullif($6, ''), nullif($7, '')::date, $8) ON CONFLICT (tenant_id, material_id, plant_id)
+				planned_delivery_days, receipts_to_quality_inspection)
+			VALUES ($1, $2, $3, $4, $5, nullif($6, ''), nullif($7, '')::date, $8, $9) ON CONFLICT (tenant_id, material_id, plant_id)
 			DO UPDATE SET removed_at = NULL, removed_by = NULL, status = EXCLUDED.status, status_valid_from = EXCLUDED.status_valid_from,
-				planned_delivery_days = EXCLUDED.planned_delivery_days`,
-			p.TenantID, material, pl.PlantID, companies[pl.PlantID], p.ID, pl.Status, pl.StatusValidFrom, pl.PlannedDeliveryDays); err != nil {
+				planned_delivery_days = EXCLUDED.planned_delivery_days, receipts_to_quality_inspection = EXCLUDED.receipts_to_quality_inspection`,
+			p.TenantID, material, pl.PlantID, companies[pl.PlantID], p.ID, pl.Status, pl.StatusValidFrom, pl.PlannedDeliveryDays, pl.QualityInspection); err != nil {
 			return fmt.Errorf("materials: extend material %s to plant %s: %w", material, pl.PlantID, err)
 		}
 		if _, err := tx.Exec(ctx, `INSERT INTO materials.storage_location_data (tenant_id, material_id, plant_id, storage_location_id, created_by)

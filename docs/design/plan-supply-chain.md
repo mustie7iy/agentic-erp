@@ -581,6 +581,39 @@ and counts, while the material's value covers all three types.
   only stock in quality inspection or blocked; quality inspection lots
   and usage decisions (with a quality management context).
 
+### S1c4 Goods receipts into quality inspection (stock variants, the next item)
+
+The next item of the leaf "later: stock variants" (lane grinsp,
+2026-11-30); what is left of it stays a leaf.
+
+**Capability.** A buyer receives a purchase order's stock item into
+quality inspection stock, by naming the stock type on the receipt or
+because the material's plant sends its receipts there; the quantity is
+valued as any receipt and not available until a warehouse clerk releases
+it to unrestricted stock (321).
+
+- **Found already there:** stock types and their transfers (S1c3); a
+  receipt's 101 line always unrestricted; nothing on the material's plant
+  or the order item saying "inspect on receipt".
+- **Adds:** `stock_type` on a goods receipt's item (request and read,
+  GoodsReceived), `receipts_to_quality_inspection` on a material's plant
+  (create, change, read, MaterialChanged); migrations 000525 and 000526;
+  422 `procurement.stock_type_not_allowed`, `materials.inspection_not_supported`;
+  ADR-0082 As built S1c4.
+- **Walkthrough:** extends `step_stock_receipt` (step 130): ten brackets
+  received into quality inspection by their plant's setting, not
+  available, released (321), the receipt's reversal then refused.
+- **Acceptance:** a receipt naming no type follows the plant; one naming
+  a type goes into it; the value and the WE entry are a receipt's into
+  unrestricted stock; the availability check, the planning run and a pick
+  read the unrestricted stock alone until the release; the reversal takes
+  the quantity out of its type, refused once released.
+- **Later:** a supplier return out of quality inspection or blocked stock;
+  receipts into a type by 501, 561, a stock transport order within a
+  company (S2h) or a customer return (an intercompany order's receipt is a
+  purchase order's 101 and is included); inspection lots and usage decisions; INSMK from the SAP load; the
+  planning run counting inspection stock.
+
 ### S1d Valuation and inventory postings (pilot)
 
 **Capability.** An inventory accountant gives a material its valuation in
