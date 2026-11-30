@@ -318,3 +318,28 @@ func TestRepostingsTogether(t *testing.T) {
 		"entries parked":     {len(apitest.List(t, parked, "items")), 1},
 	}.check(t)
 }
+
+// TestRepostingDecidedByPerson: the agent changes and cancels nothing of
+// its own reposting: the ledger refuses the parked entry to the agent's
+// token, so it still waits for a person, who posts it (ADR-0050 §12,
+// ADR-0058 §12, PO 2026-11-30).
+func TestRepostingDecidedByPerson(t *testing.T) {
+	r := setup(t)
+	id, _ := r.posted(t, "")
+	model := llmtest.New(t, llmtest.Tool(controllingagent.Proposer, proposal(id, 1, r.centers.Sales)), llmtest.Final("Proposed the reposting."))
+	res, err := (&controllingagent.Agent{LLM: model.Runner(), API: r.api}).Repostings(context.Background(), march)
+	if err != nil || len(res.Proposals) != 1 {
+		t.Fatalf("repostings: got %v, %v, want one proposal", res.Proposals, err)
+	}
+	entry := "/v1/parked-journal-entries/" + res.Proposals[0].ParkedEntryID
+	agent := r.Client
+	agent.As = r.Tenant.Agent
+	agent.Problem(403, "ledger.proposal_decided_by_person", "PATCH", entry, `{"header_text": "Changed by the agent"}`, `"1"`)
+	agent.Problem(403, "ledger.proposal_decided_by_person", "POST", entry+":cancel", `{"reason": "Withdrawn by the agent"}`, `"1"`)
+	waiting, _ := r.Must(200, "GET", entry, "", "")
+	posted, _ := r.Must(200, "POST", entry+":post", `{}`, `"1"`)
+	checks{
+		"the entry after the agent's attempts": {fmt.Sprint(waiting["status"], " ", waiting["owner_id"], " ", waiting["version"]), "parked <nil> 1"},
+		"the person's posting":                 {posted["status"], "posted"},
+	}.check(t)
+}

@@ -415,14 +415,31 @@ func editable(ctx context.Context, tx pgx.Tx, p reqctx.Principal, id uuid.UUID, 
 
 // ownerAfter is the owner of a parked entry once the caller acts on it:
 // its owner, alone; a person taking on an entry no person owns (an
-// agent's proposal), who becomes its owner; or the agent or service that
-// parked an entry no person owns, which stays unowned. So the requester an
-// approval excludes is the one person who wrote the entry (T35).
+// agent's proposal), who becomes its owner; or the service that parked an
+// entry no person owns, which stays unowned. So the requester an approval
+// excludes is the one person who wrote the entry (T35). No agent acts on a
+// proposal (proposal): a person decides it (ADR-0058 §12, PO 2026-11-30).
 func ownerAfter(pe ParkedEntry, p reqctx.Principal) (*uuid.UUID, error) {
+	if p.Kind == reqctx.KindAgent && pe.proposal() {
+		return nil, problem.Forbidden("ledger.proposal_decided_by_person",
+			"The parked entry is an agent's proposal, which a person changes, posts or cancels; no agent does, the one that parked it included.")
+	}
 	if owner, ok := takenOn(pe.OwnerID, pe.CreatedBy, p); ok {
 		return owner, nil
 	}
 	return nil, problem.Forbidden("ledger.not_entry_owner", "Only the owner of a parked entry changes, posts or cancels it: the person who parked it or took it on.")
+}
+
+// proposal reports whether the entry is an agent's proposal: parked by an
+// agent and not yet taken on by a person. Every entry an agent parks is
+// one, since parkJournalEntry is x-autonomy: propose for agents and an
+// agent's entry has no owner until a person takes it on (T35d): the close
+// agent's accrual proposals (closing parks them as the agent, ADR-0058
+// §8), the controlling agent's repostings (ADR-0050 §12) and the tax
+// agent's adjustments. So the ledger knows it from the entry alone, with
+// no read of the context that proposed it.
+func (pe ParkedEntry) proposal() bool {
+	return pe.CreatedByKind == reqctx.KindAgent && pe.OwnerID == nil
 }
 
 // takenOn is the owner of what owner owns and createdBy made once p acts

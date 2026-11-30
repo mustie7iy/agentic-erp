@@ -566,8 +566,10 @@ type Invoker interface {
 	// Cancels a parked journal entry in status `parked` for good (status `cancelled`,
 	// `ParkedJournalEntryChanged`); nothing was posted, so nothing is reversed. An entry waiting for
 	// approval is withdrawn first by cancelling its approval request, which returns it to `parked`. Only
-	// its owner cancels it (403 `ledger.not_entry_owner`): the person who parked it, a person taking on an
-	// agent's entry no person owns, or the agent that parked an entry no person has taken on.
+	// its owner cancels it (403 `ledger.not_entry_owner`): the person who parked it, or a person taking on
+	// an agent's entry no person owns. An agent's entry no person has taken on is its proposal, which a
+	// person decides: no agent cancels it, the one that parked it included (403
+	// `ledger.proposal_decided_by_person`, ADR-0058 §12, PO 2026-11-30).
 	//
 	// POST /v1/parked-journal-entries/{id}:cancel
 	CancelParkedJournalEntry(ctx context.Context, request *ReasonInput, params CancelParkedJournalEntryParams) (CancelParkedJournalEntryRes, error)
@@ -8791,7 +8793,9 @@ type Invoker interface {
 	// requester and can never approve it. Requires status `parked` (409 `ledger.invalid_parked_status`)
 	// and the entry's owner (403 `ledger.not_entry_owner`; a person posting an agent's proposal takes it
 	// on). Posting checks the entry again, with the open period (409 `ledger.period_not_open`) and the
-	// rates. Human-only: agents propose, never post.
+	// rates. Human-only: agents propose, never post (`identity.agent_not_allowed`);
+	// `ledger.proposal_decided_by_person` is declared because the owner rule it shares with changing and
+	// cancelling answers it to an agent.
 	//
 	// POST /v1/parked-journal-entries/{id}:post
 	PostParkedJournalEntry(ctx context.Context, params PostParkedJournalEntryParams) (PostParkedJournalEntryRes, error)
@@ -9248,11 +9252,13 @@ type Invoker interface {
 	// A person rejects the close agent's accrual proposal, with a reason (ADR-0058 §8, T64f): its parked
 	// entry is cancelled in the ledger, as `cancelParkedJournalEntry` cancels it and under the ledger's
 	// owner rule (the person rejecting an agent's entry no person has taken on becomes its owner for this;
-	// an entry another person took on is theirs to cancel, 403 `ledger.not_entry_owner`), and the proposal
-	// is `rejected` with who decided, when and why. Only a proposal whose parked entry is still `parked`
-	// is rejected (409 `closing.accrual_not_open`, naming its status, for one pending approval, posted,
-	// reversed or rejected; a posted one is reversed in the ledger). `If-Match` is the proposal's ETag.
-	// Under a lock on the close; a signed-off close whose covered periods are all locked refuses it (409
+	// an entry another person took on is theirs to cancel, 403 `ledger.not_entry_owner`;
+	// `ledger.proposal_decided_by_person` is declared because that rule answers it to an agent, which this
+	// operation refuses first, `identity.agent_not_allowed`), and the proposal is `rejected` with who
+	// decided, when and why. Only a proposal whose parked entry is still `parked` is rejected (409
+	// `closing.accrual_not_open`, naming its status, for one pending approval, posted, reversed or
+	// rejected; a posted one is reversed in the ledger). `If-Match` is the proposal's ETag. Under a lock
+	// on the close; a signed-off close whose covered periods are all locked refuses it (409
 	// `closing.close_signed_off`), and once one of them was unlocked it sets the close open again first.
 	// People only. Since it cancels a ledger entry, besides `closing.accrual.decide` the caller needs
 	// `ledger.entry.park` (`x-also-permissions`). Audited, and published as AccrualProposalRejected (and
@@ -11121,8 +11127,9 @@ type Invoker interface {
 	// `header_text`, and `lines` replaces the lines as a whole. The legal entity does not change. The
 	// entry is checked again as parking checks it. Only its owner changes it (403
 	// `ledger.not_entry_owner`): the person who parked it; a person who changes an agent's entry no person
-	// owns takes it on and becomes its owner; an agent changes only an entry it parked that no person has
-	// taken on.
+	// owns takes it on and becomes its owner. An agent's entry no person has taken on is its proposal,
+	// which a person decides: no agent changes it, the one that parked it included (403
+	// `ledger.proposal_decided_by_person`, ADR-0058 §12, PO 2026-11-30).
 	//
 	// PATCH /v1/parked-journal-entries/{id}
 	UpdateParkedJournalEntry(ctx context.Context, request *ParkedJournalEntryUpdate, params UpdateParkedJournalEntryParams) (UpdateParkedJournalEntryRes, error)
@@ -17130,8 +17137,10 @@ func (c *Client) sendCancelOperation(ctx context.Context, params CancelOperation
 // Cancels a parked journal entry in status `parked` for good (status `cancelled`,
 // `ParkedJournalEntryChanged`); nothing was posted, so nothing is reversed. An entry waiting for
 // approval is withdrawn first by cancelling its approval request, which returns it to `parked`. Only
-// its owner cancels it (403 `ledger.not_entry_owner`): the person who parked it, a person taking on an
-// agent's entry no person owns, or the agent that parked an entry no person has taken on.
+// its owner cancels it (403 `ledger.not_entry_owner`): the person who parked it, or a person taking on
+// an agent's entry no person owns. An agent's entry no person has taken on is its proposal, which a
+// person decides: no agent cancels it, the one that parked it included (403
+// `ledger.proposal_decided_by_person`, ADR-0058 §12, PO 2026-11-30).
 //
 // POST /v1/parked-journal-entries/{id}:cancel
 func (c *Client) CancelParkedJournalEntry(ctx context.Context, request *ReasonInput, params CancelParkedJournalEntryParams) (CancelParkedJournalEntryRes, error) {
@@ -116851,7 +116860,9 @@ func (c *Client) sendPostOutboundDeliveryPartialGoodsIssue(ctx context.Context, 
 // requester and can never approve it. Requires status `parked` (409 `ledger.invalid_parked_status`)
 // and the entry's owner (403 `ledger.not_entry_owner`; a person posting an agent's proposal takes it
 // on). Posting checks the entry again, with the open period (409 `ledger.period_not_open`) and the
-// rates. Human-only: agents propose, never post.
+// rates. Human-only: agents propose, never post (`identity.agent_not_allowed`);
+// `ledger.proposal_decided_by_person` is declared because the owner rule it shares with changing and
+// cancelling answers it to an agent.
 //
 // POST /v1/parked-journal-entries/{id}:post
 func (c *Client) PostParkedJournalEntry(ctx context.Context, params PostParkedJournalEntryParams) (PostParkedJournalEntryRes, error) {
@@ -120805,11 +120816,13 @@ func (c *Client) sendRedeliverWebhookDelivery(ctx context.Context, params Redeli
 // A person rejects the close agent's accrual proposal, with a reason (ADR-0058 §8, T64f): its parked
 // entry is cancelled in the ledger, as `cancelParkedJournalEntry` cancels it and under the ledger's
 // owner rule (the person rejecting an agent's entry no person has taken on becomes its owner for this;
-// an entry another person took on is theirs to cancel, 403 `ledger.not_entry_owner`), and the proposal
-// is `rejected` with who decided, when and why. Only a proposal whose parked entry is still `parked`
-// is rejected (409 `closing.accrual_not_open`, naming its status, for one pending approval, posted,
-// reversed or rejected; a posted one is reversed in the ledger). `If-Match` is the proposal's ETag.
-// Under a lock on the close; a signed-off close whose covered periods are all locked refuses it (409
+// an entry another person took on is theirs to cancel, 403 `ledger.not_entry_owner`;
+// `ledger.proposal_decided_by_person` is declared because that rule answers it to an agent, which this
+// operation refuses first, `identity.agent_not_allowed`), and the proposal is `rejected` with who
+// decided, when and why. Only a proposal whose parked entry is still `parked` is rejected (409
+// `closing.accrual_not_open`, naming its status, for one pending approval, posted, reversed or
+// rejected; a posted one is reversed in the ledger). `If-Match` is the proposal's ETag. Under a lock
+// on the close; a signed-off close whose covered periods are all locked refuses it (409
 // `closing.close_signed_off`), and once one of them was unlocked it sets the close open again first.
 // People only. Since it cancels a ledger entry, besides `closing.accrual.decide` the caller needs
 // `ledger.entry.park` (`x-also-permissions`). Audited, and published as AccrualProposalRejected (and
@@ -138681,8 +138694,9 @@ func (c *Client) sendUpdateOrgUnit(ctx context.Context, request *OrgUnitUpdate, 
 // `header_text`, and `lines` replaces the lines as a whole. The legal entity does not change. The
 // entry is checked again as parking checks it. Only its owner changes it (403
 // `ledger.not_entry_owner`): the person who parked it; a person who changes an agent's entry no person
-// owns takes it on and becomes its owner; an agent changes only an entry it parked that no person has
-// taken on.
+// owns takes it on and becomes its owner. An agent's entry no person has taken on is its proposal,
+// which a person decides: no agent changes it, the one that parked it included (403
+// `ledger.proposal_decided_by_person`, ADR-0058 §12, PO 2026-11-30).
 //
 // PATCH /v1/parked-journal-entries/{id}
 func (c *Client) UpdateParkedJournalEntry(ctx context.Context, request *ParkedJournalEntryUpdate, params UpdateParkedJournalEntryParams) (UpdateParkedJournalEntryRes, error) {

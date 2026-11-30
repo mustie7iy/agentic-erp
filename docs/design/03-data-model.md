@@ -1015,7 +1015,9 @@ Rules enforced in the database:
   gaps in the journal's number ranges. The owner changes a parked entry
   (`PATCH`, lines replaced as a whole) or cancels it (`:cancel`) while it
   is parked (T35d); a person who changes or cancels an agent's proposal
-  takes it on, and an agent acts only on its own unowned proposals.
+  takes it on, and no agent changes or cancels an agent's unowned
+  proposal, its own included (403 `ledger.proposal_decided_by_person`,
+  T64p, PO 2026-11-30).
   Posting it (`:post`, people only, T35e) asks the approval policy: within
   its company's `manual_entry_approval_limit` it is posted at once, above it
   a `manual_entry` request is opened, raised by the owner, who can never

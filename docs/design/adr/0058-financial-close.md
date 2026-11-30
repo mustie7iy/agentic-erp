@@ -1969,7 +1969,8 @@ default, for the product owner to overrule:
   `takenOn`): the proposal then reads `modified` or `rejected` without a
   person's decision. Only its tools keep the close agent from those three;
   the gap is a tracker leaf (src review:batch96), not changed here, since
-  closing it changes the ledger's owner rule for every agent.
+  closing it changes the ledger's owner rule for every agent. Closed by
+  T64p (below; PO 2026-11-30).
 - **What the test checks.** Each of the agent's tools is a read or one of
   its two proposals (`x-autonomy: propose`); every write of `closing`'s
   paths, and every write whose operation names a journal entry, a fiscal
@@ -2012,3 +2013,63 @@ what each holds; it blocks the sign-off as every check does. A stored
 close configuration is not given it on upgrade: a check runs only where a
 template names it (batch 103F, ADR-0064 As built T60p default 7).
 ADR-0064's As built T60p records what counts and the defaults.
+
+**T64p (the ledger refuses an agent's proposal to agents; batch 104F,
+agentpark; PO 2026-11-30, question 1).** The product owner decided that
+the ledger, not only an agent's tools, refuses an agent's change or
+cancel of the parked entry behind its own proposal (the review:batch96
+leaf above). Built in the ledger's owner rule (`internal/ledger`
+parked.go `ownerAfter`): an agent principal acting on a parked entry
+that is an agent's proposal is answered 403
+`ledger.proposal_decided_by_person` by `updateParkedJournalEntry`,
+`cancelParkedJournalEntry` and, behind its `x-agent: false`,
+`postParkedJournalEntry`; the code is declared on those three and on
+`rejectAccrualProposal` (also `x-agent: false`), which cancels through
+the same rule. Decided by
+default, for the product owner to overrule:
+- **What a proposal is: the entry itself, no link.** Every entry an agent
+  parks is a proposal: `parkJournalEntry` is `x-autonomy: propose`, and an
+  agent's entry has no owner until a person takes it on (T35d). The close
+  agent's accruals (closing parks them as the agent through
+  `ledger.ParkedEntries.Park`, §8), the controlling agent's repostings
+  (`parkJournalEntry`, reference `RP …`, ADR-0050 §12) and the tax agent's
+  adjustments (`parkJournalEntry`) are all such entries, and so is any
+  other agent's, an agent host's through `erp mcp` (step 103) included. So the ledger knows a proposal from the entry alone
+  (`created_by_kind = 'agent'` and no `owner_id`, `ParkedEntry.proposal`):
+  no read of closing or controlling, no new dependency, no column and no
+  migration. The alternative the brief named, a column marking the entry
+  "backs a proposal", would hold what those two columns already say.
+- **Any agent, not only the proposing one.** §12 says a person decides,
+  so every agent is refused, the one that parked it included, whatever its
+  level. Before T64p only the proposing agent could act on it (the owner
+  rule's third case); now none can, and an agent acting on any other
+  entry (a person's, one a person took on, a service's) keeps
+  `ledger.not_entry_owner` as before.
+- **The proposal's state.** The check runs after the lock, If-Match and
+  the status check (`editable`), so an entry no longer `parked` still
+  answers 409 `ledger.invalid_parked_status`, and once a person has taken
+  the entry on it is that person's (`ledger.not_entry_owner` to an agent).
+- **People keep today's rights.** A person changes, posts or cancels an
+  agent's proposal and takes it on as before; `rejectAccrualProposal`
+  cancels it as the person; services (the ERP's limits and templates)
+  are unchanged. Tests: `ledger.TestParkedEntryOwners` (the agent that
+  parked it and another agent refused, a person taking it on by a change
+  and by a cancel), `ledger.TestProposalDecidedByPerson` (agents of the
+  types `close`, `controlling` and `tax` refused with their own tokens at
+  level 2, a person cancelling after them),
+  `closeagent.TestAccrualDecidedByPerson` (after a run, the agent's token
+  refused; the proposal still `proposed`, then `rejected` by a person's
+  cancel), `controllingagent.TestRepostingDecidedByPerson` (refused, then
+  posted by a person), and the acceptance and rejection paths unchanged:
+  `closing.TestRejectAccrualProposal`, `TestRejectAccrualProposalOwner`,
+  `TestAccrualStatuses`, `controllingagent.TestRepostings`.
+- **The operations' autonomy is unchanged.** `updateParkedJournalEntry`
+  and `cancelParkedJournalEntry` stay `x-autonomy: propose`, so no agent's
+  tool catalogue, never list or evaluation suite changes (the product
+  owner: nothing else changes for agents); the refusal is the ledger's,
+  deterministic, behind every agent's `TestNever`. Making them human-only
+  in the contract is the alternative, a change to every agent's surface.
+- **Walkthrough.** `close_accrual_decisions` (step_close): after the agent
+  is refused rejecting its second proposal, it is refused cancelling that
+  proposal's parked entry (403 `ledger.proposal_decided_by_person`);
+  Carla then rejects it as before.
