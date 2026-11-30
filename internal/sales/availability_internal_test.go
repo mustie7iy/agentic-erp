@@ -49,7 +49,7 @@ func TestConfirm(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			s := stockLeft{left: map[uuid.UUID]*big.Rat{m.ID: money.ParseRat(c.free)}, unknown: map[uuid.UUID]bool{m.ID: c.unknown}}
 			c.item.MaterialID = &m.ID
-			p := s.confirm(c.item, m, leadTime{}, false, false)
+			p := s.confirm(c.item, m, leadTime{}, false, false, nil)
 			if p.confirmed != c.want {
 				t.Errorf("confirmed: got %s, want %s", p.confirmed, c.want)
 			}
@@ -141,7 +141,7 @@ func TestConfirmOnTheLeadTime(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			s := stockLeft{left: map[uuid.UUID]*big.Rat{m.ID: money.ParseRat(c.free)}, unknown: map[uuid.UUID]bool{}}
 			c.item.MaterialID = &m.ID
-			p := s.confirm(c.item, m, c.lt, c.hasLead, false)
+			p := s.confirm(c.item, m, c.lt, c.hasLead, false, nil)
 			if p.confirmed != c.want {
 				t.Errorf("confirmed: got %s, want %s", p.confirmed, c.want)
 			}

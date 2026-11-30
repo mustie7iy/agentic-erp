@@ -18,12 +18,14 @@ import (
 // part on it where that part is on the same footing and left unconfirmed
 // where it would need a second part; a cut takes the later line first,
 // then the first line; what was left unconfirmed is checked with the
-// rest; what is delivered stays confirmed.
+// rest; what is delivered stays confirmed. A later part whose day the
+// requested date has since reached is not later any more.
 func TestQuantityChangeKeepsThePromise(t *testing.T) {
 	m := materials.Material{ID: uuid.New(), BaseUnit: "EA"}
 	ends, sooner := time.Date(2099, 1, 11, 0, 0, 0, 0, time.UTC), time.Date(2099, 1, 4, 0, 0, 0, 0, time.UTC)
 	later, reached, short := leadTime{days: 10, ends: ends, later: true}, leadTime{days: 10, ends: ends, reached: true}, leadTime{days: 10, ends: ends}
 	q := func(s string) *string { return &s }
+	asked := time.Date(2099, 1, 20, 0, 0, 0, 0, time.UTC)
 	item := func(quantity, delivered, confirmed string, part *LeadPart) OrderItem {
 		return OrderItem{Item: Item{Quantity: quantity, Unit: "EA"}, Delivered: delivered, Confirmed: q(confirmed), LeadTime: part}
 	}
@@ -34,30 +36,35 @@ func TestQuantityChangeKeepsThePromise(t *testing.T) {
 		lt       leadTime
 		want     string // what it confirms, and what of it rests on the lead time ("-": nothing) "until" the day
 		wantLeft string
+		asked    *time.Time // the order's requested delivery date, nil for none
 	}{
 		{"raised, stock left since: the promise kept, the added quantity later", "4", item("8", "0", "6", nil), later,
-			"8, 2 until 2099-01-11 later", "-4"},
-		{"raised, the stock holds the added quantity", "10", item("8", "0", "6", nil), later, "8, -", "2"},
+			"8, 2 until 2099-01-11 later", "-4", nil},
+		{"raised, the stock holds the added quantity", "10", item("8", "0", "6", nil), later, "8, -", "2", nil},
 		{"raised, its later line on the day the rest is confirmed: one later line", "4",
-			item("14", "0", "12", &LeadPart{Quantity: "2", Date: ends, Later: true}), later, "14, 4 until 2099-01-11 later", "-10"},
+			item("14", "0", "12", &LeadPart{Quantity: "2", Date: ends, Later: true}), later, "14, 4 until 2099-01-11 later", "-10", nil},
 		{"raised, its later line sooner: kept, the added quantity unconfirmed", "4",
-			item("14", "0", "12", &LeadPart{Quantity: "2", Date: sooner, Later: true}), later, "12, 2 until 2099-01-04 later", "-8"},
+			item("14", "0", "12", &LeadPart{Quantity: "2", Date: sooner, Later: true}), later, "12, 2 until 2099-01-04 later", "-8", nil},
 		{"raised, its part in time and the rest later: the rest unconfirmed", "4",
-			item("14", "0", "12", &LeadPart{Quantity: "8", Date: sooner}), later, "12, 8 until 2099-01-04", "-8"},
+			item("14", "0", "12", &LeadPart{Quantity: "8", Date: sooner}), later, "12, 8 until 2099-01-04", "-8", nil},
 		{"raised, its part in time and the rest in time: one part until the later day", "4",
-			item("14", "0", "12", &LeadPart{Quantity: "8", Date: sooner}), reached, "14, 10 until 2099-01-11", "-10"},
+			item("14", "0", "12", &LeadPart{Quantity: "8", Date: sooner}), reached, "14, 10 until 2099-01-11", "-10", nil},
 		{"lowered: the later line first", "8", item("10", "0", "12", &LeadPart{Quantity: "4", Date: ends, Later: true}), later,
-			"10, 2 until 2099-01-11 later", "-2"},
+			"10, 2 until 2099-01-11 later", "-2", nil},
 		{"lowered past the later line: the first line next", "8", item("7", "0", "12", &LeadPart{Quantity: "4", Date: ends, Later: true}), later,
-			"7, -", "1"},
-		{"lowered, what was left unconfirmed checked with the stock", "9", item("10", "0", "6", nil), short, "9, -", "0"},
+			"7, -", "1", nil},
+		{"lowered, what was left unconfirmed checked with the stock", "9", item("10", "0", "6", nil), short, "9, -", "0", nil},
 		{"raised, part of it delivered: the delivered part stays confirmed", "0",
-			item("10", "6", "8", &LeadPart{Quantity: "2", Date: ends, Later: true}), later, "10, 4 until 2099-01-11 later", "-4"},
+			item("10", "6", "8", &LeadPart{Quantity: "2", Date: ends, Later: true}), later, "10, 4 until 2099-01-11 later", "-4", nil},
+		{"raised, asked for since after its later line's day: the part not later, the rest joins it", "4",
+			item("13", "0", "12", &LeadPart{Quantity: "2", Date: sooner, Later: true}), reached, "13, 3 until 2099-01-11", "-9", &asked},
+		{"raised with stock, asked for since after its later line's day: the stock takes the part's place", "11",
+			item("13", "0", "12", &LeadPart{Quantity: "2", Date: sooner, Later: true}), reached, "13, 2 until 2099-01-11", "-2", &asked},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			s := stockLeft{left: map[uuid.UUID]*big.Rat{m.ID: money.ParseRat(c.free)}, unknown: map[uuid.UUID]bool{}}
 			c.item.MaterialID = &m.ID
-			p := s.confirm(c.item, m, c.lt, true, false)
+			p := s.confirm(c.item, m, c.lt, true, false, c.asked)
 			if got := p.confirmed + ", " + leadOf(p.lead); got != c.want {
 				t.Errorf("got %s, want %s", got, c.want)
 			}
@@ -79,7 +86,7 @@ func TestKeptPromiseInAUnitTheMaterialLacks(t *testing.T) {
 	it := OrderItem{Item: Item{Quantity: "2", Unit: "BOX", MaterialID: &m.ID}, Delivered: "0", Confirmed: &confirmed,
 		LeadTime: &LeadPart{Quantity: "2", Date: ends}}
 	s := stockLeft{left: map[uuid.UUID]*big.Rat{m.ID: money.ParseRat("10")}, unknown: map[uuid.UUID]bool{}}
-	p := s.confirm(it, m, leadTime{days: 10, ends: ends, reached: true}, true, false)
+	p := s.confirm(it, m, leadTime{days: 10, ends: ends, reached: true}, true, false, nil)
 	if got := p.confirmed + ", " + leadOf(p.lead); got != "2, 1 until 2099-01-11" {
 		t.Errorf("got %s, want 2, 1 until 2099-01-11", got)
 	}

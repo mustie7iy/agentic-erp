@@ -104,7 +104,9 @@ func TestRaiseOnALaterDay(t *testing.T) {
 // asked for sooner and raised, the added box joins the later line; on
 // the 9th, asked for after the later line's day and raised, the item is
 // in one line on the new date and the box added, which the lead time from
-// the 9th would confirm later still, is left unconfirmed.
+// the 9th would confirm later still, is left unconfirmed; asked for after
+// the lead time from the 9th ends, the item is confirmed in full in one
+// line, its part on the lead time (no longer later) joined by the box.
 func TestRaiseAndRedate(t *testing.T) {
 	day := func(s string) *time.Time {
 		d, err := time.Parse(time.DateOnly, s)
@@ -121,13 +123,19 @@ func TestRaiseAndRedate(t *testing.T) {
 	}{
 		{"on the day, asked for sooner", checkedOn, "2099-01-04", "13 BOX: 1:2099-01-04 10 BOX + 2:2099-01-11 3 BOX"},
 		{"on the 9th, asked for after the later line", time.Date(2099, 1, 9, 12, 0, 0, 0, time.UTC), "2099-01-15", "12 BOX: 1:2099-01-15 12 BOX"},
+		{"on the 9th, asked for after the lead time from the 9th", time.Date(2099, 1, 9, 12, 0, 0, 0, time.UTC), "2099-01-20",
+			"13 BOX: 1:2099-01-20 13 BOX; 3 BOX until 2099-01-19"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			e := confirmingLater(t)
 			id := e.askedFor(t, "2099-01-05", e.ofMaterial(e.bracket, "12 BOX"))
 			e.confirmedOn(t, id)
 			o := e.changedAt(t, c.at, id, sales.OrderChangeInput{Items: boxes("13"), DeliveryDateSet: true, DeliveryDate: day(c.date)})
-			if got := confirmedOf(t, o) + ": " + linesOf(t, o); got != c.want {
+			got := confirmedOf(t, o) + ": " + linesOf(t, o)
+			if strings.Contains(c.want, ";") {
+				got += "; " + onLeadOf(t, o)
+			}
+			if got != c.want {
 				t.Errorf("got %s, want %s", got, c.want)
 			}
 		})

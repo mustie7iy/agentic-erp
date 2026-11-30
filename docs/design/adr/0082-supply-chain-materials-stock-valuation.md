@@ -2801,8 +2801,14 @@ quantity" confirmation, from memory, for the SAP specialist):
   promise never moved later): an item whose quantity changes keeps its
   promise as above, its first line on the new requested date and a later
   line on its day (on the requested date's line once the date reaches
-  it), and its rest is checked for the new date. A change of the date
-  alone keeps S2j4's rule (`redated`).
+  it), and its rest is checked for the new date. A later part whose day
+  the requested date has reached is read as the schedule lines read it
+  (`OrderItem.later`): not later, so the stock takes its place as for a
+  part in time, a rest in time joins it, and it is written back without
+  `lead_time_later` (review round 1: on the 9th, an order moved to the
+  20th and raised by one box is confirmed in full, 3 on the lead time
+  until the 19th, `TestRaiseAndRedate`). A change of the date alone
+  keeps S2j4's rule (`redated`).
 - **Unchanged**: the check itself (what counts as stock, the lead time,
   later confirmation, the materials' locks and their order, item order),
   the demand it counts, the refusals, the audit record (`availability`

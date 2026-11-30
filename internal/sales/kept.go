@@ -2,6 +2,7 @@ package sales
 
 import (
 	"math/big"
+	"time"
 
 	"github.com/mustie7iy/agentic-erp/internal/money"
 )
@@ -9,28 +10,28 @@ import (
 // A quantity change keeps the promise (S2j5; product owner 2026-11-30;
 // ADR-0082 As built S2j5). A change that raises a confirmed item's
 // quantity keeps what the item was promised, each schedule line on its
-// day, and checks only the quantity added (with any part its last check
-// left unconfirmed) for availability, by the existing rules: the stock
-// the item's promise does not take, then the lead time where it decides
+// day, since a customer plans on the dates already given, and checks
+// only the quantity added (with any part its last check left
+// unconfirmed) for availability, by the existing rules: the stock the
+// item's promise does not take, then the lead time where it decides
 // (S2j2, S2j3). A change that lowers it takes the quantity off the latest
-// line first. Before, a check of the changed item judged all of it again
-// from the change's day, so a part on the lead time could move to a later
-// day, and stock that left the plant since moved promised quantity from
-// the requested date onto the lead time. A change of the requested date
-// alone keeps S2j4's rule (redated).
+// line first, so the earliest promises stand. A change of the requested
+// date alone keeps S2j4's rule (redated).
 
 // keptPromise is what an item checked again keeps of its promise, at its
 // quantity now: what it confirmed, up to that quantity, and its part on
 // the lead time (nil: none) on its day, less what a lower quantity takes
 // off, which is taken from that part first, as it is the latest schedule
 // line or, not later, the part no stock holds. A part on the requested
-// date's line (not later) rests on the lead time only as far as the stock
+// date's line (not later, or later on a day the order's requested date,
+// requested, has since reached, as OrderItem.later reads it, so it is
+// treated as not later from here on) rests on the lead time only as far as the stock
 // does not reach (reach, nil: not known) what is kept, so stock that
 // arrived since takes its place, as S2j2 has it; a later line stays as it
 // is, since bringing it forward as stock arrives is a recheck, Later.
 // What is delivered stays confirmed: the quantity is never below it
 // (notBelowDelivered), and it is taken from the earliest line.
-func keptPromise(it OrderItem, quantity, reach *big.Rat) (*big.Rat, *LeadPart) {
+func keptPromise(it OrderItem, quantity, reach *big.Rat, requested *time.Time) (*big.Rat, *LeadPart) {
 	if it.Confirmed == nil {
 		return new(big.Rat), nil
 	}
@@ -40,14 +41,15 @@ func keptPromise(it OrderItem, quantity, reach *big.Rat) (*big.Rat, *LeadPart) {
 	if l == nil {
 		return kept, nil
 	}
+	later := it.later(requested) != nil
 	part := new(big.Rat).Sub(money.ParseRat(l.Quantity), new(big.Rat).Sub(confirmed, kept))
-	if !l.Later && reach != nil {
+	if !later && reach != nil {
 		part = money.MinRat(part, new(big.Rat).Sub(kept, reach))
 	}
 	if part.Sign() <= 0 {
 		return kept, nil
 	}
-	return kept, &LeadPart{Quantity: money.PlainQuantity(part), Date: l.Date, Later: l.Later}
+	return kept, &LeadPart{Quantity: money.PlainQuantity(part), Date: l.Date, Later: later}
 }
 
 // rest confirms what of the item's quantity its kept promise (kept, with
