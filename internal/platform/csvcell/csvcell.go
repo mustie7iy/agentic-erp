@@ -42,10 +42,22 @@ func Safe(v string) string {
 	if v == "" || numeric.MatchString(v) {
 		return v
 	}
-	if first, _ := utf8.DecodeRuneInString(v); strings.ContainsRune(formulaStarts, first) {
-		v = "'" + v
+	return `"` + strings.ReplaceAll(Neutral(v), `"`, `""`) + `"`
+}
+
+// Neutral is a text kept as text by a spreadsheet, as Safe keeps it but
+// unquoted: a number or a date as it is, a text that begins as a formula
+// does with a leading apostrophe, any other as it is. A file whose
+// format forbids quoting writes it (the FTA VAT Audit File, whose fields
+// hold no comma: ADR-0061 As built T65g).
+func Neutral(v string) string {
+	if v == "" || numeric.MatchString(v) {
+		return v
 	}
-	return `"` + strings.ReplaceAll(v, `"`, `""`) + `"`
+	if first, _ := utf8.DecodeRuneInString(v); strings.ContainsRune(formulaStarts, first) {
+		return "'" + v
+	}
+	return v
 }
 
 // Write writes the byte order mark and the rows, each cell Safe, the

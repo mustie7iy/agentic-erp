@@ -49,3 +49,23 @@ func IssuedInvoices(ctx context.Context, legalEntity uuid.UUID, from, to time.Ti
 	}
 	return out, nil
 }
+
+// PostedInvoices lists a company's posted customer invoices, debit memos
+// and credit memos dated from through to, each with its items, in the
+// request's transaction, by date, document number and id: the supplies
+// the tax filing context's FTA VAT Audit File lists (ADR-0061 As built
+// T65g). A reversed document is not listed, as IssuedInvoices lists none.
+// The caller applies company access.
+func PostedInvoices(ctx context.Context, legalEntity uuid.UUID, from, to time.Time) ([]Invoice, error) {
+	tx, _, err := reqctx.Request(ctx)
+	if err != nil {
+		return nil, err
+	}
+	rows, _ := tx.Query(ctx, invoiceSelect+` WHERE i.legal_entity_id = $1 AND i.status = 'posted' AND i.invoice_date BETWEEN $2 AND $3
+		ORDER BY i.invoice_date, i.document_number, i.id`, legalEntity, from, to)
+	out, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (Invoice, error) { return scanInvoice(r) })
+	if err != nil {
+		return nil, fmt.Errorf("receivables: list the posted documents of %s with their items: %w", legalEntity, err)
+	}
+	return out, nil
+}

@@ -342,8 +342,18 @@ func Controlling(cfg Config) *controlling.Endpoints {
 
 // taxFiling is the tax filing context as the API wires it.
 func taxFiling(cfg Config, library *countrypack.Library) *taxfiling.Endpoints {
+	e := TaxAuditFiles(cfg)
+	e.Items, e.Packs, e.Approvals, e.Periods = ledger.TaxItems{}, library, opener(), ledger.ReturnPeriods{Releases: payments.PeriodReleases{}}
+	return e
+}
+
+// TaxAuditFiles is the tax filing context as its audit file writer needs
+// it (ADR-0061 As built T65g): the registrations, the object store and
+// what an FTA VAT Audit File reads.
+func TaxAuditFiles(cfg Config) *taxfiling.Endpoints {
 	return &taxfiling.Endpoints{Pages: cfg.Pages, LegalEntities: tenancy.Directory{}, Settings: configuration.Settings{}, Now: cfg.Now,
-		Items: ledger.TaxItems{}, Packs: library, Approvals: opener(), Periods: ledger.ReturnPeriods{Releases: payments.PeriodReleases{}}}
+		Objects: cfg.Objects, Sources: auditSources{keys: cfg.FieldKeys}, Codes: ledger.Accounts{}, Keys: cfg.FieldKeys, Product: auditProduct(),
+		People: LedgerPeople{}}
 }
 
 // loopbackOf is cfg's loopback, or a new one.

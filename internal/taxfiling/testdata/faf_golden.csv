@@ -1,0 +1,30 @@
+TaxablePersonNameEn,TaxablePersonNameAr,TRN,TaxAgencyName,TAN,TaxAgentName,TAAN,PeriodStart,PeriodEnd,FAFCreationDate,ProductVersion,FAFVersion
+Maple Gulf Trading,,100234567800003,,,,,01-03-2026,31-03-2026,02-04-2026,agentic-erp test,FAFv1.0.0
+SupplierName,SupplierCountry,SupplierTRN,InvoiceDate,InvoiceNo,PermitNo,TransactionID,LineNo,ProductDescription,PurchaseValueAED,VATValueAED,TaxCode,FCYCode,PurchaseFCY,VATFCY
+Gulf Office Supplies LLC,United Arab Emirates,100555666700003,05-03-2026,INV-77,,SI100000,1,Office chairs,1000.00,50.00,SR,XXX,0.00,0.00
+Gulf Office Supplies LLC,United Arab Emirates,100555666700003,05-03-2026,INV-77,,SI100000,2,Desks,2000.00,100.00,SR,XXX,0.00,0.00
+PurchaseTotalAED,VATTotalAED,TransactionCountTotal
+3000.00,150.00,1
+Customer Name,CustomerCountry,CustomerTRN,InvoiceDate,InvoiceNo,TransactionID,LineNo,ProductDescription,SupplyValueAED,VATValueAED,TaxCode,Country,FCYCode,SupplyFCY,VATFCY
+Desert Rose Retail LLC,United Arab Emirates,100987654300003,10-03-2026,CI100000,CI100000,1,Office fit-out,10000.00,500.00,SR,,XXX,0.00,0.00
+Desert Rose Retail LLC,United Arab Emirates,100987654300003,10-03-2026,CI100000,CI100000,2,Furniture export documents,2000.00,0.00,ZR,,XXX,0.00,0.00
+Acme  Inc.,United States,,12-03-2026,CI100001,CI100001,1,'=Export of chairs,3672.50,0.00,ZR,,USD,1000.00,0.00
+Desert Rose Retail LLC,United Arab Emirates,100987654300003,15-03-2026,CI100002,CI100002,1,Fit-out discount,-1000.00,-50.00,SR,,XXX,0.00,0.00
+SupplyTotalAED,VATTotalAED,TransactionCountTotal
+14672.50,450.00,3
+TransactionDate,AccountID,AccountName,TransactionDescription,Name,TransactionID,SourceDocumentID,SourceType,Debit,Credit,Balance
+05-03-2026,140000,Input Tax,Supplier invoice SI100000,,5000-2026-KR-100000,INV-77,AP,150.00,0.00,150.00
+05-03-2026,211000,Accounts Payable - Domestic,Supplier invoice SI100000,Gulf Office Supplies LLC,5000-2026-KR-100000,INV-77,AP,0.00,3150.00,-3150.00
+05-03-2026,520000,Office Supplies,Office chairs,,5000-2026-KR-100000,INV-77,AP,1000.00,0.00,1000.00
+05-03-2026,520000,Office Supplies,Desks,,5000-2026-KR-100000,INV-77,AP,2000.00,0.00,3000.00
+10-03-2026,120000,Trade receivables,Customer invoice CI100000,Desert Rose Retail LLC,5000-2026-DR-100000,CI100000,AR,12500.00,0.00,12500.00
+10-03-2026,240000,VAT payable,Customer invoice CI100000,,5000-2026-DR-100000,CI100000,AR,0.00,500.00,-500.00
+10-03-2026,400000,Sales Revenue,Office fit-out,,5000-2026-DR-100000,CI100000,AR,0.00,10000.00,-10000.00
+10-03-2026,400000,Sales Revenue,Furniture export documents,,5000-2026-DR-100000,CI100000,AR,0.00,2000.00,-12000.00
+12-03-2026,120000,Trade receivables,Customer invoice CI100001,Acme  Inc.,5000-2026-DR-100001,CI100001,AR,3672.50,0.00,16172.50
+12-03-2026,400000,Sales Revenue,'=Export of chairs,,5000-2026-DR-100001,CI100001,AR,0.00,3672.50,-15672.50
+15-03-2026,120000,Trade receivables,Customer credit memo CI100002,Desert Rose Retail LLC,5000-2026-DG-100000,CI100002,AR - Cancel,0.00,1050.00,15122.50
+15-03-2026,240000,VAT payable,Customer credit memo CI100002,,5000-2026-DG-100000,CI100002,AR - Cancel,50.00,0.00,-450.00
+15-03-2026,400000,Sales Revenue,Fit-out discount,,5000-2026-DG-100000,CI100002,AR - Cancel,1000.00,0.00,-14672.50
+TotalDebit,TotalCredit,TransactionCountTotal,GLTCurrency
+20372.50,20372.50,4,AED
