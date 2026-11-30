@@ -107,3 +107,34 @@ func leadOf(l *LeadPart) string {
 	}
 	return out
 }
+
+// TestRedated (S2j4): an item checked again for its date alone keeps
+// what it had confirmed; in a unit the material lacks it keeps what
+// rested on the lead time, on its day, as no stock can be counted, and
+// one with nothing on the lead time and a date the lead time does not
+// decide gets nothing onto it.
+func TestRedated(t *testing.T) {
+	m := materials.Material{ID: uuid.New(), BaseUnit: "EA"}
+	ends, sooner := time.Date(2099, 1, 11, 0, 0, 0, 0, time.UTC), time.Date(2099, 1, 4, 0, 0, 0, 0, time.UTC)
+	q := func(s string) *string { return &s }
+	for _, c := range []struct {
+		name string
+		item OrderItem
+		lt   leadTime
+		want string
+	}{
+		{"a unit the material lacks", OrderItem{Item: Item{Quantity: "5", Unit: "BOX"}, Delivered: "0", Confirmed: q("2"),
+			LeadTime: &LeadPart{Quantity: "1", Date: sooner}}, leadTime{days: 10, ends: ends, reached: true}, "2, 1 until 2099-01-04"},
+		{"nothing on the lead time, not decided by it", OrderItem{Item: Item{Quantity: "12", Unit: "EA"}, Delivered: "0", Confirmed: q("10")},
+			leadTime{days: 10, ends: ends}, "10, -"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			s := stockLeft{left: map[uuid.UUID]*big.Rat{m.ID: money.ParseRat("4")}, unknown: map[uuid.UUID]bool{}}
+			c.item.MaterialID = &m.ID
+			p := s.confirm(c.item, m, c.lt, true, true, nil)
+			if got := p.confirmed + ", " + leadOf(p.lead); got != c.want {
+				t.Errorf("got %s, want %s", got, c.want)
+			}
+		})
+	}
+}
