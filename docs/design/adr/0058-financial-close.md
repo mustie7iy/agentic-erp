@@ -2008,5 +2008,7 @@ is: the closing context reads controlling's published port
 in `internal/app`), so it stays a leaf. The check passes when no released
 internal order of the company holds a balance up to the close's period in
 the leading ledger, counting them and naming the first 20 by code with
-what each holds; it blocks the sign-off as every check does. ADR-0064's
-As built T60p records what counts and the defaults.
+what each holds; it blocks the sign-off as every check does. A stored
+close configuration is not given it on upgrade: a check runs only where a
+template names it (batch 103F, ADR-0064 As built T60p default 7).
+ADR-0064's As built T60p records what counts and the defaults.

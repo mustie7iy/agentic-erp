@@ -1672,6 +1672,19 @@ that is not used.
   = 2,100.00; Alex reverses the carpet's entry, so the order's costs are
   CAD 1,500.00 again for `step_order_settlement` (whose totals now count
   the carpet's debit and its reversal's credit).
+- **Checked at integration (batch 103F).** Merged beside T60p and
+  batch 102F's run reversal (T60n); the migrations are renumbered by
+  name to 000525 (NOT VALID) and 000526 (VALIDATE), in that order. A
+  year's supplement and return after a run's reversal are held to the
+  actual the availability check reads after it: the reversal gives the
+  order its costs back in the settlement's fiscal year, and the year's
+  return may take back only the year's budget less that actual
+  (`TestSettlementRunReversalBudget`, extended). A `set` change the
+  previous version writes during a rolling release reads as an original
+  one (`TestInternalOrderBudgetFiguresFromHistory`, "set changes").
+  `step_order_budget`'s carpet is posted and reversed on the same day,
+  so the order holds CAD 1,500.00 for `step_order_settlement` and
+  nothing it adds is left unsettled for `step_close`'s settlement check.
 
 ### T60p: settlement as a close task (no migration)
 An item of the leaf "later: order settlement variants". SAP S/4HANA's
@@ -1735,6 +1748,13 @@ period, stated from memory for the specialist to confirm.
      check is a statement about the moment it ran). Taking the orders
      FOR SHARE in the sign-off would also invert the order settlements
      lock in (the order FOR UPDATE, then the period).
+  7. A stored close configuration is not given the check on upgrade
+     (batch 103F): a check runs only where a template names it, and
+     templates are each tenant's configuration (a tier 2 change); this
+     build has no built-in template, so an existing tenant's closes keep
+     their tasks and a tenant adds `internal_orders_settled` as it added
+     the others. Closes created before such a change keep the tasks they
+     were created with.
 - **One selection.** The check and a run share `runSelection`
   (settlementrun.go): the run's orders named or released holding a
   balance, the check passing `laterLeftOut` for default 2, so a change
@@ -1751,3 +1771,14 @@ period, stated from memory for the specialist to confirm.
   depreciation check): the template gains `SETTLED`; a new order of
   Maple holding a cost of the period fails the check, named with its
   cost; a settlement run of the period settles it and the check passes.
+- **Checked at integration (batch 103F).** Merged beside T60o (budget
+  supplements and returns) and batch 102F's run reversal (T60n). The
+  leaf, also named T60o by its lane, is T60p. A reversed run's orders are
+  counted by the check again and selected again by a new run of the
+  period, which leaves only the order it refused
+  (`TestSettlementRunReversed`, "the orders settled again", extended);
+  the concurrent `TestSettlementRunReversalBesideANewRun` passes on the
+  merged tree. In the walkthrough, T60o's carpet in `step_order_budget`
+  is posted and reversed, step 51 settles every order up to the period,
+  so `close_settlement` finds only its own order, and the sign-off at the
+  close passes.
