@@ -20264,7 +20264,8 @@ step_tax_audit_file() {
   expect "the company's row" "$(sed -n 2p "$WORK/faf.txt" | cut -d, -f1,3,8,12)" "Maple Gulf Trading,100123456789003,${from:8:2}-${from:5:2}-${from:0:4},FAFv1.0.0"
   say "Step 41's purchases by their Appendix 3 codes: the blocked staff entertainment (VB5) a standard-rated purchase"
   say "SR, the mobile phones under the domestic reverse charge (DR5) RC, its VAT the 5% Maple Gulf accounts for itself:"
-  # the supplier table's rows (15 fields) whose InvoiceNo is step 41's
+  # the 15-field listing rows whose InvoiceNo is step 41's supplier
+  # reference (GOI-1003, GOI-1004; customer invoices are numbered CI…)
   awk -F, 'NF == 15 && $5 ~ /^GOI-100[34]$/' "$WORK/faf.txt" | cut -d, -f1,5,10-13 | sed 's/^/  /'
   expect "GOI-1004's line" "$(awk -F, 'NF == 15 && $5 == "GOI-1004"' "$WORK/faf.txt" | cut -d, -f10-13)" "1000.00,50.00,SR,XXX"
   expect "GOI-1003's line" "$(awk -F, 'NF == 15 && $5 == "GOI-1003"' "$WORK/faf.txt" | cut -d, -f10-13)" "2000.00,100.00,RC,XXX"
