@@ -134,8 +134,10 @@ type reasonChange struct {
 // difference of the item's latest count (countReason). It sets each on
 // its item of the document and returns those that differ from the
 // count's, in the request's order. Every item of a counted document is
-// counted.
+// counted. The items are copied first, so the caller's document, which
+// shares them, keeps the count's reasons.
 func postingReasons(d *CountDocument, reasons []DifferenceReason, r refs) ([]reasonChange, error) {
+	d.Items = slices.Clone(d.Items)
 	var out []reasonChange
 	seen := map[int]bool{}
 	for i, rs := range reasons {
