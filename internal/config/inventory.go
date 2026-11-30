@@ -35,9 +35,11 @@ type MovementReason struct {
 
 // ReasonMovementTypes are the movement types a reason is configured for:
 // the ones a person posts as a material document (inventory's
-// movementType.byPerson, which inventory's tests hold this list to). A
+// movementType.byPerson) and a count's differences (701 a gain, 702 a
+// loss, S2d3: the reason a person names with the count; inventory's
+// movementType.count), which inventory's tests hold this list to. A
 // reversal carries its original's reasons and is configured with none.
-var ReasonMovementTypes = []string{"201", "301", "311", "321", "322", "343", "344", "349", "350", "501", "551", "561"}
+var ReasonMovementTypes = []string{"201", "301", "311", "321", "322", "343", "344", "349", "350", "501", "551", "561", "701", "702"}
 
 // MaxMovementReasons bounds a movement type's reasons.
 const MaxMovementReasons = 100
@@ -75,10 +77,11 @@ func (i Inventory) ReasonRequired(movementType string) bool {
 	return t.ReasonRequired
 }
 
-// inventory checks the movement types' reasons: each movement type one a
-// person posts and once; at most MaxMovementReasons reasons of a type,
-// each a code once in it and a description of 1 to 80 characters; and a
-// type that requires a reason has one to name.
+// inventory checks the movement types' reasons: each movement type one
+// a person posts or a count's difference, and once; at most
+// MaxMovementReasons reasons of a type, each a code once in it and a
+// description of 1 to 80 characters; and a type that requires a reason
+// has one to name.
 func (v *validator) inventory(c *Config) {
 	seen := map[string]bool{}
 	for i, t := range c.Inventory.MovementTypes {
@@ -86,7 +89,7 @@ func (v *validator) inventory(c *Config) {
 		switch {
 		case !slices.Contains(ReasonMovementTypes, t.MovementType):
 			p = fmt.Sprintf("inventory.movement_types[%d]", i)
-			v.err(p+".movement_type", "a movement type a person posts: one of %s", strings.Join(ReasonMovementTypes, ", "))
+			v.err(p+".movement_type", "a movement type a person posts or a count's difference: one of %s", strings.Join(ReasonMovementTypes, ", "))
 		case seen[t.MovementType]:
 			v.err(p, "duplicate movement type")
 		}

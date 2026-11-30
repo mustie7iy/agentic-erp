@@ -65,7 +65,11 @@ type CountItem struct {
 	// CountedByName is who entered the count, as named then; nil for a
 	// count entered before S2d2.
 	CountedByName *string `json:"counted_by_name"`
-	Open          bool    `json:"open"`
+	// ReasonCode is the reason the count names for its difference from
+	// the book (S2d3), a reason of the movement type it posts; nil when
+	// it names none.
+	ReasonCode *string `json:"reason_code"`
+	Open       bool    `json:"open"`
 	// Difference (counted less book), Amount, the value it moved in the
 	// document's currency, and the material document that moved it, once
 	// the document is posted (S2d).
@@ -89,7 +93,9 @@ type EarlierCount struct {
 	CountedAt time.Time `json:"counted_at"`
 	CountedBy uuid.UUID `json:"counted_by"`
 	// CountedByName is nil for a count entered before S2d2.
-	CountedByName   *string   `json:"counted_by_name"`
+	CountedByName *string `json:"counted_by_name"`
+	// ReasonCode is the reason the count named (S2d3); nil when none.
+	ReasonCode      *string   `json:"reason_code"`
 	RecountedAt     time.Time `json:"recounted_at"`
 	RecountedBy     uuid.UUID `json:"recounted_by"`
 	RecountedByName string    `json:"recounted_by_name"`
@@ -140,11 +146,12 @@ const countSelect = `SELECT d.id, d.legal_entity_id, d.fiscal_year, d.number, d.
 		coalesce(c.exponent, 0),
 		(SELECT json_agg(json_build_object('item_no', i.item_no, 'material_id', i.material_id, 'book_quantity', trim_scale(i.book_quantity)::text,
 				'counted_quantity', trim_scale(i.counted_quantity)::text, 'entry_quantity', trim_scale(i.entry_quantity)::text,
-				'entry_unit', i.entry_uom_code, 'counted_at', i.counted_at, 'counted_by', i.counted_by, 'counted_by_name', i.counted_by_name, 'open', i.open,
+				'entry_unit', i.entry_uom_code, 'counted_at', i.counted_at, 'counted_by', i.counted_by, 'counted_by_name', i.counted_by_name,
+				'reason_code', i.reason_code, 'open', i.open,
 				'difference', trim_scale(i.difference)::text, 'amount', i.amount, 'material_document_id', i.material_document_id,
 				'material_document_number', m.number, 'recounts', i.recounts, 'earlier_counts', coalesce((SELECT json_agg(json_build_object('count_no', r.count_no,
 					'counted_quantity', trim_scale(r.counted_quantity)::text, 'entry_quantity', trim_scale(r.entry_quantity)::text, 'entry_unit', r.entry_uom_code,
-					'counted_at', r.counted_at, 'counted_by', r.counted_by, 'counted_by_name', r.counted_by_name, 'recounted_at', r.recounted_at,
+					'counted_at', r.counted_at, 'counted_by', r.counted_by, 'counted_by_name', r.counted_by_name, 'reason_code', r.reason_code, 'recounted_at', r.recounted_at,
 					'recounted_by', r.recounted_by, 'recounted_by_name', r.recounted_by_name) ORDER BY r.count_no)
 					FROM inventory.count_item_recount r WHERE r.tenant_id = i.tenant_id AND r.count_document_id = i.count_document_id AND r.item_no = i.item_no),
 					'[]')) ORDER BY i.item_no)
@@ -432,9 +439,10 @@ func insertCount(ctx context.Context, tx pgx.Tx, p reqctx.Principal, in CountInp
 // material by id and number with its book quantity and, once counted, the
 // quantity counted and, once posted, its difference, value and material
 // document; the approval request and the value it asked for (S2d); each
-// item's count number (S2d2). A count document's steps publish no event
-// but a recount (recordRecount): the stock moves only by the material
-// documents its differences post, which publish MaterialDocumentPosted.
+// item's count number (S2d2) and the reason its count names (S2d3). A
+// count document's steps publish no event but a recount (recordRecount):
+// the stock moves only by the material documents its differences post,
+// which publish MaterialDocumentPosted.
 func recordCount(ctx context.Context, action string, d CountDocument, r refs) error {
 	return audit.Record(ctx, action, "inventory.count_document", d.ID, countDetail(d, r)) // its error names the action
 }
@@ -445,7 +453,7 @@ func countDetail(d CountDocument, r refs) map[string]any {
 	for i, it := range d.Items {
 		m := r.materials[it.MaterialID]
 		item := map[string]any{"item_no": it.ItemNo, "material_id": it.MaterialID, "material_number": m.Number, "unit": m.BaseUnit,
-			"book_quantity": it.Book, "counted_quantity": it.Counted, "count_no": it.CountNo(), "difference": it.Difference,
+			"book_quantity": it.Book, "counted_quantity": it.Counted, "count_no": it.CountNo(), "reason_code": it.ReasonCode, "difference": it.Difference,
 			"material_document_id": it.MaterialDocumentID}
 		if it.Amount != nil {
 			item["difference_value"] = money.EventAmount(*it.Amount, d.Currency, d.Exponent)

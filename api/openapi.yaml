@@ -11611,6 +11611,7 @@ paths:
         - procurement.invalid_stock_item
         - procurement.invalid_tolerance
         - procurement.legal_entity_not_active
+        - procurement.material_blocked_at_plant
         - procurement.requisition_mismatch
         - procurement.requisition_ordered
         - procurement.supplier_not_usable
@@ -11724,6 +11725,7 @@ paths:
         - procurement.invalid_stock_item
         - procurement.invalid_tolerance
         - procurement.legal_entity_not_active
+        - procurement.material_blocked_at_plant
         - procurement.requisition_ordered
         - procurement.supplier_not_usable
         - procurement.supplying_plant_invalid
@@ -12326,6 +12328,7 @@ paths:
         - procurement.invalid_stock_item
         - procurement.invalid_tolerance
         - procurement.legal_entity_not_active
+        - procurement.material_blocked_at_plant
         - procurement.supplier_not_usable
         - procurement.supplying_plant_invalid
         - procurement.supplying_plant_own_company
@@ -12440,6 +12443,7 @@ paths:
         - procurement.invalid_stock_item
         - procurement.invalid_tolerance
         - procurement.legal_entity_not_active
+        - procurement.material_blocked_at_plant
         - procurement.supplier_not_usable
         - procurement.supplying_plant_invalid
         - procurement.supplying_plant_own_company
@@ -12583,6 +12587,7 @@ paths:
         - procurement.invalid_stock_item
         - procurement.invalid_tolerance
         - procurement.legal_entity_not_active
+        - procurement.material_blocked_at_plant
         - procurement.requisition_ordered
         - procurement.supplier_not_usable
         - procurement.supplying_plant_invalid
@@ -13551,6 +13556,7 @@ paths:
         - procurement.invalid_stock_item
         - procurement.invalid_tolerance
         - procurement.legal_entity_not_active
+        - procurement.material_blocked_at_plant
         - procurement.not_a_scheduling_agreement
         - procurement.requisition_mismatch
         - procurement.requisition_ordered
@@ -13947,6 +13953,7 @@ paths:
         - procurement.invalid_tolerance
         - procurement.invalid_validity
         - procurement.legal_entity_not_active
+        - procurement.material_blocked_at_plant
         - procurement.quotation_exists
         - procurement.quotation_expired
         - procurement.quotation_incomplete
@@ -23181,6 +23188,7 @@ paths:
         - sales.invalid_validity
         - sales.item_key_not_material
         - sales.items_required
+        - sales.material_blocked_at_plant
         - sales.material_not_usable
         - sales.no_price
         - sales.tax_jurisdiction_not_levied
@@ -23475,6 +23483,7 @@ paths:
         - sales.invalid_requested_delivery_date
         - sales.item_key_not_material
         - sales.items_required
+        - sales.material_blocked_at_plant
         - sales.material_not_usable
         - sales.no_price
         - sales.order_delivered
@@ -23582,6 +23591,7 @@ paths:
         - sales.invalid_quantity
         - sales.item_key_not_material
         - sales.items_required
+        - sales.material_blocked_at_plant
         - sales.material_not_usable
         - sales.no_price
         - sales.order_delivered
@@ -24303,6 +24313,7 @@ paths:
         - sales.invalid_status
         - sales.item_key_not_material
         - sales.item_repeated
+        - sales.material_blocked_at_plant
         - sales.material_not_usable
         - sales.no_price
         - sales.nothing_changed
@@ -25679,6 +25690,7 @@ paths:
       description: "The tenant's materials (ADR-0082 §4, S1a), each as `getMaterial` gives it: its number, description, base unit, type, group and status, its plants and storage locations in the companies the caller may act in, and its alternative units. Filtered by number, plant, status, material type, material group and a unit's GTIN (S1a3); each `description` in the `language` asked for where the material has one, else its default (S1a2). Sortable by: `number`."
       x-permission: materials.material.read
       x-problem-codes:
+        - config.not_bootstrapped
         - request.invalid_order_by
         - request.invalid_page_size
         - request.invalid_page_token
@@ -25758,6 +25770,8 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
         "429":
           $ref: "#/components/responses/TooManyRequests"
     post:
@@ -25765,7 +25779,7 @@ paths:
       tags:
         - materials
       summary: Create a material
-      description: "Creates a material (ADR-0082 §4-§6, S1a): tenant-wide master data with its description, base unit of measure, material type and material group, extended to plants and their storage locations and given alternative units of measure. The company (`legal_entity_id`) is one the caller may act in (422 `request.reference_not_found`); the material is numbered from its `material` number range of the fiscal year of its date today (422 `config.no_number_range` when there is none) and the number is unique in the tenant (409 `materials.number_taken` when another company's range issued it). The base unit and every alternative unit are known units of measure (422 `materials.unknown_unit`); the type is one of the material types and the group one of the material groups the configuration allows (ADR-0082 As built S1a4): every type while `materials.material_types` lists none, else one it lists (422 `materials.unknown_material_type`), and any group while `materials.material_groups` lists none, else one it lists (422 `materials.unknown_material_group`). Each plant is an active org unit of kind `plant` in a company the caller may act in, given once (422 `materials.plant_invalid`, `materials.duplicate_plant`); each of its storage locations an active org unit of kind `storage_location` under that plant, given once (422 `materials.storage_location_invalid`, `materials.duplicate_storage_location`). An alternative unit is not the base unit (422 `materials.base_unit_conversion`) and is given once (422 `materials.duplicate_unit`); its conversion says how many base units `numerator` divided by `denominator` one of it is, both whole numbers from 1 to 1000000, never a decimal. Each unit of measure, the base unit (`base_unit_measures`) and each alternative unit (`measures`), may carry its dimensions, weights and GTIN (S1a3): every value a decimal above zero of up to ten digits and three decimals, never a number, given with its unit and the unit only with a value, a weight unit of mass, a volume unit of volume and a length unit of length, and a net weight no more than the gross (422 `materials.invalid_measures`; a unit no unit of measure, 422 `materials.unknown_unit`); a GTIN of 8, 12, 13 or 14 digits with its GS1 check digit (422 `materials.invalid_gtin`), on one unit of the request (422 `materials.duplicate_gtin`) and of no other material in the tenant, compared right-justified in 14 digits, whatever that material's status (409 `materials.gtin_taken`, naming it). Its `description` is its default one, in `description_language` (`en` when absent); `descriptions` gives it further ones (S1a2), each in a BCP 47 language with known subtags in their canonical form (422 `materials.unknown_language`), each language once and none in the default's (422 `materials.duplicate_language`). The base unit, the material type and the default's language do not change afterwards. Created `pending` with a material change of kind `create` (`pending_change_id`; ADR-0082 §9, S1b), whose approval request the role `process_owner` decides (`approveApprovalRequest`); approved, the material becomes `active`, rejected or withdrawn it stays `pending` and is used nowhere, its GTINs free for another material. The change lists the existing materials with the same description, white space and case aside, whatever their status, a pending one whose create change was rejected or withdrawn aside (`possible_duplicates`); a material with such a description is refused (409 `materials.duplicate_description`, naming them) unless the request sets `confirm_duplicate`. Two requests with one description wait for one another, so the second finds the first. Audited, and published as MaterialChanged and MaterialChangeChanged. A retry with the same `Idempotency-Key` answers the material created. Human-only (`x-agent: false`)."
+      description: "Creates a material (ADR-0082 §4-§6, S1a): tenant-wide master data with its description, base unit of measure, material type and material group, extended to plants and their storage locations and given alternative units of measure. The company (`legal_entity_id`) is one the caller may act in (422 `request.reference_not_found`); the material is numbered from its `material` number range of the fiscal year of its date today (422 `config.no_number_range` when there is none) and the number is unique in the tenant (409 `materials.number_taken` when another company's range issued it). The base unit and every alternative unit are known units of measure (422 `materials.unknown_unit`); the type is one of the material types and the group one of the material groups the configuration allows (ADR-0082 As built S1a4): every type while `materials.material_types` lists none, else one it lists (422 `materials.unknown_material_type`), and any group while `materials.material_groups` lists none, else one it lists (422 `materials.unknown_material_group`). Each plant is an active org unit of kind `plant` in a company the caller may act in, given once (422 `materials.plant_invalid`, `materials.duplicate_plant`); each of its storage locations an active org unit of kind `storage_location` under that plant, given once (422 `materials.storage_location_invalid`, `materials.duplicate_storage_location`); its `status`, the material's status at the plant (ADR-0082 As built S1a5), one of the configuration's plant statuses (422 `materials.unknown_plant_status`), in force from `status_valid_from` (only with a status, 422 `materials.invalid_plant_status`). An alternative unit is not the base unit (422 `materials.base_unit_conversion`) and is given once (422 `materials.duplicate_unit`); its conversion says how many base units `numerator` divided by `denominator` one of it is, both whole numbers from 1 to 1000000, never a decimal. Each unit of measure, the base unit (`base_unit_measures`) and each alternative unit (`measures`), may carry its dimensions, weights and GTIN (S1a3): every value a decimal above zero of up to ten digits and three decimals, never a number, given with its unit and the unit only with a value, a weight unit of mass, a volume unit of volume and a length unit of length, and a net weight no more than the gross (422 `materials.invalid_measures`; a unit no unit of measure, 422 `materials.unknown_unit`); a GTIN of 8, 12, 13 or 14 digits with its GS1 check digit (422 `materials.invalid_gtin`), on one unit of the request (422 `materials.duplicate_gtin`) and of no other material in the tenant, compared right-justified in 14 digits, whatever that material's status (409 `materials.gtin_taken`, naming it). Its `description` is its default one, in `description_language` (`en` when absent); `descriptions` gives it further ones (S1a2), each in a BCP 47 language with known subtags in their canonical form (422 `materials.unknown_language`), each language once and none in the default's (422 `materials.duplicate_language`). The base unit, the material type and the default's language do not change afterwards. Created `pending` with a material change of kind `create` (`pending_change_id`; ADR-0082 §9, S1b), whose approval request the role `process_owner` decides (`approveApprovalRequest`); approved, the material becomes `active`, rejected or withdrawn it stays `pending` and is used nowhere, its GTINs free for another material. The change lists the existing materials with the same description, white space and case aside, whatever their status, a pending one whose create change was rejected or withdrawn aside (`possible_duplicates`); a material with such a description is refused (409 `materials.duplicate_description`, naming them) unless the request sets `confirm_duplicate`. Two requests with one description wait for one another, so the second finds the first. Audited, and published as MaterialChanged and MaterialChangeChanged. A retry with the same `Idempotency-Key` answers the material created. Human-only (`x-agent: false`)."
       x-permission: materials.material.write
       x-agent: false
       x-problem-codes:
@@ -25786,6 +25800,7 @@ paths:
         - materials.gtin_taken
         - materials.invalid_gtin
         - materials.invalid_measures
+        - materials.invalid_plant_status
         - materials.invalid_status
         - materials.number_taken
         - materials.plant_invalid
@@ -25794,6 +25809,7 @@ paths:
         - materials.unknown_language
         - materials.unknown_material_group
         - materials.unknown_material_type
+        - materials.unknown_plant_status
         - materials.unknown_unit
         - request.validation_failed
         - workflow.no_policy
@@ -25858,7 +25874,8 @@ paths:
       summary: Get a material
       description: "One material (ADR-0082 §4, S1a) with its number, the company that numbered it, its description, base unit, type, group and status, its plants and their storage locations in the companies the caller may act in, each with its code and name, and its alternative units with their conversions; its descriptions in every language it has, and its `description` in the `language` asked for, else its default (S1a2)."
       x-permission: materials.material.read
-      x-problem-codes: []
+      x-problem-codes:
+        - config.not_bootstrapped
       parameters:
         - $ref: "#/components/parameters/Id"
         - name: language
@@ -25888,6 +25905,8 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
         "429":
           $ref: "#/components/responses/TooManyRequests"
     patch:
@@ -25895,7 +25914,7 @@ paths:
       tags:
         - materials
       summary: Request a change of a material
-      description: "Requests a change of a material's description, further descriptions, material group, status, plants or alternative units with the caller's version of it (`If-Match`; 412 when another change came first; ADR-0082 §9, S1b). JSON Merge Patch (RFC 7396): absent fields are unchanged; `reason` is kept on the change. The number, the base unit and the material type do not change. `status` moves between `active` and `blocked` (422 `materials.unknown_status` for another value). `plants` replaces the material's plants in the companies the caller may act in, each with its storage locations, and leaves those of other companies as they are; `alternative_units` replaces its alternative units, an empty list removing them; `descriptions` replaces its further descriptions, an empty list removing them (S1a2), and `description` sets its default one; `base_unit_measures` replaces the base unit's dimensions, weights and GTIN, an empty object removing them, and each alternative unit's `measures` are replaced with `alternative_units` (S1a3); each is checked as `createMaterial` checks it (a `material_group` the change sets one the configuration allows, 422 `materials.unknown_material_group`; a group the change leaves as it is not checked, so a material created before the configuration listed groups keeps its own), a GTIN also against the units the change keeps (422 `materials.duplicate_gtin`) and again when the change is applied (409 `materials.gtin_taken` on the approval when another material took it meanwhile). A change that would leave the material as it is is refused (422 `materials.nothing_to_change`), as is a change of a `pending` material (409 `materials.invalid_status`) or of one with a pending change (409 `materials.change_pending`), but a block. A change that only blocks the material is applied at once, a pending change or not (the material answered blocked, with a material change of kind `block`, applied, read with `listMaterialChanges?material_id=&kind=block`); a change keeps only the fields it changes, so a pending update approved later leaves the block in place. Any other opens a pending material change (kind `unblock` when it only sets the status `active`, `update` otherwise; the material answered as it is, naming it in `pending_change_id`, `GET /v1/material-changes/{id}`), applied to the material as it is then when its approval request is approved by the role `process_owner`, and leaving it as it is when it is rejected or withdrawn. Audited with the values before and after, and published as MaterialChangeChanged, and MaterialChanged when the material changes. Human-only (`x-agent: false`)."
+      description: "Requests a change of a material's description, further descriptions, material group, status, plants or alternative units with the caller's version of it (`If-Match`; 412 when another change came first; ADR-0082 §9, S1b). JSON Merge Patch (RFC 7396): absent fields are unchanged; `reason` is kept on the change. The number, the base unit and the material type do not change. `status` moves between `active` and `blocked` (422 `materials.unknown_status` for another value). `plants` replaces the material's plants in the companies the caller may act in, each with its storage locations and the material's status there (As built S1a5: a plant sent without `status` keeps the one it has; `status` null removes it), and leaves those of other companies as they are; `alternative_units` replaces its alternative units, an empty list removing them; `descriptions` replaces its further descriptions, an empty list removing them (S1a2), and `description` sets its default one; `base_unit_measures` replaces the base unit's dimensions, weights and GTIN, an empty object removing them, and each alternative unit's `measures` are replaced with `alternative_units` (S1a3); each is checked as `createMaterial` checks it (a `material_group` the change sets one the configuration allows, 422 `materials.unknown_material_group`; a group the change leaves as it is not checked, so a material created before the configuration listed groups keeps its own), a GTIN also against the units the change keeps (422 `materials.duplicate_gtin`) and again when the change is applied (409 `materials.gtin_taken` on the approval when another material took it meanwhile). A change that would leave the material as it is is refused (422 `materials.nothing_to_change`), as is a change of a `pending` material (409 `materials.invalid_status`) or of one with a pending change (409 `materials.change_pending`), but a block. A change that only blocks the material is applied at once, a pending change or not (the material answered blocked, with a material change of kind `block`, applied, read with `listMaterialChanges?material_id=&kind=block`); a change keeps only the fields it changes, so a pending update approved later leaves the block in place. Any other opens a pending material change (kind `unblock` when it only sets the status `active`, `update` otherwise; the material answered as it is, naming it in `pending_change_id`, `GET /v1/material-changes/{id}`), applied to the material as it is then when its approval request is approved by the role `process_owner`, and leaving it as it is when it is rejected or withdrawn. Audited with the values before and after, and published as MaterialChangeChanged, and MaterialChanged when the material changes. Human-only (`x-agent: false`)."
       x-permission: materials.material.write
       x-agent: false
       x-problem-codes:
@@ -25911,6 +25930,7 @@ paths:
         - materials.gtin_taken
         - materials.invalid_gtin
         - materials.invalid_measures
+        - materials.invalid_plant_status
         - materials.invalid_status
         - materials.nothing_to_change
         - materials.number_taken
@@ -25918,6 +25938,7 @@ paths:
         - materials.storage_location_invalid
         - materials.unknown_language
         - materials.unknown_material_group
+        - materials.unknown_plant_status
         - materials.unknown_status
         - materials.unknown_unit
         - request.validation_failed
@@ -26720,7 +26741,7 @@ paths:
       tags:
         - inventory
       summary: List physical inventory count documents
-      description: "The count documents of the companies the caller may act in (ADR-0082 As built S2c), each as `getPhysicalInventoryDocument` gives it, the latest first. Filtered by plant, storage location, status and material (a document matches a material when one of its items counts it). Sortable by: `created_at`."
+      description: "The count documents of the companies the caller may act in (ADR-0082 As built S2c), each as `getPhysicalInventoryDocument` gives it, the latest first. Filtered by plant, storage location, status, material (a document matches a material when one of its items counts it) and reason (when an item's latest count names it, S2d3). Sortable by: `created_at`."
       x-permission: inventory.stock.read
       x-problem-codes:
         - request.invalid_order_by
@@ -26757,6 +26778,13 @@ paths:
             maxLength: 20
             description: "A count document's status. Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1."
             x-extensible-enum: [counting, counted, pending_approval, posted, rejected, withdrawn]
+        - name: reason_code
+          in: query
+          required: false
+          description: Only the documents an item of which names this reason for its difference in its latest count (S2d3, `inventory.movement_types[].reasons` of movement types 701 and 702 in the configuration). A code that is no reason matches none.
+          schema:
+            type: string
+            maxLength: 10
         - $ref: "#/components/parameters/PageSize"
         - $ref: "#/components/parameters/PageToken"
         - $ref: "#/components/parameters/OrderBy"
@@ -26881,7 +26909,7 @@ paths:
       tags:
         - inventory
       summary: Enter counted quantities
-      description: "Enters the quantities counted of a `counting` document's items at the caller's version (`If-Match`; ADR-0082 As built S2c; SAP MI04), by item number (422 `inventory.unknown_item`, each once in the request, 422 `inventory.duplicate_item`): each a quantity of zero or more (422 `inventory.invalid_quantity`; nothing found is `0`) in the material's base unit or one of its alternative units (422 `inventory.unknown_unit`), converted exactly to the base unit, never rounded (422 `inventory.inexact_quantity`). An item is counted once (409 `inventory.item_counted`) until it is sent for a recount (`recountPhysicalInventoryItems`, S2d2), which keeps its count as an earlier count; its recount is entered here as its first count was. A material blocked since is still counted. Items may be entered in several calls; once every item is counted the document is `counted`, its differences ready to post (S2d). A document no longer `counting` takes no count (409 `inventory.count_invalid_status`); one of a company the caller may not act in is not found (404). Audited. Human-only (`x-agent: false`)."
+      description: "Enters the quantities counted of a `counting` document's items at the caller's version (`If-Match`; ADR-0082 As built S2c; SAP MI04), by item number (422 `inventory.unknown_item`, each once in the request, 422 `inventory.duplicate_item`): each a quantity of zero or more (422 `inventory.invalid_quantity`; nothing found is `0`) in the material's base unit or one of its alternative units (422 `inventory.unknown_unit`), converted exactly to the base unit, never rounded (422 `inventory.inexact_quantity`). A count that differs from the book may name why (`reason_code`, S2d3; SAP's reason for an inventory difference, from memory): one of the configuration's reasons of the movement type its difference posts, `701` for a gain and `702` for a loss (422 `inventory.unknown_movement_reason`), required when the configuration says that type requires one (422 `inventory.movement_reason_required`); a count equal to the book names none (422 `inventory.reason_without_difference`). The reason is kept with the count and carried onto the line of the material document the difference posts. An item is counted once (409 `inventory.item_counted`) until it is sent for a recount (`recountPhysicalInventoryItems`, S2d2), which keeps its count as an earlier count; its recount is entered here as its first count was. A material blocked since is still counted. Items may be entered in several calls; once every item is counted the document is `counted`, its differences ready to post (S2d). A document no longer `counting` takes no count (409 `inventory.count_invalid_status`); one of a company the caller may not act in is not found (404). Audited. Human-only (`x-agent: false`)."
       x-permission: inventory.count.write
       x-agent: false
       x-problem-codes:
@@ -26891,7 +26919,10 @@ paths:
         - inventory.inexact_quantity
         - inventory.invalid_quantity
         - inventory.item_counted
+        - inventory.movement_reason_required
+        - inventory.reason_without_difference
         - inventory.unknown_item
+        - inventory.unknown_movement_reason
         - inventory.unknown_unit
         - request.version_mismatch
       parameters:
@@ -26941,7 +26972,7 @@ paths:
       tags:
         - inventory
       summary: Send counted items for a recount
-      description: "Sends counted items of a `counting` or `counted` document for a recount at the caller's version (`If-Match`; ADR-0082 As built S2d2; SAP MI11, from memory), by item number (422 `inventory.unknown_item`, each once in the request, 422 `inventory.duplicate_item`): each item's count is kept as an earlier count (`earlier_counts`, numbered from 1, with who counted it and when and who sent it for the recount and when, each by id and by name as named then) and the item is open to be counted again (`enterPhysicalInventoryCount`), its `count_no` one more; the document is `counting` until every item is counted again. Only an item's latest count is posted (`postPhysicalInventoryDifferences`). An item not counted (its first count or its recount not entered yet) is not recounted (409 `inventory.item_not_counted`), nor one counted 99 times (409 `inventory.recount_limit`). A document whose differences are posted, wait for approval, or were rejected or withdrawn takes no recount (409 `inventory.count_invalid_status`): its materials are counted by a new document. One of a company the caller may not act in is not found (404). The posting block holds throughout. Audited, and published as PhysicalInventoryRecountRequested. Human-only (`x-agent: false`)."
+      description: "Sends counted items of a `counting` or `counted` document for a recount at the caller's version (`If-Match`; ADR-0082 As built S2d2; SAP MI11, from memory), by item number (422 `inventory.unknown_item`, each once in the request, 422 `inventory.duplicate_item`): each item's count is kept as an earlier count (`earlier_counts`, numbered from 1, with who counted it and when, the reason it named (S2d3), and who sent it for the recount and when, each by id and by name as named then) and the item is open to be counted again (`enterPhysicalInventoryCount`), its `count_no` one more; the document is `counting` until every item is counted again. Only an item's latest count is posted (`postPhysicalInventoryDifferences`). An item not counted (its first count or its recount not entered yet) is not recounted (409 `inventory.item_not_counted`), nor one counted 99 times (409 `inventory.recount_limit`). A document whose differences are posted, wait for approval, or were rejected or withdrawn takes no recount (409 `inventory.count_invalid_status`): its materials are counted by a new document. One of a company the caller may not act in is not found (404). The posting block holds throughout. Audited, and published as PhysicalInventoryRecountRequested. Human-only (`x-agent: false`)."
       x-permission: inventory.count.write
       x-agent: false
       x-problem-codes:
@@ -26999,7 +27030,7 @@ paths:
       tags:
         - inventory
       summary: Post a count's differences
-      description: "Posts the differences of a `counted` document at the caller's version (`If-Match`; ADR-0082 As built S2d; SAP MI07): each item's counted quantity less its book quantity, the gains as one material document of movement type `701`, the losses as one of `702` (none for an item without a difference), each valued as any receipt or issue (a gain at the moving or standard price, 422 `inventory.no_price` while a moving price is zero; a loss at the value it takes from the stock) and posted (document type `WA`) between the valuation class's stock and `difference` accounts (422 `inventory.no_inventory_account`; the ledger's refusals, such as 422 `ledger.period_not_open`). When the value of the differences, gains and losses alike, is more than the company's `inventory_difference_tolerance` (none: zero), nothing is posted: the document is `pending_approval`, naming the approval request (`workflow_request_id`, object type `inventory_difference`, the controller's, never the requester's) and the value asked for (`difference_value`); approval posts the differences as valued then, rejection (`rejected`) or withdrawal (`withdrawn`) closes the document with nothing posted, and its materials are recounted by a new document. Posted, the document is `posted` and its posting block lifted: each item names its difference, its value and its material document, and the book quantity is the count. A document not `counted` is 409 `inventory.count_invalid_status`; one of a company the caller may not act in is not found (404). Audited; each material document is published as MaterialDocumentPosted. Such a material document is not reversed (409 `inventory.reverse_count`): a new count corrects the stock. Human-only (`x-agent: false`)."
+      description: "Posts the differences of a `counted` document at the caller's version (`If-Match`; ADR-0082 As built S2d; SAP MI07): each item's counted quantity less its book quantity, the gains as one material document of movement type `701`, the losses as one of `702` (none for an item without a difference), each valued as any receipt or issue (a gain at the moving or standard price, 422 `inventory.no_price` while a moving price is zero; a loss at the value it takes from the stock) and posted (document type `WA`) between the valuation class's stock and `difference` accounts (422 `inventory.no_inventory_account`; the ledger's refusals, such as 422 `ledger.period_not_open`). Each line names the reason its item's count names (S2d3); a difference without a reason while the configuration now requires one of its type is refused (422 `inventory.movement_reason_required`), and the item is recounted with one; an approval completing later checks no reason again. When the value of the differences, gains and losses alike, is more than the company's `inventory_difference_tolerance` (none: zero), nothing is posted: the document is `pending_approval`, naming the approval request (`workflow_request_id`, object type `inventory_difference`, the controller's, never the requester's) and the value asked for (`difference_value`); approval posts the differences as valued then, rejection (`rejected`) or withdrawal (`withdrawn`) closes the document with nothing posted, and its materials are recounted by a new document. Posted, the document is `posted` and its posting block lifted: each item names its difference, its value and its material document, and the book quantity is the count. A document not `counted` is 409 `inventory.count_invalid_status`; one of a company the caller may not act in is not found (404). Audited; each material document is published as MaterialDocumentPosted. Such a material document is not reversed (409 `inventory.reverse_count`): a new count corrects the stock. Human-only (`x-agent: false`)."
       x-permission: inventory.count.post
       x-agent: false
       x-problem-codes:
@@ -27013,6 +27044,7 @@ paths:
         - inventory.currency_mismatch
         - inventory.insufficient_stock
         - inventory.invalid_amount
+        - inventory.movement_reason_required
         - inventory.no_inventory_account
         - inventory.no_price
         - inventory.no_valuation
@@ -28431,8 +28463,9 @@ paths:
       tags:
         - mrp
       summary: List planning runs
-      description: "The planning runs of the plants of the companies the caller may act in (ADR-0084 §3), each as `getMrpRun` gives it, in the order they were started. Filtered by plant and status. Sortable by: `created_at`."
+      description: "The planning runs of the plants of the companies the caller may act in (ADR-0084 §3), each as `getMrpRun` gives it, in the order they were started. Filtered by plant and status. Sortable by: `created_at`. Read from one database state (a repeatable-read snapshot), so each run's status, lines and their lots agree whatever the run's worker writes meanwhile."
       x-permission: mrp.plan.read
+      x-snapshot: true
       x-problem-codes:
         - request.invalid_order_by
         - request.invalid_page_size
@@ -28478,8 +28511,9 @@ paths:
       tags:
         - mrp
       summary: Get a planning run
-      description: "One planning run (ADR-0084 §3): its plant and company, its status and Operation, the company's day it planned on, the materials it planned, the requisitions it proposed and those of earlier runs it replaced, the problem that failed it, and its lines: per material planned, in its base unit, the reorder point, demand, stock and open receipts it counted, the shortage and the requisition proposed for it. One of a company the caller cannot act in is not found."
+      description: "One planning run (ADR-0084 §3): its plant and company, its status and Operation, the company's day it planned on, the materials it planned, the requisitions it proposed and those of earlier runs it replaced, the problem that failed it, and its lines: per material planned, in its base unit, the reorder point, demand, stock and open receipts it counted, the shortage and the requisition proposed for it. One of a company the caller cannot act in is not found. Read from one database state (a repeatable-read snapshot), so its status, lines, their lots and the replaced requisitions agree whatever the run's worker writes meanwhile."
       x-permission: mrp.plan.read
+      x-snapshot: true
       x-problem-codes: []
       parameters:
         - $ref: "#/components/parameters/Id"
@@ -28565,8 +28599,9 @@ paths:
       tags:
         - mrp
       summary: List S&OP plan versions
-      description: "The S&OP plan versions of the companies the caller may act in (ADR-0084 As built S2n), each as `getSopPlan` gives it, in the order they were started. Filtered by company and status: a company's consensus plan is its fixed version with the highest number. Sortable by: `created_at`."
+      description: "The S&OP plan versions of the companies the caller may act in (ADR-0084 As built S2n), each as `getSopPlan` gives it, in the order they were started. Filtered by company and status: a company's consensus plan is its fixed version with the highest number. Sortable by: `created_at`. Read from one database state (a repeatable-read snapshot), so each version's status and lines agree whatever a change writes meanwhile."
       x-permission: mrp.sop.read
+      x-snapshot: true
       x-problem-codes:
         - request.invalid_order_by
         - request.invalid_page_size
@@ -28606,8 +28641,9 @@ paths:
       tags:
         - mrp
       summary: Get an S&OP plan version
-      description: "One S&OP plan version (ADR-0084 As built S2n): its company, number, status, the day it reviewed on and its horizon, who fixed it and when, and its lines by material group, unit and month, as `createSopPlan` describes them. One of a company the caller cannot act in is not found."
+      description: "One S&OP plan version (ADR-0084 As built S2n): its company, number, status, the day it reviewed on and its horizon, who fixed it and when, and its lines by material group, unit and month, as `createSopPlan` describes them. One of a company the caller cannot act in is not found. Read from one database state (a repeatable-read snapshot), so its status, version and lines agree whatever a change writes meanwhile."
       x-permission: mrp.sop.read
+      x-snapshot: true
       x-problem-codes: []
       parameters:
         - $ref: "#/components/parameters/Id"
@@ -42615,6 +42651,7 @@ paths:
         - materials.gtin_taken
         - materials.invalid_gtin
         - materials.invalid_measures
+        - materials.invalid_plant_status
         - materials.number_taken
         - materials.plant_invalid
         - materials.serial_managed_not_stocked
@@ -42624,6 +42661,7 @@ paths:
         # with a warning, a material whose type or group the configuration does not allow (ADR-0082 As built S1a4).
         - materials.unknown_material_group
         - materials.unknown_material_type
+        - materials.unknown_plant_status
         - materials.unknown_unit
         - partner.address_overlap
         - partner.backdated_address
@@ -42720,6 +42758,7 @@ paths:
         - procurement.invalid_stock_item
         - procurement.invalid_tolerance
         - procurement.legal_entity_not_active
+        - procurement.material_blocked_at_plant
         - procurement.mixed_currencies
         - procurement.no_gr_ir_account
         - procurement.not_stock_item
@@ -57741,7 +57780,10 @@ components:
           description: "Cost center the item is charged to, with `account_assignment` `cost_center`."
         over_delivery_pct:
           $ref: "#/components/schemas/Decimal"
-          description: Over-delivery tolerance in percent (0-100).
+          description: "Over-delivery tolerance in percent (0-100, at most 6 decimals; 422 `procurement.invalid_tolerance` otherwise): the item's goods receipts take in at most its ordered quantity plus this share of it, a receipt beyond refused and nothing of it received (409 `procurement.over_delivery`); within it, received and valued as any receipt, at the order price. Absent: the company's `gr_over_delivery_percent`; on an intercompany order 0, and nothing else (422 `procurement.intercompany_over_delivery`); in an order change, an item the order has keeps its own."
+        under_delivery_pct:
+          $ref: "#/components/schemas/Decimal"
+          description: "Under-delivery tolerance in percent (0-100, at most 6 decimals; 422 `procurement.invalid_tolerance` otherwise; S1e3, ADR-0082 As built S1e3; SAP's EKPO-UNTTO, from memory): once its goods receipts have taken in at least its ordered quantity less this share of it, the item is delivered completely (`delivery_completed`) and nothing of it is open, without the order being closed. It values nothing and refuses no receipt: a later receipt is still taken in up to the over-delivery tolerance. Absent: the company's `gr_under_delivery_percent` (default 0: complete once the ordered quantity is received), 0 on an intercompany order; in an order change, an item the order has keeps its own. Absent from an order change's item proposed before the tolerance existed, which keeps the order item's when applied."
         tax_code:
           type: string
           description: Tax code.
@@ -57754,7 +57796,7 @@ components:
         plant_id:
           type: string
           format: uuid
-          description: "With `storage_location_id`, makes the item a stock item of `material_id` (S1e; ADR-0082 As built): the plant (an org unit of kind `plant` of the order's legal entity) whose storage location its goods are received into. A stock item names its material, plant and storage location together, is assigned to no cost center (`account_assignment` `none`), is ordered in the company's currency, which its stock is valued in, of an active material kept at that storage location, in a unit of the material whose ordered quantity converts exactly to its base unit (422 `procurement.invalid_stock_item` otherwise). Its goods receipt (101) is also a material document (`material_document_id` on the goods receipt) that moves the stock, valued by the material's valuation in the plant (refused, receiving nothing, without one: 422 `inventory.no_valuation`); its WE entry debits the valuation class's stock account rather than `account_id` (at a standard price its quantity at the price, the rest on the class's price difference account), and its invoice's price difference goes to the stock as far as the stock still holds the invoiced quantity at a moving price, to the class's price difference account otherwise. A stock item is not returned to the supplier (122) yet. A released order's item keeps its plant and storage location (422 `procurement.invalid_change`); an order change that sends neither keeps them, and a kept item is checked only for its quantity's exact conversion, not again for its material's status or extension, so a change still brings down the open quantity of an item whose material was blocked since."
+          description: "With `storage_location_id`, makes the item a stock item of `material_id` (S1e; ADR-0082 As built): the plant (an org unit of kind `plant` of the order's legal entity) whose storage location its goods are received into. A stock item names its material, plant and storage location together, is assigned to no cost center (`account_assignment` `none`), is ordered in the company's currency, which its stock is valued in, of an active material kept at that storage location, in a unit of the material whose ordered quantity converts exactly to its base unit (422 `procurement.invalid_stock_item` otherwise). A new stock item of a material whose status at the plant refuses purchasing on the company's day today (`Material.plants[].status`, ADR-0082 As built S1a5) is refused (422 `procurement.material_blocked_at_plant` naming `items[i].plant_id`); an item a released order keeps is not. Its goods receipt (101) is also a material document (`material_document_id` on the goods receipt) that moves the stock, valued by the material's valuation in the plant (refused, receiving nothing, without one: 422 `inventory.no_valuation`); its WE entry debits the valuation class's stock account rather than `account_id` (at a standard price its quantity at the price, the rest on the class's price difference account), and its invoice's price difference goes to the stock as far as the stock still holds the invoiced quantity at a moving price, to the class's price difference account otherwise. A stock item is not returned to the supplier (122) yet. A released order's item keeps its plant and storage location (422 `procurement.invalid_change`); an order change that sends neither keeps them, and a kept item is checked only for its quantity's exact conversion, not again for its material's status or extension, so a change still brings down the open quantity of an item whose material was blocked since."
         storage_location_id:
           type: string
           format: uuid
@@ -57782,6 +57824,14 @@ components:
         received_quantity:
           $ref: "#/components/schemas/Quantity"
           description: "Derived: quantity received so far (101 receipts minus 102 reversals)."
+          readOnly: true
+        delivery_completed:
+          type: boolean
+          description: "Derived (S1e3): something of the item is received and at least its ordered quantity less its `under_delivery_pct`, so no more of it is expected; read from what is received, never stored, so a reversal (102) or a return (122) that takes it below opens it again. On an order's read only, not on an order change's items. The supplier's invoices are still matched against `received_quantity`, not the ordered quantity."
+          readOnly: true
+        open_quantity:
+          $ref: "#/components/schemas/Quantity"
+          description: "Derived (S1e3): what of the item is still to be received: none once `delivery_completed`, else `quantity` less `received_quantity`. On an order's read only, not on an order change's items."
           readOnly: true
         valuation_price:
           $ref: "#/components/schemas/Money"
@@ -57926,6 +57976,10 @@ components:
             total_amount:
               $ref: "#/components/schemas/Money"
               description: Derived total of the items.
+              readOnly: true
+            delivery_completed:
+              type: boolean
+              description: "Derived (S1e3): every item is `delivery_completed`, so no more goods are expected; the order stays `released`, its invoices still to be matched, until the buyer closes it (`closePurchaseOrder`)."
               readOnly: true
             extensions:
               $ref: "#/components/schemas/Extensions"
@@ -67806,7 +67860,7 @@ components:
       additionalProperties: false
       properties:
         item_key: {type: string, minLength: 1, maxLength: 40, description: "A free-text key naming what is sold, as the company calls it. An item without a `unit_price` is priced by it (`createSalesPrice`). An item of a material has the material's number as its key: absent, it is taken; another is refused (422 `sales.item_key_not_material`)."}
-        material_id: {type: string, format: uuid, description: "The material sold (S1f1, `GET /v1/materials/{id}`): an `active` material of the tenant. Its number is the item's `item_key`, so the price records find it by that number, and its description the item's when `description` is absent; `quantity` is in its base unit or one of its alternative units, converting to the base unit exactly. Absent: the item is described by `description` and `item_key` alone."}
+        material_id: {type: string, format: uuid, description: "The material sold (S1f1, `GET /v1/materials/{id}`): an `active` material of the tenant. Its number is the item's `item_key`, so the price records find it by that number, and its description the item's when `description` is absent; `quantity` is in its base unit or one of its alternative units, converting to the base unit exactly. A new item of an order with a plant whose material's status there refuses sales on the company's day today (`Material.plants[].status`, ADR-0082 As built S1a5) is refused (422 `sales.material_blocked_at_plant`); an item an order keeps is not. Absent: the item is described by `description` and `item_key` alone."}
         description: {type: string, minLength: 1, maxLength: 200, description: "What is sold. Required for an item without `material_id` (422 `request.validation_failed`); for an item of a material it is the material's description when absent."}
         quantity: {$ref: "#/components/schemas/Quantity", description: "The quantity, more than zero, in a unit of measure of the reference data."}
         unit_price: {$ref: "#/components/schemas/Money", description: "The net price per `price_unit`, in the document's currency; it stays as entered, whatever the price records say (`price_source` `manual`), and is the item's final net price: the pricing procedure takes no discount off it. Absent: the item takes the price recorded for its `item_key`, valid on the document's date, in the item's unit and the document's currency: the customer's before the general one, then the latest `valid_from` (`price_source` `price_list`); an item with neither is refused (422 `sales.no_price`)."}
@@ -69843,6 +69897,8 @@ components:
           maxItems: 100
           items: {type: string, format: uuid}
           description: "The plant's storage locations the material is kept in: active org units of kind `storage_location` under the plant, each once; none when absent."
+        status: {type: [string, "null"], pattern: "^[A-Z0-9_-]{1,9}$", description: "The material's status at the plant (ADR-0082 As built S1a5; SAP MARC's MMSTA): one of the configuration's plant statuses (`materials.plant_statuses`, 422 `materials.unknown_plant_status`), refusing what it is configured to refuse of the material at the plant (a new purchase order item, a new sales order item delivered from it, the planning run's proposal). A creation's plant has none when it is absent or null. In a change, absent keeps the status the plant has (with its `status_valid_from`), so a change of a plant's storage locations leaves its status as it is; null removes it, which the change shows (`MaterialChangePlant.status` absent) for its approval."}
+        status_valid_from: {type: string, format: date, description: "The plant company's day the status is in force from; at once when absent. Given only with a `status` value (422 `materials.invalid_plant_status`)."}
     MaterialUnitInput:
       type: object
       description: "An alternative unit of measure of a material and its exact conversion: one of it is `numerator` divided by `denominator` base units (SAP MARM's UMREZ and UMREN)."
@@ -69987,6 +70043,23 @@ components:
           items: {$ref: "#/components/schemas/MaterialStorageLocation"}
           description: "Its storage locations, by code."
           readOnly: true
+        status: {$ref: "#/components/schemas/MaterialPlantStatus", description: "The material's status at the plant (As built S1a5); absent when it has none."}
+    MaterialPlantStatus:
+      type: object
+      description: "A material's status at a plant (ADR-0082 As built S1a5; SAP MARC's MMSTA and MMSTD with T141's per-function messages): one of the configuration's plant statuses, in force from `valid_from` (the plant company's day; at once when absent), refusing what `blocks` names of the material at the plant: a new purchase order item (`purchasing`), a new sales order item delivered from the plant (`sales`), the plant's planning run planning it (`planning`). Documents made before keep the material."
+      required: [code, description, blocks]
+      properties:
+        code: {type: string, description: "The status's code.", readOnly: true}
+        description: {type: string, description: "The status's description in the active configuration.", readOnly: true}
+        valid_from: {type: string, format: date, description: "The day it is in force from; absent: at once.", readOnly: true}
+        blocks:
+          type: array
+          items:
+            type: string
+            maxLength: 20
+            x-extensible-enum: [purchasing, sales, planning]
+          description: "What the status refuses, as the active configuration says: `purchasing`, `sales`, `planning`; empty when it refuses nothing. Open enumeration: values may be added within /v1."
+          readOnly: true
     MaterialUnit:
       type: object
       description: "An alternative unit of measure of a material: one of it is `numerator` divided by `denominator` base units."
@@ -70107,6 +70180,8 @@ components:
           items: {$ref: "#/components/schemas/MaterialStorageLocation"}
           description: "Its storage locations, as given."
           readOnly: true
+        status: {type: string, description: "The material's status the change gives it at the plant (As built S1a5); none when absent.", readOnly: true}
+        status_valid_from: {type: string, format: date, description: "The day the status is in force from; at once when absent.", readOnly: true}
     MaterialChangeRequested:
       type: object
       description: "What a material change asks for: the fields it sets, absent when it leaves them. A create's names the whole material; an update's `plants` replace the material's plants in the companies its requester could act in."
@@ -70382,6 +70457,7 @@ components:
       properties:
         item_no: {type: integer, format: int32, minimum: 1, maximum: 100, description: "The item's number in the document."}
         quantity: {$ref: "#/components/schemas/Quantity", description: "The quantity counted, zero or more, in the material's base unit or one of its alternative units."}
+        reason_code: {type: string, pattern: "^[A-Z0-9_]{1,10}$", description: "Why the count differs from the book (S2d3; SAP's reason for an inventory difference, from memory): the code of one of the configuration's reasons of the movement type the difference posts, `701` for a gain, `702` for a loss (`inventory.movement_types[].reasons`, `GET /v1/config-versions`; 422 `inventory.unknown_movement_reason`). Required when the configuration says that type requires a reason (`reason_required`; 422 `inventory.movement_reason_required`), optional otherwise; none on a count equal to the book (422 `inventory.reason_without_difference`)."}
     PhysicalInventoryItem:
       type: object
       description: "An item of a count document (SAP ISEG): a material, its book quantity frozen as the document was created and, once counted, the quantity counted."
@@ -70397,6 +70473,8 @@ components:
         counted_at: {type: string, format: date-time, description: "When the count was entered; absent with it.", readOnly: true}
         counted_by: {type: string, format: uuid, description: "Who entered it; absent with it.", readOnly: true}
         counted_by_name: {type: string, description: "That person's name as it was when they entered it (S2d2); absent with it, and for a count entered before names were kept.", readOnly: true}
+        reason_code: {type: string, description: "The reason the count names for its difference from the book (S2d3), one of the configuration's reasons of the movement type it posts (`701` a gain, `702` a loss), which the line of its material document carries; absent when it names none.", readOnly: true}
+        reason_description: {type: string, description: "That reason's description in the active configuration, as it is now; absent with it.", readOnly: true}
         difference: {$ref: "#/components/schemas/Quantity", description: "Once the document is posted, the counted quantity less the book quantity, in the base unit: positive a gain, negative a loss, zero none (S2d); absent before.", readOnly: true}
         difference_value: {$ref: "#/components/schemas/Money", description: "What the difference moved in value on the material's valuation in the plant, signed as it is; absent with it.", readOnly: true}
         material_document_id: {type: string, format: uuid, description: "The material document (`GET /v1/material-documents/{id}`, movement type 701 or 702) that posted the difference; absent when there was none.", readOnly: true}
@@ -70418,6 +70496,8 @@ components:
         counted_at: {type: string, format: date-time, description: "When it was entered.", readOnly: true}
         counted_by: {type: string, format: uuid, description: "Who entered it.", readOnly: true}
         counted_by_name: {type: string, description: "That person's name as it was when they entered it; absent for a count entered before names were kept.", readOnly: true}
+        reason_code: {type: string, description: "The reason it named for its difference from the item's book quantity (S2d3); absent when it named none.", readOnly: true}
+        reason_description: {type: string, description: "That reason's description in the active configuration, as it is now; absent with it.", readOnly: true}
         recounted_at: {type: string, format: date-time, description: "When the item was sent for a recount, which set this count aside.", readOnly: true}
         recounted_by: {type: string, format: uuid, description: "Who sent it for the recount.", readOnly: true}
         recounted_by_name: {type: string, description: "That person's name as it was then.", readOnly: true}

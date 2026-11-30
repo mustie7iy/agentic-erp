@@ -34,12 +34,16 @@ func countAPI(d CountDocument, r refs) gen.PhysicalInventoryDocument {
 			item.CountedQuantity = gen.NewOptQuantity(gen.Quantity{Value: *it.Counted, Unit: m.BaseUnit})
 			item.EntryQuantity = gen.NewOptQuantity(gen.Quantity{Value: *it.Entry, Unit: *it.EntryUnit})
 		}
+		if it.ReasonCode != nil {
+			item.ReasonCode = gen.NewOptString(*it.ReasonCode)
+			item.ReasonDescription = gen.NewOptString(countReasonDescription(it.Book, *it.Counted, *it.ReasonCode, r.reasons))
+		}
 		if it.Difference != nil {
 			item.Difference = gen.NewOptQuantity(gen.Quantity{Value: *it.Difference, Unit: m.BaseUnit})
 			item.DifferenceValue = gen.NewOptMoney(apitypes.Money(*it.Amount, d.Currency, d.Exponent))
 		}
 		item.MaterialDocumentID, item.MaterialDocumentNumber = apitypes.OptUUID(it.MaterialDocumentID), apitypes.OptString(it.MaterialDocumentNumber)
-		item.CountNo, item.EarlierCounts = int32(it.CountNo()), earlierAPI(it.Earlier, m.BaseUnit)
+		item.CountNo, item.EarlierCounts = int32(it.CountNo()), earlierAPI(it, m.BaseUnit, r)
 		out.Items[i] = item
 	}
 	out.WorkflowRequestID = apitypes.OptUUID(d.WorkflowRequestID)
@@ -50,13 +54,18 @@ func countAPI(d CountDocument, r refs) gen.PhysicalInventoryDocument {
 }
 
 // earlierAPI is an item's earlier counts as the API gives them, in count
-// order; none is an empty list.
-func earlierAPI(earlier []EarlierCount, base string) []gen.PhysicalInventoryEarlierCount {
-	out := make([]gen.PhysicalInventoryEarlierCount, len(earlier))
-	for i, c := range earlier {
+// order, each reason described as the item's (S2d3); none is an empty
+// list.
+func earlierAPI(it CountItem, base string, r refs) []gen.PhysicalInventoryEarlierCount {
+	out := make([]gen.PhysicalInventoryEarlierCount, len(it.Earlier))
+	for i, c := range it.Earlier {
 		out[i] = gen.PhysicalInventoryEarlierCount{CountNo: int32(c.CountNo), CountedQuantity: gen.Quantity{Value: c.Counted, Unit: base},
 			EntryQuantity: gen.Quantity{Value: c.Entry, Unit: c.EntryUnit}, CountedAt: c.CountedAt, CountedBy: c.CountedBy,
 			CountedByName: apitypes.OptString(c.CountedByName), RecountedAt: c.RecountedAt, RecountedBy: c.RecountedBy, RecountedByName: c.RecountedByName}
+		if c.ReasonCode != nil {
+			out[i].ReasonCode = gen.NewOptString(*c.ReasonCode)
+			out[i].ReasonDescription = gen.NewOptString(countReasonDescription(it.Book, c.Counted, *c.ReasonCode, r.reasons))
+		}
 	}
 	return out
 }
@@ -135,7 +144,7 @@ func (e *Endpoints) EnterPhysicalInventoryCount(ctx context.Context, req *gen.Ph
 	params gen.EnterPhysicalInventoryCountParams) (gen.EnterPhysicalInventoryCountRes, error) {
 	entries := make([]CountEntry, len(req.Items))
 	for i, it := range req.Items {
-		entries[i] = CountEntry{ItemNo: int(it.ItemNo), Quantity: it.Quantity.Value, Unit: it.Quantity.Unit}
+		entries[i] = CountEntry{ItemNo: int(it.ItemNo), Quantity: it.Quantity.Value, Unit: it.Quantity.Unit, ReasonCode: apitypes.Ptr[string](it.ReasonCode)}
 	}
 	d, err := e.EnterCount(ctx, params.ID, versionOf(params.IfMatch), entries)
 	out, tag, err := e.oneCount(ctx, d, err)
@@ -156,14 +165,15 @@ var countSort = pagination.Sort{Default: "created_at", DefaultDesc: true,
 // ListPhysicalInventoryDocuments implements GET
 // /v1/physical-inventory-documents: the count documents of the companies
 // the caller may act in, the latest first, filtered by plant, storage
-// location, status and a material one of their items counts.
+// location, status, a material one of their items counts and a reason an
+// item's latest count names (S2d3).
 func (e *Endpoints) ListPhysicalInventoryDocuments(ctx context.Context, params gen.ListPhysicalInventoryDocumentsParams) (gen.ListPhysicalInventoryDocumentsRes, error) {
 	tx, _, err := reqctx.Request(ctx)
 	if err != nil {
 		return nil, err
 	}
 	plant, loc, material := apitypes.Ptr[uuid.UUID](params.PlantID), apitypes.Ptr[uuid.UUID](params.StorageLocationID), apitypes.Ptr[uuid.UUID](params.MaterialID)
-	scope := fmt.Sprintf("listPhysicalInventoryDocuments|%s|%s|%s|%s", plant, loc, material, params.Status.Value)
+	scope := fmt.Sprintf("listPhysicalInventoryDocuments|%s|%s|%s|%s|%s", plant, loc, material, params.Status.Value, params.ReasonCode.Value)
 	ks, err := e.Pages.Keyset(countSort, scope, apitypes.Page(params.OrderBy, params.PageSize, params.PageToken))
 	if err != nil {
 		return nil, fmt.Errorf("inventory: page of count documents: %w", err)
@@ -175,8 +185,10 @@ func (e *Endpoints) ListPhysicalInventoryDocuments(ctx context.Context, params g
 	query, args := ks.SQL(`SELECT * FROM (`+countSelect+` WHERE ($1 OR d.legal_entity_id = ANY($2)) AND ($3::uuid IS NULL OR d.plant_id = $3)
 		AND ($4::uuid IS NULL OR d.storage_location_id = $4) AND ($5 = '' OR d.status = $5)
 		AND ($6::uuid IS NULL OR EXISTS (SELECT FROM inventory.count_item i WHERE i.tenant_id = d.tenant_id AND i.count_document_id = d.id
-			AND i.material_id = $6))) x WHERE true`,
-		[]any{a.All, a.IDs, plant, loc, params.Status.Value, material})
+			AND i.material_id = $6))
+		AND ($7 = '' OR EXISTS (SELECT FROM inventory.count_item i WHERE i.tenant_id = d.tenant_id AND i.count_document_id = d.id
+			AND i.reason_code = $7))) x WHERE true`,
+		[]any{a.All, a.IDs, plant, loc, params.Status.Value, material, params.ReasonCode.Value})
 	rows, _ := tx.Query(ctx, query, args...)
 	ds, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (CountDocument, error) { return scanCount(r) })
 	if err != nil {

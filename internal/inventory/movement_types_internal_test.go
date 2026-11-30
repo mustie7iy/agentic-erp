@@ -92,8 +92,15 @@ func TestMovementTypes(t *testing.T) {
 // TestTransfersNotConsumption (batch 102S integration): the ABC
 // analysis's consumption (S2c3, abcConsumes) takes no transfer between
 // stock types (S1c3): the stock stays at its location, so moving it into
-// quality inspection or blocked stock and back consumes nothing.
+// quality inspection or blocked stock and back consumes nothing. Nor
+// does a count's difference (701, 702), with a reason (S2d3) or without:
+// it corrects the book and consumes nothing.
 func TestTransfersNotConsumption(t *testing.T) {
+	for _, code := range []string{"701", "702"} {
+		if slices.Contains(abcConsumes, code) {
+			t.Errorf("%s: got it among the ABC analysis's consumption, want a count's difference left out", code)
+		}
+	}
 	transfers := 0
 	for _, code := range slices.Sorted(maps.Keys(movementTypes)) {
 		if movementTypes[code].transfer != betweenStockTypes {

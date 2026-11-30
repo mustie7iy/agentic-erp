@@ -124,9 +124,10 @@ func TestOperationsRejectsBadContracts(t *testing.T) {
 // TestSnapshotOperations: x-snapshot marks the GETs and the reads
 // carried in a POST (x-autonomy: read) that read as of one database
 // state: the cash position, the asset history sheet, a depreciation
-// run's preview and every read of the assets context that issues more
-// than one statement are some, other reads (an asset's movements, one
-// statement) are not.
+// run's preview, every read of the assets context that issues more
+// than one statement and the planning runs' and S&OP plans' reads (a
+// run's lines written by its worker meanwhile) are some, other reads (an
+// asset's movements, one statement) are not.
 func TestSnapshotOperations(t *testing.T) {
 	ops, err := Operations()
 	if err != nil {
@@ -136,6 +137,7 @@ func TestSnapshotOperations(t *testing.T) {
 		"getAsset": true, "listAssets": true, "getAssetSchedule": true, "getAssetAcquisition": true, "listAssetAcquisitions": true,
 		"getAssetRetirement": true, "listAssetRetirements": true, "getAssetTransfer": true, "listAssetTransfers": true, "getDepreciationRun": true,
 		"listDepreciationRuns": true, "listAssetClearingItems": true, "getProcessEventLog": true, "getProcessMap": true,
+		"getMrpRun": true, "listMrpRuns": true, "getSopPlan": true, "listSopPlans": true,
 		"getBankReconciliation": false, "listBalances": false, "listAssetMovements": false, "listAssetClasses": false} {
 		t.Run(id, func(t *testing.T) {
 			if got := ops[id].Snapshot; got != want {

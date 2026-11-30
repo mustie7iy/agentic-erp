@@ -33,7 +33,9 @@ type Opener interface {
 // its materials locked after the document, the differences valued at
 // their materials' prices, and, when their value, gains and losses alike,
 // is within the company's tolerance, posted; above it the document waits
-// for the controller's approval, which posts them (Approvals).
+// for the controller's approval, which posts them (Approvals). A
+// difference without a reason its movement type now requires is refused
+// first (S2d3, requiredReasons).
 func (e *Endpoints) PostDifferences(ctx context.Context, id uuid.UUID, ifMatch func(CountDocument) error) (CountDocument, error) {
 	tx, p, err := reqctx.Request(ctx)
 	if err != nil {
@@ -52,6 +54,9 @@ func (e *Endpoints) PostDifferences(ctx context.Context, id uuid.UUID, ifMatch f
 	}
 	in, err := e.countPosting(ctx, d)
 	if err != nil {
+		return CountDocument{}, err
+	}
+	if err := requiredReasons(in, in.c.cfg.Inventory); err != nil {
 		return CountDocument{}, err
 	}
 	value, err := e.differenceValue(ctx, tx, p, in)
@@ -78,8 +83,9 @@ type countPost struct {
 func (in countPost) all() []Line { return append(append([]Line{}, in.gains...), in.losses...) }
 
 // countPosting reads what a document's posting needs and makes its lines:
-// each item's difference, counted less book, in the material's base unit;
-// an item without one moves nothing.
+// each item's difference, counted less book, in the material's base unit,
+// with the reason its count names (S2d3); an item without one moves
+// nothing.
 func (e *Endpoints) countPosting(ctx context.Context, d CountDocument) (countPost, error) {
 	r, err := e.documentCountRefs(ctx, []CountDocument{d})
 	if err != nil {
@@ -93,7 +99,8 @@ func (e *Endpoints) countPosting(ctx context.Context, d CountDocument) (countPos
 	for _, it := range d.Items {
 		diff := new(big.Rat).Sub(money.ParseRat(*it.Counted), money.ParseRat(it.Book))
 		l := Line{ItemNo: it.ItemNo, MaterialID: it.MaterialID, PlantID: d.PlantID, StorageLocationID: d.StorageLocationID,
-			Quantity: money.PlainQuantity(diff), EntryQuantity: money.PlainQuantity(new(big.Rat).Abs(diff)), EntryUnit: r.materials[it.MaterialID].BaseUnit}
+			Quantity: money.PlainQuantity(diff), EntryQuantity: money.PlainQuantity(new(big.Rat).Abs(diff)), EntryUnit: r.materials[it.MaterialID].BaseUnit,
+			ReasonCode: it.ReasonCode}
 		switch diff.Sign() {
 		case 1:
 			l.LineNo = int16(len(in.gains) + 1) // at most 100 items (the contract's)

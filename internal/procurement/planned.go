@@ -31,24 +31,27 @@ type OnOrder struct {
 // each item is due (its delivery date, else the order's date, as
 // IntercompanyDue dates its side), by material, unit and day in that
 // order: each stock item's ordered quantity less what its goods movements
-// received (receipts less reversals), an item received in full counting
-// nothing. A planning run counts a receipt from its day (ADR-0084 As
-// built, dated receipts). Draft and pending orders count, as released
-// ones do (SAP's MRP counts a purchase order item whatever its release,
-// from memory). It reads the orders as they are, locking nothing.
-// Company access is not applied: the caller reads a plant of a company it
-// may act in.
+// received (receipts less reversals), an item received in full, or
+// delivered completely within its under-delivery tolerance (S1e3, as
+// Item.deliveryCompleted: something received, and at least the ordered
+// quantity less the tolerance), counting nothing. A planning run counts
+// a receipt from its day (ADR-0084 As built, dated receipts). Draft and
+// pending orders count, as released ones do (SAP's MRP counts a purchase
+// order item whatever its release, from memory). It reads the orders as
+// they are, locking nothing. Company access is not applied: the caller
+// reads a plant of a company it may act in.
 func (Orders) OpenReceipts(ctx context.Context, plant uuid.UUID, materials []uuid.UUID) ([]DueOnOrder, error) {
 	tx, _, err := reqctx.Request(ctx)
 	if err != nil {
 		return nil, err
 	}
-	rows, _ := tx.Query(ctx, `SELECT material_id, uom_code, due, trim_scale(sum(open))::text FROM (
-			SELECT i.material_id, i.uom_code, coalesce(i.delivery_date, o.order_date) AS due,
-				i.quantity - coalesce((SELECT sum(g.quantity) FROM procurement.goods_movement_item g WHERE g.tenant_id = i.tenant_id AND g.purchase_order_id = i.purchase_order_id AND g.po_item_no = i.item_no), 0) AS open
+	rows, _ := tx.Query(ctx, `SELECT material_id, uom_code, due, trim_scale(sum(quantity - received))::text FROM (
+			SELECT i.material_id, i.uom_code, coalesce(i.delivery_date, o.order_date) AS due, i.quantity, i.under_delivery_pct,
+				coalesce((SELECT sum(g.quantity) FROM procurement.goods_movement_item g WHERE g.tenant_id = i.tenant_id AND g.purchase_order_id = i.purchase_order_id AND g.po_item_no = i.item_no), 0) AS received
 			FROM procurement.purchase_order_item i JOIN procurement.purchase_order o ON o.tenant_id = i.tenant_id AND o.id = i.purchase_order_id
 			WHERE i.plant_id = $1 AND i.material_id = ANY($2) AND NOT i.is_removed AND o.status NOT IN ('closed', 'cancelled')) items
-		WHERE open > 0 GROUP BY material_id, uom_code, due ORDER BY material_id, uom_code, due`, plant, materials)
+		WHERE quantity > received AND NOT (received > 0 AND received >= quantity * (1 - under_delivery_pct / 100))
+		GROUP BY material_id, uom_code, due ORDER BY material_id, uom_code, due`, plant, materials)
 	out, err := pgx.CollectRows(rows, pgx.RowToStructByPos[DueOnOrder])
 	if err != nil {
 		return nil, fmt.Errorf("procurement: open receipts of %d materials at plant %s: %w", len(materials), plant, err)

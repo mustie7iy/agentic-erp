@@ -446,7 +446,8 @@ the product owner).
   memory), so the section is not per company. Only the types a person
   posts take reasons (201, 301, 311, 501, 551, 561:
   `config.ReasonMovementTypes`, which `TestReasonMovementTypes` holds to
-  inventory's `movementType.byPerson`); a reversal type takes none.
+  inventory's `movementType.byPerson`; since S2d3 also a count's 701 and
+  702); a reversal type takes none.
   Validated with the document (`validator.inventory`); a required type
   has at least one reason.
 - **Governed as the neighbouring lists**: the section is tier 2,
@@ -504,7 +505,8 @@ the product owner).
   tier 2, and the document stored keeps the other (`TestSectionsApart`),
   as the walkthrough's steps 122 and 125 change them in turn. A reason
   cannot be configured, nor required, on the goods issue's 601 and 602 or
-  any type a person does not post (`ReasonMovementTypes`), and
+  any type a person does not post (`ReasonMovementTypes`; a count's 701
+  and 702 since S2d3), and
   `IssueForDelivery` checks no reason: a delivery's partial goods issue,
   its reversal and the goods issue of the rest post with no reason while
   every other type a person posts requires one, the 602 carrying its
@@ -889,6 +891,103 @@ the product owner).
   returns from quality inspection or blocked stock (161, 122 from stock
   types); a return delivery with its own outbound delivery and shipping
   papers; returns of an intercompany order's stock items.
+
+### S1e3: delivery tolerances (2026-11-29)
+
+The next item of the plan's "later: inventory posting variants" (plan
+§S1e3; lane grtol; decided by default where nothing above settles it,
+each listed for the product owner).
+
+- **What was there.** A purchase order item already carried an
+  over-delivery tolerance (`over_delivery_pct`, 0-100, migration 000006),
+  defaulted from the company's `gr_over_delivery_percent` (a whole
+  percentage, tier 2), kept by an order change that leaves it out, 0 and
+  nothing else on an intercompany order (As built S2i), and enforced at
+  the goods receipt twice: by procurement (409 `procurement.over_delivery`,
+  `receivedWithin`) and by the database (`check_receipt`). Nothing was
+  named delivery completed and there was no under-delivery tolerance: an
+  item delivered short stayed open until its order was closed by hand,
+  which also ends its invoices' matching (payables matches released
+  orders only).
+- **Under-delivery tolerance** (migration 000517):
+  `purchase_order_item.under_delivery_pct`, a decimal percentage from 0
+  to 100 with at most six decimals, the column's (422
+  `procurement.invalid_tolerance`, the over-delivery tolerance's code,
+  which now refuses a seventh decimal too rather than rounding it; `purchase_order_item_under_delivery_pct_check` in
+  the database), defaulted from the company's new
+  `gr_under_delivery_percent` (0-100, default 0, tier 2 as the
+  over-delivery percentage beside it), set by a person on the order's
+  write: the draft's create and update and a released order's change,
+  both under If-Match as before. An order change that leaves it out keeps
+  the item's (`keptTolerance`); an intercompany order's items take 0 by
+  default and may give their own, which changes nothing there, as the
+  receipt takes what the issue issued. A change proposed before the
+  column existed carries none on its items: its read omits the field and,
+  applied, the kept items keep theirs and an added one, or one added
+  back under a removed item's number, takes 0 (`writeOrderItems`). The down refuses while any item has one other
+  than 0.
+- **Delivered completely is derived, never stored** (decided by
+  default): an item is `delivery_completed` once something of it is
+  received and at least its ordered quantity less its under-delivery
+  tolerance (SAP sets the delivery completed indicator, EKPO-ELIKZ, at the
+  goods receipt within the under-delivery tolerance, from memory; a
+  derived flag cannot drift from the receipts, so a reversal (102) or a
+  return (122) that takes the item below opens it again, which SAP leaves
+  to the buyer). Its `open_quantity` is then 0, else the ordered less the
+  received quantity; the order is `delivery_completed` when every item
+  is. With the default 0 an item is complete exactly when its ordered
+  quantity is received, as before, so nothing changes for an order that
+  gives no tolerance. A person setting the indicator by hand on an item
+  delivered short beyond its tolerance is not built (Later).
+- **The order's status is unchanged** (decided by default): a completed
+  order stays `released`, so its invoices are still matched, until the
+  buyer closes it as before; closing it at the receipt would refuse the
+  supplier's invoice (payables' match takes released orders only).
+- **Receipts and their value are unchanged**: a receipt within the
+  over-delivery tolerance is received and valued as any receipt (the
+  quantity at the order item's valuation price, through GR/IR or not as
+  the order is valued), and the under-delivery tolerance refuses no
+  receipt: a receipt after the item is complete is still taken in up to
+  the over-delivery tolerance. No new valuation or price rule.
+- **Invoice verification still compares with what was received**:
+  payables' three-way match holds an invoice's quantity to the order
+  item's received quantity (`quantity_exceeds_received`), not to the
+  ordered or open one, so an item completed at 95 of 100 is invoiced for
+  95. Invoice tolerances (price and quantity variances) are payables'
+  own (Later, a money rule).
+- **The planning run's open receipts** (batch 103S integration, decided
+  by default): procurement's `OpenReceipts` counts an item's ordered
+  less received quantity only while it is not delivered completely, as
+  `delivery_completed` reads it (something received, and at least its
+  quantity × (1 − `under_delivery_pct` / 100)): an item completed short
+  is no receipt for the planning run, and a return (122) or a reversal
+  that takes it below its tolerance makes its rest a receipt again, on
+  its day (`TestPlanningRunUnderDeliveryTolerance`; an item without a
+  tolerance counts as before). The liquidity forecast of released orders
+  (payables, ordered less invoiced) still expects the rest invoiced
+  (Later).
+- **Agents**: no agent creates or changes a purchase order: an agent
+  calls only the operations its tools list (reads), and the never lists
+  of the agents near purchasing name the writes, the replenishment and
+  demand forecasting agents' `createPurchaseOrder`, `updatePurchaseOrder`
+  and the order change operations, the savings agent's
+  `createPurchaseOrder`. An order an agent's proposal leads to is created
+  by a person, at the company's defaults unless that person gives others;
+  the planning run proposes requisitions, which carry no tolerance.
+- Contract (additive): `under_delivery_pct`, `delivery_completed` and
+  `open_quantity` on `PurchaseOrderItem` (the last two on an order's read
+  only), `delivery_completed` on `PurchaseOrder`; `over_delivery_pct`'s
+  description now says its default and refusal.
+- Walkthrough step 130, `step_stock_receipt`, extended
+  (`stock_receipt_tolerances`): 20 boxes of tape with 10% over and 5%
+  under, completed at 19 with the order still released, 3 more taken in
+  within the 10% at the order price, a 23rd refused.
+- **Not built** (plan §S1e3, Later): an unlimited over-delivery
+  (SAP's UEBTK, from memory: it needs the database's receipt check
+  rewritten beside procurement's, more than one line); the delivery
+  completed indicator set or taken off by hand; tolerances per material
+  or supplier (SAP's purchasing info record, from memory); the liquidity
+  forecast's read of a completed item; invoice tolerances.
 
 ### S1f (2026-11-19)
 
@@ -1435,8 +1534,85 @@ recount indicator, all from memory, for the specialist):
 
 **Later** (the leaf's remainder): a recount by a new document linked to
 the first (SAP MI11's), a recount while differences wait for approval,
-difference reasons, approval tiers by value, a tolerance per item and
-per user group, partial posting of a document's items.
+difference reasons (S2d3 below), approval tiers by value, a tolerance per
+item and per user group, partial posting of a document's items.
+
+### S2d3 (2026-11-29)
+
+Reasons on physical inventory differences, an item of the tracker's
+"later: difference posting variants" leaf (plan-supply-chain.md §S2d3),
+decided by default from SAP's reason for an inventory difference (MI04
+and MI07, ISEG-GRUND, the reasons of T157D per movement type, all from
+memory, for the specialist):
+
+- **The movement reasons' list, no second one.** S1c2's configuration
+  section `inventory.movement_types` takes `701` (a count's gain) and
+  `702` (its loss) beside the types a person posts
+  (`config.ReasonMovementTypes`, which `TestReasonMovementTypes` now holds
+  to inventory's `byPerson` and `count` types), each with its own reasons
+  and `reason_required`, governed as before (tier 2; a reason never
+  removed once activated). Gain and loss are separate lists, as the
+  section is per movement type and SAP's reasons are (from memory); a
+  tenant that configures neither counts and posts as before.
+- **Named with the count** (`reason_code` on `:enterCount`'s items),
+  not when the differences are posted: the book quantity is frozen when
+  the document is created, so the difference, and with it its movement
+  type, is known when the count is entered, and the person who counts
+  knows why; `:postDifferences` takes no body and posts the document
+  whole. Checked by S1c2's check (`movementReason`) against the type the
+  difference posts: one of its reasons (422
+  `inventory.unknown_movement_reason`, a gain's reason on a loss
+  included) and one where the type requires it (422
+  `inventory.movement_reason_required`), each naming
+  `items[i].reason_code`. A count equal to the book posts nothing and
+  names none (422 `inventory.reason_without_difference`, new; the
+  database's `count_item_reason_check`).
+- **Kept with the count** (`inventory.count_item.reason_code`, migration
+  000518): set with it and never changed after; a recount sets it aside
+  with the count as the earlier count's (`count_item_recount.reason_code`)
+  and the recount is entered with its own (`count_item_once` and
+  `count_item_recount_check` widened; schema tests `TestCountReasonRules`,
+  `TestCountReasonTriggersAsOwner`, `TestCountReasonDownRefused`; the
+  down refuses while a count or an earlier count names one).
+- **A rule that changes after the count.** `reason_required` binds what is
+  posted after it (S1c2): `:postDifferences` refuses a difference without
+  a reason its type now requires (422 `inventory.movement_reason_required`,
+  naming the item), and the item is recounted with one. Differences
+  already waiting for approval are posted by the approval as they were
+  asked for, checking no reason again: the approval's completion is a
+  step that must not be refused for good by a later change of the rule.
+- **Carried onto the posting**: each line of the 701 or 702 keeps its
+  item's reason (`inventory.movement.reason_code`), which the material
+  document's read describes, `listMaterialDocuments?reason_code=` finds
+  and MaterialDocumentPosted names, as S1c2 built for a person's
+  movements. No valuation, posting, tolerance or approval rule changes.
+- **Read, list, audit, event**: each item and each earlier count gives
+  `reason_code` and `reason_description` (the description as the active
+  configuration says now, read only when a count names a reason);
+  `listPhysicalInventoryDocuments` takes `reason_code`, matching a
+  document an item's latest count of which names it, as its material
+  filter matches an item; the count's audit records name each item's
+  code, and PhysicalInventoryRecountRequested the code of the count set
+  aside (codes, no text).
+- **People only**: `enterPhysicalInventoryCount` is human-only
+  (`x-agent: false`) and on the never lists of the count planning and
+  demand forecasting agents by name (`countagent.Never`,
+  `demandagent`'s), so the field adds no agent path; the agents' reads
+  gain the fields and the filter.
+- **Locks**: none new. The entry and the posting take the document's row
+  lock first, as before; the reason is a column of the item they update.
+- Walkthrough step 141, `step_count`, extended (`count_reasons`): Ada
+  configures 701's and 702's reasons through a governed change, a loss
+  requiring one; Wade's loss without one is refused, entered as MISS,
+  kept with the first count when Ines sends it for a recount, and named
+  again with the recount; the bolts' count equal to the book takes none;
+  the 702 keeps MISS, and the list by it finds the document.
+
+**Later** (the leaf's remainder): a reason named or changed when the
+differences are posted (SAP MI07's), a reason that decides the account,
+reasons by plant, approval tiers by value (product owner: a money rule),
+a recount by a new document linked to the first, a recount while
+differences wait for approval.
 
 **S2b1** (ADR-0083, lane ship, 2026-11-19): movement types `601` (goods
 issue for a delivery, posted by shipping through
@@ -3485,6 +3661,126 @@ by the load; T023T's texts loaded into the configuration; a group retired
 for new materials; a hierarchy of groups; the type's and group's names on
 a material's read; changing a material's type once used (§7, the leaf's
 remainder).
+
+### S1a5 A material's status at a plant (2026-11-29)
+
+The next item of "later: material master variants" (plan-supply-chain.md
+§S1a5, lane matstatus, batch 103S): a material carries a status at a
+plant, one the tenant configures, that refuses new documents of the
+material there, as SAP's plant-specific material status (MARC-MMSTA, valid
+from MMSTD) with its per-function messages in T141 does (from memory:
+specialist list). Found before building: a material had only its overall
+status (`pending`, `active`, `blocked`, §7) and the plant assignment
+itself; nothing per plant refused a document. Migration 000519.
+
+- **The section (decided by default).** `materials.plant_statuses[]`,
+  beside S1a4's lists: a `code` of a material group's form (1 to 9
+  capitals, digits, `-` or `_`; SAP's two characters fit), a
+  `description` (at most 60 characters) and, per function, `purchasing`,
+  `sales` and `planning`, each `refuse` or absent; at most 100 statuses.
+  Tier 2, operational, as the lists; a description is cosmetic. A status
+  is never removed once activated (`config.MaterialsTransitions`), since
+  plants name it; what it refuses may change, and then applies to every
+  material with it at once, as a T141 entry does (from memory).
+- **Refuse only (decided by default).** A warning (SAP's message type W,
+  from memory) needs a warnings channel on the purchase order, the sales
+  order and the run line, which none has; a status refuses or leaves a
+  function alone, and `warn` is refused by the validation, so adding it
+  later is additive. Goods movements are not a function of this slice:
+  batch 102S changes inventory's movement files; they stay in the leaf.
+- **On the plant (decided by default).** `materials.plant_data.status` and
+  `.status_valid_from` (000519; `plant_data_status_check`,
+  `plant_data_status_valid_from_check`): the code, checked against the
+  configuration by the application as a group is (422
+  `materials.unknown_plant_status` naming `plants[i].status`), and the
+  day it is in force from, given only with a status (422
+  `materials.invalid_plant_status` naming `plants[i].status_valid_from`),
+  absent: at once. The day is the plant company's day; a check compares
+  it with the company's day today (purchasing and sales) or the run's day
+  (planning), never the host's.
+- **Governed as the plant's other fields.** A status is set and lifted
+  through `plants[]` of the material change (`MaterialPlantInput.status`,
+  `.status_valid_from`), approved by the process owner as the plant's
+  storage locations are (§9, S1b); the change shows it
+  (`MaterialChangePlant.status`), the audit names the plants' statuses
+  before and after (`plant_statuses`), MaterialChanged carries each
+  plant's code and day. `plants` replaces the plants whole, but a plant
+  sent without `status` keeps the status it has, with its day, so a change
+  of a plant's storage locations never lifts one unseen; only `status`
+  null lifts it, and that change shows the plant without a status for the
+  approver (coordinator, batch 103S: an omission must not unblock). A
+  valid-from day comes only with a status value. Alternative: a status that refuses applied at
+  once, as a material's block is; refused for this slice, since a status
+  may also lift a refusal or change what it refuses, which the approver
+  should see; the material's block stays the at-once path.
+- **The read.** `Material.plants[].status` (`MaterialPlantStatus`):
+  the code, the active configuration's description, `valid_from` and
+  `blocks` (what it refuses), so an agent or a person reads what a status
+  does without the configuration.
+- **The checks, through the published API.** `Material.Blocks(plant,
+  function, day, lists)` and `materials.Blocking`, which reads the
+  configuration and the day only when the material has a status at the
+  plant. Each caller makes one check:
+  - purchasing: a new purchase order stock item (created, or added by an
+    order change; a stock transport order's item too) at its plant (422
+    `procurement.material_blocked_at_plant` naming `items[i].plant_id`,
+    `internal/procurement/plantstatus.go`, called from `usableAt`); an
+    item a released order keeps is not judged.
+  - sales: a new sales order item of an order with a plant, entered
+    directly or added by a change (422 `sales.material_blocked_at_plant`
+    naming `items[i].material_id` or `new_items[i].material_id`), and
+    the items an order takes from a quotation once its plant is known
+    (naming `quotation_id`); a quotation has no plant and is not judged,
+    nor is an order without one.
+  - planning: the run's material selection (`prepare`) leaves the
+    material out as it leaves an inactive one: no line and no proposal;
+    an earlier run's open proposal of it is withdrawn by the run's settle
+    step as any is. Naming the material left out with its reason on the
+    run is Later (it needs a run line or list of its own, and batch 101S
+    changes the run's lines). Whatever its dated receipts or lot size
+    (batch 103S integration, `TestPlanningRunPlantStatusDated`). A
+    material refused for purchasing alone is planned as any, its weekly
+    lots and their days unchanged, and its requisition proposed: the
+    purchase order made of it is what the status refuses (decided by
+    default; a line reason saying so is in the same Later item).
+- **Locks.** A new document and the planning run read the plant status
+  without a lock, as they read the material's own status: approving a
+  status writes `plant_data` and reads no document, so a document that
+  commits beside the approval is one made just before it, which the next
+  bullet keeps. Statuses change only through a material change, which the
+  material's row lock and its one pending change serialise; the SAP load's
+  extension locks the material and refuses while a change is pending.
+- **Documents made before keep the material (decided by default, as SAP
+  checks a status when a document is created, from memory).** An open
+  purchase order item is still received, returned and invoiced; an open
+  sales order item is still delivered and issued; so stock already
+  ordered arrives. A change of such a document keeps its items as they
+  are.
+- **Agents.** The replenishment agent's check reads the proposal's
+  material itself (`getMaterial`) and refuses a recommendation, order or
+  source_needed, on a proposal whose material's status at the run's plant
+  refuses purchasing on the run's day (`ErrBlocked`): a buyer could not
+  order it there. Its evaluation suite rises to version 5 with a case of
+  the hinge given NP at P100 after the run proposed it: no
+  recommendation. The planning run leaves a planning-refused material out
+  in code. No operation is added, so no never list changes; the material
+  change stays human-only (`x-agent: false`).
+- **SAP.** MMSTA and MMSTD are not loaded yet (Later); the status is
+  the platform's own until then.
+- **Walkthrough:** step 122 (`step_material`) configures NP (refusing
+  purchasing) and PH (refusing all three) with the material lists; step
+  123 (`step_material_governance`) gives the bracket NP at Toronto,
+  approved by Priya; Ben's order of it into the main store is refused
+  naming the item's plant; Mira lifts it with `status` null, Priya
+  approves, and step 130
+  orders the bracket as before.
+
+**Later for a material's status at a plant:** its block of goods
+movements (after batch 102S's stock types); warnings beside refusals; a
+status across plants (MARA-MSTAE) and per distribution chain
+(MVKE-VMSTA); requisitions, RFQs and catalog items judged by it; the
+planning run naming a material it left out with the reason; the SAP load
+taking MMSTA and MMSTD.
 
 ### S2l1: suppliers' delivery performance (2026-11-24)
 

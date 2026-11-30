@@ -1,12 +1,10 @@
 package mrp
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
-	"slices"
 	"time"
 
 	"github.com/google/uuid"
@@ -151,32 +149,45 @@ func readRun(ctx context.Context, tx pgx.Tx, id uuid.UUID) (Run, error) {
 	return runs[0], nil
 }
 
-// withDetails reads the runs' lines, by material, and replacements, by
-// requisition number, into them.
+// withDetails reads the runs' lines, by material, each with its lots, and
+// replacements, by requisition number, into them. A line's lots are read
+// in the statement that reads the line, so they are always the lots of
+// the lines the read holds: read in a statement of their own at READ
+// COMMITTED, a run completed between the two gave lots of lines the read
+// did not hold (a 500). getMrpRun and listMrpRuns read
+// at REPEATABLE READ besides (x-snapshot), so the run, its lines and its
+// replacements are of one database state too.
 func withDetails(ctx context.Context, tx pgx.Tx, runs []Run) error {
 	ids := make([]uuid.UUID, len(runs))
 	at := make(map[uuid.UUID]*Run, len(runs))
 	for i := range runs {
 		ids[i], at[runs[i].ID] = runs[i].ID, &runs[i]
 	}
-	rows, _ := tx.Query(ctx, `SELECT run_id, material_id, uom_code, trim_scale(reorder_point)::text, trim_scale(demand)::text, trim_scale(stock)::text,
-			trim_scale(receipts)::text, trim_scale(shortage)::text, requisition_id, requisition_number, lot_size,
+	rows, _ := tx.Query(ctx, `SELECT l.run_id, l.material_id, l.uom_code, trim_scale(l.reorder_point)::text, trim_scale(l.demand)::text,
+			trim_scale(l.stock)::text, trim_scale(l.receipts)::text, trim_scale(l.shortage)::text, l.requisition_id, l.requisition_number, l.lot_size,
 			-- a line of a server before lot sizing proposed its shortage in one lot (000486)
-			trim_scale(COALESCE(proposed, shortage))::text, CASE WHEN requisition_id IS NOT NULL THEN COALESCE(lots, 1) END,
-			trim_scale(receipts_late)::text
-		FROM mrp.run_line WHERE run_id = ANY($1) ORDER BY run_id, material_id`, ids)
+			trim_scale(COALESCE(l.proposed, l.shortage))::text, CASE WHEN l.requisition_id IS NOT NULL THEN COALESCE(l.lots, 1) END,
+			trim_scale(l.receipts_late)::text,
+			ARRAY(SELECT trim_scale(x.quantity)::text FROM mrp.run_line_lot x WHERE x.tenant_id = l.tenant_id AND x.run_id = l.run_id
+				AND x.material_id = l.material_id ORDER BY x.lot_no),
+			ARRAY(SELECT x.needed_by FROM mrp.run_line_lot x WHERE x.tenant_id = l.tenant_id AND x.run_id = l.run_id
+				AND x.material_id = l.material_id ORDER BY x.lot_no)
+		FROM mrp.run_line l WHERE l.run_id = ANY($1) ORDER BY l.run_id, l.material_id`, ids)
 	var run uuid.UUID
 	var l Line
+	var quantities []string
+	var days []time.Time
 	if _, err := pgx.ForEachRow(rows, []any{&run, &l.MaterialID, &l.Unit, &l.ReorderPoint, &l.Demand, &l.Stock, &l.Receipts, &l.Shortage,
-		&l.RequisitionID, &l.RequisitionNumber, &l.LotSize, &l.Proposed, &l.Lots, &l.ReceiptsLate}, func() error {
+		&l.RequisitionID, &l.RequisitionNumber, &l.LotSize, &l.Proposed, &l.Lots, &l.ReceiptsLate, &quantities, &days}, func() error {
+		l.Schedule = nil
+		for i, q := range quantities { // the two arrays are of the same lots, in lot order
+			l.Schedule = append(l.Schedule, LotDue{Quantity: q, NeededBy: days[i]})
+		}
 		at[run].Lines = append(at[run].Lines, l)
 		l.RequisitionID, l.RequisitionNumber, l.Lots, l.ReceiptsLate = nil, nil, nil, nil // pgx scans the next row's into the pointers the line just kept holds
 		return nil
 	}); err != nil {
 		return fmt.Errorf("mrp: lines of %d planning runs: %w", len(runs), err)
-	}
-	if err := withSchedules(ctx, tx, ids, at); err != nil {
-		return err
 	}
 	rows, _ = tx.Query(ctx, `SELECT replaced_by_run_id, requisition_id, material_id, requisition_number FROM mrp.proposal
 		WHERE replaced_by_run_id = ANY($1) ORDER BY replaced_by_run_id, requisition_number`, ids)
@@ -186,22 +197,4 @@ func withDetails(ctx context.Context, tx pgx.Tx, runs []Run) error {
 		return nil
 	})
 	return errs.Wrapf(err, "mrp: proposals replaced by %d planning runs", len(runs))
-}
-
-// withSchedules reads the period-sized lines' lots of the runs, by
-// material and lot, into their lines.
-func withSchedules(ctx context.Context, tx pgx.Tx, ids []uuid.UUID, at map[uuid.UUID]*Run) error {
-	rows, _ := tx.Query(ctx, `SELECT run_id, material_id, trim_scale(quantity)::text, needed_by FROM mrp.run_line_lot WHERE run_id = ANY($1)
-		ORDER BY run_id, material_id, lot_no`, ids)
-	var run, material uuid.UUID
-	var x LotDue
-	_, err := pgx.ForEachRow(rows, []any{&run, &material, &x.Quantity, &x.NeededBy}, func() error {
-		lines := at[run].Lines
-		// A lot's line is the run's (run_line_lot_line_fkey), and the
-		// lines are in material order.
-		i, _ := slices.BinarySearchFunc(lines, material, func(l Line, id uuid.UUID) int { return bytes.Compare(l.MaterialID[:], id[:]) })
-		lines[i].Schedule = append(lines[i].Schedule, x)
-		return nil
-	})
-	return errs.Wrapf(err, "mrp: lots of %d planning runs", len(ids))
 }

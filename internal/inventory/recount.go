@@ -97,8 +97,8 @@ func checkRecounts(d CountDocument, itemNos []int, r refs) ([]CountItem, error) 
 	return out, nil
 }
 
-// writeRecounts keeps each item's count as its earlier count, copied in
-// the database as it is stored, takes the count off the item and raises
+// writeRecounts keeps each item's count as its earlier count, its reason
+// with it (S2d3), copied in the database as it is stored, takes the count off the item and raises
 // its recounts (count_item_once lets nothing else take a count off), and
 // moves the document back to counting at a new version. It reads the
 // document back. The caller holds the document's row lock, which every
@@ -109,14 +109,14 @@ func writeRecounts(ctx context.Context, tx pgx.Tx, p reqctx.Principal, name stri
 		nos[i] = it.ItemNo
 	}
 	if _, err := tx.Exec(ctx, `INSERT INTO inventory.count_item_recount (tenant_id, count_document_id, item_no, count_no, counted_quantity, entry_quantity,
-			entry_uom_code, counted_at, counted_by, counted_by_name, recounted_by, recounted_by_name)
+			entry_uom_code, counted_at, counted_by, counted_by_name, reason_code, recounted_by, recounted_by_name)
 		SELECT i.tenant_id, i.count_document_id, i.item_no, i.recounts + 1, i.counted_quantity, i.entry_quantity, i.entry_uom_code, i.counted_at,
-			i.counted_by, i.counted_by_name, $2, $4
+			i.counted_by, i.counted_by_name, i.reason_code, $2, $4
 		FROM inventory.count_item i WHERE i.count_document_id = $1 AND i.item_no = ANY($3) ORDER BY i.item_no`, d.ID, p.ID, nos, name); err != nil {
 		return CountDocument{}, fmt.Errorf("inventory: earlier counts of count document %s: %w", d.Number, err)
 	}
 	if _, err := tx.Exec(ctx, `UPDATE inventory.count_item SET counted_quantity = NULL, entry_quantity = NULL, entry_uom_code = NULL, counted_at = NULL,
-			counted_by = NULL, counted_by_name = NULL, recounts = recounts + 1
+			counted_by = NULL, counted_by_name = NULL, reason_code = NULL, recounts = recounts + 1
 		WHERE count_document_id = $1 AND item_no = ANY($2)`, d.ID, nos); err != nil {
 		return CountDocument{}, fmt.Errorf("inventory: recount items of count document %s: %w", d.Number, err)
 	}
@@ -131,13 +131,17 @@ func writeRecounts(ctx context.Context, tx pgx.Tx, p reqctx.Principal, name stri
 // PhysicalInventoryRecountRequested in the same transaction (ADR-0007,
 // ADR-0011), for whoever counts the items again: the document as it is
 // now, and each item recounted with the count it set aside, by number,
-// as counted and by whom, in the request's order.
+// as counted and by whom, with the reason it named if any (S2d3), in the
+// request's order.
 func recordRecount(ctx context.Context, d CountDocument, set []CountItem, r refs) error {
 	items := make([]map[string]any, len(set))
 	for i, it := range set {
 		m := r.materials[it.MaterialID]
 		items[i] = map[string]any{"item_no": it.ItemNo, "material_id": it.MaterialID, "material_number": m.Number, "count_no": it.CountNo(),
 			"counted_quantity": map[string]any{"value": *it.Counted, "unit": m.BaseUnit}, "counted_at": it.CountedAt, "counted_by": it.CountedBy}
+		if it.ReasonCode != nil {
+			items[i]["reason_code"] = *it.ReasonCode
+		}
 	}
 	payload := map[string]any{"count_document_id": d.ID, "number": d.Number, "legal_entity_id": d.LegalEntityID,
 		"legal_entity_code": r.companies[d.LegalEntityID].Code, "fiscal_year": d.FiscalYear, "plant_id": d.PlantID, "plant_code": r.units[d.PlantID].Code,

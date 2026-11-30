@@ -96,11 +96,15 @@ type Endpoints struct {
 }
 
 // Plant is a plant a material is extended to, with the storage locations
-// it is kept in there, by id.
+// it is kept in there, by id, and the material's status there (As built
+// S1a5): a configured plant status's code, "" for none, in force from
+// StatusValidFrom (YYYY-MM-DD, the plant company's day; "" at once).
 type Plant struct {
 	PlantID          uuid.UUID   `json:"plant_id"`
 	LegalEntityID    uuid.UUID   `json:"legal_entity_id"`
 	StorageLocations []uuid.UUID `json:"storage_location_ids"`
+	Status           string      `json:"status,omitempty"`
+	StatusValidFrom  string      `json:"status_valid_from,omitempty"`
 }
 
 // Unit is an alternative unit of measure: one of it is Numerator /
@@ -169,7 +173,7 @@ const materialSelect = `SELECT m.id, m.number, m.legal_entity_id, m.description,
 		m.material_type, m.material_group,
 		m.status, m.batch_managed, m.serial_managed, m.version, m.created_at, m.created_by, m.updated_at, m.updated_by,
 		coalesce((SELECT json_agg(json_build_object('plant_id', d.plant_id, 'legal_entity_id', d.legal_entity_id,
-				'storage_location_ids', coalesce((SELECT json_agg(s.storage_location_id ORDER BY s.storage_location_id)
+				'status', d.status, 'status_valid_from', d.status_valid_from, 'storage_location_ids', coalesce((SELECT json_agg(s.storage_location_id ORDER BY s.storage_location_id)
 					FROM materials.storage_location_data s WHERE s.tenant_id = d.tenant_id AND s.material_id = d.material_id
 						AND s.plant_id = d.plant_id AND s.removed_at IS NULL), '[]')) ORDER BY d.plant_id)
 			FROM materials.plant_data d WHERE d.tenant_id = m.tenant_id AND d.material_id = m.id AND d.removed_at IS NULL), '[]'),
@@ -227,7 +231,8 @@ func (e *Endpoints) record(ctx context.Context, m Material, ch change, before *s
 	plants := make([]map[string]any, len(m.Plants))
 	for i, p := range m.Plants {
 		plants[i] = map[string]any{"plant_id": p.PlantID, "plant_code": units[p.PlantID].Code, "legal_entity_id": p.LegalEntityID,
-			"legal_entity_code": codes[p.LegalEntityID], "storage_location_ids": p.StorageLocations}
+			"legal_entity_code": codes[p.LegalEntityID], "storage_location_ids": p.StorageLocations, "status": nullable(p.Status),
+			"status_valid_from": nullable(p.StatusValidFrom)}
 	}
 	alternatives := make([]map[string]any, len(m.Units))
 	for i, u := range m.Units {

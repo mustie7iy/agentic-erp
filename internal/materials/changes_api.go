@@ -80,7 +80,8 @@ func changeAPI(c MaterialChange, refs changeRefs) gen.MaterialChange {
 		req.Plants = []gen.MaterialChangePlant{}
 		for _, p := range visiblePlants(r, refs.access) {
 			row := gen.MaterialChangePlant{PlantID: p.PlantID, PlantCode: refs.units[p.PlantID].Code, LegalEntityID: p.LegalEntityID,
-				CompanyCode: refs.companies[p.LegalEntityID].Code, StorageLocations: make([]gen.MaterialStorageLocation, len(p.StorageLocations))}
+				CompanyCode: refs.companies[p.LegalEntityID].Code, StorageLocations: make([]gen.MaterialStorageLocation, len(p.StorageLocations)),
+				Status: apitypes.OptText(p.Status), StatusValidFrom: optDay(p.StatusValidFrom)}
 			for i, s := range p.StorageLocations {
 				row.StorageLocations[i] = gen.MaterialStorageLocation{StorageLocationID: s, Code: refs.units[s].Code, Name: refs.units[s].Name}
 			}

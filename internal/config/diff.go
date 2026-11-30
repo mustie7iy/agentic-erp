@@ -100,7 +100,7 @@ var tierRules = []struct {
 	// Every other tax code setting, a dated rate included, decides what
 	// postings and returns carry: tier 3 (ADR-0049 §3), as rates were.
 	{rx(`^companies\[\*\]\.(account_determination|tax_codes|auto_post_limit|manual_entry_approval_limit|release_dual_limit|service_posting_limit|house_bank)`), TierPostingRelated},
-	{rx(`^companies\[\*\]\.(invoice_tolerance|gr_over_delivery_percent)`), TierOperational},
+	{rx(`^companies\[\*\]\.(invoice_tolerance|gr_over_delivery_percent|gr_under_delivery_percent)`), TierOperational},
 	// The ABC shares decide which cycle counting indicators an analysis
 	// proposes, which a person then applies; nothing is posted (S2c3).
 	{rx(`^companies\[\*\]\.cycle_count_abc_shares`), TierOperational},
@@ -228,6 +228,9 @@ var tierRules = []struct {
 	// or changed material may take (ADR-0082 As built S1a4), as price
 	// groups decide which a customer may be in. Their names are texts.
 	{rx(`^materials\.(material_types|material_groups)\[\*\]\.name$`), TierCosmetic},
+	// A plant status's description is a text; what it blocks refuses
+	// documents, an operational setting as the lists (As built S1a5).
+	{rx(`^materials\.plant_statuses\[\*\]\.description$`), TierCosmetic},
 	{rx(`^materials(\.|$)`), TierOperational},
 	// Movement reasons post nothing: they say why stock moved and which
 	// movements must say it (ADR-0082 As built S1c2), as the pricing
@@ -306,6 +309,8 @@ var listKeys = map[string]string{
 	"price_groups":    "code",
 	// Material types and groups by code (ADR-0082 As built S1a4).
 	"material_types": "code", "material_groups": "code",
+	// Plant statuses by code (As built S1a5).
+	"plant_statuses": "code",
 	// Inventory's movement types by their type, a type's reasons by code
 	// (ADR-0082 As built S1c2).
 	"movement_types": "movement_type",
