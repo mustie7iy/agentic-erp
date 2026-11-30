@@ -213,24 +213,46 @@ type candidate struct {
 // orders named, or else the company's released orders that hold a balance
 // up to the period; each with what it holds.
 func (e *Endpoints) selectOrders(ctx context.Context, tx pgx.Tx, t runTarget) ([]candidate, error) {
-	rows, _ := tx.Query(ctx, `SELECT `+orderColumns+` FROM controlling.internal_order
-		WHERE legal_entity_id = $1 AND (CASE WHEN $2::uuid[] IS NULL THEN status = 'released' ELSE id = ANY($2) END) ORDER BY code`, t.le.ID, t.named)
+	cs, err := runSelection(ctx, tx, e.Ledger, t.le.ID, ledger.PeriodKey{FiscalYear: t.period.FiscalYear, Period: t.period.Number}, t.named, false)
+	return cs, errs.Wrapf(err, "controlling: orders of a settlement run of %s", t.le.Code)
+}
+
+// unsettledReader reads what internal orders hold up to a period
+// (ledger.AssignmentBalances.UnsettledOrders).
+type unsettledReader interface {
+	UnsettledOrders(ctx context.Context, le uuid.UUID, orders []uuid.UUID, upTo ledger.PeriodKey) (map[uuid.UUID]ledger.OrderUnsettled, error)
+}
+
+// runSelection is a settlement run's selection, which a close's settlement
+// check shares (CloseChecks, T60p), so the two never disagree: the orders
+// named, or else the company's released orders that hold a balance up to
+// the period, by code, each with what it holds. laterLeftOut leaves out an
+// order settled up to a later period by a settlement in force, as the
+// close's check does (a run refuses it, notBeforeLastSettlement).
+func runSelection(ctx context.Context, tx pgx.Tx, l unsettledReader, le uuid.UUID, upTo ledger.PeriodKey, named []uuid.UUID,
+	laterLeftOut bool) ([]candidate, error) {
+	rows, _ := tx.Query(ctx, `SELECT `+orderColumns+` FROM controlling.internal_order o
+		WHERE legal_entity_id = $1 AND (CASE WHEN $2::uuid[] IS NULL THEN status = 'released' ELSE id = ANY($2) END)
+			AND (NOT $3 OR NOT EXISTS (SELECT FROM controlling.order_settlement s WHERE s.tenant_id = o.tenant_id AND s.internal_order_id = o.id
+				AND (s.fiscal_year, s.fiscal_period) > ($4, $5::smallint)
+				AND NOT EXISTS (SELECT FROM controlling.order_settlement_reversal r WHERE r.tenant_id = s.tenant_id AND r.settlement_id = s.id)))
+		ORDER BY code`, le, named, laterLeftOut, upTo.FiscalYear, upTo.Period)
 	orders, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (Order, error) { return scanOrder(r) })
 	if err != nil {
-		return nil, fmt.Errorf("controlling: orders of a settlement run of %s: %w", t.le.Code, err)
+		return nil, fmt.Errorf("controlling: internal orders of %s: %w", le, err)
 	}
 	ids := make([]uuid.UUID, len(orders))
 	for i, o := range orders {
 		ids[i] = o.ID
 	}
-	held, err := e.Ledger.UnsettledOrders(ctx, t.le.ID, ids, ledger.PeriodKey{FiscalYear: t.period.FiscalYear, Period: t.period.Number})
+	held, err := l.UnsettledOrders(ctx, le, ids, upTo)
 	if err != nil {
-		return nil, fmt.Errorf("controlling: unsettled balances of the orders of %s: %w", t.le.Code, err)
+		return nil, fmt.Errorf("controlling: unsettled balances of the orders of %s: %w", le, err)
 	}
 	out := make([]candidate, 0, len(orders))
 	for _, o := range orders {
 		u, ok := held[o.ID]
-		if ok || t.named != nil {
+		if ok || named != nil {
 			out = append(out, candidate{order: o, unsettled: u})
 		}
 	}

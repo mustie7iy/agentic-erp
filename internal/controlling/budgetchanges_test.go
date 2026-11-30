@@ -129,7 +129,7 @@ func TestInternalOrderBudgetChanges(t *testing.T) {
 		lines = append(lines, changeLine(it.(map[string]any)))
 	}
 	wantList(t, "the budget's history, latest first", lines, []string{"v3 return 1250.00 -> 400.00 (-850.00) - ", "v2 supplement 1000.00 -> 1250.00 (250.00) - Second hall",
-		"v1 set - -> 1000.00 (1000.00) - "})
+		"v1 original - -> 1000.00 (1000.00) - "})
 
 	var kinds []string
 	for _, ev := range p.events(t, "internal_order_budget_changed") {
@@ -137,11 +137,11 @@ func TestInternalOrderBudgetChanges(t *testing.T) {
 			kinds = append(kinds, fmt.Sprintf("v%v %v %v", ev["version"], ev["kind"], ev["text"]))
 		}
 	}
-	wantList(t, "events", kinds, []string{"v1 set <nil>", "v2 supplement Second hall", "v3 return <nil>"})
+	wantList(t, "events", kinds, []string{"v1 original <nil>", "v2 supplement Second hall", "v3 return <nil>"})
 	var audited string
 	pgtest.Scan(t, `SELECT string_agg(action || ' ' || (detail->>'kind') || ' ' || coalesce(detail->>'budget_before', '-') || ' -> ' || (detail->>'budget_after'), '; ' ORDER BY seq)
 		FROM audit.audit_event WHERE tenant_id = $1 AND action LIKE 'controlling.internal_order.%_budget' AND object_id = $2`, []any{p.Tenant.ID, id}, &audited)
-	want(t, "audited", audited, "controlling.internal_order.set_budget set - -> 1000.00; controlling.internal_order.supplement_budget supplement 1000.00 -> 1250.00; "+
+	want(t, "audited", audited, "controlling.internal_order.set_budget original - -> 1000.00; controlling.internal_order.supplement_budget supplement 1000.00 -> 1250.00; "+
 		"controlling.internal_order.return_budget return 1250.00 -> 400.00")
 }
 
@@ -250,8 +250,8 @@ func TestInternalOrderAvailabilityControl(t *testing.T) {
 	for _, it := range apitest.List(t, page, "items") {
 		lines = append(lines, changeLine(it.(map[string]any)))
 	}
-	wantList(t, "the limits' history", lines, []string{"v8 set 5000.00 -> 0.00 (-5000.00) 1/999 ", "v7 set 5000.00 -> 5000.00 (0.00) - ",
-		"v6 set 5000.00 -> 5000.00 (0.00) 10/<nil> "})
+	wantList(t, "the limits' history", lines, []string{"v8 original 5000.00 -> 0.00 (-5000.00) 1/999 ", "v7 original 5000.00 -> 5000.00 (0.00) - ",
+		"v6 original 5000.00 -> 5000.00 (0.00) 10/<nil> "})
 }
 
 // TestInternalOrderAvailabilityZeroBudget: a budget of zero with a

@@ -6958,10 +6958,15 @@ step_internal_order() {
 # shown as exceeded. She then supplements the budget and returns part of
 # it, each change a version kept in its history, and gives it an
 # availability control (T60h): a posting above its refusal limit is
-# refused. Last she gives the budget annual values (T60m): a posting the
-# overall budget would hold is refused against this fiscal year's.
+# refused. She gives the budget annual values (T60m): a posting the
+# overall budget would hold is refused against this fiscal year's. Last
+# she supplements this fiscal year's budget (T60o), which lets the
+# posting through, and a return below the year's actual costs is refused;
+# the read shows each budget's original, supplements and returns. Alex
+# reverses the posting, so the order's costs are what the settlement step
+# settles.
 step_order_budget() {
-  heading "Step 50 — An order's budget: the trade fair's order is given a budget, supplemented and partly returned; a posting above its availability control's refusal limit is refused, overall or in its fiscal year"
+  heading "Step 50 — An order's budget: the trade fair's order is given a budget, supplemented and partly returned; a posting above its availability control's refusal limit is refused, overall or in its fiscal year, until the year's budget is supplemented"
   as carla
   local order line tag
   line='"order \(.internal_order_code) \(.internal_order_name): budget \(.budget.amount // "none"), actual \(.actual.amount), remaining \(.remaining.amount // "none") \(.actual.currency)\(if .exceeded then ", exceeded" else "" end) (version \(.version))"'
@@ -7010,7 +7015,7 @@ step_order_budget() {
     "5 4000.00 37.50 30 100 above_warning"
   api 200 '.items[] | "  version \(.version) \(.kind): \(.budget_before.amount // "none") -> \(.budget.amount) \(.budget.currency)\(if .availability_control then ", limits \(.availability_control.warn_percent)/\(.availability_control.refuse_percent)" else "" end)"' \
     listInternalOrderBudgetChanges -p "id=$order"
-  expect "the budget's versions, latest first" "$(field '[.items[] | "\(.version) \(.kind)"] | join("; ")')" "5 set; 4 return; 3 supplement; 2 set; 1 set"
+  expect "the budget's versions, latest first" "$(field '[.items[] | "\(.version) \(.kind)"] | join("; ")')" "5 original; 4 return; 3 supplement; 2 original; 1 original"
   as alex
   accounts
   expense=$(account 510000)
@@ -7055,6 +7060,41 @@ step_order_budget() {
   api 200 "$years" getInternalOrderBudget -p "id=$order"
   expect "the overall budget, unchanged" "$(field '"\(.consumed_percent) \(.availability)"')" "37.50 above_warning"
   expect "this year's actual, unchanged" "$(field ".annual_budgets[] | select(.fiscal_year == $YEAR) | .actual.amount")" 1500.00
+  tag=$ETAG
+  local figures carpet
+  figures='"\(.original.amount) + \(.supplements.amount) - \(.returns.amount) = \(.budget.amount) \(.budget.currency)"'
+  say "The carpet is needed. Carla supplements this fiscal year's budget by CAD 100.00 (T60o): the year's budget and the"
+  say "overall budget move together, so the years stay within it. The change names the year:"
+  api 201 "$change" createInternalOrderBudgetChange -p "id=$order" -if-match "$tag" \
+    -body "{\"kind\": \"supplement\", \"fiscal_year\": $YEAR, \"amount\": {\"amount\": \"100.00\", \"currency\": \"CAD\"}, \"text\": \"Carpet for the stand\"}"
+  tag=$ETAG
+  expect "the year's supplement" "$(field '"\(.version) \(.kind) \(.fiscal_year) \(.budget_before.amount) \(.budget.amount) \(.change.amount)"')" \
+    "7 supplement $YEAR 4000.00 4100.00 100.00"
+  as alex
+  say "Alex posts the carpet's CAD 600.00 again: this year it costs CAD 2,100.00 of the year's CAD 2,100.00, within the"
+  say "refusal limit, so the entry is posted:"
+  api 201 '"journal entry \(.document_number) on \(.posting_date)"' postJournalEntry \
+    -body "{\"legal_entity_id\": \"$LE\", \"document_date\": \"$TODAY\", \"posting_date\": \"$TODAY\", \"currency\": \"CAD\", \"lines\": [{\"account_id\": \"$expense\", \"amount\": {\"amount\": \"600.00\", \"currency\": \"CAD\"}, \"internal_order_id\": \"$order\"}, {\"account_id\": \"$bank\", \"amount\": {\"amount\": \"-600.00\", \"currency\": \"CAD\"}}]}"
+  carpet=$(field .id)
+  as carla
+  say "The year's budget is used now: none of it may be returned, so a return of CAD 50.00 is refused:"
+  refused 409 controlling.order_budget_return_too_large createInternalOrderBudgetChange -p "id=$order" -if-match "$tag" \
+    -body "{\"kind\": \"return\", \"fiscal_year\": $YEAR, \"amount\": {\"amount\": \"50.00\", \"currency\": \"CAD\"}}"
+  expect "what may be returned" "$(field .detail)" \
+    "At most 0.00 CAD of fiscal year $YEAR's budget may be returned: the year's budget less the order's actual costs in that fiscal year."
+  say "Each budget's read shows its original, the supplements added and the returns taken off: overall the CAD 5,000.00"
+  say "Carla entered last, CAD 1,100.00 supplemented and CAD 2,000.00 returned; this year CAD 2,000.00 and CAD 100.00:"
+  api 200 "\"overall: \"+($figures), (.annual_budgets[] | \"  \\(.fiscal_year): \"+($figures))" getInternalOrderBudget -p "id=$order"
+  expect "the overall budget's figures" "$(field "$figures")" "5000.00 + 1100.00 - 2000.00 = 4100.00 CAD"
+  expect "the years' figures" "$(field "[.annual_budgets[] | \"\\(.fiscal_year): \"+($figures)] | join(\"; \")")" \
+    "$YEAR: 2000.00 + 100.00 - 0.00 = 2100.00 CAD; $next: 2000.00 + 0.00 - 0.00 = 2000.00 CAD"
+  as alex
+  say "The carpet's supplier cancels the order; Alex reverses its entry, and the fair's costs are CAD 1,500.00 again:"
+  QUIET=1 api 200 '' getJournalEntry -p "id=$carpet"
+  api 200 '"journal entry \(.document_number) of \(.posting_date): the carpet reversed"' reverseJournalEntry -p "id=$carpet" -if-match "$ETAG" -body '{}'
+  as carla
+  api 200 "$line" getInternalOrderBudget -p "id=$order"
+  expect "the order's actual costs, the carpet reversed" "$(field .actual.amount)" 1500.00
   passed
 }
 
@@ -7155,7 +7195,7 @@ step_order_settlement() {
   say "The order's balance is zero, and the cost center's report shows the cost:"
   api 200 '"order \(.internal_order_code), \(.fiscal_year): debit \(.totals.debit.amount), credit \(.totals.credit.amount), balance \(.totals.balance.amount) \(.totals.balance.currency)"' \
     listInternalOrderBalances -p "internal_order_id=$order" -p "fiscal_year=$YEAR"
-  expect "the settled order's totals" "$(field '"\(.totals.debit.amount) \(.totals.credit.amount) \(.totals.balance.amount) \(.totals.balance.currency)"')" "1500.00 1500.00 0.00 CAD"
+  expect "the settled order's totals" "$(field '"\(.totals.debit.amount) \(.totals.credit.amount) \(.totals.balance.amount) \(.totals.balance.currency)"')" "2100.00 2100.00 0.00 CAD"
   after=$(center_costs "$cc" "$expense")
   say "cost center CC-1100 on account 510000: $(cents_plain $((after - before))) CAD more than before the settlement"
   expect "the cost the cost center's report gained, in cents" "$((after - before))" 150000
@@ -7169,7 +7209,7 @@ step_order_settlement() {
     reverseInternalOrderSettlement -p "id=$order" -p "settlement_id=$settlement" -if-match "$tag"
   expect "the reversal names its entry" "$(field '.reversal_journal_entry_id != null')" true
   QUIET=1 api 200 '' listInternalOrderBalances -p "internal_order_id=$order" -p "fiscal_year=$YEAR"
-  expect "the order's balance restored" "$(field '"\(.totals.debit.amount) \(.totals.credit.amount) \(.totals.balance.amount)"')" "3000.00 1500.00 1500.00"
+  expect "the order's balance restored" "$(field '"\(.totals.debit.amount) \(.totals.credit.amount) \(.totals.balance.amount)"')" "3600.00 2100.00 1500.00"
   expect "the cost center's cost taken back, in cents" "$(( $(center_costs "$cc" "$expense") - before ))" 0
   say "A settlement is reversed once:"
   refused 409 controlling.settlement_reversed reverseInternalOrderSettlement -p "id=$order" -p "settlement_id=$settlement" -if-match "$tag"
@@ -20059,7 +20099,7 @@ step_close() {
   say "a number of business days after the period's last day (negative: before it), some waiting for others:"
   say "manual tasks a person completes, and checks the system runs (no entry of the period left parked, the"
   say "period's depreciation posted in every ledger, its variances explained, the close agent's accrual proposals"
-  say "decided). The"
+  say "decided, no internal order left with costs unsettled up to the period). The"
   say "template decides what a sign-off requires, so it is configuration, approved as a tier 2 change."
   api 200 '"active configuration version \(.items[0].number)"' listConfigVersions -p is_active=true
   local base cr request
@@ -20072,13 +20112,14 @@ step_close() {
       {\"code\": \"NO_PARKED\", \"name\": \"No entry of the period left parked\", \"kind\": \"check\", \"check\": \"no_parked_entries\", \"due_day\": 3, \"depends_on\": [\"AP_CUTOFF\"]},
       {\"code\": \"DEPRECIATED\", \"name\": \"Depreciation of the period posted in every ledger\", \"kind\": \"check\", \"check\": \"depreciation_posted\", \"due_day\": 2},
       {\"code\": \"VARIANCES\", \"name\": \"Variances explained\", \"kind\": \"check\", \"check\": \"variances_explained\", \"due_day\": 4, \"depends_on\": [\"TB_REVIEW\"]},
-      {\"code\": \"ACCRUALS\", \"name\": \"Accrual proposals decided\", \"kind\": \"check\", \"check\": \"accruals_decided\", \"due_day\": 3}])}" \
+      {\"code\": \"ACCRUALS\", \"name\": \"Accrual proposals decided\", \"kind\": \"check\", \"check\": \"accruals_decided\", \"due_day\": 3},
+      {\"code\": \"SETTLED\", \"name\": \"Internal orders settled\", \"kind\": \"check\", \"check\": \"internal_orders_settled\", \"due_day\": 2}])}" \
     "$WORK/last.json" >"$WORK/close.json"
   api 201 '"change request \(.number), \(.status): \(.title)"' createChangeRequest -body @close.json
   cr=$(field .id)
   api 200 '"\(.status), tier \(.tier): \([.items[].path] | join(", "))"' submitChangeRequest -p "id=$cr" -if-match "$ETAG"
   expect "the change's tier" "$(field .tier)" 2
-  expect "the tasks among the changes" "$(field '[.items[] | select(.path | startswith("close.tasks["))] | length')" 7
+  expect "the tasks among the changes" "$(field '[.items[] | select(.path | startswith("close.tasks["))] | length')" 8
   expect "status after submit" "$(field .status)" pending_approval
   request=$(field .workflow_request_id)
   approve priya "$request" "The monthly close checklist, as agreed with the controller"
@@ -20106,6 +20147,7 @@ step_close() {
   close_checklist
   close_late_depreciation
   close_depreciation
+  close_settlement
   close_checks
   close_accruals
   close_variances
@@ -20132,7 +20174,7 @@ close_checklist() {
     createPeriodClose -body "{\"legal_entity_id\": \"$LE\", \"fiscal_year\": $YEAR, \"fiscal_period\": $period}"
   close=$(field .id)
   tag=$ETAG
-  expect "the close's tasks" "$(field '[.tasks[].code] | join(" ")')" "CUTOFF_NOTICE AP_CUTOFF TB_REVIEW NO_PARKED DEPRECIATED VARIANCES ACCRUALS"
+  expect "the close's tasks" "$(field '[.tasks[].code] | join(" ")')" "CUTOFF_NOTICE AP_CUTOFF TB_REVIEW NO_PARKED DEPRECIATED VARIANCES ACCRUALS SETTLED"
   expect "the leading ledger first" "$(field '.ledgers[0].ledger_code')" 0L
   say "A second close of the period is refused, and names the first:"
   refused 409 closing.close_exists createPeriodClose -body "{\"legal_entity_id\": \"$LE\", \"fiscal_year\": $YEAR, \"fiscal_period\": $period}"
@@ -20281,6 +20323,58 @@ close_depreciation() {
   expect "the check's verdict after 2L's run" "$(field '.check_result.passed')" true
   expect "2L's run named" "$(field '.check_result.ledgers[] | select(.ledger_code == "2L") | .depreciation_run_id')" "$run"
   expect "the task after a passing check" "$(field .status)" done
+}
+
+# close_settlement is T60p's part of step_close (ADR-0064 As built T60p):
+# step 51 settled every order of Maple up to the period, so the settlement
+# check would pass at once. Carla opens an order for the year-end audit's
+# preparation, Alex reposts a cost of CC-1100 to it today, and the check
+# fails naming the order with its cost; Carla settles the period's orders
+# in one run and the check passes. The repost and the settlement each net
+# to nothing on the account, so the period's profit and loss, which the
+# variance checks read, is unchanged.
+close_settlement() {
+  local period close tag cc expense order run
+  period=$((10#${TODAY:5:2}))
+  as carla
+  QUIET=1 api 200 '' listPeriodCloses -p "legal_entity_id=$LE" -p "fiscal_year=$YEAR"
+  close=$(field ".items[] | select(.fiscal_period == $period) | .id")
+  QUIET=1 api 200 '' listCostCenters -p "legal_entity_id=$LE" -p code=CC-1100
+  cc=$(field '.items[0].id')
+  say "SETTLED checks that no internal order of $CC holds costs unsettled up to the period, as a settlement run of the"
+  say "period would select them. Carla opens an order for the year-end audit's preparation, settled to CC-1100:"
+  api 201 '"internal order \(.code) \(.name): \(.status)"' createInternalOrder \
+    -body "{\"legal_entity_id\": \"$LE\", \"code\": \"AUDIT-$YEAR\", \"name\": \"Audit preparation $YEAR\", \"responsible_cost_center_id\": \"$cc\"}"
+  order=$(field .id)
+  QUIET=1 api 200 '' getInternalOrder -p "id=$order"
+  QUIET=1 api 200 '' releaseInternalOrder -p "id=$order" -if-match "$ETAG"
+  QUIET=1 api 200 '' updateInternalOrderSettlementRule -p "id=$order" -if-match "$ETAG" -body "{\"receiver_cost_center_id\": \"$cc\"}"
+  as alex
+  accounts
+  expense=$(account 510000)
+  say "Alex reposts CAD 75.00 of CC-1100's costs to it today:"
+  api 201 '"journal entry \(.document_number): \([.lines[] | "\(.amount.amount) \(.internal_order_code // .cost_center_code)"] | join(" / "))"' postJournalEntry \
+    -body "{\"legal_entity_id\": \"$LE\", \"document_date\": \"$TODAY\", \"posting_date\": \"$TODAY\", \"currency\": \"CAD\", \"header_text\": \"Audit preparation\", \"lines\": [{\"account_id\": \"$expense\", \"amount\": {\"amount\": \"75.00\", \"currency\": \"CAD\"}, \"internal_order_id\": \"$order\"}, {\"account_id\": \"$expense\", \"amount\": {\"amount\": \"-75.00\", \"currency\": \"CAD\"}, \"cost_center_id\": \"$cc\"}]}"
+  as carla
+  QUIET=1 api 200 '' getPeriodClose -p "id=$close"
+  tag=$ETAG
+  local result='"  \(.code) \(.status): \(.check_result.summary)", (.check_result.internal_orders[] | "    \(.internal_order_code) \(.internal_order_name): \(.unsettled.amount) \(.unsettled.currency) unsettled")'
+  say "Carla runs the check. It fails, naming the order and what it holds, and the task stays open:"
+  api 200 "$result" checkCloseTask -p "id=$close" -p code=SETTLED -if-match "$tag"
+  tag=$ETAG
+  expect "the check before the settlement" "$(field '"\(.check_result.passed) \(.status) \(.check_result.internal_orders_count)"')" "false open 1"
+  expect "the order it names" "$(field '.check_result.internal_orders[] | "\(.internal_order_id) \(.internal_order_code) \(.unsettled.amount) \(.unsettled.currency)"')" \
+    "$order AUDIT-$YEAR 75.00 CAD"
+  say "The check starts nothing. Carla runs the settlement of $YEAR/$period for Maple's orders (T60l):"
+  api 202 '"\(.kind) \(.status): \(.resource)"' startInternalOrderSettlementRun -body "{\"legal_entity_id\": \"$LE\", \"fiscal_year\": $YEAR, \"fiscal_period\": $period}"
+  run=$(field .resource)
+  run=${run##*/}
+  wait_op
+  api 200 '"run \(.status): \(.orders_selected) selected, \(.orders_settled) settled (\(.amount_settled.amount) \(.amount_settled.currency))"' getInternalOrderSettlementRun -p "id=$run"
+  expect "the run" "$(field '"\(.status) \(.orders_selected) \(.orders_settled) \(.amount_settled.amount)"')" "completed 1 1 75.00"
+  say "and runs the check again: it passes, and the task is done."
+  api 200 "$result" checkCloseTask -p "id=$close" -p code=SETTLED -if-match "$tag"
+  expect "the check after the run" "$(field '"\(.check_result.passed) \(.status) \(.check_result.internal_orders_count) \(.check_result.internal_orders | length)"')" "true done 0 0"
 }
 
 # close_checks is T64c's part of step_close (ADR-0058 §6): the close's

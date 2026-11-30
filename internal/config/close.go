@@ -49,8 +49,10 @@ const (
 // requiring a comment explained by an accepted, current one. T64k: each
 // covered ledger's depreciation of the period posted, or nothing to
 // depreciate. T64f: no accrual proposal of the close left undecided; every
-// accrual posted for the previous period's close reversed.
-var CloseChecks = []string{"no_parked_entries", "revaluation_posted", "variances_explained", "depreciation_posted", "accruals_decided", "accruals_reversed"}
+// accrual posted for the previous period's close reversed. T60p: no
+// internal order left with costs unsettled up to the period.
+var CloseChecks = []string{"no_parked_entries", "revaluation_posted", "variances_explained", "depreciation_posted", "accruals_decided", "accruals_reversed",
+	"internal_orders_settled"}
 
 // YearCloseChecks are the checks this build runs on a year close (ADR-0060
 // §8, T64m5), which a year task may name: no parked entry left in the

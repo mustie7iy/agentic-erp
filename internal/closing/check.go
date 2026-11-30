@@ -31,6 +31,7 @@ const (
 	CheckReversed         = "accruals_reversed"
 	CheckDepreciationYear = "depreciation_year_posted"
 	CheckCarryForward     = "carry_forward_current"
+	CheckSettled          = "internal_orders_settled"
 )
 
 // maxNamed is how many parked entries a no_parked_entries result names,
@@ -65,6 +66,11 @@ type found struct {
 	Accruals      []foundAccrual `json:"accruals,omitempty"`
 	PreviousClose *uuid.UUID     `json:"previous_close_id,omitempty"`
 	Previous      *[2]int16      `json:"previous_period,omitempty"` // its fiscal year and period
+	// internal_orders_settled (T60p): how many internal orders hold costs
+	// unsettled up to the period, the first of them.
+	Settlement  bool         `json:"settlement,omitempty"` // a settlement check: the count is one
+	OrdersCount int          `json:"internal_orders_count,omitempty"`
+	Orders      []foundOrder `json:"internal_orders,omitempty"`
 	// Any check: what it warns of without failing, how many, the first.
 	WarningCount int            `json:"warnings_count,omitempty"`
 	Warnings     []foundWarning `json:"warnings,omitempty"`
@@ -193,6 +199,8 @@ func (f *found) toAPI(check string, passed bool, at time.Time, by uuid.UUID, byN
 		for i, a := range f.Accruals {
 			out.Accruals[i] = a.toAPI()
 		}
+	case CheckSettled:
+		f.ordersToAPI(&out)
 	}
 	return out
 }
@@ -305,6 +313,8 @@ func (e *Endpoints) run(ctx context.Context, tx pgx.Tx, k *closeKind, t task) (b
 		return e.accrualsDecided(ctx, tx, t)
 	case CheckReversed:
 		return e.accrualsReversed(ctx, tx, t)
+	case CheckSettled:
+		return e.ordersSettled(ctx, tx, t)
 	}
 	return false, found{}, fmt.Errorf("closing: task %s of close %s runs check %q, which this build does not", t.Code, t.CloseID, *t.Check)
 }

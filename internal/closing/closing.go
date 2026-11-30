@@ -18,8 +18,10 @@
 //   - Checks (§6), run on demand and recorded on their task: no parked
 //     entry left in the period, each covered ledger's revaluation posted,
 //     a posted depreciation run or nothing one would select (ADR-0057 §7),
-//     variances explained, accrual proposals decided and the previous
-//     close's accruals reversed.
+//     variances explained, accrual proposals decided, the previous
+//     close's accruals reversed, and no internal order left with costs
+//     unsettled up to the period (ADR-0064 As built T60p, through
+//     controlling's published port).
 //   - Sign-off (§7): every manual task done and every check passing when
 //     run again; it locks each covered period through the ledger's period
 //     lock in the order postings take them. A covered period unlocked
@@ -297,6 +299,22 @@ type Depreciation interface {
 	Posted(ctx context.Context, legalEntity, ledger uuid.UUID, fiscalYear, period int16, end time.Time, limit int) (PeriodDepreciation, error)
 }
 
+// Settlement reads the controlling context: how many of a legal entity's
+// internal orders hold costs unsettled up to a fiscal year and period in
+// the leading ledger, and the first limit of them by code, each with what
+// it holds in local currency (ADR-0064 As built T60p).
+type Settlement interface {
+	Unsettled(ctx context.Context, legalEntity uuid.UUID, fiscalYear, period int16, limit int) (int, []UnsettledOrder, error)
+}
+
+// UnsettledOrder is an internal order a settlement check names, with what
+// it holds up to the period, debit positive.
+type UnsettledOrder struct {
+	ID         uuid.UUID
+	Code, Name string
+	Amount     money.Minor
+}
+
 // PeriodDepreciation is a ledger's depreciation of a period as the
 // depreciation check reads it (Depreciation).
 type PeriodDepreciation struct {
@@ -355,6 +373,7 @@ type Endpoints struct {
 	Sessions     Sessions
 	Depreciation Depreciation
 	Evidence     Evidence
+	Settlement   Settlement
 	Pages        *pagination.Codec
 	Now          func() time.Time
 }

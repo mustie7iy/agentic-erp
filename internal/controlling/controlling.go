@@ -74,6 +74,9 @@
 // reversed through the ledger's port on its own date, the entry's lock
 // taken before the order FOR UPDATE as the ledger's reversals take them;
 // the reversal is kept beside the settlement, audited and published.
+// A financial close asks, through the published port CloseChecks (T60p,
+// ADR-0058 §6), which released orders still hold costs unsettled up to
+// its period, as a settlement run of the period selects them.
 //
 // An allocation cycle (ADR-0064 §5, T60f) has one sender cost center and
 // receiver cost centers with fixed percentages adding up to 100, all

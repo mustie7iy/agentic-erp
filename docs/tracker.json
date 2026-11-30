@@ -4013,9 +4013,16 @@
         "c": []
        },
        {
+        "s": "D",
+        "t": "A controller supplements or returns an internal order's budget overall or for one fiscal year, the year's budget and the overall budget moving together, and reads each budget's original, supplements and returns; every change carries its kind (original, supplement, return), and a year's return is refused below the order's actual costs in that year",
+        "r": "T60o · docs/design/adr/0064-internal-orders-and-allocations.md As built T60o · migrations 000525, 000526 · internal/controlling/budgetchanges.go, budgetfigures.go, annualbudget.go · POST /v1/internal-orders/{id}/budget-changes fiscal_year · scripts/walkthrough.sh step_order_budget",
+        "src": "split:T60c · adr:ADR-0064",
+        "c": []
+       },
+       {
         "s": "T",
-        "t": "later: order budget variants: supplements, returns and transfers of an annual budget, commitments counted against the budget, tolerances by activity group in a budget profile, approval of budget changes, a warning on the posting's own answer",
-        "r": "docs/design/plan-breadth-week1.md §T60c, Later · docs/design/plan-depth-1.md §T60h, Later",
+        "t": "later: order budget variants: transfers of a budget between fiscal years or between orders, commitments counted against the budget, tolerances by activity group in a budget profile, approval of budget changes, a warning on the posting's own answer",
+        "r": "docs/design/plan-breadth-week1.md §T60c, Later · docs/design/plan-depth-1.md §T60h, Later · ADR-0064 As built T60o",
         "src": "po:2026-11-10 · design:07 §7.6 · adr:ADR-0050",
         "c": []
        }
@@ -4055,9 +4062,16 @@
         "c": []
        },
        {
+        "s": "D",
+        "t": "A controller's period close has a check task for the settlement of internal orders: it counts and names the company's released orders holding costs unsettled up to the period, as a settlement run of the period selects them, passes when none does (a single settlement or a run satisfies it, a reversal opens it again) and blocks the sign-off while it fails",
+        "r": "T60p · internal/controlling/closechecks.go CloseChecks.Unsettled · internal/closing/settlement.go (closing.Settlement, check internal_orders_settled) · config.CloseChecks · CloseCheckResult.internal_orders_count, internal_orders · ADR-0064 As built T60p · ADR-0058 As built T60p · scripts/walkthrough.sh step_close (close_settlement)",
+        "src": "split:T60e · adr:ADR-0064",
+        "c": []
+       },
+       {
         "s": "T",
-        "t": "later: order settlement variants: settlement to assets under construction and G/L accounts, settlement through a settlement cost element, settlement as a close task, reversing into a later period when the settled one is closed, a run's selection by order type or code range (once orders carry a type), repeating a run's reversal for the settlements it refused or a failed reversal left, reversing a failed run's settlements as a whole",
-        "r": "docs/design/plan-breadth-week1.md §T60e, Later · docs/design/plan-depth-1.md §T60i, Later · ADR-0064 As built T60l, decided by default 1 and 5 · ADR-0064 As built T60n, decided by default 1, 2 and 6",
+        "t": "later: order settlement variants: settlement to assets under construction and G/L accounts, settlement through a settlement cost element, starting a settlement run from the close's settlement task, a warning on that task naming an order settled only up to a later period, reversing into a later period when the settled one is closed, a run's selection by order type or code range (once orders carry a type), repeating a run's reversal for the settlements it refused or a failed reversal left, reversing a failed run's settlements as a whole",
+        "r": "docs/design/plan-breadth-week1.md §T60e, Later · docs/design/plan-depth-1.md §T60i, Later · ADR-0064 As built T60l, decided by default 1 and 5 · ADR-0064 As built T60n, decided by default 1, 2 and 6 · ADR-0064 As built T60p, decided by default 2 and 4",
         "src": "po:2026-11-10 · design:07 §7.6 · adr:ADR-0050 · adr:ADR-0064",
         "c": []
        },

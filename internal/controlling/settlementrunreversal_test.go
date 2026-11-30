@@ -97,6 +97,11 @@ func (p plan) reversalOrders(t *testing.T, run uuid.UUID, query string) []string
 	return out
 }
 
+// TestSettlementRunReversed: a run's reversal is refused without the
+// run's version, at another one, for a run not completed or with nothing
+// to reverse; it is queued once, carries every settlement back, and
+// leaves the orders to a new run of the period, which selects them again
+// as the close's settlement check counts them again (runSelection, T60p).
 func TestSettlementRunReversed(t *testing.T) {
 	s := runSetup(t)
 	in := s.completedRun(t)
@@ -156,10 +161,14 @@ func TestSettlementRunReversed(t *testing.T) {
 	})
 	t.Run("the orders settled again", func(t *testing.T) {
 		p := s.in(t)
+		// The run's reversal opened the orders again for the close's check
+		// (T60p) as for a new run, which shares its selection (runSelection).
+		want(t, "the close's check after the reversal", s.mustUnsettled(t, 5), "3: A Order A 10000 B Order B 5000 C Order C 3000")
 		again := p.startRun(t, runBody(p.DE, 2026, 5))
 		p.carryOut(t, again)
 		m, _ := p.Must(200, "GET", fmt.Sprint(runsPath, "/", again.RunID), "", "")
 		want(t, "a new run after the reversal", settlementRunLine(m), "completed 3/2/0/1/0 150.00 EUR")
+		want(t, "the close's check after the new run", s.mustUnsettled(t, 5), "1: C Order C 3000")
 	})
 }
 
@@ -225,7 +234,10 @@ func TestSettlementRunPartlyReversed(t *testing.T) {
 // overall and the annual check (batch 102F): the settlement's credit took
 // it to nothing, its reversal back to the order's costs, both posted on
 // the settlement's day in fiscal year 2026; and a batch run twice
-// publishes no budget warning, either time.
+// publishes no budget warning, either time. A year's supplement and
+// return afterwards (T60o, batch 103F) are held to the same actual: the
+// return's floor is the year's actual the availability check reads after
+// the reversal, the order's costs again.
 func TestSettlementRunReversalBudget(t *testing.T) {
 	s := runSetup(t)
 	in := s.completedRun(t)
@@ -250,13 +262,23 @@ func TestSettlementRunReversalBudget(t *testing.T) {
 	}
 	want(t, "the reversal", reversalLine(t, s.Client, in.RunID), "completed reversed 2/2/0/0 150.00 EUR")
 	want(t, "the budget warnings published", len(s.events(t, "internal_order_budget_warned")), 0)
-	got, _ = s.Must(200, "GET", path, "", "")
+	got, tag := s.Must(200, "GET", path, "", "")
 	want(t, "A's overall after the reversal", availabilityLine(got), "budget 50.00 actual 100.00 consumed 200.00 limits 80/100 above_refusal")
 	wantList(t, "A's year after the reversal", annualLines(t, got), []string{"2026 50.00 100.00 -50.00 200.00% above_refusal true"})
 	refused := s.Problem(422, "ledger.internal_order_invalid", "POST", "/v1/journal-entries", fmt.Sprintf(`{"legal_entity_id": %q,
 		"document_date": "2026-05-20", "posting_date": "2026-05-20", "currency": "EUR", "lines": [{"account_id": %q, "amount": {"amount": "0.01", "currency": "EUR"},
 		"internal_order_id": %q}, {"account_id": %q, "amount": {"amount": "-0.01", "currency": "EUR"}}]}`, s.DE, s.office, s.a, s.bank), "")
 	want(t, "a posting to A after the reversal", reason(t, refused), "lines[0].internal_order_id budget_exceeded")
+
+	changes := "/v1/internal-orders/" + s.a + "/budget-changes"
+	_, tag = s.Must(201, "POST", changes, yearChangeBody("supplement", 2026, "60.00"), tag)
+	m := s.Problem(409, "controlling.order_budget_return_too_large", "POST", changes, yearChangeBody("return", 2026, "10.01"), tag)
+	want(t, "what the year may return after the reversal", m["detail"],
+		any("At most 10.00 EUR of fiscal year 2026's budget may be returned: the year's budget less the order's actual costs in that fiscal year."))
+	s.Must(201, "POST", changes, yearChangeBody("return", 2026, "10.00"), tag)
+	got, _ = s.Must(200, "GET", path, "", "")
+	want(t, "A's overall after the year's supplement and return", availabilityLine(got), "budget 100.00 actual 100.00 consumed 100.00 limits 80/100 above_warning")
+	wantList(t, "A's year after them", annualLines(t, got), []string{"2026 100.00 100.00 0.00 100.00% above_warning false"})
 }
 
 // TestSettlementRunReversalTwice: each step of a reversal run again after
