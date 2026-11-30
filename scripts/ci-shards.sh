@@ -19,8 +19,10 @@
 #   ci-shards.sh check                   every package in exactly one shard
 #                                        (each part of a split one), every
 #                                        test function of a split package in
-#                                        exactly one piece, and ci.yml's
-#                                        coverage jobs equal to the plan
+#                                        exactly one piece, each test of
+#                                        ONCE run once and no other, and
+#                                        ci.yml's coverage jobs equal to
+#                                        the plan
 #   ci-shards.sh tests DIR PART PARTS    the test functions of one part
 #                                        (those not run alone)
 #   ci-shards.sh verify DIR PARTS [FLAG] the parts hold every test the
@@ -103,6 +105,9 @@ COVERAGE_SHARDS="${CI_SHARDS_COVERAGE:-4}"
 # The script's tests set CI_SHARDS_ONCE, empty included, for their trees.
 ONCE="${CI_SHARDS_ONCE-cmd/erp TestWalkthrough}"
 export LC_ALL=C # one sort order on every machine: the plan must not differ between jobs
+# once_set is the awk that reads ONCE (passed as -v once) into single[], for
+# plan and check_plan alike.
+once_set='BEGIN { m = split(once, o, ","); for (i = 1; i <= m; i++) single[o[i]] = 1 }'
 
 # packages prints the directory of every package, relative to the root.
 packages() {
@@ -124,7 +129,7 @@ plan() {
   pkgs="$(packages)" || return 1
   awk -v mode="$mode" -v def="$DEFAULT" -v lim="$SPLIT" -v once="$ONCE" '
     function count(cost) { return cost > lim ? int(cost / lim) + (int(cost / lim) * lim < cost) : 1 }
-    BEGIN { m = split(once, o, ","); for (i = 1; i <= m; i++) single[o[i]] = 1 }
+    '"$once_set"'
     FNR == NR {
       if ($0 ~ /^#/) next
       if (NF == 2) w[$2] = $1
@@ -213,7 +218,7 @@ check_plan() {
   # Each (package, piece) once; a package whole or in pieces, not both;
   # its parts numbered 1..K; a test run alone in one piece or in runs 1..3.
   if ! awk -v mode="$mode" -v once="$ONCE" '
-      BEGIN { m = split(once, o, ","); for (i = 1; i <= m; i++) single[o[i]] = 1 }
+      '"$once_set"'
       { seen[$2 " " $3]++ }
       $3 == "-" { whole[$2] = 1; next }
       $3 ~ /^[0-9]+\/[0-9]+$/ {
@@ -232,6 +237,7 @@ check_plan() {
             for (p in pieced) if (!(p in n)) { print "no part for the other tests of: " p; bad = 1 }
             for (x in together) if (x in runs) { print "run alone both ways: " x; bad = 1 }
             for (x in runs) if (runs[x] != 3) { print "runs missing: " x; bad = 1 }
+            # Defence in depth: plan writes #once only for a test of ONCE.
             for (x in alone1) if (!(x in single) || (x in together) || (x in runs)) { print "run once but not of ONCE: " x; bad = 1 }
             if (mode == "race") for (x in single) if (!(x in alone1)) { print "of ONCE but not run once (no weight line of its own?): " x; bad = 1 }
             exit bad }' <<<"$planned" >&2; then
