@@ -2601,6 +2601,10 @@ type ReverseInternalOrderSettlementRes interface {
 	reverseInternalOrderSettlementRes()
 }
 
+type ReverseInternalOrderSettlementRunRes interface {
+	reverseInternalOrderSettlementRunRes()
+}
+
 type ReverseJournalEntryRes interface {
 	reverseJournalEntryRes()
 }

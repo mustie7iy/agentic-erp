@@ -9,6 +9,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/mustie7iy/agentic-erp/api/gen"
 	"github.com/mustie7iy/agentic-erp/internal/platform/audit"
 	"github.com/mustie7iy/agentic-erp/internal/platform/errs"
 	"github.com/mustie7iy/agentic-erp/internal/platform/problem"
@@ -52,10 +53,11 @@ func (e *Endpoints) notCancelled(ctx context.Context, r settlementRun) error {
 	return nil
 }
 
-// batches are the numbers of a run's batches over its selected orders.
-func batches(r settlementRun) []int32 {
-	out := make([]int32, 0, (len(r.Selected)+runBatch-1)/runBatch)
-	for b := 0; b*runBatch < len(r.Selected); b++ {
+// batchesOf are the numbers of the batches over n orders: a run's over
+// its selected orders, its reversal's over the orders it settled.
+func batchesOf(n int) []int32 {
+	out := make([]int32, 0, (n+runBatch-1)/runBatch)
+	for b := 0; b*runBatch < n; b++ {
 		out = append(out, int32(b))
 	}
 	return out
@@ -78,7 +80,7 @@ func (e *Endpoints) PlanSettlementRun(ctx context.Context, id uuid.UUID) ([]int3
 		return nil, err
 	}
 	if r.Status == RunRunning {
-		return batches(r), nil
+		return batchesOf(len(r.Selected)), nil
 	}
 	t, err := e.runTarget(ctx, tx, r)
 	if err != nil {
@@ -96,7 +98,7 @@ func (e *Endpoints) PlanSettlementRun(ctx context.Context, id uuid.UUID) ([]int3
 	if err := e.Runs.Report(ctx, r.OperationID, 0, int64(len(r.Selected))); err != nil {
 		return nil, fmt.Errorf("controlling: progress of settlement run %s: %w", r.ID, err)
 	}
-	return batches(r), audit.Record(ctx, "controlling.settlement_run.plan", "controlling.settlement_run", r.ID,
+	return batchesOf(len(r.Selected)), audit.Record(ctx, "controlling.settlement_run.plan", "controlling.settlement_run", r.ID,
 		map[string]any{"legal_entity_id": r.LegalEntityID, "orders_selected": len(r.Selected)})
 }
 
@@ -167,12 +169,12 @@ func (e *Endpoints) workingRun(ctx context.Context, tx pgx.Tx, id uuid.UUID) (se
 
 // actable is the run's company with its currency's exponent, refused
 // (403 controlling.settlement_run_company) once the run's requester may
-// no longer act in it: the run is stopped rather than its orders recorded
-// as not found.
+// no longer act in it: the run, or its reversal, is stopped rather than
+// its orders recorded as not found.
 func (e *Endpoints) actable(ctx context.Context, tx pgx.Tx, r settlementRun) (tenancy.Entity, int, error) {
 	le, exp, ok, err := e.company(ctx, tx, r.LegalEntityID)
 	if err == nil && !ok {
-		err = problem.Forbidden("controlling.settlement_run_company", "The run's requester may no longer act in its company; the run is stopped.")
+		err = problem.Forbidden("controlling.settlement_run_company", "The requester of the run, or of its reversal, may no longer act in its company; that job is stopped.")
 	}
 	return le, exp, err
 }
@@ -180,39 +182,56 @@ func (e *Endpoints) actable(ctx context.Context, tx pgx.Tx, r settlementRun) (te
 // settleInRun settles one order of a run under a savepoint and records its
 // outcome.
 func (e *Endpoints) settleInRun(ctx context.Context, tx pgx.Tx, p reqctx.Principal, r settlementRun, order uuid.UUID) error {
-	if _, err := tx.Exec(ctx, `SAVEPOINT settlement_run_order`); err != nil {
-		return fmt.Errorf("controlling: savepoint before order %s of settlement run %s: %w", order, r.ID, err)
-	}
-	mark := audit.Mark(ctx)
-	s, err := e.settleRunOrder(ctx, tx, p, r, order)
-	why, refused := refusal(err)
-	if err != nil && !refused {
+	var s *settlement
+	why, err := inSavepoint(ctx, tx, fmt.Sprintf("order %s of settlement run %s", order, r.ID), func() error {
+		var err error
+		s, err = e.settleRunOrder(ctx, tx, p, r, order)
+		return err
+	})
+	if err != nil {
 		return err
 	}
 	outcome, settled := outcomeNothing, (*uuid.UUID)(nil)
-	if refused {
-		if _, err := tx.Exec(ctx, `ROLLBACK TO SAVEPOINT settlement_run_order`); err != nil {
-			return fmt.Errorf("controlling: roll back order %s of settlement run %s: %w", order, r.ID, err)
-		}
-		audit.DiscardFrom(ctx, mark)
-		outcome = outcomeRefused
-	} else {
-		if _, err := tx.Exec(ctx, `RELEASE SAVEPOINT settlement_run_order`); err != nil {
-			return fmt.Errorf("controlling: release order %s of settlement run %s: %w", order, r.ID, err)
-		}
-		if s != nil {
-			outcome, settled = outcomeSettled, &s.ID
-		}
-	}
 	var code, detail *string
-	if refused {
-		code, detail = &why.Code, &why.Detail
+	switch {
+	case why != nil:
+		outcome, code, detail = outcomeRefused, &why.Code, &why.Detail
+	case s != nil:
+		outcome, settled = outcomeSettled, &s.ID
 	}
 	if _, err := tx.Exec(ctx, `INSERT INTO controlling.settlement_run_order (tenant_id, run_id, internal_order_id, outcome, settlement_id, refusal_code,
 			refusal_detail) VALUES ($1, $2, $3, $4, $5, $6, $7)`, p.TenantID, r.ID, order, outcome, settled, code, detail); err != nil {
 		return fmt.Errorf("controlling: outcome of order %s in settlement run %s: %w", order, r.ID, err)
 	}
 	return nil
+}
+
+// inSavepoint runs one order's work of a run, or of its reversal, under a
+// savepoint: a business problem (refusal) rolls back that work and the
+// audit records it buffered and is returned as the order's refusal, so
+// the others go on; an error of the machinery is returned, failing the
+// batch, which is tried again.
+func inSavepoint(ctx context.Context, tx pgx.Tx, what string, work func() error) (*gen.InternalOrderSettlementRunRefusal, error) {
+	if _, err := tx.Exec(ctx, `SAVEPOINT settlement_run_order`); err != nil {
+		return nil, fmt.Errorf("controlling: savepoint before %s: %w", what, err)
+	}
+	mark := audit.Mark(ctx)
+	err := work()
+	why, refused := refusal(err)
+	if err != nil && !refused {
+		return nil, err
+	}
+	if refused {
+		if _, err := tx.Exec(ctx, `ROLLBACK TO SAVEPOINT settlement_run_order`); err != nil {
+			return nil, fmt.Errorf("controlling: roll back %s: %w", what, err)
+		}
+		audit.DiscardFrom(ctx, mark)
+		return &why, nil
+	}
+	if _, err := tx.Exec(ctx, `RELEASE SAVEPOINT settlement_run_order`); err != nil {
+		return nil, fmt.Errorf("controlling: release %s: %w", what, err)
+	}
+	return nil, nil
 }
 
 // settleRunOrder is the single order's settlement of an order of the run,

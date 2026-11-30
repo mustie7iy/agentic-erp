@@ -23,16 +23,22 @@ import (
 // act in, and a run's orders with their outcomes.
 
 // runCountsOf counts what became of the runs' orders, and sums what they
-// settled: each settlement's amount as it was posted.
+// settled: each settlement's amount as it was posted; and what their
+// reversals did with the orders they settled, summing the settlements
+// they reversed the same way (T60n).
 func runCountsOf(ctx context.Context, tx pgx.Tx, runs []uuid.UUID) (map[uuid.UUID]runCounts, error) {
 	rows, _ := tx.Query(ctx, `SELECT x.run_id, count(*) FILTER (WHERE x.outcome = 'settled')::int, count(*) FILTER (WHERE x.outcome = 'nothing_to_settle')::int,
-			count(*) FILTER (WHERE x.outcome = 'refused')::int, coalesce(sum(s.amount), 0)::bigint
+			count(*) FILTER (WHERE x.outcome = 'refused')::int, coalesce(sum(s.amount), 0)::bigint,
+			count(*) FILTER (WHERE y.outcome = 'reversed')::int, count(*) FILTER (WHERE y.outcome = 'refused')::int,
+			coalesce(sum(s.amount) FILTER (WHERE y.outcome = 'reversed'), 0)::bigint
 		FROM controlling.settlement_run_order x LEFT JOIN controlling.order_settlement s ON s.tenant_id = x.tenant_id AND s.id = x.settlement_id
+		LEFT JOIN controlling.settlement_run_reversal_order y ON y.tenant_id = x.tenant_id AND y.run_id = x.run_id AND y.internal_order_id = x.internal_order_id
 		WHERE x.run_id = ANY($1) GROUP BY x.run_id`, runs)
 	out := map[uuid.UUID]runCounts{}
 	var run uuid.UUID
 	var c runCounts
-	_, err := pgx.ForEachRow(rows, []any{&run, &c.settled, &c.nothing, &c.refused, &c.amount}, func() error { out[run] = c; return nil })
+	_, err := pgx.ForEachRow(rows, []any{&run, &c.settled, &c.nothing, &c.refused, &c.amount, &c.reversed, &c.reversalRefused, &c.amountReversed},
+		func() error { out[run] = c; return nil })
 	return out, errs.Wrapf(err, "controlling: outcomes of %d settlement runs", len(runs))
 }
 
@@ -56,6 +62,18 @@ func settlementRunToAPI(r settlementRun, co runCompany, c runCounts) gen.Interna
 		out.OrdersNothingToSettle, out.OrdersRefused = gen.NewOptInt32(c.nothing), gen.NewOptInt32(c.refused)
 		out.OrdersPending = gen.NewOptInt32(int32(len(r.Selected)) - c.settled - c.nothing - c.refused)
 		out.AmountSettled = gen.NewOptMoney(apitypes.Money(c.amount, co.le.LocalCurrency, co.exp))
+	}
+	if v := r.Reversal; v != nil {
+		rev := gen.InternalOrderSettlementRunReversal{Status: v.Status, OperationID: v.OperationID, RequestedAt: v.RequestedAt, RequestedBy: v.RequestedBy,
+			OrdersToReverse: c.settled, OrdersReversed: c.reversed, OrdersRefused: c.reversalRefused, OrdersPending: c.settled - c.reversed - c.reversalRefused,
+			AmountReversed: apitypes.Money(c.amountReversed, co.le.LocalCurrency, co.exp)}
+		if v.Status == RunCompleted {
+			rev.Outcome = gen.NewOptString(reversalOutcome(c))
+		}
+		if v.Error != nil {
+			rev.Error = gen.NewOptInternalOrderSettlementRunRefusal(*v.Error)
+		}
+		out.Reversal = gen.NewOptInternalOrderSettlementRunReversal(rev)
 	}
 	return out
 }
@@ -81,14 +99,18 @@ func (e *Endpoints) runsToAPI(ctx context.Context, tx pgx.Tx, runs []settlementR
 	return out, nil
 }
 
-// readSettlementRun reads a run of a company the caller may act in; any
-// other is not found.
-func readSettlementRun(ctx context.Context, tx pgx.Tx, id uuid.UUID) (settlementRun, error) {
+// readSettlementRun reads a run of a company the caller may act in, FOR
+// UPDATE when forUpdate; any other is not found.
+func readSettlementRun(ctx context.Context, tx pgx.Tx, id uuid.UUID, forUpdate bool) (settlementRun, error) {
 	access, err := authz.Companies(ctx)
 	if err != nil {
 		return settlementRun{}, err
 	}
-	r, err := scanSettlementRun(tx.QueryRow(ctx, `SELECT `+settlementRunColumns+` FROM controlling.settlement_run WHERE id = $1`, id))
+	lock := ``
+	if forUpdate {
+		lock = ` FOR UPDATE`
+	}
+	r, err := scanSettlementRun(tx.QueryRow(ctx, `SELECT `+settlementRunColumns+` FROM controlling.settlement_run WHERE id = $1`+lock, id))
 	err = authz.Visible(err, access, r.LegalEntityID, problem.NotFoundOf("settlement run"), "controlling: settlement run %s", id)
 	return r, err
 }
@@ -100,7 +122,7 @@ func (e *Endpoints) GetInternalOrderSettlementRun(ctx context.Context, params ge
 	if err != nil {
 		return nil, err
 	}
-	r, err := readSettlementRun(ctx, tx, params.ID)
+	r, err := readSettlementRun(ctx, tx, params.ID, false)
 	if err != nil {
 		return nil, err
 	}
@@ -151,12 +173,16 @@ func (e *Endpoints) ListInternalOrderSettlementRuns(ctx context.Context, params 
 	return &gen.InternalOrderSettlementRunPage{Items: items, NextPageToken: next}, nil
 }
 
-// runOrder is an order a run selected with what became of it.
+// runOrder is an order a run selected with what became of it, and of
+// its settlement in the run's reversal (T60n).
 type runOrder struct {
 	ID                   uuid.UUID
 	Code, Name, Outcome  string
 	SettlementID         *uuid.UUID
 	RefusalCode, Refusal *string
+	ReversalOutcome      *string
+	ReversalRefusalCode  *string
+	ReversalRefusal      *string
 }
 
 var runOrderSort = pagination.Sort{Default: "internal_order_code",
@@ -172,20 +198,26 @@ func (e *Endpoints) ListInternalOrderSettlementRunOrders(ctx context.Context, pa
 	if err != nil {
 		return nil, err
 	}
-	ks, err := e.Pages.Keyset(runOrderSort, fmt.Sprintf("listInternalOrderSettlementRunOrders|%s|%s", params.ID, params.Outcome.Value),
-		apitypes.Page(params.OrderBy, params.PageSize, params.PageToken))
+	ks, err := e.Pages.Keyset(runOrderSort, fmt.Sprintf("listInternalOrderSettlementRunOrders|%s|%s|%s", params.ID, params.Outcome.Value,
+		params.ReversalOutcome.Value), apitypes.Page(params.OrderBy, params.PageSize, params.PageToken))
 	if err != nil {
 		return nil, err
 	}
-	r, err := readSettlementRun(ctx, tx, params.ID)
+	r, err := readSettlementRun(ctx, tx, params.ID, false)
 	if err != nil {
 		return nil, err
 	}
-	q, args := ks.SQL(`SELECT id, code, name, outcome, settlement_id, refusal_code, refusal_detail
-		FROM (SELECT o.id, o.code, o.name, coalesce(x.outcome, 'pending') AS outcome, x.settlement_id, x.refusal_code, x.refusal_detail
+	// A settled order's reversal outcome once the run's reversal was asked
+	// for: pending until its batch ran.
+	q, args := ks.SQL(`SELECT id, code, name, outcome, settlement_id, refusal_code, refusal_detail, reversal_outcome, reversal_code, reversal_detail
+		FROM (SELECT o.id, o.code, o.name, coalesce(x.outcome, 'pending') AS outcome, x.settlement_id, x.refusal_code, x.refusal_detail,
+				CASE WHEN $4 AND x.outcome = 'settled' THEN coalesce(y.outcome, 'pending') END AS reversal_outcome, y.refusal_code AS reversal_code,
+				y.refusal_detail AS reversal_detail
 			FROM unnest($1::uuid[]) AS n(id) JOIN controlling.internal_order o ON o.id = n.id
-			LEFT JOIN controlling.settlement_run_order x ON x.tenant_id = o.tenant_id AND x.run_id = $2 AND x.internal_order_id = o.id) AS r
-		WHERE ($3::text IS NULL OR outcome = $3)`, []any{r.Selected, r.ID, apitypes.Ptr[string](params.Outcome)})
+			LEFT JOIN controlling.settlement_run_order x ON x.tenant_id = o.tenant_id AND x.run_id = $2 AND x.internal_order_id = o.id
+			LEFT JOIN controlling.settlement_run_reversal_order y ON y.tenant_id = o.tenant_id AND y.run_id = $2 AND y.internal_order_id = o.id) AS r
+		WHERE ($3::text IS NULL OR outcome = $3) AND ($5::text IS NULL OR reversal_outcome = $5)`,
+		[]any{r.Selected, r.ID, apitypes.Ptr[string](params.Outcome), r.Reversal != nil, apitypes.Ptr[string](params.ReversalOutcome)})
 	rows, _ := tx.Query(ctx, q, args...)
 	list, err := pgx.CollectRows(rows, pgx.RowToStructByPos[runOrder])
 	if err != nil {
@@ -241,6 +273,11 @@ func (e *Endpoints) runOrdersToAPI(ctx context.Context, tx pgx.Tx, r settlementR
 		}
 		if o.RefusalCode != nil {
 			item.Refusal = gen.NewOptInternalOrderSettlementRunRefusal(gen.InternalOrderSettlementRunRefusal{Code: *o.RefusalCode, Detail: *o.Refusal})
+		}
+		item.ReversalOutcome = apitypes.OptString(o.ReversalOutcome)
+		if o.ReversalRefusalCode != nil {
+			item.ReversalRefusal = gen.NewOptInternalOrderSettlementRunRefusal(gen.InternalOrderSettlementRunRefusal{Code: *o.ReversalRefusalCode,
+				Detail: *o.ReversalRefusal})
 		}
 		out[o.ID] = item
 	}
