@@ -7100,7 +7100,8 @@ cents_plain() { printf '%d.%02d' $(($1 / 100)) $(($1 % 100)); }
 # posts nothing. She reverses the settlement (T60i), which gives the order
 # its cost back, and settles it again. The settled order is closed and
 # takes no posting. Then three more orders are settled in one run (T60l,
-# order_settlement_run).
+# order_settlement_run), and the run is reversed as a whole (T60n,
+# order_settlement_run_reversal).
 step_order_settlement() {
   heading "Step 51 — An order's settlement: the trade fair's order names the cost center that receives its costs, is settled to it on the original account, and is closed"
   as carla
@@ -7197,10 +7198,13 @@ step_order_settlement() {
 # from CC-1100 on the account, are settled in one run of the period: the
 # preview names what each would move and why PRINT would be refused, the
 # run settles BOOTH and SIGNS and reports PRINT, and a second run of the
-# period settles nothing. PRINT is then given its rule and settled alone,
-# so CC-1100's costs end where they began.
+# period settles nothing. PRINT is then given its rule and settled alone.
+# The first run is then reversed as a whole (T60n): BOOTH's and SIGNS'
+# settlements reversed, their balances back, a second reversal refused,
+# and a new run of the period settles them again, so CC-1100's costs end
+# where they began.
 order_settlement_run() {
-  local cc=$1 expense=$2 period=$3 code order before run body
+  local cc=$1 expense=$2 period=$3 code order before run body first
   local -A orders
   as carla
   say "Three more of Maple's orders: BOOTH and SIGNS name CC-1100 as their receiver, PRINT has no settlement rule yet."
@@ -7244,6 +7248,7 @@ order_settlement_run() {
     listInternalOrderSettlementRunOrders -p "id=$run"
   expect "the run's orders" "$(field '[.items[] | "\(.internal_order_code) \(.outcome) \(.settlement.amount.amount // .refusal.code)"] | join("; ")')" \
     "BOOTH-$YEAR settled 200.00; PRINT-$YEAR refused controlling.settlement_rule_missing; SIGNS-$YEAR settled 120.00"
+  first=$run
   expect "CC-1100's costs back but PRINT's, in cents" "$(( $(center_costs "$cc" "$expense") - before ))" -5000
   say "A second run of the period settles nothing twice: BOOTH and SIGNS hold nothing more, PRINT is refused again."
   api 202 '"\(.kind) \(.status): \(.resource)"' startInternalOrderSettlementRun -body "$body"
@@ -7257,6 +7262,52 @@ order_settlement_run() {
   QUIET=1 api 200 '' updateInternalOrderSettlementRule -p "id=${orders[PRINT]}" -if-match "$ETAG" -body "{\"receiver_cost_center_id\": \"$cc\"}"
   api 200 '"order \(.internal_order_code) settled up to \(.fiscal_year)/\(.fiscal_period): \(.settlement.amount.amount) \(.settlement.amount.currency)"' \
     settleInternalOrder -p "id=${orders[PRINT]}" -if-match "$ETAG" -body "{\"fiscal_year\": $YEAR, \"fiscal_period\": $period}"
+  expect "CC-1100's costs where they began, in cents" "$(( $(center_costs "$cc" "$expense") - before ))" 0
+  order_settlement_run_reversal "$cc" "$expense" "$before" "$first" "$body" "${orders[BOOTH]}" "${orders[SIGNS]}"
+}
+
+# order_settlement_run_reversal CENTER ACCOUNT BEFORE RUN BODY BOOTH SIGNS
+# is T60n's part of step_order_settlement: Carla reverses the first run of
+# order_settlement_run as a whole, at the run's version: each settlement
+# it posted is reversed through the order's own reversal, on its own date,
+# so BOOTH and SIGNS hold their costs again and CC-1100 gives them back; a
+# second reversal of the run is refused, and a new run of the period
+# settles both again, so CC-1100's costs end where they began (BEFORE).
+order_settlement_run_reversal() {
+  local cc=$1 expense=$2 before=$3 first=$4 body=$5 booth=$6 signs=$7 run
+  say "Carla reverses the first run as a whole (T60n), as when it was run too early. It runs as a long-running job, as"
+  say "she who asked for it: each settlement the run posted is reversed through the order's own reversal, on its own"
+  say "date, an order whose reversal is refused reported without stopping the others."
+  QUIET=1 api 200 '' getInternalOrderSettlementRun -p "id=$first"
+  api 202 '"\(.kind) \(.status): \(.resource)"' reverseInternalOrderSettlementRun -p "id=$first" -if-match "$ETAG"
+  expect "the reversal's Operation" "$(field '"\(.kind) \(.resource)"')" "controlling.reverse_settlement /v1/internal-order-settlement-runs/$first"
+  wait_op
+  api 200 '"run \(.status), its reversal \(.reversal.status) (\(.reversal.outcome)): \(.reversal.orders_reversed) of \(.reversal.orders_to_reverse) settlements reversed (\(.reversal.amount_reversed.amount) \(.reversal.amount_reversed.currency)), \(.reversal.orders_refused) refused"' \
+    getInternalOrderSettlementRun -p "id=$first"
+  expect "the run's reversal" "$(field '"\(.status) \(.reversal.status) \(.reversal.outcome) \(.reversal.orders_to_reverse) \(.reversal.orders_reversed) \(.reversal.orders_refused) \(.reversal.orders_pending) \(.reversal.amount_reversed.amount)"')" \
+    "completed completed reversed 2 2 0 0 320.00"
+  api 200 '.items[] | "  \(.internal_order_code): \(.outcome)\(if .reversal_outcome then ", reversal \(.reversal_outcome) by entry \(.settlement.reversal_journal_entry_number)" else "" end)"' \
+    listInternalOrderSettlementRunOrders -p "id=$first"
+  expect "the run's orders reversed" "$(field '[.items[] | "\(.internal_order_code) \(.reversal_outcome // "-") \(.settlement.reversal_journal_entry_number != null)"] | join("; ")')" \
+    "BOOTH-$YEAR reversed true; PRINT-$YEAR - false; SIGNS-$YEAR reversed true"
+  say "BOOTH and SIGNS hold their costs again, and CC-1100 gave them back:"
+  api 200 '"order BOOTH, \(.fiscal_year): debit \(.totals.debit.amount), credit \(.totals.credit.amount), balance \(.totals.balance.amount) \(.totals.balance.currency)"' \
+    listInternalOrderBalances -p "internal_order_id=$booth" -p "fiscal_year=$YEAR"
+  expect "BOOTH's balance back" "$(field .totals.balance.amount)" 200.00
+  api 200 '"order SIGNS, \(.fiscal_year): debit \(.totals.debit.amount), credit \(.totals.credit.amount), balance \(.totals.balance.amount) \(.totals.balance.currency)"' \
+    listInternalOrderBalances -p "internal_order_id=$signs" -p "fiscal_year=$YEAR"
+  expect "SIGNS' balance back" "$(field .totals.balance.amount)" 120.00
+  expect "CC-1100's costs without BOOTH's and SIGNS', in cents" "$(( $(center_costs "$cc" "$expense") - before ))" -32000
+  say "A run is reversed once:"
+  QUIET=1 api 200 '' getInternalOrderSettlementRun -p "id=$first"
+  refused 409 controlling.settlement_run_reversed reverseInternalOrderSettlementRun -p "id=$first" -if-match "$ETAG"
+  say "A new run of the period settles BOOTH and SIGNS again; CC-1100's costs are where they began."
+  api 202 '"\(.kind) \(.status): \(.resource)"' startInternalOrderSettlementRun -body "$body"
+  run=$(field .resource)
+  run=${run##*/}
+  wait_op
+  api 200 '"run \(.status): \(.orders_selected) selected, \(.orders_settled) settled (\(.amount_settled.amount) \(.amount_settled.currency))"' getInternalOrderSettlementRun -p "id=$run"
+  expect "the run after the reversal" "$(field '"\(.status) \(.orders_selected) \(.orders_settled) \(.orders_refused) \(.amount_settled.amount)"')" "completed 2 2 0 320.00"
   expect "CC-1100's costs where they began, in cents" "$(( $(center_costs "$cc" "$expense") - before ))" 0
 }
 

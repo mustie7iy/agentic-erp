@@ -58339,10 +58339,12 @@ func (s *Server) handleGetInternalOrderSettlementRuleRequest(args [1]string, arg
 // One settlement run (ADR-0064 As built, settlement run): its company and period, the orders it was
 // named (none: every released order with a balance), its status and Operation, once it started the
 // number of orders it selected and how many it settled, found nothing to settle in, refused or has
-// still to process, the total it settled, and the problem that failed it. What became of each order is
-// `GET /v1/internal-order-settlement-runs/{id}/orders`. A run of a company the caller cannot act in is
-// answered as missing (404). The amounts are ledger amounts, so besides `controlling.order.read` the
-// caller needs `ledger.entry.read` (`x-also-permissions`).
+// still to process, the total it settled, the problem that failed it, and once asked for its reversal
+// (`reversal`, T60n) with its status, outcome and counts. What became of each order is
+// `GET /v1/internal-order-settlement-runs/{id}/orders`. Its ETag is the run's version, which
+// `:reverse` takes. A run of a company the caller cannot act in is answered as missing (404). The
+// amounts are ledger amounts, so besides `controlling.order.read` the caller needs `ledger.entry.read`
+// (`x-also-permissions`).
 //
 // GET /v1/internal-order-settlement-runs/{id}
 func (s *Server) handleGetInternalOrderSettlementRunRequest(args [1]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
@@ -95967,9 +95969,13 @@ func (s *Server) handleListInternalOrderBudgetChangesRequest(args [1]string, arg
 // The orders a settlement run selected (ADR-0064 As built, settlement run), by order code, each with
 // what became of it: `pending` until its batch ran, then `settled` with its settlement (as
 // `GET /v1/internal-orders/{id}/settlements` gives it, its reversal included once reversed),
-// `nothing_to_settle`, or `refused` with the problem its settlement was refused with. Empty while the
-// run is queued, and for a run that failed before it selected. Filtered by outcome. A run of a company
-// the caller cannot act in is answered as missing (404). Sortable by: `internal_order_code`.
+// `nothing_to_settle`, or `refused` with the problem its settlement was refused with. Once the run's
+// reversal was asked for (`POST /v1/internal-order-settlement-runs/{id}:reverse`, T60n), each order it
+// settled also has its `reversal_outcome`: `pending` until its batch of the reversal ran, then
+// `reversed` (its settlement's reversal) or `refused` (`reversal_refusal`). Empty while the run is
+// queued, and for a run that failed before it selected. Filtered by outcome and by the reversal's
+// outcome. A run of a company the caller cannot act in is answered as missing (404). Sortable by:
+// `internal_order_code`.
 //
 // GET /v1/internal-order-settlement-runs/{id}/orders
 func (s *Server) handleListInternalOrderSettlementRunOrdersRequest(args [1]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
@@ -96118,6 +96124,10 @@ func (s *Server) handleListInternalOrderSettlementRunOrdersRequest(args [1]strin
 					Name: "outcome",
 					In:   "query",
 				}: params.Outcome,
+				{
+					Name: "reversal_outcome",
+					In:   "query",
+				}: params.ReversalOutcome,
 				{
 					Name: "page_size",
 					In:   "query",
@@ -137070,6 +137080,235 @@ func (s *Server) handleReverseInternalOrderSettlementRequest(args [2]string, arg
 	}
 
 	if err := encodeReverseInternalOrderSettlementResponse(response, w, span); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
+// handleReverseInternalOrderSettlementRunRequest handles reverseInternalOrderSettlementRun operation.
+//
+// Reverses every settlement a completed settlement run posted (ADR-0064 As built T60n; SAP's reversal
+// of a collective settlement, KO88 or KO8G in reversal mode, from memory): the run's reversal is
+// written `queued` with its Operation (kind `controlling.reverse_settlement`, its `resource` the run)
+// and carried out as a workflow, or in process in a cell without a workflow engine, as the person who
+// asked for it. It reverses the orders the run `settled`, in batches of 50 by order id, one
+// transaction per batch holding the batch's settlement entries' locks and then its orders under their
+// row locks before it posts, each through the single settlement's reversal
+// (`POST /v1/internal-orders/{id}/settlements/{settlement_id}:reverse`, without its `If-Match`: the
+// run reads each order under its row lock) with that reversal's rules and posting alone: the
+// settlement's entry reversed in every ledger on its own posting date, the run's period's last day, so
+// the period must still be open; only an order's latest settlement in force; a released order that is
+// not closed; and no check against the order's budget, which no reversal is held to. Each reversal is
+// kept on its settlement, audited and published as InternalOrderSettlementReversed. An order whose
+// settlement that reversal refuses (reversed already on its own, `controlling.settlement_reversed`;
+// settled again since, `controlling.settlement_not_latest`; a period no longer open,
+// `ledger.period_not_open`; an order closed, `controlling.internal_order_closed`; ...) is recorded as
+// `refused` with the problem, and the others are reversed. The run then shows its reversal (`reversal`
+// on `GET /v1/internal-order-settlement-runs/{id}`): once completed `reversed` when every settlement
+// was reversed, `partly_reversed` when some were and some refused, `not_reversed` when every one was
+// refused, with the counts and the total reversed; and each order its `reversal_outcome`
+// (`GET /v1/internal-order-settlement-runs/{id}/orders`). A run is reversed once: a second request is
+// refused (409 `controlling.settlement_run_reversed`, whose detail names the reversal's Operation) and
+// changes nothing; an order the reversal refused is reversed on its own. `If-Match` is the run's
+// version, which the reversal moves. Refused besides: a run that is not `completed` (409
+// `controlling.settlement_run_not_completed`) and one that settled no order (409
+// `controlling.settlement_run_nothing_to_reverse`). Cancelling the Operation
+// (`POST /v1/operations/{id}:cancel`) stops the reversal at its next step, which fails it with
+// `controlling.settlement_run_reversal_cancelled`; the batches already reversed stay reversed, and the
+// other settlements are reversed one at a time. A requester blocked or deprovisioned since the request
+// fails it at its next step with `identity.principal_blocked` (PO 2026-11-03), and one who may no
+// longer act in the run's company with `controlling.settlement_run_company`. A step failing on an
+// error of the machinery is tried five times; one that outlasts them fails the reversal, and its
+// Operation, with `platform.internal`. Audited. A run of a company the caller cannot act in is
+// answered as missing (404). The amounts are ledger amounts, so besides `controlling.order.settle` the
+// caller needs `ledger.entry.read` (`x-also-permissions`). Agents may not reverse a run.
+//
+// POST /v1/internal-order-settlement-runs/{id}:reverse
+func (s *Server) handleReverseInternalOrderSettlementRunRequest(args [1]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("reverseInternalOrderSettlementRun"),
+		semconv.HTTPRequestMethodKey.String("POST"),
+		semconv.HTTPRouteKey.String("/v1/internal-order-settlement-runs/{id}:reverse"),
+	}
+	// Add attributes from config.
+	otelAttrs = append(otelAttrs, s.cfg.Attributes...)
+
+	// Start a span for this request.
+	ctx, span := s.cfg.Tracer.Start(r.Context(), ReverseInternalOrderSettlementRunOperation,
+		trace.WithAttributes(otelAttrs...),
+		serverSpanKind,
+	)
+	defer span.End()
+
+	// Add Labeler to context.
+	labeler := &Labeler{attrs: otelAttrs}
+	ctx = contextWithLabeler(ctx, labeler)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		elapsedDuration := time.Since(startTime)
+
+		attrSet := labeler.AttributeSet()
+		attrs := attrSet.ToSlice()
+		code := statusWriter.status
+		if code != 0 {
+			codeAttr := semconv.HTTPResponseStatusCode(code)
+			attrs = append(attrs, codeAttr)
+			span.SetAttributes(attrs...)
+		}
+		attrOpt := metric.WithAttributes(attrs...)
+
+		// Increment request counter.
+		s.requests.Add(ctx, 1, attrOpt)
+
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		s.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), attrOpt)
+	}()
+
+	var (
+		recordError = func(stage string, err error) {
+			span.RecordError(err)
+
+			// https://opentelemetry.io/docs/specs/semconv/http/http-spans/#status
+			// Span Status MUST be left unset if HTTP status code was in the 1xx, 2xx or 3xx ranges,
+			// unless there was another error (e.g., network error receiving the response body; or 3xx codes with
+			// max redirects exceeded), in which case status MUST be set to Error.
+			code := statusWriter.status
+			if code < 100 || code >= 500 {
+				span.SetStatus(codes.Error, stage)
+			}
+
+			attrSet := labeler.AttributeSet()
+			attrs := attrSet.ToSlice()
+			if code != 0 {
+				attrs = append(attrs, semconv.HTTPResponseStatusCode(code))
+			}
+
+			s.errors.Add(ctx, 1, metric.WithAttributes(attrs...))
+		}
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: ReverseInternalOrderSettlementRunOperation,
+			ID:   "reverseInternalOrderSettlementRun",
+		}
+	)
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			sctx, ok, err := s.securityOidc(ctx, ReverseInternalOrderSettlementRunOperation, r)
+			if err != nil {
+				err = &ogenerrors.SecurityError{
+					OperationContext: opErrContext,
+					Security:         "Oidc",
+					Err:              err,
+				}
+				defer recordError("Security:Oidc", err)
+				s.cfg.ErrorHandler(ctx, w, r, err)
+				return
+			}
+			if ok {
+				satisfied[0] |= 1 << 0
+				ctx = sctx
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			err = &ogenerrors.SecurityError{
+				OperationContext: opErrContext,
+				Err:              ogenerrors.ErrSecurityRequirementIsNotSatisfied,
+			}
+			defer recordError("Security", err)
+			s.cfg.ErrorHandler(ctx, w, r, err)
+			return
+		}
+	}
+	params, err := decodeReverseInternalOrderSettlementRunParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+
+	var response ReverseInternalOrderSettlementRunRes
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    ReverseInternalOrderSettlementRunOperation,
+			OperationSummary: "Reverse a settlement run",
+			OperationID:      "reverseInternalOrderSettlementRun",
+			Body:             nil,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "id",
+					In:   "path",
+				}: params.ID,
+				{
+					Name: "If-Match",
+					In:   "header",
+				}: params.IfMatch,
+				{
+					Name: "Idempotency-Key",
+					In:   "header",
+				}: params.IdempotencyKey,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = struct{}
+			Params   = ReverseInternalOrderSettlementRunParams
+			Response = ReverseInternalOrderSettlementRunRes
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackReverseInternalOrderSettlementRunParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.ReverseInternalOrderSettlementRun(ctx, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.ReverseInternalOrderSettlementRun(ctx, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeReverseInternalOrderSettlementRunResponse(response, w, span); err != nil {
 		defer recordError("EncodeResponse", err)
 		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
 			s.cfg.ErrorHandler(ctx, w, r, err)

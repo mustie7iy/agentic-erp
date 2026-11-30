@@ -16,6 +16,7 @@ import (
 	"github.com/mustie7iy/agentic-erp/internal/platform/outbox"
 	"github.com/mustie7iy/agentic-erp/internal/platform/problem"
 	"github.com/mustie7iy/agentic-erp/internal/platform/reqctx"
+	"github.com/mustie7iy/agentic-erp/internal/tenancy"
 )
 
 // A settlement reversed (ADR-0064 §3, T60i). The order's latest
@@ -62,32 +63,41 @@ func (e *Endpoints) ReverseInternalOrderSettlement(ctx context.Context, params g
 	if err := etag.IfMatch(params.IfMatch)(o.Version); err != nil {
 		return nil, err
 	}
-	if err := released(o); err != nil {
+	if s, err = e.reverseSettlement(ctx, tx, p, o, le, exp, s); err != nil {
 		return nil, err
 	}
+	return &gen.InternalOrderSettlementHeaders{ETag: gen.NewOptString(etag.Format(o.Version)), Response: settlementToAPI(le.LocalCurrency, exp)(s)}, nil
+}
+
+// reverseSettlement reverses the settlement s of the order o, whose entry's
+// lock and row lock (FOR UPDATE) its caller holds: the order released,
+// the settlement its latest in force (reversible), its entry reversed on
+// its own date, the reversal kept, audited and published. A settlement
+// run's reversal reverses each of its orders' settlements here (T60n).
+func (e *Endpoints) reverseSettlement(ctx context.Context, tx pgx.Tx, p reqctx.Principal, o Order, le tenancy.Entity, exp int, s settlement) (settlement, error) {
+	if err := released(o); err != nil {
+		return s, err
+	}
 	if err := reversible(ctx, tx, s); err != nil {
-		return nil, err
+		return s, err
 	}
 	text := "Reversal of the settlement of internal order " + o.Code
 	rev, err := e.Postings.Reverse(ctx, s.EntryID, nil, &text)
 	if err != nil {
-		return nil, fmt.Errorf("controlling: reverse the entry of settlement %s: %w", s.ID, err)
+		return s, fmt.Errorf("controlling: reverse the entry of settlement %s: %w", s.ID, err)
 	}
 	r := settlementReversal{EntryID: rev.ID, DocumentNumber: rev.DocumentNumber, CreatedBy: p.ID}
 	if err := tx.QueryRow(ctx, `INSERT INTO controlling.order_settlement_reversal (tenant_id, settlement_id, journal_entry_id, document_number, created_by)
 		VALUES ($1, $2, $3, $4, $5) RETURNING created_at`, p.TenantID, s.ID, r.EntryID, r.DocumentNumber, p.ID).Scan(&r.CreatedAt); err != nil {
-		return nil, fmt.Errorf("controlling: keep the reversal of settlement %s: %w", s.ID, err)
+		return s, fmt.Errorf("controlling: keep the reversal of settlement %s: %w", s.ID, err)
 	}
 	s.Reversal = &r
 	refs, err := e.Ledger.CostCenterRefs(ctx, []uuid.UUID{s.ReceiverID})
 	if err != nil {
-		return nil, fmt.Errorf("controlling: receiver of settlement %s: %w", s.ID, err)
+		return s, fmt.Errorf("controlling: receiver of settlement %s: %w", s.ID, err)
 	}
 	s.ReceiverCode = refs[s.ReceiverID].Code
-	if err := recordReversal(ctx, o, le.LocalCurrency, exp, s); err != nil {
-		return nil, err
-	}
-	return &gen.InternalOrderSettlementHeaders{ETag: gen.NewOptString(etag.Format(o.Version)), Response: settlementToAPI(le.LocalCurrency, exp)(s)}, nil
+	return s, recordReversal(ctx, o, le.LocalCurrency, exp, s)
 }
 
 // reversible refuses a settlement reversed already, or one that is not

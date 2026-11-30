@@ -656,6 +656,7 @@ const (
 	ReverseCustomerInvoiceOperation                      OperationName = "ReverseCustomerInvoice"
 	ReverseGoodsReceiptOperation                         OperationName = "ReverseGoodsReceipt"
 	ReverseInternalOrderSettlementOperation              OperationName = "ReverseInternalOrderSettlement"
+	ReverseInternalOrderSettlementRunOperation           OperationName = "ReverseInternalOrderSettlementRun"
 	ReverseJournalEntryOperation                         OperationName = "ReverseJournalEntry"
 	ReverseMaterialDocumentOperation                     OperationName = "ReverseMaterialDocument"
 	ReverseOutboundDeliveryGoodsIssueOperation           OperationName = "ReverseOutboundDeliveryGoodsIssue"

@@ -199,6 +199,7 @@ type Endpoints struct {
 	Sales         Sales
 	Partners      Partners
 	Runs          Runs             // a settlement run's Operation (T60l)
+	Reversals     Runs             // a settlement run's reversal's Operation (T60n)
 	Now           func() time.Time // nil: the wall clock
 }
 
