@@ -21,6 +21,8 @@ import (
 	"github.com/mustie7iy/agentic-erp/internal/config"
 	"github.com/mustie7iy/agentic-erp/internal/countrypack"
 	"github.com/mustie7iy/agentic-erp/internal/identity"
+	"github.com/mustie7iy/agentic-erp/internal/ledger"
+	"github.com/mustie7iy/agentic-erp/internal/payables"
 	"github.com/mustie7iy/agentic-erp/internal/platform/blobstore"
 	"github.com/mustie7iy/agentic-erp/internal/platform/database"
 	"github.com/mustie7iy/agentic-erp/internal/platform/fixture"
@@ -28,6 +30,7 @@ import (
 	"github.com/mustie7iy/agentic-erp/internal/platform/pagination"
 	"github.com/mustie7iy/agentic-erp/internal/platform/pgtest"
 	"github.com/mustie7iy/agentic-erp/internal/platform/problem"
+	"github.com/mustie7iy/agentic-erp/internal/receivables"
 	"github.com/mustie7iy/agentic-erp/internal/taxfiling"
 	"github.com/mustie7iy/agentic-erp/internal/tenancy"
 	"github.com/mustie7iy/agentic-erp/packs"
@@ -747,4 +750,41 @@ func TestAuditFileReversalLater(t *testing.T) {
 	}
 	want(t, "February's file", rows("2026-02-01", "2026-02-28"), "20-02-2026 500.00 25.00")
 	want(t, "March's file", rows("2026-03-01", "2026-03-31"), "10-03-2026 -500.00 -25.00")
+}
+
+// TestAuditReadsOutsideARequest: the reads an audit file is built from
+// refuse to run outside a unit of work.
+func TestAuditReadsOutsideARequest(t *testing.T) {
+	ctx, day := context.Background(), time.Date(2026, 3, 1, 0, 0, 0, 0, time.UTC)
+	for name, read := range map[string]func() error{
+		"the leading ledger's lines": func() error {
+			return ledger.Archive{}.LeadingLines(ctx, nil, day, day, func(ledger.AuditLine) error { return nil })
+		},
+		"entries' tax items": func() error {
+			_, err := ledger.TaxItems{}.OfEntries(ctx, nil)
+			return err
+		},
+		"posted supplier documents": func() error {
+			_, err := payables.Invoices{}.Posted(ctx, uuid.New(), day, day)
+			return err
+		},
+		"reversed supplier documents": func() error {
+			_, err := payables.Invoices{}.Reversed(ctx, uuid.New(), 2026, day)
+			return err
+		},
+		"reversed customer documents": func() error {
+			_, err := receivables.ReversedInvoices(ctx, uuid.New(), day, day)
+			return err
+		},
+		"posted customer documents": func() error {
+			_, err := receivables.PostedInvoices(ctx, uuid.New(), day, day)
+			return err
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			if err := read(); err == nil {
+				t.Error("got no error, want one")
+			}
+		})
+	}
 }
