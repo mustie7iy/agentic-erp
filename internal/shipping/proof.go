@@ -152,11 +152,12 @@ func (e *Endpoints) ConfirmProofOfDelivery(ctx context.Context, id uuid.UUID, if
 // reversed: only a goods-issued delivery, or one closed short (S2b6) with
 // a partial goods issue not reversed, is received as a whole.
 func closed(d Delivery) error {
-	if _, ok := d.lastIssued(); d.Status == ClosedShort && !ok {
-		return problem.Conflict("shipping.nothing_issued", "Every partial goods issue of outbound delivery "+d.Number+", closed short, is "+
-			"reversed; nothing issued of it is received.")
-	}
 	switch d.Status {
+	case ClosedShort:
+		if _, ok := d.lastIssued(); !ok {
+			return problem.Conflict("shipping.nothing_issued", "Every partial goods issue of outbound delivery "+d.Number+", closed short, is "+
+				"reversed; nothing issued of it is received.")
+		}
 	case Created:
 		return problem.Conflict("shipping.goods_issue_not_posted", "Outbound delivery "+d.Number+"'s goods issue is not posted; its receipt is "+
 			"confirmed once its goods issue closes it, its partial goods issues with it, or once it is closed short (closeOutboundDeliveryShort).")

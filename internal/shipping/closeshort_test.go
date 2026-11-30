@@ -199,13 +199,20 @@ func TestCloseShortProofOfDelivery(t *testing.T) {
 // issued of it is received (409 shipping.nothing_issued).
 func TestCloseShortProofOfIssuesOnTwoDays(t *testing.T) {
 	e := setup(t)
-	later := endpointsAt(t, func() time.Time { return time.Now().Add(48 * time.Hour) })
+	// The two days fall in one year, which the fixture's number ranges
+	// cover: two days back from now near the year's end, else two on.
+	early := time.Now().Truncate(time.Microsecond)
+	if early.Add(72*time.Hour).Year() != early.Year() {
+		early = early.Add(-48 * time.Hour)
+	}
+	first, later := endpointsAt(t, func() time.Time { return early }), endpointsAt(t, func() time.Time { return early.Add(48 * time.Hour) })
 	order := e.order(t, false, e.ofMaterial(e.bracket, "10 EA"))
-	id, tag := e.picked(t, order, "1 10 EA")
-	first, _ := e.partly(t, id, tag, part("1 2 EA", ""))
-	day0 := rows(t, first, "partial_goods_issues")[0]["goods_issue_date"].(string)
+	id, _ := e.picked(t, order, "1 10 EA")
 	d, match := uuid.MustParse(id), func(int32) error { return nil }
 	if err := apitest.Committed(t, e.Tenant, e.Tenant.Human, func(ctx context.Context) error {
+		if _, err := first.PostPartialGoodsIssue(ctx, d, match, []shipping.IssueInput{{ItemNo: 1, Quantity: "2", Unit: "EA"}}); err != nil {
+			return err
+		}
 		if _, err := later.PostPartialGoodsIssue(ctx, d, match, []shipping.IssueInput{{ItemNo: 1, Quantity: "3", Unit: "EA"}}); err != nil {
 			return err
 		}
@@ -221,10 +228,11 @@ func TestCloseShortProofOfIssuesOnTwoDays(t *testing.T) {
 		t.Fatal(err)
 	}
 	closed, tag := e.Must(200, "GET", deliveries+"/"+id, "", "")
+	day0 := rows(t, closed, "partial_goods_issues")[0]["goods_issue_date"]
 	if issues := rows(t, closed, "partial_goods_issues"); len(issues) != 2 || issues[1]["goods_issue_date"] == day0 {
-		t.Fatalf("the partial goods issues: got %v, want the second on a later day than %s", issues, day0)
+		t.Fatalf("the partial goods issues: got %v, want the second on a later day than %v", issues, day0)
 	}
-	got, _ := e.confirm(t, id, tag, proofBody(t, day0, ""))
+	got, _ := e.confirm(t, id, tag, proofBody(t, day0.(string), ""))
 	if r := proofItems(t, got["proof_of_delivery"].(map[string]any)); r != "1: 2, 2, 0 <nil>" {
 		t.Errorf("the proof on the kept issue's day: got %s, want the 2 EA issued and received", r)
 	}
@@ -235,7 +243,7 @@ func TestCloseShortProofOfIssuesOnTwoDays(t *testing.T) {
 	_, otag = e.Must(200, "POST", deliveries+"/"+oid+":pick", pick("1 1 EA"), otag)
 	_, otag = e.closeShort(t, oid, otag)
 	_, otag = e.unpartly(t, oid, otag, 1)
-	e.Problem(409, "shipping.nothing_issued", "POST", deliveries+"/"+oid+":confirmProofOfDelivery", proofBody(t, day0, ""), otag)
+	e.Problem(409, "shipping.nothing_issued", "POST", deliveries+"/"+oid+":confirmProofOfDelivery", proofBody(t, day0.(string), ""), otag)
 }
 
 // TestCloseShortDatabaseFailures: every statement of closing a delivery
