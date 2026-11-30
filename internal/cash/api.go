@@ -174,8 +174,14 @@ func (e *Endpoints) GetGroupLiquidityForecast(ctx context.Context, params gen.Ge
 func termExceptionsToAPI(t TermExceptions) gen.LiquidityForecastTermExceptions {
 	out := gen.LiquidityForecastTermExceptions{Count: int32(t.Count), SalesOrders: make([]gen.LiquidityForecastTermException, len(t.Orders))}
 	for i, o := range t.Orders {
-		out.SalesOrders[i] = gen.LiquidityForecastTermException{SalesOrderID: o.Order.ID, SalesOrderNumber: o.Order.Number, PaymentTermCode: o.PaymentTermCode,
-			Fallback: o.Fallback, FallbackPaymentTermCode: apitypes.OptText(o.FallbackTermCode), NetDays: int32(o.NetDays)}
+		out.SalesOrders[i] = gen.LiquidityForecastTermException{
+			SalesOrderID:            o.Order.ID,
+			SalesOrderNumber:        o.Order.Number,
+			PaymentTermCode:         o.PaymentTermCode,
+			Fallback:                o.Fallback,
+			FallbackPaymentTermCode: apitypes.OptText(o.FallbackTermCode),
+			NetDays:                 int32(o.NetDays),
+		}
 	}
 	return out
 }

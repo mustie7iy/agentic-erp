@@ -89,7 +89,7 @@ func (e *Endpoints) CashOrders(ctx context.Context, legalEntity uuid.UUID) ([]Ca
 	if err != nil {
 		return nil, err
 	}
-	terms := cashTerms{e: e, legalEntity: legalEntity, days: map[string]*int{}, customers: map[uuid.UUID]string{}}
+	terms := &cashTerms{e: e, legalEntity: legalEntity, days: map[string]*int{}, customers: map[uuid.UUID]string{}}
 	out := make([]CashOrder, len(orders))
 	for i, o := range orders {
 		if o.Gross, err = v.cashGross(ctx, o.open); err != nil {
@@ -136,7 +136,7 @@ type cashTerms struct {
 // baseline date when their supplier has no terms in the company
 // (payments' Payees). Each fallback is marked so the forecast lists the
 // order (PO 2026-11-30); one order never refuses the forecast.
-func (t cashTerms) date(ctx context.Context, o *CashOrder) error {
+func (t *cashTerms) date(ctx context.Context, o *CashOrder) error {
 	days, err := t.netDays(ctx, o.PaymentTermCode, o.Number)
 	if err != nil {
 		return err
@@ -149,21 +149,23 @@ func (t cashTerms) date(ctx context.Context, o *CashOrder) error {
 	if err != nil {
 		return err
 	}
-	if code != "" { // a customer's term references the term table, so it resolves; read as any term
-		if days, err = t.netDays(ctx, code, o.Number); err != nil {
+	var customerDays *int
+	if code != "" {
+		// A customer's term references the term table (000266), so it resolves.
+		if customerDays, err = t.netDays(ctx, code, o.Number); err != nil {
 			return err
 		}
 	}
-	if days == nil {
+	if customerDays == nil {
 		o.NetDays, o.TermFallback = 0, TermFallbackNone
 		return nil
 	}
-	o.NetDays, o.TermFallback, o.FallbackTermCode = *days, TermFallbackCustomer, code
+	o.NetDays, o.TermFallback, o.FallbackTermCode = *customerDays, TermFallbackCustomer, code
 	return nil
 }
 
 // netDays are a payment term's net days, nil when it is not configured.
-func (t cashTerms) netDays(ctx context.Context, code, order string) (*int, error) {
+func (t *cashTerms) netDays(ctx context.Context, code, order string) (*int, error) {
 	if days, ok := t.days[code]; ok {
 		return days, nil
 	}
@@ -181,7 +183,7 @@ func (t cashTerms) netDays(ctx context.Context, code, order string) (*int, error
 
 // customerTerm is the order's customer's payment term in the legal
 // entity, "" when it has no data there (or is no partner).
-func (t cashTerms) customerTerm(ctx context.Context, o *CashOrder) (string, error) {
+func (t *cashTerms) customerTerm(ctx context.Context, o *CashOrder) (string, error) {
 	if code, ok := t.customers[o.Customer]; ok {
 		return code, nil
 	}

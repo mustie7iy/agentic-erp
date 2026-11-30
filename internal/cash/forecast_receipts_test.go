@@ -353,14 +353,18 @@ func (e drillEnv) customerOf(t *testing.T, number string) uuid.UUID {
 
 // exceptionsOf renders a forecast's (or a group company's) term exceptions
 // as their count and each order's number, term, fallback, the term it
-// took and its net days.
+// took ("-" for none) and its net days.
 func exceptionsOf(t *testing.T, f map[string]any) []string {
 	t.Helper()
 	te := f["term_exceptions"].(map[string]any)
 	out := []string{fmt.Sprint("count ", te["count"])}
 	for _, o := range te["sales_orders"].([]any) {
 		m := o.(map[string]any)
-		out = append(out, fmt.Sprint(m["sales_order_number"], " ", m["payment_term_code"], " ", m["fallback"], " ", m["fallback_payment_term_code"], " ", m["net_days"]))
+		took, ok := m["fallback_payment_term_code"]
+		if !ok {
+			took = "-"
+		}
+		out = append(out, fmt.Sprint(m["sales_order_number"], " ", m["payment_term_code"], " ", m["fallback"], " ", took, " ", m["net_days"]))
 	}
 	return out
 }
@@ -386,7 +390,7 @@ func TestLiquidityForecastTermFallback(t *testing.T) {
 		"USD 2026-04-21: receivable/expected 100.00 USD x1 = 100.00 USD",
 		"USD total 100.00 USD, held 0.00 USD x0",
 	})
-	want(t, "the exceptions", exceptionsOf(t, f), []string{"count 3", "SO-E Z030 customer_term NT14 14", "SO-F Z030 no_term <nil> 0",
+	want(t, "the exceptions", exceptionsOf(t, f), []string{"count 3", "SO-E Z030 customer_term NT14 14", "SO-F Z030 no_term - 0",
 		"SO-G Z045 customer_term NT14 14"})
 	_, flows := e.drill(t, "&currency=CAD&from=2026-05-04&to=2026-05-25", 50)
 	slices.Sort(flows)

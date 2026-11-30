@@ -340,8 +340,11 @@ func (c cashSales) Orders(ctx context.Context, legalEntity uuid.UUID) ([]cash.Sa
 	out := make([]cash.SalesOrder, len(orders))
 	for i, o := range orders {
 		out[i] = cash.SalesOrder{Customer: o.Customer, Currency: o.Currency, OrderDate: o.OrderDate, DeliveryDate: o.DeliveryDate,
-			PaymentTermCode: o.PaymentTermCode, NetDays: o.NetDays, Fallback: termFallback(o.TermFallback), FallbackTermCode: o.FallbackTermCode,
-			Gross: o.Gross, Document: cash.Document{Kind: cash.DocSalesOrder, ID: o.ID, Number: o.Number}}
+			PaymentTermCode:  o.PaymentTermCode,
+			NetDays:          o.NetDays,
+			Fallback:         termFallback(o.TermFallback),
+			FallbackTermCode: o.FallbackTermCode,
+			Gross:            o.Gross, Document: cash.Document{Kind: cash.DocSalesOrder, ID: o.ID, Number: o.Number}}
 	}
 	return out, err
 }

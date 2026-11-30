@@ -115,8 +115,12 @@ func termExceptions(flows []datedFlow, mayUse func(string) (bool, error)) (TermE
 		return out, nil
 	}
 	may, err := mayUse(documentReadPermissions[DocSalesOrder])
-	if err != nil || !may {
-		return TermExceptions{Count: out.Count, Orders: []TermException{}}, err
+	if err != nil {
+		return TermExceptions{}, err
+	}
+	if !may {
+		out.Orders = []TermException{}
+		return out, nil
 	}
 	slices.SortFunc(out.Orders, func(a, b TermException) int {
 		return cmp.Or(cmp.Compare(a.Order.Number, b.Order.Number), bytes.Compare(a.Order.ID[:], b.Order.ID[:]))
