@@ -66374,8 +66374,18 @@ type InternalOrderAnnualBudget struct {
 	// `GET /v1/internal-order-balances` takes).
 	FiscalYear int32 `json:"fiscal_year"`
 	// The year's budget, zero or more; zero for a year in which the order has an actual but no budget of
-	// its own.
+	// its own. The year's current budget: its original with the year's supplements added and its returns
+	// taken off (T60o).
 	Budget Money `json:"budget"`
+	// The year's original budget (T60o): the value `PATCH /v1/internal-orders/{id}/budget` last gave the
+	// year in `annual_budgets`, from which the year's `supplements` and `returns` count; zero for a year a
+	// supplement gave its first budget, and for a year without a budget of its own.
+	Original Money `json:"original"`
+	// What the year's supplements (`POST /v1/internal-orders/{id}/budget-changes` naming the year) added
+	// since its original was given (T60o); zero without any.
+	Supplements Money `json:"supplements"`
+	// What the year's returns took off since its original was given (T60o); zero without any.
+	Returns Money `json:"returns"`
 	// The order's actual costs in the fiscal year: the debits less the credits of the leading ledger's
 	// journal lines of the year that name the order.
 	Actual Money `json:"actual"`
@@ -66401,6 +66411,21 @@ func (s *InternalOrderAnnualBudget) GetFiscalYear() int32 {
 // GetBudget returns the value of Budget.
 func (s *InternalOrderAnnualBudget) GetBudget() Money {
 	return s.Budget
+}
+
+// GetOriginal returns the value of Original.
+func (s *InternalOrderAnnualBudget) GetOriginal() Money {
+	return s.Original
+}
+
+// GetSupplements returns the value of Supplements.
+func (s *InternalOrderAnnualBudget) GetSupplements() Money {
+	return s.Supplements
+}
+
+// GetReturns returns the value of Returns.
+func (s *InternalOrderAnnualBudget) GetReturns() Money {
+	return s.Returns
 }
 
 // GetActual returns the value of Actual.
@@ -66436,6 +66461,21 @@ func (s *InternalOrderAnnualBudget) SetFiscalYear(val int32) {
 // SetBudget sets the value of Budget.
 func (s *InternalOrderAnnualBudget) SetBudget(val Money) {
 	s.Budget = val
+}
+
+// SetOriginal sets the value of Original.
+func (s *InternalOrderAnnualBudget) SetOriginal(val Money) {
+	s.Original = val
+}
+
+// SetSupplements sets the value of Supplements.
+func (s *InternalOrderAnnualBudget) SetSupplements(val Money) {
+	s.Supplements = val
+}
+
+// SetReturns sets the value of Returns.
+func (s *InternalOrderAnnualBudget) SetReturns(val Money) {
+	s.Returns = val
 }
 
 // SetActual sets the value of Actual.
@@ -66804,8 +66844,21 @@ type InternalOrderBudget struct {
 	// The budget's version, the `ETag`: 0 while the budget was never set, then 1 and one more with every
 	// change.
 	Version int32 `json:"version"`
-	// The budget: one overall amount for the order, zero or more. Absent while it was never set.
+	// The budget: one overall amount for the order, zero or more; the current budget, its original with
+	// the supplements added and the returns taken off (T60o). Absent while it was never set.
 	Budget OptMoney `json:"budget"`
+	// The original budget (T60o): the overall amount `PATCH /v1/internal-orders/{id}/budget` last entered,
+	// from which `supplements` and `returns` count; `budget` is `original` plus `supplements` less
+	// `returns`. Absent while the budget was never set.
+	Original OptMoney `json:"original"`
+	// What the supplements since the original was entered added to the overall budget (T60o), those of the
+	// overall budget and those of a fiscal year's, which raise it too; zero without any. Absent while the
+	// budget was never set.
+	Supplements OptMoney `json:"supplements"`
+	// What the returns since the original was entered took off the overall budget (T60o), those of the
+	// overall budget and those of a fiscal year's, which lower it too; zero without any. Absent while the
+	// budget was never set.
+	Returns OptMoney `json:"returns"`
 	// The order's actual costs: the debits less the credits of the leading ledger's journal lines that
 	// name the order, over every fiscal year. Negative when the credits exceed the debits.
 	Actual Money `json:"actual"`
@@ -66865,6 +66918,21 @@ func (s *InternalOrderBudget) GetVersion() int32 {
 // GetBudget returns the value of Budget.
 func (s *InternalOrderBudget) GetBudget() OptMoney {
 	return s.Budget
+}
+
+// GetOriginal returns the value of Original.
+func (s *InternalOrderBudget) GetOriginal() OptMoney {
+	return s.Original
+}
+
+// GetSupplements returns the value of Supplements.
+func (s *InternalOrderBudget) GetSupplements() OptMoney {
+	return s.Supplements
+}
+
+// GetReturns returns the value of Returns.
+func (s *InternalOrderBudget) GetReturns() OptMoney {
+	return s.Returns
 }
 
 // GetActual returns the value of Actual.
@@ -66942,6 +67010,21 @@ func (s *InternalOrderBudget) SetBudget(val OptMoney) {
 	s.Budget = val
 }
 
+// SetOriginal sets the value of Original.
+func (s *InternalOrderBudget) SetOriginal(val OptMoney) {
+	s.Original = val
+}
+
+// SetSupplements sets the value of Supplements.
+func (s *InternalOrderBudget) SetSupplements(val OptMoney) {
+	s.Supplements = val
+}
+
+// SetReturns sets the value of Returns.
+func (s *InternalOrderBudget) SetReturns(val OptMoney) {
+	s.Returns = val
+}
+
 // SetActual sets the value of Actual.
 func (s *InternalOrderBudget) SetActual(val Money) {
 	s.Actual = val
@@ -66996,17 +67079,23 @@ type InternalOrderBudgetChange struct {
 	InternalOrderID uuid.UUID `json:"internal_order_id"`
 	// The budget's version the change made.
 	Version int32 `json:"version"`
-	// `set` (the budget or its availability control set by `PATCH`), `supplement` or `return`. Open
-	// enumeration: clients must accept and preserve values not listed here; values may be added within
-	// /v1.
+	// `original` (T60o: a change by `PATCH /v1/internal-orders/{id}/budget`, which enters or replaces the
+	// original budget, its annual budgets or its availability control alone), `supplement` or `return`
+	// (`POST /v1/internal-orders/{id}/budget-changes`, of the overall budget or, with `fiscal_year`, of a
+	// year's). `set` is a `PATCH`'s change made before T60o, which the budget's read counts as `original`
+	// does; the history is never rewritten. Open enumeration: clients must accept and preserve values not
+	// listed here; values may be added within /v1.
 	Kind string `json:"kind"`
+	// The fiscal year whose budget a supplement or return changed (T60o), besides the overall budget.
+	// Absent for a change of the overall budget alone and for an `original` or `set` change.
+	FiscalYear OptInt32 `json:"fiscal_year"`
 	// The budget before the change, in the legal entity's local currency. Absent when the order had none.
 	BudgetBefore OptMoney `json:"budget_before"`
 	// The budget after the change.
 	Budget Money `json:"budget"`
-	// How much the budget moved: the budget after less the budget before (the whole budget when there was
-	// none); positive for a supplement, negative for a return, zero when only the availability control
-	// changed.
+	// How much the overall budget moved: the budget after less the budget before (the whole budget when
+	// there was none); positive for a supplement, negative for a return, zero when only the availability
+	// control changed. A fiscal year's supplement or return moves its year's budget by the same amount.
 	Change Money `json:"change"`
 	// The availability control after the change. Absent when the budget had none.
 	AvailabilityControl OptInternalOrderAvailabilityControl `json:"availability_control"`
@@ -67039,6 +67128,11 @@ func (s *InternalOrderBudgetChange) GetVersion() int32 {
 // GetKind returns the value of Kind.
 func (s *InternalOrderBudgetChange) GetKind() string {
 	return s.Kind
+}
+
+// GetFiscalYear returns the value of FiscalYear.
+func (s *InternalOrderBudgetChange) GetFiscalYear() OptInt32 {
+	return s.FiscalYear
 }
 
 // GetBudgetBefore returns the value of BudgetBefore.
@@ -67101,6 +67195,11 @@ func (s *InternalOrderBudgetChange) SetKind(val string) {
 	s.Kind = val
 }
 
+// SetFiscalYear sets the value of FiscalYear.
+func (s *InternalOrderBudgetChange) SetFiscalYear(val OptInt32) {
+	s.FiscalYear = val
+}
+
 // SetBudgetBefore sets the value of BudgetBefore.
 func (s *InternalOrderBudgetChange) SetBudgetBefore(val OptMoney) {
 	s.BudgetBefore = val
@@ -67141,7 +67240,8 @@ func (s *InternalOrderBudgetChange) SetCreatedBy(val uuid.UUID) {
 	s.CreatedBy = val
 }
 
-// A supplement to an internal order's budget or a return of part of it (T60h).
+// A supplement to an internal order's budget or a return of part of it (T60h), of the overall budget
+// or of one fiscal year's (T60o).
 // Ref: #/components/schemas/InternalOrderBudgetChangeCreate
 type InternalOrderBudgetChangeCreate struct {
 	// `supplement` adds the amount to the budget; `return` takes it off (422
@@ -67149,6 +67249,11 @@ type InternalOrderBudgetChangeCreate struct {
 	// enumeration: clients must accept and preserve values not listed here; values may be added within
 	// /v1.
 	Kind string `json:"kind"`
+	// The fiscal year whose budget is supplemented or returned (T60o), as the company's fiscal year
+	// variant numbers it; the overall budget moves by the same amount, so the years stay within it. Only
+	// for a budget with annual budgets (409 `controlling.order_budget_annual_missing`). Absent: the
+	// overall budget alone, the annual budgets kept as they are.
+	FiscalYear OptInt32 `json:"fiscal_year"`
 	// The amount supplemented or returned, positive, in the legal entity's local currency.
 	Amount Money `json:"amount"`
 	// Why the budget changes, kept with the change.
@@ -67158,6 +67263,11 @@ type InternalOrderBudgetChangeCreate struct {
 // GetKind returns the value of Kind.
 func (s *InternalOrderBudgetChangeCreate) GetKind() string {
 	return s.Kind
+}
+
+// GetFiscalYear returns the value of FiscalYear.
+func (s *InternalOrderBudgetChangeCreate) GetFiscalYear() OptInt32 {
+	return s.FiscalYear
 }
 
 // GetAmount returns the value of Amount.
@@ -67173,6 +67283,11 @@ func (s *InternalOrderBudgetChangeCreate) GetText() OptString {
 // SetKind sets the value of Kind.
 func (s *InternalOrderBudgetChangeCreate) SetKind(val string) {
 	s.Kind = val
+}
+
+// SetFiscalYear sets the value of FiscalYear.
+func (s *InternalOrderBudgetChangeCreate) SetFiscalYear(val OptInt32) {
+	s.FiscalYear = val
 }
 
 // SetAmount sets the value of Amount.

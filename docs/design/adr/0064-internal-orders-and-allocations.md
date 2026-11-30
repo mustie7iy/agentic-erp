@@ -124,7 +124,10 @@ account and period, read by the ledger and shown by controlling
   the budget is given an availability control (T60h, As built). Since
   T60m the budget may also be given per fiscal year beside its overall
   amount, the years within it, and a posting is then checked in its
-  fiscal year too (As built).
+  fiscal year too (As built). Since T60o each change carries its kind
+  (original, supplement, return), a supplement or return may be of one
+  fiscal year's budget, and the read shows each budget's original,
+  supplements and returns (As built).
 - **Settlement rule**: one receiver per order, a cost center of the
   order's company, taking the whole (`controlling.settlement_rule`).
 - **Settlement** posts through `ledger.Postings.Post` with
@@ -1559,3 +1562,106 @@ per order what it reversed and what it could not.
   their balances back (CAD 200.00, 120.00), CC-1100 giving them back; a
   second reversal refused; a new run of the period settles both again
   and CC-1100's costs end where they began.
+
+### T60o: original budgets, and supplements and returns of a fiscal year's budget (migrations 000521, 000522)
+An item of the leaf "later: order budget variants". SAP S/4HANA is the
+reference, stated from memory for the specialist to confirm: an order's
+budget is entered as its original (KO22), raised by supplements (KO24,
+KO25 for a released order) and lowered by returns (KO26, KO27), each
+overall or for a fiscal year; the current budget is the original plus
+the supplements less the returns, and a return gives back only budget
+that is not used.
+- **The kind of a change.** A budget's change is `original` (a `PATCH`,
+  which enters or replaces the original, the annual values or the
+  availability control alone), `supplement` or `return`. A `PATCH`'s
+  change kept before T60o stays `set`: the history is insert-only and
+  never rewritten, and an open enumeration never withdraws a value; the
+  budget's read counts a `set` change as it counts an `original` one.
+  The audit action of a `PATCH` stays `controlling.internal_order
+  .set_budget`, its detail's `kind` `original`.
+- **A fiscal year's supplement or return.** `POST
+  /v1/internal-orders/{id}/budget-changes` takes an optional
+  `fiscal_year` (1900-2999): the year's budget moves by the amount and the
+  overall budget with it, in one version, so the years stay within the
+  overall budget (`order_budget_years_within_overall` holds them as
+  before). The budget needs annual values (409
+  `controlling.order_budget_annual_missing`); a supplement gives a year
+  without a value its first, while the version holds fewer than 20 years
+  (422 `controlling.order_budget_invalid` on `fiscal_year`). A year's
+  return is refused (409 `controlling.order_budget_return_too_large`,
+  naming the year and what it may give) above the year's budget less the
+  order's actual costs in that fiscal year, zero or more: the figure the
+  availability control holds a posting in the year to (Consume), the
+  leading ledger's lines of the year (`ledger.AssignmentBalances
+  .OrderYearBalances`); and the overall budget's T60h floor holds too,
+  the order's actual costs over every year, while the annual values'
+  total, which falls with the year's, is no floor of a year's return. No
+  new rule of what counts as assigned: commitments are still not counted.
+- **The read.** `GET` and `PATCH /v1/internal-orders/{id}/budget` give,
+  beside `budget` (the current budget), `original`, `supplements` and
+  `returns` (absent while the budget was never set), and each fiscal
+  year's `annual_budgets[]` entry gives its `original`, `supplements` and
+  `returns`; `budget` is the original plus the supplements less the
+  returns. A change in the history gains `fiscal_year`;
+  `InternalOrderBudgetChanged` gains `fiscal_year` and the kind
+  `original`; the audit detail names `fiscal_year`.
+- **The figures come from the history** (`budgetfigures.go`), the
+  changes up to the budget's version and their annual values in version
+  order, not from columns kept beside the budget: during a rolling
+  release the previous version writes changes the figures count all the
+  same (06 §6.4). The read is bounded by the budget's versions, one for
+  each change a person makes. A budget set before T60h has no rows for
+  its first versions: what it held when its history starts is its
+  original.
+- **Table** (000521, validated by 000522): `controlling.order_budget_change`
+  gains `fiscal_year` (`order_budget_change_fiscal_year`, 1900-2999; only
+  a supplement or a return names one, `order_budget_change_year_kind`)
+  and the kind `original` (`order_budget_change_kind`), the checks added
+  `NOT VALID` and validated in the next migration. The down refuses while
+  an `original` change or a year's change exists. Schema tests:
+  `db/order_budget_kinds_test.go` (`TestOrderBudgetChangeKindRules`,
+  `TestOrderBudgetChangeKindsDownRefused`), `TestDownsRevert`.
+- **Locks** as T60h: the order `FOR UPDATE`, the budget written at the
+  version read; the year's actual is read under the order's lock, which
+  a posting holds `FOR SHARE`, so no posting to the order moves it
+  between the check and the write.
+- **People only.** No new operation: `createInternalOrderBudgetChange`
+  and `updateInternalOrderBudget` are `x-agent: false` and on the
+  controlling agent's never list already.
+- **Decided by default:**
+  1. A `PATCH`'s change is `original`; the `set` changes kept before it
+     stay `set` and count as original (the history is never rewritten;
+     the alternative, rewriting them in the migration, would change an
+     insert-only record).
+  2. The original can still be changed once a supplement or a return
+     exists: the existing `PATCH` keeps working. A `PATCH` that changes
+     the overall amount enters the original anew: the read's `original`
+     is that amount and the supplements and returns count from it, the
+     earlier ones staying in the history; one that leaves the amount as
+     it was (the control alone, the annual values alone, the same
+     amount) keeps them. A year whose value a `PATCH` changes is entered
+     anew likewise; a year it leaves keeps its own. The alternatives,
+     refusing a `PATCH`'s amount once a supplement or return exists (the
+     original frozen, as a status does in SAP, from memory), or moving
+     the original by the `PATCH`'s difference (KO22's change of the
+     original, from memory, which can leave a negative original when a
+     `PATCH` lowers the budget below its supplements), are each one rule
+     in `patchedBudget` or `budgetFigures.applied`.
+  3. A year's supplement or return moves the overall budget by the same
+     amount, so one change does what the controller means and the years
+     stay within the overall budget. The alternative, two changes (the
+     overall one first, then the year's), would refuse a year's
+     supplement whenever the years hold the whole overall budget.
+  4. A year's change needs annual values: a first year would hold every
+     other year's postings to a budget of zero (T60m default 2).
+  5. A `PATCH` of the availability control alone is an `original` change
+     of zero, as it was a `set` one.
+- **Walkthrough**: `step_order_budget` extended: after Alex's CAD 600.00
+  is refused against this fiscal year's CAD 2,000.00, Carla supplements
+  this year's budget by CAD 100.00 (version 7, the overall CAD 4,100.00);
+  Alex's CAD 600.00 is posted; a return of CAD 50.00 from this year is
+  refused (CAD 0.00 may be returned); the read shows overall CAD 5,000.00
+  + 1,100.00 - 2,000.00 = 4,100.00 and this year 2,000.00 + 100.00 - 0.00
+  = 2,100.00; Alex reverses the carpet's entry, so the order's costs are
+  CAD 1,500.00 again for `step_order_settlement` (whose totals now count
+  the carpet's debit and its reversal's credit).

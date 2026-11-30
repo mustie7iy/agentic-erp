@@ -146,8 +146,8 @@ func TestInternalOrderAnnualBudgets(t *testing.T) {
 		c := it.(map[string]any)
 		history = append(history, fmt.Sprintf("v%v %v %s", c["version"], c["kind"], strings.Join(annualValues(c), ",")))
 	}
-	wantList(t, "each version's annual budgets", history, []string{"v5 set ", "v4 return 2026=400.00,2027=600.00", "v3 supplement 2026=400.00,2027=600.00",
-		"v2 set 2026=400.00,2027=600.00", "v1 set "})
+	wantList(t, "each version's annual budgets", history, []string{"v5 original ", "v4 return 2026=400.00,2027=600.00", "v3 supplement 2026=400.00,2027=600.00",
+		"v2 original 2026=400.00,2027=600.00", "v1 original "})
 	want(t, "the audit's actions", p.audited(t), "controlling.internal_order.create controlling.internal_order.release controlling.internal_order.set_budget "+
 		"controlling.internal_order.set_budget controlling.internal_order.supplement_budget "+
 		"controlling.internal_order.return_budget controlling.internal_order.set_budget")

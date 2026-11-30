@@ -3,12 +3,14 @@ package controlling
 import (
 	"context"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
 	"github.com/mustie7iy/agentic-erp/api/gen"
+	"github.com/mustie7iy/agentic-erp/internal/ledger"
 	"github.com/mustie7iy/agentic-erp/internal/money"
 	"github.com/mustie7iy/agentic-erp/internal/platform/apitypes"
 	"github.com/mustie7iy/agentic-erp/internal/platform/audit"
@@ -21,15 +23,19 @@ import (
 )
 
 // The versions of an order's budget (ADR-0064 §3, T60h). Every change of
-// a budget, a PATCH (set), a supplement or a return, is one version: the
-// budget row is written at the version its reader saw, the order held
+// a budget, a PATCH (original), a supplement or a return, is one version:
+// the budget row is written at the version its reader saw, the order held
 // FOR UPDATE, and the change is kept in controlling.order_budget_change
 // with the budget before and after it and the annual values after it
-// (T60m, annualbudget.go), audited and published.
+// (T60m, annualbudget.go), audited and published. Since T60o a supplement
+// or return may name a fiscal year, whose budget moves with the overall
+// one, and the budget's read shows its original, supplements and returns
+// (budgetfigures.go).
 
-// The kinds of a budget's change.
+// The kinds of a budget's change. A PATCH's change kept before T60o is
+// `set`, which the history keeps and the figures read as original.
 const (
-	changeSet        = "set"
+	changeOriginal   = "original"
 	changeSupplement = "supplement"
 	changeReturn     = "return"
 )
@@ -43,17 +49,18 @@ type budgetChange struct {
 	After        money.Minor
 	Warn, Refuse *int32
 	Text         *string
+	Year         *int16 // the fiscal year a supplement or return changed (T60o)
 	CreatedAt    time.Time
 	CreatedBy    uuid.UUID
 	Annual       []annualBudget // the annual values after the change (T60m)
 }
 
 const changeColumns = `c.id, c.internal_order_id, c.budget_version, c.kind, c.budget_before, c.budget_after, c.warn_percent, c.refuse_percent, c.text,
-	c.created_at, c.created_by`
+	c.fiscal_year, c.created_at, c.created_by`
 
 func scanChange(r pgx.Row) (budgetChange, error) {
 	var c budgetChange
-	err := r.Scan(&c.ID, &c.OrderID, &c.Version, &c.Kind, &c.Before, &c.After, &c.Warn, &c.Refuse, &c.Text, &c.CreatedAt, &c.CreatedBy)
+	err := r.Scan(&c.ID, &c.OrderID, &c.Version, &c.Kind, &c.Before, &c.After, &c.Warn, &c.Refuse, &c.Text, &c.Year, &c.CreatedAt, &c.CreatedBy)
 	return c, errs.Wrapf(err, "controlling: scan order budget change")
 }
 
@@ -71,19 +78,24 @@ func changeToAPI(currency string, exp int) func(budgetChange) gen.InternalOrderB
 		if c.Before != nil {
 			out.BudgetBefore.SetTo(apitypes.Money(*c.Before, currency, exp))
 		}
+		if c.Year != nil {
+			out.FiscalYear.SetTo(int32(*c.Year))
+		}
 		return out
 	}
 }
 
 // budgetWrite is one change of an order's budget: the order, its
-// company's currency, how it changes, the budget the caller's version
-// named and the budget after.
+// company's currency, how it changes and, for a fiscal year's supplement
+// or return, the year, the budget the caller's version named and the
+// budget after.
 type budgetWrite struct {
 	order        Order
 	currency     string
 	exp          int
 	kind         string
 	text         *string
+	year         *int16
 	before, next orderBudget
 }
 
@@ -108,9 +120,9 @@ func writeBudget(ctx context.Context, tx pgx.Tx, p reqctx.Principal, w budgetWri
 		before = &w.before.Amount
 	}
 	c, err := scanChange(tx.QueryRow(ctx, `INSERT INTO controlling.order_budget_change AS c (tenant_id, id, internal_order_id, budget_version, kind, budget_before,
-			budget_after, warn_percent, refuse_percent, text, created_by)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) RETURNING `+changeColumns, p.TenantID, uuid.Must(uuid.NewV7()), o.ID, after.Version, w.kind,
-		before, after.Amount, after.Warn, after.Refuse, w.text, p.ID))
+			budget_after, warn_percent, refuse_percent, text, fiscal_year, created_by)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12) RETURNING `+changeColumns, p.TenantID, uuid.Must(uuid.NewV7()), o.ID, after.Version, w.kind,
+		before, after.Amount, after.Warn, after.Refuse, w.text, w.year, p.ID))
 	if err != nil {
 		return orderBudget{}, budgetChange{}, fmt.Errorf("controlling: keep the change of the budget of internal order %s: %w", o.ID, err)
 	}
@@ -150,15 +162,18 @@ func recordBudget(ctx context.Context, w budgetWrite, after orderBudget) error {
 	if w.text != nil {
 		detail["text"], payload["text"] = *w.text, *w.text
 	}
-	action := map[string]string{changeSet: "set_budget", changeSupplement: "supplement_budget", changeReturn: "return_budget"}[w.kind]
+	if w.year != nil {
+		detail["fiscal_year"], payload["fiscal_year"] = *w.year, *w.year
+	}
+	action := map[string]string{changeOriginal: "set_budget", changeSupplement: "supplement_budget", changeReturn: "return_budget"}[w.kind]
 	return audit.Record(ctx, "controlling.internal_order."+action, "controlling.internal_order", o.ID, detail,
 		outbox.Event{Context: "controlling", Name: "internal_order_budget_changed", AggregateType: "controlling.internal_order", AggregateID: o.ID, Payload: payload})
 }
 
 // CreateInternalOrderBudgetChange implements POST
 // /v1/internal-orders/{id}/budget-changes: a supplement or a return of the
-// order's budget at the version the caller read, the order held FOR
-// UPDATE (ADR-0008).
+// order's budget, overall or of a fiscal year's (T60o), at the version
+// the caller read, the order held FOR UPDATE (ADR-0008).
 func (e *Endpoints) CreateInternalOrderBudgetChange(ctx context.Context, req *gen.InternalOrderBudgetChangeCreate,
 	params gen.CreateInternalOrderBudgetChangeParams) (gen.CreateInternalOrderBudgetChangeRes, error) {
 	tx, p, err := reqctx.Request(ctx)
@@ -187,45 +202,128 @@ func (e *Endpoints) CreateInternalOrderBudgetChange(ctx context.Context, req *ge
 	if err != nil {
 		return nil, err
 	}
-	next := before
-	if req.Kind == changeSupplement {
-		next.Amount, err = money.Sum(before.Amount, amount)
-		if err != nil {
-			return nil, budgetInvalid("amount.amount", "an amount the budget can still hold")
-		}
-	} else if next.Amount, err = e.returned(ctx, o, le.ID, exp, le.LocalCurrency, before, amount); err != nil {
+	m := budgetMove{order: o, le: le.ID, currency: le.LocalCurrency, exp: exp, kind: req.Kind, amount: amount}
+	if y, ok := req.FiscalYear.Get(); ok {
+		year := int16(y) // the contract holds the year to 1900-2999
+		m.year = &year
+	}
+	next, err := e.moved(ctx, m, before)
+	if err != nil {
 		return nil, err
 	}
 	_, c, err := writeBudget(ctx, tx, p, budgetWrite{order: o, currency: le.LocalCurrency, exp: exp, kind: req.Kind, text: apitypes.Ptr[string](req.Text),
-		before: before, next: next})
+		year: m.year, before: before, next: next})
 	if err != nil {
 		return nil, err
 	}
 	return &gen.InternalOrderBudgetChangeHeaders{ETag: gen.NewOptString(etag.Format(c.Version)), Response: changeToAPI(le.LocalCurrency, exp)(c)}, nil
 }
 
-// returned is the budget left after amount is returned: never below the
-// order's actual costs, which are used, nor below zero (SAP returns only
-// budget that is not used; T60h), nor below its annual values' total,
-// which the years hold (T60m).
-func (e *Endpoints) returned(ctx context.Context, o Order, le uuid.UUID, exp int, currency string, before orderBudget, amount money.Minor) (money.Minor, error) {
-	actual, err := e.Ledger.OrderBalance(ctx, le, o.ID)
+// budgetMove is a supplement or a return asked for: the order, its
+// company and currency, the kind, the positive amount and, for a fiscal
+// year's budget, the year (T60o).
+type budgetMove struct {
+	order    Order
+	le       uuid.UUID
+	currency string
+	exp      int
+	kind     string
+	amount   money.Minor
+	year     *int16
+}
+
+// moved is the budget a supplement or return leaves: the overall budget
+// raised or lowered by the amount and, for a fiscal year's, the year's
+// budget with it, so the years stay within the overall budget. A year's
+// change needs annual values, since a first year would hold postings in
+// every other year to a budget of zero (T60m), and a year's supplement
+// gives a year without a budget of its own its first.
+func (e *Endpoints) moved(ctx context.Context, m budgetMove, before orderBudget) (orderBudget, error) {
+	if m.year != nil && len(before.Annual) == 0 {
+		return orderBudget{}, problem.Conflict("controlling.order_budget_annual_missing",
+			"The internal order's budget has no annual budgets; give it annual budgets first, or supplement or return its overall budget.")
+	}
+	next := before
+	delta := m.amount
+	if m.kind == changeSupplement {
+		amount, err := money.Sum(before.Amount, m.amount)
+		if err != nil {
+			return orderBudget{}, budgetInvalid("amount.amount", "an amount the budget can still hold")
+		}
+		next.Amount = amount
+	} else {
+		if m.year != nil {
+			if err := e.returnedFromYear(ctx, m, before.Annual); err != nil {
+				return orderBudget{}, err
+			}
+		}
+		amount, err := e.returned(ctx, m, before)
+		if err != nil {
+			return orderBudget{}, err
+		}
+		next.Amount, delta = amount, -m.amount
+	}
+	if m.year == nil {
+		return next, nil
+	}
+	annual, err := movedYear(before.Annual, *m.year, delta)
+	next.Annual = annual
+	return next, err
+}
+
+// returned is the overall budget left after amount is returned: never
+// below the order's actual costs, which are used, nor below zero (SAP
+// returns only budget that is not used; T60h), nor, for a return of the
+// overall budget alone, below its annual values' total, which the years
+// hold (T60m). A year's return lowers that total with the overall budget.
+func (e *Endpoints) returned(ctx context.Context, m budgetMove, before orderBudget) (money.Minor, error) {
+	actual, err := e.Ledger.OrderBalance(ctx, m.le, m.order.ID)
 	if err != nil {
-		return 0, fmt.Errorf("controlling: actual costs of internal order %s: %w", o.ID, err)
+		return 0, fmt.Errorf("controlling: actual costs of internal order %s: %w", m.order.ID, err)
 	}
 	// The annual values were written within the overall budget, so their
 	// total is an amount.
 	years, _ := annualTotal(before.Annual)
 	floor, why := max(actual, 0), "the budget less the order's actual costs."
-	if len(before.Annual) > 0 {
+	if m.year == nil && len(before.Annual) > 0 {
 		floor, why = max(floor, years), "the budget less the order's actual costs or its annual budgets' total, whichever is larger."
 	}
 	budget := before.Amount
-	if amount > budget-floor { // budget and floor are zero or more, so the difference cannot overflow
-		return 0, problem.Conflict("controlling.order_budget_return_too_large", fmt.Sprintf("At most %s %s of the budget may be returned: %s",
-			max(budget-floor, 0).Plain(exp), currency, why))
+	if m.amount > budget-floor { // budget and floor are zero or more, so the difference cannot overflow
+		return 0, returnTooLarge(max(budget-floor, 0), m, "of the budget", why)
 	}
-	return budget - amount, nil // amount is at most budget, so the result is zero or more
+	return budget - m.amount, nil // amount is at most budget, so the result is zero or more
+}
+
+// returnedFromYear refuses a return of a fiscal year's budget that would
+// take it below the order's actual costs in that year, the figure the
+// availability control holds a posting in the year to (Consume), or below
+// zero: a year without a budget of its own has none to return.
+func (e *Endpoints) returnedFromYear(ctx context.Context, m budgetMove, annual []annualBudget) error {
+	balances, err := e.Ledger.OrderYearBalances(ctx, m.le, m.order.ID)
+	if err != nil {
+		return fmt.Errorf("controlling: actual costs of internal order %s by fiscal year: %w", m.order.ID, err)
+	}
+	var actual, budget money.Minor
+	if i := slices.IndexFunc(balances, func(b ledger.OrderYearBalance) bool { return b.FiscalYear == *m.year }); i >= 0 {
+		actual = balances[i].Balance
+	}
+	if i := slices.IndexFunc(annual, func(a annualBudget) bool { return a.Year == *m.year }); i >= 0 {
+		budget = annual[i].Amount
+	}
+	floor := max(actual, 0)
+	if m.amount > budget-floor { // budget and floor are zero or more, so the difference cannot overflow
+		return returnTooLarge(max(budget-floor, 0), m, fmt.Sprintf("of fiscal year %d's budget", *m.year),
+			"the year's budget less the order's actual costs in that fiscal year.")
+	}
+	return nil
+}
+
+// returnTooLarge is the refusal of a return above what the named budget
+// can give back.
+func returnTooLarge(most money.Minor, m budgetMove, of, why string) *problem.Problem {
+	return problem.Conflict("controlling.order_budget_return_too_large", fmt.Sprintf("At most %s %s %s may be returned: %s",
+		most.Plain(m.exp), m.currency, of, why))
 }
 
 var changeSort = pagination.Sort{Default: "version", DefaultDesc: true,
