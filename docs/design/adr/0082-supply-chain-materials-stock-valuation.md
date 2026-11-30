@@ -2420,9 +2420,9 @@ memory, for the SAP specialist):
   never moves a promise onto the lead time. A change of the requested
   date alone checks nothing again (S2j); a recheck on it is Later, with
   confirmation on a later date than asked for (schedule lines at the lead
-  time's end) and planned receipts in the check.
+  time's end) and planned receipts in the check (built as S2j4, below).
 - **Locks**: unchanged. The lead times are read after the materials'
-  locks (`database.LockTenant` `sales.availability`), under which the
+  locks (before them since S2j4, below) (`database.LockTenant` `sales.availability`), under which the
   demand and stock are read; the goods issue reversal takes the same
   lock (S2b3). The planning data is read without a lock (ADR-0084 As
   built).
@@ -2485,7 +2485,9 @@ schedule line, all from memory, for the SAP specialist):
   day; a line of nothing is left out, so an item confirmed nothing has
   none, and the lines add up to `confirmed_quantity`. A later part whose
   day the requested date has since reached (a change of the date alone
-  checks nothing again, S2j) is on the requested date's line; so is an
+  checks nothing again, S2j; since S2j4 it checks the item again while
+  its material has a lead time at the plant) is on the requested date's
+  line; so is an
   S2j2 part on the lead time that is not later, even where such a change
   asked for a date before its `lead_time_date`: deliveries take it at
   once, as S2j2's do (review round 1).
@@ -2548,6 +2550,98 @@ schedule line, all from memory, for the SAP specialist):
   arrives sooner (back-order processing), an order without a requested
   date confirmed later, delivery creation by a due list of schedule
   lines, the lines on the order's output and events.
+
+### S2j4: a recheck on a changed requested date (2026-11-29)
+
+The third item of the tracker's "later: ATP variants" (plan-supply-chain
+§S2j4; no migration, no new contract field). Decided by default, for
+the product owner's review (SAP's new availability check when VA02
+changes the requested delivery date, from memory, for the SAP
+specialist):
+
+- **Found first**: an availability check runs at `confirmSalesOrder`
+  (every standing item of a material kept in stock) and at
+  `changeSalesOrder` for the items a change adds or changes the quantity
+  of (S2j); nothing else checks again (a price, a removal, the payment
+  term, a credit release, a goods movement). A change of the requested
+  delivery date alone checked nothing: an item kept its confirmation and
+  its part on the lead time, a later line whose day the new date reached
+  was read onto the requested date's line (S2j3), and an item confirmed
+  the stock alone stayed short though the new date reached the lead time.
+- **What a date change checks again**: a change of a confirmed order
+  with a plant that changes the requested delivery date (to another day;
+  the same day is `sales.nothing_changed`) checks again, in its
+  transaction and by the existing rules (S2j, S2j2, S2j3) for the new
+  date, the standing items of a material with a replenishment lead time
+  at the plant, besides the items it adds or changes the quantity of
+  (`rechecked`). Decided: those items only, since they are the only ones
+  whose confirmation the rules make depend on the date; an item of a
+  material without a lead time is confirmed from the stock alone on any
+  date, so checking it again would only confirm stock that arrived since,
+  which is back-order processing (Later), and it keeps what it has. A
+  cleared date checks nothing again: an order asked for no date is
+  checked against the stock alone (S2j2), so its items keep what they
+  have. The confirmation, the part on the lead time and the schedule
+  lines are replaced as a change of quantity replaces them.
+- **What is delivered keeps its confirmation** (decided by the change of
+  quantity's rule, S2j): an item checked again keeps at least what it
+  had confirmed, so what is delivered or in an outbound delivery stays
+  confirmed; the stock the check counts adds to what is delivered, and
+  the part on the lead time is at most the open rest. Only the open part
+  is checked again: an item with its first line delivered, its date moved
+  past the lead time, is confirmed in one line on the new date, and moved
+  sooner, where the company confirms later, in two again.
+- **A promise is never moved later by a date change** (review round 1):
+  the lead time is counted from the change's day, as every check counts
+  it, so days after the confirmation it may end after the day the item's
+  part on the lead time rests on. An item checked again for its date
+  alone keeps that part on its day where that day is sooner and what
+  would rest on the lead time is no more than the part
+  (`leadTime.held`): the date is judged reached, or later, against that
+  day, so an item moved to a date after it is confirmed in one line on
+  the new date rather than moved to a later line. A part that would grow
+  (stock left the plant since) is judged from the change's day, as any
+  check judges it. A change of quantity keeps S2j3's rule (the rest on
+  the lead time's end from the change's day).
+- **A date moved sooner** keeps what the item was promised, with as much
+  of it on the lead time as rested on it (S2j2's rule of a promise never
+  taken back): where the company does not confirm later, that part is on
+  the requested date's line though the lead time ends after it, as a
+  change of quantity leaves it today (where it confirms later, the part
+  is on a later line, `TestRecheckOfALaterLine`). Taking such a promise
+  back where the company does not confirm later would be a new
+  allocation rule: for the product owner, Later.
+- **Refusals**: unchanged. A date before the order's date stays refused
+  (422 `sales.invalid_requested_delivery_date`, nothing checked, the
+  version unchanged), a cancelled order 409 `sales.invalid_status`; a
+  shortage refuses nothing.
+- **Locks**: as a change of quantity takes them: the order's row lock
+  (`changeableOrder`), then the materials' advisory locks at the plant
+  (`database.LockTenant` `sales.availability`) in uuid order; no credit
+  lock, since a date changes no value. The lead times are now read before
+  the materials' locks (the planning data is read without a lock either
+  way, ADR-0084 As built), so a change of the date of an order with no
+  item of a material with a lead time takes no lock and reads no demand
+  or stock (`plan.narrowed`). `TestDateChangeAndConfirmationRace`.
+- **Audit, event, permission**: the change's audit record names each item
+  checked in its `availability` detail, as a change of quantity's does;
+  SalesOrderChanged is published as for every change (payload
+  unchanged); If-Match as every change. No new operation or field:
+  `changeSalesOrder`'s description says what a date change checks. It
+  stays human-only (`x-agent: false`), and the demand forecast agent's
+  never list names `changeSalesOrder` (`TestNever`, internal/demandagent).
+- `TestRecheckOnADateChange`, `TestRecheckOfALaterLine`,
+  `TestRecheckOnALaterDay`, `TestHeld`, `TestDateChangeAndConfirmationRace`,
+  `TestRecheckOnADateChangeDatabaseFailures` (shipping, on the injected
+  clock); `TestLaterLineOnAChange` now reads its date change as a recheck.
+  Walkthrough step 150 (`step_available_to_promise`, `date_recheck`):
+  Northwind's two latch orders asked for in three days are moved to two
+  weeks: the order of 12, 8 of them in delivery, is confirmed in one
+  line of 12 on the new date, and the order of 5, confirmed none, in
+  full, all 5 on the lead time.
+- **Later**: a recheck when stock arrives sooner (back-order
+  processing), planned receipts in the check, a promise taken back when
+  the date moves sooner where the company does not confirm later.
 
 ### Planning (2026-11-21)
 

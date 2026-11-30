@@ -49,7 +49,7 @@ func TestConfirm(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			s := stockLeft{left: map[uuid.UUID]*big.Rat{m.ID: money.ParseRat(c.free)}, unknown: map[uuid.UUID]bool{m.ID: c.unknown}}
 			c.item.MaterialID = &m.ID
-			p := s.confirm(c.item, m, leadTime{}, false)
+			p := s.confirm(c.item, m, leadTime{}, false, false)
 			if p.confirmed != c.want {
 				t.Errorf("confirmed: got %s, want %s", p.confirmed, c.want)
 			}
@@ -137,7 +137,7 @@ func TestConfirmOnTheLeadTime(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			s := stockLeft{left: map[uuid.UUID]*big.Rat{m.ID: money.ParseRat(c.free)}, unknown: map[uuid.UUID]bool{}}
 			c.item.MaterialID = &m.ID
-			p := s.confirm(c.item, m, c.lt, c.hasLead)
+			p := s.confirm(c.item, m, c.lt, c.hasLead, false)
 			if p.confirmed != c.want {
 				t.Errorf("confirmed: got %s, want %s", p.confirmed, c.want)
 			}
@@ -185,6 +185,41 @@ func TestJudged(t *testing.T) {
 			}
 			if lt.days != 10 {
 				t.Errorf("days: got %d, want 10", lt.days)
+			}
+		})
+	}
+}
+
+// TestHeld (S2j4): an item checked again for its date alone keeps its
+// part on the lead time on its day where that is sooner than the lead
+// time from today and the part would not grow, judged on that day: its
+// date reached, or later where the company confirms later; otherwise the
+// lead time from today stands.
+func TestHeld(t *testing.T) {
+	today := time.Date(2099, 1, 9, 0, 0, 0, 0, time.UTC)
+	day := func(d int) time.Time { return time.Date(2099, 1, d, 0, 0, 0, 0, time.UTC) }
+	part := func(q string, d int) OrderItem { return OrderItem{LeadTime: &LeadPart{Quantity: q, Date: day(d)}} }
+	for _, c := range []struct {
+		name      string
+		item      OrderItem
+		requested time.Time
+		later     bool
+		rest      string
+		want      string
+	}{
+		{"no part on the lead time", OrderItem{}, day(15), false, "12", "2099-01-19 false false"},
+		{"its day not sooner", part("12", 19), day(15), false, "12", "2099-01-19 false false"},
+		{"the part would grow", part("12", 10), day(15), false, "13", "2099-01-19 false false"},
+		{"kept on its day, reached", part("12", 10), day(15), false, "12", "2099-01-10 true false"},
+		{"kept on its day, later", part("12", 10), day(5), true, "8", "2099-01-10 false true"},
+		{"kept on its day, not later", part("12", 10), day(5), false, "8", "2099-01-10 false false"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			lt := judged(today, c.requested, 10)
+			lt.confirmsLater = c.later
+			got := lt.endingOn(lt.ends).held(c.item, money.ParseRat(c.rest))
+			if s := fmt.Sprintf("%s %v %v", got.ends.Format(time.DateOnly), got.reached, got.later); s != c.want {
+				t.Errorf("got %s, want %s", s, c.want)
 			}
 		})
 	}

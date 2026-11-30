@@ -550,7 +550,7 @@ func (e *Endpoints) ConfirmOrder(ctx context.Context, id uuid.UUID, ifMatch func
 		id, Confirmed, p.ID, check.block); err != nil {
 		return Order{}, fmt.Errorf("sales: mark sales order %s confirmed: %w", id, err)
 	}
-	promises, err := e.availability(ctx, tx, o, le, o.Items, func(OrderItem) bool { return true })
+	promises, err := e.availability(ctx, tx, o, le, o.Items, func(OrderItem, bool) bool { return true })
 	if err != nil {
 		return Order{}, err
 	}

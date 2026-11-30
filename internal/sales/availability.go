@@ -144,21 +144,37 @@ func promised(ps []promise, plant *uuid.UUID) map[string]any {
 }
 
 // availability checks the items of an order with a plant whose row lock
-// the caller holds, those check selects (checkPlan), and writes and
-// returns what each confirms, in item order; o's requested delivery date
-// is the one the check is for, and le its company, whose date today the
-// materials' lead times are counted from. The order of its steps is
-// what makes it safe: the materials' locks first (lockMaterials), then
-// what is promised (demand) before the stock (Stock.PlantStock), so a
-// goods issue committed between the two reads counts out of the stock
-// but still in the demand and the check promises less, never more.
-func (e *Endpoints) availability(ctx context.Context, tx pgx.Tx, o Order, le tenancy.Entity, items []OrderItem, check func(OrderItem) bool) ([]promise, error) {
+// the caller holds, those check selects, and writes and returns what each
+// confirms, in item order; o's requested delivery date is the one the
+// check is for, and le its company, whose date today the materials' lead
+// times are counted from. check is told whether the item's material has a
+// lead time at the plant that the order's date is judged against (judged:
+// S2j2, S2j3), which a change of the requested delivery date checks
+// again (rechecked). The order of its steps is what makes it safe: the
+// lead times, planning data read without a lock (ADR-0084 As built), and
+// then the materials' locks (lockMaterials), under which what is promised
+// (demand) is read before the stock (Stock.PlantStock), so a goods issue
+// committed between the two reads counts out of the stock but still in
+// the demand and the check promises less, never more.
+func (e *Endpoints) availability(ctx context.Context, tx pgx.Tx, o Order, le tenancy.Entity, items []OrderItem,
+	check func(it OrderItem, judged bool) bool) ([]promise, error) {
 	if o.PlantID == nil {
 		return nil, nil
 	}
-	plan, err := e.checkPlan(ctx, items, check)
+	plan, err := e.checkPlan(ctx, items, func(it OrderItem) bool { return check(it, true) })
 	if err != nil || len(plan.checked) == 0 {
 		return nil, err // nothing to check: no lock, no read
+	}
+	leads, err := e.leadTimesOf(ctx, o, le, plan.ids)
+	if err != nil {
+		return nil, err
+	}
+	plan = plan.narrowed(func(it OrderItem) bool {
+		_, judged := leads[*it.MaterialID]
+		return check(it, judged)
+	}, func(it OrderItem) bool { return !check(it, false) })
+	if len(plan.checked) == 0 {
+		return nil, nil // a change of the date alone, of no item it is judged for: no lock, no more reads
 	}
 	if err := lockMaterials(ctx, tx, *o.PlantID, plan.ids); err != nil {
 		return nil, err
@@ -170,10 +186,6 @@ func (e *Endpoints) availability(ctx context.Context, tx pgx.Tx, o Order, le ten
 	if err := e.addStock(ctx, *o.PlantID, plan.ids, available); err != nil {
 		return nil, err
 	}
-	leads, err := e.leadTimesOf(ctx, o, le, plan.ids)
-	if err != nil {
-		return nil, err
-	}
 	out := available.allocate(plan, leads)
 	return out, writePromises(ctx, tx, o, out)
 }
@@ -181,11 +193,14 @@ func (e *Endpoints) availability(ctx context.Context, tx pgx.Tx, o Order, le ten
 // plan is what an availability check works on: the order's standing items
 // of a material kept in stock, in item order, split into those it checks
 // and those that keep what they confirmed, with their materials, by id
-// and in the order their locks are taken.
+// and in the order their locks are taken; held names, by item number, the
+// checked items checked for the requested date alone (S2j4), whose part on
+// the lead time keeps its day (leadTime.held).
 type plan struct {
 	checked, kept []OrderItem
 	materials     map[uuid.UUID]materials.Material
 	ids           []uuid.UUID
+	held          map[int32]bool
 }
 
 // checkPlan reads the items' materials and plans the check.
@@ -217,6 +232,23 @@ func (e *Endpoints) checkPlan(ctx context.Context, items []OrderItem, check func
 	// As PostgreSQL orders uuids (bytewise): the order lockMaterials takes their locks in.
 	slices.SortFunc(p.ids, func(a, b uuid.UUID) int { return bytes.Compare(a[:], b[:]) })
 	return p, nil
+}
+
+// narrowed moves the checked items that selected rejects to kept: they
+// keep what they confirmed, which counts as promised. Of those it keeps
+// checked, the ones dateOnly reports are checked for the requested date
+// alone, so held.
+func (p plan) narrowed(selected, dateOnly func(OrderItem) bool) plan {
+	checked, kept, held := []OrderItem(nil), slices.Clone(p.kept), map[int32]bool{}
+	for _, it := range p.checked {
+		if !selected(it) {
+			kept = append(kept, it)
+			continue
+		}
+		checked, held[it.ItemNo] = append(checked, it), dateOnly(it)
+	}
+	p.checked, p.kept, p.held = checked, kept, held
+	return p
 }
 
 // lockMaterials takes, for each material in order, the transaction's
@@ -357,7 +389,7 @@ func (s stockLeft) allocate(p plan, leads map[uuid.UUID]leadTime) []promise {
 	out := make([]promise, len(p.checked))
 	for i, it := range p.checked {
 		lt, ok := leads[*it.MaterialID]
-		out[i] = s.confirm(it, p.materials[*it.MaterialID], lt, ok)
+		out[i] = s.confirm(it, p.materials[*it.MaterialID], lt, ok, p.held[it.ItemNo])
 	}
 	return out
 }
@@ -366,13 +398,15 @@ func (s stockLeft) allocate(p plan, leads map[uuid.UUID]leadTime) []promise {
 // item's unit and rounded down to its decimals, and at most its quantity;
 // all of it when the material has a lead time (hasLead) that the order's
 // date reaches, or that its company confirms on a later day (S2j3), what
-// the stock does not reach resting on the lead time (onLead). An item checked again keeps at least what it had confirmed,
+// the stock does not reach resting on the lead time (onLead), until the
+// day its part on it already rests on where it is checked for its
+// requested date alone (held, S2j4). An item checked again keeps at least what it had confirmed,
 // up to its quantity: a change confirms an increase as far as there is
 // stock and never takes back a promise; in a unit that is no longer the
 // material's nothing more is promised. What it promises, on the lead time
 // too, is counted out of what is available, so later items take no stock
 // it was promised.
-func (s stockLeft) confirm(it OrderItem, m materials.Material, lt leadTime, hasLead bool) promise {
+func (s stockLeft) confirm(it OrderItem, m materials.Material, lt leadTime, hasLead, held bool) promise {
 	quantity := money.ParseRat(it.Quantity)
 	kept := new(big.Rat)
 	if it.Confirmed != nil {
@@ -387,6 +421,9 @@ func (s stockLeft) confirm(it OrderItem, m materials.Material, lt leadTime, hasL
 	reach := kept // what the stock reaches is not known in a unit the material lacks
 	if !p.unvalued {
 		reach = new(big.Rat).Add(money.ParseRat(it.Delivered), money.FloorQuantity(new(big.Rat).Quo(s.free(*it.MaterialID), f)))
+		if held && hasLead {
+			lt = lt.held(it, new(big.Rat).Sub(quantity, reach))
+		}
 	}
 	confirmed := money.MaxRat(kept, money.MinRat(quantity, reach))
 	full := hasLead && (lt.reached || lt.later) && !p.unvalued

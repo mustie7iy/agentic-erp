@@ -1798,6 +1798,35 @@ planning run counts each line due on its day.
 - **As built** (2026-11-28): ADR-0082 As built S2j3, migration 000516,
   walkthrough step 150.
 
+#### S2j4 A recheck on a changed requested date (ATP variants, third slice)
+
+**Capability.** A sales clerk's change of a confirmed order's requested
+delivery date checks again the items whose confirmation the date
+decides, so an item confirmed short for a date too soon for the lead
+time is confirmed in full once the customer asks for a date that
+reaches it.
+
+- **Adds** (lane atprecheck, 2026-11-29; the tracker's "later: ATP
+  variants" split, its third item; decided by default, ADR-0082 As built
+  S2j4): no field, no migration; `changeSalesOrder` checks again, for
+  the new date, the standing items of a material with a replenishment
+  lead time at the order's plant, by the existing rules (stock, lead
+  time, later confirmation as configured), as it checks the items whose
+  quantity it changes. What is delivered or in delivery keeps its
+  confirmation, and a part on the lead time keeps its day where the lead
+  time counted from the change's day would end later; an item of a material without a lead time, and a cleared
+  date, check nothing again.
+- **Walkthrough:** extends `step_available_to_promise` (`date_recheck`).
+  **Acceptance:** an order confirmed the stock alone, its date moved
+  past the lead time, is confirmed in full on the new date; one with a
+  later line and its first line in delivery is confirmed in one line on
+  the new date.
+- **Later:** a recheck when stock arrives sooner (back-order
+  processing), planned receipts in the check, a promise taken back when
+  the date moves sooner where the company does not confirm later.
+- **As built** (2026-11-29): ADR-0082 As built S2j4, walkthrough step
+  150.
+
 ### S2k MRP net requirements
 
 **Capability.** A planning run per plant computes net requirements
