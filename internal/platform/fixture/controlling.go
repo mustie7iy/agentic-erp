@@ -124,17 +124,21 @@ func CostObjectFields(doc *config.Config) {
 
 // InternalOrder writes an internal order of company 2000 under the
 // responsible cost center in the status (created, released or closed), as
-// the controlling context keeps it, and returns its id.
+// the controlling context keeps it, passing through each status before it
+// as the order's triggers require, and returns its id. Any other status
+// fails the test.
 func (e Env) InternalOrder(tb testing.TB, code string, costCenter uuid.UUID, status string) uuid.UUID {
 	tb.Helper()
+	steps := map[string][]string{"created": nil, "released": {"released"}, "closed": {"released", "closed"}}
+	path, ok := steps[status]
+	if !ok {
+		tb.Fatalf("internal order %s: status %q is none of created, released, closed", code, status)
+	}
 	id := uuid.Must(uuid.NewV7())
 	pgtest.Exec(tb, `INSERT INTO controlling.internal_order (tenant_id, id, legal_entity_id, code, name, responsible_cost_center_id, created_by, updated_by)
 		VALUES ($1, $2, $3, $4, 'Order', $5, $6, $6)`, e.Tenant.ID, id, e.DE, code, costCenter, e.Tenant.Human.ID)
-	if status != "created" {
-		pgtest.Exec(tb, `UPDATE controlling.internal_order SET status = 'released', version = version + 1 WHERE id = $1`, id)
-	}
-	if status == "closed" {
-		pgtest.Exec(tb, `UPDATE controlling.internal_order SET status = 'closed', version = version + 1 WHERE id = $1`, id)
+	for _, s := range path {
+		pgtest.Exec(tb, `UPDATE controlling.internal_order SET status = $2, version = version + 1 WHERE id = $1`, id, s)
 	}
 	return id
 }
