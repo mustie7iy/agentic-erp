@@ -1559,3 +1559,64 @@ per order what it reversed and what it could not.
   their balances back (CAD 200.00, 120.00), CC-1100 giving them back; a
   second reversal refused; a new run of the period settles both again
   and CC-1100's costs end where they began.
+
+### T60o: settlement as a close task (no migration)
+An item of the leaf "later: order settlement variants". SAP S/4HANA's
+closing cockpit (Financial Closing) lists the settlement of internal
+orders as a step of the period-end task list, run per company and
+period, stated from memory for the specialist to confirm.
+- **A check, as the close's other data-checked tasks are** (ADR-0058
+  §6): `config.CloseChecks` gains `internal_orders_settled`, so a
+  template's task of kind `check` may name it. `:check`, and the
+  sign-off, which runs every check again, ask controlling's new
+  published port `controlling.CloseChecks.Unsettled` (adapted in
+  `internal/app` as `closing.Settlement`; the closing context imports no
+  controlling internals) how many of the close's company's orders hold
+  costs unsettled up to the close's fiscal year and period, and the first
+  20 by code with what each holds. It passes when none does. Its result
+  (`CloseCheckResult.internal_orders_count`, `internal_orders`; the check
+  codes' open enumerations gain the value) is stored in T64c's columns:
+  no migration.
+- **What counts as unsettled is the run's selection.** The company's
+  released orders that hold a balance on an account up to the period in
+  the leading ledger, read through the same ledger read the run's
+  selection uses (`ledger.AssignmentBalances.UnsettledOrders`). A
+  settlement up to the period, single or a run's, leaves an order
+  nothing there, so both count; its reversal (single or the run's, T60i,
+  T60n) gives the order its costs back, so the check fails again on its
+  next run. Costs posted after the period do not count. A company with no
+  internal orders, or none holding costs, passes at once. A company the
+  caller may not act in is an error, never a pass.
+- **Decided by default:**
+  1. It blocks the sign-off, as every check does (ADR-0058 §6, §7): the
+     sign-off runs it again and is refused with `closing.checks_failing`
+     while it fails. No warning-only mode is added.
+  2. An order settled up to a later period by a settlement in force is
+     not counted for an earlier period: that settlement moved what it
+     held up to the earlier period too (its credit is dated the later
+     period), and a settlement of the earlier period is refused
+     (`notBeforeLastSettlement`), so the check would otherwise fail for
+     good. Whether such an order should be a warning naming the later
+     settlement is in the leaf's remainder.
+  3. Only released orders are read: a created order takes no posting and
+     a closed one was closed at a zero balance and takes no posting
+     either, as the run reads them.
+  4. The task starts nothing: settling stays the controller's
+     (`settleInternalOrder`, `startInternalOrderSettlementRun`), and
+     starting a run from the task is in the leaf's remainder.
+  5. The amounts named are the orders' total balances up to the period
+     in the company's local currency, debit positive, as the run's
+     preview shows them; no new permission (`checkCloseTask` keeps
+     `closing.close.manage`; reading the orders needs
+     `controlling.order.read` as before).
+- **Agents.** `checkCloseTask`, `settleInternalOrder`,
+  `startInternalOrderSettlementRun` and the reversals are on the close
+  agent's never list already (`closeagent.Never`, TestNever) and
+  `checkCloseTask` is `x-agent: false`; the close agent reads a close's
+  tasks through `getPeriodClose` and does nothing with this kind (its
+  runs propose accruals and variance comments only), so no evaluation
+  case is added. No operation is added.
+- **Walkthrough**: `step_close` extended (`close_settlement`, after the
+  depreciation check): the template gains `SETTLED`; a new order of
+  Maple holding a cost of the period fails the check, named with its
+  cost; a settlement run of the period settles it and the check passes.

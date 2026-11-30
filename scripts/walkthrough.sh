@@ -19837,7 +19837,7 @@ step_close() {
   say "a number of business days after the period's last day (negative: before it), some waiting for others:"
   say "manual tasks a person completes, and checks the system runs (no entry of the period left parked, the"
   say "period's depreciation posted in every ledger, its variances explained, the close agent's accrual proposals"
-  say "decided). The"
+  say "decided, no internal order left with costs unsettled up to the period). The"
   say "template decides what a sign-off requires, so it is configuration, approved as a tier 2 change."
   api 200 '"active configuration version \(.items[0].number)"' listConfigVersions -p is_active=true
   local base cr request
@@ -19850,13 +19850,14 @@ step_close() {
       {\"code\": \"NO_PARKED\", \"name\": \"No entry of the period left parked\", \"kind\": \"check\", \"check\": \"no_parked_entries\", \"due_day\": 3, \"depends_on\": [\"AP_CUTOFF\"]},
       {\"code\": \"DEPRECIATED\", \"name\": \"Depreciation of the period posted in every ledger\", \"kind\": \"check\", \"check\": \"depreciation_posted\", \"due_day\": 2},
       {\"code\": \"VARIANCES\", \"name\": \"Variances explained\", \"kind\": \"check\", \"check\": \"variances_explained\", \"due_day\": 4, \"depends_on\": [\"TB_REVIEW\"]},
-      {\"code\": \"ACCRUALS\", \"name\": \"Accrual proposals decided\", \"kind\": \"check\", \"check\": \"accruals_decided\", \"due_day\": 3}])}" \
+      {\"code\": \"ACCRUALS\", \"name\": \"Accrual proposals decided\", \"kind\": \"check\", \"check\": \"accruals_decided\", \"due_day\": 3},
+      {\"code\": \"SETTLED\", \"name\": \"Internal orders settled\", \"kind\": \"check\", \"check\": \"internal_orders_settled\", \"due_day\": 2}])}" \
     "$WORK/last.json" >"$WORK/close.json"
   api 201 '"change request \(.number), \(.status): \(.title)"' createChangeRequest -body @close.json
   cr=$(field .id)
   api 200 '"\(.status), tier \(.tier): \([.items[].path] | join(", "))"' submitChangeRequest -p "id=$cr" -if-match "$ETAG"
   expect "the change's tier" "$(field .tier)" 2
-  expect "the tasks among the changes" "$(field '[.items[] | select(.path | startswith("close.tasks["))] | length')" 7
+  expect "the tasks among the changes" "$(field '[.items[] | select(.path | startswith("close.tasks["))] | length')" 8
   expect "status after submit" "$(field .status)" pending_approval
   request=$(field .workflow_request_id)
   approve priya "$request" "The monthly close checklist, as agreed with the controller"
@@ -19884,6 +19885,7 @@ step_close() {
   close_checklist
   close_late_depreciation
   close_depreciation
+  close_settlement
   close_checks
   close_accruals
   close_variances
@@ -19910,7 +19912,7 @@ close_checklist() {
     createPeriodClose -body "{\"legal_entity_id\": \"$LE\", \"fiscal_year\": $YEAR, \"fiscal_period\": $period}"
   close=$(field .id)
   tag=$ETAG
-  expect "the close's tasks" "$(field '[.tasks[].code] | join(" ")')" "CUTOFF_NOTICE AP_CUTOFF TB_REVIEW NO_PARKED DEPRECIATED VARIANCES ACCRUALS"
+  expect "the close's tasks" "$(field '[.tasks[].code] | join(" ")')" "CUTOFF_NOTICE AP_CUTOFF TB_REVIEW NO_PARKED DEPRECIATED VARIANCES ACCRUALS SETTLED"
   expect "the leading ledger first" "$(field '.ledgers[0].ledger_code')" 0L
   say "A second close of the period is refused, and names the first:"
   refused 409 closing.close_exists createPeriodClose -body "{\"legal_entity_id\": \"$LE\", \"fiscal_year\": $YEAR, \"fiscal_period\": $period}"
@@ -20059,6 +20061,58 @@ close_depreciation() {
   expect "the check's verdict after 2L's run" "$(field '.check_result.passed')" true
   expect "2L's run named" "$(field '.check_result.ledgers[] | select(.ledger_code == "2L") | .depreciation_run_id')" "$run"
   expect "the task after a passing check" "$(field .status)" done
+}
+
+# close_settlement is T60o's part of step_close (ADR-0064 As built T60o):
+# step 51 settled every order of Maple up to the period, so the settlement
+# check would pass at once. Carla opens an order for the year-end audit's
+# preparation, Alex reposts a cost of CC-1100 to it today, and the check
+# fails naming the order with its cost; Carla settles the period's orders
+# in one run and the check passes. The repost and the settlement each net
+# to nothing on the account, so the period's profit and loss, which the
+# variance checks read, is unchanged.
+close_settlement() {
+  local period close tag cc expense order run
+  period=$((10#${TODAY:5:2}))
+  as carla
+  QUIET=1 api 200 '' listPeriodCloses -p "legal_entity_id=$LE" -p "fiscal_year=$YEAR"
+  close=$(field ".items[] | select(.fiscal_period == $period) | .id")
+  QUIET=1 api 200 '' listCostCenters -p "legal_entity_id=$LE" -p code=CC-1100
+  cc=$(field '.items[0].id')
+  say "SETTLED checks that no internal order of $CC holds costs unsettled up to the period, as a settlement run of the"
+  say "period would select them. Carla opens an order for the year-end audit's preparation, settled to CC-1100:"
+  api 201 '"internal order \(.code) \(.name): \(.status)"' createInternalOrder \
+    -body "{\"legal_entity_id\": \"$LE\", \"code\": \"AUDIT-$YEAR\", \"name\": \"Audit preparation $YEAR\", \"responsible_cost_center_id\": \"$cc\"}"
+  order=$(field .id)
+  QUIET=1 api 200 '' getInternalOrder -p "id=$order"
+  QUIET=1 api 200 '' releaseInternalOrder -p "id=$order" -if-match "$ETAG"
+  QUIET=1 api 200 '' updateInternalOrderSettlementRule -p "id=$order" -if-match "$ETAG" -body "{\"receiver_cost_center_id\": \"$cc\"}"
+  as alex
+  accounts
+  expense=$(account 510000)
+  say "Alex reposts CAD 75.00 of CC-1100's costs to it today:"
+  api 201 '"journal entry \(.document_number): \([.lines[] | "\(.amount.amount) \(.internal_order_code // .cost_center_code)"] | join(" / "))"' postJournalEntry \
+    -body "{\"legal_entity_id\": \"$LE\", \"document_date\": \"$TODAY\", \"posting_date\": \"$TODAY\", \"currency\": \"CAD\", \"header_text\": \"Audit preparation\", \"lines\": [{\"account_id\": \"$expense\", \"amount\": {\"amount\": \"75.00\", \"currency\": \"CAD\"}, \"internal_order_id\": \"$order\"}, {\"account_id\": \"$expense\", \"amount\": {\"amount\": \"-75.00\", \"currency\": \"CAD\"}, \"cost_center_id\": \"$cc\"}]}"
+  as carla
+  QUIET=1 api 200 '' getPeriodClose -p "id=$close"
+  tag=$ETAG
+  local result='"  \(.code) \(.status): \(.check_result.summary)", (.check_result.internal_orders[] | "    \(.internal_order_code) \(.internal_order_name): \(.unsettled.amount) \(.unsettled.currency) unsettled")'
+  say "Carla runs the check. It fails, naming the order and what it holds, and the task stays open:"
+  api 200 "$result" checkCloseTask -p "id=$close" -p code=SETTLED -if-match "$tag"
+  tag=$ETAG
+  expect "the check before the settlement" "$(field '"\(.check_result.passed) \(.status) \(.check_result.internal_orders_count)"')" "false open 1"
+  expect "the order it names" "$(field '.check_result.internal_orders[] | "\(.internal_order_id) \(.internal_order_code) \(.unsettled.amount) \(.unsettled.currency)"')" \
+    "$order AUDIT-$YEAR 75.00 CAD"
+  say "The check starts nothing. Carla runs the settlement of $YEAR/$period for Maple's orders (T60l):"
+  api 202 '"\(.kind) \(.status): \(.resource)"' startInternalOrderSettlementRun -body "{\"legal_entity_id\": \"$LE\", \"fiscal_year\": $YEAR, \"fiscal_period\": $period}"
+  run=$(field .resource)
+  run=${run##*/}
+  wait_op
+  api 200 '"run \(.status): \(.orders_selected) selected, \(.orders_settled) settled (\(.amount_settled.amount) \(.amount_settled.currency))"' getInternalOrderSettlementRun -p "id=$run"
+  expect "the run" "$(field '"\(.status) \(.orders_selected) \(.orders_settled) \(.amount_settled.amount)"')" "completed 1 1 75.00"
+  say "and runs the check again: it passes, and the task is done."
+  api 200 "$result" checkCloseTask -p "id=$close" -p code=SETTLED -if-match "$tag"
+  expect "the check after the run" "$(field '"\(.check_result.passed) \(.status) \(.check_result.internal_orders_count) \(.check_result.internal_orders | length)"')" "true done 0 0"
 }
 
 # close_checks is T64c's part of step_close (ADR-0058 §6): the close's

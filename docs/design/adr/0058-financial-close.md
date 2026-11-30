@@ -1999,3 +1999,13 @@ default, for the product owner to overrule:
   the type `close` is certified on the model `erp-close` routes to only
   by a live run (ADR-0039; decision 14: one type, both tasks); that is
   its own tracker leaf, waiting for the live-evaluation key.
+
+**T60o (order settlement as a close task, ADR-0064 As built T60o).** A
+further check, `internal_orders_settled`, shaped as `depreciation_posted`
+is: the closing context reads controlling's published port
+`controlling.CloseChecks` through its port `closing.Settlement` (adapted
+in `internal/app`), so it stays a leaf. The check passes when no released
+internal order of the company holds a balance up to the close's period in
+the leading ledger, counting them and naming the first 20 by code with
+what each holds; it blocks the sign-off as every check does. ADR-0064's
+As built T60o records what counts and the defaults.

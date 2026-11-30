@@ -30,7 +30,8 @@ import (
 func Closing(cfg Config) *closing.Endpoints {
 	return &closing.Endpoints{Settings: configuration.Settings{}, Companies: closingCompanies{},
 		Ledger: closingLedger{parked: ledger.ParkedEntries{Endpoints: Ledger(cfg)}}, People: closingPeople{}, Plans: closingPlans{},
-		Sessions: agents.Sessions{}, Depreciation: closingDepreciation{}, Evidence: closingEvidence{}, Pages: cfg.Pages, Now: cfg.Now}
+		Sessions: agents.Sessions{}, Depreciation: closingDepreciation{}, Evidence: closingEvidence{}, Settlement: closingSettlement{}, Pages: cfg.Pages,
+		Now: cfg.Now}
 }
 
 // closingCompanies gives the closing context a legal entity's code, name
@@ -243,6 +244,20 @@ func (closingDepreciation) Posted(ctx context.Context, legalEntity, ledgerID uui
 		}
 	}
 	return out, err
+}
+
+// closingSettlement gives the closing context the controlling context's
+// internal orders holding costs unsettled up to a period, the settlement
+// check's (ADR-0064 As built T60o).
+type closingSettlement struct{}
+
+func (closingSettlement) Unsettled(ctx context.Context, legalEntity uuid.UUID, fiscalYear, period int16, limit int) (int, []closing.UnsettledOrder, error) {
+	u, err := controlling.CloseChecks{}.Unsettled(ctx, legalEntity, fiscalYear, period, limit)
+	out := make([]closing.UnsettledOrder, len(u.Orders))
+	for i, o := range u.Orders {
+		out[i] = closing.UnsettledOrder{ID: o.ID, Code: o.Code, Name: o.Name, Amount: o.Amount}
+	}
+	return u.Count, out, err
 }
 
 // closingEvidence gives the closing context what an accrual proposal

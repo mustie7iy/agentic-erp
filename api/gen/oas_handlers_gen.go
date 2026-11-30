@@ -10135,14 +10135,20 @@ func (s *Server) handleChangeSalesOrderRequest(args [1]string, argsEscaped bool,
 // its latest posted run or, without one, how many assets a run would select; `variances_explained`
 // (T64i) passes when every row requiring a comment of each basis the company configures
 // (`companies[].close.variance`; none configured fails) has an accepted comment that is not stale, and
-// names the first 20 that have none, or only a stale one. A check is a statement about the moment it
-// ran: run it again to refresh it. Refused while a task it depends on is open (409
-// `closing.task_blocked`, naming them) and for a manual task (409 `closing.task_not_check`).
-// `If-Match` is the close's ETag; the answer is the task, with the close's new ETag. People only.
-// Audited, and published as PeriodCloseChanged (`task_checked`, with `check_passed`). A signed-off
-// close whose covered periods are all locked refuses it (409 `closing.close_signed_off`); once one of
-// them was unlocked (an approved `unlockFiscalPeriod` request), the change sets the close open again
-// first, published as PeriodCloseChanged (`reopened`) (ADR-0058 §7, T64d).
+// names the first 20 that have none, or only a stale one. `internal_orders_settled` (ADR-0064 As built
+// T60o) passes when none of the company's released internal orders holds a balance on an account up to
+// the close's fiscal year and period in the leading ledger (the orders a settlement run of the period
+// selects, `POST /v1/internal-order-settlement-runs/preview`, but an order settled up to a later
+// period by a settlement not reversed), and names the first 20 by code with what each holds; a
+// settlement up to the period, single or by a run, satisfies it, and its reversal opens it again. It
+// starts no settlement. A check is a statement about the moment it ran: run it again to refresh it.
+// Refused while a task it depends on is open (409 `closing.task_blocked`, naming them) and for a
+// manual task (409 `closing.task_not_check`). `If-Match` is the close's ETag; the answer is the task,
+// with the close's new ETag. People only. Audited, and published as PeriodCloseChanged
+// (`task_checked`, with `check_passed`). A signed-off close whose covered periods are all locked
+// refuses it (409 `closing.close_signed_off`); once one of them was unlocked (an approved
+// `unlockFiscalPeriod` request), the change sets the close open again first, published as
+// PeriodCloseChanged (`reopened`) (ADR-0058 §7, T64d).
 //
 // POST /v1/period-closes/{id}/tasks/{code}:check
 func (s *Server) handleCheckCloseTaskRequest(args [2]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
