@@ -4,6 +4,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/mustie7iy/agentic-erp/internal/app/apitest"
 	"github.com/mustie7iy/agentic-erp/internal/config"
 	"github.com/mustie7iy/agentic-erp/internal/platform/pgtest"
 )
@@ -48,7 +49,7 @@ func TestPlanningRunLaterLineAtPeriodStart(t *testing.T) {
 	if got, want := line(t, r, e.bracket)+" "+e.lotDay(t, r), "250 200 0 50 PR100000 period_start | 50@"+monday(later).Format(time.DateOnly); got != want {
 		t.Errorf("at the period's start: got %s, want %s", got, want)
 	}
-	e.Must(200, "PATCH", plans+"/"+plan["id"].(string), `{"period_lot_date": "first_requirement"}`, tag)
+	e.Must(200, "PATCH", plans+"/"+apitest.String(t, plan, "id"), `{"period_lot_date": "first_requirement"}`, tag)
 	if got, want := e.lotDay(t, e.run(t)), "first_requirement | 50@"+day(10); got != want {
 		t.Errorf("by the first requirement: got %s, want %s", got, want)
 	}
@@ -59,8 +60,8 @@ func TestPlanningRunLaterLineAtPeriodStart(t *testing.T) {
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			if c.set != "" {
-				_, now := e.Must(200, "GET", plans+"/"+plan["id"].(string), "", "")
-				e.Must(200, "PATCH", plans+"/"+plan["id"].(string), c.set, now)
+				_, now := e.Must(200, "GET", plans+"/"+apitest.String(t, plan, "id"), "", "")
+				e.Must(200, "PATCH", plans+"/"+apitest.String(t, plan, "id"), c.set, now)
 			}
 			r := e.run(t)
 			if got := line(t, r, e.bracket) + " " + e.lotDay(t, r); got != c.want {
@@ -98,7 +99,7 @@ func TestPlanningRunUnderDeliveryToleranceAtPeriodStart(t *testing.T) {
 	if got, want := line(t, r, e.bracket)+" "+e.lotDay(t, r), "300 200 0 100 PR100000 first_requirement | 100@"+day(7); got != want {
 		t.Errorf("by the first requirement: got %s, want %s", got, want)
 	}
-	e.Must(200, "PATCH", plans+"/"+plan["id"].(string), `{"period_lot_date": "period_start"}`, tag)
+	e.Must(200, "PATCH", plans+"/"+apitest.String(t, plan, "id"), `{"period_lot_date": "period_start"}`, tag)
 	r = e.run(t)
 	if got, want := line(t, r, e.bracket)+" "+e.lotDay(t, r), "300 200 0 100 PR100001 period_start | 100@"+monday(week).Format(time.DateOnly); got != want {
 		t.Errorf("at the period's start: got %s, want %s", got, want)

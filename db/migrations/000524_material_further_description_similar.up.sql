@@ -6,4 +6,4 @@
 -- concurrently (06 §6.4); a failed build leaves an invalid index, dropped
 -- by hand before the retry.
 CREATE INDEX CONCURRENTLY material_description_text_similar ON materials.material_description
-  USING gist (tenant_id, language, description gist_trgm_ops) WHERE removed_at IS NULL;
+  USING gist (tenant_id, language, description public.gist_trgm_ops) WHERE removed_at IS NULL;

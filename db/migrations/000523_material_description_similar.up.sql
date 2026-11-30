@@ -6,4 +6,4 @@
 -- tenant_id leads it (btree_gist, 000001). Built concurrently (06 §6.4);
 -- a failed build leaves an invalid index, dropped by hand before the
 -- retry.
-CREATE INDEX CONCURRENTLY material_description_similar ON materials.material USING gist (tenant_id, description gist_trgm_ops);
+CREATE INDEX CONCURRENTLY material_description_similar ON materials.material USING gist (tenant_id, description public.gist_trgm_ops);

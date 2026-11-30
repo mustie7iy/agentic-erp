@@ -2879,11 +2879,12 @@ count date, from memory, for the specialist):
   stock (`inventory.stock.quantity`) other than zero, so a material held
   only in quality inspection or blocked (S1c3) is in neither. A count
   posted with a difference and its reason (S2d3) moves the next planned
-  count as any posted count does (TestCountCalendarAfterAReason). Pages
-  belong to the company's day they were read on: after its midnight the
-  next page of a range starting on the day gone by is refused as such a
-  range is, and one of a later range is planned from the new day
-  (described on the operation; no change). The tests run on a stopped
+  count as any posted count does (TestCountCalendarAfterAReason). A page
+  token belongs to the company's day it was given on, which its keyset
+  scope names: the entries' days depend on it (an overdue count is
+  planned today), so after the company's midnight the token is refused
+  (400 `request.invalid_page_token`) rather than skipping or repeating
+  entries (TestCountCalendarTokenOfADay). The tests run on a stopped
   clock (calendarSetup), so a run across midnight UTC passes; the ABC
   analysis reads its plant and company through the calendar's
   `plantCompany`.

@@ -156,14 +156,17 @@ func (e *Endpoints) ListCycleCountCalendar(ctx context.Context, params gen.ListC
 	}
 	loc, indicator := apitypes.Ptr[uuid.UUID](params.StorageLocationID), apitypes.Ptr[uuid.UUID](params.IndicatorID)
 	from, to := dayOf(params.From), dayOf(params.To)
-	ks, err := e.Pages.Keyset(calendarSort, fmt.Sprintf("listCycleCountCalendar|%s|%s|%s|%s|%s", params.PlantID, loc, indicator,
-		from.Format(time.DateOnly), to.Format(time.DateOnly)), apitypes.Page(params.OrderBy, params.PageSize, params.PageToken))
-	if err != nil {
-		return nil, fmt.Errorf("inventory: page of the count calendar: %w", err)
-	}
 	plant, today, err := e.plantToday(ctx, params.PlantID)
 	if err != nil {
 		return nil, err
+	}
+	// The entries' days depend on the company's date today (an overdue
+	// count is planned today), so a page token belongs to that day and is
+	// refused on another rather than skipping or repeating entries.
+	ks, err := e.Pages.Keyset(calendarSort, fmt.Sprintf("listCycleCountCalendar|%s|%s|%s|%s|%s|%s", params.PlantID, loc, indicator,
+		from.Format(time.DateOnly), to.Format(time.DateOnly), today.Format(time.DateOnly)), apitypes.Page(params.OrderBy, params.PageSize, params.PageToken))
+	if err != nil {
+		return nil, fmt.Errorf("inventory: page of the count calendar: %w", err)
 	}
 	if err := calendarRange(from, to, today); err != nil {
 		return nil, err

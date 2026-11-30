@@ -240,7 +240,7 @@ func TestCountCalendarDatabaseFailures(t *testing.T) {
 	}
 	apitest.EveryFailure(t, e.Tenant, e.Tenant.Human, "list the count calendar", call)
 	params.PageSize = gen.NewOptInt32(0)
-	if p := problem.From(e.inRequest(t, call)); p.Code != "request.invalid_page_size" {
+	if p := problem.From(e.inRequest(t, call)); p == nil || p.Code != "request.invalid_page_size" {
 		t.Errorf("page size 0: got %v, want request.invalid_page_size", p)
 	}
 }
@@ -258,5 +258,35 @@ func TestCountCalendarAfterAReason(t *testing.T) {
 	e.postDiffs(t, id, 200)
 	if got, want := e.calendarOf(t, 0, 0, 61, gen.ListCycleCountCalendarParams{}), "+30 S1 due+30; +60 S1 due+30"; got != want {
 		t.Errorf("after a loss posted with its reason: got %q, want %q", got, want)
+	}
+}
+
+// TestCountCalendarTokenOfADay: a page token belongs to the company's day
+// it was given on; read on the next day it is refused, since the entries'
+// days depend on today, rather than skipping or repeating entries.
+func TestCountCalendarTokenOfADay(t *testing.T) {
+	e := calendarSetup(t)
+	e.post(t, "561", e.item("10", "EA", nil), e.item("4", "EA", map[string]any{"storage_location_id": e.s2}))
+	e.assign(t, e.bracket, e.indicator(t, e.p1, "A", 30))
+	params := gen.ListCycleCountCalendarParams{PlantID: e.p1, From: e.today().AddDate(0, 0, 1), To: e.today().AddDate(0, 0, 40),
+		PageSize: gen.NewOptInt32(1)}
+	var token string
+	if err := e.inRequest(t, func(ctx context.Context) error {
+		res, err := e.calendarHandler(t, 0).ListCycleCountCalendar(ctx, params)
+		if err != nil {
+			return err
+		}
+		token = res.(*gen.CycleCountCalendarPage).NextPageToken.Value
+		return nil
+	}); err != nil || token == "" {
+		t.Fatalf("the first page: got %v, token %q; want a next page", err, token)
+	}
+	params.PageToken = gen.NewOptString(token)
+	err := e.inRequest(t, func(ctx context.Context) error {
+		_, err := e.calendarHandler(t, 1).ListCycleCountCalendar(ctx, params)
+		return err
+	})
+	if p := problem.From(err); p == nil || p.Code != "request.invalid_page_token" {
+		t.Errorf("the token on the next day: got %v, want request.invalid_page_token", err)
 	}
 }

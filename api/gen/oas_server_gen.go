@@ -6773,14 +6773,13 @@ type Handler interface {
 	// calendar days: there is no working-day or factory calendar. A material that an open count document
 	// holds there is shown once, on its next count's day, as `count_open` with that document, and not
 	// planned again: when its count is posted, its next count is an interval after it. An entry is one
-	// material at one storage location on one day; in the order of the day, then the stock row. Pages
-	// belong to the company's day they were read on: the entries are planned from that day, so after the
-	// company's midnight the next page of a range starting on the day gone by is refused as such a range
-	// is (422 `inventory.count_calendar_range_invalid`), and one of a later range is planned from the new
-	// day; read the calendar again from its first page. The range starts on or after the company's date
-	// today, ends on or after its start and spans at most 92 days (422
-	// `inventory.count_calendar_range_invalid`). The plant is an active plant of a company the caller may
-	// act in (422 `inventory.plant_invalid`). Sortable by: `planned_on`.
+	// material at one storage location on one day; in the order of the day, then the stock row. A page
+	// token belongs to the company's day it was given on, since the entries are planned from that day:
+	// after the company's midnight it is refused (400 `request.invalid_page_token`); read the calendar
+	// again from its first page. The range starts on or after the company's date today, ends on or after
+	// its start and spans at most 92 days (422 `inventory.count_calendar_range_invalid`). The plant is an
+	// active plant of a company the caller may act in (422 `inventory.plant_invalid`). Sortable by:
+	// `planned_on`.
 	//
 	// GET /v1/cycle-count-calendar
 	ListCycleCountCalendar(ctx context.Context, params ListCycleCountCalendarParams) (ListCycleCountCalendarRes, error)
