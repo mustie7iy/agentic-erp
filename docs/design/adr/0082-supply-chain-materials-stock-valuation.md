@@ -2873,6 +2873,20 @@ count date, from memory, for the specialist):
   not, and its never list and evaluation suite are unchanged; the agent's
   own scheduling of counts on a calendar is its variants leaf. No event,
   no migration.
+- **Integration (batch 104S).** The counts due's query, put together from
+  the shared fragments, is the one before them (TestDueSelectUnchanged).
+  "Holds stock" is the counts due's rule for both reads: unrestricted
+  stock (`inventory.stock.quantity`) other than zero, so a material held
+  only in quality inspection or blocked (S1c3) is in neither. A count
+  posted with a difference and its reason (S2d3) moves the next planned
+  count as any posted count does (TestCountCalendarAfterAReason). Pages
+  belong to the company's day they were read on: after its midnight the
+  next page of a range starting on the day gone by is refused as such a
+  range is, and one of a later range is planned from the new day
+  (described on the operation; no change). The tests run on a stopped
+  clock (calendarSetup), so a run across midnight UTC passes; the ABC
+  analysis reads its plant and company through the calendar's
+  `plantCompany`.
 
 **Later:** working days and a factory calendar for the planned day, float
 time and counts per period, the count planning agent reading the
@@ -3933,6 +3947,25 @@ profiles is the reference (from memory). Migrations 000522 to 000524.
 - **Down.** 000522's refuses while a change requires a confirmation;
   000523's and 000524's drop their indexes concurrently, and 000522's
   any left before it drops the extension.
+
+- **Integration (batch 104S).** The approval checks the change's
+  confirmation as `decided` reads the change under its locks
+  (`Approvals.Approved`, then `applyDecided`), not by a read before them,
+  so an approval made while a confirmation is held uncommitted waits for
+  it and applies the change (TestConfirmWhileApproving); a change no
+  approval is needed for is applied as before (`Apply`). pg_trgm is
+  created `WITH SCHEMA public`: the check names `public.similarity` and
+  `OPERATOR(public.%)`, so its schema is not left to the migrating role's
+  search_path; btree_gist (000001) is created without one and is used only
+  through its operator classes. The migrations run as the database's
+  owner (the Helm release's migrate hook with the RDS master URL), which
+  creates either trusted extension; that RDS offers pg_trgm is from memory
+  and a tracker leaf (review:batch104). With the check off and on, the
+  equal-description refusal and `materials.gtin_taken` are as before
+  (TestExactChecksWithSimilarity); a change of a material's status at a
+  plant (S1a5) asks for no confirmation and its approval is not refused
+  (TestPlantStatusChangeNeedsNoConfirmation); the configuration keeps
+  `plant_statuses` and `duplicate_check` apart (TestSectionsApart).
 
 **Later** (the tracker's "later: material governance variants"): the check
 on a change of the description; across languages; the new material's

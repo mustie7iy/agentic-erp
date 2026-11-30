@@ -152,7 +152,8 @@ func (e *Endpoints) net(ctx context.Context, tx pgx.Tx, w *work) error {
 // shortage (shortage) sized by the plan's procedure, by period from the
 // days of its demand and receipts for a period procedure, every other
 // lot needed by the run's day. A period-sized line keeps its lots with
-// their days (Schedule) and the plan's day they were dated by; a line whose demand a receipt due later leaves
+// their days (Schedule) and the plan's day they were dated by
+// (PeriodLotDate); a line whose demand a receipt due later leaves
 // uncovered reports the receipts due late (ReceiptsLate).
 func sized(pl Plan, w *work, c counts) (Line, []lot, error) {
 	m := w.materials[pl.MaterialID]

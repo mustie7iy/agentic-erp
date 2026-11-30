@@ -723,6 +723,18 @@ specialist):
   their weeks' start, needed by the Mondays of the orders' weeks.
 - Left in the tracker's "later: MRP variants": the period's end as a
   lot's date and a factory calendar, beside the items left before.
+- Integration (batch 104S): migration 000521. The run's read gives a
+  line's `period_lot_date` in the statement that reads the line and its
+  lots (batch 103S's one-statement read, `withDetails`), so the line, its
+  day and its lots are of one state (`TestRunReadOneState`). Where the
+  company confirms later (S2j3), the later schedule line's quantity is a
+  lot of its own week, needed by that week's Monday, never before the
+  run's day, and a receipt due before the line's day covers it either way;
+  a material a plant status refuses for planning (S1a5) is left out, its
+  lots with it (`TestPlanningRunLaterLineAtPeriodStart`). An order item
+  delivered completely within its under-delivery tolerance (S1e3) is no
+  open receipt, and the period lot's quantity is the same whatever its
+  day (`TestPlanningRunUnderDeliveryToleranceAtPeriodStart`).
 
 ### Replenishment lead time (S2j2, 2026-11-25)
 

@@ -190,7 +190,6 @@ func TestLotSizingSame(t *testing.T) {
 		{"another minimum", LotSizing{Procedure: LotForLot, Minimum: s("50"), Rounding: s("10")}, false},
 		{"a minimum removed", LotSizing{Procedure: LotForLot, Rounding: s("10")}, false},
 		{"a maximum added", LotSizing{Procedure: LotForLot, Minimum: s("40"), Maximum: s("100"), Rounding: s("10")}, false},
-		{"another day for period lots", LotSizing{Procedure: LotForLot, LotDate: PeriodStart, Minimum: s("40"), Rounding: s("10")}, false},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			if got := base.same(c.other); got != c.want {
@@ -198,4 +197,10 @@ func TestLotSizingSame(t *testing.T) {
 			}
 		})
 	}
+	t.Run("another day for period lots", func(t *testing.T) {
+		weekly := LotSizing{Procedure: Weekly, LotDate: FirstRequirement, Rounding: s("10")}
+		if at := (LotSizing{Procedure: Weekly, LotDate: PeriodStart, Rounding: s("10")}); weekly.same(at) {
+			t.Errorf("got %v the same as %v, want two lot sizings", weekly, at)
+		}
+	})
 }

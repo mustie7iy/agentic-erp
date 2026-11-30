@@ -12,21 +12,48 @@ import (
 	"github.com/mustie7iy/agentic-erp/api/gen"
 	"github.com/mustie7iy/agentic-erp/internal/app"
 	"github.com/mustie7iy/agentic-erp/internal/app/apitest"
+	"github.com/mustie7iy/agentic-erp/internal/inventory"
 	"github.com/mustie7iy/agentic-erp/internal/platform/pagination"
 	"github.com/mustie7iy/agentic-erp/internal/platform/problem"
 )
 
 const calendar = "/v1/cycle-count-calendar"
 
-// today is the test companies' date: they set no time zone, so their day
-// is UTC's.
-func today() time.Time {
-	now := time.Now().UTC()
-	return time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, time.UTC)
+// calendarSetup is cycleSetup with the API's clock stopped at the moment
+// it starts, so every call of a count calendar test, the postings and
+// counts included, takes one company day, a run across midnight UTC too.
+func calendarSetup(t *testing.T) env {
+	t.Helper()
+	return stopped(t, cycleSetup(t))
+}
+
+// stopped is the env with the API's clock stopped now (calendarSetup).
+func stopped(t *testing.T, e env) env {
+	t.Helper()
+	e.now = time.Now().UTC()
+	e.API = apitest.NewWith(t, func(c *app.Config) { c.Now = func() time.Time { return e.now } })
+	return e
+}
+
+// today is the test companies' date on the stopped clock: they set no
+// time zone, so their day is UTC's.
+func (e env) today() time.Time {
+	return time.Date(e.now.Year(), e.now.Month(), e.now.Day(), 0, 0, 0, 0, time.UTC)
 }
 
 // offset is a day as "+n", n days after today.
-func offset(d time.Time) string { return fmt.Sprintf("+%d", int(d.Sub(today()).Hours()/24)) }
+func (e env) offset(d time.Time) string { return fmt.Sprintf("+%d", int(d.Sub(e.today()).Hours()/24)) }
+
+// calendarHandler is the inventory handler on the stopped clock shift
+// days on, as the API wires it.
+func (e env) calendarHandler(t *testing.T, shift int) *inventory.Endpoints {
+	t.Helper()
+	pages, err := pagination.NewCodec([]byte(strings.Repeat("p", 32)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return app.Inventory(app.Config{Pages: pages, Now: func() time.Time { return e.now.AddDate(0, 0, shift) }})
+}
 
 // calendarOf reads P1's calendar from today plus from to today plus to
 // with the clock shift days on (through the handler, as the API wires it)
@@ -34,22 +61,18 @@ func offset(d time.Time) string { return fmt.Sprintf("+%d", int(d.Sub(today()).H
 // the days as offsets from today.
 func (e env) calendarOf(t *testing.T, shift, from, to int, params gen.ListCycleCountCalendarParams) string {
 	t.Helper()
-	pages, err := pagination.NewCodec([]byte(strings.Repeat("p", 32)))
-	if err != nil {
-		t.Fatal(err)
-	}
-	h := app.Inventory(app.Config{Pages: pages, Now: func() time.Time { return time.Now().AddDate(0, 0, shift) }})
-	params.PlantID, params.From, params.To = e.p1, today().AddDate(0, 0, from), today().AddDate(0, 0, to)
+	h := e.calendarHandler(t, shift)
+	params.PlantID, params.From, params.To = e.p1, e.today().AddDate(0, 0, from), e.today().AddDate(0, 0, to)
 	var out []string
-	err = e.inRequest(t, func(ctx context.Context) error {
+	err := e.inRequest(t, func(ctx context.Context) error {
 		res, err := h.ListCycleCountCalendar(ctx, params)
 		if err != nil {
 			return err
 		}
 		for _, p := range res.(*gen.CycleCountCalendarPage).Items {
-			s := offset(p.PlannedOn) + " " + p.StorageLocationCode
+			s := e.offset(p.PlannedOn) + " " + p.StorageLocationCode
 			if due, ok := p.DueOn.Get(); ok {
-				s += " due" + offset(due)
+				s += " due" + e.offset(due)
 			}
 			if p.Status != "planned" {
 				s += " " + p.Status + " " + p.OpenCountNumber.Value
@@ -71,7 +94,7 @@ func (e env) calendarOf(t *testing.T, shift, from, to int, params gen.ListCycleC
 // an open count holds is shown once, on its next count's day, as count
 // open, and not planned again; the calendar filters.
 func TestCountCalendar(t *testing.T) {
-	e := cycleSetup(t)
+	e := calendarSetup(t)
 	e.post(t, "561", e.item("10", "EA", nil), e.item("4", "EA", map[string]any{"storage_location_id": e.s2}))
 	a := e.indicator(t, e.p1, "A", 30)
 	e.assign(t, e.bracket, a)
@@ -110,7 +133,7 @@ func TestCountCalendar(t *testing.T) {
 	})
 	t.Run("through the API", func(t *testing.T) {
 		page, _ := e.Must(200, "GET", fmt.Sprintf("%s?plant_id=%s&storage_location_id=%s&from=%s&to=%s", calendar, e.p1, e.s1,
-			today().AddDate(0, 0, 30).Format(time.DateOnly), today().AddDate(0, 0, 59).Format(time.DateOnly)), "", "")
+			e.today().AddDate(0, 0, 30).Format(time.DateOnly), e.today().AddDate(0, 0, 59).Format(time.DateOnly)), "", "")
 		items := rows(t, page, "items")
 		if len(items) != 1 {
 			t.Fatalf("days 30 to 59 at S1: got %v, want one", items)
@@ -119,8 +142,8 @@ func TestCountCalendar(t *testing.T) {
 		got := fmt.Sprintf("%v %v %v/%v %v %v %v %v %v %v %v %v", it["planned_on"], it["status"], it["plant_code"], it["storage_location_code"],
 			it["storage_location_name"], it["company_code"], it["material_description"], it["indicator_code"], it["interval_days"], it["due_on"],
 			it["last_counted_on"], it["open_count_id"])
-		day := today().AddDate(0, 0, 30).Format(time.DateOnly)
-		if want := fmt.Sprintf("%s planned P1/S1 Unit S1 2000 Machined bracket M10 A 30 %s %s <nil>", day, day, today().Format(time.DateOnly)); got != want {
+		day := e.today().AddDate(0, 0, 30).Format(time.DateOnly)
+		if want := fmt.Sprintf("%s planned P1/S1 Unit S1 2000 Machined bracket M10 A 30 %s %s <nil>", day, day, e.today().Format(time.DateOnly)); got != want {
 			t.Errorf("got %q, want %q", got, want)
 		}
 	})
@@ -144,8 +167,8 @@ func TestCountCalendar(t *testing.T) {
 // TestCountCalendarRefused: a range before today, ending before it
 // starts or longer than 92 days, and a plant that is none, are refused.
 func TestCountCalendarRefused(t *testing.T) {
-	e := cycleSetup(t)
-	day := func(n int) string { return today().AddDate(0, 0, n).Format(time.DateOnly) }
+	e := calendarSetup(t)
+	day := func(n int) string { return e.today().AddDate(0, 0, n).Format(time.DateOnly) }
 	for name, c := range map[string]struct {
 		plant       uuid.UUID
 		from, to    string
@@ -169,12 +192,12 @@ func TestCountCalendarRefused(t *testing.T) {
 // TestCountCalendarPages: the calendar pages by day, then stock row,
 // across a page boundary within a day and between days.
 func TestCountCalendarPages(t *testing.T) {
-	e := cycleSetup(t)
+	e := calendarSetup(t)
 	e.post(t, "561", e.item("10", "EA", nil), e.item("4", "EA", map[string]any{"storage_location_id": e.s2}))
 	e.assign(t, e.bracket, e.indicator(t, e.p1, "A", 1))
 	var seen []string
-	path := fmt.Sprintf("%s?plant_id=%s&from=%s&to=%s&page_size=1", calendar, e.p1, today().Format(time.DateOnly),
-		today().AddDate(0, 0, 2).Format(time.DateOnly))
+	path := fmt.Sprintf("%s?plant_id=%s&from=%s&to=%s&page_size=1", calendar, e.p1, e.today().Format(time.DateOnly),
+		e.today().AddDate(0, 0, 2).Format(time.DateOnly))
 	for token := ""; ; {
 		url := path
 		if token != "" {
@@ -186,7 +209,7 @@ func TestCountCalendarPages(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			seen = append(seen, offset(planned)+" "+fmt.Sprint(it["storage_location_code"]))
+			seen = append(seen, e.offset(planned)+" "+fmt.Sprint(it["storage_location_code"]))
 		}
 		next, ok := page["next_page_token"].(string)
 		if !ok {
@@ -203,11 +226,11 @@ func TestCountCalendarPages(t *testing.T) {
 // is answered as an error, none outside a unit of work, and its page size
 // is checked.
 func TestCountCalendarDatabaseFailures(t *testing.T) {
-	e := cycleSetup(t)
-	h := endpoints(t)
+	e := calendarSetup(t)
+	h := e.calendarHandler(t, 0)
 	e.post(t, "561", e.item("10", "EA", nil))
 	e.assign(t, e.bracket, e.indicator(t, e.p1, "A", 30))
-	params := gen.ListCycleCountCalendarParams{PlantID: e.p1, From: today(), To: today().AddDate(0, 0, 60)}
+	params := gen.ListCycleCountCalendarParams{PlantID: e.p1, From: e.today(), To: e.today().AddDate(0, 0, 60)}
 	call := func(ctx context.Context) error {
 		_, err := h.ListCycleCountCalendar(ctx, params)
 		return err
@@ -219,5 +242,21 @@ func TestCountCalendarDatabaseFailures(t *testing.T) {
 	params.PageSize = gen.NewOptInt32(0)
 	if p := problem.From(e.inRequest(t, call)); p.Code != "request.invalid_page_size" {
 		t.Errorf("page size 0: got %v, want request.invalid_page_size", p)
+	}
+}
+
+// TestCountCalendarAfterAReason (batch 104S integration: S2c4 × S2d3): a
+// count posted with a difference and its reason moves the material's
+// next planned count as any posted count does, to the count's day plus
+// the interval.
+func TestCountCalendarAfterAReason(t *testing.T) {
+	e := stopped(t, setupConfigured(t, withCountReasons, append([]string{"inventory.count_plan.write"}, countPerms...)...))
+	e.post(t, "561", e.item("10", "EA", nil))
+	e.assign(t, e.bracket, e.indicator(t, e.p1, "A", 30))
+	id := apitest.String(t, e.count(t, e.bracket), "id")
+	e.enterReasons(t, id, 200, [3]string{"1", "8", "DMG"})
+	e.postDiffs(t, id, 200)
+	if got, want := e.calendarOf(t, 0, 0, 61, gen.ListCycleCountCalendarParams{}), "+30 S1 due+30; +60 S1 due+30"; got != want {
+		t.Errorf("after a loss posted with its reason: got %q, want %q", got, want)
 	}
 }

@@ -148,8 +148,8 @@ func (e *Endpoints) checkPlan(ctx context.Context, le uuid.UUID, p Plan) error {
 // stock there, a lot sizing procedure (lot for lot unless named) with
 // the quantities it uses and the day its period lots are needed by (the
 // first requirement date unless named), a postable account of the
-// company; once per
-// material and plant (409 mrp.material_plan_exists). Audited.
+// company; once per material and plant (409 mrp.material_plan_exists).
+// Audited.
 func (e *Endpoints) CreatePlan(ctx context.Context, in PlanInput) (Plan, error) {
 	tx, p, err := reqctx.Request(ctx)
 	if err != nil {

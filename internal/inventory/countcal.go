@@ -103,19 +103,23 @@ func calendarRange(from, to, today time.Time) error {
 // plantToday reads an active plant of a company the caller may act in
 // (422 inventory.plant_invalid) and its company's date today.
 func (e *Endpoints) plantToday(ctx context.Context, id uuid.UUID) (tenancy.Unit, time.Time, error) {
+	plant, c, err := e.plantCompany(ctx, id)
+	return plant, c.day.Date, err
+}
+
+// plantCompany reads an active plant of a company the caller may act in
+// (422 inventory.plant_invalid) and its company (companyOf).
+func (e *Endpoints) plantCompany(ctx context.Context, id uuid.UUID) (tenancy.Unit, companyOf, error) {
 	r, err := e.read(ctx, nil, []uuid.UUID{id}, nil, nil)
 	if err != nil {
-		return tenancy.Unit{}, time.Time{}, err
+		return tenancy.Unit{}, companyOf{}, err
 	}
 	plant, err := r.plant(id)
 	if err != nil {
-		return tenancy.Unit{}, time.Time{}, err
+		return tenancy.Unit{}, companyOf{}, err
 	}
 	c, err := e.companyOf(ctx, plant.LegalEntityID)
-	if err != nil {
-		return tenancy.Unit{}, time.Time{}, err
-	}
-	return plant, c.day.Date, nil
+	return plant, c, err
 }
 
 // plannedAPI is a planned count as the API gives it.

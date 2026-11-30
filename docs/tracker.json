@@ -5874,6 +5874,13 @@
      },
      {
       "s": "T",
+      "t": "Confirm that the managed PostgreSQL service the cells will run on (RDS for PostgreSQL 17, deploy/terraform/modules/cell/rds.tf) offers the pg_trgm extension and lets the migrating role create it, as btree_gist is created, before the AWS phase: the similar descriptions check (S1b2) needs it (from memory: pg_trgm is a trusted contrib extension RDS supports; unconfirmed)",
+      "r": "db/migrations/000522_material_similar_duplicates.up.sql · deploy/terraform/modules/cell/rds.tf · ADR-0082 As built S1b2",
+      "src": "review:batch104",
+      "c": []
+     },
+     {
+      "s": "T",
       "t": "later: material governance variants: approval by plant or material type, a configurable approver role and multi-step policies, change pointers for downstream systems, mass changes; of the similar descriptions check: the check on a change of the description, across languages, the new material's further descriptions compared too, a manufacturer part number and its match, match profiles with weighted fields, the SAP load's materials checked, merging duplicates (after the plan's slices; product owner 2026-11-17; the fuzzy duplicate check split off as S1b2)",
       "r": "docs/design/plan-supply-chain.md §S1b, Later; §S1b2, Later",
       "src": "baseline",
