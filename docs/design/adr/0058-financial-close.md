@@ -359,6 +359,7 @@ open (`closing.task_blocked`) and for a manual task (409
 | `accruals_reversed` | every accrual of the company's close of the previous regular period that was posted is reversed (none, when there is no such close) | `closing.Ledger`, T64f |
 | `variances_explained` | every row of each configured basis that requires a comment has an accepted comment that is not stale (§9) | `closing`, T64i |
 | `depreciation_posted` | each covered ledger has a posted depreciation run for the period, has nothing a run would select, or has a posted run of a later period (each asset a run would select then a warning naming its catch-up; PO 2026-11-04) | `closing.Depreciation`, T64k, T64l |
+| `internal_orders_settled` | no released internal order of the company holds a balance up to the period in the leading ledger, as a settlement run of the period selects them, one settled up to a later period by a settlement in force left out (the result counts them and names up to 20 with what each holds) | `closing.Settlement`, T60p (ADR-0064) |
 
 A check is a statement about the moment it ran: the result is shown with
 its time, and sign-off runs every check again (§7). No check runs on its
@@ -1999,3 +2000,13 @@ default, for the product owner to overrule:
   the type `close` is certified on the model `erp-close` routes to only
   by a live run (ADR-0039; decision 14: one type, both tasks); that is
   its own tracker leaf, waiting for the live-evaluation key.
+
+**T60p (order settlement as a close task, ADR-0064 As built T60p).** A
+further check, `internal_orders_settled`, shaped as `depreciation_posted`
+is: the closing context reads controlling's published port
+`controlling.CloseChecks` through its port `closing.Settlement` (adapted
+in `internal/app`), so it stays a leaf. The check passes when no released
+internal order of the company holds a balance up to the close's period in
+the leading ledger, counting them and naming the first 20 by code with
+what each holds; it blocks the sign-off as every check does. ADR-0064's
+As built T60p records what counts and the defaults.

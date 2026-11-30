@@ -4349,7 +4349,7 @@ adapts, and no context reads it. Its template is configuration (T64a):
 with a `check` this build runs exactly when the kind is `check`; each
 slice that builds a check adds it: `no_parked_entries` and
 `revaluation_posted` from T64c, `variances_explained` from T64i,
-`depreciation_posted` from T64k), a `due_day` (business days after the
+`depreciation_posted` from T64k, `internal_orders_settled` from T60p), a `due_day` (business days after the
 period's last day, -31 to 31, 0 that day itself), `depends_on` (other
 tasks of the template, each once, without a cycle, and given to every
 company the dependent task is) and optional `companies` (only these
@@ -4418,7 +4418,10 @@ latest posted depreciation run of the period or, without one, how many
 assets a run would select and the latest posted run of a later period;
 for any check, its warnings, counted, the first 20 named: from T64l,
 `depreciation_catch_up` for each asset a run of the period would select
-in a ledger whose later period's run posted, with its catch-up), names included as they were then. The four are set together, on a
+in a ledger whose later period's run posted, with its catch-up; for
+`internal_orders_settled` (T60p, ADR-0064 As built), the count of the
+company's released internal orders holding a balance up to the period in
+the leading ledger and the first 20 by code with what each held), names included as they were then. The four are set together, on a
 check task only (`close_task_checked`), never when the task is created,
 and once recorded are replaced by the next check, never removed
 (`closing.check_close_task`). A check task is `done` only while its latest

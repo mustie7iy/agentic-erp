@@ -26633,6 +26633,62 @@ func (s *CloseCheckAccrual) SetJournalEntryNumber(val OptString) {
 	s.JournalEntryNumber = val
 }
 
+// An internal order an `internal_orders_settled` check found holding costs unsettled up to the close's
+// period (`GET /v1/internal-orders/{id}`), as it was when the check ran (ADR-0064 As built T60p).
+// Ref: #/components/schemas/CloseCheckInternalOrder
+type CloseCheckInternalOrder struct {
+	// The internal order.
+	InternalOrderID uuid.UUID `json:"internal_order_id"`
+	// Its code, unique in its company.
+	InternalOrderCode string `json:"internal_order_code"`
+	// Its name.
+	InternalOrderName string `json:"internal_order_name"`
+	// What it held up to the period then: the total of its accounts' balances in the company's local
+	// currency, debit positive, which a settlement of the period would move
+	// (`GET /v1/internal-orders/{id}/balances`).
+	Unsettled Money `json:"unsettled"`
+}
+
+// GetInternalOrderID returns the value of InternalOrderID.
+func (s *CloseCheckInternalOrder) GetInternalOrderID() uuid.UUID {
+	return s.InternalOrderID
+}
+
+// GetInternalOrderCode returns the value of InternalOrderCode.
+func (s *CloseCheckInternalOrder) GetInternalOrderCode() string {
+	return s.InternalOrderCode
+}
+
+// GetInternalOrderName returns the value of InternalOrderName.
+func (s *CloseCheckInternalOrder) GetInternalOrderName() string {
+	return s.InternalOrderName
+}
+
+// GetUnsettled returns the value of Unsettled.
+func (s *CloseCheckInternalOrder) GetUnsettled() Money {
+	return s.Unsettled
+}
+
+// SetInternalOrderID sets the value of InternalOrderID.
+func (s *CloseCheckInternalOrder) SetInternalOrderID(val uuid.UUID) {
+	s.InternalOrderID = val
+}
+
+// SetInternalOrderCode sets the value of InternalOrderCode.
+func (s *CloseCheckInternalOrder) SetInternalOrderCode(val string) {
+	s.InternalOrderCode = val
+}
+
+// SetInternalOrderName sets the value of InternalOrderName.
+func (s *CloseCheckInternalOrder) SetInternalOrderName(val string) {
+	s.InternalOrderName = val
+}
+
+// SetUnsettled sets the value of Unsettled.
+func (s *CloseCheckInternalOrder) SetUnsettled(val Money) {
+	s.Unsettled = val
+}
+
 // A covered ledger as a `revaluation_posted`, a `depreciation_posted` or a `carry_forward_current`
 // check found it, or a covered ledger's period as a `depreciation_year_posted` check found it
 // (ADR-0060 §8).
@@ -27028,6 +27084,15 @@ type CloseCheckResult struct {
 	// `accruals_decided` and `accruals_reversed`: the first 20 of them, oldest first; absent for another
 	// check.
 	Accruals []CloseCheckAccrual `json:"accruals"`
+	// `internal_orders_settled` (ADR-0064 As built T60p): how many of the company's released internal
+	// orders hold a balance on an account up to the close's fiscal year and period in the leading ledger,
+	// as a settlement run of the period selects them (`POST /v1/internal-order-settlement-runs/preview`),
+	// leaving out an order settled up to a later period by a settlement not reversed; absent for another
+	// check.
+	InternalOrdersCount OptInt32 `json:"internal_orders_count"`
+	// `internal_orders_settled`: the first 20 of them by code (`internal_orders_count` says how many there
+	// are); absent for another check.
+	InternalOrders []CloseCheckInternalOrder `json:"internal_orders"`
 }
 
 // GetCheck returns the value of Check.
@@ -27125,6 +27190,16 @@ func (s *CloseCheckResult) GetAccruals() []CloseCheckAccrual {
 	return s.Accruals
 }
 
+// GetInternalOrdersCount returns the value of InternalOrdersCount.
+func (s *CloseCheckResult) GetInternalOrdersCount() OptInt32 {
+	return s.InternalOrdersCount
+}
+
+// GetInternalOrders returns the value of InternalOrders.
+func (s *CloseCheckResult) GetInternalOrders() []CloseCheckInternalOrder {
+	return s.InternalOrders
+}
+
 // SetCheck sets the value of Check.
 func (s *CloseCheckResult) SetCheck(val string) {
 	s.Check = val
@@ -27218,6 +27293,16 @@ func (s *CloseCheckResult) SetAccrualsCount(val OptInt32) {
 // SetAccruals sets the value of Accruals.
 func (s *CloseCheckResult) SetAccruals(val []CloseCheckAccrual) {
 	s.Accruals = val
+}
+
+// SetInternalOrdersCount sets the value of InternalOrdersCount.
+func (s *CloseCheckResult) SetInternalOrdersCount(val OptInt32) {
+	s.InternalOrdersCount = val
+}
+
+// SetInternalOrders sets the value of InternalOrders.
+func (s *CloseCheckResult) SetInternalOrders(val []CloseCheckInternalOrder) {
+	s.InternalOrders = val
 }
 
 // A variance report row a `variances_explained` check found unexplained: it requires a comment and has

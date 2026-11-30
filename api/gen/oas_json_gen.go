@@ -62257,6 +62257,151 @@ func (s *CloseCheckAccrual) UnmarshalJSON(data []byte) error {
 }
 
 // Encode implements json.Marshaler.
+func (s *CloseCheckInternalOrder) Encode(e *jx.Encoder) {
+	e.ObjStart()
+	s.encodeFields(e)
+	e.ObjEnd()
+}
+
+// encodeFields encodes fields.
+func (s *CloseCheckInternalOrder) encodeFields(e *jx.Encoder) {
+	{
+		e.FieldStart("internal_order_id")
+		json.EncodeUUID(e, s.InternalOrderID)
+	}
+	{
+		e.FieldStart("internal_order_code")
+		e.Str(s.InternalOrderCode)
+	}
+	{
+		e.FieldStart("internal_order_name")
+		e.Str(s.InternalOrderName)
+	}
+	{
+		e.FieldStart("unsettled")
+		s.Unsettled.Encode(e)
+	}
+}
+
+var jsonFieldsNameOfCloseCheckInternalOrder = [4]string{
+	0: "internal_order_id",
+	1: "internal_order_code",
+	2: "internal_order_name",
+	3: "unsettled",
+}
+
+// Decode decodes CloseCheckInternalOrder from json.
+func (s *CloseCheckInternalOrder) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode CloseCheckInternalOrder to nil")
+	}
+	var requiredBitSet [1]uint8
+
+	if err := d.ObjBytes(func(d *jx.Decoder, k []byte) error {
+		switch string(k) {
+		case "internal_order_id":
+			requiredBitSet[0] |= 1 << 0
+			if err := func() error {
+				v, err := json.DecodeUUID(d)
+				s.InternalOrderID = v
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"internal_order_id\"")
+			}
+		case "internal_order_code":
+			requiredBitSet[0] |= 1 << 1
+			if err := func() error {
+				v, err := d.Str()
+				s.InternalOrderCode = string(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"internal_order_code\"")
+			}
+		case "internal_order_name":
+			requiredBitSet[0] |= 1 << 2
+			if err := func() error {
+				v, err := d.Str()
+				s.InternalOrderName = string(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"internal_order_name\"")
+			}
+		case "unsettled":
+			requiredBitSet[0] |= 1 << 3
+			if err := func() error {
+				if err := s.Unsettled.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"unsettled\"")
+			}
+		default:
+			return d.Skip()
+		}
+		return nil
+	}); err != nil {
+		return errors.Wrap(err, "decode CloseCheckInternalOrder")
+	}
+	// Validate required fields.
+	var failures []validate.FieldError
+	for i, mask := range [1]uint8{
+		0b00001111,
+	} {
+		if result := (requiredBitSet[i] & mask) ^ mask; result != 0 {
+			// Mask only required fields and check equality to mask using XOR.
+			//
+			// If XOR result is not zero, result is not equal to expected, so some fields are missed.
+			// Bits of fields which would be set are actually bits of missed fields.
+			missed := bits.OnesCount8(result)
+			for bitN := 0; bitN < missed; bitN++ {
+				bitIdx := bits.TrailingZeros8(result)
+				fieldIdx := i*8 + bitIdx
+				var name string
+				if fieldIdx < len(jsonFieldsNameOfCloseCheckInternalOrder) {
+					name = jsonFieldsNameOfCloseCheckInternalOrder[fieldIdx]
+				} else {
+					name = strconv.Itoa(fieldIdx)
+				}
+				failures = append(failures, validate.FieldError{
+					Name:  name,
+					Error: validate.ErrFieldRequired,
+				})
+				// Reset bit.
+				result &^= 1 << bitIdx
+			}
+		}
+	}
+	if len(failures) > 0 {
+		return &validate.Error{Fields: failures}
+	}
+
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s *CloseCheckInternalOrder) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *CloseCheckInternalOrder) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode implements json.Marshaler.
 func (s *CloseCheckLedger) Encode(e *jx.Encoder) {
 	e.ObjStart()
 	s.encodeFields(e)
@@ -62962,9 +63107,25 @@ func (s *CloseCheckResult) encodeFields(e *jx.Encoder) {
 			e.ArrEnd()
 		}
 	}
+	{
+		if s.InternalOrdersCount.Set {
+			e.FieldStart("internal_orders_count")
+			s.InternalOrdersCount.Encode(e)
+		}
+	}
+	{
+		if s.InternalOrders != nil {
+			e.FieldStart("internal_orders")
+			e.ArrStart()
+			for _, elem := range s.InternalOrders {
+				elem.Encode(e)
+			}
+			e.ArrEnd()
+		}
+	}
 }
 
-var jsonFieldsNameOfCloseCheckResult = [19]string{
+var jsonFieldsNameOfCloseCheckResult = [21]string{
 	0:  "check",
 	1:  "passed",
 	2:  "checked_at",
@@ -62984,6 +63145,8 @@ var jsonFieldsNameOfCloseCheckResult = [19]string{
 	16: "previous_close_id",
 	17: "accruals_count",
 	18: "accruals",
+	19: "internal_orders_count",
+	20: "internal_orders",
 }
 
 // Decode decodes CloseCheckResult from json.
@@ -63234,6 +63397,33 @@ func (s *CloseCheckResult) Decode(d *jx.Decoder) error {
 				return nil
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"accruals\"")
+			}
+		case "internal_orders_count":
+			if err := func() error {
+				s.InternalOrdersCount.Reset()
+				if err := s.InternalOrdersCount.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"internal_orders_count\"")
+			}
+		case "internal_orders":
+			if err := func() error {
+				s.InternalOrders = make([]CloseCheckInternalOrder, 0)
+				if err := d.Arr(func(d *jx.Decoder) error {
+					var elem CloseCheckInternalOrder
+					if err := elem.Decode(d); err != nil {
+						return err
+					}
+					s.InternalOrders = append(s.InternalOrders, elem)
+					return nil
+				}); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"internal_orders\"")
 			}
 		default:
 			return d.Skip()
