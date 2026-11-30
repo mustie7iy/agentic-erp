@@ -5,7 +5,6 @@ import (
 	"fmt"
 
 	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5"
 
 	"github.com/mustie7iy/agentic-erp/internal/ledger"
 	"github.com/mustie7iy/agentic-erp/internal/money"
@@ -36,9 +35,8 @@ type Unsettled struct {
 
 // Unsettled reads the legal entity's released internal orders that hold a
 // balance on an account up to the fiscal year and period in the leading
-// ledger, as a settlement run of the period selects them (selectOrders,
-// through the same ledger read), and names the first limit of them by
-// code. A settlement up to the period, single or a run's, leaves its order
+// ledger, through a settlement run's own selection (runSelection), and
+// names the first limit of them by code. A settlement up to the period, single or a run's, leaves its order
 // nothing there, and its reversal gives it back. An order settled up to a
 // later period by a settlement in force is left out: that settlement moved
 // what it held up to this period too, and one of this period is refused
@@ -57,37 +55,13 @@ func (CloseChecks) Unsettled(ctx context.Context, legalEntity uuid.UUID, fiscalY
 	if !access.Allows(legalEntity) {
 		return Unsettled{}, fmt.Errorf("controlling: unsettled orders of %s: not a company the caller may act in", legalEntity)
 	}
-	rows, _ := tx.Query(ctx, `SELECT o.id, o.code, o.name FROM controlling.internal_order o
-		WHERE o.legal_entity_id = $1 AND o.status = 'released'
-			AND NOT EXISTS (SELECT FROM controlling.order_settlement s WHERE s.tenant_id = o.tenant_id AND s.internal_order_id = o.id
-				AND (s.fiscal_year, s.fiscal_period) > ($2, $3::smallint)
-				AND NOT EXISTS (SELECT FROM controlling.order_settlement_reversal r WHERE r.tenant_id = s.tenant_id AND r.settlement_id = s.id))
-		ORDER BY o.code`, legalEntity, fiscalYear, period)
-	orders, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (UnsettledOrder, error) {
-		var o UnsettledOrder
-		return o, r.Scan(&o.ID, &o.Code, &o.Name)
-	})
+	cs, err := runSelection(ctx, tx, ledger.AssignmentBalances{}, legalEntity, ledger.PeriodKey{FiscalYear: fiscalYear, Period: period}, nil, true)
 	if err != nil {
-		return Unsettled{}, fmt.Errorf("controlling: released orders of %s: %w", legalEntity, err)
+		return Unsettled{}, fmt.Errorf("controlling: unsettled orders of %s: %w", legalEntity, err)
 	}
-	ids := make([]uuid.UUID, len(orders))
-	for i, o := range orders {
-		ids[i] = o.ID
-	}
-	held, err := ledger.AssignmentBalances{}.UnsettledOrders(ctx, legalEntity, ids, ledger.PeriodKey{FiscalYear: fiscalYear, Period: period})
-	if err != nil {
-		return Unsettled{}, fmt.Errorf("controlling: unsettled balances of the orders of %s: %w", legalEntity, err)
-	}
-	var out Unsettled
-	for _, o := range orders {
-		u, ok := held[o.ID]
-		if !ok {
-			continue
-		}
-		if out.Count++; len(out.Orders) < limit {
-			o.Amount = u.Amount
-			out.Orders = append(out.Orders, o)
-		}
+	out := Unsettled{Count: len(cs)}
+	for _, c := range cs[:min(len(cs), max(limit, 0))] {
+		out.Orders = append(out.Orders, UnsettledOrder{ID: c.order.ID, Code: c.order.Code, Name: c.order.Name, Amount: c.unsettled.Amount})
 	}
 	return out, nil
 }

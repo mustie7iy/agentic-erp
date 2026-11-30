@@ -1609,6 +1609,24 @@ period, stated from memory for the specialist to confirm.
      preview shows them; no new permission (`checkCloseTask` keeps
      `closing.close.manage`; reading the orders needs
      `controlling.order.read` as before).
+  6. The check reads without locks. The sign-off holds the close FOR
+     UPDATE and requires each covered period closed, so no settlement,
+     run batch, posting or reversal of a settlement of the period can
+     change what it read. Two writes are not serialised with it: a
+     posting into an earlier period still open, and the reversal of a
+     later period's settlement, which brings back an order default 2
+     left out. Both reach a state the same writes reach one step after
+     the sign-off commits (it locks the close's period only), and the
+     next period's settlement moves everything such an order holds, so a
+     lock would not strengthen what the sign-off states (ADR-0058 §6: a
+     check is a statement about the moment it ran). Taking the orders
+     FOR SHARE in the sign-off would also invert the order settlements
+     lock in (the order FOR UPDATE, then the period).
+- **One selection.** The check and a run share `runSelection`
+  (settlementrun.go): the run's orders named or released holding a
+  balance, the check passing `laterLeftOut` for default 2, so a change
+  of the run's selection (by order type, in the leaf's remainder) moves
+  the check with it.
 - **Agents.** `checkCloseTask`, `settleInternalOrder`,
   `startInternalOrderSettlementRun` and the reversals are on the close
   agent's never list already (`closeagent.Never`, TestNever) and

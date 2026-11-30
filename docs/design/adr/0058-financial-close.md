@@ -359,6 +359,7 @@ open (`closing.task_blocked`) and for a manual task (409
 | `accruals_reversed` | every accrual of the company's close of the previous regular period that was posted is reversed (none, when there is no such close) | `closing.Ledger`, T64f |
 | `variances_explained` | every row of each configured basis that requires a comment has an accepted comment that is not stale (§9) | `closing`, T64i |
 | `depreciation_posted` | each covered ledger has a posted depreciation run for the period, has nothing a run would select, or has a posted run of a later period (each asset a run would select then a warning naming its catch-up; PO 2026-11-04) | `closing.Depreciation`, T64k, T64l |
+| `internal_orders_settled` | no released internal order of the company holds a balance up to the period in the leading ledger, as a settlement run of the period selects them, one settled up to a later period by a settlement in force left out (the result counts them and names up to 20 with what each holds) | `closing.Settlement`, T60o (ADR-0064) |
 
 A check is a statement about the moment it ran: the result is shown with
 its time, and sign-off runs every check again (§7). No check runs on its
