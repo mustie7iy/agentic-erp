@@ -28,15 +28,17 @@ import (
 // they are, so what was ordered is still received and issued.
 
 // plantView is a plant as a change compares it: its storage locations in
-// the order they are read in, and the material's status there.
+// the order they are read in, the material's status there and its
+// planned delivery time in days (As built S2l2; 0 for none).
 type plantView struct {
 	Locations         []uuid.UUID
 	Status, ValidFrom string
+	Delivery          int32
 }
 
 // equal reports whether two plants are alike.
 func (p plantView) equal(o plantView) bool {
-	return p.Status == o.Status && p.ValidFrom == o.ValidFrom && slices.Equal(p.Locations, o.Locations)
+	return p.Status == o.Status && p.ValidFrom == o.ValidFrom && p.Delivery == o.Delivery && slices.Equal(p.Locations, o.Locations)
 }
 
 // statuses are the view's plants with a status, as the audit names them:
@@ -82,8 +84,10 @@ func checkPlantStatuses(lists config.Materials, plants []PlantInput) error {
 // status each one that names none keeps: its plant's, with its valid-from
 // day, none for a plant the material is not at; only an explicit null
 // lifts a status, so a change of a plant's storage locations never lifts
-// one unseen. A valid-from day without a status value is refused (422
-// materials.invalid_plant_status naming plants[i].status_valid_from).
+// one unseen. A plant's planned delivery time is kept alike (As built
+// S2l2): only an explicit null removes it. A valid-from day without a
+// status value is refused (422 materials.invalid_plant_status naming
+// plants[i].status_valid_from).
 func keptStatuses(m Material, plants []PlantInput) ([]PlantInput, error) {
 	out := make([]PlantInput, len(plants))
 	for i, p := range plants {
@@ -91,10 +95,14 @@ func keptStatuses(m Material, plants []PlantInput) ([]PlantInput, error) {
 			return nil, problem.Invalid("materials.invalid_plant_status", fmt.Sprintf("plants[%d].status_valid_from", i),
 				"A valid-from day is given with the plant's status.")
 		}
-		if have, ok := m.Plant(p.PlantID); ok && p.KeepStatus {
+		have, ok := m.Plant(p.PlantID)
+		if ok && p.KeepStatus {
 			p.Status, p.StatusValidFrom = have.Status, have.StatusValidFrom
 		}
-		p.KeepStatus = false
+		if ok && p.KeepPlannedDelivery {
+			p.PlannedDeliveryDays = have.PlannedDeliveryDays
+		}
+		p.KeepStatus, p.KeepPlannedDelivery = false, false
 		out[i] = p
 	}
 	return out, nil

@@ -78607,6 +78607,9 @@ type MaterialChangePlant struct {
 	Status OptString `json:"status"`
 	// The day the status is in force from; at once when absent.
 	StatusValidFrom OptDate `json:"status_valid_from"`
+	// The planned delivery time in calendar days the change gives the material at the plant (ADR-0084 As
+	// built S2l2); none when absent.
+	PlannedDeliveryDays OptInt32 `json:"planned_delivery_days"`
 }
 
 // GetPlantID returns the value of PlantID.
@@ -78644,6 +78647,11 @@ func (s *MaterialChangePlant) GetStatusValidFrom() OptDate {
 	return s.StatusValidFrom
 }
 
+// GetPlannedDeliveryDays returns the value of PlannedDeliveryDays.
+func (s *MaterialChangePlant) GetPlannedDeliveryDays() OptInt32 {
+	return s.PlannedDeliveryDays
+}
+
 // SetPlantID sets the value of PlantID.
 func (s *MaterialChangePlant) SetPlantID(val uuid.UUID) {
 	s.PlantID = val
@@ -78677,6 +78685,11 @@ func (s *MaterialChangePlant) SetStatus(val OptString) {
 // SetStatusValidFrom sets the value of StatusValidFrom.
 func (s *MaterialChangePlant) SetStatusValidFrom(val OptDate) {
 	s.StatusValidFrom = val
+}
+
+// SetPlannedDeliveryDays sets the value of PlannedDeliveryDays.
+func (s *MaterialChangePlant) SetPlannedDeliveryDays(val OptInt32) {
+	s.PlannedDeliveryDays = val
 }
 
 // What a material change asks for: the fields it sets, absent when it leaves them. A create's names
@@ -80959,6 +80972,9 @@ type MaterialPlant struct {
 	StorageLocations []MaterialStorageLocation `json:"storage_locations"`
 	// The material's status at the plant (As built S1a5); absent when it has none.
 	Status OptMaterialPlantStatus `json:"status"`
+	// The material's planned delivery time at the plant, in calendar days (ADR-0084 As built S2l2), which
+	// the planning run dates its proposals back by; absent when it has none.
+	PlannedDeliveryDays OptInt32 `json:"planned_delivery_days"`
 }
 
 // GetPlantID returns the value of PlantID.
@@ -80996,6 +81012,11 @@ func (s *MaterialPlant) GetStatus() OptMaterialPlantStatus {
 	return s.Status
 }
 
+// GetPlannedDeliveryDays returns the value of PlannedDeliveryDays.
+func (s *MaterialPlant) GetPlannedDeliveryDays() OptInt32 {
+	return s.PlannedDeliveryDays
+}
+
 // SetPlantID sets the value of PlantID.
 func (s *MaterialPlant) SetPlantID(val uuid.UUID) {
 	s.PlantID = val
@@ -81031,6 +81052,11 @@ func (s *MaterialPlant) SetStatus(val OptMaterialPlantStatus) {
 	s.Status = val
 }
 
+// SetPlannedDeliveryDays sets the value of PlannedDeliveryDays.
+func (s *MaterialPlant) SetPlannedDeliveryDays(val OptInt32) {
+	s.PlannedDeliveryDays = val
+}
+
 // A plant a material is extended to, with the storage locations it is kept in there.
 // Ref: #/components/schemas/MaterialPlantInput
 type MaterialPlantInput struct {
@@ -81051,6 +81077,13 @@ type MaterialPlantInput struct {
 	// The plant company's day the status is in force from; at once when absent. Given only with a `status`
 	// value (422 `materials.invalid_plant_status`).
 	StatusValidFrom OptDate `json:"status_valid_from"`
+	// The material's planned delivery time at the plant (ADR-0084 As built S2l2; SAP MARC's PLIFZ, from
+	// memory): the calendar days an order of it takes to arrive. The planning run dates its proposals of
+	// the material at the plant back from the day each is needed by it (`MrpRunLine.order_by`). A
+	// creation's plant has none when it is absent or null. In a change, absent keeps the one the plant
+	// has, as `status` is kept; null removes it, which the change shows
+	// (`MaterialChangePlant.planned_delivery_days` absent) for its approval.
+	PlannedDeliveryDays OptNilInt32 `json:"planned_delivery_days"`
 }
 
 // GetPlantID returns the value of PlantID.
@@ -81073,6 +81106,11 @@ func (s *MaterialPlantInput) GetStatusValidFrom() OptDate {
 	return s.StatusValidFrom
 }
 
+// GetPlannedDeliveryDays returns the value of PlannedDeliveryDays.
+func (s *MaterialPlantInput) GetPlannedDeliveryDays() OptNilInt32 {
+	return s.PlannedDeliveryDays
+}
+
 // SetPlantID sets the value of PlantID.
 func (s *MaterialPlantInput) SetPlantID(val uuid.UUID) {
 	s.PlantID = val
@@ -81091,6 +81129,11 @@ func (s *MaterialPlantInput) SetStatus(val OptNilString) {
 // SetStatusValidFrom sets the value of StatusValidFrom.
 func (s *MaterialPlantInput) SetStatusValidFrom(val OptDate) {
 	s.StatusValidFrom = val
+}
+
+// SetPlannedDeliveryDays sets the value of PlannedDeliveryDays.
+func (s *MaterialPlantInput) SetPlannedDeliveryDays(val OptNilInt32) {
+	s.PlannedDeliveryDays = val
 }
 
 // A material's status at a plant (ADR-0082 As built S1a5; SAP MARC's MMSTA and MMSTD with T141's
@@ -86401,6 +86444,22 @@ type MrpRunLine struct {
 	RequisitionID OptUUID `json:"requisition_id"`
 	// That requisition's number.
 	RequisitionNumber OptString `json:"requisition_number"`
+	// The material's planned delivery time at the plant, in calendar days, that the run dated the proposal
+	// back by (`MaterialPlant.planned_delivery_days`, ADR-0084 As built S2l2). Absent when the material
+	// has none there, and on a line of a run before; the proposal is then dated as before, with no
+	// `order_by`.
+	PlannedDeliveryDays OptInt32 `json:"planned_delivery_days"`
+	// The day the requisition must be ordered by for its first lot to arrive by the day it is needed (the
+	// requisition's `needed_by`, which stays that day): that day less `planned_delivery_days` calendar
+	// days, or the run's day when that is earlier. Absent without a shortage or without a planned delivery
+	// time.
+	OrderBy OptDate `json:"order_by"`
+	// What of the proposal its planned delivery time cannot bring by the day it is needed, ordered on the
+	// run's day: the lots whose day less `planned_delivery_days` is before the run's day (dated `order_by`
+	// the run's day), the whole proposal for a procedure whose lots are needed by the run's day. The run
+	// proposed them regardless, needed by their day, for a buyer to expedite. Absent when every lot can
+	// arrive in time, and without a planned delivery time.
+	ProposedLate OptQuantity `json:"proposed_late"`
 }
 
 // GetMaterialID returns the value of MaterialID.
@@ -86483,6 +86542,21 @@ func (s *MrpRunLine) GetRequisitionNumber() OptString {
 	return s.RequisitionNumber
 }
 
+// GetPlannedDeliveryDays returns the value of PlannedDeliveryDays.
+func (s *MrpRunLine) GetPlannedDeliveryDays() OptInt32 {
+	return s.PlannedDeliveryDays
+}
+
+// GetOrderBy returns the value of OrderBy.
+func (s *MrpRunLine) GetOrderBy() OptDate {
+	return s.OrderBy
+}
+
+// GetProposedLate returns the value of ProposedLate.
+func (s *MrpRunLine) GetProposedLate() OptQuantity {
+	return s.ProposedLate
+}
+
 // SetMaterialID sets the value of MaterialID.
 func (s *MrpRunLine) SetMaterialID(val uuid.UUID) {
 	s.MaterialID = val
@@ -86563,6 +86637,21 @@ func (s *MrpRunLine) SetRequisitionNumber(val OptString) {
 	s.RequisitionNumber = val
 }
 
+// SetPlannedDeliveryDays sets the value of PlannedDeliveryDays.
+func (s *MrpRunLine) SetPlannedDeliveryDays(val OptInt32) {
+	s.PlannedDeliveryDays = val
+}
+
+// SetOrderBy sets the value of OrderBy.
+func (s *MrpRunLine) SetOrderBy(val OptDate) {
+	s.OrderBy = val
+}
+
+// SetProposedLate sets the value of ProposedLate.
+func (s *MrpRunLine) SetProposedLate(val OptQuantity) {
+	s.ProposedLate = val
+}
+
 // A lot a run proposed by period: an item of the requisition proposed.
 // Ref: #/components/schemas/MrpRunLot
 type MrpRunLot struct {
@@ -86571,6 +86660,10 @@ type MrpRunLot struct {
 	// The day the plant needs it by (a company day): its period's first requirement date, or its period's
 	// first day (the run's day when that is later) by the line's `period_lot_date` `period_start`.
 	NeededBy time.Time `json:"needed_by"`
+	// The day it must be ordered by to arrive by `needed_by`: that day less the line's
+	// `planned_delivery_days`, or the run's day when that is earlier (the lot then counts in the line's
+	// `proposed_late`). Absent when the line has no planned delivery time.
+	OrderBy OptDate `json:"order_by"`
 }
 
 // GetQuantity returns the value of Quantity.
@@ -86583,6 +86676,11 @@ func (s *MrpRunLot) GetNeededBy() time.Time {
 	return s.NeededBy
 }
 
+// GetOrderBy returns the value of OrderBy.
+func (s *MrpRunLot) GetOrderBy() OptDate {
+	return s.OrderBy
+}
+
 // SetQuantity sets the value of Quantity.
 func (s *MrpRunLot) SetQuantity(val Quantity) {
 	s.Quantity = val
@@ -86591,6 +86689,11 @@ func (s *MrpRunLot) SetQuantity(val Quantity) {
 // SetNeededBy sets the value of NeededBy.
 func (s *MrpRunLot) SetNeededBy(val time.Time) {
 	s.NeededBy = val
+}
+
+// SetOrderBy sets the value of OrderBy.
+func (s *MrpRunLot) SetOrderBy(val OptDate) {
+	s.OrderBy = val
 }
 
 // One page of planning runs.

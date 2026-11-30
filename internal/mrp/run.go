@@ -53,7 +53,11 @@ type RunError struct {
 // procedures and on a line of a server before); and the
 // receipts due after the first day the stock and the receipts due by
 // then do not cover the demand, which could be brought forward to it
-// (ReceiptsLate, nil when none is, dated.go).
+// (ReceiptsLate, nil when none is, dated.go); and the material's planned
+// delivery time at the plant it dated the proposal back by, the day its
+// first lot must be ordered by, and what of the proposal cannot arrive in
+// time (PlannedDeliveryDays, OrderBy, ProposedLate, delivery.go; nil
+// without one).
 type Line struct {
 	MaterialID                                      uuid.UUID
 	Unit                                            string
@@ -63,14 +67,19 @@ type Line struct {
 	RequisitionID                                   *uuid.UUID
 	RequisitionNumber                               *string
 	ReceiptsLate, PeriodLotDate                     *string
+	PlannedDeliveryDays                             *int32
+	OrderBy                                         *time.Time
+	ProposedLate                                    *string
 	Schedule                                        []LotDue
 }
 
 // LotDue is a lot a run proposed by period: its quantity in the line's
-// unit, as a plain decimal, and the day it is needed by.
+// unit, as a plain decimal, the day it is needed by and, on a line dated
+// back by a planned delivery time, the day it must be ordered by.
 type LotDue struct {
 	Quantity string
 	NeededBy time.Time
+	OrderBy  *time.Time
 }
 
 // Replacement is an earlier run's proposal a run cancelled.
@@ -169,24 +178,30 @@ func withDetails(ctx context.Context, tx pgx.Tx, runs []Run) error {
 			trim_scale(l.stock)::text, trim_scale(l.receipts)::text, trim_scale(l.shortage)::text, l.requisition_id, l.requisition_number, l.lot_size,
 			-- a line of a server before lot sizing proposed its shortage in one lot (000486)
 			trim_scale(COALESCE(l.proposed, l.shortage))::text, CASE WHEN l.requisition_id IS NOT NULL THEN COALESCE(l.lots, 1) END,
-			trim_scale(l.receipts_late)::text, l.period_lot_date,
+			trim_scale(l.receipts_late)::text, l.period_lot_date, l.planned_delivery_days, l.order_by, trim_scale(l.proposed_late)::text,
 			ARRAY(SELECT trim_scale(x.quantity)::text FROM mrp.run_line_lot x WHERE x.tenant_id = l.tenant_id AND x.run_id = l.run_id
 				AND x.material_id = l.material_id ORDER BY x.lot_no),
 			ARRAY(SELECT x.needed_by FROM mrp.run_line_lot x WHERE x.tenant_id = l.tenant_id AND x.run_id = l.run_id
+				AND x.material_id = l.material_id ORDER BY x.lot_no),
+			ARRAY(SELECT x.order_by FROM mrp.run_line_lot x WHERE x.tenant_id = l.tenant_id AND x.run_id = l.run_id
 				AND x.material_id = l.material_id ORDER BY x.lot_no)
 		FROM mrp.run_line l WHERE l.run_id = ANY($1) ORDER BY l.run_id, l.material_id`, ids)
 	var run uuid.UUID
 	var l Line
 	var quantities []string
 	var days []time.Time
+	var orderBy []*time.Time
 	if _, err := pgx.ForEachRow(rows, []any{&run, &l.MaterialID, &l.Unit, &l.ReorderPoint, &l.Demand, &l.Stock, &l.Receipts, &l.Shortage,
-		&l.RequisitionID, &l.RequisitionNumber, &l.LotSize, &l.Proposed, &l.Lots, &l.ReceiptsLate, &l.PeriodLotDate, &quantities, &days}, func() error {
+		&l.RequisitionID, &l.RequisitionNumber, &l.LotSize, &l.Proposed, &l.Lots, &l.ReceiptsLate, &l.PeriodLotDate, &l.PlannedDeliveryDays, &l.OrderBy,
+		&l.ProposedLate, &quantities, &days, &orderBy}, func() error {
 		l.Schedule = nil
-		for i, q := range quantities { // the two arrays are of the same lots, in lot order
-			l.Schedule = append(l.Schedule, LotDue{Quantity: q, NeededBy: days[i]})
+		for i, q := range quantities { // the three arrays are of the same lots, in lot order
+			l.Schedule = append(l.Schedule, LotDue{Quantity: q, NeededBy: days[i], OrderBy: orderBy[i]})
 		}
 		at[run].Lines = append(at[run].Lines, l)
-		l.RequisitionID, l.RequisitionNumber, l.Lots, l.ReceiptsLate, l.PeriodLotDate = nil, nil, nil, nil, nil // pgx scans the next row's into the pointers the line just kept holds
+		// pgx scans the next row's into the pointers the line just kept holds
+		l.RequisitionID, l.RequisitionNumber, l.Lots, l.ReceiptsLate, l.PeriodLotDate = nil, nil, nil, nil, nil
+		l.PlannedDeliveryDays, l.OrderBy, l.ProposedLate = nil, nil, nil
 		return nil
 	}); err != nil {
 		return fmt.Errorf("mrp: lines of %d planning runs: %w", len(runs), err)

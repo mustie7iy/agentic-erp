@@ -6510,8 +6510,15 @@
       "c": []
      },
      {
+      "s": "D",
+      "t": "A master data specialist gives a material a planned delivery time at a plant (calendar days, on its plant data, governed as the plant's status), and the planning run dates each lot it proposes back from the day it is needed by it: the line names the days, the day the requisition must be ordered by (never before the run's day) and what of it cannot arrive in time, each period lot its own order-by day; the requisition stays needed by its first lot's day; the replenishment agent's order names the day to order by, which its check works out",
+      "r": "S2l2 · docs/design/plan-supply-chain.md §S2l (S2l2) · ADR-0084 As built S2l2 · ADR-0082 As built S2l2 · ADR-0072 As built S2l2 · db/migrations/000525 · materials.plant_data.planned_delivery_days · mrp.run_line.planned_delivery_days, .order_by, .proposed_late · mrp.run_line_lot.order_by · internal/materials/delivery.go · internal/mrp/delivery.go · internal/replenishmentagent/orderby.go ErrOrderBy · MaterialPlantInput, MaterialPlant, MaterialChangePlant .planned_delivery_days · MrpRunLine.planned_delivery_days, .order_by, .proposed_late · MrpRunLot.order_by · MaterialChanged plants[].planned_delivery_days · TestPlannedDeliveryOnCreate, TestPlannedDeliveryOnChange, TestPlannedDeliveryBounds, TestDateBack, TestPlanningRunPlannedDelivery, TestPlanningRunPlannedDeliveryWithoutShortage, TestReviewOrderBy, TestReviewOrderByRequisitionDay, TestPlannedDeliveryRules, TestPlannedDeliveryDownRefused · evals/replenishment version 6 · walkthrough step_mrp (step 152)",
+      "src": "po:2026-11-17 · adr:ADR-0084 · adr:ADR-0072 · adr:ADR-0082",
+      "c": []
+     },
+     {
       "s": "T",
-      "t": "later: replenishment agent variants: orders created on acceptance, a planned delivery time kept as master data and the order dated back from the need by it, a weighted supplier score (price, quantity reliability, quality), source lists and quota arrangements (supplier choice by lead time and on-time share is S2l1; after the plan's slices; product owner 2026-11-17)",
+      "t": "later: replenishment agent variants: orders created on acceptance, a weighted supplier score (price, quantity reliability, quality), source lists and quota arrangements, a supplier's own delivery time from a purchasing info record, goods receipt and purchasing processing times, working days by a factory calendar, forward scheduling of a proposal needed now, the order-by day on the requisition, the planned delivery time loaded from SAP (supplier choice by lead time and on-time share is S2l1; a planned delivery time kept as master data and the proposal dated back by it is S2l2; after the plan's slices; product owner 2026-11-17)",
       "r": "docs/design/plan-supply-chain.md §S2l, Later",
       "src": "baseline",
       "c": []
