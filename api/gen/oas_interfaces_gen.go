@@ -1717,6 +1717,10 @@ type ListCycleCountAbcApplicationsRes interface {
 	listCycleCountAbcApplicationsRes()
 }
 
+type ListCycleCountCalendarRes interface {
+	listCycleCountCalendarRes()
+}
+
 type ListCycleCountIndicatorsRes interface {
 	listCycleCountIndicatorsRes()
 }

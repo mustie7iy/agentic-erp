@@ -6055,9 +6055,16 @@
       "c": []
      },
      {
+      "s": "D",
+      "t": "The count calendar: for a plant (and a storage location) over a range of at most 92 days from the company's date today, the materials planned for a cycle count on each day by the counts due's rule (the last posted count plus the indicator's interval, today when overdue or never counted, and every interval after it); a material an open count holds shown once, on its next count's day, as count open, and not planned again",
+      "r": "S2c4 · docs/design/plan-supply-chain.md §S2c4 · ADR-0082 As built S2c4 · GET /v1/cycle-count-calendar (listCycleCountCalendar, CycleCountPlanned, CycleCountCalendarPage) · inventory.count_calendar_range_invalid · internal/inventory/countcal.go calendarSelect · cyclecount.go dueColumns, dueJoins, dueWhere · TestCountCalendar, TestCountCalendarRefused, TestCountCalendarPages, TestCountCalendarDatabaseFailures · walkthrough step_count",
+      "src": "po:2026-11-17 · adr:ADR-0082",
+      "c": []
+     },
+     {
       "s": "T",
-      "t": "later: count variants: sampling inventory, counts by bin or handling unit, book quantity frozen at a past date, float time and counts per period, counts due by a storage location's own indicator, a calendar of planned counts (ADR-0082 As built S2c3, Later; S2e2, Later) (after the plan's slices; product owner 2026-11-17)",
-      "r": "docs/design/plan-supply-chain.md §S2c, Later; §S2c2, Later; §S2c3, Later",
+      "t": "later: count variants: sampling inventory, counts by bin or handling unit, book quantity frozen at a past date, float time and counts per period, counts due by a storage location's own indicator, working days and a factory calendar for the count calendar's planned day (ADR-0082 As built S2c3, Later; S2e2, Later; S2c4, Later) (after the plan's slices; product owner 2026-11-17)",
+      "r": "docs/design/plan-supply-chain.md §S2c, Later; §S2c2, Later; §S2c3, Later; §S2c4, Later",
       "src": "baseline",
       "c": []
      },

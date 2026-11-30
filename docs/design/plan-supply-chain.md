@@ -1434,6 +1434,36 @@ the agent propose by them.
   the analysis's class by the shares.
 - **Later:** the tracker's "later: count variants".
 
+### S2c4 The count calendar (count variants)
+
+**Capability.** An inventory controller reads, for a plant (and a storage
+location) over a range of days, which materials are planned for a cycle
+count on each day, by the rule of the counts due.
+
+- **Adds** (lane countcal, 2026-11-29; an item of the tracker's "later:
+  count variants"; decided by default, ADR-0082 As built S2c4): `GET
+  /v1/cycle-count-calendar?plant_id=&from=&to=` (`listCycleCountCalendar`,
+  `inventory.stock.read`, as the counts due; filtered by storage location
+  and indicator; paged by day, then stock row), computed on read and
+  stored nowhere. Each material with an active indicator at each storage
+  location of the plant where it has stock now (the counts due's rows) is
+  planned on its next count's day, its last posted count's date plus the
+  interval, or the company's date today when that day has passed or it
+  was never counted there, and every interval after it within the range.
+  One an open count document holds is shown once, on its next count's
+  day, as `count_open` with that document, and not planned again. The
+  range starts on or after today and spans at most 92 days (422
+  `inventory.count_calendar_range_invalid`). No migration, no event; the
+  count planning agent's tools are unchanged.
+- **Walkthrough:** extends `step_count`. **Acceptance:** while the count
+  document is open, the calendar shows the brackets and bolts once, today,
+  as held by it; once counted, the brackets' next count is planned 90 days
+  on and the bolts' (365) falls outside thirteen weeks.
+- **Later:** working days and a factory calendar for the planned day,
+  counts spread evenly over the days of a period (float time and counts
+  per period), the count planning agent reading the calendar (its
+  variants leaf, "scheduling counts on a calendar").
+
 **Later for Physical inventory and cycle counting:** cycle counting
 indicators on the plant data (first slice S2c2), sampling inventory, counts on handling units
 or bins (EWM), freeze of the book quantity at a past date.

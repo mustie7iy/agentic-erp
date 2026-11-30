@@ -266,19 +266,11 @@ func (e *Endpoints) ListCycleCountsDue(ctx context.Context, params gen.ListCycle
 	if err != nil {
 		return nil, fmt.Errorf("inventory: page of counts due: %w", err)
 	}
-	r, err := e.read(ctx, nil, []uuid.UUID{params.PlantID}, nil, nil)
+	plant, today, err := e.plantToday(ctx, params.PlantID)
 	if err != nil {
 		return nil, err
 	}
-	plant, err := r.plant(params.PlantID)
-	if err != nil {
-		return nil, err
-	}
-	c, err := e.companyOf(ctx, plant.LegalEntityID)
-	if err != nil {
-		return nil, err
-	}
-	query, args := ks.SQL(dueSelect, []any{plant.ID, loc, indicator, c.day.Date})
+	query, args := ks.SQL(dueSelect, []any{plant.ID, loc, indicator, today})
 	rows, _ := tx.Query(ctx, query, args...)
 	ds, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (Due, error) { return scanDue(r) })
 	if err != nil {
