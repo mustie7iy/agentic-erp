@@ -2243,14 +2243,19 @@ as the [L] facts said. No fact differs.
 - Listings: a row per line of the registration's companies' posted
   documents dated in the period (supplier invoices, credit memos and
   subsequent debits and credits; customer invoices, debit memos and
-  credit memos; reversed documents left out), by InvoiceDate and, within
-  a document, by line number (pp. 28, 30), documents of a date by number.
+  credit memos, as posted even when reversed since; each reversal of
+  one, posted in the period, as a document of its own with the values
+  turned, on the reversal's posting date), by InvoiceDate and, within a
+  document, by line number (pp. 28, 30), documents of a date by number.
   InvoiceNo is the supplier's number (purchases) or the invoice's;
-  TransactionID the document's ERP number. Values in AED: an AED
+  TransactionID the company's code and the document's ERP number,
+  unique in the company (`5000-SI100000`; a reversal's that of the
+  document it reverses). Values in AED: an AED
   document's as stated; another currency's its entry's base and VAT in
   AED per code (the posting's own amounts, batch 88's stated AED VAT
   among them) shared out among the code's lines by net and VAT
-  (`money.ShareOut`), never converted again; FCYCode, PurchaseFCY or
+  (`money.ShareOut`), never converted again, a code's base summed over
+  its first component's items (one per emirate under S5); FCYCode, PurchaseFCY or
   SupplyFCY and VATFCY the document's own then, XXX and 0.00 otherwise
   (p. 29). A line's VAT is the document's per line (customer documents)
   or its code's VAT shared by net (supplier invoices, which state tax per
@@ -2274,9 +2279,10 @@ as the [L] facts said. No fact differs.
   SourceDocumentID the entry's reference, else its number; SourceType by
   Appendix 1's list (p. 15): AR (DR, DD), AR - Cancel (DG), AP (KR),
   AP - Cancel (KG), Cash Book Entries (DZ, ZP, payments' postings),
-  Journal Entries otherwise; Debit and Credit in AED; Balance the
-  account's running balance over the table's rows from the period's
-  first day. GLTCurrency AED.
+  Journal Entries otherwise; Debit and Credit in AED; Balance the running
+  balance of the company's account (a tax group's companies may share a
+  chart) over the table's rows from the period's first day. GLTCurrency
+  AED.
 - Totals rows: the sums of the AED values and VAT (listings) or debits
   and credits (ledger), and TransactionCountTotal the distinct
   TransactionIDs.
@@ -2331,9 +2337,9 @@ as the [L] facts said. No fact differs.
 11. Documents are selected by their invoice date; the general ledger by
     posting date. The general ledger's TransactionDate, "Date of Payment"
     (p. 31), is the posting date.
-12. "Balance" (p. 32) is the account's running balance over the file's
-    rows from the period's first day, not including the balance brought
-    forward.
+12. "Balance" (p. 32) is the running balance of a company's account
+    over the file's rows from the period's first day, not including the
+    balance brought forward.
 13. TransactionCountTotal counts distinct TransactionIDs, a row being a
     line (pp. 29, 31, 32).
 14. Appendix 3's mapping above; the appendix lets a vendor use its own
@@ -2350,6 +2356,13 @@ as the [L] facts said. No fact differs.
     downloads, which needs an audited read in the platform (backlog).
 18. The file is kept write-once without a retention lock, as received
     e-invoices are (§8; retention is T66's).
+19. A document reversed is listed by its own date as it was posted,
+    whenever it was reversed, and its reversal as a row of its own with
+    the values turned, on the reversal's posting date, under the same
+    TransactionID (one transaction, cancelled), so a period's file does
+    not change with a later reversal (pp. 29-30 are silent on reversals;
+    Appendix 1's "Cancel" source types, p. 15).
+20. Partners are named as they are on the period's last day.
 
 **Remainder (not built).** The Excise Tax audit file (Appendix 2, pp.
 17-19; Appendix 4, pp. 26-27; Appendix 6, pp. 34-40), the VAT return

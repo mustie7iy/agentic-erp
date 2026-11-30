@@ -182,8 +182,9 @@ func (s *ae) sale(t *testing.T, customer uuid.UUID, extra, day, currency string,
 }
 
 // purchase enters and posts a supplier invoice of 5000 in AED dated and
-// posted on day, with items "amount description code" on 520000.
-func (s *ae) purchase(t *testing.T, ref, day, gross, tax string, items ...string) {
+// posted on day, with items "amount description code" on 520000; it
+// returns its id and version.
+func (s *ae) purchase(t *testing.T, ref, day, gross, tax string, items ...string) (id, version string) {
 	t.Helper()
 	var lines []string
 	for _, it := range items {
@@ -194,16 +195,22 @@ func (s *ae) purchase(t *testing.T, ref, day, gross, tax string, items ...string
 	inv, tag := s.f.Must(201, "POST", "/v1/supplier-invoices", fmt.Sprintf(`{"legal_entity_id": %q, "supplier_id": %q, "supplier_reference": %q,
 		"invoice_date": %q, "gross_amount": {"amount": %q, "currency": "AED"}, "tax_amount": {"amount": %q, "currency": "AED"}, "items": [%s]}`,
 		s.le, s.supplier, ref, day, gross, tax, strings.Join(lines, ", ")), "")
-	s.f.Must(200, "POST", "/v1/supplier-invoices/"+inv["id"].(string)+":post", fmt.Sprintf(`{"posting_date": %q}`, day), tag)
+	_, tag = s.f.Must(200, "POST", "/v1/supplier-invoices/"+inv["id"].(string)+":post", fmt.Sprintf(`{"posting_date": %q}`, day), tag)
+	return inv["id"].(string), tag
 }
 
 // books posts March 2026's documents: a supplier invoice of two lines at
-// V5; an AED invoice of a standard-rated line in Dubai and a zero-rated
-// one; a USD export, zero-rated, to a customer whose name holds a comma;
-// and an AED credit memo crediting part of the invoice's first line.
+// V5, and another reversed on the 20th; an AED invoice of a standard-rated
+// line in Dubai and a zero-rated one; a USD export, zero-rated, to a
+// customer whose name holds a comma; a USD invoice standard-rated in two
+// emirates; and an AED credit memo crediting part of the first invoice's
+// first line.
 func (s *ae) books(t *testing.T) {
 	t.Helper()
 	s.purchase(t, "INV-77", "2026-03-05", "3150.00", "150.00", "1000.00 Office_chairs V5", "2000.00 Desks V5")
+	wrong, version := s.purchase(t, "INV-78", "2026-03-06", "525.00", "25.00", "500.00 Lamps V5")
+	s.f.Must(200, "POST", "/v1/supplier-invoices/"+wrong+":reverse", `{"reason": "Invoiced twice", "posting_date": "2026-03-20"}`, version)
+	s.sale(t, s.customer, "", "2026-03-13", "USD", "100.00 Chairs_for_Dubai S5@AE-DU", "300.00 Chairs_for_Abu_Dhabi S5@AE-AZ")
 	invoice := s.sale(t, s.customer, "", "2026-03-10", "AED", "10000.00 Office_fit-out S5@AE-DU", "2000.00 Furniture_export_documents Z0")
 	s.sale(t, s.foreign, "", "2026-03-12", "USD", "1000.00 =Export_of_chairs Z0")
 	s.sale(t, s.customer, fmt.Sprintf(`"kind": "credit_memo", "reference_invoice_id": %q, `, invoice), "2026-03-15", "AED",
@@ -251,10 +258,13 @@ func (s *ae) content(t *testing.T, id string) string {
 // TestAuditFileGolden (T65g, ADR-0061 As built T65g): March's file of a
 // small UAE company is, byte for byte, testdata/faf_golden.csv, which was
 // checked by hand against Appendix 5 of the FTA's specification: the
-// company row; the supplier invoice's two lines with V5 as SR; the
-// invoice's lines as SR and ZR, the USD export's line with its foreign
-// currency values and its customer's comma replaced, its description kept
-// as text, and the credit memo's line negative; the general ledger's
+// company row; the supplier invoice's two lines with V5 as SR, the
+// reversed one's line as posted and its reversal's, negative, on the
+// reversal's date; the invoice's lines as SR and ZR, the USD export's line
+// with its foreign currency values and its customer's comma replaced, its
+// description kept as text, the USD invoice's lines in two emirates each
+// at its share of the whole base in AED, and the credit memo's line
+// negative; the general ledger's
 // lines by date, account and entry with each account's running balance;
 // each table's totals row. The file is ready with its counts, its
 // Operation succeeded, the writing audited and published once.
@@ -283,7 +293,7 @@ func TestAuditFileGolden(t *testing.T) {
 	}
 	ready, _ := s.f.Must(200, "GET", "/v1/tax-audit-files/"+id, "", "")
 	want(t, "ready", fmt.Sprint(ready["status"], " ", ready["purchase_lines"], " ", ready["supply_lines"], " ", ready["format_version"]),
-		"ready 2 4 FAFv1.0.0")
+		"ready 4 6 FAFv1.0.0")
 	want(t, "its size", ready["size_bytes"], any(float64(len(got))))
 	done, _ := s.f.Must(200, "GET", "/v1/operations/"+op["id"].(string), "", "")
 	want(t, "the operation once written", fmt.Sprint(done["status"], " ", done["resource"]), "succeeded /v1/tax-audit-files/"+id)
@@ -354,20 +364,24 @@ func TestAuditFileFails(t *testing.T) {
 		want   string
 	}{
 		"an out-of-scope line": {before: func(t *testing.T, s *ae) (map[string]any, string) {
+			t.Helper()
 			s.sale(t, s.customer, "", "2026-03-10", "AED", "100.00 Designated_zone OS")
 			return s.generate(t)
 		}, want: "failed tax.audit_file_tax_code_unmapped"},
 		"a company not in AED": {before: func(t *testing.T, s *ae) (map[string]any, string) {
+			t.Helper()
 			op, _ := s.f.Must(202, "POST", "/v1/tax-audit-files", fmt.Sprintf(`{"registration_id": %q, "from": "2026-03-01", "to": "2026-03-31"}`,
 				s.registration(t, "FTA_GROUP")), "")
 			return op, strings.TrimPrefix(op["resource"].(string), "/v1/tax-audit-files/")
 		}, want: "failed tax.audit_file_aed_unknown"},
 		"the requester blocked": {before: func(t *testing.T, s *ae) (map[string]any, string) {
+			t.Helper()
 			op, file := s.generate(t)
 			pgtest.Exec(t, `UPDATE identity.principal SET status = 'blocked', version = version + 1 WHERE id = $1`, s.f.Tenant.Human.ID)
 			return op, file
 		}, want: "failed identity.principal_blocked"},
 		"the operation cancelled": {before: func(t *testing.T, s *ae) (map[string]any, string) {
+			t.Helper()
 			op, file := s.generate(t)
 			s.f.Must(200, "POST", "/v1/operations/"+op["id"].(string)+":cancel", "", fmt.Sprintf(`"%v"`, op["version"]))
 			return op, file
@@ -593,8 +607,14 @@ func TestAuditFileWriterDatabaseFailures(t *testing.T) {
 		post func(t *testing.T, s *ae)
 		want string
 	}{
-		"written": {post: func(t *testing.T, s *ae) { s.books(t) }, want: taxfiling.AuditFileReady},
-		"failed": {post: func(t *testing.T, s *ae) { s.sale(t, s.customer, "", "2026-03-10", "AED", "100.00 Designated_zone OS") },
+		"written": {post: func(t *testing.T, s *ae) {
+			t.Helper()
+			s.books(t)
+		}, want: taxfiling.AuditFileReady},
+		"failed": {post: func(t *testing.T, s *ae) {
+			t.Helper()
+			s.sale(t, s.customer, "", "2026-03-10", "AED", "100.00 Designated_zone OS")
+		},
 			want: "failed tax.audit_file_tax_code_unmapped"},
 	} {
 		t.Run(name, func(t *testing.T) {

@@ -176,7 +176,11 @@ func (w *AuditFileWriter) write(ctx context.Context, tx pgx.Tx, tenant uuid.UUID
 	if err := e.keep(ctx, key, built); err != nil {
 		return err
 	}
-	return w.complete(ctx, tx, f, key, built, counts)
+	codes := make([]string, len(s.entities))
+	for i, id := range s.entities {
+		codes[i] = s.companies[id]
+	}
+	return w.complete(ctx, tx, f, key, built, counts, codes)
 }
 
 // auditScope is what the file covers: the registration's companies,
@@ -237,8 +241,9 @@ func (e *Endpoints) keep(ctx context.Context, key string, content []byte) error 
 
 // complete records the file ready with its hash, size and counts,
 // succeeds its Operation, audits it and publishes TaxAuditFileGenerated:
-// ids, the period, the figures; no name and no TRN (ADR-0061 §12).
-func (w *AuditFileWriter) complete(ctx context.Context, tx pgx.Tx, f AuditFile, key string, content []byte, c fafCounts) error {
+// ids, the companies' codes, the period, the figures; no name and no TRN
+// (ADR-0061 §12).
+func (w *AuditFileWriter) complete(ctx context.Context, tx pgx.Tx, f AuditFile, key string, content []byte, c fafCounts, companies []string) error {
 	sum := sha256.Sum256(content)
 	if _, err := tx.Exec(ctx, `UPDATE tax.audit_file SET status = 'ready', object_key = $2, sha256 = $3, size_bytes = $4, purchase_lines = $5,
 		supply_lines = $6, ledger_lines = $7, ready_at = $8, version = version + 1 WHERE id = $1`,
@@ -250,7 +255,7 @@ func (w *AuditFileWriter) complete(ctx context.Context, tx pgx.Tx, f AuditFile, 
 		return fmt.Errorf("taxfiling: succeed the operation of audit file %s: %w", f.ID, err)
 	}
 	payload := map[string]any{"tax_audit_file_id": f.ID, "registration_id": f.RegistrationID, "registration_code": f.RegistrationCode,
-		"legal_entity_ids": f.LegalEntities, "period_from": f.From.Format(time.DateOnly), "period_to": f.To.Format(time.DateOnly),
+		"legal_entity_ids": f.LegalEntities, "company_codes": companies, "period_from": f.From.Format(time.DateOnly), "period_to": f.To.Format(time.DateOnly),
 		"format_version": f.FormatVersion, "sha256": hex.EncodeToString(sum[:]), "size_bytes": len(content), "purchase_lines": c.purchases,
 		"supply_lines": c.supplies, "ledger_lines": c.ledger, "operation_id": f.OperationID, "requested_by": f.RequestedBy}
 	return audit.Record(ctx, "tax.audit_file.generate", "tax.audit_file", f.ID, payload,

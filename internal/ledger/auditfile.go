@@ -68,21 +68,40 @@ func (Archive) LeadingLines(ctx context.Context, legalEntities []uuid.UUID, from
 	return nil
 }
 
-// OfEntries returns the tax items of the journal entries, by entry, each
-// entry's in item order; an entry without tax items has none.
-func (TaxItems) OfEntries(ctx context.Context, entries []uuid.UUID) (map[uuid.UUID][]TaxItem, error) {
+// EntryTaxes are a journal entry's posting date and its tax items in item
+// order.
+type EntryTaxes struct {
+	PostingDate time.Time
+	Items       []TaxItem
+}
+
+// OfEntries returns, by entry, the posting date and tax items of the
+// journal entries; an entry without tax items has none. Ids that name no
+// entry are left out.
+func (TaxItems) OfEntries(ctx context.Context, entries []uuid.UUID) (map[uuid.UUID]EntryTaxes, error) {
 	tx, _, err := reqctx.Request(ctx)
 	if err != nil {
 		return nil, err
 	}
-	rows, _ := tx.Query(ctx, taxItemSelect+` WHERE i.journal_entry_id = ANY($1) ORDER BY i.journal_entry_id, i.item_no`, entries)
+	rows, _ := tx.Query(ctx, `SELECT id, posting_date FROM ledger.journal_entry WHERE id = ANY($1)`, entries)
+	out := map[uuid.UUID]EntryTaxes{}
+	var id uuid.UUID
+	var day time.Time
+	if _, err := pgx.ForEachRow(rows, []any{&id, &day}, func() error {
+		out[id] = EntryTaxes{PostingDate: day}
+		return nil
+	}); err != nil {
+		return nil, fmt.Errorf("ledger: posting dates of %d entries: %w", len(entries), err)
+	}
+	rows, _ = tx.Query(ctx, taxItemSelect+` WHERE i.journal_entry_id = ANY($1) ORDER BY i.journal_entry_id, i.item_no`, entries)
 	items, err := pgx.CollectRows(rows, scanTaxItem)
 	if err != nil {
 		return nil, fmt.Errorf("ledger: tax items of %d entries: %w", len(entries), err)
 	}
-	out := map[uuid.UUID][]TaxItem{}
 	for _, t := range items {
-		out[t.EntryID] = append(out[t.EntryID], t)
+		e := out[t.EntryID] // an item's entry exists (tax_item's foreign key)
+		e.Items = append(e.Items, t)
+		out[t.EntryID] = e
 	}
 	return out, nil
 }

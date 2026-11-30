@@ -1,7 +1,9 @@
 package taxfiling
 
 import (
+	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -121,7 +123,11 @@ func minor(v money.Minor) *money.Minor { return &v }
 func TestDocumentValues(t *testing.T) {
 	entry := uuid.New()
 	item := func(code, key string, base, tax, baseLC, taxLC money.Minor) ledger.TaxItem {
-		return ledger.TaxItem{EntryID: entry, Code: code, AccountKey: key, Base: base, Tax: tax, BaseLC: baseLC, TaxLC: taxLC}
+		component := map[string]string{"self_output": "vat_due"}[key]
+		if component == "" {
+			component = "vat"
+		}
+		return ledger.TaxItem{EntryID: entry, Code: code, Component: component, AccountKey: key, Base: base, Tax: tax, BaseLC: baseLC, TaxLC: taxLC}
 	}
 	usd := TaxDocument{Number: "X1", Currency: "USD", Exponent: 2, Credit: true,
 		Lines: []TaxDocumentLine{{No: 1, Net: 10000, Code: "RC5"}, {No: 2, Net: 30000, Code: "RC5"}, {No: 3, Net: 5000, Code: "Z0"}},
@@ -159,5 +165,67 @@ func TestTotalsOutOfRange(t *testing.T) {
 	}
 	if _, err := ledgerTotals([]fafRow{huge, huge}); !errors.As(err, new(*problem.Problem)) {
 		t.Errorf("the ledger's: got %v, want the problem", err)
+	}
+}
+
+// TestDocumentValuesByEmirate: a code levied per emirate has an item per
+// emirate, and its lines share the whole base in AED, not the first
+// emirate's.
+func TestDocumentValuesByEmirate(t *testing.T) {
+	du, az := "AE-DU", "AE-AZ"
+	d := TaxDocument{Number: "X3", Currency: "USD", Exponent: 2, Lines: []TaxDocumentLine{{No: 1, Net: 100000, Tax: minor(5000), Code: "S5"},
+		{No: 2, Net: 100000, Tax: minor(5000), Code: "S5"}},
+		Items: []ledger.TaxItem{{Code: "S5", Component: "vat", Jurisdiction: &az, AccountKey: "output", Base: -100000, Tax: -5000, BaseLC: -367250, TaxLC: -18363},
+			{Code: "S5", Component: "vat", Jurisdiction: &du, AccountKey: "output", Base: -100000, Tax: -5000, BaseLC: -367250, TaxLC: -18362}}}
+	got, err := documentValues(d)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got[0].netAED+got[1].netAED != 734500 || got[0].taxAED+got[1].taxAED != 36725 {
+		t.Errorf("got %+v, want the whole base 7345.00 and VAT 367.25 in AED shared", got)
+	}
+}
+
+// ledgerOnly is the sources of a general ledger alone.
+type ledgerOnly struct {
+	AuditSources
+	lines []LedgerLine
+}
+
+func (s ledgerOnly) Ledger(_ context.Context, _ []uuid.UUID, _, _ time.Time, fn func(LedgerLine) error) error {
+	for _, l := range s.lines {
+		if err := fn(l); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// TestLedgerOfAGroup: a tax group's companies' accounts of one number keep
+// running balances of their own, and their entries of one number are two
+// transactions.
+func TestLedgerOfAGroup(t *testing.T) {
+	a, b := uuid.New(), uuid.New()
+	line := func(le uuid.UUID, amount money.Minor) LedgerLine {
+		return LedgerLine{AuditLine: ledger.AuditLine{LegalEntityID: le, FiscalYear: 2026, DocType: "SA", DocumentNumber: "100000",
+			AccountNumber: "1000", AccountName: "Bank", AmountLocal: amount}, SourceType: SourceJournal}
+	}
+	l := &fafLister{e: &Endpoints{Sources: ledgerOnly{lines: []LedgerLine{line(a, 500), line(b, 700), line(a, -200)}}},
+		s: fafScope{companies: map[uuid.UUID]string{a: "5000", b: "5100"}}}
+	rows, err := l.ledger(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	var balances, keys []string
+	for _, r := range rows {
+		balances = append(balances, fmt.Sprint(int64(r.values[10].(fafAmount).v)))
+		keys = append(keys, r.txn)
+	}
+	if got := strings.Join(balances, " "); got != "500 700 300" {
+		t.Errorf("balances: got %s, want 500 700 300", got)
+	}
+	totals, err := ledgerTotals(rows)
+	if err != nil || totals.values[2] != int64(2) {
+		t.Errorf("transactions: got %v (%v) of %v, want 2", totals.values, err, keys)
 	}
 }

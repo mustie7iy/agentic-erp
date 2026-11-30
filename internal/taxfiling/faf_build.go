@@ -25,12 +25,17 @@ import (
 // lists it (Appendix 1's "Source Documents", pp. 14-15): its number as
 // issued (InvoiceNo: the supplier's, or the ERP's on a supply), its
 // number in the ERP, unique in its company (TransactionID, "any reference
-// ID identifying the transaction"), its date (InvoiceDate), business
-// partner, currency, lines, and its journal entry's tax items, whose
-// amounts in the company's currency the lines' values in AED are shared
-// out of. Credit is true for a credit memo or a subsequent credit, whose
-// values the file gives negative (decided by default: the appendix gives
-// values, not their sign).
+// ID identifying the transaction", with its company's code), its date
+// (InvoiceDate), business partner, currency, lines, and its journal
+// entry's tax items, whose amounts in the company's currency the lines'
+// values in AED are shared out of. Credit is true for a credit memo or a
+// subsequent credit, whose values the file gives negative (decided by
+// default: the appendix gives values, not their sign). A document
+// reversed is listed by its own date as posted, whenever it was reversed,
+// and its reversal as a document of its own: its lines with Credit
+// turned, dated on the reversal's posting date, with the reversal entry's
+// tax items (decided by default), so a period's file does not change
+// with a later reversal.
 type TaxDocument struct {
 	ID             uuid.UUID
 	Credit         bool
@@ -194,9 +199,10 @@ func (s fafScope) companyRow() fafRow {
 }
 
 type codeKey struct {
-	company uuid.UUID
-	code    string
-	day     time.Time
+	company   uuid.UUID
+	code      string
+	day       time.Time
+	direction string
 }
 
 // fafLister builds the listing and ledger tables, reading each partner,
@@ -312,20 +318,32 @@ func (l *fafLister) listingRow(d companyDocument, line TaxDocumentLine, code str
 		fcy, value, tax = d.Currency, fafAmount{v: v.net, exp: d.Exponent}, fafAmount{v: v.tax, exp: d.Exponent}
 	}
 	aed, vat := fafAmount{v: v.netAED, exp: 2}, fafAmount{v: v.taxAED, exp: 2}
-	what := fmt.Sprintf("document %s line %d", d.Number, line.No)
+	what, txn := fmt.Sprintf("document %s line %d", d.named(), line.No), l.s.companies[d.company]+"-"+d.DocumentNumber
+	row := fafRow{what: what, txn: txn, sums: [2]money.Minor{v.netAED, v.taxAED}}
 	if supplies {
-		return fafRow{what: what, txn: d.DocumentNumber, sums: [2]money.Minor{v.netAED, v.taxAED}, values: []any{p.Name, l.countries[p.CountryCode], p.TRN, d.Date, d.Number, d.DocumentNumber, int64(line.No),
-			line.Description, aed, vat, code, "", fcy, value, tax}}
+		row.values = []any{p.Name, l.countries[p.CountryCode], p.TRN, d.Date, d.Number, txn, int64(line.No), line.Description, aed, vat, code, "",
+			fcy, value, tax}
+		return row
 	}
-	return fafRow{what: what, txn: d.DocumentNumber, sums: [2]money.Minor{v.netAED, v.taxAED}, values: []any{p.Name, l.countries[p.CountryCode], p.TRN, d.Date, d.Number, "", d.DocumentNumber, int64(line.No),
-		line.Description, aed, vat, code, fcy, value, tax}}
+	row.values = []any{p.Name, l.countries[p.CountryCode], p.TRN, d.Date, d.Number, "", txn, int64(line.No), line.Description, aed, vat, code,
+		fcy, value, tax}
+	return row
+}
+
+// named is how a refusal names a document: by its ERP number, and the
+// number it was issued under when that is another (a supplier's).
+func (d TaxDocument) named() string {
+	if d.Number == d.DocumentNumber {
+		return d.DocumentNumber
+	}
+	return d.DocumentNumber + " (" + d.Number + ")"
 }
 
 // appendixCode is the Appendix 3 code of a line's tax code (appendix3),
 // each company's code on each day read once; a line without one, or with
 // one Appendix 3 does not cover, refuses the file.
 func (l *fafLister) appendixCode(ctx context.Context, d companyDocument, line TaxDocumentLine, direction string) (string, error) {
-	k := codeKey{company: d.company, code: line.Code, day: d.Date}
+	k := codeKey{company: d.company, code: line.Code, day: d.Date, direction: direction}
 	if code, ok := l.codes[k]; ok {
 		return code, nil
 	}
@@ -340,7 +358,7 @@ func (l *fafLister) appendixCode(ctx context.Context, d companyDocument, line Ta
 		}
 	}
 	if code == "" {
-		return "", codeUnmapped(line.Code, d.Number, line.No)
+		return "", codeUnmapped(line.Code, d.named(), line.No)
 	}
 	l.codes[k] = code
 	return code, nil
@@ -404,14 +422,19 @@ type codeTotals struct{ base, tax, baseLC, taxLC money.Minor }
 // nothing is converted again (ADR-0061 As built batch 88: an e-invoice's
 // VAT in AED as stated is what its posting keeps). A code's VAT is its
 // components' but the owed half of a self-assessed code (self_output),
-// which mirrors the recovered half; its base is its first component's.
-// Negative for a credit.
+// which mirrors the recovered half; its base is its first component's,
+// over all the items of that component (one per jurisdiction: S5 levies
+// the emirate each line names). Negative for a credit.
 func documentValues(d TaxDocument) ([]lineValues, error) {
 	totals := map[string]codeTotals{}
-	for i, t := range d.Items {
+	first := map[string]string{} // each code's first component, by item order
+	for _, t := range d.Items {
 		c := totals[t.Code]
-		if i == 0 || d.Items[i-1].Code != t.Code {
-			c.base, c.baseLC = t.Base.Abs(), t.BaseLC.Abs()
+		if _, seen := first[t.Code]; !seen {
+			first[t.Code] = t.Component
+		}
+		if t.Component == first[t.Code] {
+			c.base, c.baseLC = c.base+t.Base.Abs(), c.baseLC+t.BaseLC.Abs() // parts of the entry's bigint lines, as the tax below
 		}
 		if t.AccountKey != "self_output" {
 			c.tax, c.taxLC = c.tax+t.Tax.Abs(), c.taxLC+t.TaxLC.Abs() // a part of the entry's tax lines, which are bigint
@@ -457,7 +480,7 @@ func shareCode(d TaxDocument, totals map[string]codeTotals, code string, at []in
 	if d.Currency != accountingInAED {
 		if !posted {
 			return aedUnknown(fmt.Sprintf("Document %s in %s has no tax items of code %q in its journal entry, so its lines' values in AED are not known.",
-				d.Number, d.Currency, code))
+				d.named(), d.Currency, code))
 		}
 		netAED, taxAED = sharedOut(c.baseLC, nets), sharedOut(c.taxLC, weightsOr(taxes, nets))
 	}
@@ -514,11 +537,11 @@ func totals(what string, rows []fafRow) (fafRow, error) {
 // ledger line of the registration's companies posted in the period, by
 // TransactionDate (the posting date; the appendix's "Date of Payment" read
 // as the date the line is booked on, decided by default), AccountID and
-// TransactionID (entryKey). TransactionDescription is
-// the line's text, else its entry's header text; Name the line's business
-// partner's; SourceDocumentID the entry's reference, else its number.
-// Amounts are the company's, AED: Debit and Credit by the line's sign,
-// Balance the account's running balance over the table's rows from the
+// TransactionID (entryKey). TransactionDescription is the line's text,
+// else its entry's header text; Name the line's business partner's;
+// SourceDocumentID the entry's reference, else its number. Amounts are
+// the company's, AED: Debit and Credit by the line's sign, Balance the
+// running balance of the company's account over the table's rows from the
 // period's first day (decided by default: the appendix names a "Balance
 // Amount" per row, not from when).
 func (l *fafLister) ledger(ctx context.Context) ([]fafRow, error) {
@@ -537,14 +560,15 @@ func (l *fafLister) ledger(ctx context.Context) ([]fafRow, error) {
 	if err := l.named(ctx, partners); err != nil {
 		return nil, err
 	}
-	balances := map[string]money.Minor{}
+	balances := map[[2]string]money.Minor{} // by company and account: a tax group's companies may share a chart
 	rows := make([]fafRow, len(lines))
 	for i, line := range lines {
-		balance, err := money.Sum(balances[line.AccountNumber], line.AmountLocal)
+		account := [2]string{l.s.companies[line.LegalEntityID], line.AccountNumber}
+		balance, err := money.Sum(balances[account], line.AmountLocal)
 		if err != nil {
 			return nil, notRepresentable(fafField{name: "Balance"}, "account "+line.AccountNumber)
 		}
-		balances[line.AccountNumber] = balance
+		balances[account] = balance
 		rows[i] = l.ledgerRow(line, balance)
 	}
 	return rows, nil

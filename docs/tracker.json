@@ -3015,7 +3015,7 @@
        },
        {
         "s": "T",
-        "t": "FTA VAT Audit File signed off by the UAE tax specialist (Musto Ibrahim): the golden file internal/taxfiling/testdata/faf_golden.csv and the 18 defaults ADR-0061 As built T65g records (header rows, encoding, the comma, cut and refused lengths, three-decimal currencies, the supplier table's TaxCode, XXX, country names, credit notes' dates and signs, selection by invoice date, Balance, the transaction count, the Appendix 3 mapping, entries without a tax document, blocked partners), each with its page",
+        "t": "FTA VAT Audit File signed off by the UAE tax specialist (Musto Ibrahim): the golden file internal/taxfiling/testdata/faf_golden.csv and the 20 defaults ADR-0061 As built T65g records (header rows, encoding, the comma, cut and refused lengths, three-decimal currencies, the supplier table's TaxCode, XXX, country names, credit notes' dates and signs, selection by invoice date, Balance, the transaction count, the Appendix 3 mapping, entries without a tax document, blocked partners, reversals), each with its page",
         "r": "ADR-0061 As built T65g · T65i",
         "src": "adr:ADR-0061 \u00b7 po:2026-11-30",
         "c": []

@@ -54,18 +54,36 @@ func IssuedInvoices(ctx context.Context, legalEntity uuid.UUID, from, to time.Ti
 // and credit memos dated from through to, each with its items, in the
 // request's transaction, by date, document number and id: the supplies
 // the tax filing context's FTA VAT Audit File lists (ADR-0061 As built
-// T65g). A reversed document is not listed, as IssuedInvoices lists none.
-// The caller applies company access.
+// T65g); one reversed since is listed too, as it was posted. The caller
+// applies company access.
 func PostedInvoices(ctx context.Context, legalEntity uuid.UUID, from, to time.Time) ([]Invoice, error) {
 	tx, _, err := reqctx.Request(ctx)
 	if err != nil {
 		return nil, err
 	}
-	rows, _ := tx.Query(ctx, invoiceSelect+` WHERE i.legal_entity_id = $1 AND i.status = 'posted' AND i.invoice_date BETWEEN $2 AND $3
+	rows, _ := tx.Query(ctx, invoiceSelect+` WHERE i.legal_entity_id = $1 AND i.status IN ('posted', 'reversed') AND i.invoice_date BETWEEN $2 AND $3
 		ORDER BY i.invoice_date, i.document_number, i.id`, legalEntity, from, to)
 	out, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (Invoice, error) { return scanInvoice(r) })
 	if err != nil {
 		return nil, fmt.Errorf("receivables: list the posted documents of %s with their items: %w", legalEntity, err)
+	}
+	return out, nil
+}
+
+// ReversedInvoices lists a company's documents reversed on a day from
+// through to (their reversal's posting date), each with its items, by
+// that date, document number and id: the reversals the FTA VAT Audit File
+// lists (ADR-0061 As built T65g). The caller applies company access.
+func ReversedInvoices(ctx context.Context, legalEntity uuid.UUID, from, to time.Time) ([]Invoice, error) {
+	tx, _, err := reqctx.Request(ctx)
+	if err != nil {
+		return nil, err
+	}
+	rows, _ := tx.Query(ctx, invoiceSelect+` WHERE i.legal_entity_id = $1 AND i.status = 'reversed' AND i.reversal_date BETWEEN $2 AND $3
+		ORDER BY i.reversal_date, i.document_number, i.id`, legalEntity, from, to)
+	out, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (Invoice, error) { return scanInvoice(r) })
+	if err != nil {
+		return nil, fmt.Errorf("receivables: list the documents of %s reversed from %s: %w", legalEntity, from.Format(time.DateOnly), err)
 	}
 	return out, nil
 }

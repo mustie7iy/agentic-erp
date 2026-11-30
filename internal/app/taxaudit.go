@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"slices"
 	"time"
 
 	"github.com/google/uuid"
@@ -29,61 +30,107 @@ type auditSources struct{ keys *fieldcrypt.Keyring }
 func auditProduct() string { return "agentic-erp " + buildinfo.Get().Version }
 
 func (auditSources) Purchases(ctx context.Context, company uuid.UUID, from, to time.Time) ([]taxfiling.TaxDocument, error) {
-	docs, err := payables.Invoices{}.Posted(ctx, company, from, to)
+	posted, err := payables.Invoices{}.Posted(ctx, company, from, to)
 	if err != nil {
 		return nil, err
 	}
-	out := make([]taxfiling.TaxDocument, len(docs))
-	for i, d := range docs {
-		lines := make([]taxfiling.TaxDocumentLine, len(d.Items))
-		for k, it := range d.Items {
-			lines[k] = taxfiling.TaxDocumentLine{No: it.ItemNo, Description: deref(it.Description), Net: it.Amount, Code: deref(it.TaxCode)}
-		}
-		out[i] = taxfiling.TaxDocument{ID: d.ID, Credit: d.Kind == payables.KindCreditMemo || d.Kind == payables.KindSubsequentCredit,
-			Number: d.SupplierReference, DocumentNumber: d.DocumentNumber, Date: d.InvoiceDate, PartnerID: d.SupplierID, Currency: d.Currency, Exponent: d.Exponent, Lines: lines}
-		if d.JournalEntryID != nil { // a posted invoice has its entry (supplier_invoice's check)
-			out[i].EntryID = *d.JournalEntryID
-		}
+	reversed, err := payables.Invoices{}.Reversed(ctx, company, to)
+	if err != nil {
+		return nil, err
 	}
-	return out, withEntries(ctx, out)
+	docs, reversals := make([]taxfiling.TaxDocument, len(posted)), make([]taxfiling.TaxDocument, len(reversed))
+	for i, d := range posted {
+		docs[i] = purchase(d, d.JournalEntryID, false)
+	}
+	for i, d := range reversed {
+		reversals[i] = purchase(d, d.ReversalEntryID, true)
+	}
+	return listed(ctx, docs, reversals, from, to)
+}
+
+// purchase is a supplier document as the audit file lists it, with the
+// entry given (its own, or its reversal's, when reversal).
+func purchase(d payables.Invoice, entry *uuid.UUID, reversal bool) taxfiling.TaxDocument {
+	lines := make([]taxfiling.TaxDocumentLine, len(d.Items))
+	for k, it := range d.Items {
+		lines[k] = taxfiling.TaxDocumentLine{No: it.ItemNo, Description: deref(it.Description), Net: it.Amount, Code: deref(it.TaxCode)}
+	}
+	credit := d.Kind == payables.KindCreditMemo || d.Kind == payables.KindSubsequentCredit
+	return taxfiling.TaxDocument{ID: d.ID, Credit: credit != reversal, Number: d.SupplierReference, DocumentNumber: d.DocumentNumber,
+		Date: d.InvoiceDate, PartnerID: d.SupplierID, Currency: d.Currency, Exponent: d.Exponent, EntryID: idOf(entry), Lines: lines}
 }
 
 func (auditSources) Supplies(ctx context.Context, company uuid.UUID, from, to time.Time) ([]taxfiling.TaxDocument, error) {
-	docs, err := receivables.PostedInvoices(ctx, company, from, to)
+	posted, err := receivables.PostedInvoices(ctx, company, from, to)
 	if err != nil {
 		return nil, err
 	}
-	out := make([]taxfiling.TaxDocument, len(docs))
-	for i, d := range docs {
-		lines := make([]taxfiling.TaxDocumentLine, len(d.Items))
-		for k, it := range d.Items {
-			tax := it.Tax
-			lines[k] = taxfiling.TaxDocumentLine{No: it.ItemNo, Description: deref(it.Description), Net: it.Net, Tax: &tax, Code: deref(it.TaxCode)}
-		}
-		out[i] = taxfiling.TaxDocument{ID: d.ID, Credit: d.Kind == receivables.KindCreditMemo, Number: d.DocumentNumber, DocumentNumber: d.DocumentNumber,
-			Date:      d.InvoiceDate,
-			PartnerID: d.CustomerID, Currency: d.Currency, Exponent: d.Exponent, Lines: lines}
-		if d.EntryID != nil { // a posted invoice has its entry
-			out[i].EntryID = *d.EntryID
-		}
+	reversed, err := receivables.ReversedInvoices(ctx, company, from, to)
+	if err != nil {
+		return nil, err
 	}
-	return out, withEntries(ctx, out)
+	docs, reversals := make([]taxfiling.TaxDocument, len(posted)), make([]taxfiling.TaxDocument, len(reversed))
+	for i, d := range posted {
+		docs[i] = supply(d, d.EntryID, false)
+	}
+	for i, d := range reversed {
+		var entry *uuid.UUID
+		if d.Reversal != nil { // a reversed document has its reversal (customer_invoice_reversed)
+			entry = &d.Reversal.EntryID
+		}
+		reversals[i] = supply(d, entry, true)
+	}
+	return listed(ctx, docs, reversals, from, to)
 }
 
-// withEntries gives the documents their entries' tax items.
-func withEntries(ctx context.Context, docs []taxfiling.TaxDocument) error {
-	ids := make([]uuid.UUID, len(docs))
-	for i, d := range docs {
+// supply is a customer document as the audit file lists it, with the
+// entry given (its own, or its reversal's, when reversal).
+func supply(d receivables.Invoice, entry *uuid.UUID, reversal bool) taxfiling.TaxDocument {
+	lines := make([]taxfiling.TaxDocumentLine, len(d.Items))
+	for k, it := range d.Items {
+		tax := it.Tax
+		lines[k] = taxfiling.TaxDocumentLine{No: it.ItemNo, Description: deref(it.Description), Net: it.Net, Tax: &tax, Code: deref(it.TaxCode)}
+	}
+	return taxfiling.TaxDocument{ID: d.ID, Credit: (d.Kind == receivables.KindCreditMemo) != reversal, Number: d.DocumentNumber,
+		DocumentNumber: d.DocumentNumber, Date: d.InvoiceDate, PartnerID: d.CustomerID, Currency: d.Currency, Exponent: d.Exponent,
+		EntryID: idOf(entry), Lines: lines}
+}
+
+// listed gives the documents and reversals their entries' tax items, and
+// each reversal its entry's posting date as its date; it keeps the
+// reversals dated from through to.
+func listed(ctx context.Context, docs, reversals []taxfiling.TaxDocument, from, to time.Time) ([]taxfiling.TaxDocument, error) {
+	all := slices.Concat(docs, reversals)
+	ids := make([]uuid.UUID, len(all))
+	for i, d := range all {
 		ids[i] = d.EntryID
 	}
-	items, err := ledger.TaxItems{}.OfEntries(ctx, ids)
+	entries, err := ledger.TaxItems{}.OfEntries(ctx, ids)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	for i, d := range docs {
-		docs[i].Items = items[d.EntryID]
+	out := make([]taxfiling.TaxDocument, 0, len(all))
+	for i, d := range all {
+		e := entries[d.EntryID] // a posted or reversed document's entry exists (its foreign key)
+		d.Items = e.Items
+		if i >= len(docs) {
+			if d.Date = e.PostingDate; d.Date.Before(from) || d.Date.After(to) {
+				continue
+			}
+		}
+		out = append(out, d)
 	}
-	return nil
+	return out, nil
+}
+
+// idOf is an entry's id; none (uuid.Nil, which names no entry) for a
+// document without one, which posted and reversed documents never are.
+func idOf(id *uuid.UUID) uuid.UUID {
+	var out uuid.UUID
+	if id != nil {
+		out = *id
+	}
+	return out
 }
 
 // Parties reads the partners as a UAE tax invoice names them on the day;
