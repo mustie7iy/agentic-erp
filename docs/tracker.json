@@ -13206,7 +13206,7 @@
      },
      {
       "s": "T",
-      "t": "walkthrough: on 31 December from 20:00 UTC the UAE company's day is in the next fiscal year, whose periods the story has not created: the UAE steps that the server dates by the company's day fail until Toronto's midnight (the month's case is fixed; the year's needs the next year's periods in the story)",
+      "t": "walkthrough: three evenings the UAE company's day in Dubai still breaks. On 31 December from 20:00 UTC it is in the next fiscal year, whose periods the story has not created, so the UAE steps the server dates by the company's day fail until Toronto's midnight. On a quarter's last evening (31 Mar, 30 Jun, 30 Sep; not yet seen in a run) uae_first takes the quarter of the pilot company's day as the return's quarter, whose periods step 41 then closes while later UAE postings are still dated that day. And a run that starts before 20:00 UTC on a month's last day and crosses it between the UAE set-up and step 148 opens only the old month's period (an ordinary month's last evening, started after 20:00 UTC, is fixed)",
       "r": "scripts/walkthrough.sh, the UAE pack's step · step 148",
       "src": "ci:batch105",
       "c": []
