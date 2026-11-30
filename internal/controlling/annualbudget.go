@@ -84,7 +84,7 @@ func writeAnnual(ctx context.Context, tx pgx.Tx, tenant, order uuid.UUID, versio
 }
 
 // annualTotal is what the years' budgets add up to: at most
-// 20 amounts (the contract's maxItems), each zero or more, so an overflow is the
+// maxAnnualBudgets amounts, each zero or more, so an overflow is the
 // refusal of an amount no budget can hold.
 func annualTotal(annual []annualBudget) (money.Minor, error) {
 	amounts := make([]money.Minor, len(annual))
@@ -92,6 +92,30 @@ func annualTotal(annual []annualBudget) (money.Minor, error) {
 		amounts[i] = a.Amount
 	}
 	return money.Sum(amounts...)
+}
+
+// maxAnnualBudgets is the most fiscal years a budget's version holds, the
+// contract's maxItems of its annual values.
+const maxAnnualBudgets = 20
+
+// movedYear is the annual values with year's budget moved by delta, in
+// fiscal year order: a year's supplement or return (T60o), which gives a
+// year without a budget of its own its first, unless the budget holds as
+// many years as it may. A year's budget is at most the overall budget,
+// which the supplement raised by delta, and a return is at most the
+// year's budget (returnedFromYear), so the sum is an amount of zero or
+// more that cannot overflow.
+func movedYear(annual []annualBudget, year int16, delta money.Minor) ([]annualBudget, error) {
+	out := slices.Clone(annual)
+	i, found := slices.BinarySearchFunc(out, year, func(a annualBudget, y int16) int { return cmp.Compare(a.Year, y) })
+	if !found {
+		if len(out) == maxAnnualBudgets {
+			return nil, budgetInvalid("fiscal_year", fmt.Sprintf("a fiscal year the budget has annual budgets in: it has %d, the most it may", maxAnnualBudgets))
+		}
+		out = slices.Insert(out, i, annualBudget{Year: year})
+	}
+	out[i].Amount += delta // bounded as said above
+	return out, nil
 }
 
 // annualRequested reads the annual values a patch names: each fiscal year
@@ -135,10 +159,11 @@ func annualWithinOverall(next orderBudget, named bool, currency string, exp int)
 }
 
 // annualToAPI is the budget per fiscal year against the order's actual in
-// each: the years with a budget and, beside them, the years with an
-// actual, at a budget of zero, as a posting in such a year is checked
-// (Consume). Both lists are in fiscal year order.
-func annualToAPI(b orderBudget, actuals []ledger.OrderYearBalance, currency string, exp int) ([]gen.InternalOrderAnnualBudget, error) {
+// each, with its original, supplements and returns (T60o): the years with
+// a budget and, beside them, the years with an actual, at a budget of
+// zero, as a posting in such a year is checked (Consume). Both lists are
+// in fiscal year order.
+func annualToAPI(b orderBudget, actuals []ledger.OrderYearBalance, figures map[int16]budgetFigure, currency string, exp int) ([]gen.InternalOrderAnnualBudget, error) {
 	budgets, balances := map[int16]money.Minor{}, map[int16]money.Minor{}
 	years := make([]int16, 0, len(b.Annual)+len(actuals))
 	for _, a := range b.Annual {
@@ -158,8 +183,14 @@ func annualToAPI(b orderBudget, actuals []ledger.OrderYearBalance, currency stri
 		if err != nil {
 			return nil, fmt.Errorf("controlling: what remains of the budget of %d: %w", y, err)
 		}
-		out[i] = gen.InternalOrderAnnualBudget{FiscalYear: int32(y), Budget: apitypes.Money(budget, currency, exp), Actual: apitypes.Money(actual, currency, exp),
-			Remaining: apitypes.Money(remaining, currency, exp), Exceeded: actual > budget}
+		// The figures were read at the budget's version, so a year with a
+		// budget has its figure at that budget; a year without one has none,
+		// its original zero.
+		f := figures[y]
+		f.value = budget
+		out[i] = gen.InternalOrderAnnualBudget{FiscalYear: int32(y), Budget: apitypes.Money(budget, currency, exp), Original: apitypes.Money(f.original(), currency, exp),
+			Supplements: apitypes.Money(f.supplements, currency, exp), Returns: apitypes.Money(f.returns, currency, exp),
+			Actual: apitypes.Money(actual, currency, exp), Remaining: apitypes.Money(remaining, currency, exp), Exceeded: actual > budget}
 		if budget != 0 {
 			out[i].ConsumedPercent.SetTo(money.PercentOf(actual, budget))
 		}

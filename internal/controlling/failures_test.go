@@ -186,6 +186,16 @@ func TestPlanDatabaseFailures(t *testing.T) {
 			_, err = h.ListInternalOrderBudgetChanges(ctx, next)
 			return err
 		},
+		"supplement a fiscal year's budget": func(ctx context.Context) error {
+			_, err := h.CreateInternalOrderBudgetChange(ctx, &gen.InternalOrderBudgetChangeCreate{Kind: "supplement", FiscalYear: gen.NewOptInt32(2026),
+				Amount: gen.Money{Amount: "1.00", Currency: "EUR"}}, gen.CreateInternalOrderBudgetChangeParams{ID: annual, IfMatch: `"2"`})
+			return err
+		},
+		"return a fiscal year's budget": func(ctx context.Context) error {
+			_, err := h.CreateInternalOrderBudgetChange(ctx, &gen.InternalOrderBudgetChangeCreate{Kind: "return", FiscalYear: gen.NewOptInt32(2026),
+				Amount: gen.Money{Amount: "1.00", Currency: "EUR"}}, gen.CreateInternalOrderBudgetChangeParams{ID: annual, IfMatch: `"2"`})
+			return err
+		},
 		"a posting checked against an order's annual budget, with a warning": func(ctx context.Context) error {
 			_, err := controlling.CostObjects{}.Consume(ctx, c.DE, "EUR", uuid.New(), 2026, map[uuid.UUID]money.Minor{annual: 3000})
 			return err

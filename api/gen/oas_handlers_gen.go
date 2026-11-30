@@ -10143,14 +10143,20 @@ func (s *Server) handleChangeSalesOrderRequest(args [1]string, argsEscaped bool,
 // its latest posted run or, without one, how many assets a run would select; `variances_explained`
 // (T64i) passes when every row requiring a comment of each basis the company configures
 // (`companies[].close.variance`; none configured fails) has an accepted comment that is not stale, and
-// names the first 20 that have none, or only a stale one. A check is a statement about the moment it
-// ran: run it again to refresh it. Refused while a task it depends on is open (409
-// `closing.task_blocked`, naming them) and for a manual task (409 `closing.task_not_check`).
-// `If-Match` is the close's ETag; the answer is the task, with the close's new ETag. People only.
-// Audited, and published as PeriodCloseChanged (`task_checked`, with `check_passed`). A signed-off
-// close whose covered periods are all locked refuses it (409 `closing.close_signed_off`); once one of
-// them was unlocked (an approved `unlockFiscalPeriod` request), the change sets the close open again
-// first, published as PeriodCloseChanged (`reopened`) (ADR-0058 §7, T64d).
+// names the first 20 that have none, or only a stale one. `internal_orders_settled` (ADR-0064 As built
+// T60p) passes when none of the company's released internal orders holds a balance on an account up to
+// the close's fiscal year and period in the leading ledger (the orders a settlement run of the period
+// selects, `POST /v1/internal-order-settlement-runs/preview`, but an order settled up to a later
+// period by a settlement not reversed), and names the first 20 by code with what each holds; a
+// settlement up to the period, single or by a run, satisfies it, and its reversal opens it again. It
+// starts no settlement. A check is a statement about the moment it ran: run it again to refresh it.
+// Refused while a task it depends on is open (409 `closing.task_blocked`, naming them) and for a
+// manual task (409 `closing.task_not_check`). `If-Match` is the close's ETag; the answer is the task,
+// with the close's new ETag. People only. Audited, and published as PeriodCloseChanged
+// (`task_checked`, with `check_passed`). A signed-off close whose covered periods are all locked
+// refuses it (409 `closing.close_signed_off`); once one of them was unlocked (an approved
+// `unlockFiscalPeriod` request), the change sets the close open again first, published as
+// PeriodCloseChanged (`reopened`) (ADR-0058 §7, T64d).
 //
 // POST /v1/period-closes/{id}/tasks/{code}:check
 func (s *Server) handleCheckCloseTaskRequest(args [2]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
@@ -24052,21 +24058,32 @@ func (s *Server) handleCreateInternalOrderRequest(args [0]string, argsEscaped bo
 // handleCreateInternalOrderBudgetChangeRequest handles createInternalOrderBudgetChange operation.
 //
 // Supplements an internal order's budget or returns part of it (ADR-0064 §3, T60h): `kind`
-// `supplement` adds the amount to the budget, `return` takes it off. The amount is positive and in the
-// order's legal entity's local currency (422 `controlling.order_budget_invalid` on `amount.amount` or
-// `amount.currency`). The order needs a budget set first (409 `controlling.order_budget_missing`). A
-// return never takes the budget below the order's actual costs, the debits less the credits of the
-// leading ledger's lines naming it over every fiscal year, nor below zero, nor, for an order with
-// annual budgets (T60m), below their total (409 `controlling.order_budget_return_too_large`, naming
-// what may be returned): budget that is used or given to a year is not returned. `If-Match` is the
-// budget's version as `GET /v1/internal-orders/{id}/budget` gave it; the order is read under a row
-// lock, so of two changes at one version the second is refused (412). The change is one new version of
-// the budget, kept with the budget before and after it and an optional text, audited and published as
+// `supplement` adds the amount to the budget, `return` takes it off. With `fiscal_year` (T60o) the
+// year's budget moves by the amount and the overall budget with it, so the years stay within the
+// overall budget; the budget needs annual budgets for that (409
+// `controlling.order_budget_annual_missing`), a year without one of its own is given its first by a
+// supplement while the budget holds fewer than 20 years (422 `controlling.order_budget_invalid` on
+// `fiscal_year` otherwise), and a year's return never takes the year's budget below the order's actual
+// costs in that fiscal year, the leading ledger's lines of the year as the availability control reads
+// them, nor below zero, nor the overall budget below the order's actual costs (409
+// `controlling.order_budget_return_too_large`, naming what may be returned and from which budget). The
+// amount is positive and in the order's legal entity's local currency (422
+// `controlling.order_budget_invalid` on `amount.amount` or `amount.currency`, and on `amount.amount`
+// for a change after which the budget's supplements or returns would add up beyond the largest
+// amount). The order needs a budget set first (409 `controlling.order_budget_missing`). A return never
+// takes the budget below the order's actual costs, the debits less the credits of the leading ledger's
+// lines naming it over every fiscal year, nor below zero, nor, for an order with annual budgets
+// (T60m), below their total (409 `controlling.order_budget_return_too_large`, naming what may be
+// returned): budget that is used or given to a year is not returned. `If-Match` is the budget's
+// version as `GET /v1/internal-orders/{id}/budget` gave it; the order is read under a row lock, so of
+// two changes at one version the second is refused (412). The change is one new version of the budget,
+// kept with the budget before and after it and an optional text, audited and published as
 // InternalOrderBudgetChanged; the answer's `ETag` is the budget's new version, the `If-Match` of the
-// next change. The availability control and the annual budgets are kept as they are. Changed directly
-// by permission, with no approval request; the amounts are budget amounts, and the return's check
-// reads the actual costs, so the caller also needs `ledger.entry.read`. An order of a legal entity the
-// caller cannot act in is answered as missing (404). Agents may not change a budget.
+// next change. The availability control is kept as it is, and so are the annual budgets for a change
+// of the overall budget alone. Changed directly by permission, with no approval request; the amounts
+// are budget amounts, and the return's check reads the actual costs, so the caller also needs
+// `ledger.entry.read`. An order of a legal entity the caller cannot act in is answered as missing
+// (404). Agents may not change a budget.
 //
 // POST /v1/internal-orders/{id}/budget-changes
 func (s *Server) handleCreateInternalOrderBudgetChangeRequest(args [1]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
@@ -95759,11 +95776,12 @@ func (s *Server) handleListInternalOrderBalancesRequest(args [0]string, argsEsca
 // handleListInternalOrderBudgetChangesRequest handles listInternalOrderBudgetChanges operation.
 //
 // The versions of one internal order's budget (ADR-0064 §3, T60h), latest first: each change with its
-// kind (`set` by `PATCH /v1/internal-orders/{id}/budget`, `supplement` or `return` by `POST`), the
-// budget before and after it, the availability control and the annual budgets (T60m) after it, its
-// text, who made it and when. A change is never changed or removed. Changes made before T60h are not
-// kept, so a budget's history may start after its version 1. An order of a legal entity the caller
-// cannot act in is answered as missing (404). Sortable by: `version`.
+// kind (`original` by `PATCH /v1/internal-orders/{id}/budget`, `set` for such a change before T60o,
+// `supplement` or `return` by `POST`, with the `fiscal_year` of a year's), the budget before and after
+// it, the availability control and the annual budgets (T60m) after it, its text, who made it and when.
+// A change is never changed or removed. Changes made before T60h are not kept, so a budget's history
+// may start after its version 1. An order of a legal entity the caller cannot act in is answered as
+// missing (404). Sortable by: `version`.
 //
 // GET /v1/internal-orders/{id}/budget-changes
 func (s *Server) handleListInternalOrderBudgetChangesRequest(args [1]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
@@ -148457,12 +148475,16 @@ func (s *Server) handleUpdateEntryTemplateRequest(args [1]string, argsEscaped bo
 // `budget`), and a patch naming none of the fields is refused the same way. `If-Match` is the budget's
 // version as `GET` gave it, `"0"` for an order whose budget was never set; the order is read under a
 // row lock, so of two changes at one version the second is refused (412). The budget may be set on an
-// order in any status and may be below the order's actual costs. Set directly by permission, with no
-// approval request. Each patch is one new version of the budget, kept in its history
-// (`GET /v1/internal-orders/{id}/budget-changes`, kind `set`), audited with the amounts and limits
-// before and after, and published as InternalOrderBudgetChanged. The answer is the budget against the
-// actual costs, as `GET` gives it, so the caller also needs `ledger.entry.read`. Agents may not set a
-// budget.
+// order in any status and may be below the order's actual costs. A patch that changes the overall
+// amount enters the original budget anew (T60o): the read's `original` is that amount, and its
+// `supplements` and `returns` count from it, the earlier ones staying in the history; a fiscal year
+// whose value `annual_budgets` changes is given its original likewise, and a year it leaves as it was
+// keeps its supplements and returns. Set directly by permission, with no approval request. Each patch
+// is one new version of the budget, kept in its history
+// (`GET /v1/internal-orders/{id}/budget-changes`, kind `original`; `set` before T60o), audited with
+// the amounts and limits before and after, and published as InternalOrderBudgetChanged. The answer is
+// the budget against the actual costs, as `GET` gives it, so the caller also needs
+// `ledger.entry.read`. Agents may not set a budget.
 //
 // PATCH /v1/internal-orders/{id}/budget
 func (s *Server) handleUpdateInternalOrderBudgetRequest(args [1]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {

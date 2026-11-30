@@ -3846,9 +3846,11 @@ components:
       title: Internal order budget changed
       summary: An internal order's budget was set, replaced, supplemented or returned.
       description: |
-        Emitted by `internal-orders/{id}/budget` (PATCH, kind `set`) and
+        Emitted by `internal-orders/{id}/budget` (PATCH, kind `original`
+        since T60o, `set` before it) and
         `internal-orders/{id}/budget-changes` (POST, kind `supplement` or
-        `return`, T60h), ADR-0064 §3: the order's budget, one overall
+        `return`, T60h; of a fiscal year's budget with `fiscal_year`,
+        T60o), ADR-0064 §3: the order's budget, one overall
         amount in its legal entity's local currency, with the amount it
         replaced, its availability control and its annual budgets (T60m). `GET
         /v1/internal-orders/{id}/budget` compares it with the order's
@@ -3863,7 +3865,7 @@ components:
       examples:
         - name: replaced
           headers: {specversion: '1.0', id: 0192a000-0000-7000-8000-e00000000604, source: /erp/eu-1/controlling, type: com.example.erp.controlling.internal_order_budget_changed.v1, subject: 0192a000-0000-7000-8000-000000000c01, time: '2026-11-12T10:00:00Z', datacontenttype: application/json, tenantid: 0192a000-0000-7000-8000-000000000001, actorid: 0192a000-0000-7000-8000-000000000101}
-          payload: {internal_order_id: 0192a000-0000-7000-8000-000000000c01, legal_entity_id: 0192a000-0000-7000-8000-000000000011, code: TRADEFAIR-26, name: Trade fair 2026, budget: {amount: '20000.00', currency: EUR}, previous_budget: {amount: '15000.00', currency: EUR}, version: 2, kind: set, warn_percent: 90, refuse_percent: 105}
+          payload: {internal_order_id: 0192a000-0000-7000-8000-000000000c01, legal_entity_id: 0192a000-0000-7000-8000-000000000011, code: TRADEFAIR-26, name: Trade fair 2026, budget: {amount: '20000.00', currency: EUR}, previous_budget: {amount: '15000.00', currency: EUR}, version: 2, kind: original, warn_percent: 90, refuse_percent: 105}
     InternalOrderBudgetWarned:
       name: InternalOrderBudgetWarned
       title: Internal order budget warning
@@ -7891,7 +7893,8 @@ components:
         budget: {$ref: '#/components/schemas/Money', description: The budget after the change, in the legal entity's local currency.}
         previous_budget: {$ref: '#/components/schemas/Money', description: The budget before the change. Absent when the order had none.}
         version: {type: integer, description: 'The budget''s version after the change: 1 when first set.'}
-        kind: {type: string, description: 'How the budget changed (T60h). Open enum: set, supplement, return.'}
+        kind: {type: string, description: 'How the budget changed (T60h): original (a PATCH since T60o, which enters or replaces the original budget, its annual budgets or its availability control), supplement or return; set is a PATCH before T60o. Open enum: set, supplement, return, original.'}
+        fiscal_year: {type: integer, description: 'The fiscal year whose budget a supplement or return changed (T60o), as the company''s fiscal year variant numbers it, besides the overall budget, which moved by the same amount. Absent for a change of the overall budget alone and for a PATCH''s.'}
         warn_percent: {type: integer, description: 'The warning limit of the availability control after the change, in percent of the budget. Absent without one.'}
         refuse_percent: {type: integer, description: 'The refusal limit of the availability control after the change, in percent of the budget. Absent without one.'}
         text: {type: string, description: Why the budget changed, as a supplement or return gave it. Absent without one.}
