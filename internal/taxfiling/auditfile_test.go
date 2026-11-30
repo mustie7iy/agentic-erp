@@ -204,7 +204,7 @@ func (s *ae) purchase(t *testing.T, ref, day, gross, tax string, items ...string
 // line in Dubai and a zero-rated one; a USD export, zero-rated, to a
 // customer whose name holds a comma; a USD invoice standard-rated in two
 // emirates; and an AED credit memo crediting part of the first invoice's
-// first line.
+// first line, reversed on the 25th.
 func (s *ae) books(t *testing.T) {
 	t.Helper()
 	s.purchase(t, "INV-77", "2026-03-05", "3150.00", "150.00", "1000.00 Office_chairs V5", "2000.00 Desks V5")
@@ -213,8 +213,10 @@ func (s *ae) books(t *testing.T) {
 	s.sale(t, s.customer, "", "2026-03-13", "USD", "100.00 Chairs_for_Dubai S5@AE-DU", "300.00 Chairs_for_Abu_Dhabi S5@AE-AZ")
 	invoice := s.sale(t, s.customer, "", "2026-03-10", "AED", "10000.00 Office_fit-out S5@AE-DU", "2000.00 Furniture_export_documents Z0")
 	s.sale(t, s.foreign, "", "2026-03-12", "USD", "1000.00 =Export_of_chairs Z0")
-	s.sale(t, s.customer, fmt.Sprintf(`"kind": "credit_memo", "reference_invoice_id": %q, `, invoice), "2026-03-15", "AED",
+	memo := s.sale(t, s.customer, fmt.Sprintf(`"kind": "credit_memo", "reference_invoice_id": %q, `, invoice), "2026-03-15", "AED",
 		"1000.00 Fit-out_discount S5@AE-DU")
+	_, tag := s.f.Must(200, "GET", "/v1/customer-invoices/"+memo, "", "")
+	s.f.Must(200, "POST", "/v1/customer-invoices/"+memo+":reverse", `{"reason": "Discount withdrawn", "posting_date": "2026-03-25"}`, tag)
 }
 
 // writer is the audit file writer on the package's database, its day
@@ -263,8 +265,8 @@ func (s *ae) content(t *testing.T, id string) string {
 // reversal's date; the invoice's lines as SR and ZR, the USD export's line
 // with its foreign currency values and its customer's comma replaced, its
 // description kept as text, the USD invoice's lines in two emirates each
-// at its share of the whole base in AED, and the credit memo's line
-// negative; the general ledger's
+// at its share of the whole base in AED, the credit memo's line
+// negative and its reversal's positive on the 25th; the general ledger's
 // lines by date, account and entry with each account's running balance;
 // each table's totals row. The file is ready with its counts, its
 // Operation succeeded, the writing audited and published once.
@@ -293,7 +295,7 @@ func TestAuditFileGolden(t *testing.T) {
 	}
 	ready, _ := s.f.Must(200, "GET", "/v1/tax-audit-files/"+id, "", "")
 	want(t, "ready", fmt.Sprint(ready["status"], " ", ready["purchase_lines"], " ", ready["supply_lines"], " ", ready["format_version"]),
-		"ready 4 6 FAFv1.0.0")
+		"ready 4 7 FAFv1.0.0")
 	want(t, "its size", ready["size_bytes"], any(float64(len(got))))
 	done, _ := s.f.Must(200, "GET", "/v1/operations/"+op["id"].(string), "", "")
 	want(t, "the operation once written", fmt.Sprint(done["status"], " ", done["resource"]), "succeeded /v1/tax-audit-files/"+id)
@@ -722,4 +724,27 @@ func (x noEntities) Entity(context.Context, uuid.UUID) (tenancy.Entity, bool, er
 
 func (x noEntities) EntityByCode(context.Context, string) (tenancy.Entity, bool, error) {
 	return tenancy.Entity{}, false, x.err
+}
+
+// TestAuditFileReversalLater: a supplier invoice dated in February and
+// reversed in March is in February's file as posted, without its
+// reversal, and March's lists its reversal alone, negative, on the
+// reversal's date (ADR-0061 As built T65g, default 19).
+func TestAuditFileReversalLater(t *testing.T) {
+	s := aeSetup(t)
+	id, version := s.purchase(t, "INV-90", "2026-02-20", "525.00", "25.00", "500.00 Lamps V5")
+	s.f.Must(200, "POST", "/v1/supplier-invoices/"+id+":reverse", `{"reason": "Invoiced twice", "posting_date": "2026-03-10"}`, version)
+	rows := func(from, to string) string {
+		op, _ := s.f.Must(202, "POST", "/v1/tax-audit-files", fmt.Sprintf(`{"registration_id": %q, "from": %q, "to": %q}`, s.reg, from, to), "")
+		s.round(t)
+		var got []string
+		for _, line := range strings.Split(s.content(t, strings.TrimPrefix(op["resource"].(string), "/v1/tax-audit-files/")), "\r\n") {
+			if f := strings.Split(line, ","); len(f) == 15 && f[4] == "INV-90" { // the supplier table's rows
+				got = append(got, f[3]+" "+f[9]+" "+f[10])
+			}
+		}
+		return strings.Join(got, ", ")
+	}
+	want(t, "February's file", rows("2026-02-01", "2026-02-28"), "20-02-2026 500.00 25.00")
+	want(t, "March's file", rows("2026-03-01", "2026-03-31"), "10-03-2026 -500.00 -25.00")
 }

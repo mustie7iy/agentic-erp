@@ -181,8 +181,13 @@ func TestDocumentValuesByEmirate(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got[0].netAED+got[1].netAED != 734500 || got[0].taxAED+got[1].taxAED != 36725 {
-		t.Errorf("got %+v, want the whole base 7345.00 and VAT 367.25 in AED shared", got)
+	for i := range got {
+		if got[i].netAED != 367250 {
+			t.Errorf("line %d's value in AED: got %v, want 367250", i+1, got[i].netAED)
+		}
+	}
+	if sum := got[0].taxAED + got[1].taxAED; sum != 36725 {
+		t.Errorf("the lines' VAT in AED: got %v, want 36725", sum)
 	}
 }
 

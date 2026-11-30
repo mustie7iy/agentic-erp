@@ -34,30 +34,33 @@ func (auditSources) Purchases(ctx context.Context, company uuid.UUID, from, to t
 	if err != nil {
 		return nil, err
 	}
-	reversed, err := payables.Invoices{}.Reversed(ctx, company, to)
+	// A fiscal year is named within a year of the calendar year of its
+	// days, so a reversal posted from `from` on is of no earlier year
+	// than from's less one.
+	reversed, err := payables.Invoices{}.Reversed(ctx, company, int16(from.Year()-1), to)
 	if err != nil {
 		return nil, err
 	}
 	docs, reversals := make([]taxfiling.TaxDocument, len(posted)), make([]taxfiling.TaxDocument, len(reversed))
 	for i, d := range posted {
-		docs[i] = purchase(d, d.JournalEntryID, false)
+		docs[i] = purchase(d, entryOf(d.JournalEntryYear, d.JournalEntryID), false)
 	}
 	for i, d := range reversed {
-		reversals[i] = purchase(d, d.ReversalEntryID, true)
+		reversals[i] = purchase(d, entryOf(d.ReversalEntryYear, d.ReversalEntryID), true)
 	}
 	return listed(ctx, docs, reversals, from, to)
 }
 
 // purchase is a supplier document as the audit file lists it, with the
 // entry given (its own, or its reversal's, when reversal).
-func purchase(d payables.Invoice, entry *uuid.UUID, reversal bool) taxfiling.TaxDocument {
+func purchase(d payables.Invoice, entry ledger.EntryRef, reversal bool) taxfiling.TaxDocument {
 	lines := make([]taxfiling.TaxDocumentLine, len(d.Items))
 	for k, it := range d.Items {
 		lines[k] = taxfiling.TaxDocumentLine{No: it.ItemNo, Description: deref(it.Description), Net: it.Amount, Code: deref(it.TaxCode)}
 	}
 	credit := d.Kind == payables.KindCreditMemo || d.Kind == payables.KindSubsequentCredit
 	return taxfiling.TaxDocument{ID: d.ID, Credit: credit != reversal, Number: d.SupplierReference, DocumentNumber: d.DocumentNumber,
-		Date: d.InvoiceDate, PartnerID: d.SupplierID, Currency: d.Currency, Exponent: d.Exponent, EntryID: idOf(entry), Lines: lines}
+		Date: d.InvoiceDate, PartnerID: d.SupplierID, Currency: d.Currency, Exponent: d.Exponent, Entry: entry, Lines: lines}
 }
 
 func (auditSources) Supplies(ctx context.Context, company uuid.UUID, from, to time.Time) ([]taxfiling.TaxDocument, error) {
@@ -71,12 +74,12 @@ func (auditSources) Supplies(ctx context.Context, company uuid.UUID, from, to ti
 	}
 	docs, reversals := make([]taxfiling.TaxDocument, len(posted)), make([]taxfiling.TaxDocument, len(reversed))
 	for i, d := range posted {
-		docs[i] = supply(d, d.EntryID, false)
+		docs[i] = supply(d, entryOf(d.EntryYear, d.EntryID), false)
 	}
 	for i, d := range reversed {
-		var entry *uuid.UUID
+		var entry ledger.EntryRef
 		if d.Reversal != nil { // a reversed document has its reversal (customer_invoice_reversed)
-			entry = &d.Reversal.EntryID
+			entry = ledger.EntryRef{FiscalYear: d.Reversal.EntryYear, EntryID: d.Reversal.EntryID}
 		}
 		reversals[i] = supply(d, entry, true)
 	}
@@ -85,7 +88,7 @@ func (auditSources) Supplies(ctx context.Context, company uuid.UUID, from, to ti
 
 // supply is a customer document as the audit file lists it, with the
 // entry given (its own, or its reversal's, when reversal).
-func supply(d receivables.Invoice, entry *uuid.UUID, reversal bool) taxfiling.TaxDocument {
+func supply(d receivables.Invoice, entry ledger.EntryRef, reversal bool) taxfiling.TaxDocument {
 	lines := make([]taxfiling.TaxDocumentLine, len(d.Items))
 	for k, it := range d.Items {
 		tax := it.Tax
@@ -93,7 +96,7 @@ func supply(d receivables.Invoice, entry *uuid.UUID, reversal bool) taxfiling.Ta
 	}
 	return taxfiling.TaxDocument{ID: d.ID, Credit: (d.Kind == receivables.KindCreditMemo) != reversal, Number: d.DocumentNumber,
 		DocumentNumber: d.DocumentNumber, Date: d.InvoiceDate, PartnerID: d.CustomerID, Currency: d.Currency, Exponent: d.Exponent,
-		EntryID: idOf(entry), Lines: lines}
+		Entry: entry, Lines: lines}
 }
 
 // listed gives the documents and reversals their entries' tax items, and
@@ -101,17 +104,17 @@ func supply(d receivables.Invoice, entry *uuid.UUID, reversal bool) taxfiling.Ta
 // reversals dated from through to.
 func listed(ctx context.Context, docs, reversals []taxfiling.TaxDocument, from, to time.Time) ([]taxfiling.TaxDocument, error) {
 	all := slices.Concat(docs, reversals)
-	ids := make([]uuid.UUID, len(all))
+	refs := make([]ledger.EntryRef, len(all))
 	for i, d := range all {
-		ids[i] = d.EntryID
+		refs[i] = d.Entry
 	}
-	entries, err := ledger.TaxItems{}.OfEntries(ctx, ids)
+	entries, err := ledger.TaxItems{}.OfEntries(ctx, refs)
 	if err != nil {
 		return nil, err
 	}
 	out := make([]taxfiling.TaxDocument, 0, len(all))
 	for i, d := range all {
-		e := entries[d.EntryID] // a posted or reversed document's entry exists (its foreign key)
+		e := entries[d.Entry.EntryID] // a posted or reversed document's entry exists (its foreign key)
 		d.Items = e.Items
 		if i >= len(docs) {
 			if d.Date = e.PostingDate; d.Date.Before(from) || d.Date.After(to) {
@@ -123,12 +126,13 @@ func listed(ctx context.Context, docs, reversals []taxfiling.TaxDocument, from, 
 	return out, nil
 }
 
-// idOf is an entry's id; none (uuid.Nil, which names no entry) for a
-// document without one, which posted and reversed documents never are.
-func idOf(id *uuid.UUID) uuid.UUID {
-	var out uuid.UUID
-	if id != nil {
-		out = *id
+// entryOf names a document's entry by its year and id; none (the zero
+// ref, which names no entry) for a document without one, which posted
+// and reversed documents never are.
+func entryOf(year *int16, id *uuid.UUID) ledger.EntryRef {
+	var out ledger.EntryRef
+	if year != nil && id != nil {
+		out = ledger.EntryRef{FiscalYear: *year, EntryID: *id}
 	}
 	return out
 }

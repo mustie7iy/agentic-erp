@@ -45,7 +45,7 @@ type TaxDocument struct {
 	PartnerID      uuid.UUID
 	Currency       string
 	Exponent       int
-	EntryID        uuid.UUID
+	Entry          ledger.EntryRef
 	Items          []ledger.TaxItem
 	Lines          []TaxDocumentLine
 }

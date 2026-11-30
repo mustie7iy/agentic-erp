@@ -76,14 +76,20 @@ type EntryTaxes struct {
 }
 
 // OfEntries returns, by entry, the posting date and tax items of the
-// journal entries; an entry without tax items has none. Ids that name no
-// entry are left out.
-func (TaxItems) OfEntries(ctx context.Context, entries []uuid.UUID) (map[uuid.UUID]EntryTaxes, error) {
+// journal entries, each named with its fiscal year (the journal's
+// partition); an entry without tax items has none. Entries that do not
+// exist are left out.
+func (TaxItems) OfEntries(ctx context.Context, entries []EntryRef) (map[uuid.UUID]EntryTaxes, error) {
 	tx, _, err := reqctx.Request(ctx)
 	if err != nil {
 		return nil, err
 	}
-	rows, _ := tx.Query(ctx, `SELECT id, posting_date FROM ledger.journal_entry WHERE id = ANY($1)`, entries)
+	years, ids := make([]int16, len(entries)), make([]uuid.UUID, len(entries))
+	for i, e := range entries {
+		years[i], ids[i] = e.FiscalYear, e.EntryID
+	}
+	rows, _ := tx.Query(ctx, `SELECT id, posting_date FROM ledger.journal_entry
+		WHERE (fiscal_year, id) IN (SELECT * FROM unnest($1::smallint[], $2::uuid[]))`, years, ids)
 	out := map[uuid.UUID]EntryTaxes{}
 	var id uuid.UUID
 	var day time.Time
@@ -93,7 +99,8 @@ func (TaxItems) OfEntries(ctx context.Context, entries []uuid.UUID) (map[uuid.UU
 	}); err != nil {
 		return nil, fmt.Errorf("ledger: posting dates of %d entries: %w", len(entries), err)
 	}
-	rows, _ = tx.Query(ctx, taxItemSelect+` WHERE i.journal_entry_id = ANY($1) ORDER BY i.journal_entry_id, i.item_no`, entries)
+	rows, _ = tx.Query(ctx, taxItemSelect+` WHERE (i.fiscal_year, i.journal_entry_id) IN (SELECT * FROM unnest($1::smallint[], $2::uuid[]))
+		ORDER BY i.journal_entry_id, i.item_no`, years, ids)
 	items, err := pgx.CollectRows(rows, scanTaxItem)
 	if err != nil {
 		return nil, fmt.Errorf("ledger: tax items of %d entries: %w", len(entries), err)

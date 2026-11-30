@@ -14,8 +14,9 @@ Acme  Inc.,United States,,12-03-2026,CI100002,5000-CI100002,1,'=Export of chairs
 Desert Rose Retail LLC,United Arab Emirates,100987654300003,13-03-2026,CI100000,5000-CI100000,1,Chairs for Dubai,367.25,18.36,SR,,USD,100.00,5.00
 Desert Rose Retail LLC,United Arab Emirates,100987654300003,13-03-2026,CI100000,5000-CI100000,2,Chairs for Abu Dhabi,1101.75,55.09,SR,,USD,300.00,15.00
 Desert Rose Retail LLC,United Arab Emirates,100987654300003,15-03-2026,CI100003,5000-CI100003,1,Fit-out discount,-1000.00,-50.00,SR,,XXX,0.00,0.00
+Desert Rose Retail LLC,United Arab Emirates,100987654300003,25-03-2026,CI100003,5000-CI100003,1,Fit-out discount,1000.00,50.00,SR,,XXX,0.00,0.00
 SupplyTotalAED,VATTotalAED,TransactionCountTotal
-16141.50,523.45,4
+17141.50,573.45,4
 TransactionDate,AccountID,AccountName,TransactionDescription,Name,TransactionID,SourceDocumentID,SourceType,Debit,Credit,Balance
 05-03-2026,140000,Input Tax,Supplier invoice SI100000,,5000-2026-KR-100000,INV-77,AP,150.00,0.00,150.00
 05-03-2026,211000,Accounts Payable - Domestic,Supplier invoice SI100000,Gulf Office Supplies LLC,5000-2026-KR-100000,INV-77,AP,0.00,3150.00,-3150.00
@@ -41,5 +42,8 @@ TransactionDate,AccountID,AccountName,TransactionDescription,Name,TransactionID,
 20-03-2026,140000,Input Tax,Reversal of supplier invoice SI100001,,5000-2026-KR-100002,INV-78,AP,0.00,25.00,150.00
 20-03-2026,211000,Accounts Payable - Domestic,Reversal of supplier invoice SI100001,Gulf Office Supplies LLC,5000-2026-KR-100002,INV-78,AP,525.00,0.00,-3150.00
 20-03-2026,520000,Office Supplies,Lamps,,5000-2026-KR-100002,INV-78,AP,0.00,500.00,3000.00
+25-03-2026,120000,Trade receivables,Customer credit memo CI100003,Desert Rose Retail LLC,5000-2026-DG-100001,CI100003,AR - Cancel,1050.00,0.00,17714.95
+25-03-2026,240000,VAT payable,Reversal of customer credit memo CI100003,,5000-2026-DG-100001,CI100003,AR - Cancel,0.00,50.00,-573.45
+25-03-2026,400000,Sales Revenue,Fit-out discount,,5000-2026-DG-100001,CI100003,AR - Cancel,0.00,1000.00,-17141.50
 TotalDebit,TotalCredit,TransactionCountTotal,GLTCurrency
-22964.95,22964.95,7,AED
+24014.95,24014.95,8,AED
