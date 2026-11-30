@@ -17,8 +17,8 @@ import (
 // expiryEnv is batchSetup's with company 2000 checking batch expiry or
 // not (S2f3), and the sealant's batches OLD, expired a month ago, and
 // GOOD, expiring in a year, 10 EA of each received at S1 (501), and L2,
-// which never expires, 5 EA. Its dates are a month from the host's day
-// either way, so no company's time zone moves them across it.
+// which never expires, 5 EA. Its dates are about a month from the host's
+// day either way, so no company's time zone moves them across it.
 type expiryEnv struct {
 	batchEnv
 	old, good, expiredOn string

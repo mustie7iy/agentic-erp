@@ -2500,11 +2500,11 @@ memory, for the SAP specialist):
   as S2j4, below), with confirmation on a later date than asked for
   (schedule lines at the lead time's end, S2j3) and planned receipts in
   the check.
-- **Locks**: unchanged. The lead times are read after the materials'
-  locks (before them since S2j4, below) (`database.LockTenant` `sales.availability`), under which the
-  demand and stock are read; the goods issue reversal takes the same
-  lock (S2b3). The planning data is read without a lock (ADR-0084 As
-  built).
+- **Locks**: unchanged. The materials' locks (`database.LockTenant`
+  `sales.availability`) are taken before the demand and stock are read
+  (the lead times are read before them since S2j4: its Locks, below);
+  the goods issue reversal takes the same lock (S2b3). The planning data
+  is read without a lock (ADR-0084 As built).
 - **What a delivery takes**: at most what is confirmed (S2j); its goods
   issue still needs the stock (inventory refuses a shortage), so a part on
   the lead time is shipped once the stock has arrived.
