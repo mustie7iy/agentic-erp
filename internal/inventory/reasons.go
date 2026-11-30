@@ -38,12 +38,13 @@ func movementReasons(movementType string, items []ItemInput, inv config.Inventor
 // type names (field in the request): one the active configuration gives
 // the type (422 inventory.unknown_movement_reason), and one when the type
 // requires it (422 inventory.movement_reason_required). A goods movement's
-// items (S1c2) and a count's differences (S2d3) are checked by it.
+// items (S1c2), a count's differences (S2d3) and a reversal's own reason
+// (S1c5) are checked by it.
 func movementReason(movementType, field string, code *string, inv config.Inventory) error {
 	if code == nil {
 		if inv.ReasonRequired(movementType) {
 			return problem.Invalid("inventory.movement_reason_required", field, "Movement type "+movementType+
-				" requires a reason on every item (inventory.movement_types[].reason_required of the configuration).")
+				" requires a reason, given as "+field+" (inventory.movement_types[].reason_required of the configuration).")
 		}
 		return nil
 	}

@@ -77,6 +77,8 @@ func (e *Endpoints) Reverse(ctx context.Context, id uuid.UUID, reason *string, i
 		return Document{}, problem.Conflict("inventory.reverse_customer_return", "Material document "+orig.Number+" receives a customer's return of "+
 			"returns order "+*orig.Reference+" into stock; it is not reversed yet.")
 	}
+	// The configuration is read even without a reason: whether the
+	// reversal's type requires one is known only from it.
 	if err := e.reversalReason(ctx, mt.reversal, reason); err != nil {
 		return Document{}, err
 	}

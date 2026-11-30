@@ -31,7 +31,8 @@ type refs struct {
 	// batches are the batches a request's items name (S2f).
 	batches map[uuid.UUID]Batch
 	// reasons are the configuration's movement reasons, which documents'
-	// lines name (S1c2); read only when a line names one (reasonsOf).
+	// lines name (S1c2) and a reversal names as its own (S1c5); read only
+	// when one of them names one (reasonsOf).
 	reasons config.Inventory
 }
 

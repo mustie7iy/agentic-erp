@@ -101,7 +101,8 @@ func TestReversalReason(t *testing.T) {
 // TestReversalReasonRefused: a reversal whose type requires a reason is
 // refused without one, as is a reason its type does not have (its
 // original's among them) and one on a type without reasons, each naming
-// reason_code; nothing is posted, and the document is reversed with one.
+// reason_code, and a code of another form is refused as the contract's;
+// nothing is posted, and the document is reversed with one.
 // A reversal of a type with reasons it does not require, and of a type
 // without any, names none of its own, its lines their original's.
 func TestReversalReasonRefused(t *testing.T) {
@@ -126,6 +127,13 @@ func TestReversalReasonRefused(t *testing.T) {
 			}
 		})
 	}
+	t.Run("a code that is no code", func(t *testing.T) {
+		_, tag := e.Must(200, "GET", docs+"/"+scrapped["id"].(string), "", "")
+		status, got, _ := e.Do("POST", docs+"/"+scrapped["id"].(string)+":reverse", `{"reason_code": "usable after all"}`, tag)
+		if status != 400 || got["code"] != "request.invalid_body" {
+			t.Errorf("got %d %v, want 400 request.invalid_body", status, got["code"])
+		}
+	})
 	if got := e.stock(t, e.s1, ""); got != "7 EA" {
 		t.Errorf("the stock: got %s, want 7 EA, nothing reversed", got)
 	}
