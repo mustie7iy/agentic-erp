@@ -211,15 +211,47 @@ func TestInternalOrderBudgetFiguresFromHistory(t *testing.T) {
 	}
 }
 
-// TestInternalOrderBudgetFiguresBeyondAnAmount: returns that together no
-// amount can hold are an error of the read, never a wrong figure.
+// TestInternalOrderBudgetFiguresBeyondAnAmount: a supplement or return
+// after which the supplements or returns would add up beyond an amount is
+// refused, overall and a year's, so the read can always replay the
+// history; one the previous version wrote during a rolling release is an
+// error of the read, never a wrong figure.
 func TestInternalOrderBudgetFiguresBeyondAnAmount(t *testing.T) {
 	p := setup(t)
-	id := p.releasedOrder(t, "FAIR-26")
-	pgtest.Exec(t, `INSERT INTO controlling.order_budget_change (tenant_id, id, internal_order_id, budget_version, kind, budget_before, budget_after, created_by)
-		SELECT $1, gen_random_uuid(), $2, v, k, b, a, $3 FROM (VALUES (1, 'set', NULL, 9223372036854775807), (2, 'return', 9223372036854775807, 0),
-			(3, 'supplement', 0, 9223372036854775807), (4, 'return', 9223372036854775807, 0)) AS r(v, k, b, a)`, p.Tenant.ID, id, p.Tenant.Human.ID)
-	pgtest.Exec(t, `INSERT INTO controlling.order_budget (tenant_id, internal_order_id, amount, version, created_by, updated_by) VALUES ($1, $2, 0, 4, $3, $3)`,
-		p.Tenant.ID, id, p.Tenant.Human.ID)
-	p.Problem(500, "platform.internal", "GET", "/v1/internal-orders/"+id+"/budget", "", "")
+	most := "92233720368547758.07"
+	for name, c := range map[string]struct {
+		code, patch string
+		year        int
+	}{
+		"overall":  {"MOST-1", budgetBody(most, "EUR"), 0},
+		"a year's": {"MOST-2", fmt.Sprintf(`{"budget": {"amount": %q, "currency": "EUR"}, "annual_budgets": [{"fiscal_year": 2026, "budget": {"amount": %q, "currency": "EUR"}}]}`, most, most), 2026},
+	} {
+		t.Run(name, func(t *testing.T) {
+			id := p.releasedOrder(t, c.code)
+			changes := "/v1/internal-orders/" + id + "/budget-changes"
+			body := func(kind string) string {
+				if c.year == 0 {
+					return changeBody(kind, most, "EUR", "")
+				}
+				return yearChangeBody(kind, c.year, most)
+			}
+			_, tag := p.Must(200, "PATCH", "/v1/internal-orders/"+id+"/budget", c.patch, `"0"`)
+			_, tag = p.Must(201, "POST", changes, body("return"), tag)
+			_, tag = p.Must(201, "POST", changes, body("supplement"), tag)
+			m := p.Problem(422, "controlling.order_budget_invalid", "POST", changes, body("return"), tag)
+			want(t, "field error", reason(t, m), "amount.amount invalid")
+			got, _ := p.Must(200, "GET", "/v1/internal-orders/"+id+"/budget", "", "")
+			want(t, "the figures still read", figuresLine(t, got)[0], "92233720368547758.07 + 92233720368547758.07 - 92233720368547758.07 = 92233720368547758.07")
+		})
+	}
+
+	t.Run("a history the previous version wrote", func(t *testing.T) {
+		id := p.releasedOrder(t, "MOST-3")
+		pgtest.Exec(t, `INSERT INTO controlling.order_budget_change (tenant_id, id, internal_order_id, budget_version, kind, budget_before, budget_after, created_by)
+			SELECT $1, gen_random_uuid(), $2, v, k, b, a, $3 FROM (VALUES (1, 'set', NULL, 9223372036854775807), (2, 'return', 9223372036854775807, 0),
+				(3, 'supplement', 0, 9223372036854775807), (4, 'return', 9223372036854775807, 0)) AS r(v, k, b, a)`, p.Tenant.ID, id, p.Tenant.Human.ID)
+		pgtest.Exec(t, `INSERT INTO controlling.order_budget (tenant_id, internal_order_id, amount, version, created_by, updated_by) VALUES ($1, $2, 0, 4, $3, $3)`,
+			p.Tenant.ID, id, p.Tenant.Human.ID)
+		p.Problem(500, "platform.internal", "GET", "/v1/internal-orders/"+id+"/budget", "", "")
+	})
 }

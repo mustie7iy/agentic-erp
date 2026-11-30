@@ -28,11 +28,11 @@ func TestOrderBudgetChangeKindRules(t *testing.T) {
 		args []any
 		want string
 	}{
-		"a year before 1900":            {change("supplement", 100_000, 100_001, 1899), "order_budget_change_fiscal_year"},
-		"a year after 2999":             {change("return", 100_000, 99_999, 3000), "order_budget_change_fiscal_year"},
-		"an original change of a year":  {change("original", 100_000, 100_001, 2026), "order_budget_change_year_kind"},
-		"a set change of a year":        {change("set", 100_000, 100_001, 2026), "order_budget_change_year_kind"},
-		"a kind that is none, original": {change("originals", 100_000, 100_001, nil), "order_budget_change_kind"},
+		"a year before 1900":           {change("supplement", 100_000, 100_001, 1899), "order_budget_change_fiscal_year"},
+		"a year after 2999":            {change("return", 100_000, 99_999, 3000), "order_budget_change_fiscal_year"},
+		"an original change of a year": {change("original", 100_000, 100_001, 2026), "order_budget_change_year_kind"},
+		"a set change of a year":       {change("set", 100_000, 100_001, 2026), "order_budget_change_year_kind"},
+		"an unknown kind (originals)":  {change("originals", 100_000, 100_001, nil), "order_budget_change_kind"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			failsWith(t, f.try(t, budgetYearChangeSQL, c.args...), c.want)

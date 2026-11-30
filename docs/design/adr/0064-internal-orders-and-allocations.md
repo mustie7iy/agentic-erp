@@ -1612,7 +1612,14 @@ that is not used.
   same (06 §6.4). The read is bounded by the budget's versions, one for
   each change a person makes. A budget set before T60h has no rows for
   its first versions: what it held when its history starts is its
-  original.
+  original. A supplement or return after which the supplements or
+  returns, overall or a year's, would add up beyond the largest amount is
+  refused (422 `controlling.order_budget_invalid` on `amount.amount`,
+  review round 1): alternating supplements and returns grow both totals
+  while the budget stays within an amount, so the write replays the
+  history with the change and refuses what the read could not replay; a
+  history the previous version wrote that cannot be replayed is a 500 of
+  the read, never a wrong figure.
 - **Table** (000521, validated by 000522): `controlling.order_budget_change`
   gains `fiscal_year` (`order_budget_change_fiscal_year`, 1900-2999; only
   a supplement or a return names one, `order_budget_change_year_kind`)

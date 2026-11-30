@@ -211,6 +211,9 @@ func (e *Endpoints) CreateInternalOrderBudgetChange(ctx context.Context, req *ge
 	if err != nil {
 		return nil, err
 	}
+	if err := figuresHold(ctx, tx, m, before, next); err != nil {
+		return nil, err
+	}
 	_, c, err := writeBudget(ctx, tx, p, budgetWrite{order: o, currency: le.LocalCurrency, exp: exp, kind: req.Kind, text: apitypes.Ptr[string](req.Text),
 		year: m.year, before: before, next: next})
 	if err != nil {
@@ -269,6 +272,24 @@ func (e *Endpoints) moved(ctx context.Context, m budgetMove, before orderBudget)
 	annual, err := movedYear(before.Annual, *m.year, delta)
 	next.Annual = annual
 	return next, err
+}
+
+// figuresHold refuses a supplement or return after which the budget's
+// supplements or returns, overall or the year's, would add up beyond an
+// amount: the read replays the history (figuresOf), so a history it cannot
+// replay is never written. Supplements and returns that alternate grow
+// both totals while the budget stays within an amount.
+func figuresHold(ctx context.Context, tx pgx.Tx, m budgetMove, before, next orderBudget) error {
+	f, err := figuresOf(ctx, tx, m.order.ID, before.Version)
+	if err != nil {
+		return err
+	}
+	b := before.Amount
+	_, err = f.applied(figureChange{Version: before.Version + 1, Kind: m.kind, Before: &b, After: next.Amount, Year: m.year, supplementary: true}, next.Annual)
+	if err != nil { // applied fails only on a total beyond an amount
+		return budgetInvalid("amount.amount", "an amount the budget's supplements and returns can still add up")
+	}
+	return nil
 }
 
 // returned is the overall budget left after amount is returned: never

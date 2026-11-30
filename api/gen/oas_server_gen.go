@@ -2270,20 +2270,22 @@ type Handler interface {
 	// year's budget moves by the amount and the overall budget with it, so the years stay within the
 	// overall budget; the budget needs annual budgets for that (409
 	// `controlling.order_budget_annual_missing`), a year without one of its own is given its first by a
-	// supplement, and a year's return never takes the year's budget below the order's actual costs in that
-	// fiscal year, the leading ledger's lines of the year as the availability control reads them, nor
-	// below zero, nor the overall budget below the order's actual costs (409
+	// supplement while the budget holds fewer than 20 years (422 `controlling.order_budget_invalid` on
+	// `fiscal_year` otherwise), and a year's return never takes the year's budget below the order's actual
+	// costs in that fiscal year, the leading ledger's lines of the year as the availability control reads
+	// them, nor below zero, nor the overall budget below the order's actual costs (409
 	// `controlling.order_budget_return_too_large`, naming what may be returned and from which budget). The
 	// amount is positive and in the order's legal entity's local currency (422
-	// `controlling.order_budget_invalid` on `amount.amount` or `amount.currency`). The order needs a
-	// budget set first (409 `controlling.order_budget_missing`). A return never takes the budget below the
-	// order's actual costs, the debits less the credits of the leading ledger's lines naming it over every
-	// fiscal year, nor below zero, nor, for an order with annual budgets (T60m), below their total (409
-	// `controlling.order_budget_return_too_large`, naming what may be returned): budget that is used or
-	// given to a year is not returned. `If-Match` is the budget's version as
-	// `GET /v1/internal-orders/{id}/budget` gave it; the order is read under a row lock, so of two changes
-	// at one version the second is refused (412). The change is one new version of the budget, kept with
-	// the budget before and after it and an optional text, audited and published as
+	// `controlling.order_budget_invalid` on `amount.amount` or `amount.currency`, and on `amount.amount`
+	// for a change after which the budget's supplements or returns would add up beyond the largest
+	// amount). The order needs a budget set first (409 `controlling.order_budget_missing`). A return never
+	// takes the budget below the order's actual costs, the debits less the credits of the leading ledger's
+	// lines naming it over every fiscal year, nor below zero, nor, for an order with annual budgets
+	// (T60m), below their total (409 `controlling.order_budget_return_too_large`, naming what may be
+	// returned): budget that is used or given to a year is not returned. `If-Match` is the budget's
+	// version as `GET /v1/internal-orders/{id}/budget` gave it; the order is read under a row lock, so of
+	// two changes at one version the second is refused (412). The change is one new version of the budget,
+	// kept with the budget before and after it and an optional text, audited and published as
 	// InternalOrderBudgetChanged; the answer's `ETag` is the budget's new version, the `If-Match` of the
 	// next change. The availability control is kept as it is, and so are the annual budgets for a change
 	// of the overall budget alone. Changed directly by permission, with no approval request; the amounts
