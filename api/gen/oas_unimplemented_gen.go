@@ -4410,6 +4410,43 @@ func (UnimplementedHandler) FixSopPlan(ctx context.Context, params FixSopPlanPar
 	return r, ht.ErrNotImplemented
 }
 
+// GenerateTaxAuditFile implements generateTaxAuditFile operation.
+//
+// Generates the FTA VAT Audit File (FAF) of an FTA registration (its TRN) and a period (ADR-0061 §10,
+// As built T65g), as the FTA's Requirements Document for Tax Accounting Software (October 2017) lays
+// it out in its Appendix 5: the file is queued with its Operation (kind `tax.audit_file`, its
+// `resource` the file, `GET /v1/tax-audit-files/{id}`) and written by the audit file writer in the
+// background to object storage, once, as one CSV file (`getTaxAuditFileContent`). Its four tables,
+// each headed by a row of its field names: the company information (the registrant's name, the
+// registration's number, the period, the day it was written, the product and `FAFv1.0.0`); the
+// purchase listing, a row per line of the registration's companies' posted supplier invoices, credit
+// memos and subsequent debits and credits dated in the period, with its totals row; the supply
+// listing, a row per line of their posted customer invoices, debit memos and credit memos dated in it,
+// with its totals row; and the general ledger, a row per leading ledger line posted in it, with its
+// totals row. Amounts are in AED (the posted entries' own amounts in the company's currency, shared
+// out among a document's lines), with the document's own currency's when it is not in AED; a credit's
+// values are negative. Each line's tax code is its Appendix 3 code (SR, RC, ZR, EX). The writer fails
+// the file, and its Operation, with the problem that stops it: a line whose tax code Appendix 3 does
+// not cover, or without one (`tax.audit_file_tax_code_unmapped`, naming the document and line: no code
+// is guessed); a company not keeping its books in AED, or a document in another currency whose entry
+// lacks its code's tax items (`tax.audit_file_aed_unknown`); a number or code longer than its field
+// (`tax.audit_file_value_too_long`); an amount Decimal[14,2] cannot hold
+// (`tax.audit_file_amount_not_representable`); a requester blocked or deprovisioned since
+// (`identity.principal_blocked`, PO 2026-11-03); its Operation cancelled before the file was written
+// (`tax.audit_file_cancelled`). The registration is one the caller sees (`listTaxRegistrations`; 422
+// `request.reference_not_found` otherwise), covering only companies they may act in (403
+// `tax.registration_companies`), with the FTA (422 `tax.audit_file_not_fta`). The period is one day to
+// 371 days, `to` not before `from` (422 `request.validation_failed`). Each request is a new file. 503
+// while the server has no object storage. Audited (`tax.audit_file.request`); the file written is
+// audited (`tax.audit_file.generate`) and published as TaxAuditFileGenerated. Human-only
+// (`x-agent: false`): the file exports the books in bulk with the names and TRNs of suppliers and
+// customers.
+//
+// POST /v1/tax-audit-files
+func (UnimplementedHandler) GenerateTaxAuditFile(ctx context.Context, req *TaxAuditFileGenerate, params GenerateTaxAuditFileParams) (r GenerateTaxAuditFileRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
 // GetAccount implements getAccount operation.
 //
 // Returns one general ledger account.
@@ -7057,6 +7094,33 @@ func (UnimplementedHandler) GetSupplierInvoiceDocument(ctx context.Context, para
 	return r, ht.ErrNotImplemented
 }
 
+// GetTaxAuditFile implements getTaxAuditFile operation.
+//
+// One FTA VAT Audit File (ADR-0061 §10, As built T65g): `queued` until the writer writes it, then
+// `ready` with its file's SHA-256, size and its tables' row counts, or `failed` with the problem code
+// that stopped it. A file of a registration covering a company the caller cannot act in is not found.
+// Human-only (`x-agent: false`).
+//
+// GET /v1/tax-audit-files/{id}
+func (UnimplementedHandler) GetTaxAuditFile(ctx context.Context, params GetTaxAuditFileParams) (r GetTaxAuditFileRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// GetTaxAuditFileContent implements getTaxAuditFileContent operation.
+//
+// A ready FTA VAT Audit File (ADR-0061 §10, As built T65g), byte for byte as the writer wrote it to
+// object storage: kept write-once under the file's id, its SHA-256 compared with the one recorded on
+// every read (409 `tax.audit_file_changed` when the stored bytes differ). A file not ready has none
+// (409 `tax.audit_file_not_ready`). Visible as `getTaxAuditFile` is; 503 while the server has no
+// object storage or the store does not answer. Reading it is not audited, as other downloads are not
+// (ADR-0061 §10). Human-only (`x-agent: false`): the file names suppliers and customers with their
+// TRNs, as the FTA asks.
+//
+// GET /v1/tax-audit-files/{id}/content
+func (UnimplementedHandler) GetTaxAuditFileContent(ctx context.Context, params GetTaxAuditFileContentParams) (r GetTaxAuditFileContentRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
 // GetTaxReturn implements getTaxReturn operation.
 //
 // Returns one tax return (ADR-0049 §11, T61i), the object of a `tax_return` approval request (its
@@ -9617,6 +9681,19 @@ func (UnimplementedHandler) ListSupplierQuotations(ctx context.Context, params L
 //
 // GET /v1/tms-messages
 func (UnimplementedHandler) ListTMSMessages(ctx context.Context, params ListTMSMessagesParams) (r ListTMSMessagesRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// ListTaxAuditFiles implements listTaxAuditFiles operation.
+//
+// The FTA VAT Audit Files of a registration (ADR-0061 §10, As built T65g), newest first, filtered by
+// status. The registration is one the caller sees, covering only companies they may act in, as
+// `generateTaxAuditFile` asks for one (422 `request.reference_not_found`, 403
+// `tax.registration_companies`, 422 `tax.audit_file_not_fta`). Sortable by: `created_at` (default
+// descending). Human-only (`x-agent: false`).
+//
+// GET /v1/tax-audit-files
+func (UnimplementedHandler) ListTaxAuditFiles(ctx context.Context, params ListTaxAuditFilesParams) (r ListTaxAuditFilesRes, _ error) {
 	return r, ht.ErrNotImplemented
 }
 

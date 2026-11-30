@@ -159,7 +159,7 @@ var allowed = map[string][]string{
 	// (ADR-0049 §10); returns from the ledger's tax items through
 	// ledger.TaxItems and the country packs' returns.yaml (§11, T61h);
 	// their approval by another person through approvals (T61i).
-	"taxfiling": {"approvals", "config", "countrypack", "ledger", "tenancy"},
+	"taxfiling": {"approvals", "config", "countrypack", "ledger", "operations", "tenancy"},         // operations: an audit file's Operation (ADR-0061 As built T65g), as audit's evidence exports
 	"workflows": {"approvals", "configuration", "integration", "ledger", "operations", "payments"}, // ledger: the recurring entries' activity (ADR-0056)
 }
 

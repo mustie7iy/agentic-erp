@@ -3014,10 +3014,31 @@
         "c": []
        },
        {
+        "s": "D",
+        "t": "FTA VAT Audit File from the FTA's specification (Requirements Document for Tax Accounting Software, October 2017, Appendix 5; supplied by the product owner 2026-11-30): tax.audit_file (migration 000525); POST /v1/tax-audit-files as an Operation whose resource is the file, written once to object storage by the audit file writer (a replica worker, as the archiver); GET list per registration (status filter, cursor paging), /{id} and /{id}/content; tax.audit_file.generate and read, copied from the tax return grants; people only (x-agent: false, the tax agent's never list); TaxAuditFileGenerated; audited; the four tables with Appendix 5's fields, order, types and defaults, each listing and the ledger followed by its totals row; a row per document line by invoice date and line, values in AED from the posted entries, foreign currency fields when not in AED; tax codes by Appendix 3, an uncovered code refused (tax.audit_file_tax_code_unmapped); golden test of a whole file; nfr budget; walkthrough step 167: Carla generates and downloads company 5000's file, an agent refused; the specialist's facts of po:2026-11-09 (C9) checked against the document, none differing (it names no encoding and no deadline)",
+        "r": "ADR-0061 §10, §11 and As built T65g · T65g · db/migrations/000525 · generateTaxAuditFile, listTaxAuditFiles, getTaxAuditFile, getTaxAuditFileContent · taxfiling.AuditFileWriter · internal/taxfiling/faf.go, faf_build.go · app.auditSources · ledger.Archive.LeadingLines, ledger.TaxItems.OfEntries · payables.Invoices.Posted · receivables.PostedInvoices · TestAuditFileGolden (testdata/faf_golden.csv) · TestAuditFileBudget · walkthrough step_tax_audit_file",
+        "src": "adr:ADR-0061 \u00b7 po:2026-11-09 \u00b7 po:2026-11-30",
+        "c": []
+       },
+       {
         "s": "T",
-        "t": "FTA Audit File, once the specialist supplies the FTA's specification: its contract, content and scope from that specification; tax.audit_file; generation as an Operation whose resource is the stored write-once file; read, download and a paged list per registration; tax.audit_file.generate and read; people only; TaxAuditFileGenerated; audit; golden test signed off by the specialist; nfr budget; walkthrough: Carla generates and downloads AE01's audit file, an agent refused; the tax specialist's facts (po:2026-11-09, C9): the FTA Audit File specification FAFv1.0.0, part of the FTA's tax accounting software requirements [M], to be requested from the FTA or an FTA-registered tax agent (no public link found) and kept on file; one CSV file, comma-separated [M]; UTF-8 in practice, not stated [L]; seven sections (company information, purchase listing, supply listing, general ledger, and their totals rows) [M]; a date range for one taxable person (TRN) [M]; no fixed deadline, the FTA's request sets it, so designed for production within one working day [L]",
-        "r": "ADR-0061 §10, §11 · T65g · ADR-0061 §10 (answered, C9)",
-        "src": "adr:ADR-0061 · po:2026-11-09",
+        "t": "FTA VAT Audit File signed off by the UAE tax specialist (Musto Ibrahim): the golden file internal/taxfiling/testdata/faf_golden.csv and the 20 defaults ADR-0061 As built T65g records (header rows, encoding, the comma, cut and refused lengths, three-decimal currencies, the supplier table's TaxCode, XXX, country names, credit notes' dates and signs, selection by invoice date, Balance, the transaction count, the Appendix 3 mapping, entries without a tax document, blocked partners, reversals), each with its page",
+        "r": "ADR-0061 As built T65g · T65i",
+        "src": "adr:ADR-0061 \u00b7 po:2026-11-30",
+        "c": []
+       },
+       {
+        "s": "T",
+        "t": "FTA VAT Audit File fields the ERP does not hold, written empty (Appendix 5's default): PermitNo, the cargo clearance import permit of a purchase (p. 29); Country, the destination of exported goods of a supply (p. 30); TaxablePersonNameAr, the company's name in Arabic, and the tax agency's and tax agent's names and numbers (p. 28)",
+        "r": "ADR-0061 As built T65g (default 9) · T65j",
+        "src": "adr:ADR-0061 \u00b7 po:2026-11-30",
+        "c": []
+       },
+       {
+        "s": "T",
+        "t": "FTA VAT Audit File listings of taxed postings without a tax document: journal entries carrying tax codes (manual entries, imports through customs, billing journals from SAP) and expense reports, today in the general ledger table only",
+        "r": "ADR-0061 As built T65g (default 15) · T65k",
+        "src": "adr:ADR-0061 \u00b7 po:2026-11-30",
         "c": []
        },
        {
@@ -3104,7 +3125,7 @@
      {
       "s": "T",
       "t": "SAF-T and statutory reports",
-      "r": "T65 · ADR-0061 §10 · T65g (the FTA Audit File); SAF-T for a later country pack; Canadian reports wait for Q4 · checked in batch 98F, left T: the FTA Audit File (T65g) waits for the FTA's specification from the specialist; SAF-T waits for a country pack that requires it; the Canadian statutory reports wait for Q4; nothing of the three is built",
+      "r": "T65 · ADR-0061 §10 · T65g (the FTA Audit File); SAF-T for a later country pack; Canadian reports wait for Q4 · checked in batch 98F, left T: the FTA VAT Audit File is built (T65g, batch 104F; its sign-off and gaps T65i-T65k); SAF-T waits for a country pack that requires it; the Canadian statutory reports wait for Q4",
       "src": "baseline",
       "pilot": "po:2026-10-31 · design:07 §7.6",
       "c": []

@@ -20227,6 +20227,58 @@ step_cash_receipts() {
   passed
 }
 
+# step_tax_audit_file is the FTA VAT Audit File (T65g; ADR-0061 §10, As
+# built T65g): Carla generates the UAE company's file of its FTA
+# registration, from its first period to today, as the FTA's Requirements
+# Document for Tax Accounting Software (October 2017) lays it out in its
+# Appendix 5; the server's writer writes it once to object storage; she
+# downloads it, its hash the file's; the tax agent is refused.
+step_tax_audit_file() {
+  heading "Step 167 — The FTA VAT Audit File: Carla generates the UAE company's audit file and downloads it; an agent is refused"
+  local ae registration from file body sha
+  as carla
+  QUIET=1 api 200 '' listLegalEntities -p page_size=100
+  ae=$(field '.items[] | select(.code == "'"$AE"'") | .id')
+  QUIET=1 api 200 '' listTaxRegistrations -p "legal_entity_id=$ae" -p authority=FTA
+  registration=$(field '.items[0].id')
+  from=$(uae_first)
+  body="{\"registration_id\": \"$registration\", \"from\": \"$from\", \"to\": \"$TODAY\"}"
+  say "In an audit the FTA asks for its audit file (FAF): the company information, the purchase and supply listings, a"
+  say "row per invoice line, and the general ledger, each listing with its totals row. Carla asks for $AE's, from its"
+  say "registration's first period, $from, to today; the server's writer builds it in the background:"
+  api 202 '"operation \(.kind): \(.status)"' generateTaxAuditFile -body "$body"
+  wait_op
+  file=$(field '.resource | sub(".*/"; "")')
+  api 200 '"audit file of \(.registration_code) (\([.companies[].company_code] | join(", "))), \(.from) to \(.to), \(.format_version): \(.status), \(.purchase_lines) purchase lines, \(.supply_lines) supply lines, \(.ledger_lines) ledger lines"' \
+    getTaxAuditFile -p "id=$file"
+  expect "the file" "$(field '"\(.status) \(.format_version) \(.requested_by_name)"')" "ready FAFv1.0.0 Carla Controller"
+  sha=$(field .sha256)
+  api 200 '' getTaxAuditFileContent -p "id=$file" -out "$WORK/faf.csv"
+  expect "the download's SHA-256, the file's" "$(shasum -a 256 "$WORK/faf.csv" | cut -d' ' -f1)" "$sha"
+  tr -d '\r' <"$WORK/faf.csv" >"$WORK/faf.txt" # its lines end in CRLF; read without the CR
+  say "Its tables, each headed by its field names, and the company's row: its name, TRN, period and FAF version"
+  say "(dates as DD-MM-YYYY; no tax agent, which the ERP does not hold):"
+  grep -E '^(TaxablePersonNameEn|SupplierName|PurchaseTotalAED|Customer Name|SupplyTotalAED|TransactionDate|TotalDebit),' "$WORK/faf.txt" |
+    cut -d, -f1-4 | sed 's/^/  /'
+  sed -n 2p "$WORK/faf.txt" | sed 's/^/  /'
+  expect "the company's row" "$(sed -n 2p "$WORK/faf.txt" | cut -d, -f1,3,8,12)" "Maple Gulf Trading,100123456789003,${from:8:2}-${from:5:2}-${from:0:4},FAFv1.0.0"
+  say "Step 41's purchases by their Appendix 3 codes: the blocked staff entertainment (VB5) a standard-rated purchase"
+  say "SR, the mobile phones under the domestic reverse charge (DR5) RC, its VAT the 5% Maple Gulf accounts for itself:"
+  # the supplier table's rows (15 fields) whose InvoiceNo is step 41's
+  awk -F, 'NF == 15 && $5 ~ /^GOI-100[34]$/' "$WORK/faf.txt" | cut -d, -f1,5,10-13 | sed 's/^/  /'
+  expect "GOI-1004's line" "$(awk -F, 'NF == 15 && $5 == "GOI-1004"' "$WORK/faf.txt" | cut -d, -f10-13)" "1000.00,50.00,SR,XXX"
+  expect "GOI-1003's line" "$(awk -F, 'NF == 15 && $5 == "GOI-1003"' "$WORK/faf.txt" | cut -d, -f10-13)" "2000.00,100.00,RC,XXX"
+  expect "the general ledger's totals, in AED, balanced" \
+    "$(grep -A1 '^TotalDebit,' "$WORK/faf.txt" | tail -1 | awk -F, '{print ($1 == $2) ? "balanced " $4 : "unbalanced"}')" "balanced AED"
+  say "The file exports the books in bulk with suppliers' and customers' names and TRNs: people only. The tax agent's"
+  say "calls are refused (x-agent: false):"
+  as tax-agent
+  refused 403 identity.agent_not_allowed generateTaxAuditFile -body "$body"
+  refused 403 identity.agent_not_allowed getTaxAuditFileContent -p "id=$file"
+  as ada
+  passed
+}
+
 # step_close is the financial close (ADR-0058), the story's last step: it
 # stays last, and each slice of T64 adds its part before the sign-off
 # (ADR-0058, Steps). T64a: Ada proposes the close template, a tier 2 change
@@ -22346,7 +22398,7 @@ cash_agent_script() {
     >"$WORK/model-script.json"
 }
 
-STORY='step_tenant step_pack step_migrate step_procure step_invoices step_credit step_payment step_statement step_fx step_ledgers step_tax step_centers step_cash step_reports step_grir step_downpayment step_audit step_capture step_assets step_asset_master step_cash_items step_asset_acquisitions step_cash_forecast step_asset_reversal step_asset_depreciation step_cash_snapshot step_cash_actuals step_cash_variance step_depreciation_run step_cash_variance_comment step_asset_retirement step_asset_transfer step_cash_orders step_asset_history_sheet step_cash_export step_cash_group step_cash_analytics step_cash_forecast_analytics step_cash_forecast_agent step_consolidation step_uae step_year_end step_einvoice step_asset_estimate step_asset_held_for_sale step_asset_order_expenses step_customer step_customer_invoice step_internal_order step_order_budget step_order_settlement step_distribution step_assessment step_incoming_payment step_customer_credit step_ar_aging step_dunning step_collections step_credit_limit step_rfq step_catalog step_quotation step_sales_order step_billing step_price_list step_rfq_award step_revenue_contract step_credit_block step_scheduling_agreement step_revenue_schedule step_sales_analytics step_spend step_credit_agent step_returns step_return_receipt step_credit_memo_request step_credit_memo_posting step_controls step_control_matrix step_access_agent step_access_sod step_access_review step_margin step_plan_version step_drill_through step_follow_up step_regulatory_agent step_support_agent step_risks step_retention step_privacy step_saved_report step_metric_forecast step_metric_watch step_dispute step_lease step_expense_report step_profitability step_order_capture step_collections_agent step_process_mining step_integration_agent step_mcp step_savings_agent step_control_agent step_risk_agent step_planning_agent step_enablement_agent step_partial_payment step_payment_on_account step_dunning_charges step_dunning_blocks step_promise_to_pay step_collection_contacts step_sales_order_change step_billing_cancellation step_rfq_requisition step_receipt_several_customers step_payment_reset step_revenue_follows_order step_sales_order_items step_material step_material_governance step_valuation step_goods_movements step_stock_receipt step_debit_memo step_memo_reversal step_price_scales step_price_groups step_credit_limit_validity step_credit_limit_approval step_aging_as_at step_aging_by_center step_material_items step_receipt_other_currency step_payment_difference_reasons step_dunning_postings step_dispute_items step_dispute_resolution step_count step_outbound_delivery step_goods_issue step_evatra_inbound step_einvoice_render step_einvoice_send step_stock_transport step_einvoice_billing step_batches step_available_to_promise step_serial_numbers step_mrp step_replenishment_agent step_count_agent step_intercompany_transport step_uae_cash_discount step_bad_debt_relief step_demand_forecast_agent step_sop_review step_wms step_tms step_gts step_custom_fields step_controlling_agent step_cash_receipts step_return_into_stock step_close'
+STORY='step_tenant step_pack step_migrate step_procure step_invoices step_credit step_payment step_statement step_fx step_ledgers step_tax step_centers step_cash step_reports step_grir step_downpayment step_audit step_capture step_assets step_asset_master step_cash_items step_asset_acquisitions step_cash_forecast step_asset_reversal step_asset_depreciation step_cash_snapshot step_cash_actuals step_cash_variance step_depreciation_run step_cash_variance_comment step_asset_retirement step_asset_transfer step_cash_orders step_asset_history_sheet step_cash_export step_cash_group step_cash_analytics step_cash_forecast_analytics step_cash_forecast_agent step_consolidation step_uae step_year_end step_einvoice step_asset_estimate step_asset_held_for_sale step_asset_order_expenses step_customer step_customer_invoice step_internal_order step_order_budget step_order_settlement step_distribution step_assessment step_incoming_payment step_customer_credit step_ar_aging step_dunning step_collections step_credit_limit step_rfq step_catalog step_quotation step_sales_order step_billing step_price_list step_rfq_award step_revenue_contract step_credit_block step_scheduling_agreement step_revenue_schedule step_sales_analytics step_spend step_credit_agent step_returns step_return_receipt step_credit_memo_request step_credit_memo_posting step_controls step_control_matrix step_access_agent step_access_sod step_access_review step_margin step_plan_version step_drill_through step_follow_up step_regulatory_agent step_support_agent step_risks step_retention step_privacy step_saved_report step_metric_forecast step_metric_watch step_dispute step_lease step_expense_report step_profitability step_order_capture step_collections_agent step_process_mining step_integration_agent step_mcp step_savings_agent step_control_agent step_risk_agent step_planning_agent step_enablement_agent step_partial_payment step_payment_on_account step_dunning_charges step_dunning_blocks step_promise_to_pay step_collection_contacts step_sales_order_change step_billing_cancellation step_rfq_requisition step_receipt_several_customers step_payment_reset step_revenue_follows_order step_sales_order_items step_material step_material_governance step_valuation step_goods_movements step_stock_receipt step_debit_memo step_memo_reversal step_price_scales step_price_groups step_credit_limit_validity step_credit_limit_approval step_aging_as_at step_aging_by_center step_material_items step_receipt_other_currency step_payment_difference_reasons step_dunning_postings step_dispute_items step_dispute_resolution step_count step_outbound_delivery step_goods_issue step_evatra_inbound step_einvoice_render step_einvoice_send step_stock_transport step_einvoice_billing step_batches step_available_to_promise step_serial_numbers step_mrp step_replenishment_agent step_count_agent step_intercompany_transport step_uae_cash_discount step_bad_debt_relief step_demand_forecast_agent step_sop_review step_wms step_tms step_gts step_custom_fields step_controlling_agent step_cash_receipts step_return_into_stock step_tax_audit_file step_close'
 
 main() {
   stop_unseen

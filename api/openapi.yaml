@@ -39072,6 +39072,172 @@ paths:
           $ref: "#/components/responses/TooManyRequests"
         "503":
           $ref: "#/components/responses/ServiceUnavailable"
+  /v1/tax-audit-files:
+    post:
+      operationId: generateTaxAuditFile
+      tags:
+        - tax
+      summary: Generate an FTA VAT Audit File
+      description: "Generates the FTA VAT Audit File (FAF) of an FTA registration (its TRN) and a period (ADR-0061 §10, As built T65g), as the FTA's Requirements Document for Tax Accounting Software (October 2017) lays it out in its Appendix 5: the file is queued with its Operation (kind `tax.audit_file`, its `resource` the file, `GET /v1/tax-audit-files/{id}`) and written by the audit file writer in the background to object storage, once, as one CSV file (`getTaxAuditFileContent`). Its four tables, each headed by a row of its field names: the company information (the registrant's name, the registration's number, the period, the day it was written, the product and `FAFv1.0.0`); the purchase listing, a row per line of the registration's companies' posted supplier invoices, credit memos and subsequent debits and credits dated in the period, with its totals row; the supply listing, a row per line of their posted customer invoices, debit memos and credit memos dated in it, with its totals row; and the general ledger, a row per leading ledger line posted in it, with its totals row. Amounts are in AED (the posted entries' own amounts in the company's currency, shared out among a document's lines), with the document's own currency's when it is not in AED; a credit's values are negative. Each line's tax code is its Appendix 3 code (SR, RC, ZR, EX). The writer fails the file, and its Operation, with the problem that stops it: a line whose tax code Appendix 3 does not cover, or without one (`tax.audit_file_tax_code_unmapped`, naming the document and line: no code is guessed); a company not keeping its books in AED, or a document in another currency whose entry lacks its code's tax items (`tax.audit_file_aed_unknown`); a number or code longer than its field (`tax.audit_file_value_too_long`); an amount Decimal[14,2] cannot hold (`tax.audit_file_amount_not_representable`); a requester blocked or deprovisioned since (`identity.principal_blocked`, PO 2026-11-03); its Operation cancelled before the file was written (`tax.audit_file_cancelled`). The registration is one the caller sees (`listTaxRegistrations`; 422 `request.reference_not_found` otherwise), covering only companies they may act in (403 `tax.registration_companies`), with the FTA (422 `tax.audit_file_not_fta`). The period is one day to 371 days, `to` not before `from` (422 `request.validation_failed`). Each request is a new file. 503 while the server has no object storage. Audited (`tax.audit_file.request`); the file written is audited (`tax.audit_file.generate`) and published as TaxAuditFileGenerated. Human-only (`x-agent: false`): the file exports the books in bulk with the names and TRNs of suppliers and customers."
+      x-permission: tax.audit_file.generate
+      x-agent: false
+      x-problem-codes:
+        - request.validation_failed
+        - tax.audit_file_not_fta
+        - tax.registration_companies
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        description: The registration and the period.
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TaxAuditFileGenerate"
+      responses:
+        "202":
+          description: "Accepted; the file is written in the background. Poll the Operation at `Location`; its `resource` is the file (`GET /v1/tax-audit-files/{id}`)."
+          headers:
+            Location:
+              $ref: "#/components/headers/Location"
+            Idempotent-Replayed:
+              $ref: "#/components/headers/IdempotentReplayed"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Operation"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "428":
+          $ref: "#/components/responses/PreconditionRequired"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+    get:
+      operationId: listTaxAuditFiles
+      tags:
+        - tax
+      summary: List a registration's FTA VAT Audit Files
+      description: "The FTA VAT Audit Files of a registration (ADR-0061 §10, As built T65g), newest first, filtered by status. The registration is one the caller sees, covering only companies they may act in, as `generateTaxAuditFile` asks for one (422 `request.reference_not_found`, 403 `tax.registration_companies`, 422 `tax.audit_file_not_fta`). Sortable by: `created_at` (default descending). Human-only (`x-agent: false`)."
+      x-permission: tax.audit_file.read
+      x-agent: false
+      x-problem-codes:
+        - request.invalid_order_by
+        - request.invalid_page_size
+        - request.invalid_page_token
+        - tax.audit_file_not_fta
+        - tax.registration_companies
+      parameters:
+        - name: registration_id
+          in: query
+          required: true
+          description: The registration whose files are listed.
+          schema:
+            type: string
+            format: uuid
+        - name: status
+          in: query
+          required: false
+          description: "Only files of this status: `queued`, `ready` or `failed`."
+          schema:
+            type: string
+            description: "An audit file's status. Open enumeration: values may be added within /v1."
+            x-extensible-enum: [queued, ready, failed]
+        - $ref: "#/components/parameters/PageSize"
+        - $ref: "#/components/parameters/PageToken"
+        - $ref: "#/components/parameters/OrderBy"
+      responses:
+        "200":
+          description: One page of audit files.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TaxAuditFilePage"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+  "/v1/tax-audit-files/{id}":
+    get:
+      operationId: getTaxAuditFile
+      tags:
+        - tax
+      summary: Get an FTA VAT Audit File
+      description: "One FTA VAT Audit File (ADR-0061 §10, As built T65g): `queued` until the writer writes it, then `ready` with its file's SHA-256, size and its tables' row counts, or `failed` with the problem code that stopped it. A file of a registration covering a company the caller cannot act in is not found. Human-only (`x-agent: false`)."
+      x-permission: tax.audit_file.read
+      x-agent: false
+      x-problem-codes: []
+      parameters:
+        - $ref: "#/components/parameters/Id"
+      responses:
+        "200":
+          description: The audit file.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TaxAuditFile"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+  "/v1/tax-audit-files/{id}/content":
+    get:
+      operationId: getTaxAuditFileContent
+      tags:
+        - tax
+      summary: Download an FTA VAT Audit File
+      description: "A ready FTA VAT Audit File (ADR-0061 §10, As built T65g), byte for byte as the writer wrote it to object storage: kept write-once under the file's id, its SHA-256 compared with the one recorded on every read (409 `tax.audit_file_changed` when the stored bytes differ). A file not ready has none (409 `tax.audit_file_not_ready`). Visible as `getTaxAuditFile` is; 503 while the server has no object storage or the store does not answer. Reading it is not audited, as other downloads are not (ADR-0061 §10). Human-only (`x-agent: false`): the file names suppliers and customers with their TRNs, as the FTA asks."
+      x-permission: tax.audit_file.read
+      x-agent: false
+      x-problem-codes:
+        - tax.audit_file_changed
+        - tax.audit_file_not_ready
+      parameters:
+        - $ref: "#/components/parameters/Id"
+      responses:
+        "200":
+          description: The file.
+          content:
+            text/csv:
+              schema:
+                type: string
+                format: binary
+                description: "The FAF as Appendix 5 lays it out: the company information, purchase listing, supply listing and general ledger tables in that order, each listing followed by its totals row, each table and totals row headed by a row of its field names; fields separated by commas, which no field holds (each comma in a text replaced by a space); dates DD-MM-YYYY; amounts with two decimals; UTF-8 without a byte order mark, lines ending in CRLF."
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
   /v1/approval-requests:
     get:
       operationId: listApprovalRequests
@@ -62755,6 +62921,96 @@ components:
           maxLength: 2048
       examples:
         - {items: [{id: 0192a000-0000-7000-8000-000000000b01, legal_entity_id: 0192a000-0000-7000-8000-000000000201, code: MAIN, currency: EUR, account_last4: "3000", bic: COBADEFFXXX, status: active}]}
+    TaxAuditFileGenerate:
+      type: object
+      description: "An FTA VAT Audit File to generate (T65g): the registration and the period."
+      required: [registration_id, from, to]
+      additionalProperties: false
+      properties:
+        registration_id: {type: string, format: uuid, description: "The FTA registration (`listTaxRegistrations`) whose companies the file covers."}
+        from: {type: string, format: date, description: "The period's first day (PeriodStart): documents dated, and ledger lines posted, from it."}
+        to: {type: string, format: date, description: "The period's last day (PeriodEnd), at most 370 days after `from`."}
+      examples:
+        - registration_id: 0192a000-0000-7000-8000-000000000e02
+          from: "2026-07-01"
+          to: "2026-09-30"
+    TaxAuditFile:
+      type: object
+      description: "An FTA VAT Audit File (tax filing, ADR-0061 §10, As built T65g): a registration's file of a period, written once to object storage."
+      required: [id, registration_id, registration_code, companies, from, to, format_version, status, operation_id, requested_by, requested_by_name, created_at, version]
+      properties:
+        id: {type: string, format: uuid, description: Audit file id., readOnly: true}
+        registration_id: {type: string, format: uuid, description: "The registration (`listTaxRegistrations`).", readOnly: true}
+        registration_code: {type: string, description: "Its code.", readOnly: true}
+        companies:
+          type: array
+          items: {$ref: "#/components/schemas/TaxAuditFileCompany"}
+          description: "The companies the registration covers, its registrant first."
+          readOnly: true
+        from: {type: string, format: date, description: "The period's first day.", readOnly: true}
+        to: {type: string, format: date, description: "The period's last day.", readOnly: true}
+        format_version: {type: string, description: "The FAF version: `FAFv1.0.0`.", readOnly: true}
+        status:
+          type: string
+          description: "`queued` (until the writer writes it), `ready` or `failed`. Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1."
+          x-extensible-enum: [queued, ready, failed]
+          readOnly: true
+        operation_id: {type: string, format: uuid, description: "The generation's Operation (`GET /v1/operations/{id}`).", readOnly: true}
+        sha256: {type: string, pattern: '^[0-9a-f]{64}$', description: "Ready: the SHA-256 of the file, in hexadecimal.", readOnly: true}
+        size_bytes: {type: integer, format: int64, minimum: 1, description: "Ready: the file's size in bytes.", readOnly: true}
+        purchase_lines: {type: integer, format: int32, minimum: 0, description: "Ready: the rows of the purchase listing (supplier) table.", readOnly: true}
+        supply_lines: {type: integer, format: int32, minimum: 0, description: "Ready: the rows of the supply listing (customer) table.", readOnly: true}
+        ledger_lines: {type: integer, format: int32, minimum: 0, description: "Ready: the rows of the general ledger table.", readOnly: true}
+        failure_code: {type: string, description: "Failed: the problem code that stopped it (`tax.audit_file_tax_code_unmapped`, `tax.audit_file_aed_unknown`, `tax.audit_file_value_too_long`, `tax.audit_file_amount_not_representable`, `identity.principal_blocked`, `tax.audit_file_cancelled`); its Operation's error carries the problem's detail.", readOnly: true}
+        ready_at: {type: string, format: date-time, description: "When the writer recorded it ready.", readOnly: true}
+        requested_by: {type: string, format: uuid, description: "Who asked for it.", readOnly: true}
+        requested_by_name: {type: string, description: "Their name, as the identity context gives it now.", readOnly: true}
+        created_at: {type: string, format: date-time, readOnly: true}
+        version: {type: integer, format: int32, minimum: 1, readOnly: true}
+      examples:
+        - id: 0192a000-0000-7000-8000-000000000e41
+          registration_id: 0192a000-0000-7000-8000-000000000e02
+          registration_code: FTA_VAT
+          companies:
+            - {legal_entity_id: 0192a000-0000-7000-8000-000000000202, company_code: "5000"}
+          from: "2026-07-01"
+          to: "2026-09-30"
+          format_version: FAFv1.0.0
+          status: ready
+          operation_id: 0192a000-0000-7000-8000-000000000e42
+          sha256: 4a5c2e0b5a7d3c4e8f6a1b2c3d4e5f60718293a4b5c6d7e8f9a0b1c2d3e4f5a6
+          size_bytes: 2048
+          purchase_lines: 2
+          supply_lines: 3
+          ledger_lines: 14
+          ready_at: "2026-11-30T10:00:04Z"
+          requested_by: 0192a000-0000-7000-8000-000000000101
+          requested_by_name: Carla Controller
+          created_at: "2026-11-30T10:00:00Z"
+          version: 2
+    TaxAuditFileCompany:
+      type: object
+      description: "A company an audit file covers."
+      required: [legal_entity_id, company_code]
+      readOnly: true
+      properties:
+        legal_entity_id: {type: string, format: uuid, description: "The company (`GET /v1/legal-entities/{id}`).", readOnly: true}
+        company_code: {type: string, description: "Its code.", readOnly: true}
+    TaxAuditFilePage:
+      type: object
+      description: One page of a registration's audit files, newest first.
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: {$ref: "#/components/schemas/TaxAuditFile"}
+          description: The audit files on this page.
+          readOnly: true
+        next_page_token:
+          type: string
+          description: "Opaque cursor for the next page; absent on the last page."
+          maxLength: 2048
+          readOnly: true
     TaxRegistration:
       type: object
       description: "A company's registration with a tax authority (ADR-0049 §10, T61g), from the configuration (`companies[].tax_registrations`). Its periods follow from `frequency` and `first_period_start`, which never change under its code (`listTaxPeriods`); `first_period_start` is the first period the ERP files, and its returns are prepared in period order from it (`prepareTaxReturn`)."

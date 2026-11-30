@@ -403,7 +403,7 @@ channels:
   tax:
     address: 'erp.{cell}.tax.{tenant}.{event}'
     title: Tax filing events
-    description: Tax returns prepared, approved, filed, withdrawn and rejected (ADR-0049 §11-§12).
+    description: Tax returns prepared, approved, filed, withdrawn and rejected (ADR-0049 §11-§12); FTA VAT Audit Files generated (ADR-0061 §12).
     servers: [{$ref: '#/servers/jetstream'}]
     parameters: {cell: {$ref: '#/components/parameters/cell'}, tenant: {$ref: '#/components/parameters/tenant'}, event: {$ref: '#/components/parameters/event'}}
     messages:
@@ -412,6 +412,7 @@ channels:
       TaxReturnFiled: {$ref: '#/components/messages/TaxReturnFiled'}
       TaxReturnWithdrawn: {$ref: '#/components/messages/TaxReturnWithdrawn'}
       TaxReturnRejected: {$ref: '#/components/messages/TaxReturnRejected'}
+      TaxAuditFileGenerated: {$ref: '#/components/messages/TaxAuditFileGenerated'}
   closing:
     address: 'erp.{cell}.closing.{tenant}.{event}'
     title: Financial close events
@@ -820,6 +821,7 @@ operations:
       - $ref: '#/channels/tax/messages/TaxReturnFiled'
       - $ref: '#/channels/tax/messages/TaxReturnWithdrawn'
       - $ref: '#/channels/tax/messages/TaxReturnRejected'
+      - $ref: '#/channels/tax/messages/TaxAuditFileGenerated'
   publishClosingEvents:
     action: send
     title: Financial close publishes
@@ -4087,6 +4089,23 @@ components:
         - name: example
           headers: {specversion: '1.0', id: 0192a000-0000-7000-8000-e00000000701, source: /erp/eu-1/tax, type: com.example.erp.tax.tax_return_prepared.v1, subject: 0192a000-0000-7000-8000-000000000e31, time: '2026-10-05T14:00:00Z', datacontenttype: application/json, tenantid: 0192a000-0000-7000-8000-000000000001, actorid: 0192a000-0000-7000-8000-000000000101}
           payload: {tax_return_id: 0192a000-0000-7000-8000-000000000e31, registration_id: 0192a000-0000-7000-8000-000000000e01, registration_code: GSTHST, legal_entity_id: 0192a000-0000-7000-8000-000000000201, kind: original, return_type: GST34, period_start: '2026-07-01', period_end: '2026-09-30', amends_id: null, pack_country: CA, pack_version: '2026.3', item_count: 2, items_hash: 9f2c1e0b5a7d3c4e8f6a1b2c3d4e5f60718293a4b5c6d7e8f9a0b1c2d3e4f5a6, boxes: [{code: output_tax, amount: {amount: '60.00', currency: CAD}, corrected_amount: {amount: '60.00', currency: CAD}}], approval_request_id: 0192a000-0000-7000-8000-000000000e32}
+    TaxAuditFileGenerated:
+      name: TaxAuditFileGenerated
+      x-webhook: true
+      title: Tax audit file generated
+      summary: "The FTA VAT Audit File of a registration and a period was written."
+      description: "Emitted when the audit file writer has written the FTA VAT Audit File a person asked for (`generateTaxAuditFile`, ADR-0061 §10-§12, As built T65g) to object storage and recorded it ready: its period, its file's hash and size and its tables' row counts. No name and no TRN: the file holds them, `getTaxAuditFileContent` hands it out. Subject is the audit file id."
+      traits: [{$ref: '#/components/messageTraits/CloudEvent'}]
+      headers:
+        allOf:
+          - $ref: '#/components/schemas/CloudEventHeaders'
+          - properties:
+              type: {const: com.example.erp.tax.tax_audit_file_generated.v1}
+      payload: {$ref: '#/components/schemas/TaxAuditFileGeneratedV1'}
+      examples:
+        - name: example
+          headers: {specversion: '1.0', id: 0192a000-0000-7000-8000-e00000000711, source: /erp/eu-1/tax, type: com.example.erp.tax.tax_audit_file_generated.v1, subject: 0192a000-0000-7000-8000-000000000e41, time: '2026-11-30T10:00:00Z', datacontenttype: application/json, tenantid: 0192a000-0000-7000-8000-000000000001, actorid: 0192a000-0000-7000-8000-000000000101}
+          payload: {tax_audit_file_id: 0192a000-0000-7000-8000-000000000e41, registration_id: 0192a000-0000-7000-8000-000000000e02, registration_code: FTA_VAT, legal_entity_ids: [0192a000-0000-7000-8000-000000000202], company_codes: ['5000'], period_from: '2026-07-01', period_to: '2026-09-30', format_version: FAFv1.0.0, sha256: 4a5c2e0b5a7d3c4e8f6a1b2c3d4e5f60718293a4b5c6d7e8f9a0b1c2d3e4f5a6, size_bytes: 2048, purchase_lines: 2, supply_lines: 3, ledger_lines: 14, operation_id: 0192a000-0000-7000-8000-000000000e42, requested_by: 0192a000-0000-7000-8000-000000000101}
     TaxReturnApproved:
       name: TaxReturnApproved
       x-webhook: true
@@ -6208,6 +6227,25 @@ components:
               amount: {$ref: '#/components/schemas/Money'}
               corrected_amount: {$ref: '#/components/schemas/Money'}
         approval_request_id: {$ref: '#/components/schemas/Uuid'}
+    TaxAuditFileGeneratedV1:
+      type: object
+      required: ["tax_audit_file_id", "registration_id", "registration_code", "legal_entity_ids", "company_codes", "period_from", "period_to", "format_version", "sha256", "size_bytes", "purchase_lines", "supply_lines", "ledger_lines", "operation_id", "requested_by"]
+      properties:
+        tax_audit_file_id: {$ref: '#/components/schemas/Uuid', description: '`tax.audit_file.id`.'}
+        registration_id: {$ref: '#/components/schemas/Uuid'}
+        registration_code: {type: string}
+        legal_entity_ids: {type: array, items: {$ref: '#/components/schemas/Uuid'}, description: The companies the registration covers, its registrant first.}
+        company_codes: {type: array, items: {type: string}, description: 'Their codes, in the same order.'}
+        period_from: {$ref: '#/components/schemas/Date'}
+        period_to: {$ref: '#/components/schemas/Date'}
+        format_version: {type: string, description: 'The FAF version, FAFv1.0.0.'}
+        sha256: {type: string, description: SHA-256 (hex) of the file.}
+        size_bytes: {type: integer}
+        purchase_lines: {type: integer, description: The rows of the supplier (purchase listing) table.}
+        supply_lines: {type: integer, description: The rows of the customer (supply listing) table.}
+        ledger_lines: {type: integer, description: The rows of the general ledger table.}
+        operation_id: {$ref: '#/components/schemas/Uuid', description: The generation's Operation.}
+        requested_by: {$ref: '#/components/schemas/Uuid', description: The person who asked for it.}
     TaxReturnApprovedV1:
       type: object
       required: ["tax_return_id", "registration_id", "registration_code", "legal_entity_id", "kind", "return_type", "period_start", "period_end", "approval_request_id", "approved_by"]
