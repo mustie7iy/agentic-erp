@@ -1852,6 +1852,37 @@ reaches it.
   new items are refused); a promise can rest on an expired batch's stock
   (ADR-0082 As built S2j4).
 
+#### S2j5 A quantity change keeps the promise (ATP variants, fourth slice)
+
+**Capability.** A sales clerk raises a confirmed order item's quantity
+and the customer keeps the dates already promised: only the quantity
+added is checked, and where the plant cannot have it on the requested
+date it gets a schedule line of its own; a cut takes the latest line
+first (product owner 2026-11-30).
+
+- **Adds** (lane atpqty, 2026-11-30; the tracker's "later: ATP variants"
+  split, its fourth item; the product owner's rule, the rest decided by
+  default, ADR-0082 As built S2j5): no field, no migration;
+  `changeSalesOrder` keeps an item's confirmation and its part on the
+  lead time on its day up to the new quantity, a cut taken off the part
+  on the lead time first, and checks only the rest (the quantity added
+  and what the last check left unconfirmed) by the existing rules, from
+  the stock beyond the item's promise, then on the lead time, joining the
+  item's part on it where that part is on the same footing and left
+  unconfirmed where it would need a second. A change of quantity and date
+  together keeps the promise so too; a change of the date alone keeps
+  S2j4's rule.
+- **Walkthrough:** extends `step_available_to_promise`
+  (`quantity_kept`). **Acceptance:** an order confirmed from stock on its
+  requested date, stock moved into quality inspection, raised: the
+  promised quantity still on its date and the added quantity on a later
+  line of its own; cut: the later line takes the cut.
+- **Later:** a third schedule line (more than one part on the lead time
+  per item), a later line brought forward as stock arrives (back-order
+  processing), planned receipts in the check.
+- **As built** (2026-11-30): ADR-0082 As built S2j5, walkthrough step
+  150.
+
 ### S2k MRP net requirements
 
 **Capability.** A planning run per plant computes net requirements

@@ -28,8 +28,9 @@ func (e env) moved(t *testing.T, movementType, quantity string) {
 // requested date: of P1's 200 EA, 100 in inspection and 20 blocked leave
 // 80, 4 boxes, so an order of 12 boxes is confirmed as 4 on the requested
 // date and 8 on the day the lead time ends. Once both are released, a
-// change of the quantity checks the item again and confirms it from the
-// stock, on the requested date alone.
+// change lowering the quantity takes the cut off the later line and
+// keeps both lines on their days (S2j5, product owner 2026-11-30):
+// bringing the later line forward as stock arrives is a recheck, Later.
 func TestLaterConfirmationOfUnrestrictedStock(t *testing.T) {
 	e := confirmingLater(t)
 	e.moved(t, "322", "100")
@@ -43,8 +44,8 @@ func TestLaterConfirmationOfUnrestrictedStock(t *testing.T) {
 	e.moved(t, "343", "20")
 	unit, q := "BOX", "10"
 	o = e.changedOn(t, id, sales.OrderChangeInput{Items: []sales.ItemChangeInput{{ItemNo: 1, Quantity: &q, Unit: &unit}}})
-	if got := confirmedOf(t, o) + "; " + linesOf(t, o); got != "10 BOX; 1:2099-01-05 10 BOX" {
-		t.Errorf("after the release and a change: got %s, want all 10 boxes from the stock on the requested date", got)
+	if got := confirmedOf(t, o) + "; " + linesOf(t, o); got != "10 BOX; 1:2099-01-05 4 BOX + 2:2099-01-11 6 BOX" {
+		t.Errorf("after the release and a cut to 10: got %s, want the 4 boxes kept on the requested date and 6 later", got)
 	}
 }
 

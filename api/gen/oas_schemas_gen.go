@@ -124658,10 +124658,11 @@ type SalesOrderItem struct {
 	// lead time plus the material's lead time, on or before the requested delivery date that check was
 	// for, unless the part is confirmed later (below). A later change that asks for an earlier date, or
 	// checks the item again for a date the lead time does not reach, keeps the part (less stock that
-	// arrived since) and this day, so it may fall after the order's requested delivery date as it is now.
-	// Where the item's company confirms on a later date than asked for (S2j3), a check for a date the lead
-	// time does not reach confirms the part for this day, after the requested delivery date: the item's
-	// later schedule line (`schedule_lines`). Absent with `lead_time_quantity`.
+	// arrived since) and this day, as a change of the item's quantity keeps it (less what a lower quantity
+	// takes off it, S2j5), so it may fall after the order's requested delivery date as it is now. Where
+	// the item's company confirms on a later date than asked for (S2j3), a check for a date the lead time
+	// does not reach confirms the part for this day, after the requested delivery date: the item's later
+	// schedule line (`schedule_lines`). Absent with `lead_time_quantity`.
 	LeadTimeDate OptDate `json:"lead_time_date"`
 	// What the availability check confirmed of the item by day (S2j3; SAP's schedule lines, from memory),
 	// the earlier first: `confirmed_quantity` less a part confirmed later on the requested delivery date,
@@ -124671,8 +124672,10 @@ type SalesOrderItem struct {
 	// lines add up to `confirmed_quantity`. A part on the lead time that is not confirmed later (S2j2's,
 	// in time for the date the check was for) is on the requested date's line even where a change has
 	// since asked for an earlier date than `lead_time_date`: it is delivered at once, as S2j2 delivers it.
-	// An outbound delivery takes a later line from its day (`createOutboundDelivery`), and the planning
-	// run counts it due then. Absent with `confirmed_quantity`, and empty for an item confirmed nothing.
+	// A change of the item's quantity keeps each line on its day, a lower quantity taken off the later
+	// line first (S2j5; `changeSalesOrder`). An outbound delivery takes a later line from its day
+	// (`createOutboundDelivery`), and the planning run counts it due then. Absent with
+	// `confirmed_quantity`, and empty for an item confirmed nothing.
 	ScheduleLines []SalesOrderScheduleLine `json:"schedule_lines"`
 	// The quantity billed so far by the order's billing documents (`createBillingDocument`), in the item's
 	// unit; at most `delivered_quantity`.

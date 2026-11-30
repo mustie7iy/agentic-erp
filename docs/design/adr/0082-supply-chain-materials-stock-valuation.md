@@ -2495,7 +2495,8 @@ memory, for the SAP specialist):
   for sooner keeps what it had confirmed (a promise is never taken back)
   with as much of it on the lead time as rested on it before, less the
   stock that arrived since, until the day it did; a check of stock alone
-  never moves a promise onto the lead time. A change of the requested
+  never moves a promise onto the lead time (since S2j5 a change of
+  quantity keeps the promise and checks only the rest, below). A change of the requested
   date alone checks nothing again (S2j); a recheck on it is Later (built
   as S2j4, below), with confirmation on a later date than asked for
   (schedule lines at the lead time's end, S2j3) and planned receipts in
@@ -2592,7 +2593,8 @@ schedule line, all from memory, for the SAP specialist):
 - **Checked again** (a change that adds an item or changes its
   quantity): an order still asked for before the lead time ends has the
   item confirmed in full again, the later part from the change's day, as
-  S2j2 dates its full confirmation on a change. With the setting turned
+  S2j2 dates its full confirmation on a change (since S2j5 the promise
+  keeps its lines and only the rest is checked, below). With the setting turned
   off since, the check of stock alone keeps what rested on the lead time
   as S2j2 does, still later; a part confirmed later stays so until the
   item is checked again (the flag is the check's, not the setting's).
@@ -2681,7 +2683,8 @@ specialist):
   the new date rather than moved to a later line. A part that would grow
   (stock left the plant since) is judged from the change's day, as any
   check judges it. A change of quantity keeps S2j3's rule (the rest on
-  the lead time's end from the change's day).
+  the lead time's end from the change's day; since S2j5 it keeps the
+  promise and checks only the rest, below).
 - **A date moved sooner** keeps what the item was promised, with as much
   of it on the lead time as rested on it (S2j2's rule of a promise never
   taken back): where the company does not confirm later, that part is on
@@ -2732,6 +2735,102 @@ specialist):
   processing), planned receipts in the check, a promise taken back when
   the date moves sooner where the company does not confirm later,
   expired batches left out of the stock the check counts.
+
+### S2j5: a quantity change keeps the promise (2026-11-30)
+
+The fourth item of the tracker's "later: ATP variants" (plan-supply-chain
+§S2j5; no migration, no new contract field). The rule is the product
+owner's (PO 2026-11-30, question 13: when an item's quantity is raised,
+the quantity already promised keeps its promised date and only the
+added quantity is checked, with a schedule line of its own); the rest
+is decided by default, for the product owner's review (SAP's new
+availability check on a changed quantity in VA02 and its "fixed date and
+quantity" confirmation, from memory, for the SAP specialist):
+
+- **Found first**: a change that adds an item or changes its quantity
+  checked the item again in full from the change's day (S2j): it kept at
+  least what it had confirmed, but where the lead time decided (S2j2,
+  S2j3) everything the stock no longer reached went onto the lead time's
+  end from the change's day. So a later line confirmed for 11 January,
+  the item raised on the 9th, moved to the 19th with the added quantity;
+  and where stock had left the plant since (a goods issue, a move into
+  quality inspection), quantity promised on the requested date moved onto
+  the later line. A cut kept what it had up to the new quantity but
+  checked the item again in full, so a later line could move the same
+  way, or come forward as stock arrived. S2j4's change of the date alone
+  never moves a promise later (`leadTime.held`); a change of quantity kept
+  S2j3's rule.
+- **A raise keeps the promise** (`keptPromise`): the item keeps what it
+  confirmed and its part on the lead time with its day, so each schedule
+  line stays as it was. Only the rest is checked (`rest`): the quantity
+  added and, decided, what the item's last check left unconfirmed, which
+  a change of its quantity checked before too (a first confirmation is
+  the same rule with nothing kept). The kept promise takes the stock
+  first, all of it, its part on the lead time too (decided: the rest gets
+  only stock beyond what was promised, so a raise never takes stock a
+  promise counts on); the rest is confirmed from what is left and, where
+  the lead time decides, in full on it from the change's day, by S2j2's
+  and S2j3's rules unchanged.
+- **One part on the lead time** (`joined`): the rest on the lead time
+  joins the item's part on it where the item has none, where both are in
+  time (on the requested date's line; the part's day becomes the later of
+  the two), or where both are later on the same day (one later line).
+  Otherwise, decided, it is left unconfirmed, as a shortage is: an item
+  later on 11 January raised on the 9th, whose rest the lead time would
+  confirm for the 19th, keeps its two lines and the added quantity stays
+  open. The item stores one part on the lead time
+  (`sales_order_item_lead_time`) and the contract shows at most two lines
+  (`schedule_lines` `maxItems: 2`, `line_no` at most 2), so a third line
+  is a migration and a contract change beyond an additive one (Later);
+  folding the earlier part into the first line instead would misstate
+  `lead_time_quantity`.
+- **A cut takes the latest line first** (best practice, the earliest
+  promises kept): what a lower quantity takes off comes off the part on
+  the lead time first, the later line when it is later, then the
+  requested date's line. The quantity is never below what is delivered
+  and in delivery (422 `sales.quantity_below_delivered`, unchanged), and
+  what is delivered is taken from the earliest line (S2j3), so it stays
+  confirmed. A part in time (not later) still rests on the lead time only
+  as far as the stock does not reach what is kept (S2j2's "less the stock
+  that arrived since": its line does not move); a later line is not
+  brought forward as stock arrives, which is a recheck (Later).
+  `TestLaterConfirmationOfUnrestrictedStock` (batch 102S) now reads its
+  cut that way: 4 boxes on the requested date and 6 later, not 10 at
+  once.
+- **Quantity and date in one request** (decided by S2j4's rule, a
+  promise never moved later): an item whose quantity changes keeps its
+  promise as above, its first line on the new requested date and a later
+  line on its day (on the requested date's line once the date reaches
+  it), and its rest is checked for the new date. A change of the date
+  alone keeps S2j4's rule (`redated`).
+- **Unchanged**: the check itself (what counts as stock, the lead time,
+  later confirmation, the materials' locks and their order, item order),
+  the demand it counts, the refusals, the audit record (`availability`
+  detail: `confirmed_before`, `lead_time_before` and what each item
+  confirms after), SalesOrderChanged, If-Match and the permission. No
+  contract field: the item's `schedule_lines` show the added quantity's
+  line, and the change (`listSalesOrderChanges`) and its audit record the
+  quantities before and after. `changeSalesOrder` stays human-only
+  (`x-agent: false`) and on the demand forecast agent's never list
+  (`TestNever`, internal/demandagent); no agent changes orders, so no
+  agent path takes another rule. Deliveries and billing read the lines
+  as before: `TestRaiseKeepsThePromise` delivers the first line after a
+  raise, refuses the later line before its day and counts the planning
+  run's demand by line.
+- `TestQuantityChangeKeepsThePromise`, `TestKeptPromiseInAUnitTheMaterialLacks`,
+  `TestConfirmOnTheLeadTime` (two cases now S2j5's), `TestConfirm`
+  (sales); `TestRaiseKeepsThePromise`, `TestRaiseOnALaterDay`,
+  `TestRaiseAndRedate`, `TestLaterLineOnAChange`, `TestLeadTimeOnAChange`,
+  `TestLaterConfirmationOfUnrestrictedStock` (shipping, on the injected
+  clocks). Walkthrough step 150 (`step_available_to_promise`,
+  `quantity_kept`): an order of 6 latches confirmed from the stock for
+  three days ahead, 2 latches moved into quality inspection, raised to 8:
+  6 on the day asked for and 2 on the lead time's end; cut to 7: 1 later.
+- **Later**: a third schedule line (more than one part on the lead time
+  per item: an added quantity confirmed later on another day than the
+  item's later line, or later beside a part in time), a later line
+  brought forward as stock arrives (back-order processing), planned
+  receipts in the check.
 
 ### Planning (2026-11-21)
 
