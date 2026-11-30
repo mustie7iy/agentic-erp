@@ -398,14 +398,16 @@ func (s stockLeft) allocate(p plan, leads map[uuid.UUID]leadTime) []promise {
 // item's unit and rounded down to its decimals, and at most its quantity;
 // all of it when the material has a lead time (hasLead) that the order's
 // date reaches, or that its company confirms on a later day (S2j3), what
-// the stock does not reach resting on the lead time (onLead), until the
-// day its part on it already rests on where it is checked for its
-// requested date alone (held, S2j4). An item checked again keeps at least what it had confirmed,
-// up to its quantity: a change confirms an increase as far as there is
-// stock and never takes back a promise; in a unit that is no longer the
-// material's nothing more is promised. What it promises, on the lead time
-// too, is counted out of what is available, so later items take no stock
-// it was promised.
+// the stock does not reach resting on the lead time (onLead). An item
+// checked again for its requested date alone (held, S2j4) keeps the day
+// its part on the lead time already rests on, while that day is sooner
+// than the lead time's end and the part does not grow (leadTime.held).
+// An item checked again keeps at least what it had confirmed, up to its
+// quantity: a change confirms an increase as far as there is stock and
+// never takes back a promise; in a unit that is no longer the material's
+// nothing more is promised. What it promises, on the lead time too, is
+// counted out of what is available, so later items take no stock it was
+// promised.
 func (s stockLeft) confirm(it OrderItem, m materials.Material, lt leadTime, hasLead, held bool) promise {
 	quantity := money.ParseRat(it.Quantity)
 	kept := new(big.Rat)
