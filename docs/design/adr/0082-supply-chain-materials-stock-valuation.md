@@ -1789,8 +1789,8 @@ memory, for the specialist) and plan §S2i, which splits it into S2i1
   409 `procurement.not_intercompany` for another order), under the
   order's row lock at the version read, through inventory's
   `IssueForIntercompany` in the request's transaction: checked, valued
-  and posted as an outbound delivery's 601 is (one helper,
-  `issueAgainstCost`), in the supplying company, WA Dr cost of goods sold,
+  and posted as an outbound delivery's 601 is (`prepare`, `posted`;
+  S2f3 gave the 601 an expiry check of its own), in the supplying company, WA Dr cost of goods sold,
   Cr stock (SAP's 643, from memory). The caller acts in both companies:
   the order's and, as inventory checks, the supplying plant's. Audited
   (`procurement.purchase_order.goods_issue`); no event of the order, as
@@ -2083,6 +2083,84 @@ specialist) and S2i's and S2i2's decisions above.
   stock); stock by batch as at a date; transfer to another batch (309);
   expiry checks and batch determination (FEFO), classification,
   where-used and recall.
+
+### S2f3: an expired batch's check at goods issue (2026-11-29)
+
+One item of the tracker's "later: batch variants" (plan-supply-chain
+§S2f3; no migration). Decided by default, for the product owner's review
+(SAP's shelf life expiration date check, its activation per plant and per
+movement type, from memory, for the SAP specialist):
+
+- **Found first**: a batch carries a manufacture date and an optional
+  expiry date, not before it (S2f), given at its creation or by the
+  purchase order's goods receipt that creates it (S2f1), and never
+  changed; nothing read the expiry date but the batch's own reads. No
+  movement checked it: a delivery's goods issue and its parts (S2f2,
+  S2b5) and a person's issue checked the batch's material and stock only.
+- **Off by default, per company**: the configuration's
+  `companies[].batches.expiry_check` (tier 2, operational: it posts
+  nothing and decides which batches an issue may take, as later
+  confirmation decides what an order promises). Decided off because the
+  tests and the walkthrough hold batches with fixed expiry dates
+  (2027-05-01, 2027-11-02) that steps 143 and 149 and tests issue from: a check
+  on by default would start refusing them once those days pass. Off,
+  every movement is as before.
+- **Which movements**: an issue to a customer or to consumption, the
+  movement types marked `expiry`: a delivery's goods issue (601), its
+  partial goods issues being 601s too, and a person's issue to a cost
+  center (201), the only consumption issue posted today. Never a
+  scrapping (551), a transfer (311, 301, or to blocked stock, 344, and
+  the other transfers between stock types), a return to the supplier
+  (122), a count (701, 702), a reversal (102, 502, 562 and the others) or
+  a receipt (a receipt of an expired batch, 501 or 101, is a goods
+  receipt check, Later): expired stock must always be able to leave.
+  `TestExpiryMovementTypes` holds the list.
+- **The rule**: refused when the batch's expiry date is before the
+  posting's day, the company's day the document is dated (the expiry
+  date is the last day a batch is used: one expiring today is issued);
+  a batch with no expiry date is never refused. 422
+  `inventory.batch_expired` naming the item's field (`batch_id` of a
+  person's item, `batch_number` of a delivery's entry, which shipping
+  renames to the request's entry), the batch's number, its expiry date
+  and the day. The first such item in the items' order is named.
+- **Where it runs**: in `Post` and `IssueForDelivery`, after the company's
+  day is read and before the posting's locks: a batch's dates never
+  change, so nothing the check reads can change under the locks
+  (ADR-0008 holds). Not in `prepare`, which the 643 and a customer's
+  return (653) share, so their operations declare no code they cannot
+  answer.
+- **Agents**: the check is deterministic, in inventory's posting path, so
+  every caller meets it: the two goods issue operations and
+  `createMaterialDocument` are human-only (`x-agent: false`), and the
+  agents that read stock and propose deliveries' or orders' work
+  (demand, count planning) hold them on their never lists
+  (`TestNever`, internal/demandagent and internal/countagent); a delivery
+  made by anyone reaches stock only through them
+  (`TestGoodsIssueBatchExpiry`).
+- `TestExpiredBatches`, `TestExpiryMovementTypes`,
+  `TestBatchExpiryAtIssue`, `TestBatchExpiryOff`,
+  `TestDeliveryBatchExpiry` (inventory), `TestGoodsIssueBatchExpiry`
+  (shipping). Walkthrough step 149 (`step_batches`, `batch_expiry`):
+  Maple checks batch expiry; 5 tubes of a lot that expired a month ago
+  are refused to maintenance and the same 5 leave from a good lot.
+- **Integration (batch 105S)**: with reasons required on the 201
+  (S1c2), an item without one is refused for it first
+  (`inventory.movement_reason_required`), then for the expiry. The check
+  reads the batch's dates before the posting's locks and its stock, so an
+  expired batch answers `inventory.batch_expired` whichever stock type
+  holds it, and a batch that has not expired, held in blocked or quality
+  inspection stock alone, answers `inventory.insufficient_stock` (S1c3);
+  expired stock moves between every pair of stock types
+  (`TestExpiredStockBetweenStockTypes`) and goes back to the supplier,
+  122, with its reversal (`TestExpiredBatchReturnedToSupplier`). Each
+  part of a delivery's goods issue is its own `IssueForDelivery`, dated
+  and checked on the company's day it is posted. A count carries no
+  batch yet (a count of a batch-managed material is refused), and 701
+  and 702 are not marked `expiry`. Walkthrough step 149 switches the
+  check off again after `batch_expiry`, its default.
+- **Later**: a minimum remaining shelf life per customer, a shelf life
+  check at goods receipt, batch status, batch determination (FEFO), and
+  the check on a stock transport order's issue once it carries batches.
 
 ### S2g (2026-11-21)
 
@@ -2418,14 +2496,15 @@ memory, for the SAP specialist):
   with as much of it on the lead time as rested on it before, less the
   stock that arrived since, until the day it did; a check of stock alone
   never moves a promise onto the lead time. A change of the requested
-  date alone checks nothing again (S2j); a recheck on it is Later, with
-  confirmation on a later date than asked for (schedule lines at the lead
-  time's end) and planned receipts in the check.
-- **Locks**: unchanged. The lead times are read after the materials'
-  locks (`database.LockTenant` `sales.availability`), under which the
-  demand and stock are read; the goods issue reversal takes the same
-  lock (S2b3). The planning data is read without a lock (ADR-0084 As
-  built).
+  date alone checks nothing again (S2j); a recheck on it is Later (built
+  as S2j4, below), with confirmation on a later date than asked for
+  (schedule lines at the lead time's end, S2j3) and planned receipts in
+  the check.
+- **Locks**: unchanged. The materials' locks (`database.LockTenant`
+  `sales.availability`) are taken before the demand and stock are read
+  (the lead times are read before them since S2j4: its Locks, below);
+  the goods issue reversal takes the same lock (S2b3). The planning data
+  is read without a lock (ADR-0084 As built).
 - **What a delivery takes**: at most what is confirmed (S2j); its goods
   issue still needs the stock (inventory refuses a shortage), so a part on
   the lead time is shipped once the stock has arrived.
@@ -2485,7 +2564,9 @@ schedule line, all from memory, for the SAP specialist):
   day; a line of nothing is left out, so an item confirmed nothing has
   none, and the lines add up to `confirmed_quantity`. A later part whose
   day the requested date has since reached (a change of the date alone
-  checks nothing again, S2j) is on the requested date's line; so is an
+  checks nothing again, S2j; since S2j4 it checks the item again while
+  its material has a lead time at the plant) is on the requested date's
+  line; so is an
   S2j2 part on the lead time that is not later, even where such a change
   asked for a date before its `lead_time_date`: deliveries take it at
   once, as S2j2's do (review round 1).
@@ -2548,6 +2629,109 @@ schedule line, all from memory, for the SAP specialist):
   arrives sooner (back-order processing), an order without a requested
   date confirmed later, delivery creation by a due list of schedule
   lines, the lines on the order's output and events.
+
+### S2j4: a recheck on a changed requested date (2026-11-29)
+
+The third item of the tracker's "later: ATP variants" (plan-supply-chain
+§S2j4; no migration, no new contract field). Decided by default, for
+the product owner's review (SAP's new availability check when VA02
+changes the requested delivery date, from memory, for the SAP
+specialist):
+
+- **Found first**: an availability check runs at `confirmSalesOrder`
+  (every standing item of a material kept in stock) and at
+  `changeSalesOrder` for the items a change adds or changes the quantity
+  of (S2j); nothing else checks again (a price, a removal, the payment
+  term, a credit release, a goods movement). A change of the requested
+  delivery date alone checked nothing: an item kept its confirmation and
+  its part on the lead time, a later line whose day the new date reached
+  was read onto the requested date's line (S2j3), and an item confirmed
+  the stock alone stayed short though the new date reached the lead time.
+- **What a date change checks again**: a change of a confirmed order
+  with a plant that changes the requested delivery date (to another day;
+  the same day is `sales.nothing_changed`) checks again, in its
+  transaction and by the existing rules (S2j, S2j2, S2j3) for the new
+  date, the standing items of a material with a replenishment lead time
+  at the plant, besides the items it adds or changes the quantity of
+  (`rechecked`). Decided: those items only, since they are the only ones
+  whose confirmation the rules make depend on the date; an item of a
+  material without a lead time is confirmed from the stock alone on any
+  date, so checking it again would only confirm stock that arrived since,
+  which is back-order processing (Later), and it keeps what it has. A
+  cleared date checks nothing again: an order asked for no date is
+  checked against the stock alone (S2j2), so its items keep what they
+  have. The confirmation, the part on the lead time and the schedule
+  lines are replaced as a change of quantity replaces them.
+- **What is delivered keeps its confirmation** (decided by the change of
+  quantity's rule, S2j): an item checked again keeps at least what it
+  had confirmed, so what is delivered or in an outbound delivery stays
+  confirmed; the stock the check counts adds to what is delivered, and
+  the part on the lead time is at most the open rest. Only the open part
+  is checked again: an item with its first line delivered, its date moved
+  past the lead time, is confirmed in one line on the new date, and moved
+  sooner, where the company confirms later, in two again.
+- **A promise is never moved later by a date change** (review round 1):
+  the lead time is counted from the change's day, as every check counts
+  it, so days after the confirmation it may end after the day the item's
+  part on the lead time rests on. An item checked again for its date
+  alone keeps that part on its day where that day is sooner and what
+  would rest on the lead time is no more than the part
+  (`leadTime.held`): the date is judged reached, or later, against that
+  day, so an item moved to a date after it is confirmed in one line on
+  the new date rather than moved to a later line. A part that would grow
+  (stock left the plant since) is judged from the change's day, as any
+  check judges it. A change of quantity keeps S2j3's rule (the rest on
+  the lead time's end from the change's day).
+- **A date moved sooner** keeps what the item was promised, with as much
+  of it on the lead time as rested on it (S2j2's rule of a promise never
+  taken back): where the company does not confirm later, that part is on
+  the requested date's line though the lead time ends after it, as a
+  change of quantity leaves it today (where it confirms later, the part
+  is on a later line, `TestRecheckOfALaterLine`). Taking such a promise
+  back where the company does not confirm later would be a new
+  allocation rule: for the product owner, Later.
+- **Refusals**: unchanged. A date before the order's date stays refused
+  (422 `sales.invalid_requested_delivery_date`, nothing checked, the
+  version unchanged), a cancelled order 409 `sales.invalid_status`; a
+  shortage refuses nothing.
+- **Locks**: as a change of quantity takes them: the order's row lock
+  (`changeableOrder`), then the materials' advisory locks at the plant
+  (`database.LockTenant` `sales.availability`) in uuid order; no credit
+  lock, since a date changes no value. The lead times are now read before
+  the materials' locks (the planning data is read without a lock either
+  way, ADR-0084 As built), so a change of the date of an order with no
+  item of a material with a lead time takes no lock and reads no demand
+  or stock (`plan.narrowed`). `TestDateChangeAndConfirmationRace`.
+- **Audit, event, permission**: the change's audit record names each item
+  checked in its `availability` detail, as a change of quantity's does;
+  SalesOrderChanged is published as for every change (payload
+  unchanged); If-Match as every change. No new operation or field:
+  `changeSalesOrder`'s description says what a date change checks. It
+  stays human-only (`x-agent: false`), and the demand forecast agent's
+  never list names `changeSalesOrder` (`TestNever`, internal/demandagent).
+- `TestRecheckOnADateChange`, `TestRecheckOfALaterLine`,
+  `TestRecheckOnALaterDay`, `TestHeld`, `TestDateChangeAndConfirmationRace`,
+  `TestRecheckOnADateChangeDatabaseFailures` (shipping, on the injected
+  clock); `TestLaterLineOnAChange` now reads its date change as a recheck.
+  Walkthrough step 150 (`step_available_to_promise`, `date_recheck`):
+  Northwind's two latch orders asked for in three days are moved to two
+  weeks: the order of 12, 8 of them in delivery, is confirmed in one
+  line of 12 on the new date, and the order of 5, confirmed none, in
+  full, all 5 on the lead time.
+- **Integration (batch 105S)**: a material status refusing sales at the
+  plant (S1a5) refuses new items alone, so an item confirmed before the
+  status is checked again on a date change and confirmed by the rules
+  above, as a change of its quantity is (`TestDateRecheckOfABlockedMaterial`,
+  shipping). The stock the check counts is every batch's, an expired
+  one's too (S2f3 refuses its goods issue, not its promise): an order can
+  be confirmed from stock the delivery's goods issue then may not take
+  where the company checks batch expiry (`TestPromiseOnExpiredStock`);
+  leaving expired batches out of the check is Later, with the ATP
+  variants.
+- **Later**: a recheck when stock arrives sooner (back-order
+  processing), planned receipts in the check, a promise taken back when
+  the date moves sooner where the company does not confirm later,
+  expired batches left out of the stock the check counts.
 
 ### Planning (2026-11-21)
 

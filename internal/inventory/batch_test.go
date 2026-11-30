@@ -14,6 +14,7 @@ import (
 
 	"github.com/mustie7iy/agentic-erp/api/gen"
 	"github.com/mustie7iy/agentic-erp/internal/app/apitest"
+	"github.com/mustie7iy/agentic-erp/internal/config"
 	"github.com/mustie7iy/agentic-erp/internal/inventory"
 	"github.com/mustie7iy/agentic-erp/internal/platform/problem"
 )
@@ -31,7 +32,14 @@ type batchEnv struct {
 
 func batchSetup(t *testing.T) batchEnv {
 	t.Helper()
-	e := batchEnv{env: setupWith(t, batchPerms...)}
+	return batchSetupConfigured(t, valued)
+}
+
+// batchSetupConfigured is batchSetup under the configuration configure
+// sets in place of valued.
+func batchSetupConfigured(t *testing.T, configure func(*config.Config)) batchEnv {
+	t.Helper()
+	e := batchEnv{env: setupConfigured(t, configure, batchPerms...)}
 	e.sealant = e.batchMaterial(t, "Thread sealant")
 	e.l1 = e.batch(t, e.sealant, "L1", "2026-11-01", "2027-05-01")["id"].(string)
 	e.l2 = e.batch(t, e.sealant, "L2", "2026-11-10", "")["id"].(string)

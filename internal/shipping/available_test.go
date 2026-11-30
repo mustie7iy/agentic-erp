@@ -214,7 +214,7 @@ func TestAvailabilityFollowsStockAndChanges(t *testing.T) {
 	}
 	_, tag = e.confirmedNow(t, b)
 	if c := change(b, tag, `{"requested_delivery_date": "2099-01-01"}`); c != "6 BOX, 1 BOX" {
-		t.Errorf("a change of the date alone: got %s, want what was confirmed", c)
+		t.Errorf("a change of the date alone, of a material without a lead time: got %s, want what was confirmed", c)
 	}
 	_, tag = e.confirmedNow(t, b)
 	e.Must(200, "POST", "/v1/sales-orders/"+b+":cancel", `{"reason": "Customer withdrew"}`, tag)
@@ -273,13 +273,7 @@ func TestChangeAndConfirmationRace(t *testing.T) {
 	e := setup(t)
 	changed, _ := e.confirmedAt(t, e.p1, e.ofMaterial(e.bracket, "2 BOX"))
 	_, tag := e.confirmedNow(t, changed)
-	// Another customer's order, so the credit check's lock on a customer does not serialize the two.
-	contoso := e.Customer(t, "BP70000003", "Contoso")
-	pgtest.Exec(t, `INSERT INTO partner.customer_company (tenant_id, partner_id, legal_entity_id, reconciliation_account_id, payment_term_code, created_by,
-		updated_by) VALUES ($1, $2, $3, $4, 'NT30', $5, $5)`, e.Tenant.ID, contoso, e.DE, e.Account(t, "2000", "120000"), e.Tenant.Human.ID)
-	o, _ := e.Must(201, "POST", "/v1/sales-orders", fmt.Sprintf(`{"legal_entity_id": %q, "customer_id": %q, "currency": "EUR", "plant_id": %q,
-		"items": [%s]}`, e.DE, contoso, e.p1, e.ofMaterial(e.bracket, "10 BOX")), "")
-	other := o["id"].(string)
+	other := e.otherCustomersOrder(t, "", e.ofMaterial(e.bracket, "10 BOX"))
 	h := salesEndpoints(t)
 	var raised, second string
 	errA, errB := apitest.Serialized(t, e.Tenant, e.Tenant.Human, func(ctx context.Context) error {
@@ -302,6 +296,20 @@ func TestChangeAndConfirmationRace(t *testing.T) {
 	if raised != "8" || second != "2" {
 		t.Errorf("confirmed: got the change %s and the other %s BOX, want 8 and the 2 left", raised, second)
 	}
+}
+
+// otherCustomersOrder is a draft order of Contoso's at P1, the more
+// fields given ("": none, else each ending in a comma) and the items: a
+// customer of its own, so the credit check's lock on a customer does not
+// serialize it with Northwind's orders.
+func (e env) otherCustomersOrder(t *testing.T, more string, items ...string) string {
+	t.Helper()
+	contoso := e.Customer(t, "BP70000003", "Contoso")
+	pgtest.Exec(t, `INSERT INTO partner.customer_company (tenant_id, partner_id, legal_entity_id, reconciliation_account_id, payment_term_code, created_by,
+		updated_by) VALUES ($1, $2, $3, $4, 'NT30', $5, $5)`, e.Tenant.ID, contoso, e.DE, e.Account(t, "2000", "120000"), e.Tenant.Human.ID)
+	o, _ := e.Must(201, "POST", "/v1/sales-orders", fmt.Sprintf(`{"legal_entity_id": %q, "customer_id": %q, "currency": "EUR", "plant_id": %q, %s
+		"items": [%s]}`, e.DE, contoso, e.p1, more, strings.Join(items, ", ")), "")
+	return o["id"].(string)
 }
 
 // TestAvailabilityOfAnOrdersOwnItems: two items of one material in one

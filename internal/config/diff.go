@@ -108,6 +108,10 @@ var tierRules = []struct {
 	// what new sales order confirmations promise and when (ADR-0082 As
 	// built S2j3), as the ABC shares decide what an analysis proposes.
 	{rx(`^companies\[\*\]\.availability(\.|$)`), TierOperational},
+	// The expiry check posts nothing: it decides which batches a goods
+	// issue may take (ADR-0082 As built S2f3), as later confirmation
+	// decides what an order promises.
+	{rx(`^companies\[\*\]\.batches(\.|$)`), TierOperational},
 	// A payment tolerance decides what an incoming payment writes off to
 	// the profit and loss account (T75f): tier 3, as the accounts it posts
 	// to are.

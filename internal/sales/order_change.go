@@ -165,7 +165,9 @@ type changed struct {
 // SalesOrderCreditBlocked for an order blocked again) are written in the
 // request's transaction. A confirmed order with a plant has the items the
 // change added or changed the quantity of checked for availability again
-// (quantityChanged; S2j). Nothing is posted.
+// (quantityChanged; S2j), and, when it changes the requested delivery
+// date, the items of a material with a lead time at the plant too
+// (rechecked). Nothing is posted.
 func (e *Endpoints) ChangeOrder(ctx context.Context, id uuid.UUID, ifMatch func(int32) error, in OrderChangeInput) (Order, error) {
 	tx, p, err := reqctx.Request(ctx)
 	if err != nil {
@@ -224,14 +226,31 @@ func (e *Endpoints) ChangeOrder(ctx context.Context, id uuid.UUID, ifMatch func(
 
 // recheck checks the availability of a confirmed order's items the
 // change adds or changes the quantity of again (S2j), for the requested
-// delivery date the change leaves the order with (S2j2); a draft's change
-// checks nothing.
+// delivery date the change leaves the order with (S2j2); a change of that
+// date checks again the items it is judged for as well (rechecked); a
+// draft's change checks nothing.
 func (e *Endpoints) recheck(ctx context.Context, tx pgx.Tx, o Order, le tenancy.Entity, c changed) ([]promise, error) {
 	if o.Status != Confirmed {
 		return nil, nil
 	}
+	dated := !clock.SameDay(c.delivery, o.DeliveryDate)
 	o.DeliveryDate = c.delivery
-	return e.availability(ctx, tx, o, le, c.items, quantityChanged(c.changes))
+	return e.availability(ctx, tx, o, le, c.items, rechecked(c.changes, dated))
+}
+
+// rechecked selects the items a change of a confirmed order checks for
+// availability again: those it adds or changes the quantity of
+// (quantityChanged), and, when it changes the requested delivery date
+// (dated), those of a material with a lead time at the plant that the
+// date is judged against (judged): the only items whose confirmation the
+// existing rules make depend on the date (S2j2, S2j3; ADR-0082 As built,
+// a recheck on a changed requested date). An item of a material without
+// one is confirmed from the stock alone whatever the date, so it keeps
+// what it has: confirming it again as stock arrives is back-order
+// processing, Later.
+func rechecked(changes []ItemChange, dated bool) func(OrderItem, bool) bool {
+	changed := quantityChanged(changes)
+	return func(it OrderItem, judged bool) bool { return changed(it) || dated && judged }
 }
 
 // quantityChanged reports whether a change added the item or changed its

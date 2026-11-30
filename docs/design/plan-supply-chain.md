@@ -1540,6 +1540,27 @@ storage location's.
   **Integration** (batch 96S, migration 000491): an item confirmed in part
   on the lead time (S2j2) is issued by batch and reversed under the
   availability lock (ADR-0083 As built S2f2).
+- **S2f3 An expired batch's check at goods issue** (lane batchexp,
+  2026-11-29; split from the batch variants, decided by default, ADR-0082
+  As built S2f3). **Adds:** a company setting,
+  `companies[].batches.expiry_check` (tier 2, off by default), under
+  which a goods issue to a customer or to consumption (a delivery's goods
+  issue and its partial goods issues, 601; a person's issue to a cost
+  center, 201) naming a batch whose expiry date is before the posting's
+  day, the company's day, is refused (422 `inventory.batch_expired`,
+  naming the batch and its date; SAP's shelf life expiration date check,
+  from memory). **Acceptance:** with the check on, an issue from an
+  expired batch is refused and moves nothing, the same quantity issues
+  from a batch expiring that day or later or never; scrapping (551),
+  transfers, returns to the supplier, counts and reversals still move
+  expired stock; with it off, nothing changes. **Later:** the batch
+  variants left, a minimum remaining shelf life per customer, a shelf
+  life check at goods receipt, batch status and batch determination
+  (FEFO) among them. **Integration** (batch 105S): a reason a 201
+  requires is asked before the expiry; an expired batch answers
+  `inventory.batch_expired` whichever stock type holds it; expired stock
+  moves between stock types and goes back to the supplier; step 149
+  switches the check off again after it (ADR-0082 As built S2f3).
 
 ### S2g Serial numbers
 
@@ -1797,6 +1818,39 @@ planning run counts each line due on its day.
   the lines on the order's output and events.
 - **As built** (2026-11-28): ADR-0082 As built S2j3, migration 000516,
   walkthrough step 150.
+
+#### S2j4 A recheck on a changed requested date (ATP variants, third slice)
+
+**Capability.** A sales clerk's change of a confirmed order's requested
+delivery date checks again the items whose confirmation the date
+decides, so an item confirmed short for a date too soon for the lead
+time is confirmed in full once the customer asks for a date that
+reaches it.
+
+- **Adds** (lane atprecheck, 2026-11-29; the tracker's "later: ATP
+  variants" split, its third item; decided by default, ADR-0082 As built
+  S2j4): no field, no migration; `changeSalesOrder` checks again, for
+  the new date, the standing items of a material with a replenishment
+  lead time at the order's plant, by the existing rules (stock, lead
+  time, later confirmation as configured), as it checks the items whose
+  quantity it changes. What is delivered or in delivery keeps its
+  confirmation, and a part on the lead time keeps its day where the lead
+  time counted from the change's day would end later; an item of a
+  material without a lead time, and a cleared date, check nothing again.
+- **Walkthrough:** extends `step_available_to_promise` (`date_recheck`).
+  **Acceptance:** an order confirmed the stock alone, its date moved
+  past the lead time, is confirmed in full on the new date; one with a
+  later line and its first line in delivery is confirmed in one line on
+  the new date.
+- **Later:** a recheck when stock arrives sooner (back-order
+  processing), planned receipts in the check, a promise taken back when
+  the date moves sooner where the company does not confirm later,
+  expired batches left out of the stock the check counts.
+- **As built** (2026-11-29): ADR-0082 As built S2j4, walkthrough step
+  150. **Integration** (batch 105S): an item of a material a status now
+  refuses for sales is checked again on a date change as before (only
+  new items are refused); a promise can rest on an expired batch's stock
+  (ADR-0082 As built S2j4).
 
 ### S2k MRP net requirements
 

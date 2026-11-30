@@ -62,7 +62,18 @@ func (e env) trackedMaterial(t *testing.T, description string, batches, serials 
 // its id.
 func (e env) newBatch(t *testing.T, material, number string) string {
 	t.Helper()
-	b, _ := e.Must(201, "POST", "/v1/batches", mustJSON(t, map[string]any{"material_id": material, "number": number, "manufacture_date": "2026-11-01"}), "")
+	return e.datedBatch(t, material, number, "2026-11-01", "")
+}
+
+// datedBatch creates the material's batch, made on made and expiring on
+// expires ("" for never), and returns its id.
+func (e env) datedBatch(t *testing.T, material, number, made, expires string) string {
+	t.Helper()
+	body := map[string]any{"material_id": material, "number": number, "manufacture_date": made}
+	if expires != "" {
+		body["expiry_date"] = expires
+	}
+	b, _ := e.Must(201, "POST", "/v1/batches", mustJSON(t, body), "")
 	return b["id"].(string)
 }
 

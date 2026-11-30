@@ -32,7 +32,9 @@ import (
 // order's goods receipt names its batch by number, created by the receipt
 // when it is new (S2f1, receiptBatches), and a delivery's goods issue by
 // number too (S2f2, deliveryBatches), whose reversal gives the batches
-// back. The movement types
+// back. A company checking batch expiry refuses an issue to a customer or
+// to consumption from a batch expired before the posting's day (S2f3,
+// expiry.go). The movement types
 // that carry no batch yet (a stock transport order's goods issue, an
 // intercompany one's 643, a count's) refuse a batch-managed material.
 
