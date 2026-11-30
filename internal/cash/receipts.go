@@ -1,6 +1,8 @@
 package cash
 
 import (
+	"bytes"
+	"cmp"
 	"context"
 	"fmt"
 	"slices"
@@ -50,16 +52,76 @@ type Receivable struct {
 
 // SalesOrder is a confirmed sales order's part not yet billed: its
 // customer and currency, its order date and the delivery date it asks for
-// (nil for none), its payment term's net days, what is open of it with
-// its output tax, and the order.
+// (nil for none), its payment term and the net days it is due by, what is
+// open of it with its output tax, and the order. Fallback is "" when the
+// net days are its own term's; when its term cannot be resolved, what gave
+// them instead (FallbackCustomerTerm: the customer's term in the company,
+// FallbackTermCode; FallbackNoTerm: none, net 0), so the forecast lists
+// the order as an exception (PO 2026-11-30).
 type SalesOrder struct {
-	Customer     uuid.UUID
-	Currency     string
-	OrderDate    time.Time
-	DeliveryDate *time.Time
-	NetDays      int
-	Gross        money.Minor
-	Document     Document
+	Customer         uuid.UUID
+	Currency         string
+	OrderDate        time.Time
+	DeliveryDate     *time.Time
+	PaymentTermCode  string
+	NetDays          int
+	Fallback         string
+	FallbackTermCode string
+	Gross            money.Minor
+	Document         Document
+}
+
+// What dates a sales order's receipt when its own payment term cannot be
+// resolved (SalesOrder.Fallback).
+const (
+	FallbackCustomerTerm = "customer_term"
+	FallbackNoTerm       = "no_term"
+)
+
+// TermException is a sales order whose receipt the forecast dates by a
+// fallback because its own payment term cannot be resolved (PO
+// 2026-11-30): the order, its term, the fallback and the term it took
+// ("" for FallbackNoTerm), and the net days it is due by.
+type TermException struct {
+	Order            Document
+	PaymentTermCode  string
+	Fallback         string
+	FallbackTermCode string
+	NetDays          int
+}
+
+// TermExceptions are a forecast's term exceptions (PO 2026-11-30): how
+// many of its sales_order flows were dated by a fallback, and those
+// orders by number, listed only to a caller who may read sales orders
+// (sales.order.read, as the drill-down shows a flow's documents) and
+// empty otherwise; the count is everyone's.
+type TermExceptions struct {
+	Count  int
+	Orders []TermException
+}
+
+// termExceptions are the term exceptions among a forecast's flows, after
+// its certainty cut: an order whose flow it cuts is not in it. The
+// caller's permission is read only when there is one.
+func termExceptions(flows []datedFlow, mayUse func(string) (bool, error)) (TermExceptions, error) {
+	out := TermExceptions{Orders: []TermException{}}
+	for _, f := range flows {
+		if f.exception != nil {
+			out.Count++
+			out.Orders = append(out.Orders, *f.exception)
+		}
+	}
+	if out.Count == 0 {
+		return out, nil
+	}
+	may, err := mayUse(documentReadPermissions[DocSalesOrder])
+	if err != nil || !may {
+		return TermExceptions{Count: out.Count, Orders: []TermException{}}, err
+	}
+	slices.SortFunc(out.Orders, func(a, b TermException) int {
+		return cmp.Or(cmp.Compare(a.Order.Number, b.Order.Number), bytes.Compare(a.Order.ID[:], b.Order.ID[:]))
+	})
+	return out, nil
 }
 
 // Sources and the document kind of the customers' receipts.
@@ -185,7 +247,9 @@ func (r reader) received(k receiving, items []Receivable, at []int) []datedFlow 
 // customer takes one is the customer's choice), the read date when that
 // is past, received on the working day on or after it; at what is open
 // of the order with its output tax, planned, classified by the inflow
-// default as a customer item's receipt is.
+// default as a customer item's receipt is. An order whose own term cannot
+// be resolved is due by the net days its fallback gives (SalesOrder) and
+// carries its term exception (PO 2026-11-30).
 func (r reader) orderFlows(orders []SalesOrder) []datedFlow {
 	out := make([]datedFlow, 0, len(orders))
 	for _, o := range orders {
@@ -194,9 +258,14 @@ func (r reader) orderFlows(orders []SalesOrder) []datedFlow {
 			billed = *o.DeliveryDate
 		}
 		customer := o.Customer
-		out = append(out, datedFlow{flow: flow{date: r.onOrAfter(later(billed.AddDate(0, 0, o.NetDays), r.read)), source: SourceSalesOrder,
+		f := datedFlow{flow: flow{date: r.onOrAfter(later(billed.AddDate(0, 0, o.NetDays), r.read)), source: SourceSalesOrder,
 			certainty: CertaintyPlanned, amount: o.Gross}, currency: o.Currency, parts: []part{{amount: o.Gross}}, customer: &customer,
-			documents: []paidDocument{{Document: o.Document, amount: o.Gross}}})
+			documents: []paidDocument{{Document: o.Document, amount: o.Gross}}}
+		if o.Fallback != "" {
+			f.exception = &TermException{Order: o.Document, PaymentTermCode: o.PaymentTermCode, Fallback: o.Fallback,
+				FallbackTermCode: o.FallbackTermCode, NetDays: o.NetDays}
+		}
+		out = append(out, f)
 	}
 	return out
 }

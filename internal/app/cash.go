@@ -339,8 +339,13 @@ func (c cashSales) Orders(ctx context.Context, legalEntity uuid.UUID) ([]cash.Sa
 	orders, err := c.orders.CashOrders(ctx, legalEntity)
 	out := make([]cash.SalesOrder, len(orders))
 	for i, o := range orders {
-		out[i] = cash.SalesOrder{Customer: o.Customer, Currency: o.Currency, OrderDate: o.OrderDate, DeliveryDate: o.DeliveryDate, NetDays: o.NetDays,
+		out[i] = cash.SalesOrder{Customer: o.Customer, Currency: o.Currency, OrderDate: o.OrderDate, DeliveryDate: o.DeliveryDate,
+			PaymentTermCode: o.PaymentTermCode, NetDays: o.NetDays, Fallback: termFallbacks[o.TermFallback], FallbackTermCode: o.FallbackTermCode,
 			Gross: o.Gross, Document: cash.Document{Kind: cash.DocSalesOrder, ID: o.ID, Number: o.Number}}
 	}
 	return out, err
 }
+
+// termFallbacks are sales' fallbacks for an order's payment term as the
+// forecast names them (PO 2026-11-30); "" (the order's own term) is none.
+var termFallbacks = map[string]string{sales.TermFallbackCustomer: cash.FallbackCustomerTerm, sales.TermFallbackNone: cash.FallbackNoTerm}

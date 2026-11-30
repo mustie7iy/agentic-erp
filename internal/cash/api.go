@@ -109,7 +109,7 @@ func (e *Endpoints) GetLiquidityForecast(ctx context.Context, params gen.GetLiqu
 		return nil, err
 	}
 	out := gen.LiquidityForecast{LegalEntityID: f.LegalEntity, ReadDate: f.ReadDate, TimeZone: f.TimeZone, MinCertainty: f.MinCertainty, IncludeBlocked: f.IncludeBlocked,
-		Buckets: bucketsToAPI(f.Buckets), Currencies: make([]gen.LiquidityForecastCurrency, len(f.Currencies))}
+		Buckets: bucketsToAPI(f.Buckets), Currencies: make([]gen.LiquidityForecastCurrency, len(f.Currencies)), TermExceptions: termExceptionsToAPI(f.TermExceptions)}
 	for i, c := range f.Currencies {
 		out.Currencies[i] = forecastCurrencyToAPI(c, f.Buckets)
 	}
@@ -159,7 +159,7 @@ func (e *Endpoints) GetGroupLiquidityForecast(ctx context.Context, params gen.Ge
 			Total: c.Total, Beyond: c.Beyond}}
 	for i, co := range f.Companies {
 		out.Companies[i] = gen.GroupLiquidityForecastCompany{LegalEntityID: co.LegalEntity, CompanyCode: co.Code, Name: co.Name, ReadDate: co.ReadDate,
-			TimeZone: co.TimeZone, Rates: ratesToAPI(co.Rates), IncompleteCurrencies: co.Incomplete}
+			TimeZone: co.TimeZone, Rates: ratesToAPI(co.Rates), IncompleteCurrencies: co.Incomplete, TermExceptions: termExceptionsToAPI(co.TermExceptions)}
 	}
 	for i, fc := range f.Currencies {
 		cur := forecastCurrencyToAPI(fc, f.Buckets)
@@ -167,6 +167,17 @@ func (e *Endpoints) GetGroupLiquidityForecast(ctx context.Context, params gen.Ge
 			Beyond: cur.Beyond, Blocked: cur.Blocked, BlockedReceipts: cur.BlockedReceipts}
 	}
 	return &out, nil
+}
+
+// termExceptionsToAPI shows a forecast's sales orders dated by a fallback
+// for their payment term.
+func termExceptionsToAPI(t TermExceptions) gen.LiquidityForecastTermExceptions {
+	out := gen.LiquidityForecastTermExceptions{Count: int32(t.Count), SalesOrders: make([]gen.LiquidityForecastTermException, len(t.Orders))}
+	for i, o := range t.Orders {
+		out.SalesOrders[i] = gen.LiquidityForecastTermException{SalesOrderID: o.Order.ID, SalesOrderNumber: o.Order.Number, PaymentTermCode: o.PaymentTermCode,
+			Fallback: o.Fallback, FallbackPaymentTermCode: apitypes.OptText(o.FallbackTermCode), NetDays: int32(o.NetDays)}
+	}
+	return out
 }
 
 // forecastConvertedToAPI shows a forecast's converted figures.

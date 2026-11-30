@@ -159905,9 +159905,13 @@ func (s *GroupLiquidityForecastCompany) encodeFields(e *jx.Encoder) {
 		}
 		e.ArrEnd()
 	}
+	{
+		e.FieldStart("term_exceptions")
+		s.TermExceptions.Encode(e)
+	}
 }
 
-var jsonFieldsNameOfGroupLiquidityForecastCompany = [7]string{
+var jsonFieldsNameOfGroupLiquidityForecastCompany = [8]string{
 	0: "legal_entity_id",
 	1: "company_code",
 	2: "name",
@@ -159915,6 +159919,7 @@ var jsonFieldsNameOfGroupLiquidityForecastCompany = [7]string{
 	4: "time_zone",
 	5: "rates",
 	6: "incomplete_currencies",
+	7: "term_exceptions",
 }
 
 // Decode decodes GroupLiquidityForecastCompany from json.
@@ -160024,6 +160029,16 @@ func (s *GroupLiquidityForecastCompany) Decode(d *jx.Decoder) error {
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"incomplete_currencies\"")
 			}
+		case "term_exceptions":
+			requiredBitSet[0] |= 1 << 7
+			if err := func() error {
+				if err := s.TermExceptions.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"term_exceptions\"")
+			}
 		default:
 			return d.Skip()
 		}
@@ -160034,7 +160049,7 @@ func (s *GroupLiquidityForecastCompany) Decode(d *jx.Decoder) error {
 	// Validate required fields.
 	var failures []validate.FieldError
 	for i, mask := range [1]uint8{
-		0b01111111,
+		0b11111111,
 	} {
 		if result := (requiredBitSet[i] & mask) ^ mask; result != 0 {
 			// Mask only required fields and check equality to mask using XOR.
@@ -182450,9 +182465,13 @@ func (s *LiquidityForecast) encodeFields(e *jx.Encoder) {
 			s.Converted.Encode(e)
 		}
 	}
+	{
+		e.FieldStart("term_exceptions")
+		s.TermExceptions.Encode(e)
+	}
 }
 
-var jsonFieldsNameOfLiquidityForecast = [8]string{
+var jsonFieldsNameOfLiquidityForecast = [9]string{
 	0: "legal_entity_id",
 	1: "read_date",
 	2: "time_zone",
@@ -182461,6 +182480,7 @@ var jsonFieldsNameOfLiquidityForecast = [8]string{
 	5: "buckets",
 	6: "currencies",
 	7: "converted",
+	8: "term_exceptions",
 }
 
 // Decode decodes LiquidityForecast from json.
@@ -182468,7 +182488,7 @@ func (s *LiquidityForecast) Decode(d *jx.Decoder) error {
 	if s == nil {
 		return errors.New("invalid: unable to decode LiquidityForecast to nil")
 	}
-	var requiredBitSet [1]uint8
+	var requiredBitSet [2]uint8
 
 	if err := d.ObjBytes(func(d *jx.Decoder, k []byte) error {
 		switch string(k) {
@@ -182578,6 +182598,16 @@ func (s *LiquidityForecast) Decode(d *jx.Decoder) error {
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"converted\"")
 			}
+		case "term_exceptions":
+			requiredBitSet[1] |= 1 << 0
+			if err := func() error {
+				if err := s.TermExceptions.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"term_exceptions\"")
+			}
 		default:
 			return d.Skip()
 		}
@@ -182587,8 +182617,9 @@ func (s *LiquidityForecast) Decode(d *jx.Decoder) error {
 	}
 	// Validate required fields.
 	var failures []validate.FieldError
-	for i, mask := range [1]uint8{
+	for i, mask := range [2]uint8{
 		0b01111111,
+		0b00000001,
 	} {
 		if result := (requiredBitSet[i] & mask) ^ mask; result != 0 {
 			// Mask only required fields and check equality to mask using XOR.
@@ -185111,6 +185142,310 @@ func (s *LiquidityForecastOpening) MarshalJSON() ([]byte, error) {
 
 // UnmarshalJSON implements stdjson.Unmarshaler.
 func (s *LiquidityForecastOpening) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode implements json.Marshaler.
+func (s *LiquidityForecastTermException) Encode(e *jx.Encoder) {
+	e.ObjStart()
+	s.encodeFields(e)
+	e.ObjEnd()
+}
+
+// encodeFields encodes fields.
+func (s *LiquidityForecastTermException) encodeFields(e *jx.Encoder) {
+	{
+		e.FieldStart("sales_order_id")
+		json.EncodeUUID(e, s.SalesOrderID)
+	}
+	{
+		e.FieldStart("sales_order_number")
+		e.Str(s.SalesOrderNumber)
+	}
+	{
+		e.FieldStart("payment_term_code")
+		e.Str(s.PaymentTermCode)
+	}
+	{
+		e.FieldStart("fallback")
+		e.Str(s.Fallback)
+	}
+	{
+		if s.FallbackPaymentTermCode.Set {
+			e.FieldStart("fallback_payment_term_code")
+			s.FallbackPaymentTermCode.Encode(e)
+		}
+	}
+	{
+		e.FieldStart("net_days")
+		e.Int32(s.NetDays)
+	}
+}
+
+var jsonFieldsNameOfLiquidityForecastTermException = [6]string{
+	0: "sales_order_id",
+	1: "sales_order_number",
+	2: "payment_term_code",
+	3: "fallback",
+	4: "fallback_payment_term_code",
+	5: "net_days",
+}
+
+// Decode decodes LiquidityForecastTermException from json.
+func (s *LiquidityForecastTermException) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode LiquidityForecastTermException to nil")
+	}
+	var requiredBitSet [1]uint8
+
+	if err := d.ObjBytes(func(d *jx.Decoder, k []byte) error {
+		switch string(k) {
+		case "sales_order_id":
+			requiredBitSet[0] |= 1 << 0
+			if err := func() error {
+				v, err := json.DecodeUUID(d)
+				s.SalesOrderID = v
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"sales_order_id\"")
+			}
+		case "sales_order_number":
+			requiredBitSet[0] |= 1 << 1
+			if err := func() error {
+				v, err := d.Str()
+				s.SalesOrderNumber = string(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"sales_order_number\"")
+			}
+		case "payment_term_code":
+			requiredBitSet[0] |= 1 << 2
+			if err := func() error {
+				v, err := d.Str()
+				s.PaymentTermCode = string(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"payment_term_code\"")
+			}
+		case "fallback":
+			requiredBitSet[0] |= 1 << 3
+			if err := func() error {
+				v, err := d.Str()
+				s.Fallback = string(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"fallback\"")
+			}
+		case "fallback_payment_term_code":
+			if err := func() error {
+				s.FallbackPaymentTermCode.Reset()
+				if err := s.FallbackPaymentTermCode.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"fallback_payment_term_code\"")
+			}
+		case "net_days":
+			requiredBitSet[0] |= 1 << 5
+			if err := func() error {
+				v, err := d.Int32()
+				s.NetDays = int32(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"net_days\"")
+			}
+		default:
+			return d.Skip()
+		}
+		return nil
+	}); err != nil {
+		return errors.Wrap(err, "decode LiquidityForecastTermException")
+	}
+	// Validate required fields.
+	var failures []validate.FieldError
+	for i, mask := range [1]uint8{
+		0b00101111,
+	} {
+		if result := (requiredBitSet[i] & mask) ^ mask; result != 0 {
+			// Mask only required fields and check equality to mask using XOR.
+			//
+			// If XOR result is not zero, result is not equal to expected, so some fields are missed.
+			// Bits of fields which would be set are actually bits of missed fields.
+			missed := bits.OnesCount8(result)
+			for bitN := 0; bitN < missed; bitN++ {
+				bitIdx := bits.TrailingZeros8(result)
+				fieldIdx := i*8 + bitIdx
+				var name string
+				if fieldIdx < len(jsonFieldsNameOfLiquidityForecastTermException) {
+					name = jsonFieldsNameOfLiquidityForecastTermException[fieldIdx]
+				} else {
+					name = strconv.Itoa(fieldIdx)
+				}
+				failures = append(failures, validate.FieldError{
+					Name:  name,
+					Error: validate.ErrFieldRequired,
+				})
+				// Reset bit.
+				result &^= 1 << bitIdx
+			}
+		}
+	}
+	if len(failures) > 0 {
+		return &validate.Error{Fields: failures}
+	}
+
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s *LiquidityForecastTermException) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *LiquidityForecastTermException) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode implements json.Marshaler.
+func (s *LiquidityForecastTermExceptions) Encode(e *jx.Encoder) {
+	e.ObjStart()
+	s.encodeFields(e)
+	e.ObjEnd()
+}
+
+// encodeFields encodes fields.
+func (s *LiquidityForecastTermExceptions) encodeFields(e *jx.Encoder) {
+	{
+		e.FieldStart("count")
+		e.Int32(s.Count)
+	}
+	{
+		e.FieldStart("sales_orders")
+		e.ArrStart()
+		for _, elem := range s.SalesOrders {
+			elem.Encode(e)
+		}
+		e.ArrEnd()
+	}
+}
+
+var jsonFieldsNameOfLiquidityForecastTermExceptions = [2]string{
+	0: "count",
+	1: "sales_orders",
+}
+
+// Decode decodes LiquidityForecastTermExceptions from json.
+func (s *LiquidityForecastTermExceptions) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode LiquidityForecastTermExceptions to nil")
+	}
+	var requiredBitSet [1]uint8
+
+	if err := d.ObjBytes(func(d *jx.Decoder, k []byte) error {
+		switch string(k) {
+		case "count":
+			requiredBitSet[0] |= 1 << 0
+			if err := func() error {
+				v, err := d.Int32()
+				s.Count = int32(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"count\"")
+			}
+		case "sales_orders":
+			requiredBitSet[0] |= 1 << 1
+			if err := func() error {
+				s.SalesOrders = make([]LiquidityForecastTermException, 0)
+				if err := d.Arr(func(d *jx.Decoder) error {
+					var elem LiquidityForecastTermException
+					if err := elem.Decode(d); err != nil {
+						return err
+					}
+					s.SalesOrders = append(s.SalesOrders, elem)
+					return nil
+				}); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"sales_orders\"")
+			}
+		default:
+			return d.Skip()
+		}
+		return nil
+	}); err != nil {
+		return errors.Wrap(err, "decode LiquidityForecastTermExceptions")
+	}
+	// Validate required fields.
+	var failures []validate.FieldError
+	for i, mask := range [1]uint8{
+		0b00000011,
+	} {
+		if result := (requiredBitSet[i] & mask) ^ mask; result != 0 {
+			// Mask only required fields and check equality to mask using XOR.
+			//
+			// If XOR result is not zero, result is not equal to expected, so some fields are missed.
+			// Bits of fields which would be set are actually bits of missed fields.
+			missed := bits.OnesCount8(result)
+			for bitN := 0; bitN < missed; bitN++ {
+				bitIdx := bits.TrailingZeros8(result)
+				fieldIdx := i*8 + bitIdx
+				var name string
+				if fieldIdx < len(jsonFieldsNameOfLiquidityForecastTermExceptions) {
+					name = jsonFieldsNameOfLiquidityForecastTermExceptions[fieldIdx]
+				} else {
+					name = strconv.Itoa(fieldIdx)
+				}
+				failures = append(failures, validate.FieldError{
+					Name:  name,
+					Error: validate.ErrFieldRequired,
+				})
+				// Reset bit.
+				result &^= 1 << bitIdx
+			}
+		}
+	}
+	if len(failures) > 0 {
+		return &validate.Error{Fields: failures}
+	}
+
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s *LiquidityForecastTermExceptions) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *LiquidityForecastTermExceptions) UnmarshalJSON(data []byte) error {
 	d := jx.DecodeBytes(data)
 	return s.Decode(d)
 }
