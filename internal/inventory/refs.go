@@ -31,7 +31,8 @@ type refs struct {
 	// batches are the batches a request's items name (S2f).
 	batches map[uuid.UUID]Batch
 	// reasons are the configuration's movement reasons, which documents'
-	// lines name (S1c2); read only when a line names one (reasonsOf).
+	// lines name (S1c2) and a reversal names as its own (S1c5); read only
+	// when one of them names one (reasonsOf).
 	reasons config.Inventory
 }
 
@@ -65,8 +66,8 @@ func (e *Endpoints) read(ctx context.Context, ms, units, centers, companies []uu
 	return r, nil
 }
 
-// documentRefs reads what the documents name, their lines' reasons
-// among it.
+// documentRefs reads what the documents name, their lines' reasons and
+// a reversal's own among it.
 func (e *Endpoints) documentRefs(ctx context.Context, ds []Document) (refs, error) {
 	var ms, units, centers, companies []uuid.UUID
 	for _, d := range ds {
@@ -118,7 +119,7 @@ func (e *Endpoints) record(ctx context.Context, action string, d Document, r ref
 	payload := map[string]any{"material_document_id": d.ID, "number": d.Number, "legal_entity_id": d.LegalEntityID, "legal_entity_code": le.Code,
 		"fiscal_year": d.FiscalYear, "movement_type": d.MovementType, "posting_date": d.PostingDate.Format(time.DateOnly),
 		"reversal_of_id": d.ReversalOfID, "reversal_of_number": d.ReversalOfNumber, "journal_entry_id": d.EntryID, "journal_entry_year": d.EntryYear,
-		"journal_entry_number": d.EntryNumber, "reference": d.Reference, "lines": lines}
+		"journal_entry_number": d.EntryNumber, "reference": d.Reference, "reason_code": d.ReasonCode, "lines": lines}
 	detail["number"], detail["movement_type"], detail["posting_date"], detail["lines"] = d.Number, d.MovementType, payload["posting_date"], lines
 	detail["journal_entry_id"] = d.EntryID
 	if err := audit.Record(ctx, action, "inventory.material_document", d.ID, detail,

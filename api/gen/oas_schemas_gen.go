@@ -79390,6 +79390,13 @@ type MaterialDocument struct {
 	ReversedByID OptUUID `json:"reversed_by_id"`
 	// That document's number; absent with it.
 	ReversedByNumber OptString `json:"reversed_by_number"`
+	// A reversal's own reason (S1c5), named when it was reversed (`reverseMaterialDocument`'s
+	// `reason_code`): one of the configuration's reasons of this document's movement type
+	// (`inventory.movement_types[].reasons`). Absent on a reversal that named none and on every other
+	// document; its lines' `reason_code` are their original's.
+	ReasonCode OptString `json:"reason_code"`
+	// That reason's description in the active configuration, as it is now; absent with it.
+	ReasonDescription OptString `json:"reason_description"`
 	// The journal entry that posted its value (`GET /v1/journal-entries/{id}`); absent when it moved none.
 	JournalEntryID OptUUID `json:"journal_entry_id"`
 	// That entry's fiscal year; absent with it.
@@ -79487,6 +79494,16 @@ func (s *MaterialDocument) GetReversedByID() OptUUID {
 // GetReversedByNumber returns the value of ReversedByNumber.
 func (s *MaterialDocument) GetReversedByNumber() OptString {
 	return s.ReversedByNumber
+}
+
+// GetReasonCode returns the value of ReasonCode.
+func (s *MaterialDocument) GetReasonCode() OptString {
+	return s.ReasonCode
+}
+
+// GetReasonDescription returns the value of ReasonDescription.
+func (s *MaterialDocument) GetReasonDescription() OptString {
+	return s.ReasonDescription
 }
 
 // GetJournalEntryID returns the value of JournalEntryID.
@@ -79587,6 +79604,16 @@ func (s *MaterialDocument) SetReversedByID(val OptUUID) {
 // SetReversedByNumber sets the value of ReversedByNumber.
 func (s *MaterialDocument) SetReversedByNumber(val OptString) {
 	s.ReversedByNumber = val
+}
+
+// SetReasonCode sets the value of ReasonCode.
+func (s *MaterialDocument) SetReasonCode(val OptString) {
+	s.ReasonCode = val
+}
+
+// SetReasonDescription sets the value of ReasonDescription.
+func (s *MaterialDocument) SetReasonDescription(val OptString) {
+	s.ReasonDescription = val
 }
 
 // SetJournalEntryID sets the value of JournalEntryID.
@@ -79932,7 +79959,8 @@ type MaterialDocumentLine struct {
 	StockType string `json:"stock_type"`
 	// The reason its item named (S1c2), one of the configuration's reasons of the document's movement type
 	// (`inventory.movement_types[].reasons`); a reversal's line carries its original's, a reason of the
-	// original's type. Absent when none was named.
+	// original's type (the reversal's own reason, if it named one, is the document's `reason_code`, S1c5).
+	// Absent when none was named.
 	ReasonCode OptString `json:"reason_code"`
 	// That reason's description in the active configuration, as it is now; absent with it.
 	ReasonDescription OptString `json:"reason_description"`
@@ -80214,6 +80242,28 @@ func (s *MaterialDocumentPage) SetNextPageToken(val OptString) {
 }
 
 func (*MaterialDocumentPage) listMaterialDocumentsRes() {}
+
+// Options for a material document's reversal (S1c5).
+// Ref: #/components/schemas/MaterialDocumentReversal
+type MaterialDocumentReversal struct {
+	// Why the document is reversed (S1c5; SAP's reason for movement of the reversal movement type, from
+	// memory): the code of one of the reversal's movement type's reasons in the active configuration
+	// (`inventory.movement_types[].reasons`, `GET /v1/config-versions`; 422
+	// `inventory.unknown_movement_reason`). Required when the configuration says that movement type
+	// requires a reason (`reason_required`; 422 `inventory.movement_reason_required`); optional otherwise.
+	// The reversal document keeps it as its `reason_code`.
+	ReasonCode OptString `json:"reason_code"`
+}
+
+// GetReasonCode returns the value of ReasonCode.
+func (s *MaterialDocumentReversal) GetReasonCode() OptString {
+	return s.ReasonCode
+}
+
+// SetReasonCode sets the value of ReasonCode.
+func (s *MaterialDocumentReversal) SetReasonCode(val OptString) {
+	s.ReasonCode = val
+}
 
 // An existing material a new one may duplicate: with the same description, white space and case aside,
 // or, while the configuration sets `materials.duplicate_check.similarity_threshold`, a similar one in
@@ -92135,6 +92185,52 @@ func (o OptMatchDecision) Or(d MatchDecision) MatchDecision {
 	return d
 }
 
+// NewOptMaterialDocumentReversal returns new OptMaterialDocumentReversal with value set to v.
+func NewOptMaterialDocumentReversal(v MaterialDocumentReversal) OptMaterialDocumentReversal {
+	return OptMaterialDocumentReversal{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptMaterialDocumentReversal is optional MaterialDocumentReversal.
+type OptMaterialDocumentReversal struct {
+	Value MaterialDocumentReversal
+	Set   bool
+}
+
+// IsSet returns true if OptMaterialDocumentReversal was set.
+func (o OptMaterialDocumentReversal) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptMaterialDocumentReversal) Reset() {
+	var v MaterialDocumentReversal
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptMaterialDocumentReversal) SetTo(v MaterialDocumentReversal) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptMaterialDocumentReversal) Get() (v MaterialDocumentReversal, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptMaterialDocumentReversal) Or(d MaterialDocumentReversal) MaterialDocumentReversal {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
 // NewOptMaterialMeasures returns new OptMaterialMeasures with value set to v.
 func NewOptMaterialMeasures(v MaterialMeasures) OptMaterialMeasures {
 	return OptMaterialMeasures{
@@ -93753,6 +93849,52 @@ func (o OptPeriodCloseSignOffInput) Get() (v PeriodCloseSignOffInput, ok bool) {
 
 // Or returns value if set, or given parameter if does not.
 func (o OptPeriodCloseSignOffInput) Or(d PeriodCloseSignOffInput) PeriodCloseSignOffInput {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewOptPhysicalInventoryDifferencePosting returns new OptPhysicalInventoryDifferencePosting with value set to v.
+func NewOptPhysicalInventoryDifferencePosting(v PhysicalInventoryDifferencePosting) OptPhysicalInventoryDifferencePosting {
+	return OptPhysicalInventoryDifferencePosting{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptPhysicalInventoryDifferencePosting is optional PhysicalInventoryDifferencePosting.
+type OptPhysicalInventoryDifferencePosting struct {
+	Value PhysicalInventoryDifferencePosting
+	Set   bool
+}
+
+// IsSet returns true if OptPhysicalInventoryDifferencePosting was set.
+func (o OptPhysicalInventoryDifferencePosting) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptPhysicalInventoryDifferencePosting) Reset() {
+	var v PhysicalInventoryDifferencePosting
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptPhysicalInventoryDifferencePosting) SetTo(v PhysicalInventoryDifferencePosting) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptPhysicalInventoryDifferencePosting) Get() (v PhysicalInventoryDifferencePosting, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptPhysicalInventoryDifferencePosting) Or(d PhysicalInventoryDifferencePosting) PhysicalInventoryDifferencePosting {
 	if v, ok := o.Get(); ok {
 		return v
 	}
@@ -102833,6 +102975,58 @@ func (s *PhysicalInventoryCountInput) SetReasonCode(val OptString) {
 	s.ReasonCode = val
 }
 
+// The reasons of a count document's differences named or changed as they are posted (S2d4).
+// Ref: #/components/schemas/PhysicalInventoryDifferencePosting
+type PhysicalInventoryDifferencePosting struct {
+	// The items whose reason is named or changed, each once; the others keep the reason their count names.
+	Items []PhysicalInventoryDifferenceReasonInput `json:"items"`
+}
+
+// GetItems returns the value of Items.
+func (s *PhysicalInventoryDifferencePosting) GetItems() []PhysicalInventoryDifferenceReasonInput {
+	return s.Items
+}
+
+// SetItems sets the value of Items.
+func (s *PhysicalInventoryDifferencePosting) SetItems(val []PhysicalInventoryDifferenceReasonInput) {
+	s.Items = val
+}
+
+// The reason of an item's difference, named as the differences are posted.
+// Ref: #/components/schemas/PhysicalInventoryDifferenceReasonInput
+type PhysicalInventoryDifferenceReasonInput struct {
+	// The item's number in the document (422 `inventory.unknown_item`; each once, 422
+	// `inventory.duplicate_item`).
+	ItemNo int32 `json:"item_no"`
+	// Why the item's latest count differs from the book (SAP's reason for an inventory difference entered
+	// as the differences are posted, from memory): one of the configuration's reasons of the movement type
+	// its difference posts, `701` for a gain, `702` for a loss (`inventory.movement_types[].reasons`; 422
+	// `inventory.unknown_movement_reason`). It names the item's reason where its count named none and
+	// replaces the one it named otherwise; an item counted as its book quantity posts nothing and names
+	// none (422 `inventory.reason_without_difference`).
+	ReasonCode string `json:"reason_code"`
+}
+
+// GetItemNo returns the value of ItemNo.
+func (s *PhysicalInventoryDifferenceReasonInput) GetItemNo() int32 {
+	return s.ItemNo
+}
+
+// GetReasonCode returns the value of ReasonCode.
+func (s *PhysicalInventoryDifferenceReasonInput) GetReasonCode() string {
+	return s.ReasonCode
+}
+
+// SetItemNo sets the value of ItemNo.
+func (s *PhysicalInventoryDifferenceReasonInput) SetItemNo(val int32) {
+	s.ItemNo = val
+}
+
+// SetReasonCode sets the value of ReasonCode.
+func (s *PhysicalInventoryDifferenceReasonInput) SetReasonCode(val string) {
+	s.ReasonCode = val
+}
+
 // Merged schema.
 // Ref: #/components/schemas/PhysicalInventoryDocument
 type PhysicalInventoryDocument struct {
@@ -103385,9 +103579,10 @@ type PhysicalInventoryItem struct {
 	// That person's name as it was when they entered it (S2d2); absent with it, and for a count entered
 	// before names were kept.
 	CountedByName OptString `json:"counted_by_name"`
-	// The reason the count names for its difference from the book (S2d3), one of the configuration's
-	// reasons of the movement type it posts (`701` a gain, `702` a loss), which the line of its material
-	// document carries; absent when it names none.
+	// The reason the count names for its difference from the book (S2d3), or the one named or changed for
+	// it as the differences were posted (S2d4; the audit record `inventory.count_document.reason` keeps
+	// the reason it replaced), one of the configuration's reasons of the movement type it posts (`701` a
+	// gain, `702` a loss), which the line of its material document carries; absent when it names none.
 	ReasonCode OptString `json:"reason_code"`
 	// That reason's description in the active configuration, as it is now; absent with it.
 	ReasonDescription OptString `json:"reason_description"`
@@ -125100,10 +125295,11 @@ type SalesOrderItem struct {
 	// lead time plus the material's lead time, on or before the requested delivery date that check was
 	// for, unless the part is confirmed later (below). A later change that asks for an earlier date, or
 	// checks the item again for a date the lead time does not reach, keeps the part (less stock that
-	// arrived since) and this day, so it may fall after the order's requested delivery date as it is now.
-	// Where the item's company confirms on a later date than asked for (S2j3), a check for a date the lead
-	// time does not reach confirms the part for this day, after the requested delivery date: the item's
-	// later schedule line (`schedule_lines`). Absent with `lead_time_quantity`.
+	// arrived since) and this day, as a change of the item's quantity keeps it (less what a lower quantity
+	// takes off it, S2j5), so it may fall after the order's requested delivery date as it is now. Where
+	// the item's company confirms on a later date than asked for (S2j3), a check for a date the lead time
+	// does not reach confirms the part for this day, after the requested delivery date: the item's later
+	// schedule line (`schedule_lines`). Absent with `lead_time_quantity`.
 	LeadTimeDate OptDate `json:"lead_time_date"`
 	// What the availability check confirmed of the item by day (S2j3; SAP's schedule lines, from memory),
 	// the earlier first: `confirmed_quantity` less a part confirmed later on the requested delivery date,
@@ -125113,8 +125309,10 @@ type SalesOrderItem struct {
 	// lines add up to `confirmed_quantity`. A part on the lead time that is not confirmed later (S2j2's,
 	// in time for the date the check was for) is on the requested date's line even where a change has
 	// since asked for an earlier date than `lead_time_date`: it is delivered at once, as S2j2 delivers it.
-	// An outbound delivery takes a later line from its day (`createOutboundDelivery`), and the planning
-	// run counts it due then. Absent with `confirmed_quantity`, and empty for an item confirmed nothing.
+	// A change of the item's quantity keeps each line on its day, a lower quantity taken off the later
+	// line first (S2j5; `changeSalesOrder`). An outbound delivery takes a later line from its day
+	// (`createOutboundDelivery`), and the planning run counts it due then. Absent with
+	// `confirmed_quantity`, and empty for an item confirmed nothing.
 	ScheduleLines []SalesOrderScheduleLine `json:"schedule_lines"`
 	// The quantity billed so far by the order's billing documents (`createBillingDocument`), in the item's
 	// unit; at most `delivered_quantity`.

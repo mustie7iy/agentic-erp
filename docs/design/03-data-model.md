@@ -7391,6 +7391,13 @@ erDiagram
   keeps its original's. Which codes a movement type has is configuration
   (`inventory.movement_types[].reasons`), not a database rule; its down
   refuses while any line names a reason.
+- S1c5 (migration 000534; ADR-0082 As built S1c5):
+  `inventory.material_document.reason_code`: a reversal's own reason, of
+  its movement type (SAP's reason for movement of the reversal type, from
+  memory), 1 to 10 capitals, digits or underscores
+  (`material_document_reason_code_check`), only on a document that
+  reverses one (`material_document_reason_reversal`), or null; its lines
+  keep their original's. Its down refuses while any reversal names one.
 - S1c3 (migrations 000513 and 000514; ADR-0082 As built S1c3): stock
   types. `inventory.movement.stock_type`: the stock type the line moves,
   `unrestricted` (the default, every line but a transfer's between stock
@@ -7427,6 +7434,15 @@ erDiagram
   701 and 702 have, and whether they require one, is configuration, not a
   database rule; the down refuses while a count or an earlier count names
   a reason.
+- S2d4 (migration 000533; ADR-0082 As built S2d4): the posting of a
+  count's differences names an item's reason where its count named none
+  or replaces it: `count_item_once` lets `inventory.count_item.reason_code`
+  change on an open, counted item whose difference is not posted while
+  its document is `counted`, never to none; once the item is closed or
+  posted it holds. The change is audited
+  (`inventory.count_document.reason`, with the reason replaced), not kept
+  in a column. The down restores 000518's rule and refuses nothing: a
+  reason named at posting has the shape 000518 holds.
 - `inventory.outbox`, `inventory.inbox`: the context's events
   (`MaterialDocumentPosted`, `MaterialPriceChanged`,
   `PhysicalInventoryRecountRequested`, S2d2).

@@ -14749,7 +14749,7 @@ step_valuation() {
 # plant's stock from the semantic layer, which Ines compares with the
 # valuations (stock_analytics).
 step_goods_movements() {
-  heading "Step 125 — Goods movements: an initial entry by the box and a receipt at a price, an issue to a cost center posted to consumption, a transfer between storage locations and its reversal, each a numbered material document; an issue beyond the stock refused; the stock now and as at the day before; a scrapping's reasons configured and required, two brackets scrapped as damaged and the scrapping reversed with its reason; brackets moved to quality inspection, some of them blocked and the block reversed, the rest released, the valuation unchanged and nothing posted; a standard price changed, the stock revalued; the plant's stock from the semantic layer, equal to the valuations both ways"
+  heading "Step 125 — Goods movements: an initial entry by the box and a receipt at a price, an issue to a cost center posted to consumption, a transfer between storage locations and its reversal, each a numbered material document; an issue beyond the stock refused; the stock now and as at the day before; a scrapping's reasons configured and required, two brackets scrapped as damaged and the scrapping reversed with its reason and a reason of its own; brackets moved to quality inspection, some of them blocked and the block reversed, the rest released, the valuation unchanged and nothing posted; a standard price changed, the stock revalued; the plant's stock from the semantic layer, equal to the valuations both ways"
   local cc doc transfer yesterday
   [ -n "$BOLT" ] || fail "step 124's valuations are not there"
   accounts
@@ -14836,18 +14836,22 @@ step_goods_movements() {
 # scrapping without a reason, and with one the scrapping has not, is
 # refused; two damaged brackets are scrapped naming 0001, which the
 # document's line keeps with its description and the list finds; their
-# reversal carries the reason, and stock and value are as before.
+# reversal carries the reason, and stock and value are as before. The
+# same change gives the scrapping's reversal (552) a reason of its own,
+# 0010 Usable after all, and requires it (S1c5): the reversal without one
+# is refused, and with it the reversal names it beside its line's 0001.
 movement_reasons() {
   local cc=$1 base cr doc scrap
   as ada
   say "Scrapped stock is written off, and Maple wants to know why (S1c2; SAP's reasons for movement, from memory)."
-  say "Ada proposes the scrapping's reasons, 0001 Damaged and 0002 Expired, and that every scrapping names one. They"
-  say "post nothing: tier 2."
+  say "Ada proposes the scrapping's reasons, 0001 Damaged and 0002 Expired, and that every scrapping names one, and a"
+  say "reason for reversing a scrapping (552), 0010 Usable after all, required too (S1c5). They post nothing: tier 2."
   QUIET=1 api 200 '' listConfigVersions -p is_active=true
   base=$(field '.items[0].number')
   jq "{title: \"Reasons for scrapping\", rationale: \"Why stock is scrapped (S1c2)\", base_version: $base,
     proposed: (.items[0].document | .inventory.movement_types = [{movement_type: \"551\", reason_required: true,
-      reasons: [{code: \"0001\", description: \"Damaged\"}, {code: \"0002\", description: \"Expired\"}]}])}" \
+      reasons: [{code: \"0001\", description: \"Damaged\"}, {code: \"0002\", description: \"Expired\"}]},
+      {movement_type: \"552\", reason_required: true, reasons: [{code: \"0010\", description: \"Usable after all\"}]}])}" \
     "$WORK/last.json" >"$WORK/movement_reasons.json"
   api 201 '"change request \(.number), \(.status): \(.title)"' createChangeRequest -body @movement_reasons.json
   cr=$(field .id)
@@ -14872,15 +14876,25 @@ movement_reasons() {
   doc=$(field .id)
   expect "the scrapping's reason" "$(field '.lines[0] | "\(.reason_code) \(.reason_description)"')" "0001 Damaged"
   expect "the main store after the scrapping" "$(stock_at "$MAIN_STORE")" "186 EA"
-  say "The brackets turn out to be usable after all; Wade reverses the scrapping (552), which keeps its reason:"
+  say "The brackets turn out to be usable after all. A reversal of a scrapping now names why (S1c5): without a reason it"
+  say "is refused,"
   QUIET=1 api 200 '' getMaterialDocument -p "id=$doc"
-  api 200 '"material document \(.number) (\(.movement_type)) reverses \(.reversal_of_number), reason \(.lines[0].reason_code) \(.lines[0].reason_description)"' \
-    reverseMaterialDocument -p "id=$doc" -if-match "$ETAG"
+  refused 422 inventory.movement_reason_required reverseMaterialDocument -p "id=$doc" -if-match "$ETAG" -body '{}'
+  expect "the field refused" "$(field '.errors[0].field')" "reason_code"
+  say "so Wade reverses the scrapping (552) naming 0010; its line keeps the scrapping's reason:"
+  QUIET=1 api 200 '' getMaterialDocument -p "id=$doc"
+  api 200 '"material document \(.number) (\(.movement_type)) reverses \(.reversal_of_number), own reason \(.reason_code) \(.reason_description), line reason \(.lines[0].reason_code) \(.lines[0].reason_description)"' \
+    reverseMaterialDocument -p "id=$doc" -if-match "$ETAG" -body '{"reason_code": "0010"}'
   expect "the reversal's reason" "$(field '"\(.movement_type) \(.lines[0].reason_code)"')" "552 0001"
+  expect "the reversal's own reason" "$(field '"\(.reason_code) \(.reason_description)"')" "0010 Usable after all"
   say "The documents of reason 0001, the scrapping and its reversal:"
   api 200 '.items[] | "  \(.number) \(.movement_type) \(.movement_type_name): \([.lines[].reason_code] | join(", "))"' \
     listMaterialDocuments -p "material_id=$MATERIAL" -p reason_code=0001
   expect "the documents of reason 0001" "$(field '[.items[].movement_type] | join(" ")')" "552 551"
+  say "and the one reversed for reason 0010, the reversal alone:"
+  api 200 '.items[] | "  \(.number) \(.movement_type) \(.movement_type_name): \(.reason_code) \(.reason_description)"' \
+    listMaterialDocuments -p "material_id=$MATERIAL" -p reason_code=0010
+  expect "the documents of reason 0010" "$(field '[.items[].movement_type] | join(" ")')" "552"
   expect "the main store after the reversal" "$(stock_at "$MAIN_STORE")" "188 EA"
   expect "the bracket's valuation after the reversal" "$(valuation "$MATERIAL")" "188 EA: 470.00 CAD at 2.50 per 1 EA"
 }
@@ -16360,10 +16374,13 @@ step_dispute_resolution() {
 # built S2c3): Ines takes the bolts' indicator off, once, and sets the
 # plant's indicators from its ABC analysis over the year, previewed and
 # then applied as previewed, once. Between, S2d3 (count_reasons, ADR-0082
-# As built S2d3): a count's differences name why, a loss requiring one.
+# As built S2d3): a count's differences name why, a loss requiring one;
+# and S2d4 (ADR-0082 As built S2d4): Ines names the reason of a gain the
+# count named none for as she posts the differences, a loss's reason on
+# it refused, and the approved 701 carries it.
 step_count() {
   local loss brackets ind_a ind_c due bolts from token apply weeks
-  heading "Step 141 — Physical inventory: cycle counting indicators A and C given to the brackets and bolts, both due at the main store and counted from the list; a count document freezing their book quantities and blocking their postings; a second count of them refused; the counts entered in two entries, each item once until the brackets are sent for a recount, their first count kept and the latest posted; the differences posted (701, 702) within the tolerance at once and above it once the controller approves; counted, not due again until their intervals have passed; the count calendar showing them held by the open document, then the brackets' next count 90 days on; the bolts' indicator taken off, once; the ABC analysis of the plant previewed and applied as indicators, a stale preview refused; a loss counted naming its reason, refused without one, carried onto its 702 and found by it"
+  heading "Step 141 — Physical inventory: cycle counting indicators A and C given to the brackets and bolts, both due at the main store and counted from the list; a count document freezing their book quantities and blocking their postings; a second count of them refused; the counts entered in two entries, each item once until the brackets are sent for a recount, their first count kept and the latest posted; the differences posted (701, 702) within the tolerance at once and above it once the controller approves; counted, not due again until their intervals have passed; the count calendar showing them held by the open document, then the brackets' next count 90 days on; the bolts' indicator taken off, once; the ABC analysis of the plant previewed and applied as indicators, a stale preview refused; a loss counted naming its reason, refused without one, carried onto its 702 and found by it; a gain's reason named as the differences are posted, carried onto its 701"
   local doc book
   [ -n "$BOLT" ] || fail "step 124's valuations are not there"
   as ines
@@ -16487,14 +16504,27 @@ step_count() {
       {\"item_no\": 1, \"quantity\": {\"value\": \"$(( $(field '.items[0].book_quantity.value') + 2 ))\", \"unit\": \"EA\"}},
       {\"item_no\": 2, \"quantity\": {\"value\": \"$(( $(field '.items[1].book_quantity.value') - 100 ))\", \"unit\": \"EA\"}, \"reason_code\": \"MISS\"}]}"
   as ines
-  api 200 '"\(.status): \(.difference_value.amount) \(.difference_value.currency) asked of approval request \(.workflow_request_id)"' \
-    postPhysicalInventoryDifferences -p "id=$doc" -if-match "$ETAG"
+  say "Wade tells Ines the 2 extra brackets were found in another bin; he named no reason for the gain. She names it as"
+  say "she posts the differences (S2d4; SAP MI07's, from memory), from the same list: FOUND is a gain's reason, not the"
+  say "bolts' loss's:"
+  QUIET=1 api 200 '' getPhysicalInventoryDocument -p "id=$doc"
+  refused 422 inventory.unknown_movement_reason postPhysicalInventoryDifferences -p "id=$doc" -if-match "$ETAG" \
+    -body '{"items": [{"item_no": 2, "reason_code": "FOUND"}]}'
+  expect "the field refused" "$(field '.errors[0].field')" "items[0].reason_code"
+  QUIET=1 api 200 '' getPhysicalInventoryDocument -p "id=$doc"
+  api 200 '"\(.status): \(.difference_value.amount) \(.difference_value.currency) asked of approval request \(.workflow_request_id)", (.items[] | "  item \(.item_no) \(.material_number): reason \(.reason_code // "none")")' \
+    postPhysicalInventoryDifferences -p "id=$doc" -if-match "$ETAG" -body '{"items": [{"item_no": 1, "reason_code": "FOUND"}]}'
   expect "above the tolerance" "$(field '"\(.status) \(.difference_value.amount)"')" "pending_approval 60.02"
+  expect "the reasons as posted" "$(field '[.items[].reason_code] | join(" ")')" "FOUND MISS"
   approve carla "$(field .workflow_request_id)" "Bolts were scrapped without a document; recount confirmed."
   as ines
   api 200 '"count document \(.number): \(.status)", (.items[] | "  item \(.item_no) \(.material_number): \(.difference.value) \(.difference.unit) worth \(.difference_value.amount), material document \(.material_document_number)")' \
     getPhysicalInventoryDocument -p "id=$doc"
   expect "after the approval" "$(field '[.status, (.items[] | .difference_value.amount)] | join(" ")')" "posted 5.02 -55.00"
+  say "The brackets' 701 carries the reason Ines named:"
+  api 200 '"material document \(.number) (\(.movement_type)): line 1 reason \(.lines[0].reason_code) \(.lines[0].reason_description)"' \
+    getMaterialDocument -p "id=$(field '.items[0].material_document_id')"
+  expect "the 701's reason, named as posted" "$(field '"\(.movement_type) \(.lines[0].reason_code) \(.lines[0].reason_description)"')" "701 FOUND Found in another bin"
   say "Counted today, the brackets fall due again in 90 days and the bolts in 365; nothing is due at the main store:"
   api 200 '"  \(.items | length) counts due"' listCycleCountsDue -p "plant_id=$PLANT" -p "storage_location_id=$MAIN_STORE"
   expect "the counts due once counted" "$(field '.items | length')" 0
@@ -17900,12 +17930,14 @@ expiry_check() {
 # on a later date than asked for, one asked for sooner in two schedule
 # lines (later_confirmation, S2j3); a change of the requested date alone
 # past the lead time confirms the latch orders in full on the new date
-# (date_recheck). An order of the hinges
+# (date_recheck), and a raised latch order keeps its promise on its day,
+# the quantity added on a later line of its own (quantity_kept). An order
+# of the hinges
 # that names no plant, of Maple, which has two, is not confirmed (product
 # owner 2026-11-21); a UAE order of step 148's chair naming none delivers
 # from that company's only plant.
 step_available_to_promise() {
-  heading "Step 150 — Available-to-promise: an order delivered from the Toronto plant confirms what its stock has available less what confirmed orders promised; in full, in part, or nothing; deliveries take at most what is confirmed, from the order's plant; a raised quantity confirmed again as stock arrives, stock in quality inspection not available until released; an order asked for beyond a material's replenishment lead time confirmed in full, the rest on the lead time; one asked for sooner confirmed in two schedule lines where the company confirms later; a requested date moved past the lead time checked again, confirmed in full on the new date; an order of stock items without a plant refused on confirm, the company's only plant defaulted"
+  heading "Step 150 — Available-to-promise: an order delivered from the Toronto plant confirms what its stock has available less what confirmed orders promised; in full, in part, or nothing; deliveries take at most what is confirmed, from the order's plant; a raised quantity confirmed again as stock arrives, stock in quality inspection not available until released; an order asked for beyond a material's replenishment lead time confirmed in full, the rest on the lead time; one asked for sooner confirmed in two schedule lines where the company confirms later; a requested date moved past the lead time checked again, confirmed in full on the new date; a raised quantity keeping its promise on its day, the quantity added on a schedule line of its own; an order of stock items without a plant refused on confirm, the company's only plant defaulted"
   local hinge sales montreal store first second third plantless ae desert
   [ -n "$PLANT" ] && [ -n "$MAIN_STORE" ] || fail "step 122's plant and storage locations are not there"
   accounts
@@ -18081,7 +18113,8 @@ lead_time_check() {
 # requested date and 4 on the day the lead time ends. Wade's delivery of
 # all 12 now is refused naming the later line; one of what is open takes
 # the 8. Then the recheck on a changed requested date (date_recheck) of
-# that order and of lead_time_check's order of 5 (soon).
+# that order and of lead_time_check's order of 5 (soon), and a raised
+# quantity that keeps its promise (quantity_kept).
 later_confirmation() {
   local latch=$1 base cr order
   as ada
@@ -18121,6 +18154,7 @@ later_confirmation() {
     createOutboundDelivery -body "{\"sales_order_id\": \"$order\", \"plant_id\": \"$PLANT\", \"storage_location_id\": \"$MAIN_STORE\"}"
   expect "the delivery's quantity" "$(field '.items[0].quantity.value')" 8
   date_recheck "$order" "$2"
+  quantity_kept "$latch"
 }
 
 # date_recheck is the recheck on a changed requested date (ADR-0082 As
@@ -18149,6 +18183,46 @@ date_recheck() {
   expect "the order of 12, its 8 in delivery kept, in one line on the new date" \
     "$(field '"\(.items[0].in_delivery_quantity.value) \([.items[0].schedule_lines[] | "\(.date) \(.confirmed_quantity.value)"] | join(", "))"')" \
     "8 $(date_add "$TODAY" 14) 12"
+}
+
+# quantity_kept is S2j5 (ADR-0082 As built S2j5; product owner
+# 2026-11-30), part of step 150 after date_recheck: Wade enters 15
+# latches, 6 of them free of the orders' promises, and Sally's order of 6
+# asked for in three days is confirmed in one line from the stock. Wade
+# moves 2 latches into quality inspection, and Northwind raises the order
+# to 8: the 6 promised stay on the day asked for, and only the 2 added are
+# checked, which Maple confirms on the lead time's end, a line of their
+# own. Northwind then takes 7: the cut comes off the later line.
+quantity_kept() {
+  local latch=$1 order
+  as wade
+  say "Wade enters 15 latches; after the three latch orders' promises, 6 are free:"
+  QUIET=1 api 201 '' createMaterialDocument -body "{\"movement_type\": \"561\", \"items\": [{\"material_id\": \"$latch\", \"plant_id\": \"$PLANT\",
+      \"storage_location_id\": \"$MAIN_STORE\", \"quantity\": {\"value\": \"15\", \"unit\": \"EA\"}}]}"
+  as sally
+  say "Sally's order of 6 latches asked for in three days is confirmed from the stock, in one line:"
+  latch_order 6 "$(date_add "$TODAY" 3)"
+  expect "the order of 6" "$(field '[.items[0].schedule_lines[] | "\(.date) \(.confirmed_quantity.value)"] | join(", ")')" "$(date_add "$TODAY" 3) 6"
+  as wade
+  say "Wade moves 2 latches into quality inspection (322): a customer reported a stiff spring. Only 4 are unrestricted"
+  say "beside the other orders' promises, fewer than the 6 Sally promised:"
+  QUIET=1 api 201 '' createMaterialDocument -body "{\"movement_type\": \"322\", \"items\": [{\"material_id\": \"$latch\", \"plant_id\": \"$PLANT\",
+      \"storage_location_id\": \"$MAIN_STORE\", \"quantity\": {\"value\": \"2\", \"unit\": \"EA\"}}]}"
+  as sally
+  say "Northwind raises the order to 8. The 6 promised keep their day; only the 2 added are checked, and with no stock"
+  say "for them Maple confirms them on the lead time's end, a schedule line of their own (product owner 2026-11-30):"
+  latch_change() { # quantity: the order of latches changed to it
+    QUIET=1 api 200 '' getSalesOrder -p "id=$order"
+    api 200 '"sales order \(.document_number): \(.items[0].quantity.value) ordered, the promise kept, lines \([.items[0].schedule_lines[] | "\(.confirmed_quantity.value) on \(.date)"] | join(", "))"' \
+      changeSalesOrder -p "id=$order" -if-match "$ETAG" -body "{\"reason\": \"Northwind takes $1\", \"items\": [{\"item_no\": 1, \"quantity\": {\"value\": \"$1\", \"unit\": \"EA\"}}]}"
+  }
+  latch_change 8
+  expect "the order raised to 8, the 6 promised on their day and the 2 added later" \
+    "$(field '[.items[0].schedule_lines[] | "\(.date) \(.confirmed_quantity.value)"] | join(", ")')" "$(date_add "$TODAY" 3) 6, $(date_add "$TODAY" 10) 2"
+  say "Northwind then takes 7: the cut comes off the later line, so the earliest promise stands:"
+  latch_change 7
+  expect "the order cut to 7" "$(field '[.items[0].schedule_lines[] | "\(.date) \(.confirmed_quantity.value)"] | join(", ")')" \
+    "$(date_add "$TODAY" 3) 6, $(date_add "$TODAY" 10) 1"
 }
 
 # step_serial_numbers is S2g (ADR-0082 As built S2g, plan-supply-chain.md):

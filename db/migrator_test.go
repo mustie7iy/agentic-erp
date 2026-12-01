@@ -78,10 +78,11 @@ func downRefused(t *testing.T, down string, tenant uuid.UUID, rows []stmt, want 
 // of 000520 (a settlement run's reversal, reverted with 000510 too,
 // whose table its outcomes reference), batch 104S's of 000521 (a period
 // lot's date) and 000522 (similar duplicates), batch 103F's of 000526
-// and 000525 (a budget change's kinds and fiscal year) and batch 106S's
+// and 000525 (a budget change's kinds and fiscal year), batch 106S's
 // of 000527 (planned delivery times), 000529 and 000528 (a delivery
 // closed short) and 000531 and 000530 (receipts into quality
-// inspection) revert what their
+// inspection) and batch 107S's of 000533 (a count's reason named at
+// posting) and 000534 (a reversal's own reason) revert what their
 // ups added, so that each up applies again after its down (06 §6.4: a
 // down reverts its up, and
 // TestMigrationsRevertCleanly, reverting the whole chain, would not see
@@ -136,6 +137,9 @@ func TestDownsRevert(t *testing.T) {
 		{[]string{"000518_count_difference_reasons"}, "inventory", "count_item_recount", "reason_code", ""},
 		{[]string{"000519_material_plant_status"}, "materials", "plant_data", "status", ""},
 		{[]string{"000526_validate_order_budget_change_kinds", "000525_order_budget_change_kinds"}, "controlling", "order_budget_change", "fiscal_year", ""},
+		{names: []string{"000533_count_reason_at_posting"}, schema: "inventory", table: "count_item", column: "reason_code",
+			check: `SELECT prosrc LIKE '%d.status = ''counted''%' FROM pg_proc WHERE oid = 'inventory.count_item_once'::regproc`},
+		{[]string{"000534_material_document_reason"}, "inventory", "material_document", "reason_code", ""},
 		{[]string{"000529_validate_delivery_closed_short", "000528_delivery_closed_short"}, "shipping", "outbound_delivery", "closed_short_date", ""},
 		{[]string{"000531_validate_receipt_stock_type", "000530_receipts_into_quality_inspection"}, "materials", "plant_data", "receipts_to_quality_inspection", ""},
 		{[]string{"000531_validate_receipt_stock_type", "000530_receipts_into_quality_inspection"}, "procurement", "goods_movement_item", "stock_type", ""},

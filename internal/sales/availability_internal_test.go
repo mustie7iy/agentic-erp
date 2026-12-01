@@ -49,7 +49,7 @@ func TestConfirm(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			s := stockLeft{left: map[uuid.UUID]*big.Rat{m.ID: money.ParseRat(c.free)}, unknown: map[uuid.UUID]bool{m.ID: c.unknown}}
 			c.item.MaterialID = &m.ID
-			p := s.confirm(c.item, m, leadTime{}, false, false)
+			p := s.confirm(c.item, m, leadTime{}, false, false, nil)
 			if p.confirmed != c.want {
 				t.Errorf("confirmed: got %s, want %s", p.confirmed, c.want)
 			}
@@ -81,8 +81,10 @@ func TestConfirmedRuleAnswered(t *testing.T) {
 // rest on the lead time until it ends, and all of it counts as promised;
 // a check of stock alone keeps no more on the lead time than rested on it
 // before, less the stock that arrived since, and moves nothing onto it;
-// an item in a unit the material lacks keeps what it had, with what of
-// it rested on the lead time.
+// a later line stays as it is, and an item checked again has its rest
+// confirmed on the lead time only beside a part on the same footing
+// (S2j5); an item in a unit the material lacks keeps what it had, with
+// what of it rested on the lead time.
 func TestConfirmOnTheLeadTime(t *testing.T) {
 	m := materials.Material{ID: uuid.New(), BaseUnit: "EA", Units: []materials.Unit{{Code: "PAK", Numerator: 3, Denominator: 1}}}
 	ends, before := time.Date(2099, 1, 11, 0, 0, 0, 0, time.UTC), time.Date(2099, 1, 4, 0, 0, 0, 0, time.UTC)
@@ -127,17 +129,19 @@ func TestConfirmOnTheLeadTime(t *testing.T) {
 		{"later: the stock first, the rest later", "4", OrderItem{Item: Item{Quantity: "10", Unit: "EA"}, Delivered: "0"}, later, true,
 			"10", "6 until 2099-01-11 later", "-6"},
 		{"later, all of it in stock", "20", OrderItem{Item: Item{Quantity: "10", Unit: "EA"}, Delivered: "0"}, later, true, "10", "-", "10"},
-		{"later checked again: the new end", "4", OrderItem{Item: Item{Quantity: "12", Unit: "EA"}, Delivered: "0", Confirmed: q("10"),
-			LeadTime: restedLater("6")}, later, true, "12", "8 until 2099-01-11 later", "-8"},
-		{"later, checked again with stock alone: what rested on it stays later", "7", OrderItem{Item: Item{Quantity: "12", Unit: "EA"}, Delivered: "0",
-			Confirmed: q("10"), LeadTime: restedLater("6")}, short, true, "10", "3 until 2099-01-04 later", "-3"},
+		{"later checked again on its line's day: the rest joins it", "4", OrderItem{Item: Item{Quantity: "12", Unit: "EA"}, Delivered: "0",
+			Confirmed: q("10"), LeadTime: &LeadPart{Quantity: "6", Date: ends, Later: true}}, later, true, "12", "8 until 2099-01-11 later", "-8"},
+		{"later checked again, its line sooner: kept, the rest unconfirmed", "4", OrderItem{Item: Item{Quantity: "12", Unit: "EA"}, Delivered: "0",
+			Confirmed: q("10"), LeadTime: restedLater("6")}, later, true, "10", "6 until 2099-01-04 later", "-6"},
+		{"later, checked again with stock alone: the later line stays as it is", "7", OrderItem{Item: Item{Quantity: "12", Unit: "EA"}, Delivered: "0",
+			Confirmed: q("10"), LeadTime: restedLater("6")}, short, true, "10", "6 until 2099-01-04 later", "-3"},
 		{"later, a unit the material lacks keeps what it had", "10", OrderItem{Item: Item{Quantity: "5", Unit: "BOX"}, Delivered: "0", Confirmed: q("2")},
 			later, true, "2", "-", "10"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			s := stockLeft{left: map[uuid.UUID]*big.Rat{m.ID: money.ParseRat(c.free)}, unknown: map[uuid.UUID]bool{}}
 			c.item.MaterialID = &m.ID
-			p := s.confirm(c.item, m, c.lt, c.hasLead, false)
+			p := s.confirm(c.item, m, c.lt, c.hasLead, false, nil)
 			if p.confirmed != c.want {
 				t.Errorf("confirmed: got %s, want %s", p.confirmed, c.want)
 			}

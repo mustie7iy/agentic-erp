@@ -9904,12 +9904,19 @@ func (s *Server) handleChangeMaterialPriceRequest(args [1]string, argsEscaped bo
 // a material kept in stock that the change adds or whose quantity it changes (422
 // `sales.plant_required` naming `plant_id`; product owner 2026-11-21): its availability could not be
 // checked. A confirmed order with a plant has the items the change adds, and those whose quantity it
-// changes, checked for availability again as a confirmation checks them (`confirmSalesOrder`, S2j): an
-// item keeps what it had confirmed, up to its new quantity, and has more confirmed as far as the plant
-// has it available, or in full on the material's replenishment lead time when the order, as changed,
-// asks for delivery on or after the company's date today plus that lead time (S2j2), or, where its
-// company confirms on a later date than asked for, sooner (S2j3): the rest then on the lead time's end
-// from the change's day, a later schedule line. A change of the requested delivery date checks again,
+// changes, checked for availability again as a confirmation checks them (`confirmSalesOrder`, S2j),
+// keeping what each was promised (S2j5, product owner 2026-11-30): an item keeps what it had
+// confirmed, up to its new quantity, each schedule line on its day, a lower quantity taken off its
+// later line (its part on the lead time) first; only the rest, the quantity added with what its last
+// check left unconfirmed, is checked: confirmed as far as the plant has it available beyond the item's
+// promise, or in full on the material's replenishment lead time when the order, as changed, asks for
+// delivery on or after the company's date today plus that lead time (S2j2), or, where its company
+// confirms on a later date than asked for, sooner (S2j3): the rest then on the lead time's end from
+// the change's day, a later schedule line. That rest joins the item's part on the lead time where the
+// item has one in time (both on the requested date's line) or one confirmed later for the same day,
+// and is otherwise left unconfirmed, as a shortage is: an item rests one part on the lead time, in at
+// most two schedule lines. A change of quantity and requested date together keeps the promise so too,
+// and never moves a part on the lead time later. A change of the requested delivery date checks again,
 // by the same rules, the items of a material with a replenishment lead time at the order's plant,
 // whose confirmation the date decides (an item keeps at least what it had confirmed, so what is
 // delivered or in an outbound delivery stays confirmed, and a part on the lead time keeps its day
@@ -123572,11 +123579,19 @@ func (s *Server) handlePostParkedJournalEntryRequest(args [1]string, argsEscaped
 // `inventory.no_price` while a moving price is zero; a loss at the value it takes from the stock) and
 // posted (document type `WA`) between the valuation class's stock and `difference` accounts (422
 // `inventory.no_inventory_account`; the ledger's refusals, such as 422 `ledger.period_not_open`). Each
-// line names the reason its item's count names (S2d3); a difference without a reason while the
-// configuration now requires one of its type is refused (422 `inventory.movement_reason_required`),
-// and the item is recounted with one; an approval completing later checks no reason again. When the
-// value of the differences, gains and losses alike, is more than the company's
-// `inventory_difference_tolerance` (none: zero), nothing is posted: the document is
+// line names the reason its item's count names (S2d3), or the one the request names for the item
+// (S2d4; `items[].reason_code`, SAP MI07's, from memory): one of the configuration's reasons of the
+// movement type its difference posts (422 `inventory.unknown_movement_reason`), none for an item
+// counted as its book quantity (422 `inventory.reason_without_difference`), each item once (422
+// `inventory.unknown_item`, `inventory.duplicate_item`, each naming `items[i]`), named where the count
+// named none and replacing the one it named otherwise; each item's reason so named or changed is kept
+// with its count, audited (`inventory.count_document.reason`, with the reason it replaced and who
+// named it) and posted, or posted by the approval when the differences wait for one. A difference
+// without a reason, from its count or from the request, while the configuration now requires one of
+// its type is refused (422 `inventory.movement_reason_required`): name it in the request, or recount
+// the item with one; an approval completing later checks no reason again. A posted difference's reason
+// is not changed afterwards. When the value of the differences, gains and losses alike, is more than
+// the company's `inventory_difference_tolerance` (none: zero), nothing is posted: the document is
 // `pending_approval`, naming the approval request (`workflow_request_id`, object type
 // `inventory_difference`, the controller's, never the requester's) and the value asked for
 // (`difference_value`); approval posts the differences as valued then, rejection (`rejected`) or
@@ -123716,6 +123731,21 @@ func (s *Server) handlePostPhysicalInventoryDifferencesRequest(args [1]string, a
 	}
 
 	var rawBody []byte
+	request, rawBody, close, err := s.decodePostPhysicalInventoryDifferencesRequest(r)
+	if err != nil {
+		err = &ogenerrors.DecodeRequestError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeRequest", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+	defer func() {
+		if err := close(); err != nil {
+			recordError("CloseRequest", err)
+		}
+	}()
 
 	var response PostPhysicalInventoryDifferencesRes
 	if m := s.cfg.Middleware; m != nil {
@@ -123724,7 +123754,7 @@ func (s *Server) handlePostPhysicalInventoryDifferencesRequest(args [1]string, a
 			OperationName:    PostPhysicalInventoryDifferencesOperation,
 			OperationSummary: "Post a count's differences",
 			OperationID:      "postPhysicalInventoryDifferences",
-			Body:             nil,
+			Body:             request,
 			RawBody:          rawBody,
 			Params: middleware.Parameters{
 				{
@@ -123744,7 +123774,7 @@ func (s *Server) handlePostPhysicalInventoryDifferencesRequest(args [1]string, a
 		}
 
 		type (
-			Request  = struct{}
+			Request  = OptPhysicalInventoryDifferencePosting
 			Params   = PostPhysicalInventoryDifferencesParams
 			Response = PostPhysicalInventoryDifferencesRes
 		)
@@ -123757,12 +123787,12 @@ func (s *Server) handlePostPhysicalInventoryDifferencesRequest(args [1]string, a
 			mreq,
 			unpackPostPhysicalInventoryDifferencesParams,
 			func(ctx context.Context, request Request, params Params) (response Response, err error) {
-				response, err = s.h.PostPhysicalInventoryDifferences(ctx, params)
+				response, err = s.h.PostPhysicalInventoryDifferences(ctx, request, params)
 				return response, err
 			},
 		)
 	} else {
-		response, err = s.h.PostPhysicalInventoryDifferences(ctx, params)
+		response, err = s.h.PostPhysicalInventoryDifferences(ctx, request, params)
 	}
 	if err != nil {
 		defer recordError("Internal", err)
@@ -138644,26 +138674,34 @@ func (s *Server) handleReverseJournalEntryRequest(args [1]string, argsEscaped bo
 // `311`, `302` of a `301`; a transfer between stock types by the other of its pair, `322` of a `321`
 // and `321` of a `322`, likewise `343` and `344`, `349` and `350`, S1c3) whose lines are the
 // original's with their quantities negated, last first (each keeping its original item's `item_no` and
-// the reason it named, `reason_code`, S1c2: a reversal names no reason of its own), posted on the
-// company's date today and numbered from its `material_document` range as a posting is, naming the
-// original (`reversal_of_id`), which names it in turn (`reversed_by_id`). A reversal is not reversed
-// (409 `inventory.cannot_reverse_reversal`), nor a document twice (409 `inventory.already_reversed`),
-// nor a purchase order's goods receipt (101) or return to the supplier (122, S1e2), which are reversed
-// by reversing their goods movement (`reverseGoodsReceipt`; 409 `inventory.reverse_goods_receipt`),
-// nor an outbound delivery's goods issue (409 `inventory.reverse_goods_issue`: it is reversed by
-// `reverseOutboundDeliveryGoodsIssue`, or, when the delivery lists the document in its
-// `partial_goods_issues` (S2b5), by `reverseOutboundDeliveryPartialGoodsIssue` naming its
-// `goods_issue_no`), nor a stock transport order's goods issue or receipt yet (409
-// `inventory.reverse_stock_transport`), nor a customer's return received into stock yet (653, S2b4;
-// 409 `inventory.reverse_customer_return`), nor a count's differences (409 `inventory.reverse_count`:
-// a new count corrects the stock); two reversals at once post one. The reversal moves the stock back,
-// so it is refused when the stock the original received has gone (409 `inventory.insufficient_stock`,
-// naming the material, the location and both quantities). It is refused, as a posting is, while an
-// open count document counts one of its materials at one of its storage locations (409
-// `inventory.posting_blocked`). The material may have been blocked since; the reversal is still
-// posted. Each line is valued at what its original line was, given back: what the stock does not take
-// of it at its price now is a price difference, and the value is posted through the ledger as the
-// original's was, reversed. A document of a company the caller may not act in is not found (404).
+// the reason it named, `reason_code`, S1c2), posted on the company's date today and numbered from its
+// `material_document` range as a posting is, naming the original (`reversal_of_id`), which names it in
+// turn (`reversed_by_id`). A reversal is not reversed (409 `inventory.cannot_reverse_reversal`), nor a
+// document twice (409 `inventory.already_reversed`), nor a purchase order's goods receipt (101) or
+// return to the supplier (122, S1e2), which are reversed by reversing their goods movement
+// (`reverseGoodsReceipt`; 409 `inventory.reverse_goods_receipt`), nor an outbound delivery's goods
+// issue (409 `inventory.reverse_goods_issue`: it is reversed by `reverseOutboundDeliveryGoodsIssue`,
+// or, when the delivery lists the document in its `partial_goods_issues` (S2b5), by
+// `reverseOutboundDeliveryPartialGoodsIssue` naming its `goods_issue_no`), nor a stock transport
+// order's goods issue or receipt yet (409 `inventory.reverse_stock_transport`), nor a customer's
+// return received into stock yet (653, S2b4; 409 `inventory.reverse_customer_return`), nor a count's
+// differences (409 `inventory.reverse_count`: a new count corrects the stock); two reversals at once
+// post one. The reversal moves the stock back, so it is refused when the stock the original received
+// has gone (409 `inventory.insufficient_stock`, naming the material, the location and both
+// quantities). It is refused, as a posting is, while an open count document counts one of its
+// materials at one of its storage locations (409 `inventory.posting_blocked`). The material may have
+// been blocked since; the reversal is still posted. Each line is valued at what its original line was,
+// given back: what the stock does not take of it at its price now is a price difference, and the value
+// is posted through the ledger as the original's was, reversed. A document of a company the caller may
+// not act in is not found (404). The reversal may name why it is posted (`reason_code`, S1c5; SAP's
+// reason for movement of the reversal movement type, from memory): a reason of the reversal's own
+// movement type in the active configuration (`inventory.movement_types[].reasons` of `502`, `562`,
+// `202`, `552`, `312` or `302`, or of the other of a stock type pair, `322` reversing a `321`; 422
+// `inventory.unknown_movement_reason`), required when the configuration says that type requires one
+// (422 `inventory.movement_reason_required`), each naming `reason_code`, before anything is posted;
+// without the body, or without `reason_code`, the reversal names none of its own. The reversal's own
+// reason is the document's `reason_code`; its lines carry their original's reasons as before. The
+// reason posts nothing: the reversal's value and its journal entry are the same with or without one.
 // Audited, and published as MaterialDocumentPosted. Human-only (`x-agent: false`).
 //
 // POST /v1/material-documents/{id}:reverse
@@ -138794,6 +138832,21 @@ func (s *Server) handleReverseMaterialDocumentRequest(args [1]string, argsEscape
 	}
 
 	var rawBody []byte
+	request, rawBody, close, err := s.decodeReverseMaterialDocumentRequest(r)
+	if err != nil {
+		err = &ogenerrors.DecodeRequestError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeRequest", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+	defer func() {
+		if err := close(); err != nil {
+			recordError("CloseRequest", err)
+		}
+	}()
 
 	var response ReverseMaterialDocumentRes
 	if m := s.cfg.Middleware; m != nil {
@@ -138802,7 +138855,7 @@ func (s *Server) handleReverseMaterialDocumentRequest(args [1]string, argsEscape
 			OperationName:    ReverseMaterialDocumentOperation,
 			OperationSummary: "Reverse a material document",
 			OperationID:      "reverseMaterialDocument",
-			Body:             nil,
+			Body:             request,
 			RawBody:          rawBody,
 			Params: middleware.Parameters{
 				{
@@ -138822,7 +138875,7 @@ func (s *Server) handleReverseMaterialDocumentRequest(args [1]string, argsEscape
 		}
 
 		type (
-			Request  = struct{}
+			Request  = OptMaterialDocumentReversal
 			Params   = ReverseMaterialDocumentParams
 			Response = ReverseMaterialDocumentRes
 		)
@@ -138835,12 +138888,12 @@ func (s *Server) handleReverseMaterialDocumentRequest(args [1]string, argsEscape
 			mreq,
 			unpackReverseMaterialDocumentParams,
 			func(ctx context.Context, request Request, params Params) (response Response, err error) {
-				response, err = s.h.ReverseMaterialDocument(ctx, params)
+				response, err = s.h.ReverseMaterialDocument(ctx, request, params)
 				return response, err
 			},
 		)
 	} else {
-		response, err = s.h.ReverseMaterialDocument(ctx, params)
+		response, err = s.h.ReverseMaterialDocument(ctx, request, params)
 	}
 	if err != nil {
 		defer recordError("Internal", err)

@@ -37,9 +37,13 @@ type MovementReason struct {
 // the ones a person posts as a material document (inventory's
 // movementType.byPerson) and a count's differences (701 a gain, 702 a
 // loss, S2d3: the reason a person names with the count; inventory's
-// movementType.count), which inventory's tests hold this list to. A
-// reversal carries its original's reasons and is configured with none.
-var ReasonMovementTypes = []string{"201", "301", "311", "321", "322", "343", "344", "349", "350", "501", "551", "561", "701", "702"}
+// movementType.count) and the reversal types of the former, which a
+// person posts by reversing a document (202, 302, 312, 502, 552, 562,
+// S1c5: the reversal's own reason; a stock type pair's other is among
+// the former), which inventory's tests hold this list to. A reversal's
+// lines carry their original's reasons whatever its type's are.
+var ReasonMovementTypes = []string{"201", "202", "301", "302", "311", "312", "321", "322", "343", "344", "349", "350", "501", "502", "551", "552",
+	"561", "562", "701", "702"}
 
 // MaxMovementReasons bounds a movement type's reasons.
 const MaxMovementReasons = 100
@@ -89,7 +93,8 @@ func (v *validator) inventory(c *Config) {
 		switch {
 		case !slices.Contains(ReasonMovementTypes, t.MovementType):
 			p = fmt.Sprintf("inventory.movement_types[%d]", i)
-			v.err(p+".movement_type", "a movement type a person posts or a count's difference: one of %s", strings.Join(ReasonMovementTypes, ", "))
+			v.err(p+".movement_type", "a movement type a person posts or reverses, or a count's difference: one of %s", strings.Join(ReasonMovementTypes,
+				", "))
 		case seen[t.MovementType]:
 			v.err(p, "duplicate movement type")
 		}

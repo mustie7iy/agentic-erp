@@ -138,7 +138,8 @@ func TestCountReasons(t *testing.T) {
 // TestCountReasonRefused (S2d3): a count of a loss without a reason, which
 // 702 requires, one not of its difference's type, one the configuration
 // lacks, and a reason on a count equal to the book are refused naming the
-// item's reason_code; a gain, which requires none, is counted without one.
+// item's reason_code, the missing one naming the item and its difference;
+// a gain, which requires none, is counted without one.
 func TestCountReasonRefused(t *testing.T) {
 	e := setupConfigured(t, withCountReasons, countPerms...)
 	e.post(t, "561", e.item("10", "EA", nil))
@@ -161,6 +162,15 @@ func TestCountReasonRefused(t *testing.T) {
 			}
 		})
 	}
+	t.Run("the missing reason names the item and its difference", func(t *testing.T) {
+		got := fmt.Sprint(e.enterReasons(t, id, 422, [3]string{"1", "7", ""})["detail"])
+		if want := "Item 1 of count document "; !strings.Contains(got, want) {
+			t.Errorf("detail: got %q, want it to contain %q", got, want)
+		}
+		if want := "differs from its book (movement type 702), which requires a reason, given as items[0].reason_code"; !strings.Contains(got, want) {
+			t.Errorf("detail: got %q, want it to contain %q", got, want)
+		}
+	})
 	got := e.enterReasons(t, id, 200, [3]string{"1", "10", ""}, [3]string{"2", "3", ""})
 	if want := "1 - []; 2 - []"; got["status"] != "counted" || countReasonsOf(t, got) != want {
 		t.Errorf("no difference and a gain without reasons: got %v %s, want counted, %s", got["status"], countReasonsOf(t, got), want)

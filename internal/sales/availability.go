@@ -190,7 +190,7 @@ func (e *Endpoints) availability(ctx context.Context, tx pgx.Tx, o Order, le ten
 	if err := e.addStock(ctx, *o.PlantID, plan.ids, available); err != nil {
 		return nil, err
 	}
-	out := available.allocate(plan, leads)
+	out := available.allocate(plan, leads, o.DeliveryDate)
 	return out, writePromises(ctx, tx, o, out)
 }
 
@@ -383,8 +383,9 @@ func promisedOpen(m materials.Material, confirmed *big.Rat, it OrderItem) *big.R
 
 // allocate counts what the kept items promised out of what is available,
 // then confirms the checked ones in item order (confirm), each with its
-// material's lead time, if it has one.
-func (s stockLeft) allocate(p plan, leads map[uuid.UUID]leadTime) []promise {
+// material's lead time, if it has one, for the order's requested delivery
+// date (requested, nil for none).
+func (s stockLeft) allocate(p plan, leads map[uuid.UUID]leadTime, requested *time.Time) []promise {
 	for _, it := range p.kept {
 		if it.Confirmed != nil {
 			s.take(*it.MaterialID, promisedOpen(p.materials[*it.MaterialID], money.ParseRat(*it.Confirmed), it))
@@ -393,7 +394,7 @@ func (s stockLeft) allocate(p plan, leads map[uuid.UUID]leadTime) []promise {
 	out := make([]promise, len(p.checked))
 	for i, it := range p.checked {
 		lt, ok := leads[*it.MaterialID]
-		out[i] = s.confirm(it, p.materials[*it.MaterialID], lt, ok, p.held[it.ItemNo])
+		out[i] = s.confirm(it, p.materials[*it.MaterialID], lt, ok, p.held[it.ItemNo], requested)
 	}
 	return out
 }
@@ -402,47 +403,68 @@ func (s stockLeft) allocate(p plan, leads map[uuid.UUID]leadTime) []promise {
 // item's unit and rounded down to its decimals, and at most its quantity;
 // all of it when the material has a lead time (hasLead) that the order's
 // date reaches, or that its company confirms on a later day (S2j3), what
-// the stock does not reach resting on the lead time (onLead). An item
-// checked again for its requested date alone (held, S2j4) keeps the day
-// its part on the lead time already rests on, while that day is sooner
-// than the lead time's end and the part does not grow (leadTime.held).
-// An item checked again keeps at least what it had confirmed, up to its
-// quantity: a change confirms an increase as far as there is stock and
-// never takes back a promise; in a unit that is no longer the material's
-// nothing more is promised. What it promises, on the lead time too, is
-// counted out of what is available, so later items take no stock it was
-// promised.
-func (s stockLeft) confirm(it OrderItem, m materials.Material, lt leadTime, hasLead, held bool) promise {
+// the stock does not reach resting on the lead time. An item checked again
+// for its requested date alone (held, S2j4) is confirmed again by redated;
+// any other, at its confirmation or when a change adds it or changes its
+// quantity, keeps what it had promised up to its quantity, each schedule
+// line on its day, and has only the rest checked (keptPromise, rest;
+// product owner 2026-11-30), its part on the lead time later only while
+// its day is after the order's requested delivery date (requested, nil for
+// none), as its schedule lines read it. In a unit that is no longer the
+// material's nothing more is promised. What it promises, on the lead time
+// too, is counted out of what is available, so later items take no stock
+// it was promised.
+func (s stockLeft) confirm(it OrderItem, m materials.Material, lt leadTime, hasLead, held bool, requested *time.Time) promise {
 	quantity := money.ParseRat(it.Quantity)
-	kept := new(big.Rat)
-	if it.Confirmed != nil {
-		kept = money.MinRat(money.ParseRat(*it.Confirmed), quantity)
-	}
 	p := promise{item: it, material: *it.MaterialID, before: it.Confirmed}
 	if hasLead {
 		p.leadDays = &lt.days
 	}
 	f, err := m.Factor(it.Unit)
 	p.unvalued = err != nil
-	reach := kept // what the stock reaches is not known in a unit the material lacks
+	var reach *big.Rat // what the stock reaches, with what is delivered; not known (nil) in a unit the material lacks
 	if !p.unvalued {
 		reach = new(big.Rat).Add(money.ParseRat(it.Delivered), money.FloorQuantity(new(big.Rat).Quo(s.free(*it.MaterialID), f)))
-		if held && hasLead {
-			lt = lt.held(it, new(big.Rat).Sub(quantity, reach))
-		}
+	}
+	var confirmed *big.Rat
+	if held {
+		confirmed, p.lead = redated(it, quantity, reach, lt, hasLead)
+	} else {
+		kept, part := keptPromise(it, quantity, reach, requested)
+		confirmed, p.lead = rest(kept, quantity, reach, part, lt, lt.decides(hasLead, reach != nil))
+	}
+	p.confirmed = money.PlainQuantity(confirmed)
+	s.take(*it.MaterialID, promisedOpen(m, confirmed, it))
+	return p
+}
+
+// redated confirms an item checked again for its requested date alone
+// (S2j4) as far as the stock reaches (reach, nil: not known), keeping at
+// least what it had confirmed; all of it when the lead time decides,
+// what the stock does not reach resting on the lead time (onLead). Its
+// part on the lead time keeps its day while that day is sooner than the
+// lead time's end and the part does not grow (leadTime.held).
+func redated(it OrderItem, quantity, reach *big.Rat, lt leadTime, hasLead bool) (*big.Rat, *LeadPart) {
+	kept := new(big.Rat)
+	if it.Confirmed != nil {
+		kept = money.MinRat(money.ParseRat(*it.Confirmed), quantity)
+	}
+	valued := reach != nil
+	if !valued {
+		reach = kept
+	} else if hasLead {
+		lt = lt.held(it, new(big.Rat).Sub(quantity, reach))
 	}
 	confirmed := money.MaxRat(kept, money.MinRat(quantity, reach))
-	full := hasLead && (lt.reached || lt.later) && !p.unvalued
+	full := lt.decides(hasLead, valued)
 	if full {
 		confirmed = quantity
 	}
 	beyond := confirmed // in a unit the material lacks, all of it may rest on the lead time
-	if !p.unvalued {
+	if valued {
 		beyond = money.MaxRat(new(big.Rat), new(big.Rat).Sub(confirmed, reach))
 	}
-	p.confirmed, p.lead = money.PlainQuantity(confirmed), onLead(it, beyond, full, lt)
-	s.take(*it.MaterialID, promisedOpen(m, confirmed, it))
-	return p
+	return confirmed, onLead(it, beyond, full, lt)
 }
 
 // writePromises writes the checked items' confirmed quantities with the
