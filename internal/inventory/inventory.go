@@ -103,16 +103,24 @@ type movementType struct {
 	// each unit (S2g); a purchase order's goods receipt and its reversal
 	// carry both since S2f1 and S2g1, a return to the supplier and its
 	// reversal since S1e2, a delivery's goods issue and its reversal since
-	// S2f2 and S2g2, a customer's return since S2b4; the other movement
-	// types carry neither yet, and refuse such a material. A transfer
-	// between stock types carries batches but not serial numbers yet
-	// (carriesSerials, S1c3).
+	// S2f2 and S2g2, a customer's return since S2b4, a stock transport
+	// order's goods issue and receipt and an intercompany one's 643
+	// since S2f4; the other movement types carry neither yet, and refuse
+	// such a material. A transfer between stock types and a stock
+	// transport order's movements carry batches but not serial numbers yet
+	// (carriesSerials; S1c3, S2f4).
 	tracked bool
+	// batchLater: the check of a stock transport order's items at its
+	// creation (TransportQuantities), which names no batch: its goods
+	// issue names it (S2f4).
+	batchLater bool
 	// expiry: an issue to a customer or to consumption (a delivery's goods
-	// issue, an issue to a cost center), which a company checking batch
-	// expiry refuses from a batch expired before the posting's day (S2f3,
-	// expiry.go); a scrapping, transfer, return to the supplier, count or
-	// reversal never is, so expired stock can always leave.
+	// issue, an issue to a cost center) or to another plant or company by
+	// an order (a stock transport order's goods issue, an intercompany
+	// one's 643; S2f4), which a company checking batch expiry refuses from
+	// a batch expired before the posting's day (S2f3, expiry.go); a
+	// scrapping, transfer, return to the supplier, count or reversal never
+	// is, so expired stock can always leave.
 	expiry bool
 	// from and to are the stock types a transfer between stock types
 	// (betweenStockTypes) moves the stock from and to (S1c3); every other
@@ -153,10 +161,10 @@ var movementTypes = map[string]movementType{
 	"312": {name: "Reversal of a transfer between storage locations", sign: 1, transfer: betweenStorageLocations, reverses: "311", tracked: true},
 	"301": {name: "Transfer between plants", sign: -1, transfer: betweenPlants, reversal: "302", tracked: true},
 	"302": {name: "Reversal of a transfer between plants", sign: 1, transfer: betweenPlants, reverses: "301", tracked: true},
-	"351": {name: "Goods issue for a stock transport order", sign: -1, transfer: betweenPlants, transport: true},
+	"351": {name: "Goods issue for a stock transport order", sign: -1, transfer: betweenPlants, transport: true, tracked: true, expiry: true},
 	"601": {name: "Goods issue for a delivery", sign: -1, reversal: "602", delivery: true, tracked: true, expiry: true},
 	"602": {name: "Reversal of a goods issue for a delivery", sign: 1, reverses: "601", delivery: true, tracked: true},
-	"643": {name: "Goods issue for an intercompany stock transport order", sign: -1, intercompany: true},
+	"643": {name: "Goods issue for an intercompany stock transport order", sign: -1, intercompany: true, tracked: true, expiry: true},
 	"653": {name: "Customer return into stock", sign: 1, customerReturn: true, tracked: true},
 	"701": {name: "Physical inventory surplus", sign: 1, count: true},
 	"702": {name: "Physical inventory shortage", sign: -1, count: true},

@@ -11966,7 +11966,7 @@ paths:
       tags:
         - procurement
       summary: Post the goods issue of an intercompany stock transport order
-      description: "Posts a released intercompany stock transport order's goods issue (ADR-0082 As built S2i; SAP's 643, from memory), once, at the version read (`If-Match`; 412 `request.version_mismatch`; an order not `released`, 409 `procurement.invalid_status`; one naming no `supplying_plant_id`, 409 `procurement.not_intercompany`; one issued already, 409 `procurement.intercompany_issued`). Every item of the order is issued, its ordered quantity in its unit, from the storage location of the supplying plant `items` names for it (each item once, 422 `procurement.issue_items`), as one material document of movement type `643` of the supplying company (`issue_document_id`), posted on that company's date today in its time zone and numbered from its `material_document` range, its `reference` the order's number. Each item is checked as an outbound delivery's goods issue is: the material active, extended to the supplying plant and kept at the storage location (422 `inventory.plant_not_extended`, `inventory.storage_location_not_extended`), valued there (422 `inventory.no_valuation`), its quantity exact in its base unit (422 `inventory.inexact_quantity`), the location's stock enough (409 `inventory.insufficient_stock`) and counted by no open physical inventory document (409 `inventory.posting_blocked`). The issue takes the stock's value as an issue does and posts it in one WA journal entry of the supplying company, Dr the valuation class's cost of goods sold account, Cr its stock account (422 `inventory.no_inventory_account`; the ledger's refusals, such as 422 `ledger.period_not_open`). The goods are then in neither company's stock until the receiving company posts their goods receipt against the order (`postGoodsReceipt`, at the order price against GR/IR, at most what was issued). The caller acts in both companies: the order's (404 otherwise) and the supplying plant's (422 `inventory.plant_invalid`). Audited; the stock moves are published as MaterialDocumentPosted. A retry with the same `Idempotency-Key` answers the order as it left it. Human-only (`x-agent: false`)."
+      description: "Posts a released intercompany stock transport order's goods issue (ADR-0082 As built S2i; SAP's 643, from memory), once, at the version read (`If-Match`; 412 `request.version_mismatch`; an order not `released`, 409 `procurement.invalid_status`; one naming no `supplying_plant_id`, 409 `procurement.not_intercompany`; one issued already, 409 `procurement.intercompany_issued`). Every item of the order is issued, its ordered quantity in its unit, from the storage location of the supplying plant `items` names for it (each item once, 422 `procurement.issue_items`), as one material document of movement type `643` of the supplying company (`issue_document_id`), posted on that company's date today in its time zone and numbered from its `material_document` range, its `reference` the order's number. Each item is checked as an outbound delivery's goods issue is: the material active, extended to the supplying plant and kept at the storage location (422 `inventory.plant_not_extended`, `inventory.storage_location_not_extended`), valued there (422 `inventory.no_valuation`), its quantity exact in its base unit (422 `inventory.inexact_quantity`), the location's stock enough (409 `inventory.insufficient_stock`) and counted by no open physical inventory document (409 `inventory.posting_blocked`). An item of a batch-managed material names the batch it leaves from by number (`batch_number`; ADR-0082 As built S2f4; a batch of its material, 422 `inventory.batch_invalid`; none for another material, 422 `inventory.batch_not_allowed`; required for one, 422 `inventory.batch_required`), its stock there enough (409 `inventory.insufficient_stock`) and, where the supplying company checks batch expiry, not expired before the posting's day (422 `inventory.batch_expired`); the receiving company's goods receipt names the same batch (422 `procurement.batch_not_issued`). The issue takes the stock's value as an issue does and posts it in one WA journal entry of the supplying company, Dr the valuation class's cost of goods sold account, Cr its stock account (422 `inventory.no_inventory_account`; the ledger's refusals, such as 422 `ledger.period_not_open`). The goods are then in neither company's stock until the receiving company posts their goods receipt against the order (`postGoodsReceipt`, at the order price against GR/IR, at most what was issued). The caller acts in both companies: the order's (404 otherwise) and the supplying plant's (422 `inventory.plant_invalid`). Audited; the stock moves are published as MaterialDocumentPosted. A retry with the same `Idempotency-Key` answers the order as it left it. Human-only (`x-agent: false`)."
       x-permission: procurement.stock_transport.post
       x-agent: false
       x-problem-codes:
@@ -11975,6 +11975,7 @@ paths:
         - config.number_range_exhausted
         - inventory.amount_not_allowed
         - inventory.amount_too_large
+        - inventory.batch_expired
         - inventory.batch_invalid
         - inventory.batch_not_allowed
         - inventory.batch_not_supported
@@ -14295,7 +14296,7 @@ paths:
       tags:
         - procurement
       summary: Post a goods receipt
-      description: "Posts a goods receipt (101) against released purchase order items, or a return to the supplier (122, with `reason`) of goods received on released or closed orders: never more than was received (409 `procurement.return_exceeds_receipts`). A return posts Dr GR/IR / Cr the order item's account at the item's valuation price on orders valued `gr_ir` (event `GoodsReturned`). Insert-only; corrections are reversals. A stock item of a batch-managed material names its batch (`batch`, ADR-0082 As built S2f1; 422 `inventory.batch_required`): one of the material's by its number, or a new one, which the receipt creates (SAP MIGO, from memory) with the manufacture date and the optional expiry date given (422 `inventory.batch_manufacture_date_required` without one; `inventory.batch_dates` when it expires before it was made), audited as `createBatch` is; dates given for an existing batch are its own (422 `inventory.batch_dates_differ`: a batch's dates do not change). A stock item of a serial-managed material names the serial number of each unit it receives (`serial_numbers`, S2g1; 422 `inventory.serial_required`, `inventory.serial_quantity`, `inventory.serial_repeated`), none in stock already (409 `inventory.serial_in_stock`), each created by the receipt as a `501`'s are. Another material's item names neither (422 `inventory.batch_not_allowed`, `inventory.serial_not_allowed`), and an item that is no stock item neither (422 `procurement.not_stock_item`). The receipt's items name the batch by id and number and the serial numbers, and its reversal (`reverseGoodsReceipt`) takes them out of the batch's stock and out of stock again. A return of a stock item (S1e2, ADR-0082 As built S1e2) takes its goods out of the order item's storage location (material document 122) at the value the stock holds them at, as the receipt's reversal does, its GR/IR debit at the order price and the difference on the valuation class's price difference account; it names the batch it gives back by number alone (422 `procurement.return_batch_dates` with dates) and the serial numbers of the units, in stock there (409 `inventory.serial_not_in_stock`); it is refused beyond what is in stock (409 `inventory.insufficient_stock`) and when it would leave the item received below what was invoiced (409 `procurement.return_below_invoiced`: post the credit memo first); an intercompany stock transport order's stock items are not returned (422 `procurement.stock_item_return`). What was returned is received again by a receipt. A stock item's receipt goes into the stock type it names (`stock_type`, ADR-0082 As built S1c4; SAP's 101 into stock type X or S, from memory): `unrestricted`, `quality_inspection` or `blocked`; naming none, into quality inspection when the material's plant says its receipts go there (`receipts_to_quality_inspection`, `updateMaterial`), else unrestricted, which is how a warehouse system's reported receipt (S2q2) is received too. It is valued and posted exactly as a receipt into unrestricted stock; stock in quality inspection or blocked is not available (to the availability check, the planning run, deliveries, issues and counts) until a transfer posting (`createMaterialDocument`, `321` or `343`) releases it. A serial-managed material is received into unrestricted stock alone (422 `inventory.serial_not_supported`); an item that is no stock item names no stock type (422 `procurement.not_stock_item`), nor does a return, which takes unrestricted stock (422 `procurement.stock_type_not_allowed`). Its reversal (`reverseGoodsReceipt`) takes the quantity out of the stock type it went into."
+      description: "Posts a goods receipt (101) against released purchase order items (an intercompany stock transport order's item of a batch-managed material receives the batch its goods issue issued, 422 `procurement.batch_not_issued` naming it; ADR-0082 As built S2f4), or a return to the supplier (122, with `reason`) of goods received on released or closed orders: never more than was received (409 `procurement.return_exceeds_receipts`). A return posts Dr GR/IR / Cr the order item's account at the item's valuation price on orders valued `gr_ir` (event `GoodsReturned`). Insert-only; corrections are reversals. A stock item of a batch-managed material names its batch (`batch`, ADR-0082 As built S2f1; 422 `inventory.batch_required`): one of the material's by its number, or a new one, which the receipt creates (SAP MIGO, from memory) with the manufacture date and the optional expiry date given (422 `inventory.batch_manufacture_date_required` without one; `inventory.batch_dates` when it expires before it was made), audited as `createBatch` is; dates given for an existing batch are its own (422 `inventory.batch_dates_differ`: a batch's dates do not change). A stock item of a serial-managed material names the serial number of each unit it receives (`serial_numbers`, S2g1; 422 `inventory.serial_required`, `inventory.serial_quantity`, `inventory.serial_repeated`), none in stock already (409 `inventory.serial_in_stock`), each created by the receipt as a `501`'s are. Another material's item names neither (422 `inventory.batch_not_allowed`, `inventory.serial_not_allowed`), and an item that is no stock item neither (422 `procurement.not_stock_item`). The receipt's items name the batch by id and number and the serial numbers, and its reversal (`reverseGoodsReceipt`) takes them out of the batch's stock and out of stock again. A return of a stock item (S1e2, ADR-0082 As built S1e2) takes its goods out of the order item's storage location (material document 122) at the value the stock holds them at, as the receipt's reversal does, its GR/IR debit at the order price and the difference on the valuation class's price difference account; it names the batch it gives back by number alone (422 `procurement.return_batch_dates` with dates) and the serial numbers of the units, in stock there (409 `inventory.serial_not_in_stock`); it is refused beyond what is in stock (409 `inventory.insufficient_stock`) and when it would leave the item received below what was invoiced (409 `procurement.return_below_invoiced`: post the credit memo first); an intercompany stock transport order's stock items are not returned (422 `procurement.stock_item_return`). What was returned is received again by a receipt. A stock item's receipt goes into the stock type it names (`stock_type`, ADR-0082 As built S1c4; SAP's 101 into stock type X or S, from memory): `unrestricted`, `quality_inspection` or `blocked`; naming none, into quality inspection when the material's plant says its receipts go there (`receipts_to_quality_inspection`, `updateMaterial`), else unrestricted, which is how a warehouse system's reported receipt (S2q2) is received too. It is valued and posted exactly as a receipt into unrestricted stock; stock in quality inspection or blocked is not available (to the availability check, the planning run, deliveries, issues and counts) until a transfer posting (`createMaterialDocument`, `321` or `343`) releases it. A serial-managed material is received into unrestricted stock alone (422 `inventory.serial_not_supported`); an item that is no stock item names no stock type (422 `procurement.not_stock_item`), nor does a return, which takes unrestricted stock (422 `procurement.stock_type_not_allowed`). Its reversal (`reverseGoodsReceipt`) takes the quantity out of the stock type it went into."
       x-permission: procurement.receipt.post
       x-problem-codes:
         # inventory.batch_exists is the database's answer to a second batch of a number (batch_number_once), which TestProblemCodes
@@ -14396,6 +14397,7 @@ paths:
         - ledger.unknown_unit
         - ledger.zero_amount
         - ledger.zero_tax_base
+        - procurement.batch_not_issued
         - procurement.intercompany_not_issued
         - procurement.invalid_movement_type
         - procurement.invalid_org_unit
@@ -28276,7 +28278,7 @@ paths:
       tags:
         - inventory
       summary: List stock by batch
-      description: "The stock of batches by plant and storage location in the companies the caller may act in (ADR-0082 As built S2f; SAP MCHB, MMBE's batch view), now, in the material's base unit, by stock type (S1c3): the batches of a batch-managed material at a location add up to its stock there (`listStock`), each stock type of its own. A batch with no stock of any type at a location is left out. Filtered by material, plant, storage location, batch and the stock type a batch holds; in the order each batch's stock was first moved. Sortable by: `created_at`."
+      description: "The stock of batches by plant and storage location in the companies the caller may act in (ADR-0082 As built S2f; SAP MCHB, MMBE's batch view), now, in the material's base unit, by stock type (S1c3): the batches of a batch-managed material at a location add up to its stock there (`listStock`), each stock type of its own. A batch with no stock of any type at a location is left out. With `in_transit=true` it is instead the stock of batches in transit to a storage location of a plant by a stock transport order's goods issue (ADR-0082 As built S2f4), which no location holds yet: unrestricted, its other types `0`. Filtered by material, plant, storage location, batch and the stock type a batch holds; in the order each batch's stock was first moved. Sortable by: `created_at`."
       x-permission: inventory.stock.read
       x-problem-codes:
         - request.invalid_order_by
@@ -28320,6 +28322,12 @@ paths:
             maxLength: 20
             description: "Stock type. Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1."
             x-extensible-enum: [unrestricted, quality_inspection, blocked]
+        - name: in_transit
+          in: query
+          required: false
+          description: "`true`: the batches in transit to the plant and storage location instead of those held there (ADR-0082 As built S2f4). Default `false`."
+          schema:
+            type: boolean
         - $ref: "#/components/parameters/PageSize"
         - $ref: "#/components/parameters/PageToken"
         - $ref: "#/components/parameters/OrderBy"
@@ -30226,7 +30234,7 @@ paths:
       tags:
         - procurement
       summary: Post the goods issue of a stock transport order
-      description: "Posts an open stock transport order's goods issue (ADR-0082 As built S2h; SAP's 351, from memory), once, at the version read (`If-Match`; 412 `request.version_mismatch`; an order no longer `open`, 409 `procurement.stock_transport_issued`, or `procurement.stock_transport_cancelled` for one cancelled). Every item's quantity leaves its supplying storage location and is in transit to its receiving storage location, as one material document of movement type `351` (`issue_document_id`), posted on the company's date today in its time zone and numbered from its `material_document` range, its `reference` the order's number; its lines in transit (`in_transit`) are neither plant's stock (`listStock`) but the receiving plant's valuation. Each item is checked as at the order's creation, the material active and valued in both plants (422 `inventory.no_valuation`), the supplying location's stock enough (409 `inventory.insufficient_stock`) and counted by no open physical inventory document (409 `inventory.posting_blocked`). The issue takes the supplying stock's value as an issue does, and the stock in transit is worth what it took (at a standard price in the receiving plant, its quantity at the price, the rest a price difference), posted in one WA journal entry between the valuation classes' stock accounts (422 `inventory.no_inventory_account`; the ledger's refusals, such as 422 `ledger.period_not_open`). The order is `in_transit`. Audited, and published as MaterialDocumentPosted. A retry with the same `Idempotency-Key` answers the order as it left it. Human-only (`x-agent: false`)."
+      description: "Posts an open stock transport order's goods issue (ADR-0082 As built S2h; SAP's 351, from memory), once, at the version read (`If-Match`; 412 `request.version_mismatch`; an order no longer `open`, 409 `procurement.stock_transport_issued`, or `procurement.stock_transport_cancelled` for one cancelled). Every item's quantity leaves its supplying storage location and is in transit to its receiving storage location, as one material document of movement type `351` (`issue_document_id`), posted on the company's date today in its time zone and numbered from its `material_document` range, its `reference` the order's number; its lines in transit (`in_transit`) are neither plant's stock (`listStock`) but the receiving plant's valuation. Each item is checked as at the order's creation, the material active and valued in both plants (422 `inventory.no_valuation`), the supplying location's stock enough (409 `inventory.insufficient_stock`) and counted by no open physical inventory document (409 `inventory.posting_blocked`). The issue takes the supplying stock's value as an issue does, and the stock in transit is worth what it took (at a standard price in the receiving plant, its quantity at the price, the rest a price difference), posted in one WA journal entry between the valuation classes' stock accounts (422 `inventory.no_inventory_account`; the ledger's refusals, such as 422 `ledger.period_not_open`). An item of a batch-managed material names the batch it leaves from by number in the body (ADR-0082 As built S2f4; each item once and only an item of the order, 422 `procurement.stock_transport_batch_item`; a batch of its material, 422 `inventory.batch_invalid`; none for another material, 422 `inventory.batch_not_allowed`; required for one, 422 `inventory.batch_required`), as an outbound delivery's goods issue names it: the batch's stock there enough (409 `inventory.insufficient_stock`), and, where the company checks batch expiry, not expired before the posting's day (422 `inventory.batch_expired`). Its line in transit carries the same batch (`listBatchStock?in_transit=true`). The order is `in_transit`. Audited, and published as MaterialDocumentPosted. A retry with the same `Idempotency-Key` answers the order as it left it. Human-only (`x-agent: false`)."
       x-permission: procurement.stock_transport.post
       x-agent: false
       x-problem-codes:
@@ -30235,6 +30243,7 @@ paths:
         - config.number_range_exhausted
         - inventory.amount_not_allowed
         - inventory.amount_too_large
+        - inventory.batch_expired
         - inventory.batch_invalid
         - inventory.batch_not_allowed
         - inventory.batch_not_supported
@@ -30320,6 +30329,7 @@ paths:
         - ledger.unknown_unit
         - ledger.zero_amount
         - ledger.zero_tax_base
+        - procurement.stock_transport_batch_item
         - procurement.stock_transport_cancelled
         - procurement.stock_transport_issued
         - request.invalid_amount
@@ -30328,6 +30338,12 @@ paths:
         - $ref: "#/components/parameters/Id"
         - $ref: "#/components/parameters/IfMatch"
         - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/StockTransportGoodsMovement"
       responses:
         "200":
           description: The stock transport order, in transit.
@@ -30364,7 +30380,7 @@ paths:
       tags:
         - procurement
       summary: Post the goods receipt of a stock transport order
-      description: "Posts the goods receipt of a stock transport order in transit (ADR-0082 As built S2h; SAP's 101 for the order, from memory), once, at the version read (`If-Match`; 412 `request.version_mismatch`; an order not `in_transit`, 409 `procurement.stock_transport_not_in_transit`). Every item's quantity leaves the stock in transit to its receiving storage location and enters that location's stock, as one material document of movement type `101` (`receipt_document_id`), posted on the company's date today and numbered from its `material_document` range, its `reference` the order's number: the storage location still active (422 `inventory.storage_location_invalid`), the material kept there (422 `inventory.storage_location_not_extended`; a material blocked since the issue is still received), and no open physical inventory document counting it there (409 `inventory.posting_blocked`). It stays in the receiving plant's valuation, so it moves no value and posts no journal entry. The order is `received` and changes no more. Audited, and published as MaterialDocumentPosted. A retry with the same `Idempotency-Key` answers the order as it left it. Human-only (`x-agent: false`)."
+      description: "Posts the goods receipt of a stock transport order in transit (ADR-0082 As built S2h; SAP's 101 for the order, from memory), once, at the version read (`If-Match`; 412 `request.version_mismatch`; an order not `in_transit`, 409 `procurement.stock_transport_not_in_transit`). Every item's quantity leaves the stock in transit to its receiving storage location and enters that location's stock, as one material document of movement type `101` (`receipt_document_id`), posted on the company's date today and numbered from its `material_document` range, its `reference` the order's number: the storage location still active (422 `inventory.storage_location_invalid`), the material kept there (422 `inventory.storage_location_not_extended`; a material blocked since the issue is still received), and no open physical inventory document counting it there (409 `inventory.posting_blocked`). It stays in the receiving plant's valuation, so it moves no value and posts no journal entry. An item of a batch-managed material names the batch it receives by number in the body (ADR-0082 As built S2f4; each item once and only an item of the order, 422 `procurement.stock_transport_batch_item`; required for one, 422 `inventory.batch_required`; none for another material, 422 `inventory.batch_not_allowed`), the batch its goods issue put in transit (422 `procurement.batch_not_issued` naming the batch issued): it leaves the batch's stock in transit and enters the batch's stock at the receiving storage location under the same batch, with the batch's dates (a batch is the material's, not a plant's). The order is `received` and changes no more. Audited, and published as MaterialDocumentPosted. A retry with the same `Idempotency-Key` answers the order as it left it. Human-only (`x-agent: false`)."
       x-permission: procurement.stock_transport.post
       x-agent: false
       x-problem-codes:
@@ -30373,6 +30389,9 @@ paths:
         - config.number_range_exhausted
         - inventory.amount_not_allowed
         - inventory.amount_too_large
+        - inventory.batch_invalid
+        - inventory.batch_not_allowed
+        - inventory.batch_required
         - inventory.currency_mismatch
         - inventory.inexact_quantity
         - inventory.insufficient_stock
@@ -30442,6 +30461,8 @@ paths:
         - ledger.unknown_unit
         - ledger.zero_amount
         - ledger.zero_tax_base
+        - procurement.batch_not_issued
+        - procurement.stock_transport_batch_item
         - procurement.stock_transport_not_in_transit
         - request.invalid_amount
         - request.version_mismatch
@@ -30449,6 +30470,12 @@ paths:
         - $ref: "#/components/parameters/Id"
         - $ref: "#/components/parameters/IfMatch"
         - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/StockTransportGoodsMovement"
       responses:
         "200":
           description: The stock transport order, received.
@@ -43180,6 +43207,7 @@ paths:
         - platform.operation_finished
         - procurement.account_not_postable
         - procurement.amount_too_large
+        - procurement.batch_not_issued
         - procurement.contract_exceeded
         - procurement.currency_mismatch
         - procurement.intercompany_item_not_stock
@@ -58571,6 +58599,23 @@ components:
                 type: string
                 format: uuid
                 description: The storage location of the supplying plant it is issued from.
+              batch_number: {type: string, pattern: "^[A-Z0-9_-]{1,10}$", description: "The batch of a batch-managed material it issues from, by its number (`GET /v1/batch-stock?material_id=`; ADR-0082 As built S2f4); absent for another material."}
+    StockTransportGoodsMovement:
+      type: object
+      description: "The batches a stock transport order's goods issue or goods receipt moves (ADR-0082 As built S2f4): for each item of a batch-managed material, its batch by number, each item once; an order without such an item needs no body."
+      required: [items]
+      properties:
+        items:
+          type: array
+          minItems: 1
+          maxItems: 100
+          description: The order's items of batch-managed materials, each once.
+          items:
+            type: object
+            required: [item_no, batch_number]
+            properties:
+              item_no: {type: integer, format: int32, minimum: 1, maximum: 100, description: "The order's item."}
+              batch_number: {type: string, pattern: "^[A-Z0-9_-]{1,10}$", description: "The batch it moves, by its number (`GET /v1/batch-stock?material_id=`): at the goods issue one at the supplying storage location, at the goods receipt the one its goods issue put in transit."}
     PurchaseOrderCreate:
       type: object
       description: Create a draft purchase order.
@@ -72631,7 +72676,7 @@ components:
     BatchStock:
       type: object
       description: "The stock of a batch at a storage location of a plant (SAP MCHB), in its material's base unit, by stock type (S1c3): unrestricted, in quality inspection and blocked."
-      required: [material_id, material_number, material_description, batch_id, batch_number, manufacture_date, plant_id, plant_code, plant_name, storage_location_id, storage_location_code, storage_location_name, legal_entity_id, company_code, quantity, quality_inspection_quantity, blocked_quantity]
+      required: [material_id, material_number, material_description, batch_id, batch_number, manufacture_date, plant_id, plant_code, plant_name, storage_location_id, storage_location_code, storage_location_name, legal_entity_id, company_code, quantity, quality_inspection_quantity, blocked_quantity, in_transit]
       properties:
         material_id: {type: string, format: uuid, description: "The material (`GET /v1/materials/{id}`).", readOnly: true}
         material_number: {type: string, description: "The material's number.", readOnly: true}
@@ -72651,6 +72696,7 @@ components:
         quantity: {$ref: "#/components/schemas/Quantity", description: "The batch's unrestricted-use stock there, in the material's base unit.", readOnly: true}
         quality_inspection_quantity: {$ref: "#/components/schemas/Quantity", description: "The batch's stock in quality inspection there (S1c3), in the material's base unit; `0` when none.", readOnly: true}
         blocked_quantity: {$ref: "#/components/schemas/Quantity", description: "The batch's blocked stock there (S1c3), in the material's base unit; `0` when none.", readOnly: true}
+        in_transit: {type: boolean, description: "Whether it is the batch's stock in transit to the plant and storage location by a stock transport order (ADR-0082 As built S2f4), unrestricted alone, rather than held there.", readOnly: true}
     BatchStockPage:
       type: object
       description: One page of stock by batch.

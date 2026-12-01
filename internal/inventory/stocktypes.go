@@ -67,9 +67,11 @@ func (mt movementType) movesLocation() bool {
 // serial numbers of a serial-managed material: a type that carries
 // batches and serial numbers (tracked) but a transfer between stock
 // types, which does not carry serial numbers yet (where a serial number
-// is held is a location, not a stock type).
+// is held is a location, not a stock type), and a stock transport
+// order's movements, which do not either (S2f4: serial numbers in them
+// are Later).
 func (mt movementType) carriesSerials() bool {
-	return mt.tracked && mt.transfer != betweenStockTypes
+	return mt.tracked && mt.transfer != betweenStockTypes && !mt.transport && !mt.intercompany
 }
 
 // betweenTypes are the lines of a transfer between stock types of the

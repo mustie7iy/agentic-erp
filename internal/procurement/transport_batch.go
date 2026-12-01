@@ -1,0 +1,94 @@
+package procurement
+
+import (
+	"fmt"
+
+	"github.com/mustie7iy/agentic-erp/internal/inventory"
+	"github.com/mustie7iy/agentic-erp/internal/platform/problem"
+)
+
+// Batches in stock transport orders (S2f4; ADR-0082 As built S2f4): the
+// goods issue of a stock transport order, within a company (351) or
+// between companies (643), names the batch each item of a batch-managed
+// material leaves from, by number, as an outbound delivery's goods issue
+// does; inventory checks it (a batch of the material, its stock enough,
+// not expired where the company checks expiry). The goods receipt names
+// the batch it takes in, which must be the one its goods issue issued
+// (batchIssued): within a company the batch leaves the stock in transit,
+// between companies the receiving company's purchase order receipt takes
+// it in as any receipt names an existing batch (S2f1). One batch per
+// item: a batch split is Later.
+
+// TransportBatch names the batch an item of a stock transport order
+// moves, by its number.
+type TransportBatch struct {
+	ItemNo int16
+	Batch  string
+}
+
+// batchEntries are, by the index of an order's item, the index of the
+// request's entry naming its batch, -1 for an item the request does not
+// name.
+type batchEntries []int
+
+// batched is the order's items as inventory moves them with the batches
+// the request's entries name: each entry an item of the order, once (422
+// procurement.stock_transport_batch_item naming items[j].item_no).
+func (o TransportOrder) batched(batches []TransportBatch) ([]inventory.TransportItem, batchEntries, error) {
+	items, named := o.movement(), make(batchEntries, len(o.Items))
+	for k := range named {
+		named[k] = -1
+	}
+	for j, b := range batches {
+		k := -1
+		for i, it := range o.Items {
+			if it.ItemNo == b.ItemNo {
+				k = i
+			}
+		}
+		if k < 0 || named[k] >= 0 {
+			return nil, nil, problem.Invalid("procurement.stock_transport_batch_item", fmt.Sprintf("items[%d].item_no", j), fmt.Sprintf(
+				"Stock transport order %s has items 1 to %d; the request names each item's batch once.", o.Number, len(o.Items)))
+		}
+		named[k], items[k].Batch = j, b.Batch
+	}
+	return items, named, nil
+}
+
+// field is the request's field naming the batch of the order's item k:
+// its entry's, or the entries when none names it.
+func (n batchEntries) field(k int) string {
+	if n[k] < 0 {
+		return "items"
+	}
+	return fmt.Sprintf("items[%d].batch_number", n[k])
+}
+
+// asRequest names a refusal of inventory's, which numbers the order's
+// items as items[k], by the request's fields: an item's batch_number by
+// its entry's or the entries (field); any other field as inventory names
+// it, as before the request named batches.
+func (n batchEntries) asRequest(err error) error {
+	return problem.Renamed(err, func(f string) (string, bool) {
+		for k := range n {
+			if f == fmt.Sprintf("items[%d].batch_number", k) {
+				return n.field(k), true
+			}
+		}
+		return f, true
+	})
+}
+
+// batchIssued refuses a goods receipt of item itemNo of an order that
+// names another batch than its goods issue issued (422
+// procurement.batch_not_issued naming field): the goods on their way
+// carry that batch. An item whose issue issued none, or a receipt naming
+// none, is inventory's to check (a batch-managed material's receipt names
+// its batch).
+func batchIssued(field, order string, itemNo any, named, issued string) error {
+	if issued == "" || named == "" || named == issued {
+		return nil
+	}
+	return problem.Invalid("procurement.batch_not_issued", field, fmt.Sprintf("Item %v of order %s was issued from batch %s; its goods receipt "+
+		"takes in that batch, not %s.", itemNo, order, issued, named))
+}

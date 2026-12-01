@@ -27,7 +27,7 @@ func TestExpiryMovementTypes(t *testing.T) {
 			checked = append(checked, code)
 		}
 	}
-	if want := []string{"201", "601"}; !slices.Equal(checked, want) {
+	if want := []string{"201", "351", "601", "643"}; !slices.Equal(checked, want) {
 		t.Errorf("the movement types checked for expiry: got %v, want %v", checked, want)
 	}
 }

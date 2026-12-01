@@ -25,6 +25,19 @@ import (
 // transit is a line in_transit (inventory.transit_stock), neither
 // location's stock. Neither document is reversed yet (409
 // inventory.reverse_stock_transport).
+//
+// Batches (S2f4; ADR-0082 As built S2f4): the goods issue names the batch
+// each item of a batch-managed material leaves from, by number, as a
+// delivery's goods issue does (deliveryBatches), and refuses an expired
+// one where the company checks expiry (expiredBatches); the line in
+// transit carries the same batch (inventory.transit_batch_stock). The
+// goods receipt names the batch it takes in by number too, and takes it
+// out of transit into the receiving location under that batch, with the
+// batch's own dates: a batch is the material's (inventory.batch), not a
+// plant's, so it is the same batch at both plants. That it names the
+// batch the issue put in transit is procurement's check (IssuedBatches),
+// which knows the order; the stock in transit of the batch refuses
+// taking more than it holds whatever the order.
 
 func init() {
 	// takeStock refuses taking more out of transit than is in it first,
@@ -37,11 +50,23 @@ func init() {
 // transportReceipt is the goods receipt of a stock transport order: a
 // 101 that moves stock from transit into its storage location, as a
 // transfer between storage locations of one plant does.
-var transportReceipt = movementType{name: "Goods receipt for a stock transport order", sign: -1, transfer: betweenStorageLocations, transport: true}
+var transportReceipt = movementType{name: "Goods receipt for a stock transport order", sign: -1, transfer: betweenStorageLocations, transport: true,
+	tracked: true}
+
+// transportOrdering is the check of a stock transport order's items at
+// its creation (TransportQuantities): its goods issue's, but the batches,
+// which the goods issue names.
+var transportOrdering = func() movementType {
+	mt := movementTypes["351"]
+	mt.batchLater = true
+	return mt
+}()
 
 // TransportItem is an item of a stock transport order's goods issue or
 // receipt: a positive quantity of a material in one of its units, from a
 // storage location of the supplying plant to one of the receiving plant.
+// Batch is the number of the batch of a batch-managed material the item
+// moves, "" for another material or when the order is created (S2f4).
 // BaseQuantity is the order's quantity in the material's base unit, as it
 // was converted when the order was created: the goods issue and receipt
 // move exactly that, whatever an alternative unit's factor is since (a
@@ -54,6 +79,7 @@ type TransportItem struct {
 	SupplyingPlantID, SupplyingStorageLocation uuid.UUID
 	ReceivingPlantID, ReceivingStorageLocation uuid.UUID
 	Quantity, Unit, BaseQuantity               string
+	Batch                                      string
 }
 
 // IssueForTransport posts a stock transport order's goods issue (351) as
@@ -67,25 +93,40 @@ type TransportItem struct {
 // issue is and the stock in transit at what it took, at the receiving
 // plant's standard price with the rest a price difference, and posted in
 // one WA entry between the classes' stock accounts. The audit record and
-// MaterialDocumentPosted are written in the request's transaction.
+// MaterialDocumentPosted are written in the request's transaction. An
+// item of a batch-managed material names its batch by number, which the
+// line in transit carries, and a company checking batch expiry refuses an
+// expired one (S2f4).
 func (e *Endpoints) IssueForTransport(ctx context.Context, reference string, in []TransportItem) (Document, error) {
 	tx, p, err := reqctx.Request(ctx)
 	if err != nil {
 		return Document{}, err
 	}
-	company, lines, items, r, err := e.issueLines(ctx, in)
+	company, lines, items, r, err := e.issueLines(ctx, tx, in, movementTypes["351"])
 	if err != nil {
 		return Document{}, err
 	}
-	return e.postTransport(ctx, tx, p, posting{movementType: "351", reference: &reference, lines: lines, items: items}, company, r)
+	c, err := e.companyOf(ctx, company)
+	if err != nil {
+		return Document{}, err
+	}
+	if err := expiredBatches(movementTypes["351"], items, "batch_number", r, c); err != nil {
+		return Document{}, err
+	}
+	return e.postTransport(ctx, tx, p, posting{movementType: "351", reference: &reference, lines: lines, items: items}, c, r)
 }
 
 // TransportQuantities checks a stock transport order's items as its goods
 // issue checks them (IssueForTransport), moving nothing and reading no
 // stock or valuation, and answers the plants' company and each item's
-// quantity in its material's base unit, exactly.
+// quantity in its material's base unit, exactly. It names no batch: the
+// goods issue does (S2f4).
 func (e *Endpoints) TransportQuantities(ctx context.Context, in []TransportItem) (uuid.UUID, []string, error) {
-	company, lines, _, _, err := e.issueLines(ctx, in)
+	tx, _, err := reqctx.Request(ctx)
+	if err != nil {
+		return uuid.Nil, nil, err
+	}
+	company, lines, _, _, err := e.issueLines(ctx, tx, in, transportOrdering)
 	if err != nil {
 		return uuid.Nil, nil, err
 	}
@@ -102,8 +143,11 @@ func (e *Endpoints) TransportQuantities(ctx context.Context, in []TransportItem)
 // item checked as a transfer between plants (301) is: its issue from the
 // supplying storage location, then its receipt in transit to the
 // receiving one. An item with its base quantity moves that, in the base
-// unit, and its lines show the quantity and unit it was ordered in.
-func (e *Endpoints) issueLines(ctx context.Context, in []TransportItem) (uuid.UUID, []Line, []ItemInput, refs, error) {
+// unit, and its lines show the quantity and unit it was ordered in. Of a
+// movement type that carries batches, each item names its batch by number
+// as a delivery's goods issue does (deliveryBatches), and both its lines
+// carry it.
+func (e *Endpoints) issueLines(ctx context.Context, tx pgx.Tx, in []TransportItem, mt movementType) (uuid.UUID, []Line, []ItemInput, refs, error) {
 	items := make([]ItemInput, len(in))
 	for i, it := range in {
 		items[i] = ItemInput{MaterialID: it.MaterialID, PlantID: it.SupplyingPlantID, StorageLocationID: it.SupplyingStorageLocation, Quantity: it.Quantity,
@@ -118,7 +162,12 @@ func (e *Endpoints) issueLines(ctx context.Context, in []TransportItem) (uuid.UU
 			items[i].Quantity, items[i].Unit = it.BaseQuantity, m.BaseUnit
 		}
 	}
-	company, lines, err := e.items(items, movementTypes["351"], r)
+	if !mt.batchLater {
+		if err := deliveryBatches(ctx, tx, mt, batchesOf(in), items, &r); err != nil {
+			return uuid.Nil, nil, nil, refs{}, err
+		}
+	}
+	company, lines, err := e.items(items, mt, r)
 	if err != nil {
 		return uuid.Nil, nil, nil, refs{}, err
 	}
@@ -138,7 +187,9 @@ func (e *Endpoints) issueLines(ctx context.Context, in []TransportItem) (uuid.UU
 // that location's stock, the location active and the material kept
 // there; a material blocked since the issue is still received, as its
 // stock is the company's already. Within the receiving plant's valuation
-// it moves no value and posts nothing.
+// it moves no value and posts nothing. An item of a batch-managed
+// material names its batch by number, which leaves the stock in transit
+// and enters the location's under the same batch (S2f4).
 func (e *Endpoints) ReceiveForTransport(ctx context.Context, reference string, in []TransportItem) (Document, error) {
 	tx, p, err := reqctx.Request(ctx)
 	if err != nil {
@@ -153,20 +204,33 @@ func (e *Endpoints) ReceiveForTransport(ctx context.Context, reference string, i
 	if err != nil {
 		return Document{}, err
 	}
+	if err := deliveryBatches(ctx, tx, transportReceipt, batchesOf(in), items, &r); err != nil {
+		return Document{}, err
+	}
 	company, lines, err := receiptLines(in, items, r)
 	if err != nil {
 		return Document{}, err
 	}
-	return e.postTransport(ctx, tx, p, posting{movementType: "101", reference: &reference, lines: lines, items: items, kind: &transportReceipt}, company, r)
-}
-
-// postTransport posts a stock transport order's document on its
-// company's date today and records it.
-func (e *Endpoints) postTransport(ctx context.Context, tx pgx.Tx, p reqctx.Principal, in posting, company uuid.UUID, r refs) (Document, error) {
 	c, err := e.companyOf(ctx, company)
 	if err != nil {
 		return Document{}, err
 	}
+	return e.postTransport(ctx, tx, p, posting{movementType: "101", reference: &reference, lines: lines, items: items, kind: &transportReceipt}, c, r)
+}
+
+// batchesOf are the batches a stock transport order's items name, as a
+// delivery's items name theirs (deliveryBatches).
+func batchesOf(in []TransportItem) []DeliveryItem {
+	out := make([]DeliveryItem, len(in))
+	for i, it := range in {
+		out[i] = DeliveryItem{MaterialID: it.MaterialID, Batch: it.Batch}
+	}
+	return out
+}
+
+// postTransport posts a stock transport order's document on its
+// company's date today and records it.
+func (e *Endpoints) postTransport(ctx context.Context, tx pgx.Tx, p reqctx.Principal, in posting, c companyOf, r refs) (Document, error) {
 	in.company, in.day = c.le, c.day.Date
 	d, err := e.write(ctx, tx, p, in, r)
 	if err != nil {
@@ -201,7 +265,7 @@ func receiptLines(in []TransportItem, items []ItemInput, r refs) (uuid.UUID, []L
 			return uuid.Nil, nil, err
 		}
 		in := Line{ItemNo: int16(i + 1), MaterialID: m.ID, PlantID: it.PlantID, StorageLocationID: it.StorageLocationID, EntryQuantity: it.Quantity,
-			EntryUnit: it.Unit, Quantity: money.PlainQuantity(base)} // at most 100 items (the contract's)
+			EntryUnit: it.Unit, Quantity: money.PlainQuantity(base), BatchID: it.BatchID} // at most 100 items (the contract's)
 		out := in
 		out.InTransit, out.Quantity = true, money.PlainQuantity(new(big.Rat).Neg(base))
 		out.LineNo, in.LineNo = int16(len(lines)+1), int16(len(lines)+2)
@@ -226,4 +290,33 @@ func (d Document) typeName() string {
 		return transportReceipt.name
 	}
 	return movementTypes[d.MovementType].name
+}
+
+// IssuedBatches answers, by item number, the batch each item of a stock
+// transport order's goods issue (351) or an intercompany one's (643) took
+// out of the supplying storage location, by its number; an item of a
+// material not batch-managed is not in it (S2f4). Procurement checks a
+// goods receipt against it: the receipt names the batch the issue put on
+// its way. The document is read by id within the tenant, whichever
+// company the caller acts in: the receiving company's clerk checks a
+// receipt against the supplying company's issue of the same order, and
+// learns no more of it than the batch numbers the goods carry. A
+// document's movements never change, so they are read without a lock.
+func (e *Endpoints) IssuedBatches(ctx context.Context, document uuid.UUID) (map[int16]string, error) {
+	tx, _, err := reqctx.Request(ctx)
+	if err != nil {
+		return nil, err
+	}
+	rows, _ := tx.Query(ctx, `SELECT m.item_no, b.number FROM inventory.movement m JOIN inventory.batch b ON b.tenant_id = m.tenant_id AND b.id = m.batch_id
+		WHERE m.material_document_id = $1 AND m.quantity < 0 AND NOT m.in_transit ORDER BY m.item_no, m.line_no`, document)
+	out := map[int16]string{}
+	var item int16
+	var number string
+	if _, err := pgx.ForEachRow(rows, []any{&item, &number}, func() error {
+		out[item] = number
+		return nil
+	}); err != nil {
+		return nil, fmt.Errorf("inventory: batches issued by material document %s: %w", document, err)
+	}
+	return out, nil
 }

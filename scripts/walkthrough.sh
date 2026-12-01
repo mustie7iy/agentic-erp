@@ -17785,22 +17785,28 @@ step_einvoice_billing() {
 # spares store keeps its batch. The stock by batch adds up to each
 # store's stock; a count of the sealant, which counts no batches yet, is
 # refused. Maple then checks batch expiry at goods issue (batch_expiry,
-# S2f3).
+# S2f3). The sealant is kept in step 147's Montreal store too, and goes
+# there by a stock transport order under its lot (batch_transport, S2f4).
 step_batches() {
-  heading "Step 149 — Batches: a sealant managed in batches, two supplier lots created with their manufacture and expiry dates and received each in its batch; an item without a batch refused, an issue beyond a batch refused though the store holds more, a transfer keeping its batch; the stock by batch adds up to each store's; once Maple checks batch expiry, an issue from an expired lot refused and the same quantity issued from a good one"
+  heading "Step 149 — Batches: a sealant managed in batches, two supplier lots created with their manufacture and expiry dates and received each in its batch; an item without a batch refused, an issue beyond a batch refused though the store holds more, a transfer keeping its batch; the stock by batch adds up to each store's; once Maple checks batch expiry, an issue from an expired lot refused and the same quantity issued from a good one; a stock transport order's goods issue naming its lot, the tubes in transit under it, a receipt naming another lot refused and the one naming it taking them into Montreal under the same lot"
   local sealant early late cc
   [ -n "$PLANT" ] || fail "step 122's plant is not there"
+  [ -n "${MONTREAL:-}" ] && [ -n "${MONTREAL_STORE:-}" ] || fail "step 147's Montreal store is not there"
   as mira
-  say "Mira creates the thread sealant, a raw material managed in batches, kept in Toronto's main and spares stores; Priya approves it:"
+  say "Mira creates the thread sealant, a raw material managed in batches, kept in Toronto's main and spares stores and the"
+  say "Montreal store; Priya approves it:"
   api 201 '"material \(.number) \(.description): batch-managed \(.batch_managed)"' createMaterial -body "{\"legal_entity_id\": \"$LE\",
       \"description\": \"Thread sealant 50 ml\", \"base_unit\": \"EA\", \"material_type\": \"raw_material\", \"material_group\": \"SEALANTS\", \"batch_managed\": true,
-      \"plants\": [{\"plant_id\": \"$PLANT\", \"storage_location_ids\": [\"$MAIN_STORE\", \"$SPARES_STORE\"]}]}"
+      \"plants\": [{\"plant_id\": \"$PLANT\", \"storage_location_ids\": [\"$MAIN_STORE\", \"$SPARES_STORE\"]},
+      {\"plant_id\": \"$MONTREAL\", \"storage_location_ids\": [\"$MONTREAL_STORE\"]}]}"
   sealant=$(field .id)
   approve priya "$(material_request "$sealant")" "Sealant for the assembly line."
   as ines
-  say "Ines values it in Toronto at a moving price of 4.00 CAD:"
-  QUIET=1 api 201 '' createMaterialValuation -body "{\"material_id\": \"$sealant\", \"plant_id\": \"$PLANT\", \"valuation_class\": \"3100\",
-      \"price_control\": \"moving_average\", \"price\": {\"amount\": \"4.00\", \"currency\": \"CAD\"}}"
+  say "Ines values it in Toronto and Montreal at a moving price of 4.00 CAD:"
+  for plant in "$PLANT" "$MONTREAL"; do
+    QUIET=1 api 201 '' createMaterialValuation -body "{\"material_id\": \"$sealant\", \"plant_id\": \"$plant\", \"valuation_class\": \"3100\",
+        \"price_control\": \"moving_average\", \"price\": {\"amount\": \"4.00\", \"currency\": \"CAD\"}}"
+  done
   as wade
   say "Wade creates the supplier's two lots as batches, each with its manufacture and expiry dates:"
   api 201 '"batch \(.number) of \(.material_number): made \(.manufacture_date), expires \(.expiry_date)"' createBatch -body "{\"material_id\": \"$sealant\",
@@ -17845,7 +17851,53 @@ step_batches() {
   refused 422 inventory.batch_not_supported createPhysicalInventoryDocument -body "{\"plant_id\": \"$PLANT\", \"storage_location_id\": \"$SPARES_STORE\",
       \"items\": [{\"material_id\": \"$sealant\"}]}"
   batch_expiry "$sealant" "$cc"
+  batch_transport "$sealant"
   passed
+}
+
+# batch_transport is S2f4 (ADR-0082 As built S2f4), part of step 149:
+# Pablo orders 8 tubes of the sealant from Toronto's main store to step
+# 147's Montreal store. Wade's goods issue (351) names the lot each item
+# leaves from (one naming none is refused): the tubes leave lot L2611A in
+# the main store and are in transit to Montreal under the same lot. His
+# goods receipt naming lot L2611B is refused, as the issue issued L2611A;
+# naming L2611A it takes the tubes into the Montreal store under that lot,
+# with its dates, and none is in transit any more.
+batch_transport() {
+  local sealant=$1 order tag
+  as pablo
+  say "Pablo orders 8 tubes of the sealant from Toronto's main store to the Montreal store; the order names no lot:"
+  api 201 '"stock transport order \(.number): \(.supplying_plant_code) to \(.receiving_plant_code), \(.status)"' \
+    createStockTransportOrder -body "{\"supplying_plant_id\": \"$PLANT\", \"receiving_plant_id\": \"$MONTREAL\", \"items\": [{\"material_id\": \"$sealant\",
+      \"quantity\": {\"value\": \"8\", \"unit\": \"EA\"}, \"supplying_storage_location_id\": \"$MAIN_STORE\", \"receiving_storage_location_id\": \"$MONTREAL_STORE\"}]}"
+  order=$(field .id)
+  tag=$ETAG
+  as wade
+  say "Wade's goods issue names the lot it takes the tubes from; one naming none is refused:"
+  refused 422 inventory.batch_required postStockTransportGoodsIssue -p "id=$order" -if-match "$tag"
+  api 200 '"order \(.number): \(.status), goods issue \(.issue_document_number)"' postStockTransportGoodsIssue -p "id=$order" -if-match "$tag" \
+    -body '{"items": [{"item_no": 1, "batch_number": "L2611A"}]}'
+  tag=$ETAG
+  api 200 '"material document \(.number) (\(.movement_type))", (.lines[] | "  line \(.line_no): \(.plant_code)/\(.storage_location_code) batch \(.batch_number) \(.quantity.value) \(.quantity.unit)\(if .in_transit then " in transit" else "" end)")' \
+    getMaterialDocument -p "id=$(field .issue_document_id)"
+  expect "the issue's lots" "$(field '[.lines[] | "\(.batch_number):\(.quantity.value):\(.in_transit)"] | join(" ")')" "L2611A:-8:false L2611A:8:true"
+  say "The 8 tubes are in transit to Montreal under lot L2611A, in no store's stock:"
+  api 200 '.items[] | "  \(.plant_code)/\(.storage_location_code) batch \(.batch_number): \(.quantity.value) \(.quantity.unit) in transit"' \
+    listBatchStock -p "material_id=$sealant" -p in_transit=true
+  expect "the lots in transit" "$(field '[.items[] | "\(.storage_location_code) \(.batch_number) \(.quantity.value) \(.in_transit)"] | join(", ")')" "SL03 L2611A 8 true"
+  say "The tubes arrive; a goods receipt naming lot L2611B is refused, as the issue issued L2611A:"
+  refused 422 procurement.batch_not_issued postStockTransportGoodsReceipt -p "id=$order" -if-match "$tag" \
+    -body '{"items": [{"item_no": 1, "batch_number": "L2611B"}]}'
+  api 200 '"order \(.number): \(.status), goods receipt \(.receipt_document_number)"' postStockTransportGoodsReceipt -p "id=$order" -if-match "$tag" \
+    -body '{"items": [{"item_no": 1, "batch_number": "L2611A"}]}'
+  expect "the received order" "$(field .status)" received
+  api 200 '.items[] | "  \(.plant_code)/\(.storage_location_code) batch \(.batch_number) (expires \(.expiry_date)): \(.quantity.value) \(.quantity.unit)"' \
+    listBatchStock -p "material_id=$sealant" -p "storage_location_id=$MONTREAL_STORE"
+  expect "the Montreal store's lots" "$(field '[.items[] | "\(.batch_number) \(.quantity.value) \(.expiry_date)"] | join(", ")')" "L2611A 8 2027-05-01"
+  QUIET=1 api 200 '' listBatchStock -p "material_id=$sealant" -p in_transit=true
+  expect "the lots in transit after the receipt" "$(field '.items | length')" 0
+  QUIET=1 api 200 '' listBatchStock -p "material_id=$sealant" -p "storage_location_id=$MAIN_STORE"
+  expect "the main store's lots" "$(field '[.items[] | "\(.batch_number) \(.quantity.value)"] | sort | join(", ")')" "L2608E 5, L2611A 12, L2611B 20"
 }
 
 # batch_expiry is S2f3 (ADR-0082 As built S2f3), part of step 149: Ada
@@ -18833,20 +18885,23 @@ replenish_lots() {
 # step_intercompany_transport is S2i1 (ADR-0082 As built S2i,
 # plan-supply-chain.md §S2i): Ada gives the UAE company, Maple Gulf Trading,
 # the accounts its stock is valued and issued on, a tier 4 change. Mira
-# creates the DL-1 desk lamp, kept in the Sharjah warehouse (step 148) and
-# Toronto's main store; Ines values it in both, Wade enters 50 in Sharjah.
+# creates the DL-1 desk lamp, managed in batches, kept in the Sharjah
+# warehouse (step 148) and Toronto's main store; Ines values it in both,
+# Wade enters 50 of lot DL2611 in Sharjah.
 # Alex records Maple Gulf Trading as a supplier of Maple, the group company
 # it is. Ben orders 20 lamps from it, supplied by the Sharjah warehouse, at
 # CAD 16.00, the transfer price; nothing is received before the supplying
 # company issues it. Wade posts the goods issue (643) of Maple Gulf
-# Trading out of Sharjah against its cost of goods sold, once; the order in
-# transit is not cancelled. Ben receives the lamps into Toronto at the
-# order price against GR/IR. Ruth bills the goods issue to Maple at that
+# Trading out of Sharjah against its cost of goods sold, once, naming the
+# lot (S2f4; one naming none is refused); the order in transit is not
+# cancelled. Ben receives the lamps into Toronto at the order price
+# against GR/IR under the same lot; a receipt naming another lot is
+# refused. Ruth bills the goods issue to Maple at that
 # price (S2i2, intercompany_billing); Alex enters the billing as Maple's
 # supplier invoice and posts it, clearing GR/IR (S2i3,
 # intercompany_invoice). Each company's entry balances.
 step_intercompany_transport() {
-  heading "Step 155 — Intercompany stock transport order: Maple orders desk lamps from Maple Gulf Trading's Sharjah warehouse; the UAE company's goods issue (643) takes them out of its stock against its cost of goods sold, and Maple's goods receipt takes them in at the order price, the transfer price, against GR/IR; the UAE company bills the goods issue to Maple at that price as its customer invoice, once, and Maple enters the billing as its supplier invoice, once, clearing GR/IR; each company's entry balances"
+  heading "Step 155 — Intercompany stock transport order: Maple orders desk lamps from Maple Gulf Trading's Sharjah warehouse; the UAE company's goods issue (643) takes them out of its stock against its cost of goods sold, naming their lot, and Maple's goods receipt takes them in under the same lot (another refused) at the order price, the transfer price, against GR/IR; the UAE company bills the goods issue to Maple at that price as its customer invoice, once, and Maple enters the billing as its supplier invoice, once, clearing GR/IR; each company's entry balances"
   local ae base cr warehouse store lamp recon term sister po tag doc entry receipt
   [ -n "$PLANT" ] && [ -n "$MAIN_STORE" ] || fail "step 122's plant and storage locations are not there"
   accounts
@@ -18874,9 +18929,10 @@ step_intercompany_transport() {
   QUIET=1 api 200 '' listAccounts -p "legal_entity_id=$ae" -p page_size=200
   cp "$WORK/last.json" "$WORK/ae-accounts.json"
   as mira
-  say "Mira creates the DL-1 desk lamp, kept in the Sharjah warehouse and in Toronto's main store; Priya approves it:"
-  api 201 '"material \(.number) \(.description): \([.plants[] | .plant_code] | join(", "))"' createMaterial -body "{\"legal_entity_id\": \"$LE\",
-      \"description\": \"Desk lamp DL-1\", \"base_unit\": \"EA\", \"material_type\": \"trading_good\", \"material_group\": \"FURNITURE\",
+  say "Mira creates the DL-1 desk lamp, managed in batches, kept in the Sharjah warehouse and in Toronto's main store; Priya"
+  say "approves it:"
+  api 201 '"material \(.number) \(.description): \([.plants[] | .plant_code] | join(", ")), batch-managed \(.batch_managed)"' createMaterial -body "{\"legal_entity_id\": \"$LE\",
+      \"description\": \"Desk lamp DL-1\", \"base_unit\": \"EA\", \"material_type\": \"trading_good\", \"material_group\": \"FURNITURE\", \"batch_managed\": true,
       \"plants\": [{\"plant_id\": \"$warehouse\", \"storage_location_ids\": [\"$store\"]}, {\"plant_id\": \"$PLANT\", \"storage_location_ids\": [\"$MAIN_STORE\"]}]}"
   lamp=$(field .id)
   approve priya "$(material_request "$lamp")" "Lamps from our Sharjah warehouse."
@@ -18887,9 +18943,11 @@ step_intercompany_transport() {
   QUIET=1 api 201 '' createMaterialValuation -body "{\"material_id\": \"$lamp\", \"plant_id\": \"$PLANT\", \"valuation_class\": \"3100\",
       \"price_control\": \"moving_average\", \"price\": {\"amount\": \"15.00\", \"currency\": \"CAD\"}}"
   as wade
-  say "Wade enters 50 lamps on the Sharjah store's shelves (561), worth AED 2,000.00:"
+  say "Wade enters 50 lamps of lot DL2611 on the Sharjah store's shelves (561), worth AED 2,000.00:"
+  api 201 '"batch \(.number) of \(.material_number): made \(.manufacture_date)"' createBatch -body "{\"material_id\": \"$lamp\", \"number\": \"DL2611\",
+      \"manufacture_date\": \"2026-11-01\"}"
   QUIET=1 api 201 '' createMaterialDocument -body "{\"movement_type\": \"561\", \"items\": [{\"material_id\": \"$lamp\", \"plant_id\": \"$warehouse\",
-      \"storage_location_id\": \"$store\", \"quantity\": {\"value\": \"50\", \"unit\": \"EA\"}}]}"
+      \"storage_location_id\": \"$store\", \"batch_id\": \"$(field .id)\", \"quantity\": {\"value\": \"50\", \"unit\": \"EA\"}}]}"
   as ben
   QUIET=1 api 200 '' getBusinessPartner -p "id=$SUPPLIER"
   recon=$(field ".supplier_companies[] | select(.legal_entity_id == \"$LE\") | .reconciliation_account_id")
@@ -18929,15 +18987,19 @@ step_intercompany_transport() {
   api 200 '.items[] | "  purchase order \(.document_number) of \(if .legal_entity_id == "'"$LE"'" then "'"$CC"'" else .legal_entity_id end), supplied by \(.supplying_plant_code)"' listPurchaseOrders \
     -p "supplying_plant_id=$warehouse" -p issued=false
   expect "the orders to issue" "$(field '[.items[] | .id] | join(" ")')" "$po"
-  say "He posts the order's goods issue at the version Ben read: one material document of $AE (643), out of the Sharjah"
-  say "store, valued at its moving price:"
+  say "His goods issue names the lot the lamps leave from; one naming none is refused:"
+  refused 422 inventory.batch_required postIntercompanyGoodsIssue -p "id=$po" -if-match "$tag" \
+    -body "{\"items\": [{\"po_item_no\": 1, \"storage_location_id\": \"$store\"}]}"
+  expect "the refusal's field" "$(field '.errors[0].field')" "items[0].batch_number"
+  say "He posts the order's goods issue at the version Ben read: one material document of $AE (643), out of lot DL2611 in"
+  say "the Sharjah store, valued at its moving price:"
   api 200 '"purchase order \(.document_number): goods issue \(.issue_document_number) on \(.issue_date)"' postIntercompanyGoodsIssue -p "id=$po" \
-    -if-match "$tag" -body "{\"items\": [{\"po_item_no\": 1, \"storage_location_id\": \"$store\"}]}"
+    -if-match "$tag" -body "{\"items\": [{\"po_item_no\": 1, \"storage_location_id\": \"$store\", \"batch_number\": \"DL2611\"}]}"
   doc=$(field .issue_document_id)
   tag=$ETAG
-  api 200 '"material document \(.number) (\(.movement_type) \(.movement_type_name)), reference \(.reference)", (.lines[] | "  line \(.line_no): \(.plant_code)/\(.storage_location_code) \(.quantity.value) \(.quantity.unit), worth \(.amount.amount) \(.amount.currency)")' \
+  api 200 '"material document \(.number) (\(.movement_type) \(.movement_type_name)), reference \(.reference)", (.lines[] | "  line \(.line_no): \(.plant_code)/\(.storage_location_code) batch \(.batch_number) \(.quantity.value) \(.quantity.unit), worth \(.amount.amount) \(.amount.currency)")' \
     getMaterialDocument -p "id=$doc"
-  expect "the issue" "$(field '"\(.movement_type) \(.legal_entity_id) \([.lines[] | "\(.quantity.value):\(.amount.amount)"] | join(" "))"')" "643 $ae -20:-800.00"
+  expect "the issue" "$(field '"\(.movement_type) \(.legal_entity_id) \([.lines[] | "\(.batch_number):\(.quantity.value):\(.amount.amount)"] | join(" "))"')" "643 $ae DL2611:-20:-800.00"
   entry=$(field .journal_entry_id)
   say "Its entry (WA) moves the lamps' value from Maple Gulf Trading's stock (1500) to its cost of goods sold (5000):"
   api 200 '.lines[] | "  \(.account_id): \(.amount.amount) \(.amount.currency)"' getJournalEntry -p "id=$entry"
@@ -18948,15 +19010,19 @@ step_intercompany_transport() {
   expect "the lamps' stock" "$(field '[.items[] | "\(.plant_code)/\(.storage_location_code) \(.quantity.value)"] | join(", ")')" "P300/SL01 30"
   say "The order is issued once:"
   refused 409 procurement.intercompany_issued postIntercompanyGoodsIssue -p "id=$po" -if-match "$tag" \
-    -body "{\"items\": [{\"po_item_no\": 1, \"storage_location_id\": \"$store\"}]}"
+    -body "{\"items\": [{\"po_item_no\": 1, \"storage_location_id\": \"$store\", \"batch_number\": \"DL2611\"}]}"
   as ben
   say "An order whose goods are in transit is not cancelled:"
   refused 409 procurement.order_in_transit cancelPurchaseOrder -p "id=$po" -if-match "$tag"
-  say "The lamps arrive in Toronto; Ben posts the goods receipt: its WE entry puts them on Maple's stock at the order"
-  say "price, CAD 320.00, against GR/IR:"
-  api 201 '"goods receipt \(.document_number): material document \(.material_document_number), journal entry \(.journal_entry_id)"' postGoodsReceipt \
+  say "The lamps arrive in Toronto; a goods receipt naming lot DL2612 is refused, as the goods issue issued DL2611:"
+  refused 422 procurement.batch_not_issued postGoodsReceipt -body "{\"legal_entity_id\": \"$LE\", \"document_date\": \"$TODAY\", \"posting_date\": \"$TODAY\",
+      \"items\": [{\"purchase_order_id\": \"$po\", \"po_item_no\": 1, \"quantity\": {\"value\": \"20\", \"unit\": \"EA\"}, \"batch\": {\"number\": \"DL2612\"}}]}"
+  say "Ben posts the goods receipt naming DL2611: its WE entry puts the lamps on Maple's stock at the order price, CAD 320.00,"
+  say "against GR/IR, under the same lot:"
+  api 201 '"goods receipt \(.document_number): material document \(.material_document_number), journal entry \(.journal_entry_id)", (.items[] | "  item \(.item_no): batch \(.batch_number) \(.quantity.value) \(.quantity.unit)")' postGoodsReceipt \
     -body "{\"legal_entity_id\": \"$LE\", \"document_date\": \"$TODAY\", \"posting_date\": \"$TODAY\", \"items\": [
-      {\"purchase_order_id\": \"$po\", \"po_item_no\": 1, \"quantity\": {\"value\": \"20\", \"unit\": \"EA\"}}]}"
+      {\"purchase_order_id\": \"$po\", \"po_item_no\": 1, \"quantity\": {\"value\": \"20\", \"unit\": \"EA\"}, \"batch\": {\"number\": \"DL2611\"}}]}"
+  expect "the receipt's lot" "$(field '[.items[] | .batch_number] | join(" ")')" DL2611
   receipt=$(field .journal_entry_id)
   api 200 '.lines[] | "  \(.account_id | acct): \(.amount.amount) \(.amount.currency)"' getJournalEntry -p "id=$receipt"
   expect "the receipt's entry" "$(field '[.lines[] | .amount.amount] | sort | join(" ")')" "-320.00 320.00"
@@ -18965,6 +19031,9 @@ step_intercompany_transport() {
   QUIET=1 api 200 '' listStock -p "material_id=$lamp"
   expect "the lamps' stock after the receipt" "$(field '[.items[] | "\(.plant_code)/\(.storage_location_code) \(.quantity.value)"] | sort | join(", ")')" \
     "P100/SL01 20, P300/SL01 30"
+  QUIET=1 api 200 '' listBatchStock -p "material_id=$lamp"
+  expect "the lamps' lots" "$(field '[.items[] | "\(.plant_code)/\(.storage_location_code) \(.batch_number) \(.quantity.value)"] | sort | join(", ")')" \
+    "P100/SL01 DL2611 20, P300/SL01 DL2611 30"
   intercompany_billing "$ae" "$po" "$sister"
   passed
 }

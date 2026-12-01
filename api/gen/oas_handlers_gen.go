@@ -82783,9 +82783,12 @@ func (s *Server) handleListBankStatementsRequest(args [0]string, argsEscaped boo
 // The stock of batches by plant and storage location in the companies the caller may act in (ADR-0082
 // As built S2f; SAP MCHB, MMBE's batch view), now, in the material's base unit, by stock type (S1c3):
 // the batches of a batch-managed material at a location add up to its stock there (`listStock`), each
-// stock type of its own. A batch with no stock of any type at a location is left out. Filtered by
-// material, plant, storage location, batch and the stock type a batch holds; in the order each batch's
-// stock was first moved. Sortable by: `created_at`.
+// stock type of its own. A batch with no stock of any type at a location is left out. With
+// `in_transit=true` it is instead the stock of batches in transit to a storage location of a plant by
+// a stock transport order's goods issue (ADR-0082 As built S2f4), which no location holds yet:
+// unrestricted, its other types `0`. Filtered by material, plant, storage location, batch and the
+// stock type a batch holds; in the order each batch's stock was first moved. Sortable by:
+// `created_at`.
 //
 // GET /v1/batch-stock
 func (s *Server) handleListBatchStockRequest(args [0]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
@@ -82946,6 +82949,10 @@ func (s *Server) handleListBatchStockRequest(args [0]string, argsEscaped bool, w
 					Name: "stock_type",
 					In:   "query",
 				}: params.StockType,
+				{
+					Name: "in_transit",
+					In:   "query",
+				}: params.InTransit,
 				{
 					Name: "page_size",
 					In:   "query",
@@ -122163,7 +122170,9 @@ func (s *Server) handlePostExpenseReportRequest(args [1]string, argsEscaped bool
 
 // handlePostGoodsReceiptRequest handles postGoodsReceipt operation.
 //
-// Posts a goods receipt (101) against released purchase order items, or a return to the supplier (122,
+// Posts a goods receipt (101) against released purchase order items (an intercompany stock transport
+// order's item of a batch-managed material receives the batch its goods issue issued, 422
+// `procurement.batch_not_issued` naming it; ADR-0082 As built S2f4), or a return to the supplier (122,
 // with `reason`) of goods received on released or closed orders: never more than was received (409
 // `procurement.return_exceeds_receipts`). A return posts Dr GR/IR / Cr the order item's account at the
 // item's valuation price on orders valued `gr_ir` (event `GoodsReturned`). Insert-only; corrections
@@ -122416,9 +122425,15 @@ func (s *Server) handlePostGoodsReceiptRequest(args [0]string, argsEscaped bool,
 // `inventory.plant_not_extended`, `inventory.storage_location_not_extended`), valued there (422
 // `inventory.no_valuation`), its quantity exact in its base unit (422 `inventory.inexact_quantity`),
 // the location's stock enough (409 `inventory.insufficient_stock`) and counted by no open physical
-// inventory document (409 `inventory.posting_blocked`). The issue takes the stock's value as an issue
-// does and posts it in one WA journal entry of the supplying company, Dr the valuation class's cost of
-// goods sold account, Cr its stock account (422 `inventory.no_inventory_account`; the ledger's
+// inventory document (409 `inventory.posting_blocked`). An item of a batch-managed material names the
+// batch it leaves from by number (`batch_number`; ADR-0082 As built S2f4; a batch of its material, 422
+// `inventory.batch_invalid`; none for another material, 422 `inventory.batch_not_allowed`; required
+// for one, 422 `inventory.batch_required`), its stock there enough (409
+// `inventory.insufficient_stock`) and, where the supplying company checks batch expiry, not expired
+// before the posting's day (422 `inventory.batch_expired`); the receiving company's goods receipt
+// names the same batch (422 `procurement.batch_not_issued`). The issue takes the stock's value as an
+// issue does and posts it in one WA journal entry of the supplying company, Dr the valuation class's
+// cost of goods sold account, Cr its stock account (422 `inventory.no_inventory_account`; the ledger's
 // refusals, such as 422 `ledger.period_not_open`). The goods are then in neither company's stock until
 // the receiving company posts their goods receipt against the order (`postGoodsReceipt`, at the order
 // price against GR/IR, at most what was issued). The caller acts in both companies: the order's (404
@@ -124040,9 +124055,16 @@ func (s *Server) handlePostRevaluationRunRequest(args [0]string, argsEscaped boo
 // an issue does, and the stock in transit is worth what it took (at a standard price in the receiving
 // plant, its quantity at the price, the rest a price difference), posted in one WA journal entry
 // between the valuation classes' stock accounts (422 `inventory.no_inventory_account`; the ledger's
-// refusals, such as 422 `ledger.period_not_open`). The order is `in_transit`. Audited, and published
-// as MaterialDocumentPosted. A retry with the same `Idempotency-Key` answers the order as it left it.
-// Human-only (`x-agent: false`).
+// refusals, such as 422 `ledger.period_not_open`). An item of a batch-managed material names the batch
+// it leaves from by number in the body (ADR-0082 As built S2f4; each item once and only an item of the
+// order, 422 `procurement.stock_transport_batch_item`; a batch of its material, 422
+// `inventory.batch_invalid`; none for another material, 422 `inventory.batch_not_allowed`; required
+// for one, 422 `inventory.batch_required`), as an outbound delivery's goods issue names it: the
+// batch's stock there enough (409 `inventory.insufficient_stock`), and, where the company checks batch
+// expiry, not expired before the posting's day (422 `inventory.batch_expired`). Its line in transit
+// carries the same batch (`listBatchStock?in_transit=true`). The order is `in_transit`. Audited, and
+// published as MaterialDocumentPosted. A retry with the same `Idempotency-Key` answers the order as it
+// left it. Human-only (`x-agent: false`).
 //
 // POST /v1/stock-transport-orders/{id}:postGoodsIssue
 func (s *Server) handlePostStockTransportGoodsIssueRequest(args [1]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
@@ -124172,6 +124194,21 @@ func (s *Server) handlePostStockTransportGoodsIssueRequest(args [1]string, argsE
 	}
 
 	var rawBody []byte
+	request, rawBody, close, err := s.decodePostStockTransportGoodsIssueRequest(r)
+	if err != nil {
+		err = &ogenerrors.DecodeRequestError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeRequest", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+	defer func() {
+		if err := close(); err != nil {
+			recordError("CloseRequest", err)
+		}
+	}()
 
 	var response PostStockTransportGoodsIssueRes
 	if m := s.cfg.Middleware; m != nil {
@@ -124180,7 +124217,7 @@ func (s *Server) handlePostStockTransportGoodsIssueRequest(args [1]string, argsE
 			OperationName:    PostStockTransportGoodsIssueOperation,
 			OperationSummary: "Post the goods issue of a stock transport order",
 			OperationID:      "postStockTransportGoodsIssue",
-			Body:             nil,
+			Body:             request,
 			RawBody:          rawBody,
 			Params: middleware.Parameters{
 				{
@@ -124200,7 +124237,7 @@ func (s *Server) handlePostStockTransportGoodsIssueRequest(args [1]string, argsE
 		}
 
 		type (
-			Request  = struct{}
+			Request  = OptStockTransportGoodsMovement
 			Params   = PostStockTransportGoodsIssueParams
 			Response = PostStockTransportGoodsIssueRes
 		)
@@ -124213,12 +124250,12 @@ func (s *Server) handlePostStockTransportGoodsIssueRequest(args [1]string, argsE
 			mreq,
 			unpackPostStockTransportGoodsIssueParams,
 			func(ctx context.Context, request Request, params Params) (response Response, err error) {
-				response, err = s.h.PostStockTransportGoodsIssue(ctx, params)
+				response, err = s.h.PostStockTransportGoodsIssue(ctx, request, params)
 				return response, err
 			},
 		)
 	} else {
-		response, err = s.h.PostStockTransportGoodsIssue(ctx, params)
+		response, err = s.h.PostStockTransportGoodsIssue(ctx, request, params)
 	}
 	if err != nil {
 		defer recordError("Internal", err)
@@ -124247,9 +124284,15 @@ func (s *Server) handlePostStockTransportGoodsIssueRequest(args [1]string, argsE
 // (422 `inventory.storage_location_not_extended`; a material blocked since the issue is still
 // received), and no open physical inventory document counting it there (409
 // `inventory.posting_blocked`). It stays in the receiving plant's valuation, so it moves no value and
-// posts no journal entry. The order is `received` and changes no more. Audited, and published as
-// MaterialDocumentPosted. A retry with the same `Idempotency-Key` answers the order as it left it.
-// Human-only (`x-agent: false`).
+// posts no journal entry. An item of a batch-managed material names the batch it receives by number in
+// the body (ADR-0082 As built S2f4; each item once and only an item of the order, 422
+// `procurement.stock_transport_batch_item`; required for one, 422 `inventory.batch_required`; none for
+// another material, 422 `inventory.batch_not_allowed`), the batch its goods issue put in transit (422
+// `procurement.batch_not_issued` naming the batch issued): it leaves the batch's stock in transit and
+// enters the batch's stock at the receiving storage location under the same batch, with the batch's
+// dates (a batch is the material's, not a plant's). The order is `received` and changes no more.
+// Audited, and published as MaterialDocumentPosted. A retry with the same `Idempotency-Key` answers
+// the order as it left it. Human-only (`x-agent: false`).
 //
 // POST /v1/stock-transport-orders/{id}:postGoodsReceipt
 func (s *Server) handlePostStockTransportGoodsReceiptRequest(args [1]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
@@ -124379,6 +124422,21 @@ func (s *Server) handlePostStockTransportGoodsReceiptRequest(args [1]string, arg
 	}
 
 	var rawBody []byte
+	request, rawBody, close, err := s.decodePostStockTransportGoodsReceiptRequest(r)
+	if err != nil {
+		err = &ogenerrors.DecodeRequestError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeRequest", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+	defer func() {
+		if err := close(); err != nil {
+			recordError("CloseRequest", err)
+		}
+	}()
 
 	var response PostStockTransportGoodsReceiptRes
 	if m := s.cfg.Middleware; m != nil {
@@ -124387,7 +124445,7 @@ func (s *Server) handlePostStockTransportGoodsReceiptRequest(args [1]string, arg
 			OperationName:    PostStockTransportGoodsReceiptOperation,
 			OperationSummary: "Post the goods receipt of a stock transport order",
 			OperationID:      "postStockTransportGoodsReceipt",
-			Body:             nil,
+			Body:             request,
 			RawBody:          rawBody,
 			Params: middleware.Parameters{
 				{
@@ -124407,7 +124465,7 @@ func (s *Server) handlePostStockTransportGoodsReceiptRequest(args [1]string, arg
 		}
 
 		type (
-			Request  = struct{}
+			Request  = OptStockTransportGoodsMovement
 			Params   = PostStockTransportGoodsReceiptParams
 			Response = PostStockTransportGoodsReceiptRes
 		)
@@ -124420,12 +124478,12 @@ func (s *Server) handlePostStockTransportGoodsReceiptRequest(args [1]string, arg
 			mreq,
 			unpackPostStockTransportGoodsReceiptParams,
 			func(ctx context.Context, request Request, params Params) (response Response, err error) {
-				response, err = s.h.PostStockTransportGoodsReceipt(ctx, params)
+				response, err = s.h.PostStockTransportGoodsReceipt(ctx, request, params)
 				return response, err
 			},
 		)
 	} else {
-		response, err = s.h.PostStockTransportGoodsReceipt(ctx, params)
+		response, err = s.h.PostStockTransportGoodsReceipt(ctx, request, params)
 	}
 	if err != nil {
 		defer recordError("Internal", err)

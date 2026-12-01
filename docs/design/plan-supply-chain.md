@@ -1704,6 +1704,27 @@ storage location's.
   `inventory.batch_expired` whichever stock type holds it; expired stock
   moves between stock types and goes back to the supplier; step 149
   switches the check off again after it (ADR-0082 As built S2f3).
+- **S2f4 Batches in stock transport orders** (lane stobatch, 2026-12-01;
+  split from the batch variants, decided by default, ADR-0082 As built
+  S2f4). **Adds:** a stock transport order and an intercompany one of a
+  batch-managed material (refused until now); an optional body on
+  `POST /v1/stock-transport-orders/{id}:postGoodsIssue` and
+  `:postGoodsReceipt` naming each item's batch by number, and
+  `batch_number` on `:postIntercompanyGoodsIssue`'s items, checked as a
+  delivery's goods issue is (an expired batch refused where the company
+  checks expiry); the stock in transit keeps the batch
+  (`inventory.transit_batch_stock`, `GET /v1/batch-stock?in_transit=true`);
+  the receipt takes in the batch issued, under the same batch with its
+  dates, and is refused naming another (422
+  `procurement.batch_not_issued`). **Acceptance:** a batch-managed item's
+  goods issue naming no batch is refused; the batch leaves the supplying
+  store, is in transit under it and is received under it, the batches
+  adding up to the stock at each store and in transit; a receipt naming
+  another batch moves nothing; an intercompany receipt's reversal (102)
+  takes the batch out again. **Later:** the batch variants left (a batch
+  split in a stock transport order's item, counts, the SAP take-over,
+  WMS-reported movements, batch determination (FEFO), 309 and the others
+  listed above), the reversals of either side (S2h, S2i Later).
 
 ### S2g Serial numbers
 
