@@ -13,6 +13,7 @@ import (
 	"github.com/mustie7iy/agentic-erp/internal/ledger"
 	"github.com/mustie7iy/agentic-erp/internal/money"
 	"github.com/mustie7iy/agentic-erp/internal/platform/problem"
+	"github.com/mustie7iy/agentic-erp/internal/platform/reqctx"
 )
 
 func code(err error) string { return problem.From(err).Code }
@@ -232,5 +233,31 @@ func TestLedgerOfAGroup(t *testing.T) {
 	totals, err := ledgerTotals(rows)
 	if err != nil || totals.values[2] != int64(2) {
 		t.Errorf("transactions: got %v (%v) of %v, want 2", totals.values, err, keys)
+	}
+}
+
+// TestAuditReadsNeedARequest: the audit file's own reads, which its
+// handlers and writer call inside a unit of work, refuse to run outside
+// one.
+func TestAuditReadsNeedARequest(t *testing.T) {
+	ctx, e := context.Background(), &Endpoints{}
+	for name, read := range map[string]func() error{
+		"the registration": func() error {
+			_, err := e.auditRegistration(ctx, uuid.New())
+			return err
+		},
+		"the file's scope": func() error {
+			_, err := e.auditScope(ctx, AuditFile{})
+			return err
+		},
+		"the countries' names": func() error {
+			return (&fafLister{e: e}).countryNames(ctx, []string{"AE"})
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			if err := read(); !errors.Is(err, reqctx.ErrOutsideRequest) {
+				t.Errorf("got %v, want reqctx.ErrOutsideRequest", err)
+			}
+		})
 	}
 }

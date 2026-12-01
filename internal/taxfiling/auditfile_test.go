@@ -5,6 +5,8 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"log/slog"
+	"math"
 	"os"
 	"path/filepath"
 	"slices"
@@ -22,9 +24,11 @@ import (
 	"github.com/mustie7iy/agentic-erp/internal/countrypack"
 	"github.com/mustie7iy/agentic-erp/internal/identity"
 	"github.com/mustie7iy/agentic-erp/internal/ledger"
+	"github.com/mustie7iy/agentic-erp/internal/money"
 	"github.com/mustie7iy/agentic-erp/internal/payables"
 	"github.com/mustie7iy/agentic-erp/internal/platform/blobstore"
 	"github.com/mustie7iy/agentic-erp/internal/platform/database"
+	"github.com/mustie7iy/agentic-erp/internal/platform/fieldcrypt"
 	"github.com/mustie7iy/agentic-erp/internal/platform/fixture"
 	"github.com/mustie7iy/agentic-erp/internal/platform/outbox"
 	"github.com/mustie7iy/agentic-erp/internal/platform/pagination"
@@ -800,6 +804,141 @@ func TestAuditReadsOutsideARequest(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			if err := read(); err == nil {
 				t.Error("got no error, want one")
+			}
+		})
+	}
+}
+
+// alteredSources is the audit file's sources listing a case's purchases,
+// supplies or ledger lines instead, where it gives them.
+type alteredSources struct {
+	taxfiling.AuditSources
+	purchases, supplies []taxfiling.TaxDocument
+	ledger              []taxfiling.LedgerLine
+}
+
+func (a *alteredSources) Purchases(ctx context.Context, company uuid.UUID, from, to time.Time) ([]taxfiling.TaxDocument, error) {
+	if a.purchases != nil {
+		return a.purchases, nil
+	}
+	return a.AuditSources.Purchases(ctx, company, from, to)
+}
+
+func (a *alteredSources) Supplies(ctx context.Context, company uuid.UUID, from, to time.Time) ([]taxfiling.TaxDocument, error) {
+	if a.supplies != nil {
+		return a.supplies, nil
+	}
+	return a.AuditSources.Supplies(ctx, company, from, to)
+}
+
+func (a *alteredSources) Ledger(ctx context.Context, companies []uuid.UUID, from, to time.Time, fn func(taxfiling.LedgerLine) error) error {
+	if a.ledger == nil {
+		return a.AuditSources.Ledger(ctx, companies, from, to, fn)
+	}
+	for _, line := range a.ledger {
+		if err := fn(line); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// march10 is the day the altered documents and lines are dated on.
+var march10 = time.Date(2026, 3, 10, 0, 0, 0, 0, time.UTC)
+
+// document is a document of 5000 dated 10 March, without tax items, with
+// one line of the net amount, no tax, at the tax code.
+func document(partner uuid.UUID, currency string, net money.Minor, code string) taxfiling.TaxDocument {
+	var none money.Minor
+	return taxfiling.TaxDocument{ID: uuid.New(), Number: "X-" + code, DocumentNumber: "X-" + code, Date: march10, PartnerID: partner,
+		Currency: currency, Exponent: 2, Lines: []taxfiling.TaxDocumentLine{{No: 1, Description: "Line", Net: net, Tax: &none, Code: code}}}
+}
+
+// ledgerLine is a line of 5000's journal entry number on the account,
+// posted on 10 March, of the amount, with the partner if any.
+func (s *ae) ledgerLine(number, account string, amount money.Minor, partner *uuid.UUID) taxfiling.LedgerLine {
+	return taxfiling.LedgerLine{AuditLine: ledger.AuditLine{LegalEntityID: s.le, FiscalYear: 2026, PostingDate: march10, DocumentNumber: number,
+		DocType: "DR", AccountNumber: account, AccountName: "Account " + account, PartnerID: partner, AmountLocal: amount},
+		SourceType: taxfiling.SourceJournal}
+}
+
+// TestAuditFileWriterRefuses: what the file cannot hold (a document's
+// values in AED not known; a table's totals, an account's running balance
+// or an amount out of the file's range) fails the file with the problem,
+// logged and shown on the file; what the writer cannot read (the
+// registration's number, a company, a ledger line's partner) leaves the
+// file queued and fails the round; a ledger line's partner of a country
+// already named is written with its name.
+func TestAuditFileWriterRefuses(t *testing.T) {
+	huge := money.Minor(math.MaxInt64/2 + 1)
+	other, err := fieldcrypt.NewLocalMaster("test", []byte(strings.Repeat("o", 32)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, c := range map[string]struct {
+		change func(s *ae, w *taxfiling.AuditFileWriter, src *alteredSources)
+		want   string
+	}{
+		"a document's values in AED not known": {change: func(s *ae, _ *taxfiling.AuditFileWriter, src *alteredSources) {
+			src.supplies = []taxfiling.TaxDocument{document(s.customer, "USD", 10000, "Z0")}
+		}, want: "failed tax.audit_file_aed_unknown"},
+		"the purchase listing's totals out of range": {change: func(s *ae, _ *taxfiling.AuditFileWriter, src *alteredSources) {
+			src.purchases = []taxfiling.TaxDocument{document(s.supplier, "AED", huge, "V5"), document(s.supplier, "AED", huge, "V5")}
+		}, want: "failed tax.audit_file_amount_not_representable"},
+		"the supply listing's totals out of range": {change: func(s *ae, _ *taxfiling.AuditFileWriter, src *alteredSources) {
+			src.supplies = []taxfiling.TaxDocument{document(s.customer, "AED", huge, "Z0"), document(s.customer, "AED", huge, "Z0")}
+		}, want: "failed tax.audit_file_amount_not_representable"},
+		"the general ledger's totals out of range": {change: func(s *ae, _ *taxfiling.AuditFileWriter, src *alteredSources) {
+			src.ledger = []taxfiling.LedgerLine{s.ledgerLine("100000", "400000", huge, nil), s.ledgerLine("100001", "520000", huge, nil)}
+		}, want: "failed tax.audit_file_amount_not_representable"},
+		"an account's running balance out of range": {change: func(s *ae, _ *taxfiling.AuditFileWriter, src *alteredSources) {
+			src.ledger = []taxfiling.LedgerLine{s.ledgerLine("100000", "400000", huge, nil), s.ledgerLine("100001", "400000", huge, nil)}
+		}, want: "failed tax.audit_file_amount_not_representable"},
+		"an amount past the file's digits": {change: func(s *ae, _ *taxfiling.AuditFileWriter, src *alteredSources) {
+			src.ledger = []taxfiling.LedgerLine{s.ledgerLine("100000", "400000", huge, nil)}
+		}, want: "failed tax.audit_file_amount_not_representable"},
+		"a ledger line's partner not found": {change: func(s *ae, _ *taxfiling.AuditFileWriter, src *alteredSources) {
+			nobody := uuid.New()
+			src.ledger = []taxfiling.LedgerLine{s.ledgerLine("100000", "400000", 100, &nobody)}
+		}, want: taxfiling.AuditFileQueued},
+		"the registration's number not opened": {change: func(_ *ae, w *taxfiling.AuditFileWriter, _ *alteredSources) {
+			w.Endpoints.Keys = &fieldcrypt.Keyring{Masters: []fieldcrypt.Master{other}, AppRole: "erp_app"}
+		}, want: taxfiling.AuditFileQueued},
+		"a company not found": {change: func(_ *ae, w *taxfiling.AuditFileWriter, _ *alteredSources) {
+			w.Endpoints.LegalEntities = noEntities{}
+		}, want: taxfiling.AuditFileQueued},
+		"a ledger line's partner of a country named": {change: func(s *ae, _ *taxfiling.AuditFileWriter, src *alteredSources) {
+			src.purchases = []taxfiling.TaxDocument{document(s.supplier, "AED", 10000, "V5")}
+			src.ledger = []taxfiling.LedgerLine{s.ledgerLine("100000", "400000", 100, &s.customer), s.ledgerLine("100000", "520000", -100, nil)}
+		}, want: taxfiling.AuditFileReady},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s := aeSetup(t)
+			_, id := s.generate(t)
+			w := s.writer(t)
+			var logged strings.Builder
+			w.Log = slog.New(slog.NewTextHandler(&logged, nil))
+			src := &alteredSources{AuditSources: w.Endpoints.Sources}
+			c.change(s, w, src)
+			w.Endpoints.Sources = src
+			_, err := w.RunOnce(context.Background())
+			want(t, "the file", fileStatus(t, id), c.want)
+			switch c.want {
+			case taxfiling.AuditFileQueued:
+				if err == nil {
+					t.Error("the round: got no error, want one")
+				}
+			case taxfiling.AuditFileReady:
+				if got := s.content(t, id); !strings.Contains(got, ",Desert Rose Retail LLC,") {
+					t.Errorf("the file: got\n%s\nwant the ledger line's partner named", got)
+				}
+			default:
+				code := strings.TrimPrefix(c.want, "failed ")
+				if !strings.Contains(logged.String(), "code="+code) {
+					t.Errorf("the log: got %q, want the failure with %s", logged.String(), code)
+				}
+				got, _ := s.f.Must(200, "GET", "/v1/tax-audit-files/"+id, "", "")
+				want(t, "its failure code", got["failure_code"], any(code))
 			}
 		})
 	}
