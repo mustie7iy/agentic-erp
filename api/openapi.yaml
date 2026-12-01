@@ -24358,7 +24358,7 @@ paths:
       tags:
         - sales
       summary: Change a sales order
-      description: "Changes a `draft` or `confirmed` sales order in place (ADR-0067, As built T78d), at the version the caller read (`If-Match`): items' quantities and unit prices and the order's requested delivery date. The order is read under a row lock; a cancelled order is not changed (409 `sales.invalid_status`). Each item named by its number (422 `sales.unknown_order_item` naming `items[i].item_no`, once: 422 `sales.item_repeated`) takes the quantity given, in its own unit (422 `sales.unit_mismatch`), and the unit price given, in the order's currency, with its price unit; what is not given stays. A changed item is checked and priced again as an item given directly is (`createSalesOrder`), on the order's date: an entered price stays entered, an item priced from the price records takes the record valid on that date again, with the pricing procedure's discounts; its account, tax code and tax jurisdiction, which stay, are checked again on that date (422 `sales.account_not_postable`, `sales.unknown_tax_code`, `sales.tax_jurisdiction_required`, `sales.tax_jurisdiction_not_levied`). An item's quantity is never below what is delivered of it (422 `sales.quantity_below_delivered` naming `items[i].quantity.value`), and an item of which something is billed keeps its quantity and price (422 `sales.order_item_billed` naming `items[i]`): cancel the billing document first (`cancelBillingDocument`). A confirmed order's revenue contract (`getRevenueContract`) follows the change by itself, shortly after it (ADR-0068, As built T81e). `requested_delivery_date` is on or after the order's date (422 `sales.invalid_requested_delivery_date`); `null` clears it. From T78e a change also adds items (`new_items`), removes items with nothing delivered (`removed_items`) and changes the payment term while nothing of the order is billed (`payment_term_code`); a removed item is not changed again (422 `sales.order_item_removed`). A request that changes nothing is refused (422 `sales.nothing_changed`). The order's net value is the sum of its items' that stand again. A change that raises a confirmed order's net value checks the customer's credit for the increase, as a confirmation checks the order (`confirmSalesOrder`): an order that no longer fits the limit is blocked again (`credit_block` `blocked`, published as SalesOrderCreditBlocked), whatever an earlier release; a lower value leaves the block as it is. A confirmed order without a plant takes no item of a material kept in stock that the change adds or whose quantity it changes (422 `sales.plant_required` naming `plant_id`; product owner 2026-11-21): its availability could not be checked. A confirmed order with a plant has the items the change adds, and those whose quantity it changes, checked for availability again as a confirmation checks them (`confirmSalesOrder`, S2j): an item keeps what it had confirmed, up to its new quantity, and has more confirmed as far as the plant has it available, or in full on the material's replenishment lead time when the order, as changed, asks for delivery on or after the company's date today plus that lead time (S2j2), or, where its company confirms on a later date than asked for, sooner (S2j3): the rest then on the lead time's end from the change's day, a later schedule line. A change of the requested delivery date checks again, by the same rules, the items of a material with a replenishment lead time at the order's plant, whose confirmation the date decides (an item keeps at least what it had confirmed, so what is delivered or in an outbound delivery stays confirmed, and a part on the lead time keeps its day while it does not grow, and the open rest is confirmed in full, the rest on the lead time, when the new date reaches it, or in a later schedule line where the company confirms later); an item of a material without a lead time keeps what it has, and a cleared date checks nothing. An item a change does not check again keeps its later line on its day, and a date asked for on or after that day takes the line onto the requested date's. The change is kept, numbered within the order, with its reason and its values before and after (`listSalesOrderChanges`), and the order's `changes` counts it. Nothing is posted. Audited, and published as SalesOrderChanged. A retry with the same `Idempotency-Key` answers the changed order. Human-only (`x-agent: false`)."
+      description: "Changes a `draft` or `confirmed` sales order in place (ADR-0067, As built T78d), at the version the caller read (`If-Match`): items' quantities and unit prices and the order's requested delivery date. The order is read under a row lock; a cancelled order is not changed (409 `sales.invalid_status`). Each item named by its number (422 `sales.unknown_order_item` naming `items[i].item_no`, once: 422 `sales.item_repeated`) takes the quantity given, in its own unit (422 `sales.unit_mismatch`), and the unit price given, in the order's currency, with its price unit; what is not given stays. A changed item is checked and priced again as an item given directly is (`createSalesOrder`), on the order's date: an entered price stays entered, an item priced from the price records takes the record valid on that date again, with the pricing procedure's discounts; its account, tax code and tax jurisdiction, which stay, are checked again on that date (422 `sales.account_not_postable`, `sales.unknown_tax_code`, `sales.tax_jurisdiction_required`, `sales.tax_jurisdiction_not_levied`). An item's quantity is never below what is delivered of it (422 `sales.quantity_below_delivered` naming `items[i].quantity.value`), and an item of which something is billed keeps its quantity and price (422 `sales.order_item_billed` naming `items[i]`): cancel the billing document first (`cancelBillingDocument`). A confirmed order's revenue contract (`getRevenueContract`) follows the change by itself, shortly after it (ADR-0068, As built T81e). `requested_delivery_date` is on or after the order's date (422 `sales.invalid_requested_delivery_date`); `null` clears it. From T78e a change also adds items (`new_items`), removes items with nothing delivered (`removed_items`) and changes the payment term while nothing of the order is billed (`payment_term_code`); a removed item is not changed again (422 `sales.order_item_removed`). From T78f a change also rejects the undelivered rest of items of which something is delivered (`rejected_items`), each with a reason of the configuration (`sales.rejection_reasons`; SAP's reason for rejection, from memory): the item keeps what is delivered as its quantity and the value of it as a billing document values a delivered quantity (its net value × what is delivered ÷ what was ordered, rounded half away from zero), so the rest leaves the order's net value and is not delivered, billed, confirmed (its confirmed quantity cut to what is delivered, as a lower quantity cuts it), counted in the customer's credit exposure or the liquidity forecast, or followed by the revenue contract, as a lower quantity is not; the delivered and billed part stays as it is, and the item changes no more (422 `sales.order_item_rejected`). An item is rejected once, with something delivered, something open and nothing in an outbound delivery (422 `sales.order_item_not_rejectable`), with a configured reason (422 `sales.unknown_rejection_reason` naming `rejected_items[i].reason_code`). A request that changes nothing is refused (422 `sales.nothing_changed`). The order's net value is the sum of its items' that stand again. A change that raises a confirmed order's net value checks the customer's credit for the increase, as a confirmation checks the order (`confirmSalesOrder`): an order that no longer fits the limit is blocked again (`credit_block` `blocked`, published as SalesOrderCreditBlocked), whatever an earlier release; a lower value leaves the block as it is. A confirmed order without a plant takes no item of a material kept in stock that the change adds or whose quantity it changes (422 `sales.plant_required` naming `plant_id`; product owner 2026-11-21): its availability could not be checked. A confirmed order with a plant has the items the change adds, and those whose quantity it changes, checked for availability again as a confirmation checks them (`confirmSalesOrder`, S2j): an item keeps what it had confirmed, up to its new quantity, and has more confirmed as far as the plant has it available, or in full on the material's replenishment lead time when the order, as changed, asks for delivery on or after the company's date today plus that lead time (S2j2), or, where its company confirms on a later date than asked for, sooner (S2j3): the rest then on the lead time's end from the change's day, a later schedule line. A change of the requested delivery date checks again, by the same rules, the items of a material with a replenishment lead time at the order's plant, whose confirmation the date decides (an item keeps at least what it had confirmed, so what is delivered or in an outbound delivery stays confirmed, and a part on the lead time keeps its day while it does not grow, and the open rest is confirmed in full, the rest on the lead time, when the new date reaches it, or in a later schedule line where the company confirms later); an item of a material without a lead time keeps what it has, and a cleared date checks nothing. An item a change does not check again keeps its later line on its day, and a date asked for on or after that day takes the line onto the requested date's. The change is kept, numbered within the order, with its reason and its values before and after (`listSalesOrderChanges`), and the order's `changes` counts it. Nothing is posted. Audited, and published as SalesOrderChanged. A retry with the same `Idempotency-Key` answers the changed order. Human-only (`x-agent: false`)."
       x-permission: sales.order.write
       x-agent: false
       x-problem-codes:
@@ -24387,6 +24387,8 @@ paths:
         - sales.order_delivered
         - sales.order_item_billed
         - sales.order_item_delivered
+        - sales.order_item_not_rejectable
+        - sales.order_item_rejected
         - sales.order_item_removed
         - sales.order_needs_item
         - sales.plant_required
@@ -24399,6 +24401,7 @@ paths:
         - sales.unknown_currency
         - sales.unknown_order_item
         - sales.unknown_payment_term
+        - sales.unknown_rejection_reason
         - sales.unknown_tax_code
         - sales.unknown_unit
       parameters:
@@ -68457,6 +68460,10 @@ components:
             billed_quantity: {$ref: "#/components/schemas/Quantity", description: "The quantity billed so far by the order's billing documents (`createBillingDocument`), in the item's unit; at most `delivered_quantity`."}
             returned_quantity: {$ref: "#/components/schemas/Quantity", description: "The quantity the returns orders for the order's billing documents take (`createReturnsOrder`), drafts included, in the item's unit; at most `billed_quantity`."}
             removed_in_change: {type: integer, format: int32, minimum: 1, description: "The change that removed the item (`changeSalesOrder`, T78e; `listSalesOrderChanges`): it keeps its values, is not in the order's net value and is not delivered or billed. Absent while the item stands.", readOnly: true}
+            rejected_in_change: {type: integer, format: int32, minimum: 1, description: "The change that rejected the item's undelivered rest (`changeSalesOrder`'s `rejected_items`, T78f; `listSalesOrderChanges`, which keeps its quantity and net value before): its `quantity` is then what was delivered of it, its `net_amount` the value of that, and it changes no more. Absent while nothing of it is rejected.", readOnly: true}
+            rejected_quantity: {$ref: "#/components/schemas/Quantity", description: "The undelivered rest the rejection took off the item (T78f), in its unit: what was ordered is `quantity` and this together. Absent while nothing of it is rejected."}
+            rejection_reason_code: {type: string, description: "The code of the reason its rest was rejected for (T78f), one of the configuration's `sales.rejection_reasons`. Absent while nothing of it is rejected.", readOnly: true}
+            rejection_reason: {type: string, description: "That reason's description in the active configuration. Absent while nothing of it is rejected.", readOnly: true}
     SalesOrderChangeRequest:
       type: object
       description: "What a change of a sales order changes (`changeSalesOrder`): items' quantities and unit prices, the requested delivery date, and from T78e items added and removed and the payment term; what is absent stays."
@@ -68484,6 +68491,20 @@ components:
           uniqueItems: true
           items: {type: integer, format: int32, minimum: 1}
           description: "The items removed, by number (T78e): each an item of the order (422 `sales.unknown_order_item` naming `removed_items[i]`), not also in `items` (422 `sales.item_repeated`), not removed already (422 `sales.order_item_removed`) and with nothing delivered (422 `sales.order_item_delivered`; only what is delivered is billed). A removed item stays on the order, marked with the change (`removed_in_change`), out of its net value, its delivery and its billing. The order keeps at least one item (422 `sales.order_needs_item`: cancel it instead)."
+        rejected_items:
+          type: array
+          minItems: 1
+          maxItems: 999
+          items: {$ref: "#/components/schemas/SalesOrderItemRejection"}
+          description: "The items whose undelivered rest is rejected (T78f), each named by its number once and not also in `items` or `removed_items` (422 `sales.unknown_order_item`, `sales.item_repeated` naming `rejected_items[i].item_no`)."
+    SalesOrderItemRejection:
+      type: object
+      description: "The rejection of an item's undelivered rest (T78f; SAP's reason for rejection, VBAP-ABGRU, from memory): something of the item is delivered, nothing is in an outbound delivery and something is still open (422 `sales.order_item_not_rejectable`); the item was not rejected before (422 `sales.order_item_rejected`)."
+      required: [item_no, reason_code]
+      additionalProperties: false
+      properties:
+        item_no: {type: integer, format: int32, minimum: 1, description: "The order's item whose rest is rejected."}
+        reason_code: {type: string, pattern: "^[A-Z0-9_]{1,10}$", description: "Why: the code of one of the active configuration's rejection reasons (`sales.rejection_reasons`, `GET /v1/config-versions`; 422 `sales.unknown_rejection_reason`)."}
     SalesOrderItemChange:
       type: object
       description: "A change of one item of a sales order: its new quantity, its new unit price, or both."
@@ -68557,8 +68578,8 @@ components:
         item_no: {type: integer, format: int32, minimum: 1, description: "The order's item.", readOnly: true}
         change:
           type: string
-          x-extensible-enum: [changed, added, removed]
-          description: "What the change did to the item: `changed` its quantity or price, `added` it or `removed` it (T78e). Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1."
+          x-extensible-enum: [changed, added, removed, rejected]
+          description: "What the change did to the item: `changed` its quantity or price, `added` it or `removed` it (T78e), or `rejected` its undelivered rest (T78f: its quantity after is what was delivered, its net value after the value of that). Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1."
           readOnly: true
         quantity_before: {$ref: "#/components/schemas/Quantity", description: "Its quantity before."}
         quantity_after: {$ref: "#/components/schemas/Quantity", description: "Its quantity after."}
@@ -68568,6 +68589,7 @@ components:
         price_unit_after: {type: integer, format: int32, minimum: 1, description: "Its price unit after.", readOnly: true}
         net_amount_before: {$ref: "#/components/schemas/Money", description: "Its net value before."}
         net_amount_after: {$ref: "#/components/schemas/Money", description: "Its net value after."}
+        rejection_reason_code: {type: string, description: "The reason a `rejected` item's rest was rejected for (T78f), a code of the configuration's `sales.rejection_reasons`; absent for any other change.", readOnly: true}
     SalesOrderChangePage:
       type: object
       description: One page of a sales order's changes.
@@ -68655,7 +68677,7 @@ components:
         - $ref: "#/components/schemas/AuditFields"
         - type: object
           required: [document_number, legal_entity_id, company_code, company_name, customer_id, customer_number, customer_name, order_date,
-            currency, payment_term_code, net_amount, status, credit_block, changes, items]
+            currency, payment_term_code, net_amount, status, credit_block, changes, items, complete]
           properties:
             document_number: {type: string, description: "The document number, from the company's `sales_order` number range.", readOnly: true}
             legal_entity_id: {type: string, format: uuid, description: "The company that took the order.", readOnly: true}
@@ -68698,6 +68720,7 @@ components:
               description: "The items, by item number."
               readOnly: true
             capture: {$ref: "#/components/schemas/SalesOrderCaptured"}
+            complete: {type: boolean, description: "Whether the order is complete (T78f; SAP's overall status completed, from memory): `confirmed`, and each item that stands (not removed) delivered as far as it is ordered, its undelivered rest rejected (`rejected_in_change`) or none; nothing more is delivered of it then, and what is left to bill is what is delivered and not yet billed. False for a draft and a cancelled order.", readOnly: true}
       examples:
         - id: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d81"
           version: 1
@@ -68720,6 +68743,7 @@ components:
           net_amount: {amount: "1500.00", currency: CAD}
           status: draft
           credit_block: none
+          complete: false
           items:
             - item_no: 1
               item_key: BRACKET-M8

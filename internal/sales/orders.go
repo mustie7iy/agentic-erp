@@ -65,13 +65,21 @@ type OrderItem struct {
 	Confirmed *string `json:"confirmed_quantity"`
 	// LeadTime is the part of Confirmed that rests on the material's
 	// replenishment lead time at the plant (S2j2), nil for none.
-	LeadTime        *LeadPart      `json:"lead_time"`
-	Billed          string         `json:"billed_quantity"`
-	Returned        string         `json:"returned_quantity"`
-	RemovedInChange *int32         `json:"removed_in_change"`
-	Deliveries      []ItemDelivery `json:"deliveries"`
-	Billings        []ItemBilling  `json:"billings"`
-	Credits         []ItemCredit   `json:"credits"`
+	LeadTime        *LeadPart `json:"lead_time"`
+	Billed          string    `json:"billed_quantity"`
+	Returned        string    `json:"returned_quantity"`
+	RemovedInChange *int32    `json:"removed_in_change"`
+	// RejectedInChange is the change that rejected the item's undelivered
+	// rest (T78f), RejectedQuantity that rest in its unit and
+	// RejectionReason its reason's code, all nil while nothing of it is
+	// rejected: its Quantity is then what was delivered of it, and its
+	// Net the value of that.
+	RejectedInChange *int32         `json:"rejected_in_change"`
+	RejectedQuantity *string        `json:"rejected_quantity"`
+	RejectionReason  *string        `json:"rejection_reason_code"`
+	Deliveries       []ItemDelivery `json:"deliveries"`
+	Billings         []ItemBilling  `json:"billings"`
+	Credits          []ItemCredit   `json:"credits"`
 }
 
 // Standing are the order's items that are not removed (T78e): those its
@@ -167,7 +175,9 @@ func orderQuery(extra string) string {
 					json_build_object('quantity', trim_scale(t.lead_time_quantity)::text, 'date', to_char(t.lead_time_date, 'YYYY-MM-DD"T00:00:00Z"'),
 					'later', t.lead_time_later) END,
 				'billed_quantity', trim_scale(t.billed_quantity)::text,
-				'returned_quantity', trim_scale(t.returned_quantity)::text, 'removed_in_change', t.removed_in_change`+extra) + `,
+				'returned_quantity', trim_scale(t.returned_quantity)::text, 'removed_in_change', t.removed_in_change,
+				'rejected_in_change', t.rejected_in_change, 'rejected_quantity', trim_scale(t.rejected_quantity)::text,
+				'rejection_reason_code', t.rejection_reason_code`+extra) + `,
 		o.capture, o.version, o.created_at, o.created_by, o.updated_at, o.updated_by
 	FROM sales.sales_order o JOIN ref.currency c ON c.code = o.currency`
 }

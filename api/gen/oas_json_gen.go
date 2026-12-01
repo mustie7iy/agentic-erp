@@ -302897,9 +302897,13 @@ func (s *SalesOrder) encodeFields(e *jx.Encoder) {
 			s.Capture.Encode(e)
 		}
 	}
+	{
+		e.FieldStart("complete")
+		e.Bool(s.Complete)
+	}
 }
 
-var jsonFieldsNameOfSalesOrder = [35]string{
+var jsonFieldsNameOfSalesOrder = [36]string{
 	0:  "id",
 	1:  "version",
 	2:  "created_at",
@@ -302935,6 +302939,7 @@ var jsonFieldsNameOfSalesOrder = [35]string{
 	32: "credit_released_at",
 	33: "items",
 	34: "capture",
+	35: "complete",
 }
 
 // Decode decodes SalesOrder from json.
@@ -303340,6 +303345,18 @@ func (s *SalesOrder) Decode(d *jx.Decoder) error {
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"capture\"")
 			}
+		case "complete":
+			requiredBitSet[4] |= 1 << 3
+			if err := func() error {
+				v, err := d.Bool()
+				s.Complete = bool(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"complete\"")
+			}
 		default:
 			return d.Skip()
 		}
@@ -303354,7 +303371,7 @@ func (s *SalesOrder) Decode(d *jx.Decoder) error {
 		0b10011111,
 		0b00001111,
 		0b00100001,
-		0b00000010,
+		0b00001010,
 	} {
 		if result := (requiredBitSet[i] & mask) ^ mask; result != 0 {
 			// Mask only required fields and check equality to mask using XOR.
@@ -304355,19 +304372,26 @@ func (s *SalesOrderChangeItem) encodeFields(e *jx.Encoder) {
 		e.FieldStart("net_amount_after")
 		s.NetAmountAfter.Encode(e)
 	}
+	{
+		if s.RejectionReasonCode.Set {
+			e.FieldStart("rejection_reason_code")
+			s.RejectionReasonCode.Encode(e)
+		}
+	}
 }
 
-var jsonFieldsNameOfSalesOrderChangeItem = [10]string{
-	0: "item_no",
-	1: "change",
-	2: "quantity_before",
-	3: "quantity_after",
-	4: "unit_price_before",
-	5: "unit_price_after",
-	6: "price_unit_before",
-	7: "price_unit_after",
-	8: "net_amount_before",
-	9: "net_amount_after",
+var jsonFieldsNameOfSalesOrderChangeItem = [11]string{
+	0:  "item_no",
+	1:  "change",
+	2:  "quantity_before",
+	3:  "quantity_after",
+	4:  "unit_price_before",
+	5:  "unit_price_after",
+	6:  "price_unit_before",
+	7:  "price_unit_after",
+	8:  "net_amount_before",
+	9:  "net_amount_after",
+	10: "rejection_reason_code",
 }
 
 // Decode decodes SalesOrderChangeItem from json.
@@ -304486,6 +304510,16 @@ func (s *SalesOrderChangeItem) Decode(d *jx.Decoder) error {
 				return nil
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"net_amount_after\"")
+			}
+		case "rejection_reason_code":
+			if err := func() error {
+				s.RejectionReasonCode.Reset()
+				if err := s.RejectionReasonCode.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"rejection_reason_code\"")
 			}
 		default:
 			return d.Skip()
@@ -304724,15 +304758,26 @@ func (s *SalesOrderChangeRequest) encodeFields(e *jx.Encoder) {
 			e.ArrEnd()
 		}
 	}
+	{
+		if s.RejectedItems != nil {
+			e.FieldStart("rejected_items")
+			e.ArrStart()
+			for _, elem := range s.RejectedItems {
+				elem.Encode(e)
+			}
+			e.ArrEnd()
+		}
+	}
 }
 
-var jsonFieldsNameOfSalesOrderChangeRequest = [6]string{
+var jsonFieldsNameOfSalesOrderChangeRequest = [7]string{
 	0: "reason",
 	1: "requested_delivery_date",
 	2: "payment_term_code",
 	3: "items",
 	4: "new_items",
 	5: "removed_items",
+	6: "rejected_items",
 }
 
 // Decode decodes SalesOrderChangeRequest from json.
@@ -304825,6 +304870,23 @@ func (s *SalesOrderChangeRequest) Decode(d *jx.Decoder) error {
 				return nil
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"removed_items\"")
+			}
+		case "rejected_items":
+			if err := func() error {
+				s.RejectedItems = make([]SalesOrderItemRejection, 0)
+				if err := d.Arr(func(d *jx.Decoder) error {
+					var elem SalesOrderItemRejection
+					if err := elem.Decode(d); err != nil {
+						return err
+					}
+					s.RejectedItems = append(s.RejectedItems, elem)
+					return nil
+				}); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"rejected_items\"")
 			}
 		default:
 			return errors.Errorf("unexpected field %q", k)
@@ -305174,9 +305236,33 @@ func (s *SalesOrderItem) encodeFields(e *jx.Encoder) {
 			s.RemovedInChange.Encode(e)
 		}
 	}
+	{
+		if s.RejectedInChange.Set {
+			e.FieldStart("rejected_in_change")
+			s.RejectedInChange.Encode(e)
+		}
+	}
+	{
+		if s.RejectedQuantity.Set {
+			e.FieldStart("rejected_quantity")
+			s.RejectedQuantity.Encode(e)
+		}
+	}
+	{
+		if s.RejectionReasonCode.Set {
+			e.FieldStart("rejection_reason_code")
+			s.RejectionReasonCode.Encode(e)
+		}
+	}
+	{
+		if s.RejectionReason.Set {
+			e.FieldStart("rejection_reason")
+			s.RejectionReason.Encode(e)
+		}
+	}
 }
 
-var jsonFieldsNameOfSalesOrderItem = [24]string{
+var jsonFieldsNameOfSalesOrderItem = [28]string{
 	0:  "item_no",
 	1:  "item_key",
 	2:  "material_id",
@@ -305201,6 +305287,10 @@ var jsonFieldsNameOfSalesOrderItem = [24]string{
 	21: "billed_quantity",
 	22: "returned_quantity",
 	23: "removed_in_change",
+	24: "rejected_in_change",
+	25: "rejected_quantity",
+	26: "rejection_reason_code",
+	27: "rejection_reason",
 }
 
 // Decode decodes SalesOrderItem from json.
@@ -305208,7 +305298,7 @@ func (s *SalesOrderItem) Decode(d *jx.Decoder) error {
 	if s == nil {
 		return errors.New("invalid: unable to decode SalesOrderItem to nil")
 	}
-	var requiredBitSet [3]uint8
+	var requiredBitSet [4]uint8
 
 	if err := d.ObjBytes(func(d *jx.Decoder, k []byte) error {
 		switch string(k) {
@@ -305481,6 +305571,46 @@ func (s *SalesOrderItem) Decode(d *jx.Decoder) error {
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"removed_in_change\"")
 			}
+		case "rejected_in_change":
+			if err := func() error {
+				s.RejectedInChange.Reset()
+				if err := s.RejectedInChange.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"rejected_in_change\"")
+			}
+		case "rejected_quantity":
+			if err := func() error {
+				s.RejectedQuantity.Reset()
+				if err := s.RejectedQuantity.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"rejected_quantity\"")
+			}
+		case "rejection_reason_code":
+			if err := func() error {
+				s.RejectionReasonCode.Reset()
+				if err := s.RejectionReasonCode.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"rejection_reason_code\"")
+			}
+		case "rejection_reason":
+			if err := func() error {
+				s.RejectionReason.Reset()
+				if err := s.RejectionReason.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"rejection_reason\"")
+			}
 		default:
 			return d.Skip()
 		}
@@ -305490,10 +305620,11 @@ func (s *SalesOrderItem) Decode(d *jx.Decoder) error {
 	}
 	// Validate required fields.
 	var failures []validate.FieldError
-	for i, mask := range [3]uint8{
+	for i, mask := range [4]uint8{
 		0b11111001,
 		0b10011111,
 		0b01100001,
+		0b00000000,
 	} {
 		if result := (requiredBitSet[i] & mask) ^ mask; result != 0 {
 			// Mask only required fields and check equality to mask using XOR.
@@ -305682,6 +305813,119 @@ func (s *SalesOrderItemChange) MarshalJSON() ([]byte, error) {
 
 // UnmarshalJSON implements stdjson.Unmarshaler.
 func (s *SalesOrderItemChange) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode implements json.Marshaler.
+func (s *SalesOrderItemRejection) Encode(e *jx.Encoder) {
+	e.ObjStart()
+	s.encodeFields(e)
+	e.ObjEnd()
+}
+
+// encodeFields encodes fields.
+func (s *SalesOrderItemRejection) encodeFields(e *jx.Encoder) {
+	{
+		e.FieldStart("item_no")
+		e.Int32(s.ItemNo)
+	}
+	{
+		e.FieldStart("reason_code")
+		e.Str(s.ReasonCode)
+	}
+}
+
+var jsonFieldsNameOfSalesOrderItemRejection = [2]string{
+	0: "item_no",
+	1: "reason_code",
+}
+
+// Decode decodes SalesOrderItemRejection from json.
+func (s *SalesOrderItemRejection) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode SalesOrderItemRejection to nil")
+	}
+	var requiredBitSet [1]uint8
+
+	if err := d.ObjBytes(func(d *jx.Decoder, k []byte) error {
+		switch string(k) {
+		case "item_no":
+			requiredBitSet[0] |= 1 << 0
+			if err := func() error {
+				v, err := d.Int32()
+				s.ItemNo = int32(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"item_no\"")
+			}
+		case "reason_code":
+			requiredBitSet[0] |= 1 << 1
+			if err := func() error {
+				v, err := d.Str()
+				s.ReasonCode = string(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"reason_code\"")
+			}
+		default:
+			return errors.Errorf("unexpected field %q", k)
+		}
+		return nil
+	}); err != nil {
+		return errors.Wrap(err, "decode SalesOrderItemRejection")
+	}
+	// Validate required fields.
+	var failures []validate.FieldError
+	for i, mask := range [1]uint8{
+		0b00000011,
+	} {
+		if result := (requiredBitSet[i] & mask) ^ mask; result != 0 {
+			// Mask only required fields and check equality to mask using XOR.
+			//
+			// If XOR result is not zero, result is not equal to expected, so some fields are missed.
+			// Bits of fields which would be set are actually bits of missed fields.
+			missed := bits.OnesCount8(result)
+			for bitN := 0; bitN < missed; bitN++ {
+				bitIdx := bits.TrailingZeros8(result)
+				fieldIdx := i*8 + bitIdx
+				var name string
+				if fieldIdx < len(jsonFieldsNameOfSalesOrderItemRejection) {
+					name = jsonFieldsNameOfSalesOrderItemRejection[fieldIdx]
+				} else {
+					name = strconv.Itoa(fieldIdx)
+				}
+				failures = append(failures, validate.FieldError{
+					Name:  name,
+					Error: validate.ErrFieldRequired,
+				})
+				// Reset bit.
+				result &^= 1 << bitIdx
+			}
+		}
+	}
+	if len(failures) > 0 {
+		return &validate.Error{Fields: failures}
+	}
+
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s *SalesOrderItemRejection) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *SalesOrderItemRejection) UnmarshalJSON(data []byte) error {
 	d := jx.DecodeBytes(data)
 	return s.Decode(d)
 }

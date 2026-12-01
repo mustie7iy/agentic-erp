@@ -725,32 +725,44 @@ type Handler interface {
 	// after the order's date (422 `sales.invalid_requested_delivery_date`); `null` clears it. From T78e a
 	// change also adds items (`new_items`), removes items with nothing delivered (`removed_items`) and
 	// changes the payment term while nothing of the order is billed (`payment_term_code`); a removed item
-	// is not changed again (422 `sales.order_item_removed`). A request that changes nothing is refused
-	// (422 `sales.nothing_changed`). The order's net value is the sum of its items' that stand again. A
-	// change that raises a confirmed order's net value checks the customer's credit for the increase, as a
-	// confirmation checks the order (`confirmSalesOrder`): an order that no longer fits the limit is
-	// blocked again (`credit_block` `blocked`, published as SalesOrderCreditBlocked), whatever an earlier
-	// release; a lower value leaves the block as it is. A confirmed order without a plant takes no item of
-	// a material kept in stock that the change adds or whose quantity it changes (422
-	// `sales.plant_required` naming `plant_id`; product owner 2026-11-21): its availability could not be
-	// checked. A confirmed order with a plant has the items the change adds, and those whose quantity it
-	// changes, checked for availability again as a confirmation checks them (`confirmSalesOrder`, S2j): an
-	// item keeps what it had confirmed, up to its new quantity, and has more confirmed as far as the plant
-	// has it available, or in full on the material's replenishment lead time when the order, as changed,
-	// asks for delivery on or after the company's date today plus that lead time (S2j2), or, where its
-	// company confirms on a later date than asked for, sooner (S2j3): the rest then on the lead time's end
-	// from the change's day, a later schedule line. A change of the requested delivery date checks again,
-	// by the same rules, the items of a material with a replenishment lead time at the order's plant,
-	// whose confirmation the date decides (an item keeps at least what it had confirmed, so what is
-	// delivered or in an outbound delivery stays confirmed, and a part on the lead time keeps its day
-	// while it does not grow, and the open rest is confirmed in full, the rest on the lead time, when the
-	// new date reaches it, or in a later schedule line where the company confirms later); an item of a
-	// material without a lead time keeps what it has, and a cleared date checks nothing. An item a change
-	// does not check again keeps its later line on its day, and a date asked for on or after that day
-	// takes the line onto the requested date's. The change is kept, numbered within the order, with its
-	// reason and its values before and after (`listSalesOrderChanges`), and the order's `changes` counts
-	// it. Nothing is posted. Audited, and published as SalesOrderChanged. A retry with the same
-	// `Idempotency-Key` answers the changed order. Human-only (`x-agent: false`).
+	// is not changed again (422 `sales.order_item_removed`). From T78f a change also rejects the
+	// undelivered rest of items of which something is delivered (`rejected_items`), each with a reason of
+	// the configuration (`sales.rejection_reasons`; SAP's reason for rejection, from memory): the item
+	// keeps what is delivered as its quantity and the value of it as a billing document values a delivered
+	// quantity (its net value × what is delivered ÷ what was ordered, rounded half away from zero), so
+	// the rest leaves the order's net value and is not delivered, billed, confirmed (its confirmed
+	// quantity cut to what is delivered, as a lower quantity cuts it), counted in the customer's credit
+	// exposure or the liquidity forecast, or followed by the revenue contract, as a lower quantity is not;
+	// the delivered and billed part stays as it is, and the item changes no more (422
+	// `sales.order_item_rejected`). An item is rejected once, with something delivered, something open and
+	// nothing in an outbound delivery (422 `sales.order_item_not_rejectable`), with a configured reason
+	// (422 `sales.unknown_rejection_reason` naming `rejected_items[i].reason_code`). A request that
+	// changes nothing is refused (422 `sales.nothing_changed`). The order's net value is the sum of its
+	// items' that stand again. A change that raises a confirmed order's net value checks the customer's
+	// credit for the increase, as a confirmation checks the order (`confirmSalesOrder`): an order that no
+	// longer fits the limit is blocked again (`credit_block` `blocked`, published as
+	// SalesOrderCreditBlocked), whatever an earlier release; a lower value leaves the block as it is. A
+	// confirmed order without a plant takes no item of a material kept in stock that the change adds or
+	// whose quantity it changes (422 `sales.plant_required` naming `plant_id`; product owner 2026-11-21):
+	// its availability could not be checked. A confirmed order with a plant has the items the change adds,
+	// and those whose quantity it changes, checked for availability again as a confirmation checks them
+	// (`confirmSalesOrder`, S2j): an item keeps what it had confirmed, up to its new quantity, and has
+	// more confirmed as far as the plant has it available, or in full on the material's replenishment lead
+	// time when the order, as changed, asks for delivery on or after the company's date today plus that
+	// lead time (S2j2), or, where its company confirms on a later date than asked for, sooner (S2j3): the
+	// rest then on the lead time's end from the change's day, a later schedule line. A change of the
+	// requested delivery date checks again, by the same rules, the items of a material with a
+	// replenishment lead time at the order's plant, whose confirmation the date decides (an item keeps at
+	// least what it had confirmed, so what is delivered or in an outbound delivery stays confirmed, and a
+	// part on the lead time keeps its day while it does not grow, and the open rest is confirmed in full,
+	// the rest on the lead time, when the new date reaches it, or in a later schedule line where the
+	// company confirms later); an item of a material without a lead time keeps what it has, and a cleared
+	// date checks nothing. An item a change does not check again keeps its later line on its day, and a
+	// date asked for on or after that day takes the line onto the requested date's. The change is kept,
+	// numbered within the order, with its reason and its values before and after
+	// (`listSalesOrderChanges`), and the order's `changes` counts it. Nothing is posted. Audited, and
+	// published as SalesOrderChanged. A retry with the same `Idempotency-Key` answers the changed order.
+	// Human-only (`x-agent: false`).
 	//
 	// POST /v1/sales-orders/{id}:change
 	ChangeSalesOrder(ctx context.Context, req *SalesOrderChangeRequest, params ChangeSalesOrderParams) (ChangeSalesOrderRes, error)

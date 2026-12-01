@@ -9,6 +9,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/mustie7iy/agentic-erp/api/gen"
+	"github.com/mustie7iy/agentic-erp/internal/config"
 	"github.com/mustie7iy/agentic-erp/internal/ledger"
 	"github.com/mustie7iy/agentic-erp/internal/partner"
 	"github.com/mustie7iy/agentic-erp/internal/platform/apitypes"
@@ -31,6 +32,9 @@ type references struct {
 	entries map[uuid.UUID]string
 	// plants are the plants orders deliver from (orderRefs, S2j).
 	plants map[uuid.UUID]tenancy.Unit
+	// rejections are the rejection reasons, read when an order item's
+	// rest is rejected (orderRefs, T78f).
+	rejections config.Sales
 }
 
 // named is what one document names by id: its company, its customer and

@@ -18,14 +18,17 @@ import (
 )
 
 // orderRefs reads what the orders name by id, their plants (S2j)
-// among them.
+// among them, and, when an item's rest is rejected, the rejection
+// reasons (T78f).
 func (e *Endpoints) orderRefs(ctx context.Context, orders []Order) (references, error) {
 	docs := make([]named, len(orders))
 	var plants []uuid.UUID
+	rejected := false
 	for i, o := range orders {
 		items := make([]Item, len(o.Items))
 		for j, it := range o.Items {
 			items[j] = it.Item
+			rejected = rejected || it.RejectionReason != nil
 		}
 		docs[i] = named{legalEntity: o.LegalEntityID, customer: o.CustomerID, items: items}
 		if o.PlantID != nil {
@@ -33,11 +36,18 @@ func (e *Endpoints) orderRefs(ctx context.Context, orders []Order) (references, 
 		}
 	}
 	refs, err := e.references(ctx, docs)
-	if err != nil || len(plants) == 0 {
-		return refs, err
+	if err != nil {
+		return references{}, err
 	}
-	if refs.plants, err = e.LegalEntities.OrgUnits(ctx, plants); err != nil {
-		return references{}, fmt.Errorf("sales: plants of %d orders: %w", len(orders), err)
+	if len(plants) > 0 {
+		if refs.plants, err = e.LegalEntities.OrgUnits(ctx, plants); err != nil {
+			return references{}, fmt.Errorf("sales: plants of %d orders: %w", len(orders), err)
+		}
+	}
+	if rejected {
+		if refs.rejections, err = e.rejectionReasons(ctx); err != nil {
+			return references{}, err
+		}
 	}
 	return refs, nil
 }
@@ -55,7 +65,7 @@ func orderAPI(o Order, refs references) gen.SalesOrder {
 		CreditReleasedByName: apitypes.OptString(o.CreditReleasedByName), RequestedDeliveryDate: apitypes.OptDate(o.DeliveryDate),
 		Changes: o.Changes, CancellationReason: apitypes.OptString(o.CancellationReason), CancelledBy: apitypes.OptUUID(o.CancelledBy),
 		CancelledByName: apitypes.OptString(o.CancelledByName),
-		CancelledAt:     apitypes.OptDateTime(o.CancelledAt), Items: make([]gen.SalesOrderItem, len(o.Items))}
+		CancelledAt:     apitypes.OptDateTime(o.CancelledAt), Items: make([]gen.SalesOrderItem, len(o.Items)), Complete: o.Complete()}
 	if o.CreditReleasedAt != nil {
 		out.CreditReleasedAt.SetTo(*o.CreditReleasedAt)
 	}
@@ -73,21 +83,33 @@ func orderAPI(o Order, refs references) gen.SalesOrder {
 		out.Capture = gen.NewOptSalesOrderCaptured(captured)
 	}
 	for i, it := range o.Items {
-		base := itemAPI(it.Item, o.Currency, o.Exponent, refs)
-		out.Items[i] = gen.SalesOrderItem{ItemNo: base.ItemNo, ItemKey: base.ItemKey, MaterialID: base.MaterialID, Description: base.Description, Quantity: base.Quantity,
-			UnitPrice: base.UnitPrice, PriceUnit: base.PriceUnit, PriceSource: base.PriceSource, Conditions: base.Conditions, NetAmount: base.NetAmount, AccountID: base.AccountID,
-			AccountNumber: base.AccountNumber, AccountName: base.AccountName, TaxCode: base.TaxCode, TaxJurisdiction: base.TaxJurisdiction,
-			DeliveredQuantity: gen.Quantity{Value: it.Delivered, Unit: it.Unit}, InDeliveryQuantity: gen.Quantity{Value: it.InDelivery, Unit: it.Unit},
-			BilledQuantity:   gen.Quantity{Value: it.Billed, Unit: it.Unit},
-			ReturnedQuantity: gen.Quantity{Value: it.Returned, Unit: it.Unit}, RemovedInChange: apitypes.OptInt32(it.RemovedInChange)}
-		if it.Confirmed != nil {
-			out.Items[i].ConfirmedQuantity = gen.NewOptQuantity(gen.Quantity{Value: *it.Confirmed, Unit: it.Unit})
-		}
-		if l := it.LeadTime; l != nil {
-			out.Items[i].LeadTimeQuantity, out.Items[i].LeadTimeDate = gen.NewOptQuantity(gen.Quantity{Value: l.Quantity, Unit: it.Unit}), gen.NewOptDate(l.Date)
-		}
-		out.Items[i].ScheduleLines = scheduleLinesAPI(it, o.DeliveryDate)
+		out.Items[i] = orderItemAPI(it, o, refs)
 	}
+	return out
+}
+
+// orderItemAPI is an item of the order as the API gives it.
+func orderItemAPI(it OrderItem, o Order, refs references) gen.SalesOrderItem {
+	base := itemAPI(it.Item, o.Currency, o.Exponent, refs)
+	out := gen.SalesOrderItem{ItemNo: base.ItemNo, ItemKey: base.ItemKey, MaterialID: base.MaterialID, Description: base.Description, Quantity: base.Quantity,
+		UnitPrice: base.UnitPrice, PriceUnit: base.PriceUnit, PriceSource: base.PriceSource, Conditions: base.Conditions, NetAmount: base.NetAmount, AccountID: base.AccountID,
+		AccountNumber: base.AccountNumber, AccountName: base.AccountName, TaxCode: base.TaxCode, TaxJurisdiction: base.TaxJurisdiction,
+		DeliveredQuantity: gen.Quantity{Value: it.Delivered, Unit: it.Unit}, InDeliveryQuantity: gen.Quantity{Value: it.InDelivery, Unit: it.Unit},
+		BilledQuantity:   gen.Quantity{Value: it.Billed, Unit: it.Unit},
+		ReturnedQuantity: gen.Quantity{Value: it.Returned, Unit: it.Unit}, RemovedInChange: apitypes.OptInt32(it.RemovedInChange),
+		RejectedInChange: apitypes.OptInt32(it.RejectedInChange)}
+	if it.Confirmed != nil {
+		out.ConfirmedQuantity = gen.NewOptQuantity(gen.Quantity{Value: *it.Confirmed, Unit: it.Unit})
+	}
+	if l := it.LeadTime; l != nil {
+		out.LeadTimeQuantity, out.LeadTimeDate = gen.NewOptQuantity(gen.Quantity{Value: l.Quantity, Unit: it.Unit}), gen.NewOptDate(l.Date)
+	}
+	if it.RejectionReason != nil {
+		reason, _ := refs.rejections.RejectionReason(*it.RejectionReason) // found: a reason is never removed once activated (config.SalesTransitions)
+		out.RejectedQuantity = gen.NewOptQuantity(gen.Quantity{Value: *it.RejectedQuantity, Unit: it.Unit})
+		out.RejectionReasonCode, out.RejectionReason = gen.NewOptString(*it.RejectionReason), gen.NewOptString(reason.Description)
+	}
+	out.ScheduleLines = scheduleLinesAPI(it, o.DeliveryDate)
 	return out
 }
 

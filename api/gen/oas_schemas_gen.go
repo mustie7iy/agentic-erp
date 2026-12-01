@@ -123608,6 +123608,11 @@ type SalesOrder struct {
 	// The items, by item number.
 	Items   []SalesOrderItem      `json:"items"`
 	Capture OptSalesOrderCaptured `json:"capture"`
+	// Whether the order is complete (T78f; SAP's overall status completed, from memory): `confirmed`, and
+	// each item that stands (not removed) delivered as far as it is ordered, its undelivered rest rejected
+	// (`rejected_in_change`) or none; nothing more is delivered of it then, and what is left to bill is
+	// what is delivered and not yet billed. False for a draft and a cancelled order.
+	Complete bool `json:"complete"`
 }
 
 // GetID returns the value of ID.
@@ -123785,6 +123790,11 @@ func (s *SalesOrder) GetCapture() OptSalesOrderCaptured {
 	return s.Capture
 }
 
+// GetComplete returns the value of Complete.
+func (s *SalesOrder) GetComplete() bool {
+	return s.Complete
+}
+
 // SetID sets the value of ID.
 func (s *SalesOrder) SetID(val uuid.UUID) {
 	s.ID = val
@@ -123958,6 +123968,11 @@ func (s *SalesOrder) SetItems(val []SalesOrderItem) {
 // SetCapture sets the value of Capture.
 func (s *SalesOrder) SetCapture(val OptSalesOrderCaptured) {
 	s.Capture = val
+}
+
+// SetComplete sets the value of Complete.
+func (s *SalesOrder) SetComplete(val bool) {
+	s.Complete = val
 }
 
 // Capture a customer's purchase order from a direct upload into a draft sales order of the company.
@@ -124401,9 +124416,10 @@ func (s *SalesOrderChange) SetCreatedBy(val uuid.UUID) {
 type SalesOrderChangeItem struct {
 	// The order's item.
 	ItemNo int32 `json:"item_no"`
-	// What the change did to the item: `changed` its quantity or price, `added` it or `removed` it (T78e).
-	// Open enumeration: clients must accept and preserve values not listed here; values may be added
-	// within /v1.
+	// What the change did to the item: `changed` its quantity or price, `added` it or `removed` it (T78e),
+	// or `rejected` its undelivered rest (T78f: its quantity after is what was delivered, its net value
+	// after the value of that). Open enumeration: clients must accept and preserve values not listed here;
+	// values may be added within /v1.
 	Change string `json:"change"`
 	// Its quantity before.
 	QuantityBefore Quantity `json:"quantity_before"`
@@ -124421,6 +124437,9 @@ type SalesOrderChangeItem struct {
 	NetAmountBefore Money `json:"net_amount_before"`
 	// Its net value after.
 	NetAmountAfter Money `json:"net_amount_after"`
+	// The reason a `rejected` item's rest was rejected for (T78f), a code of the configuration's
+	// `sales.rejection_reasons`; absent for any other change.
+	RejectionReasonCode OptString `json:"rejection_reason_code"`
 }
 
 // GetItemNo returns the value of ItemNo.
@@ -124473,6 +124492,11 @@ func (s *SalesOrderChangeItem) GetNetAmountAfter() Money {
 	return s.NetAmountAfter
 }
 
+// GetRejectionReasonCode returns the value of RejectionReasonCode.
+func (s *SalesOrderChangeItem) GetRejectionReasonCode() OptString {
+	return s.RejectionReasonCode
+}
+
 // SetItemNo sets the value of ItemNo.
 func (s *SalesOrderChangeItem) SetItemNo(val int32) {
 	s.ItemNo = val
@@ -124521,6 +124545,11 @@ func (s *SalesOrderChangeItem) SetNetAmountBefore(val Money) {
 // SetNetAmountAfter sets the value of NetAmountAfter.
 func (s *SalesOrderChangeItem) SetNetAmountAfter(val Money) {
 	s.NetAmountAfter = val
+}
+
+// SetRejectionReasonCode sets the value of RejectionReasonCode.
+func (s *SalesOrderChangeItem) SetRejectionReasonCode(val OptString) {
+	s.RejectionReasonCode = val
 }
 
 // One page of a sales order's changes.
@@ -124582,6 +124611,10 @@ type SalesOrderChangeRequest struct {
 	// (`removed_in_change`), out of its net value, its delivery and its billing. The order keeps at least
 	// one item (422 `sales.order_needs_item`: cancel it instead).
 	RemovedItems []int32 `json:"removed_items"`
+	// The items whose undelivered rest is rejected (T78f), each named by its number once and not also in
+	// `items` or `removed_items` (422 `sales.unknown_order_item`, `sales.item_repeated` naming
+	// `rejected_items[i].item_no`).
+	RejectedItems []SalesOrderItemRejection `json:"rejected_items"`
 }
 
 // GetReason returns the value of Reason.
@@ -124614,6 +124647,11 @@ func (s *SalesOrderChangeRequest) GetRemovedItems() []int32 {
 	return s.RemovedItems
 }
 
+// GetRejectedItems returns the value of RejectedItems.
+func (s *SalesOrderChangeRequest) GetRejectedItems() []SalesOrderItemRejection {
+	return s.RejectedItems
+}
+
 // SetReason sets the value of Reason.
 func (s *SalesOrderChangeRequest) SetReason(val OptString) {
 	s.Reason = val
@@ -124642,6 +124680,11 @@ func (s *SalesOrderChangeRequest) SetNewItems(val []SalesItemCreate) {
 // SetRemovedItems sets the value of RemovedItems.
 func (s *SalesOrderChangeRequest) SetRemovedItems(val []int32) {
 	s.RemovedItems = val
+}
+
+// SetRejectedItems sets the value of RejectedItems.
+func (s *SalesOrderChangeRequest) SetRejectedItems(val []SalesOrderItemRejection) {
+	s.RejectedItems = val
 }
 
 // Create a sales order: from an accepted quotation (`quotation_id` alone, with `payment_term_code` if
@@ -124900,6 +124943,19 @@ type SalesOrderItem struct {
 	// values, is not in the order's net value and is not delivered or billed. Absent while the item
 	// stands.
 	RemovedInChange OptInt32 `json:"removed_in_change"`
+	// The change that rejected the item's undelivered rest (`changeSalesOrder`'s `rejected_items`, T78f;
+	// `listSalesOrderChanges`, which keeps its quantity and net value before): its `quantity` is then what
+	// was delivered of it, its `net_amount` the value of that, and it changes no more. Absent while
+	// nothing of it is rejected.
+	RejectedInChange OptInt32 `json:"rejected_in_change"`
+	// The undelivered rest the rejection took off the item (T78f), in its unit: what was ordered is
+	// `quantity` and this together. Absent while nothing of it is rejected.
+	RejectedQuantity OptQuantity `json:"rejected_quantity"`
+	// The code of the reason its rest was rejected for (T78f), one of the configuration's
+	// `sales.rejection_reasons`. Absent while nothing of it is rejected.
+	RejectionReasonCode OptString `json:"rejection_reason_code"`
+	// That reason's description in the active configuration. Absent while nothing of it is rejected.
+	RejectionReason OptString `json:"rejection_reason"`
 }
 
 // GetItemNo returns the value of ItemNo.
@@ -125022,6 +125078,26 @@ func (s *SalesOrderItem) GetRemovedInChange() OptInt32 {
 	return s.RemovedInChange
 }
 
+// GetRejectedInChange returns the value of RejectedInChange.
+func (s *SalesOrderItem) GetRejectedInChange() OptInt32 {
+	return s.RejectedInChange
+}
+
+// GetRejectedQuantity returns the value of RejectedQuantity.
+func (s *SalesOrderItem) GetRejectedQuantity() OptQuantity {
+	return s.RejectedQuantity
+}
+
+// GetRejectionReasonCode returns the value of RejectionReasonCode.
+func (s *SalesOrderItem) GetRejectionReasonCode() OptString {
+	return s.RejectionReasonCode
+}
+
+// GetRejectionReason returns the value of RejectionReason.
+func (s *SalesOrderItem) GetRejectionReason() OptString {
+	return s.RejectionReason
+}
+
 // SetItemNo sets the value of ItemNo.
 func (s *SalesOrderItem) SetItemNo(val int32) {
 	s.ItemNo = val
@@ -125142,6 +125218,26 @@ func (s *SalesOrderItem) SetRemovedInChange(val OptInt32) {
 	s.RemovedInChange = val
 }
 
+// SetRejectedInChange sets the value of RejectedInChange.
+func (s *SalesOrderItem) SetRejectedInChange(val OptInt32) {
+	s.RejectedInChange = val
+}
+
+// SetRejectedQuantity sets the value of RejectedQuantity.
+func (s *SalesOrderItem) SetRejectedQuantity(val OptQuantity) {
+	s.RejectedQuantity = val
+}
+
+// SetRejectionReasonCode sets the value of RejectionReasonCode.
+func (s *SalesOrderItem) SetRejectionReasonCode(val OptString) {
+	s.RejectionReasonCode = val
+}
+
+// SetRejectionReason sets the value of RejectionReason.
+func (s *SalesOrderItem) SetRejectionReason(val OptString) {
+	s.RejectionReason = val
+}
+
 // A change of one item of a sales order: its new quantity, its new unit price, or both.
 // Ref: #/components/schemas/SalesOrderItemChange
 type SalesOrderItemChange struct {
@@ -125199,6 +125295,39 @@ func (s *SalesOrderItemChange) SetUnitPrice(val OptMoney) {
 // SetPriceUnit sets the value of PriceUnit.
 func (s *SalesOrderItemChange) SetPriceUnit(val OptInt32) {
 	s.PriceUnit = val
+}
+
+// The rejection of an item's undelivered rest (T78f; SAP's reason for rejection, VBAP-ABGRU, from
+// memory): something of the item is delivered, nothing is in an outbound delivery and something is
+// still open (422 `sales.order_item_not_rejectable`); the item was not rejected before (422
+// `sales.order_item_rejected`).
+// Ref: #/components/schemas/SalesOrderItemRejection
+type SalesOrderItemRejection struct {
+	// The order's item whose rest is rejected.
+	ItemNo int32 `json:"item_no"`
+	// Why: the code of one of the active configuration's rejection reasons (`sales.rejection_reasons`,
+	// `GET /v1/config-versions`; 422 `sales.unknown_rejection_reason`).
+	ReasonCode string `json:"reason_code"`
+}
+
+// GetItemNo returns the value of ItemNo.
+func (s *SalesOrderItemRejection) GetItemNo() int32 {
+	return s.ItemNo
+}
+
+// GetReasonCode returns the value of ReasonCode.
+func (s *SalesOrderItemRejection) GetReasonCode() string {
+	return s.ReasonCode
+}
+
+// SetItemNo sets the value of ItemNo.
+func (s *SalesOrderItemRejection) SetItemNo(val int32) {
+	s.ItemNo = val
+}
+
+// SetReasonCode sets the value of ReasonCode.
+func (s *SalesOrderItemRejection) SetReasonCode(val string) {
+	s.ReasonCode = val
 }
 
 // One page of sales orders.
