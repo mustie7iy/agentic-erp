@@ -70,9 +70,10 @@ var Reads = []string{"listRisks", "getRisk", "listRiskRatings", "listControls", 
 	"listAuditEvents", "listRecommendations"}
 
 // Never are the operations the agent never calls (ADR-0072): every write
-// to the register (recording, changing, rating and closing a risk), which
-// its tools hold none of.
-var Never = []string{"createRisk", "updateRisk", "closeRisk", "createRiskRating"}
+// to the register (recording, changing, rating and closing a risk) and
+// the control library's sign-offs it reads beside the register (ADR-0078
+// §14), which its tools hold none of.
+var Never = []string{"createRisk", "updateRisk", "closeRisk", "createRiskRating", "createControlSignOff", "withdrawControlSignOff"}
 
 const system = `You review the tenant's risk register and recommend new ratings, and a risk not yet in it, with your reasons,
 for a risk owner to decide.

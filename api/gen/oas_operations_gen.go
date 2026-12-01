@@ -94,6 +94,7 @@ const (
 	CreateContractOperation                              OperationName = "CreateContract"
 	CreateControlOperation                               OperationName = "CreateControl"
 	CreateControlLinkOperation                           OperationName = "CreateControlLink"
+	CreateControlSignOffOperation                        OperationName = "CreateControlSignOff"
 	CreateControlTestOperation                           OperationName = "CreateControlTest"
 	CreateCostCenterOperation                            OperationName = "CreateCostCenter"
 	CreateCreditLimitOperation                           OperationName = "CreateCreditLimit"
@@ -425,6 +426,7 @@ const (
 	ListConsolidationGroupsOperation                     OperationName = "ListConsolidationGroups"
 	ListConsolidationRunsOperation                       OperationName = "ListConsolidationRuns"
 	ListContractsOperation                               OperationName = "ListContracts"
+	ListControlSignOffsOperation                         OperationName = "ListControlSignOffs"
 	ListControlTestsOperation                            OperationName = "ListControlTests"
 	ListControlsOperation                                OperationName = "ListControls"
 	ListCostCenterBalancesOperation                      OperationName = "ListCostCenterBalances"
@@ -738,6 +740,7 @@ const (
 	UploadMemoRecordsOperation                           OperationName = "UploadMemoRecords"
 	VerifyAuditChainOperation                            OperationName = "VerifyAuditChain"
 	WithdrawChangeRequestOperation                       OperationName = "WithdrawChangeRequest"
+	WithdrawControlSignOffOperation                      OperationName = "WithdrawControlSignOff"
 	WithdrawOutgoingEInvoiceTaxDataOperation             OperationName = "WithdrawOutgoingEInvoiceTaxData"
 	WithdrawTaxReturnOperation                           OperationName = "WithdrawTaxReturn"
 )

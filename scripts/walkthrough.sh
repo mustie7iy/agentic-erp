@@ -9156,10 +9156,15 @@ step_scheduling_agreement() {
 # refused. She tests it on step 6's payment run, records the test as
 # passed with a note of the evidence and reads the library with the
 # control's last test; a test dated after today is refused, and a test is
-# never changed. CONTROL is the control, for step_control_matrix.
+# never changed. Tara, its owner, signs the control off for its current
+# month (T98d, ADR-0078 §14); Olive's sign-off is refused, as is a second
+# one of the month; Tara withdraws hers with a reason and signs the month
+# off again, with exceptions, and the library shows the control signed
+# off with its latest sign-off. CONTROL is the control, for
+# step_control_matrix.
 step_controls() {
-  heading "Step 76 — Controls: a control on payment release recorded in the control library, tested as passed with a note of the evidence, and the library read with its last test"
-  local owner tag test later note
+  heading "Step 76 — Controls: a control on payment release recorded in the control library, tested as passed with a note of the evidence, signed off by its owner for the month, and the library read with its last test and sign-off"
+  local owner tag test later note period first stag second
   as ada
   say "Ada adds Olive, the compliance officer, to the team:"
   person olive "Olive Compliance Officer" finance_staff
@@ -9204,8 +9209,47 @@ step_controls() {
   expect "the control's version after its test" "$(field .version) $ETAG" "1 $tag"
   QUIET=1 api 200 '' listControlTests -p "id=$CONTROL"
   expect "the control's tests" "$(field '[.items[] | "\(.id) \(.result)"] | join(", ")')" "$test passed"
+  say "The control's owner signs it off for a period: it is performed continuously, so by the month (ADR-0078 §14)."
+  say "The library shows the period and that nobody signed it off yet:"
+  api 200 '"control \(.code), performed \(.frequency): current period \(.current_period), signed off \(.current_period_signed_off)"' getControl -p "id=$CONTROL"
+  period=$(field .current_period)
+  expect "the control's current period, unsigned" "$(field '"\(.current_period_signed_off) \(has("last_sign_off"))"')" "false false"
+  say "Only the owner signs a control off. Olive, who is not the owner, is refused:"
+  refused 403 grc.not_control_owner createControlSignOff -p "id=$CONTROL" \
+    -body "{\"period\": \"$period\", \"conclusion\": \"effective\", \"comment\": \"Not mine to sign.\"}"
+  as tara
+  say "Tara, the owner, signs the month off as effective, with her comment. A sign-off is a person's statement: an"
+  say "agent cannot make one."
+  api 201 '"sign-off of \(.control_code) for \(.period) (\(.period_start) to \(.period_end)): \(.conclusion), by \(.signed_by_name)", "  \(.comment)"' \
+    createControlSignOff -p "id=$CONTROL" \
+    -body "{\"period\": \"$period\", \"conclusion\": \"effective\", \"comment\": \"Every payment run of the month released by another person than its proposer; tested by Olive.\"}"
+  first=$(field .id) stag=$ETAG
+  expect "the sign-off" "$(field '"\(.control_id) \(.period) \(.conclusion) \(.status) \(.signed_by_name) \(.version)"')" \
+    "$CONTROL $period effective signed Tara Treasury Manager 1"
+  say "One sign-off stands for a period:"
+  refused 409 grc.control_signed_off createControlSignOff -p "id=$CONTROL" \
+    -body "{\"period\": \"$period\", \"conclusion\": \"not_effective\", \"comment\": \"Signed twice.\"}"
+  say "She replaces it only by withdrawing it, at its version and with a reason; the withdrawn one is kept:"
+  api 200 '"sign-off for \(.period): \(.status) by \(.withdrawn_by_name): \(.withdrawal_reason)"' withdrawControlSignOff -p "id=$CONTROL" \
+    -p "sign_off_id=$first" -if-match "$stag" -body '{"reason": "Step 6 refused a release by the proposer: an exception to state."}'
+  expect "the withdrawn sign-off" "$(field '"\(.id) \(.status) \(.version)"')" "$first withdrawn 2"
+  api 201 '"sign-off of \(.control_code) for \(.period): \(.conclusion), by \(.signed_by_name)"' createControlSignOff -p "id=$CONTROL" \
+    -body "{\"period\": \"$period\", \"conclusion\": \"effective_with_exceptions\", \"comment\": \"Every run released by another person; one release by the proposer was refused, as designed.\"}"
+  second=$(field .id)
+  say "The library of the controls signed off for their current period shows the control with its latest sign-off:"
+  api 200 '.items[] | "  \(.code): \(.current_period) signed off \(.current_period_signed_off), \(.last_sign_off.conclusion) by \(.last_sign_off.signed_by_name)"' \
+    listControls -p current_period_signed_off=true
+  expect "the controls signed off" "$(field '[.items[] | "\(.code) \(.current_period) \(.last_sign_off.id) \(.last_sign_off.conclusion)"] | join(", ")')" \
+    "PAY-01 $period $second effective_with_exceptions"
+  QUIET=1 api 200 '' listControlSignOffs -p "id=$CONTROL"
+  expect "the control's sign-offs, the one signed last first, the withdrawn one kept" "$(field '[.items[] | "\(.id) \(.status)"] | join(", ")')" \
+    "$second signed, $first withdrawn"
+  QUIET=1 api 200 '' getControl -p "id=$CONTROL"
+  expect "the control's version after its sign-offs" "$(field .version) $ETAG" "1 $tag"
+  as olive
   QUIET=1 api 200 '' listAuditEvents -p object_type=grc.control -p "object_id=$CONTROL"
-  expect "the control's audit trail" "$(field '[.items[].action] | sort | join(" ")')" "grc.control.create grc.control.test"
+  expect "the control's audit trail" "$(field '[.items[].action] | sort | join(" ")')" \
+    "grc.control.create grc.control.sign_off grc.control.sign_off grc.control.test grc.control.withdraw_sign_off"
   passed
 }
 
@@ -9313,7 +9357,7 @@ step_control_matrix() {
   expect "the control's version, which its links did not move" "$(field .version)" 2
   QUIET=1 api 200 '' listAuditEvents -p object_type=grc.control -p "object_id=$CONTROL" -p page_size=100
   expect "the control's audit trail" "$(field '[.items[].action] | sort | join(" ")')" \
-    "grc.control.change grc.control.create grc.control.link grc.control.link grc.control.link grc.control.link grc.control.test grc.control.unlink"
+    "grc.control.change grc.control.create grc.control.link grc.control.link grc.control.link grc.control.link grc.control.sign_off grc.control.sign_off grc.control.test grc.control.unlink grc.control.withdraw_sign_off"
   passed
 }
 
@@ -12955,13 +12999,15 @@ step_savings_agent() {
 # default (product owner, 2026-11-12). Its no_exception on the control is
 # refused by the run (the link is broken); it recommends an exception
 # naming the broken link and citing the audit events of the rule's
-# creation and of its end. Its own test of the control is refused; Olive
-# accepts, which records no test and changes nothing. Step 76's
-# propose-and-release rule and PAY-01 are not touched. CONTROL_AGENT_REC
+# creation and of its end. Its own test of the control, and its sign-off
+# of it, are refused; Olive accepts, which records no test and changes
+# nothing. Step 76's propose-and-release rule and PAY-01 are not
+# touched; the library shows PAY-01 signed off for the current period by
+# its owner and ORG-01 not (T98d). CONTROL_AGENT_REC
 # is the recommendation, which the risk agent reads (step_risk_agent).
 step_control_agent() {
   heading "Step 105 — The control monitoring agent: a control whose segregation-of-duties rule was ended found with an exception naming the broken link and citing the audit events of the rule; its no_exception refused; the compliance officer decides, no test recorded"
-  local role tomorrow after rule control link created ended got session rec
+  local role tomorrow after rule control link created ended got session rec period signed
   as ada
   say "Ada sets up the control monitoring agent (ADR-0072): an agent principal of type control_monitoring at autonomy"
   say "level 1 on erp-default. Its role reads the control library and approval requests and records its sessions and"
@@ -13037,6 +13083,11 @@ step_control_agent() {
   say "Recommending is all it may do: recording a test is a person's statement (x-agent: false), erp agent builds it no"
   say "tool for it, and the API refuses its own call:"
   refused 403 identity.agent_not_allowed createControlTest -p "id=$control" -body "{\"tested_on\": \"$(utc_day)\", \"result\": \"failed\", \"note\": \"The rule was ended.\"}"
+  say "Nor does a monitoring result sign a control off: a sign-off is the owner's statement (ADR-0078 §14)."
+  QUIET=1 api 200 '' getControl -p "id=$control"
+  period=$(field .current_period)
+  refused 403 identity.agent_not_allowed createControlSignOff -p "id=$control" \
+    -body "{\"period\": \"$period\", \"conclusion\": \"not_effective\", \"comment\": \"The rule was ended.\"}"
   api 200 '"  its tool calls: \([.items[] | "\(.tool)\(if .is_error then " (refused)" else "" end)"] | join(", "))"' listAgentToolCalls -p "id=$session"
   expect "its tool calls" "$(field '[.items[].tool] | join(" ")')" "listAuditEvents createRecommendation createRecommendation"
   as olive
@@ -13048,6 +13099,16 @@ step_control_agent() {
   expect "the recommendation's outcome" "$(field .outcome)" accepted
   QUIET=1 api 200 '' getControl -p "id=$control"
   expect "the control as it was, never tested" "$(field '"\(.status) \(.version) \(has("last_test"))"')" "active 1 false"
+  say "The library shows which controls their owners signed off for the current period: step 76's PAY-01, by Tara,"
+  say "and not ORG-01, whose sign-off is still to come:"
+  api 200 '.items[] | "  \(.code), owned by \(.owner_name): \(.current_period) signed off \(.current_period_signed_off)"' listControls -p status=active
+  # PAY-01 was signed off for step 76's month; a run that crossed into
+  # the next month since finds it unsigned for the new one.
+  signed=$(field '.items[] | select(.code == "PAY-01") | .last_sign_off.period == .current_period')
+  expect "the library's sign-offs for the current period" "$(field '[.items[] | "\(.code) \(.current_period_signed_off)"] | join(", ")')" \
+    "ORG-01 false, PAY-01 $signed"
+  QUIET=1 api 200 '' listControls -p current_period_signed_off=false
+  expect "the controls whose sign-off is still to come" "$(field '[.items[] | select(.code == "ORG-01") | .id] | join(" ")')" "$control"
   CONTROL_AGENT_REC=$rec
   passed
 }

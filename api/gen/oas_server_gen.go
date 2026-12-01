@@ -1751,6 +1751,27 @@ type Handler interface {
 	//
 	// POST /v1/controls/{id}/links
 	CreateControlLink(ctx context.Context, req *ControlLinkCreate, params CreateControlLinkParams) (CreateControlLinkRes, error)
+	// CreateControlSignOff implements createControlSignOff operation.
+	//
+	// The control's owner signs an active control off for a period (ADR-0078 §14, T98d): the period, a
+	// conclusion (`effective`, `effective_with_exceptions` or `not_effective`) and a comment. Only the
+	// person the control names as its owner signs it (403 `grc.not_control_owner`); the operation needs
+	// `grc.control.write` besides. The period is the one the control's frequency gives: a month
+	// (`2026-11`) for a control performed continuously, daily, weekly or monthly, a quarter (`2026-Q4`)
+	// for a quarterly one, a year (`2026`) for a yearly or ad hoc one (422 `grc.sign_off_period_mismatch`
+	// naming `period` otherwise, with the form expected); the current period (`current_period` on the
+	// control) or an earlier one, never a period that has not started by the database's date today (422
+	// `grc.sign_off_period_in_future`). One sign-off stands per control and period (409
+	// `grc.control_signed_off`): it is replaced only by withdrawing it with a reason
+	// (`withdrawControlSignOff`) and signing again. The comment is a text, not white space alone, and a
+	// conclusion the contract does not list is refused (422 `request.validation_failed`, naming the
+	// field). A retired control is not signed off (409 `grc.control_retired`). The control's version does
+	// not move. An audit record and ControlChanged (`signed_off`) are written with it; neither carries the
+	// comment. Human-only (`x-agent: false`): a sign-off is the owner's statement, and an agent's
+	// monitoring result never signs a control off.
+	//
+	// POST /v1/controls/{id}/sign-offs
+	CreateControlSignOff(ctx context.Context, req *ControlSignOffCreate, params CreateControlSignOffParams) (CreateControlSignOffRes, error)
 	// CreateControlTest implements createControlTest operation.
 	//
 	// Records that an active control was tested (ADR-0078 §3, T98a): the date of the test, its result
@@ -4609,7 +4630,9 @@ type Handler interface {
 	//
 	// One control of the library (ADR-0078 §2, T98a) with its owner's name and its last test: the test
 	// with the latest test date, the one recorded last among several of one date; absent while the control
-	// was never tested. Every test is read with `listControlTests`.
+	// was never tested. Every test is read with `listControlTests`. It also gives the control's current
+	// sign-off period and whether its owner signed it off for that period, and its latest sign-off
+	// (ADR-0078 §14, T98d); every sign-off is read with `listControlSignOffs`.
 	//
 	// GET /v1/controls/{id}
 	GetControl(ctx context.Context, params GetControlParams) (GetControlRes, error)
@@ -6742,6 +6765,15 @@ type Handler interface {
 	//
 	// GET /v1/contracts
 	ListContracts(ctx context.Context, params ListContractsParams) (ListContractsRes, error)
+	// ListControlSignOffs implements listControlSignOffs operation.
+	//
+	// The sign-offs of one control by its owner (ADR-0078 §14, T98d), the latest period first and, among
+	// the sign-offs of one period, the one signed last first; withdrawn sign-offs are kept and listed with
+	// their reason, who withdrew them and when. Filtered by status. Sortable by: `period_start` (default,
+	// descending).
+	//
+	// GET /v1/controls/{id}/sign-offs
+	ListControlSignOffs(ctx context.Context, params ListControlSignOffsParams) (ListControlSignOffsRes, error)
 	// ListControlTests implements listControlTests operation.
 	//
 	// The results of testing one control (ADR-0078 §3, T98a), the latest test date first and, among the
@@ -6753,9 +6785,12 @@ type Handler interface {
 	// ListControls implements listControls operation.
 	//
 	// The tenant's control library (ADR-0078 §2-§4, T98a): each control as `getControl` gives it, with
-	// its owner's name and its last test. Filtered by process (the exact text), by status, by owner and by
-	// the result of the last test: `last_result=passed` or `failed` gives the controls whose last test had
-	// that result, `last_result=none` those never tested. Sortable by: `code` (default).
+	// its owner's name, its last test, its latest sign-off and whether it is signed off for its current
+	// period (ADR-0078 §14, T98d). Filtered by process (the exact text), by status, by owner, by the
+	// result of the last test: `last_result=passed` or `failed` gives the controls whose last test had
+	// that result, `last_result=none` those never tested; and by `current_period_signed_off`: `false`
+	// gives the controls not signed off for their current period, the owners' sign-offs still to come.
+	// Sortable by: `code` (default).
 	//
 	// GET /v1/controls
 	ListControls(ctx context.Context, params ListControlsParams) (ListControlsRes, error)
@@ -11410,6 +11445,21 @@ type Handler interface {
 	//
 	// POST /v1/change-requests/{id}:withdraw
 	WithdrawChangeRequest(ctx context.Context, req *ReasonInput, params WithdrawChangeRequestParams) (WithdrawChangeRequestRes, error)
+	// WithdrawControlSignOff implements withdrawControlSignOff operation.
+	//
+	// Withdraws a sign-off of an active control (ADR-0078 §14, T98d), once (409 `grc.sign_off_withdrawn`
+	// after), at the sign-off's version (`If-Match`, the ETag `createControlSignOff` answered and the
+	// `version` the sign-off shows), with the reason, a text not white space alone (422
+	// `request.validation_failed`, naming `reason`). Only the person the control names as its owner now
+	// withdraws it (403 `grc.not_control_owner`); the operation needs `grc.control.write` besides. Nothing
+	// is deleted (04 §4.3): the sign-off is kept as `withdrawn` with the reason, who withdrew it and
+	// when, and the control's period can be signed off again. A retired control's sign-offs stay as they
+	// are (409 `grc.control_retired`). A sign-off of another control is not found (404). The control's
+	// version does not move. An audit record on the control and ControlChanged (`sign_off_withdrawn`) are
+	// written with it; neither carries the reason. Human-only (`x-agent: false`).
+	//
+	// POST /v1/controls/{id}/sign-offs/{sign_off_id}:withdraw
+	WithdrawControlSignOff(ctx context.Context, req *ControlSignOffWithdrawal, params WithdrawControlSignOffParams) (WithdrawControlSignOffRes, error)
 	// WithdrawOutgoingEInvoiceTaxData implements withdrawOutgoingEInvoiceTaxData operation.
 	//
 	// Asks the company's accredited provider to withdraw the tax data document reported for a transmitted
