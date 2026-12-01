@@ -136,20 +136,23 @@ func TestCollectorAssignmentLists(t *testing.T) {
 	first, tag := e.assign(t, e.north, ruth.ID)
 	second, _ := e.assign(t, e.south, e.Tenant.Human.ID)
 	e.Must(200, "POST", "/v1/collector-assignments/"+first+":remove", "", tag)
-	page, _ := e.Must(200, "GET", "/v1/collector-assignments?page_size=1", "", "")
+	// Eastwind in company 1000 too: a page of two companies judges each one's collectors.
+	other, _ := e.Must(201, "POST", "/v1/collector-assignments", assignmentOf(e.US, e.east, e.Tenant.Human.ID), "")
+	third := apitest.String(t, other, "id")
+	page, _ := e.Must(200, "GET", "/v1/collector-assignments?page_size=1&legal_entity_id="+e.DE.String(), "", "")
 	next := apitest.String(t, page, "next_page_token")
-	rest, _ := e.Must(200, "GET", "/v1/collector-assignments?page_size=1&page_token="+next, "", "")
+	rest, _ := e.Must(200, "GET", "/v1/collector-assignments?page_size=1&legal_entity_id="+e.DE.String()+"&page_token="+next, "", "")
 	if a, b := apitest.String(t, objects(t, page, "items")[0], "id"), apitest.String(t, objects(t, rest, "items")[0], "id"); a != second || b != first {
 		t.Errorf("pages of one: got %s then %s, want %s then %s", a, b, second, first)
 	}
 	for _, c := range []struct{ name, query, want string }{
-		{"all", "", second + " " + first},
+		{"all", "", third + " " + second + " " + first},
 		{"the company's", "?legal_entity_id=" + e.DE.String(), second + " " + first},
 		{"another company's", "?legal_entity_id=" + uuid.NewString(), ""},
 		{"Northwind's", "?customer_id=" + e.north.String(), first},
-		{"mine", "?collector=me", second},
+		{"mine", "?collector=me", third + " " + second},
 		{"Ruth's", "?collector=" + ruth.ID.String(), first},
-		{"active", "?status=active", second},
+		{"active", "?status=active", third + " " + second},
 		{"removed", "?status=removed", first},
 	} {
 		t.Run(c.name, func(t *testing.T) {
@@ -157,6 +160,9 @@ func TestCollectorAssignmentLists(t *testing.T) {
 			var ids []string
 			for _, a := range objects(t, page, "items") {
 				ids = append(ids, apitest.String(t, a, "id"))
+				if a["collector_active"] != true {
+					t.Errorf("%v's collector_active: got %v, want true in its own company", a["company_code"], a["collector_active"])
+				}
 			}
 			if g := strings.Join(ids, " "); g != c.want {
 				t.Errorf("got %s, want %s", g, c.want)

@@ -7965,7 +7965,7 @@ step_dunning() {
 # customer goes to Ruth, its second to Alex; each reads their own with
 # collector=me, the whole worklist shows each customer's collector, a
 # second collector for a customer and a collector who is no person are
-# refused (collectors_and_worklist).
+# refused; Alex's is removed again (collectors_and_worklist).
 step_collections() {
   heading "Step 58 — The collection worklist: the company's customers with overdue items on a key date, the largest overdue amount first, each with its open and overdue amounts, oldest due date, dunning level and last dunning date; customers assigned to collectors, each reading their own"
   local customer=$DUNNED_CUSTOMER key=$DUNNING_KEY
@@ -7997,8 +7997,10 @@ step_collections() {
 # one collector (a person who may act in Maple and record a collector's
 # work); each reads their own customers with collector=me; the whole
 # worklist names each customer's collector; a second collector for a
-# customer and a principal that is no person are refused. The
-# assignments stay: they change nothing the later steps read.
+# customer and a principal that is no person are refused; Carla then
+# lists Alex's assignment and removes it, and that customer is under no
+# collector. Ruth's assignment stays: it changes nothing the later steps
+# read.
 collectors_and_worklist() {
   local key=$1 ruth alex first second mine
   ruth=$(awk -F'\t' '$2 == "Ruth Receivables" { print $1 }' "$WORK/names")
@@ -8030,6 +8032,17 @@ collectors_and_worklist() {
       getCollectionWorklist -p "legal_entity_id=$LE" -p "key_date=$key" -p collector=me
     expect "${mine% *}'s own customers" "$(field '[.items[].customer_id] | join(" ")') $(field .customer_count)" "${mine#* } 1"
   done
+  as carla
+  say "Alex is needed back in payables. Carla finds Alex's assignment and removes it with her version of it; the"
+  say "customer is then under no collector until it is assigned again:"
+  api 200 '.items[] | "  \(.customer_number) \(.customer_name): \(.collector_name), \(.status), version \(.version)"' \
+    listCollectorAssignments -p "legal_entity_id=$LE" -p "collector=$alex" -p status=active
+  expect "Alex's assignments" "$(field '[.items[].customer_id] | join(" ")')" "$second"
+  api 200 '"\(.customer_number) \(.customer_name): \(.status) by \(.removed_by_name)"' \
+    removeCollectorAssignment -p "id=$(field '.items[0].id')" -if-match "\"$(field '.items[0].version')\""
+  expect "the removed assignment" "$(field '"\(.status) \(.version)"')" "removed 2"
+  QUIET=1 api 200 '' getCollectionWorklist -p "legal_entity_id=$LE" -p "key_date=$key" -p page_size=100
+  expect "the second customer's collector" "$(field "[.items[] | select(.customer_id == \"$second\") | .collector_id // \"none\"] | join(\" \")")" none
 }
 
 # step_credit_limit is T77a (ADR-0066): Ruth reads what Northwind owes

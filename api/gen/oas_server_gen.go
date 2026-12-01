@@ -4423,12 +4423,13 @@ type Handler interface {
 	// customer listed, not of the page. With `collector` the worklist lists, and its totals and
 	// `resubmission_count` count, only the customers assigned to that collector (`me`: the caller); an
 	// unassigned customer is listed only without it. Paged by cursor in the worklist's order; a page token
-	// is bound to the company and key date. Each page is computed anew and continues after the last
-	// customer's overdue amount and id: a customer whose overdue amount fell between two pages can be
-	// listed again with its new amount, and one whose amount rose is not read again, so a consumer that
-	// pages while items are posted or cleared keys its rows by `customer_id`. The worklist needs no
-	// dunning levels: a company without any has one too. A key date after 2100-12-31 is refused (422
-	// `collections.invalid_key_date`, naming `key_date`). A legal entity the caller cannot act in is 404.
+	// is bound to the company, the key date and `collector`. Each page is computed anew and continues
+	// after the last customer's overdue amount and id: a customer whose overdue amount fell between two
+	// pages can be listed again with its new amount, and one whose amount rose is not read again, so a
+	// consumer that pages while items are posted or cleared keys its rows by `customer_id`. The worklist
+	// needs no dunning levels: a company without any has one too. A key date after 2100-12-31 is refused
+	// (422 `collections.invalid_key_date`, naming `key_date`). A legal entity the caller cannot act in is
+	// 404.
 	//
 	// GET /v1/collection-worklist
 	GetCollectionWorklist(ctx context.Context, params GetCollectionWorklistParams) (GetCollectionWorklistRes, error)
