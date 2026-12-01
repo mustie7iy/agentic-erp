@@ -20570,7 +20570,7 @@ step_sales_backlog() {
   say "Maple's open orders by customer, and the same from the confirmed orders themselves: each item's net value less"
   say "its delivered share, rounded half away from zero, due on its requested delivery date or else its order date:"
   q="{\"measures\": [\"open_order_value\", \"order_backlog\"], \"by\": [\"customer\", \"customer_name\", \"currency\"], \"companies\": [\"$CC\"], \"order_by\": \"customer\"}"
-  api 200 '"answered from \(.source) as of \(.as_of), data through \(.data_through)", (.rows[] | "  " + (map(if .value == null then "-" else "\(.value)\(if .currency then " " + .currency else "" end)" end) | join("  ")))' \
+  api 200 '"answered from \(.source) as of \(.as_of); a due day is no posting, so data through \(if .data_through == "" then "none" else .data_through end)", (.rows[] | "  " + (map(if .value == null then "-" else "\(.value)\(if .currency then " " + .currency else "" end)" end) | join("  ")))' \
     runAnalyticsQuery -body "$q"
   got=$(field "[.rows[] | \"\(.[0].value) \(.[2].value): \(.[3].value | $cents) \(.[4].value | $cents)\"] | sort | join(\"; \")")
   QUIET=1 api 200 '' listSalesOrders -p "legal_entity_id=$LE" -p status=confirmed -p page_size=200
