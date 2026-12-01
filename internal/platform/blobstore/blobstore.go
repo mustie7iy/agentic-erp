@@ -116,6 +116,10 @@ const (
 	// per export id holding its manifest and the files it names (T101a):
 	// written once, never changed.
 	KindEvidence = "audit/evidence"
+	// KindTaxAuditFiles are the tax filing context's FTA VAT Audit Files,
+	// named by audit file id (ADR-0061 As built T65g): written once, never
+	// changed.
+	KindTaxAuditFiles = "tax-audit-files"
 )
 
 // Prefix is the first segment of every key.

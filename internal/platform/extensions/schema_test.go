@@ -27,6 +27,7 @@ func schema() extensions.Schema {
 			"broker":  {Type: "string", Format: "partner", PII: extensions.PIISensitive},
 			"center":  {Type: "string", Format: "cost_object", CostObject: "cost_center", PII: extensions.PIINone},
 			"profit":  {Type: "string", Format: "cost_object", CostObject: "profit_center", PII: extensions.PIINone},
+			"order":   {Type: "string", Format: "cost_object", CostObject: "internal_order", PII: extensions.PIINone},
 		}}
 }
 
@@ -41,7 +42,8 @@ func TestCompile(t *testing.T) {
 	}
 	want := map[string]extensions.Kind{"project": extensions.String, "note": extensions.Text, "count": extensions.Integer,
 		"rate": extensions.Decimal, "cap": extensions.Money, "due": extensions.Date, "urgent": extensions.Boolean,
-		"channel": extensions.Enum, "broker": extensions.Partner, "center": extensions.CostCenter, "profit": extensions.ProfitCenter}
+		"channel": extensions.Enum, "broker": extensions.Partner, "center": extensions.CostCenter, "profit": extensions.ProfitCenter,
+		"order": extensions.InternalOrder}
 	for k, kind := range want {
 		if kinds[k] != kind {
 			t.Errorf("field %s: got kind %q, want %q", k, kinds[k], kind)
@@ -87,7 +89,7 @@ func TestCompileRefusals(t *testing.T) {
 		"array":                    {"", put("x", extensions.Property{Type: "array", PII: "none"}), "properties.x"},
 		"nested object":            {"", put("x", extensions.Property{Type: "object", PII: "none"}), "properties.x"},
 		"cost object of no kind":   {"", put("x", extensions.Property{Type: "string", Format: "cost_object", PII: "none"}), "properties.x.x-cost-object"},
-		"cost object order":        {"", put("x", extensions.Property{Type: "string", Format: "cost_object", CostObject: "internal_order", PII: "none"}), "properties.x.x-cost-object"},
+		"cost object of a kind":    {"", put("x", extensions.Property{Type: "string", Format: "cost_object", CostObject: "wbs_element", PII: "none"}), "properties.x.x-cost-object"},
 		"cost object off a format": {"", put("x", extensions.Property{Type: "string", CostObject: "cost_center", PII: "none"}), "properties.x.x-cost-object"},
 		"cost object on a partner": {"business_partner", func(s *extensions.Schema) {
 			s.Properties = map[string]extensions.Property{"x": {Type: "string", Format: "cost_object", CostObject: "cost_center", PII: "none"}}

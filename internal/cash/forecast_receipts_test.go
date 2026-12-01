@@ -17,6 +17,7 @@ import (
 	"github.com/mustie7iy/agentic-erp/internal/collections"
 	"github.com/mustie7iy/agentic-erp/internal/config"
 	"github.com/mustie7iy/agentic-erp/internal/platform/fixture"
+	"github.com/mustie7iy/agentic-erp/internal/platform/pgtest"
 	"github.com/mustie7iy/agentic-erp/internal/platform/reqctx"
 	"github.com/mustie7iy/agentic-erp/internal/sales"
 )
@@ -298,8 +299,9 @@ func TestLiquidityForecastReceipts(t *testing.T) {
 }
 
 // TestLiquidityForecastReceiptsRefused: an open sales order whose value
-// with its tax is out of range, or whose payment term is not configured,
-// refuses the forecast rather than guess its amount or its due date.
+// with its tax is out of range refuses the forecast rather than guess its
+// amount; one whose payment term is not configured no longer does
+// (TestLiquidityForecastTermFallback).
 func TestLiquidityForecastReceiptsRefused(t *testing.T) {
 	e := drillEnv{forecastEnv: setupForecast(t, withReceipts, receiptPerms...), docs: map[string]uuid.UUID{}}
 	north := e.Customer(t, "BP70000001", "Northwind")
@@ -312,7 +314,128 @@ func TestLiquidityForecastReceiptsRefused(t *testing.T) {
 	e.exec(t, `UPDATE sales.sales_order_item SET net_amount = 100000, tax_code = NULL WHERE sales_order_id = $1`, order)
 	e.exec(t, `UPDATE sales.sales_order SET payment_term_code = 'NOPE' WHERE id = $1`, order)
 	e.exec(t, `RESET session_replication_role`)
-	e.Problem(422, "sales.unknown_payment_term", "GET", "/v1/liquidity-forecast?legal_entity_id="+e.le.String(), "", "")
+	e.Must(200, "GET", "/v1/liquidity-forecast?legal_entity_id="+e.le.String(), "", "")
+}
+
+// termScenario is receiptsScenario with two more of Northwind's and
+// Fabrikam's orders whose payment term Z030 is not configured (written
+// outside sales, as only such an order can have one): SO-E, Northwind's,
+// 400.00 for delivery on Thursday 30 April, Northwind having NT14 in
+// Maple Inc, so due on Thursday 14 May; SO-F, Fabrikam's, 600.00 for
+// delivery on Monday 4 May, Fabrikam having no data in Maple Inc, so due
+// that day (net 0); SO-G, Northwind's too, 50.00 for delivery on Monday
+// 11 May with another term not configured, Z045, due by NT14 on Monday 25
+// May (the customer read once). Their numbers are SO-E, SO-F and SO-G.
+func (e drillEnv) termScenario(t *testing.T) {
+	t.Helper()
+	e.receiptsScenario(t)
+	north, fab := e.customerOf(t, "BP70000001"), e.customerOf(t, "BP70000002")
+	e.exec(t, `INSERT INTO partner.customer_company (tenant_id, partner_id, legal_entity_id, reconciliation_account_id, payment_term_code, created_by, updated_by)
+		VALUES ($1, $2, $3, $4, 'NT14', $5, $5)`, e.Tenant.ID, north, e.le, e.Account(t, "3000", "121000"), e.Tenant.Human.ID)
+	e.docs["SO-E"] = e.SalesOrder(t, e.le, north, "CAD", "2026-04-10", "confirmed", fixture.SalesItem{Net: 40000})
+	e.docs["SO-F"] = e.SalesOrder(t, e.le, fab, "CAD", "2026-04-10", "confirmed", fixture.SalesItem{Net: 60000})
+	e.docs["SO-G"] = e.SalesOrder(t, e.le, north, "CAD", "2026-04-10", "confirmed", fixture.SalesItem{Net: 5000})
+	e.exec(t, `SET session_replication_role = replica`)
+	defer e.exec(t, `RESET session_replication_role`)
+	for _, o := range []struct{ number, term, delivery string }{{"SO-E", "Z030", "2026-04-30"}, {"SO-F", "Z030", "2026-05-04"}, {"SO-G", "Z045", "2026-05-11"}} {
+		e.exec(t, `UPDATE sales.sales_order SET payment_term_code = $2, requested_delivery_date = $3, document_number = $4 WHERE id = $1`,
+			e.docs[o.number], o.term, o.delivery, o.number)
+	}
+}
+
+// customerOf is the id of the business partner numbered number.
+func (e drillEnv) customerOf(t *testing.T, number string) uuid.UUID {
+	t.Helper()
+	var id uuid.UUID
+	pgtest.Scan(t, `SELECT id FROM partner.business_partner WHERE tenant_id = $1 AND number = $2`, []any{e.Tenant.ID, number}, &id)
+	return id
+}
+
+// exceptionsOf renders a forecast's (or a group company's) term exceptions
+// as their count and each order's number, term, fallback, the term it
+// took ("-" for none) and its net days.
+func exceptionsOf(t *testing.T, f map[string]any) []string {
+	t.Helper()
+	te := f["term_exceptions"].(map[string]any)
+	out := []string{fmt.Sprint("count ", te["count"])}
+	for _, o := range te["sales_orders"].([]any) {
+		m := o.(map[string]any)
+		took, ok := m["fallback_payment_term_code"]
+		if !ok {
+			took = "-"
+		}
+		out = append(out, fmt.Sprint(m["sales_order_number"], " ", m["payment_term_code"], " ", m["fallback"], " ", took, " ", m["net_days"]))
+	}
+	return out
+}
+
+// TestLiquidityForecastTermFallback: a sales order whose payment term is
+// not configured no longer refuses the forecast (PO 2026-11-30): it is
+// received by its customer's payment term in the company, else on its
+// billing day (net 0), and listed as a term exception, to a caller who
+// may read sales orders; the orders with a configured term keep their
+// receipts (TestLiquidityForecastReceipts' figures, here beside them).
+func TestLiquidityForecastTermFallback(t *testing.T) {
+	e := drillEnv{forecastEnv: setupForecast(t, withReceipts, receiptPerms...), docs: map[string]uuid.UUID{}}
+	e.termScenario(t)
+	f := e.forecastOf(t, "")
+	want(t, "the receipts", receiptsOf(t, f), []string{
+		"CAD 2026-04-17: receivable/expected 300.00 CAD x1, sales_order/planned 526.00 CAD x1 = 826.00 CAD",
+		"CAD 2026-04-24: receivable/expected 250.00 CAD x1, receivable_blocked/expected 700.00 CAD x2 = 250.00 CAD",
+		"CAD 2026-05-01: receivable/expected 1190.00 CAD x1, sales_order/planned 1600.00 CAD x2 = 2790.00 CAD",
+		"CAD 2026-05-08: sales_order/planned 400.00 CAD x1 = 400.00 CAD",
+		"CAD 2026-05-22: sales_order/planned 50.00 CAD x1 = 50.00 CAD",
+		"CAD 2026-05-29: sales_order/planned 1000.00 CAD x1 = 1000.00 CAD",
+		"CAD total 5316.00 CAD, held 700.00 CAD x2",
+		"USD 2026-04-21: receivable/expected 100.00 USD x1 = 100.00 USD",
+		"USD total 100.00 USD, held 0.00 USD x0",
+	})
+	want(t, "the exceptions", exceptionsOf(t, f), []string{"count 3", "SO-E Z030 customer_term NT14 14", "SO-F Z030 no_term - 0",
+		"SO-G Z045 customer_term NT14 14"})
+	_, flows := e.drill(t, "&currency=CAD&from=2026-05-04&to=2026-05-25", 50)
+	slices.Sort(flows)
+	want(t, "their days", flows, []string{
+		"2026-05-04 sales_order/planned counted=true 600.00 CAD share 600.00: BP70000002; sales_order SO-F true 600.00 (1)",
+		"2026-05-14 sales_order/planned counted=true 400.00 CAD share 400.00: BP70000001; sales_order SO-E true 400.00 (1)",
+		"2026-05-25 sales_order/planned counted=true 50.00 CAD share 50.00: BP70000001; sales_order SO-G true 50.00 (1)",
+	})
+	want(t, "none once planned flows are cut", exceptionsOf(t, e.forecastOf(t, "&min_certainty=expected")), []string{"count 0"})
+	want(t, "the group's Maple Inc", exceptionsOf(t, e.groupCompany(t)), exceptionsOf(t, f))
+	cad := e.take(t, "Fallback")["currencies"].([]any)[0].(map[string]any)
+	want(t, "a snapshot's total", amount(cad["total"]), "5316.00 CAD")
+	e.Tenant.Revoke(t, "sales.order.read", e.Tenant.Human)
+	want(t, "counted, not listed, without sales.order.read", exceptionsOf(t, e.forecastOf(t, "")), []string{"count 3"})
+	want(t, "the group's, not listed", exceptionsOf(t, e.groupCompany(t)), []string{"count 3"})
+}
+
+// groupCompany is Maple Inc's entry in the group forecast.
+func (e drillEnv) groupCompany(t *testing.T) map[string]any {
+	t.Helper()
+	g, _ := e.Must(200, "GET", "/v1/group-liquidity-forecast", "", "")
+	for _, c := range g["companies"].([]any) {
+		if m := c.(map[string]any); m["company_code"] == "3000" {
+			return m
+		}
+	}
+	t.Fatal("Maple Inc is not in the group forecast")
+	return nil
+}
+
+// TestLiquidityForecastTermFallbackFailures: every database failure of
+// the fallback's reads (the terms, the customer, the caller's permission)
+// fails the forecast and the group forecast.
+func TestLiquidityForecastTermFallbackFailures(t *testing.T) {
+	e := drillEnv{forecastEnv: setupForecast(t, withReceipts, receiptPerms...), docs: map[string]uuid.UUID{}}
+	e.termScenario(t)
+	c := app.Cash(app.Config{Now: func() time.Time { return readAt }})
+	apitest.EveryFailure(t, e.Tenant, e.Tenant.Human, "forecast", func(ctx context.Context) error {
+		_, err := c.Forecast(ctx, cash.ForecastQuery{LegalEntity: e.le})
+		return err
+	})
+	apitest.EveryFailure(t, e.Tenant, e.Tenant.Human, "group forecast", func(ctx context.Context) error {
+		_, err := c.GroupForecast(ctx, cash.GroupForecastQuery{})
+		return err
+	})
 }
 
 // TestLiquidityForecastReceiptsFailures: every database failure of the

@@ -1729,7 +1729,10 @@ recommendation. Decided by default (for the product owner's review):
   plan category (`x-agent: false`) and posting a manual entry (the ledger's
   code); changing or cancelling an entry it parked that no person has taken
   on is kept from it by its tools alone, as for the close agent, a gap that
-  waits for the product owner with that agent's (review:batch96).
+  waits for the product owner with that agent's (review:batch96). Closed
+  by T64p (ADR-0058 As built T64p; PO 2026-11-30): the ledger now refuses
+  it to every agent (403 `ledger.proposal_decided_by_person`),
+  `TestRepostingDecidedByPerson`.
 - **Cross-lane checks: custom fields, the close agent, analytics** (batch
   97F's integration). The reposting copies no custom field: a cost object
   custom field (ADR-0046 As built T56k) is on purchase orders and supplier

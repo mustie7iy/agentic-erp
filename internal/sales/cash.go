@@ -20,19 +20,32 @@ import (
 // liquidity forecast reads it (ADR-0051 §4, §5, As built T53l1): the
 // order, its customer, its currency, the day it was ordered and the
 // delivery date it asks for (nil for none), its payment term with the
-// term's net days, and what is open of it with its output tax (Gross, as
-// the customer's credit exposure values it).
+// net days it is due by, and what is open of it with its output tax
+// (Gross, as the customer's credit exposure values it). TermFallback is
+// "" when NetDays are its own term's; when its term is not configured, it
+// says what gave them instead (PO 2026-11-30): TermFallbackCustomer, the
+// customer's payment term in the company, FallbackTermCode; or
+// TermFallbackNone, no term at all, so NetDays is 0.
 type CashOrder struct {
-	ID              uuid.UUID
-	Number          string
-	Customer        uuid.UUID
-	Currency        string
-	OrderDate       time.Time
-	DeliveryDate    *time.Time
-	PaymentTermCode string
-	NetDays         int
-	Gross           money.Minor
+	ID               uuid.UUID
+	Number           string
+	Customer         uuid.UUID
+	Currency         string
+	OrderDate        time.Time
+	DeliveryDate     *time.Time
+	PaymentTermCode  string
+	NetDays          int
+	TermFallback     string
+	FallbackTermCode string
+	Gross            money.Minor
 }
+
+// What dates an open order for the forecast when its own payment term is
+// not configured (CashOrder.TermFallback).
+const (
+	TermFallbackCustomer = "customer_term"
+	TermFallbackNone     = "no_term"
+)
 
 // cashOrders reads the company's open orders as openOrders reads one
 // customer's (openOrdersOf).
@@ -55,10 +68,10 @@ type cashOrder struct {
 // line whose tax code is no longer an output code of the company on the
 // order's date adds no tax rather than refuse the forecast, as a purchase
 // order's code that cannot be calculated adds none (ADR-0051 As built
-// T53g); the order's other lines keep theirs. Company access is the
-// caller's to check. A value out of range (422 sales.amount_too_large) or
-// a payment term not configured (422 sales.unknown_payment_term) refuses
-// the read.
+// T53g); the order's other lines keep theirs. A payment term not
+// configured does not refuse it either (cashTerms.date). Company access is
+// the caller's to check. A value out of range (422
+// sales.amount_too_large) refuses the read.
 func (e *Endpoints) CashOrders(ctx context.Context, legalEntity uuid.UUID) ([]CashOrder, error) {
 	tx, _, err := reqctx.Request(ctx)
 	if err != nil {
@@ -76,13 +89,13 @@ func (e *Endpoints) CashOrders(ctx context.Context, legalEntity uuid.UUID) ([]Ca
 	if err != nil {
 		return nil, err
 	}
-	netDays := map[string]int{}
+	terms := &cashTerms{e: e, legalEntity: legalEntity, days: map[string]*int{}, customers: map[uuid.UUID]string{}}
 	out := make([]CashOrder, len(orders))
 	for i, o := range orders {
 		if o.Gross, err = v.cashGross(ctx, o.open); err != nil {
 			return nil, err
 		}
-		if o.NetDays, err = e.netDays(ctx, netDays, o); err != nil {
+		if err = terms.date(ctx, &o.CashOrder); err != nil {
 			return nil, err
 		}
 		out[i] = o.CashOrder
@@ -105,24 +118,81 @@ func readCashOrders(ctx context.Context, tx pgx.Tx, legalEntity uuid.UUID) ([]ca
 	return orders, nil
 }
 
-// netDays is the order's payment term's net days, each term read once; a
-// term no longer configured refuses the read (422
-// sales.unknown_payment_term naming the order): its due date is not
-// guessed.
-func (e *Endpoints) netDays(ctx context.Context, read map[string]int, o cashOrder) (int, error) {
-	if days, ok := read[o.PaymentTermCode]; ok {
+// cashTerms dates the open orders of a legal entity by their payment
+// terms, each term and each customer read once.
+type cashTerms struct {
+	e           *Endpoints
+	legalEntity uuid.UUID
+	days        map[string]*int      // a term's net days, nil when not configured
+	customers   map[uuid.UUID]string // a customer's term in the company, "" for none
+}
+
+// date sets the order's net days: its own payment term's; when that is
+// not configured (an order is created and changed only with a configured
+// term and terms are never removed, so only an order written outside
+// sales has one), its customer's term in the company, as an order
+// created without a term takes it; else none, net 0, so it is due on the
+// day it is billed, as the forecast's supplier items are due on their
+// baseline date when their supplier has no terms in the company
+// (payments' Payees). Each fallback is marked so the forecast lists the
+// order (PO 2026-11-30); one order never refuses the forecast.
+func (t *cashTerms) date(ctx context.Context, o *CashOrder) error {
+	days, err := t.netDays(ctx, o.PaymentTermCode, o.Number)
+	if err != nil {
+		return err
+	}
+	if days != nil {
+		o.NetDays = *days
+		return nil
+	}
+	code, err := t.customerTerm(ctx, o)
+	if err != nil {
+		return err
+	}
+	var customerDays *int
+	if code != "" {
+		// A customer's term references the term table (000266), so it resolves.
+		if customerDays, err = t.netDays(ctx, code, o.Number); err != nil {
+			return err
+		}
+	}
+	if customerDays == nil {
+		o.NetDays, o.TermFallback = 0, TermFallbackNone
+		return nil
+	}
+	o.NetDays, o.TermFallback, o.FallbackTermCode = *customerDays, TermFallbackCustomer, code
+	return nil
+}
+
+// netDays are a payment term's net days, nil when it is not configured.
+func (t *cashTerms) netDays(ctx context.Context, code, order string) (*int, error) {
+	if days, ok := t.days[code]; ok {
 		return days, nil
 	}
-	term, ok, err := e.Terms.PaymentTerm(ctx, o.PaymentTermCode)
+	term, ok, err := t.e.Terms.PaymentTerm(ctx, code)
 	if err != nil {
-		return 0, fmt.Errorf("sales: payment term %s of sales order %s: %w", o.PaymentTermCode, o.Number, err)
+		return nil, fmt.Errorf("sales: payment term %s of sales order %s: %w", code, order, err)
 	}
-	if !ok {
-		return 0, problem.Unprocessable("sales.unknown_payment_term", "Payment term "+o.PaymentTermCode+" of sales order "+o.Number+
-			" is not configured, so when it is due cannot be told.")
+	var days *int
+	if ok {
+		days = &term.NetDays
 	}
-	read[o.PaymentTermCode] = term.NetDays
-	return term.NetDays, nil
+	t.days[code] = days
+	return days, nil
+}
+
+// customerTerm is the order's customer's payment term in the legal
+// entity, "" when it has no data there (or is no partner).
+func (t *cashTerms) customerTerm(ctx context.Context, o *CashOrder) (string, error) {
+	if code, ok := t.customers[o.Customer]; ok {
+		return code, nil
+	}
+	c, _, err := t.e.CustomerData.Customer(ctx, o.Customer, t.legalEntity)
+	if err != nil {
+		return "", fmt.Errorf("sales: customer %s of sales order %s: %w", o.Customer, o.Number, err)
+	}
+	t.customers[o.Customer] = c.PaymentTermCode // "" unless set up in the company
+	return c.PaymentTermCode, nil
 }
 
 // cashGross is the order's gross value for the forecast: gross's, its

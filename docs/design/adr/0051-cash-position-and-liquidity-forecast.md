@@ -615,7 +615,8 @@ owner):
   exposure leaves it out (default). A line whose tax code is no longer an
   output code of the company adds no tax rather than refuse the forecast,
   as T53g's purchase orders do; a payment term not configured refuses
-  the read (terms are never removed). Its billing day (default) is the
+  the read (terms are never removed; T53l2 replaced the refusal by a
+  fallback, below). Its billing day (default) is the
   order's requested delivery date, else its order date plus
   `cash.order_lead_days` (the purchase orders' setting, one lead time per
   company), and its receipt that day plus its payment term's net days
@@ -680,6 +681,72 @@ owner):
   unchanged. The budget data held no customer items yet: cashperf
   wrote them, and they are read at volume for correctness, not timed
   (As built in §9, after T53e5).
+
+As built (T53l2, a sales order's payment term that cannot be resolved;
+product owner 2026-11-30, question 6, "fall back to the customer's term,
+listed as an exception"; the rest decided by default, each listed for the
+product owner):
+- **Found first.** Only an order's own term could refuse the forecast
+  (422 `sales.unknown_payment_term` from `sales.Endpoints.CashOrders`),
+  and through the API no order can have one: `createSalesOrder` and its
+  change take only configured terms (an order created without one takes
+  the customer's in the company, whose row references the term table) and
+  a payment term cannot be removed once activated. So such an order comes
+  only from data written outside sales (a load, a repair). The refusal
+  stopped the company's forecast, the group forecast, the drill-down and
+  the daily snapshot alike. The purchase side never refuses: an order's
+  term not configured gives way to its supplier's net days, and a
+  supplier without terms in the company is due on its baseline date
+  (payments' `Payees` joins the term; no row, zero net days).
+- **The fallback** (in sales, `cashTerms.date`): the order's own term;
+  not configured, its customer's payment term in the company
+  (`customer_term`), as an order created without a term takes it; the
+  customer without data in the company (or its term not configured, which
+  the foreign key rules out), none (`no_term`, default): net 0, so the
+  receipt is due on the day the order is billed (its requested delivery
+  date, else its order date plus `cash.order_lead_days`, as every order),
+  by the purchase side's rule of a supplier without terms. Each term and
+  each customer is read once per read. An order whose term resolves is
+  dated exactly as before (`TestLiquidityForecastReceipts` unchanged; the
+  new `TestLiquidityForecastTermFallback` repeats its figures beside the
+  two fallbacks).
+- **The exceptions** (`term_exceptions`, `LiquidityForecastTermExceptions`
+  on the forecast and on each company of the group forecast; additive):
+  the count of the forecast's `sales_order` flows dated by a fallback,
+  shown to every caller, and the orders by number with id, own term,
+  fallback, the customer's term taken and the net days, listed only to a
+  caller who may use `sales.order.read`, as the drill-down shows a flow's
+  documents (default; empty otherwise). No customer and no person's name.
+  An order whose flow the certainty cut leaves out (`min_certainty` above
+  `planned`) is not listed. The list is bounded by the company's open
+  sales orders and is in practice empty (default: no paging; the
+  drill-down pages the flows themselves). The caller's permission is read
+  only when there is an exception, so the forecast's reads are unchanged
+  otherwise (the budget's data has none). Snapshots keep the flows as
+  dated, not the exceptions (default: a snapshot is the figures; the
+  forecast read now names what to correct).
+- **Problem codes.** `sales.unknown_payment_term` leaves
+  `getLiquidityForecast`, `getGroupLiquidityForecast`,
+  `listLiquidityForecastFlows` and `takeCashSnapshot`; order creation and
+  change keep it.
+- **The forecast agent** reads the forecast through `getLiquidityForecast`
+  and so sees `term_exceptions` in what the tool returns; its prompt and
+  tools are unchanged and it writes nothing new (cashagent.Never
+  unchanged).
+- **Evidence.** `cash.TestLiquidityForecastTermFallback` (Northwind's
+  two orders of two unknown terms by its NT14, Fabrikam's on its billing
+  day, all listed; none
+  under `min_certainty=expected`; the group's company the same; a snapshot
+  taken; counted but not listed without `sales.order.read`),
+  `TestLiquidityForecastTermFallbackFailures` (every database failure, the
+  forecast and the group's), `app.TestTermFallback` (a fallback code
+  the adapter does not know is kept, not dropped),
+  `TestLiquidityForecastReceiptsRefused` (the
+  order with an unknown term answered); the walkthrough's
+  `step_cash_receipts` (step 165): Sally's order, dated by its own NT30,
+  is no exception and the forecast lists none, since no order the API
+  writes can have an unresolvable term (the fallbacks themselves are the
+  test's).
 
 ### 6. Where it is computed, and freshness (decision P3)
 **Position and forecast are computed at read time from PostgreSQL**
@@ -3193,6 +3260,7 @@ configuration; T53g touches procurement; the rest is the new context.
 | T53k | **SAP migration** (if the pilot uses SAP Cash Management) | Liquidity items, planning groups, supplier planning groups, open memo records extracted and loaded through the services; quality-gate issues for items with no mapping |
 | T53l | **Deferred** | Intraday camt.052, bank-specific calendars, tax payable reader (after T61 returns), receivables reader (phase 3): each its own step when its trigger arrives |
 | T53l1 | **Receipts from customers** (split from T53l) | Customer open items (`receivable`, held back ones `receivable_blocked` apart) and open sales orders (`sales_order`) as sources through receivables', collections' and sales' published reads; drill-down, snapshots (000500, 000501), group forecast and analytics showing them; walkthrough `step_cash_receipts` |
+| T53l2 | **A sales order's term that cannot be resolved** (product owner 2026-11-30) | The order dated by its customer's payment term in the company, else net 0 on its billing day, instead of refusing the forecast; listed in `term_exceptions` of the forecast and of the group's companies; walkthrough `step_cash_receipts` |
 
 T53a-T53f are the pilot's must-haves (a daily position and a forecast
 from what is posted, with variance from the first week); T53g follows as
