@@ -68,13 +68,7 @@ func (e *Endpoints) rejectItems(ctx context.Context, o Order, items []OrderItem,
 	if err != nil {
 		return nil, nil, err
 	}
-	named := make(map[int32]bool, len(in.Items)+len(in.Removed)+len(in.Rejected))
-	for _, ch := range in.Items {
-		named[ch.ItemNo] = true
-	}
-	for _, n := range in.Removed {
-		named[n] = true
-	}
+	named := namedItems(in, true)
 	items = slices.Clone(items) // a change of nothing else hands over the order's own items
 	no := o.Changes + 1
 	for i, r := range in.Rejected {
@@ -159,10 +153,10 @@ func (it OrderItem) rejected(reason config.RejectionReason, no int32) (OrderItem
 	rest := money.PlainQuantity(new(big.Rat).Sub(money.ParseRat(it.Quantity), delivered))
 	after := it
 	after.Quantity, after.Net = it.Delivered, it.valueOf(delivered)
-	after.RejectedInChange, after.RejectedQuantity, after.RejectionReason, after.RejectionText = &no, &rest, &reason.Code, &reason.Description
+	after.RejectedInChange, after.RejectedQuantity, after.RejectionReasonCode, after.RejectionReason = &no, &rest, &reason.Code, &reason.Description
 	return after, ItemChange{ItemNo: it.ItemNo, Kind: ItemRejected, Unit: it.Unit, QuantityBefore: it.Quantity, QuantityAfter: after.Quantity,
 		UnitPriceBefore: it.UnitPrice, UnitPriceAfter: it.UnitPrice, PriceUnitBefore: it.PriceUnit, PriceUnitAfter: it.PriceUnit, NetBefore: it.Net,
-		NetAfter: after.Net, ReasonCode: reason.Code}
+		NetAfter: after.Net, ReasonCode: reason.Code, ReasonText: reason.Description}
 }
 
 // writeRejected writes the items whose rest the change rejects (number
@@ -177,7 +171,7 @@ func writeRejected(ctx context.Context, tx pgx.Tx, o Order, c changed, no int32)
 		if ch.Kind == ItemRejected {
 			it := c.items[ch.ItemNo-1]
 			nos, quantities, nets = append(nos, ch.ItemNo), append(quantities, it.Quantity), append(nets, it.Net)
-			rests, codes, texts = append(rests, *it.RejectedQuantity), append(codes, ch.ReasonCode), append(texts, *it.RejectionText)
+			rests, codes, texts = append(rests, *it.RejectedQuantity), append(codes, ch.ReasonCode), append(texts, ch.ReasonText)
 		}
 	}
 	if len(nos) == 0 {

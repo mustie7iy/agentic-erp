@@ -124440,6 +124440,8 @@ type SalesOrderChangeItem struct {
 	// The reason a `rejected` item's rest was rejected for (T78f), a code of the configuration's
 	// `sales.rejection_reasons`; absent for any other change.
 	RejectionReasonCode OptString `json:"rejection_reason_code"`
+	// That reason's description as the configuration gave it then; absent for any other change.
+	RejectionReason OptString `json:"rejection_reason"`
 }
 
 // GetItemNo returns the value of ItemNo.
@@ -124497,6 +124499,11 @@ func (s *SalesOrderChangeItem) GetRejectionReasonCode() OptString {
 	return s.RejectionReasonCode
 }
 
+// GetRejectionReason returns the value of RejectionReason.
+func (s *SalesOrderChangeItem) GetRejectionReason() OptString {
+	return s.RejectionReason
+}
+
 // SetItemNo sets the value of ItemNo.
 func (s *SalesOrderChangeItem) SetItemNo(val int32) {
 	s.ItemNo = val
@@ -124550,6 +124557,11 @@ func (s *SalesOrderChangeItem) SetNetAmountAfter(val Money) {
 // SetRejectionReasonCode sets the value of RejectionReasonCode.
 func (s *SalesOrderChangeItem) SetRejectionReasonCode(val OptString) {
 	s.RejectionReasonCode = val
+}
+
+// SetRejectionReason sets the value of RejectionReason.
+func (s *SalesOrderChangeItem) SetRejectionReason(val OptString) {
+	s.RejectionReason = val
 }
 
 // One page of a sales order's changes.
@@ -124606,10 +124618,11 @@ type SalesOrderChangeRequest struct {
 	NewItems []SalesItemCreate `json:"new_items"`
 	// The items removed, by number (T78e): each an item of the order (422 `sales.unknown_order_item`
 	// naming `removed_items[i]`), not also in `items` (422 `sales.item_repeated`), not removed already
-	// (422 `sales.order_item_removed`) and with nothing delivered (422 `sales.order_item_delivered`; only
-	// what is delivered is billed). A removed item stays on the order, marked with the change
-	// (`removed_in_change`), out of its net value, its delivery and its billing. The order keeps at least
-	// one item (422 `sales.order_needs_item`: cancel it instead).
+	// (422 `sales.order_item_removed`), nor its rest rejected (422 `sales.order_item_rejected`, T78f) and
+	// with nothing delivered (422 `sales.order_item_delivered`; only what is delivered is billed). A
+	// removed item stays on the order, marked with the change (`removed_in_change`), out of its net value,
+	// its delivery and its billing. The order keeps at least one item (422 `sales.order_needs_item`:
+	// cancel it instead).
 	RemovedItems []int32 `json:"removed_items"`
 	// The items whose undelivered rest is rejected (T78f), each named by its number once and not also in
 	// `items` or `removed_items` (422 `sales.unknown_order_item`, `sales.item_repeated` naming

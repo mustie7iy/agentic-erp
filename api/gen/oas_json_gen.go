@@ -304378,9 +304378,15 @@ func (s *SalesOrderChangeItem) encodeFields(e *jx.Encoder) {
 			s.RejectionReasonCode.Encode(e)
 		}
 	}
+	{
+		if s.RejectionReason.Set {
+			e.FieldStart("rejection_reason")
+			s.RejectionReason.Encode(e)
+		}
+	}
 }
 
-var jsonFieldsNameOfSalesOrderChangeItem = [11]string{
+var jsonFieldsNameOfSalesOrderChangeItem = [12]string{
 	0:  "item_no",
 	1:  "change",
 	2:  "quantity_before",
@@ -304392,6 +304398,7 @@ var jsonFieldsNameOfSalesOrderChangeItem = [11]string{
 	8:  "net_amount_before",
 	9:  "net_amount_after",
 	10: "rejection_reason_code",
+	11: "rejection_reason",
 }
 
 // Decode decodes SalesOrderChangeItem from json.
@@ -304520,6 +304527,16 @@ func (s *SalesOrderChangeItem) Decode(d *jx.Decoder) error {
 				return nil
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"rejection_reason_code\"")
+			}
+		case "rejection_reason":
+			if err := func() error {
+				s.RejectionReason.Reset()
+				if err := s.RejectionReason.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"rejection_reason\"")
 			}
 		default:
 			return d.Skip()

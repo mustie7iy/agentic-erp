@@ -96,7 +96,7 @@ func orderItemAPI(it OrderItem, o Order, refs references) gen.SalesOrderItem {
 	}
 	if it.RejectedInChange != nil {
 		out.RejectedQuantity = gen.NewOptQuantity(gen.Quantity{Value: *it.RejectedQuantity, Unit: it.Unit})
-		out.RejectionReasonCode, out.RejectionReason = apitypes.OptString(it.RejectionReason), apitypes.OptString(it.RejectionText)
+		out.RejectionReasonCode, out.RejectionReason = apitypes.OptString(it.RejectionReasonCode), apitypes.OptString(it.RejectionReason)
 	}
 	out.ScheduleLines = scheduleLinesAPI(it, o.DeliveryDate)
 	return out

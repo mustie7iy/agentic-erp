@@ -54,7 +54,8 @@ type ItemChangeInput struct {
 // says what the change did (T78e): ItemChanged, ItemAdded (nothing
 // before: a quantity and a net value of zero) or ItemRemoved (nothing
 // after), or ItemRejected (T78f: what was delivered after, rejected for
-// ReasonCode); a change kept before T78e has none and is ItemChanged.
+// ReasonCode, described as ReasonText); a change kept before T78e has
+// none and is ItemChanged.
 type ItemChange struct {
 	ItemNo          int32       `json:"item_no"`
 	Kind            string      `json:"change,omitempty"`
@@ -68,6 +69,7 @@ type ItemChange struct {
 	NetBefore       money.Minor `json:"net_amount_before"`
 	NetAfter        money.Minor `json:"net_amount_after"`
 	ReasonCode      string      `json:"rejection_reason_code,omitempty"`
+	ReasonText      string      `json:"rejection_reason,omitempty"`
 }
 
 // OrderChange is a row of sales.sales_order_change: a change of an order,

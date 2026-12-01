@@ -79,8 +79,8 @@ func TestOrderItemRestRejected(t *testing.T) {
 	change := items(t, items(t, page)[0])
 	if len(change) != 1 || fmt.Sprintf("%v %v %s>%s %s>%s %v", change[0]["item_no"], change[0]["change"], quantity(t, change[0], "quantity_before"),
 		quantity(t, change[0], "quantity_after"), amount(t, change[0], "net_amount_before"), amount(t, change[0], "net_amount_after"),
-		change[0]["rejection_reason_code"]) != "1 rejected 10 EA>4 EA 100.00 EUR>40.00 EUR PRICE" {
-		t.Errorf("the change's items: got %v, want item 1 rejected 10 EA>4 EA 100.00>40.00 for PRICE", change)
+		change[0]["rejection_reason_code"]) != "1 rejected 10 EA>4 EA 100.00 EUR>40.00 EUR PRICE" || change[0]["rejection_reason"] != "Price too high" {
+		t.Errorf("the change's items: got %v, want item 1 rejected 10 EA>4 EA 100.00>40.00 for PRICE, Price too high", change)
 	}
 	for _, c := range []struct{ name, method, path, body, code, field string }{
 		{"the item delivered again", "POST", deliveries(id), delivered(today, "1 1 EA"), "sales.exceeds_open_quantity", "items[0].quantity.value"},

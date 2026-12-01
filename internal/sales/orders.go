@@ -70,17 +70,17 @@ type OrderItem struct {
 	Returned        string    `json:"returned_quantity"`
 	RemovedInChange *int32    `json:"removed_in_change"`
 	// RejectedInChange is the change that rejected the item's undelivered
-	// rest (T78f), RejectedQuantity that rest in its unit, RejectionReason
-	// its reason's code and RejectionText the reason's description then,
+	// rest (T78f), RejectedQuantity that rest in its unit, RejectionReasonCode
+	// its reason's code and RejectionReason the reason's description then,
 	// all nil while nothing of it is rejected: its Quantity is then what
 	// was delivered of it, and its Net the value of that.
-	RejectedInChange *int32         `json:"rejected_in_change"`
-	RejectedQuantity *string        `json:"rejected_quantity"`
-	RejectionReason  *string        `json:"rejection_reason_code"`
-	RejectionText    *string        `json:"rejection_reason"`
-	Deliveries       []ItemDelivery `json:"deliveries"`
-	Billings         []ItemBilling  `json:"billings"`
-	Credits          []ItemCredit   `json:"credits"`
+	RejectedInChange    *int32         `json:"rejected_in_change"`
+	RejectedQuantity    *string        `json:"rejected_quantity"`
+	RejectionReasonCode *string        `json:"rejection_reason_code"`
+	RejectionReason     *string        `json:"rejection_reason"`
+	Deliveries          []ItemDelivery `json:"deliveries"`
+	Billings            []ItemBilling  `json:"billings"`
+	Credits             []ItemCredit   `json:"credits"`
 }
 
 // Standing are the order's items that are not removed (T78e): those its

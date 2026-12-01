@@ -80,7 +80,7 @@ func changeAPI(h OrderChange) gen.SalesOrderChange {
 			UnitPriceAfter: amount(it.UnitPriceAfter), PriceUnitBefore: it.PriceUnitBefore, PriceUnitAfter: it.PriceUnitAfter,
 			NetAmountBefore: amount(it.NetBefore), NetAmountAfter: amount(it.NetAfter)}
 		if it.ReasonCode != "" {
-			out.Items[i].RejectionReasonCode = gen.NewOptString(it.ReasonCode)
+			out.Items[i].RejectionReasonCode, out.Items[i].RejectionReason = gen.NewOptString(it.ReasonCode), gen.NewOptString(it.ReasonText)
 		}
 	}
 	return out

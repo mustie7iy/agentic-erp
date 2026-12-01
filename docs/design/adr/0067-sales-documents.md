@@ -2282,7 +2282,8 @@ the reference (from memory, for the specialist).
   `rejected_quantity`, `rejection_reason_code`, `rejection_reason` and
   `rejected_in_change`; the change lists it `rejected` with its reason;
   the audit record lists the rejections; a rejected item is not changed
-  again (422 `sales.order_item_rejected` naming `items[i].item_no`). The
+  or removed again (422 `sales.order_item_rejected` naming
+  `items[i].item_no` or `removed_items[i]`). The
   order shows `complete`: confirmed, and each item that stands delivered
   as far as it is ordered.
 - Nothing has a rule of its own for the rejected rest: it leaves the
