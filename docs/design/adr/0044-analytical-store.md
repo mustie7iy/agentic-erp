@@ -1830,14 +1830,20 @@ no new money rule. Decisions:
   finds its rest as the open value by item key, nothing of it past due
   (every order of the story is taken on the run's day), and the company's
   open value by customer equal to the confirmed orders' undelivered parts
-  as the API lists them; Rita, who reads no sales order, is refused.
+  as the API lists them; Rita, who reads no sales order, is refused. The
+  step judges past due by Maple's date at each answer's `as_of`, as the
+  answer does, so a midnight between the order and the query moves both
+  alike (batch 106F's integration).
 - *Evidence.* analytics `TestSourceReadsOpenOrders`,
   `TestOpenOrdersAreDueByTheCompanysDay`, `TestSourceOpenOrderErrors`,
   `TestSourceReadsSalesLines`, `TestSourcePermissions`; money `TestShare`,
   `TestRemainder`; extract `TestOpenOrders`, `TestOpenOrdersRefused`, `TestCompanyDays`,
   `TestColumnsAreTheContract`, `TestDatabaseFailures`; store `TestParity`
   (every query of the two metrics, permissions `open orders`, isolation
-  of `open_orders`, figures in "not vacuous"), `TestOpenOrdersBudget`.
+  of `open_orders`, figures in "not vacuous"), `TestOpenOrdersBudget`;
+  shipping `TestOpenOrdersAfterCloseShort` (batch 106F's integration: a
+  delivery issued in part and closed short leaves the rest it held open,
+  by the database path's facts).
 
 **Steps.** T55a this ADR and the dataset contract; T55b the snapshot
 migration, extractor and Parquet writer for journal lines; T55c the other

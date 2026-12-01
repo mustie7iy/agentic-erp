@@ -512,7 +512,9 @@ permission of its own (say `grc.control.sign_off`), so that an owner
 need not hold `grc.control.write`, which also lets them record, change
 and retire any control? The slice uses the write permission restricted
 to the owner, as the brief asked, and adds no permission (security
-posture).
+posture). Answered by the product owner on 1 December 2026: yes, as a
+later slice (tracker leaf, src po:2026-12-01); until it is built the
+owner signs with `grc.control.write`.
 
 None for the product owner or a specialist from T98a or T98b. One fact
 for the coordinator: the plan's walkthrough line for T98b ("linked ... to
