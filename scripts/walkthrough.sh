@@ -15001,7 +15001,7 @@ stock_analytics() {
 # dates, and the wrenches naming each one's serial number; the rest of the
 # lot names the batch by number alone, and other dates for it are refused.
 step_stock_receipt() {
-  heading "Step 130 — Goods receipt into stock: an order's stock items received in two parts as material documents valued against GR/IR, at the order price and at a standard price with its price difference; a receipt reversed once; four brackets returned to the supplier out of stock and GR/IR and received again; the invoice at a higher price clearing GR/IR, its difference on the stock and the moving price after it; a batch-managed material received naming its batch, created by the receipt, and a serial-managed one naming each unit's serial number; an item delivered completely within its under-delivery tolerance, a receipt within its over-delivery tolerance taken in and one beyond it refused"
+  heading "Step 130 — Goods receipt into stock: an order's stock items received in two parts as material documents valued against GR/IR, at the order price and at a standard price with its price difference; a receipt reversed once; four brackets returned to the supplier out of stock and GR/IR and received again; the invoice at a higher price clearing GR/IR, its difference on the stock and the moving price after it; a batch-managed material received naming its batch, created by the receipt, and a serial-managed one naming each unit's serial number; an item delivered completely within its under-delivery tolerance, a receipt within its over-delivery tolerance taken in and one beyond it refused; a receipt into quality inspection stock, not available until released to unrestricted stock"
   local po first second rev entry inv
   [ -n "$BOLT" ] || fail "step 124's valuations are not there"
   accounts
@@ -15076,7 +15076,80 @@ step_stock_receipt() {
   refused 409 procurement.return_below_invoiced postGoodsReceipt -body "$(supplier_return "$po" 1)"
   stock_receipt_tracked
   stock_receipt_tolerances
+  stock_receipt_inspection
   passed
+}
+
+# stock_receipt_inspection is step_stock_receipt's receipt into quality
+# inspection (S1c4, ADR-0082 As built S1c4): Mira has Toronto send the
+# bracket's receipts into quality inspection, a change of its plant Priya
+# approves; Ben's receipt of ten brackets, naming no stock type, goes
+# there, valued as any receipt, and is not available; Wade releases them
+# (321), after which the receipt is not reversed out of quality
+# inspection; Mira stops the inspection again, Priya approving, so later
+# steps receive brackets into unrestricted stock as before.
+stock_receipt_inspection() {
+  local stores="[\"$MAIN_STORE\", \"$SPARES_STORE\"]" po gr before
+  as mira
+  say "Tyrell moves the bracket's tooling to a new shop; until its parts are proven, Mira has Toronto send the bracket's"
+  say "purchase order receipts into quality inspection (SAP's inspection stock indicator, from memory), a change of its"
+  say "plant that Priya approves:"
+  QUIET=1 api 200 '' getMaterial -p "id=$MATERIAL"
+  api 200 '"material \(.number): change \(.pending_change_number) pending"' updateMaterial -p "id=$MATERIAL" -if-match "$ETAG" \
+    -body "{\"plants\": [{\"plant_id\": \"$PLANT\", \"storage_location_ids\": $stores, \"receipts_to_quality_inspection\": true}], \"reason\": \"Tyrell's new tooling\"}"
+  approve priya "$(material_request "$MATERIAL")" "Inspect until the tooling is proven."
+  as mira
+  QUIET=1 api 200 '' getMaterial -p "id=$MATERIAL"
+  expect "Toronto's receipts of the bracket" "$(field '.plants[] | select(.plant_id == "'"$PLANT"'") | .receipts_to_quality_inspection')" true
+  as ben
+  say "Ben orders ten brackets from the new tooling, and receives them naming no stock type: they go into quality"
+  say "inspection at the main store, valued at the order price against GR/IR as any receipt:"
+  api 201 '"purchase order \(.document_number // .id): \(.status)"' createPurchaseOrder -body "{\"legal_entity_id\": \"$LE\", \"supplier_id\": \"$SUPPLIER\",
+      \"currency\": \"CAD\", \"order_date\": \"$TODAY\", \"items\": [{\"material_id\": \"$MATERIAL\", \"description\": \"Machined bracket M10\",
+      \"quantity\": {\"value\": \"10\", \"unit\": \"EA\"}, \"unit_price\": {\"amount\": \"2.50\", \"currency\": \"CAD\"}, \"account_id\": \"$(account 6000)\",
+      \"plant_id\": \"$PLANT\", \"storage_location_id\": \"$MAIN_STORE\"}]}"
+  po=$(field .id)
+  api 200 '"\(.status)"' releasePurchaseOrder -p "id=$po" -if-match "$ETAG"
+  if [ "$(field .status)" = pending_approval ]; then
+    approve priya "$(field .release_request_id)" "Brackets from the new tooling"
+    as ben
+  fi
+  as wade
+  before=$(stock_at "$MAIN_STORE")
+  as ben
+  api 201 '"goods receipt \(.document_number): material document \(.material_document_number)", (.items[] | "  item \(.po_item_no): \(.quantity.value) \(.quantity.unit) into \(.stock_type)")' \
+    postGoodsReceipt -body "{\"legal_entity_id\": \"$LE\", \"document_date\": \"$TODAY\", \"posting_date\": \"$TODAY\", \"items\": [
+      {\"purchase_order_id\": \"$po\", \"po_item_no\": 1, \"quantity\": {\"value\": \"10\", \"unit\": \"EA\"}}]}"
+  gr=$(field .id)
+  expect "the receipt's stock type" "$(field '.items[0].stock_type')" quality_inspection
+  api 200 '"material document \(.number) (\(.movement_type)): \([.lines[] | "\(.stock_type) \(.quantity.value) worth \(.amount.amount)"] | join(", "))"' \
+    getMaterialDocument -p "id=$(field .material_document_id)"
+  expect "the receipt's line" "$(field '.lines[0] | "\(.stock_type) \(.amount.amount)"')" "quality_inspection 25.00"
+  as wade
+  say "Stock in quality inspection is not available: the main store's unrestricted stock, which orders, deliveries"
+  say "and the planning run read, is as it was, the ten beside it:"
+  api 200 '.items[] | "  \(.storage_location_code): \(.quantity.value) unrestricted, \(.quality_inspection_quantity.value) in quality inspection"' \
+    listStock -p "material_id=$MATERIAL" -p "storage_location_id=$MAIN_STORE"
+  expect "the main store's unrestricted brackets" "$(stock_at "$MAIN_STORE")" "$before"
+  expect "the main store's brackets in quality inspection" "$(field '.items[0].quality_inspection_quantity.value')" 10
+  say "The inspection passes; Wade releases the ten to unrestricted stock (321):"
+  api 201 '"material document \(.number) (\(.movement_type) \(.movement_type_name))"' createMaterialDocument -body "{\"movement_type\": \"321\",
+      \"items\": [{\"material_id\": \"$MATERIAL\", \"plant_id\": \"$PLANT\", \"storage_location_id\": \"$MAIN_STORE\", \"quantity\": {\"value\": \"10\", \"unit\": \"EA\"}}]}"
+  QUIET=1 api 200 '' listStock -p "material_id=$MATERIAL" -p "storage_location_id=$MAIN_STORE"
+  expect "the main store after the release" "$(field '.items[0] | "\(.quantity.value) \(.quality_inspection_quantity.value)"')" "$(( ${before% EA} + 10 )) 0"
+  as ben
+  say "Released, the receipt is no longer reversed out of quality inspection, as a receipt whose stock has gone is not:"
+  QUIET=1 api 200 '' getGoodsReceipt -p "id=$gr"
+  refused 409 inventory.insufficient_stock reverseGoodsReceipt -p "id=$gr" -if-match "$ETAG" -body '{}'
+  as mira
+  say "The tooling is proven; Mira stops the inspection, and Priya approves:"
+  QUIET=1 api 200 '' getMaterial -p "id=$MATERIAL"
+  QUIET=1 api 200 '' updateMaterial -p "id=$MATERIAL" -if-match "$ETAG" \
+    -body "{\"plants\": [{\"plant_id\": \"$PLANT\", \"storage_location_ids\": $stores, \"receipts_to_quality_inspection\": false}], \"reason\": \"Tooling proven\"}"
+  approve priya "$(material_request "$MATERIAL")" "Tooling proven."
+  as mira
+  QUIET=1 api 200 '' getMaterial -p "id=$MATERIAL"
+  expect "Toronto's receipts of the bracket" "$(field '.plants[] | select(.plant_id == "'"$PLANT"'") | .receipts_to_quality_inspection')" false
 }
 
 # stock_receipt_tolerances is step_stock_receipt's delivery tolerances
@@ -16610,12 +16683,13 @@ step_outbound_delivery() {
 # once. Sally confirms the installation by hand, which a stock item is
 # not, and bills the order: both items, the brackets as issued. Then
 # S2b3: a goods issue reversed (goods_issue_reversal). Then S2b5: a
-# delivery issued in part, then in full (goods_issue_partial). Then S2b2:
+# delivery issued in part, then in full (goods_issue_partial). Then S2b6:
+# a delivery issued in part closed short (goods_issue_short). Then S2b2:
 # cost of sales and margin by profitability segment (goods_issue_margin),
 # where the reversed goods issue's cost nets out. Last, S2f2 and S2g2: batches
 # and serial numbers issued and reversed (goods_issue_tracked).
 step_goods_issue() {
-  heading "Step 143 — Goods issue: the picked delivery's 601 takes the stock at the moving price and posts its value to the cost of goods sold; the order delivered by it and billed; once only; a stock item not confirmed by hand; cost of sales and margin by profitability segment; a delivery of 10 issued as 6 and 4, the first bill taking the 6; a batch-managed and a serial-managed material issued naming the batch and the serial number, the latter reversed"
+  heading "Step 143 — Goods issue: the picked delivery's 601 takes the stock at the moving price and posts its value to the cost of goods sold; the order delivered by it and billed; once only; a stock item not confirmed by hand; cost of sales and margin by profitability segment; a delivery of 10 issued as 6 and 4, the first bill taking the 6; a delivery of 5 issued 3 and closed short, the 2 open on the order again; a batch-managed and a serial-managed material issued naming the batch and the serial number, the latter reversed"
   local before after doc cost day
   [ -n "$DELIVERY" ] || fail "step 142's delivery is not there"
   accounts
@@ -16660,6 +16734,7 @@ step_goods_issue() {
   ISSUED_COST=$(jq -rn --arg a "${ISSUED_COST:-0}" --arg c "$cost" '(($a | tonumber) * 100 + ($c | tonumber) * 100) | round / 100')
   goods_issue_reversal
   goods_issue_partial
+  goods_issue_short
   goods_issue_margin
   goods_issue_tracked
   passed
@@ -16732,6 +16807,72 @@ goods_issue_partial() {
   expect "the items billed" "$(field '[.items[] | "\(.quantity.value) \(.quantity.unit)"] | join(", ")')" "4 EA"
   goods_issue_proof "$delivery" "$order"
   ISSUED_COST=$(jq -rn --arg a "$ISSUED_COST" --arg f "$first" --arg r "$rest" '(($a | tonumber) * 100 + ($f | tonumber) * 100 + ($r | tonumber) * 100) | round / 100')
+}
+
+# goods_issue_short is S2b6's part of step_goods_issue (ADR-0083 As built
+# S2b6): Sally sells Northwind 5 brackets; Wade delivers and picks all 5,
+# and the truck takes 3, a partial goods issue. The 2 left are damaged and
+# will not ship: closing the delivery short is refused while they are
+# picked and not issued; picked down to the 3 issued, it is closed short
+# on the company's date. Nothing is posted and no stock moves; the order
+# has the 3 delivered and the 2 open again, and the closed delivery takes
+# no goods issue. Northwind will not wait for the 2: Sally reduces the
+# order to the 3 delivered, so nothing stays promised, and bills the 3.
+# The 3's cost counts in the bracket's cost of sales (goods_issue_margin).
+goods_issue_short() {
+  local order delivery tag sales issued stock
+  as sally
+  sales=$(account 4000)
+  say "Sally sells Northwind 5 brackets from the Toronto plant; Wade delivers and picks all 5, and the truck takes 3: a"
+  say "partial goods issue (S2b6):"
+  QUIET=1 api 201 '' createSalesOrder -body "{\"legal_entity_id\": \"$LE\", \"customer_id\": \"$CUSTOMER\", \"currency\": \"CAD\", \"plant_id\": \"$PLANT\",
+    \"items\": [{\"material_id\": \"$MATERIAL\", \"quantity\": {\"value\": \"5\", \"unit\": \"EA\"},
+    \"unit_price\": {\"amount\": \"12.00\", \"currency\": \"CAD\"}, \"account_id\": \"$sales\", \"tax_code\": \"GO5\"}]}"
+  order=$(field .id)
+  QUIET=1 api 200 '' confirmSalesOrder -p "id=$order" -if-match "$ETAG"
+  if [ "$(field .credit_block)" = blocked ]; then
+    tag=$ETAG
+    as ruth
+    QUIET=1 api 200 '' releaseSalesOrderCreditBlock -p "id=$order" -if-match "$tag"
+  fi
+  as wade
+  QUIET=1 api 201 '' createOutboundDelivery -body "{\"sales_order_id\": \"$order\", \"plant_id\": \"$PLANT\", \"storage_location_id\": \"$MAIN_STORE\"}"
+  delivery=$(field .id)
+  QUIET=1 api 200 '' pickOutboundDelivery -p "id=$delivery" -if-match "$ETAG" -body '{"items": [{"item_no": 1, "quantity": {"value": "5", "unit": "EA"}}]}'
+  api 200 '"outbound delivery \(.number): \(.status), \(.items[0].open_quantity.value) \(.items[0].open_quantity.unit) open, \(.partial_goods_issues[0].items[0].quantity.value) issued by \(.partial_goods_issues[0].material_document_number)"' \
+    postOutboundDeliveryPartialGoodsIssue -p "id=$delivery" -if-match "$ETAG" -body '{"items": [{"item_no": 1, "quantity": {"value": "3", "unit": "EA"}}]}'
+  issued=$(field '.partial_goods_issues[0].cost_of_goods_sold.amount')
+  tag=$ETAG
+  say "The 2 left are damaged and will not ship. Closing the delivery short is refused while they are picked and not"
+  say "issued:"
+  refused 409 shipping.picked_not_issued closeOutboundDeliveryShort -p "id=$delivery" -if-match "$tag"
+  QUIET=1 api 200 '' listStock -p "material_id=$MATERIAL"
+  stock=$(field '[.items[] | "\(.storage_location_code) \(.quantity.value)"] | join(", ")')
+  say "Wade picks it down to the 3 issued and closes it short (SAP VL02N, the delivery quantity reduced to what was"
+  say "picked, from memory): no goods issue of its own, nothing posted:"
+  QUIET=1 api 200 '' pickOutboundDelivery -p "id=$delivery" -if-match "$tag" -body '{"items": [{"item_no": 1, "quantity": {"value": "3", "unit": "EA"}}]}'
+  api 200 '"outbound delivery \(.number): \(.status) on \(.closed_short_date), \(.items[0].open_quantity.value) \(.items[0].open_quantity.unit) open, goods issue \(.material_document_number // "none")"' \
+    closeOutboundDeliveryShort -p "id=$delivery" -if-match "$ETAG"
+  expect "the delivery" "$(field '"\(.status) \(.closed_short_date) \(.items[0].open_quantity.value) \(.material_document_id)"')" "closed_short $(company_day) 0 null"
+  tag=$ETAG
+  QUIET=1 api 200 '' listStock -p "material_id=$MATERIAL"
+  expect "the bracket's stock" "$(field '[.items[] | "\(.storage_location_code) \(.quantity.value)"] | join(", ")')" "$stock"
+  say "A delivery closed short takes no goods issue:"
+  refused 409 shipping.closed_short postOutboundDeliveryGoodsIssue -p "id=$delivery" -if-match "$tag"
+  as sally
+  say "The order has the 3 delivered and the 2 open again:"
+  QUIET=1 api 200 '' getSalesOrder -p "id=$order"
+  expect "the order's bracket" "$(field '.items[0] | "\(.quantity.value) ordered, \(.delivered_quantity.value) delivered, \(.in_delivery_quantity.value) in delivery"')" \
+    "5 ordered, 3 delivered, 0 in delivery"
+  say "Northwind will not wait for the 2: Sally reduces the order to the 3 delivered, so nothing stays promised:"
+  QUIET=1 api 200 '' getSalesOrder -p "id=$order"
+  api 200 '"sales order \(.document_number): \(.items[0].quantity.value) \(.items[0].quantity.unit), \(.items[0].delivered_quantity.value) delivered"' \
+    changeSalesOrder -p "id=$order" -if-match "$ETAG" -body '{"reason": "Northwind takes the 3 delivered", "items": [{"item_no": 1, "quantity": {"value": "3", "unit": "EA"}}]}'
+  expect "the order's bracket" "$(field '.items[0].quantity.value')" 3
+  say "Billing bills the 3 issued:"
+  api 201 '"billing document \(.document_number): \([.items[] | "\(.quantity.value) \(.quantity.unit)"] | join(", "))"' createBillingDocument -body "{\"sales_order_id\": \"$order\"}"
+  expect "the items billed" "$(field '[.items[] | "\(.quantity.value) \(.quantity.unit)"] | join(", ")')" "3 EA"
+  ISSUED_COST=$(jq -rn --arg a "$ISSUED_COST" --arg i "$issued" '(($a | tonumber) * 100 + ($i | tonumber) * 100) | round / 100')
 }
 
 # goods_issue_proof is S2a2's part of goods_issue_partial (ADR-0083 As
@@ -18179,8 +18320,8 @@ step_serial_numbers() {
 # by the Monday of its order's week (both after today), the requisition
 # by the first, and its line names the plan's day.
 step_mrp() {
-  heading "Step 152 — Material requirements planning: a run of the Toronto plant proposes a purchase requisition for the H30 hinge's shortage below its reorder point; a rerun replaces its own proposal; a proposal a person took over and a person's own requisition are left alone; a stock transport order is the supplying plant's demand and the receiving plant's receipt, one cancelled neither; a washer planned in fixed lots is proposed in whole lots; a nut planned in weekly lots with orders due in two weeks gets a lot for each week, and a purchase order due after both covers neither; dated at their weeks' start, the lots are needed by each week's Monday"
-  local hinge sales own own_version run first second montreal store gasket plant mistake washer nut nutplan week fortnight due order late starts
+  heading "Step 152 — Material requirements planning: a run of the Toronto plant proposes a purchase requisition for the H30 hinge's shortage below its reorder point; a rerun replaces its own proposal; a proposal a person took over and a person's own requisition are left alone; a stock transport order is the supplying plant's demand and the receiving plant's receipt, one cancelled neither; a washer planned in fixed lots is proposed in whole lots; a nut planned in weekly lots with orders due in two weeks gets a lot for each week, and a purchase order due after both covers neither; dated at their weeks' start, the lots are needed by each week's Monday; given a planned delivery time of 8 days, the proposal is to be ordered today, its first lot too late for its Monday and its second by 8 days before its own"
+  local hinge sales own own_version run first second montreal store gasket plant mistake washer nut nutplan week fortnight due order late starts second_by
   [ -n "$PLANT" ] && [ -n "$MAIN_STORE" ] || fail "step 122's plant and storage locations are not there"
   accounts
   sales=$(account 4000)
@@ -18424,6 +18565,28 @@ step_mrp() {
     "period_start 30@${starts% *} 20@${starts#* }"
   QUIET=1 api 200 '' getRequisition -p "id=$(field '.lines[] | select(.material_id == "'"$nut"'") | .requisition_id')"
   expect "the nut's proposal at the week's start" "$(field '"\([.items[] | .quantity.value] | join(" ")) \(.needed_by)"')" "30 20 ${starts% *}"
+  as mira
+  say "A planned delivery time (S2l2; SAP's MARC-PLIFZ, from memory): Tyrell takes 8 days to deliver nuts to Montreal."
+  say "Mira gives the nut that planned delivery time at Montreal, a change of its plant that Priya approves:"
+  QUIET=1 api 200 '' getMaterial -p "id=$nut"
+  api 200 '"material \(.number): change \(.pending_change_number) pending"' updateMaterial -p "id=$nut" -if-match "$ETAG" \
+    -body "{\"plants\": [{\"plant_id\": \"$montreal\", \"storage_location_ids\": [\"$store\"], \"planned_delivery_days\": 8}], \"reason\": \"Tyrell's delivery time\"}"
+  approve priya "$(material_request "$nut")" "Eight days from order to receipt."
+  as mira
+  api 200 '.plants[] | "  plant \(.plant_code): planned delivery \(.planned_delivery_days // "none") days"' getMaterial -p "id=$nut"
+  expect "the nut's planned delivery time at Montreal" "$(field '.plants[0].planned_delivery_days')" 8
+  as ben
+  second_by=$(date_add "${starts#* }" -8)
+  say "Ben runs Montreal again: the same two lots on their Mondays. The first, needed on ${starts% *}, within 7 days,"
+  say "cannot arrive in 8: it is to be ordered today, $TODAY, and is reported late; the second is to be ordered by"
+  say "$second_by, 8 days before ${starts#* }. The proposal is to be ordered by today and is still needed by ${starts% *}:"
+  mrp_run "$montreal" "$nut"
+  say "  the nut's dating: $(field '.lines[] | select(.material_id == "'"$nut"'") | "planned delivery \(.planned_delivery_days) days, order by \(.order_by), \(.proposed_late.value) \(.proposed_late.unit) late; lots \([.lot_schedule[] | "\(.quantity.value) needed \(.needed_by) ordered by \(.order_by)"] | join(", "))"')"
+  expect "the nut's proposal dated back by its planned delivery time" \
+    "$(field '.lines[] | select(.material_id == "'"$nut"'") | "\(.planned_delivery_days) \(.order_by) \(.proposed_late.value) \([.lot_schedule[] | "\(.quantity.value)@\(.needed_by)<\(.order_by)"] | join(" "))"')" \
+    "8 $TODAY 30 30@${starts% *}<$TODAY 20@${starts#* }<$second_by"
+  QUIET=1 api 200 '' getRequisition -p "id=$(field '.lines[] | select(.material_id == "'"$nut"'") | .requisition_id')"
+  expect "the nut's proposal still needed by its first lot's day" "$(field .needed_by)" "${starts% *}"
   HINGE=$hinge WASHER=$washer MONTREAL=$montreal
   passed
 }

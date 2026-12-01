@@ -259,11 +259,18 @@ func mustJSON(t *testing.T, v any) string {
 // endpoints are the context's endpoints as the API wires them.
 func endpoints(t *testing.T) *shipping.Endpoints {
 	t.Helper()
+	return endpointsAt(t, time.Now)
+}
+
+// endpointsAt are the endpoints as the API wires them on the clock now,
+// the contexts they call through (inventory's postings, sales) included.
+func endpointsAt(t *testing.T, now func() time.Time) *shipping.Endpoints {
+	t.Helper()
 	pages, err := pagination.NewCodec([]byte(strings.Repeat("p", 32)))
 	if err != nil {
 		t.Fatal(err)
 	}
-	return app.Shipping(app.Config{Pages: pages, Now: time.Now})
+	return app.Shipping(app.Config{Pages: pages, Now: now})
 }
 
 // events are the OutboundDeliveryChanged payloads of the delivery, each

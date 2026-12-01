@@ -10,7 +10,9 @@
 // one recommendation on each proposal for a buyer: order (what to order,
 // the proposal's quantity in its unit, from which supplier, by which
 // day, the source it is ordered from and the supplier's delivery
-// performance at the run's plant, S2l1) or source_needed, when nothing
+// performance at the run's plant, S2l1, and, when the run dated the
+// proposal back by its material's planned delivery time, the day it must
+// be ordered by, S2l2) or source_needed, when nothing
 // the run read is a source of the material. The performance (lead time
 // and on-time share, ADR-0082 As built S2l1) is measured by procurement
 // in SQL from posted orders and receipts and read
@@ -37,8 +39,11 @@
 // narrowed to the supplier), so that the window or supplier the model's
 // own read asked for informs its choice only. source_needed is refused
 // once the run read a source of the material whose supplier it has not
-// read as inactive. Every number the content writes is one the run read
-// (recommend.Figures). It never creates, changes, submits, cancels or
+// read as inactive. An order of a proposal whose run line has a planned
+// delivery time names the day it must be ordered by, which the check
+// works out itself from the requisition's day, the days and the run's day
+// (ADR-0084 As built S2l2); one without names none. Every number the
+// content writes is one the run read (recommend.Figures). It never creates, changes, submits, cancels or
 // orders a requisition, creates or changes a purchase order, starts a
 // planning run or changes planning data: those are no tools of its
 // (Never). What a supplier or a person wrote (descriptions, names) is
@@ -81,14 +86,16 @@ var Reads = []string{"getMrpRun", "getRequisition", "getMaterial", "listCatalogI
 // counts (their creation and cancellation; review:batch92), every write of
 // an RFQ (created from a requisition, published, awarded, cancelled,
 // closed), a planning run, materials' planning data and S&OP plan versions
-// (S2n; their submission for approval, S2n2), which its tools hold none of;
-// the buyer and the planner do these.
+// (S2n; their submission for approval, S2n2), and a material's creation
+// and change, which set its planned delivery time at a plant that a run
+// dates its proposals back by (S2l2), which its tools hold none of; the
+// buyer, the planner and the master data specialist do these.
 var Never = []string{"createRequisition", "updateRequisition", "submitRequisition", "cancelRequisition",
 	"createPurchaseOrder", "updatePurchaseOrder", "releasePurchaseOrder", "closePurchaseOrder", "cancelPurchaseOrder",
 	"createPurchaseOrderChange", "updatePurchaseOrderChange", "cancelPurchaseOrderChange", "submitPurchaseOrderChange",
 	"postIntercompanyGoodsIssue", "createGrIrClearing",
 	"createScheduleLine", "callOffScheduleLine", "createRfq", "publishRfq", "awardRfq", "cancelRfq", "closeRfq", "startMrpRun", "createMaterialPlan", "updateMaterialPlan",
-	"createSopPlan", "updateSopPlan", "fixSopPlan", "submitSopPlan", "createStockTransportOrder", "cancelStockTransportOrder"}
+	"createSopPlan", "updateSopPlan", "fixSopPlan", "submitSopPlan", "createStockTransportOrder", "cancelStockTransportOrder", "createMaterial", "updateMaterial"}
 
 const system = `You review the purchase requisitions a material requirements planning run proposed and recommend, for each, what to
 order, from which supplier and when, for a buyer to decide.
@@ -123,6 +130,11 @@ with the item's number and quantity as the requisition gives them, its unit and 
 (lot_size daily, weekly or monthly) the needed_by of its lot_schedule's lot in the same place, the lots in the order of the
 requisition's items, else the order's day: one order of the lots from one supplier and source, the buyer ordering each lot
 as an item of it, delivered by its day; a contract is a source when it is valid on the order's day and every lot's;
+then, when the requisition's run line has planned_delivery_days (the material's planned delivery time at the plant), a line of
+its own
+Order by <YYYY-MM-DD>: planned delivery <planned_delivery_days> days
+with the order's day less that many calendar days, or, when that is before the run's day, the run's day followed by
+", too late for <the order's day>": ordered now, it arrives after the day it is needed; no such line otherwise;
 then a line of its own
 Measures: <the supplier's measures>
 exactly as "<receipts> receipts (<history>), lead time <observed_lead_days> days", then " against <planned_lead_days> planned"
@@ -200,6 +212,13 @@ var (
 	// as the check reads the material (As built S1a5).
 	ErrBlocked = errors.New("replenishmentagent: the proposal's material has a status at the run's plant that refuses purchasing " +
 		"(getMaterial: plants[].status.blocks names purchasing): a buyer cannot order it there, so recommend nothing on it and say so")
+	// ErrOrderBy refuses an order of a proposal whose run line dates it
+	// back by a planned delivery time (ADR-0084 As built S2l2) that does
+	// not name the day it must be ordered by as the check works it out, and
+	// an order of one without a planned delivery time that names one.
+	ErrOrderBy = errors.New(`replenishmentagent: an order of a proposal whose run line has planned_delivery_days names, in one line, the day it must ` +
+		`be ordered by: "Order by <YYYY-MM-DD>: planned delivery <days> days", that day the order's day less the days, or ", too late for ` +
+		`<the order's day>" after it when that is before the run's day and the day is the run's; an order of a proposal without them names none`)
 	// ErrUnread refuses a content writing a number the run did not read.
 	ErrUnread = errors.New("replenishmentagent: every number in the content is one a tool returned or the run was given, written as returned; a count of your own is written in words")
 )
@@ -219,10 +238,11 @@ type planningRun struct {
 		Code string `json:"code"`
 	} `json:"error"`
 	Lines []struct {
-		MaterialNumber    string      `json:"material_number"`
-		RequisitionID     string      `json:"requisition_id"`
-		RequisitionNumber string      `json:"requisition_number"`
-		LotSchedule       []scheduled `json:"lot_schedule"`
+		MaterialNumber      string      `json:"material_number"`
+		RequisitionID       string      `json:"requisition_id"`
+		RequisitionNumber   string      `json:"requisition_number"`
+		LotSchedule         []scheduled `json:"lot_schedule"`
+		PlannedDeliveryDays int         `json:"planned_delivery_days"`
 	} `json:"lines"`
 }
 
@@ -236,12 +256,15 @@ func (a *Agent) Review(ctx context.Context, runID string) (recommend.Result, err
 	if err != nil {
 		return recommend.Result{}, err
 	}
-	objects, names, schedules := map[string]string{}, map[string]string{}, map[string][]scheduled{}
+	objects, names, schedules, deliveries := map[string]string{}, map[string]string{}, map[string][]scheduled{}, map[string]int{}
 	for _, l := range r.Lines {
 		if l.RequisitionID != "" {
 			objects[l.RequisitionID] = RequisitionObject
 			names[l.RequisitionID] = "requisition " + l.RequisitionNumber + " of " + l.MaterialNumber
 			schedules[l.RequisitionID] = l.LotSchedule
+			if l.PlannedDeliveryDays > 0 {
+				deliveries[l.RequisitionID] = l.PlannedDeliveryDays
+			}
 		}
 	}
 	if len(objects) == 0 {
@@ -251,7 +274,7 @@ func (a *Agent) Review(ctx context.Context, runID string) (recommend.Result, err
 	if err != nil {
 		return recommend.Result{}, err
 	}
-	rv := newReview(r.RunDate, from, r.PlantID, schedules, func(q url.Values) (apitools.Response, error) {
+	rv := newReview(r.RunDate, from, r.PlantID, schedules, deliveries, func(q url.Values) (apitools.Response, error) {
 		return a.API.Do(ctx, http.MethodGet, "/v1/supplier-delivery-performance", q, nil, "")
 	}, func(id string) (apitools.Response, error) {
 		return a.API.Do(ctx, http.MethodGet, "/v1/materials/"+url.PathEscape(id), nil, nil, "")

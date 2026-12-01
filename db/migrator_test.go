@@ -77,10 +77,12 @@ func downRefused(t *testing.T, down string, tenant uuid.UUID, rows []stmt, want 
 // differences) and 000519 (a material's status at a plant), batch 102F's
 // of 000520 (a settlement run's reversal, reverted with 000510 too,
 // whose table its outcomes reference), batch 104S's of 000521 (a period
-// lot's date) and 000522 (similar duplicates) and batch 103F's of 000526
-// and 000525 (a budget change's kinds and fiscal year) and batch 107S's
-// of 000533 (a count's reason named at posting) and 000534 (a
-// reversal's own reason) revert what their
+// lot's date) and 000522 (similar duplicates), batch 103F's of 000526
+// and 000525 (a budget change's kinds and fiscal year), batch 106S's
+// of 000527 (planned delivery times), 000529 and 000528 (a delivery
+// closed short) and 000531 and 000530 (receipts into quality
+// inspection) and batch 107S's of 000533 (a count's reason named at
+// posting) and 000534 (a reversal's own reason) revert what their
 // ups added, so that each up applies again after its down (06 §6.4: a
 // down reverts its up, and
 // TestMigrationsRevertCleanly, reverting the whole chain, would not see
@@ -100,6 +102,7 @@ func TestDownsRevert(t *testing.T) {
 		check string
 	}{
 		{[]string{"000521_mrp_period_lot_date"}, "mrp", "material_plan", "period_lot_date", ""},
+		{[]string{"000527_planned_delivery_time"}, "materials", "plant_data", "planned_delivery_days", ""},
 		{[]string{"000522_material_similar_duplicates"}, "materials", "material_change", "duplicate_confirmation_required", ""},
 		{[]string{"000511_mrp_receipts_late"}, "mrp", "run_line", "receipts_late", ""},
 		{[]string{"000506_mrp_period_lots"}, "mrp", "run_line_lot", "needed_by", ""},
@@ -137,6 +140,9 @@ func TestDownsRevert(t *testing.T) {
 		{names: []string{"000533_count_reason_at_posting"}, schema: "inventory", table: "count_item", column: "reason_code",
 			check: `SELECT prosrc LIKE '%d.status = ''counted''%' FROM pg_proc WHERE oid = 'inventory.count_item_once'::regproc`},
 		{[]string{"000534_material_document_reason"}, "inventory", "material_document", "reason_code", ""},
+		{[]string{"000529_validate_delivery_closed_short", "000528_delivery_closed_short"}, "shipping", "outbound_delivery", "closed_short_date", ""},
+		{[]string{"000531_validate_receipt_stock_type", "000530_receipts_into_quality_inspection"}, "materials", "plant_data", "receipts_to_quality_inspection", ""},
+		{[]string{"000531_validate_receipt_stock_type", "000530_receipts_into_quality_inspection"}, "procurement", "goods_movement_item", "stock_type", ""},
 	} {
 		t.Run(c.names[len(c.names)-1], func(t *testing.T) {
 			tx, err := conn.Begin(ctx)

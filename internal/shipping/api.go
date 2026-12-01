@@ -19,7 +19,7 @@ import (
 
 // deliveryOK is the 200 answer the delivery's operations share: ogen
 // names the one type after the first of them by name.
-type deliveryOK = gen.ConfirmOutboundDeliveryProofOfDeliveryOKHeaders
+type deliveryOK = gen.CloseOutboundDeliveryShortOKHeaders
 
 // deliveryAPI is a delivery as the API gives it, naming what it names.
 func deliveryAPI(d Delivery, r refs) gen.OutboundDelivery {
@@ -41,7 +41,7 @@ func deliveryAPI(d Delivery, r refs) gen.OutboundDelivery {
 			total += *it.Cost // their sum was posted in one WA entry, whose amounts the ledger keeps within an amount's range
 		}
 	}
-	if d.Status != Created {
+	if d.GoodsIssueDate != nil { // goods-issued, reversed since or not
 		out.GoodsIssueDate = apitypes.OptDate(d.GoodsIssueDate)
 		out.MaterialDocumentID, out.MaterialDocumentNumber = apitypes.OptUUID(d.MaterialDocumentID), apitypes.OptString(d.MaterialDocumentNumber)
 		out.CostOfGoodsSold = gen.NewOptMoney(apitypes.Money(total, d.Currency, d.Exponent))
@@ -50,6 +50,7 @@ func deliveryAPI(d Delivery, r refs) gen.OutboundDelivery {
 		out.GoodsIssueReversalDate = gen.NewOptDate(rv.Date)
 		out.ReversalMaterialDocumentID, out.ReversalMaterialDocumentNumber = gen.NewOptUUID(rv.MaterialDocumentID), gen.NewOptString(rv.MaterialDocumentNumber)
 	}
+	out.ClosedShortDate = apitypes.OptDate(d.ClosedShortDate)
 	out.PartialGoodsIssues = partialAPI(d)
 	out.ProofOfDelivery = proofAPI(d)
 	if s := d.Shipment; s != nil {
@@ -232,6 +233,18 @@ func (e *Endpoints) PostOutboundDeliveryPartialGoodsIssue(ctx context.Context, r
 func (e *Endpoints) ReverseOutboundDeliveryPartialGoodsIssue(ctx context.Context, req *gen.OutboundDeliveryPartialGoodsIssueReversal,
 	params gen.ReverseOutboundDeliveryPartialGoodsIssueParams) (gen.ReverseOutboundDeliveryPartialGoodsIssueRes, error) {
 	d, err := e.ReversePartialGoodsIssue(ctx, params.ID, etag.IfMatch(params.IfMatch), req.GoodsIssueNo)
+	out, tag, err := e.one(ctx, d, err)
+	if err != nil {
+		return nil, err
+	}
+	return &deliveryOK{ETag: tag, Response: out}, nil
+}
+
+// CloseOutboundDeliveryShort implements POST
+// /v1/outbound-deliveries/{id}:closeShort (S2b6).
+func (e *Endpoints) CloseOutboundDeliveryShort(ctx context.Context, params gen.CloseOutboundDeliveryShortParams) (gen.CloseOutboundDeliveryShortRes,
+	error) {
+	d, err := e.CloseShort(ctx, params.ID, etag.IfMatch(params.IfMatch))
 	out, tag, err := e.one(ctx, d, err)
 	if err != nil {
 		return nil, err

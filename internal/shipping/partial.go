@@ -57,7 +57,8 @@ type PartialItem struct {
 // PostPartialGoodsIssue posts a goods issue of part of a delivery's
 // picked quantities: the delivery read under its row lock (ADR-0008) at
 // the version the caller read, while it is created (409
-// shipping.goods_issued, shipping.goods_issue_reversed), its trade
+// shipping.goods_issued, shipping.goods_issue_reversed,
+// shipping.closed_short), its trade
 // compliance released when screened (409 shipping.trade_compliance_block),
 // with fewer than maxPartialIssues before (409
 // shipping.partial_issues_exhausted). in names what it issues
