@@ -30,14 +30,18 @@ import (
 // (T60m, annualbudget.go), audited and published. Since T60o a supplement
 // or return may name a fiscal year, whose budget moves with the overall
 // one, and the budget's read shows its original, supplements and returns
-// (budgetfigures.go).
+// (budgetfigures.go). Since T60r an order's budget may be transferred to
+// another order's, one change of each (budgettransfer.go).
 
 // The kinds of a budget's change. A PATCH's change kept before T60o is
-// `set`, which the history keeps and the figures read as original.
+// `set`, which the history keeps and the figures read as original. A
+// transfer's sides are `transfer_out` and `transfer_in` (T60r).
 const (
-	changeOriginal   = "original"
-	changeSupplement = "supplement"
-	changeReturn     = "return"
+	changeOriginal    = "original"
+	changeSupplement  = "supplement"
+	changeReturn      = "return"
+	changeTransferOut = "transfer_out"
+	changeTransferIn  = "transfer_in"
 )
 
 // budgetChange is a row of controlling.order_budget_change.
@@ -49,18 +53,25 @@ type budgetChange struct {
 	After        money.Minor
 	Warn, Refuse *int32
 	Text         *string
-	Year         *int16 // the fiscal year a supplement or return changed (T60o)
+	Year         *int16 // the fiscal year a supplement, return or transfer changed (T60o)
 	CreatedAt    time.Time
 	CreatedBy    uuid.UUID
 	Annual       []annualBudget // the annual values after the change (T60m)
+	// A transfer's side (T60r): the transfer and the other order, nil on
+	// every other change.
+	Transfer, Counterpart *uuid.UUID
+	CounterpartCode       *string
 }
 
 const changeColumns = `c.id, c.internal_order_id, c.budget_version, c.kind, c.budget_before, c.budget_after, c.warn_percent, c.refuse_percent, c.text,
-	c.fiscal_year, c.created_at, c.created_by`
+	c.fiscal_year, c.created_at, c.created_by, c.transfer_id, c.counterpart_internal_order_id`
 
-func scanChange(r pgx.Row) (budgetChange, error) {
+// scanChange scans changeColumns and then into extra the columns a read
+// selects after them.
+func scanChange(r pgx.Row, extra ...any) (budgetChange, error) {
 	var c budgetChange
-	err := r.Scan(&c.ID, &c.OrderID, &c.Version, &c.Kind, &c.Before, &c.After, &c.Warn, &c.Refuse, &c.Text, &c.Year, &c.CreatedAt, &c.CreatedBy)
+	err := r.Scan(append([]any{&c.ID, &c.OrderID, &c.Version, &c.Kind, &c.Before, &c.After, &c.Warn, &c.Refuse, &c.Text, &c.Year, &c.CreatedAt, &c.CreatedBy,
+		&c.Transfer, &c.Counterpart}, extra...)...)
 	return c, errs.Wrapf(err, "controlling: scan order budget change")
 }
 
@@ -81,14 +92,17 @@ func changeToAPI(currency string, exp int) func(budgetChange) gen.InternalOrderB
 		if c.Year != nil {
 			out.FiscalYear.SetTo(int32(*c.Year))
 		}
+		out.TransferID, out.CounterpartInternalOrderID = apitypes.OptUUID(c.Transfer), apitypes.OptUUID(c.Counterpart)
+		out.CounterpartInternalOrderCode = apitypes.OptString(c.CounterpartCode)
 		return out
 	}
 }
 
 // budgetWrite is one change of an order's budget: the order, its
-// company's currency, how it changes and, for a fiscal year's supplement
-// or return, the year, the budget the caller's version named and the
-// budget after.
+// company's currency, how it changes and, for a fiscal year's supplement,
+// return or transfer, the year, the budget the caller's version named and
+// the budget after; for a transfer's side (T60r) the transfer and the
+// other order.
 type budgetWrite struct {
 	order        Order
 	currency     string
@@ -97,6 +111,8 @@ type budgetWrite struct {
 	text         *string
 	year         *int16
 	before, next orderBudget
+	transfer     *uuid.UUID
+	counterpart  *Order
 }
 
 // writeBudget writes the budget at the version before was read at, keeps
@@ -119,12 +135,19 @@ func writeBudget(ctx context.Context, tx pgx.Tx, p reqctx.Principal, w budgetWri
 	if w.before.Version > 0 {
 		before = &w.before.Amount
 	}
+	var counterpart *uuid.UUID
+	if w.counterpart != nil {
+		counterpart = &w.counterpart.ID
+	}
 	c, err := scanChange(tx.QueryRow(ctx, `INSERT INTO controlling.order_budget_change AS c (tenant_id, id, internal_order_id, budget_version, kind, budget_before,
-			budget_after, warn_percent, refuse_percent, text, fiscal_year, created_by)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12) RETURNING `+changeColumns, p.TenantID, uuid.Must(uuid.NewV7()), o.ID, after.Version, w.kind,
-		before, after.Amount, after.Warn, after.Refuse, w.text, w.year, p.ID))
+			budget_after, warn_percent, refuse_percent, text, fiscal_year, created_by, transfer_id, counterpart_internal_order_id)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14) RETURNING `+changeColumns, p.TenantID, uuid.Must(uuid.NewV7()), o.ID, after.Version, w.kind,
+		before, after.Amount, after.Warn, after.Refuse, w.text, w.year, p.ID, w.transfer, counterpart))
 	if err != nil {
 		return orderBudget{}, budgetChange{}, fmt.Errorf("controlling: keep the change of the budget of internal order %s: %w", o.ID, err)
+	}
+	if w.counterpart != nil {
+		c.CounterpartCode = &w.counterpart.Code
 	}
 	if err := writeAnnual(ctx, tx, p.TenantID, o.ID, after.Version, w.next.Annual); err != nil {
 		return orderBudget{}, budgetChange{}, err
@@ -165,7 +188,13 @@ func recordBudget(ctx context.Context, w budgetWrite, after orderBudget) error {
 	if w.year != nil {
 		detail["fiscal_year"], payload["fiscal_year"] = *w.year, *w.year
 	}
-	action := map[string]string{changeOriginal: "set_budget", changeSupplement: "supplement_budget", changeReturn: "return_budget"}[w.kind]
+	if w.counterpart != nil {
+		detail["transfer_id"], payload["transfer_id"] = *w.transfer, *w.transfer
+		detail["counterpart_internal_order_id"], payload["counterpart_internal_order_id"] = w.counterpart.ID, w.counterpart.ID
+		detail["counterpart_code"], payload["counterpart_code"] = w.counterpart.Code, w.counterpart.Code
+	}
+	action := map[string]string{changeOriginal: "set_budget", changeSupplement: "supplement_budget", changeReturn: "return_budget",
+		changeTransferOut: "send_budget", changeTransferIn: "receive_budget"}[w.kind]
 	return audit.Record(ctx, "controlling.internal_order."+action, "controlling.internal_order", o.ID, detail,
 		outbox.Event{Context: "controlling", Name: "internal_order_budget_changed", AggregateType: "controlling.internal_order", AggregateID: o.ID, Payload: payload})
 }
@@ -222,9 +251,9 @@ func (e *Endpoints) CreateInternalOrderBudgetChange(ctx context.Context, req *ge
 	return &gen.InternalOrderBudgetChangeHeaders{ETag: gen.NewOptString(etag.Format(c.Version)), Response: changeToAPI(le.LocalCurrency, exp)(c)}, nil
 }
 
-// budgetMove is a supplement or a return asked for: the order, its
-// company and currency, the kind, the positive amount and, for a fiscal
-// year's budget, the year (T60o).
+// budgetMove is a supplement, a return or a transfer's side asked for:
+// the order, its company and currency, the kind, the positive amount and,
+// for a fiscal year's budget, the year (T60o).
 type budgetMove struct {
 	order    Order
 	le       uuid.UUID
@@ -240,7 +269,9 @@ type budgetMove struct {
 // budget with it, so the years stay within the overall budget. A year's
 // change needs annual values, since a first year would hold postings in
 // every other year to a budget of zero (T60m), and a year's supplement
-// gives a year without a budget of its own its first.
+// gives a year without a budget of its own its first. A transfer's
+// receiving side moves as a supplement does and its sending side as a
+// return (T60r).
 func (e *Endpoints) moved(ctx context.Context, m budgetMove, before orderBudget) (orderBudget, error) {
 	if m.year != nil && len(before.Annual) == 0 {
 		return orderBudget{}, problem.Conflict("controlling.order_budget_annual_missing",
@@ -248,7 +279,7 @@ func (e *Endpoints) moved(ctx context.Context, m budgetMove, before orderBudget)
 	}
 	next := before
 	delta := m.amount
-	if m.kind == changeSupplement {
+	if raising(m.kind) {
 		amount, err := money.Sum(before.Amount, m.amount)
 		if err != nil {
 			return orderBudget{}, budgetInvalid("amount.amount", "an amount the budget can still hold")
@@ -340,11 +371,15 @@ func (e *Endpoints) returnedFromYear(ctx context.Context, m budgetMove, annual [
 	return nil
 }
 
-// returnTooLarge is the refusal of a return above what the named budget
-// can give back.
+// returnTooLarge is the refusal of a return, or of a transfer from the
+// order (T60r), above what the named budget can give back.
 func returnTooLarge(most money.Minor, m budgetMove, of, why string) *problem.Problem {
-	return problem.Conflict("controlling.order_budget_return_too_large", fmt.Sprintf("At most %s %s %s may be returned: %s",
-		most.Plain(m.exp), m.currency, of, why))
+	verb := "returned"
+	if m.kind == changeTransferOut {
+		verb = "transferred"
+	}
+	return problem.Conflict("controlling.order_budget_return_too_large", fmt.Sprintf("At most %s %s %s may be %s: %s",
+		most.Plain(m.exp), m.currency, of, verb, why))
 }
 
 var changeSort = pagination.Sort{Default: "version", DefaultDesc: true,
@@ -366,9 +401,17 @@ func (e *Endpoints) ListInternalOrderBudgetChanges(ctx context.Context, params g
 	if err != nil {
 		return nil, err
 	}
-	q, args := ks.SQL(`SELECT `+changeColumns+` FROM controlling.order_budget_change c WHERE c.internal_order_id = $1`, []any{o.ID})
+	// A transfer's other order is of the same company (T60r), so the
+	// caller may read its code.
+	q, args := ks.SQL(`SELECT `+changeColumns+`, (SELECT k.code FROM controlling.internal_order k WHERE k.id = c.counterpart_internal_order_id)
+		FROM controlling.order_budget_change c WHERE c.internal_order_id = $1`, []any{o.ID})
 	rows, _ := tx.Query(ctx, q, args...)
-	list, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (budgetChange, error) { return scanChange(r) })
+	list, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (budgetChange, error) {
+		var code *string
+		c, err := scanChange(r, &code)
+		c.CounterpartCode = code
+		return c, err
+	})
 	if err != nil {
 		return nil, fmt.Errorf("controlling: list the budget changes of internal order %s: %w", o.ID, err)
 	}

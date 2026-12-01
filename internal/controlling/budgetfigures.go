@@ -12,10 +12,11 @@ import (
 )
 
 // The figures of an order's budget (ADR-0064 As built T60o): its original,
-// the supplements added to it and the returns taken off it, overall and
-// per fiscal year, read from the budget's history rather than kept beside
-// it, so a change written by the previous version during a rolling
-// release counts as well (06 §6.4). A PATCH enters the original: one that
+// the supplements added to it and the returns taken off it, and since
+// T60r the transfers from other orders added and those to other orders
+// taken off, overall and per fiscal year, read from the budget's history
+// rather than kept beside it, so a change written by the previous version
+// during a rolling release counts as well (06 §6.4). A PATCH enters the original: one that
 // changes the overall amount makes it the original and the supplements
 // and returns count from it; one that changes a year's value does so for
 // that year, and a year it leaves as it was keeps its own. A PATCH's change
@@ -24,30 +25,54 @@ import (
 // the history starts is their original.
 
 // budgetFigure is one budget's figures: the current value, and what the
-// supplements and returns since its original moved it by.
+// supplements, returns and transfers since its original moved it by.
 type budgetFigure struct {
-	value, supplements, returns money.Minor
+	value, supplements, returns, transfersIn, transfersOut money.Minor
 }
 
-// original is the value before the supplements and returns: the one last
-// entered, or the first the history shows, zero or more. Bound: the value
-// is zero or more and the supplements at most the largest amount, so the
-// value less them cannot overflow; adding the returns back gives that
-// original, an amount a change once held.
+// original is the value before the supplements, returns and transfers:
+// the one last entered, or the first the history shows, zero or more.
+// Bound: the value is zero or more and what raised it (supplements and
+// transfers in) at most the largest amount (moved), so the value less
+// that cannot overflow; adding back what lowered it (returns and
+// transfers out, an amount too) gives that original, an amount a change
+// once held.
 func (f budgetFigure) original() money.Minor {
-	return f.value - f.supplements + f.returns
+	return f.value - (f.supplements + f.transfersIn) + (f.returns + f.transfersOut)
 }
 
-// moved adds a supplement's or return's amount to the figure.
+// moved adds a supplement's, return's or transfer's amount to the figure,
+// keeping what raised the budget and what lowered it each an amount.
 func (f budgetFigure) moved(kind string, amount money.Minor) (budgetFigure, error) {
 	var err error
-	if kind == changeSupplement {
+	switch kind {
+	case changeSupplement:
 		f.supplements, err = money.Sum(f.supplements, amount)
-	} else {
+	case changeReturn:
 		f.returns, err = money.Sum(f.returns, amount)
+	case changeTransferIn:
+		f.transfersIn, err = money.Sum(f.transfersIn, amount)
+	default: // a transfer out, the last kind that moves a budget
+		f.transfersOut, err = money.Sum(f.transfersOut, amount)
 	}
+	if err != nil {
+		return f, err
+	}
+	if _, err = money.Sum(f.supplements, f.transfersIn); err != nil {
+		return f, err
+	}
+	_, err = money.Sum(f.returns, f.transfersOut)
 	return f, err
 }
+
+// moving is whether a change of the kind moves the budget by an amount
+// (a supplement, a return or either side of a transfer) rather than
+// entering it (a PATCH's); raising is whether it raises the budget.
+func moving(kind string) bool {
+	return kind == changeSupplement || kind == changeReturn || kind == changeTransferIn || kind == changeTransferOut
+}
+
+func raising(kind string) bool { return kind == changeSupplement || kind == changeTransferIn }
 
 // budgetFigures is the overall budget's figures and each fiscal year's of
 // the version read.
@@ -63,7 +88,7 @@ type figureChange struct {
 	Before        *money.Minor
 	After         money.Minor
 	Year          *int16
-	supplementary bool // a supplement or a return, not a PATCH's
+	supplementary bool // a supplement, a return or a transfer's side, not a PATCH's
 }
 
 // figuresOf reads the figures of the order's budget at version from its
@@ -75,7 +100,7 @@ func figuresOf(ctx context.Context, tx pgx.Tx, order uuid.UUID, version int32) (
 	changes, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (figureChange, error) {
 		var c figureChange
 		err := r.Scan(&c.Version, &c.Kind, &c.Before, &c.After, &c.Year)
-		c.supplementary = c.Kind == changeSupplement || c.Kind == changeReturn
+		c.supplementary = moving(c.Kind)
 		return c, errs.Wrapf(err, "controlling: scan order budget change")
 	})
 	if err != nil {
@@ -100,12 +125,13 @@ func figuresOf(ctx context.Context, tx pgx.Tx, order uuid.UUID, version int32) (
 
 // applied is the figures after the change, with the annual values it left.
 func (f budgetFigures) applied(c figureChange, annual []annualBudget) (budgetFigures, error) {
-	// A supplement raises the budget and a return lowers it
-	// (order_budget_change_direction), each from a budget of zero or more,
-	// so the amount moved is positive and cannot overflow.
+	// A supplement or a transfer in raises the budget and a return or a
+	// transfer out lowers it (order_budget_change_direction), each from a
+	// budget of zero or more, so the amount moved is positive and cannot
+	// overflow.
 	var amount money.Minor
 	switch {
-	case c.supplementary && c.Kind == changeSupplement:
+	case c.supplementary && raising(c.Kind):
 		amount = c.After - *c.Before
 	case c.supplementary:
 		amount = *c.Before - c.After

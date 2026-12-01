@@ -119,6 +119,7 @@ const (
 	CreateIntercompanyBillingOperation                   OperationName = "CreateIntercompanyBilling"
 	CreateInternalOrderOperation                         OperationName = "CreateInternalOrder"
 	CreateInternalOrderBudgetChangeOperation             OperationName = "CreateInternalOrderBudgetChange"
+	CreateInternalOrderBudgetTransferOperation           OperationName = "CreateInternalOrderBudgetTransfer"
 	CreateLeaseContractOperation                         OperationName = "CreateLeaseContract"
 	CreateLeaseRunOperation                              OperationName = "CreateLeaseRun"
 	CreateLegalEntityOperation                           OperationName = "CreateLegalEntity"

@@ -3852,7 +3852,10 @@ components:
         since T60o, `set` before it) and
         `internal-orders/{id}/budget-changes` (POST, kind `supplement` or
         `return`, T60h; of a fiscal year's budget with `fiscal_year`,
-        T60o), ADR-0064 §3: the order's budget, one overall
+        T60o) and `internal-orders/{id}/budget-transfers` (POST, once for
+        each order: kind `transfer_out` for the sending order and
+        `transfer_in` for the receiving one, each naming the transfer and
+        the other order, T60r), ADR-0064 §3: the order's budget, one overall
         amount in its legal entity's local currency, with the amount it
         replaced, its availability control and its annual budgets (T60m). `GET
         /v1/internal-orders/{id}/budget` compares it with the order's
@@ -7959,11 +7962,14 @@ components:
         budget: {$ref: '#/components/schemas/Money', description: The budget after the change, in the legal entity's local currency.}
         previous_budget: {$ref: '#/components/schemas/Money', description: The budget before the change. Absent when the order had none.}
         version: {type: integer, description: 'The budget''s version after the change: 1 when first set.'}
-        kind: {type: string, description: 'How the budget changed (T60h): original (a PATCH since T60o, which enters or replaces the original budget, its annual budgets or its availability control), supplement or return; set is a PATCH before T60o. Open enum: set, supplement, return, original.'}
-        fiscal_year: {type: integer, description: 'The fiscal year whose budget a supplement or return changed (T60o), as the company''s fiscal year variant numbers it, besides the overall budget, which moved by the same amount. Absent for a change of the overall budget alone and for a PATCH''s.'}
+        kind: {type: string, description: 'How the budget changed (T60h): original (a PATCH since T60o, which enters or replaces the original budget, its annual budgets or its availability control), supplement or return; transfer_out or transfer_in, a side of a transfer between two orders (T60r); set is a PATCH before T60o. Open enum: set, supplement, return, original, transfer_out, transfer_in.'}
+        fiscal_year: {type: integer, description: 'The fiscal year whose budget a supplement, return or transfer changed (T60o, T60r), as the company''s fiscal year variant numbers it, besides the overall budget, which moved by the same amount. Absent for a change of the overall budget alone and for a PATCH''s.'}
+        transfer_id: {$ref: '#/components/schemas/Uuid', description: 'The transfer a transfer_out or transfer_in change is a side of (T60r), the same on the other order''s event. Absent on every other change.'}
+        counterpart_internal_order_id: {$ref: '#/components/schemas/Uuid', description: 'The other order of a transfer (T60r), `controlling.internal_order.id`: the receiver of a transfer_out, the sender of a transfer_in. Absent on every other change.'}
+        counterpart_code: {type: string, description: 'The other order''s code, present exactly with counterpart_internal_order_id.'}
         warn_percent: {type: integer, description: 'The warning limit of the availability control after the change, in percent of the budget. Absent without one.'}
         refuse_percent: {type: integer, description: 'The refusal limit of the availability control after the change, in percent of the budget. Absent without one.'}
-        text: {type: string, description: Why the budget changed, as a supplement or return gave it. Absent without one.}
+        text: {type: string, description: 'Why the budget changed, as a supplement, return or transfer gave it. Absent without one.'}
         annual_budgets:
           type: array
           maxItems: 20

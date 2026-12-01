@@ -4062,9 +4062,16 @@
         "c": []
        },
        {
+        "s": "D",
+        "t": "A controller transfers an amount of an internal order's budget, overall or of one fiscal year's, to another order of the same company in one transaction: the sender is refused as a return is, the receiver gains as a supplement does, each order's budget gains a change naming the transfer and the other order, and each budget's read shows its transfers in and out beside its supplements and returns",
+        "r": "T60r · docs/design/adr/0064-internal-orders-and-allocations.md As built T60r · migrations 000533, 000534 · internal/controlling/budgettransfer.go, budgetchanges.go, budgetfigures.go · POST /v1/internal-orders/{id}/budget-transfers · scripts/walkthrough.sh step_order_budget",
+        "src": "split:T60c · adr:ADR-0064",
+        "c": []
+       },
+       {
         "s": "T",
-        "t": "later: order budget variants: transfers of a budget between fiscal years or between orders, commitments counted against the budget, tolerances by activity group in a budget profile, approval of budget changes, a warning on the posting's own answer",
-        "r": "docs/design/plan-breadth-week1.md §T60c, Later · docs/design/plan-depth-1.md §T60h, Later · ADR-0064 As built T60o",
+        "t": "later: order budget variants: transfers of a budget between fiscal years, commitments counted against the budget, tolerances by activity group in a budget profile, approval of budget changes (a transfer or a supplement above an amount: the product owner's money question), a warning on the posting's own answer",
+        "r": "docs/design/plan-breadth-week1.md §T60c, Later · docs/design/plan-depth-1.md §T60h, Later · ADR-0064 As built T60o, T60r",
         "src": "po:2026-11-10 · design:07 §7.6 · adr:ADR-0050",
         "c": []
        }
