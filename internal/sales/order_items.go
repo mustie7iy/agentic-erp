@@ -119,7 +119,8 @@ func (e *Endpoints) changeCheck(ctx context.Context, tx pgx.Tx, o Order, le tena
 // removeItems removes the items the request names (T78e), each once and
 // not also changed (422 sales.item_repeated naming removed_items[i]), an
 // item of the order (sales.unknown_order_item) that is not removed
-// already (sales.order_item_removed) and of which nothing is delivered
+// already (sales.order_item_removed) nor its rest rejected
+// (sales.order_item_rejected, T78f) and of which nothing is delivered
 // or held by an outbound delivery (sales.order_item_delivered; only what
 // is delivered is billed; ADR-0083 §4). A
 // removed item is marked with the change and is no longer ordered: its
@@ -129,10 +130,7 @@ func removeItems(o Order, items []OrderItem, changes []ItemChange, in OrderChang
 	for i, it := range o.Items {
 		byNo[it.ItemNo] = i
 	}
-	named := make(map[int32]bool, len(in.Items)+len(in.Removed))
-	for _, ch := range in.Items {
-		named[ch.ItemNo] = true
-	}
+	named := namedItems(in, false)
 	no := o.Changes + 1
 	for i, n := range in.Removed {
 		field := fmt.Sprintf("removed_items[%d]", i)
@@ -144,6 +142,8 @@ func removeItems(o Order, items []OrderItem, changes []ItemChange, in OrderChang
 			return nil, nil, problem.Invalid("sales.item_repeated", field, fmt.Sprintf("A change names an item once; item %d is named more than once.", n))
 		case o.Items[at].RemovedInChange != nil:
 			return nil, nil, itemRemoved(field, o, o.Items[at])
+		case o.Items[at].RejectedInChange != nil:
+			return nil, nil, itemRejected(field, o, o.Items[at])
 		case o.Items[at].taken() != "":
 			return nil, nil, problem.Invalid("sales.order_item_delivered", field, fmt.Sprintf(
 				"Item %d of sales order %s has %s, so it is not removed.", n, o.DocumentNumber, o.Items[at].taken()))
@@ -156,6 +156,22 @@ func removeItems(o Order, items []OrderItem, changes []ItemChange, in OrderChang
 			NetBefore: it.Net})
 	}
 	return items, changes, nil
+}
+
+// namedItems are the items the request changes and, withRemoved, those
+// it removes: what a removal or a rejection (T78f) of the same item
+// refuses as named twice.
+func namedItems(in OrderChangeInput, withRemoved bool) map[int32]bool {
+	named := make(map[int32]bool, len(in.Items)+len(in.Removed)+len(in.Rejected))
+	for _, ch := range in.Items {
+		named[ch.ItemNo] = true
+	}
+	if withRemoved {
+		for _, n := range in.Removed {
+			named[n] = true
+		}
+	}
+	return named
 }
 
 // addItems checks and prices the items the request adds (T78e) as a new

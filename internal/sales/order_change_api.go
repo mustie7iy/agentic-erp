@@ -24,6 +24,9 @@ func changeInput(req *gen.SalesOrderChangeRequest) OrderChangeInput {
 	if d, ok := req.RequestedDeliveryDate.Get(); ok {
 		in.DeliveryDate = &d
 	}
+	for _, r := range req.RejectedItems {
+		in.Rejected = append(in.Rejected, ItemRejectionInput{ItemNo: r.ItemNo, ReasonCode: r.ReasonCode})
+	}
 	for i, it := range req.Items {
 		in.Items[i] = ItemChangeInput{ItemNo: it.ItemNo, PriceUnit: it.PriceUnit.Or(0)}
 		if q, ok := it.Quantity.Get(); ok {
@@ -76,6 +79,9 @@ func changeAPI(h OrderChange) gen.SalesOrderChange {
 			QuantityAfter: gen.Quantity{Value: it.QuantityAfter, Unit: it.Unit}, UnitPriceBefore: amount(it.UnitPriceBefore),
 			UnitPriceAfter: amount(it.UnitPriceAfter), PriceUnitBefore: it.PriceUnitBefore, PriceUnitAfter: it.PriceUnitAfter,
 			NetAmountBefore: amount(it.NetBefore), NetAmountAfter: amount(it.NetAfter)}
+		if it.ReasonCode != "" {
+			out.Items[i].RejectionReasonCode, out.Items[i].RejectionReason = gen.NewOptString(it.ReasonCode), gen.NewOptString(it.ReasonText)
+		}
 	}
 	return out
 }
