@@ -13198,6 +13198,20 @@
       "c": []
      },
      {
+      "s": "D",
+      "t": "walkthrough: the UAE company's set-up opens the period of the company's own day in Dubai as well as the pilot company's (main's run on batch 105S, 30 Nov 20:41 UTC: from 20:00 UTC on a month's last day Dubai is in the next month, and step 148's billing document, which the server dates by the UAE company's day, was refused ledger.period_not_open)",
+      "r": "scripts/walkthrough.sh, the UAE pack's step (the periods Ada opens) · step 148",
+      "src": "ci:batch105",
+      "c": []
+     },
+     {
+      "s": "T",
+      "t": "walkthrough: three evenings the UAE company's day in Dubai still breaks. On 31 December from 20:00 UTC it is in the next fiscal year, whose periods the story has not created, so the UAE steps the server dates by the company's day fail until Toronto's midnight. On a quarter's last evening (31 Mar, 30 Jun, 30 Sep; not yet seen in a run) uae_first takes the quarter of the pilot company's day as the return's quarter, whose periods step 41 then closes while later UAE postings are still dated that day. And a run that starts before 20:00 UTC on a month's last day and crosses it between the UAE set-up and step 148 opens only the old month's period (an ordinary month's last evening, started after 20:00 UTC, is fixed)",
+      "r": "scripts/walkthrough.sh, the UAE pack's step · step 148",
+      "src": "ci:batch105",
+      "c": []
+     },
+     {
       "s": "T",
       "t": "Tests make a new active configuration version with the same two statements (a config.config_version row copied from the active one, then config.active_version moved to it), copied in nine test packages (closing, configuration, controlling, integration, inventory's count reasons, materials, payables, payments, workflows); a shared helper in internal/platform/fixture or pgtest would keep one copy",
       "r": "internal/*/..._test.go configuration activation · internal/platform/fixture · CLAUDE.md: never copy a helper into another package",
