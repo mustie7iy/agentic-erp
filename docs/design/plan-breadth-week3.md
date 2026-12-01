@@ -729,9 +729,13 @@ customer, item key and month.
 - **Depends on:** T78b, T79b (week 2).
 
 **Later for Sales metrics (after 1 December):** open order value and
-backlog; delivery performance; discounts and price realisation; quotation
-conversion; credit memos and returns rates; revenue recognized against
-billed; metrics by sales organization or representative.
+backlog (built as T91c, 1 December 2026: `open_order_value` and
+`order_backlog` over the dataset `open_orders`, ADR-0044 As built, open
+orders; by a schedule line's confirmed date, drill-through and an item's
+rejected rest are still later); delivery performance; discounts and price
+realisation; quotation conversion; credit memos and returns rates;
+revenue recognized against billed; metrics by sales organization or
+representative.
 
 ### T91b Spend cube
 

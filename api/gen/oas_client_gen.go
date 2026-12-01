@@ -10361,38 +10361,49 @@ type Invoker interface {
 	// (`item_key`) and `currency`; a draft order and a billing document not posted are not counted. They
 	// are read as `listSalesOrders` and `listBillingDocuments` list them, so they need `sales.order.read`
 	// and `sales.billing.read` both, and, since they name customers, `partner.supplier.read` as the
-	// vendors' names do. The spend metrics (`spend`, `spend_under_contract`, `spend_off_contract`,
-	// `off_contract_share`, T91b) are the net amounts of the items of posted supplier invoices by posting
-	// date, less those of posted credit memos (a subsequent debit adds, a subsequent credit reduces; a
-	// document parked, on hold, rejected, cancelled or reversed is not counted), each in its document's
-	// currency and never converted, by `vendor` and `vendor_name`, `account` and `account_name`,
-	// `cost_center` (its code), `contract` (the document number of the contract the item's purchase order
-	// was made on) and `currency`; an item on a purchase order has the order item's account and cost
-	// center, and is under contract when the order was made on a contract, while an item on no order, or
-	// on an order made on no contract, is off contract; `off_contract_share` is the part off contract over
-	// spend, null where there is none. They are read as `listSupplierInvoices`, `listPurchaseOrders`,
-	// `listContracts` and `listCostCenters` list them, so they need `payables.invoice.read`,
-	// `procurement.order.read`, `procurement.contract.read` and `ledger.cost_center.read`, with
-	// `partner.supplier.read` and `ledger.account.read` for the names. The stock metrics (`stock_value`,
-	// `stock_quantity`, ADR-0044 As built, inventory metrics) are the valuated stock of materials as it is
-	// now, each material's valuation in a plant (stock in transit to the plant included) as
-	// `listMaterialValuations` lists it: its value in the company's local currency and its quantity in the
-	// material's base unit, by `plant` (its code, unique within its company), `material` (its number),
-	// `material_description`, `material_group`, `currency` or `unit`; they are no period's figures, so
-	// they are not broken down or filtered by date. They need `inventory.valuation.read` and, for the
-	// materials' groups, `materials.material.read`. A quantity is never added to one in another unit: each
-	// quantity cell names its `unit`. A tenant without a configuration is 409 `config.not_bootstrapped`. A
-	// query the semantic layer refuses (an unknown metric or dimension, a filter it cannot apply, amounts
-	// of two currencies or quantities of two units summed) is 422 `analytics.invalid_query`; too many
-	// queries answering at once on the server is 503 `analytics.busy` with `Retry-After`. The result is
-	// JSON (`format=json`, the default) or an Excel workbook (`format=xlsx`, T95d, ADR-0076 §8): one
-	// sheet, a header row of the columns' names, a money measure followed by its currency's column
-	// (`<name>_currency`) and a quantity measure by its unit's (`<name>_unit`) as `getReportRun`'s CSV has
-	// them, then a row per result row; a measure is a number written from its exact decimal, with as many
-	// decimals shown as it has digits, and every other cell is text, never a formula. A result cut at the
-	// rows a query answers (`truncated`) is not written as a workbook, which could not say so (422
-	// `analytics.result_truncated`: narrow the query or give it a `limit`). A format the contract does not
-	// list is 422 `request.validation_failed`. Changes nothing: agents of any autonomy level may run it.
+	// vendors' names do. The open order metrics (`open_order_value`, `order_backlog`, T91c) are what is
+	// not yet delivered of the items of confirmed sales orders as they are now: an item's net value less
+	// the share of its delivered quantity, as a billing document bills that share, in its order's currency
+	// and never converted, by the day it is due (its order's requested delivery date, else its order date)
+	// as `fiscal_year`, `fiscal_quarter` and `fiscal_month`, `customer`, `customer_name`, `item_key` and
+	// `currency`; `order_backlog` is the part past due, its day before the company's date in the company's
+	// time zone as of the answer (`getLegalEntityToday`), which `past_due` breaks `open_order_value` down
+	// by; a draft or cancelled order, an item removed from its order and an item delivered in full are not
+	// counted, and the due day does not advance `data_through`. They are read as `listSalesOrders` lists
+	// the confirmed orders, so they need `sales.order.read`, with `partner.supplier.read` for the
+	// customers' names and `tenancy.org.read` for the company's date. The spend metrics (`spend`,
+	// `spend_under_contract`, `spend_off_contract`, `off_contract_share`, T91b) are the net amounts of the
+	// items of posted supplier invoices by posting date, less those of posted credit memos (a subsequent
+	// debit adds, a subsequent credit reduces; a document parked, on hold, rejected, cancelled or reversed
+	// is not counted), each in its document's currency and never converted, by `vendor` and `vendor_name`,
+	// `account` and `account_name`, `cost_center` (its code), `contract` (the document number of the
+	// contract the item's purchase order was made on) and `currency`; an item on a purchase order has the
+	// order item's account and cost center, and is under contract when the order was made on a contract,
+	// while an item on no order, or on an order made on no contract, is off contract; `off_contract_share`
+	// is the part off contract over spend, null where there is none. They are read as
+	// `listSupplierInvoices`, `listPurchaseOrders`, `listContracts` and `listCostCenters` list them, so
+	// they need `payables.invoice.read`, `procurement.order.read`, `procurement.contract.read` and
+	// `ledger.cost_center.read`, with `partner.supplier.read` and `ledger.account.read` for the names. The
+	// stock metrics (`stock_value`, `stock_quantity`, ADR-0044 As built, inventory metrics) are the
+	// valuated stock of materials as it is now, each material's valuation in a plant (stock in transit to
+	// the plant included) as `listMaterialValuations` lists it: its value in the company's local currency
+	// and its quantity in the material's base unit, by `plant` (its code, unique within its company),
+	// `material` (its number), `material_description`, `material_group`, `currency` or `unit`; they are no
+	// period's figures, so they are not broken down or filtered by date. They need
+	// `inventory.valuation.read` and, for the materials' groups, `materials.material.read`. A quantity is
+	// never added to one in another unit: each quantity cell names its `unit`. A tenant without a
+	// configuration is 409 `config.not_bootstrapped`. A query the semantic layer refuses (an unknown
+	// metric or dimension, a filter it cannot apply, amounts of two currencies or quantities of two units
+	// summed) is 422 `analytics.invalid_query`; too many queries answering at once on the server is 503
+	// `analytics.busy` with `Retry-After`. The result is JSON (`format=json`, the default) or an Excel
+	// workbook (`format=xlsx`, T95d, ADR-0076 §8): one sheet, a header row of the columns' names, a money
+	// measure followed by its currency's column (`<name>_currency`) and a quantity measure by its unit's
+	// (`<name>_unit`) as `getReportRun`'s CSV has them, then a row per result row; a measure is a number
+	// written from its exact decimal, with as many decimals shown as it has digits, and every other cell
+	// is text, never a formula. A result cut at the rows a query answers (`truncated`) is not written as a
+	// workbook, which could not say so (422 `analytics.result_truncated`: narrow the query or give it a
+	// `limit`). A format the contract does not list is 422 `request.validation_failed`. Changes nothing:
+	// agents of any autonomy level may run it.
 	//
 	// POST /v1/analytics-queries
 	RunAnalyticsQuery(ctx context.Context, request *AnalyticsQuery, params RunAnalyticsQueryParams) (RunAnalyticsQueryRes, error)
@@ -131168,38 +131179,49 @@ func (c *Client) sendRunAnalyticsForecast(ctx context.Context, request *Analytic
 // (`item_key`) and `currency`; a draft order and a billing document not posted are not counted. They
 // are read as `listSalesOrders` and `listBillingDocuments` list them, so they need `sales.order.read`
 // and `sales.billing.read` both, and, since they name customers, `partner.supplier.read` as the
-// vendors' names do. The spend metrics (`spend`, `spend_under_contract`, `spend_off_contract`,
-// `off_contract_share`, T91b) are the net amounts of the items of posted supplier invoices by posting
-// date, less those of posted credit memos (a subsequent debit adds, a subsequent credit reduces; a
-// document parked, on hold, rejected, cancelled or reversed is not counted), each in its document's
-// currency and never converted, by `vendor` and `vendor_name`, `account` and `account_name`,
-// `cost_center` (its code), `contract` (the document number of the contract the item's purchase order
-// was made on) and `currency`; an item on a purchase order has the order item's account and cost
-// center, and is under contract when the order was made on a contract, while an item on no order, or
-// on an order made on no contract, is off contract; `off_contract_share` is the part off contract over
-// spend, null where there is none. They are read as `listSupplierInvoices`, `listPurchaseOrders`,
-// `listContracts` and `listCostCenters` list them, so they need `payables.invoice.read`,
-// `procurement.order.read`, `procurement.contract.read` and `ledger.cost_center.read`, with
-// `partner.supplier.read` and `ledger.account.read` for the names. The stock metrics (`stock_value`,
-// `stock_quantity`, ADR-0044 As built, inventory metrics) are the valuated stock of materials as it is
-// now, each material's valuation in a plant (stock in transit to the plant included) as
-// `listMaterialValuations` lists it: its value in the company's local currency and its quantity in the
-// material's base unit, by `plant` (its code, unique within its company), `material` (its number),
-// `material_description`, `material_group`, `currency` or `unit`; they are no period's figures, so
-// they are not broken down or filtered by date. They need `inventory.valuation.read` and, for the
-// materials' groups, `materials.material.read`. A quantity is never added to one in another unit: each
-// quantity cell names its `unit`. A tenant without a configuration is 409 `config.not_bootstrapped`. A
-// query the semantic layer refuses (an unknown metric or dimension, a filter it cannot apply, amounts
-// of two currencies or quantities of two units summed) is 422 `analytics.invalid_query`; too many
-// queries answering at once on the server is 503 `analytics.busy` with `Retry-After`. The result is
-// JSON (`format=json`, the default) or an Excel workbook (`format=xlsx`, T95d, ADR-0076 §8): one
-// sheet, a header row of the columns' names, a money measure followed by its currency's column
-// (`<name>_currency`) and a quantity measure by its unit's (`<name>_unit`) as `getReportRun`'s CSV has
-// them, then a row per result row; a measure is a number written from its exact decimal, with as many
-// decimals shown as it has digits, and every other cell is text, never a formula. A result cut at the
-// rows a query answers (`truncated`) is not written as a workbook, which could not say so (422
-// `analytics.result_truncated`: narrow the query or give it a `limit`). A format the contract does not
-// list is 422 `request.validation_failed`. Changes nothing: agents of any autonomy level may run it.
+// vendors' names do. The open order metrics (`open_order_value`, `order_backlog`, T91c) are what is
+// not yet delivered of the items of confirmed sales orders as they are now: an item's net value less
+// the share of its delivered quantity, as a billing document bills that share, in its order's currency
+// and never converted, by the day it is due (its order's requested delivery date, else its order date)
+// as `fiscal_year`, `fiscal_quarter` and `fiscal_month`, `customer`, `customer_name`, `item_key` and
+// `currency`; `order_backlog` is the part past due, its day before the company's date in the company's
+// time zone as of the answer (`getLegalEntityToday`), which `past_due` breaks `open_order_value` down
+// by; a draft or cancelled order, an item removed from its order and an item delivered in full are not
+// counted, and the due day does not advance `data_through`. They are read as `listSalesOrders` lists
+// the confirmed orders, so they need `sales.order.read`, with `partner.supplier.read` for the
+// customers' names and `tenancy.org.read` for the company's date. The spend metrics (`spend`,
+// `spend_under_contract`, `spend_off_contract`, `off_contract_share`, T91b) are the net amounts of the
+// items of posted supplier invoices by posting date, less those of posted credit memos (a subsequent
+// debit adds, a subsequent credit reduces; a document parked, on hold, rejected, cancelled or reversed
+// is not counted), each in its document's currency and never converted, by `vendor` and `vendor_name`,
+// `account` and `account_name`, `cost_center` (its code), `contract` (the document number of the
+// contract the item's purchase order was made on) and `currency`; an item on a purchase order has the
+// order item's account and cost center, and is under contract when the order was made on a contract,
+// while an item on no order, or on an order made on no contract, is off contract; `off_contract_share`
+// is the part off contract over spend, null where there is none. They are read as
+// `listSupplierInvoices`, `listPurchaseOrders`, `listContracts` and `listCostCenters` list them, so
+// they need `payables.invoice.read`, `procurement.order.read`, `procurement.contract.read` and
+// `ledger.cost_center.read`, with `partner.supplier.read` and `ledger.account.read` for the names. The
+// stock metrics (`stock_value`, `stock_quantity`, ADR-0044 As built, inventory metrics) are the
+// valuated stock of materials as it is now, each material's valuation in a plant (stock in transit to
+// the plant included) as `listMaterialValuations` lists it: its value in the company's local currency
+// and its quantity in the material's base unit, by `plant` (its code, unique within its company),
+// `material` (its number), `material_description`, `material_group`, `currency` or `unit`; they are no
+// period's figures, so they are not broken down or filtered by date. They need
+// `inventory.valuation.read` and, for the materials' groups, `materials.material.read`. A quantity is
+// never added to one in another unit: each quantity cell names its `unit`. A tenant without a
+// configuration is 409 `config.not_bootstrapped`. A query the semantic layer refuses (an unknown
+// metric or dimension, a filter it cannot apply, amounts of two currencies or quantities of two units
+// summed) is 422 `analytics.invalid_query`; too many queries answering at once on the server is 503
+// `analytics.busy` with `Retry-After`. The result is JSON (`format=json`, the default) or an Excel
+// workbook (`format=xlsx`, T95d, ADR-0076 §8): one sheet, a header row of the columns' names, a money
+// measure followed by its currency's column (`<name>_currency`) and a quantity measure by its unit's
+// (`<name>_unit`) as `getReportRun`'s CSV has them, then a row per result row; a measure is a number
+// written from its exact decimal, with as many decimals shown as it has digits, and every other cell
+// is text, never a formula. A result cut at the rows a query answers (`truncated`) is not written as a
+// workbook, which could not say so (422 `analytics.result_truncated`: narrow the query or give it a
+// `limit`). A format the contract does not list is 422 `request.validation_failed`. Changes nothing:
+// agents of any autonomy level may run it.
 //
 // POST /v1/analytics-queries
 func (c *Client) RunAnalyticsQuery(ctx context.Context, request *AnalyticsQuery, params RunAnalyticsQueryParams) (RunAnalyticsQueryRes, error) {
