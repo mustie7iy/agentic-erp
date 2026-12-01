@@ -282,9 +282,9 @@ func TestSalesOrderCreditBlockBackfilled(t *testing.T) {
 	}
 }
 
-// TestSalesOrderCreditBlockDownRefused (migration 000527): the down
-// refuses while an order's block is rejected, which the previous version
-// cannot hold.
+// TestSalesOrderCreditBlockDownRefused (migrations 000528, 000527): the
+// down of 000528 applies, and that of 000527 refuses while an order's block
+// is rejected, which the previous version cannot hold.
 func TestSalesOrderCreditBlockDownRefused(t *testing.T) {
 	need(t)
 	s := blockScene{tenant: id(), order: id(), actor: id()}
