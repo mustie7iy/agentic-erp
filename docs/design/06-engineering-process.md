@@ -701,8 +701,8 @@ larger or self-hosted ones:
   by hash.
 - Every tool the workflows download with curl (`ci.yml`, `weekly.yml`,
   `release.yml`: gitleaks, git-cliff, the Temporal CLI's installer) is
-  fetched with `--retry 3 --retry-all-errors`, the hash or pin checked as
-  before: main's run 46664725912 failed `release-scripts` once on an HTTP
+  fetched with `--retry 3 --retry-all-errors`, its hash checked as before
+  where it has one (the Temporal installer has none): main's run 46664725912 failed `release-scripts` once on an HTTP
   error from git-cliff's download that its rerun did not see. The
   installer is saved to a file and run from it, since a retry cannot take
   back what curl already piped to `sh`; what that installer itself

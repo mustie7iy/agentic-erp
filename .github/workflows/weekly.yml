@@ -16,8 +16,8 @@ on:
 
 # Weekly, and on demand before a release (06 §6.5): about four hours of
 # runner time, which every night cost more than CI on every pull request,
-# and the shuffle job's shards, as many runner minutes as a pull request's
-# race jobs.
+# plus the shuffle job's shards (as many runner minutes as a pull
+# request's race jobs).
 # The load and soak suites of 05-scalability §5.8 at length, and longer
 # fuzzing. Budgets are 01-requirements §1.3; the runner is far smaller than
 # a cell (about 110 requests/s against a laptop's 500 and a cell's 2,000),

@@ -54,10 +54,10 @@ jobs:
         with:
           fetch-depth: 0 # the comparisons and the secret scan read the commit range
       - name: Install gitleaks (pinned)
-        # Every tool download in the workflows retries (--retry 3
+        # Every tool download in ci.yml, weekly.yml and release.yml retries (--retry 3
         # --retry-all-errors): main's run 46664725912 failed once on an HTTP
         # error from git-cliff's release download that a rerun did not see.
-        # The pinned hash still checks whatever arrives.
+        # A pinned hash still checks whatever arrives, where there is one.
         run: |
           archive="gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
           cd "$RUNNER_TEMP"
