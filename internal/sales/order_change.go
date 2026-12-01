@@ -521,65 +521,71 @@ func updateItems(ctx context.Context, tx pgx.Tx, o Order, c changed) error {
 // request's transaction. Nothing is posted. An order cancelled while
 // blocked for credit keeps its block.
 func (e *Endpoints) CancelOrder(ctx context.Context, id uuid.UUID, ifMatch func(int32) error, reason string) (Order, error) {
-	return e.closeOrder(ctx, id, ifMatch, reason, cancellation)
+	tx, p, o, err := toClose(ctx, id, ifMatch, reason, "it is cancelled once.")
+	if err == nil {
+		err = undelivered(o)
+	}
+	if err != nil {
+		return Order{}, err
+	}
+	return e.closeOrder(ctx, tx, p, o, reason, closing{action: "sales.sales_order.cancel", who: "cancelling", block: o.CreditBlock})
 }
 
-// closing is one way an order is cancelled: its audit action, who does it
-// and what is refused, in words, which orders it takes (allowed: nil for
-// any order not cancelled yet) and the credit block it leaves.
-type closing struct {
-	action, who, refused string
-	allowed              func(Order) error
-	block                func(Order) string
-}
-
-// cancellation is an order's cancellation (CancelOrder).
-var cancellation = closing{action: "sales.sales_order.cancel", who: "cancelling", refused: "it is cancelled once.",
-	allowed: func(Order) error { return nil }, block: func(o Order) string { return o.CreditBlock }}
-
-// closeOrder cancels an order as how says (CancelOrder, RejectCreditBlock)
-// under the order's row lock, with nothing of it delivered or held by an
-// outbound delivery.
-func (e *Endpoints) closeOrder(ctx context.Context, id uuid.UUID, ifMatch func(int32) error, reason string, how closing) (Order, error) {
+// toClose reads the order a cancellation closes, with its reason (not
+// white space), under its row lock at the version the caller read, and
+// refuses a cancelled one, saying what is refused.
+func toClose(ctx context.Context, id uuid.UUID, ifMatch func(int32) error, reason, refused string) (pgx.Tx, reqctx.Principal, Order, error) {
 	tx, p, err := reqctx.Request(ctx)
 	if err != nil {
-		return Order{}, err
+		return nil, reqctx.Principal{}, Order{}, err
 	}
 	if err := problem.RequireText("reason", reason); err != nil {
-		return Order{}, fmt.Errorf("sales: reason of a cancellation: %w", err)
+		return nil, reqctx.Principal{}, Order{}, fmt.Errorf("sales: reason of a cancellation: %w", err)
 	}
-	o, err := changeableOrder(ctx, tx, id, ifMatch, how.refused)
-	if err != nil {
-		return Order{}, err
-	}
-	if err := how.allowed(o); err != nil {
-		return Order{}, err
-	}
+	o, err := changeableOrder(ctx, tx, id, ifMatch, refused)
+	return tx, p, o, err
+}
+
+// undelivered refuses an order of which something is delivered or held by
+// an outbound delivery (409 sales.order_delivered).
+func undelivered(o Order) error {
 	for _, it := range o.Items {
 		if taken := it.taken(); taken != "" {
-			return Order{}, problem.Conflict("sales.order_delivered", fmt.Sprintf(
+			return problem.Conflict("sales.order_delivered", fmt.Sprintf(
 				"Item %d of sales order %s has %s; an order is cancelled while nothing of it is delivered or in an outbound delivery.", it.ItemNo,
 				o.DocumentNumber, taken))
 		}
 	}
+	return nil
+}
+
+// closing is one way an order is cancelled: its audit action, who does it,
+// in words, and the credit block it leaves.
+type closing struct {
+	action, who, block string
+}
+
+// closeOrder cancels the order, read by toClose and found closable, as
+// how says (CancelOrder, RejectCreditBlock).
+func (e *Endpoints) closeOrder(ctx context.Context, tx pgx.Tx, p reqctx.Principal, o Order, reason string, how closing) (Order, error) {
 	le, _, err := e.LegalEntities.Entity(ctx, o.LegalEntityID) // a stored order's legal entity exists
 	if err != nil {
-		return Order{}, fmt.Errorf("sales: company of sales order %s: %w", id, err)
+		return Order{}, fmt.Errorf("sales: company of sales order %s: %w", o.ID, err)
 	}
 	names, err := e.Partners.Names(ctx, []uuid.UUID{o.CustomerID})
 	if err != nil {
-		return Order{}, fmt.Errorf("sales: customer of sales order %s: %w", id, err)
+		return Order{}, fmt.Errorf("sales: customer of sales order %s: %w", o.ID, err)
 	}
 	people, err := e.People.PersonNames(ctx, []uuid.UUID{p.ID})
 	if err != nil {
-		return Order{}, fmt.Errorf("sales: name of the person %s sales order %s: %w", how.who, id, err)
+		return Order{}, fmt.Errorf("sales: name of the person %s sales order %s: %w", how.who, o.ID, err)
 	}
 	if _, err := tx.Exec(ctx, `UPDATE sales.sales_order SET status = $2, cancellation_reason = $3, cancelled_at = $4, cancelled_by = $5,
 			cancelled_by_name = $7, credit_block = $8, version = version + 1, updated_by = $5 WHERE id = $1 AND status = $6`,
-		id, Cancelled, reason, clock.Now(e.Now), p.ID, o.Status, people[p.ID], how.block(o)); err != nil {
-		return Order{}, fmt.Errorf("sales: cancel sales order %s: %w", id, err)
+		o.ID, Cancelled, reason, clock.Now(e.Now), p.ID, o.Status, people[p.ID], how.block); err != nil {
+		return Order{}, fmt.Errorf("sales: cancel sales order %s: %w", o.ID, err)
 	}
-	cancelled, err := loadOrder(ctx, tx, id, false)
+	cancelled, err := loadOrder(ctx, tx, o.ID, false)
 	if err != nil {
 		return Order{}, err
 	}

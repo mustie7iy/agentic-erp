@@ -160,6 +160,12 @@ func TestCreditBlockWorklist(t *testing.T) {
 		path := "/v1/credit-block-worklist?legal_entity_id=" + e.DE.String() + "&customer_id=" + first.String() + "&page_token=" + token
 		e.In(t).Problem(400, "request.invalid_page_token", "GET", path, "", "")
 	})
+	t.Run("the latest blocked first", func(t *testing.T) {
+		w := e.worklist(t, read, gen.GetCreditBlockWorklistParams{OrderBy: gen.NewOptString("blocked_at desc")})
+		if len(w.Items) != 3 || w.Items[0].SalesOrderID.String() != c || w.Items[2].SalesOrderID.String() != a {
+			t.Errorf("the worklist, latest first: got %s, want %s first and %s last", lines(w), c, a)
+		}
+	})
 	t.Run("through the API", func(t *testing.T) {
 		got, _ := e.In(t).Must(200, "GET", "/v1/credit-block-worklist?legal_entity_id="+e.DE.String()+"&customer_id="+second.String(), "", "")
 		row := items(t, got)

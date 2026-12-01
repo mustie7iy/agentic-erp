@@ -490,16 +490,16 @@ func (e *Endpoints) ReleaseCreditBlock(ctx context.Context, id uuid.UUID, ifMatc
 // counts in no exposure and a cancelled one neither (openOrdersOf), so the
 // customer's exposure is as it was.
 func (e *Endpoints) RejectCreditBlock(ctx context.Context, id uuid.UUID, ifMatch func(int32) error, reason string) (Order, error) {
-	return e.closeOrder(ctx, id, ifMatch, reason, rejection)
-}
-
-// rejection is a blocked order's closing by its rejection.
-var rejection = closing{action: "sales.sales_order.reject_credit_block", who: "rejecting", refused: "it is not rejected.",
-	block: func(Order) string { return BlockRejected },
-	allowed: func(o Order) error {
-		if o.Status == Confirmed && o.CreditBlock == Blocked {
-			return nil
-		}
-		return problem.Conflict("sales.order_not_credit_blocked", "Sales order "+o.DocumentNumber+" is not blocked for credit (it is "+o.Status+
+	tx, p, o, err := toClose(ctx, id, ifMatch, reason, "it is not rejected.")
+	if err == nil && (o.Status != Confirmed || o.CreditBlock != Blocked) {
+		err = problem.Conflict("sales.order_not_credit_blocked", "Sales order "+o.DocumentNumber+" is not blocked for credit (it is "+o.Status+
 			", its credit block "+o.CreditBlock+"); only a confirmed order blocked for credit is rejected.")
-	}}
+	}
+	if err == nil {
+		err = undelivered(o)
+	}
+	if err != nil {
+		return Order{}, err
+	}
+	return e.closeOrder(ctx, tx, p, o, reason, closing{action: "sales.sales_order.reject_credit_block", who: "rejecting", block: BlockRejected})
+}

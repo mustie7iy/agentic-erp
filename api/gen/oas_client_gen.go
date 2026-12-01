@@ -4602,17 +4602,19 @@ type Invoker interface {
 	// The sales orders of a company blocked for credit (ADR-0066, As built T77e): its `confirmed` orders
 	// whose `credit_block` is `blocked`, waiting for a credit manager to release them
 	// (`releaseSalesOrderCreditBlock`) or reject them (`rejectSalesOrderCreditBlock`), the longest blocked
-	// first (orders blocked at the same instant by `sales_order_id`). Each shows its number, version and
-	// date, its customer's id, number and name, its gross value as the block recorded it, in the order's
-	// currency and in the company's (`gross_amount`, `company_gross_amount`: the net value of its items
-	// plus their output tax, as the confirmation or the change that blocked it checked it; absent for an
-	// order blocked before the block's value was recorded), when it was blocked (`blocked_at`), the
-	// company's date then (`blocked_on`) and its age in days (`age_days`), the company's date today
-	// (`today`) less `blocked_on`. The dates are the company's in its time zone (`time_zone`), today's at
-	// the read. A block lasts from the confirmation or the change that blocked the order until its release
-	// or rejection; an order released and blocked again by a later change is listed from the new block.
-	// Filtered by customer. Paged by cursor in the worklist's order; a page token is bound to the company
-	// and the customer filter. A legal entity the caller cannot act in is 404.
+	// first (orders blocked at the same instant by `sales_order_id`; `order_by=blocked_at desc` for the
+	// latest first). Each shows its number, version and date, its customer's id, number and name, its
+	// gross value as the block recorded it, in the order's currency and in the company's (`gross_amount`,
+	// `company_gross_amount`: the net value of its items plus their output tax, as the confirmation or the
+	// change that blocked it checked it; absent for an order blocked before the block's value was
+	// recorded), when it was blocked (`blocked_at`), the company's date then (`blocked_on`) and its age in
+	// days (`age_days`), the company's date today (`today`) less `blocked_on`. The dates are the company's
+	// in its time zone (`time_zone`), today's at the read. A block lasts from the confirmation or the
+	// change that blocked the order until its release or rejection; an order released and blocked again by
+	// a later change is listed from the new block. Filtered by customer. Paged by cursor in the worklist's
+	// order; a page token is bound to the company, the customer filter and the order. A legal entity the
+	// caller cannot act in is 404; without an active configuration to read the company's time zone from,
+	// 409 `config.not_bootstrapped`. Sortable by: `blocked_at`.
 	//
 	// GET /v1/credit-block-worklist
 	GetCreditBlockWorklist(ctx context.Context, params GetCreditBlockWorklistParams) (GetCreditBlockWorklistRes, error)
@@ -49553,17 +49555,19 @@ func (c *Client) sendGetCostCenter(ctx context.Context, params GetCostCenterPara
 // The sales orders of a company blocked for credit (ADR-0066, As built T77e): its `confirmed` orders
 // whose `credit_block` is `blocked`, waiting for a credit manager to release them
 // (`releaseSalesOrderCreditBlock`) or reject them (`rejectSalesOrderCreditBlock`), the longest blocked
-// first (orders blocked at the same instant by `sales_order_id`). Each shows its number, version and
-// date, its customer's id, number and name, its gross value as the block recorded it, in the order's
-// currency and in the company's (`gross_amount`, `company_gross_amount`: the net value of its items
-// plus their output tax, as the confirmation or the change that blocked it checked it; absent for an
-// order blocked before the block's value was recorded), when it was blocked (`blocked_at`), the
-// company's date then (`blocked_on`) and its age in days (`age_days`), the company's date today
-// (`today`) less `blocked_on`. The dates are the company's in its time zone (`time_zone`), today's at
-// the read. A block lasts from the confirmation or the change that blocked the order until its release
-// or rejection; an order released and blocked again by a later change is listed from the new block.
-// Filtered by customer. Paged by cursor in the worklist's order; a page token is bound to the company
-// and the customer filter. A legal entity the caller cannot act in is 404.
+// first (orders blocked at the same instant by `sales_order_id`; `order_by=blocked_at desc` for the
+// latest first). Each shows its number, version and date, its customer's id, number and name, its
+// gross value as the block recorded it, in the order's currency and in the company's (`gross_amount`,
+// `company_gross_amount`: the net value of its items plus their output tax, as the confirmation or the
+// change that blocked it checked it; absent for an order blocked before the block's value was
+// recorded), when it was blocked (`blocked_at`), the company's date then (`blocked_on`) and its age in
+// days (`age_days`), the company's date today (`today`) less `blocked_on`. The dates are the company's
+// in its time zone (`time_zone`), today's at the read. A block lasts from the confirmation or the
+// change that blocked the order until its release or rejection; an order released and blocked again by
+// a later change is listed from the new block. Filtered by customer. Paged by cursor in the worklist's
+// order; a page token is bound to the company, the customer filter and the order. A legal entity the
+// caller cannot act in is 404; without an active configuration to read the company's time zone from,
+// 409 `config.not_bootstrapped`. Sortable by: `blocked_at`.
 //
 // GET /v1/credit-block-worklist
 func (c *Client) GetCreditBlockWorklist(ctx context.Context, params GetCreditBlockWorklistParams) (GetCreditBlockWorklistRes, error) {
@@ -49672,6 +49676,23 @@ func (c *Client) sendGetCreditBlockWorklist(ctx context.Context, params GetCredi
 
 		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
 			if val, ok := params.PageToken.Get(); ok {
+				return e.EncodeValue(conv.StringToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "order_by" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "order_by",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.OrderBy.Get(); ok {
 				return e.EncodeValue(conv.StringToString(val))
 			}
 			return nil

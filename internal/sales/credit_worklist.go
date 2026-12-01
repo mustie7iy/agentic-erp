@@ -45,7 +45,8 @@ const blockedOrders = `SELECT o.id, o.document_number, o.version, o.order_date, 
 	FROM sales.sales_order o JOIN ref.currency c ON c.code = o.currency
 	WHERE o.legal_entity_id = $1 AND o.status = 'confirmed' AND o.credit_block = 'blocked' AND ($2::uuid IS NULL OR o.customer_id = $2)`
 
-// blockedSort is the worklist's one order: the longest blocked first.
+// blockedSort is the worklist's order: by default the longest blocked
+// first.
 var blockedSort = pagination.Sort{Default: "blocked_at", Fields: []pagination.Field{{Name: "blocked_at", Column: "o.credit_blocked_at", Type: "timestamptz"}}}
 
 // GetCreditBlockWorklist implements GET /v1/credit-block-worklist: a
@@ -72,7 +73,7 @@ func (e *Endpoints) GetCreditBlockWorklist(ctx context.Context, params gen.GetCr
 	}
 	customer := apitypes.Ptr[uuid.UUID](params.CustomerID)
 	ks, err := e.Pages.Keyset(blockedSort, fmt.Sprintf("getCreditBlockWorklist|%s|%s", params.LegalEntityID, customer),
-		apitypes.Page(gen.OptString{}, params.PageSize, params.PageToken))
+		apitypes.Page(params.OrderBy, params.PageSize, params.PageToken))
 	if err != nil {
 		return nil, fmt.Errorf("sales: page of the credit block worklist: %w", err)
 	}

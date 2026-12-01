@@ -29804,6 +29804,7 @@ func (*ConflictHeaders) getConsolidatedStatementRes()                    {}
 func (*ConflictHeaders) getConsolidationGroupRes()                       {}
 func (*ConflictHeaders) getConsolidationRunRes()                         {}
 func (*ConflictHeaders) getControlMatrixRes()                            {}
+func (*ConflictHeaders) getCreditBlockWorklistRes()                      {}
 func (*ConflictHeaders) getCreditExposureRes()                           {}
 func (*ConflictHeaders) getCustomerSalesDataRes()                        {}
 func (*ConflictHeaders) getCycleCountAbcAnalysisRes()                    {}
