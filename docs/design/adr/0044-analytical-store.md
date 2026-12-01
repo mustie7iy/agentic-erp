@@ -1834,7 +1834,7 @@ no new money rule. Decisions:
 - *Evidence.* analytics `TestSourceReadsOpenOrders`,
   `TestOpenOrdersAreDueByTheCompanysDay`, `TestSourceOpenOrderErrors`,
   `TestSourceReadsSalesLines`, `TestSourcePermissions`; money `TestShare`,
-  `TestRemainder`; extract `TestOpenOrders`, `TestOpenOrdersRefused`,
+  `TestRemainder`; extract `TestOpenOrders`, `TestOpenOrdersRefused`, `TestCompanyDays`,
   `TestColumnsAreTheContract`, `TestDatabaseFailures`; store `TestParity`
   (every query of the two metrics, permissions `open orders`, isolation
   of `open_orders`, figures in "not vacuous"), `TestOpenOrdersBudget`.
