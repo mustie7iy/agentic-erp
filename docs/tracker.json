@@ -3978,8 +3978,15 @@
         "c": []
        },
        {
+        "s": "D",
+        "t": "A controller numbers internal orders by type: a company's order types in the configuration through a governed change (tier 2, the name tier 1), each with a number range of internal orders drawing the next code or checking the code entered within it in the fiscal year of the company's date today; an order names its type or none, keeps it, and the read, the list (filtered by type), the event and the audit record show it",
+        "r": "T60q · docs/design/adr/0064-internal-orders-and-allocations.md As built T60q · migrations 000535-000536 · internal/config/ordertypes.go · internal/controlling/ordertypes.go · configuration.Numbers.Within · scripts/walkthrough.sh step_internal_order (order_types)",
+        "src": "split:T60b · adr:ADR-0064",
+        "c": []
+       },
+       {
         "s": "T",
-        "t": "later: internal order master variants: order types and number ranges, statistical orders, orders on requisition, purchase order and supplier invoice items with commitments, order groups, plan values on orders, changes by approval, reopening, taking orders over from SAP (after 1 December 2026: depth phase, not to be picked up before)",
+        "t": "later: internal order master variants: an order type's defaults (budget profile, settlement profile, statistical), statistical orders, orders on requisition, purchase order and supplier invoice items with commitments, order groups, plan values on orders, changes by approval, reopening, taking orders over from SAP (after 1 December 2026: depth phase, not to be picked up before)",
         "r": "docs/design/plan-breadth-week1.md §T60b, Later",
         "src": "po:2026-11-10 · design:07 §7.6 · adr:ADR-0050",
         "c": []
@@ -4070,7 +4077,7 @@
        },
        {
         "s": "T",
-        "t": "later: order settlement variants: settlement to assets under construction and G/L accounts, settlement through a settlement cost element, starting a settlement run from the close's settlement task, a warning on that task naming an order settled only up to a later period, reversing into a later period when the settled one is closed, a run's selection by order type or code range (once orders carry a type), repeating a run's reversal for the settlements it refused or a failed reversal left, reversing a failed run's settlements as a whole",
+        "t": "later: order settlement variants: settlement to assets under construction and G/L accounts, settlement through a settlement cost element, starting a settlement run from the close's settlement task, a warning on that task naming an order settled only up to a later period, reversing into a later period when the settled one is closed, a run's selection by order type or code range (orders carry a type since T60q), repeating a run's reversal for the settlements it refused or a failed reversal left, reversing a failed run's settlements as a whole",
         "r": "docs/design/plan-breadth-week1.md §T60e, Later · docs/design/plan-depth-1.md §T60i, Later · ADR-0064 As built T60l, decided by default 1 and 5 · ADR-0064 As built T60n, decided by default 1, 2 and 6 · ADR-0064 As built T60p, decided by default 2 and 4",
         "src": "po:2026-11-10 · design:07 §7.6 · adr:ADR-0050 · adr:ADR-0064",
         "c": []

@@ -2650,9 +2650,22 @@ func (UnimplementedHandler) CreateIntercompanyBilling(ctx context.Context, req *
 // in the legal entity (409 `controlling.internal_order_exists`). The responsible cost center must be
 // an active cost center of the legal entity (422 `controlling.internal_order_cost_center_invalid`,
 // whose field error's code says why: `unknown`, `not_in_company`, `not_active`). A legal entity the
-// caller cannot act in is answered as missing (422 `request.reference_not_found`). Created directly by
-// permission, with no approval request. Audited, and published as InternalOrderChanged. Agents may not
-// create one.
+// caller cannot act in is answered as missing (422 `request.reference_not_found`). An order may name
+// one of its company's internal order types (`order_type`, the configuration's
+// `companies[].internal_order_types`, T60q; 422 `controlling.internal_order_type_unknown` otherwise),
+// which numbers it from the type's number range in the fiscal year of the company's date today: an
+// internally numbered type draws the code from the range, so none may be given; an externally numbered
+// type takes the code given, which must be one the range can issue, its prefix and a number from its
+// first to its last without a leading zero (422 `controlling.internal_order_code_invalid`, whose field
+// error's code says why: `required`, `internally_numbered`, `outside_range`). A code given, with an
+// externally numbered type or none, is never one that a number range of the legal entity's internally
+// numbered types can draw in any fiscal year (the same problem, code `internally_numbered_range`), and
+// a draw passes over a code an order already holds. Without a range for that fiscal year it is 422
+// `config.no_number_range`, and an exhausted range is 409 `config.number_range_exhausted`; a date in
+// no fiscal year of the company is 422 `ledger.no_fiscal_period`, and a tenant without a configuration
+// 409 `config.not_bootstrapped`. Without a type, the code is required, as before types existed,
+// whether or not the company has types. Created directly by permission, with no approval request.
+// Audited, and published as InternalOrderChanged. Agents may not create one.
 //
 // POST /v1/internal-orders
 func (UnimplementedHandler) CreateInternalOrder(ctx context.Context, req *InternalOrderCreate, params CreateInternalOrderParams) (r CreateInternalOrderRes, _ error) {
@@ -8643,7 +8656,7 @@ func (UnimplementedHandler) ListInternalOrderSettlements(ctx context.Context, pa
 // ListInternalOrders implements listInternalOrders operation.
 //
 // Internal orders (ADR-0064 §1) of the legal entities the caller may act in, each with its
-// responsible cost center's code. Sortable by: `code`.
+// responsible cost center's code and its type, if it has one. Sortable by: `code`.
 //
 // GET /v1/internal-orders
 func (UnimplementedHandler) ListInternalOrders(ctx context.Context, params ListInternalOrdersParams) (r ListInternalOrdersRes, _ error) {

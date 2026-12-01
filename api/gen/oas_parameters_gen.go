@@ -89348,6 +89348,9 @@ type ListInternalOrdersParams struct {
 	Status OptString `json:",omitempty,omitzero"`
 	// Only the orders this cost center is responsible for.
 	ResponsibleCostCenterID OptUUID `json:",omitempty,omitzero"`
+	// Only the orders of this type (`companies[].internal_order_types`, T60q); an order created without a
+	// type is of none.
+	OrderType OptString `json:",omitempty,omitzero"`
 	// Maximum number of items to return. Defaults to 50, maximum 500.
 	PageSize OptInt32 `json:",omitempty,omitzero"`
 	// Opaque cursor from `next_page_token` of the previous page. Tokens are signed and encode the sort
@@ -89396,6 +89399,15 @@ func unpackListInternalOrdersParams(packed middleware.Parameters) (params ListIn
 		}
 		if v, ok := packed[key]; ok {
 			params.ResponsibleCostCenterID = v.(OptUUID)
+		}
+	}
+	{
+		key := middleware.ParameterKey{
+			Name: "order_type",
+			In:   "query",
+		}
+		if v, ok := packed[key]; ok {
+			params.OrderType = v.(OptString)
 		}
 	}
 	{
@@ -89626,6 +89638,74 @@ func decodeListInternalOrdersParams(args [0]string, argsEscaped bool, r *http.Re
 	}(); err != nil {
 		return params, &ogenerrors.DecodeParamError{
 			Name: "responsible_cost_center_id",
+			In:   "query",
+			Err:  err,
+		}
+	}
+	// Decode query: order_type.
+	if err := func() error {
+		cfg := uri.QueryParameterDecodingConfig{
+			Name:    "order_type",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.HasParam(cfg); err == nil {
+			if err := q.DecodeParam(cfg, func(d uri.Decoder) error {
+				var paramsDotOrderTypeVal string
+				if err := func() error {
+					val, err := d.DecodeValue()
+					if err != nil {
+						return err
+					}
+
+					c, err := conv.ToString(val)
+					if err != nil {
+						return err
+					}
+
+					paramsDotOrderTypeVal = c
+					return nil
+				}(); err != nil {
+					return err
+				}
+				params.OrderType.SetTo(paramsDotOrderTypeVal)
+				return nil
+			}); err != nil {
+				return err
+			}
+			if err := func() error {
+				if value, ok := params.OrderType.Get(); ok {
+					if err := func() error {
+						if err := (validate.String{
+							MinLength:     0,
+							MinLengthSet:  false,
+							MaxLength:     0,
+							MaxLengthSet:  false,
+							Email:         false,
+							Hostname:      false,
+							Regex:         regexMap["^[0-9A-Z_]{1,10}$"],
+							MinNumeric:    0,
+							MinNumericSet: false,
+							MaxNumeric:    0,
+							MaxNumericSet: false,
+						}).Validate(string(value)); err != nil {
+							return errors.Wrap(err, "string")
+						}
+						return nil
+					}(); err != nil {
+						return err
+					}
+				}
+				return nil
+			}(); err != nil {
+				return err
+			}
+		}
+		return nil
+	}(); err != nil {
+		return params, &ogenerrors.DecodeParamError{
+			Name: "order_type",
 			In:   "query",
 			Err:  err,
 		}
