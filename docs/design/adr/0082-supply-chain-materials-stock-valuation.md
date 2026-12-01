@@ -645,7 +645,7 @@ the specialist list).
   type pair's other binds the reversal by its `reason_required`: a 321
   is reversed with a 322 reason where 322 requires one (a change from
   S1c3, `TestStockTypeReversed`).
-- **Kept by the document, not its lines** (migration 000527:
+- **Kept by the document, not its lines** (migration 000534:
   `inventory.material_document.reason_code`, its format a CHECK,
   `material_document_reason_code_check`, and only on a reversal,
   `material_document_reason_reversal`, with their schema tests and the
@@ -1735,7 +1735,7 @@ MI20's, from memory, for the specialist):
   posting rolls the reasons back with it. The database lets the reason
   change only on an open, counted item whose difference is not posted
   while its document is `counted`, never to none (`count_item_once`,
-  migration 000527; schema tests `TestCountReasonAtPostingRules`,
+  migration 000533; schema tests `TestCountReasonAtPostingRules`,
   `TestCountReasonAtPostingAsOwner`, the down's revert in
   `TestDownsRevert`).
 - **Audited, with the former value.** Each reason the posting names or

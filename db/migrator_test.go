@@ -79,7 +79,8 @@ func downRefused(t *testing.T, down string, tenant uuid.UUID, rows []stmt, want 
 // whose table its outcomes reference), batch 104S's of 000521 (a period
 // lot's date) and 000522 (similar duplicates) and batch 103F's of 000526
 // and 000525 (a budget change's kinds and fiscal year) and batch 107S's
-// of 000527 (a count's reason named at posting) revert what their
+// of 000533 (a count's reason named at posting) and 000534 (a
+// reversal's own reason) revert what their
 // ups added, so that each up applies again after its down (06 §6.4: a
 // down reverts its up, and
 // TestMigrationsRevertCleanly, reverting the whole chain, would not see
@@ -133,8 +134,9 @@ func TestDownsRevert(t *testing.T) {
 		{[]string{"000518_count_difference_reasons"}, "inventory", "count_item_recount", "reason_code", ""},
 		{[]string{"000519_material_plant_status"}, "materials", "plant_data", "status", ""},
 		{[]string{"000526_validate_order_budget_change_kinds", "000525_order_budget_change_kinds"}, "controlling", "order_budget_change", "fiscal_year", ""},
-		{names: []string{"000527_count_reason_at_posting"}, schema: "inventory", table: "count_item", column: "reason_code",
+		{names: []string{"000533_count_reason_at_posting"}, schema: "inventory", table: "count_item", column: "reason_code",
 			check: `SELECT prosrc LIKE '%d.status = ''counted''%' FROM pg_proc WHERE oid = 'inventory.count_item_once'::regproc`},
+		{[]string{"000534_material_document_reason"}, "inventory", "material_document", "reason_code", ""},
 	} {
 		t.Run(c.names[len(c.names)-1], func(t *testing.T) {
 			tx, err := conn.Begin(ctx)

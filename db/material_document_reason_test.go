@@ -15,7 +15,7 @@ func (s inventoryScene) reasonDocument(doc uuid.UUID, number, movementType strin
 		s.tenant, doc, s.company, number, movementType, reversalOf, reason)
 }
 
-// TestMaterialDocumentReasonRules (S1c5, migration 000527; ADR-0082 As
+// TestMaterialDocumentReasonRules (S1c5, migration 000534; ADR-0082 As
 // built S1c5): a document names no reason of its own, or, a reversal
 // only, a code of 1 to 10 capitals, digits or underscores, as the
 // configuration's reasons are.
@@ -59,13 +59,13 @@ func TestMaterialDocumentReasonRules(t *testing.T) {
 	})
 }
 
-// TestMaterialDocumentReasonDownRefused: 000527's down migration refuses
+// TestMaterialDocumentReasonDownRefused: 000534's down migration refuses
 // to drop the reasons reversals name (06 §6.4: a down migration loses no
 // data), reading every tenant's rows.
 func TestMaterialDocumentReasonDownRefused(t *testing.T) {
 	need(t)
 	s := inventoryScene{tenant: id(), company: id(), doc: id(), stock: id(), material: id(), plant: id(), location: id()}
-	downRefused(t, migrationNamed(t, "000527_material_document_reason").Down, s.tenant,
+	downRefused(t, migrationNamed(t, "000534_material_document_reason").Down, s.tenant,
 		[]stmt{s.document(s.doc, "MD1", "561", nil), s.reasonDocument(id(), "MD2", "562", &s.doc, "0010")},
 		"reversals naming a reason of their own exist")
 }

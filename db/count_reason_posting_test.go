@@ -13,7 +13,7 @@ func (s countScene) reasonNamed(reason any) stmt {
 	return step(`UPDATE inventory.count_item SET reason_code = $2 WHERE count_document_id = $1`, s.count, reason)
 }
 
-// TestCountReasonAtPostingRules (S2d4, migration 000527; ADR-0082 As built
+// TestCountReasonAtPostingRules (S2d4, migration 000533; ADR-0082 As built
 // S2d4): a counted item's reason is named, where its count named none, or
 // changed while its document is counted and its difference not posted; it
 // is never taken off, never changed while the document is counting or
@@ -69,7 +69,7 @@ func TestCountReasonAtPostingRules(t *testing.T) {
 	}
 }
 
-// TestCountReasonAtPostingAsOwner (S2d4, migration 000527): past the
+// TestCountReasonAtPostingAsOwner (S2d4, migration 000533): past the
 // grants, as the owner, a posted item's reason is not changed and a
 // counted item's is not taken off.
 func TestCountReasonAtPostingAsOwner(t *testing.T) {

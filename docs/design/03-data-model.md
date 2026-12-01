@@ -7364,7 +7364,7 @@ erDiagram
   keeps its original's. Which codes a movement type has is configuration
   (`inventory.movement_types[].reasons`), not a database rule; its down
   refuses while any line names a reason.
-- S1c5 (migration 000527; ADR-0082 As built S1c5):
+- S1c5 (migration 000534; ADR-0082 As built S1c5):
   `inventory.material_document.reason_code`: a reversal's own reason, of
   its movement type (SAP's reason for movement of the reversal type, from
   memory), 1 to 10 capitals, digits or underscores
@@ -7407,7 +7407,7 @@ erDiagram
   701 and 702 have, and whether they require one, is configuration, not a
   database rule; the down refuses while a count or an earlier count names
   a reason.
-- S2d4 (migration 000527; ADR-0082 As built S2d4): the posting of a
+- S2d4 (migration 000533; ADR-0082 As built S2d4): the posting of a
   count's differences names an item's reason where its count named none
   or replaces it: `count_item_once` lets `inventory.count_item.reason_code`
   change on an open, counted item whose difference is not posted while

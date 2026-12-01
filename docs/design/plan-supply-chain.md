@@ -555,7 +555,7 @@ the event names it.
   `reason_description` on the material document, `reason_code` on
   MaterialDocumentPosted and in `listMaterialDocuments`' filter; 422
   `inventory.unknown_movement_reason`, `inventory.movement_reason_required`
-  on the reversal; migration 000527
+  on the reversal; migration 000534
   (`inventory.material_document.reason_code`).
 - **Walkthrough:** extends `step_goods_movements` (step 125).
 - **Acceptance:** a scrapping's reversal of a type that requires a reason
@@ -1344,7 +1344,7 @@ reason it replaced.
   as a count's reason (422 `inventory.unknown_movement_reason`,
   `inventory.reason_without_difference`, `inventory.unknown_item`,
   `inventory.duplicate_item`), kept with the item's latest count
-  (`count_item_once` widened, migration 000527), the required-reason rule
+  (`count_item_once` widened, migration 000533), the required-reason rule
   reading the final reason (422 `inventory.movement_reason_required`);
   audited as `inventory.count_document.reason` with the former reason.
 - **Walkthrough:** extends `step_count` (step 141). **Acceptance:** a
