@@ -31,8 +31,9 @@ var documents = []string{"purchase_order", "supplier_invoice"}
 
 // The cost objects a cost object field may name (x-cost-object): the
 // ledger's centers (ADR-0050 §6: "a cost or profit center, checked on
-// write against the ledger").
-var costObjectKinds = map[string]Kind{"cost_center": CostCenter, "profit_center": ProfitCenter}
+// write against the ledger") and the internal order, the posting's second
+// real cost object (ADR-0064 §2; ADR-0046 As built T56k2).
+var costObjectKinds = map[string]Kind{"cost_center": CostCenter, "profit_center": ProfitCenter, "internal_order": InternalOrder}
 
 // Schema is a tenant's custom field schema for one entity: the restricted
 // subset of JSON Schema that ADR-0046 allows, a flat object of typed
@@ -58,8 +59,8 @@ type Property struct {
 	Title       string   `yaml:"title,omitempty" json:"title,omitempty"`
 	Description string   `yaml:"description,omitempty" json:"description,omitempty"`
 	PII         PII      `yaml:"x-pii" json:"x-pii"`
-	// CostObject is what a field of format cost_object names, cost_center
-	// or profit_center, and only such a field has one.
+	// CostObject is what a field of format cost_object names, cost_center,
+	// profit_center or internal_order, and only such a field has one.
 	CostObject string `yaml:"x-cost-object,omitempty" json:"x-cost-object,omitempty"`
 }
 
@@ -84,6 +85,10 @@ const (
 	// of a profit center assigned to the document's company, valid on its
 	// date
 	ProfitCenter Kind = "profit_center"
+	// type string, format cost_object, x-cost-object internal_order: the
+	// id of an internal order of the document's company that takes
+	// postings (released, not closed)
+	InternalOrder Kind = "internal_order"
 )
 
 // PII is a field's privacy class: personal and sensitive values are masked
@@ -242,7 +247,7 @@ func (c *compiler) kind(p string, d Property) Kind {
 func (c *compiler) costObject(p string, d Property) Kind {
 	k, ok := costObjectKinds[d.CostObject]
 	if !ok {
-		c.issue(p+".x-cost-object", "must be cost_center or profit_center")
+		c.issue(p+".x-cost-object", "must be cost_center, profit_center or internal_order")
 	}
 	if !slices.Contains(documents, c.entity) {
 		c.issue(p+".format", "a cost object is checked against a document's company and date; %s has neither", c.entity)

@@ -20166,29 +20166,20 @@ wms_acknowledged() {
 # format cost_object (tier 1, approved on submission); the schema is read
 # back; Ben's order names Maple's CC-1100 and PC-MTL in them, and a profit
 # center named as a cost center, or CC-1100 on an order dated before the
-# cost center's validity, is refused, each naming the field and why.
+# cost center's validity, is refused, each naming the field and why. Then
+# (T56k2, PO 2026-11-30) Ada adds a benefiting internal order: Ben's order
+# names step 51's BOOTH, released, and FAIR, which step 51 closed, is
+# refused.
 step_custom_fields() {
-  heading "Step 163 — Cost object custom fields: a purchase order names a benefiting cost center and profit center, checked against the ledger on the order's date"
-  local base cr cc pc
+  heading "Step 163 — Cost object custom fields: a purchase order names a benefiting cost center and profit center, checked against the ledger on the order's date, and an internal order, a closed one refused"
+  local cc pc booth fair
   as ada
   say "Ada adds two optional custom fields to the purchase order: the cost center and the profit center that benefit"
   say "from an order, beside its items' own account assignment. Each is of format cost_object, naming in x-cost-object"
   say "what it refers to; adding an optional field is tier 1, approved as it is submitted (ADR-0046)."
-  QUIET=1 api 200 '' listConfigVersions -p is_active=true
-  base=$(field '.items[0].number')
-  jq --argjson base "$base" '{title: "Benefiting centers on purchase orders", rationale: "Controlling reports orders by the centers they serve (T56k)",
-    base_version: $base, proposed: (.items[0].document | .extensions.purchase_order = ((.extensions.purchase_order
-      // {version: 0, type: "object", additionalProperties: false, properties: {}}) | .version += 1
-      | .properties += {benefiting_cost_center: {type: "string", format: "cost_object", "x-cost-object": "cost_center", title: "Benefiting cost center", "x-pii": "none"},
-        benefiting_profit_center: {type: "string", format: "cost_object", "x-cost-object": "profit_center", title: "Benefiting profit center", "x-pii": "none"}}))}' \
-    "$WORK/last.json" >"$WORK/cost-object-fields.json"
-  api 201 '"change request \(.number), \(.status): \(.title)"' createChangeRequest -body @cost-object-fields.json
-  cr=$(field .id)
-  api 200 '"\(.status), tier \(.tier): \([.items[].path] | join(", "))"' submitChangeRequest -p "id=$cr" -if-match "$ETAG"
-  expect "the change's tier" "$(field .tier)" 1
-  expect "status after submit" "$(field .status)" approved
-  api 200 '"\(.status): configuration version \(.activated_version)"' activateChangeRequest -p "id=$cr" -if-match "$ETAG"
-  expect "status after activation" "$(field .status)" active
+  purchase_order_fields "Benefiting centers on purchase orders" "Controlling reports orders by the centers they serve (T56k)" \
+    '{benefiting_cost_center: {type: "string", format: "cost_object", "x-cost-object": "cost_center", title: "Benefiting cost center", "x-pii": "none"},
+      benefiting_profit_center: {type: "string", format: "cost_object", "x-cost-object": "profit_center", title: "Benefiting profit center", "x-pii": "none"}}'
   as ben
   api 200 '"schema version \(.version): " + ([.schema.properties | to_entries[] | select(.value.format == "cost_object") | "\(.key) (\(.value["x-cost-object"]))"] | join(", "))' \
     getSchema -p entity=purchase_order
@@ -20211,7 +20202,51 @@ step_custom_fields() {
   say "CC-1100 is valid from 1 January $YEAR, so an order dated the day before cannot name it:"
   refused 422 request.invalid_extension createPurchaseOrder -body "$(cost_object_order "$((YEAR - 1))-12-31" "{\"benefiting_cost_center\": \"$cc\"}" "$cc")"
   expect "the field error" "$(field '.errors | map("\(.field) \(.code)") | join(", ")')" "extensions.benefiting_cost_center not_valid_on_date"
+  as ada
+  say "An internal order is a cost object too (ADR-0064 §2): Ada adds a third field, naming one in x-cost-object."
+  purchase_order_fields "Benefiting internal order on purchase orders" "Controlling reports orders by the internal orders they serve (T56k2)" \
+    '{benefiting_internal_order: {type: "string", format: "cost_object", "x-cost-object": "internal_order", title: "Benefiting internal order", "x-pii": "none"}}'
+  api 200 '"schema version \(.version): " + ([.schema.properties | to_entries[] | select(.value["x-cost-object"] == "internal_order") | "\(.key) (\(.value["x-cost-object"]))"] | join(", "))' \
+    getSchema -p entity=purchase_order
+  as carla
+  QUIET=1 api 200 '' listInternalOrders -p "legal_entity_id=$LE" -p "code=BOOTH-$YEAR"
+  booth=$(field '.items[0].id')
+  expect "BOOTH's status" "$(field '.items[0].status')" released
+  QUIET=1 api 200 '' listInternalOrders -p "legal_entity_id=$LE" -p "code=FAIR-$YEAR"
+  fair=$(field '.items[0].id')
+  expect "FAIR's status" "$(field '.items[0].status')" closed
+  as ben
+  say "Ben's next order serves the trade fair's booth: BOOTH-$YEAR, released for posting, is named; the order is a"
+  say "reference only and posts nothing to it:"
+  api 201 '"purchase order \(.document_number // .id): \(.status), benefiting internal order \(.extensions.benefiting_internal_order)"' \
+    createPurchaseOrder -body "$(cost_object_order "$TODAY" "{\"benefiting_internal_order\": \"$booth\"}" "$cc")"
+  expect "the order's benefiting internal order" "$(field .extensions.benefiting_internal_order)" "$booth"
+  say "FAIR-$YEAR was closed after its settlement (step 51) and takes no posting, so it cannot be named:"
+  refused 422 request.invalid_extension createPurchaseOrder -body "$(cost_object_order "$TODAY" "{\"benefiting_internal_order\": \"$fair\"}" "$cc")"
+  expect "the field error" "$(field '.errors | map("\(.field) \(.code)") | join(", ")')" "extensions.benefiting_internal_order closed"
   passed
+}
+
+# purchase_order_fields TITLE RATIONALE PROPERTIES is Ada's change request
+# adding PROPERTIES (a jq object of custom fields) to the purchase order's
+# schema at its next version: tier 1, approved as submitted, activated
+# (step_custom_fields).
+purchase_order_fields() {
+  local base cr
+  QUIET=1 api 200 '' listConfigVersions -p is_active=true
+  base=$(field '.items[0].number')
+  jq --argjson base "$base" --arg title "$1" --arg why "$2" '{title: $title, rationale: $why,
+    base_version: $base, proposed: (.items[0].document | .extensions.purchase_order = ((.extensions.purchase_order
+      // {version: 0, type: "object", additionalProperties: false, properties: {}}) | .version += 1
+      | .properties += '"$3"'))}' \
+    "$WORK/last.json" >"$WORK/cost-object-fields.json"
+  api 201 '"change request \(.number), \(.status): \(.title)"' createChangeRequest -body @cost-object-fields.json
+  cr=$(field .id)
+  api 200 '"\(.status), tier \(.tier): \([.items[].path] | join(", "))"' submitChangeRequest -p "id=$cr" -if-match "$ETAG"
+  expect "the change's tier" "$(field .tier)" 1
+  expect "status after submit" "$(field .status)" approved
+  api 200 '"\(.status): configuration version \(.activated_version)"' activateChangeRequest -p "id=$cr" -if-match "$ETAG"
+  expect "status after activation" "$(field .status)" active
 }
 
 # cost_object_order DATE EXTENSIONS CENTER is the body of Ben's order of a
@@ -20335,8 +20370,9 @@ one_flow_page() {
 # is receivable_blocked, apart from the totals and summed in
 # blocked_receipts; released, it counts again. Sally's sales order for a
 # delivery date, not yet billed, is a planned sales_order receipt on the
-# delivery date plus NT30. The order is cancelled at the end; the
-# invoice stays Northwind's open item.
+# delivery date plus NT30, and no term exception (T53l2: only an order
+# whose payment term cannot be resolved is one). The order is cancelled
+# at the end; the invoice stays Northwind's open item.
 step_cash_receipts() {
   heading "Step 165 — Receipts from customers in the liquidity forecast: an open customer invoice on its due date, held back apart while a dunning block holds it, and a sales order not yet billed on its delivery date plus its term"
   local customer=$CUSTOMER sales invoice entry due item year line block tag deliver order flow read
@@ -20417,6 +20453,13 @@ step_cash_receipts() {
   flow=$(field "[.items[] | select(any(.documents[]; .id == \"$order\"))][0]")
   expect "the order's receipt" "$(jq -r '"\(.source) \(.certainty) \(.amount.amount) \(.customer.id) \(.documents | length)"' <<<"$flow")" "sales_order planned 250.00 $customer 1"
   expect "on or after the delivery date plus NT30" "$(jq -r --arg d "$read" '.date >= $d' <<<"$flow")" true
+  say "Dated by its own term, the order is no term exception (T53l2): the forecast lists only orders whose payment term"
+  say "cannot be resolved, each dated by its customer's term in the company, else on its billing day, so one order no"
+  say "longer refuses the forecast. Sales takes only configured terms and terms are never removed, so such an order comes"
+  say "only from data written outside sales (TestLiquidityForecastTermFallback shows both fallbacks):"
+  api 200 '"  term exceptions: \(.term_exceptions.count) \([.term_exceptions.sales_orders[] | "\(.sales_order_number) \(.fallback)"] | join(", "))"' \
+    getLiquidityForecast -p "legal_entity_id=$LE"
+  expect "the term exceptions" "$(field '"\(.term_exceptions.count) \(.term_exceptions.sales_orders | length)"')" "0 0"
   as sally
   say "Northwind calls the second day off: Sally cancels the order, and its receipt leaves the forecast."
   QUIET=1 api 200 '' getSalesOrder -p "id=$order"
@@ -20425,6 +20468,59 @@ step_cash_receipts() {
   QUIET=1 api 200 '' listLiquidityForecastFlows -p "legal_entity_id=$LE" -p currency=CAD -p "from=$read" -p "to=$(date_add "$read" 4)" -p page_size=100
   one_flow_page
   expect "the cancelled order's receipt" "$(field "[.items[] | select(any(.documents[]; .id == \"$order\"))] | length")" 0
+  passed
+}
+
+# step_tax_audit_file is the FTA VAT Audit File (T65g; ADR-0061 §10, As
+# built T65g): Carla generates the UAE company's file of its FTA
+# registration, from its first period to today, as the FTA's Requirements
+# Document for Tax Accounting Software (October 2017) lays it out in its
+# Appendix 5; the server's writer writes it once to object storage; she
+# downloads it, its hash the file's; the tax agent is refused.
+step_tax_audit_file() {
+  heading "Step 167 — The FTA VAT Audit File: Carla generates the UAE company's audit file and downloads it; an agent is refused"
+  local ae registration from file body sha
+  as carla
+  QUIET=1 api 200 '' listLegalEntities -p page_size=100
+  ae=$(field '.items[] | select(.code == "'"$AE"'") | .id')
+  QUIET=1 api 200 '' listTaxRegistrations -p "legal_entity_id=$ae" -p authority=FTA
+  registration=$(field '.items[0].id')
+  from=$(uae_first)
+  body="{\"registration_id\": \"$registration\", \"from\": \"$from\", \"to\": \"$TODAY\"}"
+  say "In an audit the FTA asks for its audit file (FAF): the company information, the purchase and supply listings, a"
+  say "row per invoice line, and the general ledger, each listing with its totals row. Carla asks for $AE's, from its"
+  say "registration's first period, $from, to today; the server's writer builds it in the background:"
+  api 202 '"operation \(.kind): \(.status)"' generateTaxAuditFile -body "$body"
+  wait_op
+  file=$(field '.resource | sub(".*/"; "")')
+  api 200 '"audit file of \(.registration_code) (\([.companies[].company_code] | join(", "))), \(.from) to \(.to), \(.format_version): \(.status), \(.purchase_lines) purchase lines, \(.supply_lines) supply lines, \(.ledger_lines) ledger lines"' \
+    getTaxAuditFile -p "id=$file"
+  expect "the file" "$(field '"\(.status) \(.format_version) \(.requested_by_name)"')" "ready FAFv1.0.0 Carla Controller"
+  sha=$(field .sha256)
+  api 200 '' getTaxAuditFileContent -p "id=$file" -out "$WORK/faf.csv"
+  expect "the download's SHA-256, the file's" "$(shasum -a 256 "$WORK/faf.csv" | cut -d' ' -f1)" "$sha"
+  tr -d '\r' <"$WORK/faf.csv" >"$WORK/faf.txt" # its lines end in CRLF; read without the CR
+  say "Its tables, each headed by its field names, and the company's row: its name, TRN, period and FAF version"
+  say "(dates as DD-MM-YYYY; no tax agent, which the ERP does not hold):"
+  grep -E '^(TaxablePersonNameEn|SupplierName|PurchaseTotalAED|Customer Name|SupplyTotalAED|TransactionDate|TotalDebit),' "$WORK/faf.txt" |
+    cut -d, -f1-4 | sed 's/^/  /'
+  sed -n 2p "$WORK/faf.txt" | sed 's/^/  /'
+  expect "the company's row" "$(sed -n 2p "$WORK/faf.txt" | cut -d, -f1,3,8,12)" "Maple Gulf Trading,100123456789003,${from:8:2}-${from:5:2}-${from:0:4},FAFv1.0.0"
+  say "Step 41's purchases by their Appendix 3 codes: the blocked staff entertainment (VB5) a standard-rated purchase"
+  say "SR, the mobile phones under the domestic reverse charge (DR5) RC, its VAT the 5% Maple Gulf accounts for itself:"
+  # the 15-field listing rows whose InvoiceNo is step 41's supplier
+  # reference (GOI-1003, GOI-1004; customer invoices are numbered CI…)
+  awk -F, 'NF == 15 && $5 ~ /^GOI-100[34]$/' "$WORK/faf.txt" | cut -d, -f1,5,10-13 | sed 's/^/  /'
+  expect "GOI-1004's line" "$(awk -F, 'NF == 15 && $5 == "GOI-1004"' "$WORK/faf.txt" | cut -d, -f10-13)" "1000.00,50.00,SR,XXX"
+  expect "GOI-1003's line" "$(awk -F, 'NF == 15 && $5 == "GOI-1003"' "$WORK/faf.txt" | cut -d, -f10-13)" "2000.00,100.00,RC,XXX"
+  expect "the general ledger's totals, in AED, balanced" \
+    "$(grep -A1 '^TotalDebit,' "$WORK/faf.txt" | tail -1 | awk -F, '{print ($1 == $2) ? "balanced " $4 : "unbalanced"}')" "balanced AED"
+  say "The file exports the books in bulk with suppliers' and customers' names and TRNs: people only. The tax agent's"
+  say "calls are refused (x-agent: false):"
+  as tax-agent
+  refused 403 identity.agent_not_allowed generateTaxAuditFile -body "$body"
+  refused 403 identity.agent_not_allowed getTaxAuditFileContent -p "id=$file"
+  as ada
   passed
 }
 
@@ -21008,12 +21104,13 @@ close_accrual_agent() {
 # close_accrual_decisions is T64f's part of step_close (ADR-0058 §6, §8):
 # the proposal Carla posted reads posted with its journal entry's number,
 # derived from its parked entry; the agent proposes a second accrual, may
-# neither reject it nor sign the close off (its never list), and Carla
+# neither reject it nor sign the close off (its never list) nor cancel its
+# parked entry (the ledger's refusal, PO 2026-11-30), and Carla
 # rejects it with a reason, cancelling its parked entry; the close's
 # proposals are summed per status in CAD; and the check that every
 # proposal is decided passes.
 close_accrual_decisions() {
-  local close=$1 proposal=$2 journal=$3 invoice=$4 session second number tag
+  local close=$1 proposal=$2 journal=$3 invoice=$4 session second entry number tag
   as carla
   say "A proposal's status is derived from its parked entry (ADR-0058 §8): Carla posted it, so it reads posted, with"
   say "the journal entry's number, and as proposed:"
@@ -21031,11 +21128,16 @@ close_accrual_decisions() {
   api 201 '"  proposal \(.id[0:8])…: \(.status), Dr \(.account_number) \(.account_name) \(.amount.amount) \(.amount.currency)"' \
     proposeAccrual -body "{\"session_id\": \"$session\", \"close_id\": \"$close\", \"account_id\": \"$(account 6100)\", \"supplier_id\": \"$SUPPLIER\", \"amount\": {\"amount\": \"45.00\", \"currency\": \"CAD\"}, \"description\": \"Implementation services of ${TODAY:0:7}\", \"reason\": \"Tyrell billed implementation services before; more may be owed for this month.\", \"evidence\": [{\"kind\": \"supplier_invoice\", \"document_id\": \"$invoice\"}]}"
   second=$(field .id)
+  entry=$(field .parked_entry_id)
   tag=$ETAG
   say "It decides nothing (its never list, ADR-0058 §12): rejecting its own proposal and signing the close off are a"
   say "person's, refused to an agent whatever its level."
   refused 403 identity.agent_not_allowed rejectAccrualProposal -p "id=$second" -if-match "$tag" -body '{"reason": "Not needed after all."}'
   refused 403 identity.agent_not_allowed signOffPeriodClose -p "id=$close" -if-match '"1"' -body '{}'
+  say "Nor does it withdraw the proposal by cancelling its parked entry: the ledger refuses an agent's proposal to every"
+  say "agent, its own included, so a person decides it (PO 2026-11-30)."
+  QUIET=1 api 200 '' getParkedJournalEntry -p "id=$entry"
+  refused 403 ledger.proposal_decided_by_person cancelParkedJournalEntry -p "id=$entry" -if-match "$ETAG" -body '{"reason": "Superseded."}'
   QUIET=1 api 200 '' endAgentSession -p "id=$session" -if-match '*' -body '{"status": "completed", "input_tokens": 0, "output_tokens": 0}'
   as carla
   QUIET=1 api 200 '' getAccrualProposal -p "id=$second"
@@ -22541,7 +22643,7 @@ cash_agent_script() {
     >"$WORK/model-script.json"
 }
 
-STORY='step_tenant step_pack step_migrate step_procure step_invoices step_credit step_payment step_statement step_fx step_ledgers step_tax step_centers step_cash step_reports step_grir step_downpayment step_audit step_capture step_assets step_asset_master step_cash_items step_asset_acquisitions step_cash_forecast step_asset_reversal step_asset_depreciation step_cash_snapshot step_cash_actuals step_cash_variance step_depreciation_run step_cash_variance_comment step_asset_retirement step_asset_transfer step_cash_orders step_asset_history_sheet step_cash_export step_cash_group step_cash_analytics step_cash_forecast_analytics step_cash_forecast_agent step_consolidation step_uae step_year_end step_einvoice step_asset_estimate step_asset_held_for_sale step_asset_order_expenses step_customer step_customer_invoice step_internal_order step_order_budget step_order_settlement step_distribution step_assessment step_incoming_payment step_customer_credit step_ar_aging step_dunning step_collections step_credit_limit step_rfq step_catalog step_quotation step_sales_order step_billing step_price_list step_rfq_award step_revenue_contract step_credit_block step_scheduling_agreement step_revenue_schedule step_sales_analytics step_spend step_credit_agent step_returns step_return_receipt step_credit_memo_request step_credit_memo_posting step_controls step_control_matrix step_access_agent step_access_sod step_access_review step_margin step_plan_version step_drill_through step_follow_up step_regulatory_agent step_support_agent step_risks step_retention step_privacy step_saved_report step_metric_forecast step_metric_watch step_dispute step_lease step_expense_report step_profitability step_order_capture step_collections_agent step_process_mining step_integration_agent step_mcp step_savings_agent step_control_agent step_risk_agent step_planning_agent step_enablement_agent step_partial_payment step_payment_on_account step_dunning_charges step_dunning_blocks step_promise_to_pay step_collection_contacts step_sales_order_change step_billing_cancellation step_rfq_requisition step_receipt_several_customers step_payment_reset step_revenue_follows_order step_sales_order_items step_material step_material_governance step_valuation step_goods_movements step_stock_receipt step_debit_memo step_memo_reversal step_price_scales step_price_groups step_credit_limit_validity step_credit_limit_approval step_aging_as_at step_aging_by_center step_material_items step_receipt_other_currency step_payment_difference_reasons step_dunning_postings step_dispute_items step_dispute_resolution step_count step_outbound_delivery step_goods_issue step_evatra_inbound step_einvoice_render step_einvoice_send step_stock_transport step_einvoice_billing step_batches step_available_to_promise step_serial_numbers step_mrp step_replenishment_agent step_count_agent step_intercompany_transport step_uae_cash_discount step_bad_debt_relief step_demand_forecast_agent step_sop_review step_wms step_tms step_gts step_custom_fields step_controlling_agent step_cash_receipts step_return_into_stock step_close'
+STORY='step_tenant step_pack step_migrate step_procure step_invoices step_credit step_payment step_statement step_fx step_ledgers step_tax step_centers step_cash step_reports step_grir step_downpayment step_audit step_capture step_assets step_asset_master step_cash_items step_asset_acquisitions step_cash_forecast step_asset_reversal step_asset_depreciation step_cash_snapshot step_cash_actuals step_cash_variance step_depreciation_run step_cash_variance_comment step_asset_retirement step_asset_transfer step_cash_orders step_asset_history_sheet step_cash_export step_cash_group step_cash_analytics step_cash_forecast_analytics step_cash_forecast_agent step_consolidation step_uae step_year_end step_einvoice step_asset_estimate step_asset_held_for_sale step_asset_order_expenses step_customer step_customer_invoice step_internal_order step_order_budget step_order_settlement step_distribution step_assessment step_incoming_payment step_customer_credit step_ar_aging step_dunning step_collections step_credit_limit step_rfq step_catalog step_quotation step_sales_order step_billing step_price_list step_rfq_award step_revenue_contract step_credit_block step_scheduling_agreement step_revenue_schedule step_sales_analytics step_spend step_credit_agent step_returns step_return_receipt step_credit_memo_request step_credit_memo_posting step_controls step_control_matrix step_access_agent step_access_sod step_access_review step_margin step_plan_version step_drill_through step_follow_up step_regulatory_agent step_support_agent step_risks step_retention step_privacy step_saved_report step_metric_forecast step_metric_watch step_dispute step_lease step_expense_report step_profitability step_order_capture step_collections_agent step_process_mining step_integration_agent step_mcp step_savings_agent step_control_agent step_risk_agent step_planning_agent step_enablement_agent step_partial_payment step_payment_on_account step_dunning_charges step_dunning_blocks step_promise_to_pay step_collection_contacts step_sales_order_change step_billing_cancellation step_rfq_requisition step_receipt_several_customers step_payment_reset step_revenue_follows_order step_sales_order_items step_material step_material_governance step_valuation step_goods_movements step_stock_receipt step_debit_memo step_memo_reversal step_price_scales step_price_groups step_credit_limit_validity step_credit_limit_approval step_aging_as_at step_aging_by_center step_material_items step_receipt_other_currency step_payment_difference_reasons step_dunning_postings step_dispute_items step_dispute_resolution step_count step_outbound_delivery step_goods_issue step_evatra_inbound step_einvoice_render step_einvoice_send step_stock_transport step_einvoice_billing step_batches step_available_to_promise step_serial_numbers step_mrp step_replenishment_agent step_count_agent step_intercompany_transport step_uae_cash_discount step_bad_debt_relief step_demand_forecast_agent step_sop_review step_wms step_tms step_gts step_custom_fields step_controlling_agent step_cash_receipts step_return_into_stock step_tax_audit_file step_close'
 
 main() {
   stop_unseen

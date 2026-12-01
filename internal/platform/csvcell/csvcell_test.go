@@ -46,3 +46,17 @@ func TestWrite(t *testing.T) {
 type failing struct{}
 
 func (failing) Write([]byte) (int, error) { return 0, errors.New("gone") }
+
+// TestNeutral: a text that begins as a formula does gets its leading
+// apostrophe, unquoted; a number, a date and any other text are as they
+// are (the FTA VAT Audit File's fields, which hold no comma to quote).
+func TestNeutral(t *testing.T) {
+	for in, want := range map[string]string{"=SUM(A1)": "'=SUM(A1)", "-x": "'-x", "－x": "'－x", "-119.00": "-119.00", "2026-04-09": "2026-04-09",
+		`say "hi"`: `say "hi"`, "": ""} {
+		t.Run(in, func(t *testing.T) {
+			if got := csvcell.Neutral(in); got != want {
+				t.Errorf("got %q, want %q", got, want)
+			}
+		})
+	}
+}

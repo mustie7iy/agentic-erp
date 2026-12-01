@@ -1968,6 +1968,13 @@
         "c": []
        },
        {
+        "s": "D",
+        "t": "A sales order whose own payment term cannot be resolved no longer refuses the liquidity forecast (product owner 2026-11-30, question 6): its receipt is dated by its customer's payment term in the company, else net 0 on its billing day (the purchase side's rule for a supplier without terms), and the order is listed as a term exception (count to every caller; order id, number, own term, fallback code, the term taken and net days to a caller who may read sales orders; no person's name) in the forecast and in each company of the group forecast; orders with a resolvable term keep their receipts",
+        "r": "sales.Endpoints.CashOrders, cashTerms, TermFallbackCustomer, TermFallbackNone · cash.SalesOrder.Fallback, TermException, TermExceptions, termExceptions, FallbackCustomerTerm, FallbackNoTerm · app termFallback · LiquidityForecast.term_exceptions, GroupLiquidityForecastCompany.term_exceptions, LiquidityForecastTermExceptions, LiquidityForecastTermException · sales.unknown_payment_term off getLiquidityForecast, getGroupLiquidityForecast, listLiquidityForecastFlows, takeCashSnapshot · TestLiquidityForecastTermFallback, TestLiquidityForecastTermFallbackFailures, app.TestTermFallback, TestLiquidityForecastReceiptsRefused, TestLiquidityForecastReceipts (unchanged) · walkthrough step_cash_receipts (step 165) · ADR-0051 As built T53l2 · T53l2",
+        "src": "po:2026-11-30",
+        "c": []
+       },
+       {
         "s": "T",
         "t": "The liquidity forecast's response time with T53l1's receipts at volume. The data exists and is exercised for correctness, not timed: TestLiquidityForecastReceiptsAtVolume (25,000 open customer items beside the 100,000 supplier items, a quarter, with customer and item dunning blocks, open dispute cases and 10,000 sales orders) and TestGroupLiquidityForecastReceiptsAtVolume (5,000 and 2,000 in each of five companies) check that every customer item, hold and open order is read and counted; and cashperf made the reads 6-16% faster without changing an answer. The 3 s budget (PO 2026-11-04) is not held at that volume: measured 28 Nov at ERP_BUDGET_SCALE 1 after the speed-up, the company's median 2.70-3.24 s (slowest of 20 2.88-3.99 s), the group's median 2.97-4.39 s (slowest 3.08-6.18 s, the last at load 44), and at the suppliers' volumes of customer items (100,000 and 20,000 per company) 3.72/3.87 s and 4.47/6.33 s; the lane's 1.5 s median is further still. Both ledger reads of the supplier items (OpenItems.Owed and Offsetting) are at their floor as one nested loop of index lookups per item. So TestLiquidityForecastBudget and TestGroupLiquidityForecastBudget measure the data without receipts, as on main 159abba22, with the 3 s unchanged. To build once the product owner chooses: the companies' and sources' reads in parallel on connections importing the request's snapshot (a capacity and security posture decision), P3's stored flow table, or another budget at that volume; then the budget tests take the receipts' data",
         "r": "internal/cash receipts_volume_test.go budgetReceipts, budgetSalesOrders, budgetReceiptsWant · cash withoutJIT, operation, activeDocument, received · ledger receivableSelect, entryArrays · ADR-0051 As built cashperf · §6 P3 · 06 §6.5 budgets",
@@ -2208,10 +2215,17 @@
       "c": []
      },
      {
+      "s": "D",
+      "t": "T64p: the ledger refuses an agent's change or cancel of an agent's proposal (PO 2026-11-30, question 1): a parked entry an agent parked and no person has taken on (created_by_kind agent, no owner) is the proposal itself, the close agent's accruals, the controlling agent's repostings and the tax agent's adjustments alike, so updateParkedJournalEntry and cancelParkedJournalEntry (and postParkedJournalEntry behind its x-agent: false) answer 403 ledger.proposal_decided_by_person to every agent, the one that parked it included, whatever its level; a person still changes, posts, cancels or rejects it and takes it on; no column, no migration, no read of closing or controlling",
+      "r": "internal/ledger parked.go ownerAfter, ParkedEntry.proposal · ledger TestParkedEntryOwners, TestProposalDecidedByPerson (close, controlling, tax) · closeagent TestAccrualDecidedByPerson · controllingagent TestRepostingDecidedByPerson · api/openapi.yaml updateParkedJournalEntry, cancelParkedJournalEntry, postParkedJournalEntry, rejectAccrualProposal · walkthrough close_accrual_decisions (step_close) · ADR-0058 As built T64p · ADR-0050 As built T56j1 · ADR-0058 §12",
+      "src": "review:batch96 · po:2026-11-30",
+      "c": []
+     },
+     {
       "s": "T",
-      "t": "An agent can change or cancel the parked entry of its own accrual proposal, and the controlling agent its repostings (T56j1): parkJournalEntry, updateParkedJournalEntry and cancelParkedJournalEntry are x-autonomy: propose and the ledger's owner rule lets the agent that parked an entry no person has taken on change or cancel it, so a level-1 close agent holding ledger.entry.park (which proposeAccrual needs) makes its proposal read modified or rejected without a person's decision, though ADR-0058 §12 says the API refuses it whatever its level; decide whether the ledger refuses an agent's change or cancel of a parked entry that a closing proposal references or that is a controlling agent's reposting (its RP reference), through a published port, or record the behaviour as accepted",
-      "r": "internal/ledger parked.go ownerAfter, takenOn · api/openapi.yaml updateParkedJournalEntry, cancelParkedJournalEntry · internal/closeagent Never, internal/controllingagent Never (their tools keep them away today) · ADR-0058 §12, As built (accrual proposals by agent) · ADR-0050 §12, As built T56j1",
-      "src": "review:batch96",
+      "t": "Agents can still change their own entry templates: createEntryTemplate and updateEntryTemplate are x-autonomy: propose, and T64p's refusal covers parked entries only, so an agent that made a template changes it afterwards without a person; to decide whether a template an agent wrote is a proposal a person takes on, as its parked entries are (ADR-0058 §12)",
+      "r": "api/openapi.yaml createEntryTemplate, updateEntryTemplate · internal/ledger parked.go ownerAfter (T64p) · ADR-0058 As built T64p",
+      "src": "review:batch104",
       "c": []
      },
      {
@@ -3007,10 +3021,31 @@
         "c": []
        },
        {
+        "s": "D",
+        "t": "FTA VAT Audit File from the FTA's specification (Requirements Document for Tax Accounting Software, October 2017, Appendix 5; supplied by the product owner 2026-11-30): tax.audit_file (migration 000532); POST /v1/tax-audit-files as an Operation whose resource is the file, written once to object storage by the audit file writer (a replica worker, as the archiver); GET list per registration (status filter, cursor paging), /{id} and /{id}/content; tax.audit_file.generate and read, copied from the tax return grants; people only (x-agent: false, the tax agent's never list); TaxAuditFileGenerated; audited; the four tables with Appendix 5's fields, order, types and defaults, each listing and the ledger followed by its totals row; a row per document line by invoice date and line, values in AED from the posted entries, foreign currency fields when not in AED; tax codes by Appendix 3, an uncovered code refused (tax.audit_file_tax_code_unmapped); golden test of a whole file; nfr budget; walkthrough step 167: Carla generates and downloads company 5000's file, an agent refused; the specialist's facts of po:2026-11-09 (C9) checked against the document, none differing (it names no encoding and no deadline)",
+        "r": "ADR-0061 §10, §11 and As built T65g · T65g · db/migrations/000532 · generateTaxAuditFile, listTaxAuditFiles, getTaxAuditFile, getTaxAuditFileContent · taxfiling.AuditFileWriter · internal/taxfiling/faf.go, faf_build.go · app.auditSources · ledger.Archive.LeadingLines, ledger.TaxItems.OfEntries · payables.Invoices.Posted · receivables.PostedInvoices · TestAuditFileGolden (testdata/faf_golden.csv) · TestAuditFileBudget · walkthrough step_tax_audit_file",
+        "src": "adr:ADR-0061 \u00b7 po:2026-11-09 \u00b7 po:2026-11-30",
+        "c": []
+       },
+       {
         "s": "T",
-        "t": "FTA Audit File, once the specialist supplies the FTA's specification: its contract, content and scope from that specification; tax.audit_file; generation as an Operation whose resource is the stored write-once file; read, download and a paged list per registration; tax.audit_file.generate and read; people only; TaxAuditFileGenerated; audit; golden test signed off by the specialist; nfr budget; walkthrough: Carla generates and downloads AE01's audit file, an agent refused; the tax specialist's facts (po:2026-11-09, C9): the FTA Audit File specification FAFv1.0.0, part of the FTA's tax accounting software requirements [M], to be requested from the FTA or an FTA-registered tax agent (no public link found) and kept on file; one CSV file, comma-separated [M]; UTF-8 in practice, not stated [L]; seven sections (company information, purchase listing, supply listing, general ledger, and their totals rows) [M]; a date range for one taxable person (TRN) [M]; no fixed deadline, the FTA's request sets it, so designed for production within one working day [L]",
-        "r": "ADR-0061 §10, §11 · T65g · ADR-0061 §10 (answered, C9)",
-        "src": "adr:ADR-0061 · po:2026-11-09",
+        "t": "FTA VAT Audit File signed off by the UAE tax specialist (Musto Ibrahim): the golden file internal/taxfiling/testdata/faf_golden.csv and the 20 defaults ADR-0061 As built T65g records (header rows, encoding, the comma, cut and refused lengths, three-decimal currencies, the supplier table's TaxCode, XXX, country names, credit notes' dates and signs, selection by invoice date, Balance, the transaction count, the Appendix 3 mapping, entries without a tax document, blocked partners, reversals), each with its page",
+        "r": "ADR-0061 As built T65g · T65i",
+        "src": "adr:ADR-0061 \u00b7 po:2026-11-30",
+        "c": []
+       },
+       {
+        "s": "T",
+        "t": "FTA VAT Audit File fields the ERP does not hold, written empty (Appendix 5's default): PermitNo, the cargo clearance import permit of a purchase (p. 29); Country, the destination of exported goods of a supply (p. 30); TaxablePersonNameAr, the company's name in Arabic, and the tax agency's and tax agent's names and numbers (p. 28)",
+        "r": "ADR-0061 As built T65g (default 9) · T65j",
+        "src": "adr:ADR-0061 \u00b7 po:2026-11-30",
+        "c": []
+       },
+       {
+        "s": "T",
+        "t": "FTA VAT Audit File listings of taxed postings without a tax document: journal entries carrying tax codes (manual entries, imports through customs, billing journals from SAP) and expense reports, today in the general ledger table only",
+        "r": "ADR-0061 As built T65g (default 15) · T65k",
+        "src": "adr:ADR-0061 \u00b7 po:2026-11-30",
         "c": []
        },
        {
@@ -3097,7 +3132,7 @@
      {
       "s": "T",
       "t": "SAF-T and statutory reports",
-      "r": "T65 · ADR-0061 §10 · T65g (the FTA Audit File); SAF-T for a later country pack; Canadian reports wait for Q4 · checked in batch 98F, left T: the FTA Audit File (T65g) waits for the FTA's specification from the specialist; SAF-T waits for a country pack that requires it; the Canadian statutory reports wait for Q4; nothing of the three is built",
+      "r": "T65 · ADR-0061 §10 · T65g (the FTA Audit File); SAF-T for a later country pack; Canadian reports wait for Q4 · checked in batch 98F, left T: the FTA VAT Audit File is built (T65g, batch 104F; its sign-off and gaps T65i-T65k); SAF-T waits for a country pack that requires it; the Canadian statutory reports wait for Q4",
       "src": "baseline",
       "pilot": "po:2026-10-31 · design:07 §7.6",
       "c": []
@@ -3891,6 +3926,13 @@
         "t": "Cost object custom fields: ADR-0046's cost_object reference type, checked on write; the compiler's refusal lifted; ADR-0046 amended",
         "r": "T56k · internal/platform/extensions schema.go (format cost_object, x-cost-object cost_center | profit_center; purchase order and supplier invoice only), write.go (Document, CostObjects, not_found/not_active/not_in_company/not_valid_on_date) · internal/ledger costobjects.go (CostObjectReferences) · procurement and payables: the order date, the invoice's posting date else invoice date, again at posting · api/openapi.yaml (CustomFieldSchema description) · TestCostObjectReferences, TestCostObjectFields (procurement, payables), TestWritesCheck, TestCompileRefusals · ADR-0046 As built T56k, ADR-0050 §6 · scripts/walkthrough.sh step_custom_fields",
         "src": "baseline",
+        "c": []
+       },
+       {
+        "s": "D",
+        "t": "An internal order as a cost object custom field value: x-cost-object internal_order beside cost_center and profit_center, judged on write as a posting's line judges the order (the company's, released, not closed: not_found, not_in_company, closed, not_released), its status now whatever the document's date; a reference only (no budget, no posting); an existing value stays readable and each later write judges it again",
+        "r": "T56k2 · internal/platform/extensions schema.go (InternalOrder), write.go (CostObjectClosed, CostObjectNotReleased) · internal/ledger costobjects.go (CostObjectReferences.Orders, the port ledger.CostObjects that controlling.CostObjects implements) · internal/app/app.go wiring · api/openapi.yaml (CustomFieldSchema description) · TestCostObjectReferencesInternalOrders, TestCostObjectFields (procurement, payables), TestWritesCheck, TestWritesCheckCostObjectMessages, TestCompile · ADR-0046 As built T56k2, ADR-0064 As built T56k2 · scripts/walkthrough.sh step_custom_fields",
+        "src": "po:2026-11-30 · adr:ADR-0046",
         "c": []
        },
        {
@@ -11345,6 +11387,13 @@
     "sap": "GRC",
     "ph": 2,
     "c": [
+     {
+      "s": "T",
+      "t": "Audited reads of stored documents' downloads: no download in the product records who read it (the FTA VAT Audit File's content, e-invoices, exports), since a read runs in a read-only transaction and the audit record is written with a state change (ADR-0011); a platform-level audited read (who, which document, when) for downloads of documents that name people or partners, the FTA VAT Audit File's first",
+      "r": "getTaxAuditFileContent · getEInvoiceContent · internal/platform/audit · ADR-0011 · ADR-0061 As built T65g",
+      "src": "review:batch104",
+      "c": []
+     },
      {
       "s": "D",
       "t": "Audit evidence: every decision with actor, outcome and detail",

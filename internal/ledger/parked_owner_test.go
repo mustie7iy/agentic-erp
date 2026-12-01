@@ -18,12 +18,30 @@ import (
 // companies as its human.
 func (e env) colleague(tb testing.TB) env {
 	tb.Helper()
-	other := pgtest.Actor{ID: uuid.Must(uuid.NewV7()), Kind: "human"}
-	other.Subject = "human|" + other.ID.String()
+	return e.another(tb, e.ten.Human, "")
+}
+
+// otherAgent is another agent of the tenant, of the agent type kind, with
+// the same roles, level and companies as its agent.
+func (e env) otherAgent(tb testing.TB, kind string) env {
+	tb.Helper()
+	return e.another(tb, e.ten.Agent, kind)
+}
+
+// another is a new principal of like's kind acting as e, holding like's
+// roles and every company; for an agent, like's level and model and the
+// agent type kind.
+func (e env) another(tb testing.TB, like pgtest.Actor, kind string) env {
+	tb.Helper()
+	other := pgtest.Actor{ID: uuid.Must(uuid.NewV7()), Kind: like.Kind}
+	other.Subject = like.Kind + "|" + other.ID.String()
 	pgtest.Exec(tb, `INSERT INTO identity.principal (tenant_id, id, kind, external_issuer, external_subject, display_name, status, created_by, updated_by)
-		VALUES ($1, $2, 'human', $3, $4, 'Colleague', 'active', $2, $2)`, e.ten.ID, other.ID, pgtest.Issuer(tb), other.Subject)
+		VALUES ($1, $2, $3, $4, $5, 'Another', 'active', $6, $6)`, e.ten.ID, other.ID, like.Kind, pgtest.Issuer(tb), other.Subject, e.ten.Human.ID)
+	pgtest.Exec(tb, `INSERT INTO identity.agent_profile (tenant_id, principal_id, autonomy_level, model, description, agent_type, created_by, updated_by)
+		SELECT tenant_id, $2, autonomy_level, model, 'Another agent', $3, $4, $4 FROM identity.agent_profile WHERE principal_id = $1`,
+		like.ID, other.ID, kind, e.ten.Human.ID)
 	pgtest.Exec(tb, `INSERT INTO identity.principal_role (tenant_id, id, principal_id, role_id, valid_from, created_by)
-		SELECT $1, gen_random_uuid(), $2, role_id, current_date - 1, $2 FROM identity.principal_role WHERE principal_id = $3`, e.ten.ID, other.ID, e.ten.Human.ID)
+		SELECT $1, gen_random_uuid(), $2, role_id, current_date - 1, $3 FROM identity.principal_role WHERE principal_id = $4`, e.ten.ID, other.ID, e.ten.Human.ID, like.ID)
 	e.ten.AllCompanies(tb, other)
 	e.As = other
 	return e
@@ -148,8 +166,9 @@ func TestCancelParkedEntry(t *testing.T) {
 }
 
 // TestParkedEntryOwners: a person's entry is theirs alone; an agent's
-// proposal is the agent's until a person takes it on by changing or
-// cancelling it.
+// proposal waits for a person, who takes it on by changing or cancelling
+// it; no agent changes or cancels it, the one that parked it included
+// (ADR-0058 §12, PO 2026-11-30).
 func TestParkedEntryOwners(t *testing.T) {
 	e := setup(t)
 	colleague, agent := e.colleague(t), e.asAgent(t)
@@ -162,13 +181,20 @@ func TestParkedEntryOwners(t *testing.T) {
 		})
 	}
 	proposal := agent.parked(t)
-	got, _ := agent.Must(200, "PATCH", proposal, `{"header_text": "Agent's own"}`, `"1"`)
-	want(t, "agent's change", got, map[string]any{"owner_id": nil, "header_text": "Agent's own"})
+	for name, c := range map[string]env{"the agent that parked it": agent, "another agent": e.otherAgent(t, "controlling")} {
+		t.Run(name, func(t *testing.T) {
+			c := c.in(t)
+			c.Problem(403, "ledger.proposal_decided_by_person", "PATCH", proposal, `{"header_text": "Agent's own"}`, `"1"`)
+			c.Problem(403, "ledger.proposal_decided_by_person", "POST", proposal+":cancel", `{"reason": "Superseded"}`, `"1"`)
+		})
+	}
+	got, _ := e.Must(200, "GET", proposal, "", "")
+	want(t, "the proposal after the agents' attempts", got, map[string]any{"status": "parked", "owner_id": nil, "version": float64(1), "header_text": nil})
 	other := e.Client
 	other.As = e.ten.Service
 	e.ten.AllCompanies(t, e.ten.Service)
-	other.Problem(403, "ledger.not_entry_owner", "PATCH", proposal, `{"header_text": "x"}`, `"2"`)
-	got, _ = e.Must(200, "PATCH", proposal, `{"header_text": "Taken on"}`, `"2"`)
+	other.Problem(403, "ledger.not_entry_owner", "PATCH", proposal, `{"header_text": "x"}`, `"1"`)
+	got, _ = e.Must(200, "PATCH", proposal, `{"header_text": "Taken on"}`, `"1"`)
 	want(t, "taken on", got, map[string]any{"owner_id": e.ten.Human.ID.String(), "created_by_kind": "agent"})
 	var takenOn string
 	pgtest.Scan(t, `SELECT detail->>'taken_on' FROM audit.audit_event WHERE tenant_id = $1 AND action = 'ledger.parked_entry.update'
@@ -176,16 +202,32 @@ func TestParkedEntryOwners(t *testing.T) {
 	if takenOn != "true" {
 		t.Errorf("taking on audited: got %q, want true", takenOn)
 	}
-	agent.Problem(403, "ledger.not_entry_owner", "PATCH", proposal, `{"header_text": "x"}`, `"3"`)
-	colleague.Problem(403, "ledger.not_entry_owner", "POST", proposal+":cancel", `{"reason": "r"}`, `"3"`)
+	// Taken on, it is the person's entry, no longer a proposal.
+	agent.Problem(403, "ledger.not_entry_owner", "PATCH", proposal, `{"header_text": "x"}`, `"2"`)
+	colleague.Problem(403, "ledger.not_entry_owner", "POST", proposal+":cancel", `{"reason": "r"}`, `"2"`)
 	// A person cancelling a proposal takes it on too.
 	rejected := agent.parked(t)
 	got, _ = colleague.Must(200, "POST", rejected+":cancel", `{"reason": "Not needed"}`, `"1"`)
 	want(t, "proposal cancelled", got, map[string]any{"status": "cancelled", "owner_id": colleague.As.ID.String()})
-	// The agent cancels its own proposal no person has taken on.
-	withdrawn := agent.parked(t)
-	got, _ = agent.Must(200, "POST", withdrawn+":cancel", `{"reason": "Superseded"}`, `"1"`)
-	want(t, "proposal withdrawn", got, map[string]any{"status": "cancelled", "owner_id": nil})
+}
+
+// TestProposalDecidedByPerson: each kind of agent that parks entries, the
+// close agent (accruals, ADR-0058 §8), the controlling agent (repostings,
+// ADR-0050 §12) and the tax agent (adjustments), is refused changing and
+// cancelling the entry it parked, through the API with its own token and
+// at level 2; a person then decides it (ADR-0058 §12, PO 2026-11-30).
+func TestProposalDecidedByPerson(t *testing.T) {
+	e := setup(t)
+	for _, kind := range []string{"close", "controlling", "tax"} {
+		t.Run(kind, func(t *testing.T) {
+			agent := e.otherAgent(t, kind).in(t)
+			proposal := agent.parked(t)
+			agent.Problem(403, "ledger.proposal_decided_by_person", "PATCH", proposal, `{"header_text": "Changed by the agent"}`, `"1"`)
+			agent.Problem(403, "ledger.proposal_decided_by_person", "POST", proposal+":cancel", `{"reason": "Withdrawn by the agent"}`, `"1"`)
+			got, _ := e.in(t).Must(200, "POST", proposal+":cancel", `{"reason": "Not needed"}`, `"1"`)
+			want(t, "the person's decision", got, map[string]any{"status": "cancelled", "owner_id": e.ten.Human.ID.String(), "created_by_kind": "agent"})
+		})
+	}
 }
 
 // TestChangeWaitsForTheEntry: a change reads the entry FOR UPDATE, so one

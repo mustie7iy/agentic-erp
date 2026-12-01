@@ -105,7 +105,8 @@ func (ParkedEntries) Statuses(ctx context.Context, ids []uuid.UUID) (map[uuid.UU
 // principal: locked, refused unless it is parked
 // (ledger.invalid_parked_status) and unless the caller may act on it (the
 // owner rule, ledger.not_entry_owner: a person cancelling an agent's entry
-// no person has taken on becomes its owner), audited and published as
+// no person has taken on becomes its owner; an agent is refused the
+// proposal, ledger.proposal_decided_by_person), audited and published as
 // ParkedJournalEntryChanged. The caller answers for the version: an
 // accrual proposal's rejection checks its own (ADR-0058 §8).
 func (ParkedEntries) Cancel(ctx context.Context, id uuid.UUID, reason string) error {

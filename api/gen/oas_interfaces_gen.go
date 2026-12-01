@@ -757,6 +757,10 @@ type FixSopPlanRes interface {
 	fixSopPlanRes()
 }
 
+type GenerateTaxAuditFileRes interface {
+	generateTaxAuditFileRes()
+}
+
 type GetAccountRes interface {
 	getAccountRes()
 }
@@ -1423,6 +1427,14 @@ type GetSupplierInvoiceDocumentRes interface {
 
 type GetSupplierInvoiceRes interface {
 	getSupplierInvoiceRes()
+}
+
+type GetTaxAuditFileContentRes interface {
+	getTaxAuditFileContentRes()
+}
+
+type GetTaxAuditFileRes interface {
+	getTaxAuditFileRes()
 }
 
 type GetTaxReturnDraftRes interface {
@@ -2175,6 +2187,10 @@ type ListSupplierQuotationsRes interface {
 
 type ListTMSMessagesRes interface {
 	listTMSMessagesRes()
+}
+
+type ListTaxAuditFilesRes interface {
+	listTaxAuditFilesRes()
 }
 
 type ListTaxPeriodsRes interface {

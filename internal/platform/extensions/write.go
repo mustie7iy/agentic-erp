@@ -35,35 +35,43 @@ type References interface {
 	Exists(ctx context.Context, kind Kind, id uuid.UUID) (bool, error)
 }
 
-// CostObjects says whether the center a cost object field names may be
-// referred to by a document of a company on a date (ledger context, ADR-0046
-// As built T56k), read in the request's transaction.
+// CostObjects says whether the cost object a cost object field names may
+// be referred to by a document of a company on a date (ledger context,
+// ADR-0046 As built T56k, T56k2), read in the request's transaction.
 type CostObjects interface {
-	// CostObject returns CostObjectValid when the center of the kind
-	// (CostCenter or ProfitCenter) with the id may be named, else why not.
+	// CostObject returns CostObjectValid when the cost object of the kind
+	// (CostCenter, ProfitCenter or InternalOrder) with the id may be named,
+	// else why not.
 	CostObject(ctx context.Context, kind Kind, company uuid.UUID, date time.Time, id uuid.UUID) (CostObjectState, error)
 }
 
-// CostObjectState is why a cost object field's center cannot be named, the
-// field error's code of the refusal; CostObjectValid when it can.
+// CostObjectState is why a cost object field's cost object cannot be
+// named, the field error's code of the refusal; CostObjectValid when it
+// can.
 type CostObjectState string
 
 // The states of a cost object reference, as a posting judges its centers
-// (ADR-0050 §5) without the locks, which hold postings back, not
-// references.
+// (ADR-0050 §5) and its internal orders (ADR-0064 §2) without the locks,
+// which hold postings back, not references.
 const (
 	CostObjectValid          CostObjectState = ""
-	CostObjectNotFound       CostObjectState = "not_found"         // no center of the kind has the id
-	CostObjectNotInCompany   CostObjectState = "not_in_company"    // another company's cost center, a profit center not assigned to the company
-	CostObjectNotActive      CostObjectState = "not_active"        // pending or rejected
+	CostObjectNotFound       CostObjectState = "not_found"         // no cost object of the kind has the id
+	CostObjectNotInCompany   CostObjectState = "not_in_company"    // another company's cost center or order, a profit center not assigned to the company
+	CostObjectNotActive      CostObjectState = "not_active"        // a pending or rejected center
 	CostObjectNotValidOnDate CostObjectState = "not_valid_on_date" // no period of the center covers the document's date
+	CostObjectClosed         CostObjectState = "closed"            // a closed internal order, which takes no posting
+	CostObjectNotReleased    CostObjectState = "not_released"      // an internal order created but not yet released for posting
 )
 
+// costObjectMessages are the refusals' messages: %[1]s is the kind's
+// article, %[2]s its name.
 var costObjectMessages = map[CostObjectState]string{
-	CostObjectNotFound:       "no %s with this id",
-	CostObjectNotInCompany:   "a %s of another company: a document names its own company's",
-	CostObjectNotActive:      "a %s that is not active",
-	CostObjectNotValidOnDate: "a %s that is not valid on the document's date",
+	CostObjectNotFound:       "no %[2]s with this id",
+	CostObjectNotInCompany:   "%[1]s %[2]s of another company: a document names its own company's",
+	CostObjectNotActive:      "%[1]s %[2]s that is not active",
+	CostObjectNotValidOnDate: "%[1]s %[2]s that is not valid on the document's date",
+	CostObjectClosed:         "%[1]s %[2]s that is closed and takes no posting",
+	CostObjectNotReleased:    "%[1]s %[2]s that is not released for posting",
 }
 
 // Document is what a cost object field is checked against: the company of
@@ -203,7 +211,7 @@ type valueCheck func(ctx context.Context, in values, f Field, v any) (code, mess
 var kinds = map[Kind]valueCheck{
 	String: pure(text), Text: pure(text), Integer: pure(integer), Decimal: pure(decimal), Date: pure(date),
 	Boolean: pure(boolean), Enum: pure(enum), Money: moneyValue, Partner: reference,
-	CostCenter: costObject, ProfitCenter: costObject,
+	CostCenter: costObject, ProfitCenter: costObject, InternalOrder: costObject,
 }
 
 func pure(check func(Field, any) (string, string)) valueCheck {
@@ -326,11 +334,12 @@ func reference(ctx context.Context, in values, f Field, v any) (string, string, 
 	return "", "", nil
 }
 
-// costObject checks that a cost object field's id names a center of its
-// kind that the document may name: one of the document's company, active
-// and valid on the document's date (ADR-0046 As built T56k). The centers'
-// locks are not read: they hold back postings, and the field posts
-// nothing.
+// costObject checks that a cost object field's id names a cost object of
+// its kind that the document may name: a center of the document's
+// company, active and valid on the document's date (ADR-0046 As built
+// T56k), or an internal order of the company that takes postings (As
+// built T56k2). The centers' locks are not read: they hold back postings,
+// and the field posts nothing.
 func costObject(ctx context.Context, in values, f Field, v any) (string, string, error) {
 	s, _ := v.(string) // not a string: refused as no id below
 	id, ok := parseID(s)
@@ -352,7 +361,11 @@ func costObject(ctx context.Context, in values, f Field, v any) (string, string,
 	if !ok {
 		return "", "", fmt.Errorf("unknown cost object state %q", state)
 	}
-	return string(state), fmt.Sprintf(msg, strings.ReplaceAll(string(f.Kind), "_", " ")), nil
+	name, article := strings.ReplaceAll(string(f.Kind), "_", " "), "a"
+	if strings.ContainsRune("aeiou", rune(name[0])) {
+		article = "an"
+	}
+	return string(state), fmt.Sprintf(msg, article, name), nil
 }
 
 func parseID(s string) (uuid.UUID, bool) {
