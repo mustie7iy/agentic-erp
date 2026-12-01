@@ -154,7 +154,7 @@ func TestCompanyDays(t *testing.T) {
 		"Toronto, due 3 March":          {"CA", "2026-03-03", false},
 		"Toronto, due 2 March":          {"CA", "2026-03-02", true},
 		"no zone, UTC's 3 March":        {"NZ", "2026-03-03", false},
-		"not configured, UTC's 3 March": {"ZZ", "2026-03-02", true},
+		"not configured, UTC's 3 March": {"ZZ", "2026-03-03", false},
 	} {
 		t.Run(name, func(t *testing.T) {
 			got, err := pastDue(c.company, day(c.due))
