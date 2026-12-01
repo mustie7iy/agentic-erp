@@ -30,25 +30,38 @@ import (
 
 // counts are a run's quantities by material in the base unit, its
 // demand by the day it is due and its receipts by the day each is due
-// (arriving).
+// (arriving), and, on a run that reads an S&OP plan, what the plan gave
+// each material and what of it is demand (plandemand.go).
 type counts struct {
 	demand, stock, receipts map[uuid.UUID]*big.Rat
 	due, arriving           map[uuid.UUID][]dated
+	plan                    map[uuid.UUID]planCount
 }
 
 // count reads the plant's demand, stock and open receipts of the planned
 // materials, the taken-over proposals' receipts added (settle): purchase
 // orders by the day each item is due and proposals by the day each is
 // needed by; a stock transport order carries no delivery date, so it is
-// due on the run's day.
+// due on the run's day. The S&OP plan a run reads adds what its orders do
+// not consume (planDemand).
 func (e *Endpoints) count(ctx context.Context, w *work) (counts, error) {
 	c := counts{demand: map[uuid.UUID]*big.Rat{}, stock: map[uuid.UUID]*big.Rat{}, receipts: map[uuid.UUID]*big.Rat{}, due: map[uuid.UUID][]dated{},
 		arriving: map[uuid.UUID][]dated{}}
-	demand, err := e.demand(ctx, w)
+	orders, transfers, err := e.demand(ctx, w)
 	if err != nil {
 		return counts{}, err
 	}
-	if err := w.tally(demand, c.demand, c.due); err != nil {
+	ordered := map[uuid.UUID][]dated{}
+	if err := w.tally(orders, c.demand, ordered); err != nil {
+		return counts{}, err
+	}
+	if err := w.tally(transfers, c.demand, c.due); err != nil {
+		return counts{}, err
+	}
+	for _, id := range w.ids { // the orders are due beside the transports; a day's demands are counted in any order
+		c.due[id] = append(c.due[id], ordered[id]...)
+	}
+	if err := e.planDemand(ctx, w, &c, ordered); err != nil {
 		return counts{}, err
 	}
 	stock, err := e.Supply.Stock(ctx, w.run.PlantID, w.ids)
@@ -74,35 +87,36 @@ func (e *Endpoints) count(ctx context.Context, w *work) (counts, error) {
 }
 
 // demand is what the plant must supply of the planned materials by the
-// day it is due: its confirmed sales orders' (the day the customer asked
-// for, else the order's date), and what the intercompany orders (S2i;
-// ADR-0084 As built, batch 91, by their items' delivery dates, else the
-// order's date) and the stock transport orders within the company (S2h;
-// As built, stock transport orders, by the run's day: the read carries no
-// date) it supplies order and it has not issued. Each such order is a
+// day it is due: its orders, its confirmed sales orders' (the day the
+// customer asked for, else the order's date) and what the intercompany
+// orders (S2i; ADR-0084 As built, batch 91, by their items' delivery
+// dates, else the order's date) it supplies order and it has not issued,
+// which consume an S&OP plan's months (plandemand.go); and its transports,
+// what the stock transport orders within the company (S2h; As built,
+// stock transport orders, by the run's day: the read carries no date) it
+// supplies order and it has not issued. Each such order is a
 // receipt of the plant it goes to (a purchase order's, or a stock
 // transport order's until received), so one order is counted once on
 // each side; once issued the stock has left this plant, so the order
 // demands nothing more here. Lot sizing by the reorder point alone adds
 // the days up; a period procedure sizes by them.
-func (e *Endpoints) demand(ctx context.Context, w *work) ([]Due, error) {
-	demand, err := e.Supply.DemandDue(ctx, w.run.PlantID, w.ids)
+func (e *Endpoints) demand(ctx context.Context, w *work) (orders, transports []Due, err error) {
+	orders, err = e.Supply.DemandDue(ctx, w.run.PlantID, w.ids)
 	if err != nil {
-		return nil, fmt.Errorf("mrp: demand at plant %s: %w", w.plant.Code, err)
+		return nil, nil, fmt.Errorf("mrp: demand at plant %s: %w", w.plant.Code, err)
 	}
 	intercompany, err := e.Supply.IntercompanyDue(ctx, w.run.PlantID, w.ids)
 	if err != nil {
-		return nil, fmt.Errorf("mrp: intercompany orders from plant %s: %w", w.plant.Code, err)
+		return nil, nil, fmt.Errorf("mrp: intercompany orders from plant %s: %w", w.plant.Code, err)
 	}
-	transports, err := e.Supply.TransportsDue(ctx, w.run.PlantID, w.ids)
+	stos, err := e.Supply.TransportsDue(ctx, w.run.PlantID, w.ids)
 	if err != nil {
-		return nil, fmt.Errorf("mrp: stock transport orders from plant %s: %w", w.plant.Code, err)
+		return nil, nil, fmt.Errorf("mrp: stock transport orders from plant %s: %w", w.plant.Code, err)
 	}
-	demand = append(demand, intercompany...)
-	for _, o := range transports {
-		demand = append(demand, Due{Open: o, Day: w.day})
+	for _, o := range stos {
+		transports = append(transports, Due{Open: o, Day: w.day})
 	}
-	return demand, nil
+	return append(orders, intercompany...), transports, nil
 }
 
 // shortage is what brings the available quantity (stock plus receipts
@@ -194,6 +208,10 @@ func sized(pl Plan, w *work, c counts) (Line, []lot, error) {
 			l.Schedule = append(l.Schedule, LotDue{Quantity: money.PlainQuantity(x.quantity), NeededBy: x.due})
 		}
 	}
+	if p, ok := c.plan[m.ID]; ok {
+		quantity, demand := money.PlainQuantity(p.quantity), money.PlainQuantity(p.demand)
+		l.PlanQuantity, l.PlanDemand = &quantity, &demand
+	}
 	if p, ok := m.Plant(w.run.PlantID); ok { // always: prepare plans only materials extended to the plant
 		l.dateBack(lots, p.PlannedDeliveryDays, w.day)
 	}
@@ -240,20 +258,25 @@ func writeRun(ctx context.Context, tx pgx.Tx, p reqctx.Principal, w work) error 
 		make([]string, n), make([]string, n), make([]string, n)
 	reqs, numbers, procs, proposed, lots, late, dated := make([]*uuid.UUID, n), make([]*string, n), make([]string, n), make([]string, n), make([]*int32, n),
 		make([]*string, n), make([]*string, n)
-	deliveries, orderBy, proposedLate := make([]*int32, n), make([]*time.Time, n), make([]*string, n)
+	deliveries, orderBy, proposedLate, planQuantities, planDemands := make([]*int32, n), make([]*time.Time, n), make([]*string, n), make([]*string, n),
+		make([]*string, n)
 	for i, l := range w.lines {
 		mats[i], units[i], rops[i], demands[i], stocks[i], receipts[i], shorts[i] = l.MaterialID, l.Unit, l.ReorderPoint, l.Demand, l.Stock, l.Receipts, l.Shortage
 		reqs[i], numbers[i], procs[i], proposed[i], lots[i], late[i], dated[i] = l.RequisitionID, l.RequisitionNumber, l.LotSize, l.Proposed, l.Lots,
 			l.ReceiptsLate, l.PeriodLotDate
-		deliveries[i], orderBy[i], proposedLate[i] = l.PlannedDeliveryDays, l.OrderBy, l.ProposedLate
+		deliveries[i], orderBy[i], proposedLate[i], planQuantities[i], planDemands[i] = l.PlannedDeliveryDays, l.OrderBy, l.ProposedLate, l.PlanQuantity,
+			l.PlanDemand
 	}
 	if _, err := tx.Exec(ctx, `INSERT INTO mrp.run_line (tenant_id, run_id, material_id, uom_code, reorder_point, demand, stock, receipts, shortage,
-			requisition_id, requisition_number, lot_size, proposed, lots, receipts_late, period_lot_date, planned_delivery_days, order_by, proposed_late)
-		SELECT $1, $2, m, u, r::numeric, d::numeric, s::numeric, x::numeric, sh::numeric, q, qn, ls, pr::numeric, lt, rl::numeric, pd, pdd, ob, pl::numeric
+			requisition_id, requisition_number, lot_size, proposed, lots, receipts_late, period_lot_date, planned_delivery_days, order_by, proposed_late,
+			plan_quantity, plan_demand)
+		SELECT $1, $2, m, u, r::numeric, d::numeric, s::numeric, x::numeric, sh::numeric, q, qn, ls, pr::numeric, lt, rl::numeric, pd, pdd, ob, pl::numeric,
+			pq::numeric, pdm::numeric
 		FROM unnest($3::uuid[], $4::text[], $5::text[], $6::text[], $7::text[], $8::text[], $9::text[], $10::uuid[], $11::text[], $12::text[],
-			$13::text[], $14::int[], $15::text[], $16::text[], $17::int[], $18::date[], $19::text[])
-			AS t(m, u, r, d, s, x, sh, q, qn, ls, pr, lt, rl, pd, pdd, ob, pl)`, p.TenantID, w.run.ID, mats, units, rops,
-		demands, stocks, receipts, shorts, reqs, numbers, procs, proposed, lots, late, dated, deliveries, orderBy, proposedLate); err != nil {
+			$13::text[], $14::int[], $15::text[], $16::text[], $17::int[], $18::date[], $19::text[], $20::text[], $21::text[])
+			AS t(m, u, r, d, s, x, sh, q, qn, ls, pr, lt, rl, pd, pdd, ob, pl, pq, pdm)`, p.TenantID, w.run.ID, mats, units, rops,
+		demands, stocks, receipts, shorts, reqs, numbers, procs, proposed, lots, late, dated, deliveries, orderBy, proposedLate, planQuantities,
+		planDemands); err != nil {
 		return fmt.Errorf("mrp: lines of planning run %s: %w", w.run.ID, err)
 	}
 	if err := writeSchedules(ctx, tx, p, w); err != nil {

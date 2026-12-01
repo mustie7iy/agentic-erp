@@ -167,6 +167,14 @@ func (s *MaterialValuationCreate) setDefaults() {
 }
 
 // setDefaults set default value of fields.
+func (s *MrpRunStart) setDefaults() {
+	{
+		val := bool(false)
+		s.SopPlanDemand.SetTo(val)
+	}
+}
+
+// setDefaults set default value of fields.
 func (s *PlanCategoryCopy) setDefaults() {
 	{
 		val := bool(false)

@@ -222733,6 +222733,22 @@ func (s *MrpRun) encodeFields(e *jx.Encoder) {
 		}
 	}
 	{
+		e.FieldStart("sop_plan_demand")
+		e.Bool(s.SopPlanDemand)
+	}
+	{
+		if s.SopPlanID.Set {
+			e.FieldStart("sop_plan_id")
+			s.SopPlanID.Encode(e)
+		}
+	}
+	{
+		if s.SopPlanNumber.Set {
+			e.FieldStart("sop_plan_number")
+			s.SopPlanNumber.Encode(e)
+		}
+	}
+	{
 		if s.MaterialsPlanned.Set {
 			e.FieldStart("materials_planned")
 			s.MaterialsPlanned.Encode(e)
@@ -222774,7 +222790,7 @@ func (s *MrpRun) encodeFields(e *jx.Encoder) {
 	}
 }
 
-var jsonFieldsNameOfMrpRun = [20]string{
+var jsonFieldsNameOfMrpRun = [23]string{
 	0:  "id",
 	1:  "version",
 	2:  "created_at",
@@ -222789,12 +222805,15 @@ var jsonFieldsNameOfMrpRun = [20]string{
 	11: "status",
 	12: "operation_id",
 	13: "run_date",
-	14: "materials_planned",
-	15: "proposals_created",
-	16: "proposals_replaced",
-	17: "error",
-	18: "lines",
-	19: "replaced",
+	14: "sop_plan_demand",
+	15: "sop_plan_id",
+	16: "sop_plan_number",
+	17: "materials_planned",
+	18: "proposals_created",
+	19: "proposals_replaced",
+	20: "error",
+	21: "lines",
+	22: "replaced",
 }
 
 // Decode decodes MrpRun from json.
@@ -222970,6 +222989,38 @@ func (s *MrpRun) Decode(d *jx.Decoder) error {
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"run_date\"")
 			}
+		case "sop_plan_demand":
+			requiredBitSet[1] |= 1 << 6
+			if err := func() error {
+				v, err := d.Bool()
+				s.SopPlanDemand = bool(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"sop_plan_demand\"")
+			}
+		case "sop_plan_id":
+			if err := func() error {
+				s.SopPlanID.Reset()
+				if err := s.SopPlanID.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"sop_plan_id\"")
+			}
+		case "sop_plan_number":
+			if err := func() error {
+				s.SopPlanNumber.Reset()
+				if err := s.SopPlanNumber.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"sop_plan_number\"")
+			}
 		case "materials_planned":
 			if err := func() error {
 				s.MaterialsPlanned.Reset()
@@ -223011,7 +223062,7 @@ func (s *MrpRun) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"error\"")
 			}
 		case "lines":
-			requiredBitSet[2] |= 1 << 2
+			requiredBitSet[2] |= 1 << 5
 			if err := func() error {
 				s.Lines = make([]MrpRunLine, 0)
 				if err := d.Arr(func(d *jx.Decoder) error {
@@ -223029,7 +223080,7 @@ func (s *MrpRun) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"lines\"")
 			}
 		case "replaced":
-			requiredBitSet[2] |= 1 << 3
+			requiredBitSet[2] |= 1 << 6
 			if err := func() error {
 				s.Replaced = make([]MrpRunReplaced, 0)
 				if err := d.Arr(func(d *jx.Decoder) error {
@@ -223057,8 +223108,8 @@ func (s *MrpRun) Decode(d *jx.Decoder) error {
 	var failures []validate.FieldError
 	for i, mask := range [3]uint8{
 		0b11011111,
-		0b00011111,
-		0b00001100,
+		0b01011111,
+		0b01100000,
 	} {
 		if result := (requiredBitSet[i] & mask) ^ mask; result != 0 {
 			// Mask only required fields and check equality to mask using XOR.
@@ -223247,6 +223298,24 @@ func (s *MrpRunLine) encodeFields(e *jx.Encoder) {
 		s.Demand.Encode(e)
 	}
 	{
+		if s.OrderDemand.Set {
+			e.FieldStart("order_demand")
+			s.OrderDemand.Encode(e)
+		}
+	}
+	{
+		if s.PlanQuantity.Set {
+			e.FieldStart("plan_quantity")
+			s.PlanQuantity.Encode(e)
+		}
+	}
+	{
+		if s.PlanDemand.Set {
+			e.FieldStart("plan_demand")
+			s.PlanDemand.Encode(e)
+		}
+	}
+	{
 		e.FieldStart("stock")
 		s.Stock.Encode(e)
 	}
@@ -223326,26 +223395,29 @@ func (s *MrpRunLine) encodeFields(e *jx.Encoder) {
 	}
 }
 
-var jsonFieldsNameOfMrpRunLine = [19]string{
+var jsonFieldsNameOfMrpRunLine = [22]string{
 	0:  "material_id",
 	1:  "material_number",
 	2:  "material_description",
 	3:  "reorder_point",
 	4:  "demand",
-	5:  "stock",
-	6:  "receipts",
-	7:  "shortage",
-	8:  "receipts_late",
-	9:  "lot_size",
-	10: "proposed",
-	11: "lots",
-	12: "lot_schedule",
-	13: "period_lot_date",
-	14: "requisition_id",
-	15: "requisition_number",
-	16: "planned_delivery_days",
-	17: "order_by",
-	18: "proposed_late",
+	5:  "order_demand",
+	6:  "plan_quantity",
+	7:  "plan_demand",
+	8:  "stock",
+	9:  "receipts",
+	10: "shortage",
+	11: "receipts_late",
+	12: "lot_size",
+	13: "proposed",
+	14: "lots",
+	15: "lot_schedule",
+	16: "period_lot_date",
+	17: "requisition_id",
+	18: "requisition_number",
+	19: "planned_delivery_days",
+	20: "order_by",
+	21: "proposed_late",
 }
 
 // Decode decodes MrpRunLine from json.
@@ -223413,8 +223485,38 @@ func (s *MrpRunLine) Decode(d *jx.Decoder) error {
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"demand\"")
 			}
+		case "order_demand":
+			if err := func() error {
+				s.OrderDemand.Reset()
+				if err := s.OrderDemand.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"order_demand\"")
+			}
+		case "plan_quantity":
+			if err := func() error {
+				s.PlanQuantity.Reset()
+				if err := s.PlanQuantity.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"plan_quantity\"")
+			}
+		case "plan_demand":
+			if err := func() error {
+				s.PlanDemand.Reset()
+				if err := s.PlanDemand.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"plan_demand\"")
+			}
 		case "stock":
-			requiredBitSet[0] |= 1 << 5
+			requiredBitSet[1] |= 1 << 0
 			if err := func() error {
 				if err := s.Stock.Decode(d); err != nil {
 					return err
@@ -223424,7 +223526,7 @@ func (s *MrpRunLine) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"stock\"")
 			}
 		case "receipts":
-			requiredBitSet[0] |= 1 << 6
+			requiredBitSet[1] |= 1 << 1
 			if err := func() error {
 				if err := s.Receipts.Decode(d); err != nil {
 					return err
@@ -223434,7 +223536,7 @@ func (s *MrpRunLine) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"receipts\"")
 			}
 		case "shortage":
-			requiredBitSet[0] |= 1 << 7
+			requiredBitSet[1] |= 1 << 2
 			if err := func() error {
 				if err := s.Shortage.Decode(d); err != nil {
 					return err
@@ -223454,7 +223556,7 @@ func (s *MrpRunLine) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"receipts_late\"")
 			}
 		case "lot_size":
-			requiredBitSet[1] |= 1 << 1
+			requiredBitSet[1] |= 1 << 4
 			if err := func() error {
 				v, err := d.Str()
 				s.LotSize = string(v)
@@ -223466,7 +223568,7 @@ func (s *MrpRunLine) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"lot_size\"")
 			}
 		case "proposed":
-			requiredBitSet[1] |= 1 << 2
+			requiredBitSet[1] |= 1 << 5
 			if err := func() error {
 				if err := s.Proposed.Decode(d); err != nil {
 					return err
@@ -223572,8 +223674,8 @@ func (s *MrpRunLine) Decode(d *jx.Decoder) error {
 	// Validate required fields.
 	var failures []validate.FieldError
 	for i, mask := range [3]uint8{
-		0b11111111,
-		0b00000110,
+		0b00011111,
+		0b00110111,
 		0b00000000,
 	} {
 		if result := (requiredBitSet[i] & mask) ^ mask; result != 0 {
@@ -224031,10 +224133,17 @@ func (s *MrpRunStart) encodeFields(e *jx.Encoder) {
 		e.FieldStart("plant_id")
 		json.EncodeUUID(e, s.PlantID)
 	}
+	{
+		if s.SopPlanDemand.Set {
+			e.FieldStart("sop_plan_demand")
+			s.SopPlanDemand.Encode(e)
+		}
+	}
 }
 
-var jsonFieldsNameOfMrpRunStart = [1]string{
+var jsonFieldsNameOfMrpRunStart = [2]string{
 	0: "plant_id",
+	1: "sop_plan_demand",
 }
 
 // Decode decodes MrpRunStart from json.
@@ -224043,6 +224152,7 @@ func (s *MrpRunStart) Decode(d *jx.Decoder) error {
 		return errors.New("invalid: unable to decode MrpRunStart to nil")
 	}
 	var requiredBitSet [1]uint8
+	s.setDefaults()
 
 	if err := d.ObjBytes(func(d *jx.Decoder, k []byte) error {
 		switch string(k) {
@@ -224057,6 +224167,16 @@ func (s *MrpRunStart) Decode(d *jx.Decoder) error {
 				return nil
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"plant_id\"")
+			}
+		case "sop_plan_demand":
+			if err := func() error {
+				s.SopPlanDemand.Reset()
+				if err := s.SopPlanDemand.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"sop_plan_demand\"")
 			}
 		default:
 			return errors.Errorf("unexpected field %q", k)

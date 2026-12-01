@@ -2405,6 +2405,29 @@ plan's value or deviation (the consensus plan's approval is S2n2).
   owner is asked whether a run should). A version is never created
   submitted (`sop_plan_created`). **Walkthrough:** step 159,
   `step_sop_review`.
+- **S2n3 the approved plan as a planning run's demand** (lane sopdemand,
+  batch 108S, 2026-12-01; product owner 2026-11-30, the first depth-phase
+  slice; ADR-0084 As built, the S&OP plan as demand). **Adds:**
+  `MrpRunStart.sop_plan_demand`; a run so started names its company's
+  version fixed last (`MrpRun.sop_plan_id`, `sop_plan_number`) and counts
+  what it gives each planned material at the plant as demand beside the
+  orders: each line's consensus split over the group's materials and
+  plants by the review's forecast (`mrp.sop_plan_split`, written by every
+  review; evenly where the line's forecast is nothing), each month not
+  ended due on its first day in the horizon (the run's day when later),
+  less the confirmed sales and intercompany orders due in it and, in the
+  run's month, the goods issues since its first day, never below nothing.
+  Lines give `plan_quantity`, `plan_demand` and `order_demand`; problem
+  `mrp.sop_plan_not_split` (a version reviewed before splits were kept);
+  migration 000532. **Acceptance:** an approved plan's months are demand,
+  consumed by the orders of the same month and never counted twice; a run
+  without the option, or of a company that fixed no version, plans as
+  before; a finished run keeps the version and quantities it read.
+  **Walkthrough:** step 159, `step_sop_review`: Toronto's run with the
+  approved plan, Sally's order of 50 consuming 50 of the hinge's first
+  month's 80. **Later:** consumption across periods (backward and
+  forward), plan demand per customer, planning strategies, other splits of
+  a group's plan (by history, fixed proportions, by hand).
 
 ### S2o SAP migration of the material master (pilot)
 

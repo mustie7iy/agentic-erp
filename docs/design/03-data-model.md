@@ -7833,7 +7833,13 @@ erDiagram
   below zero, and a failed one its problem (`run_outcome`,
   `run_*_check`). Once it ended it changes no more, and its company,
   plant and Operation never (`run_ended_fixed`, a trigger). Lists read by
-  `run_by_created_at`.
+  `run_by_created_at`. Since 000532 (the S&OP plan as demand, S2n3) it
+  says whether it was started to count the approved S&OP plan as demand
+  (`sop_plan_demand`, false by default) and names the version it counts
+  (`sop_plan_id`), only then (`run_sop_plan_demand`), a fixed version
+  (`run_sop_plan`, a trigger) of its own company (`run_sop_plan_fkey` by
+  company and id, `sop_plan_company_key`); neither changes once written
+  (the same trigger).
 - `mrp.run_line`: a completed run's line per material planned
   (`run_line_run_fkey`), in its base unit (`run_line_uom_fkey`): the
   reorder point, demand, stock, receipts and shortage, none below zero
@@ -7859,7 +7865,12 @@ erDiagram
   the proposal cannot arrive in time, above zero, not above what was
   proposed and only with an order-by day (`proposed_late`,
   `run_line_proposed_late`); null without a planned delivery time and
-  before 000527. Insert-only (`run_line_immutable`).
+  before 000527. Since 000532, on a run that read an S&OP plan, what the
+  plan gave the material (`plan_quantity`) and what of it the run counted
+  as demand after consumption (`plan_demand`), both or neither, the demand
+  not below zero nor above the plan's quantity or the line's demand
+  (`run_line_plan_demand`); null on the other runs' lines. Insert-only
+  (`run_line_immutable`).
 - `mrp.run_line_lot` (migration 000506, period lot sizes): a lot a
   period-sized line proposed (`run_line_lot_line_fkey`), numbered 1 to
   100 (`run_line_lot_no_check`) within the line's lots, of a line sized
@@ -7889,6 +7900,8 @@ group, base unit and month, and the consensus a planner fixes.
 ```mermaid
 erDiagram
   sop_plan ||--|{ sop_plan_line : "lines"
+  sop_plan_line ||--|{ sop_plan_split : "by material and plant"
+  sop_plan |o--o{ run : "read as demand"
   sop_plan { uuid id PK
     uuid legal_entity_id "tenancy"
     integer number "from 1, once per company"
@@ -7915,6 +7928,13 @@ erDiagram
     numeric stock_transports "first month: in transit"
     numeric proposals "first month"
     numeric consensus "changes while a draft" }
+  sop_plan_split { uuid plan_id PK
+    uuid plant_id PK "tenancy"
+    uuid material_id PK "materials"
+    date month PK
+    text material_group "its line's"
+    text uom_code "its line's"
+    numeric forecast "the review's, 0 or more" }
 ```
 
 - `mrp.sop_plan`: a version of a company numbered from 1, once per
@@ -7939,5 +7959,13 @@ erDiagram
   alone, only its consensus changes, and only while its version is a
   draft (not while submitted); no line is deleted (`sop_plan_line_fixed`, a trigger). The application updates
   the consensus alone.
+- `mrp.sop_plan_split` (migration 000532, the S&OP plan as demand,
+  S2n3): a line's (`sop_plan_split_line_fkey`) forecast of one material
+  at one plant as the review counted it, zero or more
+  (`sop_plan_split_forecast_check`), once per material, plant and month;
+  written with its draft version and never changed or deleted
+  (`sop_plan_split_written`, a trigger; insert-only grants). A run
+  splits the line's consensus by it, reading its plant's materials by the
+  key and the line's sum by `sop_plan_split_by_line`.
 - Permissions `mrp.sop.read` and `mrp.sop.write`; `mrp.sop.approve`, an
   approval permission (S2n2, migration 000494).

@@ -171,7 +171,7 @@ func (e *Endpoints) StartSop(ctx context.Context, in SopInput) (SopPlan, error) 
 	if err != nil {
 		return SopPlan{}, fmt.Errorf("mrp: day of company %s: %w", le.Code, err)
 	}
-	lines, err := e.countReview(ctx, tx, le, day.Date, months)
+	lines, splits, err := e.countReview(ctx, tx, le, day.Date, months)
 	if err != nil {
 		return SopPlan{}, err
 	}
@@ -184,6 +184,9 @@ func (e *Endpoints) StartSop(ctx context.Context, in SopInput) (SopPlan, error) 
 		return SopPlan{}, fmt.Errorf("mrp: S&OP plan of company %s: %w", le.Code, err)
 	}
 	if err := writeSopLines(ctx, tx, p.TenantID, id, lines); err != nil {
+		return SopPlan{}, err
+	}
+	if err := writeSopSplits(ctx, tx, p.TenantID, id, b, splits); err != nil {
 		return SopPlan{}, err
 	}
 	out, err := loadSop(ctx, tx, id, false)
@@ -217,6 +220,22 @@ func writeSopLines(ctx context.Context, tx pgx.Tx, tenant, plan uuid.UUID, lines
 			$14::text[], $15::text[]) AS t(g, u, m, f, l, n, fc, so, st, po, tr, pr, co)`,
 		tenant, plan, groups, units, days[0], days[1], days[2], nums, q[0], q[1], q[2], q[3], q[4], q[5], q[6])
 	return errs.Wrapf(err, "mrp: lines of S&OP plan %s", plan)
+}
+
+// writeSopSplits writes the lines' splits by material and plant, each of
+// the month of the horizon's buckets it counted (plandemand.go).
+func writeSopSplits(ctx context.Context, tx pgx.Tx, tenant, plan uuid.UUID, months []bucket, splits []split) error {
+	n := len(splits)
+	groups, units, forecasts := make([]string, n), make([]string, n), make([]string, n)
+	days, plants, ms := make([]time.Time, n), make([]uuid.UUID, n), make([]uuid.UUID, n)
+	for i, x := range splits {
+		groups[i], units[i], days[i], plants[i], ms[i] = x.group.name, x.group.unit, months[x.month].month, x.plant, x.material
+		forecasts[i] = money.PlainQuantity(x.forecast)
+	}
+	_, err := tx.Exec(ctx, `INSERT INTO mrp.sop_plan_split (tenant_id, plan_id, material_group, uom_code, month, plant_id, material_id, forecast)
+		SELECT $1, $2, g, u, m, p, x, f::numeric FROM unnest($3::text[], $4::text[], $5::date[], $6::uuid[], $7::uuid[], $8::text[]) AS t(g, u, m, p, x, f)`,
+		tenant, plan, groups, units, days, plants, ms, forecasts)
+	return errs.Wrapf(err, "mrp: splits of S&OP plan %s", plan)
 }
 
 // draft reads a version under its row lock at the caller's version (412

@@ -86481,6 +86481,15 @@ type MrpRun struct {
 	OperationID uuid.UUID `json:"operation_id"`
 	// The company's day it planned on; absent until it completed.
 	RunDate OptDate `json:"run_date"`
+	// Whether it was started to count the approved S&OP plan as demand (`MrpRunStart.sop_plan_demand`);
+	// false on a run before.
+	SopPlanDemand bool `json:"sop_plan_demand"`
+	// The approved S&OP plan version it counts as demand (`GET /v1/sop-plans/{id}`): its company's version
+	// fixed last when it was started. Absent without `sop_plan_demand`, or where the company had fixed
+	// none (the run then planned by its orders alone).
+	SopPlanID OptUUID `json:"sop_plan_id"`
+	// That version's number in its company.
+	SopPlanNumber OptInt32 `json:"sop_plan_number"`
 	// The materials it planned; absent until it completed.
 	MaterialsPlanned OptInt32 `json:"materials_planned"`
 	// The requisitions it proposed; absent until it completed.
@@ -86563,6 +86572,21 @@ func (s *MrpRun) GetOperationID() uuid.UUID {
 // GetRunDate returns the value of RunDate.
 func (s *MrpRun) GetRunDate() OptDate {
 	return s.RunDate
+}
+
+// GetSopPlanDemand returns the value of SopPlanDemand.
+func (s *MrpRun) GetSopPlanDemand() bool {
+	return s.SopPlanDemand
+}
+
+// GetSopPlanID returns the value of SopPlanID.
+func (s *MrpRun) GetSopPlanID() OptUUID {
+	return s.SopPlanID
+}
+
+// GetSopPlanNumber returns the value of SopPlanNumber.
+func (s *MrpRun) GetSopPlanNumber() OptInt32 {
+	return s.SopPlanNumber
 }
 
 // GetMaterialsPlanned returns the value of MaterialsPlanned.
@@ -86663,6 +86687,21 @@ func (s *MrpRun) SetOperationID(val uuid.UUID) {
 // SetRunDate sets the value of RunDate.
 func (s *MrpRun) SetRunDate(val OptDate) {
 	s.RunDate = val
+}
+
+// SetSopPlanDemand sets the value of SopPlanDemand.
+func (s *MrpRun) SetSopPlanDemand(val bool) {
+	s.SopPlanDemand = val
+}
+
+// SetSopPlanID sets the value of SopPlanID.
+func (s *MrpRun) SetSopPlanID(val OptUUID) {
+	s.SopPlanID = val
+}
+
+// SetSopPlanNumber sets the value of SopPlanNumber.
+func (s *MrpRun) SetSopPlanNumber(val OptInt32) {
+	s.SopPlanNumber = val
 }
 
 // SetMaterialsPlanned sets the value of MaterialsPlanned.
@@ -86772,8 +86811,22 @@ type MrpRunLine struct {
 	ReorderPoint Quantity `json:"reorder_point"`
 	// What the plant's confirmed sales orders ordered and have not delivered, and the ordered quantities
 	// of the intercompany purchase orders it supplies that are not closed, cancelled or issued and of the
-	// stock transport orders within the company from it that are not issued.
+	// stock transport orders within the company from it that are not issued; on a run that read an S&OP
+	// plan, with the plan's quantity the orders did not consume (`plan_demand`).
 	Demand Quantity `json:"demand"`
+	// What of `demand` is the orders': `demand` less `plan_demand`. Present on the lines of a run that
+	// read an S&OP plan (`MrpRun.sop_plan_id`); on the other lines all of `demand` is the orders'.
+	OrderDemand OptQuantity `json:"order_demand"`
+	// What the S&OP plan the run read gives the material at the plant in the months that had not ended on
+	// the run's day: each month's consensus of its group split by the forecast the review counted of the
+	// material there, rounded up to six decimals; zero for a material the plan has nothing of at the
+	// plant. Present on the lines of a run that read a plan.
+	PlanQuantity OptQuantity `json:"plan_quantity"`
+	// What of `plan_quantity` the run counted as demand: each month's quantity less the orders due in it
+	// and, in the month of the run's day, the goods issues since its first day, never below nothing; dated
+	// at the month's first day in the plan's horizon, or the run's day when that is later. Part of
+	// `demand`. Present on the lines of a run that read a plan.
+	PlanDemand OptQuantity `json:"plan_demand"`
 	// The plant's stock at its storage locations.
 	Stock Quantity `json:"stock"`
 	// The plant's open receipts, whenever due: purchase orders' open quantities, the quantities of the
@@ -86857,6 +86910,21 @@ func (s *MrpRunLine) GetReorderPoint() Quantity {
 // GetDemand returns the value of Demand.
 func (s *MrpRunLine) GetDemand() Quantity {
 	return s.Demand
+}
+
+// GetOrderDemand returns the value of OrderDemand.
+func (s *MrpRunLine) GetOrderDemand() OptQuantity {
+	return s.OrderDemand
+}
+
+// GetPlanQuantity returns the value of PlanQuantity.
+func (s *MrpRunLine) GetPlanQuantity() OptQuantity {
+	return s.PlanQuantity
+}
+
+// GetPlanDemand returns the value of PlanDemand.
+func (s *MrpRunLine) GetPlanDemand() OptQuantity {
+	return s.PlanDemand
 }
 
 // GetStock returns the value of Stock.
@@ -86952,6 +87020,21 @@ func (s *MrpRunLine) SetReorderPoint(val Quantity) {
 // SetDemand sets the value of Demand.
 func (s *MrpRunLine) SetDemand(val Quantity) {
 	s.Demand = val
+}
+
+// SetOrderDemand sets the value of OrderDemand.
+func (s *MrpRunLine) SetOrderDemand(val OptQuantity) {
+	s.OrderDemand = val
+}
+
+// SetPlanQuantity sets the value of PlanQuantity.
+func (s *MrpRunLine) SetPlanQuantity(val OptQuantity) {
+	s.PlanQuantity = val
+}
+
+// SetPlanDemand sets the value of PlanDemand.
+func (s *MrpRunLine) SetPlanDemand(val OptQuantity) {
+	s.PlanDemand = val
 }
 
 // SetStock sets the value of Stock.
@@ -87157,6 +87240,10 @@ func (s *MrpRunReplaced) SetMaterialNumber(val string) {
 type MrpRunStart struct {
 	// The plant to plan.
 	PlantID uuid.UUID `json:"plant_id"`
+	// Count the company's approved S&OP consensus plan (the version fixed last) as demand beside the
+	// orders, each month's quantity consumed by the orders due in it (`startMrpRun`). Without it, or where
+	// the company has fixed no version, the run plans by its orders alone.
+	SopPlanDemand OptBool `json:"sop_plan_demand"`
 }
 
 // GetPlantID returns the value of PlantID.
@@ -87164,9 +87251,19 @@ func (s *MrpRunStart) GetPlantID() uuid.UUID {
 	return s.PlantID
 }
 
+// GetSopPlanDemand returns the value of SopPlanDemand.
+func (s *MrpRunStart) GetSopPlanDemand() OptBool {
+	return s.SopPlanDemand
+}
+
 // SetPlantID sets the value of PlantID.
 func (s *MrpRunStart) SetPlantID(val uuid.UUID) {
 	s.PlantID = val
+}
+
+// SetSopPlanDemand sets the value of SopPlanDemand.
+func (s *MrpRunStart) SetSopPlanDemand(val OptBool) {
+	s.SopPlanDemand = val
 }
 
 // NewNilDateTime returns new NilDateTime with value set to v.
