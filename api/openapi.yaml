@@ -13952,7 +13952,7 @@ paths:
       tags:
         - procurement
       summary: Compare an RFQ's quotations
-      description: "The comparison of one RFQ's quotations by price (ADR-0069 §7), computed on each read and stored nowhere: one row per supplier invited, with its quotation's total and its price and amount of each RFQ item. A quotation that prices every RFQ item and is valid on the legal entity's date today in its company's time zone (`as_of`) is ranked by its total, the lowest first; equal totals share a rank and stand in the order the suppliers were invited. After the ranked rows come the quotations that are not ranked, in the order invited: one that leaves RFQ items out (`complete` false, `unquoted_item_nos` naming them) and one whose `valid_until` is before `as_of` (`expired`). Last come the suppliers invited that have no quotation (`answered` false). Amounts are compared exactly, in the currency's minor units. Of each RFQ item the lowest amount among the quotations not expired is given (`items[].lowest_amount`), and every price at that amount is marked (`lowest`), also in a quotation that is not ranked for leaving other items out. The comparison is not paged: its rows are bounded by the suppliers an RFQ can invite (100) and each row's prices by the items an RFQ can hold (1,000), the bounds of a page of `rfqs/{id}/quotations`. An RFQ of a legal entity the caller cannot act in is answered as missing (404)."
+      description: "The comparison of one RFQ's quotations by price (ADR-0069 §7), computed on each read and stored nowhere: one row per supplier invited, with its quotation's total and its price and amount of each RFQ item. A quotation that prices every RFQ item and is valid on the legal entity's date today in its company's time zone (`as_of`) is ranked by its total, the lowest first; equal totals share a rank and stand in the order the suppliers were invited. After the ranked rows come the quotations that are not ranked, in the order invited: one that leaves RFQ items out (`complete` false, `unquoted_item_nos` naming them) and one whose `valid_until` is before `as_of` (`expired`). Last come the suppliers invited that have no quotation (`answered` false). Amounts are compared exactly, in the currency's minor units. Of each RFQ item the lowest amount among the quotations not expired is given (`items[].lowest_amount`), and every price at that amount is marked (`lowest`), also in a quotation that is not ranked for leaving other items out. Beside each RFQ item of a material (T82i) stand two reference prices, read only: the last purchase price, the item of the material on the legal entity's purchase order with the latest order date up to `as_of` that is released or closed (not an intercompany stock transport order, whose price is a transfer price), in its own currency and unit (`items[].last_purchase`); and the best contract price, the lowest price per unit among the items of the material in the RFQ item's unit on the legal entity's active contracts and scheduling agreements of any supplier in the RFQ's currency valid on `as_of`, the ones a purchase order of the RFQ's currency could be placed against that day (`items[].contract_price`). Each is absent when there is none, and for an RFQ item without a material. Each quoted price is set against them in percent of the reference price per unit, (quoted ÷ price unit − reference ÷ its price unit) × 100 ÷ (reference ÷ its price unit), two decimals rounded half away from zero, negative below it (`prices[].last_purchase_difference_percent`, `prices[].contract_difference_percent`); the difference to the last purchase price is given only where its currency is the RFQ's and its unit the RFQ item's (no amount is converted) and its price is above zero. The references are shown only to a caller who may read purchase orders (`procurement.order.read`) and contracts (`procurement.contract.read`) respectively, as those reads require; `last_purchase_shown` and `contract_price_shown` say whether they were looked for. They change nothing in the ranking. The comparison is not paged: its rows are bounded by the suppliers an RFQ can invite (100) and each row's prices by the items an RFQ can hold (1,000), the bounds of a page of `rfqs/{id}/quotations`. An RFQ of a legal entity the caller cannot act in is answered as missing (404)."
       x-permission: procurement.rfq.read
       x-problem-codes:
         - config.not_bootstrapped
@@ -60182,6 +60182,16 @@ components:
         lowest_amount:
           $ref: "#/components/schemas/Money"
           description: "The lowest amount (quantity × unit price ÷ price unit) quoted for the item by a quotation that is not expired; absent when none prices it."
+        material_id:
+          type: string
+          format: uuid
+          description: "The RFQ item's material (materials context); absent for an item named by its key alone, which has no reference prices."
+        last_purchase:
+          $ref: "#/components/schemas/RfqComparisonLastPurchase"
+          description: "The material's last purchase price in the legal entity (T82i); absent when it was never ordered, for an item without a material, and when `last_purchase_shown` is false."
+        contract_price:
+          $ref: "#/components/schemas/RfqComparisonContractPrice"
+          description: "The material's best contract price in the RFQ's currency and the item's unit on `as_of` (T82i); absent when no valid contract prices it, for an item without a material, and when `contract_price_shown` is false."
       examples:
         - rfq_item_no: 1
           material_key: CHAIR-ERGO-01
@@ -60192,6 +60202,162 @@ components:
           lowest_amount:
             amount: "16500.00"
             currency: EUR
+          material_id: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d61"
+          last_purchase:
+            purchase_order_id: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d62"
+            purchase_order_document_number: PO100004
+            item_no: 1
+            order_date: "2026-09-14"
+            supplier_id: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d58"
+            supplier_number: BP90000002
+            supplier_name: Cabot Components
+            unit_price:
+              amount: "430.00"
+              currency: EUR
+            price_unit: 1
+            unit: EA
+          contract_price:
+            contract_id: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d63"
+            contract_document_number: CT100002
+            item_no: 1
+            supplier_id: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d58"
+            supplier_number: BP90000002
+            supplier_name: Cabot Components
+            unit_price:
+              amount: "400.00"
+              currency: EUR
+            price_unit: 1
+            valid_from: "2026-01-01"
+            valid_to: "2026-12-31"
+    RfqComparisonLastPurchase:
+      type: object
+      description: "An RFQ item's material's last purchase price in the RFQ's legal entity (T82i): the item of the material on the legal entity's purchase order with the latest order date up to the comparison's `as_of` (then the order created last, then its first such item) that is released or closed; draft, waiting, cancelled and intercompany stock transport orders and removed items are not purchases. In the order's currency and unit, which may differ from the RFQ's."
+      required:
+        - purchase_order_id
+        - purchase_order_document_number
+        - item_no
+        - order_date
+        - supplier_id
+        - supplier_number
+        - supplier_name
+        - unit_price
+        - price_unit
+        - unit
+      properties:
+        purchase_order_id:
+          type: string
+          format: uuid
+          description: The purchase order.
+        purchase_order_document_number:
+          type: string
+          description: The purchase order's document number.
+        item_no:
+          type: integer
+          format: int32
+          description: The order item's number.
+        order_date:
+          type: string
+          format: date
+          description: The order's date.
+        supplier_id:
+          type: string
+          format: uuid
+          description: The order's supplier (business partner id).
+        supplier_number:
+          type: string
+          description: The business partner's number.
+        supplier_name:
+          type: string
+          description: The business partner's name.
+        unit_price:
+          $ref: "#/components/schemas/Money"
+          description: "The order item's price per `price_unit` of `unit`, in the order's currency."
+        price_unit:
+          type: integer
+          format: int32
+          description: Quantity the unit price refers to.
+        unit:
+          type: string
+          description: The order item's unit of measure.
+      additionalProperties: false
+      examples:
+        - purchase_order_id: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d62"
+          purchase_order_document_number: PO100004
+          item_no: 1
+          order_date: "2026-09-14"
+          supplier_id: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d58"
+          supplier_number: BP90000002
+          supplier_name: Cabot Components
+          unit_price:
+            amount: "430.00"
+            currency: EUR
+          price_unit: 1
+          unit: EA
+    RfqComparisonContractPrice:
+      type: object
+      description: "An RFQ item's material's best contract price (T82i): of the items of the material in the RFQ item's unit on the RFQ's legal entity's active contracts and scheduling agreements of any supplier, in the RFQ's currency and valid on the comparison's `as_of`, the one with the lowest price per unit (then the lowest contract number, then item number). Contracts in another currency or unit are not compared: no amount is converted."
+      required:
+        - contract_id
+        - contract_document_number
+        - item_no
+        - supplier_id
+        - supplier_number
+        - supplier_name
+        - unit_price
+        - price_unit
+        - valid_from
+        - valid_to
+      properties:
+        contract_id:
+          type: string
+          format: uuid
+          description: The contract or scheduling agreement.
+        contract_document_number:
+          type: string
+          description: Its document number.
+        item_no:
+          type: integer
+          format: int32
+          description: The contract item's number.
+        supplier_id:
+          type: string
+          format: uuid
+          description: The contract's supplier (business partner id).
+        supplier_number:
+          type: string
+          description: The business partner's number.
+        supplier_name:
+          type: string
+          description: The business partner's name.
+        unit_price:
+          $ref: "#/components/schemas/Money"
+          description: "The contract item's price per `price_unit` of the RFQ item's unit, in the RFQ's currency."
+        price_unit:
+          type: integer
+          format: int32
+          description: Quantity the unit price refers to.
+        valid_from:
+          type: string
+          format: date
+          description: The first day the contract is valid.
+        valid_to:
+          type: string
+          format: date
+          description: The last day the contract is valid.
+      additionalProperties: false
+      examples:
+        - contract_id: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d63"
+          contract_document_number: CT100002
+          item_no: 1
+          supplier_id: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d58"
+          supplier_number: BP90000002
+          supplier_name: Cabot Components
+          unit_price:
+            amount: "400.00"
+            currency: EUR
+          price_unit: 1
+          valid_from: "2026-01-01"
+          valid_to: "2026-12-31"
     RfqComparisonPrice:
       type: object
       description: "A supplier's price of one RFQ item in the comparison."
@@ -60219,6 +60385,12 @@ components:
         lowest:
           type: boolean
           description: "Whether the amount is the lowest quoted for the RFQ item among the quotations not expired; several quotations at the same amount are all marked."
+        last_purchase_difference_percent:
+          $ref: "#/components/schemas/Decimal"
+          description: "How far the quoted price per unit is above the item's last purchase price per unit (`items[].last_purchase`), in percent of that price, two decimals rounded half away from zero, negative below it (T82i); absent without a last purchase price, where its currency is not the RFQ's or its unit not the RFQ item's, and where it is zero."
+        contract_difference_percent:
+          $ref: "#/components/schemas/Decimal"
+          description: "How far the quoted price per unit is above the item's best contract price per unit (`items[].contract_price`), in percent of that price, two decimals rounded half away from zero, negative below it (T82i); absent without a contract price."
       examples:
         - rfq_item_no: 1
           unit_price:
@@ -60229,6 +60401,8 @@ components:
             amount: "16500.00"
             currency: EUR
           lowest: true
+          last_purchase_difference_percent: "-4.07"
+          contract_difference_percent: "3.13"
     RfqComparisonSupplier:
       type: object
       description: "A supplier invited to an RFQ in the comparison, with its quotation when it has one."
@@ -60340,6 +60514,8 @@ components:
         - invited_count
         - answered_count
         - ranked_count
+        - last_purchase_shown
+        - contract_price_shown
         - items
         - suppliers
       properties:
@@ -60362,7 +60538,7 @@ components:
           description: The legal entity's name.
         currency:
           type: string
-          description: "The RFQ's currency, which every amount of the comparison is in."
+          description: "The RFQ's currency, which every amount of the comparison is in but a last purchase price, in its order's currency."
           pattern: "^[A-Z]{3}$"
           example: EUR
         status:
@@ -60392,6 +60568,12 @@ components:
           type: integer
           format: int32
           description: "The number of quotations ranked: complete and not expired."
+        last_purchase_shown:
+          type: boolean
+          description: "Whether the items' last purchase prices were looked for (T82i): only for a caller who may read purchase orders (`procurement.order.read`); when false, no item has a `last_purchase` and no price a `last_purchase_difference_percent`."
+        contract_price_shown:
+          type: boolean
+          description: "Whether the items' best contract prices were looked for (T82i): only for a caller who may read contracts (`procurement.contract.read`); when false, no item has a `contract_price` and no price a `contract_difference_percent`."
         items:
           type: array
           items:
@@ -60415,6 +60597,8 @@ components:
           invited_count: 2
           answered_count: 1
           ranked_count: 1
+          last_purchase_shown: true
+          contract_price_shown: true
           items:
             - rfq_item_no: 1
               material_key: CHAIR-ERGO-01

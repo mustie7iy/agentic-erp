@@ -70717,10 +70717,26 @@ func (s *Server) handleGetRfqRequest(args [1]string, argsEscaped bool, w http.Re
 // come the suppliers invited that have no quotation (`answered` false). Amounts are compared exactly,
 // in the currency's minor units. Of each RFQ item the lowest amount among the quotations not expired
 // is given (`items[].lowest_amount`), and every price at that amount is marked (`lowest`), also in a
-// quotation that is not ranked for leaving other items out. The comparison is not paged: its rows are
-// bounded by the suppliers an RFQ can invite (100) and each row's prices by the items an RFQ can hold
-// (1,000), the bounds of a page of `rfqs/{id}/quotations`. An RFQ of a legal entity the caller cannot
-// act in is answered as missing (404).
+// quotation that is not ranked for leaving other items out. Beside each RFQ item of a material (T82i)
+// stand two reference prices, read only: the last purchase price, the item of the material on the
+// legal entity's purchase order with the latest order date up to `as_of` that is released or closed
+// (not an intercompany stock transport order, whose price is a transfer price), in its own currency
+// and unit (`items[].last_purchase`); and the best contract price, the lowest price per unit among the
+// items of the material in the RFQ item's unit on the legal entity's active contracts and scheduling
+// agreements of any supplier in the RFQ's currency valid on `as_of`, the ones a purchase order of the
+// RFQ's currency could be placed against that day (`items[].contract_price`). Each is absent when
+// there is none, and for an RFQ item without a material. Each quoted price is set against them in
+// percent of the reference price per unit, (quoted ÷ price unit − reference ÷ its price unit) ×
+// 100 ÷ (reference ÷ its price unit), two decimals rounded half away from zero, negative below it
+// (`prices[].last_purchase_difference_percent`, `prices[].contract_difference_percent`); the
+// difference to the last purchase price is given only where its currency is the RFQ's and its unit the
+// RFQ item's (no amount is converted) and its price is above zero. The references are shown only to a
+// caller who may read purchase orders (`procurement.order.read`) and contracts
+// (`procurement.contract.read`) respectively, as those reads require; `last_purchase_shown` and
+// `contract_price_shown` say whether they were looked for. They change nothing in the ranking. The
+// comparison is not paged: its rows are bounded by the suppliers an RFQ can invite (100) and each
+// row's prices by the items an RFQ can hold (1,000), the bounds of a page of `rfqs/{id}/quotations`.
+// An RFQ of a legal entity the caller cannot act in is answered as missing (404).
 //
 // GET /v1/rfqs/{id}/comparison
 func (s *Server) handleGetRfqComparisonRequest(args [1]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {

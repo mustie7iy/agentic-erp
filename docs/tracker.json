@@ -5133,9 +5133,16 @@
         "c": []
        },
        {
+        "s": "D",
+        "t": "The buyer reads the comparison of an RFQ's quotations with each item of a material against its last purchase price in the company (the order, its date, supplier and price in its own currency and unit) and its best valid contract price in the RFQ's currency and unit, each quoted price with its difference to them in percent where the currency and unit match; read-only, the ranking unchanged, each reference shown only to a caller who may read purchase orders or contracts",
+        "r": "T82i · docs/design/adr/0069-sourcing-rfq-to-award.md As built T82i · no migration · internal/procurement/rfq_reference.go, rfq_comparison.go, rfq_api.go · money.PriceDifferencePercent · GET /v1/rfqs/{id}/comparison last_purchase, contract_price, *_difference_percent, *_shown · TestRFQReferencePrices, TestRFQReferencePricesShownTo, TestRFQReferencePricesDatabaseFailures, TestRFQComparisonBudget · walkthrough step_rfq_reference_prices",
+        "src": "split:T82c · adr:ADR-0069",
+        "c": []
+       },
+       {
         "s": "T",
-        "t": "later: bid comparison variants: criteria other than price and their weights, comparison against the last purchase price and the contract price, total cost of ownership, export of the comparison (after 1 December 2026: depth phase, not to be picked up before)",
-        "r": "docs/design/plan-breadth-week2.md §T82c, Later",
+        "t": "later: bid comparison variants: criteria other than price and their weights, total cost of ownership, export of the comparison, reference prices converted from another currency or unit (after 1 December 2026: depth phase, not to be picked up before)",
+        "r": "docs/design/plan-breadth-week2.md §T82c, Later · ADR-0069 As built T82i",
         "src": "po:2026-11-10 · design:01 §1.2",
         "c": []
        }

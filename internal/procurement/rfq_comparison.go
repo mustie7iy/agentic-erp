@@ -47,6 +47,9 @@ type Comparison struct {
 	AsOf   time.Time
 	Lowest map[int32]money.Minor // by RFQ item number: the lowest amount a quotation not expired prices it at
 	Rows   []Compared
+	// Refs are the items' reference prices (T82i), read beside the
+	// quotations; they change nothing above.
+	Refs References
 }
 
 // compared is supplier s's row in the comparison of RFQ r on day asOf:
@@ -158,7 +161,8 @@ func quotationsOf(ctx context.Context, tx pgx.Tx, rfq uuid.UUID) ([]Quotation, e
 }
 
 // comparison compares the quotations of an RFQ the caller may read on its
-// legal entity's date today in its company's time zone.
+// legal entity's date today in its company's time zone, with its items'
+// reference prices that day.
 func (e *Endpoints) comparison(ctx context.Context, id uuid.UUID) (Comparison, error) {
 	tx, _, err := reqctx.Request(ctx)
 	if err != nil {
@@ -180,5 +184,10 @@ func (e *Endpoints) comparison(ctx context.Context, id uuid.UUID) (Comparison, e
 	if err != nil {
 		return Comparison{}, err
 	}
-	return compare(named[0], quotations, today)
+	c, err := compare(named[0], quotations, today)
+	if err != nil {
+		return Comparison{}, err
+	}
+	c.Refs, err = e.references(ctx, tx, named[0], today)
+	return c, err
 }

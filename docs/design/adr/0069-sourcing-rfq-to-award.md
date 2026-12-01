@@ -656,3 +656,98 @@ order as its award's result.
   requisition publishes `RequisitionReopened`, not only an award's; the
   RFQ keeps the cancelled order's id and number under the status
   `order_cancelled` rather than dropping them; the RFQ is not reopened.
+
+### T82i The comparison against the last purchase price and the contract price (no migration)
+
+One item of the "later: bid comparison variants" leaf (`plan-breadth-week2.md`
+§T82c, Later), taken in the depth phase (lanes of 1 December 2026). SAP's
+reference, from memory and not checked against a source in the lane: the
+price comparison of quotations (ME49) can show the last purchase order
+price of the material and the info record's price beside each quotation.
+
+- **API.** `GET /v1/rfqs/{id}/comparison` gains, on each RFQ item of a
+  material, `material_id`, `last_purchase` (the purchase order by id and
+  number, its item, order date, supplier by id, number and name, unit
+  price in the order's currency, price unit and unit) and
+  `contract_price` (the contract or scheduling agreement by id and
+  number, its item, supplier by id, number and name, unit price in the
+  RFQ's currency, price unit, validity); on each quoted price
+  `last_purchase_difference_percent` and `contract_difference_percent`;
+  and on the comparison `last_purchase_shown` and `contract_price_shown`.
+  Additive: optional fields and two booleans in a response.
+- **Last purchase price.** Of the items of the material on the RFQ's
+  legal entity's purchase orders, released or closed, dated up to
+  `as_of`, not removed, the one on the latest order date, then the order
+  created last, then its first such item. Draft and waiting orders are
+  not purchases yet; cancelled ones never were; an intercompany stock
+  transport order (S2i1) carries a transfer price between two companies
+  of the tenant, not a price paid to a supplier, and is left out. Shown
+  in its own currency and unit, with no conversion.
+- **Best contract price.** Of the items of the material in the RFQ item's
+  unit on the legal entity's active contracts and scheduling agreements
+  of any supplier in the RFQ's currency, valid on `as_of` (the contracts
+  `contractUsable` lets an order in that currency use that day), the one
+  with the lowest price per unit (`unit_price ÷ price_unit`, exact in
+  `numeric`), then the lowest contract number and item number. A
+  contract in another currency or unit cannot be ranked against the
+  others without a conversion and is not compared.
+- **Differences.** Each quoted price against each reference, per unit:
+  `money.PriceDifferencePercent`, (quoted ÷ its price unit − reference ÷
+  its price unit) × 100 ÷ (reference ÷ its price unit), two decimals
+  rounded half away from zero as `money.PercentOf` rounds, negative below
+  the reference. The difference to the last purchase price is given only
+  when its currency is the RFQ's and its unit the RFQ item's, and its
+  price is above zero (a percent of nothing has no value); a contract
+  price is in both by how it was read and above zero by
+  `contract_item`'s check. No amount is converted: no rate rule is added.
+- **Read-only, no ranking change.** The references are read beside the
+  quotations and stored nowhere; ranks, `lowest` and the award's rules
+  are unchanged (`TestRFQReferencePrices`, "the ranking"). The award
+  stays a person's.
+- **Permissions.** The comparison is read under `procurement.rfq.read`,
+  which no seeded role ties to the reads of orders or contracts, so the
+  last purchase price is looked for only when the caller may use
+  `procurement.order.read` and the contract price only when it may use
+  `procurement.contract.read` (`authz.MayUse`: held and not barred by a
+  segregation-of-duties rule), as those documents' own reads require; the
+  comparison is answered either way and `last_purchase_shown` /
+  `contract_price_shown` say which were looked for
+  (`TestRFQReferencePricesShownTo`). The suppliers of the references are
+  named as the comparison names those it invites (`partner.Payees.Names`).
+  The bid comparison agent reads the comparison as before; its role in
+  the walkthrough holds both reads, so it sees the references; its
+  instructions, tools and never list are unchanged (it computes no
+  difference and awards nothing).
+- **Code.** `internal/procurement/rfq_reference.go` (two queries, one per
+  kind, over all the RFQ's materials at once, each skipped for a caller
+  who may not read it and both for an RFQ without a material item; the
+  suppliers named in one call), wired in `rfq_comparison.go`
+  (`Comparison.Refs`) and shown in `rfq_api.go` (`referencesToAPI`);
+  `money.PriceDifferencePercent`. The last purchase price uses
+  `purchase_order_item_by_material` (000487); the contract price joins
+  the legal entity's active contracts to their items, no index added
+  (contracts are few beside order items).
+- **Budget.** `TestRFQComparisonBudget` now gives each of its 50 items a
+  material bought on five orders and priced on two contracts, so both
+  reads run with every comparison: median 36 ms, p95 43 ms at the default
+  scale on a machine at load 25-31, within the 150 ms p95 budget.
+- **Walkthrough.** `step_rfq_reference_prices` (a new step before the
+  close: step 60's RFQ is of items without a material, and the
+  walkthrough's materials exist only from step 122): Ben's RFQ for
+  brackets, quoted by Tyrell below the bracket's last purchase price and
+  above the best contract price; the comparison shows both references
+  and both differences.
+- **Defaults** (36-42, for the digest): the last purchase price is the
+  latest order's by order date up to `as_of` (then the order created
+  last), released or closed only, intercompany stock transport orders
+  left out, in its own currency and unit; the contract price is the
+  lowest per unit among active contracts and scheduling agreements of any
+  supplier in the RFQ's currency and item's unit, valid on `as_of` (the
+  comparison's day, not the RFQ's due date: a contract that ends before
+  the due date still prices what is bought today, and validity is judged
+  on `as_of` as the quotations' is); a difference is given only in the
+  same currency and unit, and not against a zero price; the references
+  are shown only to callers who may read orders and contracts
+  respectively; the reference suppliers are named by number and name as
+  the comparison's own suppliers are; an RFQ item named by its key alone
+  (no material) has no references (orders carry no key to match on).
