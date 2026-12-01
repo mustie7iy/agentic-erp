@@ -116,6 +116,15 @@ func TestOpenOrdersAreDueByTheCompanysDay(t *testing.T) {
 // rather than being left out or guessed.
 func TestSourceOpenOrderErrors(t *testing.T) {
 	m, _ := DefaultModel()
+	t.Run("a company without orders needs no date", func(t *testing.T) {
+		pages := validPages()
+		pages["/v1/sales-orders"] = []string{`{"items": []}`}
+		delete(pages, "/v1/legal-entities/le/today")
+		f, err := Source{API: fakeAPI(t, pages), Datasets: []string{openOrders}}.Facts(context.Background(), m, time.Now())
+		if err != nil || len(f.Tables[openOrders]) != 0 {
+			t.Errorf("got %v, %v; want no open order and no date asked for", f, err)
+		}
+	})
 	t.Run("without the company's date", func(t *testing.T) {
 		pages := validPages()
 		delete(pages, "/v1/legal-entities/le/today")

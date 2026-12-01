@@ -73,10 +73,11 @@ const companyZonesSQL = `SELECT coalesce(c->>'code', ''), coalesce(c->>'time_zon
 var errNotBootstrapped = errors.New("the tenant has no active configuration to tell its companies' dates by")
 
 func (r *run) openOrders(ctx context.Context, tx pgx.Tx) error {
-	dayOf, err := companyDays(ctx, tx, r.asOf)
+	companies, err := companyZones(ctx, tx)
 	if err != nil {
 		return err
 	}
+	dayOf := companyDays(companies, r.asOf)
 	var l openOrderRow
 	var due time.Time
 	var quantity, delivered string
@@ -85,7 +86,7 @@ func (r *run) openOrders(ctx context.Context, tx pgx.Tx) error {
 		&l.ItemKey, &l.AmountMinor, &quantity, &delivered, &l.Currency, &exponent}, func() (openOrderRow, string, error) {
 		row := l
 		l.ItemKey = nil // the scan may reuse a non-nil pointer, which row holds
-		today, err := dayOf(row.Company)
+		pastDue, err := dayOf(row.Company, due)
 		if err == nil {
 			// The database keeps what is delivered below what is ordered
 			// here, and an ordered quantity above zero: the remainder is in
@@ -95,16 +96,14 @@ func (r *run) openOrders(ctx context.Context, tx pgx.Tx) error {
 		if err != nil {
 			return row, "", fmt.Errorf("open order %s item %d: %w", row.OrderID, row.ItemNo, err)
 		}
-		row.DueDate, row.PastDue, row.Exponent = days(due), due.Before(today), int32(exponent)
+		row.DueDate, row.PastDue, row.Exponent = days(due), pastDue, int32(exponent)
 		return row, due.Format(monthLayout), nil
 	})
 }
 
-// companyDays tells each company's date at instant asOf, by its code, as
-// config.Config.CompanyDay does: UTC's for a company the configuration
-// does not have or that sets no zone. The configuration is read once; a
-// tenant without one is refused only when it has an open order.
-func companyDays(ctx context.Context, tx pgx.Tx, asOf time.Time) (func(company string) (time.Time, error), error) {
+// companyZones reads the active configuration's companies by code and
+// time zone; none when the tenant has no active configuration.
+func companyZones(ctx context.Context, tx pgx.Tx) ([]config.Company, error) {
 	rows, _ := tx.Query(ctx, companyZonesSQL)
 	companies, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (config.Company, error) {
 		var c config.Company
@@ -113,12 +112,21 @@ func companyDays(ctx context.Context, tx pgx.Tx, asOf time.Time) (func(company s
 	if err != nil {
 		return nil, fmt.Errorf("companies' time zones: %w", err)
 	}
+	return companies, nil
+}
+
+// companyDays judges whether a day is past due for a company: before the
+// company's date at instant asOf, as config.Config.CompanyDay tells it
+// (UTC's for a company the configuration does not have or that sets no
+// zone), so a day due today is not yet past due. Without companies, the
+// tenant has no active configuration and is refused (errNotBootstrapped).
+func companyDays(companies []config.Company, asOf time.Time) func(company string, due time.Time) (bool, error) {
 	if len(companies) == 0 {
-		return func(string) (time.Time, error) { return time.Time{}, errNotBootstrapped }, nil
+		return func(string, time.Time) (bool, error) { return false, errNotBootstrapped }
 	}
 	doc := &config.Config{Companies: companies}
-	return func(company string) (time.Time, error) {
+	return func(company string, due time.Time) (bool, error) {
 		d, err := doc.CompanyDay(company, asOf)
-		return d.Date, err
-	}, nil
+		return due.Before(d.Date), err
+	}
 }

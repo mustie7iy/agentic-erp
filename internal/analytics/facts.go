@@ -61,7 +61,9 @@ type Facts struct {
 // data reaches (DataThrough): a posting's or a document's does, a plan's
 // period and an open order's due date do not, since next December's plan
 // or an order due next month says nothing of how far the actuals reach.
-// Both paths keep to it (the store's answer as the database's).
+// The store's answer keeps to it here; the database path by building
+// those facts with fiscalDims, never calendar, which advances it
+// (addPlanLine, addOpenOrder).
 func AdvancesThrough(dataset string) bool {
 	return dataset != PlanLines && dataset != openOrders
 }

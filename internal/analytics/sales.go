@@ -131,8 +131,13 @@ const openOrders = "open_orders"
 
 // addOpenOrders adds what is open of the orders' items to open_orders,
 // judged against the legal entity's date at the facts' as_of in its
-// company's time zone, which the API tells (getLegalEntityToday).
+// company's time zone, which the API tells (getLegalEntityToday). The date
+// is asked once, and only of a company with an order, as the extract reads
+// it only for an open item.
 func (s Source) addOpenOrders(ctx context.Context, b *factBuilder, le legalEntity, orders []salesDocument) error {
+	if len(orders) == 0 {
+		return nil
+	}
 	today, err := apitools.Days{API: s.API, Now: func() time.Time { return b.f.AsOf }}.Of(ctx, le.ID)
 	if err != nil {
 		return err

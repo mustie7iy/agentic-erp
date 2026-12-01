@@ -20539,7 +20539,7 @@ step_tax_audit_file() {
 # Rita, who reads no sales order, gets no row.
 step_sales_backlog() {
   heading "Step 168 — Open orders and backlog: an order delivered in part leaves its rest in the governed metric open_order_value, its net value less the delivered share as billing values it; nothing taken today is past due, so order_backlog holds none of it; the company's open value by customer equal to the confirmed orders' undelivered parts; without the orders' read, no row"
-  local order day q got want cents
+  local order day q got want cents backlog
   as sally
   day=$(company_day)
   say "Sally takes Northwind's order for 8 training kits at 12.50 CAD, 100.00 net, to be delivered today, and confirms it:"
@@ -20565,7 +20565,10 @@ step_sales_backlog() {
   api 200 '"answered from \(.source) as of \(.as_of)", (.rows[] | "  " + (map(if .value == null then "-" else "\(.value)\(if .currency then " " + .currency else "" end)" end) | join("  ")))' \
     runAnalyticsQuery -body "$q"
   cents='if . == null then "-" else (sub("\\."; "") | tonumber | tostring) end'
-  expect "the kits' open value and backlog, in cents" "$(field "[.rows[] | \"\(.[0].value): \(.[1].value | $cents) \(.[1].currency) \(.[2].value | $cents)\"] | join(\"; \")")" "TRAINING-KIT: 6250 CAD -"
+  # Past due only if Maple's midnight passed since the order was taken.
+  backlog=-
+  [ "$(company_day)" = "$day" ] || backlog=6250
+  expect "the kits' open value and backlog, in cents" "$(field "[.rows[] | \"\(.[0].value): \(.[1].value | $cents) \(.[1].currency) \(.[2].value | $cents)\"] | join(\"; \")")" "TRAINING-KIT: 6250 CAD $backlog"
   expect "the measures' definitions" "$(field '[.definitions[].name] | join(" ")')" "open_order_value order_backlog"
   say "Maple's open orders by customer, and the same from the confirmed orders themselves: each item's net value less"
   say "its delivered share, rounded half away from zero, due on its requested delivery date or else its order date:"
