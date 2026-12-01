@@ -17759,12 +17759,14 @@ expiry_check() {
 # on a later date than asked for, one asked for sooner in two schedule
 # lines (later_confirmation, S2j3); a change of the requested date alone
 # past the lead time confirms the latch orders in full on the new date
-# (date_recheck). An order of the hinges
+# (date_recheck), and a raised latch order keeps its promise on its day,
+# the quantity added on a later line of its own (quantity_kept). An order
+# of the hinges
 # that names no plant, of Maple, which has two, is not confirmed (product
 # owner 2026-11-21); a UAE order of step 148's chair naming none delivers
 # from that company's only plant.
 step_available_to_promise() {
-  heading "Step 150 — Available-to-promise: an order delivered from the Toronto plant confirms what its stock has available less what confirmed orders promised; in full, in part, or nothing; deliveries take at most what is confirmed, from the order's plant; a raised quantity confirmed again as stock arrives, stock in quality inspection not available until released; an order asked for beyond a material's replenishment lead time confirmed in full, the rest on the lead time; one asked for sooner confirmed in two schedule lines where the company confirms later; a requested date moved past the lead time checked again, confirmed in full on the new date; an order of stock items without a plant refused on confirm, the company's only plant defaulted"
+  heading "Step 150 — Available-to-promise: an order delivered from the Toronto plant confirms what its stock has available less what confirmed orders promised; in full, in part, or nothing; deliveries take at most what is confirmed, from the order's plant; a raised quantity confirmed again as stock arrives, stock in quality inspection not available until released; an order asked for beyond a material's replenishment lead time confirmed in full, the rest on the lead time; one asked for sooner confirmed in two schedule lines where the company confirms later; a requested date moved past the lead time checked again, confirmed in full on the new date; a raised quantity keeping its promise on its day, the quantity added on a schedule line of its own; an order of stock items without a plant refused on confirm, the company's only plant defaulted"
   local hinge sales montreal store first second third plantless ae desert
   [ -n "$PLANT" ] && [ -n "$MAIN_STORE" ] || fail "step 122's plant and storage locations are not there"
   accounts
@@ -17940,7 +17942,8 @@ lead_time_check() {
 # requested date and 4 on the day the lead time ends. Wade's delivery of
 # all 12 now is refused naming the later line; one of what is open takes
 # the 8. Then the recheck on a changed requested date (date_recheck) of
-# that order and of lead_time_check's order of 5 (soon).
+# that order and of lead_time_check's order of 5 (soon), and a raised
+# quantity that keeps its promise (quantity_kept).
 later_confirmation() {
   local latch=$1 base cr order
   as ada
@@ -17980,6 +17983,7 @@ later_confirmation() {
     createOutboundDelivery -body "{\"sales_order_id\": \"$order\", \"plant_id\": \"$PLANT\", \"storage_location_id\": \"$MAIN_STORE\"}"
   expect "the delivery's quantity" "$(field '.items[0].quantity.value')" 8
   date_recheck "$order" "$2"
+  quantity_kept "$latch"
 }
 
 # date_recheck is the recheck on a changed requested date (ADR-0082 As
@@ -18008,6 +18012,46 @@ date_recheck() {
   expect "the order of 12, its 8 in delivery kept, in one line on the new date" \
     "$(field '"\(.items[0].in_delivery_quantity.value) \([.items[0].schedule_lines[] | "\(.date) \(.confirmed_quantity.value)"] | join(", "))"')" \
     "8 $(date_add "$TODAY" 14) 12"
+}
+
+# quantity_kept is S2j5 (ADR-0082 As built S2j5; product owner
+# 2026-11-30), part of step 150 after date_recheck: Wade enters 15
+# latches, 6 of them free of the orders' promises, and Sally's order of 6
+# asked for in three days is confirmed in one line from the stock. Wade
+# moves 2 latches into quality inspection, and Northwind raises the order
+# to 8: the 6 promised stay on the day asked for, and only the 2 added are
+# checked, which Maple confirms on the lead time's end, a line of their
+# own. Northwind then takes 7: the cut comes off the later line.
+quantity_kept() {
+  local latch=$1 order
+  as wade
+  say "Wade enters 15 latches; after the three latch orders' promises, 6 are free:"
+  QUIET=1 api 201 '' createMaterialDocument -body "{\"movement_type\": \"561\", \"items\": [{\"material_id\": \"$latch\", \"plant_id\": \"$PLANT\",
+      \"storage_location_id\": \"$MAIN_STORE\", \"quantity\": {\"value\": \"15\", \"unit\": \"EA\"}}]}"
+  as sally
+  say "Sally's order of 6 latches asked for in three days is confirmed from the stock, in one line:"
+  latch_order 6 "$(date_add "$TODAY" 3)"
+  expect "the order of 6" "$(field '[.items[0].schedule_lines[] | "\(.date) \(.confirmed_quantity.value)"] | join(", ")')" "$(date_add "$TODAY" 3) 6"
+  as wade
+  say "Wade moves 2 latches into quality inspection (322): a customer reported a stiff spring. Only 4 are unrestricted"
+  say "beside the other orders' promises, fewer than the 6 Sally promised:"
+  QUIET=1 api 201 '' createMaterialDocument -body "{\"movement_type\": \"322\", \"items\": [{\"material_id\": \"$latch\", \"plant_id\": \"$PLANT\",
+      \"storage_location_id\": \"$MAIN_STORE\", \"quantity\": {\"value\": \"2\", \"unit\": \"EA\"}}]}"
+  as sally
+  say "Northwind raises the order to 8. The 6 promised keep their day; only the 2 added are checked, and with no stock"
+  say "for them Maple confirms them on the lead time's end, a schedule line of their own (product owner 2026-11-30):"
+  latch_change() { # quantity: the order of latches changed to it
+    QUIET=1 api 200 '' getSalesOrder -p "id=$order"
+    api 200 '"sales order \(.document_number): \(.items[0].quantity.value) ordered, the promise kept, lines \([.items[0].schedule_lines[] | "\(.confirmed_quantity.value) on \(.date)"] | join(", "))"' \
+      changeSalesOrder -p "id=$order" -if-match "$ETAG" -body "{\"reason\": \"Northwind takes $1\", \"items\": [{\"item_no\": 1, \"quantity\": {\"value\": \"$1\", \"unit\": \"EA\"}}]}"
+  }
+  latch_change 8
+  expect "the order raised to 8, the 6 promised on their day and the 2 added later" \
+    "$(field '[.items[0].schedule_lines[] | "\(.date) \(.confirmed_quantity.value)"] | join(", ")')" "$(date_add "$TODAY" 3) 6, $(date_add "$TODAY" 10) 2"
+  say "Northwind then takes 7: the cut comes off the later line, so the earliest promise stands:"
+  latch_change 7
+  expect "the order cut to 7" "$(field '[.items[0].schedule_lines[] | "\(.date) \(.confirmed_quantity.value)"] | join(", ")')" \
+    "$(date_add "$TODAY" 3) 6, $(date_add "$TODAY" 10) 1"
 }
 
 # step_serial_numbers is S2g (ADR-0082 As built S2g, plan-supply-chain.md):

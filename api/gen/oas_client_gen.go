@@ -755,12 +755,19 @@ type Invoker interface {
 	// a material kept in stock that the change adds or whose quantity it changes (422
 	// `sales.plant_required` naming `plant_id`; product owner 2026-11-21): its availability could not be
 	// checked. A confirmed order with a plant has the items the change adds, and those whose quantity it
-	// changes, checked for availability again as a confirmation checks them (`confirmSalesOrder`, S2j): an
-	// item keeps what it had confirmed, up to its new quantity, and has more confirmed as far as the plant
-	// has it available, or in full on the material's replenishment lead time when the order, as changed,
-	// asks for delivery on or after the company's date today plus that lead time (S2j2), or, where its
-	// company confirms on a later date than asked for, sooner (S2j3): the rest then on the lead time's end
-	// from the change's day, a later schedule line. A change of the requested delivery date checks again,
+	// changes, checked for availability again as a confirmation checks them (`confirmSalesOrder`, S2j),
+	// keeping what each was promised (S2j5, product owner 2026-11-30): an item keeps what it had
+	// confirmed, up to its new quantity, each schedule line on its day, a lower quantity taken off its
+	// later line (its part on the lead time) first; only the rest, the quantity added with what its last
+	// check left unconfirmed, is checked: confirmed as far as the plant has it available beyond the item's
+	// promise, or in full on the material's replenishment lead time when the order, as changed, asks for
+	// delivery on or after the company's date today plus that lead time (S2j2), or, where its company
+	// confirms on a later date than asked for, sooner (S2j3): the rest then on the lead time's end from
+	// the change's day, a later schedule line. That rest joins the item's part on the lead time where the
+	// item has one in time (both on the requested date's line) or one confirmed later for the same day,
+	// and is otherwise left unconfirmed, as a shortage is: an item rests one part on the lead time, in at
+	// most two schedule lines. A change of quantity and requested date together keeps the promise so too,
+	// and never moves a part on the lead time later. A change of the requested delivery date checks again,
 	// by the same rules, the items of a material with a replenishment lead time at the order's plant,
 	// whose confirmation the date decides (an item keeps at least what it had confirmed, so what is
 	// delivered or in an outbound delivery stays confirmed, and a part on the lead time keeps its day
@@ -19114,12 +19121,19 @@ func (c *Client) sendChangeMaterialPrice(ctx context.Context, request *MaterialP
 // a material kept in stock that the change adds or whose quantity it changes (422
 // `sales.plant_required` naming `plant_id`; product owner 2026-11-21): its availability could not be
 // checked. A confirmed order with a plant has the items the change adds, and those whose quantity it
-// changes, checked for availability again as a confirmation checks them (`confirmSalesOrder`, S2j): an
-// item keeps what it had confirmed, up to its new quantity, and has more confirmed as far as the plant
-// has it available, or in full on the material's replenishment lead time when the order, as changed,
-// asks for delivery on or after the company's date today plus that lead time (S2j2), or, where its
-// company confirms on a later date than asked for, sooner (S2j3): the rest then on the lead time's end
-// from the change's day, a later schedule line. A change of the requested delivery date checks again,
+// changes, checked for availability again as a confirmation checks them (`confirmSalesOrder`, S2j),
+// keeping what each was promised (S2j5, product owner 2026-11-30): an item keeps what it had
+// confirmed, up to its new quantity, each schedule line on its day, a lower quantity taken off its
+// later line (its part on the lead time) first; only the rest, the quantity added with what its last
+// check left unconfirmed, is checked: confirmed as far as the plant has it available beyond the item's
+// promise, or in full on the material's replenishment lead time when the order, as changed, asks for
+// delivery on or after the company's date today plus that lead time (S2j2), or, where its company
+// confirms on a later date than asked for, sooner (S2j3): the rest then on the lead time's end from
+// the change's day, a later schedule line. That rest joins the item's part on the lead time where the
+// item has one in time (both on the requested date's line) or one confirmed later for the same day,
+// and is otherwise left unconfirmed, as a shortage is: an item rests one part on the lead time, in at
+// most two schedule lines. A change of quantity and requested date together keeps the promise so too,
+// and never moves a part on the lead time later. A change of the requested delivery date checks again,
 // by the same rules, the items of a material with a replenishment lead time at the order's plant,
 // whose confirmation the date decides (an item keeps at least what it had confirmed, so what is
 // delivered or in an outbound delivery stays confirmed, and a part on the lead time keeps its day
