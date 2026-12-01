@@ -19378,7 +19378,7 @@ paths:
       tags:
         - collections
       summary: Get a company's collection worklist
-      description: "The collection worklist of a company on a key date (ADR-0065 §9, T76c): its customers with overdue items, the largest overdue amount first (customers with the same amount by `customer_id`), each with its number and name, what its open items add up to (`open_amount`, credits included), what its overdue items add up to (`overdue_amount`), the earliest net due date among them, the highest dunning level and the latest dunning date the confirmed dunning runs recorded for its open items (`confirmDunningRun`; level 0 and no date for a customer never dunned), and beside its overdue amount what the open dispute cases of its open items dispute (`disputed_amount`, in the company's currency as each case's share of its item was booked) and how many they are (`open_dispute_cases`; T86b): a disputed item stays open and overdue, so the order and the totals are as without the cases. Each customer also shows its promises to pay as they stand on the key date (T76f): what its open promises promise (`promised_amount`), how many they are, the earliest promised date among them, and how many of its promises are broken, and its last contact (when, its outcome and its resubmission date; T76g); a customer whose last contact's resubmission date is after the key date is not listed until then, and is counted in `resubmission_count` and `resubmission_overdue_amount` instead. A promise is open on the key date when its `promised_date` is on or after it and it is not kept (its items no longer open add up to less than the promised amount), broken when its date is before it and it is not kept. An item is overdue as a dunning run counts it: the customer owes it (a debit) and the key date is past its net due date, which is that of the payment terms it was posted with or, for an item posted without payment terms (a manual or migrated entry's), its document date; an item due on the key date is not overdue, so an item without terms is overdue from the day after its document date, and credit items reduce no overdue amount. A customer with nothing overdue is not listed, whatever it owes. The worklist is computed at the read from one database state (a repeatable-read snapshot) and stores nothing: the items are the ones open now on the company's customer reconciliation accounts in the leading ledger, whoever posted them, and the key date only counts what is overdue. Amounts are in the company's currency, as the items were booked. `customer_count`, `open_amount`, `overdue_amount`, `disputed_amount`, `open_dispute_cases` and `promised_amount` at the top are the totals of every customer listed, not of the page. Paged by cursor in the worklist's order; a page token is bound to the company and key date. Each page is computed anew and continues after the last customer's overdue amount and id: a customer whose overdue amount fell between two pages can be listed again with its new amount, and one whose amount rose is not read again, so a consumer that pages while items are posted or cleared keys its rows by `customer_id`. The worklist needs no dunning levels: a company without any has one too. A key date after 2100-12-31 is refused (422 `collections.invalid_key_date`, naming `key_date`). A legal entity the caller cannot act in is 404."
+      description: "The collection worklist of a company on a key date (ADR-0065 §9, T76c): its customers with overdue items, the largest overdue amount first (customers with the same amount by `customer_id`), each with its number and name, what its open items add up to (`open_amount`, credits included), what its overdue items add up to (`overdue_amount`), the earliest net due date among them, the highest dunning level and the latest dunning date the confirmed dunning runs recorded for its open items (`confirmDunningRun`; level 0 and no date for a customer never dunned), and beside its overdue amount what the open dispute cases of its open items dispute (`disputed_amount`, in the company's currency as each case's share of its item was booked) and how many they are (`open_dispute_cases`; T86b): a disputed item stays open and overdue, so the order and the totals are as without the cases. Each customer also shows its promises to pay as they stand on the key date (T76f): what its open promises promise (`promised_amount`), how many they are, the earliest promised date among them, and how many of its promises are broken, its last contact (when, its outcome and its resubmission date; T76g), and the collector it is assigned to in the company, by id and name, with whether that collector may still work the worklist (`collector_active`; T76j; a customer stays assigned to a collector deactivated since, flagged, until the assignment is removed); a customer whose last contact's resubmission date is after the key date is not listed until then, and is counted in `resubmission_count` and `resubmission_overdue_amount` instead. A promise is open on the key date when its `promised_date` is on or after it and it is not kept (its items no longer open add up to less than the promised amount), broken when its date is before it and it is not kept. An item is overdue as a dunning run counts it: the customer owes it (a debit) and the key date is past its net due date, which is that of the payment terms it was posted with or, for an item posted without payment terms (a manual or migrated entry's), its document date; an item due on the key date is not overdue, so an item without terms is overdue from the day after its document date, and credit items reduce no overdue amount. A customer with nothing overdue is not listed, whatever it owes. The worklist is computed at the read from one database state (a repeatable-read snapshot) and stores nothing: the items are the ones open now on the company's customer reconciliation accounts in the leading ledger, whoever posted them, and the key date only counts what is overdue. Amounts are in the company's currency, as the items were booked. `customer_count`, `open_amount`, `overdue_amount`, `disputed_amount`, `open_dispute_cases` and `promised_amount` at the top are the totals of every customer listed, not of the page. With `collector` the worklist lists, and its totals and `resubmission_count` count, only the customers assigned to that collector (`me`: the caller); an unassigned customer is listed only without it. Paged by cursor in the worklist's order; a page token is bound to the company and key date. Each page is computed anew and continues after the last customer's overdue amount and id: a customer whose overdue amount fell between two pages can be listed again with its new amount, and one whose amount rose is not read again, so a consumer that pages while items are posted or cleared keys its rows by `customer_id`. The worklist needs no dunning levels: a company without any has one too. A key date after 2100-12-31 is refused (422 `collections.invalid_key_date`, naming `key_date`). A legal entity the caller cannot act in is 404."
       x-permission: collections.worklist.read
       x-slo-class: report
       x-snapshot: true
@@ -19402,6 +19402,14 @@ paths:
           schema:
             type: string
             format: date
+        - name: collector
+          in: query
+          required: false
+          description: "Only the customers assigned to a collector in the company (T76j): `me` for the caller's, or a principal's id for that collector's. Without it every customer is listed, assigned or not."
+          schema:
+            type: string
+            pattern: "^(me|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$"
+          example: me
         - $ref: "#/components/parameters/PageSize"
         - $ref: "#/components/parameters/PageToken"
       responses:
@@ -19421,6 +19429,194 @@ paths:
           $ref: "#/components/responses/NotFound"
         "422":
           $ref: "#/components/responses/Unprocessable"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+  /v1/collector-assignments:
+    get:
+      operationId: listCollectorAssignments
+      tags:
+        - collections
+      summary: List collector assignments
+      description: "The collector assignments of the companies the caller may act in (ADR-0065 As built, T76j), each as `getCollectorAssignment` gives it: with its company's code and name, its customer's number and name, its collector's id and name and whether the collector may still work the worklist, and its status. Filtered by company, customer, collector (`me` for the caller's) and status. Sortable by: `created_at` (default, the latest first)."
+      x-permission: collections.worklist.read
+      x-problem-codes:
+        - request.invalid_order_by
+        - request.invalid_page_size
+        - request.invalid_page_token
+      parameters:
+        - $ref: "#/components/parameters/LegalEntityId"
+        - name: customer_id
+          in: query
+          required: false
+          description: Only the assignments of this customer (business partner id).
+          schema:
+            type: string
+            format: uuid
+        - name: collector
+          in: query
+          required: false
+          description: "`me` for the caller's assignments, or a principal's id for that collector's."
+          schema:
+            type: string
+            pattern: "^(me|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$"
+          example: me
+        - name: status
+          in: query
+          required: false
+          description: Only assignments in this status.
+          schema:
+            type: string
+            description: "Collector assignment status. Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1."
+            x-extensible-enum:
+              - active
+              - removed
+        - $ref: "#/components/parameters/PageSize"
+        - $ref: "#/components/parameters/PageToken"
+        - $ref: "#/components/parameters/OrderBy"
+      responses:
+        "200":
+          description: One page of collector assignments.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CollectorAssignmentPage"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+    post:
+      operationId: createCollectorAssignment
+      tags:
+        - collections
+      summary: Assign a customer to a collector
+      description: "Assigns a customer of a company to a collector (ADR-0065 As built, T76j), who works it on the company's collection worklist (`getCollectionWorklist?collector=`). The company is one the caller may act in (422 `request.reference_not_found` naming `legal_entity_id`); the customer a business partner of the tenant (422 `request.reference_not_found` naming `customer_id`); the collector an active person of the tenant who may act in the company and may use `collections.worklist.write`, with which a collector records promises to pay and contacts (422 `collections.collector_invalid` naming `collector_id`, its message saying which: not an agent, a service, a blocked or an unknown principal, nor a person without the company's access or the permission). A customer has one collector per company at a time: while an assignment of it is `active` another is refused (409 `collections.customer_assigned`, whether it comes after the first or races it), and the one in force is removed first (`removeCollectorAssignment`). The assignment is created `active`. It posts nothing, changes nothing on the customer and publishes no event; the collector is kept by id alone. Audited. A retry with the same `Idempotency-Key` answers the assignment made. Human-only (`x-agent: false`)."
+      x-permission: collections.collector.assign
+      x-agent: false
+      x-problem-codes:
+        - collections.collector_invalid
+        - collections.customer_assigned
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        description: The collector assignment to make.
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CollectorAssignmentCreate"
+            examples:
+              assign:
+                summary: Northwind assigned to a collector
+                value:
+                  legal_entity_id: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d01"
+                  customer_id: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d42"
+                  collector_id: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d08"
+      responses:
+        "201":
+          description: "Created; the new collector assignment."
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+            Location:
+              $ref: "#/components/headers/Location"
+            Idempotent-Replayed:
+              $ref: "#/components/headers/IdempotentReplayed"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CollectorAssignment"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "428":
+          $ref: "#/components/responses/PreconditionRequired"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+  "/v1/collector-assignments/{id}":
+    get:
+      operationId: getCollectorAssignment
+      tags:
+        - collections
+      summary: Get a collector assignment
+      description: "One collector assignment (ADR-0065 As built, T76j) with its company's code and name, its customer's number and name, its collector's id and name and whether the collector may still work the company's worklist (`collector_active`), its status, and once removed who removed it when. One of a company the caller may not act in is not found (404), as one that does not exist."
+      x-permission: collections.worklist.read
+      x-problem-codes: []
+      parameters:
+        - $ref: "#/components/parameters/Id"
+      responses:
+        "200":
+          description: The collector assignment.
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CollectorAssignment"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+  "/v1/collector-assignments/{id}:remove":
+    post:
+      operationId: removeCollectorAssignment
+      tags:
+        - collections
+      summary: Remove a collector assignment
+      description: "Removes an `active` collector assignment once (ADR-0065 As built, T76j), at the version the caller read (`If-Match`; 412 when another change came first): the assignment is read under a row lock and becomes `removed`, kept with who removed it when; the customer has no collector until it is assigned again, and the worklist lists it under no collector. A removed assignment is refused (409 `collections.assignment_removed`). An assignment whose collector was deactivated since is removed the same way. Audited. A retry with the same `Idempotency-Key` answers the removed assignment. An assignment of a company the caller may not act in is not found (404). Human-only (`x-agent: false`)."
+      x-permission: collections.collector.assign
+      x-agent: false
+      x-problem-codes:
+        - collections.assignment_removed
+        - collections.customer_assigned
+        - request.version_mismatch
+      parameters:
+        - $ref: "#/components/parameters/Id"
+        - $ref: "#/components/parameters/IfMatch"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      responses:
+        "200":
+          description: "The collector assignment, removed."
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+            Idempotent-Replayed:
+              $ref: "#/components/headers/IdempotentReplayed"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CollectorAssignment"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "412":
+          $ref: "#/components/responses/PreconditionFailed"
+        "428":
+          $ref: "#/components/responses/PreconditionRequired"
         "429":
           $ref: "#/components/responses/TooManyRequests"
   /v1/dispute-cases:
@@ -66898,6 +67094,69 @@ components:
         last_contacted_at: {type: string, format: date-time, description: "When the customer's last contact was (`createCustomerContact`, T76g): its latest by `contacted_at`; absent when it was never contacted.", readOnly: true}
         last_contact_outcome: {type: string, x-extensible-enum: [reached, not_reached, left_message], description: "The outcome of that contact; absent when the customer was never contacted. Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1.", readOnly: true}
         resubmission_date: {type: string, format: date, description: "That contact's resubmission date, on or before the key date (a customer whose last contact's resubmission date is after the key date is not listed); absent when it set none.", readOnly: true}
+        collector_id: {type: string, format: uuid, description: "The collector the customer is assigned to in the company (`createCollectorAssignment`, T76j; `GET /v1/principals/{id}`); absent when it is assigned to nobody.", readOnly: true}
+        collector_name: {type: string, description: "The collector's name, as it is now; absent with `collector_id`.", readOnly: true}
+        collector_active: {type: boolean, description: "Whether the collector may still work the worklist now (an active person who may act in the company and may use `collections.worklist.write`); false once the collector is deactivated or loses the access or the permission, while the customer stays assigned. Absent with `collector_id`.", readOnly: true}
+    CollectorAssignmentCreate:
+      type: object
+      description: "Assign a customer of a company to a collector. It is created `active`."
+      required: [legal_entity_id, customer_id, collector_id]
+      additionalProperties: false
+      properties:
+        legal_entity_id: {type: string, format: uuid, description: "The company whose worklist the collector works the customer on: a legal entity the caller may act in."}
+        customer_id: {type: string, format: uuid, description: "The customer (a business partner) assigned."}
+        collector_id: {type: string, format: uuid, description: "The collector: an active person of the tenant who may act in the company and may use `collections.worklist.write` (`GET /v1/principals/{id}`)."}
+    CollectorAssignment:
+      description: "A collector assignment (collections, ADR-0065 As built, T76j): a company's customer worked by one collector."
+      allOf:
+        - $ref: "#/components/schemas/AuditFields"
+        - type: object
+          required: [legal_entity_id, company_code, company_name, customer_id, customer_number, customer_name, collector_id, collector_name, collector_active, status]
+          properties:
+            legal_entity_id: {type: string, format: uuid, description: "The company.", readOnly: true}
+            company_code: {type: string, description: "The company's code.", readOnly: true}
+            company_name: {type: string, description: "The company's name, as it is now.", readOnly: true}
+            customer_id: {type: string, format: uuid, description: "The customer (`GET /v1/business-partners/{id}`).", readOnly: true}
+            customer_number: {type: string, description: "The customer's business partner number when it was assigned.", readOnly: true}
+            customer_name: {type: string, description: "The customer's name, as it is now.", readOnly: true}
+            collector_id: {type: string, format: uuid, description: "The collector (`GET /v1/principals/{id}`).", readOnly: true}
+            collector_name: {type: string, description: "The collector's name, as it is now.", readOnly: true}
+            collector_active: {type: boolean, description: "Whether the collector may still work the company's worklist now: an active person who may act in the company and may use `collections.worklist.write`. False once the collector is deactivated or loses the company's access or the permission: the assignment stays, and is removed (`removeCollectorAssignment`) to give the customer to someone else.", readOnly: true}
+            status:
+              type: string
+              x-extensible-enum: [active, removed]
+              description: "`active`: the collector works the customer; `removed`: removed (`removeCollectorAssignment`) and kept as a record. Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1."
+              readOnly: true
+            removed_at: {type: string, format: date-time, description: "When the assignment was removed; absent while it is active.", readOnly: true}
+            removed_by: {type: string, format: uuid, description: "Who removed it; absent while it is active.", readOnly: true}
+            removed_by_name: {type: string, description: "The name of who removed it, as it is now; absent while it is active.", readOnly: true}
+      examples:
+        - id: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d95"
+          version: 1
+          created_at: "2026-12-01T09:12:00Z"
+          created_by: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d07"
+          updated_at: "2026-12-01T09:12:00Z"
+          updated_by: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d07"
+          legal_entity_id: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d01"
+          company_code: "3000"
+          company_name: Maple Industries Canada
+          customer_id: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d42"
+          customer_number: BP100042
+          customer_name: Northwind Traders
+          collector_id: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d08"
+          collector_name: Ruth Receivables
+          collector_active: true
+          status: active
+    CollectorAssignmentPage:
+      type: object
+      description: One page of collector assignments.
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: {$ref: "#/components/schemas/CollectorAssignment"}
+          description: The collector assignments on this page.
+        next_page_token: {type: string, maxLength: 2048, description: "Opaque cursor for the next page; absent on the last page."}
     CollectionWorklist:
       type: object
       description: "A company's collection worklist on a key date (collections, ADR-0065 §9): one page of its customers with overdue items, the largest overdue amount first, with the totals of every customer listed."

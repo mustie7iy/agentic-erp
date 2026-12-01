@@ -1281,3 +1281,70 @@ could have closed an earlier case on the item (no write skew; migration
 000451's partial index `dispute_case_item_accepted_by_line` serves it).
 Payments are not subtracted: an item paid is cleared and no longer
 open, and a residual item is an item of its own. Decided by default.
+
+### T76j Customers assigned to collectors (migration 000527)
+
+Decided by default under this ADR (`plan-depth-2.md` §coll, Later, its
+first item; SAP S/4HANA Collections Management's collector per customer
+in a collection segment as the reference, from memory: the specialist
+list), each listed for the product owner's digest.
+
+- **Schema.** `collections.collector_assignment`: the company, the
+  customer by id and number, the collector by principal id alone (no
+  name is kept), and once removed when and by whom. One assignment in
+  force per customer and company (the unique index
+  `collector_assignment_one_in_force`, 409
+  `collections.customer_assigned` whether a second comes after the
+  first or races it); a removed one is kept, changed by no role
+  (`collector_assignment_removed_once`), and none is deleted. Checks in
+  03 §3.27 and `db/collections_test.go`
+  (`TestCollectorAssignmentRules`,
+  `TestCollectorAssignmentRemovedForTheOwner`); the down refuses while
+  assignments exist (`TestCollectorAssignmentDownRefused`).
+- **Who is a collector.** An active person of the tenant who may act in
+  the company and may use `collections.worklist.write`, the permission a
+  collector records promises and contacts with (T76f, T76g); anyone else
+  is 422 `collections.collector_invalid` on `collector_id`, its message
+  naming the rule broken. `authz.AssignableWith` adds the permission to
+  `AssignableTo`'s rule for a close task's or a dispute case's assignee;
+  `authz.Holders` judges many principals in one read, a permission held
+  through an active role or as one's own and barred by no
+  segregation-of-duties rule in force, as `MayUse` judges a caller's own.
+- **Assigning and changing.** `POST /v1/collector-assignments` with
+  `collections.collector.assign` (new, human-only: a lead's decision
+  about people's work; the collections agent never calls it,
+  `collectionsagent.Never`). Changing a customer's collector is removing
+  the assignment in force (`:remove`, If-Match, once: 409
+  `collections.assignment_removed`) and assigning anew; no reassignment in
+  one call. Read with `collections.worklist.read` (get and list, filtered
+  by company, customer, collector `me` or an id, and status).
+- **The worklist.** `collector` (`me` or a principal's id) lists, and
+  totals, only that collector's customers in the company, resubmitted
+  ones included in `resubmission_count`; without it every customer is
+  listed as before, an unassigned one under no collector. Each row names
+  its collector by id and name (read for a page's customers over
+  `collector_assignment_one_in_force`, the names through
+  `collections.People`) and `collector_active`. The page token is bound to
+  the filter.
+- **A collector deactivated later.** The assignment stays, as an approval
+  step stays on a role made inactive (ADR-0010 As built, the product owner
+  on 2026-11-16): nothing moves the customer, and the worklist and the
+  assignment read `collector_active: false` once the collector is no
+  longer an active person who may act in the company with the permission
+  (blocked, deprovisioned, access or permission ended), judged at the
+  read. The lead removes it and assigns someone else; the unfiltered
+  worklist lists the customer throughout.
+- **Personal data, audit, no event.** Audit actions
+  `collections.collector_assignment.assign` and `.remove` with the
+  company, customer and collector ids and the status; no name in the
+  record. No event: an assignment changes nothing outside the context,
+  as a dunning block does.
+- **Walkthrough.** `step_collections` (step 58, `collectors_and_worklist`):
+  Carla assigns the worklist's first customer to Ruth and its second to
+  Alex; a second collector for a customer (409) and a principal that is no
+  person (422) are refused; the whole worklist names both collectors, and
+  each of them reads exactly their own customer with `collector=me`.
+- **Not built (the leaf's remainder).** Strategies and priorities, promises
+  in instalments, changed or withdrawn, contact outcomes from
+  configuration, collection groups and the automatic distribution of
+  customers among collectors.

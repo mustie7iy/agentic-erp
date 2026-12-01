@@ -7961,9 +7961,13 @@ step_dunning() {
 # the run's key date as its last dunning date; the worklist's totals
 # count every customer listed. On the due date itself nothing of
 # Northwind's is overdue, so it is not listed. The key dates are the
-# requests'.
+# requests'. Then (T76j) Carla splits the work: the worklist's first
+# customer goes to Ruth, its second to Alex; each reads their own with
+# collector=me, the whole worklist shows each customer's collector, a
+# second collector for a customer and a collector who is no person are
+# refused (collectors_and_worklist).
 step_collections() {
-  heading "Step 58 — The collection worklist: the company's customers with overdue items on a key date, the largest overdue amount first, each with its open and overdue amounts, oldest due date, dunning level and last dunning date"
+  heading "Step 58 — The collection worklist: the company's customers with overdue items on a key date, the largest overdue amount first, each with its open and overdue amounts, oldest due date, dunning level and last dunning date; customers assigned to collectors, each reading their own"
   local customer=$DUNNED_CUSTOMER key=$DUNNING_KEY
   as ruth
   say "Ruth reads whom to chase: Maple's customers with items overdue on $key, the largest overdue amount first."
@@ -7984,7 +7988,48 @@ step_collections() {
   api 200 '"worklist at \(.key_date): \(.customer_count) customer(s), \(.overdue_amount.amount) \(.overdue_amount.currency) overdue"' \
     getCollectionWorklist -p "legal_entity_id=$LE" -p "key_date=$DUNNING_DUE"
   expect "Northwind on the worklist at the due date" "$(field "[.items[] | select(.customer_id == \"$customer\")] | length")" 0
+  collectors_and_worklist "$key"
   passed
+}
+
+# collectors_and_worklist KEY is T76j (ADR-0065 As built): Carla assigns
+# the worklist's first two customers at KEY to Ruth and Alex, each to
+# one collector (a person who may act in Maple and record a collector's
+# work); each reads their own customers with collector=me; the whole
+# worklist names each customer's collector; a second collector for a
+# customer and a principal that is no person are refused. The
+# assignments stay: they change nothing the later steps read.
+collectors_and_worklist() {
+  local key=$1 ruth alex first second mine
+  ruth=$(awk -F'\t' '$2 == "Ruth Receivables" { print $1 }' "$WORK/names")
+  alex=$(awk -F'\t' '$2 == "Alex Payables" { print $1 }' "$WORK/names")
+  [ -n "$ruth" ] && [ -n "$alex" ] || fail "Ruth or Alex is not there"
+  QUIET=1 api 200 '' getCollectionWorklist -p "legal_entity_id=$LE" -p "key_date=$key" -p page_size=100
+  [ "$(field '.items | length')" -ge 2 ] || fail "the worklist at $key: got $(field '.items | length') customer(s), want two at least"
+  first=$(field '.items[0].customer_id') second=$(field '.items[1].customer_id')
+  as carla
+  say "Carla, the controller, splits Maple's collections (T76j): the worklist's first customer goes to Ruth, its second to"
+  say "Alex, who helps out. A collector is a person who may act in Maple and record a collector's work:"
+  api 201 '"\(.customer_number) \(.customer_name) assigned to \(.collector_name) (active: \(.collector_active)), \(.status)"' \
+    createCollectorAssignment -body "{\"legal_entity_id\": \"$LE\", \"customer_id\": \"$first\", \"collector_id\": \"$ruth\"}"
+  expect "the first customer's collector" "$(field '"\(.collector_id) \(.collector_active) \(.status) \(.version)"')" "$ruth true active 1"
+  api 201 '"\(.customer_number) \(.customer_name) assigned to \(.collector_name) (active: \(.collector_active)), \(.status)"' \
+    createCollectorAssignment -body "{\"legal_entity_id\": \"$LE\", \"customer_id\": \"$second\", \"collector_id\": \"$alex\"}"
+  say "A customer has one collector at a time, and a collector is a person, not an id nobody holds:"
+  refused 409 collections.customer_assigned createCollectorAssignment \
+    -body "{\"legal_entity_id\": \"$LE\", \"customer_id\": \"$first\", \"collector_id\": \"$alex\"}"
+  refused 422 collections.collector_invalid createCollectorAssignment \
+    -body "{\"legal_entity_id\": \"$LE\", \"customer_id\": \"$first\", \"collector_id\": \"00000000-0000-4000-8000-000000000000\"}"
+  say "The whole worklist names each customer's collector:"
+  api 200 '.items[0:3][] | "  \(.customer_number) \(.customer_name): \(.overdue_amount.amount) \(.overdue_amount.currency) overdue, collector \(.collector_name // "none")"' \
+    getCollectionWorklist -p "legal_entity_id=$LE" -p "key_date=$key" -p page_size=100
+  expect "the collectors on the worklist" "$(field "[.items[] | select(.customer_id == \"$first\" or .customer_id == \"$second\") | .collector_id] | join(\" \")")" "$ruth $alex"
+  for mine in "ruth $first" "alex $second"; do
+    as "${mine% *}"
+    api 200 '"\(.customer_count) customer(s) of mine at \(.key_date): " + ([.items[] | "\(.customer_number) \(.customer_name)"] | join(", "))' \
+      getCollectionWorklist -p "legal_entity_id=$LE" -p "key_date=$key" -p collector=me
+    expect "${mine% *}'s own customers" "$(field '[.items[].customer_id] | join(" ")') $(field .customer_count)" "${mine#* } 1"
+  done
 }
 
 # step_credit_limit is T77a (ADR-0066): Ruth reads what Northwind owes

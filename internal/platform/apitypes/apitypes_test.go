@@ -25,6 +25,21 @@ func TestPtr(t *testing.T) {
 	}
 }
 
+// TestMeOrID: an absent parameter names nobody, "me" the caller, an id
+// that principal.
+func TestMeOrID(t *testing.T) {
+	me, other := uuid.New(), uuid.New()
+	if got := apitypes.MeOrID(gen.OptString{}, me); got != nil {
+		t.Errorf("absent: got %v, want nil", *got)
+	}
+	if got := apitypes.MeOrID(gen.NewOptString("me"), me); got == nil || *got != me {
+		t.Errorf("me: got %v, want %v", got, me)
+	}
+	if got := apitypes.MeOrID(gen.NewOptString(other.String()), me); got == nil || *got != other {
+		t.Errorf("an id: got %v, want %v", got, other)
+	}
+}
+
 func TestSamePtr(t *testing.T) {
 	s, same, other := "S", "S", "T"
 	for name, c := range map[string]struct {

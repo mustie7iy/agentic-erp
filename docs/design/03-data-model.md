@@ -5250,6 +5250,14 @@ erDiagram
     timestamptz released_at
     uuid released_by
     int version }
+  collector_assignment { uuid id PK
+    uuid legal_entity_id "tenancy"
+    uuid customer_id "partner"
+    text customer_number "when assigned"
+    uuid collector_id "identity: a person"
+    timestamptz removed_at
+    uuid removed_by
+    int version }
   dispute_case { uuid id PK
     uuid legal_entity_id "tenancy"
     uuid customer_id "partner"
@@ -5436,6 +5444,21 @@ erDiagram
   list reads the tenant's contacts by `contacted_at`
   (`customer_contact_by_contacted_at`). `contact_name` and `note` are in
   the personal data inventory.
+- `collections.collector_assignment` (T76j, migration 000527): a
+  customer of a company, by its number
+  (`collector_assignment_customer_number_check`), worked by one collector,
+  a principal by id alone (no name is kept); one assignment in force per
+  customer and company (`collector_assignment_one_in_force`, a unique
+  index over the unremoved ones, which the worklist also reads a page's
+  collectors over); a removed one with when and by whom
+  (`collector_assignment_removed_check`), removed once and then not
+  changed, for every role (`collector_assignment_removed_once`); the
+  application updates only what a removal sets and deletes none; version
+  from 1 (`collector_assignment_version_check`). A collector's customers
+  are read over `collector_assignment_by_collector`, the list by
+  `created_at` (`collector_assignment_by_created_at`). Assigned and
+  removed with `collections.collector.assign`, read with
+  `collections.worklist.read`.
 - `collections.dispute_case` (T86a, migration 000324): an open item of
   the ledger, named by its journal line (`dispute_case_line_no_check`),
   with its customer's number and its document number

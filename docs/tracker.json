@@ -3318,8 +3318,15 @@
         "c": []
        },
        {
+        "s": "D",
+        "t": "A collections lead assigns a company's customer to one collector (an active person who may act in the company and record a collector's work) and removes the assignment, both audited by user id; the worklist is read for the caller's customers (collector=me) or a collector's, and names each customer's collector, flagged once the collector is deactivated or loses the company or the permission",
+        "r": "T76j · docs/design/plan-depth-2.md §coll, Later · db/migrations/000527 · collections.collector_assignment · POST /v1/collector-assignments · GET /v1/collector-assignments · GET /v1/collector-assignments/{id} · POST /v1/collector-assignments/{id}:remove · GET /v1/collection-worklist?collector= · collections.collector.assign · authz.AssignableWith, authz.Holders · walkthrough step_collections · ADR-0065 As built",
+        "src": "split:T76c · po:2026-11-10",
+        "c": []
+       },
+       {
         "s": "T",
-        "t": "later: collection worklist variants: assigning customers to collectors, strategies and priorities, promises in instalments, changed or withdrawn, contact outcomes from configuration (after 1 December 2026: depth phase, not to be picked up before)",
+        "t": "later: collection worklist variants: strategies and priorities, promises in instalments, changed or withdrawn, contact outcomes from configuration, collection groups and the automatic distribution of customers among collectors (after 1 December 2026: depth phase, not to be picked up before)",
         "r": "docs/design/plan-breadth-week1.md §T76c, Later · docs/design/plan-depth-2.md §coll, Later",
         "src": "po:2026-11-10 · design:01 §1.2",
         "c": []

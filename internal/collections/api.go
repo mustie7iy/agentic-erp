@@ -270,7 +270,7 @@ func (e *Endpoints) shown(ctx context.Context, tx pgx.Tx, run Run, page []Notice
 // company's customers with items overdue on the key date, the largest
 // overdue amount first, one page of them with the worklist's totals.
 func (e *Endpoints) GetCollectionWorklist(ctx context.Context, params gen.GetCollectionWorklistParams) (gen.GetCollectionWorklistRes, error) {
-	tx, _, err := reqctx.Request(ctx)
+	tx, p, err := reqctx.Request(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -278,11 +278,12 @@ func (e *Endpoints) GetCollectionWorklist(ctx context.Context, params gen.GetCol
 	if err != nil {
 		return nil, err
 	}
-	w, err := e.WorklistOf(ctx, params.LegalEntityID, params.KeyDate)
+	collector := apitypes.MeOrID(params.Collector, p.ID)
+	w, err := e.WorklistOf(ctx, params.LegalEntityID, params.KeyDate, collector)
 	if err != nil {
 		return nil, err
 	}
-	scope := fmt.Sprintf("getCollectionWorklist|%s|%s", params.LegalEntityID, params.KeyDate.Format(time.DateOnly))
+	scope := fmt.Sprintf("getCollectionWorklist|%s|%s|%s", params.LegalEntityID, params.KeyDate.Format(time.DateOnly), collector)
 	page, next, err := e.page(w, scope, size, params.PageToken.Value, params.PageToken.Set)
 	if err != nil {
 		return nil, err
@@ -306,6 +307,11 @@ func (e *Endpoints) GetCollectionWorklist(ctx context.Context, params gen.GetCol
 			out.Items[i].LastContactedAt.SetTo(c.LastContact.At)
 			out.Items[i].LastContactOutcome.SetTo(c.LastContact.Outcome)
 			out.Items[i].ResubmissionDate = apitypes.OptDate(c.LastContact.Resubmission)
+		}
+		if c.Collector != nil {
+			out.Items[i].CollectorID.SetTo(c.Collector.ID)
+			out.Items[i].CollectorName.SetTo(c.Collector.Name)
+			out.Items[i].CollectorActive.SetTo(c.Collector.Active)
 		}
 	}
 	if next != "" {

@@ -11,10 +11,11 @@ import (
 )
 
 // TestCollectionsPermissions (T76a, migration 000273; T76c, 000278; T86a,
-// 000324; T76e, 000354; T76f, 000365; T86d, 000404; ADR-0065 §7): the
-// dunning permissions, the worklist's (reading it and recording its work),
-// the dispute cases' (resolving them among them) and the dunning blocks'
-// are seeded and are no approval permissions.
+// 000324; T76e, 000354; T76f, 000365; T86d, 000404; T76j, 000527;
+// ADR-0065 §7): the dunning permissions, the worklist's (reading it,
+// recording its work and assigning its customers to collectors), the
+// dispute cases' (resolving them among them) and the dunning blocks' are
+// seeded and are no approval permissions.
 func TestCollectionsPermissions(t *testing.T) {
 	need(t)
 	rows, err := testDB.Query(context.Background(), `SELECT code FROM ref.permission WHERE code LIKE 'collections.%' AND NOT is_approval ORDER BY code`)
@@ -25,7 +26,7 @@ func TestCollectionsPermissions(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got, want := strings.Join(codes, " "), "collections.dispute.read collections.dispute.resolve collections.dispute.write collections.dunning.block collections.dunning.read collections.dunning.run collections.worklist.read collections.worklist.write"; got != want {
+	if got, want := strings.Join(codes, " "), "collections.collector.assign collections.dispute.read collections.dispute.resolve collections.dispute.write collections.dunning.block collections.dunning.read collections.dunning.run collections.worklist.read collections.worklist.write"; got != want {
 		t.Errorf("got %v, want %s", codes, want)
 	}
 }
@@ -939,6 +940,107 @@ func TestCustomerContactFixedForTheOwner(t *testing.T) {
 			if _, err := tx.Exec(ctx, "ROLLBACK TO SAVEPOINT s"); err != nil {
 				t.Fatal(err)
 			}
+		})
+	}
+}
+
+// collectorAssignment assigns a customer of tenant $1 to collector $3, id $2.
+const collectorAssignment = `INSERT INTO collections.collector_assignment (tenant_id, id, legal_entity_id, customer_id, customer_number, collector_id,
+	created_by, updated_by) VALUES ($1, $2, '00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000002', 'BP1', $3, $1, $1)`
+
+// TestCollectorAssignmentRules (T76j, migration 000527): an assignment
+// names its customer by number, at version 1 or more; a customer has one
+// assignment in force per company, and is assigned again once that one
+// is removed; a removed assignment has when and by whom; the application
+// removes an assignment and changes nothing else of it, once; it deletes
+// none.
+func TestCollectorAssignmentRules(t *testing.T) {
+	need(t)
+	type scene struct{ tenant, id, other, collector uuid.UUID }
+	assign := func(s scene) stmt { return step(collectorAssignment, s.tenant, s.id, s.collector) }
+	again := func(s scene) stmt { return step(collectorAssignment, s.tenant, s.other, s.collector) }
+	const remove = `UPDATE collections.collector_assignment SET removed_at = now(), removed_by = $1, version = version + 1, updated_by = $1 WHERE id = $2`
+	cases := []struct {
+		name string
+		run  func(s scene) []stmt
+		want string // empty: allowed
+	}{
+		{"an assignment", func(s scene) []stmt { return []stmt{assign(s)} }, ""},
+		{"no customer number", func(s scene) []stmt {
+			return []stmt{step(strings.Replace(collectorAssignment, "'BP1'", "''", 1), s.tenant, s.id, s.collector)}
+		}, "collector_assignment_customer_number_check"},
+		{"a customer number of 41 characters", func(s scene) []stmt {
+			return []stmt{step(strings.Replace(collectorAssignment, "'BP1'", "repeat('x', 41)", 1), s.tenant, s.id, s.collector)}
+		}, "collector_assignment_customer_number_check"},
+		{"version 0", func(s scene) []stmt {
+			return []stmt{step(strings.Replace(strings.Replace(collectorAssignment, "collector_id,\n", "collector_id, version,\n", 1),
+				"$3, $1, $1)", "$3, 0, $1, $1)", 1), s.tenant, s.id, s.collector)}
+		}, "collector_assignment_version_check"},
+		{"a second in force", func(s scene) []stmt { return []stmt{assign(s), again(s)} }, "collector_assignment_one_in_force"},
+		{"assigned again once removed", func(s scene) []stmt { return []stmt{assign(s), step(remove, s.tenant, s.id), again(s)} }, ""},
+		{"removed without by whom", func(s scene) []stmt {
+			return []stmt{assign(s), step(`UPDATE collections.collector_assignment SET removed_at = now(), version = version + 1 WHERE id = $1`, s.id)}
+		}, "collector_assignment_removed_check"},
+		{"removed twice", func(s scene) []stmt {
+			return []stmt{assign(s), step(remove, s.tenant, s.id), step(remove, s.tenant, s.id)}
+		},
+			"a removed assignment is not changed"},
+		{"the collector changed", func(s scene) []stmt {
+			return []stmt{assign(s), step(`UPDATE collections.collector_assignment SET collector_id = gen_random_uuid() WHERE id = $1`, s.id)}
+		}, "permission denied"},
+		{"an assignment deleted", func(s scene) []stmt {
+			return []stmt{assign(s), step(`DELETE FROM collections.collector_assignment`)}
+		}, "permission denied"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			s := scene{tenant: id(), id: id(), other: id(), collector: id()}
+			err := asApp(t, s.tenant, func(tx pgx.Tx) error { return all(tx, c.run(s)...) })
+			if c.want != "" {
+				failsWith(t, err, c.want)
+				return
+			}
+			if err != nil {
+				t.Fatalf("got %v, want no error", err)
+			}
+		})
+	}
+}
+
+// TestCollectorAssignmentRemovedForTheOwner (T76j, migration 000527): a
+// removed assignment is not changed by any role, the table's owner
+// included: the trigger, not the grant, keeps it.
+func TestCollectorAssignmentRemovedForTheOwner(t *testing.T) {
+	need(t)
+	ctx := context.Background()
+	tx, err := testDB.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback(ctx)
+	tenant, a := id(), id()
+	if err := all(tx, step(`SELECT set_config('app.tenant_id', $1, true)`, tenant.String()), step(collectorAssignment, tenant, a, id()),
+		step(`UPDATE collections.collector_assignment SET removed_at = now(), removed_by = $1, version = version + 1 WHERE id = $2`, tenant, a)); err != nil {
+		t.Fatal(err)
+	}
+	_, err = tx.Exec(ctx, `UPDATE collections.collector_assignment SET collector_id = gen_random_uuid() WHERE id = $1`, a)
+	failsWith(t, err, "a removed assignment is not changed")
+}
+
+// TestCollectorAssignmentDownRefused (T76j, migration 000527): the down
+// refuses, rather than drops, an assignment, in force or removed (06
+// §6.4: a down migration loses no data), reading every tenant's rows.
+func TestCollectorAssignmentDownRefused(t *testing.T) {
+	need(t)
+	down := migrationNamed(t, "000527_collector_assignment").Down
+	tenant, a := id(), id()
+	for name, rows := range map[string][]stmt{
+		"in force": {step(collectorAssignment, tenant, a, id())},
+		"removed": {step(collectorAssignment, tenant, a, id()),
+			step(`UPDATE collections.collector_assignment SET removed_at = now(), removed_by = $1, version = version + 1 WHERE id = $2`, tenant, a)},
+	} {
+		t.Run(name, func(t *testing.T) {
+			downRefused(t, down, tenant, rows, "collector assignments exist")
 		})
 	}
 }
