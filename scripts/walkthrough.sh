@@ -8049,6 +8049,59 @@ step_collections() {
   passed
 }
 
+# collectors_and_worklist KEY is T76j (ADR-0065 As built): Carla assigns
+# the worklist's first two customers at KEY to Ruth and Alex, each to
+# one collector (a person who may act in Maple and record a collector's
+# work); each reads their own customers with collector=me; the whole
+# worklist names each customer's collector; a second collector for a
+# customer and a principal that is no person are refused; Carla then
+# lists Alex's assignment and removes it, and that customer is under no
+# collector. Ruth's assignment stays: it changes nothing the later steps
+# read.
+collectors_and_worklist() {
+  local key=$1 ruth alex first second mine
+  ruth=$(awk -F'\t' '$2 == "Ruth Receivables" { print $1 }' "$WORK/names")
+  alex=$(awk -F'\t' '$2 == "Alex Payables" { print $1 }' "$WORK/names")
+  [ -n "$ruth" ] && [ -n "$alex" ] || fail "Ruth or Alex is not there"
+  QUIET=1 api 200 '' getCollectionWorklist -p "legal_entity_id=$LE" -p "key_date=$key" -p page_size=100
+  [ "$(field '.items | length')" -ge 2 ] || fail "the worklist at $key: got $(field '.items | length') customer(s), want two at least"
+  first=$(field '.items[0].customer_id') second=$(field '.items[1].customer_id')
+  as carla
+  say "Carla, the controller, splits Maple's collections (T76j): the worklist's first customer goes to Ruth, its second to"
+  say "Alex, who helps out. A collector is a person who may act in Maple and record a collector's work:"
+  api 201 '"\(.customer_number) \(.customer_name) assigned to \(.collector_name) (active: \(.collector_active)), \(.status)"' \
+    createCollectorAssignment -body "{\"legal_entity_id\": \"$LE\", \"customer_id\": \"$first\", \"collector_id\": \"$ruth\"}"
+  expect "the first customer's collector" "$(field '"\(.collector_id) \(.collector_active) \(.status) \(.version)"')" "$ruth true active 1"
+  api 201 '"\(.customer_number) \(.customer_name) assigned to \(.collector_name) (active: \(.collector_active)), \(.status)"' \
+    createCollectorAssignment -body "{\"legal_entity_id\": \"$LE\", \"customer_id\": \"$second\", \"collector_id\": \"$alex\"}"
+  say "A customer has one collector at a time, and a collector is a person, not an id nobody holds:"
+  refused 409 collections.customer_assigned createCollectorAssignment \
+    -body "{\"legal_entity_id\": \"$LE\", \"customer_id\": \"$first\", \"collector_id\": \"$alex\"}"
+  refused 422 collections.collector_invalid createCollectorAssignment \
+    -body "{\"legal_entity_id\": \"$LE\", \"customer_id\": \"$first\", \"collector_id\": \"00000000-0000-4000-8000-000000000000\"}"
+  say "The whole worklist names each customer's collector:"
+  api 200 '.items[0:3][] | "  \(.customer_number) \(.customer_name): \(.overdue_amount.amount) \(.overdue_amount.currency) overdue, collector \(.collector_name // "none")"' \
+    getCollectionWorklist -p "legal_entity_id=$LE" -p "key_date=$key" -p page_size=100
+  expect "the collectors on the worklist" "$(field "[.items[] | select(.customer_id == \"$first\" or .customer_id == \"$second\") | .collector_id] | join(\" \")")" "$ruth $alex"
+  for mine in "ruth $first" "alex $second"; do
+    as "${mine% *}"
+    api 200 '"\(.customer_count) customer(s) of mine at \(.key_date): " + ([.items[] | "\(.customer_number) \(.customer_name)"] | join(", "))' \
+      getCollectionWorklist -p "legal_entity_id=$LE" -p "key_date=$key" -p collector=me
+    expect "${mine% *}'s own customers" "$(field '[.items[].customer_id] | join(" ")') $(field .customer_count)" "${mine#* } 1"
+  done
+  as carla
+  say "Alex is needed back in payables. Carla finds Alex's assignment and removes it with her version of it; the"
+  say "customer is then under no collector until it is assigned again:"
+  api 200 '.items[] | "  \(.customer_number) \(.customer_name): \(.collector_name), \(.status), version \(.version)"' \
+    listCollectorAssignments -p "legal_entity_id=$LE" -p "collector=$alex" -p status=active
+  expect "Alex's assignments" "$(field '[.items[].customer_id] | join(" ")')" "$second"
+  api 200 '"\(.customer_number) \(.customer_name): \(.status) by \(.removed_by_name)"' \
+    removeCollectorAssignment -p "id=$(field '.items[0].id')" -if-match "\"$(field '.items[0].version')\""
+  expect "the removed assignment" "$(field '"\(.status) \(.version)"')" "removed 2"
+  QUIET=1 api 200 '' getCollectionWorklist -p "legal_entity_id=$LE" -p "key_date=$key" -p page_size=100
+  expect "the second customer's collector" "$(field "[.items[] | select(.customer_id == \"$second\") | .collector_id // \"none\"] | join(\" \")")" none
+}
+
 # step_credit_limit is T77a (ADR-0066): Ruth reads what Northwind owes
 # Maple, its credit exposure, which is what its open items add up to;
 # without a limit the customer is not restricted, and the answer says none
@@ -13782,9 +13835,13 @@ step_promise_to_pay() {
 # until then Lakeshore is off the worklist, counted aside, and on that
 # date it is back with its last contact. A contact dated in the future is
 # refused. A later message left without a resubmission date brings
-# Lakeshore back at once; its contacts read the latest first.
+# Lakeshore back at once; its contacts read the latest first. Then (T76j)
+# Carla splits the worklist at that key date between Ruth and Alex, each
+# reading their own with collector=me, and removes Alex's again
+# (collectors_and_worklist): the first step whose worklist holds two
+# customers.
 step_collection_contacts() {
-  heading "Step 119 — Contacts with customers: a call recorded with whom, the outcome, a note and a resubmission date; the customer off the worklist until that date and back on it then; a later contact without one brings it back"
+  heading "Step 119 — Contacts with customers: a call recorded with whom, the outcome, a note and a resubmission date; the customer off the worklist until that date and back on it then; a later contact without one brings it back; customers assigned to collectors, each reading their own"
   local customer=$LAKESHORE key=$LAKESHORE_PUMP_KEY resubmit row called later
   [ -n "$key" ] || fail "step 118's key date is not there"
   resubmit=$(jq -rn --arg d "$TODAY" '$d | strptime("%Y-%m-%d") | mktime + 135 * 86400 | strftime("%Y-%m-%d")')
@@ -13820,6 +13877,7 @@ step_collection_contacts() {
   api 200 '.items[] | "  \(.contacted_at) \(.outcome) by \(.contacted_by_name)\(if .resubmission_date then ", resubmission \(.resubmission_date)" else "" end)"' \
     listCustomerContacts -p "customer_id=$customer"
   expect "Lakeshore's contacts, the latest first" "$(field '[.items[].outcome] | join(" ")')" "left_message reached"
+  collectors_and_worklist "$key"
   passed
 }
 

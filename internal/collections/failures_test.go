@@ -60,7 +60,34 @@ func TestDatabaseFailures(t *testing.T) {
 	releasedID := uuid.MustParse(apitest.String(t, placed, "id"))
 	active, _ := e.Must(201, "POST", "/v1/dunning-blocks", blockOf(e.DE, e.east, nil, lastHeld), "")
 	activeID := uuid.MustParse(apitest.String(t, active, "id"))
+	// Northwind assigned to the tests' person, and an assignment removed, so that reading it names a person.
+	assigned, _ := e.Must(201, "POST", "/v1/collector-assignments", assignmentOf(e.DE, e.north, e.Tenant.Human.ID), "")
+	assignedID := uuid.MustParse(apitest.String(t, assigned, "id"))
+	unassigned, unassignedTag := e.Must(201, "POST", "/v1/collector-assignments", assignmentOf(e.DE, e.east, e.Tenant.Human.ID), "")
+	e.Must(200, "POST", "/v1/collector-assignments/"+apitest.String(t, unassigned, "id")+":remove", "", unassignedTag)
+	removedID := uuid.MustParse(apitest.String(t, unassigned, "id"))
 	calls := map[string]func(ctx context.Context) error{
+		"assign": func(ctx context.Context) error {
+			_, err := h.CreateCollectorAssignment(ctx, &gen.CollectorAssignmentCreate{LegalEntityID: e.DE, CustomerID: e.south, CollectorID: e.Tenant.Human.ID},
+				gen.CreateCollectorAssignmentParams{})
+			return err
+		},
+		"get assignment": func(ctx context.Context) error {
+			_, err := h.GetCollectorAssignment(ctx, gen.GetCollectorAssignmentParams{ID: removedID})
+			return err
+		},
+		"list assignments": func(ctx context.Context) error {
+			_, err := h.ListCollectorAssignments(ctx, gen.ListCollectorAssignmentsParams{})
+			return err
+		},
+		"remove assignment": func(ctx context.Context) error {
+			_, err := h.RemoveCollectorAssignment(ctx, gen.RemoveCollectorAssignmentParams{ID: assignedID, IfMatch: `"1"`})
+			return err
+		},
+		"my worklist": func(ctx context.Context) error {
+			_, err := h.GetCollectionWorklist(ctx, gen.GetCollectionWorklistParams{LegalEntityID: e.DE, KeyDate: date(t, keyDate), Collector: gen.NewOptString("me")})
+			return err
+		},
 		"create": func(ctx context.Context) error {
 			_, err := h.CreateDunningRun(ctx, &gen.DunningRunCreate{LegalEntityID: e.DE, KeyDate: date(t, keyDate)}, gen.CreateDunningRunParams{})
 			return err
@@ -195,6 +222,10 @@ func TestDatabaseFailures(t *testing.T) {
 		},
 		"disputes page size": func(ctx context.Context) error {
 			_, err := h.ListDisputeCases(ctx, gen.ListDisputeCasesParams{PageSize: gen.NewOptInt32(0)})
+			return err
+		},
+		"assignments page size": func(ctx context.Context) error {
+			_, err := h.ListCollectorAssignments(ctx, gen.ListCollectorAssignmentsParams{PageSize: gen.NewOptInt32(0)})
 			return err
 		},
 		"worklist page size": func(ctx context.Context) error {

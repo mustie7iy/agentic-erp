@@ -144,6 +144,29 @@ func TestInternalOrderTypes(t *testing.T) {
 	wantList(t, "audit records' types", detail, []string{"FAIR", "FAIR", "CAPX", "-"})
 }
 
+// TestTypedOrderBudgetedAndSettled (batch 105F's integration): a type
+// decides nothing about posting, budget or settlement (ADR-0064 As built
+// T60q), so an order of a type takes costs as a cost object, is budgeted
+// and is selected and settled by the period's run beside an untyped one,
+// as an untyped order is.
+func TestTypedOrderBudgetedAndSettled(t *testing.T) {
+	p := typed(t)
+	o, _ := p.Must(201, "POST", "/v1/internal-orders", p.typedBody("CAPX", "CX7"), "")
+	id := o["id"].(string)
+	p.Must(200, "POST", "/v1/internal-orders/"+id+":release", "", `"1"`)
+	p.Must(200, "PATCH", "/v1/internal-orders/"+id+"/settlement-rule", ruleBody(p.c.Sales), `"2"`)
+	p.Must(200, "PATCH", "/v1/internal-orders/"+id+"/budget", budgetBody("100.00", "EUR"), `"0"`)
+	untyped, _ := p.ruledOrder(t, "U", p.c.Sales)
+	p.charge(t, id, "2026-05-10", p.office, "40.00")
+	p.charge(t, untyped, "2026-05-11", p.office, "10.00")
+	budget, _ := p.Must(200, "GET", "/v1/internal-orders/"+id+"/budget", "", "")
+	want(t, "the typed order's budget", budgetLine(budget), "v1 budget 100.00 EUR actual 40.00 EUR remaining 60.00 EUR exceeded false")
+	in := p.startRun(t, runBody(p.DE, 2026, 5))
+	p.carryOut(t, in)
+	want(t, "the run's orders", strings.Join(p.runOrders(t, in.RunID, ""), "; "),
+		"CX7 settled 2026/5 on 2026-05-31 to 2000: 40.00 EUR on 1 account(s); U settled 2026/5 on 2026-05-31 to 2000: 10.00 EUR on 1 account(s)")
+}
+
 // TestInternalOrderTypeRefusals: a type the company does not have, a code
 // an internally numbered type would draw, a missing code, a code outside
 // an externally numbered type's range, a range the year lacks and an

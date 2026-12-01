@@ -28607,6 +28607,15 @@ type CollectionWorklistCustomer struct {
 	// That contact's resubmission date, on or before the key date (a customer whose last contact's
 	// resubmission date is after the key date is not listed); absent when it set none.
 	ResubmissionDate OptDate `json:"resubmission_date"`
+	// The collector the customer is assigned to in the company (`createCollectorAssignment`, T76j;
+	// `GET /v1/principals/{id}`); absent when it is assigned to nobody.
+	CollectorID OptUUID `json:"collector_id"`
+	// The collector's name, as it is now; absent with `collector_id`.
+	CollectorName OptString `json:"collector_name"`
+	// Whether the collector may still work the worklist now (an active person who may act in the company
+	// and may use `collections.worklist.write`); false once the collector is deactivated or loses the
+	// access or the permission, while the customer stays assigned. Absent with `collector_id`.
+	CollectorActive OptBool `json:"collector_active"`
 }
 
 // GetCustomerID returns the value of CustomerID.
@@ -28694,6 +28703,21 @@ func (s *CollectionWorklistCustomer) GetResubmissionDate() OptDate {
 	return s.ResubmissionDate
 }
 
+// GetCollectorID returns the value of CollectorID.
+func (s *CollectionWorklistCustomer) GetCollectorID() OptUUID {
+	return s.CollectorID
+}
+
+// GetCollectorName returns the value of CollectorName.
+func (s *CollectionWorklistCustomer) GetCollectorName() OptString {
+	return s.CollectorName
+}
+
+// GetCollectorActive returns the value of CollectorActive.
+func (s *CollectionWorklistCustomer) GetCollectorActive() OptBool {
+	return s.CollectorActive
+}
+
 // SetCustomerID sets the value of CustomerID.
 func (s *CollectionWorklistCustomer) SetCustomerID(val uuid.UUID) {
 	s.CustomerID = val
@@ -28778,6 +28802,383 @@ func (s *CollectionWorklistCustomer) SetLastContactOutcome(val OptString) {
 func (s *CollectionWorklistCustomer) SetResubmissionDate(val OptDate) {
 	s.ResubmissionDate = val
 }
+
+// SetCollectorID sets the value of CollectorID.
+func (s *CollectionWorklistCustomer) SetCollectorID(val OptUUID) {
+	s.CollectorID = val
+}
+
+// SetCollectorName sets the value of CollectorName.
+func (s *CollectionWorklistCustomer) SetCollectorName(val OptString) {
+	s.CollectorName = val
+}
+
+// SetCollectorActive sets the value of CollectorActive.
+func (s *CollectionWorklistCustomer) SetCollectorActive(val OptBool) {
+	s.CollectorActive = val
+}
+
+// Merged schema.
+// Ref: #/components/schemas/CollectorAssignment
+type CollectorAssignment struct {
+	// Identifier (UUIDv7).
+	ID uuid.UUID `json:"id"`
+	// Optimistic-lock version; equals the ETag. Increases by one on every change.
+	Version int32 `json:"version"`
+	// Creation time (UTC).
+	CreatedAt time.Time `json:"created_at"`
+	// Principal that created the resource.
+	CreatedBy uuid.UUID `json:"created_by"`
+	// Time of the last change (UTC).
+	UpdatedAt time.Time `json:"updated_at"`
+	// Principal that made the last change. Absent on resources whose table does not record it.
+	UpdatedBy OptUUID `json:"updated_by"`
+	// The company.
+	LegalEntityID uuid.UUID `json:"legal_entity_id"`
+	// The company's code.
+	CompanyCode string `json:"company_code"`
+	// The company's name, as it is now.
+	CompanyName string `json:"company_name"`
+	// The customer (`GET /v1/business-partners/{id}`).
+	CustomerID uuid.UUID `json:"customer_id"`
+	// The customer's business partner number when it was assigned.
+	CustomerNumber string `json:"customer_number"`
+	// The customer's name, as it is now.
+	CustomerName string `json:"customer_name"`
+	// The collector (`GET /v1/principals/{id}`).
+	CollectorID uuid.UUID `json:"collector_id"`
+	// The collector's name, as it is now.
+	CollectorName string `json:"collector_name"`
+	// Whether the collector may still work the company's worklist now: an active person who may act in the
+	// company and may use `collections.worklist.write`. False once the collector is deactivated or loses
+	// the company's access or the permission: the assignment stays, and is removed
+	// (`removeCollectorAssignment`) to give the customer to someone else.
+	CollectorActive bool `json:"collector_active"`
+	// `active`: the collector works the customer; `removed`: removed (`removeCollectorAssignment`) and
+	// kept as a record. Open enumeration: clients must accept and preserve values not listed here; values
+	// may be added within /v1.
+	Status string `json:"status"`
+	// When the assignment was removed; absent while it is active.
+	RemovedAt OptDateTime `json:"removed_at"`
+	// Who removed it; absent while it is active.
+	RemovedBy OptUUID `json:"removed_by"`
+	// The name of who removed it, as it is now; absent while it is active.
+	RemovedByName OptString `json:"removed_by_name"`
+}
+
+// GetID returns the value of ID.
+func (s *CollectorAssignment) GetID() uuid.UUID {
+	return s.ID
+}
+
+// GetVersion returns the value of Version.
+func (s *CollectorAssignment) GetVersion() int32 {
+	return s.Version
+}
+
+// GetCreatedAt returns the value of CreatedAt.
+func (s *CollectorAssignment) GetCreatedAt() time.Time {
+	return s.CreatedAt
+}
+
+// GetCreatedBy returns the value of CreatedBy.
+func (s *CollectorAssignment) GetCreatedBy() uuid.UUID {
+	return s.CreatedBy
+}
+
+// GetUpdatedAt returns the value of UpdatedAt.
+func (s *CollectorAssignment) GetUpdatedAt() time.Time {
+	return s.UpdatedAt
+}
+
+// GetUpdatedBy returns the value of UpdatedBy.
+func (s *CollectorAssignment) GetUpdatedBy() OptUUID {
+	return s.UpdatedBy
+}
+
+// GetLegalEntityID returns the value of LegalEntityID.
+func (s *CollectorAssignment) GetLegalEntityID() uuid.UUID {
+	return s.LegalEntityID
+}
+
+// GetCompanyCode returns the value of CompanyCode.
+func (s *CollectorAssignment) GetCompanyCode() string {
+	return s.CompanyCode
+}
+
+// GetCompanyName returns the value of CompanyName.
+func (s *CollectorAssignment) GetCompanyName() string {
+	return s.CompanyName
+}
+
+// GetCustomerID returns the value of CustomerID.
+func (s *CollectorAssignment) GetCustomerID() uuid.UUID {
+	return s.CustomerID
+}
+
+// GetCustomerNumber returns the value of CustomerNumber.
+func (s *CollectorAssignment) GetCustomerNumber() string {
+	return s.CustomerNumber
+}
+
+// GetCustomerName returns the value of CustomerName.
+func (s *CollectorAssignment) GetCustomerName() string {
+	return s.CustomerName
+}
+
+// GetCollectorID returns the value of CollectorID.
+func (s *CollectorAssignment) GetCollectorID() uuid.UUID {
+	return s.CollectorID
+}
+
+// GetCollectorName returns the value of CollectorName.
+func (s *CollectorAssignment) GetCollectorName() string {
+	return s.CollectorName
+}
+
+// GetCollectorActive returns the value of CollectorActive.
+func (s *CollectorAssignment) GetCollectorActive() bool {
+	return s.CollectorActive
+}
+
+// GetStatus returns the value of Status.
+func (s *CollectorAssignment) GetStatus() string {
+	return s.Status
+}
+
+// GetRemovedAt returns the value of RemovedAt.
+func (s *CollectorAssignment) GetRemovedAt() OptDateTime {
+	return s.RemovedAt
+}
+
+// GetRemovedBy returns the value of RemovedBy.
+func (s *CollectorAssignment) GetRemovedBy() OptUUID {
+	return s.RemovedBy
+}
+
+// GetRemovedByName returns the value of RemovedByName.
+func (s *CollectorAssignment) GetRemovedByName() OptString {
+	return s.RemovedByName
+}
+
+// SetID sets the value of ID.
+func (s *CollectorAssignment) SetID(val uuid.UUID) {
+	s.ID = val
+}
+
+// SetVersion sets the value of Version.
+func (s *CollectorAssignment) SetVersion(val int32) {
+	s.Version = val
+}
+
+// SetCreatedAt sets the value of CreatedAt.
+func (s *CollectorAssignment) SetCreatedAt(val time.Time) {
+	s.CreatedAt = val
+}
+
+// SetCreatedBy sets the value of CreatedBy.
+func (s *CollectorAssignment) SetCreatedBy(val uuid.UUID) {
+	s.CreatedBy = val
+}
+
+// SetUpdatedAt sets the value of UpdatedAt.
+func (s *CollectorAssignment) SetUpdatedAt(val time.Time) {
+	s.UpdatedAt = val
+}
+
+// SetUpdatedBy sets the value of UpdatedBy.
+func (s *CollectorAssignment) SetUpdatedBy(val OptUUID) {
+	s.UpdatedBy = val
+}
+
+// SetLegalEntityID sets the value of LegalEntityID.
+func (s *CollectorAssignment) SetLegalEntityID(val uuid.UUID) {
+	s.LegalEntityID = val
+}
+
+// SetCompanyCode sets the value of CompanyCode.
+func (s *CollectorAssignment) SetCompanyCode(val string) {
+	s.CompanyCode = val
+}
+
+// SetCompanyName sets the value of CompanyName.
+func (s *CollectorAssignment) SetCompanyName(val string) {
+	s.CompanyName = val
+}
+
+// SetCustomerID sets the value of CustomerID.
+func (s *CollectorAssignment) SetCustomerID(val uuid.UUID) {
+	s.CustomerID = val
+}
+
+// SetCustomerNumber sets the value of CustomerNumber.
+func (s *CollectorAssignment) SetCustomerNumber(val string) {
+	s.CustomerNumber = val
+}
+
+// SetCustomerName sets the value of CustomerName.
+func (s *CollectorAssignment) SetCustomerName(val string) {
+	s.CustomerName = val
+}
+
+// SetCollectorID sets the value of CollectorID.
+func (s *CollectorAssignment) SetCollectorID(val uuid.UUID) {
+	s.CollectorID = val
+}
+
+// SetCollectorName sets the value of CollectorName.
+func (s *CollectorAssignment) SetCollectorName(val string) {
+	s.CollectorName = val
+}
+
+// SetCollectorActive sets the value of CollectorActive.
+func (s *CollectorAssignment) SetCollectorActive(val bool) {
+	s.CollectorActive = val
+}
+
+// SetStatus sets the value of Status.
+func (s *CollectorAssignment) SetStatus(val string) {
+	s.Status = val
+}
+
+// SetRemovedAt sets the value of RemovedAt.
+func (s *CollectorAssignment) SetRemovedAt(val OptDateTime) {
+	s.RemovedAt = val
+}
+
+// SetRemovedBy sets the value of RemovedBy.
+func (s *CollectorAssignment) SetRemovedBy(val OptUUID) {
+	s.RemovedBy = val
+}
+
+// SetRemovedByName sets the value of RemovedByName.
+func (s *CollectorAssignment) SetRemovedByName(val OptString) {
+	s.RemovedByName = val
+}
+
+// Assign a customer of a company to a collector. It is created `active`.
+// Ref: #/components/schemas/CollectorAssignmentCreate
+type CollectorAssignmentCreate struct {
+	// The company whose worklist the collector works the customer on: a legal entity the caller may act
+	// in.
+	LegalEntityID uuid.UUID `json:"legal_entity_id"`
+	// The customer (a business partner) assigned.
+	CustomerID uuid.UUID `json:"customer_id"`
+	// The collector: an active person of the tenant who may act in the company and may use
+	// `collections.worklist.write` (`GET /v1/principals/{id}`).
+	CollectorID uuid.UUID `json:"collector_id"`
+}
+
+// GetLegalEntityID returns the value of LegalEntityID.
+func (s *CollectorAssignmentCreate) GetLegalEntityID() uuid.UUID {
+	return s.LegalEntityID
+}
+
+// GetCustomerID returns the value of CustomerID.
+func (s *CollectorAssignmentCreate) GetCustomerID() uuid.UUID {
+	return s.CustomerID
+}
+
+// GetCollectorID returns the value of CollectorID.
+func (s *CollectorAssignmentCreate) GetCollectorID() uuid.UUID {
+	return s.CollectorID
+}
+
+// SetLegalEntityID sets the value of LegalEntityID.
+func (s *CollectorAssignmentCreate) SetLegalEntityID(val uuid.UUID) {
+	s.LegalEntityID = val
+}
+
+// SetCustomerID sets the value of CustomerID.
+func (s *CollectorAssignmentCreate) SetCustomerID(val uuid.UUID) {
+	s.CustomerID = val
+}
+
+// SetCollectorID sets the value of CollectorID.
+func (s *CollectorAssignmentCreate) SetCollectorID(val uuid.UUID) {
+	s.CollectorID = val
+}
+
+// CollectorAssignmentHeaders wraps CollectorAssignment with response headers.
+type CollectorAssignmentHeaders struct {
+	ETag               OptString
+	IdempotentReplayed OptBool
+	Location           OptString
+	Response           CollectorAssignment
+}
+
+// GetETag returns the value of ETag.
+func (s *CollectorAssignmentHeaders) GetETag() OptString {
+	return s.ETag
+}
+
+// GetIdempotentReplayed returns the value of IdempotentReplayed.
+func (s *CollectorAssignmentHeaders) GetIdempotentReplayed() OptBool {
+	return s.IdempotentReplayed
+}
+
+// GetLocation returns the value of Location.
+func (s *CollectorAssignmentHeaders) GetLocation() OptString {
+	return s.Location
+}
+
+// GetResponse returns the value of Response.
+func (s *CollectorAssignmentHeaders) GetResponse() CollectorAssignment {
+	return s.Response
+}
+
+// SetETag sets the value of ETag.
+func (s *CollectorAssignmentHeaders) SetETag(val OptString) {
+	s.ETag = val
+}
+
+// SetIdempotentReplayed sets the value of IdempotentReplayed.
+func (s *CollectorAssignmentHeaders) SetIdempotentReplayed(val OptBool) {
+	s.IdempotentReplayed = val
+}
+
+// SetLocation sets the value of Location.
+func (s *CollectorAssignmentHeaders) SetLocation(val OptString) {
+	s.Location = val
+}
+
+// SetResponse sets the value of Response.
+func (s *CollectorAssignmentHeaders) SetResponse(val CollectorAssignment) {
+	s.Response = val
+}
+
+func (*CollectorAssignmentHeaders) createCollectorAssignmentRes() {}
+
+// One page of collector assignments.
+// Ref: #/components/schemas/CollectorAssignmentPage
+type CollectorAssignmentPage struct {
+	// The collector assignments on this page.
+	Items []CollectorAssignment `json:"items"`
+	// Opaque cursor for the next page; absent on the last page.
+	NextPageToken OptString `json:"next_page_token"`
+}
+
+// GetItems returns the value of Items.
+func (s *CollectorAssignmentPage) GetItems() []CollectorAssignment {
+	return s.Items
+}
+
+// GetNextPageToken returns the value of NextPageToken.
+func (s *CollectorAssignmentPage) GetNextPageToken() OptString {
+	return s.NextPageToken
+}
+
+// SetItems sets the value of Items.
+func (s *CollectorAssignmentPage) SetItems(val []CollectorAssignment) {
+	s.Items = val
+}
+
+// SetNextPageToken sets the value of NextPageToken.
+func (s *CollectorAssignmentPage) SetNextPageToken(val OptString) {
+	s.NextPageToken = val
+}
+
+func (*CollectorAssignmentPage) listCollectorAssignmentsRes() {}
 
 // Body of a rejection or cancellation decision.
 // Ref: #/components/schemas/CommentRequiredInput
@@ -29702,6 +30103,7 @@ func (*ConflictHeaders) createCashExportRes()                            {}
 func (*ConflictHeaders) createCatalogItemRes()                           {}
 func (*ConflictHeaders) createChangeRequestRes()                         {}
 func (*ConflictHeaders) createClearingRes()                              {}
+func (*ConflictHeaders) createCollectorAssignmentRes()                   {}
 func (*ConflictHeaders) createCompanyAccessRes()                         {}
 func (*ConflictHeaders) createConnectorRes()                             {}
 func (*ConflictHeaders) createConsolidationRunRes()                      {}
@@ -29954,6 +30356,7 @@ func (*ConflictHeaders) releasePaymentRunRes()                           {}
 func (*ConflictHeaders) releasePurchaseOrderRes()                        {}
 func (*ConflictHeaders) releaseSalesOrderCreditBlockRes()                {}
 func (*ConflictHeaders) releaseSupplierInvoiceRes()                      {}
+func (*ConflictHeaders) removeCollectorAssignmentRes()                   {}
 func (*ConflictHeaders) removeControlLinkRes()                           {}
 func (*ConflictHeaders) removeCycleCountMaterialRes()                    {}
 func (*ConflictHeaders) removeHierarchyNodeRes()                         {}
@@ -37468,6 +37871,22 @@ func (*CreateClearingPreconditionRequired) createClearingRes() {}
 type CreateClearingUnprocessableEntity Problem
 
 func (*CreateClearingUnprocessableEntity) createClearingRes() {}
+
+type CreateCollectorAssignmentBadRequest Problem
+
+func (*CreateCollectorAssignmentBadRequest) createCollectorAssignmentRes() {}
+
+type CreateCollectorAssignmentForbidden Problem
+
+func (*CreateCollectorAssignmentForbidden) createCollectorAssignmentRes() {}
+
+type CreateCollectorAssignmentPreconditionRequired Problem
+
+func (*CreateCollectorAssignmentPreconditionRequired) createCollectorAssignmentRes() {}
+
+type CreateCollectorAssignmentUnprocessableEntity Problem
+
+func (*CreateCollectorAssignmentUnprocessableEntity) createCollectorAssignmentRes() {}
 
 type CreateCompanyAccessBadRequest Problem
 
@@ -56802,6 +57221,46 @@ type GetCollectionWorklistUnprocessableEntity Problem
 
 func (*GetCollectionWorklistUnprocessableEntity) getCollectionWorklistRes() {}
 
+type GetCollectorAssignmentBadRequest Problem
+
+func (*GetCollectorAssignmentBadRequest) getCollectorAssignmentRes() {}
+
+type GetCollectorAssignmentForbidden Problem
+
+func (*GetCollectorAssignmentForbidden) getCollectorAssignmentRes() {}
+
+type GetCollectorAssignmentNotFound Problem
+
+func (*GetCollectorAssignmentNotFound) getCollectorAssignmentRes() {}
+
+// GetCollectorAssignmentOKHeaders wraps CollectorAssignment with response headers.
+type GetCollectorAssignmentOKHeaders struct {
+	ETag     OptString
+	Response CollectorAssignment
+}
+
+// GetETag returns the value of ETag.
+func (s *GetCollectorAssignmentOKHeaders) GetETag() OptString {
+	return s.ETag
+}
+
+// GetResponse returns the value of Response.
+func (s *GetCollectorAssignmentOKHeaders) GetResponse() CollectorAssignment {
+	return s.Response
+}
+
+// SetETag sets the value of ETag.
+func (s *GetCollectorAssignmentOKHeaders) SetETag(val OptString) {
+	s.ETag = val
+}
+
+// SetResponse sets the value of Response.
+func (s *GetCollectorAssignmentOKHeaders) SetResponse(val CollectorAssignment) {
+	s.Response = val
+}
+
+func (*GetCollectorAssignmentOKHeaders) getCollectorAssignmentRes() {}
+
 type GetCompanyAccessBadRequest Problem
 
 func (*GetCompanyAccessBadRequest) getCompanyAccessRes() {}
@@ -75830,6 +76289,14 @@ func (*ListCloseTasksBadRequest) listCloseTasksRes() {}
 type ListCloseTasksForbidden Problem
 
 func (*ListCloseTasksForbidden) listCloseTasksRes() {}
+
+type ListCollectorAssignmentsBadRequest Problem
+
+func (*ListCollectorAssignmentsBadRequest) listCollectorAssignmentsRes() {}
+
+type ListCollectorAssignmentsForbidden Problem
+
+func (*ListCollectorAssignmentsForbidden) listCollectorAssignmentsRes() {}
 
 type ListCompanyAccessBadRequest Problem
 
@@ -112341,6 +112808,65 @@ type ReleaseSupplierInvoiceUnprocessableEntity Problem
 
 func (*ReleaseSupplierInvoiceUnprocessableEntity) releaseSupplierInvoiceRes() {}
 
+type RemoveCollectorAssignmentBadRequest Problem
+
+func (*RemoveCollectorAssignmentBadRequest) removeCollectorAssignmentRes() {}
+
+type RemoveCollectorAssignmentForbidden Problem
+
+func (*RemoveCollectorAssignmentForbidden) removeCollectorAssignmentRes() {}
+
+type RemoveCollectorAssignmentNotFound Problem
+
+func (*RemoveCollectorAssignmentNotFound) removeCollectorAssignmentRes() {}
+
+// RemoveCollectorAssignmentOKHeaders wraps CollectorAssignment with response headers.
+type RemoveCollectorAssignmentOKHeaders struct {
+	ETag               OptString
+	IdempotentReplayed OptBool
+	Response           CollectorAssignment
+}
+
+// GetETag returns the value of ETag.
+func (s *RemoveCollectorAssignmentOKHeaders) GetETag() OptString {
+	return s.ETag
+}
+
+// GetIdempotentReplayed returns the value of IdempotentReplayed.
+func (s *RemoveCollectorAssignmentOKHeaders) GetIdempotentReplayed() OptBool {
+	return s.IdempotentReplayed
+}
+
+// GetResponse returns the value of Response.
+func (s *RemoveCollectorAssignmentOKHeaders) GetResponse() CollectorAssignment {
+	return s.Response
+}
+
+// SetETag sets the value of ETag.
+func (s *RemoveCollectorAssignmentOKHeaders) SetETag(val OptString) {
+	s.ETag = val
+}
+
+// SetIdempotentReplayed sets the value of IdempotentReplayed.
+func (s *RemoveCollectorAssignmentOKHeaders) SetIdempotentReplayed(val OptBool) {
+	s.IdempotentReplayed = val
+}
+
+// SetResponse sets the value of Response.
+func (s *RemoveCollectorAssignmentOKHeaders) SetResponse(val CollectorAssignment) {
+	s.Response = val
+}
+
+func (*RemoveCollectorAssignmentOKHeaders) removeCollectorAssignmentRes() {}
+
+type RemoveCollectorAssignmentPreconditionFailed Problem
+
+func (*RemoveCollectorAssignmentPreconditionFailed) removeCollectorAssignmentRes() {}
+
+type RemoveCollectorAssignmentPreconditionRequired Problem
+
+func (*RemoveCollectorAssignmentPreconditionRequired) removeCollectorAssignmentRes() {}
+
 type RemoveControlLinkBadRequest Problem
 
 func (*RemoveControlLinkBadRequest) removeControlLinkRes() {}
@@ -135358,6 +135884,7 @@ func (*TooManyRequestsHeaders) createCashExportRes()                            
 func (*TooManyRequestsHeaders) createCatalogItemRes()                           {}
 func (*TooManyRequestsHeaders) createChangeRequestRes()                         {}
 func (*TooManyRequestsHeaders) createClearingRes()                              {}
+func (*TooManyRequestsHeaders) createCollectorAssignmentRes()                   {}
 func (*TooManyRequestsHeaders) createCompanyAccessRes()                         {}
 func (*TooManyRequestsHeaders) createConnectorRes()                             {}
 func (*TooManyRequestsHeaders) createConsolidationRunRes()                      {}
@@ -135508,6 +136035,7 @@ func (*TooManyRequestsHeaders) getChangeRequestRes()                            
 func (*TooManyRequestsHeaders) getClearingRes()                                 {}
 func (*TooManyRequestsHeaders) getCloseCalendarRes()                            {}
 func (*TooManyRequestsHeaders) getCollectionWorklistRes()                       {}
+func (*TooManyRequestsHeaders) getCollectorAssignmentRes()                      {}
 func (*TooManyRequestsHeaders) getCompanyAccessRes()                            {}
 func (*TooManyRequestsHeaders) getConfigVersionRes()                            {}
 func (*TooManyRequestsHeaders) getConnectorRes()                                {}
@@ -135684,6 +136212,7 @@ func (*TooManyRequestsHeaders) listCenterChangesRes()                           
 func (*TooManyRequestsHeaders) listChangeRequestsRes()                          {}
 func (*TooManyRequestsHeaders) listClearingsRes()                               {}
 func (*TooManyRequestsHeaders) listCloseTasksRes()                              {}
+func (*TooManyRequestsHeaders) listCollectorAssignmentsRes()                    {}
 func (*TooManyRequestsHeaders) listCompanyAccessRes()                           {}
 func (*TooManyRequestsHeaders) listConfigVersionsRes()                          {}
 func (*TooManyRequestsHeaders) listConnectorsRes()                              {}
@@ -135898,6 +136427,7 @@ func (*TooManyRequestsHeaders) releasePaymentRunRes()                           
 func (*TooManyRequestsHeaders) releasePurchaseOrderRes()                        {}
 func (*TooManyRequestsHeaders) releaseSalesOrderCreditBlockRes()                {}
 func (*TooManyRequestsHeaders) releaseSupplierInvoiceRes()                      {}
+func (*TooManyRequestsHeaders) removeCollectorAssignmentRes()                   {}
 func (*TooManyRequestsHeaders) removeControlLinkRes()                           {}
 func (*TooManyRequestsHeaders) removeCycleCountMaterialRes()                    {}
 func (*TooManyRequestsHeaders) removeHierarchyNodeRes()                         {}
@@ -136392,6 +136922,7 @@ func (*UnauthorizedHeaders) createCashExportRes()                            {}
 func (*UnauthorizedHeaders) createCatalogItemRes()                           {}
 func (*UnauthorizedHeaders) createChangeRequestRes()                         {}
 func (*UnauthorizedHeaders) createClearingRes()                              {}
+func (*UnauthorizedHeaders) createCollectorAssignmentRes()                   {}
 func (*UnauthorizedHeaders) createCompanyAccessRes()                         {}
 func (*UnauthorizedHeaders) createConnectorRes()                             {}
 func (*UnauthorizedHeaders) createConsolidationRunRes()                      {}
@@ -136542,6 +137073,7 @@ func (*UnauthorizedHeaders) getChangeRequestRes()                            {}
 func (*UnauthorizedHeaders) getClearingRes()                                 {}
 func (*UnauthorizedHeaders) getCloseCalendarRes()                            {}
 func (*UnauthorizedHeaders) getCollectionWorklistRes()                       {}
+func (*UnauthorizedHeaders) getCollectorAssignmentRes()                      {}
 func (*UnauthorizedHeaders) getCompanyAccessRes()                            {}
 func (*UnauthorizedHeaders) getConfigVersionRes()                            {}
 func (*UnauthorizedHeaders) getConnectorRes()                                {}
@@ -136718,6 +137250,7 @@ func (*UnauthorizedHeaders) listCenterChangesRes()                           {}
 func (*UnauthorizedHeaders) listChangeRequestsRes()                          {}
 func (*UnauthorizedHeaders) listClearingsRes()                               {}
 func (*UnauthorizedHeaders) listCloseTasksRes()                              {}
+func (*UnauthorizedHeaders) listCollectorAssignmentsRes()                    {}
 func (*UnauthorizedHeaders) listCompanyAccessRes()                           {}
 func (*UnauthorizedHeaders) listConfigVersionsRes()                          {}
 func (*UnauthorizedHeaders) listConnectorsRes()                              {}
@@ -136932,6 +137465,7 @@ func (*UnauthorizedHeaders) releasePaymentRunRes()                           {}
 func (*UnauthorizedHeaders) releasePurchaseOrderRes()                        {}
 func (*UnauthorizedHeaders) releaseSalesOrderCreditBlockRes()                {}
 func (*UnauthorizedHeaders) releaseSupplierInvoiceRes()                      {}
+func (*UnauthorizedHeaders) removeCollectorAssignmentRes()                   {}
 func (*UnauthorizedHeaders) removeControlLinkRes()                           {}
 func (*UnauthorizedHeaders) removeCycleCountMaterialRes()                    {}
 func (*UnauthorizedHeaders) removeHierarchyNodeRes()                         {}

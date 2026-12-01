@@ -1892,6 +1892,28 @@ func (UnimplementedHandler) CreateClearing(ctx context.Context, req *ClearingCre
 	return r, ht.ErrNotImplemented
 }
 
+// CreateCollectorAssignment implements createCollectorAssignment operation.
+//
+// Assigns a customer of a company to a collector (ADR-0065 As built, T76j), who works it on the
+// company's collection worklist (`getCollectionWorklist?collector=`). The company is one the caller
+// may act in (422 `request.reference_not_found` naming `legal_entity_id`); the customer a business
+// partner of the tenant (422 `request.reference_not_found` naming `customer_id`); the collector an
+// active person of the tenant who may act in the company and may use `collections.worklist.write`,
+// with which a collector records promises to pay and contacts (422 `collections.collector_invalid`
+// naming `collector_id`, its message saying which: not an agent, a service, a blocked or an unknown
+// principal, nor a person without the company's access or the permission). A customer has one
+// collector per company at a time: while an assignment of it is `active` another is refused (409
+// `collections.customer_assigned`, whether it comes after the first or races it), and the one in force
+// is removed first (`removeCollectorAssignment`). The assignment is created `active`. It posts
+// nothing, changes nothing on the customer and publishes no event; the collector is kept by id alone.
+// Audited. A retry with the same `Idempotency-Key` answers the assignment made. Human-only
+// (`x-agent: false`).
+//
+// POST /v1/collector-assignments
+func (UnimplementedHandler) CreateCollectorAssignment(ctx context.Context, req *CollectorAssignmentCreate, params CreateCollectorAssignmentParams) (r CreateCollectorAssignmentRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
 // CreateCompanyAccess implements createCompanyAccess operation.
 //
 // Allows a principal to act in a legal entity for a period.
@@ -5123,23 +5145,28 @@ func (UnimplementedHandler) GetCloseCalendar(ctx context.Context, params GetClos
 // T86b): a disputed item stays open and overdue, so the order and the totals are as without the cases.
 // Each customer also shows its promises to pay as they stand on the key date (T76f): what its open
 // promises promise (`promised_amount`), how many they are, the earliest promised date among them, and
-// how many of its promises are broken, and its last contact (when, its outcome and its resubmission
-// date; T76g); a customer whose last contact's resubmission date is after the key date is not listed
-// until then, and is counted in `resubmission_count` and `resubmission_overdue_amount` instead. A
-// promise is open on the key date when its `promised_date` is on or after it and it is not kept (its
-// items no longer open add up to less than the promised amount), broken when its date is before it and
-// it is not kept. An item is overdue as a dunning run counts it: the customer owes it (a debit) and
-// the key date is past its net due date, which is that of the payment terms it was posted with or, for
-// an item posted without payment terms (a manual or migrated entry's), its document date; an item due
-// on the key date is not overdue, so an item without terms is overdue from the day after its document
-// date, and credit items reduce no overdue amount. A customer with nothing overdue is not listed,
-// whatever it owes. The worklist is computed at the read from one database state (a repeatable-read
-// snapshot) and stores nothing: the items are the ones open now on the company's customer
-// reconciliation accounts in the leading ledger, whoever posted them, and the key date only counts
-// what is overdue. Amounts are in the company's currency, as the items were booked. `customer_count`,
-// `open_amount`, `overdue_amount`, `disputed_amount`, `open_dispute_cases` and `promised_amount` at
-// the top are the totals of every customer listed, not of the page. Paged by cursor in the worklist's
-// order; a page token is bound to the company and key date. Each page is computed anew and continues
+// how many of its promises are broken, its last contact (when, its outcome and its resubmission date;
+// T76g), and the collector it is assigned to in the company, by id and name, with whether that
+// collector may still work the worklist (`collector_active`; T76j; a customer stays assigned to a
+// collector deactivated since, flagged, until the assignment is removed); a customer whose last
+// contact's resubmission date is after the key date is not listed until then, and is counted in
+// `resubmission_count` and `resubmission_overdue_amount` instead. A promise is open on the key date
+// when its `promised_date` is on or after it and it is not kept (its items no longer open add up to
+// less than the promised amount), broken when its date is before it and it is not kept. An item is
+// overdue as a dunning run counts it: the customer owes it (a debit) and the key date is past its net
+// due date, which is that of the payment terms it was posted with or, for an item posted without
+// payment terms (a manual or migrated entry's), its document date; an item due on the key date is not
+// overdue, so an item without terms is overdue from the day after its document date, and credit items
+// reduce no overdue amount. A customer with nothing overdue is not listed, whatever it owes. The
+// worklist is computed at the read from one database state (a repeatable-read snapshot) and stores
+// nothing: the items are the ones open now on the company's customer reconciliation accounts in the
+// leading ledger, whoever posted them, and the key date only counts what is overdue. Amounts are in
+// the company's currency, as the items were booked. `customer_count`, `open_amount`, `overdue_amount`,
+// `disputed_amount`, `open_dispute_cases` and `promised_amount` at the top are the totals of every
+// customer listed, not of the page. With `collector` the worklist lists, and its totals and
+// `resubmission_count` count, only the customers assigned to that collector (`me`: the caller); an
+// unassigned customer is listed only without it. Paged by cursor in the worklist's order; a page token
+// is bound to the company, the key date and `collector`. Each page is computed anew and continues
 // after the last customer's overdue amount and id: a customer whose overdue amount fell between two
 // pages can be listed again with its new amount, and one whose amount rose is not read again, so a
 // consumer that pages while items are posted or cleared keys its rows by `customer_id`. The worklist
@@ -5149,6 +5176,18 @@ func (UnimplementedHandler) GetCloseCalendar(ctx context.Context, params GetClos
 //
 // GET /v1/collection-worklist
 func (UnimplementedHandler) GetCollectionWorklist(ctx context.Context, params GetCollectionWorklistParams) (r GetCollectionWorklistRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// GetCollectorAssignment implements getCollectorAssignment operation.
+//
+// One collector assignment (ADR-0065 As built, T76j) with its company's code and name, its customer's
+// number and name, its collector's id and name and whether the collector may still work the company's
+// worklist (`collector_active`), its status, and once removed who removed it when. One of a company
+// the caller may not act in is not found (404), as one that does not exist.
+//
+// GET /v1/collector-assignments/{id}
+func (UnimplementedHandler) GetCollectorAssignment(ctx context.Context, params GetCollectorAssignmentParams) (r GetCollectorAssignmentRes, _ error) {
 	return r, ht.ErrNotImplemented
 }
 
@@ -7822,6 +7861,19 @@ func (UnimplementedHandler) ListClearings(ctx context.Context, params ListCleari
 //
 // GET /v1/close-tasks
 func (UnimplementedHandler) ListCloseTasks(ctx context.Context, params ListCloseTasksParams) (r ListCloseTasksRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// ListCollectorAssignments implements listCollectorAssignments operation.
+//
+// The collector assignments of the companies the caller may act in (ADR-0065 As built, T76j), each as
+// `getCollectorAssignment` gives it: with its company's code and name, its customer's number and name,
+// its collector's id and name and whether the collector may still work the worklist, and its status.
+// Filtered by company, customer, collector (`me` for the caller's) and status. Sortable by:
+// `created_at` (default, the latest first).
+//
+// GET /v1/collector-assignments
+func (UnimplementedHandler) ListCollectorAssignments(ctx context.Context, params ListCollectorAssignmentsParams) (r ListCollectorAssignmentsRes, _ error) {
 	return r, ht.ErrNotImplemented
 }
 
@@ -11370,6 +11422,21 @@ func (UnimplementedHandler) ReleaseSalesOrderCreditBlock(ctx context.Context, pa
 //
 // POST /v1/supplier-invoices/{id}:release
 func (UnimplementedHandler) ReleaseSupplierInvoice(ctx context.Context, req OptDecisionInput, params ReleaseSupplierInvoiceParams) (r ReleaseSupplierInvoiceRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// RemoveCollectorAssignment implements removeCollectorAssignment operation.
+//
+// Removes an `active` collector assignment once (ADR-0065 As built, T76j), at the version the caller
+// read (`If-Match`; 412 when another change came first): the assignment is read under a row lock and
+// becomes `removed`, kept with who removed it when; the customer has no collector until it is assigned
+// again, and the worklist lists it under no collector. A removed assignment is refused (409
+// `collections.assignment_removed`). An assignment whose collector was deactivated since is removed
+// the same way. Audited. A retry with the same `Idempotency-Key` answers the removed assignment. An
+// assignment of a company the caller may not act in is not found (404). Human-only (`x-agent: false`).
+//
+// POST /v1/collector-assignments/{id}:remove
+func (UnimplementedHandler) RemoveCollectorAssignment(ctx context.Context, params RemoveCollectorAssignmentParams) (r RemoveCollectorAssignmentRes, _ error) {
 	return r, ht.ErrNotImplemented
 }
 

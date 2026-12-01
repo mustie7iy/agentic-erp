@@ -291,7 +291,7 @@ func TestWorklistThroughThePort(t *testing.T) {
 	read := func(t *testing.T, h *collections.Endpoints) error {
 		t.Helper()
 		return e.inRequest(t, func(ctx context.Context) error {
-			w, err := h.WorklistOf(ctx, e.DE, date(t, keyDate))
+			w, err := h.WorklistOf(ctx, e.DE, date(t, keyDate), nil)
 			if err == nil {
 				t.Errorf("got a worklist of %d customers, want an error", len(w.Customers))
 			}
@@ -299,7 +299,7 @@ func TestWorklistThroughThePort(t *testing.T) {
 		})
 	}
 	t.Run("outside a unit of work", func(t *testing.T) {
-		if _, err := endpoints(t).WorklistOf(context.Background(), e.DE, date(t, keyDate)); err == nil {
+		if _, err := endpoints(t).WorklistOf(context.Background(), e.DE, date(t, keyDate), nil); err == nil {
 			t.Error("got nil error, want an error")
 		}
 	})

@@ -581,6 +581,109 @@ func TestAssignableTo(t *testing.T) {
 	}
 }
 
+// TestHolders: of the principals asked about, the active persons who may
+// act in the company and use the permission are held: through a role or
+// as their own, and barred by no segregation-of-duties rule in force
+// (MayUse's rule); an agent, a person of another company, one without the
+// permission and one barred are not. A failing read is an error, as is a
+// call outside a request.
+func TestHolders(t *testing.T) {
+	ten := pgtest.NewTenant(t, "platform.operation.read", "platform.operation.cancel", "workflow.request.decide")
+	le := uuid.New()
+	pgtest.Exec(t, `INSERT INTO identity.company_access (tenant_id, id, principal_id, legal_entity_id, valid_from, created_by)
+		VALUES ($1, gen_random_uuid(), $2, $3, current_date, $2)`, ten.ID, ten.Human.ID, le)
+	pgtest.Exec(t, `INSERT INTO identity.sod_rule (tenant_id, id, permission_a, permission_b, description, valid_from, created_by)
+		VALUES ($1, gen_random_uuid(), 'platform.operation.cancel', 'workflow.request.decide', 'd', current_date, $2),
+		  ($1, gen_random_uuid(), 'audit.event.read', 'platform.operation.read', 'one side held', current_date, $2),
+		  ($1, gen_random_uuid(), 'identity.session.end', 'workflow.request.decide', 'own and held', current_date, $2)`, ten.ID, ten.Human.ID)
+	for _, c := range []struct {
+		name       string
+		principal  uuid.UUID
+		company    uuid.UUID
+		permission string
+		want       bool
+	}{
+		{"a person holding it", ten.Human.ID, le, "platform.operation.read", true},
+		{"a person's own, barred", ten.Human.ID, le, "identity.session.end", false},
+		{"a person barred by an own permission", ten.Human.ID, le, "workflow.request.decide", false},
+		{"a person without it", ten.Human.ID, le, "audit.event.read", false},
+		{"a person barred", ten.Human.ID, le, "platform.operation.cancel", false},
+		{"a person of another company", ten.Human.ID, uuid.New(), "platform.operation.read", false},
+		{"an agent holding it", ten.Agent.ID, le, "platform.operation.read", false},
+		{"an unknown principal", uuid.New(), le, "platform.operation.read", false},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			as(t, ten, ten.Human, func(ctx context.Context) {
+				got, err := authz.Holders(ctx, []uuid.UUID{c.principal}, c.company, c.permission)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if got[c.principal] != c.want {
+					t.Errorf("got %v, want %v", got[c.principal], c.want)
+				}
+			})
+		})
+	}
+	t.Run("an own permission no rule bars", func(t *testing.T) {
+		as(t, ten, ten.Human, func(ctx context.Context) {
+			if got, err := authz.Holders(ctx, []uuid.UUID{ten.Human.ID}, le, "identity.self.read"); err != nil || len(got) != 1 {
+				t.Errorf("got %v, %v; want the person, nil", got, err)
+			}
+		})
+	})
+	err := failing(t, ten, 1, func(ctx context.Context) error {
+		_, err := authz.Holders(ctx, []uuid.UUID{ten.Human.ID}, le, "platform.operation.read")
+		return err
+	})
+	if !errors.Is(err, pgtest.ErrInjected) {
+		t.Errorf("a failing read: got %v, want %v", err, pgtest.ErrInjected)
+	}
+	if _, err := authz.Holders(context.Background(), []uuid.UUID{ten.Human.ID}, le, "platform.operation.read"); err == nil {
+		t.Error("outside a request: got no error, want one")
+	}
+}
+
+// TestAssignableWith: work that needs a permission is assigned to an
+// active person of the company who may use it; one who may not is told
+// apart from AssignableTo's refusals. Each failing read is an error.
+func TestAssignableWith(t *testing.T) {
+	ten := pgtest.NewTenant(t, "platform.operation.read")
+	le := uuid.New()
+	pgtest.Exec(t, `INSERT INTO identity.company_access (tenant_id, id, principal_id, legal_entity_id, valid_from, created_by)
+		VALUES ($1, gen_random_uuid(), $2, $3, current_date, $2)`, ten.ID, ten.Human.ID, le)
+	for _, c := range []struct {
+		name       string
+		principal  uuid.UUID
+		company    uuid.UUID
+		permission string
+		want       authz.Assignability
+	}{
+		{"a person who may use it", ten.Human.ID, le, "platform.operation.read", authz.Assignable},
+		{"a person without it", ten.Human.ID, le, "audit.event.read", authz.LacksPermission},
+		{"a person of another company", ten.Human.ID, uuid.New(), "platform.operation.read", authz.NoCompanyAccess},
+		{"an agent", ten.Agent.ID, le, "platform.operation.read", authz.NotActivePerson},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			as(t, ten, ten.Human, func(ctx context.Context) {
+				if got, err := authz.AssignableWith(ctx, c.principal, c.company, c.permission); err != nil || got != c.want {
+					t.Errorf("got %v, %v; want %v, nil", got, err, c.want)
+				}
+			})
+		})
+	}
+	for n := 1; n <= 3; n++ {
+		t.Run(fmt.Sprintf("read %d failing", n), func(t *testing.T) {
+			err := failing(t, ten, n, func(ctx context.Context) error {
+				_, err := authz.AssignableWith(ctx, ten.Human.ID, le, "platform.operation.read")
+				return err
+			})
+			if !errors.Is(err, pgtest.ErrInjected) {
+				t.Errorf("got %v, want %v", err, pgtest.ErrInjected)
+			}
+		})
+	}
+}
+
 // TestVisible: a missing row and a row in a company outside the caller's
 // access are the same notFound; other read errors are wrapped with context;
 // an accessible row is no error.

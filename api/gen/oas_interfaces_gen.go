@@ -329,6 +329,10 @@ type CreateClearingRes interface {
 	createClearingRes()
 }
 
+type CreateCollectorAssignmentRes interface {
+	createCollectorAssignmentRes()
+}
+
 type CreateCompanyAccessRes interface {
 	createCompanyAccessRes()
 }
@@ -927,6 +931,10 @@ type GetCloseCalendarRes interface {
 
 type GetCollectionWorklistRes interface {
 	getCollectionWorklistRes()
+}
+
+type GetCollectorAssignmentRes interface {
+	getCollectorAssignmentRes()
 }
 
 type GetCompanyAccessRes interface {
@@ -1631,6 +1639,10 @@ type ListClearingsRes interface {
 
 type ListCloseTasksRes interface {
 	listCloseTasksRes()
+}
+
+type ListCollectorAssignmentsRes interface {
+	listCollectorAssignmentsRes()
 }
 
 type ListCompanyAccessRes interface {
@@ -2487,6 +2499,10 @@ type ReleaseSalesOrderCreditBlockRes interface {
 
 type ReleaseSupplierInvoiceRes interface {
 	releaseSupplierInvoiceRes()
+}
+
+type RemoveCollectorAssignmentRes interface {
+	removeCollectorAssignmentRes()
 }
 
 type RemoveControlLinkRes interface {
