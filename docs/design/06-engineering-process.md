@@ -160,7 +160,7 @@ Every change passes, before it is merged:
 | Security | `govulncheck` (in every Go module, as `staticcheck` and `gosec`; a called vulnerability passes only under a dated, unexpired entry of `.govulncheck.yaml`, ADR-0032 As built), secret scanning (`gitleaks`), static analysis (`gosec`, with G104, G115, G304 and G107 excluded by decision: errors ignored on purpose carry a comment, integer conversions are of bounded domain values, paths and URLs come from settings and flags; the generated server excluded; the rest annotated where a finding is a false positive, each with its reason) |
 | Contract lint and breaking-change check | `vacuum` (Go), `oasdiff` (Go), and `cmd/enumcompat`: no value leaves an open enumeration (`x-extensible-enum`, which oasdiff does not read) unless `api/breaking-accepted.txt` carries the removal under its reason |
 | Schema tests on PostgreSQL 17 | `go test ./db` against a CI service container |
-| Unit, functional and non-functional tests with the race detector | `go test -race -shuffle=on -count=3 ./...`: three times in random order, on GitHub in parallel shards (`scripts/ci-shards.sh`), or in one run of `make ci-local` |
+| Unit, functional and non-functional tests with the race detector | `go test -race -shuffle=on -count=3 ./...`: three times in random order, on GitHub in parallel shards (`scripts/ci-shards.sh`), or in `make ci-local`; the walkthrough (`cmd/erp`'s `TestWalkthrough`) once (product owner 2026-11-30: `-skip '^TestWalkthrough$'` there and a run of its own, below) |
 | Performance budgets | `scripts/budgets.sh`: every package's `Test…Budget` and `Test…Perf`, found rather than listed, one package at a time; they measure only there (`ERP_MEASURE_BUDGETS`, `nfr.Measure`) and skip in any other `go test`; and `scripts/budget-times.sh`: no budget test takes longer than 240 s in all, its seeding included |
 | Coverage gate | `scripts/coverage.sh`, 100% of production statements; on GitHub the tests run in shards and the gate counts their profiles together |
 | Fuzz targets | Every target's seed corpus with the tests; `make fuzz` 30 s per target on every pull request and on `main`, 5 minutes weekly |
@@ -211,7 +211,7 @@ larger or self-hosted ones:
   (`scripts/ci-local.sh`) runs every step of the table — every check
   GitHub runs on `main`, on demand or on a push, the deploy workflow's
   included — at the versions the workflows pin, with the race suite
-  three times in random order (07 §7.7), on a committed tree rebased on
+  three times in random order (07 §7.7; the walkthrough once, below), on a committed tree rebased on
   the latest `main`. The path-conditional steps (the image reproducibility
   gate, the signing round trip, the release scripts, the deploy workflow's
   jobs, the promotion self-test) run on the classes `scripts/ci-changes.sh`
@@ -263,7 +263,8 @@ larger or self-hosted ones:
   whole-tree lint, the generated code, the contract lint and the
   breaking-change check against `main`, the build and the suite in short
   mode without the race detector; and, since 2026-11-10, the race suite
-  three times in random order (`race`, one job per shard), the coverage
+  three times in random order (`race`, one job per shard; the walkthrough
+  once, below), the coverage
   gate (`coverage-shard`, one job per shard, then `coverage`, which applies
   the gate to the shards' profiles together, with the exclusions and the
   failure report of the whole-suite gate) and fuzzing 30 s per target
@@ -288,7 +289,23 @@ larger or self-hosted ones:
   planned seconds with its log). Run apart, a run of the walkthrough has
   the limit to itself until it grows to about three times its size, the
   roughly 50 steps week 3 adds included; every test still runs three
-  times shuffled. 13 race shards on 2026-11-13, with
+  times shuffled, but the walkthrough. Since 2026-11-30 (product owner)
+  the walkthrough runs once, one piece of one run (`TestWalkthrough#once`,
+  the script's `ONCE`): its test builds `erp` and `erp-server` with a
+  plain `go build`, so under `go test -race` only the test process that
+  starts them is race-built, and its three runs (1497, 1830 and 2041 s in
+  PR #157's run 46191667623) were three identical runs of binaries
+  without the race detector. `make ci-local`'s full form and `weekly.yml`'s
+  shuffle job do the same: the suite three times with `-skip
+  '^TestWalkthrough$'`, then the walkthrough once. `ci-shards.sh check`
+  fails when a test of `ONCE` has no weight line of its own or is planned
+  other than once, or when any other test is planned once, and
+  `scripts/test-ci-shards.sh` proves on a tree of its own that every
+  shard's `go test` runs the test of `ONCE` once and every other piece
+  three times, and holds the two whole-suite runs to the same. A
+  walkthrough against race-built binaries is a tracker leaf of its own,
+  waiting for the product owner. 21 race shards on 2026-11-30 where the
+  three runs made 23. 13 race shards on 2026-11-13, with
   `internal/integration`, `internal/web`, `internal/ledger` and
   `internal/web/ui` in two parts each, `cmd/erp`'s other tests in one
   and the walkthrough's three runs in three, and 4 coverage shards.

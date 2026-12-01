@@ -1831,7 +1831,8 @@ erDiagram
     numeric quantity
     uuid batch_id "S2f1: inventory.batch, by id"
     text batch_number "S2f1"
-    text_array serial_numbers "S2g1" }
+    text_array serial_numbers "S2g1"
+    text stock_type "S1c4: unrestricted, quality_inspection, blocked" }
   rfq { uuid id PK
     text document_number
     uuid legal_entity_id
@@ -1939,7 +1940,12 @@ S2g1, migrations 000473 and 000474): the batch of a batch-managed material
 by id and number together (`goods_movement_item_batch`), and the serial
 numbers of a serial-managed material's units, one to 1000
 (`goods_movement_item_serial_numbers`); a reversal's item names its
-original's. The batch is the inventory context's (§3.35), by id.
+original's. The batch is the inventory context's (§3.35), by id. A stock
+item's item names the stock type its line moved (S1c4, migrations 000530
+and 000531; ADR-0082 As built S1c4), one of inventory's three
+(`goods_movement_item_stock_type`), a reversal's its original's; an item
+that is no stock item, and one received before 000530 (read as
+unrestricted), names none.
 `check_receipt` keeps the received quantity, the net of every movement,
 between zero and the tolerance, so a return never exceeds what was
 received (409 `procurement.return_exceeds_receipts`) and a 123 never
@@ -6910,6 +6916,8 @@ erDiagram
     uuid legal_entity_id "tenancy: the plant's company"
     text status "a configured plant status (S1a5)"
     date status_valid_from
+    integer planned_delivery_days "1 to 999 calendar days (S2l2); null for none"
+    boolean receipts_to_quality_inspection "S1c4"
     timestamptz removed_at }
   storage_location_data { uuid material_id PK
     uuid storage_location_id PK "tenancy: under the plant"
@@ -6969,8 +6977,14 @@ erDiagram
   material group's form (`plant_data_status_check`), one of the
   configuration's plant statuses as the application checks; it is in
   force from `status_valid_from`, the plant company's day, given only with
-  a status (`plant_data_status_valid_from_check`), or at once. These four
-  are the only columns the application updates.
+  a status (`plant_data_status_valid_from_check`), or at once. Its
+  planned delivery time (S2l2, migration 000527; ADR-0084 As built S2l2,
+  ADR-0082 As built S2l2) is absent or 1 to 999 calendar days
+  (`plant_data_planned_delivery_days_check`); the planning run dates its
+  proposals back by it. `receipts_to_quality_inspection` (S1c4, migration
+  000530; ADR-0082 As built S1c4), false unless set, sends the plant's
+  purchase order receipts that name no stock type into quality
+  inspection. These six are the only columns the application updates.
 - `materials.storage_location_data`: the material at a storage location
   (MARD's key; the stock is the inventory context's) of one of its plants
   (`storage_location_data_plant_fkey`), once
@@ -7446,12 +7460,13 @@ erDiagram
     text customer_number
     uuid plant_id "tenancy"
     uuid storage_location_id "tenancy"
-    text status "created, goods_issued, goods_issue_reversed"
+    text status "created, goods_issued, goods_issue_reversed, closed_short"
     date goods_issue_date "once issued"
     uuid material_document_id "inventory: the 601, once issued"
     text currency "the costs', once issued"
     date goods_issue_reversal_date "once reversed (S2b3)"
     uuid reversal_material_document_id "inventory: the 602, once reversed"
+    date closed_short_date "once closed short (S2b6)"
     integer version }
   outbound_delivery_item { uuid outbound_delivery_id PK
     integer item_no PK
@@ -7673,6 +7688,21 @@ erDiagram
   Once a proof exists the delivery's status stays `goods_issued` and no
   partial goods issue of it is reversed (`outbound_delivery_proof_kept`,
   `outbound_delivery_partial_issue_proof_kept`).
+- S2b6 (migrations 000528, 000529; ADR-0083 As built S2b6): a delivery
+  closed short. `shipping.outbound_delivery.status` takes `closed_short`
+  (`outbound_delivery_status_check`), with `closed_short_date`, the
+  company's date it was closed, exactly then
+  (`outbound_delivery_closed_short`); the application sets both once,
+  while the delivery is created (`outbound_delivery_issued_fixed`), after
+  which it changes by its shipment and a partial goods issue's reversal
+  alone, its items no more (`outbound_delivery_item_issued_fixed`) and
+  it takes no partial goods issue (`outbound_delivery_partial_issue_picked`).
+  Its proof of delivery is received on or after its last partial goods
+  issue's day not reversed, and not once every one is reversed
+  (`outbound_delivery_proof_issued`, widened). What it held of
+  the order goes back as a goods issue gives it back, by negated
+  `sales.delivery_assignment` rows. The down refuses while a delivery is
+  closed short.
 - S1e3 (migration 000517; ADR-0082 As built S1e3): delivery tolerances.
   `procurement.purchase_order_item.under_delivery_pct`, a percentage from
   0 to 100 (`purchase_order_item_under_delivery_pct_check`), 0 for the
@@ -7738,13 +7768,17 @@ erDiagram
     integer lots "with a requisition: its items"
     numeric receipts_late "due after an uncovered demand; null for none"
     text period_lot_date "a period line's: the plan's; null otherwise and before 000521"
+    integer planned_delivery_days "the material's at the plant (S2l2); null for none and before 000527"
+    date order_by "its first lot's order-by day: with a requisition and the days"
+    numeric proposed_late "what cannot arrive in time; null for none"
     uuid requisition_id "procurement"
     text requisition_number }
   run_line_lot { uuid run_id PK
     uuid material_id PK
     integer lot_no PK "1 to 100, within the line's lots"
     numeric quantity "above 0, base unit"
-    date needed_by "its period's first requirement date or first day" }
+    date needed_by "its period's first requirement date or first day"
+    date order_by "needed_by less the line's days, not before the run's day; null without" }
   proposal { uuid requisition_id PK "procurement"
     text requisition_number
     integer requisition_version "as proposed"
@@ -7801,13 +7835,23 @@ erDiagram
   Since 000521 a period-sized line names the day its plan dated its lots
   by (`period_lot_date`, `run_line_period_lot_date_check`), only with a
   period procedure (`run_line_period_lot_date_fields`); null on the other
-  lines and before 000521. Insert-only (`run_line_immutable`).
+  lines and before 000521. Since 000527 (a planned delivery time, S2l2)
+  the material's planned delivery time at the plant the run dated by
+  (`planned_delivery_days`, 1 to 999, `run_line_planned_delivery_days_check`),
+  the day its first lot is to be ordered by, exactly on a line that
+  proposed with the days (`order_by`, `run_line_order_by`), and what of
+  the proposal cannot arrive in time, above zero, not above what was
+  proposed and only with an order-by day (`proposed_late`,
+  `run_line_proposed_late`); null without a planned delivery time and
+  before 000527. Insert-only (`run_line_immutable`).
 - `mrp.run_line_lot` (migration 000506, period lot sizes): a lot a
   period-sized line proposed (`run_line_lot_line_fkey`), numbered 1 to
   100 (`run_line_lot_no_check`) within the line's lots, of a line sized
   `daily`, `weekly` or `monthly` (`run_line_lot_of_period_line`, a
   trigger), above zero (`run_line_lot_quantity_check`), with the day it is
-  needed by; read with its run's lines by its key. Insert-only
+  needed by and, since 000527, the day it is to be ordered by, not after
+  it (`run_line_lot_order_by`), exactly when its line names a planned
+  delivery time (the same trigger); read with its run's lines by its key. Insert-only
   (`run_line_lot_immutable`).
 - `mrp.proposal`: a requisition a run proposed (`proposal_run_fkey`), with
   its number (`proposal_requisition_number_check`) and the version it was

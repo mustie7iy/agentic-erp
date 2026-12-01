@@ -39,7 +39,7 @@ const deliverySelect = `SELECT d.id, d.legal_entity_id, d.fiscal_year, d.number,
 		coalesce((SELECT c.exponent FROM ref.currency c WHERE c.code = d.freight_currency), 0), d.shipment_recorded_at,
 		d.trade_compliance_status, d.trade_compliance_reason, d.trade_compliance_screened_at, d.trade_compliance_released_by,
 		d.trade_compliance_released_by_name, d.trade_compliance_released_at,
-		d.goods_issue_reversal_date, d.reversal_material_document_id, d.reversal_material_document_number,
+		d.goods_issue_reversal_date, d.reversal_material_document_id, d.reversal_material_document_number, d.closed_short_date,
 		(SELECT json_agg(json_build_object('issue_no', p.issue_no, 'date', to_char(p.goods_issue_date, 'YYYY-MM-DD"T00:00:00Z"'),
 			'material_document_id', p.material_document_id, 'material_document_number', p.material_document_number, 'currency', p.currency,
 			'exponent', (SELECT c.exponent FROM ref.currency c WHERE c.code = p.currency),
@@ -77,7 +77,7 @@ func scanDelivery(row pgx.Row) (Delivery, error) {
 		&d.Version, &d.CreatedAt,
 		&d.CreatedBy, &d.UpdatedAt, &d.UpdatedBy, &number, &carrier, &freight, &currency, &exp, &recorded,
 		&tradeStatus, &tc.ReasonCode, &tc.ScreenedAt, &tc.ReleasedBy, &tc.ReleasedByName, &tc.ReleasedAt,
-		&reversed, &reversal, &reversalNumber, &d.PartialIssues, &d.Proof)
+		&reversed, &reversal, &reversalNumber, &d.ClosedShortDate, &d.PartialIssues, &d.Proof)
 	if err == nil && number != nil { // outbound_delivery_shipment: all five or none
 		d.Shipment = &Shipment{Number: *number, Carrier: *carrier, Freight: *freight, Currency: *currency, Exponent: exp, RecordedAt: *recorded}
 	}
@@ -209,11 +209,7 @@ func (e *Endpoints) record(ctx context.Context, action string, d Delivery, detai
 			items[i]["issue_lines"] = issueLinesEvent(it)
 		}
 	}
-	var issued *string
-	if d.GoodsIssueDate != nil {
-		day := d.GoodsIssueDate.Format(time.DateOnly)
-		issued = &day
-	}
+	issued, closed := dayOf(d.GoodsIssueDate), dayOf(d.ClosedShortDate)
 	payload := map[string]any{"outbound_delivery_id": d.ID, "number": d.Number, "legal_entity_id": d.LegalEntityID,
 		"legal_entity_code": r.companies[d.LegalEntityID].Code, "sales_order_id": d.OrderID, "sales_order_number": d.OrderNumber,
 		"customer_id": d.CustomerID, "customer_number": d.CustomerNumber, "plant_id": d.PlantID, "plant_code": r.units[d.PlantID].Code,
@@ -221,7 +217,7 @@ func (e *Endpoints) record(ctx context.Context, action string, d Delivery, detai
 		"picking_status": d.PickingStatus(), "goods_issue_date": issued, "material_document_id": d.MaterialDocumentID,
 		"material_document_number": d.MaterialDocumentNumber, "items": items, "shipment": shipmentEvent(d.Shipment),
 		"trade_compliance": tradeEvent(d.TradeCompliance), "goods_issue_reversal": reversalEvent(d.Reversal), "partial_goods_issues": partialEvent(d),
-		"proof_of_delivery": proofEvent(d), "version": d.Version}
+		"proof_of_delivery": proofEvent(d), "closed_short_date": closed, "version": d.Version}
 	audited := map[string]any{"number": d.Number, "sales_order_id": d.OrderID, "sales_order_number": d.OrderNumber, "status": d.Status,
 		"picking_status": d.PickingStatus(), "items": items}
 	for k, v := range detail {
@@ -233,6 +229,15 @@ func (e *Endpoints) record(ctx context.Context, action string, d Delivery, detai
 		return fmt.Errorf("shipping: record %s of outbound delivery %s: %w", action, d.Number, err)
 	}
 	return nil
+}
+
+// dayOf is a day as an event gives it; nil for none.
+func dayOf(day *time.Time) *string {
+	if day == nil {
+		return nil
+	}
+	s := day.Format(time.DateOnly)
+	return &s
 }
 
 // issueLinesEvent is what an item's goods issue lines issued as

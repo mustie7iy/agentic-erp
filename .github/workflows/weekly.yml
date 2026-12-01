@@ -160,9 +160,16 @@ jobs:
         # The generated API built alone first and two packages at a time, as
         # ci.yml's race step: the run of 2026-10-25 lost its runner ("starves
         # it for CPU/Memory"), as main's did from 2026-10-21.
+        # The walkthrough (cmd/erp's TestWalkthrough) runs once, in the next
+        # step, as in ci.yml's race jobs (scripts/ci-shards.sh's ONCE,
+        # product owner 2026-11-30): it builds erp and erp-server without
+        # the race detector, so three runs were three identical ones.
         run: |
           go build -race ./api/gen
-          go test -race -shuffle=on -count=3 -timeout 60m -p 2 ./...
+          go test -race -shuffle=on -count=3 -timeout 60m -p 2 -skip '^TestWalkthrough$' ./...
+      - name: The walkthrough, once
+        if: ${{ !cancelled() }} # after a failed suite too, as when it was part of it
+        run: go test -race -shuffle=on -count=1 -timeout 60m -run '^TestWalkthrough$' ./cmd/erp
 
   nfr:
     if: github.event_name == 'schedule' || inputs.jobs == 'all' || inputs.jobs == 'nfr'

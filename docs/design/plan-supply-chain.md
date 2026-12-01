@@ -581,6 +581,40 @@ and counts, while the material's value covers all three types.
   only stock in quality inspection or blocked; quality inspection lots
   and usage decisions (with a quality management context).
 
+### S1c4 Goods receipts into quality inspection (stock variants, the next item)
+
+The next item of the leaf "later: stock variants" (lane grinsp,
+2026-11-30); what is left of it stays a leaf.
+
+**Capability.** A buyer receives a purchase order's stock item into
+quality inspection stock, by naming the stock type on the receipt or
+because the material's plant sends its receipts there; the quantity is
+valued as any receipt and not available until a warehouse clerk releases
+it to unrestricted stock (321).
+
+- **Found already there:** stock types and their transfers (S1c3); a
+  receipt's 101 line always unrestricted; nothing on the material's plant
+  or the order item saying "inspect on receipt".
+- **Adds:** `stock_type` on a goods receipt's item (request and read,
+  GoodsReceived), `receipts_to_quality_inspection` on a material's plant
+  (create, change, read, MaterialChanged); migrations 000530 and 000531;
+  422 `procurement.stock_type_not_allowed`, `materials.inspection_not_supported`;
+  ADR-0082 As built S1c4 (its integration bullet names batch 106S's
+  cross-lane tests).
+- **Walkthrough:** extends `step_stock_receipt` (step 130): ten brackets
+  received into quality inspection by their plant's setting, not
+  available, released (321), the receipt's reversal then refused.
+- **Acceptance:** a receipt naming no type follows the plant; one naming
+  a type goes into it; the value and the WE entry are a receipt's into
+  unrestricted stock; the availability check, the planning run and a pick
+  read the unrestricted stock alone until the release; the reversal takes
+  the quantity out of its type, refused once released.
+- **Later:** a supplier return out of quality inspection or blocked stock;
+  receipts into a type by 501, 561, a stock transport order within a
+  company (S2h) or a customer return (an intercompany order's receipt is a
+  purchase order's 101 and is included); inspection lots and usage decisions; INSMK from the SAP load; the
+  planning run counting inspection stock.
+
 ### S1d Valuation and inventory postings (pilot)
 
 **Capability.** An inventory accountant gives a material its valuation in
@@ -1105,6 +1139,57 @@ issue is reversed on its own.
 - **Integration** (batch 100S): with movement reasons, customers' returns
   and the planning run's demand by day, ADR-0083 As built S2b5 ("With
   S1c2, S2b4 and S2k3").
+
+#### S2b6 Closing a delivery short
+
+One item of the leaf "later: goods issue variants" left by S2b5 (lane
+delshort, 2026-11-30); what is left of it stays a leaf: picking by wave
+or bin, a warehouse system's partial goods issue and its closing short,
+a reason for the shortfall, a delivery nothing was issued of cancelled
+or deleted.
+
+**Capability.** A warehouse clerk closes a delivery its partial goods
+issues issued in part when the rest will not be picked (damaged, not
+found): picked down to what was issued, it is closed at that, with no
+goods issue of its own. Nothing is posted and no stock moves; what the
+delivery still held of the order is open on the order again, for another
+delivery or for the order's change, as a goods issue gives back what is
+not picked (S2b1). Billing bills what the partial goods issues issued.
+
+- **Adds:** `POST /v1/outbound-deliveries/{id}:closeShort` (`If-Match`,
+  the goods issue's permission, human-only); the delivery's status
+  `closed_short` and `closed_short_date`, also on OutboundDeliveryChanged;
+  `shipping.outbound_delivery.closed_short_date` (migrations 000528,
+  000529); sales' `Endpoints.CloseShort`, giving back what the delivery
+  held under the order's lock; the problem codes `shipping.closed_short`,
+  `shipping.nothing_issued` and `shipping.picked_not_issued`.
+- **Decided by default (ADR-0083 As built S2b6):** a status of its own,
+  not `goods_issued` (it has no goods issue, material document or cost
+  of its own); closed short only with something issued by a partial
+  goods issue not reversed (409 `shipping.nothing_issued`) and nothing
+  picked left to issue (409 `shipping.picked_not_issued`: the goods
+  issue issues it, or it is picked down first); no reason (deliveries
+  carry none; Later); the rest given back to the order whatever its
+  credit block, its confirmation and schedule lines unchanged; once
+  closed, its partial goods issues are still reversed and its proof of
+  delivery is confirmed, received from its last partial goods issue's
+  day not reversed (none once every one is reversed: 409
+  `shipping.nothing_issued`).
+- **Walkthrough:** `step_goods_issue` (`goods_issue_short`): a delivery
+  of 5 brackets issued 3, closing short refused while the 2 are picked,
+  picked down and closed short: nothing posted, the 2 open on the order
+  again; the order reduced to the 3 delivered, then billed for them.
+- **Acceptance:** the delivery closes once, at what was issued; no stock
+  or posting changes; the order item's quantity in delivery falls by
+  what the delivery held and is open again; billing bills the issued
+  quantity; a delivery nothing was issued of, or with picked quantity
+  not issued, is refused.
+- **Later:** a warehouse system closing a delivery short; a reason for
+  the shortfall; picking down and closing in one call; a delivery
+  nothing was issued of cancelled or deleted.
+- **As built** (2026-11-30): ADR-0083 As built S2b6, migrations 000528
+  and 000529, walkthrough step 143 (`goods_issue_short`); batch 106S's
+  cross-lane tests in its integration bullet.
 
 #### S2a2 Proof of delivery confirmed by a person
 
@@ -2117,9 +2202,50 @@ lot, fixed and replenish to maximum first, slice S2k2), safety stock calculation
   - **Later** (the leaf's remainder): orders created on acceptance; a
     planned delivery time kept as master data (SAP's info record or
     material master, from memory) and the order dated back from the need
-    by it; a weighted supplier score with price, quantity reliability and
-    quality (SAP's vendor evaluation, from memory); source lists and
-    quota arrangements.
+    by it (S2l2 below); a weighted supplier score with price, quantity
+    reliability and quality (SAP's vendor evaluation, from memory);
+    source lists and quota arrangements.
+- **S2l2 A planned delivery time and the order-by day** (lane plandeliv,
+  batch 106S, 2026-11-30; an item of the tracker's "later: replenishment
+  agent variants", split; ADR-0084 As built S2l2, ADR-0082 As built S2l2
+  and ADR-0072 As built S2l2, decided by default).
+  - **Capability:** a master data specialist gives a material a planned
+    delivery time at a plant (calendar days), and a buyer reading a
+    planning run sees, for each proposal, the day it must be ordered by
+    and what of it cannot arrive in time; the replenishment agent's order
+    names that day.
+  - **Adds:** `planned_delivery_days` on a material's plant
+    (`MaterialPlantInput`, `MaterialPlant`, `MaterialChangePlant`,
+    `MaterialChanged`; 1 to 999, absent keeps it in a change, null
+    removes it; governed as the plant's status); on `MrpRunLine`
+    `planned_delivery_days`, `order_by` (the first lot's day less the
+    days, never before the run's day) and `proposed_late` (the lots whose
+    order-by day would be before the run's day); `MrpRunLot.order_by`.
+    The requisition stays needed by its first lot's day. The agent's
+    order carries `Order by <day>: planned delivery <n> days[, too late
+    for <day>]`, checked (`ErrOrderBy`); `createMaterial` and
+    `updateMaterial` join its never list. Migration 000527; suite
+    `evals/replenishment` version 6. Batch 106S's cross-lane tests in
+    ADR-0084 As built S2l2's integration bullet.
+  - **Walkthrough:** `step_mrp` (step 152): Mira gives the N10 nut 8 days
+    at Montreal, Priya approves; Montreal's rerun dates its weekly lots
+    back: the first, needed on its Monday within the week, to be ordered
+    today and 30 late, the second 8 days before its Monday; the proposal
+    still needed by the first Monday.
+  - **Acceptance:** a lot is to be ordered by its day less the planned
+    delivery time, or on the run's day and late when that is earlier; a
+    material without one plans as before; the requisition's day does not
+    move; the plant's days are kept by a change that does not name them
+    and removed only by null; the agent's order names the day its check
+    works out.
+  - **Later** (the leaf's remainder): a supplier's own delivery time from
+    an info record (SAP EINE-APLFZ, from memory), goods receipt and
+    purchasing processing times, working days by a factory calendar,
+    forward scheduling of a proposal needed now, the order-by day on the
+    requisition, loading the planned delivery time from SAP, and the
+    availability check's lead time from it; with orders created on
+    acceptance, a weighted supplier score, source lists and quota
+    arrangements.
 
 ### S2m Demand forecasting agent
 

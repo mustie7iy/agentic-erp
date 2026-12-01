@@ -59,6 +59,7 @@ const (
 	CloseDisputeCaseOperation                            OperationName = "CloseDisputeCase"
 	CloseFiscalPeriodOperation                           OperationName = "CloseFiscalPeriod"
 	CloseInternalOrderOperation                          OperationName = "CloseInternalOrder"
+	CloseOutboundDeliveryShortOperation                  OperationName = "CloseOutboundDeliveryShort"
 	ClosePurchaseOrderOperation                          OperationName = "ClosePurchaseOrder"
 	CloseRfqOperation                                    OperationName = "CloseRfq"
 	CloseRiskOperation                                   OperationName = "CloseRisk"

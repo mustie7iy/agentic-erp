@@ -27786,6 +27786,72 @@ func (s *CloseLedger) SetPeriodStatus(val string) {
 	s.PeriodStatus = val
 }
 
+type CloseOutboundDeliveryShortBadRequest Problem
+
+func (*CloseOutboundDeliveryShortBadRequest) closeOutboundDeliveryShortRes() {}
+
+type CloseOutboundDeliveryShortForbidden Problem
+
+func (*CloseOutboundDeliveryShortForbidden) closeOutboundDeliveryShortRes() {}
+
+type CloseOutboundDeliveryShortNotFound Problem
+
+func (*CloseOutboundDeliveryShortNotFound) closeOutboundDeliveryShortRes() {}
+
+// CloseOutboundDeliveryShortOKHeaders wraps OutboundDelivery with response headers.
+type CloseOutboundDeliveryShortOKHeaders struct {
+	ETag               OptString
+	IdempotentReplayed OptBool
+	Response           OutboundDelivery
+}
+
+// GetETag returns the value of ETag.
+func (s *CloseOutboundDeliveryShortOKHeaders) GetETag() OptString {
+	return s.ETag
+}
+
+// GetIdempotentReplayed returns the value of IdempotentReplayed.
+func (s *CloseOutboundDeliveryShortOKHeaders) GetIdempotentReplayed() OptBool {
+	return s.IdempotentReplayed
+}
+
+// GetResponse returns the value of Response.
+func (s *CloseOutboundDeliveryShortOKHeaders) GetResponse() OutboundDelivery {
+	return s.Response
+}
+
+// SetETag sets the value of ETag.
+func (s *CloseOutboundDeliveryShortOKHeaders) SetETag(val OptString) {
+	s.ETag = val
+}
+
+// SetIdempotentReplayed sets the value of IdempotentReplayed.
+func (s *CloseOutboundDeliveryShortOKHeaders) SetIdempotentReplayed(val OptBool) {
+	s.IdempotentReplayed = val
+}
+
+// SetResponse sets the value of Response.
+func (s *CloseOutboundDeliveryShortOKHeaders) SetResponse(val OutboundDelivery) {
+	s.Response = val
+}
+
+func (*CloseOutboundDeliveryShortOKHeaders) closeOutboundDeliveryShortRes()                  {}
+func (*CloseOutboundDeliveryShortOKHeaders) confirmOutboundDeliveryProofOfDeliveryRes()      {}
+func (*CloseOutboundDeliveryShortOKHeaders) pickOutboundDeliveryRes()                        {}
+func (*CloseOutboundDeliveryShortOKHeaders) postOutboundDeliveryGoodsIssueRes()              {}
+func (*CloseOutboundDeliveryShortOKHeaders) postOutboundDeliveryPartialGoodsIssueRes()       {}
+func (*CloseOutboundDeliveryShortOKHeaders) releaseOutboundDeliveryTradeComplianceBlockRes() {}
+func (*CloseOutboundDeliveryShortOKHeaders) reverseOutboundDeliveryGoodsIssueRes()           {}
+func (*CloseOutboundDeliveryShortOKHeaders) reverseOutboundDeliveryPartialGoodsIssueRes()    {}
+
+type CloseOutboundDeliveryShortPreconditionFailed Problem
+
+func (*CloseOutboundDeliveryShortPreconditionFailed) closeOutboundDeliveryShortRes() {}
+
+type CloseOutboundDeliveryShortPreconditionRequired Problem
+
+func (*CloseOutboundDeliveryShortPreconditionRequired) closeOutboundDeliveryShortRes() {}
+
 type ClosePurchaseOrderBadRequest Problem
 
 func (*ClosePurchaseOrderBadRequest) closePurchaseOrderRes() {}
@@ -29390,53 +29456,6 @@ type ConfirmOutboundDeliveryProofOfDeliveryNotFound Problem
 
 func (*ConfirmOutboundDeliveryProofOfDeliveryNotFound) confirmOutboundDeliveryProofOfDeliveryRes() {}
 
-// ConfirmOutboundDeliveryProofOfDeliveryOKHeaders wraps OutboundDelivery with response headers.
-type ConfirmOutboundDeliveryProofOfDeliveryOKHeaders struct {
-	ETag               OptString
-	IdempotentReplayed OptBool
-	Response           OutboundDelivery
-}
-
-// GetETag returns the value of ETag.
-func (s *ConfirmOutboundDeliveryProofOfDeliveryOKHeaders) GetETag() OptString {
-	return s.ETag
-}
-
-// GetIdempotentReplayed returns the value of IdempotentReplayed.
-func (s *ConfirmOutboundDeliveryProofOfDeliveryOKHeaders) GetIdempotentReplayed() OptBool {
-	return s.IdempotentReplayed
-}
-
-// GetResponse returns the value of Response.
-func (s *ConfirmOutboundDeliveryProofOfDeliveryOKHeaders) GetResponse() OutboundDelivery {
-	return s.Response
-}
-
-// SetETag sets the value of ETag.
-func (s *ConfirmOutboundDeliveryProofOfDeliveryOKHeaders) SetETag(val OptString) {
-	s.ETag = val
-}
-
-// SetIdempotentReplayed sets the value of IdempotentReplayed.
-func (s *ConfirmOutboundDeliveryProofOfDeliveryOKHeaders) SetIdempotentReplayed(val OptBool) {
-	s.IdempotentReplayed = val
-}
-
-// SetResponse sets the value of Response.
-func (s *ConfirmOutboundDeliveryProofOfDeliveryOKHeaders) SetResponse(val OutboundDelivery) {
-	s.Response = val
-}
-
-func (*ConfirmOutboundDeliveryProofOfDeliveryOKHeaders) confirmOutboundDeliveryProofOfDeliveryRes() {}
-func (*ConfirmOutboundDeliveryProofOfDeliveryOKHeaders) pickOutboundDeliveryRes()                   {}
-func (*ConfirmOutboundDeliveryProofOfDeliveryOKHeaders) postOutboundDeliveryGoodsIssueRes()         {}
-func (*ConfirmOutboundDeliveryProofOfDeliveryOKHeaders) postOutboundDeliveryPartialGoodsIssueRes()  {}
-func (*ConfirmOutboundDeliveryProofOfDeliveryOKHeaders) releaseOutboundDeliveryTradeComplianceBlockRes() {
-}
-func (*ConfirmOutboundDeliveryProofOfDeliveryOKHeaders) reverseOutboundDeliveryGoodsIssueRes() {}
-func (*ConfirmOutboundDeliveryProofOfDeliveryOKHeaders) reverseOutboundDeliveryPartialGoodsIssueRes() {
-}
-
 type ConfirmOutboundDeliveryProofOfDeliveryPreconditionFailed Problem
 
 func (*ConfirmOutboundDeliveryProofOfDeliveryPreconditionFailed) confirmOutboundDeliveryProofOfDeliveryRes() {
@@ -29654,6 +29673,7 @@ func (*ConflictHeaders) clearSupplierInvoiceDownPaymentsRes()            {}
 func (*ConflictHeaders) closeDisputeCaseRes()                            {}
 func (*ConflictHeaders) closeFiscalPeriodRes()                           {}
 func (*ConflictHeaders) closeInternalOrderRes()                          {}
+func (*ConflictHeaders) closeOutboundDeliveryShortRes()                  {}
 func (*ConflictHeaders) closePurchaseOrderRes()                          {}
 func (*ConflictHeaders) closeRfqRes()                                    {}
 func (*ConflictHeaders) closeRiskRes()                                   {}
@@ -61289,6 +61309,11 @@ type GoodsReceiptItem struct {
 	// serial-managed material (`GET /v1/serial-numbers?number=`, S2g1), sorted by number; absent on
 	// another item.
 	SerialNumbers []string `json:"serial_numbers"`
+	// The stock type a stock item's receipt moved, or its reversal took back (ADR-0082 As built S1c4):
+	// `unrestricted`, `quality_inspection` or `blocked`; a return's is `unrestricted`. Absent on an item
+	// that is no stock item and on one a migration run recorded, which moved no stock. Open enumeration:
+	// values may be added within /v1.
+	StockType OptString `json:"stock_type"`
 }
 
 // GetItemNo returns the value of ItemNo.
@@ -61326,6 +61351,11 @@ func (s *GoodsReceiptItem) GetSerialNumbers() []string {
 	return s.SerialNumbers
 }
 
+// GetStockType returns the value of StockType.
+func (s *GoodsReceiptItem) GetStockType() OptString {
+	return s.StockType
+}
+
 // SetItemNo sets the value of ItemNo.
 func (s *GoodsReceiptItem) SetItemNo(val OptInt32) {
 	s.ItemNo = val
@@ -61361,6 +61391,11 @@ func (s *GoodsReceiptItem) SetSerialNumbers(val []string) {
 	s.SerialNumbers = val
 }
 
+// SetStockType sets the value of StockType.
+func (s *GoodsReceiptItem) SetStockType(val OptString) {
+	s.StockType = val
+}
+
 // An item to receive.
 // Ref: #/components/schemas/GoodsReceiptItemInput
 type GoodsReceiptItemInput struct {
@@ -61384,6 +61419,15 @@ type GoodsReceiptItemInput struct {
 	// numbers of the units it gives back, each in stock at the order item's storage location (409
 	// `inventory.serial_not_in_stock`; S1e2).
 	SerialNumbers []string `json:"serial_numbers"`
+	// The stock type a stock item's receipt goes into (ADR-0082 As built S1c4): `unrestricted`,
+	// `quality_inspection` or `blocked` (422 `inventory.unknown_stock_type` for another value), only
+	// unrestricted stock being available. Open enumeration: values may be added within /v1. Absent:
+	// quality inspection when the material's plant sends its receipts there
+	// (`receipts_to_quality_inspection`), else unrestricted. A serial-managed material's receipt goes into
+	// unrestricted stock alone (422 `inventory.serial_not_supported`); an item that is no stock item names
+	// none (422 `procurement.not_stock_item`), nor does a return (122), which takes unrestricted stock
+	// (422 `procurement.stock_type_not_allowed`).
+	StockType OptString `json:"stock_type"`
 }
 
 // GetPurchaseOrderID returns the value of PurchaseOrderID.
@@ -61411,6 +61455,11 @@ func (s *GoodsReceiptItemInput) GetSerialNumbers() []string {
 	return s.SerialNumbers
 }
 
+// GetStockType returns the value of StockType.
+func (s *GoodsReceiptItemInput) GetStockType() OptString {
+	return s.StockType
+}
+
 // SetPurchaseOrderID sets the value of PurchaseOrderID.
 func (s *GoodsReceiptItemInput) SetPurchaseOrderID(val uuid.UUID) {
 	s.PurchaseOrderID = val
@@ -61434,6 +61483,11 @@ func (s *GoodsReceiptItemInput) SetBatch(val OptGoodsReceiptBatch) {
 // SetSerialNumbers sets the value of SerialNumbers.
 func (s *GoodsReceiptItemInput) SetSerialNumbers(val []string) {
 	s.SerialNumbers = val
+}
+
+// SetStockType sets the value of StockType.
+func (s *GoodsReceiptItemInput) SetStockType(val OptString) {
+	s.StockType = val
 }
 
 // One page of goods receipts.
@@ -78832,6 +78886,12 @@ type MaterialChangePlant struct {
 	Status OptString `json:"status"`
 	// The day the status is in force from; at once when absent.
 	StatusValidFrom OptDate `json:"status_valid_from"`
+	// The planned delivery time in calendar days the change gives the material at the plant (ADR-0084 As
+	// built S2l2); none when absent.
+	PlannedDeliveryDays OptInt32 `json:"planned_delivery_days"`
+	// Whether the change sends the plant's purchase order receipts that name no stock type into quality
+	// inspection (As built S1c4); false when absent.
+	ReceiptsToQualityInspection OptBool `json:"receipts_to_quality_inspection"`
 }
 
 // GetPlantID returns the value of PlantID.
@@ -78869,6 +78929,16 @@ func (s *MaterialChangePlant) GetStatusValidFrom() OptDate {
 	return s.StatusValidFrom
 }
 
+// GetPlannedDeliveryDays returns the value of PlannedDeliveryDays.
+func (s *MaterialChangePlant) GetPlannedDeliveryDays() OptInt32 {
+	return s.PlannedDeliveryDays
+}
+
+// GetReceiptsToQualityInspection returns the value of ReceiptsToQualityInspection.
+func (s *MaterialChangePlant) GetReceiptsToQualityInspection() OptBool {
+	return s.ReceiptsToQualityInspection
+}
+
 // SetPlantID sets the value of PlantID.
 func (s *MaterialChangePlant) SetPlantID(val uuid.UUID) {
 	s.PlantID = val
@@ -78902,6 +78972,16 @@ func (s *MaterialChangePlant) SetStatus(val OptString) {
 // SetStatusValidFrom sets the value of StatusValidFrom.
 func (s *MaterialChangePlant) SetStatusValidFrom(val OptDate) {
 	s.StatusValidFrom = val
+}
+
+// SetPlannedDeliveryDays sets the value of PlannedDeliveryDays.
+func (s *MaterialChangePlant) SetPlannedDeliveryDays(val OptInt32) {
+	s.PlannedDeliveryDays = val
+}
+
+// SetReceiptsToQualityInspection sets the value of ReceiptsToQualityInspection.
+func (s *MaterialChangePlant) SetReceiptsToQualityInspection(val OptBool) {
+	s.ReceiptsToQualityInspection = val
 }
 
 // What a material change asks for: the fields it sets, absent when it leaves them. A create's names
@@ -81184,6 +81264,13 @@ type MaterialPlant struct {
 	StorageLocations []MaterialStorageLocation `json:"storage_locations"`
 	// The material's status at the plant (As built S1a5); absent when it has none.
 	Status OptMaterialPlantStatus `json:"status"`
+	// The material's planned delivery time at the plant, in calendar days (ADR-0084 As built S2l2), which
+	// the planning run dates its proposals back by; absent when it has none.
+	PlannedDeliveryDays OptInt32 `json:"planned_delivery_days"`
+	// Whether a purchase order's goods receipt of the material at the plant that names no `stock_type`
+	// goes into quality inspection stock (As built S1c4), where it is not available until a transfer
+	// posting (`321`) releases it.
+	ReceiptsToQualityInspection bool `json:"receipts_to_quality_inspection"`
 }
 
 // GetPlantID returns the value of PlantID.
@@ -81221,6 +81308,16 @@ func (s *MaterialPlant) GetStatus() OptMaterialPlantStatus {
 	return s.Status
 }
 
+// GetPlannedDeliveryDays returns the value of PlannedDeliveryDays.
+func (s *MaterialPlant) GetPlannedDeliveryDays() OptInt32 {
+	return s.PlannedDeliveryDays
+}
+
+// GetReceiptsToQualityInspection returns the value of ReceiptsToQualityInspection.
+func (s *MaterialPlant) GetReceiptsToQualityInspection() bool {
+	return s.ReceiptsToQualityInspection
+}
+
 // SetPlantID sets the value of PlantID.
 func (s *MaterialPlant) SetPlantID(val uuid.UUID) {
 	s.PlantID = val
@@ -81256,6 +81353,16 @@ func (s *MaterialPlant) SetStatus(val OptMaterialPlantStatus) {
 	s.Status = val
 }
 
+// SetPlannedDeliveryDays sets the value of PlannedDeliveryDays.
+func (s *MaterialPlant) SetPlannedDeliveryDays(val OptInt32) {
+	s.PlannedDeliveryDays = val
+}
+
+// SetReceiptsToQualityInspection sets the value of ReceiptsToQualityInspection.
+func (s *MaterialPlant) SetReceiptsToQualityInspection(val bool) {
+	s.ReceiptsToQualityInspection = val
+}
+
 // A plant a material is extended to, with the storage locations it is kept in there.
 // Ref: #/components/schemas/MaterialPlantInput
 type MaterialPlantInput struct {
@@ -81276,6 +81383,19 @@ type MaterialPlantInput struct {
 	// The plant company's day the status is in force from; at once when absent. Given only with a `status`
 	// value (422 `materials.invalid_plant_status`).
 	StatusValidFrom OptDate `json:"status_valid_from"`
+	// The material's planned delivery time at the plant (ADR-0084 As built S2l2; SAP MARC's PLIFZ, from
+	// memory): the calendar days an order of it takes to arrive. The planning run dates its proposals of
+	// the material at the plant back from the day each is needed by it (`MrpRunLine.order_by`). A
+	// creation's plant has none when it is absent or null. In a change, absent keeps the one the plant
+	// has, as `status` is kept; null removes it, which the change shows
+	// (`MaterialChangePlant.planned_delivery_days` absent) for its approval.
+	PlannedDeliveryDays OptNilInt32 `json:"planned_delivery_days"`
+	// Whether a purchase order's goods receipt of the material at the plant that names no `stock_type`
+	// goes into quality inspection stock rather than unrestricted stock (ADR-0082 As built S1c4; SAP
+	// MARC's INSMK, from memory). Not for a serial-managed material, whose serial numbers are not held by
+	// stock type yet (422 `materials.inspection_not_supported`). A creation's plant has it false when it
+	// is absent; in a change, absent keeps what the plant has.
+	ReceiptsToQualityInspection OptBool `json:"receipts_to_quality_inspection"`
 }
 
 // GetPlantID returns the value of PlantID.
@@ -81298,6 +81418,16 @@ func (s *MaterialPlantInput) GetStatusValidFrom() OptDate {
 	return s.StatusValidFrom
 }
 
+// GetPlannedDeliveryDays returns the value of PlannedDeliveryDays.
+func (s *MaterialPlantInput) GetPlannedDeliveryDays() OptNilInt32 {
+	return s.PlannedDeliveryDays
+}
+
+// GetReceiptsToQualityInspection returns the value of ReceiptsToQualityInspection.
+func (s *MaterialPlantInput) GetReceiptsToQualityInspection() OptBool {
+	return s.ReceiptsToQualityInspection
+}
+
 // SetPlantID sets the value of PlantID.
 func (s *MaterialPlantInput) SetPlantID(val uuid.UUID) {
 	s.PlantID = val
@@ -81316,6 +81446,16 @@ func (s *MaterialPlantInput) SetStatus(val OptNilString) {
 // SetStatusValidFrom sets the value of StatusValidFrom.
 func (s *MaterialPlantInput) SetStatusValidFrom(val OptDate) {
 	s.StatusValidFrom = val
+}
+
+// SetPlannedDeliveryDays sets the value of PlannedDeliveryDays.
+func (s *MaterialPlantInput) SetPlannedDeliveryDays(val OptNilInt32) {
+	s.PlannedDeliveryDays = val
+}
+
+// SetReceiptsToQualityInspection sets the value of ReceiptsToQualityInspection.
+func (s *MaterialPlantInput) SetReceiptsToQualityInspection(val OptBool) {
+	s.ReceiptsToQualityInspection = val
 }
 
 // A material's status at a plant (ADR-0082 As built S1a5; SAP MARC's MMSTA and MMSTD with T141's
@@ -86626,6 +86766,22 @@ type MrpRunLine struct {
 	RequisitionID OptUUID `json:"requisition_id"`
 	// That requisition's number.
 	RequisitionNumber OptString `json:"requisition_number"`
+	// The material's planned delivery time at the plant, in calendar days, that the run dated the proposal
+	// back by (`MaterialPlant.planned_delivery_days`, ADR-0084 As built S2l2). Absent when the material
+	// has none there, and on a line of a run before; the proposal is then dated as before, with no
+	// `order_by`.
+	PlannedDeliveryDays OptInt32 `json:"planned_delivery_days"`
+	// The day the requisition must be ordered by for its first lot to arrive by the day it is needed (the
+	// requisition's `needed_by`, which stays that day): that day less `planned_delivery_days` calendar
+	// days, or the run's day when that is earlier. Absent without a shortage or without a planned delivery
+	// time.
+	OrderBy OptDate `json:"order_by"`
+	// What of the proposal its planned delivery time cannot bring by the day it is needed, ordered on the
+	// run's day: the lots whose day less `planned_delivery_days` is before the run's day (dated `order_by`
+	// the run's day), the whole proposal for a procedure whose lots are needed by the run's day. The run
+	// proposed them regardless, needed by their day, for a buyer to expedite. Absent when every lot can
+	// arrive in time, and without a planned delivery time.
+	ProposedLate OptQuantity `json:"proposed_late"`
 }
 
 // GetMaterialID returns the value of MaterialID.
@@ -86708,6 +86864,21 @@ func (s *MrpRunLine) GetRequisitionNumber() OptString {
 	return s.RequisitionNumber
 }
 
+// GetPlannedDeliveryDays returns the value of PlannedDeliveryDays.
+func (s *MrpRunLine) GetPlannedDeliveryDays() OptInt32 {
+	return s.PlannedDeliveryDays
+}
+
+// GetOrderBy returns the value of OrderBy.
+func (s *MrpRunLine) GetOrderBy() OptDate {
+	return s.OrderBy
+}
+
+// GetProposedLate returns the value of ProposedLate.
+func (s *MrpRunLine) GetProposedLate() OptQuantity {
+	return s.ProposedLate
+}
+
 // SetMaterialID sets the value of MaterialID.
 func (s *MrpRunLine) SetMaterialID(val uuid.UUID) {
 	s.MaterialID = val
@@ -86788,6 +86959,21 @@ func (s *MrpRunLine) SetRequisitionNumber(val OptString) {
 	s.RequisitionNumber = val
 }
 
+// SetPlannedDeliveryDays sets the value of PlannedDeliveryDays.
+func (s *MrpRunLine) SetPlannedDeliveryDays(val OptInt32) {
+	s.PlannedDeliveryDays = val
+}
+
+// SetOrderBy sets the value of OrderBy.
+func (s *MrpRunLine) SetOrderBy(val OptDate) {
+	s.OrderBy = val
+}
+
+// SetProposedLate sets the value of ProposedLate.
+func (s *MrpRunLine) SetProposedLate(val OptQuantity) {
+	s.ProposedLate = val
+}
+
 // A lot a run proposed by period: an item of the requisition proposed.
 // Ref: #/components/schemas/MrpRunLot
 type MrpRunLot struct {
@@ -86796,6 +86982,10 @@ type MrpRunLot struct {
 	// The day the plant needs it by (a company day): its period's first requirement date, or its period's
 	// first day (the run's day when that is later) by the line's `period_lot_date` `period_start`.
 	NeededBy time.Time `json:"needed_by"`
+	// The day it must be ordered by to arrive by `needed_by`: that day less the line's
+	// `planned_delivery_days`, or the run's day when that is earlier (the lot then counts in the line's
+	// `proposed_late`). Absent when the line has no planned delivery time.
+	OrderBy OptDate `json:"order_by"`
 }
 
 // GetQuantity returns the value of Quantity.
@@ -86808,6 +86998,11 @@ func (s *MrpRunLot) GetNeededBy() time.Time {
 	return s.NeededBy
 }
 
+// GetOrderBy returns the value of OrderBy.
+func (s *MrpRunLot) GetOrderBy() OptDate {
+	return s.OrderBy
+}
+
 // SetQuantity sets the value of Quantity.
 func (s *MrpRunLot) SetQuantity(val Quantity) {
 	s.Quantity = val
@@ -86816,6 +87011,11 @@ func (s *MrpRunLot) SetQuantity(val Quantity) {
 // SetNeededBy sets the value of NeededBy.
 func (s *MrpRunLot) SetNeededBy(val time.Time) {
 	s.NeededBy = val
+}
+
+// SetOrderBy sets the value of OrderBy.
+func (s *MrpRunLot) SetOrderBy(val OptDate) {
+	s.OrderBy = val
 }
 
 // One page of planning runs.
@@ -95048,10 +95248,10 @@ func (s *OrgUnitUpdate) SetRegion(val OptNilString) {
 
 // An outbound delivery (SAP LIKP with its LIPS items): what of a sales order ships from a plant's
 // storage location, its picking and its goods issue. Never deleted; it changes only until its goods
-// issue is posted, but for its shipment (S2r), recorded once, also after the goods issue, and for the
-// goods issue's reversal (S2b3), once, and for its partial goods issues' reversals (S2b5), and for its
-// proof of delivery (S2a2), confirmed and corrected after the goods issue, which then reverses no
-// more.
+// issue is posted or it is closed short (S2b6), but for its shipment (S2r), recorded once, also after
+// the goods issue, and for the goods issue's reversal (S2b3), once, and for its partial goods issues'
+// reversals (S2b5), and for its proof of delivery (S2a2), confirmed and corrected after the goods
+// issue, which then reverses no more.
 // Ref: #/components/schemas/OutboundDelivery
 type OutboundDelivery struct {
 	// The delivery's id.
@@ -95104,6 +95304,10 @@ type OutboundDelivery struct {
 	ReversalMaterialDocumentID OptUUID `json:"reversal_material_document_id"`
 	// That document's number; absent with it.
 	ReversalMaterialDocumentNumber OptString `json:"reversal_material_document_number"`
+	// The company's date it was closed short on (S2b6, `closeOutboundDeliveryShort`): its partial goods
+	// issues issued part of it, it issues nothing more and what it held is open on the order again; absent
+	// while it is not.
+	ClosedShortDate OptDate `json:"closed_short_date"`
 	// Its partial goods issues (S2b5, `postOutboundDeliveryPartialGoodsIssue`), by number, reversed ones
 	// included; absent while it has none. `material_document_id`, `goods_issue_date`, `cost_of_goods_sold`
 	// and the items' `cost` are its goods issue's, which issues the rest and closes it.
@@ -95119,8 +95323,9 @@ type OutboundDelivery struct {
 	// latest correction's; absent until confirmed. Nothing is posted by it.
 	ProofOfDelivery OptOutboundDeliveryProofOfDelivery `json:"proof_of_delivery"`
 	// `created` until its goods issue is posted, then `goods_issued`, and `goods_issue_reversed` once its
-	// goods issue is reversed (S2b3). Open enumeration: clients must accept and preserve values not listed
-	// here; values may be added within /v1.
+	// goods issue is reversed (S2b3); `closed_short` once it is closed at what its partial goods issues
+	// issued (S2b6, `closeOutboundDeliveryShort`). Open enumeration: clients must accept and preserve
+	// values not listed here; values may be added within /v1.
 	Status string `json:"status"`
 	// `not_picked` while nothing is picked, `picked` when every item is picked in full, `partly_picked`
 	// between (SAP's A, C and B). Open enumeration: clients must accept and preserve values not listed
@@ -95253,6 +95458,11 @@ func (s *OutboundDelivery) GetReversalMaterialDocumentID() OptUUID {
 // GetReversalMaterialDocumentNumber returns the value of ReversalMaterialDocumentNumber.
 func (s *OutboundDelivery) GetReversalMaterialDocumentNumber() OptString {
 	return s.ReversalMaterialDocumentNumber
+}
+
+// GetClosedShortDate returns the value of ClosedShortDate.
+func (s *OutboundDelivery) GetClosedShortDate() OptDate {
+	return s.ClosedShortDate
 }
 
 // GetPartialGoodsIssues returns the value of PartialGoodsIssues.
@@ -95428,6 +95638,11 @@ func (s *OutboundDelivery) SetReversalMaterialDocumentID(val OptUUID) {
 // SetReversalMaterialDocumentNumber sets the value of ReversalMaterialDocumentNumber.
 func (s *OutboundDelivery) SetReversalMaterialDocumentNumber(val OptString) {
 	s.ReversalMaterialDocumentNumber = val
+}
+
+// SetClosedShortDate sets the value of ClosedShortDate.
+func (s *OutboundDelivery) SetClosedShortDate(val OptDate) {
+	s.ClosedShortDate = val
 }
 
 // SetPartialGoodsIssues sets the value of PartialGoodsIssues.
@@ -124867,8 +125082,9 @@ type SalesOrderItem struct {
 	// at most `quantity`, the quantity ordered, and what is open for delivery is the difference.
 	DeliveredQuantity Quantity `json:"delivered_quantity"`
 	// The quantity outbound deliveries whose goods issue is not posted hold (`createOutboundDelivery`,
-	// ADR-0083 §4), in the item's unit: the item's quantity is not changed below what is delivered and in
-	// delivery, and the item is not removed nor its order cancelled while it is more than zero.
+	// ADR-0083 §4; one closed short holds none, S2b6), in the item's unit: the item's quantity is not
+	// changed below what is delivered and in delivery, and the item is not removed nor its order cancelled
+	// while it is more than zero.
 	InDeliveryQuantity Quantity `json:"in_delivery_quantity"`
 	// What the availability check confirmed of the item (S2j, `confirmSalesOrder`), in the item's unit: at
 	// most `quantity`, and what its outbound deliveries take at most, with `delivered_quantity` and
@@ -135664,6 +135880,7 @@ func (*TooManyRequestsHeaders) clearSupplierInvoiceDownPaymentsRes()            
 func (*TooManyRequestsHeaders) closeDisputeCaseRes()                            {}
 func (*TooManyRequestsHeaders) closeFiscalPeriodRes()                           {}
 func (*TooManyRequestsHeaders) closeInternalOrderRes()                          {}
+func (*TooManyRequestsHeaders) closeOutboundDeliveryShortRes()                  {}
 func (*TooManyRequestsHeaders) closePurchaseOrderRes()                          {}
 func (*TooManyRequestsHeaders) closeRfqRes()                                    {}
 func (*TooManyRequestsHeaders) closeRiskRes()                                   {}
@@ -136701,6 +136918,7 @@ func (*UnauthorizedHeaders) clearSupplierInvoiceDownPaymentsRes()            {}
 func (*UnauthorizedHeaders) closeDisputeCaseRes()                            {}
 func (*UnauthorizedHeaders) closeFiscalPeriodRes()                           {}
 func (*UnauthorizedHeaders) closeInternalOrderRes()                          {}
+func (*UnauthorizedHeaders) closeOutboundDeliveryShortRes()                  {}
 func (*UnauthorizedHeaders) closePurchaseOrderRes()                          {}
 func (*UnauthorizedHeaders) closeRfqRes()                                    {}
 func (*UnauthorizedHeaders) closeRiskRes()                                   {}

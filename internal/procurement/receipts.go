@@ -55,6 +55,11 @@ type ReceiptItem struct {
 	// Batch is the batch a receipt's item names as the request gives it,
 	// found or created by inventory (ReceiveForOrder).
 	Batch *inventory.ReceiptBatch `json:"-"`
+	// StockType is the stock type a stock item's receipt names, "" for its
+	// material's plant's (S1c4), and, as stored, the one its material
+	// document's line moved, a reversal's its original's; "" on another
+	// item.
+	StockType string `json:"stock_type"`
 }
 
 // GoodsReceipt is a row of procurement.goods_movement with its items.
@@ -91,7 +96,9 @@ const receiptSelect = `SELECT m.id, m.document_number, m.legal_entity_id, m.plan
 		m.posted_at, m.posted_by, m.journal_entry_year, m.journal_entry_id, m.reason, m.material_document_id, m.material_document_number,
 		(SELECT json_agg(json_build_object('item_no', i.item_no, 'purchase_order_id', i.purchase_order_id, 'po_item_no', i.po_item_no,
 			'quantity', trim_scale(i.quantity)::text, 'unit', i.uom_code, 'batch_id', i.batch_id, 'batch_number', i.batch_number,
-			'serial_numbers', i.serial_numbers) ORDER BY i.item_no)
+			'serial_numbers', i.serial_numbers, 'stock_type', coalesce(i.stock_type, CASE WHEN m.material_document_id IS NOT NULL AND EXISTS (SELECT
+				FROM procurement.purchase_order_item p WHERE p.tenant_id = i.tenant_id AND p.purchase_order_id = i.purchase_order_id
+					AND p.item_no = i.po_item_no AND p.storage_location_id IS NOT NULL) THEN 'unrestricted' END, '')) ORDER BY i.item_no)
 		 FROM procurement.goods_movement_item i WHERE i.tenant_id = m.tenant_id AND i.goods_movement_id = m.id)
 	FROM procurement.goods_movement m`
 
@@ -211,18 +218,18 @@ func (e *Endpoints) insertMovement(ctx context.Context, tx pgx.Tx, p reqctx.Prin
 	}
 	n := len(g.Items)
 	nos, orders, poItems, quantities, units := make([]int32, n), make([]uuid.UUID, n), make([]int32, n), make([]string, n), make([]string, n)
-	batches, batchNumbers, serials := make([]*uuid.UUID, n), make([]*string, n), make([]string, n)
+	batches, batchNumbers, serials, types := make([]*uuid.UUID, n), make([]*string, n), make([]string, n), make([]string, n)
 	for i, it := range g.Items {
 		nos[i], orders[i], poItems[i], quantities[i], units[i] = int32(i+1), it.PurchaseOrderID, it.POItemNo, it.Quantity, it.Unit
 		// A serial number is capitals, digits, '-' and '_' (inventory's
 		// serial_number_check), so a comma joins them unambiguously.
-		batches[i], batchNumbers[i], serials[i] = it.BatchID, it.BatchNumber, strings.Join(it.SerialNumbers, ",")
+		batches[i], batchNumbers[i], serials[i], types[i] = it.BatchID, it.BatchNumber, strings.Join(it.SerialNumbers, ","), it.StockType
 	}
 	if _, err := tx.Exec(ctx, `INSERT INTO procurement.goods_movement_item (tenant_id, goods_movement_id, item_no, purchase_order_id, po_item_no, quantity, uom_code,
-			batch_id, batch_number, serial_numbers)
-		SELECT $1, $2, n, o, pi, q::numeric, u, b, bn, string_to_array(nullif(s, ''), ',')
-		FROM unnest($3::int[], $4::uuid[], $5::int[], $6::text[], $7::text[], $8::uuid[], $9::text[], $10::text[]) AS x(n, o, pi, q, u, b, bn, s)`,
-		p.TenantID, id, nos, orders, poItems, quantities, units, batches, batchNumbers, serials); err != nil {
+			batch_id, batch_number, serial_numbers, stock_type)
+		SELECT $1, $2, n, o, pi, q::numeric, u, b, bn, string_to_array(nullif(s, ''), ','), nullif(t, '')
+		FROM unnest($3::int[], $4::uuid[], $5::int[], $6::text[], $7::text[], $8::uuid[], $9::text[], $10::text[], $11::text[]) AS x(n, o, pi, q, u, b, bn, s, t)`,
+		p.TenantID, id, nos, orders, poItems, quantities, units, batches, batchNumbers, serials, types); err != nil {
 		return GoodsReceipt{}, fmt.Errorf("procurement: insert items of goods movement %s: %w", number, err)
 	}
 	return getReceipt(ctx, tx, id)
@@ -231,9 +238,13 @@ func (e *Endpoints) insertMovement(ctx context.Context, tx pgx.Tx, p reqctx.Prin
 func movementItems(g GoodsReceipt) []map[string]any {
 	items := make([]map[string]any, len(g.Items))
 	for i, it := range g.Items {
+		var stockType *string // null on an item that is no stock item (S1c4)
+		if it.StockType != "" {
+			stockType = &it.StockType
+		}
 		items[i] = map[string]any{"item_no": it.No, "purchase_order_id": it.PurchaseOrderID, "po_item_no": it.POItemNo,
 			"quantity": map[string]string{"value": it.Quantity, "unit": it.Unit}, "batch_id": it.BatchID, "batch_number": it.BatchNumber,
-			"serial_numbers": it.SerialNumbers}
+			"serial_numbers": it.SerialNumbers, "stock_type": stockType}
 	}
 	return items
 }
@@ -334,8 +345,11 @@ func movedItems(in []ReceiptItem, mt string, le uuid.UUID, current []orderItem) 
 			return nil, nil, problem.Conflict("procurement.order_not_released", "Purchase order "+oi.documentNumber+" is "+oi.status+"; goods are returned only on released or closed orders.")
 		case it.Unit != oi.unit:
 			return nil, nil, problem.Invalid("procurement.unit_mismatch", field+".quantity.unit", "the purchase order item's unit "+oi.unit)
-		case oi.storageLocation == nil && (it.Batch != nil || len(it.SerialNumbers) > 0):
+		case oi.storageLocation == nil && (it.Batch != nil || len(it.SerialNumbers) > 0 || it.StockType != ""):
 			return nil, nil, notStockItem(field, it, oi)
+		case mt == Return && it.StockType != "":
+			return nil, nil, problem.Invalid("procurement.stock_type_not_allowed", field+".stock_type", "A return to the supplier takes unrestricted "+
+				"stock; a return out of quality inspection or blocked stock is not posted yet.")
 		case mt == Return && it.Batch != nil && (it.Batch.ManufactureDate != nil || it.Batch.ExpiryDate != nil):
 			return nil, nil, problem.Invalid("procurement.return_batch_dates", field+".batch", "A return names the batch it gives back by its number alone; "+
 				"the batch's dates are its own.")

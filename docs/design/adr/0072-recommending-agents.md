@@ -1801,6 +1801,43 @@ said the dates per lot are read from `lot_schedule`):
 - An order per lot (a lot ordered on its own day, or from another
   supplier) stays Later.
 
+### S2l2, the replenishment agent's order-by day (plan-supply-chain.md §S2l, 2026-11-30)
+
+An item of "later: replenishment agent variants": a material's planned
+delivery time at a plant (ADR-0084 As built S2l2) dates a run's proposal
+back from the day it is needed. Decided by default:
+
+- **The order names the day**: when the requisition's run line has
+  `planned_delivery_days`, an order carries one line of its own,
+  `Order by <YYYY-MM-DD>: planned delivery <days> days`, the order's day
+  (the requisition's `needed_by`, the run's day when it names none) less
+  the days in calendar days; when that is before the run's day, the
+  run's day followed by `, too late for <the order's day>`. A proposal
+  without a planned delivery time names none. The first line's day is
+  still the day the proposal is needed by: the delivery date does not
+  move.
+- **The check works it out itself** (`review.orderByNamed`,
+  `ErrOrderBy`) from the requisition it read, the days the run read
+  before its session (the line's `planned_delivery_days`) and the run's
+  day, never from the model's text: exactly one such line equal to its
+  own, or none without the days; the refusal names the line wanted. It
+  is computed from the requisition's day rather than read from the line's
+  `order_by`, so a requisition a person moved since is dated from its new
+  day. The line is held whole, so the figures check skips it as it skips
+  the lots and the measures. It runs after the lots and before the
+  measures' read, so a wrong line costs no read. A requisition day that
+  is no date refuses the order.
+- **Lots**: the order names the proposal's (its first lot's) order-by
+  day; each lot's own is on the run line's `lot_schedule` for the buyer,
+  and naming it per lot line is Later.
+- **Never**: `createMaterial` and `updateMaterial`, which set a plant's
+  planned delivery time, join the agent's never list (`TestNever` holds
+  every write under `/v1/materials` to it); its tools held neither.
+- Suite `evals/replenishment` version 6: a case of the hinge's weekly
+  lots with a planned delivery time of 2 days at P100, the order naming
+  `Order by 2026-11-16`. Tests `TestReviewOrderBy`,
+  `TestReviewOrderByRequisitionDay`.
+
 ### S2m, the demand forecasting agent (plan-supply-chain.md §S2m, 2026-11-22)
 
 - `internal/demandagent`; agent type `demand_forecast` (in
@@ -1881,6 +1918,11 @@ said the dates per lot are read from `lot_schedule`):
   refused (403); Mira accepts, which moves nothing.
 - No migration, no new permission, event or problem code; the two
   filters are the one contract change.
+- **Integration (batch 106S)**: `closeOutboundDeliveryShort` (S2b6) is
+  on this agent's never list, which its test's `OutboundDelivery`
+  pattern requires; every other agent's tools are reads and its own
+  proposal (its `TestNever` or `TestTools`), so no agent can close a
+  delivery short.
 
 ### T56j1, the controlling agent (ADR-0050 §12, 2026-11-26)
 

@@ -105,6 +105,7 @@ var operationRolesOidc = map[string][]string{
 	CloseDisputeCaseOperation:                            []string{},
 	CloseFiscalPeriodOperation:                           []string{},
 	CloseInternalOrderOperation:                          []string{},
+	CloseOutboundDeliveryShortOperation:                  []string{},
 	ClosePurchaseOrderOperation:                          []string{},
 	CloseRfqOperation:                                    []string{},
 	CloseRiskOperation:                                   []string{},

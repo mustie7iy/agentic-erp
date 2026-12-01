@@ -5321,13 +5321,14 @@ components:
     OutboundDeliveryChanged:
       name: OutboundDeliveryChanged
       title: Outbound delivery changed
-      summary: An outbound delivery was created, picked, goods-issued or its goods issue reversed.
+      summary: An outbound delivery was created, picked, goods-issued, closed short or its goods issue reversed.
       description: |
         Emitted when an outbound delivery is created, when its picking is
         recorded, when its goods issue is posted and when it is reversed,
-        when a partial goods issue of it is posted or reversed, and when the
-        customer's receipt of it is confirmed or the confirmation corrected
-        (ADR-0083, S2a, S2b1, S2b3, S2b5, S2a2):
+        when a partial goods issue of it is posted or reversed, when it is
+        closed short, and when the customer's receipt of it is confirmed or
+        the confirmation corrected (ADR-0083, S2a, S2b1, S2b3, S2b5, S2b6,
+        S2a2):
         the delivery as it is after the change, its number, company, sales
         order and customer by id and number (never by name), plant and
         storage location by id and code, status and picking status, and
@@ -7045,6 +7046,8 @@ components:
               storage_location_ids: {type: array, items: {$ref: '#/components/schemas/Uuid'}, description: "Its storage locations there: `tenancy.org_unit.id`s."}
               status: {type: [string, 'null'], description: "The material's status at the plant, a code of the configuration's plant statuses (`materials.plant_statuses`, ADR-0082 As built S1a5); null for none. What it refuses is the configuration's, read with getMaterial."}
               status_valid_from: {type: [string, 'null'], format: date, description: "The plant company's day the status is in force from; null: at once, or no status."}
+              receipts_to_quality_inspection: {type: boolean, description: "Whether a purchase order's goods receipt of the material at the plant that names no stock type goes into quality inspection stock (ADR-0082 As built S1c4). Added within v1; consumers ignore it if absent."}
+              planned_delivery_days: {type: [integer, 'null'], description: "The material's planned delivery time at the plant in calendar days (ADR-0084 As built S2l2), which the planning run dates its proposals back by; null for none."}
         alternative_units:
           type: array
           description: Its alternative units, by unit code.
@@ -7162,7 +7165,7 @@ components:
         plant_code: {type: string, description: "The plant's code."}
         storage_location_id: {$ref: '#/components/schemas/Uuid', description: 'The storage location it ships from: `tenancy.org_unit.id`.'}
         storage_location_code: {type: string, description: "The storage location's code."}
-        status: {type: string, description: 'Open enum: created, goods_issued, goods_issue_reversed.'}
+        status: {type: string, description: 'Open enum: created, goods_issued, goods_issue_reversed, closed_short.'}
         picking_status: {type: string, description: 'Open enum: not_picked, partly_picked, picked.'}
         goods_issue_date:
           description: "The company's date its goods issue was posted on; null before."
@@ -7269,6 +7272,11 @@ components:
                       material_document_id: {$ref: '#/components/schemas/Uuid', description: "The reversal's material document (602)."}
                       material_document_number: {type: string, description: "That document's number."}
                   - type: 'null'
+        closed_short_date:
+          description: "The company's date it was closed short on (S2b6; ADR-0083 As built S2b6): its partial goods issues issued part of it and what it held is open on the order again; null while it is not. Not required (ADR-0041)."
+          oneOf:
+            - $ref: '#/components/schemas/Date'
+            - type: 'null'
         goods_issue_reversal:
           description: "Once its goods issue is reversed (S2b3; ADR-0083 As built S2b3): the company's `date` it was reversed on and the reversal's material document (602) by `material_document_id` and `material_document_number`; null before. Not required (ADR-0041)."
           oneOf:
@@ -8268,6 +8276,7 @@ components:
         batch_id: {$ref: '#/components/schemas/NullableUuid', description: 'The batch the item received or took back, of a batch-managed material (ADR-0082 As built S2f1); null on another item. Added within v1; consumers ignore it if absent.'}
         batch_number: {type: [string, 'null'], description: 'That batch''s number; null with it. Added within v1.'}
         serial_numbers: {type: [array, 'null'], items: {type: string}, description: 'The serial numbers of the units the item received or took out of stock, of a serial-managed material (S2g1), sorted by number; null on another item. Added within v1.'}
+        stock_type: {type: [string, 'null'], description: 'The stock type a stock item''s receipt moved, or its reversal took back (ADR-0082 As built S1c4): unrestricted, quality_inspection or blocked, an open enumeration; null on an item that is no stock item. Added within v1; consumers ignore it if absent.'}
     GoodsReceivedV1:
       type: object
       required: [goods_receipt_id, document_number, legal_entity_id, movement_type, document_date, posting_date, items]
