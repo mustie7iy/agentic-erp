@@ -15,9 +15,8 @@ import (
 // the supplements added to it and the returns taken off it, and since
 // T60r the transfers from other orders added and those to other orders
 // taken off, overall and per fiscal year, read from the budget's history
-// rather than kept beside
-// it, so a change written by the previous version during a rolling
-// release counts as well (06 §6.4). A PATCH enters the original: one that
+// rather than kept beside it, so a change written by the previous version
+// during a rolling release counts as well (06 §6.4). A PATCH enters the original: one that
 // changes the overall amount makes it the original and the supplements
 // and returns count from it; one that changes a year's value does so for
 // that year, and a year it leaves as it was keeps its own. A PATCH's change
