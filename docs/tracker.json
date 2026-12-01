@@ -5404,9 +5404,16 @@
         "c": []
        },
        {
+        "s": "D",
+        "t": "A sales representative rejects the undelivered rest of an order item delivered in part, with a reason from the configured list: the item keeps what is delivered at its value, the rest is no longer open for delivery or billing, its confirmed quantity is given back and the credit exposure, the liquidity forecast and the revenue contract no longer count it, by the rule a lower quantity follows; an order whose every item is delivered or rejected reads complete",
+        "r": "T78f · docs/design/adr/0067-sales-documents.md As built T78f · migration 000532 · sales.sales_order_item.rejected_in_change, rejected_quantity, rejection_reason_code, rejection_reason · configuration sales.rejection_reasons · POST /v1/sales-orders/{id}:change rejected_items · SalesOrder.complete · internal/sales/rejection.go · TestOrderItemRestRejected, TestOrderItemRejectionRefused, TestOrderComplete, TestOrderItemRejectionFailures, TestRejectedRestGivesItsPromiseBack, TestSalesOrderItemRejectionRules, TestRejectionReasonsValid · walkthrough step_sales_order_items (rejected_rest)",
+        "src": "split:T78b · po:2026-11-10",
+        "c": []
+       },
+       {
         "s": "T",
-        "t": "later: sales order variants: cancelling an order with deliveries (a reason for rejection per item), sales organizations and sales areas, partner functions, order types, schedule lines and requested delivery dates per item, incompletion checks, approval, the order confirmation as a document, custom fields, taking open orders over from SAP (after 1 December 2026: depth phase, not to be picked up before)",
-        "r": "docs/design/plan-breadth-week2.md §T78b, Later",
+        "t": "later: sales order variants: withdrawing a rejection of an item's rest, sales organizations and sales areas, partner functions, order types, schedule lines and requested delivery dates per item, incompletion checks, approval, the order confirmation as a document, custom fields, taking open orders over from SAP (after 1 December 2026: depth phase, not to be picked up before)",
+        "r": "docs/design/plan-breadth-week2.md §T78b, Later · ADR-0067 As built T78f",
         "src": "po:2026-11-10 · design:03 §3.16",
         "c": []
        }

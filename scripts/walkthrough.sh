@@ -14299,9 +14299,15 @@ step_revenue_follows_order() {
 # kind and the term before and after; the removed item stays on the
 # order, out of its value, and is not delivered; the order's revenue
 # contract follows, an obligation added for the new item and the removed
-# item's ended. Nothing is posted.
+# item's ended. Nothing is posted. T78f (ADR-0067, As built T78f): Ada
+# configures two reasons for rejection through a governed change; the
+# brackets are delivered and 80 of the 120 anchors, and Sally rejects
+# the anchors' rest for one of them: the item keeps the 80 at 40.00, the
+# order is complete at 1360.00 and takes no more anchors; the contract
+# follows; Ruth's billing document bills what was delivered, and nothing
+# is left to bill.
 step_sales_order_items() {
-  heading "Step 121 — Sales order items added and removed, the payment term changed: one change adds an item, removes one with nothing delivered and changes the term; the removed item kept, out of the order's value, and not delivered; the revenue contract following"
+  heading "Step 121 — Sales order items added and removed, the payment term changed: one change adds an item, removes one with nothing delivered and changes the term; the removed item kept, out of the order's value, and not delivered; the revenue contract following; an item delivered in part has its rest rejected with a reason, the order complete and nothing left to bill beyond what was delivered"
   local order=$REVENUE_FOLLOWED_ORDER contract=$REVENUE_FOLLOWED_CONTRACT sales item day i
   [ -n "$order" ] || fail "step 120's order is not there"
   as sally
@@ -14339,7 +14345,75 @@ step_sales_order_items() {
   expect "the followed contract (after $i checks)" \
     "$(field '"\(.changes) \(.transaction_price.amount) " + ([.obligations[] | "\(.obligation_no):\(.allocated_amount.amount):\(.ended_at != null)"] | join(" "))')" \
     "3 1380.00 1:1314.29:false 2:0.00:true 3:65.71:false"
+  rejected_rest "$order" "$contract"
   passed
+}
+
+# rejected_rest ORDER CONTRACT is T78f, part of step 121: Ada configures
+# the reasons for rejection (tier 2, Priya approves); the order's 120
+# brackets are delivered and 80 of its 120 anchors; Sally rejects the
+# anchors' rest for PRICE; the order reads complete; the contract
+# follows; Ruth bills the order and nothing is left to bill.
+rejected_rest() {
+  local order=$1 contract=$2 base cr day i
+  as ada
+  say "Maple records why it stops delivering what a customer ordered (T78f; SAP's reasons for rejection, from memory)."
+  say "Ada proposes two reasons for rejection; they post nothing, so the change is tier 2:"
+  QUIET=1 api 200 '' listConfigVersions -p is_active=true
+  base=$(field '.items[0].number')
+  jq "{title: \"Reasons for rejection\", rationale: \"Why an order item's rest is not delivered (T78f)\", base_version: $base,
+    proposed: (.items[0].document | .sales.rejection_reasons = [{code: \"PRICE\", description: \"Customer found a better price\"},
+      {code: \"LATE\", description: \"Delivery too late for the customer\"}])}" "$WORK/last.json" >"$WORK/rejection_reasons.json"
+  api 201 '"change request \(.number), \(.status): \(.title)"' createChangeRequest -body @rejection_reasons.json
+  cr=$(field .id)
+  api 200 '"\(.status), tier \(.tier): \([.items[].path] | join(", "))"' submitChangeRequest -p "id=$cr" -if-match "$ETAG"
+  expect "the change's tier" "$(field .tier)" 2
+  approve priya "$(field .workflow_request_id)" "Reasons for rejection, as sales asked"
+  as ada
+  QUIET=1 api 200 '' getChangeRequest -p "id=$cr"
+  api 200 '"\(.status): configuration version \(.activated_version)"' activateChangeRequest -p "id=$cr" -if-match "$ETAG"
+  expect "status after activation" "$(field .status)" active
+  as sally
+  day=$(company_day)
+  say "The 120 brackets leave, and 80 of the 120 anchors; Sally confirms the delivery:"
+  api 201 '"delivery \(.delivery_no) of sales order \(.sales_order_number) on \(.delivery_date)"' confirmSalesDelivery -p "id=$order" \
+    -body "{\"delivery_date\": \"$day\", \"items\": [{\"item_no\": 1, \"quantity\": {\"value\": \"120\", \"unit\": \"EA\"}}, {\"item_no\": 3, \"quantity\": {\"value\": \"80\", \"unit\": \"EA\"}}]}"
+  say "Northwind found the last 40 anchors cheaper elsewhere. Sally rejects the anchors' rest for PRICE: the item keeps"
+  say "the 80 delivered at their value, 80 × 0.50 = 40.00, and the order is complete at 1360.00 (SAP's VA02):"
+  QUIET=1 api 200 '' getSalesOrder -p "id=$order"
+  api 200 '"sales order \(.document_number): change \(.changes), net \(.net_amount.amount), complete \(.complete)", (.items[] | select(.removed_in_change == null) | "  item \(.item_no) \(.description): \(.quantity.value) \(.quantity.unit) = \(.net_amount.amount), delivered \(.delivered_quantity.value)" + (if .rejected_in_change then ", \(.rejected_quantity.value) rejected in change \(.rejected_in_change): \(.rejection_reason_code) \(.rejection_reason)" else "" end))' \
+    changeSalesOrder -p "id=$order" -if-match "$ETAG" -body '{"reason": "Northwind takes no more anchors", "rejected_items": [{"item_no": 3, "reason_code": "PRICE"}]}'
+  expect "the order with the anchors' rest rejected" \
+    "$(field '"\(.changes) \(.net_amount.amount) \(.complete) " + ([.items[] | select(.item_no == 3) | "\(.quantity.value)/\(.rejected_quantity.value) \(.net_amount.amount) \(.rejection_reason_code) \(.rejected_in_change)"] | join(" "))')" \
+    "4 1360.00 true 80/40 40.00 PRICE 4"
+  say "The change is kept with the item rejected, its quantity and value before and after, and the reason:"
+  api 200 '.items[-1] | "  change \(.change_no): \(.reason)", (.items[] | "    item \(.item_no) \(.change): \(.quantity_before.value) > \(.quantity_after.value), \(.net_amount_before.amount) > \(.net_amount_after.amount), \(.rejection_reason_code)")' \
+    listSalesOrderChanges -p "id=$order"
+  expect "the change's item" "$(field '[.items[-1].items[] | "\(.item_no) \(.change) \(.quantity_before.value)>\(.quantity_after.value) \(.rejection_reason_code)"] | join(", ")')" \
+    "3 rejected 120>80 PRICE"
+  say "The rejected anchors take no delivery, and the item changes no more:"
+  refused 422 sales.exceeds_open_quantity confirmSalesDelivery -p "id=$order" \
+    -body "{\"delivery_date\": \"$day\", \"items\": [{\"item_no\": 3, \"quantity\": {\"value\": \"1\", \"unit\": \"EA\"}}]}"
+  QUIET=1 api 200 '' getSalesOrder -p "id=$order"
+  refused 422 sales.order_item_rejected changeSalesOrder -p "id=$order" -if-match "$ETAG" \
+    -body '{"items": [{"item_no": 3, "quantity": {"value": "120", "unit": "EA"}}]}'
+  as nora
+  say "The revenue contract follows the anchors' value, as it follows a lower quantity: 1360.00 allocated by the"
+  say "stand-alone selling prices, 1200.00 and 60.00: 1295.24 and 64.76."
+  for i in $(seq 1 240); do
+    QUIET=1 api 200 '' getRevenueContract -p "id=$contract"
+    if [ "$(field .changes)" = 4 ]; then break; fi
+    sleep 0.25
+  done
+  expect "the followed contract (after $i checks)" \
+    "$(field '"\(.changes) \(.transaction_price.amount) " + ([.obligations[] | "\(.obligation_no):\(.allocated_amount.amount):\(.ended_at != null)"] | join(" "))')" \
+    "4 1360.00 1:1295.24:false 2:0.00:true 3:64.76:false"
+  as ruth
+  say "Ruth bills the order: the brackets and the 80 anchors delivered, 1360.00; nothing is left to bill."
+  api 201 '"billing document \(.document_number): \(.status), net \(.net_amount.amount) \(.net_amount.currency)", (.items[] | "  item \(.item_no) \(.description): \(.quantity.value) \(.quantity.unit) = \(.net_amount.amount)")' \
+    createBillingDocument -body "{\"sales_order_id\": \"$order\"}"
+  expect "the billing document" "$(field '"\(.net_amount.amount) " + ([.items[] | "\(.quantity.value)=\(.net_amount.amount)"] | join(" "))')" "1360.00 120=1320.00 80=40.00"
+  refused 422 sales.nothing_to_bill createBillingDocument -body "{\"sales_order_id\": \"$order\"}"
 }
 
 # material_request MATERIAL is the approval request of the material's

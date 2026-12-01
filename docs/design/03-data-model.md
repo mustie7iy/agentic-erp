@@ -5711,6 +5711,10 @@ erDiagram
     numeric lead_time_quantity "optional, of it on the lead time (S2j2)"
     date lead_time_date "with lead_time_quantity (S2j2)"
     boolean lead_time_later "the part confirmed for its later day (S2j3)"
+    int rejected_in_change "optional, the change that rejected its rest (T78f)"
+    numeric rejected_quantity "with rejected_in_change, the rest rejected"
+    text rejection_reason_code "with rejected_in_change, a configured reason"
+    text rejection_reason "with rejected_in_change, its description then"
   }
   sales_order ||--o{ delivery : "is delivered by"
   delivery ||--|{ delivery_item : "has"
@@ -5980,6 +5984,25 @@ erDiagram
   deliveries take it only from then; set only beside a part on the lead
   time (`sales_order_item_lead_time_later`); the application may update
   it. The schedule lines are read from these columns, not kept as rows.
+  T78f (migration 000532; ADR-0067 As built T78f) adds
+  `rejected_in_change`, `rejected_quantity`, `rejection_reason_code` and
+  `rejection_reason`: the change that rejected the item's undelivered
+  rest, the rest it took off, and the reason's code and description as
+  the configuration gave them (`sales.rejection_reasons`), all four or
+  none, the rest above zero, the code 1 to 10 capitals, digits or
+  underscores, the description 1 to 80 characters, never on a removed
+  item (`sales_order_item_rejection`). The rule `sales_order_item_change`
+  sets them only in the transaction that keeps the order's next change,
+  which they name (`sales_order_item_rejected_kept`), on an item with
+  something delivered, something open and nothing in an outbound
+  delivery, its `quantity` set to what is delivered, its `net_amount` to
+  the value of that (the net value × delivered ÷ ordered, rounded half
+  away from zero, what its billing documents bill in all) and the rest
+  to what it took off, its price unchanged
+  (`sales_order_item_rejected_rest`); something billed does not stop it;
+  then the item changes no more (`sales_order_item_rejected_fixed`), for
+  the tables' owner too. Every reader of an item's quantity and net value
+  reads what stays ordered.
   S2j's
   migration 000430 also adds `sales.delivery_assignment.plant_id`, the plant the delivery ships
   from (the existing ones take their delivery's; NOT NULL since the
@@ -5997,9 +6020,10 @@ erDiagram
   and credit block before and after, and `items`, a JSON array of the
   items changed, each with its quantity, unit price, price unit and net
   value before and after (`sales_order_change_items_check`); from T78e
-  each with its `change` (`changed`, `added`, `removed`; absent in a
-  change kept before, which is `changed`), and the payment term before
-  and after, both or neither (`sales_order_change_payment_term`).
+  each with its `change` (`changed`, `added`, `removed`, from T78f
+  `rejected` with its `rejection_reason_code`; absent in a change kept
+  before T78e, which is `changed`), and the payment term before and
+  after, both or neither (`sales_order_change_payment_term`).
   Insert-only (`platform.forbid_mutation`); the list reads an order's
   changes by number.
 - `sales.delivery` (T78c, migration 000292): a confirmation that
