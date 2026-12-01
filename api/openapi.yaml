@@ -23685,7 +23685,7 @@ paths:
         - name: credit_block
           in: query
           required: false
-          description: "Only orders with this credit block: `blocked` finds the orders waiting for a release (`releaseSalesOrderCreditBlock`)."
+          description: "Only orders with this credit block: `blocked` finds the orders blocked for credit, with those cancelled while blocked; the credit block worklist (`getCreditBlockWorklist`) lists those waiting for a release or a rejection."
           schema:
             type: string
             description: "Credit block of a sales order. Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1."
@@ -23693,6 +23693,7 @@ paths:
               - none
               - blocked
               - released
+              - rejected
         - $ref: "#/components/parameters/DocumentNumber"
         - name: quotation_id
           in: query
@@ -24137,6 +24138,113 @@ paths:
           $ref: "#/components/responses/PreconditionFailed"
         "428":
           $ref: "#/components/responses/PreconditionRequired"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+  "/v1/sales-orders/{id}:rejectCreditBlock":
+    post:
+      operationId: rejectSalesOrderCreditBlock
+      tags:
+        - sales
+      summary: Reject a blocked sales order
+      description: "Rejects a sales order blocked for credit (ADR-0066, As built T77f): the credit manager's decision not to release it, with a reason, at the version the caller read (`If-Match`). The order is read under a row lock and cancelled as `cancelSalesOrder` cancels one, once: it moves to `cancelled`, naming the reason, who rejected it, by id and name, and when (`cancellation_reason`, `cancelled_by`, `cancelled_by_name`, `cancelled_at`), and its `credit_block` moves from `blocked` to `rejected`, so it leaves the credit block worklist (`getCreditBlockWorklist`). Only a `confirmed` order whose block is `blocked` is rejected: one without a block, or whose block is released, is refused (409 `sales.order_not_credit_blocked`), and a cancelled one too (409 `sales.invalid_status`). An order blocked again by a change after something of it was delivered, or while an outbound delivery holds some of it, is refused as its cancellation is (409 `sales.order_delivered`): what is delivered stays, and only what is delivered is billed. A blocked order counts in no exposure (`getCreditExposure`), and a cancelled one neither, so the customer's exposure is as it was. A confirmed order's revenue contract ends by itself, shortly after (ADR-0068, As built T81e), as a cancelled order's does. Rejecting is by the release's permission, `sales.order.credit_release`. Nothing is posted. Audited, and published as SalesOrderChanged with the order's final state. A retry with the same `Idempotency-Key` answers the rejected order. Human-only (`x-agent: false`)."
+      x-permission: sales.order.credit_release
+      x-agent: false
+      x-problem-codes:
+        - request.validation_failed
+        - request.version_mismatch
+        - sales.invalid_status
+        - sales.order_delivered
+        - sales.order_not_credit_blocked
+        - sales.quotation_ordered
+      parameters:
+        - $ref: "#/components/parameters/Id"
+        - $ref: "#/components/parameters/IfMatch"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        description: Why the order is rejected.
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ReasonInput"
+      responses:
+        "200":
+          description: "The sales order, cancelled with its credit block rejected."
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+            Idempotent-Replayed:
+              $ref: "#/components/headers/IdempotentReplayed"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SalesOrder"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "412":
+          $ref: "#/components/responses/PreconditionFailed"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "428":
+          $ref: "#/components/responses/PreconditionRequired"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+  /v1/credit-block-worklist:
+    get:
+      operationId: getCreditBlockWorklist
+      tags:
+        - sales
+      summary: Get a company's credit block worklist
+      description: "The sales orders of a company blocked for credit (ADR-0066, As built T77e): its `confirmed` orders whose `credit_block` is `blocked`, waiting for a credit manager to release them (`releaseSalesOrderCreditBlock`) or reject them (`rejectSalesOrderCreditBlock`), the longest blocked first (orders blocked at the same instant by `sales_order_id`; `order_by=blocked_at desc` for the latest first). Each shows its number, version and date, its customer's id, number and name, its gross value as the block recorded it, in the order's currency and in the company's (`gross_amount`, `company_gross_amount`: the net value of its items plus their output tax, as the confirmation or the change that blocked it checked it; absent for an order blocked before the block's value was recorded), when it was blocked (`blocked_at`), the company's date then (`blocked_on`) and its age in days (`age_days`), the company's date today (`today`) less `blocked_on`. The dates are the company's in its time zone (`time_zone`), today's at the read. A block lasts from the confirmation or the change that blocked the order until its release or rejection; an order released and blocked again by a later change is listed from the new block. Filtered by customer. Paged by cursor in the worklist's order; a page token is bound to the company, the customer filter and the order. A legal entity the caller cannot act in is 404; without an active configuration to read the company's time zone from, 409 `config.not_bootstrapped`. Sortable by: `blocked_at`."
+      x-permission: sales.order.read
+      x-problem-codes:
+        - config.not_bootstrapped
+        - request.invalid_order_by
+        - request.invalid_page_size
+        - request.invalid_page_token
+      parameters:
+        - name: legal_entity_id
+          in: query
+          required: true
+          description: Legal entity (required).
+          schema:
+            type: string
+            format: uuid
+        - name: customer_id
+          in: query
+          required: false
+          description: Only the orders of this customer (business partner id).
+          schema:
+            type: string
+            format: uuid
+        - $ref: "#/components/parameters/PageSize"
+        - $ref: "#/components/parameters/PageToken"
+        - $ref: "#/components/parameters/OrderBy"
+      responses:
+        "200":
+          description: One page of the worklist.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CreditBlockWorklist"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
         "429":
           $ref: "#/components/responses/TooManyRequests"
   /v1/sales-prices:
@@ -68958,7 +69066,7 @@ components:
             status:
               type: string
               x-extensible-enum: [draft, confirmed, cancelled]
-              description: "`draft`: created; `confirmed`: confirmed, once (`:confirm`); `cancelled`: cancelled, once, with nothing delivered (`:cancel`, T78d). Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1."
+              description: "`draft`: created; `confirmed`: confirmed, once (`:confirm`); `cancelled`: cancelled, once, with nothing delivered (`:cancel`, T78d), or rejected for credit (`:rejectCreditBlock`, T77f). Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1."
               readOnly: true
             requested_delivery_date: {type: string, format: date, description: "The day the customer asks to be delivered on; absent when none is asked for. Changed by `changeSalesOrder`.", readOnly: true}
             plant_id: {type: string, format: uuid, description: "The plant the order delivers from (`plant_id` of `createSalesOrder`, S2j): where its items of a material kept in stock are checked for availability and shipped from. Absent when it names none.", readOnly: true}
@@ -68971,8 +69079,8 @@ components:
             cancelled_at: {type: string, format: date-time, description: "When it was cancelled; absent unless `status` is `cancelled`.", readOnly: true}
             credit_block:
               type: string
-              x-extensible-enum: [none, blocked, released]
-              description: "The order's credit block (ADR-0066, T77b). `none`: a draft, which is not checked, or an order confirmed within the customer's credit limit or for a customer without one; `blocked`: confirmed over the limit, taking no delivery until it is released; `released`: the block was released (`:releaseCreditBlock`). Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1."
+              x-extensible-enum: [none, blocked, released, rejected]
+              description: "The order's credit block (ADR-0066, T77b). `none`: a draft, which is not checked, or an order confirmed within the customer's credit limit or for a customer without one; `blocked`: confirmed over the limit, taking no delivery until it is released; `released`: the block was released (`:releaseCreditBlock`); `rejected`: the blocked order was rejected, and so cancelled (`:rejectCreditBlock`, T77f). A blocked order cancelled with `:cancel` keeps `blocked`. Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1."
               readOnly: true
             credit_released_by: {type: string, format: uuid, description: "The principal who released the credit block (`GET /v1/principals/{id}`), as `created_by` names one; absent unless `credit_block` is `released`.", readOnly: true}
             credit_released_by_name: {type: string, description: "The name of who released the credit block, as it was when they released it; absent unless `credit_block` is `released`.", readOnly: true}
@@ -69033,6 +69141,60 @@ components:
           items: {$ref: "#/components/schemas/SalesOrder"}
           description: The sales orders on this page.
         next_page_token: {type: string, maxLength: 2048, description: "Opaque cursor for the next page; absent on the last page."}
+    CreditBlockWorklist:
+      type: object
+      description: "A company's sales orders blocked for credit (ADR-0066, As built T77e): one page of them, the longest blocked first, as `getCreditBlockWorklist` gives them."
+      required: [legal_entity_id, company_code, company_name, currency, today, time_zone, items]
+      properties:
+        legal_entity_id: {type: string, format: uuid, description: "The company.", readOnly: true}
+        company_code: {type: string, description: "The company's code.", readOnly: true}
+        company_name: {type: string, description: "The company's name, as it is now.", readOnly: true}
+        currency: {type: string, pattern: "^[A-Z]{3}$", description: "The company's currency (ISO 4217), the currency of every `company_gross_amount`.", readOnly: true}
+        today: {type: string, format: date, description: "The company's date at the read, which each order's `age_days` counts to.", readOnly: true}
+        time_zone: {type: string, description: "The IANA time zone `today` and each `blocked_on` are the company's dates in (UTC when the company sets none).", readOnly: true}
+        items:
+          type: array
+          items: {$ref: "#/components/schemas/CreditBlockedSalesOrder"}
+          description: "The blocked orders on this page, the longest blocked first."
+          readOnly: true
+        next_page_token: {type: string, maxLength: 2048, description: "Opaque cursor for the next page; absent on the last page."}
+      examples:
+        - legal_entity_id: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d01"
+          company_code: "3000"
+          company_name: Maple Industries Canada
+          currency: CAD
+          today: "2026-11-24"
+          time_zone: America/Toronto
+          items:
+            - sales_order_id: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d81"
+              document_number: SO100004
+              version: 2
+              order_date: "2026-11-21"
+              customer_id: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d42"
+              customer_number: BP100042
+              customer_name: Northwind Traders
+              gross_amount: {amount: "5250.00", currency: CAD}
+              company_gross_amount: {amount: "5250.00", currency: CAD}
+              blocked_at: "2026-11-21T15:04:05Z"
+              blocked_on: "2026-11-21"
+              age_days: 3
+    CreditBlockedSalesOrder:
+      type: object
+      description: "A sales order blocked for credit on the credit block worklist (ADR-0066, As built T77e)."
+      required: [sales_order_id, document_number, version, order_date, customer_id, customer_number, customer_name, blocked_at, blocked_on, age_days]
+      properties:
+        sales_order_id: {type: string, format: uuid, description: "The order (`GET /v1/sales-orders/{id}`).", readOnly: true}
+        document_number: {type: string, description: "The order's document number.", readOnly: true}
+        version: {type: integer, format: int32, description: "The order's version, as its `ETag` gives it: `releaseSalesOrderCreditBlock` and `rejectSalesOrderCreditBlock` take it in `If-Match`.", readOnly: true}
+        order_date: {type: string, format: date, description: "The order's date.", readOnly: true}
+        customer_id: {type: string, format: uuid, description: "The customer (business partner id).", readOnly: true}
+        customer_number: {type: string, description: "The customer's business partner number.", readOnly: true}
+        customer_name: {type: string, description: "The customer's name, as it is now.", readOnly: true}
+        gross_amount: {$ref: "#/components/schemas/Money", description: "The order's gross value in its own currency when it was blocked: its items' net values plus their output tax, as the confirmation or the change that blocked it checked it. Absent for an order blocked before the block's value was recorded (T77e)."}
+        company_gross_amount: {$ref: "#/components/schemas/Money", description: "The same value in the company's currency, as the check compared it with the customer's credit limit (an order in another currency at the average rate valid on its date). Absent when `gross_amount` is."}
+        blocked_at: {type: string, format: date-time, description: "When the order was blocked: its confirmation, or the change that blocked it again.", readOnly: true}
+        blocked_on: {type: string, format: date, description: "The company's date when the order was blocked.", readOnly: true}
+        age_days: {type: integer, format: int32, minimum: 0, description: "How many days the order has been blocked: `today` less `blocked_on`, 0 on the day it was blocked.", readOnly: true}
     SalesPriceCreate:
       type: object
       description: "Record a price for an item key (ADR-0067 §10), or a discount on it (§11): for every customer of the company, or for one. A price gives `unit` and `unit_price`; a discount gives `condition_type`, a configured type of kind `discount_percent`, and `percent`."

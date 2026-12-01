@@ -317,8 +317,8 @@ func TestNever(t *testing.T) {
 		})
 	}
 	// Every write of the credit context and of a sales order's credit
-	// block (ADR-0066, T77b) is on the list.
-	for _, id := range []string{"createCreditLimit", "updateCreditLimit", "releaseSalesOrderCreditBlock"} {
+	// block (ADR-0066, T77b, T77f) is on the list.
+	for _, id := range []string{"createCreditLimit", "updateCreditLimit", "releaseSalesOrderCreditBlock", "rejectSalesOrderCreditBlock"} {
 		if !slices.Contains(creditagent.Never, id) {
 			t.Errorf("never list: got %v, want it to hold %s", creditagent.Never, id)
 		}

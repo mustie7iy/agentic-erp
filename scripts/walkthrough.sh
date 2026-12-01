@@ -9051,15 +9051,19 @@ step_revenue_contract() {
 # not hold): Sally is refused, Ruth releases it, once, and the delivery
 # is confirmed. Throughout, the exposure shows Northwind's confirmed
 # orders not yet billed, gross, beside its open items; a blocked order
-# counts only once it is released. CREDIT_ORDER is the released order,
-# delivered and not billed, for later steps. The amounts follow from the exposure
+# counts only once it is released. A third order is blocked too: the
+# credit manager's worklist shows the two blocked orders, the longer
+# blocked first, with their gross values and ages (T77e), and Ruth
+# rejects the third with a reason, which cancels it (T77f); the exposure
+# is as it was. CREDIT_ORDER is the released order, delivered and not
+# billed, for later steps. The amounts follow from the exposure
 # read, so the step holds whatever earlier steps left open. Of the earlier
 # orders, step 63's no longer counts, since step 64 posted its billing
 # document as a customer invoice (T79b), which Northwind paid; step 67's
 # (REVENUE_ORDER), confirmed and not billed, counts at its gross value.
 step_credit_block() {
-  heading "Step 68 — Order credit blocks: a sales order's gross value checked against the customer's credit limit when it is confirmed; an order within the limit confirmed without a block, a larger one blocked and refused a delivery; the block released by the credit manager, once; confirmed orders not yet billed in the exposure beside the open items"
-  local customer=$CUSTOMER sales role ruth items orders count exposure limit available small large number day tag
+  heading "Step 68 — Order credit blocks: a sales order's gross value checked against the customer's credit limit when it is confirmed; an order within the limit confirmed without a block, a larger one blocked and refused a delivery; the credit manager's worklist of blocked orders, the longer blocked first; one rejected with a reason, the other released, once; confirmed orders not yet billed in the exposure beside the open items"
+  local customer=$CUSTOMER sales role ruth items orders count exposure limit available small large number day tag third third_number third_tag
   [ -n "$customer" ] || fail "step 47's customer is not there"
   [ -n "$SALES_ORDER" ] && [ -n "$REVENUE_ORDER" ] || fail "the sales orders of steps 63 and 67 are not there"
   as ada
@@ -9119,14 +9123,37 @@ step_credit_block() {
   day=$(company_day)
   refused 409 sales.order_credit_blocked confirmSalesDelivery -p "id=$large" \
     -body "{\"delivery_date\": \"$day\", \"items\": [{\"item_no\": 1, \"quantity\": {\"value\": \"500\", \"unit\": \"EA\"}}]}"
-  say "The credit manager finds the orders waiting for her, and sees that a blocked order takes none of the"
-  say "customer's room: the exposure is as it was."
+  say "Northwind also orders 600 brackets, 6000.00 net and 6300.00 with GST: blocked too, as a blocked order takes"
+  say "none of the room the first would:"
+  QUIET=1 api 201 '' createSalesOrder -body "{\"legal_entity_id\": \"$LE\", \"customer_id\": \"$customer\", \"currency\": \"CAD\", \"items\": [{\"description\": \"Machined bracket M10\", \"quantity\": {\"value\": \"600\", \"unit\": \"EA\"}, \"unit_price\": {\"amount\": \"10.00\", \"currency\": \"CAD\"}, \"account_id\": \"$sales\", \"tax_code\": \"GO5\"}]}"
+  third=$(field .id) third_number=$(field .document_number)
+  api 200 '"sales order \(.document_number): \(.status), net \(.net_amount.amount) \(.net_amount.currency), credit block \(.credit_block)"' \
+    confirmSalesOrder -p "id=$third" -if-match "$ETAG"
+  third_tag=$ETAG
+  expect "the third order over the limit" "$(field '"\(.status) \(.credit_block)"')" "confirmed blocked"
+  say "The credit manager's worklist (T77e) shows the company's orders waiting for her decision, the longer blocked"
+  say "first, each with its gross value as the block recorded it, in the order's currency and the company's, and"
+  say "how many days it has been blocked on the company's dates; both were blocked today:"
   as ruth
-  api 200 '.items[] | "  \(.document_number) \(.customer_number) \(.customer_name): \(.net_amount.amount) \(.net_amount.currency), credit block \(.credit_block)"' \
-    listSalesOrders -p "legal_entity_id=$LE" -p credit_block=blocked
-  expect "the blocked orders" "$(field '[.items[].document_number] | join(" ")')" "$number"
+  api 200 '"today \(.today) (\(.time_zone)):" , (.items[] | "  \(.document_number) \(.customer_number) \(.customer_name): \(.gross_amount.amount) \(.gross_amount.currency) (\(.company_gross_amount.amount) \(.company_gross_amount.currency)), blocked on \(.blocked_on), \(.age_days) days")' \
+    getCreditBlockWorklist -p "legal_entity_id=$LE" -p "customer_id=$customer"
+  expect "the blocked orders, the longer blocked first" "$(field '[.items[] | "\(.document_number) \(.gross_amount.amount) \(.company_gross_amount.amount) \(.age_days)"] | join(", ")')" \
+    "$number 5250.00 5250.00 0, $third_number 6300.00 6300.00 0"
+  say "A blocked order takes none of the customer's room: the exposure is as it was."
   QUIET=1 api 200 '' getCreditExposure -p "legal_entity_id=$LE" -p "customer_id=$customer"
-  expect "what is available with the order blocked" "$(field .available.amount)" "$available"
+  expect "what is available with the orders blocked" "$(field .available.amount)" "$available"
+  say "Ruth will not take the third order on: she rejects it with a reason, at the version she read. The rejection"
+  say "cancels it, with who rejected it and when, its credit block rejected; audited and published as"
+  say "SalesOrderChanged (T77f):"
+  api 200 '"sales order \(.document_number): \(.status), credit block \(.credit_block), by \(.cancelled_by_name): \(.cancellation_reason)"' \
+    rejectSalesOrderCreditBlock -p "id=$third" -if-match "$third_tag" \
+    -body '{"reason": "The order would take Northwind far over its limit; offered a smaller order on prepayment"}'
+  expect "the rejected order" "$(field '"\(.status) \(.credit_block) \(.cancelled_by) \(.version)"')" "cancelled rejected $ruth 3"
+  refused 409 sales.invalid_status rejectSalesOrderCreditBlock -p "id=$third" -if-match "$ETAG" -body '{"reason": "Again"}'
+  QUIET=1 api 200 '' getCreditBlockWorklist -p "legal_entity_id=$LE" -p "customer_id=$customer"
+  expect "the worklist after the rejection" "$(field '[.items[].document_number] | join(" ")')" "$number"
+  QUIET=1 api 200 '' getCreditExposure -p "legal_entity_id=$LE" -p "customer_id=$customer"
+  expect "what is available after the rejection" "$(field .available.amount)" "$available"
   say "Sally may not release the block herself:"
   as sally
   refused 403 identity.permission_missing releaseSalesOrderCreditBlock -p "id=$large" -if-match "$tag"

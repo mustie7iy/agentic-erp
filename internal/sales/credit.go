@@ -26,11 +26,14 @@ import (
 // T77b): none for a draft, which is not checked, and for an order
 // confirmed within its customer's credit limit or for a customer without
 // one; blocked for an order confirmed over the limit, which takes no
-// delivery; released once a credit manager released the block.
+// delivery; released once a credit manager released the block; rejected
+// once a credit manager rejected the blocked order, which cancelled it
+// (As built T77f).
 const (
-	NoBlock  = "none"
-	Blocked  = "blocked"
-	Released = "released"
+	NoBlock       = "none"
+	Blocked       = "blocked"
+	Released      = "released"
+	BlockRejected = "rejected"
 )
 
 // CreditCheck is the credit context's answer about an amount in a
@@ -270,15 +273,36 @@ func (v *valuation) convert(ctx context.Context, o openOrder, amount money.Minor
 	return c.Convert(amount)
 }
 
-// checked is the credit check of an order at its confirmation: the block
-// it gives, the order's gross value in its own currency and in the
-// company's, whose minor-unit digits are exp, and credit's answer.
+// checked is the credit check of an order at its confirmation or its
+// change: the block it gives, the order's gross value in its own currency
+// and in the company's (local), the amount checked in the company's (the
+// whole value at a confirmation, the increase at a change), whose
+// minor-unit digits are exp, and credit's answer.
 type checked struct {
 	block  string
 	gross  money.Minor
+	local  money.Minor
 	amount money.Minor
 	exp    int
 	answer CreditCheck
+}
+
+// blockRecord is what an order blocked by a check records of its block
+// (As built T77e): when, at, and the order's gross value in its own
+// currency and in the company's, which the credit block worklist shows.
+// All three are nil for a check that blocks nothing, or for no check, so
+// the record is left as it is.
+type blockRecord struct {
+	at           *time.Time
+	gross, local *money.Minor
+}
+
+// record is c's block record at instant now.
+func (c *checked) record(now time.Time) blockRecord {
+	if c == nil || c.block != Blocked {
+		return blockRecord{}
+	}
+	return blockRecord{at: &now, gross: &c.gross, local: &c.local}
 }
 
 // creditCheck checks an order being confirmed against its customer's
@@ -300,6 +324,7 @@ func (e *Endpoints) creditCheck(ctx context.Context, tx pgx.Tx, o Order, le tena
 	if c.gross, c.amount, err = v.value(ctx, openOrder{Number: o.DocumentNumber, Date: o.OrderDate, Currency: o.Currency, Lines: lines}); err != nil {
 		return checked{}, err
 	}
+	c.local = c.amount
 	if err := e.askCredit(ctx, o, le, &c); err != nil {
 		return checked{}, err
 	}
@@ -356,8 +381,8 @@ func (e *Endpoints) increaseCheck(ctx context.Context, tx pgx.Tx, o Order, after
 			return checked{}, err
 		}
 	}
-	c.amount = inCompany[1] - inCompany[0] // two amounts in range, neither negative
-	if c.amount > 0 {                      // a change that does not raise the value in the company's currency takes no room
+	c.local, c.amount = inCompany[1], inCompany[1]-inCompany[0] // two amounts in range, neither negative
+	if c.amount > 0 {                                           // a change that does not raise the value in the company's currency takes no room
 		if err := e.askCredit(ctx, o, le, &c); err != nil {
 			return checked{}, err
 		}
@@ -397,7 +422,8 @@ func (c checked) detail(le tenancy.Entity) map[string]any {
 // they have then, as a sign-off keeps its signer's, and when, the audit
 // record and SalesOrderCreditReleased are written in the request's
 // transaction. Nothing is checked again: the release is the credit
-// manager's decision, whatever the amount.
+// manager's decision, whatever the amount. The release ends the block, so
+// its record (when, and the value then; As built T77e) goes with it.
 func (e *Endpoints) ReleaseCreditBlock(ctx context.Context, id uuid.UUID, ifMatch func(int32) error) (Order, error) {
 	tx, p, err := reqctx.Request(ctx)
 	if err != nil {
@@ -430,7 +456,8 @@ func (e *Endpoints) ReleaseCreditBlock(ctx context.Context, id uuid.UUID, ifMatc
 		return Order{}, fmt.Errorf("sales: name of the person releasing sales order %s: %w", id, err)
 	}
 	if _, err := tx.Exec(ctx, `UPDATE sales.sales_order SET credit_block = $2, credit_released_by = $3, credit_released_by_name = $6,
-			credit_released_at = $4, version = version + 1, updated_by = $3 WHERE id = $1 AND credit_block = $5`,
+			credit_released_at = $4, credit_blocked_at = NULL, credit_block_gross = NULL, credit_block_gross_local = NULL,
+			version = version + 1, updated_by = $3 WHERE id = $1 AND credit_block = $5`,
 		id, Released, p.ID, clock.Now(e.Now), Blocked, people[p.ID]); err != nil {
 		return Order{}, fmt.Errorf("sales: release the credit block of sales order %s: %w", id, err)
 	}
@@ -449,4 +476,30 @@ func (e *Endpoints) ReleaseCreditBlock(ctx context.Context, id uuid.UUID, ifMatc
 		return Order{}, fmt.Errorf("sales: record the release of the credit block of sales order %s: %w", id, err)
 	}
 	return released, nil
+}
+
+// RejectCreditBlock rejects an order blocked for credit (ADR-0066, As
+// built T77f): the credit manager's decision not to release it, with a
+// reason. The order is cancelled as CancelOrder cancels one, under its row
+// lock at the version the caller read, and its block ends rejected. Only
+// a confirmed, blocked order is rejected (409
+// sales.order_not_credit_blocked); a cancelled one is refused as its
+// cancellation is (409 sales.invalid_status), and so is one blocked again
+// by a change after something of it was delivered or while an outbound
+// delivery holds some of it (409 sales.order_delivered). A blocked order
+// counts in no exposure and a cancelled one neither (openOrdersOf), so the
+// customer's exposure is as it was.
+func (e *Endpoints) RejectCreditBlock(ctx context.Context, id uuid.UUID, ifMatch func(int32) error, reason string) (Order, error) {
+	tx, p, o, err := toClose(ctx, id, ifMatch, reason, "it is not rejected.")
+	if err == nil && (o.Status != Confirmed || o.CreditBlock != Blocked) {
+		err = problem.Conflict("sales.order_not_credit_blocked", "Sales order "+o.DocumentNumber+" is not blocked for credit (it is "+o.Status+
+			", its credit block "+o.CreditBlock+"); only a confirmed order blocked for credit is rejected.")
+	}
+	if err == nil {
+		err = undelivered(o)
+	}
+	if err != nil {
+		return Order{}, err
+	}
+	return e.closeOrder(ctx, tx, p, o, reason, closing{action: "sales.sales_order.reject_credit_block", who: "rejecting", block: BlockRejected})
 }

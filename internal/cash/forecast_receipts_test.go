@@ -168,7 +168,7 @@ func (e drillEnv) receiptsScenario(t *testing.T) {
 	defer e.exec(t, `RESET session_replication_role`)
 	e.exec(t, `UPDATE sales.sales_order SET requested_delivery_date = '2026-04-30' WHERE id = $1`, e.docs["SO-A"])
 	e.exec(t, `UPDATE sales.sales_order SET requested_delivery_date = '2026-04-01' WHERE id = $1`, e.docs["SO-D"])
-	e.exec(t, `UPDATE sales.sales_order SET credit_block = 'blocked' WHERE id = $1`, blocked)
+	e.exec(t, `UPDATE sales.sales_order SET credit_block = 'blocked', credit_blocked_at = now() WHERE id = $1`, blocked)
 	e.exec(t, `UPDATE sales.sales_order_item SET tax_code = CASE item_no WHEN 1 THEN 'O13' ELSE 'ZZ' END WHERE sales_order_id = $1`, e.docs["SO-B"])
 }
 

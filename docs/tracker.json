@@ -3276,9 +3276,23 @@
         "c": []
        },
        {
+        "s": "D",
+        "t": "A credit manager reads a company's worklist of the sales orders blocked for credit, the longest blocked first, each with its gross value as its block recorded it in the order's and the company's currency, when it was blocked and its age in days on the company's dates, filtered by customer",
+        "r": "T77e · docs/design/adr/0066-credit-limits.md As built T77e · migrations 000538, 000539 · sales.sales_order.credit_blocked_at, credit_block_gross, credit_block_gross_local · GET /v1/credit-block-worklist · internal/sales/credit_worklist.go · TestCreditBlockWorklist, TestCreditBlockWorklistRecords, TestSalesOrderCreditBlockRecord, TestSalesOrderCreditBlockBackfilled · walkthrough step_credit_block",
+        "src": "split:T77b · adr:ADR-0066",
+        "c": []
+       },
+       {
+        "s": "D",
+        "t": "A credit manager rejects a sales order blocked for credit with a reason: the order is cancelled by the existing cancellation with its credit block rejected, audited and published as SalesOrderChanged; an order blocked again after a delivery is refused as its cancellation is; the exposure is as it was",
+        "r": "T77f · docs/design/adr/0066-credit-limits.md As built T77f · migration 000538 · sales.sales_order.credit_block rejected · POST /v1/sales-orders/{id}:rejectCreditBlock · sales.sales_order.reject_credit_block · TestCreditBlockRejected, TestCreditBlockRejectionRefused · walkthrough step_credit_block",
+        "src": "split:T77b · adr:ADR-0066",
+        "c": []
+       },
+       {
         "s": "T",
-        "t": "later: order credit block variants: checking again at delivery and when an order changes, automatic release when a payment brings the customer within the limit, rejecting a blocked order, a worklist of blocked orders with their ages, approval of a release above an amount (after 1 December 2026: depth phase, not to be picked up before)",
-        "r": "docs/design/plan-breadth-week2.md §T77b, Later",
+        "t": "later: order credit block variants: checking again at delivery and when an order changes, automatic release when a payment brings the customer within the limit, approval of a release above an amount (a security posture and money question for the product owner), rejecting the undelivered rest of an order blocked again after a delivery (with the sales order variants' item rejection) (after 1 December 2026: depth phase, not to be picked up before)",
+        "r": "docs/design/plan-breadth-week2.md §T77b, Later · ADR-0066 As built T77e, T77f",
         "src": "po:2026-11-10 · design:01 §1.2",
         "c": []
        }
