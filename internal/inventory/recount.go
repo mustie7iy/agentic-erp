@@ -34,22 +34,7 @@ func (e *Endpoints) Recount(ctx context.Context, id uuid.UUID, ifMatch func(Coun
 	if err != nil {
 		return CountDocument{}, err
 	}
-	d, err := loadCount(ctx, tx, id, true)
-	if err != nil {
-		return CountDocument{}, err
-	}
-	if err := ifMatch(d); err != nil {
-		return CountDocument{}, err
-	}
-	if d.Status != CountCounting && d.Status != CountCounted {
-		return CountDocument{}, problem.Conflict("inventory.count_invalid_status", "Count document "+d.Number+" is "+d.Status+"; its items are "+
-			"recounted while it is counting or counted, before its differences are posted or sent for approval; a new document counts them now.")
-	}
-	r, err := e.documentCountRefs(ctx, []CountDocument{d})
-	if err != nil {
-		return CountDocument{}, err
-	}
-	set, err := checkRecounts(d, itemNos, r)
+	d, r, set, err := e.recountable(ctx, tx, id, ifMatch, itemNos)
 	if err != nil {
 		return CountDocument{}, err
 	}
@@ -65,6 +50,35 @@ func (e *Endpoints) Recount(ctx context.Context, id uuid.UUID, ifMatch func(Coun
 		return CountDocument{}, err
 	}
 	return recounted, recordRecount(ctx, recounted, set, r)
+}
+
+// recountable reads a document whose items are recounted, on it or by a
+// new document (S2d5), under its row lock at the caller's version, with
+// what it names: counting or counted (409 inventory.count_invalid_status
+// otherwise), and the items checked (checkRecounts).
+func (e *Endpoints) recountable(ctx context.Context, tx pgx.Tx, id uuid.UUID, ifMatch func(CountDocument) error,
+	itemNos []int) (CountDocument, refs, []CountItem, error) {
+	d, err := loadCount(ctx, tx, id, true)
+	if err != nil {
+		return CountDocument{}, refs{}, nil, err
+	}
+	if err := ifMatch(d); err != nil {
+		return CountDocument{}, refs{}, nil, err
+	}
+	if d.Status != CountCounting && d.Status != CountCounted {
+		return CountDocument{}, refs{}, nil, problem.Conflict("inventory.count_invalid_status", "Count document "+d.Number+" is "+d.Status+
+			"; its items are recounted while it is counting or counted, before its differences are posted or sent for approval; a new document "+
+			"counts them now.")
+	}
+	r, err := e.documentCountRefs(ctx, []CountDocument{d})
+	if err != nil {
+		return CountDocument{}, refs{}, nil, err
+	}
+	set, err := checkRecounts(d, itemNos, r)
+	if err != nil {
+		return CountDocument{}, refs{}, nil, err
+	}
+	return d, r, set, nil
 }
 
 // checkRecounts checks the items to recount against the document's: each

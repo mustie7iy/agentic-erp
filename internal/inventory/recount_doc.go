@@ -9,7 +9,6 @@ import (
 
 	"github.com/mustie7iy/agentic-erp/internal/platform/audit"
 	"github.com/mustie7iy/agentic-erp/internal/platform/errs"
-	"github.com/mustie7iy/agentic-erp/internal/platform/problem"
 	"github.com/mustie7iy/agentic-erp/internal/platform/reqctx"
 )
 
@@ -35,22 +34,7 @@ func (e *Endpoints) RecountByDocument(ctx context.Context, id uuid.UUID, ifMatch
 	if err != nil {
 		return CountDocument{}, err
 	}
-	d, err := loadCount(ctx, tx, id, true)
-	if err != nil {
-		return CountDocument{}, err
-	}
-	if err := ifMatch(d); err != nil {
-		return CountDocument{}, err
-	}
-	if d.Status != CountCounting && d.Status != CountCounted {
-		return CountDocument{}, problem.Conflict("inventory.count_invalid_status", "Count document "+d.Number+" is "+d.Status+"; its items are "+
-			"recounted while it is counting or counted, before its differences are posted or sent for approval; a new document counts them now.")
-	}
-	r, err := e.documentCountRefs(ctx, []CountDocument{d})
-	if err != nil {
-		return CountDocument{}, err
-	}
-	set, err := checkRecounts(d, itemNos, r)
+	d, r, set, err := e.recountable(ctx, tx, id, ifMatch, itemNos)
 	if err != nil {
 		return CountDocument{}, err
 	}
