@@ -247,3 +247,24 @@ func TestPlanningRunSopDemandRefused(t *testing.T) {
 		t.Errorf("a split in a unit the bracket has not: got %s, want failed mrp.unit_not_convertible", got)
 	}
 }
+
+// TestTransportDueInARemovedUnit: a stock transport order the plant
+// supplies in a unit the material no longer has cannot be counted as its
+// demand (counted apart from the orders, which consume a plan's months),
+// so the run fails rather than plan with less than is ordered.
+func TestTransportDueInARemovedUnit(t *testing.T) {
+	e := setup(t)
+	e.plan(t, e.bracket, "0")
+	id := uuid.New()
+	pgtest.Exec(t, `INSERT INTO procurement.stock_transport_order (tenant_id, id, legal_entity_id, fiscal_year, number, supplying_plant_id,
+		receiving_plant_id, order_date, status, created_by, updated_by) VALUES ($1, $2, $3, 2026, 'ST1', $4, gen_random_uuid(), '2026-11-01', 'open', $5, $5)`,
+		e.Tenant.ID, id, e.DE, e.p1, e.Tenant.Human.ID)
+	pgtest.Exec(t, `INSERT INTO procurement.stock_transport_order_item (tenant_id, order_id, item_no, material_id, quantity, uom_code, base_quantity,
+		supplying_storage_location_id, receiving_storage_location_id) VALUES ($1, $2, 1, $3, 2, 'BOX', 40, gen_random_uuid(), gen_random_uuid())`,
+		e.Tenant.ID, id, e.bracket)
+	pgtest.Exec(t, `DELETE FROM materials.unit_conversion WHERE material_id = $1`, e.bracket)
+	r := e.run(t)
+	if got := fmt.Sprint(r["status"], " ", r["error"].(map[string]any)["code"]); got != "failed mrp.unit_not_convertible" {
+		t.Errorf("got %s, want failed mrp.unit_not_convertible", got)
+	}
+}
