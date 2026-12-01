@@ -9650,6 +9650,13 @@
       "r": "docs/design/07-transition.md §7.6-7.7",
       "src": "baseline",
       "c": []
+     },
+     {
+      "s": "T",
+      "t": "One shared comparator of uuids in internal/platform: about twenty files across the contexts sort or compare uuid.UUID values with the same inline function (bytes.Compare over the sixteen bytes); one helper replaces them, so an order of ids is written once. Pre-existing; a refactoring, no behaviour change.",
+      "r": "internal/platform (a uuid order helper) · the inline comparators in the contexts · CLAUDE.md (a helper is moved to internal/platform, never copied) · collassign's backlog",
+      "src": "review:batch105",
+      "c": []
      }
     ]
    },

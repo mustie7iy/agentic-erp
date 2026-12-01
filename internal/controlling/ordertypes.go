@@ -100,6 +100,8 @@ func (e *Endpoints) entered(ctx context.Context, le tenancy.Entity, co *config.C
 // the range, or while it was numbered externally, is passed over, so the
 // range never stops on a taken code. The range is locked to the
 // transaction's end by the first draw, so no other draw passes between.
+// The loop ends within the range: each pass takes its next number, and an
+// exhausted range ends it with Next's 409 config.number_range_exhausted.
 func (e *Endpoints) draw(ctx context.Context, tx pgx.Tx, le tenancy.Entity, t config.InternalOrderType, year int16) (string, error) {
 	for {
 		n, err := e.Numbers.Next(ctx, le.ID, t.NumberRange, year)
