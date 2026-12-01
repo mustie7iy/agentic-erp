@@ -190,22 +190,16 @@ func (w *Worklist) add(open []ledger.ReceivableItem, disputes map[ledger.ItemRef
 			n++
 		}
 		c := WorklistCustomer{CustomerID: open[0].PartnerID, items: open[:n]}
-		var all, due, disputed []money.Minor
-		cases := map[uuid.UUID]bool{} // a case over several of the customer's items counts once (T86c)
+		var due []money.Minor
 		for _, o := range overdue(c.items, w.KeyDate) {
 			due = append(due, o.AmountLC)
 			if d := o.NetDueDate(); c.OldestDue.IsZero() || d.Before(c.OldestDue) {
 				c.OldestDue = d
 			}
 		}
-		for _, it := range c.items {
-			all = append(all, it.AmountLC)
-			if d, ok := disputes[it.ItemRef]; ok {
-				disputed, cases[d.ID] = append(disputed, d.AmountLC), true
-			}
-		}
+		all, disputed, cases := amountsOf(c.items, disputes)
 		open = open[n:]
-		if _, assigned := w.only[c.CustomerID]; len(due) == 0 || (w.only != nil && !assigned) {
+		if len(due) == 0 || w.othersCustomer(c.CustomerID) {
 			continue // nothing overdue, or another collector's: not on the worklist
 		}
 		if w.held[c.CustomerID].heldUntil(w.KeyDate) {
@@ -218,6 +212,28 @@ func (w *Worklist) add(open []ledger.ReceivableItem, disputes map[ledger.ItemRef
 		w.Customers = append(w.Customers, c)
 	}
 	return fits
+}
+
+// amountsOf are what a customer's open items amount to in the company's
+// currency, item by item, and what the open dispute cases of them
+// dispute, with the cases by id: a case over several of the customer's
+// items counts once (T86c).
+func amountsOf(items []ledger.ReceivableItem, disputes map[ledger.ItemRef]openCase) (all, disputed []money.Minor, cases map[uuid.UUID]bool) {
+	cases = map[uuid.UUID]bool{}
+	for _, it := range items {
+		all = append(all, it.AmountLC)
+		if d, ok := disputes[it.ItemRef]; ok {
+			disputed, cases[d.ID] = append(disputed, d.AmountLC), true
+		}
+	}
+	return all, disputed, cases
+}
+
+// othersCustomer is whether the worklist is read for a collector who is
+// not assigned the customer (T76j).
+func (w *Worklist) othersCustomer(customer uuid.UUID) bool {
+	_, assigned := w.only[customer]
+	return w.only != nil && !assigned
 }
 
 // promise gives the listed customers what their promises to pay open on
