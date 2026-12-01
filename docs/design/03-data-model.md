@@ -7364,6 +7364,13 @@ erDiagram
   keeps its original's. Which codes a movement type has is configuration
   (`inventory.movement_types[].reasons`), not a database rule; its down
   refuses while any line names a reason.
+- S1c5 (migration 000527; ADR-0082 As built S1c5):
+  `inventory.material_document.reason_code`: a reversal's own reason, of
+  its movement type (SAP's reason for movement of the reversal type, from
+  memory), 1 to 10 capitals, digits or underscores
+  (`material_document_reason_code_check`), only on a document that
+  reverses one (`material_document_reason_reversal`), or null; its lines
+  keep their original's. Its down refuses while any reversal names one.
 - S1c3 (migrations 000513 and 000514; ADR-0082 As built S1c3): stock
   types. `inventory.movement.stock_type`: the stock type the line moves,
   `unrestricted` (the default, every line but a transfer's between stock

@@ -518,7 +518,7 @@ describes it, the list finds documents by it and the event names it.
   filter and on MaterialDocumentPosted's lines; 422
   `inventory.unknown_movement_reason`, `inventory.movement_reason_required`;
   migration 000507 (`inventory.movement.reason_code`). A reversal carries
-  its original's reasons and names none of its own.
+  its original's reasons and names none of its own (its own since S1c5).
 - **Walkthrough:** extends `step_goods_movements` (step 125).
 - **Acceptance:** without the section nothing changes; a scrapping of a
   type that requires a reason is refused without one and with a reason it
@@ -530,12 +530,43 @@ describes it, the list finds documents by it and the event names it.
   procurement's goods movement stores its items itself, and a reason
   required of a 122 would bind its stock items alone), a delivery's goods
   issue (601), a customer's return into stock (653, sales' return receipt,
-  whose returns order has its own reason); a reversal's own reason; a
+  whose returns order has its own reason); a reversal's own reason (S1c5); a
   reason that decides the account posted to; reasons by plant; a count's
   difference reasons (another leaf).
 - **Integration** (batch 100S): beside S1a4's materials section and
   S2b5's partial goods issue, ADR-0082 As built S1c2 ("With S1a4 and
   S2b5").
+
+### S1c5 A reversal's own reason (goods movement variants, the next item)
+
+**Capability.** A warehouse clerk names why he reverses a goods movement:
+the reversal of a document a person posted names a reason the tenant
+configures for the reversal's movement type, required where the
+configuration says so; the reversal's document keeps it beside its
+lines' original reasons, the read describes it, the list finds it and
+the event names it.
+
+- **Adds** (lane revreason, batch 107S, 2026-11-30; the tracker's "later:
+  goods movement variants" split; decided by default, ADR-0082 As built
+  S1c5): the reversal types 202, 302, 312, 502, 552 and 562 in the
+  configuration's `inventory.movement_types` (a stock type pair's other
+  is there already); `reverseMaterialDocument`'s optional body
+  `MaterialDocumentReversal` with `reason_code`; `reason_code` and
+  `reason_description` on the material document, `reason_code` on
+  MaterialDocumentPosted and in `listMaterialDocuments`' filter; 422
+  `inventory.unknown_movement_reason`, `inventory.movement_reason_required`
+  on the reversal; migration 000527
+  (`inventory.material_document.reason_code`).
+- **Walkthrough:** extends `step_goods_movements` (step 125).
+- **Acceptance:** a scrapping's reversal of a type that requires a reason
+  is refused without one and with one of another type, and posts with
+  one; the document names it, its line keeps the scrapping's; the list by
+  it finds the reversal; without a reason and none required the reversal
+  names none of its own; its value and posting are the same as without
+  one.
+- **Later:** a reason on the reversals other documents post (102, 123,
+  602), a reason per line of a reversal, a reversal's reason changed after
+  posting, a reason that decides the account.
 
 ### S1c3 Stock types (stock variants, first slice)
 

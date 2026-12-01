@@ -447,7 +447,8 @@ the product owner).
   posts take reasons (201, 301, 311, 501, 551, 561:
   `config.ReasonMovementTypes`, which `TestReasonMovementTypes` holds to
   inventory's `movementType.byPerson`; since S2d3 also a count's 701 and
-  702); a reversal type takes none.
+  702); a reversal type takes none (until S1c5, which gives the
+  reversal types of these their own).
   Validated with the document (`validator.inventory`); a required type
   has at least one reason.
 - **Governed as the neighbouring lists**: the section is tier 2,
@@ -482,7 +483,8 @@ the product owner).
 - **A reversal carries its original's reasons** (decided by default: the
   reversal undoes the original, and the list by a reason then finds both;
   SAP's reversal takes the original item's reason over, from memory) and
-  names none of its own; a type's `reason_required` does not bind it. Its
+  names none of its own; a type's `reason_required` does not bind it
+  (S1c5 since: a reversal may name its own, which its type may require). Its
   lines' descriptions come from the original type's list
   (`Document.reasonType`).
 - People only: `createMaterialDocument` is `x-agent: false` already; no
@@ -495,7 +497,7 @@ the product owner).
 - **Not built** (plan §S1c2, Later): reasons on the movements other
   documents post (101 and 122, which procurement's goods movement posts and
   whose non-stock items never reach inventory; 601; 653, whose returns
-  order has a reason of its own), a reversal's own reason, a reason that
+  order has a reason of its own), a reversal's own reason (S1c5), a reason that
   decides the account, reasons by plant.
 - **With S1a4 and S2b5** (batch 100S integration). The configuration's
   `inventory` section sits beside S1a4's `materials` section in
@@ -601,6 +603,88 @@ owner; SAP facts from memory, on the specialist list).
   (`TestStockTypeReversed`). A change request naming one of the
   inventory section and a company's availability leaves the other
   (`TestSectionsApart`).
+
+### S1c5: a reversal's own reason (2026-11-30)
+
+One item of the plan's "later: goods movement variants" (plan §S1c5;
+batch 107S, lane revreason; decided by default where nothing above
+settles it, each listed for the product owner; SAP facts from memory, on
+the specialist list).
+
+- **Found first.** Inventory's own reversal (`Reverse`,
+  `reverseMaterialDocument`) reverses the documents a person posts: 501,
+  561, 201, 551, 311, 301 by 502, 562, 202, 552, 312, 302, and the six
+  transfers between stock types by the other of their pair (S1c3). The
+  others are refused as before (a purchase order's goods receipt and
+  return, a delivery's goods issue, a stock transport order's, a
+  customer's return, a count's differences): their reversals are posted
+  by the documents that own them, and their reasons stay in the leaf. A
+  reversal carried its original's reasons line by line (S1c2) and named
+  none of its own; the configuration took no reversal type, so a
+  "reason required" bound a reversal only through a stock type pair's
+  other, and not even then (`TestStockTypeReversed`: a 321's reversal, a
+  322, posted without the 322's required reason).
+- **The configuration takes the reversal types** of the types a person
+  posts (202, 302, 312, 502, 552, 562; `config.ReasonMovementTypes`,
+  which `TestReasonMovementTypes` holds to the forward types' reversals),
+  by the same rules, section and governance as S1c2's: a reason of a
+  reversal type is a reason of that type, as SAP's T157D is per movement
+  type, a reversal type included (from memory). A delivery's 602, a
+  goods receipt's 102 and a return's 123 take none.
+- **The reversal names one of its own** (`reverseMaterialDocument`'s new
+  optional body, `MaterialDocumentReversal.reason_code`): a reason of the
+  reversal's own movement type (a 322's when it reverses a 321), refused
+  otherwise (422 `inventory.unknown_movement_reason`, the original's
+  reason included, which is of another type), and required when that
+  type requires one (422 `inventory.movement_reason_required`), each
+  naming `reason_code`, checked by S1c2's `movementReason` after the
+  If-Match and the refusals of what is not reversed here, before the
+  stock and valuations are locked. Without one, and none required, the
+  reversal names none of its own, and its lines keep their original's
+  as before (today's copy kept, on the lines alone). Since S1c5 a
+  type pair's other binds the reversal by its `reason_required`: a 321
+  is reversed with a 322 reason where 322 requires one (a change from
+  S1c3, `TestStockTypeReversed`).
+- **Kept by the document, not its lines** (migration 000527:
+  `inventory.material_document.reason_code`, its format a CHECK,
+  `material_document_reason_code_check`, and only on a reversal,
+  `material_document_reason_reversal`, with their schema tests and the
+  down's refusal; 03-data-model §3.35). Decided by default: the lines
+  keep their original's reasons, as S1c2 built (each line says why the
+  stock it reverses moved), and the document says why it was reversed,
+  so neither replaces the other and a line's description is always of
+  its original type's list (`reasonDescription` takes the type: the
+  original's for a line, the reversal's own for the document). SAP keeps
+  the reversal item's reason on MSEG (from memory): one reason per
+  reversal here, since a document is reversed as a whole.
+- **Read, list, event, audit.** `MaterialDocument.reason_code` and
+  `reason_description` (the active configuration's description of the
+  reversal type's reason); `listMaterialDocuments`' `reason_code` finds
+  a reversal by its own reason too; MaterialDocumentPosted carries
+  `reason_code` (the code alone, not required, ADR-0041), as does the
+  `inventory.material_document.reverse` audit record.
+- **It posts nothing.** The reversal's lines are valued and posted as
+  without a reason (`TestReversalReasonPostsNothing`: two equal
+  scrappings reversed, one naming a reason, post the same entry); a
+  reason that decides the account stays in the leaf (a money rule).
+- **People only**, as before: `reverseMaterialDocument` is
+  `x-agent: false` and the count planning and demand agents' never
+  lists name it (`internal/countagent`, `internal/demandagent`); no
+  permission is added (`inventory.movement.post`).
+- Tests: `TestReversalReason`, `TestReversalReasonRefused`,
+  `TestReversalReasonPostsNothing`, `TestReversalReasonFailures`,
+  `TestReasonMovementTypes`, `TestMovementReasonsValid`,
+  `TestStockTypeReversed`; db `TestMaterialDocumentReasonRules`,
+  `TestMaterialDocumentReasonDownRefused`.
+- Walkthrough step 125 (`movement_reasons`): the scrapping's reversal
+  (552) given 0010 Usable after all, required, in the same governed
+  change; the reversal without it refused, with it posted, naming it
+  beside its line's 0001; the list by 0010 finds the reversal alone.
+- **Not built** (plan §S1c5, Later): a reason on the reversals other
+  documents post (a goods receipt's 102 and a return's 123 through
+  procurement, a delivery's 602 through shipping), a reason per line of
+  a reversal, a reversal's reason changed after posting, a reason that
+  decides the account.
 
 ### S1d (2026-11-18)
 

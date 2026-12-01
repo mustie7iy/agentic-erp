@@ -23,7 +23,10 @@ func documentAPI(d Document, r refs) gen.MaterialDocument {
 		HeaderText: apitypes.OptString(d.HeaderText), ReversalOfID: apitypes.OptUUID(d.ReversalOfID), ReversalOfNumber: apitypes.OptString(d.ReversalOfNumber),
 		ReversedByID: apitypes.OptUUID(d.ReversedByID), ReversedByNumber: apitypes.OptString(d.ReversedByNumber), CreatedAt: d.CreatedAt, CreatedBy: d.CreatedBy,
 		JournalEntryID: apitypes.OptUUID(d.EntryID), JournalEntryNumber: apitypes.OptString(d.EntryNumber), Reference: apitypes.OptString(d.Reference),
-		Lines: make([]gen.MaterialDocumentLine, len(d.Lines))}
+		ReasonCode: apitypes.OptString(d.ReasonCode), Lines: make([]gen.MaterialDocumentLine, len(d.Lines))}
+	if d.ReasonCode != nil {
+		out.ReasonDescription = gen.NewOptString(reasonDescription(d.MovementType, *d.ReasonCode, r.reasons))
+	}
 	if d.EntryYear != nil {
 		out.JournalEntryYear = gen.NewOptInt32(int32(*d.EntryYear))
 	}
@@ -36,7 +39,7 @@ func documentAPI(d Document, r refs) gen.MaterialDocument {
 			BatchID: apitypes.OptUUID(l.BatchID), BatchNumber: apitypes.OptString(l.BatchNumber),
 			SerialNumbers: l.SerialNumbers, ReasonCode: apitypes.OptString(l.ReasonCode), StockType: l.stockType()}
 		if l.ReasonCode != nil {
-			line.ReasonDescription = gen.NewOptString(reasonDescription(d, *l.ReasonCode, r.reasons))
+			line.ReasonDescription = gen.NewOptString(reasonDescription(d.originalType(), *l.ReasonCode, r.reasons))
 		}
 		if l.CostCenterID != nil {
 			line.CostCenterCode = gen.NewOptString(r.centers[*l.CostCenterID].Code)
@@ -101,7 +104,8 @@ func (e *Endpoints) GetMaterialDocument(ctx context.Context, params gen.GetMater
 }
 
 // ReverseMaterialDocument implements POST /v1/material-documents/{id}:reverse.
-func (e *Endpoints) ReverseMaterialDocument(ctx context.Context, params gen.ReverseMaterialDocumentParams) (gen.ReverseMaterialDocumentRes, error) {
+func (e *Endpoints) ReverseMaterialDocument(ctx context.Context, req gen.OptMaterialDocumentReversal, params gen.ReverseMaterialDocumentParams) (
+	gen.ReverseMaterialDocumentRes, error) {
 	check := func(d Document) error {
 		_, tag, err := e.one(ctx, d, nil)
 		if err != nil {
@@ -109,7 +113,7 @@ func (e *Endpoints) ReverseMaterialDocument(ctx context.Context, params gen.Reve
 		}
 		return etag.Match(params.IfMatch, tag.Value)
 	}
-	d, err := e.Reverse(ctx, params.ID, check)
+	d, err := e.Reverse(ctx, params.ID, apitypes.Ptr[string](req.Value.ReasonCode), check)
 	out, tag, err := e.one(ctx, d, err)
 	if err != nil {
 		return nil, err
@@ -123,7 +127,8 @@ var documentSort = pagination.Sort{Default: "created_at", DefaultDesc: true,
 // ListMaterialDocuments implements GET /v1/material-documents: the
 // documents of the companies the caller may act in, the latest first,
 // filtered by a material, plant or movement reason one of their lines
-// names (S1c2) and by movement type.
+// names (S1c2) or a reversal names as its own (S1c5) and by movement
+// type.
 func (e *Endpoints) ListMaterialDocuments(ctx context.Context, params gen.ListMaterialDocumentsParams) (gen.ListMaterialDocumentsRes, error) {
 	tx, _, err := reqctx.Request(ctx)
 	if err != nil {
@@ -144,7 +149,8 @@ func (e *Endpoints) ListMaterialDocuments(ctx context.Context, params gen.ListMa
 	query, args := ks.SQL(`SELECT * FROM (`+documentSelect+` WHERE ($1 OR d.legal_entity_id = ANY($2)) AND ($3 = '' OR d.movement_type = $3)
 		AND ($4::uuid IS NULL OR EXISTS (SELECT FROM inventory.movement m WHERE m.tenant_id = d.tenant_id AND m.material_document_id = d.id AND m.material_id = $4))
 		AND ($5::uuid IS NULL OR EXISTS (SELECT FROM inventory.movement m WHERE m.tenant_id = d.tenant_id AND m.material_document_id = d.id AND m.plant_id = $5))
-		AND ($6 = '' OR EXISTS (SELECT FROM inventory.movement m WHERE m.tenant_id = d.tenant_id AND m.material_document_id = d.id AND m.reason_code = $6))
+		AND ($6 = '' OR d.reason_code = $6
+			OR EXISTS (SELECT FROM inventory.movement m WHERE m.tenant_id = d.tenant_id AND m.material_document_id = d.id AND m.reason_code = $6))
 		) x WHERE true`,
 		[]any{a.All, a.IDs, params.MovementType.Value, material, plant, params.ReasonCode.Value})
 	rows, _ := tx.Query(ctx, query, args...)

@@ -21,10 +21,11 @@ import (
 // first (409 inventory.already_reversed; material_document_reversed_once
 // as well). The reversal moves the stock back under the same locks and
 // checks as a posting (reversal); a material blocked since is still
-// reversed. A delivery's goods issue is reversed by shipping
-// (ReverseForDelivery), with the order's delivered quantity; a
-// customer's return into stock (653) is not reversed yet (S2b4).
-func (e *Endpoints) Reverse(ctx context.Context, id uuid.UUID, ifMatch func(Document) error) (Document, error) {
+// reversed. The reversal may name a reason of its own, which its
+// document keeps (S1c5; reversal). A delivery's goods issue is reversed
+// by shipping (ReverseForDelivery), with the order's delivered quantity;
+// a customer's return into stock (653) is not reversed yet (S2b4).
+func (e *Endpoints) Reverse(ctx context.Context, id uuid.UUID, reason *string, ifMatch func(Document) error) (Document, error) {
 	tx, p, err := reqctx.Request(ctx)
 	if err != nil {
 		return Document{}, err
@@ -76,7 +77,25 @@ func (e *Endpoints) Reverse(ctx context.Context, id uuid.UUID, ifMatch func(Docu
 		return Document{}, problem.Conflict("inventory.reverse_customer_return", "Material document "+orig.Number+" receives a customer's return of "+
 			"returns order "+*orig.Reference+" into stock; it is not reversed yet.")
 	}
-	return e.reversal(ctx, tx, p, orig, nil)
+	// The configuration is read even without a reason: whether the
+	// reversal's type requires one is known only from it.
+	if err := e.reversalReason(ctx, mt.reversal, reason); err != nil {
+		return Document{}, err
+	}
+	return e.reversal(ctx, tx, p, orig, nil, reason)
+}
+
+// reversalReason checks a reversal's own reason (S1c5) against its
+// movement type in the active configuration, before anything is locked
+// but the original (movementReason, field reason_code): one of the
+// type's reasons, and one when the type requires it. Only Reverse names
+// one; the reversals other documents post name none.
+func (e *Endpoints) reversalReason(ctx context.Context, movementType string, reason *string) error {
+	inv, err := e.reasonsWhen(ctx, true)
+	if err != nil {
+		return err
+	}
+	return movementReason(movementType, "reason_code", reason, inv)
 }
 
 // ReverseForDelivery posts the reversal (602) of an outbound delivery's
@@ -101,7 +120,7 @@ func (e *Endpoints) ReverseForDelivery(ctx context.Context, id uuid.UUID, refere
 		return Document{}, fmt.Errorf("inventory: material document %s is a %s, reversed by %v: no goods issue of a delivery to reverse", orig.Number,
 			orig.MovementType, orig.ReversedByID)
 	}
-	return e.reversal(ctx, tx, p, orig, &reference)
+	return e.reversal(ctx, tx, p, orig, &reference, nil)
 }
 
 // original reads a document to reverse under a lock named after it:
@@ -118,7 +137,13 @@ func original(ctx context.Context, tx pgx.Tx, id uuid.UUID) (Document, error) {
 // type, on the company's date today, with the reference, if any: its
 // lines negated (negated), moving the stock back under the same locks
 // and checks as a posting; its audit record names the original.
-func (e *Endpoints) reversal(ctx context.Context, tx pgx.Tx, p reqctx.Principal, orig Document, reference *string) (Document, error) {
+//
+// The reason is the reversal's own (S1c5), which Reverse has checked
+// (reversalReason): the document keeps it and its event and audit record
+// name it. Its lines keep their original's reasons, as before, whether it
+// names one or not, and it posts nothing: the lines are valued and posted
+// as without it. Shipping's 602 names none.
+func (e *Endpoints) reversal(ctx context.Context, tx pgx.Tx, p reqctx.Principal, orig Document, reference, reason *string) (Document, error) {
 	r, err := e.documentRefs(ctx, []Document{orig})
 	if err != nil {
 		return Document{}, err
@@ -128,11 +153,12 @@ func (e *Endpoints) reversal(ctx context.Context, tx pgx.Tx, p reqctx.Principal,
 		return Document{}, err
 	}
 	d, err := e.write(ctx, tx, p, posting{company: c.le, movementType: movementTypes[orig.MovementType].reversal, day: c.day.Date, reversalOf: &orig.ID,
-		reference: reference, lines: negated(orig.Lines)}, r)
+		reference: reference, reason: reason, lines: negated(orig.Lines)}, r)
 	if err != nil {
 		return Document{}, err
 	}
-	return d, e.record(ctx, "inventory.material_document.reverse", d, r, map[string]any{"reversal_of_id": orig.ID, "reversal_of_number": orig.Number})
+	return d, e.record(ctx, "inventory.material_document.reverse", d, r, map[string]any{"reversal_of_id": orig.ID, "reversal_of_number": orig.Number,
+		"reason_code": reason})
 }
 
 // negated are the lines with their quantities negated, last first and

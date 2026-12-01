@@ -10019,30 +10019,38 @@ type Invoker interface {
 	// `311`, `302` of a `301`; a transfer between stock types by the other of its pair, `322` of a `321`
 	// and `321` of a `322`, likewise `343` and `344`, `349` and `350`, S1c3) whose lines are the
 	// original's with their quantities negated, last first (each keeping its original item's `item_no` and
-	// the reason it named, `reason_code`, S1c2: a reversal names no reason of its own), posted on the
-	// company's date today and numbered from its `material_document` range as a posting is, naming the
-	// original (`reversal_of_id`), which names it in turn (`reversed_by_id`). A reversal is not reversed
-	// (409 `inventory.cannot_reverse_reversal`), nor a document twice (409 `inventory.already_reversed`),
-	// nor a purchase order's goods receipt (101) or return to the supplier (122, S1e2), which are reversed
-	// by reversing their goods movement (`reverseGoodsReceipt`; 409 `inventory.reverse_goods_receipt`),
-	// nor an outbound delivery's goods issue (409 `inventory.reverse_goods_issue`: it is reversed by
-	// `reverseOutboundDeliveryGoodsIssue`, or, when the delivery lists the document in its
-	// `partial_goods_issues` (S2b5), by `reverseOutboundDeliveryPartialGoodsIssue` naming its
-	// `goods_issue_no`), nor a stock transport order's goods issue or receipt yet (409
-	// `inventory.reverse_stock_transport`), nor a customer's return received into stock yet (653, S2b4;
-	// 409 `inventory.reverse_customer_return`), nor a count's differences (409 `inventory.reverse_count`:
-	// a new count corrects the stock); two reversals at once post one. The reversal moves the stock back,
-	// so it is refused when the stock the original received has gone (409 `inventory.insufficient_stock`,
-	// naming the material, the location and both quantities). It is refused, as a posting is, while an
-	// open count document counts one of its materials at one of its storage locations (409
-	// `inventory.posting_blocked`). The material may have been blocked since; the reversal is still
-	// posted. Each line is valued at what its original line was, given back: what the stock does not take
-	// of it at its price now is a price difference, and the value is posted through the ledger as the
-	// original's was, reversed. A document of a company the caller may not act in is not found (404).
+	// the reason it named, `reason_code`, S1c2), posted on the company's date today and numbered from its
+	// `material_document` range as a posting is, naming the original (`reversal_of_id`), which names it in
+	// turn (`reversed_by_id`). A reversal is not reversed (409 `inventory.cannot_reverse_reversal`), nor a
+	// document twice (409 `inventory.already_reversed`), nor a purchase order's goods receipt (101) or
+	// return to the supplier (122, S1e2), which are reversed by reversing their goods movement
+	// (`reverseGoodsReceipt`; 409 `inventory.reverse_goods_receipt`), nor an outbound delivery's goods
+	// issue (409 `inventory.reverse_goods_issue`: it is reversed by `reverseOutboundDeliveryGoodsIssue`,
+	// or, when the delivery lists the document in its `partial_goods_issues` (S2b5), by
+	// `reverseOutboundDeliveryPartialGoodsIssue` naming its `goods_issue_no`), nor a stock transport
+	// order's goods issue or receipt yet (409 `inventory.reverse_stock_transport`), nor a customer's
+	// return received into stock yet (653, S2b4; 409 `inventory.reverse_customer_return`), nor a count's
+	// differences (409 `inventory.reverse_count`: a new count corrects the stock); two reversals at once
+	// post one. The reversal moves the stock back, so it is refused when the stock the original received
+	// has gone (409 `inventory.insufficient_stock`, naming the material, the location and both
+	// quantities). It is refused, as a posting is, while an open count document counts one of its
+	// materials at one of its storage locations (409 `inventory.posting_blocked`). The material may have
+	// been blocked since; the reversal is still posted. Each line is valued at what its original line was,
+	// given back: what the stock does not take of it at its price now is a price difference, and the value
+	// is posted through the ledger as the original's was, reversed. A document of a company the caller may
+	// not act in is not found (404). The reversal may name why it is posted (`reason_code`, S1c5; SAP's
+	// reason for movement of the reversal movement type, from memory): a reason of the reversal's own
+	// movement type in the active configuration (`inventory.movement_types[].reasons` of `502`, `562`,
+	// `202`, `552`, `312` or `302`, or of the other of a stock type pair, `322` reversing a `321`; 422
+	// `inventory.unknown_movement_reason`), required when the configuration says that type requires one
+	// (422 `inventory.movement_reason_required`), each naming `reason_code`, before anything is posted;
+	// without the body, or without `reason_code`, the reversal names none of its own. The reversal's own
+	// reason is the document's `reason_code`; its lines carry their original's reasons as before. The
+	// reason posts nothing: the reversal's value and its journal entry are the same with or without one.
 	// Audited, and published as MaterialDocumentPosted. Human-only (`x-agent: false`).
 	//
 	// POST /v1/material-documents/{id}:reverse
-	ReverseMaterialDocument(ctx context.Context, params ReverseMaterialDocumentParams) (ReverseMaterialDocumentRes, error)
+	ReverseMaterialDocument(ctx context.Context, request OptMaterialDocumentReversal, params ReverseMaterialDocumentParams) (ReverseMaterialDocumentRes, error)
 	// ReverseOutboundDeliveryGoodsIssue invokes reverseOutboundDeliveryGoodsIssue operation.
 	//
 	// Reverses an outbound delivery's goods issue (ADR-0083 As built S2b3; SAP VL09, from memory), once,
@@ -128932,35 +128940,43 @@ func (c *Client) sendReverseJournalEntry(ctx context.Context, request OptJournal
 // `311`, `302` of a `301`; a transfer between stock types by the other of its pair, `322` of a `321`
 // and `321` of a `322`, likewise `343` and `344`, `349` and `350`, S1c3) whose lines are the
 // original's with their quantities negated, last first (each keeping its original item's `item_no` and
-// the reason it named, `reason_code`, S1c2: a reversal names no reason of its own), posted on the
-// company's date today and numbered from its `material_document` range as a posting is, naming the
-// original (`reversal_of_id`), which names it in turn (`reversed_by_id`). A reversal is not reversed
-// (409 `inventory.cannot_reverse_reversal`), nor a document twice (409 `inventory.already_reversed`),
-// nor a purchase order's goods receipt (101) or return to the supplier (122, S1e2), which are reversed
-// by reversing their goods movement (`reverseGoodsReceipt`; 409 `inventory.reverse_goods_receipt`),
-// nor an outbound delivery's goods issue (409 `inventory.reverse_goods_issue`: it is reversed by
-// `reverseOutboundDeliveryGoodsIssue`, or, when the delivery lists the document in its
-// `partial_goods_issues` (S2b5), by `reverseOutboundDeliveryPartialGoodsIssue` naming its
-// `goods_issue_no`), nor a stock transport order's goods issue or receipt yet (409
-// `inventory.reverse_stock_transport`), nor a customer's return received into stock yet (653, S2b4;
-// 409 `inventory.reverse_customer_return`), nor a count's differences (409 `inventory.reverse_count`:
-// a new count corrects the stock); two reversals at once post one. The reversal moves the stock back,
-// so it is refused when the stock the original received has gone (409 `inventory.insufficient_stock`,
-// naming the material, the location and both quantities). It is refused, as a posting is, while an
-// open count document counts one of its materials at one of its storage locations (409
-// `inventory.posting_blocked`). The material may have been blocked since; the reversal is still
-// posted. Each line is valued at what its original line was, given back: what the stock does not take
-// of it at its price now is a price difference, and the value is posted through the ledger as the
-// original's was, reversed. A document of a company the caller may not act in is not found (404).
+// the reason it named, `reason_code`, S1c2), posted on the company's date today and numbered from its
+// `material_document` range as a posting is, naming the original (`reversal_of_id`), which names it in
+// turn (`reversed_by_id`). A reversal is not reversed (409 `inventory.cannot_reverse_reversal`), nor a
+// document twice (409 `inventory.already_reversed`), nor a purchase order's goods receipt (101) or
+// return to the supplier (122, S1e2), which are reversed by reversing their goods movement
+// (`reverseGoodsReceipt`; 409 `inventory.reverse_goods_receipt`), nor an outbound delivery's goods
+// issue (409 `inventory.reverse_goods_issue`: it is reversed by `reverseOutboundDeliveryGoodsIssue`,
+// or, when the delivery lists the document in its `partial_goods_issues` (S2b5), by
+// `reverseOutboundDeliveryPartialGoodsIssue` naming its `goods_issue_no`), nor a stock transport
+// order's goods issue or receipt yet (409 `inventory.reverse_stock_transport`), nor a customer's
+// return received into stock yet (653, S2b4; 409 `inventory.reverse_customer_return`), nor a count's
+// differences (409 `inventory.reverse_count`: a new count corrects the stock); two reversals at once
+// post one. The reversal moves the stock back, so it is refused when the stock the original received
+// has gone (409 `inventory.insufficient_stock`, naming the material, the location and both
+// quantities). It is refused, as a posting is, while an open count document counts one of its
+// materials at one of its storage locations (409 `inventory.posting_blocked`). The material may have
+// been blocked since; the reversal is still posted. Each line is valued at what its original line was,
+// given back: what the stock does not take of it at its price now is a price difference, and the value
+// is posted through the ledger as the original's was, reversed. A document of a company the caller may
+// not act in is not found (404). The reversal may name why it is posted (`reason_code`, S1c5; SAP's
+// reason for movement of the reversal movement type, from memory): a reason of the reversal's own
+// movement type in the active configuration (`inventory.movement_types[].reasons` of `502`, `562`,
+// `202`, `552`, `312` or `302`, or of the other of a stock type pair, `322` reversing a `321`; 422
+// `inventory.unknown_movement_reason`), required when the configuration says that type requires one
+// (422 `inventory.movement_reason_required`), each naming `reason_code`, before anything is posted;
+// without the body, or without `reason_code`, the reversal names none of its own. The reversal's own
+// reason is the document's `reason_code`; its lines carry their original's reasons as before. The
+// reason posts nothing: the reversal's value and its journal entry are the same with or without one.
 // Audited, and published as MaterialDocumentPosted. Human-only (`x-agent: false`).
 //
 // POST /v1/material-documents/{id}:reverse
-func (c *Client) ReverseMaterialDocument(ctx context.Context, params ReverseMaterialDocumentParams) (ReverseMaterialDocumentRes, error) {
-	res, err := c.sendReverseMaterialDocument(ctx, params)
+func (c *Client) ReverseMaterialDocument(ctx context.Context, request OptMaterialDocumentReversal, params ReverseMaterialDocumentParams) (ReverseMaterialDocumentRes, error) {
+	res, err := c.sendReverseMaterialDocument(ctx, request, params)
 	return res, err
 }
 
-func (c *Client) sendReverseMaterialDocument(ctx context.Context, params ReverseMaterialDocumentParams) (res ReverseMaterialDocumentRes, err error) {
+func (c *Client) sendReverseMaterialDocument(ctx context.Context, request OptMaterialDocumentReversal, params ReverseMaterialDocumentParams) (res ReverseMaterialDocumentRes, err error) {
 	otelAttrs := []attribute.KeyValue{
 		otelogen.OperationID("reverseMaterialDocument"),
 		semconv.HTTPRequestMethodKey.String("POST"),
@@ -129024,6 +129040,9 @@ func (c *Client) sendReverseMaterialDocument(ctx context.Context, params Reverse
 	r, err := ht.NewRequest(ctx, "POST", u)
 	if err != nil {
 		return res, errors.Wrap(err, "create request")
+	}
+	if err := encodeReverseMaterialDocumentRequest(request, r); err != nil {
+		return res, errors.Wrap(err, "encode request")
 	}
 
 	stage = "EncodeHeaderParams"
