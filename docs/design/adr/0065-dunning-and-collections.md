@@ -1339,11 +1339,14 @@ list), each listed for the product owner's digest.
   company, customer and collector ids and the status; no name in the
   record. No event: an assignment changes nothing outside the context,
   as a dunning block does.
-- **Walkthrough.** `step_collections` (step 58, `collectors_and_worklist`):
-  Carla assigns the worklist's first customer to Ruth and its second to
-  Alex; a second collector for a customer (409) and a principal that is no
-  person (422) are refused; the whole worklist names both collectors, and
-  each of them reads exactly their own customer with `collector=me`.
+- **Walkthrough.** `step_collection_contacts` (step 119,
+  `collectors_and_worklist`), the first step whose worklist holds two
+  customers (step 58's has Northwind alone): Carla assigns the worklist's
+  first customer to Ruth and its second to Alex; a second collector for a
+  customer (409) and a principal that is no person (422) are refused; the
+  whole worklist names both collectors, and each of them reads exactly
+  their own customer with `collector=me`; Carla lists Alex's assignment,
+  removes it, and that customer is under no collector.
 - **Not built (the leaf's remainder).** Strategies and priorities, promises
   in instalments, changed or withdrawn, contact outcomes from
   configuration, collection groups and the automatic distribution of

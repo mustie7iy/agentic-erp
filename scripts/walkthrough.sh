@@ -7961,13 +7961,9 @@ step_dunning() {
 # the run's key date as its last dunning date; the worklist's totals
 # count every customer listed. On the due date itself nothing of
 # Northwind's is overdue, so it is not listed. The key dates are the
-# requests'. Then (T76j) Carla splits the work: the worklist's first
-# customer goes to Ruth, its second to Alex; each reads their own with
-# collector=me, the whole worklist shows each customer's collector, a
-# second collector for a customer and a collector who is no person are
-# refused; Alex's is removed again (collectors_and_worklist).
+# requests'.
 step_collections() {
-  heading "Step 58 — The collection worklist: the company's customers with overdue items on a key date, the largest overdue amount first, each with its open and overdue amounts, oldest due date, dunning level and last dunning date; customers assigned to collectors, each reading their own"
+  heading "Step 58 — The collection worklist: the company's customers with overdue items on a key date, the largest overdue amount first, each with its open and overdue amounts, oldest due date, dunning level and last dunning date"
   local customer=$DUNNED_CUSTOMER key=$DUNNING_KEY
   as ruth
   say "Ruth reads whom to chase: Maple's customers with items overdue on $key, the largest overdue amount first."
@@ -7988,7 +7984,6 @@ step_collections() {
   api 200 '"worklist at \(.key_date): \(.customer_count) customer(s), \(.overdue_amount.amount) \(.overdue_amount.currency) overdue"' \
     getCollectionWorklist -p "legal_entity_id=$LE" -p "key_date=$DUNNING_DUE"
   expect "Northwind on the worklist at the due date" "$(field "[.items[] | select(.customer_id == \"$customer\")] | length")" 0
-  collectors_and_worklist "$key"
   passed
 }
 
@@ -13778,9 +13773,13 @@ step_promise_to_pay() {
 # until then Lakeshore is off the worklist, counted aside, and on that
 # date it is back with its last contact. A contact dated in the future is
 # refused. A later message left without a resubmission date brings
-# Lakeshore back at once; its contacts read the latest first.
+# Lakeshore back at once; its contacts read the latest first. Then (T76j)
+# Carla splits the worklist at that key date between Ruth and Alex, each
+# reading their own with collector=me, and removes Alex's again
+# (collectors_and_worklist): the first step whose worklist holds two
+# customers.
 step_collection_contacts() {
-  heading "Step 119 — Contacts with customers: a call recorded with whom, the outcome, a note and a resubmission date; the customer off the worklist until that date and back on it then; a later contact without one brings it back"
+  heading "Step 119 — Contacts with customers: a call recorded with whom, the outcome, a note and a resubmission date; the customer off the worklist until that date and back on it then; a later contact without one brings it back; customers assigned to collectors, each reading their own"
   local customer=$LAKESHORE key=$LAKESHORE_PUMP_KEY resubmit row called later
   [ -n "$key" ] || fail "step 118's key date is not there"
   resubmit=$(jq -rn --arg d "$TODAY" '$d | strptime("%Y-%m-%d") | mktime + 135 * 86400 | strftime("%Y-%m-%d")')
@@ -13816,6 +13815,7 @@ step_collection_contacts() {
   api 200 '.items[] | "  \(.contacted_at) \(.outcome) by \(.contacted_by_name)\(if .resubmission_date then ", resubmission \(.resubmission_date)" else "" end)"' \
     listCustomerContacts -p "customer_id=$customer"
   expect "Lakeshore's contacts, the latest first" "$(field '[.items[].outcome] | join(" ")')" "left_message reached"
+  collectors_and_worklist "$key"
   passed
 }
 
