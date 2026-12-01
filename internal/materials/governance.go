@@ -59,6 +59,13 @@ type RequestedPlant struct {
 	StorageLocations []uuid.UUID `json:"storage_location_ids"`
 	Status           string      `json:"status,omitempty"`
 	StatusValidFrom  string      `json:"status_valid_from,omitempty"`
+	// PlannedDeliveryDays is the planned delivery time the change gives
+	// the material there (As built S2l2); absent from a change requested
+	// before, which sets none.
+	PlannedDeliveryDays *int32 `json:"planned_delivery_days,omitempty"`
+	// ReceiptsToQualityInspection is the plant's (As built S1c4); absent,
+	// false, from a change requested before.
+	ReceiptsToQualityInspection bool `json:"receipts_to_quality_inspection,omitempty"`
 }
 
 // RequestedUnit is an alternative unit a change gives a material, with

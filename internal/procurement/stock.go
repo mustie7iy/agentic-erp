@@ -133,25 +133,30 @@ type postedMovement struct {
 	lines          map[int]inventory.Line
 }
 
-// tracked gives each item the batch and serial numbers its material
-// document's line moved (lines, by the item's index), as inventory found
-// or created them; an item without a line, no stock item, names none.
+// tracked gives each item the batch, serial numbers and stock type its
+// material document's line moved (lines, by the item's index), as
+// inventory found, created or chose them (S1c4); an item without a line,
+// no stock item, names none.
 func tracked(items []ReceiptItem, lines map[int]inventory.Line) {
 	for i, l := range lines {
-		items[i].BatchID, items[i].BatchNumber, items[i].SerialNumbers = l.BatchID, l.BatchNumber, l.SerialNumbers
+		items[i].BatchID, items[i].BatchNumber, items[i].SerialNumbers, items[i].StockType = l.BatchID, l.BatchNumber, l.SerialNumbers, l.StockType
 	}
 }
 
-// notStockItem refuses a batch or serial numbers on a receipt's item that
-// is no stock item: only a stock item's material moves in stock (S1e).
+// notStockItem refuses a batch, serial numbers or a stock type on a
+// receipt's item that is no stock item: only a stock item's material moves
+// in stock (S1e, S1c4).
 func notStockItem(field string, it ReceiptItem, oi orderItem) error {
-	if it.Batch != nil {
+	switch {
+	case it.Batch != nil:
 		field += ".batch"
-	} else {
+	case len(it.SerialNumbers) > 0:
 		field += ".serial_numbers"
+	default:
+		field += ".stock_type"
 	}
 	return problem.Invalid("procurement.not_stock_item", field, fmt.Sprintf("Item %d of order %s is no stock item; only a stock item's receipt names "+
-		"a batch or serial numbers.", it.POItemNo, oi.documentNumber))
+		"a batch, serial numbers or a stock type.", it.POItemNo, oi.documentNumber))
 }
 
 // asReceiptItems names a refusal of the material document's item k by the
@@ -267,14 +272,14 @@ func returnItems(g GoodsReceipt, current []orderItem, stock []int) []inventory.D
 }
 
 // orderItems are the stock items of a receipt (stock, the goods items'
-// indexes) as inventory receives them, with the batch and serial numbers
-// each names (S2f1, S2g1).
+// indexes) as inventory receives them, with the batch, serial numbers and
+// stock type each names (S2f1, S2g1, S1c4).
 func orderItems(g GoodsReceipt, current []orderItem, stock []int) []inventory.OrderItem {
 	items := make([]inventory.OrderItem, len(stock))
 	for k, i := range stock {
 		oi, it := current[i], g.Items[i]
 		items[k] = inventory.OrderItem{MaterialID: *oi.material, PlantID: *oi.plant, StorageLocationID: *oi.storageLocation, Quantity: it.Quantity, Unit: it.Unit,
-			Batch: it.Batch, SerialNumbers: it.SerialNumbers}
+			Batch: it.Batch, SerialNumbers: it.SerialNumbers, StockType: it.StockType}
 	}
 	return items
 }

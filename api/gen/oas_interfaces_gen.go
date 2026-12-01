@@ -213,6 +213,10 @@ type CloseInternalOrderRes interface {
 	closeInternalOrderRes()
 }
 
+type CloseOutboundDeliveryShortRes interface {
+	closeOutboundDeliveryShortRes()
+}
+
 type ClosePurchaseOrderRes interface {
 	closePurchaseOrderRes()
 }

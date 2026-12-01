@@ -11416,6 +11416,220 @@ func (s *Server) handleCloseInternalOrderRequest(args [1]string, argsEscaped boo
 	}
 }
 
+// handleCloseOutboundDeliveryShortRequest handles closeOutboundDeliveryShort operation.
+//
+// Closes an outbound delivery at what its partial goods issues issued (S2b6; ADR-0083 As built S2b6;
+// SAP's delivery quantity reduced to what was picked and issued, VL02N, from memory), once, at the
+// version read (`If-Match`; 412 `request.version_mismatch`), while it is `created` (409
+// `shipping.goods_issued`, `shipping.goods_issue_reversed`, `shipping.closed_short`). It is for a
+// delivery issued in part whose rest will not be picked: a partial goods issue not reversed issued
+// something of it (409 `shipping.nothing_issued` otherwise: nothing is closed short), and nothing is
+// picked that its partial goods issues did not take (409 `shipping.picked_not_issued`, naming the
+// first such item: its goods issue (`postOutboundDeliveryGoodsIssue`) issues that, or it is picked
+// down to what was issued (`pickOutboundDelivery`) first). Nothing is posted and no stock moves. What
+// the delivery still holds of each order item goes back to the order, as its goods issue gives back
+// what is not picked: the order item's `in_delivery_quantity` falls by it and it is open again for
+// another delivery, under the order's lock, whatever its credit block; its confirmation, schedule
+// lines and billing are unchanged, billing billing what was issued (`createBillingDocument`). The
+// delivery is `closed_short` on the company's date today (`closed_short_date`), every item's
+// `open_quantity` zero; it changes no more but for its shipment, its partial goods issues' reversals
+// (`reverseOutboundDeliveryPartialGoodsIssue`, each quantity open on the order again) and its proof of
+// delivery (`confirmOutboundDeliveryProofOfDelivery`, received on or after its last partial goods
+// issue's day not reversed; 409 `shipping.nothing_issued` once every one is reversed). Audited, and
+// published as OutboundDeliveryChanged. A retry with the same `Idempotency-Key` answers the delivery
+// as it left it. Human-only (`x-agent: false`); the goods issue's permission.
+//
+// POST /v1/outbound-deliveries/{id}:closeShort
+func (s *Server) handleCloseOutboundDeliveryShortRequest(args [1]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("closeOutboundDeliveryShort"),
+		semconv.HTTPRequestMethodKey.String("POST"),
+		semconv.HTTPRouteKey.String("/v1/outbound-deliveries/{id}:closeShort"),
+	}
+	// Add attributes from config.
+	otelAttrs = append(otelAttrs, s.cfg.Attributes...)
+
+	// Start a span for this request.
+	ctx, span := s.cfg.Tracer.Start(r.Context(), CloseOutboundDeliveryShortOperation,
+		trace.WithAttributes(otelAttrs...),
+		serverSpanKind,
+	)
+	defer span.End()
+
+	// Add Labeler to context.
+	labeler := &Labeler{attrs: otelAttrs}
+	ctx = contextWithLabeler(ctx, labeler)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		elapsedDuration := time.Since(startTime)
+
+		attrSet := labeler.AttributeSet()
+		attrs := attrSet.ToSlice()
+		code := statusWriter.status
+		if code != 0 {
+			codeAttr := semconv.HTTPResponseStatusCode(code)
+			attrs = append(attrs, codeAttr)
+			span.SetAttributes(attrs...)
+		}
+		attrOpt := metric.WithAttributes(attrs...)
+
+		// Increment request counter.
+		s.requests.Add(ctx, 1, attrOpt)
+
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		s.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), attrOpt)
+	}()
+
+	var (
+		recordError = func(stage string, err error) {
+			span.RecordError(err)
+
+			// https://opentelemetry.io/docs/specs/semconv/http/http-spans/#status
+			// Span Status MUST be left unset if HTTP status code was in the 1xx, 2xx or 3xx ranges,
+			// unless there was another error (e.g., network error receiving the response body; or 3xx codes with
+			// max redirects exceeded), in which case status MUST be set to Error.
+			code := statusWriter.status
+			if code < 100 || code >= 500 {
+				span.SetStatus(codes.Error, stage)
+			}
+
+			attrSet := labeler.AttributeSet()
+			attrs := attrSet.ToSlice()
+			if code != 0 {
+				attrs = append(attrs, semconv.HTTPResponseStatusCode(code))
+			}
+
+			s.errors.Add(ctx, 1, metric.WithAttributes(attrs...))
+		}
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: CloseOutboundDeliveryShortOperation,
+			ID:   "closeOutboundDeliveryShort",
+		}
+	)
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			sctx, ok, err := s.securityOidc(ctx, CloseOutboundDeliveryShortOperation, r)
+			if err != nil {
+				err = &ogenerrors.SecurityError{
+					OperationContext: opErrContext,
+					Security:         "Oidc",
+					Err:              err,
+				}
+				defer recordError("Security:Oidc", err)
+				s.cfg.ErrorHandler(ctx, w, r, err)
+				return
+			}
+			if ok {
+				satisfied[0] |= 1 << 0
+				ctx = sctx
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			err = &ogenerrors.SecurityError{
+				OperationContext: opErrContext,
+				Err:              ogenerrors.ErrSecurityRequirementIsNotSatisfied,
+			}
+			defer recordError("Security", err)
+			s.cfg.ErrorHandler(ctx, w, r, err)
+			return
+		}
+	}
+	params, err := decodeCloseOutboundDeliveryShortParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+
+	var response CloseOutboundDeliveryShortRes
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    CloseOutboundDeliveryShortOperation,
+			OperationSummary: "Close an outbound delivery short",
+			OperationID:      "closeOutboundDeliveryShort",
+			Body:             nil,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "id",
+					In:   "path",
+				}: params.ID,
+				{
+					Name: "If-Match",
+					In:   "header",
+				}: params.IfMatch,
+				{
+					Name: "Idempotency-Key",
+					In:   "header",
+				}: params.IdempotencyKey,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = struct{}
+			Params   = CloseOutboundDeliveryShortParams
+			Response = CloseOutboundDeliveryShortRes
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackCloseOutboundDeliveryShortParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.CloseOutboundDeliveryShort(ctx, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.CloseOutboundDeliveryShort(ctx, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeCloseOutboundDeliveryShortResponse(response, w, span); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
 // handleClosePurchaseOrderRequest handles closePurchaseOrder operation.
 //
 // Closes a released order: no further goods receipts or invoices are expected and both are refused
@@ -12938,12 +13152,14 @@ func (s *Server) handleConfirmMaterialChangeNotDuplicateRequest(args [1]string, 
 // built S2a2; SAP VLPOD, from memory), or corrects the one recorded, at the version read (`If-Match`;
 // 412 `request.version_mismatch`). Only a delivery whose goods issue is posted is confirmed (409
 // `shipping.goods_issue_not_posted` while it is `created`, its partial goods issues included: it is
-// confirmed as a whole once its goods issue closes it; `shipping.goods_issue_reversed` once reversed).
-// The body names the day the customer received it, not before its goods issue's day nor after the
-// company's date today (422 `shipping.invalid_received_date`), who signed for it at the customer if
-// given (`signed_by`, not white space alone, 422 `request.validation_failed`; kept as personal data of
-// the customer), and each item received other than as issued, once (422 `shipping.item_repeated`), of
-// an item the delivery has (422 `shipping.unknown_item`), with a quantity of zero or more (422
+// confirmed as a whole once its goods issue closes it, or once it is closed short, S2b6;
+// `shipping.goods_issue_reversed` once reversed; 409 `shipping.nothing_issued` once a delivery closed
+// short has every partial goods issue reversed). The body names the day the customer received it, not
+// before its goods issue's day (closed short, its last partial goods issue's not reversed) nor after
+// the company's date today (422 `shipping.invalid_received_date`), who signed for it at the customer
+// if given (`signed_by`, not white space alone, 422 `request.validation_failed`; kept as personal data
+// of the customer), and each item received other than as issued, once (422 `shipping.item_repeated`),
+// of an item the delivery has (422 `shipping.unknown_item`), with a quantity of zero or more (422
 // `shipping.invalid_quantity`) in the item's unit (422 `shipping.unit_mismatch`) of at most what its
 // goods issues issued and were not reversed (422 `shipping.exceeds_issued_quantity`); an item not
 // named is received as issued. An item received short names why (`difference_reason`: `short` or
@@ -24966,37 +25182,39 @@ func (s *Server) handleCreateLegalEntityRequest(args [0]string, argsEscaped bool
 // `storage_location` under that plant, given once (422 `materials.storage_location_invalid`,
 // `materials.duplicate_storage_location`); its `status`, the material's status at the plant (ADR-0082
 // As built S1a5), one of the configuration's plant statuses (422 `materials.unknown_plant_status`), in
-// force from `status_valid_from` (only with a status, 422 `materials.invalid_plant_status`). An
-// alternative unit is not the base unit (422 `materials.base_unit_conversion`) and is given once (422
-// `materials.duplicate_unit`); its conversion says how many base units `numerator` divided by
-// `denominator` one of it is, both whole numbers from 1 to 1000000, never a decimal. Each unit of
-// measure, the base unit (`base_unit_measures`) and each alternative unit (`measures`), may carry its
-// dimensions, weights and GTIN (S1a3): every value a decimal above zero of up to ten digits and three
-// decimals, never a number, given with its unit and the unit only with a value, a weight unit of mass,
-// a volume unit of volume and a length unit of length, and a net weight no more than the gross (422
-// `materials.invalid_measures`; a unit no unit of measure, 422 `materials.unknown_unit`); a GTIN of 8,
-// 12, 13 or 14 digits with its GS1 check digit (422 `materials.invalid_gtin`), on one unit of the
-// request (422 `materials.duplicate_gtin`) and of no other material in the tenant, compared
-// right-justified in 14 digits, whatever that material's status (409 `materials.gtin_taken`, naming
-// it). Its `description` is its default one, in `description_language` (`en` when absent);
-// `descriptions` gives it further ones (S1a2), each in a BCP 47 language with known subtags in their
-// canonical form (422 `materials.unknown_language`), each language once and none in the default's (422
-// `materials.duplicate_language`). The base unit, the material type and the default's language do not
-// change afterwards. Created `pending` with a material change of kind `create` (`pending_change_id`;
-// ADR-0082 §9, S1b), whose approval request the role `process_owner` decides
-// (`approveApprovalRequest`); approved, the material becomes `active`, rejected or withdrawn it stays
-// `pending` and is used nowhere, its GTINs free for another material. The change lists the existing
-// materials with the same description, white space and case aside, whatever their status, a pending
-// one whose create change was rejected or withdrawn aside (`possible_duplicates`); a material with
-// such a description is refused (409 `materials.duplicate_description`, naming them) unless the
-// request sets `confirm_duplicate`. Two requests with one description wait for one another, so the
-// second finds the first. While the configuration sets
-// `materials.duplicate_check.similarity_threshold` (30 to 100 percent, tier 2; absent, the check is
-// off), the change also lists, as `similar_description`, the materials one of whose descriptions in
-// the new material's `description_language`, its default one or a further one, is at least that
-// similar to its `description` (`score`; ADR-0082 As built S1b2), the most similar first, at most 20
-// duplicates in all; such a material is not refused, but its change is approved only once its
-// requester or an approver confirms it is no duplicate (`duplicate_confirmation_required`,
+// force from `status_valid_from` (only with a status, 422 `materials.invalid_plant_status`); and
+// `receipts_to_quality_inspection`, whether the plant's purchase order receipts of the material that
+// name no stock type go into quality inspection stock (As built S1c4; not for a serial-managed
+// material, 422 `materials.inspection_not_supported`). An alternative unit is not the base unit (422
+// `materials.base_unit_conversion`) and is given once (422 `materials.duplicate_unit`); its conversion
+// says how many base units `numerator` divided by `denominator` one of it is, both whole numbers from
+// 1 to 1000000, never a decimal. Each unit of measure, the base unit (`base_unit_measures`) and each
+// alternative unit (`measures`), may carry its dimensions, weights and GTIN (S1a3): every value a
+// decimal above zero of up to ten digits and three decimals, never a number, given with its unit and
+// the unit only with a value, a weight unit of mass, a volume unit of volume and a length unit of
+// length, and a net weight no more than the gross (422 `materials.invalid_measures`; a unit no unit of
+// measure, 422 `materials.unknown_unit`); a GTIN of 8, 12, 13 or 14 digits with its GS1 check digit
+// (422 `materials.invalid_gtin`), on one unit of the request (422 `materials.duplicate_gtin`) and of
+// no other material in the tenant, compared right-justified in 14 digits, whatever that material's
+// status (409 `materials.gtin_taken`, naming it). Its `description` is its default one, in
+// `description_language` (`en` when absent); `descriptions` gives it further ones (S1a2), each in a
+// BCP 47 language with known subtags in their canonical form (422 `materials.unknown_language`), each
+// language once and none in the default's (422 `materials.duplicate_language`). The base unit, the
+// material type and the default's language do not change afterwards. Created `pending` with a material
+// change of kind `create` (`pending_change_id`; ADR-0082 §9, S1b), whose approval request the role
+// `process_owner` decides (`approveApprovalRequest`); approved, the material becomes `active`,
+// rejected or withdrawn it stays `pending` and is used nowhere, its GTINs free for another material.
+// The change lists the existing materials with the same description, white space and case aside,
+// whatever their status, a pending one whose create change was rejected or withdrawn aside
+// (`possible_duplicates`); a material with such a description is refused (409
+// `materials.duplicate_description`, naming them) unless the request sets `confirm_duplicate`. Two
+// requests with one description wait for one another, so the second finds the first. While the
+// configuration sets `materials.duplicate_check.similarity_threshold` (30 to 100 percent, tier 2;
+// absent, the check is off), the change also lists, as `similar_description`, the materials one of
+// whose descriptions in the new material's `description_language`, its default one or a further one,
+// is at least that similar to its `description` (`score`; ADR-0082 As built S1b2), the most similar
+// first, at most 20 duplicates in all; such a material is not refused, but its change is approved only
+// once its requester or an approver confirms it is no duplicate (`duplicate_confirmation_required`,
 // `confirmMaterialChangeNotDuplicate`). Two requests of the tenant checked for similar materials wait
 // for one another, so the second finds the first. Audited, and published as MaterialChanged and
 // MaterialChangeChanged. A retry with the same `Idempotency-Key` answers the material created.
@@ -119258,9 +119476,10 @@ func (s *Server) handlePauseWebhookSubscriptionRequest(args [1]string, argsEscap
 //
 // Records what is picked of an outbound delivery's items (ADR-0083 §5, S2a), at the version read
 // (`If-Match`; 412 `request.version_mismatch`), while its goods issue is not posted (409
-// `shipping.goods_issued`, or `shipping.goods_issue_reversed` once reversed, S2b3). Each item named
-// (`item_no`, once, 422 `shipping.item_repeated`; one the delivery has, 422 `shipping.unknown_item`)
-// takes the quantity picked of it, which replaces what was recorded before: zero or more (422
+// `shipping.goods_issued`, or `shipping.goods_issue_reversed` once reversed, S2b3) and it is not
+// closed short (409 `shipping.closed_short`, S2b6). Each item named (`item_no`, once, 422
+// `shipping.item_repeated`; one the delivery has, 422 `shipping.unknown_item`) takes the quantity
+// picked of it, which replaces what was recorded before: zero or more (422
 // `shipping.invalid_quantity`), in the item's unit (422 `shipping.unit_mismatch`), at most its
 // delivery quantity (422 `shipping.exceeds_delivery_quantity`) and, with what the delivery's other
 // items picked of the material, at most what the storage location holds of it now in the material's
@@ -121139,7 +121358,19 @@ func (s *Server) handlePostExpenseReportRequest(args [1]string, argsEscaped bool
 // `inventory.insufficient_stock`) and when it would leave the item received below what was invoiced
 // (409 `procurement.return_below_invoiced`: post the credit memo first); an intercompany stock
 // transport order's stock items are not returned (422 `procurement.stock_item_return`). What was
-// returned is received again by a receipt.
+// returned is received again by a receipt. A stock item's receipt goes into the stock type it names
+// (`stock_type`, ADR-0082 As built S1c4; SAP's 101 into stock type X or S, from memory):
+// `unrestricted`, `quality_inspection` or `blocked`; naming none, into quality inspection when the
+// material's plant says its receipts go there (`receipts_to_quality_inspection`, `updateMaterial`),
+// else unrestricted, which is how a warehouse system's reported receipt (S2q2) is received too. It is
+// valued and posted exactly as a receipt into unrestricted stock; stock in quality inspection or
+// blocked is not available (to the availability check, the planning run, deliveries, issues and
+// counts) until a transfer posting (`createMaterialDocument`, `321` or `343`) releases it. A
+// serial-managed material is received into unrestricted stock alone (422
+// `inventory.serial_not_supported`); an item that is no stock item names no stock type (422
+// `procurement.not_stock_item`), nor does a return, which takes unrestricted stock (422
+// `procurement.stock_type_not_allowed`). Its reversal (`reverseGoodsReceipt`) takes the quantity out
+// of the stock type it went into.
 //
 // POST /v1/goods-receipts
 func (s *Server) handlePostGoodsReceiptRequest(args [0]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
@@ -121808,37 +122039,38 @@ func (s *Server) handlePostJournalEntryRequest(args [0]string, argsEscaped bool,
 // Posts an outbound delivery's goods issue (ADR-0083 §5, S2b1; SAP VL02N's post goods issue), once,
 // at the version read (`If-Match`; 412 `request.version_mismatch`): one whose goods issue is posted is
 // refused (409 `shipping.goods_issued`; reversed, `shipping.goods_issue_reversed`, S2b3: a new
-// delivery takes what is open again), as is one with nothing picked (409 `shipping.nothing_picked`),
-// and one a trade compliance service screens whose screening is `pending` or `blocked` (409
-// `shipping.trade_compliance_block`, S2s; its `trade_compliance`): it waits for the service's release
-// or a person's (`releaseOutboundDeliveryTradeComplianceBlock`). Each item's picked quantity leaves
-// the delivery's storage location as one material document of movement type `601`
-// (`material_document_id`), posted on the company's date today in its time zone and numbered from its
-// `material_document` range, its `reference` the delivery's number: the material active and kept there
-// (422 `inventory.material_not_usable`), valued (422 `inventory.no_valuation`), and the stock there
-// now enough (409 `inventory.insufficient_stock`: picking reserves none), and no open physical
-// inventory count document counting the material there (409 `inventory.posting_blocked`, naming the
-// document; S2c). Each line takes the stock's value as an issue does (at a standard price the stock
-// left at the price, at a moving price the value in proportion): the item's `cost`, its cost of goods
-// sold, posted in one WA journal entry from the valuation class's stock account to its cost of goods
-// sold account (422 `inventory.no_inventory_account` when the class names none; the ledger's refusals,
-// such as 422 `ledger.period_not_open`). What the delivery held of each order item goes back to the
-// order, and what it issued is delivered: the order's delivery (`listSalesDeliveries`) names the
-// outbound delivery and the material document, each item with its cost, the order item's
-// `delivered_quantity` rises by the quantity issued, and `createBillingDocument` bills it; what was
-// not picked is open again on the order. An order blocked for credit since the delivery was made is
-// refused until its block is released (409 `sales.order_credit_blocked`). The delivery is
-// `goods_issued` and changes no more. Audited, and published as OutboundDeliveryChanged,
-// MaterialDocumentPosted and SalesOrderDelivered. A retry with the same `Idempotency-Key` answers the
-// delivery as it left it. Human-only (`x-agent: false`). Batches and serial numbers (S2f2, S2g2;
-// ADR-0083 As built S2f2): the optional body names, for each picked item of a batch-managed or
-// serial-managed material, what its picked quantity issues, and such an item not named is refused (422
-// `shipping.tracking_required`, naming it), as is an item named of another material (422
-// `shipping.item_not_tracked`) or one the delivery lacks (422 `shipping.unknown_item`). An item's
-// entries (`item_no` repeated for a batch split) each give a quantity more than zero (422
-// `shipping.invalid_quantity`) in the item's unit (422 `shipping.unit_mismatch`), together its picked
-// quantity exactly (422 `shipping.issue_quantity_mismatch`), and each is a line of the 601: the batch
-// of a batch-managed material by its number, one of the material's (422 `inventory.batch_invalid`;
+// delivery takes what is open again), as is one closed short (409 `shipping.closed_short`, S2b6), as
+// is one with nothing picked (409 `shipping.nothing_picked`), and one a trade compliance service
+// screens whose screening is `pending` or `blocked` (409 `shipping.trade_compliance_block`, S2s; its
+// `trade_compliance`): it waits for the service's release or a person's
+// (`releaseOutboundDeliveryTradeComplianceBlock`). Each item's picked quantity leaves the delivery's
+// storage location as one material document of movement type `601` (`material_document_id`), posted on
+// the company's date today in its time zone and numbered from its `material_document` range, its
+// `reference` the delivery's number: the material active and kept there (422
+// `inventory.material_not_usable`), valued (422 `inventory.no_valuation`), and the stock there now
+// enough (409 `inventory.insufficient_stock`: picking reserves none), and no open physical inventory
+// count document counting the material there (409 `inventory.posting_blocked`, naming the document;
+// S2c). Each line takes the stock's value as an issue does (at a standard price the stock left at the
+// price, at a moving price the value in proportion): the item's `cost`, its cost of goods sold, posted
+// in one WA journal entry from the valuation class's stock account to its cost of goods sold account
+// (422 `inventory.no_inventory_account` when the class names none; the ledger's refusals, such as 422
+// `ledger.period_not_open`). What the delivery held of each order item goes back to the order, and
+// what it issued is delivered: the order's delivery (`listSalesDeliveries`) names the outbound
+// delivery and the material document, each item with its cost, the order item's `delivered_quantity`
+// rises by the quantity issued, and `createBillingDocument` bills it; what was not picked is open
+// again on the order. An order blocked for credit since the delivery was made is refused until its
+// block is released (409 `sales.order_credit_blocked`). The delivery is `goods_issued` and changes no
+// more. Audited, and published as OutboundDeliveryChanged, MaterialDocumentPosted and
+// SalesOrderDelivered. A retry with the same `Idempotency-Key` answers the delivery as it left it.
+// Human-only (`x-agent: false`). Batches and serial numbers (S2f2, S2g2; ADR-0083 As built S2f2): the
+// optional body names, for each picked item of a batch-managed or serial-managed material, what its
+// picked quantity issues, and such an item not named is refused (422 `shipping.tracking_required`,
+// naming it), as is an item named of another material (422 `shipping.item_not_tracked`) or one the
+// delivery lacks (422 `shipping.unknown_item`). An item's entries (`item_no` repeated for a batch
+// split) each give a quantity more than zero (422 `shipping.invalid_quantity`) in the item's unit (422
+// `shipping.unit_mismatch`), together its picked quantity exactly (422
+// `shipping.issue_quantity_mismatch`), and each is a line of the 601: the batch of a batch-managed
+// material by its number, one of the material's (422 `inventory.batch_invalid`;
 // `inventory.batch_required`, `inventory.batch_not_allowed`), its quantity in stock in that batch at
 // the storage location (409 `inventory.insufficient_stock`, naming the batch); the serial numbers of a
 // serial-managed material's units, one per unit of the base unit (422 `inventory.serial_required`,
@@ -122067,31 +122299,32 @@ func (s *Server) handlePostOutboundDeliveryGoodsIssueRequest(args [1]string, arg
 //
 // Posts a goods issue of part of an outbound delivery's picked quantities (S2b5; ADR-0083 As built
 // S2b5), at the version read (`If-Match`; 412 `request.version_mismatch`), while its goods issue is
-// not posted (409 `shipping.goods_issued`; reversed, `shipping.goods_issue_reversed`) and its trade
-// compliance, if screened, is released (409 `shipping.trade_compliance_block`). The body names each
-// item it issues, with a quantity more than zero (422 `shipping.invalid_quantity`) in the item's unit
-// (422 `shipping.unit_mismatch`), of an item the delivery has (422 `shipping.unknown_item`); an item
-// of a batch-managed material is named once per batch it leaves from, with its batch's number, and one
-// of a serial-managed material with its units' serial numbers, checked against the stock, and a batch
-// against its expiry date (422 `inventory.batch_expired`, S2f3), as the goods issue checks them
-// (`postOutboundDeliveryGoodsIssue`); another item names neither (422 `inventory.batch_not_allowed`,
-// `inventory.serial_not_allowed`). An item's entries issue at most what is picked of it and no earlier
-// partial goods issue took (422 `shipping.exceeds_picked_quantity`), and something picked is left
-// after it for the goods issue: a partial goods issue taking all that is picked and not issued is
-// refused (422 `shipping.issues_whole_delivery`): the goods issue (`postOutboundDeliveryGoodsIssue`)
-// issues it, gives back what is not picked and closes the delivery. The issue is a material document
-// of movement type `601` of its own, posted as the goods issue's (on the company's date today, its
-// `reference` the delivery's number, the stock there enough, valued, its value posted in one WA entry
-// to the cost of goods sold), and the order's delivery by it is a delivery of its own
-// (`listSalesDeliveries`), delivering what it issued with its cost, which billing bills
-// (`createBillingDocument`); the delivery holds that much less of the order. The delivery stays
-// `created`, lists the issue in `partial_goods_issues` (numbered from 1) and holds the rest
-// (`open_quantity`), which further partial goods issues or its goods issue issue; picking it again
-// keeps at least what its partial goods issues took. Audited, and published as
-// OutboundDeliveryChanged, MaterialDocumentPosted and SalesOrderDelivered. A retry with the same
-// `Idempotency-Key` answers the delivery as it left it. A delivery takes at most 999 partial goods
-// issues (409 `shipping.partial_issues_exhausted`). A warehouse system reports a delivery's goods
-// issue whole, not in part. Human-only (`x-agent: false`); the goods issue's permission.
+// not posted (409 `shipping.goods_issued`; reversed, `shipping.goods_issue_reversed`; closed short,
+// `shipping.closed_short`, S2b6) and its trade compliance, if screened, is released (409
+// `shipping.trade_compliance_block`). The body names each item it issues, with a quantity more than
+// zero (422 `shipping.invalid_quantity`) in the item's unit (422 `shipping.unit_mismatch`), of an item
+// the delivery has (422 `shipping.unknown_item`); an item of a batch-managed material is named once
+// per batch it leaves from, with its batch's number, and one of a serial-managed material with its
+// units' serial numbers, checked against the stock, and a batch against its expiry date (422
+// `inventory.batch_expired`, S2f3), as the goods issue checks them (`postOutboundDeliveryGoodsIssue`);
+// another item names neither (422 `inventory.batch_not_allowed`, `inventory.serial_not_allowed`). An
+// item's entries issue at most what is picked of it and no earlier partial goods issue took (422
+// `shipping.exceeds_picked_quantity`), and something picked is left after it for the goods issue: a
+// partial goods issue taking all that is picked and not issued is refused (422
+// `shipping.issues_whole_delivery`): the goods issue (`postOutboundDeliveryGoodsIssue`) issues it,
+// gives back what is not picked and closes the delivery. The issue is a material document of movement
+// type `601` of its own, posted as the goods issue's (on the company's date today, its `reference` the
+// delivery's number, the stock there enough, valued, its value posted in one WA entry to the cost of
+// goods sold), and the order's delivery by it is a delivery of its own (`listSalesDeliveries`),
+// delivering what it issued with its cost, which billing bills (`createBillingDocument`); the delivery
+// holds that much less of the order. The delivery stays `created`, lists the issue in
+// `partial_goods_issues` (numbered from 1) and holds the rest (`open_quantity`), which further partial
+// goods issues or its goods issue issue; picking it again keeps at least what its partial goods issues
+// took. Audited, and published as OutboundDeliveryChanged, MaterialDocumentPosted and
+// SalesOrderDelivered. A retry with the same `Idempotency-Key` answers the delivery as it left it. A
+// delivery takes at most 999 partial goods issues (409 `shipping.partial_issues_exhausted`). A
+// warehouse system reports a delivery's goods issue whole, not in part. Human-only (`x-agent: false`);
+// the goods issue's permission.
 //
 // POST /v1/outbound-deliveries/{id}:postPartialGoodsIssue
 func (s *Server) handlePostOutboundDeliveryPartialGoodsIssueRequest(args [1]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
@@ -129815,16 +130048,17 @@ func (s *Server) handleReleaseInternalOrderRequest(args [1]string, argsEscaped b
 //
 // Releases an outbound delivery's trade compliance block by hand (S2s; ADR-0082 As built S2s), once,
 // at the version read (`If-Match`; 412 `request.version_mismatch`), while its goods issue is not
-// posted (409 `shipping.goods_issued`, or `shipping.goods_issue_reversed`, S2b3): a delivery whose
-// `trade_compliance` is `pending` (the service has not answered, or its screening request could not be
-// sent) or `blocked` (the service refused it) becomes `released`, naming who released it
-// (`released_by`, `released_by_name`) and when, and its goods issue may be posted; the service's
-// reason code and when it answered are kept. A delivery that is not screened, or is released already,
-// is refused (409 `shipping.not_trade_compliance_blocked`). A later answer of the service still
-// counts: a block it reports after the release blocks the delivery again. Releasing is a trade
-// compliance officer's decision (`shipping.trade_compliance.release`), apart from posting the goods
-// issue. Nothing is posted. Audited, and published as OutboundDeliveryChanged. A retry with the same
-// `Idempotency-Key` answers the delivery as it left it. Human-only (`x-agent: false`).
+// posted (409 `shipping.goods_issued`, or `shipping.goods_issue_reversed`, S2b3) and it is not closed
+// short (409 `shipping.closed_short`, S2b6): a delivery whose `trade_compliance` is `pending` (the
+// service has not answered, or its screening request could not be sent) or `blocked` (the service
+// refused it) becomes `released`, naming who released it (`released_by`, `released_by_name`) and when,
+// and its goods issue may be posted; the service's reason code and when it answered are kept. A
+// delivery that is not screened, or is released already, is refused (409
+// `shipping.not_trade_compliance_blocked`). A later answer of the service still counts: a block it
+// reports after the release blocks the delivery again. Releasing is a trade compliance officer's
+// decision (`shipping.trade_compliance.release`), apart from posting the goods issue. Nothing is
+// posted. Audited, and published as OutboundDeliveryChanged. A retry with the same `Idempotency-Key`
+// answers the delivery as it left it. Human-only (`x-agent: false`).
 //
 // POST /v1/outbound-deliveries/{id}:releaseTradeComplianceBlock
 func (s *Server) handleReleaseOutboundDeliveryTradeComplianceBlockRequest(args [1]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
@@ -136683,7 +136917,10 @@ func (s *Server) handleReverseCustomerInvoiceRequest(args [1]string, argsEscaped
 // found. Returns the reversal. A return of a stock item (S1e2) is reversed by a 123 that puts back
 // into its storage location what the 122 took out, at that value (a standard-priced material at its
 // price), its batch and serial numbers with it; refused (409 `inventory.serial_in_stock`) when a
-// returned unit has been received again since.
+// returned unit has been received again since. A stock item's receipt is reversed out of the stock
+// type it went into (S1c4, the item's `stock_type`): a receipt into quality inspection whose stock has
+// been released or moved since is refused (409 `inventory.insufficient_stock`, naming the stock type),
+// as a receipt whose stock has gone is.
 //
 // POST /v1/goods-receipts/{id}:reverse
 func (s *Server) handleReverseGoodsReceiptRequest(args [1]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
@@ -137796,8 +138033,9 @@ func (s *Server) handleReverseMaterialDocumentRequest(args [1]string, argsEscape
 //
 // Reverses an outbound delivery's goods issue (ADR-0083 As built S2b3; SAP VL09, from memory), once,
 // at the version read (`If-Match`; 412 `request.version_mismatch`): one whose goods issue is not
-// posted is refused (409 `shipping.goods_issue_not_posted`), as is one reversed already (409
-// `shipping.goods_issue_reversed`), and one whose customer's receipt is confirmed (409
+// posted is refused (409 `shipping.goods_issue_not_posted`; closed short without one,
+// `shipping.closed_short`, S2b6: its partial goods issues are reversed one by one), as is one reversed
+// already (409 `shipping.goods_issue_reversed`), and one whose customer's receipt is confirmed (409
 // `shipping.proof_of_delivery_recorded`, S2a2: what the customer sends back is a return). Its goods
 // issue's material document is reversed by one of movement type `602`
 // (`reversal_material_document_id`), posted on the company's date today in its time zone, naming the
@@ -149131,28 +149369,30 @@ func (s *Server) handleUpdateLegalEntityRequest(args [1]string, argsEscaped bool
 // between `active` and `blocked` (422 `materials.unknown_status` for another value). `plants` replaces
 // the material's plants in the companies the caller may act in, each with its storage locations and
 // the material's status there (As built S1a5: a plant sent without `status` keeps the one it has;
-// `status` null removes it), and leaves those of other companies as they are; `alternative_units`
-// replaces its alternative units, an empty list removing them; `descriptions` replaces its further
-// descriptions, an empty list removing them (S1a2), and `description` sets its default one;
-// `base_unit_measures` replaces the base unit's dimensions, weights and GTIN, an empty object removing
-// them, and each alternative unit's `measures` are replaced with `alternative_units` (S1a3); each is
-// checked as `createMaterial` checks it (a `material_group` the change sets one the configuration
-// allows, 422 `materials.unknown_material_group`; a group the change leaves as it is not checked, so a
-// material created before the configuration listed groups keeps its own), a GTIN also against the
-// units the change keeps (422 `materials.duplicate_gtin`) and again when the change is applied (409
-// `materials.gtin_taken` on the approval when another material took it meanwhile). A change that would
-// leave the material as it is is refused (422 `materials.nothing_to_change`), as is a change of a
-// `pending` material (409 `materials.invalid_status`) or of one with a pending change (409
-// `materials.change_pending`), but a block. A change that only blocks the material is applied at once,
-// a pending change or not (the material answered blocked, with a material change of kind `block`,
-// applied, read with `listMaterialChanges?material_id=&kind=block`); a change keeps only the fields it
-// changes, so a pending update approved later leaves the block in place. Any other opens a pending
-// material change (kind `unblock` when it only sets the status `active`, `update` otherwise; the
-// material answered as it is, naming it in `pending_change_id`, `GET /v1/material-changes/{id}`),
-// applied to the material as it is then when its approval request is approved by the role
-// `process_owner`, and leaving it as it is when it is rejected or withdrawn. Audited with the values
-// before and after, and published as MaterialChangeChanged, and MaterialChanged when the material
-// changes. Human-only (`x-agent: false`).
+// `status` null removes it) and whether its purchase order receipts go into quality inspection (As
+// built S1c4: a plant sent without `receipts_to_quality_inspection` keeps what it has; not for a
+// serial-managed material, 422 `materials.inspection_not_supported`), and leaves those of other
+// companies as they are; `alternative_units` replaces its alternative units, an empty list removing
+// them; `descriptions` replaces its further descriptions, an empty list removing them (S1a2), and
+// `description` sets its default one; `base_unit_measures` replaces the base unit's dimensions,
+// weights and GTIN, an empty object removing them, and each alternative unit's `measures` are replaced
+// with `alternative_units` (S1a3); each is checked as `createMaterial` checks it (a `material_group`
+// the change sets one the configuration allows, 422 `materials.unknown_material_group`; a group the
+// change leaves as it is not checked, so a material created before the configuration listed groups
+// keeps its own), a GTIN also against the units the change keeps (422 `materials.duplicate_gtin`) and
+// again when the change is applied (409 `materials.gtin_taken` on the approval when another material
+// took it meanwhile). A change that would leave the material as it is is refused (422
+// `materials.nothing_to_change`), as is a change of a `pending` material (409
+// `materials.invalid_status`) or of one with a pending change (409 `materials.change_pending`), but a
+// block. A change that only blocks the material is applied at once, a pending change or not (the
+// material answered blocked, with a material change of kind `block`, applied, read with
+// `listMaterialChanges?material_id=&kind=block`); a change keeps only the fields it changes, so a
+// pending update approved later leaves the block in place. Any other opens a pending material change
+// (kind `unblock` when it only sets the status `active`, `update` otherwise; the material answered as
+// it is, naming it in `pending_change_id`, `GET /v1/material-changes/{id}`), applied to the material
+// as it is then when its approval request is approved by the role `process_owner`, and leaving it as
+// it is when it is rejected or withdrawn. Audited with the values before and after, and published as
+// MaterialChangeChanged, and MaterialChanged when the material changes. Human-only (`x-agent: false`).
 //
 // PATCH /v1/materials/{id}
 func (s *Server) handleUpdateMaterialRequest(args [1]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
