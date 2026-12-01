@@ -170,10 +170,16 @@ func collectorAssignable(ctx context.Context, collector uuid.UUID, le tenancy.En
 	if err != nil {
 		return fmt.Errorf("collections: collector %s: %w", collector, err)
 	}
-	want := map[authz.Assignability]string{authz.NotActivePerson: "an active person of the tenant",
-		authz.NoCompanyAccess: "a person with access to company " + le.Code, authz.LacksPermission: "a person who may use " + CollectorPermission}[a]
-	if a == authz.Assignable {
+	var want string
+	switch a {
+	case authz.Assignable:
 		return nil
+	case authz.NoCompanyAccess:
+		want = "a person with access to company " + le.Code
+	case authz.LacksPermission:
+		want = "a person who may use " + CollectorPermission
+	default:
+		want = "an active person of the tenant"
 	}
 	return problem.Unprocessable("collections.collector_invalid", "A customer is assigned to a collector who is an active person of the tenant, "+
 		"may act in the company and may use "+CollectorPermission+", not to an agent, a service, a blocked or an unknown principal, or a person "+
@@ -235,6 +241,9 @@ type collectorRef struct {
 // collectorsOf names the collectors of assignments of a company, once
 // each, and judges whether each may still work its worklist.
 func (e *Endpoints) collectorsOf(ctx context.Context, legalEntity uuid.UUID, ids []uuid.UUID) (map[uuid.UUID]collectorRef, error) {
+	if len(ids) == 0 {
+		return nil, nil // a page whose customers have no collector asks nothing
+	}
 	names, err := idref.Resolve(ctx, e.People.PersonNames, ids, personRef)
 	if err != nil {
 		return nil, fmt.Errorf("collections: collectors of company %s: %w", legalEntity, err)
