@@ -182,8 +182,9 @@ func TestOrderItemRejectionRefused(t *testing.T) {
 }
 
 // TestOrderComplete: an order is complete once confirmed and each item
-// that stands delivered as far as it is ordered, a removed item aside; a
-// draft is not (T78f).
+// that stands delivered as far as it is ordered, a removed item aside, or
+// its rest rejected, two in one change, kept by item number; a draft is
+// not (T78f).
 func TestOrderComplete(t *testing.T) {
 	e := setupRejecting(t)
 	draft, _ := e.Must(201, "POST", "/v1/sales-orders", e.direct(e.customer, "", e.item(line{})), "")
@@ -199,6 +200,20 @@ func TestOrderComplete(t *testing.T) {
 	got, _ = e.Must(200, "POST", changing(id), `{"removed_items": [2]}`, e.version(t, id))
 	if got["complete"] != true {
 		t.Errorf("the open item removed: got %v, want true", got["complete"])
+	}
+	two, today := e.confirmed(t, e.item(line{quantity: "2"}), e.item(line{quantity: "3"}))
+	e.Must(201, "POST", deliveries(two), delivered(today, "1 1 EA", "2 1 EA"), "")
+	got, _ = e.Must(200, "POST", changing(two), rejecting("", "2 LATE", "1 PRICE"), e.version(t, two))
+	if got["complete"] != true {
+		t.Errorf("both rests rejected: got %v, want true", got["complete"])
+	}
+	page, _ := e.Must(200, "GET", "/v1/sales-orders/"+two+"/changes", "", "")
+	var kept []string
+	for _, it := range items(t, items(t, page)[0]) {
+		kept = append(kept, fmt.Sprintf("%v %v", it["item_no"], it["rejection_reason_code"]))
+	}
+	if want := []string{"1 PRICE", "2 LATE"}; !slices.Equal(kept, want) {
+		t.Errorf("the change's items: got %v, want %v, by item number", kept, want)
 	}
 }
 
