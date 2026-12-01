@@ -85,10 +85,10 @@ func (n batchEntries) asRequest(err error) error {
 // carry that batch. An item whose issue issued none, or a receipt naming
 // none, is inventory's to check (a batch-managed material's receipt names
 // its batch).
-func batchIssued(field, order string, itemNo any, named, issued string) error {
+func batchIssued(field, order string, itemNo int32, named, issued string) error {
 	if issued == "" || named == "" || named == issued {
 		return nil
 	}
-	return problem.Invalid("procurement.batch_not_issued", field, fmt.Sprintf("Item %v of order %s was issued from batch %s; its goods receipt "+
+	return problem.Invalid("procurement.batch_not_issued", field, fmt.Sprintf("Item %d of order %s was issued from batch %s; its goods receipt "+
 		"takes in that batch, not %s.", itemNo, order, issued, named))
 }

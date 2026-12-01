@@ -246,7 +246,7 @@ func (e *Endpoints) PostTransportReceipt(ctx context.Context, id uuid.UUID, ifMa
 			return inventory.Document{}, fmt.Errorf("procurement: batches of stock transport order %s's goods issue: %w", o.Number, err)
 		}
 		for k, it := range o.Items { // the goods issue's item k+1 moved the order's item k (movement)
-			if err := batchIssued(named.field(k), o.Number, it.ItemNo, items[k].Batch, issued[int16(k+1)]); err != nil {
+			if err := batchIssued(named.field(k), o.Number, int32(it.ItemNo), items[k].Batch, issued[int16(k+1)]); err != nil {
 				return inventory.Document{}, err
 			}
 		}
