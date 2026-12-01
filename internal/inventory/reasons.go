@@ -18,7 +18,8 @@ import (
 // gives it with its description and the event with its code. A reversal
 // carries its original's reasons, line by line, and names none of its
 // own; the reversal types are configured with none. A count's differences
-// (701, 702) carry the reason its item's count names (S2d3, count_reason.go).
+// (701, 702) carry the reason its item's count names (S2d3, count_reason.go)
+// or its posting names (S2d4).
 // The movements other documents post (an order's goods receipt or return,
 // a delivery's goods issue, a customer's return) name none yet.
 

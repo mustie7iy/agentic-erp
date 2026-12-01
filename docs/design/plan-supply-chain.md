@@ -1298,6 +1298,33 @@ posts keeps it, and the inventory controller finds the counts by it.
   value (product owner), a recount by a new document linked to the
   first, a recount while differences wait for approval.
 
+### S2d4 A difference's reason named at posting (difference posting variants, third slice)
+
+**Capability.** The inventory controller posting a count's differences
+names the reason of a difference its count named none for, or replaces
+the count's, from the same configured list; the 701 or 702 posted, now
+or after the approval, carries it, and the change is audited with the
+reason it replaced.
+
+- **Adds** (lane diffreason, 2026-11-30; the tracker's "later:
+  difference posting variants" split, its reason at posting; decided by
+  default, ADR-0082 As built S2d4): an optional body on
+  `:postDifferences` (`items[]` of `item_no` and `reason_code`), checked
+  as a count's reason (422 `inventory.unknown_movement_reason`,
+  `inventory.reason_without_difference`, `inventory.unknown_item`,
+  `inventory.duplicate_item`), kept with the item's latest count
+  (`count_item_once` widened, migration 000527), the required-reason rule
+  reading the final reason (422 `inventory.movement_reason_required`);
+  audited as `inventory.count_document.reason` with the former reason.
+- **Walkthrough:** extends `step_count` (step 141). **Acceptance:** a
+  gain's reason named at posting is shown on the document, kept while it
+  waits for approval and carried onto the approved 701's line; a loss's
+  reason named on a gain is refused.
+- **Later:** a posted difference's reason changed afterwards, a reason
+  changed while the differences wait for approval, a reason that decides
+  the account, approval tiers by value, a recount by a new document
+  linked to the first, a recount while differences wait for approval.
+
 ### S2e Count planning agent
 
 **Capability.** A recommending agent (ADR-0072) proposes the materials to
@@ -2502,6 +2529,11 @@ S2a–S2d, S2o and S2p (twelve).
   movement type 701 or 702 (MSEG-GRUND), the reasons of 701 and 702 kept
   per movement type in T157D, and the movement type's field selection
   making it required — all from memory.
+- For S2d4: the reason for an inventory difference entered or changed
+  when the differences are posted (MI07, and MI20's posting of a
+  difference list), replacing the one entered with the count, kept on the
+  count item (ISEG-GRUND), and the poster able to change it — all from
+  memory.
 - For S2s: SAP GTS's sanctioned party list screening and its legal
   control blocking a feeder system's delivery for goods issue until GTS
   releases it, the release of a blocked document done in GTS, and GTS

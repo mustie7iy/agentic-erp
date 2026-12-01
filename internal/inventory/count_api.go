@@ -87,9 +87,15 @@ func (e *Endpoints) RecountPhysicalInventoryItems(ctx context.Context, req *gen.
 }
 
 // PostPhysicalInventoryDifferences implements POST
-// /v1/physical-inventory-documents/{id}:postDifferences.
-func (e *Endpoints) PostPhysicalInventoryDifferences(ctx context.Context, params gen.PostPhysicalInventoryDifferencesParams) (gen.PostPhysicalInventoryDifferencesRes, error) {
-	d, err := e.PostDifferences(ctx, params.ID, versionOf(params.IfMatch))
+// /v1/physical-inventory-documents/{id}:postDifferences, with the reasons
+// its body names (S2d4).
+func (e *Endpoints) PostPhysicalInventoryDifferences(ctx context.Context, req gen.OptPhysicalInventoryDifferencePosting,
+	params gen.PostPhysicalInventoryDifferencesParams) (gen.PostPhysicalInventoryDifferencesRes, error) {
+	reasons := make([]DifferenceReason, len(req.Value.Items)) // none without a body
+	for i, it := range req.Value.Items {
+		reasons[i] = DifferenceReason{ItemNo: int(it.ItemNo), ReasonCode: it.ReasonCode}
+	}
+	d, err := e.PostDifferences(ctx, params.ID, versionOf(params.IfMatch), reasons)
 	out, tag, err := e.oneCount(ctx, d, err)
 	if err != nil {
 		return nil, err

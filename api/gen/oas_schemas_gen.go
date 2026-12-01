@@ -93333,6 +93333,52 @@ func (o OptPeriodCloseSignOffInput) Or(d PeriodCloseSignOffInput) PeriodCloseSig
 	return d
 }
 
+// NewOptPhysicalInventoryDifferencePosting returns new OptPhysicalInventoryDifferencePosting with value set to v.
+func NewOptPhysicalInventoryDifferencePosting(v PhysicalInventoryDifferencePosting) OptPhysicalInventoryDifferencePosting {
+	return OptPhysicalInventoryDifferencePosting{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptPhysicalInventoryDifferencePosting is optional PhysicalInventoryDifferencePosting.
+type OptPhysicalInventoryDifferencePosting struct {
+	Value PhysicalInventoryDifferencePosting
+	Set   bool
+}
+
+// IsSet returns true if OptPhysicalInventoryDifferencePosting was set.
+func (o OptPhysicalInventoryDifferencePosting) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptPhysicalInventoryDifferencePosting) Reset() {
+	var v PhysicalInventoryDifferencePosting
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptPhysicalInventoryDifferencePosting) SetTo(v PhysicalInventoryDifferencePosting) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptPhysicalInventoryDifferencePosting) Get() (v PhysicalInventoryDifferencePosting, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptPhysicalInventoryDifferencePosting) Or(d PhysicalInventoryDifferencePosting) PhysicalInventoryDifferencePosting {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
 // NewOptProblem returns new OptProblem with value set to v.
 func NewOptProblem(v Problem) OptProblem {
 	return OptProblem{
@@ -102392,6 +102438,58 @@ func (s *PhysicalInventoryCountInput) SetReasonCode(val OptString) {
 	s.ReasonCode = val
 }
 
+// The reasons of a count document's differences named or changed as they are posted (S2d4).
+// Ref: #/components/schemas/PhysicalInventoryDifferencePosting
+type PhysicalInventoryDifferencePosting struct {
+	// The items whose reason is named or changed, each once; the others keep the reason their count names.
+	Items []PhysicalInventoryDifferenceReasonInput `json:"items"`
+}
+
+// GetItems returns the value of Items.
+func (s *PhysicalInventoryDifferencePosting) GetItems() []PhysicalInventoryDifferenceReasonInput {
+	return s.Items
+}
+
+// SetItems sets the value of Items.
+func (s *PhysicalInventoryDifferencePosting) SetItems(val []PhysicalInventoryDifferenceReasonInput) {
+	s.Items = val
+}
+
+// The reason of an item's difference, named as the differences are posted.
+// Ref: #/components/schemas/PhysicalInventoryDifferenceReasonInput
+type PhysicalInventoryDifferenceReasonInput struct {
+	// The item's number in the document (422 `inventory.unknown_item`; each once, 422
+	// `inventory.duplicate_item`).
+	ItemNo int32 `json:"item_no"`
+	// Why the item's latest count differs from the book (SAP's reason for an inventory difference entered
+	// as the differences are posted, from memory): one of the configuration's reasons of the movement type
+	// its difference posts, `701` for a gain, `702` for a loss (`inventory.movement_types[].reasons`; 422
+	// `inventory.unknown_movement_reason`). It names the item's reason where its count named none and
+	// replaces the one it named otherwise; an item counted as its book quantity posts nothing and names
+	// none (422 `inventory.reason_without_difference`).
+	ReasonCode string `json:"reason_code"`
+}
+
+// GetItemNo returns the value of ItemNo.
+func (s *PhysicalInventoryDifferenceReasonInput) GetItemNo() int32 {
+	return s.ItemNo
+}
+
+// GetReasonCode returns the value of ReasonCode.
+func (s *PhysicalInventoryDifferenceReasonInput) GetReasonCode() string {
+	return s.ReasonCode
+}
+
+// SetItemNo sets the value of ItemNo.
+func (s *PhysicalInventoryDifferenceReasonInput) SetItemNo(val int32) {
+	s.ItemNo = val
+}
+
+// SetReasonCode sets the value of ReasonCode.
+func (s *PhysicalInventoryDifferenceReasonInput) SetReasonCode(val string) {
+	s.ReasonCode = val
+}
+
 // Merged schema.
 // Ref: #/components/schemas/PhysicalInventoryDocument
 type PhysicalInventoryDocument struct {
@@ -102944,9 +103042,10 @@ type PhysicalInventoryItem struct {
 	// That person's name as it was when they entered it (S2d2); absent with it, and for a count entered
 	// before names were kept.
 	CountedByName OptString `json:"counted_by_name"`
-	// The reason the count names for its difference from the book (S2d3), one of the configuration's
-	// reasons of the movement type it posts (`701` a gain, `702` a loss), which the line of its material
-	// document carries; absent when it names none.
+	// The reason the count names for its difference from the book (S2d3), or the one named or changed for
+	// it as the differences were posted (S2d4; the audit record `inventory.count_document.reason` keeps
+	// the reason it replaced), one of the configuration's reasons of the movement type it posts (`701` a
+	// gain, `702` a loss), which the line of its material document carries; absent when it names none.
 	ReasonCode OptString `json:"reason_code"`
 	// That reason's description in the active configuration, as it is now; absent with it.
 	ReasonDescription OptString `json:"reason_description"`

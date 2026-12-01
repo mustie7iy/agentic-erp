@@ -7400,6 +7400,15 @@ erDiagram
   701 and 702 have, and whether they require one, is configuration, not a
   database rule; the down refuses while a count or an earlier count names
   a reason.
+- S2d4 (migration 000527; ADR-0082 As built S2d4): the posting of a
+  count's differences names an item's reason where its count named none
+  or replaces it: `count_item_once` lets `inventory.count_item.reason_code`
+  change on an open, counted item whose difference is not posted while
+  its document is `counted`, never to none; once the item is closed or
+  posted it holds. The change is audited
+  (`inventory.count_document.reason`, with the reason replaced), not kept
+  in a column. The down restores 000518's rule and refuses nothing: a
+  reason named at posting has the shape 000518 holds.
 - `inventory.outbox`, `inventory.inbox`: the context's events
   (`MaterialDocumentPosted`, `MaterialPriceChanged`,
   `PhysicalInventoryRecountRequested`, S2d2).
