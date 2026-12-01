@@ -1,7 +1,7 @@
 -- A run that read an S&OP plan as demand, or was started to, and the
 -- versions' splits by material and plant, which the previous version cannot
 -- hold, are refused rather than dropped (06 §6.4: a down migration loses no
--- data). With none, the down drops what 000532 added.
+-- data). With none, the down drops what 000540 added.
 SET LOCAL row_security = off; -- the guard reads every tenant's rows: a role held to row-level security fails here, not on zero rows (06 §6.4)
 DO $$
 BEGIN

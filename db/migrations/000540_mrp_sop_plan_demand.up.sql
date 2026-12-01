@@ -18,8 +18,10 @@
 -- run's foreign key names, and a trigger.
 
 -- A version's line's forecast of one material at one plant, in the line's
--- unit, as the review counted it (S2m's rule in months; its sum over the
--- line's materials and plants is the line's forecast to six decimals).
+-- unit, as the review counted it (S2m's rule in months), each kept to six
+-- decimals, so their sum over the line's materials and plants may differ
+-- from the line's forecast in the last decimal: a run takes each share of
+-- that sum, not of the line's forecast.
 -- Written with its draft version, by the review that writes the lines, and
 -- never changed or deleted.
 CREATE TABLE mrp.sop_plan_split (

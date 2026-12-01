@@ -6666,7 +6666,7 @@
      {
       "s": "D",
       "t": "A planning run takes the approved S&OP consensus plan as demand: started with sop_plan_demand it names its company's version fixed last and counts each month's consensus, split over the group's materials and plants by the review's forecast, as the plant's demand on the month's first day, consumed within the month by the orders due in it and the month's goods issues, never below nothing; its lines show the plan's and the orders' share; without the option or a fixed version the run plans as before; people only",
-      "r": "S2n3 · docs/design/plan-supply-chain.md §S2n (S2n3) · ADR-0084 As built S2n3 · internal/mrp plandemand.go · migration 000532 · mrp.sop_plan_split · MrpRunStart.sop_plan_demand · MrpRun.sop_plan_id · MrpRunLine.plan_quantity, plan_demand, order_demand · mrp.sop_plan_not_split · TestPlanningRunSopDemand, TestPlanningRunSopDemandWithoutPlan, TestPlanningRunSopDemandConsumption · walkthrough step_sop_review (step 159)",
+      "r": "S2n3 · docs/design/plan-supply-chain.md §S2n (S2n3) · ADR-0084 As built S2n3 · internal/mrp plandemand.go · migration 000540 · mrp.sop_plan_split · MrpRunStart.sop_plan_demand · MrpRun.sop_plan_id · MrpRunLine.plan_quantity, plan_demand, order_demand · mrp.sop_plan_not_split · TestPlanningRunSopDemand, TestPlanningRunSopDemandWithoutPlan, TestPlanningRunSopDemandConsumption · walkthrough step_sop_review (step 159)",
       "src": "po:2026-11-30 · adr:ADR-0084",
       "c": []
      },

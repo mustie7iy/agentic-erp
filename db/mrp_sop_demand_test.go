@@ -7,7 +7,7 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-// The S&OP plan as a run's demand (migration 000532; ADR-0084 As built,
+// The S&OP plan as a run's demand (migration 000540; ADR-0084 As built,
 // the S&OP plan as demand): a version's splits by material and plant, a
 // run naming the version it reads, and the plan's quantities on its lines.
 
@@ -32,7 +32,7 @@ func (s sopScene) planLine(run any, demand string, quantity, planDemand any) stm
 		VALUES ($1, $2, gen_random_uuid(), 'EA', 0, $3::numeric, 100, 0, 0, $4::numeric, $5::numeric)`, s.tenant, run, demand, quantity, planDemand)
 }
 
-// TestMRPSopPlanDemand (migration 000532): a split is written with its
+// TestMRPSopPlanDemand (migration 000540): a split is written with its
 // draft version's line, of a forecast of zero or more, and never changed
 // or deleted; a run names a fixed version of its own company, only when
 // started with the option, and neither changes; a line's plan quantities
@@ -103,7 +103,7 @@ func TestMRPSopPlanDemand(t *testing.T) {
 	}
 }
 
-// TestMRPSopPlanDemandAsOwner (migration 000532): past the grants, as the
+// TestMRPSopPlanDemandAsOwner (migration 000540): past the grants, as the
 // owner, a split is neither changed nor deleted.
 func TestMRPSopPlanDemandAsOwner(t *testing.T) {
 	need(t)
@@ -128,13 +128,13 @@ func TestMRPSopPlanDemandAsOwner(t *testing.T) {
 	}
 }
 
-// TestMRPSopPlanDemandDownRefused (migration 000532): the down refuses,
+// TestMRPSopPlanDemandDownRefused (migration 000540): the down refuses,
 // rather than drops, a run started with the S&OP plan as demand, a line of
 // one, and a version's splits, which the previous version cannot hold (06
 // §6.4).
 func TestMRPSopPlanDemandDownRefused(t *testing.T) {
 	need(t)
-	down := migrationNamed(t, "000532_mrp_sop_plan_demand").Down
+	down := migrationNamed(t, "000540_mrp_sop_plan_demand").Down
 	for name, c := range map[string]struct {
 		rows func(s sopScene) []stmt
 		want string

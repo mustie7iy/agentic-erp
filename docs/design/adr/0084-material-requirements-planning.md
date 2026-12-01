@@ -977,14 +977,14 @@ requirements under strategy 40, and their reduction at goods issue,
 - **The split.** A version's consensus is by material group, unit and
   month for the company; a run plans materials at a plant. Every review
   now keeps, per line, the forecast it counted of each material at each
-  plant (`mrp.sop_plan_split`, migration 000532), and a run splits the
+  plant (`mrp.sop_plan_split`, migration 000540), and a run splits the
   line's consensus by those shares, evenly where the line's forecast is
   nothing (a planner's consensus with no history behind it), rounded up to
   six decimals in the material's base unit (as a shortage is, so the plan
   is never planned short). This is the plan's own disaggregation, the
   proportional factors the review computed; other splits (by history, by
   fixed proportions, by hand) are left in the leaf. A version reviewed
-  before 000532 has no split: a run asking for it is refused at the start
+  before 000540 has no split: a run asking for it is refused at the start
   (409 `mrp.sop_plan_not_split`, start a new review) rather than plan it
   as nothing.
 - **Dated at the month's start.** Each month of the plan not ended on the

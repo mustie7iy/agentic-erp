@@ -157,7 +157,12 @@ func monthOf(months []planMonth, day time.Time) int {
 // since the first day in the plan's horizon of the month the run's day
 // falls in, nil when the run's day is in none of the plan's months.
 func (e *Endpoints) issuedThisMonth(ctx context.Context, w *work) (map[uuid.UUID]string, error) {
-	for _, id := range w.ids { // a review splits every material it counts over each month, so the first material with months says
+	// Every line of a version holds the same months, the plan's horizon
+	// (sop_plan_horizon: a line's first_day..last_day is its month's days in
+	// the horizon), and readPlan reads them all from the same day on, so any
+	// material with months gives the same month of the run's day and the
+	// same first day; the first one in the run's order is taken.
+	for _, id := range w.ids {
 		months := w.plan[id]
 		if len(months) == 0 {
 			continue

@@ -242,8 +242,7 @@ func TestPlanningRunSopDemandRefused(t *testing.T) {
 	var today time.Time
 	pgtest.Scan(t, `SELECT current_date`, nil, &today)
 	e.fixedPlan(t, 2, today.AddDate(0, 0, 1), "KG", [3]string{"1", "1", "1"}, split{e.p1, e.bracket, "1"}) // the month of today or tomorrow is in it
-	r := e.runSop(t)
-	if got := fmt.Sprint(r["status"], " ", r["error"].(map[string]any)["code"]); got != "failed mrp.unit_not_convertible" {
+	if got := failure(e.runSop(t)); got != "failed mrp.unit_not_convertible" {
 		t.Errorf("a split in a unit the bracket has not: got %s, want failed mrp.unit_not_convertible", got)
 	}
 }
@@ -263,8 +262,14 @@ func TestTransportDueInARemovedUnit(t *testing.T) {
 		supplying_storage_location_id, receiving_storage_location_id) VALUES ($1, $2, 1, $3, 2, 'BOX', 40, gen_random_uuid(), gen_random_uuid())`,
 		e.Tenant.ID, id, e.bracket)
 	pgtest.Exec(t, `DELETE FROM materials.unit_conversion WHERE material_id = $1`, e.bracket)
-	r := e.run(t)
-	if got := fmt.Sprint(r["status"], " ", r["error"].(map[string]any)["code"]); got != "failed mrp.unit_not_convertible" {
+	if got := failure(e.run(t)); got != "failed mrp.unit_not_convertible" {
 		t.Errorf("got %s, want failed mrp.unit_not_convertible", got)
 	}
+}
+
+// failure is a run's status and its error's code, "<status> <nil>" for a
+// run without an error rather than a panic on the missing object.
+func failure(r map[string]any) string {
+	failed, _ := r["error"].(map[string]any) // a run without an error reads as <nil>, which no want holds
+	return fmt.Sprint(r["status"], " ", failed["code"])
 }

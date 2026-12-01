@@ -7833,7 +7833,7 @@ erDiagram
   below zero, and a failed one its problem (`run_outcome`,
   `run_*_check`). Once it ended it changes no more, and its company,
   plant and Operation never (`run_ended_fixed`, a trigger). Lists read by
-  `run_by_created_at`. Since 000532 (the S&OP plan as demand, S2n3) it
+  `run_by_created_at`. Since 000540 (the S&OP plan as demand, S2n3) it
   says whether it was started to count the approved S&OP plan as demand
   (`sop_plan_demand`, false by default) and names the version it counts
   (`sop_plan_id`), only then (`run_sop_plan_demand`), a fixed version
@@ -7865,7 +7865,7 @@ erDiagram
   the proposal cannot arrive in time, above zero, not above what was
   proposed and only with an order-by day (`proposed_late`,
   `run_line_proposed_late`); null without a planned delivery time and
-  before 000527. Since 000532, on a run that read an S&OP plan, what the
+  before 000527. Since 000540, on a run that read an S&OP plan, what the
   plan gave the material (`plan_quantity`) and what of it the run counted
   as demand after consumption (`plan_demand`), both or neither, the demand
   not below zero nor above the plan's quantity or the line's demand
@@ -7959,7 +7959,7 @@ erDiagram
   alone, only its consensus changes, and only while its version is a
   draft (not while submitted); no line is deleted (`sop_plan_line_fixed`, a trigger). The application updates
   the consensus alone.
-- `mrp.sop_plan_split` (migration 000532, the S&OP plan as demand,
+- `mrp.sop_plan_split` (migration 000540, the S&OP plan as demand,
   S2n3): a line's (`sop_plan_split_line_fkey`) forecast of one material
   at one plant as the review counted it, zero or more
   (`sop_plan_split_forecast_check`), once per material, plant and month;

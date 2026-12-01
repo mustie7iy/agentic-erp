@@ -2419,7 +2419,7 @@ plan's value or deviation (the consensus plan's approval is S2n2).
   run's month, the goods issues since its first day, never below nothing.
   Lines give `plan_quantity`, `plan_demand` and `order_demand`; problem
   `mrp.sop_plan_not_split` (a version reviewed before splits were kept);
-  migration 000532. **Acceptance:** an approved plan's months are demand,
+  migration 000540. **Acceptance:** an approved plan's months are demand,
   consumed by the orders of the same month and never counted twice; a run
   without the option, or of a company that fixed no version, plans as
   before; a finished run keeps the version and quantities it read.
