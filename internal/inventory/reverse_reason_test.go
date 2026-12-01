@@ -122,8 +122,11 @@ func TestReversalReasonRefused(t *testing.T) {
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			got := e.reverse(t, c.d, c.body, 422)
-			if got["code"] != c.code || field(got) != "reason_code" {
-				t.Errorf("got %v naming %v, want %s naming reason_code", got["code"], field(got), c.code)
+			if got["code"] != c.code {
+				t.Errorf("code: got %v, want %s", got["code"], c.code)
+			}
+			if field(got) != "reason_code" {
+				t.Errorf("field: got %v, want reason_code", field(got))
 			}
 		})
 	}
@@ -160,7 +163,11 @@ func TestReversalReasonPostsNothing(t *testing.T) {
 	scrap := e.item("2", "EA", map[string]any{"cost_center_id": e.c1, "reason_code": "0001"})
 	named := e.reverse(t, e.post(t, "551", scrap), `{"reason_code": "0010"}`, 200)
 	plain := e.reverse(t, e.post(t, "551", scrap), "", 200)
-	if got, want := e.entry(t, named), e.entry(t, plain); got != want || got == "none" {
+	got, want := e.entry(t, named), e.entry(t, plain)
+	if want == "none" {
+		t.Errorf("the reversal naming no reason: got no journal entry, want one")
+	}
+	if got != want {
 		t.Errorf("the reversal naming a reason: got %s, want %s as without one", got, want)
 	}
 	if got := e.valuation(t, e.bracket, e.p1); got != "10 EA 30.00 3.00/1" {

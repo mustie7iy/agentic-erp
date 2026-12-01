@@ -51,7 +51,7 @@ func (e env) reasonChanges(t *testing.T, id string) []string {
 // item, shown on the read, carried onto the line of the 701 or 702 it
 // posts and audited with the reason it replaced, by whom; an item it names
 // no reason for keeps its count's. A posted document's reasons are not
-// changed afterwards.
+// changed afterwards, and its material document is not reversed.
 func TestCountReasonAtPosting(t *testing.T) {
 	e := setupConfigured(t, withCountReasons, countPerms...)
 	e.post(t, "561", e.item("10", "EA", nil))
@@ -89,6 +89,18 @@ func TestCountReasonAtPosting(t *testing.T) {
 	}
 	if got := e.postReasons(t, id, 409, [2]any{1, "MISS"}); got["code"] != "inventory.count_invalid_status" {
 		t.Errorf("a posted document's reason changed: got %v, want inventory.count_invalid_status", got["code"])
+	}
+	// The count's document is not reversed, with a reason of its own or
+	// without (S1c5's reversal reason meets S2d3's rule): a new count
+	// corrects the stock.
+	loss := items[0]["material_document_id"].(string)
+	_, tag := e.Must(200, "GET", docs+"/"+loss, "", "")
+	status, got, _ := e.Do("POST", docs+"/"+loss+":reverse", `{"reason_code": "DMG"}`, tag)
+	if status != 409 {
+		t.Errorf("the loss reversed naming a reason: got status %d, want 409", status)
+	}
+	if got["code"] != "inventory.reverse_count" {
+		t.Errorf("the loss reversed naming a reason: got %v, want inventory.reverse_count", got["code"])
 	}
 }
 
