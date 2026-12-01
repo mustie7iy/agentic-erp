@@ -10,15 +10,19 @@
 #                                        directory, piece, cost; the piece
 #                                        is - (the whole package), I/K (part
 #                                        I of K), TestName (a test run alone,
-#                                        three times) or TestName#R (run R
-#                                        of 3 of a test run alone)
+#                                        three times), TestName#R (run R of
+#                                        3 of a test run alone) or
+#                                        TestName#once (a test of ONCE, run
+#                                        once)
 #   ci-shards.sh matrix                  race=[1,…] and coverage=[1,…] for
 #                                        GITHUB_OUTPUT (the jobs' matrices)
 #   ci-shards.sh check                   every package in exactly one shard
 #                                        (each part of a split one), every
 #                                        test function of a split package in
-#                                        exactly one piece, and ci.yml's
-#                                        coverage jobs equal to the plan
+#                                        exactly one piece, each test of
+#                                        ONCE run once and no other, and
+#                                        ci.yml's coverage jobs equal to
+#                                        the plan
 #   ci-shards.sh tests DIR PART PARTS    the test functions of one part
 #                                        (those not run alone)
 #   ci-shards.sh verify DIR PARTS [FLAG] the parts hold every test the
@@ -59,10 +63,25 @@
 # each run has the limit to itself: a run would have to grow to some 35
 # minutes, about three times the walkthrough's size then, before the
 # walkthrough itself needs splitting. Three runs in three processes still
-# run every test three times shuffled; what they give up is a second run
-# in the same process, which the walkthrough, a fresh database and a fresh
-# script each run, does not use. A piece run alone costs half as much
+# run a test three times shuffled; what they give up is a second run in
+# the same process, which the walkthrough, a fresh database and a fresh
+# script each run, does not use (since 2026-11-30 the walkthrough runs
+# once: below). A piece run alone costs half as much
 # again as its seconds, as a part does.
+#
+# Tests run once. ONCE lists, as "DIR TestName" entries separated by
+# commas, the tests the race plan runs once instead of three times: one
+# piece, TestName#once, `-count=1 -shuffle=on` under -race like every
+# other piece. It is the walkthrough alone (product owner 2026-11-30):
+# its test builds erp and erp-server with a plain `go build`, so under
+# `go test -race` only the test process, which starts them and reads
+# their output, is race-built, and its three runs were three identical
+# runs of binaries without the race detector (1497, 1830 and 2041 s in
+# PR #157's run 46191667623). A
+# test of ONCE needs a weight line of its own (it is run alone), and
+# `check` fails when it has none, when it is planned other than once, or
+# when a piece runs once that ONCE does not name: no other test can lose
+# its three runs by a change to the weights.
 #
 # The coverage plan deals whole packages to COVERAGE_SHARDS shards the same
 # way. ci.yml's coverage job restores one profile per shard, each in a step
@@ -83,7 +102,12 @@ DEFAULT="${CI_SHARDS_DEFAULT:-10}"
 SPLIT="${CI_SHARDS_SPLIT:-1200}"
 CAP="${CI_SHARDS_CAP:-2400}"
 COVERAGE_SHARDS="${CI_SHARDS_COVERAGE:-4}"
+# The script's tests set CI_SHARDS_ONCE, empty included, for their trees.
+ONCE="${CI_SHARDS_ONCE-cmd/erp TestWalkthrough}"
 export LC_ALL=C # one sort order on every machine: the plan must not differ between jobs
+# once_set is the awk that reads ONCE (passed as -v once) into single[], for
+# plan and check_plan alike.
+once_set='BEGIN { m = split(once, o, ","); for (i = 1; i <= m; i++) single[o[i]] = 1 }'
 
 # packages prints the directory of every package, relative to the root.
 packages() {
@@ -103,8 +127,9 @@ plan() {
   local mode="$1" pkgs
   case "$mode" in race | coverage) ;; *) echo "ci-shards: plan race|coverage" >&2; return 2 ;; esac
   pkgs="$(packages)" || return 1
-  awk -v mode="$mode" -v def="$DEFAULT" -v lim="$SPLIT" '
+  awk -v mode="$mode" -v def="$DEFAULT" -v lim="$SPLIT" -v once="$ONCE" '
     function count(cost) { return cost > lim ? int(cost / lim) + (int(cost / lim) * lim < cost) : 1 }
+    '"$once_set"'
     FNR == NR {
       if ($0 ~ /^#/) next
       if (NF == 2) w[$2] = $1
@@ -127,7 +152,8 @@ plan() {
       n = split(substr(alone[$1], 2), names, " ")
       for (j = 1; j <= n; j++) {
         c = 3 * t[$1 " " names[j]]
-        if (c > lim) for (i = 1; i <= 3; i++) printf "%.0f %s %s#%d\n", c / 3 * 1.5, $1, names[j], i
+        if (($1 " " names[j]) in single) printf "%.0f %s %s#once\n", c / 3 * 1.5, $1, names[j]
+        else if (c > lim) for (i = 1; i <= 3; i++) printf "%.0f %s %s#%d\n", c / 3 * 1.5, $1, names[j], i
         else printf "%.0f %s %s\n", c * 1.5, $1, names[j]
       }
     }' "$weights" - <<<"$pkgs" | sort -k1,1nr -k2,2 -k3,3 |
@@ -178,7 +204,8 @@ pattern() {
 
 # check_plan MODE fails unless every package is in exactly one shard, once
 # per piece, and every test function of a package in pieces in exactly one
-# of them, a test the weights run alone included.
+# of them, a test the weights run alone included; and, in the race plan,
+# each test of ONCE in one piece run once and no other test run once.
 check_plan() {
   local mode="$1" planned pkgs rc=0 dir parts name
   planned="$(plan "$mode")" || return 1
@@ -190,7 +217,9 @@ check_plan() {
   fi
   # Each (package, piece) once; a package whole or in pieces, not both;
   # its parts numbered 1..K; a test run alone in one piece or in runs 1..3.
-  if ! awk '{ seen[$2 " " $3]++ }
+  if ! awk -v mode="$mode" -v once="$ONCE" '
+      '"$once_set"'
+      { seen[$2 " " $3]++ }
       $3 == "-" { whole[$2] = 1; next }
       $3 ~ /^[0-9]+\/[0-9]+$/ {
         split($3, f, "/"); n[$2]++
@@ -198,15 +227,19 @@ check_plan() {
         k[$2] = f[2]; next
       }
       { name = $3; sub(/#.*/, "", name); pieced[$2] = 1
-        if ($3 == name) once[$2 " " name]++
+        if ($3 == name) together[$2 " " name]++
         else if ($3 ~ /#[123]$/) runs[$2 " " name]++
+        else if ($3 ~ /#once$/) alone1[$2 " " name]++
         else { print "run out of order: " $2 " " $3; bad = 1 } }
       END { for (x in seen) if (seen[x] != 1) { print "twice: " x; bad = 1 }
             for (p in whole) if ((p in n) || (p in pieced)) { print "whole and in pieces: " p; bad = 1 }
             for (p in n) if (n[p] != k[p]) { print "parts missing: " p; bad = 1 }
             for (p in pieced) if (!(p in n)) { print "no part for the other tests of: " p; bad = 1 }
-            for (x in once) if (x in runs) { print "run alone both ways: " x; bad = 1 }
+            for (x in together) if (x in runs) { print "run alone both ways: " x; bad = 1 }
             for (x in runs) if (runs[x] != 3) { print "runs missing: " x; bad = 1 }
+            # Defence in depth: plan writes #once only for a test of ONCE.
+            for (x in alone1) if (!(x in single) || (x in together) || (x in runs)) { print "run once but not of ONCE: " x; bad = 1 }
+            if (mode == "race") for (x in single) if (!(x in alone1)) { print "of ONCE but not run once (no weight line of its own?): " x; bad = 1 }
             exit bad }' <<<"$planned" >&2; then
     echo "ci-shards: the $mode plan repeats or misses a piece" >&2
     rc=1
@@ -273,7 +306,7 @@ run_race() {
   mine="$(awk -v n="$n" '$1 == n' <<<"$planned")"
   [ -n "$mine" ] || { echo "ci-shards: the race plan has no shard $n" >&2; return 1; }
   echo "shard $n of $(awk 'END {print $1}' <<<"$planned"):"
-  awk '{ p = $3; if (p ~ /\//) p = " part " p; else if (p ~ /#/) { sub(/#/, " run ", p); p = " " p " of 3" } else if (p != "-") p = " " p; else p = ""
+  awk '{ p = $3; if (p ~ /\//) p = " part " p; else if (p ~ /#once$/) { sub(/#once$/, "", p); p = " " p " once" } else if (p ~ /#/) { sub(/#/, " run ", p); p = " " p " of 3" } else if (p != "-") p = " " p; else p = ""
          printf "  %s%s (%s)\n", $2, p, $4 }' <<<"$mine"
   cd "$root"
   while read -r dir; do whole+=("./$dir"); done < <(awk '$3 == "-" {print $2}' <<<"$mine")
@@ -294,7 +327,7 @@ run_race() {
       if [ "${piece%/*}" = 1 ]; then verify_tests "$dir" "${piece#*/}" -race || rc=1; fi
       expr="$(pattern "$dir" "${piece%/*}" "${piece#*/}")" || { rc=1; continue; }
       ;;
-    *'#'*) expr="^${piece%#*}\$" count=1 ;;
+    *'#once' | *'#'[123]) expr="^${piece%#*}\$" count=1 ;;
     *) expr="^$piece\$" ;;
     esac
     go test -race -shuffle=on -count="$count" -timeout 45m -run "$expr" "./$dir" || rc=1
