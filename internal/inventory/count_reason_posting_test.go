@@ -59,8 +59,11 @@ func TestCountReasonAtPosting(t *testing.T) {
 	id := e.count(t, e.bracket, bolt, washer)["id"].(string)
 	e.enterReasons(t, id, 200, [3]string{"1", "7", "MISS"}, [3]string{"2", "0", ""}, [3]string{"3", "2", ""})
 	posted := e.postReasons(t, id, 200, [2]any{1, "DMG"}, [2]any{3, "FOUND"})
-	if want := "1 DMG Damaged []; 2 - []; 3 FOUND Found elsewhere []"; posted["status"] != "posted" || countReasonsOf(t, posted) != want {
-		t.Errorf("posted: got %v %s, want posted, %s", posted["status"], countReasonsOf(t, posted), want)
+	if posted["status"] != "posted" {
+		t.Errorf("posted: got status %v, want posted", posted["status"])
+	}
+	if got, want := countReasonsOf(t, posted), "1 DMG Damaged []; 2 - []; 3 FOUND Found elsewhere []"; got != want {
+		t.Errorf("posted reasons: got %s, want %s", got, want)
 	}
 	items := rows(t, posted, "items")
 	for _, c := range []struct {
@@ -115,8 +118,11 @@ func TestCountReasonAtPostingRefused(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			got := e.postReasons(t, id, 422, c.named...)
-			if got["code"] != c.code || field(got) != c.field {
-				t.Errorf("got %v, want %s at %s", got, c.code, c.field)
+			if got["code"] != c.code {
+				t.Errorf("code: got %v, want %s", got["code"], c.code)
+			}
+			if field(got) != c.field {
+				t.Errorf("field: got %s, want %s", field(got), c.field)
 			}
 		})
 	}
@@ -147,12 +153,20 @@ func TestCountReasonAtPostingRequired(t *testing.T) {
 	id := e.counted(t, []string{mustMaterial(t, e)}, "3")
 	pending := e.counted(t, []string{mustMaterial(t, e)}, "50")
 	e.requireGainReasons(t)
-	if got := e.postReasons(t, id, 200, [2]any{1, "FOUND"}); got["status"] != "posted" || countReasonsOf(t, got) != "1 FOUND Found elsewhere []" {
-		t.Errorf("a required reason named at posting: got %v %s, want posted naming FOUND", got["status"], countReasonsOf(t, got))
+	const named = "1 FOUND Found elsewhere []"
+	got := e.postReasons(t, id, 200, [2]any{1, "FOUND"})
+	if got["status"] != "posted" {
+		t.Errorf("a required reason named at posting: got status %v, want posted", got["status"])
 	}
-	got := e.postReasons(t, pending, 200, [2]any{1, "FOUND"})
-	if got["status"] != "pending_approval" || countReasonsOf(t, got) != "1 FOUND Found elsewhere []" {
-		t.Fatalf("above the tolerance: got %v %s, want pending_approval naming FOUND", got["status"], countReasonsOf(t, got))
+	if r := countReasonsOf(t, got); r != named {
+		t.Errorf("a required reason named at posting: got %s, want %s", r, named)
+	}
+	got = e.postReasons(t, pending, 200, [2]any{1, "FOUND"})
+	if got["status"] != "pending_approval" {
+		t.Fatalf("above the tolerance: got status %v, want pending_approval", got["status"])
+	}
+	if r := countReasonsOf(t, got); r != named {
+		t.Errorf("above the tolerance: got %s, want %s", r, named)
 	}
 	e.Approve(t, pending)
 	after, _ := e.Must(200, "GET", counts+"/"+pending, "", "")

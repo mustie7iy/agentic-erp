@@ -25,11 +25,11 @@ import (
 // line or, not later, the part no stock holds. A part on the requested
 // date's line (not later, or later on a day the order's requested date,
 // requested, has since reached, as OrderItem.later reads it, so it is
-// treated as not later from here on) rests on the lead time only as far as the stock
-// does not reach (reach, nil: not known) what is kept, so stock that
-// arrived since takes its place, as S2j2 has it; a later line stays as it
-// is, since bringing it forward as stock arrives is a recheck, Later.
-// What is delivered stays confirmed: the quantity is never below it
+// treated as not later from here on) rests on the lead time only as far as
+// the stock does not reach (reach, nil: not known) what is kept, so stock
+// that arrived since takes its place, as S2j2 has it; a later line stays
+// as it is, since bringing it forward as stock arrives is a recheck,
+// Later. What is delivered stays confirmed: the quantity is never below it
 // (notBelowDelivered), and it is taken from the earliest line.
 func keptPromise(it OrderItem, quantity, reach *big.Rat, requested *time.Time) (*big.Rat, *LeadPart) {
 	if it.Confirmed == nil {

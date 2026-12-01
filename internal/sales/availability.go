@@ -403,17 +403,17 @@ func (s stockLeft) allocate(p plan, leads map[uuid.UUID]leadTime, requested *tim
 // item's unit and rounded down to its decimals, and at most its quantity;
 // all of it when the material has a lead time (hasLead) that the order's
 // date reaches, or that its company confirms on a later day (S2j3), what
-// the stock does not reach resting on the lead time. An item checked
-// again for its requested date alone (held, S2j4) is confirmed again by
-// redated; any other, at its confirmation or when a change adds it or
-// changes its quantity, keeps what it had promised up to its quantity,
-// each schedule line on its day, and has only the rest checked
-// (keptPromise, rest; product owner 2026-11-30), its part on the lead
-// time later only while its day is after the order's requested delivery
-// date (requested, nil for none), as its schedule lines read it. In a unit that is no
-// longer the material's nothing more is promised. What it promises, on
-// the lead time too, is counted out of what is available, so later items
-// take no stock it was promised.
+// the stock does not reach resting on the lead time. An item checked again
+// for its requested date alone (held, S2j4) is confirmed again by redated;
+// any other, at its confirmation or when a change adds it or changes its
+// quantity, keeps what it had promised up to its quantity, each schedule
+// line on its day, and has only the rest checked (keptPromise, rest;
+// product owner 2026-11-30), its part on the lead time later only while
+// its day is after the order's requested delivery date (requested, nil for
+// none), as its schedule lines read it. In a unit that is no longer the
+// material's nothing more is promised. What it promises, on the lead time
+// too, is counted out of what is available, so later items take no stock
+// it was promised.
 func (s stockLeft) confirm(it OrderItem, m materials.Material, lt leadTime, hasLead, held bool, requested *time.Time) promise {
 	quantity := money.ParseRat(it.Quantity)
 	p := promise{item: it, material: *it.MaterialID, before: it.Confirmed}

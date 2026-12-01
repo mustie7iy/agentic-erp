@@ -116,27 +116,27 @@ func TestRaiseAndRedate(t *testing.T) {
 		return &d
 	}
 	for _, c := range []struct {
-		name string
-		at   time.Time
-		date string
-		want string
+		name       string
+		at         time.Time
+		date       string
+		want, lead string
 	}{
-		{"on the day, asked for sooner", checkedOn, "2099-01-04", "13 BOX: 1:2099-01-04 10 BOX + 2:2099-01-11 3 BOX"},
-		{"on the 9th, asked for after the later line", time.Date(2099, 1, 9, 12, 0, 0, 0, time.UTC), "2099-01-15", "12 BOX: 1:2099-01-15 12 BOX"},
+		{"on the day, asked for sooner", checkedOn, "2099-01-04", "13 BOX: 1:2099-01-04 10 BOX + 2:2099-01-11 3 BOX", "3 BOX until 2099-01-11"},
+		{"on the 9th, asked for after the later line", time.Date(2099, 1, 9, 12, 0, 0, 0, time.UTC), "2099-01-15", "12 BOX: 1:2099-01-15 12 BOX",
+			"2 BOX until 2099-01-11"},
 		{"on the 9th, asked for after the lead time from the 9th", time.Date(2099, 1, 9, 12, 0, 0, 0, time.UTC), "2099-01-20",
-			"13 BOX: 1:2099-01-20 13 BOX; 3 BOX until 2099-01-19"},
+			"13 BOX: 1:2099-01-20 13 BOX", "3 BOX until 2099-01-19"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			e := confirmingLater(t)
 			id := e.askedFor(t, "2099-01-05", e.ofMaterial(e.bracket, "12 BOX"))
 			e.confirmedOn(t, id)
 			o := e.changedAt(t, c.at, id, sales.OrderChangeInput{Items: boxes("13"), DeliveryDateSet: true, DeliveryDate: day(c.date)})
-			got := confirmedOf(t, o) + ": " + linesOf(t, o)
-			if strings.Contains(c.want, ";") {
-				got += "; " + onLeadOf(t, o)
+			if got := confirmedOf(t, o) + ": " + linesOf(t, o); got != c.want {
+				t.Errorf("schedule lines: got %s, want %s", got, c.want)
 			}
-			if got != c.want {
-				t.Errorf("got %s, want %s", got, c.want)
+			if got := onLeadOf(t, o); got != c.lead {
+				t.Errorf("on the lead time: got %s, want %s", got, c.lead)
 			}
 		})
 	}

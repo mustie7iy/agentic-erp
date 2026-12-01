@@ -486,7 +486,7 @@ the product owner).
   names none of its own; a type's `reason_required` does not bind it
   (S1c5 since: a reversal may name its own, which its type may require). Its
   lines' descriptions come from the original type's list
-  (`Document.reasonType`).
+  (`Document.originalType`).
 - People only: `createMaterialDocument` is `x-agent: false` already; no
   new operation.
 - Walkthrough step 125, `step_goods_movements`, extended

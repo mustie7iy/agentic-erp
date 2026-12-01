@@ -57,10 +57,17 @@ func differenceType(book string, counted *big.Rat) string {
 // countReason checks the reason an item's count names (field in the
 // request): none on a count equal to the book (422
 // inventory.reason_without_difference), and otherwise as a goods movement
-// of the difference's type checks it (movementReason).
+// of the difference's type checks it (movementReason). A missing reason
+// the type requires is refused naming the item and its difference, which
+// a count's user knows, rather than only the movement type.
 func countReason(field string, d CountDocument, it CountItem, counted *big.Rat, code *string, inv config.Inventory) error {
 	mt := differenceType(it.Book, counted)
-	if mt != "" {
+	switch {
+	case mt != "" && code == nil && inv.ReasonRequired(mt):
+		return problem.Invalid("inventory.movement_reason_required", field, fmt.Sprintf("Item %d of count document %s differs from its book "+
+			"(movement type %s), which requires a reason, given as %s (inventory.movement_types[].reason_required of the configuration).",
+			it.ItemNo, d.Number, mt, field))
+	case mt != "":
 		return movementReason(mt, field, code, inv)
 	}
 	if code != nil {
