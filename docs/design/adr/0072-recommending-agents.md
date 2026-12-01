@@ -1837,10 +1837,6 @@ back from the day it is needed. Decided by default:
   lots with a planned delivery time of 2 days at P100, the order naming
   `Order by 2026-11-16`. Tests `TestReviewOrderBy`,
   `TestReviewOrderByRequisitionDay`.
-- **Integration (batch 106S)**: `closeOutboundDeliveryShort` (S2b6) is
-  on the demand forecasting agent's never list, which its test's
-  `OutboundDelivery` pattern requires; every other agent's tools are
-  reads alone (each `TestNever`), so none can close a delivery short.
 
 ### S2m, the demand forecasting agent (plan-supply-chain.md §S2m, 2026-11-22)
 
@@ -1922,6 +1918,11 @@ back from the day it is needed. Decided by default:
   refused (403); Mira accepts, which moves nothing.
 - No migration, no new permission, event or problem code; the two
   filters are the one contract change.
+- **Integration (batch 106S)**: `closeOutboundDeliveryShort` (S2b6) is
+  on this agent's never list, which its test's `OutboundDelivery`
+  pattern requires; every other agent's tools are reads and its own
+  proposal (its `TestNever` or `TestTools`), so no agent can close a
+  delivery short.
 
 ### T56j1, the controlling agent (ADR-0050 §12, 2026-11-26)
 
