@@ -49,8 +49,9 @@ workflow() { # workflow N... writes a ci.yml restoring the shards N...
 }
 workflow 1 2 3 4
 
+# The trees here have no walkthrough: ONCE is empty unless a test sets it.
 shards() {
-  env CI_SHARDS_ROOT="$tree" CI_SHARDS_PACKAGES="$work/packages" CI_SHARDS_WEIGHTS="$work/weights" "$root/scripts/ci-shards.sh" "$@"
+  env CI_SHARDS_ONCE= CI_SHARDS_ROOT="$tree" CI_SHARDS_PACKAGES="$work/packages" CI_SHARDS_WEIGHTS="$work/weights" "$root/scripts/ci-shards.sh" "$@"
 }
 # is NAME GOT WANT
 is() {
@@ -137,7 +138,7 @@ printf 'package walk\n\nfunc TestA(t *testing.T) {}\nfunc TestB(t *testing.T) {}
 printf '%s\n' api internal/walk >"$work/walk-packages"
 printf '%s\n' "# seconds package [test]" "100 internal/walk" "500 internal/walk TestStory" "50 internal/walk TestA" "300 api" >"$work/walk-weights"
 walk() {
-  env CI_SHARDS_ROOT="$tree" CI_SHARDS_PACKAGES="$work/walk-packages" CI_SHARDS_WEIGHTS="$work/walk-weights" CI_SHARDS_CAP=900 "$root/scripts/ci-shards.sh" "$@"
+  env CI_SHARDS_ONCE="${ONCE-}" CI_SHARDS_ROOT="$tree" CI_SHARDS_PACKAGES="$work/walk-packages" CI_SHARDS_WEIGHTS="$work/walk-weights" CI_SHARDS_CAP=900 "$root/scripts/ci-shards.sh" "$@"
 }
 walkplan="$(walk plan race)"
 # TestStory 3 x 500 > 1200: three runs of 750 (half as much again); TestA
@@ -178,6 +179,38 @@ refuses "a test no piece holds still fails the shard" "^TestNew\$" walkghost
 echo "70 internal/walk TestGone" >>"$work/walk-weights"
 refuses "a test run alone that the package does not have fails the check" "internal/walk has no test TestGone, which the weights run alone" walk check
 sed -i.bak '/TestGone/d' "$work/walk-weights"
+
+# A test of ONCE (the walkthrough since 2026-11-30): one piece of one run,
+# costing one run apart, and every other test still three runs: the go
+# tests of every shard together run TestStory once and each other piece
+# three times.
+export ONCE="internal/walk TestStory"
+oncewalk="$(walk plan race)"
+is "a test of ONCE is one piece of one run" "$(awk '$2 == "internal/walk" {print $3 ":" $4}' <<<"$oncewalk" | sort | paste -sd' ' -)" \
+  "1/1:45 TestA:225 TestStory#once:750"
+is "the check passes with a test run once" "$(walk check)" "ci-shards: 2 packages, each in one race shard of 3 and one coverage shard of 4"
+: >"$work/calls"
+for n in $(awk '{print $1}' <<<"$oncewalk" | sort -un); do
+  PATH="$work/walkbin:$PATH" GO_CALLS="$work/calls" walk run race "$n" >/dev/null
+done
+is "every shard's go tests: the test of ONCE once, every other piece three times" "$(sort "$work/calls" | paste -sd'|' -)" \
+  "test -race -shuffle=on -count=1 -timeout 45m -run ^TestStory\$ ./internal/walk|test -race -shuffle=on -count=3 -timeout 45m -p 2 ./api|test -race -shuffle=on -count=3 -timeout 45m -run ^(TestB|TestC)\$ ./internal/walk|test -race -shuffle=on -count=3 -timeout 45m -run ^TestA\$ ./internal/walk"
+is "a run once is listed as such" "$(PATH="$work/walkbin:$PATH" GO_CALLS=/dev/null walk run race "$(awk '$3 == "TestStory#once" {print $1}' <<<"$oncewalk")" | grep -F TestStory)" \
+  "  internal/walk TestStory once (750)"
+ONCE="internal/walk TestB"
+refuses "a test of ONCE without a weight line of its own fails the check" "of ONCE but not run once .*: internal/walk TestB" walk check
+ONCE="internal/walk TestStory,internal/gone TestX"
+refuses "a test of ONCE in no package fails the check" "of ONCE but not run once .*: internal/gone TestX" walk check
+ONCE="internal/walk TestStory,internal/walk TestA"
+is "ONCE takes several tests" "$(walk plan race | awk '$3 ~ /#once$/ {print $3}' | sort | paste -sd' ' -)" "TestA#once TestStory#once"
+unset ONCE
+# Unset, ONCE is the walkthrough.
+mkdir -p "$tree/cmd/erp"
+printf 'package main\n\nfunc TestWalkthrough(t *testing.T) {}\nfunc TestOther(t *testing.T) {}\n' >"$tree/cmd/erp/a_test.go"
+echo cmd/erp >"$work/erp-packages"
+printf '%s\n' "1600 cmd/erp TestWalkthrough" "1980 cmd/erp" >"$work/erp-weights"
+is "by default the walkthrough runs once" "$(env -u CI_SHARDS_ONCE CI_SHARDS_ROOT="$tree" CI_SHARDS_PACKAGES="$work/erp-packages" CI_SHARDS_WEIGHTS="$work/erp-weights" "$root/scripts/ci-shards.sh" plan race | awk '{print $3 ":" $4}' | sort | paste -sd' ' -)" \
+  "1/1:1710 TestWalkthrough#once:2400"
 printf 'package walk\n\nfunc TestA(t *testing.T) {}\nfunc TestStory(t *testing.T) {}\n' >"$tree/internal/walk/a_test.go"
 refuses "a package with no test left for its part fails the check" "part 1 of 1 of internal/walk has no test" walk check
 
@@ -192,6 +225,22 @@ refuses "a plan of more shards than profiles fails the gate" "no profile at $wor
 mv "$work/profiles/shard-3.profile" "$work/profiles/kept"
 refuses "a shard whose profile is missing fails the gate" "no profile at $work/profiles/shard-3.profile" gate
 refuses "the gate needs the profiles' directory" "COVERAGE_DIR" shards gate
+
+# The race runs of the whole suite outside the shards, the full form of
+# scripts/ci-local.sh and weekly.yml's shuffle job, hold the walkthrough
+# as the plan's ONCE does: the suite three times without it, then it once.
+for f in scripts/ci-local.sh .github/workflows/weekly.yml; do
+  is "$f: one run of three, without the walkthrough" "$(grep -F -- '-count=3' "$root/$f" | grep -cF -- "-skip '^TestWalkthrough\$' ./...")" 1
+  is "$f: no other run of three" "$(grep -cF -- '-count=3' "$root/$f")" 1
+  is "$f: the walkthrough once" "$(grep -F -- '-race -shuffle=on -count=1' "$root/$f" | grep -cF -- "-run '^TestWalkthrough\$' ./cmd/erp")" 1
+done
+# ci-local.sh: both in the full form's branch, where the race step was.
+is "ci-local.sh: the run of three and the walkthrough once in the full form" \
+  "$(awk '/^if \[ "\$form" = full \]; then$/ { f = 1; next } f && /^else$/ { exit } f && /-race -shuffle=on -count=[13] / { n++ } END { print n + 0 }' "$root/scripts/ci-local.sh")" 2
+# weekly.yml: the walkthrough's step runs after a failed suite too, as it
+# did when it was part of it.
+is "weekly.yml: the walkthrough after a failed suite too" \
+  "$(grep -A1 -F -- '- name: The walkthrough, once' "$root/.github/workflows/weekly.yml" | grep -cF 'if: ${{ !cancelled() }}')" 1
 
 refuses "a mode the plan does not know" "plan race\|coverage" shards plan fast
 refuses "no command" "usage: ci-shards.sh" shards
