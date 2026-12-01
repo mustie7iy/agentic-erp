@@ -205,8 +205,13 @@ step tracker go test -count=1 ./docs
 # that on a busy machine without hanging. By batch 6 (2026-10-22) the
 # ledger and payments packages took over 30 minutes for their three runs on
 # a loaded machine, so the limit, which only guards against a hang, is 60.
+# The walkthrough (cmd/erp's TestWalkthrough) runs once, apart, as in
+# GitHub's race jobs (scripts/ci-shards.sh's ONCE, product owner
+# 2026-11-30): it builds erp and erp-server without the race detector, so
+# its three runs were three identical runs of the same binaries.
 if [ "$form" = full ]; then
-  step race go test -race -shuffle=on -count=3 -timeout 60m ./...
+  step race go test -race -shuffle=on -count=3 -timeout 60m -skip '^TestWalkthrough$' ./...
+  step walkthrough go test -race -shuffle=on -count=1 -timeout 60m -run '^TestWalkthrough$' ./cmd/erp
 else
   # The light form's one run of the suite (see the top): GitHub's race jobs
   # hold the race detector and the order, so these hold this platform, the
