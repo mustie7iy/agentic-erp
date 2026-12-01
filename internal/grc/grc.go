@@ -6,7 +6,9 @@
 // what they saw, recorded once and never changed (ADR-0078 §3). A
 // control is linked to a permission, a segregation-of-duties rule or a
 // configuration path, and the matrix says on read whether each link
-// still holds (ADR-0078 §7, §8).
+// still holds (ADR-0078 §7, §8). A control's owner signs it off for the
+// period its frequency gives, a person's statement as a test is, and
+// withdraws a sign-off only with a reason (ADR-0078 §14).
 //
 // The context is a leaf (ADR-0078 §1): it reads the identity context
 // and the active configuration through its ports (People, Access,
@@ -40,6 +42,12 @@ func init() {
 	// A second active link of a control to a target (ADR-0078 §7).
 	problem.RegisterConstraint("control_link_once", func() *problem.Problem {
 		return problem.Conflict("grc.control_link_exists", "The control is already linked to this; a control has one link to a target.")
+	})
+	// A second sign-off of a control's period while one stands
+	// (ADR-0078 §14).
+	problem.RegisterConstraint("control_sign_off_once", func() *problem.Problem {
+		return problem.Conflict("grc.control_signed_off",
+			"The control is signed off for this period already; withdraw that sign-off with a reason to sign it off again.")
 	})
 }
 
@@ -78,7 +86,10 @@ var (
 
 // Control is a row of grc.control with its last test: the one with the
 // latest test date, the one recorded last among several of one date; nil
-// while the control was never tested.
+// while the control was never tested. CurrentPeriod is the period its
+// owner signs it off for now, by its frequency, and CurrentSignedOff
+// whether a sign-off stands for it; LastSignOff is the latest that
+// stands, nil while none does (ADR-0078 §14).
 type Control struct {
 	ID        uuid.UUID
 	Code      string
@@ -97,6 +108,9 @@ type Control struct {
 	UpdatedAt           time.Time
 	UpdatedBy           uuid.UUID
 	LastTest            *Test
+	CurrentPeriod       Period
+	CurrentSignedOff    bool
+	LastSignOff         *SignOff
 }
 
 // Test is a row of grc.control_test with its control's code.
@@ -112,32 +126,72 @@ type Test struct {
 }
 
 // controlSelect reads controls under the alias c, each with its last
-// test under t (control_test_latest reads it first). The test's id is
-// test_id there, so a list's keyset finds one id, the control's.
+// test under t (control_test_latest reads it first), its current
+// sign-off period under cp (its kind by grc.sign_off_period_kind, the one
+// rule of which period a frequency is signed off for), whether a
+// sign-off stands for it under cs (control_sign_off_once reads it), and
+// its latest standing sign-off under s (control_sign_off_latest). The
+// test's and the sign-off's ids are test_id and sign_off_id there, so a
+// list's keyset finds one id, the control's.
 const controlSelect = `SELECT c.id, c.code, c.objective, c.process, c.owner_id, c.frequency, c.nature, c.status, c.framework_references,
-		c.version, c.created_at, c.created_by, c.updated_at, c.updated_by, t.test_id, t.tested_on, t.result, t.note, t.tested_by, t.recorded_at
+		c.version, c.created_at, c.created_by, c.updated_at, c.updated_by, t.test_id, t.tested_on, t.result, t.note, t.tested_by, t.recorded_at,
+		cp.kind, cp.start, cs.signed, s.sign_off_id, s.period_kind, s.period_start, s.conclusion, s.comment, s.signed_by, s.signed_at, s.version
 	FROM grc.control c LEFT JOIN LATERAL (
 		SELECT ct.id AS test_id, ct.tested_on, ct.result, ct.note, ct.tested_by, ct.created_at AS recorded_at
 		FROM grc.control_test ct WHERE ct.tenant_id = c.tenant_id AND ct.control_id = c.id
-		ORDER BY ct.tested_on DESC, ct.id DESC LIMIT 1) t ON true`
+		ORDER BY ct.tested_on DESC, ct.id DESC LIMIT 1) t ON true
+	CROSS JOIN LATERAL (SELECT k.kind, date_trunc(k.kind, current_date::timestamp)::date AS start
+		FROM (SELECT grc.sign_off_period_kind(c.frequency) AS kind) k) cp
+	CROSS JOIN LATERAL (SELECT EXISTS (SELECT 1 FROM grc.control_sign_off so WHERE so.tenant_id = c.tenant_id AND so.control_id = c.id
+		AND so.status = 'signed' AND so.period_kind = cp.kind AND so.period_start = cp.start) AS signed) cs
+	LEFT JOIN LATERAL (
+		SELECT so.id AS sign_off_id, so.period_kind, so.period_start, so.conclusion, so.comment, so.signed_by, so.created_at AS signed_at, so.version
+		FROM grc.control_sign_off so WHERE so.tenant_id = c.tenant_id AND so.control_id = c.id AND so.status = 'signed'
+		ORDER BY so.period_start DESC, so.id DESC LIMIT 1) s ON true`
+
+// lastTest is a control's last test as controlSelect reads it: all nil
+// while the control was never tested.
+type lastTest struct {
+	id       *uuid.UUID
+	testedOn *time.Time
+	result   *string
+	note     *string
+	testedBy *uuid.UUID
+	recorded *time.Time
+}
+
+// lastSignOff is a control's latest standing sign-off as controlSelect
+// reads it: all nil while none stands.
+type lastSignOff struct {
+	id         *uuid.UUID
+	kind       *string
+	start      *time.Time
+	conclusion *string
+	comment    *string
+	signedBy   *uuid.UUID
+	signedAt   *time.Time
+	version    *int32
+}
 
 func scanControl(row pgx.Row) (Control, error) {
 	var (
-		c        Control
-		testID   *uuid.UUID
-		testedOn *time.Time
-		result   *string
-		note     *string
-		testedBy *uuid.UUID
-		recorded *time.Time
+		c Control
+		t lastTest
+		s lastSignOff
 	)
 	if err := row.Scan(&c.ID, &c.Code, &c.Objective, &c.Process, &c.OwnerID, &c.Frequency, &c.Nature, &c.Status, &c.FrameworkReferences,
-		&c.Version, &c.CreatedAt, &c.CreatedBy, &c.UpdatedAt, &c.UpdatedBy, &testID, &testedOn, &result, &note, &testedBy, &recorded); err != nil {
+		&c.Version, &c.CreatedAt, &c.CreatedBy, &c.UpdatedAt, &c.UpdatedBy, &t.id, &t.testedOn, &t.result, &t.note, &t.testedBy, &t.recorded,
+		&c.CurrentPeriod.Kind, &c.CurrentPeriod.Start, &c.CurrentSignedOff,
+		&s.id, &s.kind, &s.start, &s.conclusion, &s.comment, &s.signedBy, &s.signedAt, &s.version); err != nil {
 		return Control{}, errs.Wrapf(err, "scan control")
 	}
-	if testID != nil {
-		c.LastTest = &Test{ID: *testID, ControlID: c.ID, ControlCode: c.Code, TestedOn: *testedOn, Result: *result, Note: *note,
-			TestedBy: *testedBy, CreatedAt: *recorded}
+	if t.id != nil {
+		c.LastTest = &Test{ID: *t.id, ControlID: c.ID, ControlCode: c.Code, TestedOn: *t.testedOn, Result: *t.result, Note: *t.note,
+			TestedBy: *t.testedBy, CreatedAt: *t.recorded}
+	}
+	if s.id != nil {
+		c.LastSignOff = &SignOff{ID: *s.id, ControlID: c.ID, ControlCode: c.Code, Period: Period{Kind: *s.kind, Start: *s.start},
+			Conclusion: *s.conclusion, Comment: *s.comment, Status: Signed, SignedBy: *s.signedBy, SignedAt: *s.signedAt, Version: *s.version}
 	}
 	return c, nil
 }

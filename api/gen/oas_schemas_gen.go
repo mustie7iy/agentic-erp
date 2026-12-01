@@ -29708,6 +29708,7 @@ func (*ConflictHeaders) createConsolidationRunRes()                      {}
 func (*ConflictHeaders) createContractRes()                              {}
 func (*ConflictHeaders) createControlLinkRes()                           {}
 func (*ConflictHeaders) createControlRes()                               {}
+func (*ConflictHeaders) createControlSignOffRes()                        {}
 func (*ConflictHeaders) createControlTestRes()                           {}
 func (*ConflictHeaders) createCostCenterRes()                            {}
 func (*ConflictHeaders) createCreditLimitRes()                           {}
@@ -30061,6 +30062,7 @@ func (*ConflictHeaders) updateYearCloseTaskRes()                         {}
 func (*ConflictHeaders) uploadMemoRecordsRes()                           {}
 func (*ConflictHeaders) verifyAuditChainRes()                            {}
 func (*ConflictHeaders) withdrawChangeRequestRes()                       {}
+func (*ConflictHeaders) withdrawControlSignOffRes()                      {}
 func (*ConflictHeaders) withdrawOutgoingEInvoiceTaxDataRes()             {}
 func (*ConflictHeaders) withdrawTaxReturnRes()                           {}
 
@@ -34542,6 +34544,16 @@ type Control struct {
 	// The control's last test: the one with the latest test date, the one recorded last among several of
 	// one date. Absent while the control was never tested.
 	LastTest OptControlTest `json:"last_test"`
+	// The period the control is signed off for now (ADR-0078 §14): the month (`2026-11`), quarter
+	// (`2026-Q4`) or year (`2026`) of the database's date today, by the control's frequency: a month for a
+	// control performed continuously, daily, weekly or monthly, a quarter for a quarterly one, a year for
+	// a yearly or ad hoc one.
+	CurrentPeriod string `json:"current_period"`
+	// Whether a sign-off of the control's owner stands for `current_period`.
+	CurrentPeriodSignedOff bool `json:"current_period_signed_off"`
+	// The control's latest sign-off that stands (not withdrawn): the one of the latest period, the one
+	// signed last among several periods of one start. Absent while none stands.
+	LastSignOff OptControlSignOff `json:"last_sign_off"`
 }
 
 // GetID returns the value of ID.
@@ -34624,6 +34636,21 @@ func (s *Control) GetLastTest() OptControlTest {
 	return s.LastTest
 }
 
+// GetCurrentPeriod returns the value of CurrentPeriod.
+func (s *Control) GetCurrentPeriod() string {
+	return s.CurrentPeriod
+}
+
+// GetCurrentPeriodSignedOff returns the value of CurrentPeriodSignedOff.
+func (s *Control) GetCurrentPeriodSignedOff() bool {
+	return s.CurrentPeriodSignedOff
+}
+
+// GetLastSignOff returns the value of LastSignOff.
+func (s *Control) GetLastSignOff() OptControlSignOff {
+	return s.LastSignOff
+}
+
 // SetID sets the value of ID.
 func (s *Control) SetID(val uuid.UUID) {
 	s.ID = val
@@ -34702,6 +34729,21 @@ func (s *Control) SetFrameworkReferences(val []string) {
 // SetLastTest sets the value of LastTest.
 func (s *Control) SetLastTest(val OptControlTest) {
 	s.LastTest = val
+}
+
+// SetCurrentPeriod sets the value of CurrentPeriod.
+func (s *Control) SetCurrentPeriod(val string) {
+	s.CurrentPeriod = val
+}
+
+// SetCurrentPeriodSignedOff sets the value of CurrentPeriodSignedOff.
+func (s *Control) SetCurrentPeriodSignedOff(val bool) {
+	s.CurrentPeriodSignedOff = val
+}
+
+// SetLastSignOff sets the value of LastSignOff.
+func (s *Control) SetLastSignOff(val OptControlSignOff) {
+	s.LastSignOff = val
 }
 
 // Record a control in the control library. It is created `active`.
@@ -35390,6 +35432,349 @@ func (s *ControlPage) SetNextPageToken(val OptString) {
 }
 
 func (*ControlPage) listControlsRes() {}
+
+// A control signed off by its owner for a period (grc, ADR-0078 §14). It is withdrawn once, with a
+// reason, and never deleted.
+// Ref: #/components/schemas/ControlSignOff
+type ControlSignOff struct {
+	// Identifier (UUIDv7).
+	ID uuid.UUID `json:"id"`
+	// The control signed off (`GET /v1/controls/{id}`).
+	ControlID uuid.UUID `json:"control_id"`
+	// The control's code.
+	ControlCode string `json:"control_code"`
+	// The period signed off: a month (`2026-11`), a quarter (`2026-Q4`) or a year (`2026`).
+	Period string `json:"period"`
+	// The period's first day.
+	PeriodStart time.Time `json:"period_start"`
+	// The period's last day.
+	PeriodEnd time.Time `json:"period_end"`
+	// The owner's conclusion. Open enumeration: clients must accept and preserve values not listed here;
+	// values may be added within /v1.
+	Conclusion string `json:"conclusion"`
+	// The owner's comment.
+	Comment string `json:"comment"`
+	// `signed`, or `withdrawn` for good (`withdrawControlSignOff`). Open enumeration: clients must accept
+	// and preserve values not listed here; values may be added within /v1.
+	Status string `json:"status"`
+	// The control's owner who signed it off (`GET /v1/principals/{id}`).
+	SignedBy uuid.UUID `json:"signed_by"`
+	// The signer's name, as it is now.
+	SignedByName string `json:"signed_by_name"`
+	// When it was signed off (UTC).
+	SignedAt time.Time `json:"signed_at"`
+	// Why it was withdrawn; absent while it stands.
+	WithdrawalReason OptString `json:"withdrawal_reason"`
+	// Who withdrew it (`GET /v1/principals/{id}`); absent while it stands.
+	WithdrawnBy OptUUID `json:"withdrawn_by"`
+	// The name of who withdrew it, as it is now; absent while it stands.
+	WithdrawnByName OptString `json:"withdrawn_by_name"`
+	// When it was withdrawn (UTC); absent while it stands.
+	WithdrawnAt OptDateTime `json:"withdrawn_at"`
+	// The sign-off's version, the ETag `withdrawControlSignOff` takes; a withdrawal moves it.
+	Version int32 `json:"version"`
+}
+
+// GetID returns the value of ID.
+func (s *ControlSignOff) GetID() uuid.UUID {
+	return s.ID
+}
+
+// GetControlID returns the value of ControlID.
+func (s *ControlSignOff) GetControlID() uuid.UUID {
+	return s.ControlID
+}
+
+// GetControlCode returns the value of ControlCode.
+func (s *ControlSignOff) GetControlCode() string {
+	return s.ControlCode
+}
+
+// GetPeriod returns the value of Period.
+func (s *ControlSignOff) GetPeriod() string {
+	return s.Period
+}
+
+// GetPeriodStart returns the value of PeriodStart.
+func (s *ControlSignOff) GetPeriodStart() time.Time {
+	return s.PeriodStart
+}
+
+// GetPeriodEnd returns the value of PeriodEnd.
+func (s *ControlSignOff) GetPeriodEnd() time.Time {
+	return s.PeriodEnd
+}
+
+// GetConclusion returns the value of Conclusion.
+func (s *ControlSignOff) GetConclusion() string {
+	return s.Conclusion
+}
+
+// GetComment returns the value of Comment.
+func (s *ControlSignOff) GetComment() string {
+	return s.Comment
+}
+
+// GetStatus returns the value of Status.
+func (s *ControlSignOff) GetStatus() string {
+	return s.Status
+}
+
+// GetSignedBy returns the value of SignedBy.
+func (s *ControlSignOff) GetSignedBy() uuid.UUID {
+	return s.SignedBy
+}
+
+// GetSignedByName returns the value of SignedByName.
+func (s *ControlSignOff) GetSignedByName() string {
+	return s.SignedByName
+}
+
+// GetSignedAt returns the value of SignedAt.
+func (s *ControlSignOff) GetSignedAt() time.Time {
+	return s.SignedAt
+}
+
+// GetWithdrawalReason returns the value of WithdrawalReason.
+func (s *ControlSignOff) GetWithdrawalReason() OptString {
+	return s.WithdrawalReason
+}
+
+// GetWithdrawnBy returns the value of WithdrawnBy.
+func (s *ControlSignOff) GetWithdrawnBy() OptUUID {
+	return s.WithdrawnBy
+}
+
+// GetWithdrawnByName returns the value of WithdrawnByName.
+func (s *ControlSignOff) GetWithdrawnByName() OptString {
+	return s.WithdrawnByName
+}
+
+// GetWithdrawnAt returns the value of WithdrawnAt.
+func (s *ControlSignOff) GetWithdrawnAt() OptDateTime {
+	return s.WithdrawnAt
+}
+
+// GetVersion returns the value of Version.
+func (s *ControlSignOff) GetVersion() int32 {
+	return s.Version
+}
+
+// SetID sets the value of ID.
+func (s *ControlSignOff) SetID(val uuid.UUID) {
+	s.ID = val
+}
+
+// SetControlID sets the value of ControlID.
+func (s *ControlSignOff) SetControlID(val uuid.UUID) {
+	s.ControlID = val
+}
+
+// SetControlCode sets the value of ControlCode.
+func (s *ControlSignOff) SetControlCode(val string) {
+	s.ControlCode = val
+}
+
+// SetPeriod sets the value of Period.
+func (s *ControlSignOff) SetPeriod(val string) {
+	s.Period = val
+}
+
+// SetPeriodStart sets the value of PeriodStart.
+func (s *ControlSignOff) SetPeriodStart(val time.Time) {
+	s.PeriodStart = val
+}
+
+// SetPeriodEnd sets the value of PeriodEnd.
+func (s *ControlSignOff) SetPeriodEnd(val time.Time) {
+	s.PeriodEnd = val
+}
+
+// SetConclusion sets the value of Conclusion.
+func (s *ControlSignOff) SetConclusion(val string) {
+	s.Conclusion = val
+}
+
+// SetComment sets the value of Comment.
+func (s *ControlSignOff) SetComment(val string) {
+	s.Comment = val
+}
+
+// SetStatus sets the value of Status.
+func (s *ControlSignOff) SetStatus(val string) {
+	s.Status = val
+}
+
+// SetSignedBy sets the value of SignedBy.
+func (s *ControlSignOff) SetSignedBy(val uuid.UUID) {
+	s.SignedBy = val
+}
+
+// SetSignedByName sets the value of SignedByName.
+func (s *ControlSignOff) SetSignedByName(val string) {
+	s.SignedByName = val
+}
+
+// SetSignedAt sets the value of SignedAt.
+func (s *ControlSignOff) SetSignedAt(val time.Time) {
+	s.SignedAt = val
+}
+
+// SetWithdrawalReason sets the value of WithdrawalReason.
+func (s *ControlSignOff) SetWithdrawalReason(val OptString) {
+	s.WithdrawalReason = val
+}
+
+// SetWithdrawnBy sets the value of WithdrawnBy.
+func (s *ControlSignOff) SetWithdrawnBy(val OptUUID) {
+	s.WithdrawnBy = val
+}
+
+// SetWithdrawnByName sets the value of WithdrawnByName.
+func (s *ControlSignOff) SetWithdrawnByName(val OptString) {
+	s.WithdrawnByName = val
+}
+
+// SetWithdrawnAt sets the value of WithdrawnAt.
+func (s *ControlSignOff) SetWithdrawnAt(val OptDateTime) {
+	s.WithdrawnAt = val
+}
+
+// SetVersion sets the value of Version.
+func (s *ControlSignOff) SetVersion(val int32) {
+	s.Version = val
+}
+
+// Sign a control off for a period. The signer is the caller, the control's owner.
+// Ref: #/components/schemas/ControlSignOffCreate
+type ControlSignOffCreate struct {
+	// The period signed off, in the form the control's frequency gives (its `current_period`'s): a month
+	// (`2026-11`), a quarter (`2026-Q4`) or a year (`2026`); the current period or an earlier one.
+	Period string `json:"period"`
+	// The owner's conclusion on the control in the period. Open enumeration: clients must accept and
+	// preserve values not listed here; values may be added within /v1.
+	Conclusion string `json:"conclusion"`
+	// The owner's comment: what the conclusion rests on, and the exceptions found.
+	Comment string `json:"comment"`
+}
+
+// GetPeriod returns the value of Period.
+func (s *ControlSignOffCreate) GetPeriod() string {
+	return s.Period
+}
+
+// GetConclusion returns the value of Conclusion.
+func (s *ControlSignOffCreate) GetConclusion() string {
+	return s.Conclusion
+}
+
+// GetComment returns the value of Comment.
+func (s *ControlSignOffCreate) GetComment() string {
+	return s.Comment
+}
+
+// SetPeriod sets the value of Period.
+func (s *ControlSignOffCreate) SetPeriod(val string) {
+	s.Period = val
+}
+
+// SetConclusion sets the value of Conclusion.
+func (s *ControlSignOffCreate) SetConclusion(val string) {
+	s.Conclusion = val
+}
+
+// SetComment sets the value of Comment.
+func (s *ControlSignOffCreate) SetComment(val string) {
+	s.Comment = val
+}
+
+// ControlSignOffHeaders wraps ControlSignOff with response headers.
+type ControlSignOffHeaders struct {
+	ETag               OptString
+	IdempotentReplayed OptBool
+	Response           ControlSignOff
+}
+
+// GetETag returns the value of ETag.
+func (s *ControlSignOffHeaders) GetETag() OptString {
+	return s.ETag
+}
+
+// GetIdempotentReplayed returns the value of IdempotentReplayed.
+func (s *ControlSignOffHeaders) GetIdempotentReplayed() OptBool {
+	return s.IdempotentReplayed
+}
+
+// GetResponse returns the value of Response.
+func (s *ControlSignOffHeaders) GetResponse() ControlSignOff {
+	return s.Response
+}
+
+// SetETag sets the value of ETag.
+func (s *ControlSignOffHeaders) SetETag(val OptString) {
+	s.ETag = val
+}
+
+// SetIdempotentReplayed sets the value of IdempotentReplayed.
+func (s *ControlSignOffHeaders) SetIdempotentReplayed(val OptBool) {
+	s.IdempotentReplayed = val
+}
+
+// SetResponse sets the value of Response.
+func (s *ControlSignOffHeaders) SetResponse(val ControlSignOff) {
+	s.Response = val
+}
+
+func (*ControlSignOffHeaders) createControlSignOffRes()   {}
+func (*ControlSignOffHeaders) withdrawControlSignOffRes() {}
+
+// One page of a control's sign-offs.
+// Ref: #/components/schemas/ControlSignOffPage
+type ControlSignOffPage struct {
+	// The sign-offs on this page.
+	Items []ControlSignOff `json:"items"`
+	// Opaque cursor for the next page; absent on the last page.
+	NextPageToken OptString `json:"next_page_token"`
+}
+
+// GetItems returns the value of Items.
+func (s *ControlSignOffPage) GetItems() []ControlSignOff {
+	return s.Items
+}
+
+// GetNextPageToken returns the value of NextPageToken.
+func (s *ControlSignOffPage) GetNextPageToken() OptString {
+	return s.NextPageToken
+}
+
+// SetItems sets the value of Items.
+func (s *ControlSignOffPage) SetItems(val []ControlSignOff) {
+	s.Items = val
+}
+
+// SetNextPageToken sets the value of NextPageToken.
+func (s *ControlSignOffPage) SetNextPageToken(val OptString) {
+	s.NextPageToken = val
+}
+
+func (*ControlSignOffPage) listControlSignOffsRes() {}
+
+// Withdraw a control's sign-off.
+// Ref: #/components/schemas/ControlSignOffWithdrawal
+type ControlSignOffWithdrawal struct {
+	// Why the sign-off is withdrawn.
+	Reason string `json:"reason"`
+}
+
+// GetReason returns the value of Reason.
+func (s *ControlSignOffWithdrawal) GetReason() string {
+	return s.Reason
+}
+
+// SetReason sets the value of Reason.
+func (s *ControlSignOffWithdrawal) SetReason(val string) {
+	s.Reason = val
+}
 
 // The result of testing a control once (grc, ADR-0078 §3). It is never changed.
 // Ref: #/components/schemas/ControlTest
@@ -37570,6 +37955,26 @@ func (*CreateControlLinkUnprocessableEntity) createControlLinkRes() {}
 type CreateControlPreconditionRequired Problem
 
 func (*CreateControlPreconditionRequired) createControlRes() {}
+
+type CreateControlSignOffBadRequest Problem
+
+func (*CreateControlSignOffBadRequest) createControlSignOffRes() {}
+
+type CreateControlSignOffForbidden Problem
+
+func (*CreateControlSignOffForbidden) createControlSignOffRes() {}
+
+type CreateControlSignOffNotFound Problem
+
+func (*CreateControlSignOffNotFound) createControlSignOffRes() {}
+
+type CreateControlSignOffPreconditionRequired Problem
+
+func (*CreateControlSignOffPreconditionRequired) createControlSignOffRes() {}
+
+type CreateControlSignOffUnprocessableEntity Problem
+
+func (*CreateControlSignOffUnprocessableEntity) createControlSignOffRes() {}
 
 type CreateControlTestBadRequest Problem
 
@@ -76100,6 +76505,18 @@ type ListContractsForbidden Problem
 
 func (*ListContractsForbidden) listContractsRes() {}
 
+type ListControlSignOffsBadRequest Problem
+
+func (*ListControlSignOffsBadRequest) listControlSignOffsRes() {}
+
+type ListControlSignOffsForbidden Problem
+
+func (*ListControlSignOffsForbidden) listControlSignOffsRes() {}
+
+type ListControlSignOffsNotFound Problem
+
+func (*ListControlSignOffsNotFound) listControlSignOffsRes() {}
+
 type ListControlTestsBadRequest Problem
 
 func (*ListControlTestsBadRequest) listControlTestsRes() {}
@@ -90201,6 +90618,52 @@ func (o OptConsolidationRunProblem) Get() (v ConsolidationRunProblem, ok bool) {
 
 // Or returns value if set, or given parameter if does not.
 func (o OptConsolidationRunProblem) Or(d ConsolidationRunProblem) ConsolidationRunProblem {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewOptControlSignOff returns new OptControlSignOff with value set to v.
+func NewOptControlSignOff(v ControlSignOff) OptControlSignOff {
+	return OptControlSignOff{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptControlSignOff is optional ControlSignOff.
+type OptControlSignOff struct {
+	Value ControlSignOff
+	Set   bool
+}
+
+// IsSet returns true if OptControlSignOff was set.
+func (o OptControlSignOff) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptControlSignOff) Reset() {
+	var v ControlSignOff
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptControlSignOff) SetTo(v ControlSignOff) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptControlSignOff) Get() (v ControlSignOff, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptControlSignOff) Or(d ControlSignOff) ControlSignOff {
 	if v, ok := o.Get(); ok {
 		return v
 	}
@@ -136113,6 +136576,7 @@ func (*TooManyRequestsHeaders) createConsolidationRunRes()                      
 func (*TooManyRequestsHeaders) createContractRes()                              {}
 func (*TooManyRequestsHeaders) createControlLinkRes()                           {}
 func (*TooManyRequestsHeaders) createControlRes()                               {}
+func (*TooManyRequestsHeaders) createControlSignOffRes()                        {}
 func (*TooManyRequestsHeaders) createControlTestRes()                           {}
 func (*TooManyRequestsHeaders) createCostCenterRes()                            {}
 func (*TooManyRequestsHeaders) createCreditLimitRes()                           {}
@@ -136444,6 +136908,7 @@ func (*TooManyRequestsHeaders) listConsolidationEntriesRes()                    
 func (*TooManyRequestsHeaders) listConsolidationGroupsRes()                     {}
 func (*TooManyRequestsHeaders) listConsolidationRunsRes()                       {}
 func (*TooManyRequestsHeaders) listContractsRes()                               {}
+func (*TooManyRequestsHeaders) listControlSignOffsRes()                         {}
 func (*TooManyRequestsHeaders) listControlTestsRes()                            {}
 func (*TooManyRequestsHeaders) listControlsRes()                                {}
 func (*TooManyRequestsHeaders) listCostCenterBalancesRes()                      {}
@@ -136757,6 +137222,7 @@ func (*TooManyRequestsHeaders) updateYearCloseTaskRes()                         
 func (*TooManyRequestsHeaders) uploadMemoRecordsRes()                           {}
 func (*TooManyRequestsHeaders) verifyAuditChainRes()                            {}
 func (*TooManyRequestsHeaders) withdrawChangeRequestRes()                       {}
+func (*TooManyRequestsHeaders) withdrawControlSignOffRes()                      {}
 func (*TooManyRequestsHeaders) withdrawOutgoingEInvoiceTaxDataRes()             {}
 func (*TooManyRequestsHeaders) withdrawTaxReturnRes()                           {}
 
@@ -137151,6 +137617,7 @@ func (*UnauthorizedHeaders) createConsolidationRunRes()                      {}
 func (*UnauthorizedHeaders) createContractRes()                              {}
 func (*UnauthorizedHeaders) createControlLinkRes()                           {}
 func (*UnauthorizedHeaders) createControlRes()                               {}
+func (*UnauthorizedHeaders) createControlSignOffRes()                        {}
 func (*UnauthorizedHeaders) createControlTestRes()                           {}
 func (*UnauthorizedHeaders) createCostCenterRes()                            {}
 func (*UnauthorizedHeaders) createCreditLimitRes()                           {}
@@ -137482,6 +137949,7 @@ func (*UnauthorizedHeaders) listConsolidationEntriesRes()                    {}
 func (*UnauthorizedHeaders) listConsolidationGroupsRes()                     {}
 func (*UnauthorizedHeaders) listConsolidationRunsRes()                       {}
 func (*UnauthorizedHeaders) listContractsRes()                               {}
+func (*UnauthorizedHeaders) listControlSignOffsRes()                         {}
 func (*UnauthorizedHeaders) listControlTestsRes()                            {}
 func (*UnauthorizedHeaders) listControlsRes()                                {}
 func (*UnauthorizedHeaders) listCostCenterBalancesRes()                      {}
@@ -137795,6 +138263,7 @@ func (*UnauthorizedHeaders) updateYearCloseTaskRes()                         {}
 func (*UnauthorizedHeaders) uploadMemoRecordsRes()                           {}
 func (*UnauthorizedHeaders) verifyAuditChainRes()                            {}
 func (*UnauthorizedHeaders) withdrawChangeRequestRes()                       {}
+func (*UnauthorizedHeaders) withdrawControlSignOffRes()                      {}
 func (*UnauthorizedHeaders) withdrawOutgoingEInvoiceTaxDataRes()             {}
 func (*UnauthorizedHeaders) withdrawTaxReturnRes()                           {}
 
@@ -142208,6 +142677,30 @@ func (*WithdrawChangeRequestPreconditionRequired) withdrawChangeRequestRes() {}
 type WithdrawChangeRequestUnprocessableEntity Problem
 
 func (*WithdrawChangeRequestUnprocessableEntity) withdrawChangeRequestRes() {}
+
+type WithdrawControlSignOffBadRequest Problem
+
+func (*WithdrawControlSignOffBadRequest) withdrawControlSignOffRes() {}
+
+type WithdrawControlSignOffForbidden Problem
+
+func (*WithdrawControlSignOffForbidden) withdrawControlSignOffRes() {}
+
+type WithdrawControlSignOffNotFound Problem
+
+func (*WithdrawControlSignOffNotFound) withdrawControlSignOffRes() {}
+
+type WithdrawControlSignOffPreconditionFailed Problem
+
+func (*WithdrawControlSignOffPreconditionFailed) withdrawControlSignOffRes() {}
+
+type WithdrawControlSignOffPreconditionRequired Problem
+
+func (*WithdrawControlSignOffPreconditionRequired) withdrawControlSignOffRes() {}
+
+type WithdrawControlSignOffUnprocessableEntity Problem
+
+func (*WithdrawControlSignOffUnprocessableEntity) withdrawControlSignOffRes() {}
 
 type WithdrawOutgoingEInvoiceTaxDataBadRequest Problem
 

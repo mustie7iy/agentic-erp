@@ -353,6 +353,10 @@ type CreateControlRes interface {
 	createControlRes()
 }
 
+type CreateControlSignOffRes interface {
+	createControlSignOffRes()
+}
+
 type CreateControlTestRes interface {
 	createControlTestRes()
 }
@@ -1677,6 +1681,10 @@ type ListContractsRes interface {
 	listContractsRes()
 }
 
+type ListControlSignOffsRes interface {
+	listControlSignOffsRes()
+}
+
 type ListControlTestsRes interface {
 	listControlTestsRes()
 }
@@ -2927,6 +2935,10 @@ type VerifyAuditChainRes interface {
 
 type WithdrawChangeRequestRes interface {
 	withdrawChangeRequestRes()
+}
+
+type WithdrawControlSignOffRes interface {
+	withdrawControlSignOffRes()
 }
 
 type WithdrawOutgoingEInvoiceTaxDataRes interface {

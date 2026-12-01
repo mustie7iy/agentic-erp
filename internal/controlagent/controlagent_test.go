@@ -280,7 +280,9 @@ func TestNever(t *testing.T) {
 			}
 		})
 	}
-	if ops["createControlTest"].AgentAllowed {
-		t.Error("createControlTest: open to agents, want x-agent: false")
+	for _, id := range []string{"createControlTest", "createControlSignOff", "withdrawControlSignOff"} {
+		if ops[id].AgentAllowed {
+			t.Errorf("%s: open to agents, want x-agent: false", id)
+		}
 	}
 }

@@ -140,6 +140,7 @@ var operationRolesOidc = map[string][]string{
 	CreateContractOperation:                              []string{},
 	CreateControlOperation:                               []string{},
 	CreateControlLinkOperation:                           []string{},
+	CreateControlSignOffOperation:                        []string{},
 	CreateControlTestOperation:                           []string{},
 	CreateCostCenterOperation:                            []string{},
 	CreateCreditLimitOperation:                           []string{},
@@ -471,6 +472,7 @@ var operationRolesOidc = map[string][]string{
 	ListConsolidationGroupsOperation:                     []string{},
 	ListConsolidationRunsOperation:                       []string{},
 	ListContractsOperation:                               []string{},
+	ListControlSignOffsOperation:                         []string{},
 	ListControlTestsOperation:                            []string{},
 	ListControlsOperation:                                []string{},
 	ListCostCenterBalancesOperation:                      []string{},
@@ -784,6 +786,7 @@ var operationRolesOidc = map[string][]string{
 	UploadMemoRecordsOperation:                           []string{},
 	VerifyAuditChainOperation:                            []string{},
 	WithdrawChangeRequestOperation:                       []string{},
+	WithdrawControlSignOffOperation:                      []string{},
 	WithdrawOutgoingEInvoiceTaxDataOperation:             []string{},
 	WithdrawTaxReturnOperation:                           []string{},
 }

@@ -227,28 +227,33 @@ func Retire(ctx context.Context, id uuid.UUID, ifMatch func(int32) error) (Contr
 
 // change is one change of a control as it is recorded: the last word of
 // its audit action, what the event calls it, the audit detail, and the
-// test or the link it is about, nil for every other change.
+// test, the link or the sign-off it is about, nil for every other
+// change.
 type change struct {
 	action, name string
 	detail       map[string]any
 	test         *Test
 	link         *Link
+	signOff      *SignOff
 }
 
 // changed adds the audit record of a control's change and publishes
 // ControlChanged in the same transaction (ADR-0007, ADR-0011; ADR-0078
-// §5). Neither carries a test's note: free text of a person's, which
-// may name people.
+// §5, §14). Neither carries a test's note, a sign-off's comment or a
+// withdrawal's reason: free text of a person's, which may name people.
 func changed(ctx context.Context, c Control, ch change) error {
-	var test, link any
+	var test, link, signOff any
 	if t := ch.test; t != nil {
 		test = map[string]any{"test_id": t.ID, "tested_on": t.TestedOn.Format("2006-01-02"), "result": t.Result, "tested_by": t.TestedBy}
 	}
 	if l := ch.link; l != nil {
 		link = map[string]any{"link_id": l.ID, "kind": l.Kind, "target": l.Target}
 	}
+	if s := ch.signOff; s != nil {
+		signOff = map[string]any{"sign_off_id": s.ID, "period": s.Period.String(), "conclusion": s.Conclusion, "status": s.Status, "signed_by": s.SignedBy}
+	}
 	payload := map[string]any{"control_id": c.ID, "code": c.Code, "process": c.Process, "owner_id": c.OwnerID, "frequency": c.Frequency,
-		"nature": c.Nature, "status": c.Status, "change": ch.name, "test": test, "link": link, "version": c.Version}
+		"nature": c.Nature, "status": c.Status, "change": ch.name, "test": test, "link": link, "sign_off": signOff, "version": c.Version}
 	if err := audit.Record(ctx, "grc.control."+ch.action, "grc.control", c.ID, ch.detail,
 		outbox.Event{Context: "grc", Name: "control_changed", AggregateType: "grc.control", AggregateID: c.ID, Payload: payload}); err != nil {
 		return fmt.Errorf("grc: record %s of control %s: %w", ch.action, c.ID, err)

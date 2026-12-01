@@ -7623,9 +7623,16 @@
         "c": []
        },
        {
+        "s": "D",
+        "t": "The owner of a control signs it off for the month, quarter or year its frequency gives, with a conclusion (effective, effective with exceptions, not effective) and a comment; only the owner signs, never an agent; one sign-off stands per control and period, replaced only by withdrawing it with a reason (the withdrawn one kept); a control shows its latest sign-off and whether its current period is signed off, and the library is filtered by it",
+        "r": "T98d · docs/design/plan-breadth-week3.md §T98a, Later · db/migrations/000533 · grc.control_sign_off, grc.sign_off_period_kind · POST /v1/controls/{id}/sign-offs · GET /v1/controls/{id}/sign-offs · POST /v1/controls/{id}/sign-offs/{sign_off_id}:withdraw · GET /v1/controls?current_period_signed_off · ControlChanged (signed_off, sign_off_withdrawn) · controlagent.Never, riskagent.Never · walkthrough step_controls, step_control_agent · ADR-0078 §14 and As built T98d",
+        "src": "split:T98a · po:2026-11-10 · adr:ADR-0078",
+        "c": []
+       },
+       {
         "s": "T",
-        "t": "later: control library variants: test plans and their schedule, sign-off of a control by its owner, issues and remediation plans, evidence attached as files, controls per company, a library shipped with a country pack, controls changed through approval (after 1 December 2026: depth phase, not to be picked up before)",
-        "r": "docs/design/plan-breadth-week3.md §T98a, Later",
+        "t": "later: control library variants: test plans and their schedule, issues and remediation plans, evidence attached as files, controls per company, a library shipped with a country pack, controls changed through approval, a control's sign-off as a condition of the period close (after 1 December 2026: depth phase, not to be picked up before)",
+        "r": "docs/design/plan-breadth-week3.md §T98a, Later · ADR-0078 §14 and As built T98d",
         "src": "po:2026-11-10 · design:01 §1.2",
         "c": []
        }

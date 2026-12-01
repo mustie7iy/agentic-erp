@@ -6506,6 +6506,7 @@ is computed on read (ADR-0078 §8).
 erDiagram
   control ||--o{ control_test : "tested"
   control ||--o{ control_link : "enforced by"
+  control ||--o{ control_sign_off : "signed off"
   risk ||--o{ risk_rating : "rated"
   risk ||--o{ risk_control : "mitigated by"
   control ||--o{ risk_control : "mitigates"
@@ -6550,6 +6551,16 @@ erDiagram
     text result "passed | failed"
     text note "of the evidence"
     uuid tested_by "identity: the person" }
+  control_sign_off { uuid id PK
+    uuid control_id FK
+    text period_kind "month | quarter | year"
+    date period_start
+    text conclusion "effective | effective_with_exceptions | not_effective"
+    text comment
+    text status "signed | withdrawn"
+    text withdrawal_reason
+    uuid signed_by "identity: the owner"
+    int version }
 ```
 
 - `grc.control`: a control of the library. Its code is 1 to 40 letters,
@@ -6607,6 +6618,29 @@ erDiagram
   order they were made (`control_link_by_control`). That the target is
   there when the link is made, and that the control is active, are the
   application's checks, under the control's row lock.
+- `grc.control_sign_off` (T98d, 000533): a control's owner's sign-off of
+  it (`control_sign_off_control_fkey`) for a month, a quarter or a year
+  (`control_sign_off_period_kind_check`) from the period's first day
+  (`control_sign_off_period_check`), with a conclusion `effective`,
+  `effective_with_exceptions` or `not_effective`
+  (`control_sign_off_conclusion_check`) and a comment of up to 2,000
+  characters (`control_sign_off_comment_check`). Which kind of period a
+  control's frequency gives is `grc.sign_off_period_kind`, which the
+  library's read uses too. One sign-off stands per control and period
+  (`control_sign_off_once`, partial on `signed`, which the API answers
+  409 `grc.control_signed_off`). A sign-off is `signed` or `withdrawn`
+  (`control_sign_off_status_check`); a withdrawn one has a reason of up
+  to 1,000 characters (`control_sign_off_withdrawal_reason_check`), when
+  and by whom, and a standing one none
+  (`control_sign_off_withdrawn_check`). Withdrawing is its only change
+  (the application is granted the update of the status, the withdrawal's
+  columns, `version` and `updated_by`, and no delete), with the next
+  version (`platform.touch`), and a withdrawn row is fixed
+  (`control_sign_off_withdrawn_fixed`). A control's sign-offs are read
+  the latest period first (`control_sign_off_latest`). That the signer
+  is the control's owner, that the control is active, and that the
+  period is of the control's kind and has started are the application's
+  checks, under the control's row lock.
 - `grc.risk` (T98c): a risk of the register, with a title of up to 200
   characters and a category of up to 100, each without white space
   around it (`risk_title_check`, `risk_category_check`), the person who
