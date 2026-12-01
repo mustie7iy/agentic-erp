@@ -27,8 +27,11 @@
 // center, which the ledger's port names and checks (an active one of the
 // company). An order may name one of its company's configured types
 // (T60q), whose number range, the configuration context's
-// (configuration.Numbers), draws its code or checks the code entered. An order is created and then released for posting by a person
-// (controlling.order.release, an approval permission), read FOR UPDATE
+// (configuration.Numbers), draws its code or checks the code entered; a
+// code entered is never one an internally numbered type's range draws,
+// and a draw passes over a code already taken. An order is created and
+// then released for posting by a person (controlling.order.release, an
+// approval permission), read FOR UPDATE
 // with the caller's version; both are audited and published. Costs are
 // posted to a released order on journal lines (T60b): the ledger asks
 // this context about the orders through its port ledger.CostObjects

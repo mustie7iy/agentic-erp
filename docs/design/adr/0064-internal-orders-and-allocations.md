@@ -1813,6 +1813,19 @@ One item of "later: internal order master variants" (plan-breadth-week1
   a number from its first to its last, written without a leading zero;
   nothing is drawn, so `next_value` does not move. Uniqueness stays the
   order's own constraint (409 `controlling.internal_order_exists`).
+- **Drawn and entered codes kept apart** (review round 1, a draw that
+  met an entered code would roll its number back and stop the range for
+  good): a company's internal order ranges are one number space, so
+  `RangeRepeats` refuses two of them (any document types, any years)
+  that can issue a number in common; a code entered, without a type or
+  with an externally numbered one, is refused when a range of the
+  company's internally numbered types can draw it in any fiscal year
+  (`configuration.Numbers.Issues`, new; 422
+  `controlling.internal_order_code_invalid`, field code
+  `internally_numbered_range`); and a draw passes over a code an order
+  already holds (entered before the type existed, or while the type was
+  numbered externally), taking the range's next number, the range locked
+  by the first draw to the transaction's end.
 - **Table** `controlling.internal_order.order_type` (000527, nullable;
   `internal_order_type_check` added `NOT VALID`, validated by 000528):
   the type an order was created as; `internal_order_lifecycle` now keeps
@@ -1824,7 +1837,7 @@ One item of "later: internal order master variants" (plan-breadth-week1
   numbered one. New problems: 422 `controlling.internal_order_type_unknown`
   (field `order_type`, code `unknown`), 422
   `controlling.internal_order_code_invalid` (field `code`: `required`,
-  `internally_numbered`, `outside_range`); the range's own 422
+  `internally_numbered`, `outside_range`, `internally_numbered_range`); the range's own 422
   `config.no_number_range` and 409 `config.number_range_exhausted`.
   `InternalOrder.order_type` and the list's `order_type` filter;
   `InternalOrderChanged` and the audit records carry `order_type` when

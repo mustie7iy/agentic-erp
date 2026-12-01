@@ -40,6 +40,15 @@ func TestInternalOrderTypesValid(t *testing.T) {
 	if _, ok := (*Company)(nil).InternalOrderType("FAIR"); ok {
 		t.Errorf("order type of a company the document lacks: got found, want none")
 	}
+	if got := co.InternalOrderTypesNumbered(); len(got) != 1 || got[0].Code != "FAIR" {
+		t.Errorf("internally numbered types: got %v, want FAIR", got)
+	}
+	if got := (*Company)(nil).InternalOrderTypesNumbered(); got != nil {
+		t.Errorf("internally numbered types of a company the document lacks: got %v, want none", got)
+	}
+	if IsOrderRange("internal_orders") || !IsOrderRange("internal_order_capex") {
+		t.Errorf("order ranges: internal_orders and internal_order_capex misjudged")
+	}
 	const types = "companies[1000].internal_order_types"
 	many := make([]InternalOrderType, MaxInternalOrderTypes+1)
 	for i := range many {
@@ -57,6 +66,8 @@ func TestInternalOrderTypesValid(t *testing.T) {
 		{"no name", []InternalOrderType{{Code: "FAIR", Name: " ", NumberRange: "internal_order"}}, types + "[FAIR].name", "is required"},
 		{"a name too long", []InternalOrderType{{Code: "FAIR", Name: strings.Repeat("n", 61), NumberRange: "internal_order"}}, types + "[FAIR].name",
 			"at most 60"},
+		{"a name of sixty-one letters", []InternalOrderType{{Code: "FAIR", Name: strings.Repeat("é", 61), NumberRange: "internal_order"}},
+			types + "[FAIR].name", "at most 60"},
 		{"another document's range", []InternalOrderType{{Code: "FAIR", Name: "Fairs", NumberRange: "sales_order"}}, types + "[FAIR].number_range",
 			"a document type of internal orders alone"},
 		{"no range", []InternalOrderType{{Code: "FAIR", Name: "Fairs"}}, types + "[FAIR].number_range", "a document type of internal orders alone"},
@@ -78,6 +89,13 @@ func TestInternalOrderTypesValid(t *testing.T) {
 		c.NumberRanges = append(c.NumberRanges, NumberRange{Company: "1000", DocumentType: "internal_order", FiscalYear: 2027, Prefix: "ORDER-", First: 1,
 			Last: 9999999})
 		wantFinding(t, Validate(c, currency.Seeded()), "number_ranges[1000/internal_order/2027].last", "at most 12 characters")
+	})
+	t.Run("a name of sixty letters", func(t *testing.T) {
+		c := withOrderTypes(t)
+		c.Company("1000").InternalOrderTypes[0].Name = strings.Repeat("é", 60)
+		if fs := Validate(c, currency.Seeded()); HasErrors(fs) {
+			t.Errorf("a name of sixty two-byte letters: got %v, want no errors", fs)
+		}
 	})
 	t.Run("another company's range", func(t *testing.T) {
 		c := withOrderTypes(t)

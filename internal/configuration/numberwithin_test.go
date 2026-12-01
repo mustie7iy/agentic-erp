@@ -3,6 +3,7 @@ package configuration_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"testing"
 
 	"github.com/google/uuid"
@@ -83,6 +84,57 @@ func TestNumberWithin(t *testing.T) {
 	})
 	t.Run("outside a unit of work", func(t *testing.T) {
 		if _, err := (configuration.Numbers{}).Within(context.Background(), uuid.New(), "sales_order", 2026, "SO1"); !errors.Is(err, reqctx.ErrOutsideRequest) {
+			t.Errorf("a check outside a unit of work: got %v, want reqctx.ErrOutsideRequest", err)
+		}
+	})
+}
+
+// TestNumberIssues: Issues names a range of the document types, in any
+// fiscal year, that issues the number, as Within judges one (ADR-0064 As
+// built T60q); a number none issues is none, and every database failure
+// is reported.
+func TestNumberIssues(t *testing.T) {
+	f := fixture.New(t, perms...)
+	issues := func(t *testing.T, types []string, number string) (string, bool) {
+		t.Helper()
+		var got string
+		var ok bool
+		if err := apitest.InRequest(t, f.Tenant, f.Tenant.Human, func(ctx context.Context) error {
+			var err error
+			got, ok, err = (configuration.Numbers{}).Issues(ctx, f.DE, types, number)
+			return err
+		}); err != nil {
+			t.Fatal(err)
+		}
+		return got, ok
+	}
+	// Company 2000's sales order (SO) and quotation (QT) ranges, 100000 to
+	// 999999 in 2026.
+	for _, c := range []struct {
+		types        []string
+		number, want string
+	}{
+		{[]string{"sales_order", "quotation"}, "QT123456", "quotation"},
+		{[]string{"sales_order", "quotation"}, "SO100000", "sales_order"},
+		{[]string{"sales_order"}, "QT123456", ""},
+		{[]string{"sales_order", "quotation"}, "SO0100000", ""},
+		{nil, "SO100000", ""},
+	} {
+		t.Run(fmt.Sprint(c.types, " ", c.number), func(t *testing.T) {
+			got, ok := issues(t, c.types, c.number)
+			if got != c.want || ok != (c.want != "") {
+				t.Errorf("issues %s: got %q %v, want %q", c.number, got, ok, c.want)
+			}
+		})
+	}
+	t.Run("database failures", func(t *testing.T) {
+		apitest.EveryFailure(t, f.Tenant, f.Tenant.Human, "the drawn number ranges", func(ctx context.Context) error {
+			_, _, err := (configuration.Numbers{}).Issues(ctx, f.DE, []string{"sales_order"}, "SO100000")
+			return err
+		})
+	})
+	t.Run("outside a unit of work", func(t *testing.T) {
+		if _, _, err := (configuration.Numbers{}).Issues(context.Background(), uuid.New(), []string{"sales_order"}, "SO1"); !errors.Is(err, reqctx.ErrOutsideRequest) {
 			t.Errorf("a check outside a unit of work: got %v, want reqctx.ErrOutsideRequest", err)
 		}
 	})

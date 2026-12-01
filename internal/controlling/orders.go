@@ -158,7 +158,7 @@ func (e *Endpoints) CreateInternalOrder(ctx context.Context, req *gen.InternalOr
 	if err != nil {
 		return nil, err
 	}
-	code, orderType, err := e.orderCode(ctx, le, req)
+	code, orderType, err := e.orderCode(ctx, tx, le, req)
 	if err != nil {
 		return nil, err
 	}

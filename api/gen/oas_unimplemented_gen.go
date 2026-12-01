@@ -2627,13 +2627,15 @@ func (UnimplementedHandler) CreateIntercompanyBilling(ctx context.Context, req *
 // internally numbered type draws the code from the range, so none may be given; an externally numbered
 // type takes the code given, which must be one the range can issue, its prefix and a number from its
 // first to its last without a leading zero (422 `controlling.internal_order_code_invalid`, whose field
-// error's code says why: `required`, `internally_numbered`, `outside_range`). Without a range for that
-// fiscal year it is 422 `config.no_number_range`, and an exhausted range is 409
-// `config.number_range_exhausted`; a date in no fiscal year of the company is 422
-// `ledger.no_fiscal_period`, and a tenant without a configuration 409 `config.not_bootstrapped`.
-// Without a type, the code is required, as before types existed, whether or not the company has types.
-// Created directly by permission, with no approval request. Audited, and published as
-// InternalOrderChanged. Agents may not create one.
+// error's code says why: `required`, `internally_numbered`, `outside_range`). A code given, with an
+// externally numbered type or none, is never one that a number range of the legal entity's internally
+// numbered types can draw in any fiscal year (the same problem, code `internally_numbered_range`), and
+// a draw passes over a code an order already holds. Without a range for that fiscal year it is 422
+// `config.no_number_range`, and an exhausted range is 409 `config.number_range_exhausted`; a date in
+// no fiscal year of the company is 422 `ledger.no_fiscal_period`, and a tenant without a configuration
+// 409 `config.not_bootstrapped`. Without a type, the code is required, as before types existed,
+// whether or not the company has types. Created directly by permission, with no approval request.
+// Audited, and published as InternalOrderChanged. Agents may not create one.
 //
 // POST /v1/internal-orders
 func (UnimplementedHandler) CreateInternalOrder(ctx context.Context, req *InternalOrderCreate, params CreateInternalOrderParams) (r CreateInternalOrderRes, _ error) {

@@ -398,7 +398,9 @@ one of its company's internal order types (`order_type`; 422
 `controlling.internal_order_type_unknown`), whose number range draws its
 code or checks the code entered (422
 `controlling.internal_order_code_invalid`, the field error's code
-`required`, `internally_numbered` or `outside_range`; 422
+`required`, `internally_numbered`, `outside_range` or
+`internally_numbered_range`, a code entered that an internally numbered
+type's range can draw; 422
 `config.no_number_range`, 409 `config.number_range_exhausted`); the list
 filters by `order_type`. `POST
 /v1/internal-orders/{id}:release` (`controlling.order.release`, an approval

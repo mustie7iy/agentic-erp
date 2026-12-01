@@ -126,7 +126,11 @@ func TestInternalOrderTypes(t *testing.T) {
 	}
 	page, _ := p.Must(200, "GET", "/v1/internal-orders?order_type=FAIR&page_size=1", "", "")
 	rest, _ := p.Must(200, "GET", "/v1/internal-orders?order_type=FAIR&page_size=1&page_token="+page["next_page_token"].(string), "", "")
-	want(t, "the next page of FAIR", rest["items"].([]any)[0].(map[string]any)["code"], any("IO100001"))
+	if items, _ := rest["items"].([]any); len(items) != 1 {
+		t.Errorf("the next page of FAIR: got %v, want one order", rest["items"])
+	} else {
+		want(t, "the next page of FAIR", items[0].(map[string]any)["code"], any("IO100001"))
+	}
 	p.Problem(400, "request.invalid_page_token", "GET", "/v1/internal-orders?order_type=CAPX&page_size=1&page_token="+page["next_page_token"].(string), "", "")
 
 	var events []string
@@ -165,13 +169,29 @@ func TestInternalOrderTypeRefusals(t *testing.T) {
 			want(t, "field error", reason(t, m), c.field)
 		})
 	}
+	// A code a drawn range can issue, in any year, is never entered
+	// (review:T60q): FAIR's range of 1999 issues CX400 to CX500, inside
+	// CAPX's range of today.
+	pgtest.Exec(t, `INSERT INTO config.number_range (tenant_id, id, legal_entity_id, document_type, fiscal_year, prefix, first_value, last_value,
+			next_value, is_gapless, created_by)
+		VALUES ($1, gen_random_uuid(), $2, 'internal_order', 1999, 'CX', 400, 500, 400, false, $3)`, p.Tenant.ID, p.DE, p.Tenant.Human.ID)
+	for name, body := range map[string]string{
+		"an order without a type": orderBody(p.DE, "IO100001", p.c.Admin),
+		"an external type's code": p.typedBody("CAPX", "CX450"),
+	} {
+		t.Run("a drawn code entered: "+name, func(t *testing.T) {
+			m := p.in(t).Problem(422, "controlling.internal_order_code_invalid", "POST", "/v1/internal-orders", body, "")
+			want(t, "field error", reason(t, m), "code internally_numbered_range")
+		})
+	}
+	p.Must(201, "POST", "/v1/internal-orders", orderBody(p.DE, "CX399", p.c.Admin), "")
 	p.Problem(422, "config.no_number_range", "POST", "/v1/internal-orders", p.typedBody("LOST", ""), "")
 	p.Must(201, "POST", "/v1/internal-orders", p.typedBody("CAPX", "CX7"), "")
 	p.Problem(409, "controlling.internal_order_exists", "POST", "/v1/internal-orders", p.typedBody("CAPX", "CX7"), "")
 	p.Must(201, "POST", "/v1/internal-orders", p.typedBody("FAIR", ""), "")
 	p.Must(201, "POST", "/v1/internal-orders", p.typedBody("FAIR", ""), "")
 	p.Problem(409, "config.number_range_exhausted", "POST", "/v1/internal-orders", p.typedBody("FAIR", ""), "")
-	wantList(t, "orders", typedOrders(t, p, "?legal_entity_id="+p.DE.String()), []string{"CX7 CAPX", "IO100000 FAIR", "IO100001 FAIR"})
+	wantList(t, "orders", typedOrders(t, p, "?legal_entity_id="+p.DE.String()), []string{"CX399 <nil>", "CX7 CAPX", "IO100000 FAIR", "IO100001 FAIR"})
 }
 
 // TestInternalOrderTypeNumbersInTheCompanysYear: an order is numbered
@@ -233,6 +253,10 @@ func (failingNumbers) Within(context.Context, uuid.UUID, string, int16, string) 
 	return false, errors.New("no range read")
 }
 
+func (failingNumbers) Issues(context.Context, uuid.UUID, []string, string) (string, bool, error) {
+	return "", false, errors.New("no drawn ranges read")
+}
+
 // TestInternalOrderTypeFailures: a configuration, a time zone, a fiscal
 // year or a number range that cannot be read fails the create with the
 // cause, never as a refusal of the request.
@@ -246,16 +270,20 @@ func TestInternalOrderTypeFailures(t *testing.T) {
 		orderType, code string
 		want            string
 	}{
-		"no configuration":    {noDocument{}, calendar, numbers, "FAIR", "", "no document"},
-		"a time zone of none": {zonedTypes("Nowhere/Zone"), calendar, numbers, "FAIR", "", "today in company 2000"},
-		"no fiscal year":      {zonedTypes("UTC"), noYear{calendar}, numbers, "FAIR", "", "no fiscal year"},
-		"no next number":      {zonedTypes("UTC"), calendar, failingNumbers{}, "FAIR", "", "no next number"},
-		"no range read":       {zonedTypes("UTC"), calendar, failingNumbers{}, "CAPX", "CX1", "no range read"},
+		"no configuration":     {noDocument{}, calendar, numbers, "FAIR", "", "no document"},
+		"a time zone of none":  {zonedTypes("Nowhere/Zone"), calendar, numbers, "FAIR", "", "today in company 2000"},
+		"no fiscal year":       {zonedTypes("UTC"), noYear{calendar}, numbers, "FAIR", "", "no fiscal year"},
+		"no next number":       {zonedTypes("UTC"), calendar, failingNumbers{}, "FAIR", "", "no next number"},
+		"no range read":        {zonedTypes("UTC"), calendar, failingNumbers{}, "CAPX", "CX1", "no range read"},
+		"no drawn ranges read": {zonedTypes("UTC"), calendar, failingNumbers{}, "", "FREE", "no drawn ranges read"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			h := endpoints(t)
 			h.Settings, h.Calendar, h.Numbers = c.settings, c.calendar, c.numbers
-			req := &gen.InternalOrderCreate{LegalEntityID: p.DE, OrderType: gen.NewOptString(c.orderType), Name: "Failing", ResponsibleCostCenterID: p.c.Admin}
+			req := &gen.InternalOrderCreate{LegalEntityID: p.DE, Name: "Failing", ResponsibleCostCenterID: p.c.Admin}
+			if c.orderType != "" {
+				req.OrderType = gen.NewOptString(c.orderType)
+			}
 			if c.code != "" {
 				req.Code = gen.NewOptString(c.code)
 			}
@@ -277,4 +305,27 @@ func TestInternalOrderTypeFailures(t *testing.T) {
 			return err
 		})
 	})
+	t.Run("database failures of a draw", func(t *testing.T) {
+		h := endpoints(t)
+		h.Numbers = numbers
+		apitest.EveryFailure(t, p.Tenant, p.Tenant.Human, "create an internal order of a drawn type", func(ctx context.Context) error {
+			_, err := h.CreateInternalOrder(ctx, &gen.InternalOrderCreate{LegalEntityID: p.DE, OrderType: gen.NewOptString("FAIR"), Name: "Failing",
+				ResponsibleCostCenterID: p.c.Admin}, gen.CreateInternalOrderParams{})
+			return err
+		})
+	})
+}
+
+// TestInternalOrderTypeDrawPassesTakenCodes: a code an order took before
+// its range was drawn from (an order created before the type existed, or
+// while it was numbered externally) is passed over by the draw, which
+// takes the next free number, so the range never stops on it
+// (review:T60q).
+func TestInternalOrderTypeDrawPassesTakenCodes(t *testing.T) {
+	p := typed(t)
+	pgtest.Exec(t, `INSERT INTO controlling.internal_order (tenant_id, id, legal_entity_id, code, name, responsible_cost_center_id, created_by, updated_by)
+		VALUES ($1, gen_random_uuid(), $2, 'IO100000', 'Before the type', $3, $4, $4)`, p.Tenant.ID, p.DE, p.c.Admin, p.Tenant.Human.ID)
+	drawn, _ := p.Must(201, "POST", "/v1/internal-orders", p.typedBody("FAIR", ""), "")
+	want(t, "the drawn code", drawn["code"], any("IO100001"))
+	p.Problem(409, "config.number_range_exhausted", "POST", "/v1/internal-orders", p.typedBody("FAIR", ""), "")
 }

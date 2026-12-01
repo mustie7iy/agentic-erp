@@ -5,6 +5,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 )
 
 // InternalOrderType is a kind of internal order a company keeps (ADR-0064
@@ -54,6 +55,28 @@ func (co *Company) InternalOrderType(code string) (InternalOrderType, bool) {
 	return InternalOrderType{}, false
 }
 
+// InternalOrderTypesNumbered are the company's internally numbered
+// internal order types, whose ranges draw codes nobody may enter; none for
+// a company the document does not name (nil).
+func (co *Company) InternalOrderTypesNumbered() []InternalOrderType {
+	if co == nil {
+		return nil
+	}
+	var out []InternalOrderType
+	for _, t := range co.InternalOrderTypes {
+		if !t.ExternalNumbering {
+			out = append(out, t)
+		}
+	}
+	return out
+}
+
+// IsOrderRange reports whether a document type is one internal order
+// types number from: their codes share one space per company
+// (internal_order_code_once), so two such ranges must not issue a number
+// in common (RangeRepeats).
+func IsOrderRange(documentType string) bool { return orderRangeRe.MatchString(documentType) }
+
 // internalOrderTypes checks every company's internal order types against
 // the document's number ranges.
 func (v *validator) internalOrderTypes(c *Config) {
@@ -85,7 +108,7 @@ func (v *validator) companyOrderTypes(c *Config, co *Company) {
 			v.err(tp, "duplicate internal order type code")
 		}
 		seen[t.Code] = true
-		if n := strings.TrimSpace(t.Name); n == "" || len(t.Name) > 60 {
+		if strings.TrimSpace(t.Name) == "" || utf8.RuneCountInString(t.Name) > 60 {
 			v.err(tp+".name", "is required, at most 60 characters")
 		}
 		if !orderRangeRe.MatchString(t.NumberRange) {
