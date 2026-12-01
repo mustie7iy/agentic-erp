@@ -9,7 +9,9 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/mustie7iy/agentic-erp/api/gen"
+	"github.com/mustie7iy/agentic-erp/internal/config"
 	"github.com/mustie7iy/agentic-erp/internal/money"
+	"github.com/mustie7iy/agentic-erp/internal/partner"
 	"github.com/mustie7iy/agentic-erp/internal/platform/apitypes"
 	"github.com/mustie7iy/agentic-erp/internal/platform/authz"
 	"github.com/mustie7iy/agentic-erp/internal/platform/clock"
@@ -17,6 +19,7 @@ import (
 	"github.com/mustie7iy/agentic-erp/internal/platform/pagination"
 	"github.com/mustie7iy/agentic-erp/internal/platform/problem"
 	"github.com/mustie7iy/agentic-erp/internal/platform/reqctx"
+	"github.com/mustie7iy/agentic-erp/internal/tenancy"
 )
 
 // blockedOrder is an order on the credit block worklist (ADR-0066, As
@@ -60,33 +63,14 @@ func (e *Endpoints) GetCreditBlockWorklist(ctx context.Context, params gen.GetCr
 	if err != nil {
 		return nil, err
 	}
-	access, err := authz.Companies(ctx)
+	le, err := e.worklistCompany(ctx, params.LegalEntityID)
 	if err != nil {
-		return nil, fmt.Errorf("sales: company access for the credit block worklist: %w", err)
+		return nil, err
 	}
-	le, ok, err := e.LegalEntities.Entity(ctx, params.LegalEntityID)
+	page, next, err := e.blockedPage(ctx, tx, le, params)
 	if err != nil {
-		return nil, fmt.Errorf("sales: company of the credit block worklist %s: %w", params.LegalEntityID, err)
+		return nil, err
 	}
-	if !ok || !access.Allows(params.LegalEntityID) {
-		return nil, problem.NotFoundOf("legal entity")
-	}
-	customer := apitypes.Ptr[uuid.UUID](params.CustomerID)
-	ks, err := e.Pages.Keyset(blockedSort, fmt.Sprintf("getCreditBlockWorklist|%s|%s", params.LegalEntityID, customer),
-		apitypes.Page(params.OrderBy, params.PageSize, params.PageToken))
-	if err != nil {
-		return nil, fmt.Errorf("sales: page of the credit block worklist: %w", err)
-	}
-	query, args := ks.SQL(blockedOrders, []any{params.LegalEntityID, customer})
-	rows, _ := tx.Query(ctx, query, args...)
-	found, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (blockedOrder, error) {
-		var b blockedOrder
-		return b, r.Scan(&b.ID, &b.Number, &b.Version, &b.OrderDate, &b.CustomerID, &b.Currency, &b.Exponent, &b.BlockedAt, &b.Gross, &b.Local)
-	})
-	if err != nil {
-		return nil, fmt.Errorf("sales: read the credit block worklist of company %s: %w", le.Code, err)
-	}
-	page, next := pagination.Page(ks, found, func(b blockedOrder) (string, uuid.UUID) { return pagination.Instant(b.BlockedAt), b.ID })
 	today, err := e.today(ctx, le.Code)
 	if err != nil {
 		return nil, err
@@ -94,11 +78,6 @@ func (e *Endpoints) GetCreditBlockWorklist(ctx context.Context, params gen.GetCr
 	exp, err := currency.Exponent(ctx, tx, le.LocalCurrency, nil) // a legal entity's currency exists
 	if err != nil {
 		return nil, fmt.Errorf("sales: currency of company %s: %w", le.Code, err)
-	}
-	out := &gen.CreditBlockWorklist{LegalEntityID: le.ID, CompanyCode: le.Code, CompanyName: le.Name, Currency: le.LocalCurrency,
-		Today: today.Date, TimeZone: today.Zone.String(), Items: make([]gen.CreditBlockedSalesOrder, len(page))}
-	if next != "" {
-		out.NextPageToken = gen.NewOptString(next)
 	}
 	ids := make([]uuid.UUID, len(page))
 	for i, b := range page {
@@ -108,22 +87,68 @@ func (e *Endpoints) GetCreditBlockWorklist(ctx context.Context, params gen.GetCr
 	if err != nil {
 		return nil, fmt.Errorf("sales: customers of the credit block worklist of company %s: %w", le.Code, err)
 	}
+	out := &gen.CreditBlockWorklist{LegalEntityID: le.ID, CompanyCode: le.Code, CompanyName: le.Name, Currency: le.LocalCurrency,
+		Today: today.Date, TimeZone: today.Zone.String(), Items: make([]gen.CreditBlockedSalesOrder, len(page))}
+	if next != "" {
+		out.NextPageToken = gen.NewOptString(next)
+	}
 	for i, b := range page {
-		out.Items[i] = blockedAPI(b, names[b.CustomerID].Number, names[b.CustomerID].Name, today.Date, today.Zone, le.LocalCurrency, exp)
+		out.Items[i] = blockedAPI(b, names[b.CustomerID], today, le.LocalCurrency, exp)
 	}
 	return out, nil
 }
 
-// blockedAPI is a blocked order as the worklist gives it: its age is the
-// company's date today less the company's date it was blocked on, both
-// at midnight UTC as clock.DayIn gives them. A block dated after today
+// worklistCompany is the worklist's legal entity, one the caller may act
+// in; another, or one the directory does not know, is not found.
+func (e *Endpoints) worklistCompany(ctx context.Context, id uuid.UUID) (tenancy.Entity, error) {
+	access, err := authz.Companies(ctx)
+	if err != nil {
+		return tenancy.Entity{}, fmt.Errorf("sales: company access for the credit block worklist: %w", err)
+	}
+	le, ok, err := e.LegalEntities.Entity(ctx, id)
+	if err != nil {
+		return tenancy.Entity{}, fmt.Errorf("sales: company of the credit block worklist %s: %w", id, err)
+	}
+	if !ok || !access.Allows(id) {
+		return tenancy.Entity{}, problem.NotFoundOf("legal entity")
+	}
+	return le, nil
+}
+
+// blockedPage reads one page of the company's blocked orders and the
+// token of the next. The token is bound to the company, the customer
+// filter (the nil id for none) and the order.
+func (e *Endpoints) blockedPage(ctx context.Context, tx pgx.Tx, le tenancy.Entity, params gen.GetCreditBlockWorklistParams) ([]blockedOrder, string, error) {
+	customer := apitypes.Ptr[uuid.UUID](params.CustomerID)
+	ks, err := e.Pages.Keyset(blockedSort, fmt.Sprintf("getCreditBlockWorklist|%s|%s", le.ID, params.CustomerID.Or(uuid.Nil)),
+		apitypes.Page(params.OrderBy, params.PageSize, params.PageToken))
+	if err != nil {
+		return nil, "", fmt.Errorf("sales: page of the credit block worklist: %w", err)
+	}
+	query, args := ks.SQL(blockedOrders, []any{le.ID, customer})
+	rows, _ := tx.Query(ctx, query, args...)
+	found, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (blockedOrder, error) {
+		var b blockedOrder
+		return b, r.Scan(&b.ID, &b.Number, &b.Version, &b.OrderDate, &b.CustomerID, &b.Currency, &b.Exponent, &b.BlockedAt, &b.Gross, &b.Local)
+	})
+	if err != nil {
+		return nil, "", fmt.Errorf("sales: read the credit block worklist of company %s: %w", le.Code, err)
+	}
+	page, next := pagination.Page(ks, found, func(b blockedOrder) (string, uuid.UUID) { return pagination.Instant(b.BlockedAt), b.ID })
+	return page, next, nil
+}
+
+// blockedAPI is a blocked order as the worklist gives it, with its
+// customer's number and name: its age is the company's date today less
+// the company's date it was blocked on, both at midnight UTC as
+// clock.DayIn gives them, so whole days apart. A block dated after today
 // (the database's clock ahead of the application's, for a block a server
 // of the previous version wrote; migration 000527) is 0 days old.
-func blockedAPI(b blockedOrder, number, name string, today time.Time, zone *time.Location, companyCurrency string, exp int) gen.CreditBlockedSalesOrder {
-	on := clock.DayIn(b.BlockedAt, zone)
+func blockedAPI(b blockedOrder, customer partner.Named, today config.CompanyDay, companyCurrency string, exp int) gen.CreditBlockedSalesOrder {
+	on := clock.DayIn(b.BlockedAt, today.Zone)
 	out := gen.CreditBlockedSalesOrder{SalesOrderID: b.ID, DocumentNumber: b.Number, Version: b.Version, OrderDate: b.OrderDate,
-		CustomerID: b.CustomerID, CustomerNumber: number, CustomerName: name, BlockedAt: b.BlockedAt, BlockedOn: on,
-		AgeDays: int32(max(0, today.Sub(on).Hours()/24))}
+		CustomerID: b.CustomerID, CustomerNumber: customer.Number, CustomerName: customer.Name, BlockedAt: b.BlockedAt, BlockedOn: on,
+		AgeDays: int32(max(0, today.Date.Sub(on)/(24*time.Hour)))}
 	if b.Gross != nil && b.Local != nil { // the record keeps both or neither (sales_order_credit_block_record)
 		out.GrossAmount = gen.NewOptMoney(apitypes.Money(*b.Gross, b.Currency, b.Exponent))
 		out.CompanyGrossAmount = gen.NewOptMoney(apitypes.Money(*b.Local, companyCurrency, exp))
