@@ -6021,7 +6021,8 @@ erDiagram
   items changed, each with its quantity, unit price, price unit and net
   value before and after (`sales_order_change_items_check`); from T78e
   each with its `change` (`changed`, `added`, `removed`, from T78f
-  `rejected` with its `rejection_reason_code`; absent in a change kept
+  `rejected` with its `rejection_reason_code` and `rejection_reason`, the
+  description as it was then; absent in a change kept
   before T78e, which is `changed`), and the payment term before and
   after, both or neither (`sales_order_change_payment_term`).
   Insert-only (`platform.forbid_mutation`); the list reads an order's
