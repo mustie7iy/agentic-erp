@@ -677,7 +677,7 @@ const signOffSQL = `INSERT INTO grc.control_sign_off (tenant_id, id, control_id,
 const withdrawSQL = `UPDATE grc.control_sign_off SET status = 'withdrawn', withdrawal_reason = 'Too early.', withdrawn_at = now(),
 	withdrawn_by = $1, version = version + 1, updated_by = $1 WHERE id = $2`
 
-// TestControlSignOffRules (T98d, migration 000533; ADR-0078 §14): a
+// TestControlSignOffRules (T98d, migration 000542; ADR-0078 §14): a
 // sign-off is of a control of the tenant, for a month, a quarter or a
 // year from its first day, with a conclusion of the list and a comment;
 // one stands per control and period, and a withdrawn one frees the
@@ -756,6 +756,13 @@ func TestControlSignOffRules(t *testing.T) {
 			return append(november(s), step(`UPDATE grc.control_sign_off SET status = 'withdrawn', withdrawal_reason = ' ', withdrawn_at = now(),
 				withdrawn_by = $1, version = version + 1 WHERE id = $2`, s.tenant, s.signOff))
 		}, "control_sign_off_withdrawal_reason_check"},
+		{"a reason of 1001 characters", func(s scene) []stmt {
+			return append(november(s), step(`UPDATE grc.control_sign_off SET status = 'withdrawn', withdrawal_reason = repeat('r', 1001), withdrawn_at = now(),
+				withdrawn_by = $1, version = version + 1 WHERE id = $2`, s.tenant, s.signOff))
+		}, "control_sign_off_withdrawal_reason_check"},
+		{"a withdrawal time alone", func(s scene) []stmt {
+			return append(november(s), step(`UPDATE grc.control_sign_off SET withdrawn_at = now(), version = version + 1 WHERE id = $1`, s.signOff))
+		}, "control_sign_off_withdrawn_check"},
 		{"an unknown status", func(s scene) []stmt { return with(s, "status", "lapsed") }, "control_sign_off_status_check"},
 		{"a withdrawn sign-off signed again", func(s scene) []stmt {
 			return append(november(s), step(withdrawSQL, s.tenant, s.signOff), step(`UPDATE grc.control_sign_off SET status = 'signed',
@@ -787,7 +794,7 @@ func TestControlSignOffRules(t *testing.T) {
 	}
 }
 
-// TestControlSignOffWithdrawnFixedForTheOwner (T98d, migration 000533):
+// TestControlSignOffWithdrawnFixedForTheOwner (T98d, migration 000542):
 // a withdrawn sign-off stays as it is for the owner of the table too,
 // whom no grant holds back.
 func TestControlSignOffWithdrawnFixedForTheOwner(t *testing.T) {
@@ -808,7 +815,7 @@ func TestControlSignOffWithdrawnFixedForTheOwner(t *testing.T) {
 		"control_sign_off_withdrawn_fixed")
 }
 
-// TestSignOffPeriodKind (T98d, migration 000533; ADR-0078 §14): a
+// TestSignOffPeriodKind (T98d, migration 000542; ADR-0078 §14): a
 // control performed continuously, daily, weekly or monthly is signed off
 // by the month, a quarterly one by the quarter, a yearly or ad hoc one by
 // the year.
@@ -826,4 +833,16 @@ func TestSignOffPeriodKind(t *testing.T) {
 			}
 		})
 	}
+}
+
+// TestControlSignOffDownRefused (migration 000542): the down refuses,
+// rather than drops, sign-offs the previous version cannot hold (06 §6.4).
+func TestControlSignOffDownRefused(t *testing.T) {
+	need(t)
+	tenant, control := id(), id()
+	downRefused(t, migrationNamed(t, "000542_control_sign_off").Down, tenant,
+		[]stmt{step(`INSERT INTO grc.control (tenant_id, id, code, objective, process, owner_id, frequency, nature, created_by, updated_by)
+			VALUES ($1, $2, 'PAY-01', 'x', 'Payments', $1, 'monthly', 'manual', $1, $1)`, tenant, control),
+			step(signOffSQL, tenant, id(), control, "month", "2026-11-01")},
+		"control sign-offs exist")
 }

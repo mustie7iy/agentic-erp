@@ -13,7 +13,7 @@
 --
 -- Expand only: two nullable columns the previous version neither reads
 -- nor writes, and checks and a foreign key the previous version's rows
--- all pass, added NOT VALID and validated by 000534 (06 §6.4). The
+-- all pass, added NOT VALID and validated by 000544 (06 §6.4). The
 -- unique key on a transfer's side is on columns NULL in every existing
 -- row.
 ALTER TABLE controlling.order_budget_change

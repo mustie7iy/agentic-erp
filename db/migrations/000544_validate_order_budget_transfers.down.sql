@@ -1,5 +1,5 @@
 -- A validated check cannot be marked unvalidated again: the down restores
--- 000533's state by adding the checks and the foreign key back NOT VALID.
+-- 000543's state by adding the checks and the foreign key back NOT VALID.
 ALTER TABLE controlling.order_budget_change
   DROP CONSTRAINT order_budget_change_counterpart,
   ADD CONSTRAINT order_budget_change_counterpart FOREIGN KEY (tenant_id, counterpart_internal_order_id)

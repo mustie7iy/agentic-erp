@@ -1783,7 +1783,7 @@ period, stated from memory for the specialist to confirm.
   so `close_settlement` finds only its own order, and the sign-off at the
   close passes.
 
-### T60r: a budget transferred between internal orders (migrations 000533, 000534)
+### T60r: a budget transferred between internal orders (migrations 000543, 000544)
 An item of the leaf "later: order budget variants" ("transfers of a
 budget between orders"; plan-depth-1 §T60h, Later). SAP S/4HANA is the
 reference, stated from memory for the specialist to confirm: an order's
@@ -1842,7 +1842,7 @@ types beside supplements and returns.
   first moved the budget it read; `TestInternalOrderBudgetTransfersOpposite`),
   never deadlocked. The change rows' foreign keys to both orders take
   `FOR KEY SHARE` on rows the transfer already holds.
-- **Table** (000533, validated by 000534): `controlling.order_budget_change`
+- **Table** (000543, validated by 000544): `controlling.order_budget_change`
   gains `transfer_id` and `counterpart_internal_order_id` (a foreign key to
   the order, `order_budget_change_counterpart`): a transfer's change, and
   only one, names both (`order_budget_change_transfer`), never its own

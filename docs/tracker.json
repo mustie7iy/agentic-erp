@@ -4064,7 +4064,7 @@
        {
         "s": "D",
         "t": "A controller transfers an amount of an internal order's budget, overall or of one fiscal year's, to another order of the same company in one transaction: the sender is refused as a return is, the receiver gains as a supplement does, each order's budget gains a change naming the transfer and the other order, and each budget's read shows its transfers in and out beside its supplements and returns",
-        "r": "T60r · docs/design/adr/0064-internal-orders-and-allocations.md As built T60r · migrations 000533, 000534 · internal/controlling/budgettransfer.go, budgetchanges.go, budgetfigures.go · POST /v1/internal-orders/{id}/budget-transfers · scripts/walkthrough.sh step_order_budget",
+        "r": "T60r · docs/design/adr/0064-internal-orders-and-allocations.md As built T60r · migrations 000543, 000544 · internal/controlling/budgettransfer.go, budgetchanges.go, budgetfigures.go · POST /v1/internal-orders/{id}/budget-transfers · scripts/walkthrough.sh step_order_budget",
         "src": "split:T60c · adr:ADR-0064",
         "c": []
        },
@@ -7632,7 +7632,7 @@
        {
         "s": "D",
         "t": "The owner of a control signs it off for the month, quarter or year its frequency gives, with a conclusion (effective, effective with exceptions, not effective) and a comment; only the owner signs, never an agent; one sign-off stands per control and period, replaced only by withdrawing it with a reason (the withdrawn one kept); a control shows its latest sign-off and whether its current period is signed off, and the library is filtered by it",
-        "r": "T98d · docs/design/plan-breadth-week3.md §T98a, Later · db/migrations/000533 · grc.control_sign_off, grc.sign_off_period_kind · POST /v1/controls/{id}/sign-offs · GET /v1/controls/{id}/sign-offs · POST /v1/controls/{id}/sign-offs/{sign_off_id}:withdraw · GET /v1/controls?current_period_signed_off · ControlChanged (signed_off, sign_off_withdrawn) · controlagent.Never, riskagent.Never · walkthrough step_controls, step_control_agent · ADR-0078 §14 and As built T98d",
+        "r": "T98d · docs/design/plan-breadth-week3.md §T98a, Later · db/migrations/000542 · grc.control_sign_off, grc.sign_off_period_kind · POST /v1/controls/{id}/sign-offs · GET /v1/controls/{id}/sign-offs · POST /v1/controls/{id}/sign-offs/{sign_off_id}:withdraw · GET /v1/controls?current_period_signed_off · ControlChanged (signed_off, sign_off_withdrawn) · controlagent.Never, riskagent.Never · walkthrough step_controls, step_control_agent · ADR-0078 §14 and As built T98d",
         "src": "split:T98a · po:2026-11-10 · adr:ADR-0078",
         "c": []
        },

@@ -6,8 +6,8 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-// Budget transferred between internal orders (T60r, migrations 000533 and
-// 000534; ADR-0064 As built T60r): a transfer's change, of kind
+// Budget transferred between internal orders (T60r, migrations 000543 and
+// 000544; ADR-0064 As built T60r): a transfer's change, of kind
 // transfer_out or transfer_in, and only such a change, names its transfer
 // and the other order, an order of the tenant other than its own; a
 // transfer has one change of each kind; a transfer in raises a budget and
@@ -60,12 +60,12 @@ func TestOrderBudgetTransferRules(t *testing.T) {
 	})
 }
 
-// TestOrderBudgetTransfersDownRefused (migration 000533): the down
+// TestOrderBudgetTransfersDownRefused (migration 000543): the down
 // refuses, rather than drops, transfers the previous version cannot hold
 // (06 §6.4).
 func TestOrderBudgetTransfersDownRefused(t *testing.T) {
 	need(t)
-	down := migrationNamed(t, "000533_order_budget_transfers").Down
+	down := migrationNamed(t, "000543_order_budget_transfers").Down
 	f := newOrders(t)
 	transfer := id()
 	downRefused(t, down, f.tenant, []stmt{step(orderBudgetSQL, f.tenant, f.released, 100_000, f.actor),

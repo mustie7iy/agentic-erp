@@ -604,13 +604,15 @@ limit.
   the open register shows the first risk with its score and control.
 - Decided by default while building: the defaults 15 to 20 above.
 
-### T98d A control signed off by its owner (migration 000533)
+### T98d A control signed off by its owner (migration 000542)
 
-- Migration 000533: `grc.sign_off_period_kind` and
+- Migration 000542: `grc.sign_off_period_kind` and
   `grc.control_sign_off` as §14 describes them, with a trigger that
-  refuses any change of a withdrawn sign-off. Schema tests in
-  `db/grc_test.go` (`TestControlSignOffRules`,
-  `TestControlSignOffWithdrawnFixedForTheOwner`, `TestSignOffPeriodKind`).
+  refuses any change of a withdrawn sign-off. Its down refuses, rather
+  than drops, any sign-off (06 §6.4; added in batch 106F's integration).
+  Schema tests in `db/grc_test.go` (`TestControlSignOffRules`,
+  `TestControlSignOffWithdrawnFixedForTheOwner`, `TestSignOffPeriodKind`,
+  `TestControlSignOffDownRefused`) and `TestDownsRevert`.
 - `internal/grc`: `RecordSignOff` and `WithdrawSignOff`
   (`signoffs.go`) with the handlers of
   `POST /v1/controls/{id}/sign-offs`,
