@@ -10664,14 +10664,31 @@ type Invoker interface {
 	// person changed or submitted is theirs from then on and is never touched; a requisition a person
 	// raised is never touched either. The run's lines say what it counted and proposed per material, and
 	// the receipts due after a demand they would have covered (`receipts_late`), which a buyer could bring
-	// forward. The plant is an active plant of a company the caller may act in (422 `mrp.plant_invalid`);
-	// a run of the plant already queued is 409 `mrp.run_in_progress`, whose detail names it. A business
-	// problem while planning (the company's requisition number range exhausted, the account no longer
-	// postable, the requester no longer active, an open quantity in a unit the material no longer has:
-	// `mrp.unit_not_convertible`; a shortage needing more than 100 lots of a material's fixed or maximum
-	// lot size or over its periods: `mrp.too_many_lots`; `MrpRunError` lists them) fails the run and its
-	// Operation with the problem, nothing proposed or cancelled. Cancelling the Operation before the run
-	// is carried out fails it with `mrp.run_cancelled`. Audited. Human-only (`x-agent: false`).
+	// forward. With `sop_plan_demand` (product owner 2026-11-30; ADR-0084 As built, the S&OP plan as
+	// demand; SAP's planned independent requirements consumed by customer requirements, strategy 40, from
+	// memory) the run also counts the company's approved S&OP consensus plan as demand: the version fixed
+	// last (`fixSopPlan`, or approved through `submitSopPlan`) when the run is started, which the run
+	// names (`sop_plan_id`, `sop_plan_number`) and keeps whatever is fixed later. Each line's consensus of
+	// a material group and month is split over the group's materials and plants by the forecast the review
+	// counted of each (evenly where the line's forecast is nothing), rounded up to six decimals in the
+	// material's base unit; each month that has not ended is the plant's demand of the material on its
+	// first day in the plan's horizon, or the run's day when that is later, less what consumes it: the
+	// confirmed sales orders and the intercompany orders the plant supplies that are due in that month (an
+	// order overdue, by the run's day; one due before the plan's first day, in its first month, as the
+	// review counted it), and in the month the run falls in the plant's goods issues of the material
+	// counted since the month's first day in the horizon (those the review's forecast is of), never below
+	// nothing, so a quantity is not counted twice; orders beyond a month's plan, and stock transport
+	// orders, are demand as before. Without `sop_plan_demand`, or where the company has fixed no version,
+	// the run plans as before. The plant is an active plant of a company the caller may act in (422
+	// `mrp.plant_invalid`); a run of the plant already queued is 409 `mrp.run_in_progress`, whose detail
+	// names it; the version fixed last was reviewed before reviews kept their split by material and plant:
+	// 409 `mrp.sop_plan_not_split` (start a new review and fix it). A business problem while planning (the
+	// company's requisition number range exhausted, the account no longer postable, the requester no
+	// longer active, an open quantity in a unit the material no longer has: `mrp.unit_not_convertible`; a
+	// shortage needing more than 100 lots of a material's fixed or maximum lot size or over its periods:
+	// `mrp.too_many_lots`; `MrpRunError` lists them) fails the run and its Operation with the problem,
+	// nothing proposed or cancelled. Cancelling the Operation before the run is carried out fails it with
+	// `mrp.run_cancelled`. Audited. Human-only (`x-agent: false`).
 	//
 	// POST /v1/mrp-runs
 	StartMrpRun(ctx context.Context, request *MrpRunStart, params StartMrpRunParams) (StartMrpRunRes, error)
@@ -132664,14 +132681,31 @@ func (c *Client) sendStartMigrationRun(ctx context.Context, params StartMigratio
 // person changed or submitted is theirs from then on and is never touched; a requisition a person
 // raised is never touched either. The run's lines say what it counted and proposed per material, and
 // the receipts due after a demand they would have covered (`receipts_late`), which a buyer could bring
-// forward. The plant is an active plant of a company the caller may act in (422 `mrp.plant_invalid`);
-// a run of the plant already queued is 409 `mrp.run_in_progress`, whose detail names it. A business
-// problem while planning (the company's requisition number range exhausted, the account no longer
-// postable, the requester no longer active, an open quantity in a unit the material no longer has:
-// `mrp.unit_not_convertible`; a shortage needing more than 100 lots of a material's fixed or maximum
-// lot size or over its periods: `mrp.too_many_lots`; `MrpRunError` lists them) fails the run and its
-// Operation with the problem, nothing proposed or cancelled. Cancelling the Operation before the run
-// is carried out fails it with `mrp.run_cancelled`. Audited. Human-only (`x-agent: false`).
+// forward. With `sop_plan_demand` (product owner 2026-11-30; ADR-0084 As built, the S&OP plan as
+// demand; SAP's planned independent requirements consumed by customer requirements, strategy 40, from
+// memory) the run also counts the company's approved S&OP consensus plan as demand: the version fixed
+// last (`fixSopPlan`, or approved through `submitSopPlan`) when the run is started, which the run
+// names (`sop_plan_id`, `sop_plan_number`) and keeps whatever is fixed later. Each line's consensus of
+// a material group and month is split over the group's materials and plants by the forecast the review
+// counted of each (evenly where the line's forecast is nothing), rounded up to six decimals in the
+// material's base unit; each month that has not ended is the plant's demand of the material on its
+// first day in the plan's horizon, or the run's day when that is later, less what consumes it: the
+// confirmed sales orders and the intercompany orders the plant supplies that are due in that month (an
+// order overdue, by the run's day; one due before the plan's first day, in its first month, as the
+// review counted it), and in the month the run falls in the plant's goods issues of the material
+// counted since the month's first day in the horizon (those the review's forecast is of), never below
+// nothing, so a quantity is not counted twice; orders beyond a month's plan, and stock transport
+// orders, are demand as before. Without `sop_plan_demand`, or where the company has fixed no version,
+// the run plans as before. The plant is an active plant of a company the caller may act in (422
+// `mrp.plant_invalid`); a run of the plant already queued is 409 `mrp.run_in_progress`, whose detail
+// names it; the version fixed last was reviewed before reviews kept their split by material and plant:
+// 409 `mrp.sop_plan_not_split` (start a new review and fix it). A business problem while planning (the
+// company's requisition number range exhausted, the account no longer postable, the requester no
+// longer active, an open quantity in a unit the material no longer has: `mrp.unit_not_convertible`; a
+// shortage needing more than 100 lots of a material's fixed or maximum lot size or over its periods:
+// `mrp.too_many_lots`; `MrpRunError` lists them) fails the run and its Operation with the problem,
+// nothing proposed or cancelled. Cancelling the Operation before the run is carried out fails it with
+// `mrp.run_cancelled`. Audited. Human-only (`x-agent: false`).
 //
 // POST /v1/mrp-runs
 func (c *Client) StartMrpRun(ctx context.Context, request *MrpRunStart, params StartMrpRunParams) (StartMrpRunRes, error) {

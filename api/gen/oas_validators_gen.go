@@ -71904,6 +71904,60 @@ func (s *MrpRunLine) Validate() error {
 		})
 	}
 	if err := func() error {
+		if value, ok := s.OrderDemand.Get(); ok {
+			if err := func() error {
+				if err := value.Validate(); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return err
+			}
+		}
+		return nil
+	}(); err != nil {
+		failures = append(failures, validate.FieldError{
+			Name:  "order_demand",
+			Error: err,
+		})
+	}
+	if err := func() error {
+		if value, ok := s.PlanQuantity.Get(); ok {
+			if err := func() error {
+				if err := value.Validate(); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return err
+			}
+		}
+		return nil
+	}(); err != nil {
+		failures = append(failures, validate.FieldError{
+			Name:  "plan_quantity",
+			Error: err,
+		})
+	}
+	if err := func() error {
+		if value, ok := s.PlanDemand.Get(); ok {
+			if err := func() error {
+				if err := value.Validate(); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return err
+			}
+		}
+		return nil
+	}(); err != nil {
+		failures = append(failures, validate.FieldError{
+			Name:  "plan_demand",
+			Error: err,
+		})
+	}
+	if err := func() error {
 		if err := s.Stock.Validate(); err != nil {
 			return err
 		}

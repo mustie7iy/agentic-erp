@@ -19485,8 +19485,8 @@ company_account() {
 # its open purchase orders, stock transports and the planning runs'
 # proposals still to be ordered. The projected stock is the opening stock
 # and receipts less the consensus, which starts as the forecast. Mira
-# agrees 20 for the third month, naming its line by key; a key that is no
-# line is refused. The demand forecasting agent's own review is refused
+# agrees 80 for the first month (a promotion) and 20 for the third, naming
+# their lines by key; a key that is no line is refused. The demand forecasting agent's own review is refused
 # (x-agent: false). S2n2 (ADR-0084 As built S2n2): Maple's plans are
 # approved (companies[].sop_approval, step 1: the process owner, then the
 # controller), so Mira's fix is refused and she submits the version; while
@@ -19495,9 +19495,15 @@ company_account() {
 # Mira raises that month to 25 and submits it anew; Priya approves the
 # first step, cannot approve the controller's, and Carla approves it: the
 # version is fixed by Carla, changes no more, and is Maple's consensus
-# plan.
+# plan. The plan as demand (product owner 2026-11-30; ADR-0084 As built,
+# the S&OP plan as demand): Ben runs planning for Toronto with the
+# approved plan as demand; the run names the version, and the fasteners'
+# consensus, all of it the hinge's at Toronto (the review's forecast is
+# all there), is the hinge's demand beside its orders, each month less the
+# orders due in it: Sally's order of 50 consumes 50 of the first month's
+# 80, so 30 of it is planned besides the order.
 step_sop_review() {
-  heading "Step 159 — S&OP review: Maple's demand forecast reviewed against supply by material group and month; the planner agrees the consensus and submits the plan version; the process owner rejects it, then approves it again submitted, and the controller's approval fixes it, so it changes no more; the forecasting agent's own review and submission refused"
+  heading "Step 159 — S&OP review: Maple's demand forecast reviewed against supply by material group and month; the planner agrees the consensus and submits the plan version; the process owner rejects it, then approves it again submitted, and the controller's approval fixes it, so it changes no more; the forecasting agent's own review and submission refused; a planning run of Toronto takes the approved plan as demand, an order consuming part of its first month"
   local plan key1 key3 stock open3 balanced request carla tag
   [ -n "${HINGE:-}" ] || fail "step 152's hinge is not there"
   as mira
@@ -19520,9 +19526,10 @@ step_sop_review() {
     | fabs < 0.000001] | all'
   expect "each month's projected stock, its opening stock and receipts less the consensus" "$(field "$balanced")" true
   open3=$(field '.lines[] | select(.key == "'"$key3"'") | .opening_stock.value')
-  say "Mira agrees 20 for the third month, naming its line by key; its projected stock follows:"
-  api 200 '.lines[] | select(.key == "'"$key3"'") | "  \(.key): consensus \(.consensus.value), opening \(.opening_stock.value), projected \(.projected_stock.value) \(.unit)"' \
-    updateSopPlan -p "id=$plan" -if-match "$ETAG" -body "{\"consensus\": {\"$key3\": \"20\"}}"
+  say "Mira agrees 80 for the first month, for a promotion, and 20 for the third, naming their lines by key; their"
+  say "projected stock follows:"
+  api 200 '.lines[] | select(.key == "'"$key1"'" or .key == "'"$key3"'") | "  \(.key): consensus \(.consensus.value), opening \(.opening_stock.value), projected \(.projected_stock.value) \(.unit)"' \
+    updateSopPlan -p "id=$plan" -if-match "$ETAG" -body "{\"consensus\": {\"$key1\": \"80\", \"$key3\": \"20\"}}"
   expect "the third month's consensus and opening stock" "$(field '.lines[] | select(.key == "'"$key3"'") | "\(.consensus.value) \(.opening_stock.value)"')" "20 $open3"
   expect "its projected stock" "$(field "$balanced")" true
   refused 422 mrp.sop_line_unknown updateSopPlan -p "id=$plan" -if-match "$ETAG" -body '{"consensus": {"BOLTS/EA/2026-01": "5"}}'
@@ -19569,7 +19576,38 @@ step_sop_review() {
   refused 409 mrp.sop_plan_fixed updateSopPlan -p "id=$plan" -if-match "$ETAG" -body "{\"consensus\": {\"$key3\": \"30\"}}"
   api 200 '.items[] | "  consensus plan: version \(.number), fixed \(.fixed_at)"' listSopPlans -p "legal_entity_id=$LE" -p status=fixed
   expect "Maple's fixed versions" "$(field '[.items[].id] | join(" ")')" "$plan"
+  sop_demand "$plan"
   passed
+}
+
+# sop_demand is step_sop_review's planning run with the approved plan $1
+# as demand (ADR-0084 As built, the S&OP plan as demand), the plan last
+# read: the fasteners' lines are all the hinge's at Toronto, so the run
+# counts each month's consensus less the orders due in it, never below
+# nothing.
+sop_demand() {
+  local plan=$1 fasteners quantity planned run
+  fasteners='[.items[0].lines[] | select(.material_group == "FASTENERS" and .unit == "EA")]'
+  expect "the first month's consensus and orders" "$(field "$fasteners"'[0] | "\(.consensus.value) \(.orders.value)"')" "80 50"
+  quantity=$(field "$fasteners"' | map(.consensus.value | tonumber) | add')
+  planned=$(field "$fasteners"' | map((.consensus.value | tonumber) - (.orders.value | tonumber) | if . > 0 then . else 0 end) | add')
+  as ben
+  say "Ben runs planning for Toronto with Maple's approved plan as demand (product owner 2026-11-30; SAP's planned"
+  say "independent requirements consumed by the customer's orders, strategy 40, from memory): the run names the version"
+  say "fixed last; the fasteners' consensus, split by the review's forecast, is all the hinge's at Toronto, its demand"
+  say "beside the orders, each month on its first day less the orders due in it: Sally's 50 consume 50 of the first"
+  say "month's 80, so 30 of it is planned besides the order:"
+  api 202 '"\(.kind) \(.status)"' startMrpRun -body "{\"plant_id\": \"$PLANT\", \"sop_plan_demand\": true}"
+  run=$(field .resource)
+  run=${run##*/}
+  wait_op
+  api 200 '"run of \(.plant_code) on \(.run_date): \(.status), S&OP plan \(.sop_plan_number)",
+    (.lines[] | select(.material_id == "'"$HINGE"'") | "  \(.material_number): demand \(.demand.value) (orders \(.order_demand.value), plan \(.plan_demand.value) of \(.plan_quantity.value)), stock \(.stock.value), receipts \(.receipts.value), shortage \(.shortage.value) \(.shortage.unit)")' \
+    getMrpRun -p "id=$run"
+  expect "the run's plan" "$(field '"\(.status) \(.sop_plan_demand) \(.sop_plan_id)"')" "completed true $plan"
+  expect "the hinge's plan quantity ($quantity) and what the orders left of it ($planned), its demand the orders' and the plan's" \
+    "$(field '.lines[] | select(.material_id == "'"$HINGE"'") | [(.plan_quantity.value | tonumber) - '"$quantity"', (.plan_demand.value | tonumber) - '"$planned"',
+      (.demand.value | tonumber) - (.order_demand.value | tonumber) - (.plan_demand.value | tonumber)] | map(fabs < 0.000001) | all')" true
 }
 
 # step_wms is S2q1 (ADR-0082 As built S2q, plan-supply-chain.md §S2q1):
