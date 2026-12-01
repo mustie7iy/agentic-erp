@@ -68,6 +68,7 @@ import (
 	"github.com/mustie7iy/agentic-erp/internal/records"
 	"github.com/mustie7iy/agentic-erp/internal/revenue"
 	"github.com/mustie7iy/agentic-erp/internal/sap"
+	"github.com/mustie7iy/agentic-erp/internal/taxfiling"
 	"github.com/mustie7iy/agentic-erp/internal/tenancy"
 	"github.com/mustie7iy/agentic-erp/internal/workflows"
 	"go.opentelemetry.io/otel"
@@ -917,6 +918,10 @@ func (s *server) startReplicaWorkers(runCtx context.Context) {
 		evidence := &audit.EvidenceExporter{Endpoints: app.Audit(apiCfg), Requesters: identity.Actors{}, Pool: pool, AppRole: cfg.AppRole,
 			WorkerRole: cfg.WorkerRole, Log: log}
 		s.spawn("audit evidence exporter", func() { evidence.Run(runCtx) })
+		// FTA VAT Audit Files too (ADR-0061 As built T65g).
+		auditFiles := &taxfiling.AuditFileWriter{Endpoints: app.TaxAuditFiles(apiCfg), Requesters: identity.Actors{}, Pool: pool, AppRole: cfg.AppRole,
+			WorkerRole: cfg.WorkerRole, Log: log}
+		s.spawn("tax audit file writer", func() { auditFiles.Run(runCtx) })
 	}
 	// Deletion runs blank blocked partners' personal data on a worker of
 	// every replica, as archiving runs are written (T100c, ADR-0079 §12).

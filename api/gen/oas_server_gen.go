@@ -545,8 +545,10 @@ type Handler interface {
 	// Cancels a parked journal entry in status `parked` for good (status `cancelled`,
 	// `ParkedJournalEntryChanged`); nothing was posted, so nothing is reversed. An entry waiting for
 	// approval is withdrawn first by cancelling its approval request, which returns it to `parked`. Only
-	// its owner cancels it (403 `ledger.not_entry_owner`): the person who parked it, a person taking on an
-	// agent's entry no person owns, or the agent that parked an entry no person has taken on.
+	// its owner cancels it (403 `ledger.not_entry_owner`): the person who parked it, or a person taking on
+	// an agent's entry no person owns. An agent's entry no person has taken on is its proposal, which a
+	// person decides: no agent cancels it, the one that parked it included (403
+	// `ledger.proposal_decided_by_person`, ADR-0058 §12, PO 2026-11-30).
 	//
 	// POST /v1/parked-journal-entries/{id}:cancel
 	CancelParkedJournalEntry(ctx context.Context, req *ReasonInput, params CancelParkedJournalEntryParams) (CancelParkedJournalEntryRes, error)
@@ -3868,6 +3870,40 @@ type Handler interface {
 	//
 	// POST /v1/sop-plans/{id}:fix
 	FixSopPlan(ctx context.Context, params FixSopPlanParams) (FixSopPlanRes, error)
+	// GenerateTaxAuditFile implements generateTaxAuditFile operation.
+	//
+	// Generates the FTA VAT Audit File (FAF) of an FTA registration (its TRN) and a period (ADR-0061 §10,
+	// As built T65g), as the FTA's Requirements Document for Tax Accounting Software (October 2017) lays
+	// it out in its Appendix 5: the file is queued with its Operation (kind `tax.audit_file`, its
+	// `resource` the file, `GET /v1/tax-audit-files/{id}`) and written by the audit file writer in the
+	// background to object storage, once, as one CSV file (`getTaxAuditFileContent`). Its four tables,
+	// each headed by a row of its field names: the company information (the registrant's name, the
+	// registration's number, the period, the day it was written, the product and `FAFv1.0.0`); the
+	// purchase listing, a row per line of the registration's companies' posted supplier invoices, credit
+	// memos and subsequent debits and credits dated in the period, with its totals row; the supply
+	// listing, a row per line of their posted customer invoices, debit memos and credit memos dated in it,
+	// with its totals row; and the general ledger, a row per leading ledger line posted in it, with its
+	// totals row. Amounts are in AED (the posted entries' own amounts in the company's currency, shared
+	// out among a document's lines), with the document's own currency's when it is not in AED; a credit's
+	// values are negative. Each line's tax code is its Appendix 3 code (SR, RC, ZR, EX). The writer fails
+	// the file, and its Operation, with the problem that stops it: a line whose tax code Appendix 3 does
+	// not cover, or without one (`tax.audit_file_tax_code_unmapped`, naming the document and line: no code
+	// is guessed); a company not keeping its books in AED, or a document in another currency whose entry
+	// lacks its code's tax items (`tax.audit_file_aed_unknown`); a number or code longer than its field
+	// (`tax.audit_file_value_too_long`); an amount Decimal[14,2] cannot hold
+	// (`tax.audit_file_amount_not_representable`); a requester blocked or deprovisioned since
+	// (`identity.principal_blocked`, PO 2026-11-03); its Operation cancelled before the file was written
+	// (`tax.audit_file_cancelled`). The registration is one the caller sees (`listTaxRegistrations`; 422
+	// `request.reference_not_found` otherwise), covering only companies they may act in (403
+	// `tax.registration_companies`), with the FTA (422 `tax.audit_file_not_fta`). The period is one day to
+	// 371 days, `to` not before `from` (422 `request.validation_failed`). Each request is a new file. 503
+	// while the server has no object storage. Audited (`tax.audit_file.request`); the file written is
+	// audited (`tax.audit_file.generate`) and published as TaxAuditFileGenerated. Human-only
+	// (`x-agent: false`): the file exports the books in bulk with the names and TRNs of suppliers and
+	// customers.
+	//
+	// POST /v1/tax-audit-files
+	GenerateTaxAuditFile(ctx context.Context, req *TaxAuditFileGenerate, params GenerateTaxAuditFileParams) (GenerateTaxAuditFileRes, error)
 	// GetAccount implements getAccount operation.
 	//
 	// Returns one general ledger account.
@@ -5151,56 +5187,58 @@ type Handler interface {
 	// open net values plus their output tax on the order date (as the customer's credit exposure values
 	// it), billed on the order's `delivery_date`, else its order date plus `cash.order_lead_days`, and
 	// received its payment term's net days later (the read date when that is past), moved to the next
-	// working day; one flow per order. Amounts are signed: a payment out is negative. Each currency gives
-	// its flows per bucket by source, certainty and lateness with the bucket's total, the total over the
-	// horizon, and what is expected after the last bucket (`beyond`, in no bucket). Each currency also
-	// gives its rows by liquidity item and its hierarchy (`items`, T53e3; ADR-0051 §4, §9): every flow
-	// is split over the liquidity items (`cash.liquidity_items`) its documents derive by the
-	// configuration's `cash.derivation`: a supplier payment over the documents it pays, each at what the
-	// payment pays of it, and each document over its offsetting lines (a posted item's expense, asset and
-	// tax lines, an unposted invoice's items; never the supplier's line nor a withholding tax withheld at
-	// invoice), in proportion to their signed amounts, a line taking the item of the first account rule
-	// covering its account, else its supplier's planning group's, else the default of the flow's
-	// direction; a tax line follows the base lines of its tax code in proportion to their amounts, and a
-	// self-assessed pair (`self_output`/`self_input` of a reverse charge or import code), which moves no
-	// cash, is left out before the split. A down payment request, and a run's payment of one, has no lines
-	// and takes its supplier's planning group's item or the default. A receipt from a customer
-	// (`receivable`, `receivable_blocked`, `sales_order`, T53l1) has no lines and takes the inflows'
-	// default (`cash.derivation.defaults.inflow`), whatever its document's revenue accounts, as the
-	// actuals classify a statement line matched as incoming. Each split rounds once to minor units by
-	// largest remainder (ties to the item named first), so an item's shares add up to the flow. Each row
-	// gives the item's code, name, parent and level, its flows and its descendants' per bucket (`buckets`,
-	// in the forecast's buckets' order), over the horizon (`total`) and after the last bucket (`beyond`),
-	// counted as the buckets' totals count them, so the top rows add up to each bucket's `total`, and the
-	// item's own flows by source and certainty; a row without `liquidity_item` holds what no rule assigns
-	// and no default covers. `min_certainty` cuts the less certain flows (actual, confirmed, expected,
-	// planned; default planned, every flow). T53e4 adds two sources, the opening position, one grain over
-	// a range, conversion and drill-down. `in_transit` (`confirmed`): the payments released from the
-	// company's active house banks whose line on the bank's clearing account is still open and that no
-	// statement line up to the bank's opening statement matches, as in the cash position
-	// (`getCashPosition`), on their run date plus the bank's value days moved to the next working day,
-	// `late` before the read date. `memo`: the `active` memo records of the legal entity, with or without
-	// a house bank, at their own certainty and liquidity item, each on its value date moved to the next
-	// working day (`late` before the read date) and not after it expires; a series' occurrences up to the
-	// last bucket's end, each once (an override replacing its occurrence), a one-off record also after the
-	// last bucket (`beyond`). Each currency gives its `opening`, the cash position's opening of the read
-	// date: the sum of its active house banks' latest statement closing balances before the read date
-	// (zero without a bank; a currency with a bank and no flow is listed too), and each bucket its
-	// `closing`, the opening plus the bucket's `total` and those of every bucket before it. `grain` with
-	// `to` asks for one grain over a range instead of the company's buckets: periods of the grain from the
-	// read date up to the one holding `to`, at most 92 days, 104 weeks or 36 months (the configuration's
-	// limits); one without the other, a `to` before the read date or more periods are 422.
-	// `display_currency` adds `converted` (ADR-0051 §10): each currency's opening, buckets' totals and
-	// `beyond` converted into it at one rate for every bucket, the latest of the company's
-	// `cash.rate_type` valid on the read date (default `planning`; with no planning rate, `average`), each
-	// amount rounded once to the display currency's minor unit, half away from zero, then summed over the
-	// currencies; the converted `closing` is the converted opening plus the converted totals so far, so it
-	// adds up as the currencies' own do. A rate valid from more than `cash.rate_max_age_days` (default 7)
-	// before the read date is used and marked `stale`; a currency without a rate is left out of the
-	// converted figures and listed in `incomplete_currencies` (its own figures stand), never counted as
-	// zero. A display currency the reference data does not know is 422 `cash.unknown_currency`. The flows
-	// and documents behind a bucket and liquidity item are `listLiquidityForecastFlows`. A legal entity
-	// the caller cannot act in is 404.
+	// working day; one flow per order. An order whose payment term is not configured does not refuse the
+	// forecast (T53l2, product owner 2026-11-30): it is received by its customer's payment term in the
+	// company, else on its billing day (net 0), and listed in `term_exceptions` with the fallback that
+	// dated it. Amounts are signed: a payment out is negative. Each currency gives its flows per bucket by
+	// source, certainty and lateness with the bucket's total, the total over the horizon, and what is
+	// expected after the last bucket (`beyond`, in no bucket). Each currency also gives its rows by
+	// liquidity item and its hierarchy (`items`, T53e3; ADR-0051 §4, §9): every flow is split over the
+	// liquidity items (`cash.liquidity_items`) its documents derive by the configuration's
+	// `cash.derivation`: a supplier payment over the documents it pays, each at what the payment pays of
+	// it, and each document over its offsetting lines (a posted item's expense, asset and tax lines, an
+	// unposted invoice's items; never the supplier's line nor a withholding tax withheld at invoice), in
+	// proportion to their signed amounts, a line taking the item of the first account rule covering its
+	// account, else its supplier's planning group's, else the default of the flow's direction; a tax line
+	// follows the base lines of its tax code in proportion to their amounts, and a self-assessed pair
+	// (`self_output`/`self_input` of a reverse charge or import code), which moves no cash, is left out
+	// before the split. A down payment request, and a run's payment of one, has no lines and takes its
+	// supplier's planning group's item or the default. A receipt from a customer (`receivable`,
+	// `receivable_blocked`, `sales_order`, T53l1) has no lines and takes the inflows' default
+	// (`cash.derivation.defaults.inflow`), whatever its document's revenue accounts, as the actuals
+	// classify a statement line matched as incoming. Each split rounds once to minor units by largest
+	// remainder (ties to the item named first), so an item's shares add up to the flow. Each row gives the
+	// item's code, name, parent and level, its flows and its descendants' per bucket (`buckets`, in the
+	// forecast's buckets' order), over the horizon (`total`) and after the last bucket (`beyond`), counted
+	// as the buckets' totals count them, so the top rows add up to each bucket's `total`, and the item's
+	// own flows by source and certainty; a row without `liquidity_item` holds what no rule assigns and no
+	// default covers. `min_certainty` cuts the less certain flows (actual, confirmed, expected, planned;
+	// default planned, every flow). T53e4 adds two sources, the opening position, one grain over a range,
+	// conversion and drill-down. `in_transit` (`confirmed`): the payments released from the company's
+	// active house banks whose line on the bank's clearing account is still open and that no statement
+	// line up to the bank's opening statement matches, as in the cash position (`getCashPosition`), on
+	// their run date plus the bank's value days moved to the next working day, `late` before the read
+	// date. `memo`: the `active` memo records of the legal entity, with or without a house bank, at their
+	// own certainty and liquidity item, each on its value date moved to the next working day (`late`
+	// before the read date) and not after it expires; a series' occurrences up to the last bucket's end,
+	// each once (an override replacing its occurrence), a one-off record also after the last bucket
+	// (`beyond`). Each currency gives its `opening`, the cash position's opening of the read date: the sum
+	// of its active house banks' latest statement closing balances before the read date (zero without a
+	// bank; a currency with a bank and no flow is listed too), and each bucket its `closing`, the opening
+	// plus the bucket's `total` and those of every bucket before it. `grain` with `to` asks for one grain
+	// over a range instead of the company's buckets: periods of the grain from the read date up to the one
+	// holding `to`, at most 92 days, 104 weeks or 36 months (the configuration's limits); one without the
+	// other, a `to` before the read date or more periods are 422. `display_currency` adds `converted`
+	// (ADR-0051 §10): each currency's opening, buckets' totals and `beyond` converted into it at one rate
+	// for every bucket, the latest of the company's `cash.rate_type` valid on the read date (default
+	// `planning`; with no planning rate, `average`), each amount rounded once to the display currency's
+	// minor unit, half away from zero, then summed over the currencies; the converted `closing` is the
+	// converted opening plus the converted totals so far, so it adds up as the currencies' own do. A rate
+	// valid from more than `cash.rate_max_age_days` (default 7) before the read date is used and marked
+	// `stale`; a currency without a rate is left out of the converted figures and listed in
+	// `incomplete_currencies` (its own figures stand), never counted as zero. A display currency the
+	// reference data does not know is 422 `cash.unknown_currency`. The flows and documents behind a bucket
+	// and liquidity item are `listLiquidityForecastFlows`. A legal entity the caller cannot act in is 404.
 	//
 	// GET /v1/liquidity-forecast
 	GetLiquidityForecast(ctx context.Context, params GetLiquidityForecastParams) (GetLiquidityForecastRes, error)
@@ -6012,6 +6050,27 @@ type Handler interface {
 	//
 	// GET /v1/supplier-invoices/{id}/document
 	GetSupplierInvoiceDocument(ctx context.Context, params GetSupplierInvoiceDocumentParams) (GetSupplierInvoiceDocumentRes, error)
+	// GetTaxAuditFile implements getTaxAuditFile operation.
+	//
+	// One FTA VAT Audit File (ADR-0061 §10, As built T65g): `queued` until the writer writes it, then
+	// `ready` with its file's SHA-256, size and its tables' row counts, or `failed` with the problem code
+	// that stopped it. A file of a registration covering a company the caller cannot act in is not found.
+	// Human-only (`x-agent: false`).
+	//
+	// GET /v1/tax-audit-files/{id}
+	GetTaxAuditFile(ctx context.Context, params GetTaxAuditFileParams) (GetTaxAuditFileRes, error)
+	// GetTaxAuditFileContent implements getTaxAuditFileContent operation.
+	//
+	// A ready FTA VAT Audit File (ADR-0061 §10, As built T65g), byte for byte as the writer wrote it to
+	// object storage: kept write-once under the file's id, its SHA-256 compared with the one recorded on
+	// every read (409 `tax.audit_file_changed` when the stored bytes differ). A file not ready has none
+	// (409 `tax.audit_file_not_ready`). Visible as `getTaxAuditFile` is; 503 while the server has no
+	// object storage or the store does not answer. Reading it is not audited, as other downloads are not
+	// (ADR-0061 §10). Human-only (`x-agent: false`): the file names suppliers and customers with their
+	// TRNs, as the FTA asks.
+	//
+	// GET /v1/tax-audit-files/{id}/content
+	GetTaxAuditFileContent(ctx context.Context, params GetTaxAuditFileContentParams) (GetTaxAuditFileContentRes, error)
 	// GetTaxReturn implements getTaxReturn operation.
 	//
 	// Returns one tax return (ADR-0049 §11, T61i), the object of a `tax_return` approval request (its
@@ -8011,6 +8070,16 @@ type Handler interface {
 	//
 	// GET /v1/tms-messages
 	ListTMSMessages(ctx context.Context, params ListTMSMessagesParams) (ListTMSMessagesRes, error)
+	// ListTaxAuditFiles implements listTaxAuditFiles operation.
+	//
+	// The FTA VAT Audit Files of a registration (ADR-0061 §10, As built T65g), newest first, filtered by
+	// status. The registration is one the caller sees, covering only companies they may act in, as
+	// `generateTaxAuditFile` asks for one (422 `request.reference_not_found`, 403
+	// `tax.registration_companies`, 422 `tax.audit_file_not_fta`). Sortable by: `created_at` (default
+	// descending). Human-only (`x-agent: false`).
+	//
+	// GET /v1/tax-audit-files
+	ListTaxAuditFiles(ctx context.Context, params ListTaxAuditFilesParams) (ListTaxAuditFilesRes, error)
 	// ListTaxPeriods implements listTaxPeriods operation.
 	//
 	// The registration's filing periods (ADR-0049 §10, T61g), by start date: the first starts on its
@@ -8814,7 +8883,9 @@ type Handler interface {
 	// requester and can never approve it. Requires status `parked` (409 `ledger.invalid_parked_status`)
 	// and the entry's owner (403 `ledger.not_entry_owner`; a person posting an agent's proposal takes it
 	// on). Posting checks the entry again, with the open period (409 `ledger.period_not_open`) and the
-	// rates. Human-only: agents propose, never post.
+	// rates. Human-only: agents propose, never post (`identity.agent_not_allowed`);
+	// `ledger.proposal_decided_by_person` is declared because the owner rule it shares with changing and
+	// cancelling answers it to an agent.
 	//
 	// POST /v1/parked-journal-entries/{id}:post
 	PostParkedJournalEntry(ctx context.Context, params PostParkedJournalEntryParams) (PostParkedJournalEntryRes, error)
@@ -9271,11 +9342,13 @@ type Handler interface {
 	// A person rejects the close agent's accrual proposal, with a reason (ADR-0058 §8, T64f): its parked
 	// entry is cancelled in the ledger, as `cancelParkedJournalEntry` cancels it and under the ledger's
 	// owner rule (the person rejecting an agent's entry no person has taken on becomes its owner for this;
-	// an entry another person took on is theirs to cancel, 403 `ledger.not_entry_owner`), and the proposal
-	// is `rejected` with who decided, when and why. Only a proposal whose parked entry is still `parked`
-	// is rejected (409 `closing.accrual_not_open`, naming its status, for one pending approval, posted,
-	// reversed or rejected; a posted one is reversed in the ledger). `If-Match` is the proposal's ETag.
-	// Under a lock on the close; a signed-off close whose covered periods are all locked refuses it (409
+	// an entry another person took on is theirs to cancel, 403 `ledger.not_entry_owner`;
+	// `ledger.proposal_decided_by_person` is declared because that rule answers it to an agent, which this
+	// operation refuses first, `identity.agent_not_allowed`), and the proposal is `rejected` with who
+	// decided, when and why. Only a proposal whose parked entry is still `parked` is rejected (409
+	// `closing.accrual_not_open`, naming its status, for one pending approval, posted, reversed or
+	// rejected; a posted one is reversed in the ledger). `If-Match` is the proposal's ETag. Under a lock
+	// on the close; a signed-off close whose covered periods are all locked refuses it (409
 	// `closing.close_signed_off`), and once one of them was unlocked it sets the close open again first.
 	// People only. Since it cancels a ledger entry, besides `closing.accrual.decide` the caller needs
 	// `ledger.entry.park` (`x-also-permissions`). Audited, and published as AccrualProposalRejected (and
@@ -11151,8 +11224,9 @@ type Handler interface {
 	// `header_text`, and `lines` replaces the lines as a whole. The legal entity does not change. The
 	// entry is checked again as parking checks it. Only its owner changes it (403
 	// `ledger.not_entry_owner`): the person who parked it; a person who changes an agent's entry no person
-	// owns takes it on and becomes its owner; an agent changes only an entry it parked that no person has
-	// taken on.
+	// owns takes it on and becomes its owner. An agent's entry no person has taken on is its proposal,
+	// which a person decides: no agent changes it, the one that parked it included (403
+	// `ledger.proposal_decided_by_person`, ADR-0058 §12, PO 2026-11-30).
 	//
 	// PATCH /v1/parked-journal-entries/{id}
 	UpdateParkedJournalEntry(ctx context.Context, req *ParkedJournalEntryUpdate, params UpdateParkedJournalEntryParams) (UpdateParkedJournalEntryRes, error)

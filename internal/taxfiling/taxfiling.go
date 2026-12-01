@@ -38,6 +38,7 @@ import (
 
 	"github.com/mustie7iy/agentic-erp/internal/config"
 	"github.com/mustie7iy/agentic-erp/internal/countrypack"
+	"github.com/mustie7iy/agentic-erp/internal/platform/blobstore"
 	"github.com/mustie7iy/agentic-erp/internal/platform/fieldcrypt"
 	"github.com/mustie7iy/agentic-erp/internal/platform/pagination"
 	"github.com/mustie7iy/agentic-erp/internal/platform/problem"
@@ -75,6 +76,17 @@ type Endpoints struct {
 	// Periods reads and locks the fiscal periods a return covers.
 	Approvals Opener
 	Periods   FiscalPeriods
+	// Objects keeps audit files (ADR-0061 §10, T65g); nil: none is
+	// generated or served. Sources read what an audit file lists and
+	// Codes its tax codes; Keys opens a registration's number, which the
+	// file names (Appendix 5's TRN); Product is the ProductVersion it
+	// names; People names its requester.
+	Objects blobstore.Store
+	Sources AuditSources
+	Codes   TaxCodes
+	Keys    *fieldcrypt.Keyring
+	Product string
+	People  People
 }
 
 // registrationFixed is the refusal of a configuration that changes what a

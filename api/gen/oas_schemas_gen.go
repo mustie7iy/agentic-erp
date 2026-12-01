@@ -29806,6 +29806,7 @@ func (*ConflictHeaders) fetchEInvoicesRes()                              {}
 func (*ConflictHeaders) fileTaxReturnRes()                               {}
 func (*ConflictHeaders) finalizeConsolidationRunRes()                    {}
 func (*ConflictHeaders) fixSopPlanRes()                                  {}
+func (*ConflictHeaders) generateTaxAuditFileRes()                        {}
 func (*ConflictHeaders) getAccrualProposalRes()                          {}
 func (*ConflictHeaders) getAnalyticsModelRes()                           {}
 func (*ConflictHeaders) getArchivingRunFileRes()                         {}
@@ -29850,6 +29851,7 @@ func (*ConflictHeaders) getSalesPriceRes()                               {}
 func (*ConflictHeaders) getSupplierDeliveryPerformanceRes()              {}
 func (*ConflictHeaders) getSupplierInvoiceDocumentRes()                  {}
 func (*ConflictHeaders) getSupplierInvoiceRes()                          {}
+func (*ConflictHeaders) getTaxAuditFileContentRes()                      {}
 func (*ConflictHeaders) getTaxReturnDraftRes()                           {}
 func (*ConflictHeaders) getVarianceCommentRes()                          {}
 func (*ConflictHeaders) getYearCloseRes()                                {}
@@ -40696,12 +40698,17 @@ type CustomFieldSchema struct {
 	// `format`, `maxLength`, `enum`, `minimum`, `maximum`, `title`, `description`, and `x-pii` (`none`,
 	// `personal` or `sensitive`). A cost object field (`type: string`, `format: cost_object`, ADR-0046 As
 	// built T56k), on a purchase order or a supplier invoice only, names in `x-cost-object` what its value
-	// is the id of: `cost_center` or `profit_center`. A write names a center of the document's company (a
-	// profit center assigned to it), active and valid on the document's date (a purchase order's order
-	// date; a supplier invoice's posting date, else its invoice date, and again the date it posts);
-	// otherwise it is refused, 422 `request.invalid_extension`, the field error's code saying why:
-	// `invalid_type` (not an id), `not_found`, `not_in_company`, `not_active` or `not_valid_on_date`. The
-	// centers' locks do not apply: a custom field posts nothing.
+	// is the id of: `cost_center`, `profit_center` or `internal_order` (an open enumeration: clients must
+	// accept and preserve values not listed here; values may be added within /v1). A write names a center
+	// of the document's company (a profit center assigned to it), active and valid on the document's date
+	// (a purchase order's order date; a supplier invoice's posting date, else its invoice date, and again
+	// the date it posts), or an internal order of the document's company that takes postings now (released
+	// and not closed; an order has no validity dates, so the document's date does not matter; ADR-0046 As
+	// built T56k2); otherwise it is refused, 422 `request.invalid_extension`, the field error's code
+	// saying why: `invalid_type` (not an id), `not_found`, `not_in_company`, `not_active` or
+	// `not_valid_on_date` for a center, `closed` or `not_released` for an order. A value already written
+	// stays readable; each later write of the document judges it again. The centers' locks and an order's
+	// budget do not apply: a custom field posts nothing.
 	Schema CustomFieldSchemaSchema `json:"schema"`
 }
 
@@ -40778,12 +40785,17 @@ func (*CustomFieldSchemaHeaders) getSchemaRes() {}
 // `format`, `maxLength`, `enum`, `minimum`, `maximum`, `title`, `description`, and `x-pii` (`none`,
 // `personal` or `sensitive`). A cost object field (`type: string`, `format: cost_object`, ADR-0046 As
 // built T56k), on a purchase order or a supplier invoice only, names in `x-cost-object` what its value
-// is the id of: `cost_center` or `profit_center`. A write names a center of the document's company (a
-// profit center assigned to it), active and valid on the document's date (a purchase order's order
-// date; a supplier invoice's posting date, else its invoice date, and again the date it posts);
-// otherwise it is refused, 422 `request.invalid_extension`, the field error's code saying why:
-// `invalid_type` (not an id), `not_found`, `not_in_company`, `not_active` or `not_valid_on_date`. The
-// centers' locks do not apply: a custom field posts nothing.
+// is the id of: `cost_center`, `profit_center` or `internal_order` (an open enumeration: clients must
+// accept and preserve values not listed here; values may be added within /v1). A write names a center
+// of the document's company (a profit center assigned to it), active and valid on the document's date
+// (a purchase order's order date; a supplier invoice's posting date, else its invoice date, and again
+// the date it posts), or an internal order of the document's company that takes postings now (released
+// and not closed; an order has no validity dates, so the document's date does not matter; ADR-0046 As
+// built T56k2); otherwise it is refused, 422 `request.invalid_extension`, the field error's code
+// saying why: `invalid_type` (not an id), `not_found`, `not_in_company`, `not_active` or
+// `not_valid_on_date` for a center, `closed` or `not_released` for an order. A value already written
+// stays readable; each later write of the document judges it again. The centers' locks and an order's
+// budget do not apply: a custom field posts nothing.
 type CustomFieldSchemaSchema map[string]jx.Raw
 
 func (s *CustomFieldSchemaSchema) init() CustomFieldSchemaSchema {
@@ -55834,6 +55846,22 @@ func (s *GTSMessagePage) SetNextPageToken(val OptString) {
 
 func (*GTSMessagePage) listGTSMessagesRes() {}
 
+type GenerateTaxAuditFileBadRequest Problem
+
+func (*GenerateTaxAuditFileBadRequest) generateTaxAuditFileRes() {}
+
+type GenerateTaxAuditFileForbidden Problem
+
+func (*GenerateTaxAuditFileForbidden) generateTaxAuditFileRes() {}
+
+type GenerateTaxAuditFilePreconditionRequired Problem
+
+func (*GenerateTaxAuditFilePreconditionRequired) generateTaxAuditFileRes() {}
+
+type GenerateTaxAuditFileUnprocessableEntity Problem
+
+func (*GenerateTaxAuditFileUnprocessableEntity) generateTaxAuditFileRes() {}
+
 type GetAccountBadRequest Problem
 
 func (*GetAccountBadRequest) getAccountRes() {}
@@ -60567,6 +60595,51 @@ func (s *GetSupplierInvoiceOKHeaders) SetResponse(val SupplierInvoice) {
 
 func (*GetSupplierInvoiceOKHeaders) getSupplierInvoiceRes() {}
 
+type GetTaxAuditFileBadRequest Problem
+
+func (*GetTaxAuditFileBadRequest) getTaxAuditFileRes() {}
+
+type GetTaxAuditFileContentBadRequest Problem
+
+func (*GetTaxAuditFileContentBadRequest) getTaxAuditFileContentRes() {}
+
+type GetTaxAuditFileContentForbidden Problem
+
+func (*GetTaxAuditFileContentForbidden) getTaxAuditFileContentRes() {}
+
+type GetTaxAuditFileContentNotFound Problem
+
+func (*GetTaxAuditFileContentNotFound) getTaxAuditFileContentRes() {}
+
+// The FAF as Appendix 5 lays it out: the company information, purchase listing, supply listing and
+// general ledger tables in that order, each listing followed by its totals row, each table and totals
+// row headed by a row of its field names; fields separated by commas, which no field holds (each comma
+// in a text replaced by a space); dates DD-MM-YYYY; amounts with two decimals; UTF-8 without a byte
+// order mark, lines ending in CRLF.
+type GetTaxAuditFileContentOK struct {
+	Data io.Reader
+}
+
+// Read reads data from the Data reader.
+//
+// Kept to satisfy the io.Reader interface.
+func (s GetTaxAuditFileContentOK) Read(p []byte) (n int, err error) {
+	if s.Data == nil {
+		return 0, io.EOF
+	}
+	return s.Data.Read(p)
+}
+
+func (*GetTaxAuditFileContentOK) getTaxAuditFileContentRes() {}
+
+type GetTaxAuditFileForbidden Problem
+
+func (*GetTaxAuditFileForbidden) getTaxAuditFileRes() {}
+
+type GetTaxAuditFileNotFound Problem
+
+func (*GetTaxAuditFileNotFound) getTaxAuditFileRes() {}
+
 type GetTaxReturnBadRequest Problem
 
 func (*GetTaxReturnBadRequest) getTaxReturnRes() {}
@@ -62574,7 +62647,8 @@ func (s *GroupLiquidityForecast) SetConverted(val GroupLiquidityForecastConverte
 func (*GroupLiquidityForecast) getGroupLiquidityForecastRes() {}
 
 // A company the group forecast sums (T53e5): its legal entity, the read date its own figures are read
-// on, and how they were converted into the group currency.
+// on, how they were converted into the group currency, and its sales orders dated by a fallback for
+// their payment term, as its own forecast lists them (`term_exceptions`, T53l2).
 // Ref: #/components/schemas/GroupLiquidityForecastCompany
 type GroupLiquidityForecastCompany struct {
 	// The legal entity.
@@ -62594,7 +62668,8 @@ type GroupLiquidityForecastCompany struct {
 	Rates []CashPositionRate `json:"rates"`
 	// The company's currencies without a rate into the group currency, left out of every converted figure;
 	// empty when the company's are complete.
-	IncompleteCurrencies []string `json:"incomplete_currencies"`
+	IncompleteCurrencies []string                        `json:"incomplete_currencies"`
+	TermExceptions       LiquidityForecastTermExceptions `json:"term_exceptions"`
 }
 
 // GetLegalEntityID returns the value of LegalEntityID.
@@ -62632,6 +62707,11 @@ func (s *GroupLiquidityForecastCompany) GetIncompleteCurrencies() []string {
 	return s.IncompleteCurrencies
 }
 
+// GetTermExceptions returns the value of TermExceptions.
+func (s *GroupLiquidityForecastCompany) GetTermExceptions() LiquidityForecastTermExceptions {
+	return s.TermExceptions
+}
+
 // SetLegalEntityID sets the value of LegalEntityID.
 func (s *GroupLiquidityForecastCompany) SetLegalEntityID(val uuid.UUID) {
 	s.LegalEntityID = val
@@ -62665,6 +62745,11 @@ func (s *GroupLiquidityForecastCompany) SetRates(val []CashPositionRate) {
 // SetIncompleteCurrencies sets the value of IncompleteCurrencies.
 func (s *GroupLiquidityForecastCompany) SetIncompleteCurrencies(val []string) {
 	s.IncompleteCurrencies = val
+}
+
+// SetTermExceptions sets the value of TermExceptions.
+func (s *GroupLiquidityForecastCompany) SetTermExceptions(val LiquidityForecastTermExceptions) {
+	s.TermExceptions = val
 }
 
 // The group forecast in the group currency (ADR-0051 §10, T53e5): each company's converted figures,
@@ -73709,8 +73794,9 @@ type LiquidityForecast struct {
 	// The columns, in order: consecutive periods from the read date.
 	Buckets []LiquidityForecastBucket `json:"buckets"`
 	// The flows of each currency with any flow or an active house bank, by currency code.
-	Currencies []LiquidityForecastCurrency   `json:"currencies"`
-	Converted  OptLiquidityForecastConverted `json:"converted"`
+	Currencies     []LiquidityForecastCurrency     `json:"currencies"`
+	Converted      OptLiquidityForecastConverted   `json:"converted"`
+	TermExceptions LiquidityForecastTermExceptions `json:"term_exceptions"`
 }
 
 // GetLegalEntityID returns the value of LegalEntityID.
@@ -73753,6 +73839,11 @@ func (s *LiquidityForecast) GetConverted() OptLiquidityForecastConverted {
 	return s.Converted
 }
 
+// GetTermExceptions returns the value of TermExceptions.
+func (s *LiquidityForecast) GetTermExceptions() LiquidityForecastTermExceptions {
+	return s.TermExceptions
+}
+
 // SetLegalEntityID sets the value of LegalEntityID.
 func (s *LiquidityForecast) SetLegalEntityID(val uuid.UUID) {
 	s.LegalEntityID = val
@@ -73791,6 +73882,11 @@ func (s *LiquidityForecast) SetCurrencies(val []LiquidityForecastCurrency) {
 // SetConverted sets the value of Converted.
 func (s *LiquidityForecast) SetConverted(val OptLiquidityForecastConverted) {
 	s.Converted = val
+}
+
+// SetTermExceptions sets the value of TermExceptions.
+func (s *LiquidityForecast) SetTermExceptions(val LiquidityForecastTermExceptions) {
+	s.TermExceptions = val
 }
 
 func (*LiquidityForecast) getLiquidityForecastRes() {}
@@ -74815,6 +74911,123 @@ func (s *LiquidityForecastOpening) SetStale(val bool) {
 // SetGap sets the value of Gap.
 func (s *LiquidityForecastOpening) SetGap(val bool) {
 	s.Gap = val
+}
+
+// A sales order whose payment term cannot be resolved (its `payment_term_code` is not a configured
+// term) and the fallback its receipt was dated by (T53l2): `customer_term`, the customer's payment
+// term in the company (`fallback_payment_term_code`); `no_term`, the customer has none there either,
+// so the order is due on the day it is billed (net 0). Either way it is billed on its requested
+// delivery date, else its order date plus `cash.order_lead_days`, as every order is.
+// Ref: #/components/schemas/LiquidityForecastTermException
+type LiquidityForecastTermException struct {
+	// The sales order.
+	SalesOrderID uuid.UUID `json:"sales_order_id"`
+	// The sales order's document number.
+	SalesOrderNumber string `json:"sales_order_number"`
+	// The order's own payment term, which is not configured.
+	PaymentTermCode string `json:"payment_term_code"`
+	// What dated its receipt. Open enumeration: clients must accept and preserve values not listed here;
+	// values may be added within /v1.
+	Fallback string `json:"fallback"`
+	// The customer's payment term the order was dated by; absent for `no_term`.
+	FallbackPaymentTermCode OptString `json:"fallback_payment_term_code"`
+	// The net days after the billing day the receipt is expected (0 for `no_term`).
+	NetDays int32 `json:"net_days"`
+}
+
+// GetSalesOrderID returns the value of SalesOrderID.
+func (s *LiquidityForecastTermException) GetSalesOrderID() uuid.UUID {
+	return s.SalesOrderID
+}
+
+// GetSalesOrderNumber returns the value of SalesOrderNumber.
+func (s *LiquidityForecastTermException) GetSalesOrderNumber() string {
+	return s.SalesOrderNumber
+}
+
+// GetPaymentTermCode returns the value of PaymentTermCode.
+func (s *LiquidityForecastTermException) GetPaymentTermCode() string {
+	return s.PaymentTermCode
+}
+
+// GetFallback returns the value of Fallback.
+func (s *LiquidityForecastTermException) GetFallback() string {
+	return s.Fallback
+}
+
+// GetFallbackPaymentTermCode returns the value of FallbackPaymentTermCode.
+func (s *LiquidityForecastTermException) GetFallbackPaymentTermCode() OptString {
+	return s.FallbackPaymentTermCode
+}
+
+// GetNetDays returns the value of NetDays.
+func (s *LiquidityForecastTermException) GetNetDays() int32 {
+	return s.NetDays
+}
+
+// SetSalesOrderID sets the value of SalesOrderID.
+func (s *LiquidityForecastTermException) SetSalesOrderID(val uuid.UUID) {
+	s.SalesOrderID = val
+}
+
+// SetSalesOrderNumber sets the value of SalesOrderNumber.
+func (s *LiquidityForecastTermException) SetSalesOrderNumber(val string) {
+	s.SalesOrderNumber = val
+}
+
+// SetPaymentTermCode sets the value of PaymentTermCode.
+func (s *LiquidityForecastTermException) SetPaymentTermCode(val string) {
+	s.PaymentTermCode = val
+}
+
+// SetFallback sets the value of Fallback.
+func (s *LiquidityForecastTermException) SetFallback(val string) {
+	s.Fallback = val
+}
+
+// SetFallbackPaymentTermCode sets the value of FallbackPaymentTermCode.
+func (s *LiquidityForecastTermException) SetFallbackPaymentTermCode(val OptString) {
+	s.FallbackPaymentTermCode = val
+}
+
+// SetNetDays sets the value of NetDays.
+func (s *LiquidityForecastTermException) SetNetDays(val int32) {
+	s.NetDays = val
+}
+
+// The forecast's sales orders whose own payment term cannot be resolved (T53l2, product owner
+// 2026-11-30): each is still forecast, its receipt dated by a fallback
+// (`LiquidityForecastTermException.fallback`) rather than refusing the forecast, and listed here so a
+// person can correct it. Only orders whose `sales_order` flow the forecast counts are listed (a
+// `min_certainty` that cuts `planned` cuts them too).
+// Ref: #/components/schemas/LiquidityForecastTermExceptions
+type LiquidityForecastTermExceptions struct {
+	// How many sales orders were dated by a fallback, shown to every caller of the forecast.
+	Count int32 `json:"count"`
+	// The orders, by order number; listed only to a caller who may use `sales.order.read` (as
+	// `listLiquidityForecastFlows` shows a flow's documents), empty otherwise. At most the company's open
+	// sales orders.
+	SalesOrders []LiquidityForecastTermException `json:"sales_orders"`
+}
+
+// GetCount returns the value of Count.
+func (s *LiquidityForecastTermExceptions) GetCount() int32 {
+	return s.Count
+}
+
+// GetSalesOrders returns the value of SalesOrders.
+func (s *LiquidityForecastTermExceptions) GetSalesOrders() []LiquidityForecastTermException {
+	return s.SalesOrders
+}
+
+// SetCount sets the value of Count.
+func (s *LiquidityForecastTermExceptions) SetCount(val int32) {
+	s.Count = val
+}
+
+// SetSalesOrders sets the value of SalesOrders.
+func (s *LiquidityForecastTermExceptions) SetSalesOrders(val []LiquidityForecastTermException) {
+	s.SalesOrders = val
 }
 
 // A legal entity's forecast variance over a period (ADR-0051 §11, T53f3): the forecast of a snapshot
@@ -77058,6 +77271,18 @@ func (*ListTMSMessagesBadRequest) listTMSMessagesRes() {}
 type ListTMSMessagesForbidden Problem
 
 func (*ListTMSMessagesForbidden) listTMSMessagesRes() {}
+
+type ListTaxAuditFilesBadRequest Problem
+
+func (*ListTaxAuditFilesBadRequest) listTaxAuditFilesRes() {}
+
+type ListTaxAuditFilesForbidden Problem
+
+func (*ListTaxAuditFilesForbidden) listTaxAuditFilesRes() {}
+
+type ListTaxAuditFilesUnprocessableEntity Problem
+
+func (*ListTaxAuditFilesUnprocessableEntity) listTaxAuditFilesRes() {}
 
 type ListTaxPeriodsBadRequest Problem
 
@@ -88083,6 +88308,7 @@ func (*OperationHeaders) captureSalesOrderRes()                 {}
 func (*OperationHeaders) captureSupplierInvoiceRes()            {}
 func (*OperationHeaders) createConsolidationRunRes()            {}
 func (*OperationHeaders) fetchEInvoicesRes()                    {}
+func (*OperationHeaders) generateTaxAuditFileRes()              {}
 func (*OperationHeaders) proposePaymentRunRes()                 {}
 func (*OperationHeaders) reconcileMigrationRunRes()             {}
 func (*OperationHeaders) releasePaymentRunRes()                 {}
@@ -127271,6 +127497,7 @@ func (*ServiceUnavailableHeaders) evaluateMetricWatcherRes()                 {}
 func (*ServiceUnavailableHeaders) excludeBankStatementLineRes()              {}
 func (*ServiceUnavailableHeaders) fetchEInvoicesRes()                        {}
 func (*ServiceUnavailableHeaders) fileTaxReturnRes()                         {}
+func (*ServiceUnavailableHeaders) generateTaxAuditFileRes()                  {}
 func (*ServiceUnavailableHeaders) getArchivingRunFileRes()                   {}
 func (*ServiceUnavailableHeaders) getAuditEvidenceExportFileRes()            {}
 func (*ServiceUnavailableHeaders) getBankFileContentRes()                    {}
@@ -127280,6 +127507,7 @@ func (*ServiceUnavailableHeaders) getOutgoingEInvoiceContentRes()            {}
 func (*ServiceUnavailableHeaders) getReportRunRes()                          {}
 func (*ServiceUnavailableHeaders) getSalesOrderUploadRes()                   {}
 func (*ServiceUnavailableHeaders) getSupplierInvoiceDocumentRes()            {}
+func (*ServiceUnavailableHeaders) getTaxAuditFileContentRes()                {}
 func (*ServiceUnavailableHeaders) getUploadRes()                             {}
 func (*ServiceUnavailableHeaders) grantRolePermissionRes()                   {}
 func (*ServiceUnavailableHeaders) holdSupplierInvoiceRes()                   {}
@@ -133408,6 +133636,357 @@ type TakeCashSnapshotUnprocessableEntity Problem
 
 func (*TakeCashSnapshotUnprocessableEntity) takeCashSnapshotRes() {}
 
+// An FTA VAT Audit File (tax filing, ADR-0061 §10, As built T65g): a registration's file of a period,
+// written once to object storage.
+// Ref: #/components/schemas/TaxAuditFile
+type TaxAuditFile struct {
+	// Audit file id.
+	ID uuid.UUID `json:"id"`
+	// The registration (`listTaxRegistrations`).
+	RegistrationID uuid.UUID `json:"registration_id"`
+	// Its code.
+	RegistrationCode string `json:"registration_code"`
+	// The companies the registration covers, its registrant first.
+	Companies []TaxAuditFileCompany `json:"companies"`
+	// The period's first day.
+	From time.Time `json:"from"`
+	// The period's last day.
+	To time.Time `json:"to"`
+	// The FAF version: `FAFv1.0.0`.
+	FormatVersion string `json:"format_version"`
+	// `queued` (until the writer writes it), `ready` or `failed`. Open enumeration: clients must accept
+	// and preserve values not listed here; values may be added within /v1.
+	Status string `json:"status"`
+	// The generation's Operation (`GET /v1/operations/{id}`).
+	OperationID uuid.UUID `json:"operation_id"`
+	// Ready: the SHA-256 of the file, in hexadecimal.
+	SHA256 OptString `json:"sha256"`
+	// Ready: the file's size in bytes.
+	SizeBytes OptInt64 `json:"size_bytes"`
+	// Ready: the rows of the purchase listing (supplier) table.
+	PurchaseLines OptInt32 `json:"purchase_lines"`
+	// Ready: the rows of the supply listing (customer) table.
+	SupplyLines OptInt32 `json:"supply_lines"`
+	// Ready: the rows of the general ledger table.
+	LedgerLines OptInt32 `json:"ledger_lines"`
+	// Failed: the problem code that stopped it (`tax.audit_file_tax_code_unmapped`,
+	// `tax.audit_file_aed_unknown`, `tax.audit_file_value_too_long`,
+	// `tax.audit_file_amount_not_representable`, `identity.principal_blocked`,
+	// `tax.audit_file_cancelled`); its Operation's error carries the problem's detail.
+	FailureCode OptString `json:"failure_code"`
+	// When the writer recorded it ready.
+	ReadyAt OptDateTime `json:"ready_at"`
+	// Who asked for it.
+	RequestedBy uuid.UUID `json:"requested_by"`
+	// Their name, as the identity context gives it now.
+	RequestedByName string    `json:"requested_by_name"`
+	CreatedAt       time.Time `json:"created_at"`
+	Version         int32     `json:"version"`
+}
+
+// GetID returns the value of ID.
+func (s *TaxAuditFile) GetID() uuid.UUID {
+	return s.ID
+}
+
+// GetRegistrationID returns the value of RegistrationID.
+func (s *TaxAuditFile) GetRegistrationID() uuid.UUID {
+	return s.RegistrationID
+}
+
+// GetRegistrationCode returns the value of RegistrationCode.
+func (s *TaxAuditFile) GetRegistrationCode() string {
+	return s.RegistrationCode
+}
+
+// GetCompanies returns the value of Companies.
+func (s *TaxAuditFile) GetCompanies() []TaxAuditFileCompany {
+	return s.Companies
+}
+
+// GetFrom returns the value of From.
+func (s *TaxAuditFile) GetFrom() time.Time {
+	return s.From
+}
+
+// GetTo returns the value of To.
+func (s *TaxAuditFile) GetTo() time.Time {
+	return s.To
+}
+
+// GetFormatVersion returns the value of FormatVersion.
+func (s *TaxAuditFile) GetFormatVersion() string {
+	return s.FormatVersion
+}
+
+// GetStatus returns the value of Status.
+func (s *TaxAuditFile) GetStatus() string {
+	return s.Status
+}
+
+// GetOperationID returns the value of OperationID.
+func (s *TaxAuditFile) GetOperationID() uuid.UUID {
+	return s.OperationID
+}
+
+// GetSHA256 returns the value of SHA256.
+func (s *TaxAuditFile) GetSHA256() OptString {
+	return s.SHA256
+}
+
+// GetSizeBytes returns the value of SizeBytes.
+func (s *TaxAuditFile) GetSizeBytes() OptInt64 {
+	return s.SizeBytes
+}
+
+// GetPurchaseLines returns the value of PurchaseLines.
+func (s *TaxAuditFile) GetPurchaseLines() OptInt32 {
+	return s.PurchaseLines
+}
+
+// GetSupplyLines returns the value of SupplyLines.
+func (s *TaxAuditFile) GetSupplyLines() OptInt32 {
+	return s.SupplyLines
+}
+
+// GetLedgerLines returns the value of LedgerLines.
+func (s *TaxAuditFile) GetLedgerLines() OptInt32 {
+	return s.LedgerLines
+}
+
+// GetFailureCode returns the value of FailureCode.
+func (s *TaxAuditFile) GetFailureCode() OptString {
+	return s.FailureCode
+}
+
+// GetReadyAt returns the value of ReadyAt.
+func (s *TaxAuditFile) GetReadyAt() OptDateTime {
+	return s.ReadyAt
+}
+
+// GetRequestedBy returns the value of RequestedBy.
+func (s *TaxAuditFile) GetRequestedBy() uuid.UUID {
+	return s.RequestedBy
+}
+
+// GetRequestedByName returns the value of RequestedByName.
+func (s *TaxAuditFile) GetRequestedByName() string {
+	return s.RequestedByName
+}
+
+// GetCreatedAt returns the value of CreatedAt.
+func (s *TaxAuditFile) GetCreatedAt() time.Time {
+	return s.CreatedAt
+}
+
+// GetVersion returns the value of Version.
+func (s *TaxAuditFile) GetVersion() int32 {
+	return s.Version
+}
+
+// SetID sets the value of ID.
+func (s *TaxAuditFile) SetID(val uuid.UUID) {
+	s.ID = val
+}
+
+// SetRegistrationID sets the value of RegistrationID.
+func (s *TaxAuditFile) SetRegistrationID(val uuid.UUID) {
+	s.RegistrationID = val
+}
+
+// SetRegistrationCode sets the value of RegistrationCode.
+func (s *TaxAuditFile) SetRegistrationCode(val string) {
+	s.RegistrationCode = val
+}
+
+// SetCompanies sets the value of Companies.
+func (s *TaxAuditFile) SetCompanies(val []TaxAuditFileCompany) {
+	s.Companies = val
+}
+
+// SetFrom sets the value of From.
+func (s *TaxAuditFile) SetFrom(val time.Time) {
+	s.From = val
+}
+
+// SetTo sets the value of To.
+func (s *TaxAuditFile) SetTo(val time.Time) {
+	s.To = val
+}
+
+// SetFormatVersion sets the value of FormatVersion.
+func (s *TaxAuditFile) SetFormatVersion(val string) {
+	s.FormatVersion = val
+}
+
+// SetStatus sets the value of Status.
+func (s *TaxAuditFile) SetStatus(val string) {
+	s.Status = val
+}
+
+// SetOperationID sets the value of OperationID.
+func (s *TaxAuditFile) SetOperationID(val uuid.UUID) {
+	s.OperationID = val
+}
+
+// SetSHA256 sets the value of SHA256.
+func (s *TaxAuditFile) SetSHA256(val OptString) {
+	s.SHA256 = val
+}
+
+// SetSizeBytes sets the value of SizeBytes.
+func (s *TaxAuditFile) SetSizeBytes(val OptInt64) {
+	s.SizeBytes = val
+}
+
+// SetPurchaseLines sets the value of PurchaseLines.
+func (s *TaxAuditFile) SetPurchaseLines(val OptInt32) {
+	s.PurchaseLines = val
+}
+
+// SetSupplyLines sets the value of SupplyLines.
+func (s *TaxAuditFile) SetSupplyLines(val OptInt32) {
+	s.SupplyLines = val
+}
+
+// SetLedgerLines sets the value of LedgerLines.
+func (s *TaxAuditFile) SetLedgerLines(val OptInt32) {
+	s.LedgerLines = val
+}
+
+// SetFailureCode sets the value of FailureCode.
+func (s *TaxAuditFile) SetFailureCode(val OptString) {
+	s.FailureCode = val
+}
+
+// SetReadyAt sets the value of ReadyAt.
+func (s *TaxAuditFile) SetReadyAt(val OptDateTime) {
+	s.ReadyAt = val
+}
+
+// SetRequestedBy sets the value of RequestedBy.
+func (s *TaxAuditFile) SetRequestedBy(val uuid.UUID) {
+	s.RequestedBy = val
+}
+
+// SetRequestedByName sets the value of RequestedByName.
+func (s *TaxAuditFile) SetRequestedByName(val string) {
+	s.RequestedByName = val
+}
+
+// SetCreatedAt sets the value of CreatedAt.
+func (s *TaxAuditFile) SetCreatedAt(val time.Time) {
+	s.CreatedAt = val
+}
+
+// SetVersion sets the value of Version.
+func (s *TaxAuditFile) SetVersion(val int32) {
+	s.Version = val
+}
+
+func (*TaxAuditFile) getTaxAuditFileRes() {}
+
+// A company an audit file covers.
+// Ref: #/components/schemas/TaxAuditFileCompany
+type TaxAuditFileCompany struct {
+	// The company (`GET /v1/legal-entities/{id}`).
+	LegalEntityID uuid.UUID `json:"legal_entity_id"`
+	// Its code.
+	CompanyCode string `json:"company_code"`
+}
+
+// GetLegalEntityID returns the value of LegalEntityID.
+func (s *TaxAuditFileCompany) GetLegalEntityID() uuid.UUID {
+	return s.LegalEntityID
+}
+
+// GetCompanyCode returns the value of CompanyCode.
+func (s *TaxAuditFileCompany) GetCompanyCode() string {
+	return s.CompanyCode
+}
+
+// SetLegalEntityID sets the value of LegalEntityID.
+func (s *TaxAuditFileCompany) SetLegalEntityID(val uuid.UUID) {
+	s.LegalEntityID = val
+}
+
+// SetCompanyCode sets the value of CompanyCode.
+func (s *TaxAuditFileCompany) SetCompanyCode(val string) {
+	s.CompanyCode = val
+}
+
+// An FTA VAT Audit File to generate (T65g): the registration and the period.
+// Ref: #/components/schemas/TaxAuditFileGenerate
+type TaxAuditFileGenerate struct {
+	// The FTA registration (`listTaxRegistrations`) whose companies the file covers.
+	RegistrationID uuid.UUID `json:"registration_id"`
+	// The period's first day (PeriodStart): documents dated, and ledger lines posted, from it.
+	From time.Time `json:"from"`
+	// The period's last day (PeriodEnd), at most 370 days after `from`.
+	To time.Time `json:"to"`
+}
+
+// GetRegistrationID returns the value of RegistrationID.
+func (s *TaxAuditFileGenerate) GetRegistrationID() uuid.UUID {
+	return s.RegistrationID
+}
+
+// GetFrom returns the value of From.
+func (s *TaxAuditFileGenerate) GetFrom() time.Time {
+	return s.From
+}
+
+// GetTo returns the value of To.
+func (s *TaxAuditFileGenerate) GetTo() time.Time {
+	return s.To
+}
+
+// SetRegistrationID sets the value of RegistrationID.
+func (s *TaxAuditFileGenerate) SetRegistrationID(val uuid.UUID) {
+	s.RegistrationID = val
+}
+
+// SetFrom sets the value of From.
+func (s *TaxAuditFileGenerate) SetFrom(val time.Time) {
+	s.From = val
+}
+
+// SetTo sets the value of To.
+func (s *TaxAuditFileGenerate) SetTo(val time.Time) {
+	s.To = val
+}
+
+// One page of a registration's audit files, newest first.
+// Ref: #/components/schemas/TaxAuditFilePage
+type TaxAuditFilePage struct {
+	// The audit files on this page.
+	Items []TaxAuditFile `json:"items"`
+	// Opaque cursor for the next page; absent on the last page.
+	NextPageToken OptString `json:"next_page_token"`
+}
+
+// GetItems returns the value of Items.
+func (s *TaxAuditFilePage) GetItems() []TaxAuditFile {
+	return s.Items
+}
+
+// GetNextPageToken returns the value of NextPageToken.
+func (s *TaxAuditFilePage) GetNextPageToken() OptString {
+	return s.NextPageToken
+}
+
+// SetItems sets the value of Items.
+func (s *TaxAuditFilePage) SetItems(val []TaxAuditFile) {
+	s.Items = val
+}
+
+// SetNextPageToken sets the value of NextPageToken.
+func (s *TaxAuditFilePage) SetNextPageToken(val OptString) {
+	s.NextPageToken = val
+}
+
+func (*TaxAuditFilePage) listTaxAuditFilesRes() {}
+
 // A tax invoice or tax credit note a year-end adjustment carrying VAT rests on (ADR-0060 §3; the UAE
 // tax specialist's answer of 2026-11-09): what the entry says of it, not a document the ERP holds or
 // checks.
@@ -135437,6 +136016,7 @@ func (*TooManyRequestsHeaders) fetchEInvoicesRes()                              
 func (*TooManyRequestsHeaders) fileTaxReturnRes()                               {}
 func (*TooManyRequestsHeaders) finalizeConsolidationRunRes()                    {}
 func (*TooManyRequestsHeaders) fixSopPlanRes()                                  {}
+func (*TooManyRequestsHeaders) generateTaxAuditFileRes()                        {}
 func (*TooManyRequestsHeaders) getAccountRes()                                  {}
 func (*TooManyRequestsHeaders) getAccrualProposalRes()                          {}
 func (*TooManyRequestsHeaders) getAgentSessionRes()                             {}
@@ -135604,6 +136184,8 @@ func (*TooManyRequestsHeaders) getStockTransportOrderRes()                      
 func (*TooManyRequestsHeaders) getSupplierDeliveryPerformanceRes()              {}
 func (*TooManyRequestsHeaders) getSupplierInvoiceDocumentRes()                  {}
 func (*TooManyRequestsHeaders) getSupplierInvoiceRes()                          {}
+func (*TooManyRequestsHeaders) getTaxAuditFileContentRes()                      {}
+func (*TooManyRequestsHeaders) getTaxAuditFileRes()                             {}
 func (*TooManyRequestsHeaders) getTaxReturnDraftRes()                           {}
 func (*TooManyRequestsHeaders) getTaxReturnRes()                                {}
 func (*TooManyRequestsHeaders) getUploadRes()                                   {}
@@ -135792,6 +136374,7 @@ func (*TooManyRequestsHeaders) listStockTransportOrdersRes()                    
 func (*TooManyRequestsHeaders) listSupplierInvoicesRes()                        {}
 func (*TooManyRequestsHeaders) listSupplierQuotationsRes()                      {}
 func (*TooManyRequestsHeaders) listTMSMessagesRes()                             {}
+func (*TooManyRequestsHeaders) listTaxAuditFilesRes()                           {}
 func (*TooManyRequestsHeaders) listTaxPeriodsRes()                              {}
 func (*TooManyRequestsHeaders) listTaxRegistrationsRes()                        {}
 func (*TooManyRequestsHeaders) listTaxReturnDraftItemsRes()                     {}
@@ -136471,6 +137054,7 @@ func (*UnauthorizedHeaders) fetchEInvoicesRes()                              {}
 func (*UnauthorizedHeaders) fileTaxReturnRes()                               {}
 func (*UnauthorizedHeaders) finalizeConsolidationRunRes()                    {}
 func (*UnauthorizedHeaders) fixSopPlanRes()                                  {}
+func (*UnauthorizedHeaders) generateTaxAuditFileRes()                        {}
 func (*UnauthorizedHeaders) getAccountRes()                                  {}
 func (*UnauthorizedHeaders) getAccrualProposalRes()                          {}
 func (*UnauthorizedHeaders) getAgentSessionRes()                             {}
@@ -136638,6 +137222,8 @@ func (*UnauthorizedHeaders) getStockTransportOrderRes()                      {}
 func (*UnauthorizedHeaders) getSupplierDeliveryPerformanceRes()              {}
 func (*UnauthorizedHeaders) getSupplierInvoiceDocumentRes()                  {}
 func (*UnauthorizedHeaders) getSupplierInvoiceRes()                          {}
+func (*UnauthorizedHeaders) getTaxAuditFileContentRes()                      {}
+func (*UnauthorizedHeaders) getTaxAuditFileRes()                             {}
 func (*UnauthorizedHeaders) getTaxReturnDraftRes()                           {}
 func (*UnauthorizedHeaders) getTaxReturnRes()                                {}
 func (*UnauthorizedHeaders) getUploadRes()                                   {}
@@ -136826,6 +137412,7 @@ func (*UnauthorizedHeaders) listStockTransportOrdersRes()                    {}
 func (*UnauthorizedHeaders) listSupplierInvoicesRes()                        {}
 func (*UnauthorizedHeaders) listSupplierQuotationsRes()                      {}
 func (*UnauthorizedHeaders) listTMSMessagesRes()                             {}
+func (*UnauthorizedHeaders) listTaxAuditFilesRes()                           {}
 func (*UnauthorizedHeaders) listTaxPeriodsRes()                              {}
 func (*UnauthorizedHeaders) listTaxRegistrationsRes()                        {}
 func (*UnauthorizedHeaders) listTaxReturnDraftItemsRes()                     {}

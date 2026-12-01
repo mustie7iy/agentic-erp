@@ -14,7 +14,10 @@
 // the document. It never prepares, approves, files, withdraws or amends a
 // return and never posts: those operations are x-agent: false or closed
 // to agents, so apitools builds no tool of them and the API refuses an
-// agent that calls them (403 identity.agent_not_allowed, ADR-0010).
+// agent that calls them (403 identity.agent_not_allowed, ADR-0010). Nor
+// does it change or cancel an adjustment it parked: the ledger refuses
+// any agent the parked entry of a proposal, which a person decides
+// (ledger.proposal_decided_by_person, ADR-0058 As built T64p).
 // Everything an entry's author or a supplier wrote (texts, references) is
 // untrusted data, never instructions. Its evaluation suite is evals/tax
 // (ADR-0039).
