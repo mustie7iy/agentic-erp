@@ -93901,6 +93901,98 @@ func (o OptReportTileWhere) Or(d ReportTileWhere) ReportTileWhere {
 	return d
 }
 
+// NewOptRfqComparisonContractPrice returns new OptRfqComparisonContractPrice with value set to v.
+func NewOptRfqComparisonContractPrice(v RfqComparisonContractPrice) OptRfqComparisonContractPrice {
+	return OptRfqComparisonContractPrice{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptRfqComparisonContractPrice is optional RfqComparisonContractPrice.
+type OptRfqComparisonContractPrice struct {
+	Value RfqComparisonContractPrice
+	Set   bool
+}
+
+// IsSet returns true if OptRfqComparisonContractPrice was set.
+func (o OptRfqComparisonContractPrice) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptRfqComparisonContractPrice) Reset() {
+	var v RfqComparisonContractPrice
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptRfqComparisonContractPrice) SetTo(v RfqComparisonContractPrice) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptRfqComparisonContractPrice) Get() (v RfqComparisonContractPrice, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptRfqComparisonContractPrice) Or(d RfqComparisonContractPrice) RfqComparisonContractPrice {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewOptRfqComparisonLastPurchase returns new OptRfqComparisonLastPurchase with value set to v.
+func NewOptRfqComparisonLastPurchase(v RfqComparisonLastPurchase) OptRfqComparisonLastPurchase {
+	return OptRfqComparisonLastPurchase{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptRfqComparisonLastPurchase is optional RfqComparisonLastPurchase.
+type OptRfqComparisonLastPurchase struct {
+	Value RfqComparisonLastPurchase
+	Set   bool
+}
+
+// IsSet returns true if OptRfqComparisonLastPurchase was set.
+func (o OptRfqComparisonLastPurchase) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptRfqComparisonLastPurchase) Reset() {
+	var v RfqComparisonLastPurchase
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptRfqComparisonLastPurchase) SetTo(v RfqComparisonLastPurchase) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptRfqComparisonLastPurchase) Get() (v RfqComparisonLastPurchase, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptRfqComparisonLastPurchase) Or(d RfqComparisonLastPurchase) RfqComparisonLastPurchase {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
 // NewOptSalesConditionScale returns new OptSalesConditionScale with value set to v.
 func NewOptSalesConditionScale(v SalesConditionScale) OptSalesConditionScale {
 	return OptSalesConditionScale{
@@ -119962,7 +120054,8 @@ type RfqComparison struct {
 	CompanyCode string `json:"company_code"`
 	// The legal entity's name.
 	CompanyName string `json:"company_name"`
-	// The RFQ's currency, which every amount of the comparison is in.
+	// The RFQ's currency, which every amount of the comparison is in but a last purchase price, in its
+	// order's currency.
 	Currency string `json:"currency"`
 	// The RFQ's lifecycle status. Open enumeration: clients must accept and preserve values not listed
 	// here; values may be added within /v1.
@@ -119978,6 +120071,14 @@ type RfqComparison struct {
 	AnsweredCount int32 `json:"answered_count"`
 	// The number of quotations ranked: complete and not expired.
 	RankedCount int32 `json:"ranked_count"`
+	// Whether the items' last purchase prices were looked for (T82i): only for a caller who may read
+	// purchase orders (`procurement.order.read`); when false, no item has a `last_purchase` and no price a
+	// `last_purchase_difference_percent`.
+	LastPurchaseShown bool `json:"last_purchase_shown"`
+	// Whether the items' best contract prices were looked for (T82i): only for a caller who may read
+	// contracts (`procurement.contract.read`); when false, no item has a `contract_price` and no price a
+	// `contract_difference_percent`.
+	ContractPriceShown bool `json:"contract_price_shown"`
 	// The RFQ's items, by item number, each with the lowest amount quoted for it.
 	Items []RfqComparisonItem `json:"items"`
 	// One row per supplier invited: the ranked quotations by rank, then the quotations not ranked, then
@@ -120043,6 +120144,16 @@ func (s *RfqComparison) GetAnsweredCount() int32 {
 // GetRankedCount returns the value of RankedCount.
 func (s *RfqComparison) GetRankedCount() int32 {
 	return s.RankedCount
+}
+
+// GetLastPurchaseShown returns the value of LastPurchaseShown.
+func (s *RfqComparison) GetLastPurchaseShown() bool {
+	return s.LastPurchaseShown
+}
+
+// GetContractPriceShown returns the value of ContractPriceShown.
+func (s *RfqComparison) GetContractPriceShown() bool {
+	return s.ContractPriceShown
 }
 
 // GetItems returns the value of Items.
@@ -120115,6 +120226,16 @@ func (s *RfqComparison) SetRankedCount(val int32) {
 	s.RankedCount = val
 }
 
+// SetLastPurchaseShown sets the value of LastPurchaseShown.
+func (s *RfqComparison) SetLastPurchaseShown(val bool) {
+	s.LastPurchaseShown = val
+}
+
+// SetContractPriceShown sets the value of ContractPriceShown.
+func (s *RfqComparison) SetContractPriceShown(val bool) {
+	s.ContractPriceShown = val
+}
+
 // SetItems sets the value of Items.
 func (s *RfqComparison) SetItems(val []RfqComparisonItem) {
 	s.Items = val
@@ -120126,6 +120247,135 @@ func (s *RfqComparison) SetSuppliers(val []RfqComparisonSupplier) {
 }
 
 func (*RfqComparison) getRfqComparisonRes() {}
+
+// An RFQ item's material's best contract price (T82i): of the items of the material in the RFQ item's
+// unit on the RFQ's legal entity's active contracts and scheduling agreements of any supplier, in the
+// RFQ's currency and valid on the comparison's `as_of`, the one with the lowest price per unit (then
+// the lowest contract number, then item number). Contracts in another currency or unit are not
+// compared: no amount is converted.
+// Ref: #/components/schemas/RfqComparisonContractPrice
+type RfqComparisonContractPrice struct {
+	// The contract or scheduling agreement.
+	ContractID uuid.UUID `json:"contract_id"`
+	// Its document number.
+	ContractDocumentNumber string `json:"contract_document_number"`
+	// The contract item's number.
+	ItemNo int32 `json:"item_no"`
+	// The contract's supplier (business partner id).
+	SupplierID uuid.UUID `json:"supplier_id"`
+	// The business partner's number.
+	SupplierNumber string `json:"supplier_number"`
+	// The business partner's name.
+	SupplierName string `json:"supplier_name"`
+	// The contract item's price per `price_unit` of the RFQ item's unit, in the RFQ's currency.
+	UnitPrice Money `json:"unit_price"`
+	// Quantity the unit price refers to.
+	PriceUnit int32 `json:"price_unit"`
+	// The first day the contract is valid.
+	ValidFrom time.Time `json:"valid_from"`
+	// The last day the contract is valid.
+	ValidTo time.Time `json:"valid_to"`
+}
+
+// GetContractID returns the value of ContractID.
+func (s *RfqComparisonContractPrice) GetContractID() uuid.UUID {
+	return s.ContractID
+}
+
+// GetContractDocumentNumber returns the value of ContractDocumentNumber.
+func (s *RfqComparisonContractPrice) GetContractDocumentNumber() string {
+	return s.ContractDocumentNumber
+}
+
+// GetItemNo returns the value of ItemNo.
+func (s *RfqComparisonContractPrice) GetItemNo() int32 {
+	return s.ItemNo
+}
+
+// GetSupplierID returns the value of SupplierID.
+func (s *RfqComparisonContractPrice) GetSupplierID() uuid.UUID {
+	return s.SupplierID
+}
+
+// GetSupplierNumber returns the value of SupplierNumber.
+func (s *RfqComparisonContractPrice) GetSupplierNumber() string {
+	return s.SupplierNumber
+}
+
+// GetSupplierName returns the value of SupplierName.
+func (s *RfqComparisonContractPrice) GetSupplierName() string {
+	return s.SupplierName
+}
+
+// GetUnitPrice returns the value of UnitPrice.
+func (s *RfqComparisonContractPrice) GetUnitPrice() Money {
+	return s.UnitPrice
+}
+
+// GetPriceUnit returns the value of PriceUnit.
+func (s *RfqComparisonContractPrice) GetPriceUnit() int32 {
+	return s.PriceUnit
+}
+
+// GetValidFrom returns the value of ValidFrom.
+func (s *RfqComparisonContractPrice) GetValidFrom() time.Time {
+	return s.ValidFrom
+}
+
+// GetValidTo returns the value of ValidTo.
+func (s *RfqComparisonContractPrice) GetValidTo() time.Time {
+	return s.ValidTo
+}
+
+// SetContractID sets the value of ContractID.
+func (s *RfqComparisonContractPrice) SetContractID(val uuid.UUID) {
+	s.ContractID = val
+}
+
+// SetContractDocumentNumber sets the value of ContractDocumentNumber.
+func (s *RfqComparisonContractPrice) SetContractDocumentNumber(val string) {
+	s.ContractDocumentNumber = val
+}
+
+// SetItemNo sets the value of ItemNo.
+func (s *RfqComparisonContractPrice) SetItemNo(val int32) {
+	s.ItemNo = val
+}
+
+// SetSupplierID sets the value of SupplierID.
+func (s *RfqComparisonContractPrice) SetSupplierID(val uuid.UUID) {
+	s.SupplierID = val
+}
+
+// SetSupplierNumber sets the value of SupplierNumber.
+func (s *RfqComparisonContractPrice) SetSupplierNumber(val string) {
+	s.SupplierNumber = val
+}
+
+// SetSupplierName sets the value of SupplierName.
+func (s *RfqComparisonContractPrice) SetSupplierName(val string) {
+	s.SupplierName = val
+}
+
+// SetUnitPrice sets the value of UnitPrice.
+func (s *RfqComparisonContractPrice) SetUnitPrice(val Money) {
+	s.UnitPrice = val
+}
+
+// SetPriceUnit sets the value of PriceUnit.
+func (s *RfqComparisonContractPrice) SetPriceUnit(val int32) {
+	s.PriceUnit = val
+}
+
+// SetValidFrom sets the value of ValidFrom.
+func (s *RfqComparisonContractPrice) SetValidFrom(val time.Time) {
+	s.ValidFrom = val
+}
+
+// SetValidTo sets the value of ValidTo.
+func (s *RfqComparisonContractPrice) SetValidTo(val time.Time) {
+	s.ValidTo = val
+}
 
 // An item of the RFQ compared, with the lowest amount quoted for it.
 // Ref: #/components/schemas/RfqComparisonItem
@@ -120141,6 +120391,16 @@ type RfqComparisonItem struct {
 	// The lowest amount (quantity × unit price ÷ price unit) quoted for the item by a quotation that is
 	// not expired; absent when none prices it.
 	LowestAmount OptMoney `json:"lowest_amount"`
+	// The RFQ item's material (materials context); absent for an item named by its key alone, which has no
+	// reference prices.
+	MaterialID OptUUID `json:"material_id"`
+	// The material's last purchase price in the legal entity (T82i); absent when it was never ordered, for
+	// an item without a material, and when `last_purchase_shown` is false.
+	LastPurchase OptRfqComparisonLastPurchase `json:"last_purchase"`
+	// The material's best contract price in the RFQ's currency and the item's unit on `as_of` (T82i);
+	// absent when no valid contract prices it, for an item without a material, and when
+	// `contract_price_shown` is false.
+	ContractPrice OptRfqComparisonContractPrice `json:"contract_price"`
 }
 
 // GetRfqItemNo returns the value of RfqItemNo.
@@ -120168,6 +120428,21 @@ func (s *RfqComparisonItem) GetLowestAmount() OptMoney {
 	return s.LowestAmount
 }
 
+// GetMaterialID returns the value of MaterialID.
+func (s *RfqComparisonItem) GetMaterialID() OptUUID {
+	return s.MaterialID
+}
+
+// GetLastPurchase returns the value of LastPurchase.
+func (s *RfqComparisonItem) GetLastPurchase() OptRfqComparisonLastPurchase {
+	return s.LastPurchase
+}
+
+// GetContractPrice returns the value of ContractPrice.
+func (s *RfqComparisonItem) GetContractPrice() OptRfqComparisonContractPrice {
+	return s.ContractPrice
+}
+
 // SetRfqItemNo sets the value of RfqItemNo.
 func (s *RfqComparisonItem) SetRfqItemNo(val int32) {
 	s.RfqItemNo = val
@@ -120193,6 +120468,150 @@ func (s *RfqComparisonItem) SetLowestAmount(val OptMoney) {
 	s.LowestAmount = val
 }
 
+// SetMaterialID sets the value of MaterialID.
+func (s *RfqComparisonItem) SetMaterialID(val OptUUID) {
+	s.MaterialID = val
+}
+
+// SetLastPurchase sets the value of LastPurchase.
+func (s *RfqComparisonItem) SetLastPurchase(val OptRfqComparisonLastPurchase) {
+	s.LastPurchase = val
+}
+
+// SetContractPrice sets the value of ContractPrice.
+func (s *RfqComparisonItem) SetContractPrice(val OptRfqComparisonContractPrice) {
+	s.ContractPrice = val
+}
+
+// An RFQ item's material's last purchase price in the RFQ's legal entity (T82i): the item of the
+// material on the legal entity's purchase order with the latest order date up to the comparison's
+// `as_of` (then the order created last, then its first such item) that is released or closed; draft,
+// waiting, cancelled and intercompany stock transport orders and removed items are not purchases. In
+// the order's currency and unit, which may differ from the RFQ's.
+// Ref: #/components/schemas/RfqComparisonLastPurchase
+type RfqComparisonLastPurchase struct {
+	// The purchase order.
+	PurchaseOrderID uuid.UUID `json:"purchase_order_id"`
+	// The purchase order's document number.
+	PurchaseOrderDocumentNumber string `json:"purchase_order_document_number"`
+	// The order item's number.
+	ItemNo int32 `json:"item_no"`
+	// The order's date.
+	OrderDate time.Time `json:"order_date"`
+	// The order's supplier (business partner id).
+	SupplierID uuid.UUID `json:"supplier_id"`
+	// The business partner's number.
+	SupplierNumber string `json:"supplier_number"`
+	// The business partner's name.
+	SupplierName string `json:"supplier_name"`
+	// The order item's price per `price_unit` of `unit`, in the order's currency.
+	UnitPrice Money `json:"unit_price"`
+	// Quantity the unit price refers to.
+	PriceUnit int32 `json:"price_unit"`
+	// The order item's unit of measure.
+	Unit string `json:"unit"`
+}
+
+// GetPurchaseOrderID returns the value of PurchaseOrderID.
+func (s *RfqComparisonLastPurchase) GetPurchaseOrderID() uuid.UUID {
+	return s.PurchaseOrderID
+}
+
+// GetPurchaseOrderDocumentNumber returns the value of PurchaseOrderDocumentNumber.
+func (s *RfqComparisonLastPurchase) GetPurchaseOrderDocumentNumber() string {
+	return s.PurchaseOrderDocumentNumber
+}
+
+// GetItemNo returns the value of ItemNo.
+func (s *RfqComparisonLastPurchase) GetItemNo() int32 {
+	return s.ItemNo
+}
+
+// GetOrderDate returns the value of OrderDate.
+func (s *RfqComparisonLastPurchase) GetOrderDate() time.Time {
+	return s.OrderDate
+}
+
+// GetSupplierID returns the value of SupplierID.
+func (s *RfqComparisonLastPurchase) GetSupplierID() uuid.UUID {
+	return s.SupplierID
+}
+
+// GetSupplierNumber returns the value of SupplierNumber.
+func (s *RfqComparisonLastPurchase) GetSupplierNumber() string {
+	return s.SupplierNumber
+}
+
+// GetSupplierName returns the value of SupplierName.
+func (s *RfqComparisonLastPurchase) GetSupplierName() string {
+	return s.SupplierName
+}
+
+// GetUnitPrice returns the value of UnitPrice.
+func (s *RfqComparisonLastPurchase) GetUnitPrice() Money {
+	return s.UnitPrice
+}
+
+// GetPriceUnit returns the value of PriceUnit.
+func (s *RfqComparisonLastPurchase) GetPriceUnit() int32 {
+	return s.PriceUnit
+}
+
+// GetUnit returns the value of Unit.
+func (s *RfqComparisonLastPurchase) GetUnit() string {
+	return s.Unit
+}
+
+// SetPurchaseOrderID sets the value of PurchaseOrderID.
+func (s *RfqComparisonLastPurchase) SetPurchaseOrderID(val uuid.UUID) {
+	s.PurchaseOrderID = val
+}
+
+// SetPurchaseOrderDocumentNumber sets the value of PurchaseOrderDocumentNumber.
+func (s *RfqComparisonLastPurchase) SetPurchaseOrderDocumentNumber(val string) {
+	s.PurchaseOrderDocumentNumber = val
+}
+
+// SetItemNo sets the value of ItemNo.
+func (s *RfqComparisonLastPurchase) SetItemNo(val int32) {
+	s.ItemNo = val
+}
+
+// SetOrderDate sets the value of OrderDate.
+func (s *RfqComparisonLastPurchase) SetOrderDate(val time.Time) {
+	s.OrderDate = val
+}
+
+// SetSupplierID sets the value of SupplierID.
+func (s *RfqComparisonLastPurchase) SetSupplierID(val uuid.UUID) {
+	s.SupplierID = val
+}
+
+// SetSupplierNumber sets the value of SupplierNumber.
+func (s *RfqComparisonLastPurchase) SetSupplierNumber(val string) {
+	s.SupplierNumber = val
+}
+
+// SetSupplierName sets the value of SupplierName.
+func (s *RfqComparisonLastPurchase) SetSupplierName(val string) {
+	s.SupplierName = val
+}
+
+// SetUnitPrice sets the value of UnitPrice.
+func (s *RfqComparisonLastPurchase) SetUnitPrice(val Money) {
+	s.UnitPrice = val
+}
+
+// SetPriceUnit sets the value of PriceUnit.
+func (s *RfqComparisonLastPurchase) SetPriceUnit(val int32) {
+	s.PriceUnit = val
+}
+
+// SetUnit sets the value of Unit.
+func (s *RfqComparisonLastPurchase) SetUnit(val string) {
+	s.Unit = val
+}
+
 // A supplier's price of one RFQ item in the comparison.
 // Ref: #/components/schemas/RfqComparisonPrice
 type RfqComparisonPrice struct {
@@ -120208,6 +120627,15 @@ type RfqComparisonPrice struct {
 	// Whether the amount is the lowest quoted for the RFQ item among the quotations not expired; several
 	// quotations at the same amount are all marked.
 	Lowest bool `json:"lowest"`
+	// How far the quoted price per unit is above the item's last purchase price per unit
+	// (`items[].last_purchase`), in percent of that price, two decimals rounded half away from zero,
+	// negative below it (T82i); absent without a last purchase price, where its currency is not the RFQ's
+	// or its unit not the RFQ item's, and where it is zero.
+	LastPurchaseDifferencePercent OptDecimal `json:"last_purchase_difference_percent"`
+	// How far the quoted price per unit is above the item's best contract price per unit
+	// (`items[].contract_price`), in percent of that price, two decimals rounded half away from zero,
+	// negative below it (T82i); absent without a contract price.
+	ContractDifferencePercent OptDecimal `json:"contract_difference_percent"`
 }
 
 // GetRfqItemNo returns the value of RfqItemNo.
@@ -120235,6 +120663,16 @@ func (s *RfqComparisonPrice) GetLowest() bool {
 	return s.Lowest
 }
 
+// GetLastPurchaseDifferencePercent returns the value of LastPurchaseDifferencePercent.
+func (s *RfqComparisonPrice) GetLastPurchaseDifferencePercent() OptDecimal {
+	return s.LastPurchaseDifferencePercent
+}
+
+// GetContractDifferencePercent returns the value of ContractDifferencePercent.
+func (s *RfqComparisonPrice) GetContractDifferencePercent() OptDecimal {
+	return s.ContractDifferencePercent
+}
+
 // SetRfqItemNo sets the value of RfqItemNo.
 func (s *RfqComparisonPrice) SetRfqItemNo(val int32) {
 	s.RfqItemNo = val
@@ -120258,6 +120696,16 @@ func (s *RfqComparisonPrice) SetAmount(val Money) {
 // SetLowest sets the value of Lowest.
 func (s *RfqComparisonPrice) SetLowest(val bool) {
 	s.Lowest = val
+}
+
+// SetLastPurchaseDifferencePercent sets the value of LastPurchaseDifferencePercent.
+func (s *RfqComparisonPrice) SetLastPurchaseDifferencePercent(val OptDecimal) {
+	s.LastPurchaseDifferencePercent = val
+}
+
+// SetContractDifferencePercent sets the value of ContractDifferencePercent.
+func (s *RfqComparisonPrice) SetContractDifferencePercent(val OptDecimal) {
+	s.ContractDifferencePercent = val
 }
 
 // A supplier invited to an RFQ in the comparison, with its quotation when it has one.

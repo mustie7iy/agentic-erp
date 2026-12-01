@@ -239,6 +239,19 @@ func AbsPercentOf(part, whole Minor) string {
 	return percent(new(big.Int).Abs(big.NewInt(int64(part))), new(big.Int).Abs(big.NewInt(int64(whole))))
 }
 
+// PriceDifferencePercent returns how far price per perUnit is above ref
+// per refPerUnit, in percent of the latter: (price ÷ perUnit − ref ÷
+// refPerUnit) × 100 ÷ (ref ÷ refPerUnit), as PercentOf formats it,
+// negative below it. Prices for different quantities (a price per 3
+// against one per 1) compare exactly: the products are taken in big
+// integers (ADR-0069 As built T82i: a quotation against a reference
+// price). ref and both quantities must be above zero.
+func PriceDifferencePercent(price Minor, perUnit int64, ref Minor, refPerUnit int64) string {
+	quoted := new(big.Int).Mul(big.NewInt(int64(price)), big.NewInt(refPerUnit))
+	base := new(big.Int).Mul(big.NewInt(int64(ref)), big.NewInt(perUnit))
+	return percent(quoted.Sub(quoted, base), base)
+}
+
 func percent(part, whole *big.Int) string {
 	s := new(big.Rat).SetFrac(part.Mul(part, big.NewInt(100)), whole).FloatString(2)
 	if s == "-0.00" {

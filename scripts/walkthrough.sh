@@ -20354,6 +20354,73 @@ step_cash_receipts() {
   passed
 }
 
+# step_rfq_reference_prices is T82i (ADR-0069 As built T82i): the bid
+# comparison of step_rfq against the last purchase price and the contract
+# price, in a step of its own because step 60's RFQ is of items without a
+# material and the materials are there from step 122 on. Ben orders ten of
+# step 122's brackets (MATERIAL) from Tyrell at 2.60 CAD, releases and
+# closes the order; he agrees a contract with $DP_NAME at 2.40 a bracket
+# for a year and releases it; he then asks Tyrell for a quotation for 200
+# brackets, which comes at 2.55. The comparison shows beside the item the
+# bracket's last purchase price (his order, the latest by date and the last
+# created) and its best contract price ($DP_NAME's), and Tyrell's price
+# 1.92 percent below the one and 6.25 percent above the other; the ranking
+# is the comparison's as before.
+step_rfq_reference_prices() {
+  heading "Step 167 — Bid comparison against reference prices: a quotation for brackets set against their last purchase price and their best contract price, below the one and above the other, both differences in percent"
+  [ -n "${MATERIAL:-}" ] || fail "step 122's bracket is not there"
+  as ben
+  local today until po number contract agreement rfq due
+  today=$(company_day)
+  until=$(date_add "$today" 364)
+  due=$(date_add "$today" 14)
+  say "Ben orders ten brackets from Tyrell at 2.60 CAD for the main store, releases the order and closes it once"
+  say "Tyrell confirms; it is the bracket's last purchase:"
+  api 201 '"purchase order \(.document_number): \(.status), \(.items[0].quantity.value) \(.items[0].quantity.unit) at \(.items[0].unit_price.amount) \(.items[0].unit_price.currency)"' createPurchaseOrder \
+    -body "{\"legal_entity_id\": \"$LE\", \"supplier_id\": \"$SUPPLIER\", \"currency\": \"CAD\", \"order_date\": \"$today\", \"items\": [
+      {\"material_id\": \"$MATERIAL\", \"description\": \"Machined bracket M10\", \"quantity\": {\"value\": \"10\", \"unit\": \"EA\"}, \"unit_price\": {\"amount\": \"2.60\", \"currency\": \"CAD\"},
+       \"account_id\": \"$(account 6000)\", \"plant_id\": \"$PLANT\", \"storage_location_id\": \"$MAIN_STORE\"}]}"
+  po=$(field .id) number=$(field .document_number)
+  api 200 '"\(.status)"' releasePurchaseOrder -p "id=$po" -if-match "$ETAG"
+  if [ "$(field .status)" = pending_approval ]; then
+    approve priya "$(field .release_request_id)" "Brackets for the main store"
+    as ben
+  fi
+  QUIET=1 api 200 '' getPurchaseOrder -p "id=$po"
+  api 200 '"purchase order \(.document_number): \(.status)"' closePurchaseOrder -p "id=$po" -if-match "$ETAG"
+  expect "the order closed" "$(field .status)" closed
+  say "He agrees a contract with $DP_NAME for brackets at 2.40 CAD each, valid for a year, and releases it:"
+  api 201 '"contract \(.document_number): \(.status), \(.valid_from) to \(.valid_to)", (.items[] | "  item \(.item_no) \(.material_key): \(.unit_price.amount) \(.unit_price.currency) per \(.price_unit) \(.uom_code)")' createContract \
+    -body "{\"legal_entity_id\": \"$LE\", \"supplier_id\": \"$DP_SUPPLIER\", \"currency\": \"CAD\", \"valid_from\": \"$today\", \"valid_to\": \"$until\",
+      \"target_value\": {\"amount\": \"2400.00\", \"currency\": \"CAD\"}, \"items\": [{\"material_key\": \"BRACKET-M10\", \"material_id\": \"$MATERIAL\",
+      \"description\": \"Machined bracket M10\", \"unit_price\": {\"amount\": \"2.40\", \"currency\": \"CAD\"}, \"uom_code\": \"EA\", \"account_id\": \"$(account 6000)\"}]}"
+  contract=$(field .id) agreement=$(field .document_number)
+  api 200 '"contract \(.document_number): \(.status)"' releaseContract -p "id=$contract" -if-match "$ETAG"
+  expect "the contract released" "$(field .status)" active
+  say "For a larger lot of 200 brackets Ben asks Tyrell for a quotation; it quotes 2.55 a bracket:"
+  api 201 '"RFQ \(.document_number): \(.status)", (.items[] | "  item \(.item_no) \(.material_key): \(.quantity.value) \(.quantity.unit)")' createRfq \
+    -body "{\"legal_entity_id\": \"$LE\", \"currency\": \"CAD\", \"due_date\": \"$due\", \"items\": [{\"material_id\": \"$MATERIAL\",
+      \"quantity\": {\"value\": \"200\", \"unit\": \"EA\"}, \"account_id\": \"$(account 6000)\"}], \"supplier_ids\": [\"$SUPPLIER\"]}"
+  rfq=$(field .id)
+  QUIET=1 api 200 '' publishRfq -p "id=$rfq" -if-match "$ETAG"
+  QUIET=1 api 201 '' createSupplierQuotation -p "id=$rfq" -body "{\"supplier_id\": \"$SUPPLIER\", \"supplier_reference\": \"TY-Q-212\",
+    \"valid_until\": \"$due\", \"items\": [{\"rfq_item_no\": 1, \"unit_price\": {\"amount\": \"2.55\", \"currency\": \"CAD\"}}]}"
+  say "The comparison (T82i) now shows beside the item the bracket's last purchase price, Ben's order, and its best"
+  say "valid contract price, $DP_NAME's, each with its supplier; Tyrell's price is set against both in percent, below"
+  say "the last price and above the contract. Ben may read orders and contracts, so both are shown; the ranking is"
+  say "by the quotations alone, as before:"
+  api 200 '"compared on \(.as_of): last purchase prices shown \(.last_purchase_shown), contract prices shown \(.contract_price_shown)", (.items[] | "  item \(.rfq_item_no) \(.material_key): last bought on \(.last_purchase.purchase_order_document_number) of \(.last_purchase.order_date) from \(.last_purchase.supplier_number) \(.last_purchase.supplier_name) at \(.last_purchase.unit_price.amount) \(.last_purchase.unit_price.currency) per \(.last_purchase.price_unit) \(.last_purchase.unit); contract \(.contract_price.contract_document_number) of \(.contract_price.supplier_number) \(.contract_price.supplier_name) at \(.contract_price.unit_price.amount) \(.contract_price.unit_price.currency)"), (.suppliers[] | "  rank \(.rank): \(.supplier_number) \(.supplier_name)", (.prices[] | "    item \(.rfq_item_no): \(.unit_price.amount) \(.unit_price.currency), \(.last_purchase_difference_percent)% against the last purchase, \(.contract_difference_percent)% against the contract"))' \
+    getRfqComparison -p "id=$rfq"
+  expect "the shown references" "$(field '"\(.last_purchase_shown) \(.contract_price_shown)"')" "true true"
+  expect "the last purchase price" "$(field '.items[0].last_purchase | "\(.purchase_order_id) \(.purchase_order_document_number) \(.order_date) \(.supplier_id) \(.unit_price.amount) \(.unit_price.currency) \(.price_unit) \(.unit)"')" \
+    "$po $number $today $SUPPLIER 2.60 CAD 1 EA"
+  expect "the best contract price" "$(field '.items[0].contract_price | "\(.contract_id) \(.contract_document_number) \(.supplier_id) \(.unit_price.amount) \(.unit_price.currency) \(.valid_from) \(.valid_to)"')" \
+    "$contract $agreement $DP_SUPPLIER 2.40 CAD $today $until"
+  expect "Tyrell's price against both" "$(field '.suppliers[0] | "\(.rank) \(.supplier_id) \(.prices[0].last_purchase_difference_percent) \(.prices[0].contract_difference_percent)"')" \
+    "1 $SUPPLIER -1.92 6.25"
+  passed
+}
+
 # step_close is the financial close (ADR-0058), the story's last step: it
 # stays last, and each slice of T64 adds its part before the sign-off
 # (ADR-0058, Steps). T64a: Ada proposes the close template, a tier 2 change
@@ -22467,7 +22534,7 @@ cash_agent_script() {
     >"$WORK/model-script.json"
 }
 
-STORY='step_tenant step_pack step_migrate step_procure step_invoices step_credit step_payment step_statement step_fx step_ledgers step_tax step_centers step_cash step_reports step_grir step_downpayment step_audit step_capture step_assets step_asset_master step_cash_items step_asset_acquisitions step_cash_forecast step_asset_reversal step_asset_depreciation step_cash_snapshot step_cash_actuals step_cash_variance step_depreciation_run step_cash_variance_comment step_asset_retirement step_asset_transfer step_cash_orders step_asset_history_sheet step_cash_export step_cash_group step_cash_analytics step_cash_forecast_analytics step_cash_forecast_agent step_consolidation step_uae step_year_end step_einvoice step_asset_estimate step_asset_held_for_sale step_asset_order_expenses step_customer step_customer_invoice step_internal_order step_order_budget step_order_settlement step_distribution step_assessment step_incoming_payment step_customer_credit step_ar_aging step_dunning step_collections step_credit_limit step_rfq step_catalog step_quotation step_sales_order step_billing step_price_list step_rfq_award step_revenue_contract step_credit_block step_scheduling_agreement step_revenue_schedule step_sales_analytics step_spend step_credit_agent step_returns step_return_receipt step_credit_memo_request step_credit_memo_posting step_controls step_control_matrix step_access_agent step_access_sod step_access_review step_margin step_plan_version step_drill_through step_follow_up step_regulatory_agent step_support_agent step_risks step_retention step_privacy step_saved_report step_metric_forecast step_metric_watch step_dispute step_lease step_expense_report step_profitability step_order_capture step_collections_agent step_process_mining step_integration_agent step_mcp step_savings_agent step_control_agent step_risk_agent step_planning_agent step_enablement_agent step_partial_payment step_payment_on_account step_dunning_charges step_dunning_blocks step_promise_to_pay step_collection_contacts step_sales_order_change step_billing_cancellation step_rfq_requisition step_receipt_several_customers step_payment_reset step_revenue_follows_order step_sales_order_items step_material step_material_governance step_valuation step_goods_movements step_stock_receipt step_debit_memo step_memo_reversal step_price_scales step_price_groups step_credit_limit_validity step_credit_limit_approval step_aging_as_at step_aging_by_center step_material_items step_receipt_other_currency step_payment_difference_reasons step_dunning_postings step_dispute_items step_dispute_resolution step_count step_outbound_delivery step_goods_issue step_evatra_inbound step_einvoice_render step_einvoice_send step_stock_transport step_einvoice_billing step_batches step_available_to_promise step_serial_numbers step_mrp step_replenishment_agent step_count_agent step_intercompany_transport step_uae_cash_discount step_bad_debt_relief step_demand_forecast_agent step_sop_review step_wms step_tms step_gts step_custom_fields step_controlling_agent step_cash_receipts step_return_into_stock step_close'
+STORY='step_tenant step_pack step_migrate step_procure step_invoices step_credit step_payment step_statement step_fx step_ledgers step_tax step_centers step_cash step_reports step_grir step_downpayment step_audit step_capture step_assets step_asset_master step_cash_items step_asset_acquisitions step_cash_forecast step_asset_reversal step_asset_depreciation step_cash_snapshot step_cash_actuals step_cash_variance step_depreciation_run step_cash_variance_comment step_asset_retirement step_asset_transfer step_cash_orders step_asset_history_sheet step_cash_export step_cash_group step_cash_analytics step_cash_forecast_analytics step_cash_forecast_agent step_consolidation step_uae step_year_end step_einvoice step_asset_estimate step_asset_held_for_sale step_asset_order_expenses step_customer step_customer_invoice step_internal_order step_order_budget step_order_settlement step_distribution step_assessment step_incoming_payment step_customer_credit step_ar_aging step_dunning step_collections step_credit_limit step_rfq step_catalog step_quotation step_sales_order step_billing step_price_list step_rfq_award step_revenue_contract step_credit_block step_scheduling_agreement step_revenue_schedule step_sales_analytics step_spend step_credit_agent step_returns step_return_receipt step_credit_memo_request step_credit_memo_posting step_controls step_control_matrix step_access_agent step_access_sod step_access_review step_margin step_plan_version step_drill_through step_follow_up step_regulatory_agent step_support_agent step_risks step_retention step_privacy step_saved_report step_metric_forecast step_metric_watch step_dispute step_lease step_expense_report step_profitability step_order_capture step_collections_agent step_process_mining step_integration_agent step_mcp step_savings_agent step_control_agent step_risk_agent step_planning_agent step_enablement_agent step_partial_payment step_payment_on_account step_dunning_charges step_dunning_blocks step_promise_to_pay step_collection_contacts step_sales_order_change step_billing_cancellation step_rfq_requisition step_receipt_several_customers step_payment_reset step_revenue_follows_order step_sales_order_items step_material step_material_governance step_valuation step_goods_movements step_stock_receipt step_debit_memo step_memo_reversal step_price_scales step_price_groups step_credit_limit_validity step_credit_limit_approval step_aging_as_at step_aging_by_center step_material_items step_receipt_other_currency step_payment_difference_reasons step_dunning_postings step_dispute_items step_dispute_resolution step_count step_outbound_delivery step_goods_issue step_evatra_inbound step_einvoice_render step_einvoice_send step_stock_transport step_einvoice_billing step_batches step_available_to_promise step_serial_numbers step_mrp step_replenishment_agent step_count_agent step_intercompany_transport step_uae_cash_discount step_bad_debt_relief step_demand_forecast_agent step_sop_review step_wms step_tms step_gts step_custom_fields step_controlling_agent step_cash_receipts step_return_into_stock step_rfq_reference_prices step_close'
 
 main() {
   stop_unseen
