@@ -5921,7 +5921,25 @@ erDiagram
   `plant_id`, the tenancy plant the order delivers from, optional,
   written with the order and never changed (the application's grants
   leave it out); `sales_order_by_plant` finds a plant's confirmed orders
-  for the availability check.
+  for the availability check. T77e and T77f (migrations 000527, 000528;
+  ADR-0066 As built T77e and T77f) add the record of a credit block and
+  its rejection: `credit_blocked_at`, when the order was blocked, and
+  `credit_block_gross` and `credit_block_gross_local`, its gross value
+  then in its currency and the company's, both or neither, never
+  negative; a `blocked` or `rejected` order has a time and no other one
+  does (`sales_order_credit_block_record`). The record is written when an
+  order enters `blocked` (the transaction's time when no time is given),
+  cleared by a release and changed by nothing else
+  (`sales_order_credit_block_kept`, a trigger). `credit_block` may be
+  `rejected` (`sales_order_credit_block_check`), a cancelled order's
+  alone (`sales_order_credit_rejected`): the change rule
+  (`sales_order_confirmed_once`) admits a confirmed blocked order
+  cancelled with its block `rejected`, while no item has anything
+  delivered, as any cancellation. The credit block worklist reads a
+  company's confirmed blocked orders by `sales_order_credit_blocked`
+  (`tenant_id, legal_entity_id, credit_blocked_at, id` where `status =
+  'confirmed' AND credit_block = 'blocked'`). The application may also
+  update the record's three columns.
 - `sales.sales_order_item`: a quotation item's columns and rules, with
   `delivered_quantity` and `billed_quantity`, 0 when created:
   `0 <= billed_quantity <= delivered_quantity <= quantity`

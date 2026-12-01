@@ -4597,6 +4597,25 @@ type Invoker interface {
 	//
 	// GET /v1/cost-centers/{id}
 	GetCostCenter(ctx context.Context, params GetCostCenterParams) (GetCostCenterRes, error)
+	// GetCreditBlockWorklist invokes getCreditBlockWorklist operation.
+	//
+	// The sales orders of a company blocked for credit (ADR-0066, As built T77e): its `confirmed` orders
+	// whose `credit_block` is `blocked`, waiting for a credit manager to release them
+	// (`releaseSalesOrderCreditBlock`) or reject them (`rejectSalesOrderCreditBlock`), the longest blocked
+	// first (orders blocked at the same instant by `sales_order_id`). Each shows its number, version and
+	// date, its customer's id, number and name, its gross value as the block recorded it, in the order's
+	// currency and in the company's (`gross_amount`, `company_gross_amount`: the net value of its items
+	// plus their output tax, as the confirmation or the change that blocked it checked it; absent for an
+	// order blocked before the block's value was recorded), when it was blocked (`blocked_at`), the
+	// company's date then (`blocked_on`) and its age in days (`age_days`), the company's date today
+	// (`today`) less `blocked_on`. The dates are the company's in its time zone (`time_zone`), today's at
+	// the read. A block lasts from the confirmation or the change that blocked the order until its release
+	// or rejection; an order released and blocked again by a later change is listed from the new block.
+	// Filtered by customer. Paged by cursor in the worklist's order; a page token is bound to the company
+	// and the customer filter. A legal entity the caller cannot act in is 404.
+	//
+	// GET /v1/credit-block-worklist
+	GetCreditBlockWorklist(ctx context.Context, params GetCreditBlockWorklistParams) (GetCreditBlockWorklistRes, error)
 	// GetCreditExposure invokes getCreditExposure operation.
 	//
 	// A customer's credit exposure in a company and whether an amount is within its credit limit (ADR-0066
@@ -9314,6 +9333,27 @@ type Invoker interface {
 	//
 	// POST /v1/payment-runs/{id}:reject
 	RejectPaymentRun(ctx context.Context, request *ReasonInput, params RejectPaymentRunParams) (RejectPaymentRunRes, error)
+	// RejectSalesOrderCreditBlock invokes rejectSalesOrderCreditBlock operation.
+	//
+	// Rejects a sales order blocked for credit (ADR-0066, As built T77f): the credit manager's decision
+	// not to release it, with a reason, at the version the caller read (`If-Match`). The order is read
+	// under a row lock and cancelled as `cancelSalesOrder` cancels one, once: it moves to `cancelled`,
+	// naming the reason, who rejected it, by id and name, and when (`cancellation_reason`, `cancelled_by`,
+	// `cancelled_by_name`, `cancelled_at`), and its `credit_block` moves from `blocked` to `rejected`, so
+	// it leaves the credit block worklist (`getCreditBlockWorklist`). Only a `confirmed` order whose block
+	// is `blocked` is rejected: one without a block, or whose block is released, is refused (409
+	// `sales.order_not_credit_blocked`), and a cancelled one too (409 `sales.invalid_status`). An order
+	// blocked again by a change after something of it was delivered, or while an outbound delivery holds
+	// some of it, is refused as its cancellation is (409 `sales.order_delivered`): what is delivered
+	// stays, and only what is delivered is billed. A blocked order counts in no exposure
+	// (`getCreditExposure`), and a cancelled one neither, so the customer's exposure is as it was. A
+	// confirmed order's revenue contract ends by itself, shortly after (ADR-0068, As built T81e), as a
+	// cancelled order's does. Rejecting is by the release's permission, `sales.order.credit_release`.
+	// Nothing is posted. Audited, and published as SalesOrderChanged with the order's final state. A retry
+	// with the same `Idempotency-Key` answers the rejected order. Human-only (`x-agent: false`).
+	//
+	// POST /v1/sales-orders/{id}:rejectCreditBlock
+	RejectSalesOrderCreditBlock(ctx context.Context, request *ReasonInput, params RejectSalesOrderCreditBlockParams) (RejectSalesOrderCreditBlockRes, error)
 	// RejectVarianceComment invokes rejectVarianceComment operation.
 	//
 	// A person rejects an agent's proposed comment, with a reason (409 `closing.comment_not_proposed` for
@@ -49501,6 +49541,201 @@ func (c *Client) sendGetCostCenter(ctx context.Context, params GetCostCenterPara
 
 	stage = "DecodeResponse"
 	result, err := decodeGetCostCenterResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
+// GetCreditBlockWorklist invokes getCreditBlockWorklist operation.
+//
+// The sales orders of a company blocked for credit (ADR-0066, As built T77e): its `confirmed` orders
+// whose `credit_block` is `blocked`, waiting for a credit manager to release them
+// (`releaseSalesOrderCreditBlock`) or reject them (`rejectSalesOrderCreditBlock`), the longest blocked
+// first (orders blocked at the same instant by `sales_order_id`). Each shows its number, version and
+// date, its customer's id, number and name, its gross value as the block recorded it, in the order's
+// currency and in the company's (`gross_amount`, `company_gross_amount`: the net value of its items
+// plus their output tax, as the confirmation or the change that blocked it checked it; absent for an
+// order blocked before the block's value was recorded), when it was blocked (`blocked_at`), the
+// company's date then (`blocked_on`) and its age in days (`age_days`), the company's date today
+// (`today`) less `blocked_on`. The dates are the company's in its time zone (`time_zone`), today's at
+// the read. A block lasts from the confirmation or the change that blocked the order until its release
+// or rejection; an order released and blocked again by a later change is listed from the new block.
+// Filtered by customer. Paged by cursor in the worklist's order; a page token is bound to the company
+// and the customer filter. A legal entity the caller cannot act in is 404.
+//
+// GET /v1/credit-block-worklist
+func (c *Client) GetCreditBlockWorklist(ctx context.Context, params GetCreditBlockWorklistParams) (GetCreditBlockWorklistRes, error) {
+	res, err := c.sendGetCreditBlockWorklist(ctx, params)
+	return res, err
+}
+
+func (c *Client) sendGetCreditBlockWorklist(ctx context.Context, params GetCreditBlockWorklistParams) (res GetCreditBlockWorklistRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("getCreditBlockWorklist"),
+		semconv.HTTPRequestMethodKey.String("GET"),
+		semconv.URLTemplateKey.String("/v1/credit-block-worklist"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, GetCreditBlockWorklistOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [1]string
+	pathParts[0] = "/v1/credit-block-worklist"
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeQueryParams"
+	q := uri.NewQueryEncoder()
+	{
+		// Encode "legal_entity_id" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "legal_entity_id",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			return e.EncodeValue(conv.UUIDToString(params.LegalEntityID))
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "customer_id" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "customer_id",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.CustomerID.Get(); ok {
+				return e.EncodeValue(conv.UUIDToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "page_size" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "page_size",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.PageSize.Get(); ok {
+				return e.EncodeValue(conv.Int32ToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "page_token" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "page_token",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.PageToken.Get(); ok {
+				return e.EncodeValue(conv.StringToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	u.RawQuery = q.Values().Encode()
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "GET", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:Oidc"
+			switch err := c.securityOidc(ctx, GetCreditBlockWorklistOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"Oidc\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer func() {
+		// Drain the body to EOF before closing, so the underlying
+		// connection can be reused by the Transport regardless of the
+		// response status code. See https://github.com/ogen-go/ogen/issues/1670.
+		_, _ = io.Copy(io.Discard, body)
+		_ = body.Close()
+	}()
+
+	stage = "DecodeResponse"
+	result, err := decodeGetCreditBlockWorklistResponse(resp)
 	if err != nil {
 		return res, errors.Wrap(err, "decode response")
 	}
@@ -121807,6 +122042,181 @@ func (c *Client) sendRejectPaymentRun(ctx context.Context, request *ReasonInput,
 
 	stage = "DecodeResponse"
 	result, err := decodeRejectPaymentRunResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
+// RejectSalesOrderCreditBlock invokes rejectSalesOrderCreditBlock operation.
+//
+// Rejects a sales order blocked for credit (ADR-0066, As built T77f): the credit manager's decision
+// not to release it, with a reason, at the version the caller read (`If-Match`). The order is read
+// under a row lock and cancelled as `cancelSalesOrder` cancels one, once: it moves to `cancelled`,
+// naming the reason, who rejected it, by id and name, and when (`cancellation_reason`, `cancelled_by`,
+// `cancelled_by_name`, `cancelled_at`), and its `credit_block` moves from `blocked` to `rejected`, so
+// it leaves the credit block worklist (`getCreditBlockWorklist`). Only a `confirmed` order whose block
+// is `blocked` is rejected: one without a block, or whose block is released, is refused (409
+// `sales.order_not_credit_blocked`), and a cancelled one too (409 `sales.invalid_status`). An order
+// blocked again by a change after something of it was delivered, or while an outbound delivery holds
+// some of it, is refused as its cancellation is (409 `sales.order_delivered`): what is delivered
+// stays, and only what is delivered is billed. A blocked order counts in no exposure
+// (`getCreditExposure`), and a cancelled one neither, so the customer's exposure is as it was. A
+// confirmed order's revenue contract ends by itself, shortly after (ADR-0068, As built T81e), as a
+// cancelled order's does. Rejecting is by the release's permission, `sales.order.credit_release`.
+// Nothing is posted. Audited, and published as SalesOrderChanged with the order's final state. A retry
+// with the same `Idempotency-Key` answers the rejected order. Human-only (`x-agent: false`).
+//
+// POST /v1/sales-orders/{id}:rejectCreditBlock
+func (c *Client) RejectSalesOrderCreditBlock(ctx context.Context, request *ReasonInput, params RejectSalesOrderCreditBlockParams) (RejectSalesOrderCreditBlockRes, error) {
+	res, err := c.sendRejectSalesOrderCreditBlock(ctx, request, params)
+	return res, err
+}
+
+func (c *Client) sendRejectSalesOrderCreditBlock(ctx context.Context, request *ReasonInput, params RejectSalesOrderCreditBlockParams) (res RejectSalesOrderCreditBlockRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("rejectSalesOrderCreditBlock"),
+		semconv.HTTPRequestMethodKey.String("POST"),
+		semconv.URLTemplateKey.String("/v1/sales-orders/{id}:rejectCreditBlock"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, RejectSalesOrderCreditBlockOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [3]string
+	pathParts[0] = "/v1/sales-orders/"
+	{
+		// Encode "id" parameter.
+		e := uri.NewPathEncoder(uri.PathEncoderConfig{
+			Param:   "id",
+			Style:   uri.PathStyleSimple,
+			Explode: false,
+		})
+		if err := func() error {
+			return e.EncodeValue(conv.UUIDToString(params.ID))
+		}(); err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		encoded, err := e.Result()
+		if err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		pathParts[1] = encoded
+	}
+	pathParts[2] = ":rejectCreditBlock"
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "POST", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+	if err := encodeRejectSalesOrderCreditBlockRequest(request, r); err != nil {
+		return res, errors.Wrap(err, "encode request")
+	}
+
+	stage = "EncodeHeaderParams"
+	h := uri.NewHeaderEncoder(r.Header)
+	{
+		cfg := uri.HeaderParameterEncodingConfig{
+			Name:    "If-Match",
+			Explode: false,
+		}
+		if err := h.EncodeParam(cfg, func(e uri.Encoder) error {
+			return e.EncodeValue(conv.StringToString(params.IfMatch))
+		}); err != nil {
+			return res, errors.Wrap(err, "encode header")
+		}
+	}
+	{
+		cfg := uri.HeaderParameterEncodingConfig{
+			Name:    "Idempotency-Key",
+			Explode: false,
+		}
+		if err := h.EncodeParam(cfg, func(e uri.Encoder) error {
+			return e.EncodeValue(conv.StringToString(params.IdempotencyKey))
+		}); err != nil {
+			return res, errors.Wrap(err, "encode header")
+		}
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:Oidc"
+			switch err := c.securityOidc(ctx, RejectSalesOrderCreditBlockOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"Oidc\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer func() {
+		// Drain the body to EOF before closing, so the underlying
+		// connection can be reused by the Transport regardless of the
+		// response status code. See https://github.com/ogen-go/ogen/issues/1670.
+		_, _ = io.Copy(io.Discard, body)
+		_ = body.Close()
+	}()
+
+	stage = "DecodeResponse"
+	result, err := decodeRejectSalesOrderCreditBlockResponse(resp)
 	if err != nil {
 		return res, errors.Wrap(err, "decode response")
 	}

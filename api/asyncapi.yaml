@@ -4817,7 +4817,9 @@ components:
         from (null for an order created directly). `credit_block` is the
         order's credit block after the change: `none` for a draft, and
         `none` or `blocked` for an order just confirmed (T77b); a blocked
-        one is also published as SalesOrderCreditBlocked.
+        one is also published as SalesOrderCreditBlocked. A blocked order a
+        credit manager rejects is published `cancelled` with `credit_block`
+        `rejected` (T77f).
         `GET /v1/sales-orders/{id}` returns the order at `version` or
         later. Subject is the sales order id.
       traits: [{$ref: '#/components/messageTraits/CloudEvent'}]
@@ -6642,7 +6644,7 @@ components:
         net_amount: {$ref: '#/components/schemas/Money', description: "The sum of the items' net values."}
         status: {type: string, description: "The order's status after the change. Open enum: draft, confirmed, cancelled."}
         status_before: {type: [string, 'null'], description: 'Its status before; null when it was created.'}
-        credit_block: {type: string, description: "The order's credit block after the change. Open enum: none, blocked, released. Always given from T77b on; not among the required fields, since a field added to a published event is not required of it (ADR-0041)."}
+        credit_block: {type: string, description: "The order's credit block after the change. Open enum: none, blocked, released, rejected (a blocked order rejected and so cancelled, T77f). Always given from T77b on; not among the required fields, since a field added to a published event is not required of it (ADR-0041)."}
         version: {type: integer, description: "The order's version after the change."}
         changes: {type: integer, description: "How many changes the order has had (`changeSalesOrder`, T78d); not among the required fields, since a field added to a published event is not required of it (ADR-0041)."}
         requested_delivery_date: {type: [string, 'null'], format: date, description: "The day the customer asks to be delivered on; null when none is asked for (T78d)."}

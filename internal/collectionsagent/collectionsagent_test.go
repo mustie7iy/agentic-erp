@@ -325,6 +325,13 @@ func TestNever(t *testing.T) {
 			t.Errorf("never list: got %v, want it to hold %s", collectionsagent.Never, id)
 		}
 	}
+	// A sales order's credit block is the credit manager's (ADR-0066 As
+	// built T77f): neither released nor rejected by the agent.
+	for _, id := range []string{"releaseSalesOrderCreditBlock", "rejectSalesOrderCreditBlock"} {
+		if !slices.Contains(collectionsagent.Never, id) {
+			t.Errorf("never list: got %v, want it to hold %s", collectionsagent.Never, id)
+		}
+	}
 	for _, id := range collectionsagent.Never {
 		t.Run(id, func(t *testing.T) {
 			if slices.Contains(tools, id) {

@@ -536,3 +536,101 @@ materials' governed changes (ADR-0082 §9, S1b) as the pattern:
   `db/credit_test.go`; walkthrough `step_credit_limit` (step 59), the
   limits of steps 113 and 120 approved by Carla, and
   `step_credit_limit_approval`.
+
+### T77e A worklist of blocked orders with their ages (migrations 000527, 000528)
+
+One item of "later: order credit block variants" (the plan's §T77b,
+Later): the credit manager's list of the orders waiting for a decision.
+
+- **Where it lives.** The worklist and the rejection (T77f) are the sales
+  context's, beside the block and its release (As built T77b): the
+  orders, their block and the cancellation are sales', and credit is a
+  leaf that reads and blocks nothing (§1, §4). Hosting them in credit
+  would need a write port from a leaf into sales, a new dependency
+  direction. No import changes; `internal/layout`'s table is unchanged.
+  Decided by default.
+- **The record of a block.** `sales.sales_order` keeps when an order was
+  blocked (`credit_blocked_at`) and its gross value then, in its currency
+  and the company's (`credit_block_gross`, `credit_block_gross_local`),
+  as the confirmation or the change that blocked it valued it for the
+  check: the whole gross value after a change, not the increase checked.
+  The worklist shows the value as the block recorded it, not the order's
+  value now: an order changed while blocked is not checked again, so its
+  block concerns the value it had then. Written by
+  `sales.Endpoints.ConfirmOrder` and `ChangeOrder` with the block, at the
+  application's clock, as a release's time is; cleared by a release, so
+  an order blocked again after a release records the new block. A
+  trigger (`sales_order_credit_block_kept`) dates a block a server of
+  the previous version writes during the rolling upgrade (the
+  transaction's time, no amounts) and refuses any other change of the
+  record. Orders blocked before the migration are dated by the audit
+  record of the confirmation or change that checked their credit and
+  blocked them (else their last update); their amounts stay absent, as
+  the trail does not keep the gross value in the order's currency.
+- **`GET /v1/credit-block-worklist`** (`getCreditBlockWorklist`): a
+  company's `confirmed` orders whose `credit_block` is `blocked`, the
+  longest blocked first (`blocked_at`, then id), filtered by customer,
+  paged by cursor (the partial index `sales_order_credit_blocked`).
+  Each with its number, version (for the `If-Match` of a release or a
+  rejection) and date, its customer's number and name, its two amounts,
+  `blocked_at`, `blocked_on` (the company's date then) and `age_days`,
+  the company's date today (`today`, with `time_zone`) less `blocked_on`:
+  the company's dates (product owner 2026-10-31), computed at the read.
+  A block dated after the read (the database's clock ahead of the
+  application's) is 0 days old. A blocked order cancelled with `:cancel`
+  keeps `blocked` (As built T78d) and is not listed.
+- **Permission.** `sales.order.read`, the permission by which the
+  release's reader finds blocked orders today (`listSalesOrders`
+  `credit_block=blocked`); a legal entity the caller cannot act in is
+  404. Decided by default.
+- **Tests.** `internal/sales/credit_worklist_test.go`
+  (`TestCreditBlockWorklist`, `TestCreditBlockWorklistRecords`),
+  `db/sales_credit_worklist_test.go`; walkthrough `step_credit_block`
+  (step 68): two blocked orders, the older first.
+
+### T77f Rejecting a blocked order (migrations 000527, 000528)
+
+The second item: the credit manager's decision not to release a blocked
+order.
+
+- **`POST /v1/sales-orders/{id}:rejectCreditBlock`**
+  (`rejectSalesOrderCreditBlock`), with a required reason and `If-Match`,
+  under the release's permission, `sales.order.credit_release`: the
+  order is cancelled by the existing cancellation
+  (`sales.Endpoints.CancelOrder`'s path, `closeOrder`), its status
+  `cancelled` with the reason, who and when, and its `credit_block`
+  moves from `blocked` to `rejected`, so a rejection reads apart from a
+  cancellation of a blocked order, which keeps `blocked`. Only a
+  `confirmed` order whose block is `blocked` is rejected (409
+  `sales.order_not_credit_blocked`; a cancelled one 409
+  `sales.invalid_status`). Audited as
+  `sales.sales_order.reject_credit_block` (the reason and the block
+  before), its refusals too (`httpapi.RefusalsAudited`), and published as
+  SalesOrderChanged with the final state; nothing is posted. The order's
+  revenue contract ends as a cancelled order's does (ADR-0068, As built
+  T81e).
+- **Nothing delivered, or refused.** The brief took it that nothing can
+  be delivered or billed on a blocked order. That holds for an order
+  blocked at its confirmation (a blocked order takes no delivery, so no
+  billing), but not for one blocked again by a change after a delivery
+  (As built T78d): such an order is refused as its cancellation is (409
+  `sales.order_delivered`, `TestCreditBlockRejectionRefused`), what was
+  delivered staying. Rejecting the rest of such an order is an item's
+  rejection, which the sales order variants' item rejection builds.
+- **The exposure.** A blocked order counts in no exposure (As built T77b)
+  and a cancelled one neither (`openOrdersOf` reads confirmed, unblocked
+  orders), so a rejection gives nothing back and changes no exposure
+  (`TestCreditBlockRejected`): the rule a cancelled order follows today.
+- **People only.** `x-agent: false`; the credit agent's and the
+  collections agent's never lists hold `releaseSalesOrderCreditBlock`
+  and `rejectSalesOrderCreditBlock`, and the demand agent's (every write
+  of sales orders) the rejection too.
+- **Tests.** `internal/sales/credit_worklist_test.go`
+  (`TestCreditBlockRejected`, `TestCreditBlockRejectionRefused`),
+  `db/sales_credit_worklist_test.go` (`TestSalesOrderCreditBlockRecord`,
+  the down refused while an order is rejected); walkthrough
+  `step_credit_block`: the third order rejected with a reason.
+- **Not built (the leaf's remainder):** checking again at delivery or
+  when an order changes, automatic release when a payment brings the
+  customer within the limit, and approval of a release above an amount,
+  a security posture and money question for the product owner.

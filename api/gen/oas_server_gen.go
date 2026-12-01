@@ -4576,6 +4576,25 @@ type Handler interface {
 	//
 	// GET /v1/cost-centers/{id}
 	GetCostCenter(ctx context.Context, params GetCostCenterParams) (GetCostCenterRes, error)
+	// GetCreditBlockWorklist implements getCreditBlockWorklist operation.
+	//
+	// The sales orders of a company blocked for credit (ADR-0066, As built T77e): its `confirmed` orders
+	// whose `credit_block` is `blocked`, waiting for a credit manager to release them
+	// (`releaseSalesOrderCreditBlock`) or reject them (`rejectSalesOrderCreditBlock`), the longest blocked
+	// first (orders blocked at the same instant by `sales_order_id`). Each shows its number, version and
+	// date, its customer's id, number and name, its gross value as the block recorded it, in the order's
+	// currency and in the company's (`gross_amount`, `company_gross_amount`: the net value of its items
+	// plus their output tax, as the confirmation or the change that blocked it checked it; absent for an
+	// order blocked before the block's value was recorded), when it was blocked (`blocked_at`), the
+	// company's date then (`blocked_on`) and its age in days (`age_days`), the company's date today
+	// (`today`) less `blocked_on`. The dates are the company's in its time zone (`time_zone`), today's at
+	// the read. A block lasts from the confirmation or the change that blocked the order until its release
+	// or rejection; an order released and blocked again by a later change is listed from the new block.
+	// Filtered by customer. Paged by cursor in the worklist's order; a page token is bound to the company
+	// and the customer filter. A legal entity the caller cannot act in is 404.
+	//
+	// GET /v1/credit-block-worklist
+	GetCreditBlockWorklist(ctx context.Context, params GetCreditBlockWorklistParams) (GetCreditBlockWorklistRes, error)
 	// GetCreditExposure implements getCreditExposure operation.
 	//
 	// A customer's credit exposure in a company and whether an amount is within its credit limit (ADR-0066
@@ -9293,6 +9312,27 @@ type Handler interface {
 	//
 	// POST /v1/payment-runs/{id}:reject
 	RejectPaymentRun(ctx context.Context, req *ReasonInput, params RejectPaymentRunParams) (RejectPaymentRunRes, error)
+	// RejectSalesOrderCreditBlock implements rejectSalesOrderCreditBlock operation.
+	//
+	// Rejects a sales order blocked for credit (ADR-0066, As built T77f): the credit manager's decision
+	// not to release it, with a reason, at the version the caller read (`If-Match`). The order is read
+	// under a row lock and cancelled as `cancelSalesOrder` cancels one, once: it moves to `cancelled`,
+	// naming the reason, who rejected it, by id and name, and when (`cancellation_reason`, `cancelled_by`,
+	// `cancelled_by_name`, `cancelled_at`), and its `credit_block` moves from `blocked` to `rejected`, so
+	// it leaves the credit block worklist (`getCreditBlockWorklist`). Only a `confirmed` order whose block
+	// is `blocked` is rejected: one without a block, or whose block is released, is refused (409
+	// `sales.order_not_credit_blocked`), and a cancelled one too (409 `sales.invalid_status`). An order
+	// blocked again by a change after something of it was delivered, or while an outbound delivery holds
+	// some of it, is refused as its cancellation is (409 `sales.order_delivered`): what is delivered
+	// stays, and only what is delivered is billed. A blocked order counts in no exposure
+	// (`getCreditExposure`), and a cancelled one neither, so the customer's exposure is as it was. A
+	// confirmed order's revenue contract ends by itself, shortly after (ADR-0068, As built T81e), as a
+	// cancelled order's does. Rejecting is by the release's permission, `sales.order.credit_release`.
+	// Nothing is posted. Audited, and published as SalesOrderChanged with the order's final state. A retry
+	// with the same `Idempotency-Key` answers the rejected order. Human-only (`x-agent: false`).
+	//
+	// POST /v1/sales-orders/{id}:rejectCreditBlock
+	RejectSalesOrderCreditBlock(ctx context.Context, req *ReasonInput, params RejectSalesOrderCreditBlockParams) (RejectSalesOrderCreditBlockRes, error)
 	// RejectVarianceComment implements rejectVarianceComment operation.
 	//
 	// A person rejects an agent's proposed comment, with a reason (409 `closing.comment_not_proposed` for

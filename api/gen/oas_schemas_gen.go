@@ -20598,6 +20598,7 @@ func (s *CancelSalesOrderOKHeaders) SetResponse(val SalesOrder) {
 func (*CancelSalesOrderOKHeaders) cancelSalesOrderRes()             {}
 func (*CancelSalesOrderOKHeaders) changeSalesOrderRes()             {}
 func (*CancelSalesOrderOKHeaders) confirmSalesOrderRes()            {}
+func (*CancelSalesOrderOKHeaders) rejectSalesOrderCreditBlockRes()  {}
 func (*CancelSalesOrderOKHeaders) releaseSalesOrderCreditBlockRes() {}
 
 type CancelSalesOrderPreconditionFailed Problem
@@ -29924,6 +29925,7 @@ func (*ConflictHeaders) rejectBankStatementLineProposalRes()             {}
 func (*ConflictHeaders) rejectForecastVarianceCommentProposalRes()       {}
 func (*ConflictHeaders) rejectMemoRecordProposalRes()                    {}
 func (*ConflictHeaders) rejectPaymentRunRes()                            {}
+func (*ConflictHeaders) rejectSalesOrderCreditBlockRes()                 {}
 func (*ConflictHeaders) rejectVarianceCommentRes()                       {}
 func (*ConflictHeaders) releaseContractRes()                             {}
 func (*ConflictHeaders) releaseCreditMemoRequestRes()                    {}
@@ -39021,6 +39023,264 @@ func (*CreateYearClosePreconditionRequired) createYearCloseRes() {}
 type CreateYearCloseUnprocessableEntity Problem
 
 func (*CreateYearCloseUnprocessableEntity) createYearCloseRes() {}
+
+// A company's sales orders blocked for credit (ADR-0066, As built T77e): one page of them, the longest
+// blocked first, as `getCreditBlockWorklist` gives them.
+// Ref: #/components/schemas/CreditBlockWorklist
+type CreditBlockWorklist struct {
+	// The company.
+	LegalEntityID uuid.UUID `json:"legal_entity_id"`
+	// The company's code.
+	CompanyCode string `json:"company_code"`
+	// The company's name, as it is now.
+	CompanyName string `json:"company_name"`
+	// The company's currency (ISO 4217), the currency of every `company_gross_amount`.
+	Currency string `json:"currency"`
+	// The company's date at the read, which each order's `age_days` counts to.
+	Today time.Time `json:"today"`
+	// The IANA time zone `today` and each `blocked_on` are the company's dates in (UTC when the company
+	// sets none).
+	TimeZone string `json:"time_zone"`
+	// The blocked orders on this page, the longest blocked first.
+	Items []CreditBlockedSalesOrder `json:"items"`
+	// Opaque cursor for the next page; absent on the last page.
+	NextPageToken OptString `json:"next_page_token"`
+}
+
+// GetLegalEntityID returns the value of LegalEntityID.
+func (s *CreditBlockWorklist) GetLegalEntityID() uuid.UUID {
+	return s.LegalEntityID
+}
+
+// GetCompanyCode returns the value of CompanyCode.
+func (s *CreditBlockWorklist) GetCompanyCode() string {
+	return s.CompanyCode
+}
+
+// GetCompanyName returns the value of CompanyName.
+func (s *CreditBlockWorklist) GetCompanyName() string {
+	return s.CompanyName
+}
+
+// GetCurrency returns the value of Currency.
+func (s *CreditBlockWorklist) GetCurrency() string {
+	return s.Currency
+}
+
+// GetToday returns the value of Today.
+func (s *CreditBlockWorklist) GetToday() time.Time {
+	return s.Today
+}
+
+// GetTimeZone returns the value of TimeZone.
+func (s *CreditBlockWorklist) GetTimeZone() string {
+	return s.TimeZone
+}
+
+// GetItems returns the value of Items.
+func (s *CreditBlockWorklist) GetItems() []CreditBlockedSalesOrder {
+	return s.Items
+}
+
+// GetNextPageToken returns the value of NextPageToken.
+func (s *CreditBlockWorklist) GetNextPageToken() OptString {
+	return s.NextPageToken
+}
+
+// SetLegalEntityID sets the value of LegalEntityID.
+func (s *CreditBlockWorklist) SetLegalEntityID(val uuid.UUID) {
+	s.LegalEntityID = val
+}
+
+// SetCompanyCode sets the value of CompanyCode.
+func (s *CreditBlockWorklist) SetCompanyCode(val string) {
+	s.CompanyCode = val
+}
+
+// SetCompanyName sets the value of CompanyName.
+func (s *CreditBlockWorklist) SetCompanyName(val string) {
+	s.CompanyName = val
+}
+
+// SetCurrency sets the value of Currency.
+func (s *CreditBlockWorklist) SetCurrency(val string) {
+	s.Currency = val
+}
+
+// SetToday sets the value of Today.
+func (s *CreditBlockWorklist) SetToday(val time.Time) {
+	s.Today = val
+}
+
+// SetTimeZone sets the value of TimeZone.
+func (s *CreditBlockWorklist) SetTimeZone(val string) {
+	s.TimeZone = val
+}
+
+// SetItems sets the value of Items.
+func (s *CreditBlockWorklist) SetItems(val []CreditBlockedSalesOrder) {
+	s.Items = val
+}
+
+// SetNextPageToken sets the value of NextPageToken.
+func (s *CreditBlockWorklist) SetNextPageToken(val OptString) {
+	s.NextPageToken = val
+}
+
+func (*CreditBlockWorklist) getCreditBlockWorklistRes() {}
+
+// A sales order blocked for credit on the credit block worklist (ADR-0066, As built T77e).
+// Ref: #/components/schemas/CreditBlockedSalesOrder
+type CreditBlockedSalesOrder struct {
+	// The order (`GET /v1/sales-orders/{id}`).
+	SalesOrderID uuid.UUID `json:"sales_order_id"`
+	// The order's document number.
+	DocumentNumber string `json:"document_number"`
+	// The order's version, as its `ETag` gives it: `releaseSalesOrderCreditBlock` and
+	// `rejectSalesOrderCreditBlock` take it in `If-Match`.
+	Version int32 `json:"version"`
+	// The order's date.
+	OrderDate time.Time `json:"order_date"`
+	// The customer (business partner id).
+	CustomerID uuid.UUID `json:"customer_id"`
+	// The customer's business partner number.
+	CustomerNumber string `json:"customer_number"`
+	// The customer's name, as it is now.
+	CustomerName string `json:"customer_name"`
+	// The order's gross value in its own currency when it was blocked: its items' net values plus their
+	// output tax, as the confirmation or the change that blocked it checked it. Absent for an order
+	// blocked before the block's value was recorded (T77e).
+	GrossAmount OptMoney `json:"gross_amount"`
+	// The same value in the company's currency, as the check compared it with the customer's credit limit
+	// (an order in another currency at the average rate valid on its date). Absent when `gross_amount` is.
+	CompanyGrossAmount OptMoney `json:"company_gross_amount"`
+	// When the order was blocked: its confirmation, or the change that blocked it again.
+	BlockedAt time.Time `json:"blocked_at"`
+	// The company's date when the order was blocked.
+	BlockedOn time.Time `json:"blocked_on"`
+	// How many days the order has been blocked: `today` less `blocked_on`, 0 on the day it was blocked.
+	AgeDays int32 `json:"age_days"`
+}
+
+// GetSalesOrderID returns the value of SalesOrderID.
+func (s *CreditBlockedSalesOrder) GetSalesOrderID() uuid.UUID {
+	return s.SalesOrderID
+}
+
+// GetDocumentNumber returns the value of DocumentNumber.
+func (s *CreditBlockedSalesOrder) GetDocumentNumber() string {
+	return s.DocumentNumber
+}
+
+// GetVersion returns the value of Version.
+func (s *CreditBlockedSalesOrder) GetVersion() int32 {
+	return s.Version
+}
+
+// GetOrderDate returns the value of OrderDate.
+func (s *CreditBlockedSalesOrder) GetOrderDate() time.Time {
+	return s.OrderDate
+}
+
+// GetCustomerID returns the value of CustomerID.
+func (s *CreditBlockedSalesOrder) GetCustomerID() uuid.UUID {
+	return s.CustomerID
+}
+
+// GetCustomerNumber returns the value of CustomerNumber.
+func (s *CreditBlockedSalesOrder) GetCustomerNumber() string {
+	return s.CustomerNumber
+}
+
+// GetCustomerName returns the value of CustomerName.
+func (s *CreditBlockedSalesOrder) GetCustomerName() string {
+	return s.CustomerName
+}
+
+// GetGrossAmount returns the value of GrossAmount.
+func (s *CreditBlockedSalesOrder) GetGrossAmount() OptMoney {
+	return s.GrossAmount
+}
+
+// GetCompanyGrossAmount returns the value of CompanyGrossAmount.
+func (s *CreditBlockedSalesOrder) GetCompanyGrossAmount() OptMoney {
+	return s.CompanyGrossAmount
+}
+
+// GetBlockedAt returns the value of BlockedAt.
+func (s *CreditBlockedSalesOrder) GetBlockedAt() time.Time {
+	return s.BlockedAt
+}
+
+// GetBlockedOn returns the value of BlockedOn.
+func (s *CreditBlockedSalesOrder) GetBlockedOn() time.Time {
+	return s.BlockedOn
+}
+
+// GetAgeDays returns the value of AgeDays.
+func (s *CreditBlockedSalesOrder) GetAgeDays() int32 {
+	return s.AgeDays
+}
+
+// SetSalesOrderID sets the value of SalesOrderID.
+func (s *CreditBlockedSalesOrder) SetSalesOrderID(val uuid.UUID) {
+	s.SalesOrderID = val
+}
+
+// SetDocumentNumber sets the value of DocumentNumber.
+func (s *CreditBlockedSalesOrder) SetDocumentNumber(val string) {
+	s.DocumentNumber = val
+}
+
+// SetVersion sets the value of Version.
+func (s *CreditBlockedSalesOrder) SetVersion(val int32) {
+	s.Version = val
+}
+
+// SetOrderDate sets the value of OrderDate.
+func (s *CreditBlockedSalesOrder) SetOrderDate(val time.Time) {
+	s.OrderDate = val
+}
+
+// SetCustomerID sets the value of CustomerID.
+func (s *CreditBlockedSalesOrder) SetCustomerID(val uuid.UUID) {
+	s.CustomerID = val
+}
+
+// SetCustomerNumber sets the value of CustomerNumber.
+func (s *CreditBlockedSalesOrder) SetCustomerNumber(val string) {
+	s.CustomerNumber = val
+}
+
+// SetCustomerName sets the value of CustomerName.
+func (s *CreditBlockedSalesOrder) SetCustomerName(val string) {
+	s.CustomerName = val
+}
+
+// SetGrossAmount sets the value of GrossAmount.
+func (s *CreditBlockedSalesOrder) SetGrossAmount(val OptMoney) {
+	s.GrossAmount = val
+}
+
+// SetCompanyGrossAmount sets the value of CompanyGrossAmount.
+func (s *CreditBlockedSalesOrder) SetCompanyGrossAmount(val OptMoney) {
+	s.CompanyGrossAmount = val
+}
+
+// SetBlockedAt sets the value of BlockedAt.
+func (s *CreditBlockedSalesOrder) SetBlockedAt(val time.Time) {
+	s.BlockedAt = val
+}
+
+// SetBlockedOn sets the value of BlockedOn.
+func (s *CreditBlockedSalesOrder) SetBlockedOn(val time.Time) {
+	s.BlockedOn = val
+}
+
+// SetAgeDays sets the value of AgeDays.
+func (s *CreditBlockedSalesOrder) SetAgeDays(val int32) {
+	s.AgeDays = val
+}
 
 // A customer's credit exposure in a company and the check of an amount against its credit limit
 // (credit, ADR-0066 §3-§4). Every amount is in the company's currency.
@@ -57065,6 +57325,18 @@ func (s *GetCostCenterOKHeaders) SetResponse(val CostCenter) {
 }
 
 func (*GetCostCenterOKHeaders) getCostCenterRes() {}
+
+type GetCreditBlockWorklistBadRequest Problem
+
+func (*GetCreditBlockWorklistBadRequest) getCreditBlockWorklistRes() {}
+
+type GetCreditBlockWorklistForbidden Problem
+
+func (*GetCreditBlockWorklistForbidden) getCreditBlockWorklistRes() {}
+
+type GetCreditBlockWorklistNotFound Problem
+
+func (*GetCreditBlockWorklistNotFound) getCreditBlockWorklistRes() {}
 
 type GetCreditExposureBadRequest Problem
 
@@ -111834,6 +112106,30 @@ type RejectPaymentRunUnprocessableEntity Problem
 
 func (*RejectPaymentRunUnprocessableEntity) rejectPaymentRunRes() {}
 
+type RejectSalesOrderCreditBlockBadRequest Problem
+
+func (*RejectSalesOrderCreditBlockBadRequest) rejectSalesOrderCreditBlockRes() {}
+
+type RejectSalesOrderCreditBlockForbidden Problem
+
+func (*RejectSalesOrderCreditBlockForbidden) rejectSalesOrderCreditBlockRes() {}
+
+type RejectSalesOrderCreditBlockNotFound Problem
+
+func (*RejectSalesOrderCreditBlockNotFound) rejectSalesOrderCreditBlockRes() {}
+
+type RejectSalesOrderCreditBlockPreconditionFailed Problem
+
+func (*RejectSalesOrderCreditBlockPreconditionFailed) rejectSalesOrderCreditBlockRes() {}
+
+type RejectSalesOrderCreditBlockPreconditionRequired Problem
+
+func (*RejectSalesOrderCreditBlockPreconditionRequired) rejectSalesOrderCreditBlockRes() {}
+
+type RejectSalesOrderCreditBlockUnprocessableEntity Problem
+
+func (*RejectSalesOrderCreditBlockUnprocessableEntity) rejectSalesOrderCreditBlockRes() {}
+
 type RejectVarianceCommentBadRequest Problem
 
 func (*RejectVarianceCommentBadRequest) rejectVarianceCommentRes() {}
@@ -123352,8 +123648,9 @@ type SalesOrder struct {
 	// The sum of the net values of the items that are not removed (`removed_in_change`).
 	NetAmount Money `json:"net_amount"`
 	// `draft`: created; `confirmed`: confirmed, once (`:confirm`); `cancelled`: cancelled, once, with
-	// nothing delivered (`:cancel`, T78d). Open enumeration: clients must accept and preserve values not
-	// listed here; values may be added within /v1.
+	// nothing delivered (`:cancel`, T78d), or rejected for credit (`:rejectCreditBlock`, T77f). Open
+	// enumeration: clients must accept and preserve values not listed here; values may be added within
+	// /v1.
 	Status string `json:"status"`
 	// The day the customer asks to be delivered on; absent when none is asked for. Changed by
 	// `changeSalesOrder`.
@@ -123379,8 +123676,10 @@ type SalesOrder struct {
 	// The order's credit block (ADR-0066, T77b). `none`: a draft, which is not checked, or an order
 	// confirmed within the customer's credit limit or for a customer without one; `blocked`: confirmed
 	// over the limit, taking no delivery until it is released; `released`: the block was released
-	// (`:releaseCreditBlock`). Open enumeration: clients must accept and preserve values not listed here;
-	// values may be added within /v1.
+	// (`:releaseCreditBlock`); `rejected`: the blocked order was rejected, and so cancelled
+	// (`:rejectCreditBlock`, T77f). A blocked order cancelled with `:cancel` keeps `blocked`. Open
+	// enumeration: clients must accept and preserve values not listed here; values may be added within
+	// /v1.
 	CreditBlock string `json:"credit_block"`
 	// The principal who released the credit block (`GET /v1/principals/{id}`), as `created_by` names one;
 	// absent unless `credit_block` is `released`.
@@ -135274,6 +135573,7 @@ func (*TooManyRequestsHeaders) getContractRes()                                 
 func (*TooManyRequestsHeaders) getControlMatrixRes()                            {}
 func (*TooManyRequestsHeaders) getControlRes()                                  {}
 func (*TooManyRequestsHeaders) getCostCenterRes()                               {}
+func (*TooManyRequestsHeaders) getCreditBlockWorklistRes()                      {}
 func (*TooManyRequestsHeaders) getCreditExposureRes()                           {}
 func (*TooManyRequestsHeaders) getCreditLimitChangeRes()                        {}
 func (*TooManyRequestsHeaders) getCreditLimitRes()                              {}
@@ -135643,6 +135943,7 @@ func (*TooManyRequestsHeaders) rejectBankStatementLineProposalRes()             
 func (*TooManyRequestsHeaders) rejectForecastVarianceCommentProposalRes()       {}
 func (*TooManyRequestsHeaders) rejectMemoRecordProposalRes()                    {}
 func (*TooManyRequestsHeaders) rejectPaymentRunRes()                            {}
+func (*TooManyRequestsHeaders) rejectSalesOrderCreditBlockRes()                 {}
 func (*TooManyRequestsHeaders) rejectVarianceCommentRes()                       {}
 func (*TooManyRequestsHeaders) releaseContractRes()                             {}
 func (*TooManyRequestsHeaders) releaseCreditMemoRequestRes()                    {}
@@ -136307,6 +136608,7 @@ func (*UnauthorizedHeaders) getContractRes()                                 {}
 func (*UnauthorizedHeaders) getControlMatrixRes()                            {}
 func (*UnauthorizedHeaders) getControlRes()                                  {}
 func (*UnauthorizedHeaders) getCostCenterRes()                               {}
+func (*UnauthorizedHeaders) getCreditBlockWorklistRes()                      {}
 func (*UnauthorizedHeaders) getCreditExposureRes()                           {}
 func (*UnauthorizedHeaders) getCreditLimitChangeRes()                        {}
 func (*UnauthorizedHeaders) getCreditLimitRes()                              {}
@@ -136676,6 +136978,7 @@ func (*UnauthorizedHeaders) rejectBankStatementLineProposalRes()             {}
 func (*UnauthorizedHeaders) rejectForecastVarianceCommentProposalRes()       {}
 func (*UnauthorizedHeaders) rejectMemoRecordProposalRes()                    {}
 func (*UnauthorizedHeaders) rejectPaymentRunRes()                            {}
+func (*UnauthorizedHeaders) rejectSalesOrderCreditBlockRes()                 {}
 func (*UnauthorizedHeaders) rejectVarianceCommentRes()                       {}
 func (*UnauthorizedHeaders) releaseContractRes()                             {}
 func (*UnauthorizedHeaders) releaseCreditMemoRequestRes()                    {}

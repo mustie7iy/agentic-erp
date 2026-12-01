@@ -969,6 +969,10 @@ type GetCostCenterRes interface {
 	getCostCenterRes()
 }
 
+type GetCreditBlockWorklistRes interface {
+	getCreditBlockWorklistRes()
+}
+
 type GetCreditExposureRes interface {
 	getCreditExposureRes()
 }
@@ -2443,6 +2447,10 @@ type RejectMemoRecordProposalRes interface {
 
 type RejectPaymentRunRes interface {
 	rejectPaymentRunRes()
+}
+
+type RejectSalesOrderCreditBlockRes interface {
+	rejectSalesOrderCreditBlockRes()
 }
 
 type RejectVarianceCommentRes interface {
