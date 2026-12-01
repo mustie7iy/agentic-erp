@@ -197,7 +197,10 @@ func (e *Endpoints) references(ctx context.Context, tx pgx.Tx, r RFQ, asOf time.
 			out.Contract[it.No] = c
 		}
 	}
-	return out, e.nameReferences(ctx, &out)
+	if err := e.nameReferences(ctx, &out); err != nil {
+		return References{}, err
+	}
+	return out, nil
 }
 
 // nameReferences gives the references' suppliers their numbers and names,

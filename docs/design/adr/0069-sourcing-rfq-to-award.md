@@ -687,8 +687,9 @@ price of the material and the info record's price beside each quotation.
   unit on the legal entity's active contracts and scheduling agreements
   of any supplier in the RFQ's currency, valid on `as_of` (the contracts
   `contractUsable` lets an order in that currency use that day), the one
-  with the lowest price per unit (`unit_price ÷ price_unit`, exact in
-  `numeric`), then the lowest contract number and item number. A
+  with the lowest price per unit (`unit_price ÷ price_unit`, divided in
+  `numeric`, precise to its scale and not exact for a price unit such as
+  3), then the lowest contract number and item number. A
   contract in another currency or unit cannot be ranked against the
   others without a conversion and is not compared.
 - **Differences.** Each quoted price against each reference, per unit:

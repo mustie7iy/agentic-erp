@@ -188,6 +188,8 @@ func (e *Endpoints) comparison(ctx context.Context, id uuid.UUID) (Comparison, e
 	if err != nil {
 		return Comparison{}, err
 	}
-	c.Refs, err = e.references(ctx, tx, named[0], today)
-	return c, err
+	if c.Refs, err = e.references(ctx, tx, named[0], today); err != nil {
+		return Comparison{}, err
+	}
+	return c, nil
 }
