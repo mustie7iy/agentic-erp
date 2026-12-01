@@ -181,6 +181,7 @@ var operationRolesOidc = map[string][]string{
 	CreatePeriodCloseOperation:                           []string{},
 	CreatePersonalDataDeletionRunOperation:               []string{},
 	CreatePhysicalInventoryDocumentOperation:             []string{},
+	CreatePhysicalInventoryRecountDocumentOperation:      []string{},
 	CreatePlanCategoryOperation:                          []string{},
 	CreatePrincipalOperation:                             []string{},
 	CreateProfitCenterOperation:                          []string{},

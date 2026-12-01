@@ -28307,6 +28307,238 @@ func (s *Server) handleCreatePhysicalInventoryDocumentRequest(args [0]string, ar
 	}
 }
 
+// handleCreatePhysicalInventoryRecountDocumentRequest handles createPhysicalInventoryRecountDocument operation.
+//
+// Hands counted items of a `counting` or `counted` document to a new count document that recounts
+// them, linked to the first (S2d5; ADR-0082 As built S2d5; SAP MI11's recount document and its
+// reference to the original, from memory), at the first document's version (`If-Match`), by item
+// number (422 `inventory.unknown_item`, each once in the request, 422 `inventory.duplicate_item`). The
+// new document counts the same materials at the same plant and storage location from the same book
+// quantities, frozen since the first was created; it is dated the company's date today and numbered
+// from its `physical_inventory` range of that date's fiscal year (422 `ledger.no_fiscal_period`,
+// `config.no_number_range`), status `counting`, its items numbered from 1 in the first's item order,
+// and names the first (`recount_of_id`, `recount_of_number`). On the first, each item handed over
+// keeps its count, names the recount document (`recount_document_id`, `recount_document_number`,
+// `recount_document_status`) and is closed there: its difference is never posted or recounted there
+// (409 `inventory.item_under_recount` from `recountPhysicalInventoryItems`, this operation and a
+// reason named by `postPhysicalInventoryDifferences`; posting the first's differences posts its other
+// items'), and its outcome is the recount document's: posted by it, or, when the recount's differences
+// are rejected or withdrawn, nothing posted, the material counted again by a new document as any. The
+// posting block passes from the first's item to the recount's in one step, so no goods movement falls
+// between them. The recount document is counted, recounted and posted as any count document, by the
+// same rules (approval above the company's tolerance, reasons). An item not counted is not handed over
+// (409 `inventory.item_not_counted`); a document whose differences are posted, wait for approval, or
+// were rejected or withdrawn hands none (409 `inventory.count_invalid_status`). One of a company the
+// caller may not act in is not found (404). Audited on both documents, each naming the other, and
+// published as PhysicalInventoryRecountRequested naming the recount document. The `ETag` is the new
+// document's; the first's version moves by one. Human-only (`x-agent: false`).
+//
+// POST /v1/physical-inventory-documents/{id}:createRecountDocument
+func (s *Server) handleCreatePhysicalInventoryRecountDocumentRequest(args [1]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("createPhysicalInventoryRecountDocument"),
+		semconv.HTTPRequestMethodKey.String("POST"),
+		semconv.HTTPRouteKey.String("/v1/physical-inventory-documents/{id}:createRecountDocument"),
+	}
+	// Add attributes from config.
+	otelAttrs = append(otelAttrs, s.cfg.Attributes...)
+
+	// Start a span for this request.
+	ctx, span := s.cfg.Tracer.Start(r.Context(), CreatePhysicalInventoryRecountDocumentOperation,
+		trace.WithAttributes(otelAttrs...),
+		serverSpanKind,
+	)
+	defer span.End()
+
+	// Add Labeler to context.
+	labeler := &Labeler{attrs: otelAttrs}
+	ctx = contextWithLabeler(ctx, labeler)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		elapsedDuration := time.Since(startTime)
+
+		attrSet := labeler.AttributeSet()
+		attrs := attrSet.ToSlice()
+		code := statusWriter.status
+		if code != 0 {
+			codeAttr := semconv.HTTPResponseStatusCode(code)
+			attrs = append(attrs, codeAttr)
+			span.SetAttributes(attrs...)
+		}
+		attrOpt := metric.WithAttributes(attrs...)
+
+		// Increment request counter.
+		s.requests.Add(ctx, 1, attrOpt)
+
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		s.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), attrOpt)
+	}()
+
+	var (
+		recordError = func(stage string, err error) {
+			span.RecordError(err)
+
+			// https://opentelemetry.io/docs/specs/semconv/http/http-spans/#status
+			// Span Status MUST be left unset if HTTP status code was in the 1xx, 2xx or 3xx ranges,
+			// unless there was another error (e.g., network error receiving the response body; or 3xx codes with
+			// max redirects exceeded), in which case status MUST be set to Error.
+			code := statusWriter.status
+			if code < 100 || code >= 500 {
+				span.SetStatus(codes.Error, stage)
+			}
+
+			attrSet := labeler.AttributeSet()
+			attrs := attrSet.ToSlice()
+			if code != 0 {
+				attrs = append(attrs, semconv.HTTPResponseStatusCode(code))
+			}
+
+			s.errors.Add(ctx, 1, metric.WithAttributes(attrs...))
+		}
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: CreatePhysicalInventoryRecountDocumentOperation,
+			ID:   "createPhysicalInventoryRecountDocument",
+		}
+	)
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			sctx, ok, err := s.securityOidc(ctx, CreatePhysicalInventoryRecountDocumentOperation, r)
+			if err != nil {
+				err = &ogenerrors.SecurityError{
+					OperationContext: opErrContext,
+					Security:         "Oidc",
+					Err:              err,
+				}
+				defer recordError("Security:Oidc", err)
+				s.cfg.ErrorHandler(ctx, w, r, err)
+				return
+			}
+			if ok {
+				satisfied[0] |= 1 << 0
+				ctx = sctx
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			err = &ogenerrors.SecurityError{
+				OperationContext: opErrContext,
+				Err:              ogenerrors.ErrSecurityRequirementIsNotSatisfied,
+			}
+			defer recordError("Security", err)
+			s.cfg.ErrorHandler(ctx, w, r, err)
+			return
+		}
+	}
+	params, err := decodeCreatePhysicalInventoryRecountDocumentParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+	request, rawBody, close, err := s.decodeCreatePhysicalInventoryRecountDocumentRequest(r)
+	if err != nil {
+		err = &ogenerrors.DecodeRequestError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeRequest", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+	defer func() {
+		if err := close(); err != nil {
+			recordError("CloseRequest", err)
+		}
+	}()
+
+	var response CreatePhysicalInventoryRecountDocumentRes
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    CreatePhysicalInventoryRecountDocumentOperation,
+			OperationSummary: "Recount items by a new count document linked to the first",
+			OperationID:      "createPhysicalInventoryRecountDocument",
+			Body:             request,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "id",
+					In:   "path",
+				}: params.ID,
+				{
+					Name: "If-Match",
+					In:   "header",
+				}: params.IfMatch,
+				{
+					Name: "Idempotency-Key",
+					In:   "header",
+				}: params.IdempotencyKey,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = *PhysicalInventoryRecount
+			Params   = CreatePhysicalInventoryRecountDocumentParams
+			Response = CreatePhysicalInventoryRecountDocumentRes
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackCreatePhysicalInventoryRecountDocumentParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.CreatePhysicalInventoryRecountDocument(ctx, request, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.CreatePhysicalInventoryRecountDocument(ctx, request, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeCreatePhysicalInventoryRecountDocumentResponse(response, w, span); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
 // handleCreatePlanCategoryRequest handles createPlanCategory operation.
 //
 // Creates an open plan category (ADR-0050 §8). A code is unique in the tenant (409
@@ -123583,25 +123815,27 @@ func (s *Server) handlePostParkedJournalEntryRequest(args [1]string, argsEscaped
 // (S2d4; `items[].reason_code`, SAP MI07's, from memory): one of the configuration's reasons of the
 // movement type its difference posts (422 `inventory.unknown_movement_reason`), none for an item
 // counted as its book quantity (422 `inventory.reason_without_difference`), each item once (422
-// `inventory.unknown_item`, `inventory.duplicate_item`, each naming `items[i]`), named where the count
-// named none and replacing the one it named otherwise; each item's reason so named or changed is kept
-// with its count, audited (`inventory.count_document.reason`, with the reason it replaced and who
-// named it) and posted, or posted by the approval when the differences wait for one. A difference
-// without a reason, from its count or from the request, while the configuration now requires one of
-// its type is refused (422 `inventory.movement_reason_required`): name it in the request, or recount
-// the item with one; an approval completing later checks no reason again. A posted difference's reason
-// is not changed afterwards. When the value of the differences, gains and losses alike, is more than
-// the company's `inventory_difference_tolerance` (none: zero), nothing is posted: the document is
+// `inventory.unknown_item`, `inventory.duplicate_item`, each naming `items[i]`), none of an item
+// handed to a recount document (409 `inventory.item_under_recount`, S2d5), named where the count named
+// none and replacing the one it named otherwise; each item's reason so named or changed is kept with
+// its count, audited (`inventory.count_document.reason`, with the reason it replaced and who named it)
+// and posted, or posted by the approval when the differences wait for one. A difference without a
+// reason, from its count or from the request, while the configuration now requires one of its type is
+// refused (422 `inventory.movement_reason_required`): name it in the request, or recount the item with
+// one; an approval completing later checks no reason again. A posted difference's reason is not
+// changed afterwards. When the value of the differences, gains and losses alike, is more than the
+// company's `inventory_difference_tolerance` (none: zero), nothing is posted: the document is
 // `pending_approval`, naming the approval request (`workflow_request_id`, object type
 // `inventory_difference`, the controller's, never the requester's) and the value asked for
 // (`difference_value`); approval posts the differences as valued then, rejection (`rejected`) or
 // withdrawal (`withdrawn`) closes the document with nothing posted, and its materials are recounted by
 // a new document. Posted, the document is `posted` and its posting block lifted: each item names its
-// difference, its value and its material document, and the book quantity is the count. A document not
-// `counted` is 409 `inventory.count_invalid_status`; one of a company the caller may not act in is not
-// found (404). Audited; each material document is published as MaterialDocumentPosted. Such a material
-// document is not reversed (409 `inventory.reverse_count`): a new count corrects the stock. Human-only
-// (`x-agent: false`).
+// difference, its value and its material document, and the book quantity is the count. An item handed
+// to a recount document (S2d5, `recount_document_id`) posts nothing here: its difference is the
+// recount document's. A document not `counted` is 409 `inventory.count_invalid_status`; one of a
+// company the caller may not act in is not found (404). Audited; each material document is published
+// as MaterialDocumentPosted. Such a material document is not reversed (409 `inventory.reverse_count`):
+// a new count corrects the stock. Human-only (`x-agent: false`).
 //
 // POST /v1/physical-inventory-documents/{id}:postDifferences
 func (s *Server) handlePostPhysicalInventoryDifferencesRequest(args [1]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
@@ -127726,9 +127960,10 @@ func (s *Server) handleRecordAgentToolCallRequest(args [1]string, argsEscaped bo
 // one more; the document is `counting` until every item is counted again. Only an item's latest count
 // is posted (`postPhysicalInventoryDifferences`). An item not counted (its first count or its recount
 // not entered yet) is not recounted (409 `inventory.item_not_counted`), nor one counted 99 times (409
-// `inventory.recount_limit`). A document whose differences are posted, wait for approval, or were
-// rejected or withdrawn takes no recount (409 `inventory.count_invalid_status`): its materials are
-// counted by a new document. One of a company the caller may not act in is not found (404). The
+// `inventory.recount_limit`), nor one handed to a recount document (409
+// `inventory.item_under_recount`, S2d5). A document whose differences are posted, wait for approval,
+// or were rejected or withdrawn takes no recount (409 `inventory.count_invalid_status`): its materials
+// are counted by a new document. One of a company the caller may not act in is not found (404). The
 // posting block holds throughout. Audited, and published as PhysicalInventoryRecountRequested.
 // Human-only (`x-agent: false`).
 //

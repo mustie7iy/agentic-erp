@@ -53,6 +53,9 @@ func (e *Endpoints) Recount(ctx context.Context, id uuid.UUID, ifMatch func(Coun
 	if err != nil {
 		return CountDocument{}, err
 	}
+	if err := recountLimit(d, set, r); err != nil {
+		return CountDocument{}, err
+	}
 	name, err := e.personName(ctx, p, "count document "+d.Number)
 	if err != nil {
 		return CountDocument{}, err
@@ -65,9 +68,9 @@ func (e *Endpoints) Recount(ctx context.Context, id uuid.UUID, ifMatch func(Coun
 }
 
 // checkRecounts checks the items to recount against the document's: each
-// an item of it, once in the request, counted, and counted fewer than
-// maxCounts times. It answers them as they are, their counts to set
-// aside, in the request's order.
+// an item of it, once in the request, counted and not handed to a recount
+// document (S2d5). It answers them as they are, their counts to set aside
+// or hand over, in the request's order.
 func checkRecounts(d CountDocument, itemNos []int, r refs) ([]CountItem, error) {
 	byNo := make(map[int]CountItem, len(d.Items))
 	for _, it := range d.Items {
@@ -86,15 +89,28 @@ func checkRecounts(d CountDocument, itemNos []int, r refs) ([]CountItem, error) 
 		case it.Counted == nil:
 			return nil, problem.Conflict("inventory.item_not_counted", fmt.Sprintf("Item %d (material %s) of count document %s is not counted yet; it "+
 				"is recounted once its count is entered.", no, r.materials[it.MaterialID].Number, d.Number))
-		case it.CountNo() >= maxCounts:
-			return nil, problem.Conflict("inventory.recount_limit", fmt.Sprintf("Item %d (material %s) of count document %s is counted %d times, "+
-				"the most an item is; post or have its differences decided and count it by a new document.", no, r.materials[it.MaterialID].Number,
-				d.Number, maxCounts))
+		case it.handed():
+			return nil, problem.Conflict("inventory.item_under_recount", fmt.Sprintf("Item %d (material %s) of count document %s is recounted by "+
+				"count document %s; it is counted and posted there.", no, r.materials[it.MaterialID].Number, d.Number, *it.RecountDocumentNumber))
 		}
 		seen[no] = true
 		out = append(out, it)
 	}
 	return out, nil
+}
+
+// recountLimit refuses a recount on the same document of an item counted
+// maxCounts times already. A recount by a new document (S2d5) counts it
+// there from its first count, so the limit is the same document's alone.
+func recountLimit(d CountDocument, set []CountItem, r refs) error {
+	for _, it := range set {
+		if it.CountNo() >= maxCounts {
+			return problem.Conflict("inventory.recount_limit", fmt.Sprintf("Item %d (material %s) of count document %s is counted %d times, "+
+				"the most an item is; post or have its differences decided and count it by a new document.", it.ItemNo,
+				r.materials[it.MaterialID].Number, d.Number, maxCounts))
+		}
+	}
+	return nil
 }
 
 // writeRecounts keeps each item's count as its earlier count, its reason
@@ -134,6 +150,25 @@ func writeRecounts(ctx context.Context, tx pgx.Tx, p reqctx.Principal, name stri
 // as counted and by whom, with the reason it named if any (S2d3), in the
 // request's order.
 func recordRecount(ctx context.Context, d CountDocument, set []CountItem, r refs) error {
+	payload, items := recountPayload(d, set, r)
+	detail := countDetail(d, r)
+	detail["recounted"] = items
+	return errs.Wrapf(audit.Record(ctx, "inventory.count_document.recount", "inventory.count_document", d.ID, detail, recountEvent(d, payload)),
+		"inventory: record the recount of count document %s", d.Number)
+}
+
+// recountEvent is PhysicalInventoryRecountRequested of a document.
+func recountEvent(d CountDocument, payload map[string]any) outbox.Event {
+	return outbox.Event{Context: "inventory", Name: "physical_inventory_recount_requested", AggregateType: "inventory.count_document", AggregateID: d.ID,
+		Payload: payload}
+}
+
+// recountPayload is PhysicalInventoryRecountRequested's payload of a
+// document's items recounted (set, in the request's order), and those
+// items as the audit records name them: each by number, with its material
+// and the count it names, by number among the item's counts, as counted
+// and by whom, with the reason it named if any.
+func recountPayload(d CountDocument, set []CountItem, r refs) (map[string]any, []map[string]any) {
 	items := make([]map[string]any, len(set))
 	for i, it := range set {
 		m := r.materials[it.MaterialID]
@@ -147,11 +182,7 @@ func recordRecount(ctx context.Context, d CountDocument, set []CountItem, r refs
 		"legal_entity_code": r.companies[d.LegalEntityID].Code, "fiscal_year": d.FiscalYear, "plant_id": d.PlantID, "plant_code": r.units[d.PlantID].Code,
 		"storage_location_id": d.StorageLocationID, "storage_location_code": r.units[d.StorageLocationID].Code, "status": d.Status, "items": items,
 		"version": d.Version}
-	detail := countDetail(d, r)
-	detail["recounted"] = items
-	return errs.Wrapf(audit.Record(ctx, "inventory.count_document.recount", "inventory.count_document", d.ID, detail,
-		outbox.Event{Context: "inventory", Name: "physical_inventory_recount_requested", AggregateType: "inventory.count_document", AggregateID: d.ID,
-			Payload: payload}), "inventory: record the recount of count document %s", d.Number)
+	return payload, items
 }
 
 // personName is the caller's name as the identity context has it now,

@@ -7443,6 +7443,25 @@ erDiagram
   (`inventory.count_document.reason`, with the reason replaced), not kept
   in a column. The down restores 000518's rule and refuses nothing: a
   reason named at posting has the shape 000518 holds.
+- S2d5 (migration 000535; ADR-0082 As built S2d5): a recount by a new
+  document linked to the first. `inventory.count_document.recount_of`:
+  the document whose items it recounts, of its own plant and storage
+  location (`count_document_recount_of_fkey`, to `count_document_location`),
+  never itself (`count_document_recount_of_check`), set at its insert and
+  never updated (no grant). `inventory.count_item.recount_document_id`: on
+  the first, the recount document an item was handed to
+  (`count_item_recount_document_fkey`), only on a counted item that is
+  closed and posts nothing (`count_item_recount_document_check`); set once,
+  never back or on, while the item is open, counted and not posted on a
+  `counting` or `counted` document, closing it, to a `counting` document
+  whose `recount_of` is the item's document (`count_item_once`, widened).
+  The two documents pair item by item (`count_recount_paired`, a
+  constraint trigger deferred to commit): an item handed over is counted
+  by the recount document, its material from the same book quantity, and
+  an item of a recount document is an item of the first handed to it, of
+  the same material and book. The posting block passes from the first's
+  item, closed, to the recount's, open, in the same transaction. The down
+  refuses while a recount document exists.
 - `inventory.outbox`, `inventory.inbox`: the context's events
   (`MaterialDocumentPosted`, `MaterialPriceChanged`,
   `PhysicalInventoryRecountRequested`, S2d2).

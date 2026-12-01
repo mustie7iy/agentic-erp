@@ -101,6 +101,7 @@ func TestDownsRevert(t *testing.T) {
 		// the case in a failure.
 		check string
 	}{
+		{[]string{"000535_count_recount_documents"}, "inventory", "count_item", "recount_document_id", ""},
 		{[]string{"000521_mrp_period_lot_date"}, "mrp", "material_plan", "period_lot_date", ""},
 		{[]string{"000527_planned_delivery_time"}, "materials", "plant_data", "planned_delivery_days", ""},
 		{[]string{"000522_material_similar_duplicates"}, "materials", "material_change", "duplicate_confirmation_required", ""},

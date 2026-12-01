@@ -94340,6 +94340,234 @@ func (s *CreatePhysicalInventoryDocumentUnprocessableEntity) UnmarshalJSON(data 
 	return s.Decode(d)
 }
 
+// Encode encodes CreatePhysicalInventoryRecountDocumentBadRequest as json.
+func (s *CreatePhysicalInventoryRecountDocumentBadRequest) Encode(e *jx.Encoder) {
+	unwrapped := (*Problem)(s)
+
+	unwrapped.Encode(e)
+}
+
+// Decode decodes CreatePhysicalInventoryRecountDocumentBadRequest from json.
+func (s *CreatePhysicalInventoryRecountDocumentBadRequest) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode CreatePhysicalInventoryRecountDocumentBadRequest to nil")
+	}
+	var unwrapped Problem
+	if err := func() error {
+		if err := unwrapped.Decode(d); err != nil {
+			return err
+		}
+		return nil
+	}(); err != nil {
+		return errors.Wrap(err, "alias")
+	}
+	*s = CreatePhysicalInventoryRecountDocumentBadRequest(unwrapped)
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s *CreatePhysicalInventoryRecountDocumentBadRequest) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *CreatePhysicalInventoryRecountDocumentBadRequest) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode encodes CreatePhysicalInventoryRecountDocumentForbidden as json.
+func (s *CreatePhysicalInventoryRecountDocumentForbidden) Encode(e *jx.Encoder) {
+	unwrapped := (*Problem)(s)
+
+	unwrapped.Encode(e)
+}
+
+// Decode decodes CreatePhysicalInventoryRecountDocumentForbidden from json.
+func (s *CreatePhysicalInventoryRecountDocumentForbidden) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode CreatePhysicalInventoryRecountDocumentForbidden to nil")
+	}
+	var unwrapped Problem
+	if err := func() error {
+		if err := unwrapped.Decode(d); err != nil {
+			return err
+		}
+		return nil
+	}(); err != nil {
+		return errors.Wrap(err, "alias")
+	}
+	*s = CreatePhysicalInventoryRecountDocumentForbidden(unwrapped)
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s *CreatePhysicalInventoryRecountDocumentForbidden) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *CreatePhysicalInventoryRecountDocumentForbidden) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode encodes CreatePhysicalInventoryRecountDocumentNotFound as json.
+func (s *CreatePhysicalInventoryRecountDocumentNotFound) Encode(e *jx.Encoder) {
+	unwrapped := (*Problem)(s)
+
+	unwrapped.Encode(e)
+}
+
+// Decode decodes CreatePhysicalInventoryRecountDocumentNotFound from json.
+func (s *CreatePhysicalInventoryRecountDocumentNotFound) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode CreatePhysicalInventoryRecountDocumentNotFound to nil")
+	}
+	var unwrapped Problem
+	if err := func() error {
+		if err := unwrapped.Decode(d); err != nil {
+			return err
+		}
+		return nil
+	}(); err != nil {
+		return errors.Wrap(err, "alias")
+	}
+	*s = CreatePhysicalInventoryRecountDocumentNotFound(unwrapped)
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s *CreatePhysicalInventoryRecountDocumentNotFound) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *CreatePhysicalInventoryRecountDocumentNotFound) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode encodes CreatePhysicalInventoryRecountDocumentPreconditionFailed as json.
+func (s *CreatePhysicalInventoryRecountDocumentPreconditionFailed) Encode(e *jx.Encoder) {
+	unwrapped := (*Problem)(s)
+
+	unwrapped.Encode(e)
+}
+
+// Decode decodes CreatePhysicalInventoryRecountDocumentPreconditionFailed from json.
+func (s *CreatePhysicalInventoryRecountDocumentPreconditionFailed) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode CreatePhysicalInventoryRecountDocumentPreconditionFailed to nil")
+	}
+	var unwrapped Problem
+	if err := func() error {
+		if err := unwrapped.Decode(d); err != nil {
+			return err
+		}
+		return nil
+	}(); err != nil {
+		return errors.Wrap(err, "alias")
+	}
+	*s = CreatePhysicalInventoryRecountDocumentPreconditionFailed(unwrapped)
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s *CreatePhysicalInventoryRecountDocumentPreconditionFailed) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *CreatePhysicalInventoryRecountDocumentPreconditionFailed) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode encodes CreatePhysicalInventoryRecountDocumentPreconditionRequired as json.
+func (s *CreatePhysicalInventoryRecountDocumentPreconditionRequired) Encode(e *jx.Encoder) {
+	unwrapped := (*Problem)(s)
+
+	unwrapped.Encode(e)
+}
+
+// Decode decodes CreatePhysicalInventoryRecountDocumentPreconditionRequired from json.
+func (s *CreatePhysicalInventoryRecountDocumentPreconditionRequired) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode CreatePhysicalInventoryRecountDocumentPreconditionRequired to nil")
+	}
+	var unwrapped Problem
+	if err := func() error {
+		if err := unwrapped.Decode(d); err != nil {
+			return err
+		}
+		return nil
+	}(); err != nil {
+		return errors.Wrap(err, "alias")
+	}
+	*s = CreatePhysicalInventoryRecountDocumentPreconditionRequired(unwrapped)
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s *CreatePhysicalInventoryRecountDocumentPreconditionRequired) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *CreatePhysicalInventoryRecountDocumentPreconditionRequired) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode encodes CreatePhysicalInventoryRecountDocumentUnprocessableEntity as json.
+func (s *CreatePhysicalInventoryRecountDocumentUnprocessableEntity) Encode(e *jx.Encoder) {
+	unwrapped := (*Problem)(s)
+
+	unwrapped.Encode(e)
+}
+
+// Decode decodes CreatePhysicalInventoryRecountDocumentUnprocessableEntity from json.
+func (s *CreatePhysicalInventoryRecountDocumentUnprocessableEntity) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode CreatePhysicalInventoryRecountDocumentUnprocessableEntity to nil")
+	}
+	var unwrapped Problem
+	if err := func() error {
+		if err := unwrapped.Decode(d); err != nil {
+			return err
+		}
+		return nil
+	}(); err != nil {
+		return errors.Wrap(err, "alias")
+	}
+	*s = CreatePhysicalInventoryRecountDocumentUnprocessableEntity(unwrapped)
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s *CreatePhysicalInventoryRecountDocumentUnprocessableEntity) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *CreatePhysicalInventoryRecountDocumentUnprocessableEntity) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
 // Encode encodes CreatePlanCategoryBadRequest as json.
 func (s *CreatePlanCategoryBadRequest) Encode(e *jx.Encoder) {
 	unwrapped := (*Problem)(s)
@@ -247990,6 +248218,18 @@ func (s *PhysicalInventoryDocument) encodeFields(e *jx.Encoder) {
 		}
 	}
 	{
+		if s.RecountOfID.Set {
+			e.FieldStart("recount_of_id")
+			s.RecountOfID.Encode(e)
+		}
+	}
+	{
+		if s.RecountOfNumber.Set {
+			e.FieldStart("recount_of_number")
+			s.RecountOfNumber.Encode(e)
+		}
+	}
+	{
 		e.FieldStart("items")
 		e.ArrStart()
 		for _, elem := range s.Items {
@@ -247999,7 +248239,7 @@ func (s *PhysicalInventoryDocument) encodeFields(e *jx.Encoder) {
 	}
 }
 
-var jsonFieldsNameOfPhysicalInventoryDocument = [21]string{
+var jsonFieldsNameOfPhysicalInventoryDocument = [23]string{
 	0:  "id",
 	1:  "version",
 	2:  "created_at",
@@ -248020,7 +248260,9 @@ var jsonFieldsNameOfPhysicalInventoryDocument = [21]string{
 	17: "status",
 	18: "workflow_request_id",
 	19: "difference_value",
-	20: "items",
+	20: "recount_of_id",
+	21: "recount_of_number",
+	22: "items",
 }
 
 // Decode decodes PhysicalInventoryDocument from json.
@@ -248266,8 +248508,28 @@ func (s *PhysicalInventoryDocument) Decode(d *jx.Decoder) error {
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"difference_value\"")
 			}
+		case "recount_of_id":
+			if err := func() error {
+				s.RecountOfID.Reset()
+				if err := s.RecountOfID.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"recount_of_id\"")
+			}
+		case "recount_of_number":
+			if err := func() error {
+				s.RecountOfNumber.Reset()
+				if err := s.RecountOfNumber.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"recount_of_number\"")
+			}
 		case "items":
-			requiredBitSet[2] |= 1 << 4
+			requiredBitSet[2] |= 1 << 6
 			if err := func() error {
 				s.Items = make([]PhysicalInventoryItem, 0)
 				if err := d.Arr(func(d *jx.Decoder) error {
@@ -248296,7 +248558,7 @@ func (s *PhysicalInventoryDocument) Decode(d *jx.Decoder) error {
 	for i, mask := range [3]uint8{
 		0b11011111,
 		0b11111111,
-		0b00010011,
+		0b01000011,
 	} {
 		if result := (requiredBitSet[i] & mask) ^ mask; result != 0 {
 			// Mask only required fields and check equality to mask using XOR.
@@ -248975,9 +249237,27 @@ func (s *PhysicalInventoryItem) encodeFields(e *jx.Encoder) {
 		}
 		e.ArrEnd()
 	}
+	{
+		if s.RecountDocumentID.Set {
+			e.FieldStart("recount_document_id")
+			s.RecountDocumentID.Encode(e)
+		}
+	}
+	{
+		if s.RecountDocumentNumber.Set {
+			e.FieldStart("recount_document_number")
+			s.RecountDocumentNumber.Encode(e)
+		}
+	}
+	{
+		if s.RecountDocumentStatus.Set {
+			e.FieldStart("recount_document_status")
+			s.RecountDocumentStatus.Encode(e)
+		}
+	}
 }
 
-var jsonFieldsNameOfPhysicalInventoryItem = [18]string{
+var jsonFieldsNameOfPhysicalInventoryItem = [21]string{
 	0:  "item_no",
 	1:  "material_id",
 	2:  "material_number",
@@ -248996,6 +249276,9 @@ var jsonFieldsNameOfPhysicalInventoryItem = [18]string{
 	15: "material_document_number",
 	16: "count_no",
 	17: "earlier_counts",
+	18: "recount_document_id",
+	19: "recount_document_number",
+	20: "recount_document_status",
 }
 
 // Decode decodes PhysicalInventoryItem from json.
@@ -249204,6 +249487,36 @@ func (s *PhysicalInventoryItem) Decode(d *jx.Decoder) error {
 				return nil
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"earlier_counts\"")
+			}
+		case "recount_document_id":
+			if err := func() error {
+				s.RecountDocumentID.Reset()
+				if err := s.RecountDocumentID.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"recount_document_id\"")
+			}
+		case "recount_document_number":
+			if err := func() error {
+				s.RecountDocumentNumber.Reset()
+				if err := s.RecountDocumentNumber.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"recount_document_number\"")
+			}
+		case "recount_document_status":
+			if err := func() error {
+				s.RecountDocumentStatus.Reset()
+				if err := s.RecountDocumentStatus.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"recount_document_status\"")
 			}
 		default:
 			return d.Skip()

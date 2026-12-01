@@ -29749,6 +29749,7 @@ func (*ConflictHeaders) createPartnerChangeRes()                         {}
 func (*ConflictHeaders) createPeriodCloseRes()                           {}
 func (*ConflictHeaders) createPersonalDataDeletionRunRes()               {}
 func (*ConflictHeaders) createPhysicalInventoryDocumentRes()             {}
+func (*ConflictHeaders) createPhysicalInventoryRecountDocumentRes()      {}
 func (*ConflictHeaders) createPlanCategoryRes()                          {}
 func (*ConflictHeaders) createPrincipalRes()                             {}
 func (*ConflictHeaders) createProfitCenterRes()                          {}
@@ -38361,6 +38362,34 @@ func (*CreatePhysicalInventoryDocumentForbidden) createPhysicalInventoryDocument
 type CreatePhysicalInventoryDocumentUnprocessableEntity Problem
 
 func (*CreatePhysicalInventoryDocumentUnprocessableEntity) createPhysicalInventoryDocumentRes() {}
+
+type CreatePhysicalInventoryRecountDocumentBadRequest Problem
+
+func (*CreatePhysicalInventoryRecountDocumentBadRequest) createPhysicalInventoryRecountDocumentRes() {
+}
+
+type CreatePhysicalInventoryRecountDocumentForbidden Problem
+
+func (*CreatePhysicalInventoryRecountDocumentForbidden) createPhysicalInventoryRecountDocumentRes() {}
+
+type CreatePhysicalInventoryRecountDocumentNotFound Problem
+
+func (*CreatePhysicalInventoryRecountDocumentNotFound) createPhysicalInventoryRecountDocumentRes() {}
+
+type CreatePhysicalInventoryRecountDocumentPreconditionFailed Problem
+
+func (*CreatePhysicalInventoryRecountDocumentPreconditionFailed) createPhysicalInventoryRecountDocumentRes() {
+}
+
+type CreatePhysicalInventoryRecountDocumentPreconditionRequired Problem
+
+func (*CreatePhysicalInventoryRecountDocumentPreconditionRequired) createPhysicalInventoryRecountDocumentRes() {
+}
+
+type CreatePhysicalInventoryRecountDocumentUnprocessableEntity Problem
+
+func (*CreatePhysicalInventoryRecountDocumentUnprocessableEntity) createPhysicalInventoryRecountDocumentRes() {
+}
 
 type CreatePlanCategoryBadRequest Problem
 
@@ -103076,6 +103105,12 @@ type PhysicalInventoryDocument struct {
 	WorkflowRequestID OptUUID `json:"workflow_request_id"`
 	// The value of the differences, gains and losses alike, the approval was asked for; absent with it.
 	DifferenceValue OptMoney `json:"difference_value"`
+	// The count document whose items this one recounts (S2d5, `createPhysicalInventoryRecountDocument`;
+	// `GET /v1/physical-inventory-documents/{id}`), which names this one on each item handed to it; absent
+	// for a document that recounts none.
+	RecountOfID OptUUID `json:"recount_of_id"`
+	// That document's number; absent with it.
+	RecountOfNumber OptString `json:"recount_of_number"`
 	// Its items, in item order.
 	Items []PhysicalInventoryItem `json:"items"`
 }
@@ -103178,6 +103213,16 @@ func (s *PhysicalInventoryDocument) GetWorkflowRequestID() OptUUID {
 // GetDifferenceValue returns the value of DifferenceValue.
 func (s *PhysicalInventoryDocument) GetDifferenceValue() OptMoney {
 	return s.DifferenceValue
+}
+
+// GetRecountOfID returns the value of RecountOfID.
+func (s *PhysicalInventoryDocument) GetRecountOfID() OptUUID {
+	return s.RecountOfID
+}
+
+// GetRecountOfNumber returns the value of RecountOfNumber.
+func (s *PhysicalInventoryDocument) GetRecountOfNumber() OptString {
+	return s.RecountOfNumber
 }
 
 // GetItems returns the value of Items.
@@ -103285,6 +103330,16 @@ func (s *PhysicalInventoryDocument) SetDifferenceValue(val OptMoney) {
 	s.DifferenceValue = val
 }
 
+// SetRecountOfID sets the value of RecountOfID.
+func (s *PhysicalInventoryDocument) SetRecountOfID(val OptUUID) {
+	s.RecountOfID = val
+}
+
+// SetRecountOfNumber sets the value of RecountOfNumber.
+func (s *PhysicalInventoryDocument) SetRecountOfNumber(val OptString) {
+	s.RecountOfNumber = val
+}
+
 // SetItems sets the value of Items.
 func (s *PhysicalInventoryDocument) SetItems(val []PhysicalInventoryItem) {
 	s.Items = val
@@ -103379,7 +103434,8 @@ func (s *PhysicalInventoryDocumentHeaders) SetResponse(val PhysicalInventoryDocu
 	s.Response = val
 }
 
-func (*PhysicalInventoryDocumentHeaders) createPhysicalInventoryDocumentRes() {}
+func (*PhysicalInventoryDocumentHeaders) createPhysicalInventoryDocumentRes()        {}
+func (*PhysicalInventoryDocumentHeaders) createPhysicalInventoryRecountDocumentRes() {}
 
 // One page of count documents.
 // Ref: #/components/schemas/PhysicalInventoryDocumentPage
@@ -103603,6 +103659,17 @@ type PhysicalInventoryItem struct {
 	// The item's earlier counts, each sent for a recount, in the order they were counted (by `count_no`),
 	// before its latest; empty when it was never recounted (S2d2).
 	EarlierCounts []PhysicalInventoryEarlierCount `json:"earlier_counts"`
+	// The count document the item was handed to for a recount (S2d5,
+	// `createPhysicalInventoryRecountDocument`; `GET /v1/physical-inventory-documents/{id}`): the item
+	// keeps its count here, is closed here and posts nothing here; its outcome is that document's. Absent
+	// when it was not handed over.
+	RecountDocumentID OptUUID `json:"recount_document_id"`
+	// That document's number; absent with it.
+	RecountDocumentNumber OptString `json:"recount_document_number"`
+	// That document's status as it is now: `posted` when it posted the item's difference, `rejected` or
+	// `withdrawn` when it posted nothing; absent with it. Open enumeration: clients must accept and
+	// preserve values not listed here; values may be added within /v1.
+	RecountDocumentStatus OptString `json:"recount_document_status"`
 }
 
 // GetItemNo returns the value of ItemNo.
@@ -103695,6 +103762,21 @@ func (s *PhysicalInventoryItem) GetEarlierCounts() []PhysicalInventoryEarlierCou
 	return s.EarlierCounts
 }
 
+// GetRecountDocumentID returns the value of RecountDocumentID.
+func (s *PhysicalInventoryItem) GetRecountDocumentID() OptUUID {
+	return s.RecountDocumentID
+}
+
+// GetRecountDocumentNumber returns the value of RecountDocumentNumber.
+func (s *PhysicalInventoryItem) GetRecountDocumentNumber() OptString {
+	return s.RecountDocumentNumber
+}
+
+// GetRecountDocumentStatus returns the value of RecountDocumentStatus.
+func (s *PhysicalInventoryItem) GetRecountDocumentStatus() OptString {
+	return s.RecountDocumentStatus
+}
+
 // SetItemNo sets the value of ItemNo.
 func (s *PhysicalInventoryItem) SetItemNo(val int32) {
 	s.ItemNo = val
@@ -103783,6 +103865,21 @@ func (s *PhysicalInventoryItem) SetCountNo(val int32) {
 // SetEarlierCounts sets the value of EarlierCounts.
 func (s *PhysicalInventoryItem) SetEarlierCounts(val []PhysicalInventoryEarlierCount) {
 	s.EarlierCounts = val
+}
+
+// SetRecountDocumentID sets the value of RecountDocumentID.
+func (s *PhysicalInventoryItem) SetRecountDocumentID(val OptUUID) {
+	s.RecountDocumentID = val
+}
+
+// SetRecountDocumentNumber sets the value of RecountDocumentNumber.
+func (s *PhysicalInventoryItem) SetRecountDocumentNumber(val OptString) {
+	s.RecountDocumentNumber = val
+}
+
+// SetRecountDocumentStatus sets the value of RecountDocumentStatus.
+func (s *PhysicalInventoryItem) SetRecountDocumentStatus(val OptString) {
+	s.RecountDocumentStatus = val
 }
 
 // A material to count.
@@ -136154,6 +136251,7 @@ func (*TooManyRequestsHeaders) createPartnerChangeRes()                         
 func (*TooManyRequestsHeaders) createPeriodCloseRes()                           {}
 func (*TooManyRequestsHeaders) createPersonalDataDeletionRunRes()               {}
 func (*TooManyRequestsHeaders) createPhysicalInventoryDocumentRes()             {}
+func (*TooManyRequestsHeaders) createPhysicalInventoryRecountDocumentRes()      {}
 func (*TooManyRequestsHeaders) createPlanCategoryRes()                          {}
 func (*TooManyRequestsHeaders) createPrincipalRes()                             {}
 func (*TooManyRequestsHeaders) createProfitCenterRes()                          {}
@@ -137192,6 +137290,7 @@ func (*UnauthorizedHeaders) createPartnerChangeRes()                         {}
 func (*UnauthorizedHeaders) createPeriodCloseRes()                           {}
 func (*UnauthorizedHeaders) createPersonalDataDeletionRunRes()               {}
 func (*UnauthorizedHeaders) createPhysicalInventoryDocumentRes()             {}
+func (*UnauthorizedHeaders) createPhysicalInventoryRecountDocumentRes()      {}
 func (*UnauthorizedHeaders) createPlanCategoryRes()                          {}
 func (*UnauthorizedHeaders) createPrincipalRes()                             {}
 func (*UnauthorizedHeaders) createProfitCenterRes()                          {}

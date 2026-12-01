@@ -79,7 +79,17 @@ type CountItem struct {
 	MaterialDocumentNumber *string        `json:"material_document_number"`
 	Recounts               int16          `json:"recounts"`
 	Earlier                []EarlierCount `json:"earlier_counts"`
+	// RecountDocumentID is the count document the item was handed to for a
+	// recount (S2d5), with its number and its status as it is now; nil when
+	// it was not. Such an item keeps its count, is closed and posts nothing
+	// on its own document: its outcome is that document's.
+	RecountDocumentID     *uuid.UUID `json:"recount_document_id"`
+	RecountDocumentNumber *string    `json:"recount_document_number"`
+	RecountDocumentStatus *string    `json:"recount_document_status"`
 }
+
+// handed reports whether the item was handed to a recount document (S2d5).
+func (it CountItem) handed() bool { return it.RecountDocumentID != nil }
 
 // EarlierCount is an item's count set aside by a recount (S2d2; SAP MI11,
 // from memory): its number among the item's counts, from 1, what it
@@ -128,7 +138,11 @@ type CountDocument struct {
 	DifferenceValue   *money.Minor
 	Currency          string
 	Exponent          int
-	Items             []CountItem
+	// RecountOf is the count document whose items this one recounts, with
+	// its number (S2d5); nil for a document that recounts none.
+	RecountOf       *uuid.UUID
+	RecountOfNumber *string
+	Items           []CountItem
 }
 
 // materialIDs are the materials the document counts, in item order.
@@ -143,27 +157,31 @@ func (d CountDocument) materialIDs() []uuid.UUID {
 // countSelect reads count documents with their items in item order.
 const countSelect = `SELECT d.id, d.legal_entity_id, d.fiscal_year, d.number, d.plant_id, d.storage_location_id, d.document_date, d.status, d.version,
 		d.created_at, d.created_by, d.updated_at, d.updated_by, d.workflow_request_id, d.difference_value, coalesce(d.currency, ''),
-		coalesce(c.exponent, 0),
+		coalesce(c.exponent, 0), d.recount_of, o.number AS recount_of_number,
 		(SELECT json_agg(json_build_object('item_no', i.item_no, 'material_id', i.material_id, 'book_quantity', trim_scale(i.book_quantity)::text,
 				'counted_quantity', trim_scale(i.counted_quantity)::text, 'entry_quantity', trim_scale(i.entry_quantity)::text,
 				'entry_unit', i.entry_uom_code, 'counted_at', i.counted_at, 'counted_by', i.counted_by, 'counted_by_name', i.counted_by_name,
 				'reason_code', i.reason_code, 'open', i.open,
 				'difference', trim_scale(i.difference)::text, 'amount', i.amount, 'material_document_id', i.material_document_id,
-				'material_document_number', m.number, 'recounts', i.recounts, 'earlier_counts', coalesce((SELECT json_agg(json_build_object('count_no', r.count_no,
+				'material_document_number', m.number, 'recount_document_id', i.recount_document_id, 'recount_document_number', rd.number,
+				'recount_document_status', rd.status, 'recounts', i.recounts, 'earlier_counts', coalesce((SELECT json_agg(json_build_object('count_no', r.count_no,
 					'counted_quantity', trim_scale(r.counted_quantity)::text, 'entry_quantity', trim_scale(r.entry_quantity)::text, 'entry_unit', r.entry_uom_code,
 					'counted_at', r.counted_at, 'counted_by', r.counted_by, 'counted_by_name', r.counted_by_name, 'reason_code', r.reason_code, 'recounted_at', r.recounted_at,
 					'recounted_by', r.recounted_by, 'recounted_by_name', r.recounted_by_name) ORDER BY r.count_no)
 					FROM inventory.count_item_recount r WHERE r.tenant_id = i.tenant_id AND r.count_document_id = i.count_document_id AND r.item_no = i.item_no),
 					'[]')) ORDER BY i.item_no)
 			FROM inventory.count_item i LEFT JOIN inventory.material_document m ON m.tenant_id = i.tenant_id AND m.id = i.material_document_id
+			LEFT JOIN inventory.count_document rd ON rd.tenant_id = i.tenant_id AND rd.id = i.recount_document_id
 			WHERE i.tenant_id = d.tenant_id AND i.count_document_id = d.id) AS items
 	FROM inventory.count_document d
-	LEFT JOIN ref.currency c ON c.code = d.currency`
+	LEFT JOIN ref.currency c ON c.code = d.currency
+	LEFT JOIN inventory.count_document o ON o.tenant_id = d.tenant_id AND o.id = d.recount_of`
 
 func scanCount(row pgx.Row) (CountDocument, error) {
 	var d CountDocument
 	err := row.Scan(&d.ID, &d.LegalEntityID, &d.FiscalYear, &d.Number, &d.PlantID, &d.StorageLocationID, &d.DocumentDate, &d.Status, &d.Version,
-		&d.CreatedAt, &d.CreatedBy, &d.UpdatedAt, &d.UpdatedBy, &d.WorkflowRequestID, &d.DifferenceValue, &d.Currency, &d.Exponent, &d.Items)
+		&d.CreatedAt, &d.CreatedBy, &d.UpdatedAt, &d.UpdatedBy, &d.WorkflowRequestID, &d.DifferenceValue, &d.Currency, &d.Exponent, &d.RecountOf,
+		&d.RecountOfNumber, &d.Items)
 	return d, errs.Wrapf(err, "scan count document")
 }
 
@@ -439,7 +457,9 @@ func insertCount(ctx context.Context, tx pgx.Tx, p reqctx.Principal, in CountInp
 // material by id and number with its book quantity and, once counted, the
 // quantity counted and, once posted, its difference, value and material
 // document; the approval request and the value it asked for (S2d); each
-// item's count number (S2d2) and the reason its count names (S2d3). A
+// item's count number (S2d2) and the reason its count names (S2d3); the
+// recount document an item was handed to, and the document a recount
+// document recounts (S2d5), each by id and number. A
 // count document's steps publish no event but a recount (recordRecount):
 // the stock moves only by the material documents its differences post,
 // which publish MaterialDocumentPosted.
@@ -455,6 +475,9 @@ func countDetail(d CountDocument, r refs) map[string]any {
 		item := map[string]any{"item_no": it.ItemNo, "material_id": it.MaterialID, "material_number": m.Number, "unit": m.BaseUnit,
 			"book_quantity": it.Book, "counted_quantity": it.Counted, "count_no": it.CountNo(), "reason_code": it.ReasonCode, "difference": it.Difference,
 			"material_document_id": it.MaterialDocumentID}
+		if it.handed() {
+			item["recount_document_id"], item["recount_document_number"] = *it.RecountDocumentID, *it.RecountDocumentNumber
+		}
 		if it.Amount != nil {
 			item["difference_value"] = money.EventAmount(*it.Amount, d.Currency, d.Exponent)
 		}
@@ -465,6 +488,9 @@ func countDetail(d CountDocument, r refs) map[string]any {
 		"workflow_request_id": d.WorkflowRequestID}
 	if d.DifferenceValue != nil {
 		detail["difference_value"] = money.EventAmount(*d.DifferenceValue, d.Currency, d.Exponent)
+	}
+	if d.RecountOf != nil {
+		detail["recount_of"], detail["recount_of_number"] = *d.RecountOf, *d.RecountOfNumber
 	}
 	return detail
 }

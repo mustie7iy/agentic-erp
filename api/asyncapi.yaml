@@ -5385,7 +5385,11 @@ components:
         set aside, by its number among the item's counts, as it was
         counted and by whom (a person's id, never a name) and the reason
         it named for its difference, if any (S2d3). The item's next
-        count is `count_no` + 1. Nothing is posted: the stock moves only by
+        count is `count_no` + 1. Also emitted when the items are handed
+        to a new count document linked to this one (S2d5), which the
+        event then names (`recount_document_id`): the items are counted
+        again there from its first count, and the count each names is
+        the one this document keeps. Nothing is posted: the stock moves only by
         the material documents its differences post, which publish
         MaterialDocumentPosted. `GET /v1/physical-inventory-documents/{id}`
         returns the document at `version` or later. Not offered to
@@ -7368,6 +7372,8 @@ components:
               counted_by: {$ref: '#/components/schemas/Uuid', description: 'Who entered it: `identity.principal.id`.'}
               reason_code: {type: string, description: "The reason it named for its difference from the book (S2d3), a code of the configuration's reasons of movement type 701 or 702 (`inventory.movement_types[].reasons`); absent when it named none."}
         version: {type: integer, description: "The count document's version after it."}
+        recount_document_id: {$ref: '#/components/schemas/Uuid', description: "When the items are recounted by a new document linked to this one (S2d5): that document, which counts them again from count 1, while this one keeps their counts (`count_no` is then the count kept, not set aside). Absent for a recount on the same document. Not among the required fields (ADR-0041)."}
+        recount_document_number: {type: string, description: "That document's number; absent with it."}
     RevenueContractChangedV1:
       type: object
       required: [revenue_contract_id, sales_order_id, sales_order_number, legal_entity_id, legal_entity_code, customer_id, customer_number, transaction_price, obligation_count, status, status_before, version]

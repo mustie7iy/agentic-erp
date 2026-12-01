@@ -135,6 +135,7 @@ const (
 	CreatePeriodCloseOperation                           OperationName = "CreatePeriodClose"
 	CreatePersonalDataDeletionRunOperation               OperationName = "CreatePersonalDataDeletionRun"
 	CreatePhysicalInventoryDocumentOperation             OperationName = "CreatePhysicalInventoryDocument"
+	CreatePhysicalInventoryRecountDocumentOperation      OperationName = "CreatePhysicalInventoryRecountDocument"
 	CreatePlanCategoryOperation                          OperationName = "CreatePlanCategory"
 	CreatePrincipalOperation                             OperationName = "CreatePrincipal"
 	CreateProfitCenterOperation                          OperationName = "CreateProfitCenter"

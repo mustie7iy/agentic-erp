@@ -1441,6 +1441,45 @@ reason it replaced.
   the account, approval tiers by value, a recount by a new document
   linked to the first, a recount while differences wait for approval.
 
+### S2d5 A recount by a new document linked to the first (difference posting variants, fourth slice)
+
+**Capability.** An inventory controller has counted items of a count
+document whose differences are not posted recounted by a new count
+document linked to the first (SAP MI11's, from memory): each document
+shows the other, the first's items under recount are neither posted nor
+recounted there, the recount document is counted and posted as any, and
+its posting settles the first's items; the posting block passes on with
+no gap.
+
+- **Adds** (lane recountdoc, 2026-12-01; the tracker's "later:
+  difference posting variants" split, its recount by a new document;
+  decided by default, ADR-0082 As built S2d5):
+  `POST /v1/physical-inventory-documents/{id}:createRecountDocument`
+  (`createPhysicalInventoryRecountDocument`, `If-Match` on the first,
+  permission `inventory.count.write` as `:recount`, human-only) by item
+  number on a `counting` or `counted` document's counted items: a new
+  document of the same location, `counting`, numbered and dated as any,
+  counting the items' materials from the same book quantities, naming the
+  first (`recount_of_id`, `recount_of_number`); on the first each item
+  handed over keeps its count, is closed and names the recount document
+  (`recount_document_id`, `_number`, `_status`). 409
+  `inventory.item_under_recount` for an item handed over (from this
+  operation, `:recount` and a reason named at `:postDifferences`); the
+  first's posting posts its other items only. Migration 000535
+  (`count_document.recount_of`, `count_item.recount_document_id`,
+  `count_item_once` widened, `count_recount_paired`). Audited on both
+  documents and published as PhysicalInventoryRecountRequested naming the
+  recount document. The counts due and the count planning agent read an
+  item handed over as no count of its document. On the count planning and
+  demand forecasting agents' never lists.
+- **Walkthrough:** extends `step_count` (step 141). **Acceptance:** an
+  item recounted by a linked document, the first document showing the
+  link and posting nothing of it, the difference posted from the recount.
+- **Later:** a recount while differences wait for approval, approval
+  tiers by value, a posted difference's reason changed afterwards, a
+  reason changed while the differences wait for approval, a reason that
+  decides the account, a deletion flag on a count document (S2c's Later).
+
 ### S2e Count planning agent
 
 **Capability.** A recommending agent (ADR-0072) proposes the materials to

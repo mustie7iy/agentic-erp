@@ -110,6 +110,9 @@ type countDocument struct {
 	StorageLocationID string `json:"storage_location_id"`
 	Items             []struct {
 		MaterialID string `json:"material_id"`
+		// RecountDocumentID names the document an item was handed to for
+		// a recount (S2d5): that document's posting is the item's count.
+		RecountDocumentID string `json:"recount_document_id"`
 	} `json:"items"`
 }
 
@@ -294,7 +297,8 @@ func (r *reading) value(a amount) (money.Minor, error) {
 }
 
 // counts keeps each place's latest posted count and the places an open
-// count holds.
+// count holds. An item a document handed to a recount document (S2d5) is
+// counted by that document, not by its own.
 func (r *reading) counts(docs []countDocument) {
 	for _, d := range docs {
 		for _, it := range d.Items {
@@ -302,7 +306,7 @@ func (r *reading) counts(docs []countDocument) {
 			switch {
 			case openCount(d.Status):
 				r.open[p] = true
-			case d.Status == "posted" && d.DocumentDate > r.last[p].date:
+			case d.Status == "posted" && it.RecountDocumentID == "" && d.DocumentDate > r.last[p].date:
 				r.last[p] = lastCount{d.DocumentDate, d.Number}
 			}
 		}
