@@ -639,9 +639,10 @@ func lockCodes(ctx context.Context, tx pgx.Tx, name string) error {
 
 // References answers whether the record a custom field refers to exists
 // (extensions.References), in the request's transaction. Cost object
-// fields name the ledger's centers, which ledger.CostObjectReferences
-// judges (ADR-0046 As built T56k), so a business partner is the one kind
-// of record referred to here.
+// fields name the ledger's centers and the controlling context's internal
+// orders, which ledger.CostObjectReferences judges (ADR-0046 As built
+// T56k, T56k2), so a business partner is the one kind of record referred
+// to here.
 type References struct{}
 
 // Exists reports whether a business partner, in any status, has the id: a

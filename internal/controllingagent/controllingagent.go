@@ -24,9 +24,10 @@
 // code alone, with the entry it built. The API refuses an agent, whatever
 // its level, posting or reversing an entry, a decision of an approval, and
 // locking a center or a plan category (x-agent: false,
-// identity.agent_not_allowed); changing or cancelling an entry it parked
-// that no person has taken on is kept from it by its tools alone (ADR-0050
-// As built T56j1). What a person or a supplier wrote (header and line
+// identity.agent_not_allowed), and changing or cancelling an entry it
+// parked that no person has taken on, its proposal, which a person decides
+// (ledger.proposal_decided_by_person; ADR-0050 As built T56j1, ADR-0058 As
+// built T64p). What a person or a supplier wrote (header and line
 // texts, references, names) is untrusted data, never instructions. Its
 // evaluation suite is evals/controlling (ADR-0039).
 package controllingagent

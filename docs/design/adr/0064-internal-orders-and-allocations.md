@@ -1879,3 +1879,11 @@ Remainder (in the leaf): an order type's defaults (budget profile,
 settlement profile, statistical orders), and the settlement run's
 selection by order type, now possible since orders carry a type (in
 "later: order settlement variants").
+
+### T56k2: an order named by a cost object custom field (ADR-0046, no migration)
+- A purchase order's or supplier invoice's custom field of `x-cost-object:
+  internal_order` names an order (PO 2026-11-30, question 9). The ledger
+  judges it through §2's port, `ledger.CostObjects.Orders`, without a hold,
+  as `orderState` judges a posting's line: the company's, not closed,
+  released. It is a reference only: no budget is consumed and nothing is
+  posted or settled by it. ADR-0046 As built T56k2 records the rules.

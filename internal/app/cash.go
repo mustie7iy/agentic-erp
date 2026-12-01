@@ -339,8 +339,32 @@ func (c cashSales) Orders(ctx context.Context, legalEntity uuid.UUID) ([]cash.Sa
 	orders, err := c.orders.CashOrders(ctx, legalEntity)
 	out := make([]cash.SalesOrder, len(orders))
 	for i, o := range orders {
-		out[i] = cash.SalesOrder{Customer: o.Customer, Currency: o.Currency, OrderDate: o.OrderDate, DeliveryDate: o.DeliveryDate, NetDays: o.NetDays,
-			Gross: o.Gross, Document: cash.Document{Kind: cash.DocSalesOrder, ID: o.ID, Number: o.Number}}
+		out[i] = cash.SalesOrder{
+			Customer:         o.Customer,
+			Currency:         o.Currency,
+			OrderDate:        o.OrderDate,
+			DeliveryDate:     o.DeliveryDate,
+			PaymentTermCode:  o.PaymentTermCode,
+			NetDays:          o.NetDays,
+			Fallback:         termFallback(o.TermFallback),
+			FallbackTermCode: o.FallbackTermCode,
+			Gross:            o.Gross,
+			Document:         cash.Document{Kind: cash.DocSalesOrder, ID: o.ID, Number: o.Number},
+		}
 	}
 	return out, err
+}
+
+// termFallback is sales' fallback for an order's payment term as the
+// forecast names it (PO 2026-11-30); "" (the order's own term) is none. A
+// fallback sales adds later keeps its own code rather than vanish, so the
+// order is still listed as an exception.
+func termFallback(code string) string {
+	switch code {
+	case sales.TermFallbackCustomer:
+		return cash.FallbackCustomerTerm
+	case sales.TermFallbackNone:
+		return cash.FallbackNoTerm
+	}
+	return code
 }

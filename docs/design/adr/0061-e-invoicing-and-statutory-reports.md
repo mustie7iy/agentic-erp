@@ -2170,3 +2170,203 @@ port. Decided by default:
   it, its document becoming the XML; linking the second to that
   invoice is refused with `einvoicing.invoice_already_linked`; an agent's
   dismissal is refused and Alex dismisses it with a reason.
+
+### T65g: the FTA VAT Audit File (adr:ADR-0061 · po:2026-11-09 · po:2026-11-30)
+
+The product owner supplied the FTA's specification on 2026-11-30: the
+"Requirements Document for Tax Accounting Software" (FTA, October 2017,
+60 pages), kept in the coordinator's sources (`faf/`). Every rule below
+cites the page number printed on its page. It is the only source: where
+it is silent, the most literal reading is taken, recorded here as a
+default and listed for the UAE tax specialist (Musto Ibrahim).
+
+**The specialist's facts of 2026-11-09 (C9, §10) against the document.**
+"FAFv1.0.0" is Appendix 5's FAFVersion default (p. 28); the file is a
+CSV file (section 4, p. 10; Appendix 1, p. 14; Appendix 5, p. 28, which
+says "files", read as the one file section 4 names); its seven sections
+are Appendix 5's four tables, the three listings each followed by its
+totals row (pp. 28-32); one TRN and a period are the company table's
+(p. 28). The document names no character encoding and no deadline,
+as the [L] facts said. No fact differs.
+
+**Built.**
+- `tax.audit_file` (migration 000532): one file of an FTA registration
+  and a period (one to 371 days), format `FAFv1.0.0`, `queued`, then
+  `ready` with its object key, SHA-256, size and the three tables' row
+  counts, or `failed` with the problem code; settled once, by trigger
+  (`audit_file_settled_fixed`), no delete; the writer's role reads the
+  queued tenants. `tax.audit_file.generate` and `.read`, copied from the
+  roles granted `tax.return.prepare` and `tax.return.read` (as 000394
+  copies grants). Its down refuses while a file exists.
+- `POST /v1/tax-audit-files` (202, an Operation of kind
+  `tax.audit_file`, its resource the file), `GET /v1/tax-audit-files`
+  (a registration's, newest first, by status, cursor paging),
+  `/{id}` and `/{id}/content` (`text/csv`, its SHA-256 checked on every
+  read). All `x-agent: false`; the tax agent's never list names the four
+  (`TestNever`-style check in `internal/taxagent`).
+- The `AuditFileWriter`, a worker of every replica with object storage,
+  as the archiver and the evidence exporter (T99b, T101a), not a
+  workflow (§10 said a workflow: what writes object storage runs as those
+  workers do, with or without the workflow engine; decided by default):
+  it claims a queued file `FOR UPDATE SKIP LOCKED`, refuses a cancelled
+  Operation (`tax.audit_file_cancelled`) and a requester blocked since
+  (`identity.principal_blocked`), builds the file as its system
+  principal acting for the registration's companies, writes it once
+  under the file's id, records it ready, succeeds the Operation, audits
+  `tax.audit_file.generate` and publishes `TaxAuditFileGenerated` (ids,
+  period, hash, size, counts; no name, no TRN). A round whose commit was
+  lost takes the bytes under the key as the file (run-twice test). A
+  business problem fails the file and its Operation, audited
+  (`tax.audit_file.fail`).
+- Read through published APIs, wired by the composition root
+  (`app.auditSources`): payables' `Invoices.Posted`, receivables'
+  `PostedInvoices`, the ledger's `TaxItems.OfEntries`,
+  `Archive.LeadingLines` and `Accounts.TaxCode`, partner's
+  `InvoiceParties`; tax filing imports none of them (`operations` added
+  to its layout entry, as audit's).
+
+**The file (Appendix 5, pp. 28-33).**
+- One CSV file: the company information table (p. 28), the supplier
+  table (pp. 28-29) and its totals row (pp. 29-30), the customer table
+  (pp. 30-31) and its totals row (p. 31), the general ledger table
+  (pp. 31-32) and its totals row (p. 32), each with exactly the fields,
+  order and names the appendix gives, "Customer Name" with its space
+  (p. 30).
+- Dates DD-MM-YYYY, the notes' default 31-12-9999 (p. 33); Long whole
+  numbers; Decimal[14,2] with two decimals, at most 12 before the point
+  ("1.23 will satisfy [3,2] while 123.12 will not", p. 33); String's
+  default empty, Decimal's 0.00, Long's 0 (p. 33).
+- Company row: the registrant's name, the registration's number in clear
+  (TRN), the period, FAFCreationDate the registrant's date when the
+  writer builds the file, ProductVersion "agentic-erp <version>",
+  FAFv1.0.0.
+- Listings: a row per line of the registration's companies' posted
+  documents dated in the period (supplier invoices, credit memos and
+  subsequent debits and credits; customer invoices, debit memos and
+  credit memos, as posted even when reversed since; each reversal of
+  one, posted in the period, as a document of its own with the values
+  turned, on the reversal's posting date), by InvoiceDate and, within a
+  document, by line number (pp. 28, 30), documents of a date by number.
+  InvoiceNo is the supplier's number (purchases) or the invoice's;
+  TransactionID the company's code and the document's ERP number,
+  unique in the company (`5000-SI100000`; a reversal's that of the
+  document it reverses). Values in AED: an AED
+  document's as stated; another currency's its entry's base and VAT in
+  AED per code (the posting's own amounts, batch 88's stated AED VAT
+  among them) shared out among the code's lines by net and VAT
+  (`money.ShareOut`), never converted again, a code's base summed over
+  its first component's items (one per emirate under S5); FCYCode, PurchaseFCY or
+  SupplyFCY and VATFCY the document's own then, XXX and 0.00 otherwise
+  (p. 29). A line's VAT is the document's per line (customer documents)
+  or its code's VAT shared by net (supplier invoices, which state tax per
+  document); a self-assessed code's (RC5, DR5, IM5) is the recovered half,
+  the owed half mirroring it.
+- TaxCode by Appendix 3 (pp. 20-25), by what the code is: an output
+  standard-rated code at 5% SR, an output reverse-charge code at 5% RC,
+  zero-rated ZR, exempt EX; an input standard-rated code at 5% SR (the
+  blocked VB5 too: Appendix 3's purchase types do not distinguish
+  recovery), an input reverse-charge or import code at 5% RC. The UAE
+  pack: S5 SR, Z0 ZR, E0 EX, V5 and VB5 SR, RC5, DR5 and IM5 RC. OS (out
+  of scope), adjustments, other rates, and a line without a code refuse
+  the file with `tax.audit_file_tax_code_unmapped` naming the document
+  and line; IG, OA and IA are never produced (no ERP code is one).
+- General ledger: each line of the leading ledger of the companies
+  posted in the period, by TransactionDate (the posting date), AccountID
+  (the account number), TransactionID (the entry's company code, fiscal
+  year, document type and number, `5000-2026-DR-100000`: a number alone
+  repeats across document types); AccountName; TransactionDescription
+  the line's text, else the entry's header text; Name the line's partner;
+  SourceDocumentID the entry's reference, else its number; SourceType by
+  Appendix 1's list (p. 15): AR (DR, DD), AR - Cancel (DG), AP (KR),
+  AP - Cancel (KG), Cash Book Entries (DZ, ZP, payments' postings),
+  Journal Entries otherwise; Debit and Credit in AED; Balance the running
+  balance of the company's account (a tax group's companies may share a
+  chart) over the table's rows from the period's first day. GLTCurrency
+  AED.
+- Totals rows: the sums of the AED values and VAT (listings) or debits
+  and credits (ledger), and TransactionCountTotal the distinct
+  TransactionIDs.
+- Refusals at generation: `tax.audit_file_aed_unknown` (a company not
+  keeping its books in AED, or a document in another currency whose entry
+  lacks its code's tax items), `tax.audit_file_value_too_long` (a number
+  or code longer than its String[N]), `tax.audit_file_amount_not_representable`
+  (Decimal[14,2] cannot hold it). At the request: `tax.audit_file_not_fta`,
+  `tax.registration_companies`, `request.validation_failed` for the
+  period, 503 without object storage.
+- The golden test (`internal/taxfiling/testdata/faf_golden.csv`,
+  `TestAuditFileGolden`) is a whole file of a small UAE company, checked
+  by hand against Appendix 5; its sign-off by the specialist is a
+  tracker leaf. The walkthrough's step 167 (`step_tax_audit_file`):
+  Carla generates company 5000's file from its registration's first
+  period to today and downloads it, its hash the file's; GOI-1004 (VB5)
+  is SR and GOI-1003 (DR5) RC; the tax agent is refused both calls.
+
+**Decided by default (each for the UAE tax specialist), with its page.**
+1. Each table and totals row is headed by a row of its field names; the
+   tables follow each other with nothing between (pp. 28-32 show field
+   names, not whether a header row is written).
+2. UTF-8 without a byte order mark, lines ending in CRLF (RFC 4180): the
+   document names neither (p. 10, p. 33).
+3. A comma in a field is replaced by a space, as are line breaks, rather
+   than the file refused or the field quoted: "please ensure that this
+   character is not used in any of the fields" (p. 33). A text beginning
+   as a formula does gets a leading apostrophe (OWASP's advice, as
+   `csvcell` gives it; security posture, the safer default).
+4. A name or description longer than its String[N] is cut to N
+   characters; a number, code or reference longer is refused (p. 33 gives
+   [N] as the maximum length only).
+5. An amount with a non-zero third decimal (KWD, BHD, OMR) is refused,
+   never rounded (Decimal[14,2], p. 33).
+6. The supplier table's TaxCode is String[2] "Refer to Appendix 2"
+   (p. 29), Appendix 2 being the excise data elements: read as
+   Appendix 3's codes, which the customer table's String[20] holds too
+   (p. 30).
+7. The customer table's FCYCode default "Xxx" (p. 31) read as ISO 4217's
+   XXX, the supplier table's (p. 29).
+8. SupplierCountry and CustomerCountry: the English short name of the
+   partner's legal address's country "based on the standard list of
+   countries" (pp. 29, 30), the ISO 3166-1 list the ERP keeps; not the
+   emirate Appendix 1 names for a UAE location (p. 14).
+9. PermitNo (p. 29) and the customer table's Country, the destination of
+   exported goods (p. 30), are empty: no ERP field holds them (tracker
+   leaf). TaxablePersonNameAr, the tax agency and the tax agent (p. 28)
+   are empty: the ERP holds no Arabic name and no agent (tracker leaf).
+10. InvoiceDate of a credit note is its own date; a credit's values and
+    VAT are negative (pp. 29-30 give values, not their sign; Appendix 1's
+    "AR - Cancel" and "AP - Cancel", p. 15).
+11. Documents are selected by their invoice date; the general ledger by
+    posting date. The general ledger's TransactionDate, "Date of Payment"
+    (p. 31), is the posting date.
+12. "Balance" (p. 32) is the running balance of a company's account
+    over the file's rows from the period's first day, not including the
+    balance brought forward.
+13. TransactionCountTotal counts distinct TransactionIDs, a row being a
+    line (pp. 29, 31, 32).
+14. Appendix 3's mapping above; the appendix lets a vendor use its own
+    codes if it lists them with their description (p. 20), which would
+    let OS be written as itself: refused instead, never guessed.
+15. Journal entries carrying tax codes without a tax document (manual
+    entries, imports through customs, SAP billing journals) and expense
+    reports are in the general ledger only, not the listings (tracker
+    leaf).
+16. A partner whose personal data is blocked is named masked, as a tax
+    invoice names it (ADR-0079).
+17. Downloads are not audited: a GET runs in a read-only transaction and
+    no download in the API is audited (§10); the brief asked for audited
+    downloads, which needs an audited read in the platform (backlog).
+18. The file is kept write-once without a retention lock, as received
+    e-invoices are (§8; retention is T66's).
+19. A document reversed is listed by its own date as it was posted,
+    whenever it was reversed, and its reversal as a row of its own with
+    the values turned, on the reversal's posting date, under the same
+    TransactionID (one transaction, cancelled), so a period's file does
+    not change with a later reversal (pp. 29-30 are silent on reversals;
+    Appendix 1's "Cancel" source types, p. 15).
+20. Partners are named as they are on the period's last day.
+
+**Remainder (not built).** The Excise Tax audit file (Appendix 2, pp.
+17-19; Appendix 4, pp. 26-27; Appendix 6, pp. 34-40), the VAT return
+file in XML or Excel and its filing options (section 5, pp. 11-13;
+Appendix 7, pp. 41-43; Appendix 8, pp. 44-60), the product file and VAT
+rounding statement of Appendix 1 (pp. 15-16), and the software's
+certification (section 3, pp. 4-9).

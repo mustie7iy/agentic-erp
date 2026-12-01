@@ -129,7 +129,7 @@ var SchemasWithout = map[string]string{
 	"receivables":   "customer invoices and receipts: customers by id",
 	"records":       "archiving runs: requesters by id",
 	"revenue":       "revenue contracts: customers by id",
-	"tax":           "tax returns: the company's registrations",
+	"tax":           "tax returns and FTA VAT Audit Files: the company's registrations; an audit file's names of suppliers and customers are in its object in object storage",
 	"tenancy":       "the tenant and its companies: organisations, not persons",
 	"workflow":      "approval requests and decisions: principals by id",
 }

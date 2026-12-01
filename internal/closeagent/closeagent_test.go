@@ -229,3 +229,28 @@ func TestAccrualsTogether(t *testing.T) {
 		"proposals refused":  {res.Refused, 2},
 	}.check(t)
 }
+
+// TestAccrualDecidedByPerson: the agent changes and cancels nothing of its
+// own proposal: the ledger refuses its parked entry to the agent's token,
+// so the proposal still waits for a person, who decides it (ADR-0058 §12,
+// PO 2026-11-30).
+func TestAccrualDecidedByPerson(t *testing.T) {
+	a := setup(t)
+	model := llmtest.New(t, llmtest.ToolFn("proposeAccrual", a.proposal(t, a.close, a.invoice.String())), llmtest.Final("Proposed March's courier accrual."))
+	res, err := (&closeagent.Agent{LLM: model.Runner(), API: a.api}).Accruals(context.Background(), a.close)
+	if err != nil || len(res.Proposals) != 1 {
+		t.Fatalf("accruals: got %v, %v, want one proposal", res.Proposals, err)
+	}
+	entry, proposal := "/v1/parked-journal-entries/"+res.Proposals[0].ParkedEntryID, "/v1/accrual-proposals/"+res.Proposals[0].ID
+	agent := a.Client
+	agent.As = a.Tenant.Agent
+	agent.Problem(403, "ledger.proposal_decided_by_person", "PATCH", entry, `{"header_text": "Changed by the agent"}`, `"1"`)
+	agent.Problem(403, "ledger.proposal_decided_by_person", "POST", entry+":cancel", `{"reason": "Withdrawn by the agent"}`, `"1"`)
+	waiting, _ := a.Must(200, "GET", proposal, "", "")
+	a.Must(200, "POST", entry+":cancel", `{"reason": "Not owed"}`, `"1"`)
+	decided, _ := a.Must(200, "GET", proposal, "", "")
+	checks{
+		"the proposal after the agent's attempts": {waiting["status"], "proposed"},
+		"the proposal after the person's cancel":  {decided["status"], "rejected"},
+	}.check(t)
+}

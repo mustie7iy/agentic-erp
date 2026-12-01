@@ -109,16 +109,38 @@ func (e Env) applyControlling(tb testing.TB, doc *config.Config) {
 		e.Tenant.ID)
 }
 
-// CostObjectFields adds two optional cost object custom fields to the
+// CostObjectFields adds three optional cost object custom fields to the
 // purchase order's and the supplier invoice's schemas (ADR-0046 As built
-// T56k), for fixture.NewWith: cost_center names a cost center, profit_center
-// a profit center.
+// T56k, T56k2), for fixture.NewWith: cost_center names a cost center,
+// profit_center a profit center, internal_order an internal order.
 func CostObjectFields(doc *config.Config) {
 	for _, entity := range []string{"purchase_order", "supplier_invoice"} {
 		s := doc.Extensions[entity]
-		s.Properties["cost_center"] = extensions.Property{Type: "string", Format: "cost_object", CostObject: "cost_center", PII: extensions.PIINone}
-		s.Properties["profit_center"] = extensions.Property{Type: "string", Format: "cost_object", CostObject: "profit_center", PII: extensions.PIINone}
+		for _, kind := range []string{"cost_center", "profit_center", "internal_order"} {
+			s.Properties[kind] = extensions.Property{Type: "string", Format: "cost_object", CostObject: kind, PII: extensions.PIINone}
+		}
 	}
+}
+
+// InternalOrder writes an internal order of company 2000 under the
+// responsible cost center in the status (created, released or closed), as
+// the controlling context keeps it, passing through each status before it
+// as the order's triggers require, and returns its id. Any other status
+// fails the test.
+func (e Env) InternalOrder(tb testing.TB, code string, costCenter uuid.UUID, status string) uuid.UUID {
+	tb.Helper()
+	steps := map[string][]string{"created": nil, "released": {"released"}, "closed": {"released", "closed"}}
+	path, ok := steps[status]
+	if !ok {
+		tb.Fatalf("internal order %s: status %q is none of created, released, closed", code, status)
+	}
+	id := uuid.Must(uuid.NewV7())
+	pgtest.Exec(tb, `INSERT INTO controlling.internal_order (tenant_id, id, legal_entity_id, code, name, responsible_cost_center_id, created_by, updated_by)
+		VALUES ($1, $2, $3, $4, 'Order', $5, $6, $6)`, e.Tenant.ID, id, e.DE, code, costCenter, e.Tenant.Human.ID)
+	for _, s := range path {
+		pgtest.Exec(tb, `UPDATE controlling.internal_order SET status = $2, version = version + 1 WHERE id = $1`, id, s)
+	}
+	return id
 }
 
 // ForeignProfitCenter creates and approves a profit center assigned to

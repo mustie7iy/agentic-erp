@@ -343,8 +343,18 @@ func Controlling(cfg Config) *controlling.Endpoints {
 
 // taxFiling is the tax filing context as the API wires it.
 func taxFiling(cfg Config, library *countrypack.Library) *taxfiling.Endpoints {
+	e := TaxAuditFiles(cfg)
+	e.Items, e.Packs, e.Approvals, e.Periods = ledger.TaxItems{}, library, opener(), ledger.ReturnPeriods{Releases: payments.PeriodReleases{}}
+	return e
+}
+
+// TaxAuditFiles is the tax filing context as its audit file writer needs
+// it (ADR-0061 As built T65g): the registrations, the object store and
+// what an FTA VAT Audit File reads.
+func TaxAuditFiles(cfg Config) *taxfiling.Endpoints {
 	return &taxfiling.Endpoints{Pages: cfg.Pages, LegalEntities: tenancy.Directory{}, Settings: configuration.Settings{}, Now: cfg.Now,
-		Items: ledger.TaxItems{}, Packs: library, Approvals: opener(), Periods: ledger.ReturnPeriods{Releases: payments.PeriodReleases{}}}
+		Objects: cfg.Objects, Sources: auditSources{keys: cfg.FieldKeys}, Codes: ledger.Accounts{}, Keys: cfg.FieldKeys, Product: auditProduct(),
+		People: LedgerPeople{}}
 }
 
 // loopbackOf is cfg's loopback, or a new one.
@@ -504,7 +514,7 @@ func Integration(cfg Config) *integration.Endpoints {
 func Procurement(cfg Config) *procurement.Endpoints {
 	return &procurement.Endpoints{Pages: cfg.Pages, LegalEntities: tenancy.Directory{}, Suppliers: partner.Suppliers{Settings: configuration.Settings{}}, Partners: partner.Payees{},
 		AccountNames: ledger.AssetReads{}, Accounts: ledger.Accounts{}, Numbers: configuration.Numbers{}, Calendar: calendar(),
-		Settings: configuration.Settings{}, Schemas: configuration.Settings{}, Rules: configuration.Settings{}, References: partner.References{}, CostObjects: ledger.CostObjectReferences{}, Approvals: opener(),
+		Settings: configuration.Settings{}, Schemas: configuration.Settings{}, Rules: configuration.Settings{}, References: partner.References{}, CostObjects: ledger.CostObjectReferences{Orders: controlling.CostObjects{}}, Approvals: opener(),
 		Invoices: payables.Invoices{}, Postings: postings(), SupplierNames: partner.Payees{}, Materials: materials.Materials{}, Movements: Inventory(cfg),
 		Transports: Inventory(cfg), Units: tenancy.Directory{}, Now: cfg.Now}
 }
@@ -518,7 +528,7 @@ func Payables(cfg Config) *payables.Endpoints { return payablesEndpoints(cfg, up
 func payablesEndpoints(cfg Config, uploads *payables.Uploads) *payables.Endpoints {
 	return &payables.Endpoints{Pages: cfg.Pages, LegalEntities: tenancy.Directory{}, Suppliers: partner.Suppliers{Settings: configuration.Settings{}},
 		Orders: procurement.Orders{}, Postings: postings(), Accounts: ledger.Accounts{}, Numbers: configuration.Numbers{},
-		Calendar: calendar(), Settings: configuration.Settings{}, Schemas: configuration.Settings{}, Rules: configuration.Settings{}, References: partner.References{}, CostObjects: ledger.CostObjectReferences{}, Rates: rates(), Approvals: opener(),
+		Calendar: calendar(), Settings: configuration.Settings{}, Schemas: configuration.Settings{}, Rules: configuration.Settings{}, References: partner.References{}, CostObjects: ledger.CostObjectReferences{Orders: controlling.CostObjects{}}, Rates: rates(), Approvals: opener(),
 		Payments: payments.Reservations{}, Methods: payments.PaymentMethods{LegalEntities: tenancy.Directory{}}, OrderNumbers: procurement.Orders{},
 		Extractor: cfg.Extractor, Objects: cfg.Objects, Uploads: uploads, ExpenseLedger: ledger.AssetReads{}, Partners: partner.Payees{}, Stock: Inventory(cfg),
 		TaxNumbers: partner.Payees{Keys: cfg.FieldKeys}, Billings: payablesIntercompany{}, Now: cfg.Now}
