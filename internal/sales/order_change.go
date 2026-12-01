@@ -214,7 +214,16 @@ func (e *Endpoints) ChangeOrder(ctx context.Context, id uuid.UUID, ifMatch func(
 	if err != nil {
 		return Order{}, fmt.Errorf("sales: customer of sales order %s: %w", id, err)
 	}
-	extra := map[string]any{"change_no": no, "reason": in.Reason, "items_changed": len(c.changes), "net_amount_before": money.EventAmount(o.Net, o.Currency, o.Exponent)}
+	return after, recordOrder(ctx, "sales.sales_order.change", after, le, names[o.CustomerID].Number, &o.Status, c.check,
+		changeDetail(o, c, no, in.Reason, promises))
+}
+
+// changeDetail is the audit detail a change of the order adds: its
+// number and reason, how many items it changed, the net value before,
+// the availability it checked, the rest of items it rejected (T78f) and
+// the default jurisdictions of the items it added.
+func changeDetail(o Order, c changed, no int32, reason *string, promises []promise) map[string]any {
+	extra := map[string]any{"change_no": no, "reason": reason, "items_changed": len(c.changes), "net_amount_before": money.EventAmount(o.Net, o.Currency, o.Exponent)}
 	if checked := promised(promises, o.PlantID); checked != nil {
 		extra["availability"] = checked
 	}
@@ -228,7 +237,7 @@ func (e *Endpoints) ChangeOrder(ctx context.Context, id uuid.UUID, ifMatch func(
 	if defaults := jurisdictionDefaults(added); defaults != nil {
 		extra["tax_jurisdiction_defaults"] = defaults
 	}
-	return after, recordOrder(ctx, "sales.sales_order.change", after, le, names[o.CustomerID].Number, &o.Status, c.check, extra)
+	return extra
 }
 
 // recheck checks the availability of a confirmed order's items the
