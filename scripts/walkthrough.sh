@@ -6971,9 +6971,12 @@ step_internal_order() {
 # posting through, and a return below the year's actual costs is refused;
 # the read shows each budget's original, supplements and returns. Alex
 # reverses the posting, so the order's costs are what the settlement step
-# settles.
+# settles. Last Carla transfers part of next fiscal year's budget to the
+# stand's own order (T60r, order_budget_transfer): both budgets show the
+# transfer, and a transfer of more of this year's than the fair does not
+# use is refused.
 step_order_budget() {
-  heading "Step 50 — An order's budget: the trade fair's order is given a budget, supplemented and partly returned; a posting above its availability control's refusal limit is refused, overall or in its fiscal year, until the year's budget is supplemented"
+  heading "Step 50 — An order's budget: the trade fair's order is given a budget, supplemented and partly returned; a posting above its availability control's refusal limit is refused, overall or in its fiscal year, until the year's budget is supplemented; part of it is transferred to another order"
   as carla
   local order line tag
   line='"order \(.internal_order_code) \(.internal_order_name): budget \(.budget.amount // "none"), actual \(.actual.amount), remaining \(.remaining.amount // "none") \(.actual.currency)\(if .exceeded then ", exceeded" else "" end) (version \(.version))"'
@@ -7102,7 +7105,58 @@ step_order_budget() {
   as carla
   api 200 "$line" getInternalOrderBudget -p "id=$order"
   expect "the order's actual costs, the carpet reversed" "$(field .actual.amount)" 1500.00
+  order_budget_transfer "$order" "$next"
   passed
+}
+
+# order_budget_transfer ORDER NEXT is T60r's part of step_order_budget:
+# Carla creates STAND, the stand's own order, with a budget of CAD
+# 1,000.00 for next fiscal year, and transfers CAD 500.00 of the fair's
+# next year's budget to it; both budgets show the transfer, the stand's
+# history names the fair, and a transfer of CAD 700.00 of this year's
+# budget, of which the fair uses all but CAD 600.00, is refused. STAND
+# has no costs, so the settlement steps and step_close pass it over.
+order_budget_transfer() {
+  local order=$1 next=$2 cc stand tag figures both
+  QUIET=1 api 200 '' listCostCenters -p "legal_entity_id=$LE" -p code=CC-1100
+  cc=$(field '.items[0].id')
+  say "The fair's stand for the new year is run by an order of its own: Carla creates STAND-$YEAR under CC-1100 and"
+  say "gives it a budget of CAD 1,000.00, all of it next fiscal year's:"
+  api 201 '"internal order \(.code) \(.name): \(.status)"' createInternalOrder \
+    -body "{\"legal_entity_id\": \"$LE\", \"code\": \"STAND-$YEAR\", \"name\": \"Trade fair stand $next\", \"responsible_cost_center_id\": \"$cc\"}"
+  stand=$(field .id)
+  QUIET=1 api 200 '' updateInternalOrderBudget -p "id=$stand" -if-match '"0"' \
+    -body "{\"budget\": {\"amount\": \"1000.00\", \"currency\": \"CAD\"}, \"annual_budgets\": [{\"fiscal_year\": $next, \"budget\": {\"amount\": \"1000.00\", \"currency\": \"CAD\"}}]}"
+  QUIET=1 api 200 '' getInternalOrderBudget -p "id=$order"
+  tag=$ETAG
+  say "The stand needs more than its budget. Carla transfers CAD 500.00 of the fair's next fiscal year's budget to it"
+  say "(T60r), at the fair's budget's version: in one transaction the fair's year and overall budget give the amount, as a"
+  say "return gives it, and the stand's take it, as a supplement does; each order's budget gains a version naming the other:"
+  both='"\(.sending.version) \(.sending.kind) \(.sending.fiscal_year) \(.sending.budget.amount) \(.sending.counterpart_internal_order_code); \(.receiving.version) \(.receiving.kind) \(.receiving.fiscal_year) \(.receiving.budget.amount) \(.receiving.counterpart_internal_order_code)"'
+  api 201 "\"fair: version \"+(.sending.version|tostring)+\", \"+.sending.kind+\" of CAD \"+(.sending.change.amount)+\"; stand: version \"+(.receiving.version|tostring)+\", \"+.receiving.kind+\" of CAD \"+(.receiving.change.amount)" \
+    createInternalOrderBudgetTransfer -p "id=$order" -if-match "$tag" \
+    -body "{\"receiving_internal_order_id\": \"$stand\", \"fiscal_year\": $next, \"amount\": {\"amount\": \"500.00\", \"currency\": \"CAD\"}, \"text\": \"Stand for the new year\"}"
+  expect "the transfer's two sides" "$(field "$both")" "8 transfer_out $next 3600.00 STAND-$YEAR; 2 transfer_in $next 1500.00 FAIR-$YEAR"
+  expect "one transfer on both sides" "$(field '.sending.transfer_id == .receiving.transfer_id')" true
+  tag=$ETAG
+  say "This fiscal year the fair has CAD 2,100.00 and has used CAD 1,500.00 of it, so CAD 700.00 is more than it can give:"
+  refused 409 controlling.order_budget_return_too_large createInternalOrderBudgetTransfer -p "id=$order" -if-match "$tag" \
+    -body "{\"receiving_internal_order_id\": \"$stand\", \"fiscal_year\": $YEAR, \"amount\": {\"amount\": \"700.00\", \"currency\": \"CAD\"}}"
+  expect "what may be transferred" "$(field .detail)" \
+    "At most 600.00 CAD of fiscal year $YEAR's budget may be transferred: the year's budget less the order's actual costs in that fiscal year."
+  figures='"\(.original.amount) + \(.supplements.amount) - \(.returns.amount) + \(.transfers_in.amount) - \(.transfers_out.amount) = \(.budget.amount) \(.budget.currency)"'
+  say "Both budgets show the transfer beside the supplements and returns: original + supplements - returns + transfers in"
+  say "- transfers out = budget, overall and for each fiscal year:"
+  api 200 "\"\\(.internal_order_code) overall: \"+($figures), (.annual_budgets[] | \"  \\(.fiscal_year): \"+($figures))" getInternalOrderBudget -p "id=$order"
+  expect "the fair's figures" "$(field "[\"overall: \"+($figures)] + [.annual_budgets[] | \"\\(.fiscal_year): \"+($figures)] | join(\"; \")")" \
+    "overall: 5000.00 + 1100.00 - 2000.00 + 0.00 - 500.00 = 3600.00 CAD; $YEAR: 2000.00 + 100.00 - 0.00 + 0.00 - 0.00 = 2100.00 CAD; $next: 2000.00 + 0.00 - 0.00 + 0.00 - 500.00 = 1500.00 CAD"
+  api 200 "\"\\(.internal_order_code) overall: \"+($figures), (.annual_budgets[] | \"  \\(.fiscal_year): \"+($figures))" getInternalOrderBudget -p "id=$stand"
+  expect "the stand's figures" "$(field "[\"overall: \"+($figures)] + [.annual_budgets[] | \"\\(.fiscal_year): \"+($figures)] | join(\"; \")")" \
+    "overall: 1000.00 + 0.00 - 0.00 + 500.00 - 0.00 = 1500.00 CAD; $next: 1000.00 + 0.00 - 0.00 + 500.00 - 0.00 = 1500.00 CAD"
+  api 200 '.items[] | "  version \(.version) \(.kind)\(if .counterpart_internal_order_code then " from \(.counterpart_internal_order_code)" else "" end): \(.budget_before.amount // "none") -> \(.budget.amount) \(.budget.currency)"' \
+    listInternalOrderBudgetChanges -p "id=$stand"
+  expect "the stand's versions, latest first" "$(field '[.items[] | "\(.version) \(.kind) \(.counterpart_internal_order_code // "-")"] | join("; ")')" \
+    "2 transfer_in FAIR-$YEAR; 1 original -"
 }
 
 # annual_budgets YEAR AMOUNT ... is a budget patch giving the order these

@@ -159,10 +159,10 @@ func annualWithinOverall(next orderBudget, named bool, currency string, exp int)
 }
 
 // annualToAPI is the budget per fiscal year against the order's actual in
-// each, with its original, supplements and returns (T60o): the years with
-// a budget and, beside them, the years with an actual, at a budget of
-// zero, as a posting in such a year is checked (Consume). Both lists are
-// in fiscal year order.
+// each, with its original, supplements and returns (T60o) and transfers
+// (T60r): the years with a budget and, beside them, the years with an
+// actual, at a budget of zero, as a posting in such a year is checked
+// (Consume). Both lists are in fiscal year order.
 func annualToAPI(b orderBudget, actuals []ledger.OrderYearBalance, figures map[int16]budgetFigure, currency string, exp int) ([]gen.InternalOrderAnnualBudget, error) {
 	budgets, balances := map[int16]money.Minor{}, map[int16]money.Minor{}
 	years := make([]int16, 0, len(b.Annual)+len(actuals))
@@ -190,6 +190,7 @@ func annualToAPI(b orderBudget, actuals []ledger.OrderYearBalance, figures map[i
 		f.value = budget
 		out[i] = gen.InternalOrderAnnualBudget{FiscalYear: int32(y), Budget: apitypes.Money(budget, currency, exp), Original: apitypes.Money(f.original(), currency, exp),
 			Supplements: apitypes.Money(f.supplements, currency, exp), Returns: apitypes.Money(f.returns, currency, exp),
+			TransfersIn: apitypes.Money(f.transfersIn, currency, exp), TransfersOut: apitypes.Money(f.transfersOut, currency, exp),
 			Actual: apitypes.Money(actual, currency, exp), Remaining: apitypes.Money(remaining, currency, exp), Exceeded: actual > budget}
 		if budget != 0 {
 			out[i].ConsumedPercent.SetTo(money.PercentOf(actual, budget))

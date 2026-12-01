@@ -81,7 +81,8 @@ func downRefused(t *testing.T, down string, tenant uuid.UUID, rows []stmt, want 
 // and 000525 (a budget change's kinds and fiscal year) and batch 106S's
 // of 000527 (planned delivery times), 000529 and 000528 (a delivery
 // closed short) and 000531 and 000530 (receipts into quality
-// inspection) revert what their
+// inspection) and batch 106F's of 000534 and 000533 (budget transfers
+// between internal orders) revert what their
 // ups added, so that each up applies again after its down (06 §6.4: a
 // down reverts its up, and
 // TestMigrationsRevertCleanly, reverting the whole chain, would not see
@@ -136,6 +137,7 @@ func TestDownsRevert(t *testing.T) {
 		{[]string{"000518_count_difference_reasons"}, "inventory", "count_item_recount", "reason_code", ""},
 		{[]string{"000519_material_plant_status"}, "materials", "plant_data", "status", ""},
 		{[]string{"000526_validate_order_budget_change_kinds", "000525_order_budget_change_kinds"}, "controlling", "order_budget_change", "fiscal_year", ""},
+		{[]string{"000534_validate_order_budget_transfers", "000533_order_budget_transfers"}, "controlling", "order_budget_change", "transfer_id", ""},
 		{[]string{"000529_validate_delivery_closed_short", "000528_delivery_closed_short"}, "shipping", "outbound_delivery", "closed_short_date", ""},
 		{[]string{"000531_validate_receipt_stock_type", "000530_receipts_into_quality_inspection"}, "materials", "plant_data", "receipts_to_quality_inspection", ""},
 		{[]string{"000531_validate_receipt_stock_type", "000530_receipts_into_quality_inspection"}, "procurement", "goods_movement_item", "stock_type", ""},

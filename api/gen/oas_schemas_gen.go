@@ -29731,6 +29731,7 @@ func (*ConflictHeaders) createHierarchyRes()                             {}
 func (*ConflictHeaders) createIncomingPaymentRes()                       {}
 func (*ConflictHeaders) createIntercompanyBillingRes()                   {}
 func (*ConflictHeaders) createInternalOrderBudgetChangeRes()             {}
+func (*ConflictHeaders) createInternalOrderBudgetTransferRes()           {}
 func (*ConflictHeaders) createInternalOrderRes()                         {}
 func (*ConflictHeaders) createLeaseContractRes()                         {}
 func (*ConflictHeaders) createLeaseRunRes()                              {}
@@ -38039,6 +38040,31 @@ func (*CreateInternalOrderBudgetChangePreconditionRequired) createInternalOrderB
 type CreateInternalOrderBudgetChangeUnprocessableEntity Problem
 
 func (*CreateInternalOrderBudgetChangeUnprocessableEntity) createInternalOrderBudgetChangeRes() {}
+
+type CreateInternalOrderBudgetTransferBadRequest Problem
+
+func (*CreateInternalOrderBudgetTransferBadRequest) createInternalOrderBudgetTransferRes() {}
+
+type CreateInternalOrderBudgetTransferForbidden Problem
+
+func (*CreateInternalOrderBudgetTransferForbidden) createInternalOrderBudgetTransferRes() {}
+
+type CreateInternalOrderBudgetTransferNotFound Problem
+
+func (*CreateInternalOrderBudgetTransferNotFound) createInternalOrderBudgetTransferRes() {}
+
+type CreateInternalOrderBudgetTransferPreconditionFailed Problem
+
+func (*CreateInternalOrderBudgetTransferPreconditionFailed) createInternalOrderBudgetTransferRes() {}
+
+type CreateInternalOrderBudgetTransferPreconditionRequired Problem
+
+func (*CreateInternalOrderBudgetTransferPreconditionRequired) createInternalOrderBudgetTransferRes() {
+}
+
+type CreateInternalOrderBudgetTransferUnprocessableEntity Problem
+
+func (*CreateInternalOrderBudgetTransferUnprocessableEntity) createInternalOrderBudgetTransferRes() {}
 
 type CreateInternalOrderForbidden Problem
 
@@ -66959,7 +66985,7 @@ type InternalOrderAnnualBudget struct {
 	FiscalYear int32 `json:"fiscal_year"`
 	// The year's budget, zero or more; zero for a year in which the order has an actual but no budget of
 	// its own. The year's current budget: its original with the year's supplements added and its returns
-	// taken off (T60o).
+	// taken off (T60o), and its transfers in added and its transfers out taken off (T60r).
 	Budget Money `json:"budget"`
 	// The year's original budget (T60o): the value `PATCH /v1/internal-orders/{id}/budget` last gave the
 	// year in `annual_budgets`, from which the year's `supplements` and `returns` count; zero for a year a
@@ -66970,6 +66996,12 @@ type InternalOrderAnnualBudget struct {
 	Supplements Money `json:"supplements"`
 	// What the year's returns took off since its original was given (T60o); zero without any.
 	Returns Money `json:"returns"`
+	// What transfers of the year's budget from other orders added since its original was given (T60r);
+	// zero without any.
+	TransfersIn Money `json:"transfers_in"`
+	// What transfers of the year's budget to other orders took off since its original was given (T60r);
+	// zero without any.
+	TransfersOut Money `json:"transfers_out"`
 	// The order's actual costs in the fiscal year: the debits less the credits of the leading ledger's
 	// journal lines of the year that name the order.
 	Actual Money `json:"actual"`
@@ -67010,6 +67042,16 @@ func (s *InternalOrderAnnualBudget) GetSupplements() Money {
 // GetReturns returns the value of Returns.
 func (s *InternalOrderAnnualBudget) GetReturns() Money {
 	return s.Returns
+}
+
+// GetTransfersIn returns the value of TransfersIn.
+func (s *InternalOrderAnnualBudget) GetTransfersIn() Money {
+	return s.TransfersIn
+}
+
+// GetTransfersOut returns the value of TransfersOut.
+func (s *InternalOrderAnnualBudget) GetTransfersOut() Money {
+	return s.TransfersOut
 }
 
 // GetActual returns the value of Actual.
@@ -67060,6 +67102,16 @@ func (s *InternalOrderAnnualBudget) SetSupplements(val Money) {
 // SetReturns sets the value of Returns.
 func (s *InternalOrderAnnualBudget) SetReturns(val Money) {
 	s.Returns = val
+}
+
+// SetTransfersIn sets the value of TransfersIn.
+func (s *InternalOrderAnnualBudget) SetTransfersIn(val Money) {
+	s.TransfersIn = val
+}
+
+// SetTransfersOut sets the value of TransfersOut.
+func (s *InternalOrderAnnualBudget) SetTransfersOut(val Money) {
+	s.TransfersOut = val
 }
 
 // SetActual sets the value of Actual.
@@ -67429,11 +67481,13 @@ type InternalOrderBudget struct {
 	// change.
 	Version int32 `json:"version"`
 	// The budget: one overall amount for the order, zero or more; the current budget, its original with
-	// the supplements added and the returns taken off (T60o). Absent while it was never set.
+	// the supplements added and the returns taken off (T60o), and the transfers in added and the transfers
+	// out taken off (T60r). Absent while it was never set.
 	Budget OptMoney `json:"budget"`
 	// The original budget (T60o): the overall amount `PATCH /v1/internal-orders/{id}/budget` last entered,
-	// from which `supplements` and `returns` count; `budget` is `original` plus `supplements` less
-	// `returns`. Absent while the budget was never set.
+	// from which `supplements`, `returns`, `transfers_in` and `transfers_out` count; `budget` is
+	// `original` plus `supplements` less `returns` plus `transfers_in` less `transfers_out`. Absent while
+	// the budget was never set.
 	Original OptMoney `json:"original"`
 	// What the supplements since the original was entered added to the overall budget (T60o), those of the
 	// overall budget and those of a fiscal year's, which raise it too; zero without any. Absent while the
@@ -67443,6 +67497,13 @@ type InternalOrderBudget struct {
 	// overall budget and those of a fiscal year's, which lower it too; zero without any. Absent while the
 	// budget was never set.
 	Returns OptMoney `json:"returns"`
+	// What transfers from other orders (`POST /v1/internal-orders/{id}/budget-transfers` naming this order
+	// as the receiver, T60r) added to the overall budget since the original was entered, of the overall
+	// budget and of a fiscal year's; zero without any. Absent while the budget was never set.
+	TransfersIn OptMoney `json:"transfers_in"`
+	// What transfers to other orders (T60r) took off the overall budget since the original was entered, of
+	// the overall budget and of a fiscal year's; zero without any. Absent while the budget was never set.
+	TransfersOut OptMoney `json:"transfers_out"`
 	// The order's actual costs: the debits less the credits of the leading ledger's journal lines that
 	// name the order, over every fiscal year. Negative when the credits exceed the debits.
 	Actual Money `json:"actual"`
@@ -67517,6 +67578,16 @@ func (s *InternalOrderBudget) GetSupplements() OptMoney {
 // GetReturns returns the value of Returns.
 func (s *InternalOrderBudget) GetReturns() OptMoney {
 	return s.Returns
+}
+
+// GetTransfersIn returns the value of TransfersIn.
+func (s *InternalOrderBudget) GetTransfersIn() OptMoney {
+	return s.TransfersIn
+}
+
+// GetTransfersOut returns the value of TransfersOut.
+func (s *InternalOrderBudget) GetTransfersOut() OptMoney {
+	return s.TransfersOut
 }
 
 // GetActual returns the value of Actual.
@@ -67609,6 +67680,16 @@ func (s *InternalOrderBudget) SetReturns(val OptMoney) {
 	s.Returns = val
 }
 
+// SetTransfersIn sets the value of TransfersIn.
+func (s *InternalOrderBudget) SetTransfersIn(val OptMoney) {
+	s.TransfersIn = val
+}
+
+// SetTransfersOut sets the value of TransfersOut.
+func (s *InternalOrderBudget) SetTransfersOut(val OptMoney) {
+	s.TransfersOut = val
+}
+
 // SetActual sets the value of Actual.
 func (s *InternalOrderBudget) SetActual(val Money) {
 	s.Actual = val
@@ -67666,27 +67747,40 @@ type InternalOrderBudgetChange struct {
 	// `original` (T60o: a change by `PATCH /v1/internal-orders/{id}/budget`, which enters or replaces the
 	// original budget, its annual budgets or its availability control alone), `supplement` or `return`
 	// (`POST /v1/internal-orders/{id}/budget-changes`, of the overall budget or, with `fiscal_year`, of a
-	// year's). `set` is a `PATCH`'s change made before T60o, which the budget's read counts as `original`
-	// does; the history is never rewritten. Open enumeration: clients must accept and preserve values not
-	// listed here; values may be added within /v1.
+	// year's), `transfer_out` or `transfer_in` (T60r: the sending or the receiving order's side of
+	// `POST /v1/internal-orders/{id}/budget-transfers`, naming `transfer_id` and the other order). `set`
+	// is a `PATCH`'s change made before T60o, which the budget's read counts as `original` does; the
+	// history is never rewritten. Open enumeration: clients must accept and preserve values not listed
+	// here; values may be added within /v1.
 	Kind string `json:"kind"`
-	// The fiscal year whose budget a supplement or return changed (T60o), besides the overall budget.
-	// Absent for a change of the overall budget alone and for an `original` or `set` change.
+	// The fiscal year whose budget a supplement, return or transfer changed (T60o, T60r), besides the
+	// overall budget. Absent for a change of the overall budget alone and for an `original` or `set`
+	// change.
 	FiscalYear OptInt32 `json:"fiscal_year"`
+	// The transfer a `transfer_out` or `transfer_in` change is a side of (T60r), the same on the other
+	// order's change. Absent on every other change.
+	TransferID OptUUID `json:"transfer_id"`
+	// The other order of a transfer (T60r): the receiver of a `transfer_out`, the sender of a
+	// `transfer_in` (`GET /v1/internal-orders/{id}`). Absent on every other change.
+	CounterpartInternalOrderID OptUUID `json:"counterpart_internal_order_id"`
+	// The other order's code, present exactly with `counterpart_internal_order_id`.
+	CounterpartInternalOrderCode OptString `json:"counterpart_internal_order_code"`
 	// The budget before the change, in the legal entity's local currency. Absent when the order had none.
 	BudgetBefore OptMoney `json:"budget_before"`
 	// The budget after the change.
 	Budget Money `json:"budget"`
 	// How much the overall budget moved: the budget after less the budget before (the whole budget when
-	// there was none); positive for a supplement, negative for a return, zero when only the availability
-	// control changed. A fiscal year's supplement or return moves its year's budget by the same amount.
+	// there was none); positive for a supplement or a transfer in, negative for a return or a transfer
+	// out, zero when only the availability control changed. A fiscal year's supplement, return or transfer
+	// moves its year's budget by the same amount.
 	Change Money `json:"change"`
 	// The availability control after the change. Absent when the budget had none.
 	AvailabilityControl OptInternalOrderAvailabilityControl `json:"availability_control"`
 	// The budget per fiscal year after the change (T60m), in fiscal year order. Absent when the budget had
 	// none after it.
 	AnnualBudgets []InternalOrderAnnualBudgetValue `json:"annual_budgets"`
-	// Why the budget changed, as the supplement or return gave it. Absent on a change without one.
+	// Why the budget changed, as the supplement, return or transfer gave it (a transfer's on both of its
+	// changes). Absent on a change without one.
 	Text OptString `json:"text"`
 	// When the change was made (UTC).
 	CreatedAt time.Time `json:"created_at"`
@@ -67717,6 +67811,21 @@ func (s *InternalOrderBudgetChange) GetKind() string {
 // GetFiscalYear returns the value of FiscalYear.
 func (s *InternalOrderBudgetChange) GetFiscalYear() OptInt32 {
 	return s.FiscalYear
+}
+
+// GetTransferID returns the value of TransferID.
+func (s *InternalOrderBudgetChange) GetTransferID() OptUUID {
+	return s.TransferID
+}
+
+// GetCounterpartInternalOrderID returns the value of CounterpartInternalOrderID.
+func (s *InternalOrderBudgetChange) GetCounterpartInternalOrderID() OptUUID {
+	return s.CounterpartInternalOrderID
+}
+
+// GetCounterpartInternalOrderCode returns the value of CounterpartInternalOrderCode.
+func (s *InternalOrderBudgetChange) GetCounterpartInternalOrderCode() OptString {
+	return s.CounterpartInternalOrderCode
 }
 
 // GetBudgetBefore returns the value of BudgetBefore.
@@ -67782,6 +67891,21 @@ func (s *InternalOrderBudgetChange) SetKind(val string) {
 // SetFiscalYear sets the value of FiscalYear.
 func (s *InternalOrderBudgetChange) SetFiscalYear(val OptInt32) {
 	s.FiscalYear = val
+}
+
+// SetTransferID sets the value of TransferID.
+func (s *InternalOrderBudgetChange) SetTransferID(val OptUUID) {
+	s.TransferID = val
+}
+
+// SetCounterpartInternalOrderID sets the value of CounterpartInternalOrderID.
+func (s *InternalOrderBudgetChange) SetCounterpartInternalOrderID(val OptUUID) {
+	s.CounterpartInternalOrderID = val
+}
+
+// SetCounterpartInternalOrderCode sets the value of CounterpartInternalOrderCode.
+func (s *InternalOrderBudgetChange) SetCounterpartInternalOrderCode(val OptString) {
+	s.CounterpartInternalOrderCode = val
 }
 
 // SetBudgetBefore sets the value of BudgetBefore.
@@ -67994,6 +68118,133 @@ func (s *InternalOrderBudgetHeaders) SetResponse(val InternalOrderBudget) {
 }
 
 func (*InternalOrderBudgetHeaders) getInternalOrderBudgetRes() {}
+
+// A transfer of budget between two internal orders of one legal entity (T60r): the change of each
+// order's budget it made.
+// Ref: #/components/schemas/InternalOrderBudgetTransfer
+type InternalOrderBudgetTransfer struct {
+	// The sending order's change, of kind `transfer_out`: its budget's new version.
+	Sending InternalOrderBudgetChange `json:"sending"`
+	// The receiving order's change, of kind `transfer_in`: its budget's new version.
+	Receiving InternalOrderBudgetChange `json:"receiving"`
+}
+
+// GetSending returns the value of Sending.
+func (s *InternalOrderBudgetTransfer) GetSending() InternalOrderBudgetChange {
+	return s.Sending
+}
+
+// GetReceiving returns the value of Receiving.
+func (s *InternalOrderBudgetTransfer) GetReceiving() InternalOrderBudgetChange {
+	return s.Receiving
+}
+
+// SetSending sets the value of Sending.
+func (s *InternalOrderBudgetTransfer) SetSending(val InternalOrderBudgetChange) {
+	s.Sending = val
+}
+
+// SetReceiving sets the value of Receiving.
+func (s *InternalOrderBudgetTransfer) SetReceiving(val InternalOrderBudgetChange) {
+	s.Receiving = val
+}
+
+// A transfer of an amount of the order's budget, overall or of one fiscal year's, to another order of
+// its legal entity (T60r).
+// Ref: #/components/schemas/InternalOrderBudgetTransferCreate
+type InternalOrderBudgetTransferCreate struct {
+	// The order that receives the amount: another order of the sending order's legal entity
+	// (`GET /v1/internal-orders/{id}`).
+	ReceivingInternalOrderID uuid.UUID `json:"receiving_internal_order_id"`
+	// The fiscal year whose budget is transferred, as the company's fiscal year variant numbers it: the
+	// sender's year's budget and the receiver's of the same year move by the amount, and each overall
+	// budget with it. Only for budgets that both have annual budgets (409
+	// `controlling.order_budget_annual_missing`). Absent: the overall budgets alone.
+	FiscalYear OptInt32 `json:"fiscal_year"`
+	// The amount transferred, positive, in the legal entity's local currency.
+	Amount Money `json:"amount"`
+	// Why the budget is transferred, kept with both changes.
+	Text OptString `json:"text"`
+}
+
+// GetReceivingInternalOrderID returns the value of ReceivingInternalOrderID.
+func (s *InternalOrderBudgetTransferCreate) GetReceivingInternalOrderID() uuid.UUID {
+	return s.ReceivingInternalOrderID
+}
+
+// GetFiscalYear returns the value of FiscalYear.
+func (s *InternalOrderBudgetTransferCreate) GetFiscalYear() OptInt32 {
+	return s.FiscalYear
+}
+
+// GetAmount returns the value of Amount.
+func (s *InternalOrderBudgetTransferCreate) GetAmount() Money {
+	return s.Amount
+}
+
+// GetText returns the value of Text.
+func (s *InternalOrderBudgetTransferCreate) GetText() OptString {
+	return s.Text
+}
+
+// SetReceivingInternalOrderID sets the value of ReceivingInternalOrderID.
+func (s *InternalOrderBudgetTransferCreate) SetReceivingInternalOrderID(val uuid.UUID) {
+	s.ReceivingInternalOrderID = val
+}
+
+// SetFiscalYear sets the value of FiscalYear.
+func (s *InternalOrderBudgetTransferCreate) SetFiscalYear(val OptInt32) {
+	s.FiscalYear = val
+}
+
+// SetAmount sets the value of Amount.
+func (s *InternalOrderBudgetTransferCreate) SetAmount(val Money) {
+	s.Amount = val
+}
+
+// SetText sets the value of Text.
+func (s *InternalOrderBudgetTransferCreate) SetText(val OptString) {
+	s.Text = val
+}
+
+// InternalOrderBudgetTransferHeaders wraps InternalOrderBudgetTransfer with response headers.
+type InternalOrderBudgetTransferHeaders struct {
+	ETag               OptString
+	IdempotentReplayed OptBool
+	Response           InternalOrderBudgetTransfer
+}
+
+// GetETag returns the value of ETag.
+func (s *InternalOrderBudgetTransferHeaders) GetETag() OptString {
+	return s.ETag
+}
+
+// GetIdempotentReplayed returns the value of IdempotentReplayed.
+func (s *InternalOrderBudgetTransferHeaders) GetIdempotentReplayed() OptBool {
+	return s.IdempotentReplayed
+}
+
+// GetResponse returns the value of Response.
+func (s *InternalOrderBudgetTransferHeaders) GetResponse() InternalOrderBudgetTransfer {
+	return s.Response
+}
+
+// SetETag sets the value of ETag.
+func (s *InternalOrderBudgetTransferHeaders) SetETag(val OptString) {
+	s.ETag = val
+}
+
+// SetIdempotentReplayed sets the value of IdempotentReplayed.
+func (s *InternalOrderBudgetTransferHeaders) SetIdempotentReplayed(val OptBool) {
+	s.IdempotentReplayed = val
+}
+
+// SetResponse sets the value of Response.
+func (s *InternalOrderBudgetTransferHeaders) SetResponse(val InternalOrderBudgetTransfer) {
+	s.Response = val
+}
+
+func (*InternalOrderBudgetTransferHeaders) createInternalOrderBudgetTransferRes() {}
 
 // The budget an internal order is given, its availability control, its annual budgets, or any of them
 // (a merge patch of its budget: `budget`, `availability_control` and `annual_budgets` are each
@@ -127449,6 +127700,7 @@ func (*ServiceUnavailableHeaders) createForecastVarianceCommentRes()         {}
 func (*ServiceUnavailableHeaders) createGrIrClearingRes()                    {}
 func (*ServiceUnavailableHeaders) createHierarchyRes()                       {}
 func (*ServiceUnavailableHeaders) createInternalOrderBudgetChangeRes()       {}
+func (*ServiceUnavailableHeaders) createInternalOrderBudgetTransferRes()     {}
 func (*ServiceUnavailableHeaders) createInternalOrderRes()                   {}
 func (*ServiceUnavailableHeaders) createLegalEntityRes()                     {}
 func (*ServiceUnavailableHeaders) createMemoRecordRes()                      {}
@@ -135938,6 +136190,7 @@ func (*TooManyRequestsHeaders) createHierarchyRes()                             
 func (*TooManyRequestsHeaders) createIncomingPaymentRes()                       {}
 func (*TooManyRequestsHeaders) createIntercompanyBillingRes()                   {}
 func (*TooManyRequestsHeaders) createInternalOrderBudgetChangeRes()             {}
+func (*TooManyRequestsHeaders) createInternalOrderBudgetTransferRes()           {}
 func (*TooManyRequestsHeaders) createInternalOrderRes()                         {}
 func (*TooManyRequestsHeaders) createLeaseContractRes()                         {}
 func (*TooManyRequestsHeaders) createLeaseRunRes()                              {}
@@ -136976,6 +137229,7 @@ func (*UnauthorizedHeaders) createHierarchyRes()                             {}
 func (*UnauthorizedHeaders) createIncomingPaymentRes()                       {}
 func (*UnauthorizedHeaders) createIntercompanyBillingRes()                   {}
 func (*UnauthorizedHeaders) createInternalOrderBudgetChangeRes()             {}
+func (*UnauthorizedHeaders) createInternalOrderBudgetTransferRes()           {}
 func (*UnauthorizedHeaders) createInternalOrderRes()                         {}
 func (*UnauthorizedHeaders) createLeaseContractRes()                         {}
 func (*UnauthorizedHeaders) createLeaseRunRes()                              {}

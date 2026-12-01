@@ -445,6 +445,10 @@ type CreateInternalOrderBudgetChangeRes interface {
 	createInternalOrderBudgetChangeRes()
 }
 
+type CreateInternalOrderBudgetTransferRes interface {
+	createInternalOrderBudgetTransferRes()
+}
+
 type CreateInternalOrderRes interface {
 	createInternalOrderRes()
 }

@@ -164,6 +164,7 @@ var operationRolesOidc = map[string][]string{
 	CreateIntercompanyBillingOperation:                   []string{},
 	CreateInternalOrderOperation:                         []string{},
 	CreateInternalOrderBudgetChangeOperation:             []string{},
+	CreateInternalOrderBudgetTransferOperation:           []string{},
 	CreateLeaseContractOperation:                         []string{},
 	CreateLeaseRunOperation:                              []string{},
 	CreateLegalEntityOperation:                           []string{},

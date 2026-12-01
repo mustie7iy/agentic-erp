@@ -2355,6 +2355,42 @@ type Handler interface {
 	//
 	// POST /v1/internal-orders/{id}/budget-changes
 	CreateInternalOrderBudgetChange(ctx context.Context, req *InternalOrderBudgetChangeCreate, params CreateInternalOrderBudgetChangeParams) (CreateInternalOrderBudgetChangeRes, error)
+	// CreateInternalOrderBudgetTransfer implements createInternalOrderBudgetTransfer operation.
+	//
+	// Transfers an amount of an internal order's budget to another order of the same legal entity (T60r,
+	// ADR-0064 As built T60r): the order of the path sends it, `receiving_internal_order_id` receives it,
+	// both in one transaction or neither. The sender's budget is lowered as a return lowers it and refused
+	// as a return is refused: never below the order's actual costs, the debits less the credits of the
+	// leading ledger's lines naming it over every fiscal year, nor below zero, nor, for an order with
+	// annual budgets, below their total (409 `controlling.order_budget_return_too_large`, naming what may
+	// be transferred). The receiver's budget is raised as a supplement raises it. With `fiscal_year` the
+	// year's budget of each order moves by the amount and its overall budget with it, so the years stay
+	// within it: both orders need annual budgets for that (409 `controlling.order_budget_annual_missing`,
+	// naming the order), the sender's year is never taken below the order's actual costs in that fiscal
+	// year nor below zero (409 `controlling.order_budget_return_too_large`), and the receiver's year
+	// without a budget of its own is given its first while its budget holds fewer than 20 years (422
+	// `controlling.order_budget_invalid` on `fiscal_year`). Both orders need a budget set first (409
+	// `controlling.order_budget_missing`, naming the order). The receiver is another order of the sender's
+	// legal entity, whose local currency both budgets are in (422 `controlling.order_budget_invalid` on
+	// `receiving_internal_order_id`, code `unknown` for an order that does not exist or that the caller
+	// cannot act in, `other_legal_entity`, or `same_order`). The amount is positive and in the legal
+	// entity's local currency (422 `controlling.order_budget_invalid` on `amount.amount` or
+	// `amount.currency`, and on `amount.amount` for a transfer after which either budget's supplements,
+	// returns or transfers would add up beyond the largest amount). `If-Match` is the sending budget's
+	// version as `GET /v1/internal-orders/{id}/budget` gave it (412 otherwise); both orders are read under
+	// row locks taken in the orders' id order, so of two changes at one version the second is refused and
+	// two transfers between the same orders in opposite directions wait for each other. Each order's
+	// budget gains one new version, a change of kind `transfer_out` for the sender and `transfer_in` for
+	// the receiver, each naming the transfer and the other order, kept in its history
+	// (`GET /v1/internal-orders/{id}/budget-changes`) with an optional text, audited on its order and
+	// published as InternalOrderBudgetChanged; the answer's `ETag` is the sending budget's new version.
+	// The availability controls are kept as they are, and so are the annual budgets for a transfer of the
+	// overall budgets alone. Changed directly by permission, with no approval request; the sender's check
+	// reads the actual costs, so the caller also needs `ledger.entry.read`. An order of the path of a
+	// legal entity the caller cannot act in is answered as missing (404). Agents may not change a budget.
+	//
+	// POST /v1/internal-orders/{id}/budget-transfers
+	CreateInternalOrderBudgetTransfer(ctx context.Context, req *InternalOrderBudgetTransferCreate, params CreateInternalOrderBudgetTransferParams) (CreateInternalOrderBudgetTransferRes, error)
 	// CreateLeaseContract implements createLeaseContract operation.
 	//
 	// Creates a lease contract a company enters as lessee (ADR-0073 §3-§4, T88a), with its payment
@@ -7262,11 +7298,12 @@ type Handler interface {
 	//
 	// The versions of one internal order's budget (ADR-0064 §3, T60h), latest first: each change with its
 	// kind (`original` by `PATCH /v1/internal-orders/{id}/budget`, `set` for such a change before T60o,
-	// `supplement` or `return` by `POST`, with the `fiscal_year` of a year's), the budget before and after
-	// it, the availability control and the annual budgets (T60m) after it, its text, who made it and when.
-	// A change is never changed or removed. Changes made before T60h are not kept, so a budget's history
-	// may start after its version 1. An order of a legal entity the caller cannot act in is answered as
-	// missing (404). Sortable by: `version`.
+	// `supplement` or `return` by `POST`, with the `fiscal_year` of a year's, `transfer_out` or
+	// `transfer_in` by `POST /v1/internal-orders/{id}/budget-transfers` with the transfer and the other
+	// order, T60r), the budget before and after it, the availability control and the annual budgets (T60m)
+	// after it, its text, who made it and when. A change is never changed or removed. Changes made before
+	// T60h are not kept, so a budget's history may start after its version 1. An order of a legal entity
+	// the caller cannot act in is answered as missing (404). Sortable by: `version`.
 	//
 	// GET /v1/internal-orders/{id}/budget-changes
 	ListInternalOrderBudgetChanges(ctx context.Context, params ListInternalOrderBudgetChangesParams) (ListInternalOrderBudgetChangesRes, error)

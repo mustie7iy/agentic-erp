@@ -91756,6 +91756,234 @@ func (s *CreateInternalOrderBudgetChangeUnprocessableEntity) UnmarshalJSON(data 
 	return s.Decode(d)
 }
 
+// Encode encodes CreateInternalOrderBudgetTransferBadRequest as json.
+func (s *CreateInternalOrderBudgetTransferBadRequest) Encode(e *jx.Encoder) {
+	unwrapped := (*Problem)(s)
+
+	unwrapped.Encode(e)
+}
+
+// Decode decodes CreateInternalOrderBudgetTransferBadRequest from json.
+func (s *CreateInternalOrderBudgetTransferBadRequest) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode CreateInternalOrderBudgetTransferBadRequest to nil")
+	}
+	var unwrapped Problem
+	if err := func() error {
+		if err := unwrapped.Decode(d); err != nil {
+			return err
+		}
+		return nil
+	}(); err != nil {
+		return errors.Wrap(err, "alias")
+	}
+	*s = CreateInternalOrderBudgetTransferBadRequest(unwrapped)
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s *CreateInternalOrderBudgetTransferBadRequest) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *CreateInternalOrderBudgetTransferBadRequest) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode encodes CreateInternalOrderBudgetTransferForbidden as json.
+func (s *CreateInternalOrderBudgetTransferForbidden) Encode(e *jx.Encoder) {
+	unwrapped := (*Problem)(s)
+
+	unwrapped.Encode(e)
+}
+
+// Decode decodes CreateInternalOrderBudgetTransferForbidden from json.
+func (s *CreateInternalOrderBudgetTransferForbidden) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode CreateInternalOrderBudgetTransferForbidden to nil")
+	}
+	var unwrapped Problem
+	if err := func() error {
+		if err := unwrapped.Decode(d); err != nil {
+			return err
+		}
+		return nil
+	}(); err != nil {
+		return errors.Wrap(err, "alias")
+	}
+	*s = CreateInternalOrderBudgetTransferForbidden(unwrapped)
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s *CreateInternalOrderBudgetTransferForbidden) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *CreateInternalOrderBudgetTransferForbidden) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode encodes CreateInternalOrderBudgetTransferNotFound as json.
+func (s *CreateInternalOrderBudgetTransferNotFound) Encode(e *jx.Encoder) {
+	unwrapped := (*Problem)(s)
+
+	unwrapped.Encode(e)
+}
+
+// Decode decodes CreateInternalOrderBudgetTransferNotFound from json.
+func (s *CreateInternalOrderBudgetTransferNotFound) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode CreateInternalOrderBudgetTransferNotFound to nil")
+	}
+	var unwrapped Problem
+	if err := func() error {
+		if err := unwrapped.Decode(d); err != nil {
+			return err
+		}
+		return nil
+	}(); err != nil {
+		return errors.Wrap(err, "alias")
+	}
+	*s = CreateInternalOrderBudgetTransferNotFound(unwrapped)
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s *CreateInternalOrderBudgetTransferNotFound) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *CreateInternalOrderBudgetTransferNotFound) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode encodes CreateInternalOrderBudgetTransferPreconditionFailed as json.
+func (s *CreateInternalOrderBudgetTransferPreconditionFailed) Encode(e *jx.Encoder) {
+	unwrapped := (*Problem)(s)
+
+	unwrapped.Encode(e)
+}
+
+// Decode decodes CreateInternalOrderBudgetTransferPreconditionFailed from json.
+func (s *CreateInternalOrderBudgetTransferPreconditionFailed) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode CreateInternalOrderBudgetTransferPreconditionFailed to nil")
+	}
+	var unwrapped Problem
+	if err := func() error {
+		if err := unwrapped.Decode(d); err != nil {
+			return err
+		}
+		return nil
+	}(); err != nil {
+		return errors.Wrap(err, "alias")
+	}
+	*s = CreateInternalOrderBudgetTransferPreconditionFailed(unwrapped)
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s *CreateInternalOrderBudgetTransferPreconditionFailed) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *CreateInternalOrderBudgetTransferPreconditionFailed) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode encodes CreateInternalOrderBudgetTransferPreconditionRequired as json.
+func (s *CreateInternalOrderBudgetTransferPreconditionRequired) Encode(e *jx.Encoder) {
+	unwrapped := (*Problem)(s)
+
+	unwrapped.Encode(e)
+}
+
+// Decode decodes CreateInternalOrderBudgetTransferPreconditionRequired from json.
+func (s *CreateInternalOrderBudgetTransferPreconditionRequired) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode CreateInternalOrderBudgetTransferPreconditionRequired to nil")
+	}
+	var unwrapped Problem
+	if err := func() error {
+		if err := unwrapped.Decode(d); err != nil {
+			return err
+		}
+		return nil
+	}(); err != nil {
+		return errors.Wrap(err, "alias")
+	}
+	*s = CreateInternalOrderBudgetTransferPreconditionRequired(unwrapped)
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s *CreateInternalOrderBudgetTransferPreconditionRequired) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *CreateInternalOrderBudgetTransferPreconditionRequired) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode encodes CreateInternalOrderBudgetTransferUnprocessableEntity as json.
+func (s *CreateInternalOrderBudgetTransferUnprocessableEntity) Encode(e *jx.Encoder) {
+	unwrapped := (*Problem)(s)
+
+	unwrapped.Encode(e)
+}
+
+// Decode decodes CreateInternalOrderBudgetTransferUnprocessableEntity from json.
+func (s *CreateInternalOrderBudgetTransferUnprocessableEntity) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode CreateInternalOrderBudgetTransferUnprocessableEntity to nil")
+	}
+	var unwrapped Problem
+	if err := func() error {
+		if err := unwrapped.Decode(d); err != nil {
+			return err
+		}
+		return nil
+	}(); err != nil {
+		return errors.Wrap(err, "alias")
+	}
+	*s = CreateInternalOrderBudgetTransferUnprocessableEntity(unwrapped)
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s *CreateInternalOrderBudgetTransferUnprocessableEntity) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *CreateInternalOrderBudgetTransferUnprocessableEntity) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
 // Encode encodes CreateInternalOrderForbidden as json.
 func (s *CreateInternalOrderForbidden) Encode(e *jx.Encoder) {
 	unwrapped := (*Problem)(s)
@@ -169712,6 +169940,14 @@ func (s *InternalOrderAnnualBudget) encodeFields(e *jx.Encoder) {
 		s.Returns.Encode(e)
 	}
 	{
+		e.FieldStart("transfers_in")
+		s.TransfersIn.Encode(e)
+	}
+	{
+		e.FieldStart("transfers_out")
+		s.TransfersOut.Encode(e)
+	}
+	{
 		e.FieldStart("actual")
 		s.Actual.Encode(e)
 	}
@@ -169737,17 +169973,19 @@ func (s *InternalOrderAnnualBudget) encodeFields(e *jx.Encoder) {
 	}
 }
 
-var jsonFieldsNameOfInternalOrderAnnualBudget = [10]string{
-	0: "fiscal_year",
-	1: "budget",
-	2: "original",
-	3: "supplements",
-	4: "returns",
-	5: "actual",
-	6: "remaining",
-	7: "exceeded",
-	8: "consumed_percent",
-	9: "availability",
+var jsonFieldsNameOfInternalOrderAnnualBudget = [12]string{
+	0:  "fiscal_year",
+	1:  "budget",
+	2:  "original",
+	3:  "supplements",
+	4:  "returns",
+	5:  "transfers_in",
+	6:  "transfers_out",
+	7:  "actual",
+	8:  "remaining",
+	9:  "exceeded",
+	10: "consumed_percent",
+	11: "availability",
 }
 
 // Decode decodes InternalOrderAnnualBudget from json.
@@ -169811,8 +170049,28 @@ func (s *InternalOrderAnnualBudget) Decode(d *jx.Decoder) error {
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"returns\"")
 			}
-		case "actual":
+		case "transfers_in":
 			requiredBitSet[0] |= 1 << 5
+			if err := func() error {
+				if err := s.TransfersIn.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"transfers_in\"")
+			}
+		case "transfers_out":
+			requiredBitSet[0] |= 1 << 6
+			if err := func() error {
+				if err := s.TransfersOut.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"transfers_out\"")
+			}
+		case "actual":
+			requiredBitSet[0] |= 1 << 7
 			if err := func() error {
 				if err := s.Actual.Decode(d); err != nil {
 					return err
@@ -169822,7 +170080,7 @@ func (s *InternalOrderAnnualBudget) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"actual\"")
 			}
 		case "remaining":
-			requiredBitSet[0] |= 1 << 6
+			requiredBitSet[1] |= 1 << 0
 			if err := func() error {
 				if err := s.Remaining.Decode(d); err != nil {
 					return err
@@ -169832,7 +170090,7 @@ func (s *InternalOrderAnnualBudget) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"remaining\"")
 			}
 		case "exceeded":
-			requiredBitSet[0] |= 1 << 7
+			requiredBitSet[1] |= 1 << 1
 			if err := func() error {
 				v, err := d.Bool()
 				s.Exceeded = bool(v)
@@ -169874,7 +170132,7 @@ func (s *InternalOrderAnnualBudget) Decode(d *jx.Decoder) error {
 	var failures []validate.FieldError
 	for i, mask := range [2]uint8{
 		0b11111111,
-		0b00000000,
+		0b00000011,
 	} {
 		if result := (requiredBitSet[i] & mask) ^ mask; result != 0 {
 			// Mask only required fields and check equality to mask using XOR.
@@ -170750,6 +171008,18 @@ func (s *InternalOrderBudget) encodeFields(e *jx.Encoder) {
 		}
 	}
 	{
+		if s.TransfersIn.Set {
+			e.FieldStart("transfers_in")
+			s.TransfersIn.Encode(e)
+		}
+	}
+	{
+		if s.TransfersOut.Set {
+			e.FieldStart("transfers_out")
+			s.TransfersOut.Encode(e)
+		}
+	}
+	{
 		e.FieldStart("actual")
 		s.Actual.Encode(e)
 	}
@@ -170805,7 +171075,7 @@ func (s *InternalOrderBudget) encodeFields(e *jx.Encoder) {
 	}
 }
 
-var jsonFieldsNameOfInternalOrderBudget = [18]string{
+var jsonFieldsNameOfInternalOrderBudget = [20]string{
 	0:  "internal_order_id",
 	1:  "internal_order_code",
 	2:  "internal_order_name",
@@ -170815,15 +171085,17 @@ var jsonFieldsNameOfInternalOrderBudget = [18]string{
 	6:  "original",
 	7:  "supplements",
 	8:  "returns",
-	9:  "actual",
-	10: "remaining",
-	11: "exceeded",
-	12: "consumed_percent",
-	13: "availability_control",
-	14: "availability",
-	15: "annual_budgets",
-	16: "updated_at",
-	17: "updated_by",
+	9:  "transfers_in",
+	10: "transfers_out",
+	11: "actual",
+	12: "remaining",
+	13: "exceeded",
+	14: "consumed_percent",
+	15: "availability_control",
+	16: "availability",
+	17: "annual_budgets",
+	18: "updated_at",
+	19: "updated_by",
 }
 
 // Decode decodes InternalOrderBudget from json.
@@ -170935,8 +171207,28 @@ func (s *InternalOrderBudget) Decode(d *jx.Decoder) error {
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"returns\"")
 			}
+		case "transfers_in":
+			if err := func() error {
+				s.TransfersIn.Reset()
+				if err := s.TransfersIn.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"transfers_in\"")
+			}
+		case "transfers_out":
+			if err := func() error {
+				s.TransfersOut.Reset()
+				if err := s.TransfersOut.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"transfers_out\"")
+			}
 		case "actual":
-			requiredBitSet[1] |= 1 << 1
+			requiredBitSet[1] |= 1 << 3
 			if err := func() error {
 				if err := s.Actual.Decode(d); err != nil {
 					return err
@@ -170956,7 +171248,7 @@ func (s *InternalOrderBudget) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"remaining\"")
 			}
 		case "exceeded":
-			requiredBitSet[1] |= 1 << 3
+			requiredBitSet[1] |= 1 << 5
 			if err := func() error {
 				v, err := d.Bool()
 				s.Exceeded = bool(v)
@@ -171045,7 +171337,7 @@ func (s *InternalOrderBudget) Decode(d *jx.Decoder) error {
 	var failures []validate.FieldError
 	for i, mask := range [3]uint8{
 		0b00011111,
-		0b00001010,
+		0b00101000,
 		0b00000000,
 	} {
 		if result := (requiredBitSet[i] & mask) ^ mask; result != 0 {
@@ -171124,6 +171416,24 @@ func (s *InternalOrderBudgetChange) encodeFields(e *jx.Encoder) {
 		}
 	}
 	{
+		if s.TransferID.Set {
+			e.FieldStart("transfer_id")
+			s.TransferID.Encode(e)
+		}
+	}
+	{
+		if s.CounterpartInternalOrderID.Set {
+			e.FieldStart("counterpart_internal_order_id")
+			s.CounterpartInternalOrderID.Encode(e)
+		}
+	}
+	{
+		if s.CounterpartInternalOrderCode.Set {
+			e.FieldStart("counterpart_internal_order_code")
+			s.CounterpartInternalOrderCode.Encode(e)
+		}
+	}
+	{
 		if s.BudgetBefore.Set {
 			e.FieldStart("budget_before")
 			s.BudgetBefore.Encode(e)
@@ -171169,20 +171479,23 @@ func (s *InternalOrderBudgetChange) encodeFields(e *jx.Encoder) {
 	}
 }
 
-var jsonFieldsNameOfInternalOrderBudgetChange = [13]string{
+var jsonFieldsNameOfInternalOrderBudgetChange = [16]string{
 	0:  "id",
 	1:  "internal_order_id",
 	2:  "version",
 	3:  "kind",
 	4:  "fiscal_year",
-	5:  "budget_before",
-	6:  "budget",
-	7:  "change",
-	8:  "availability_control",
-	9:  "annual_budgets",
-	10: "text",
-	11: "created_at",
-	12: "created_by",
+	5:  "transfer_id",
+	6:  "counterpart_internal_order_id",
+	7:  "counterpart_internal_order_code",
+	8:  "budget_before",
+	9:  "budget",
+	10: "change",
+	11: "availability_control",
+	12: "annual_budgets",
+	13: "text",
+	14: "created_at",
+	15: "created_by",
 }
 
 // Decode decodes InternalOrderBudgetChange from json.
@@ -171252,6 +171565,36 @@ func (s *InternalOrderBudgetChange) Decode(d *jx.Decoder) error {
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"fiscal_year\"")
 			}
+		case "transfer_id":
+			if err := func() error {
+				s.TransferID.Reset()
+				if err := s.TransferID.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"transfer_id\"")
+			}
+		case "counterpart_internal_order_id":
+			if err := func() error {
+				s.CounterpartInternalOrderID.Reset()
+				if err := s.CounterpartInternalOrderID.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"counterpart_internal_order_id\"")
+			}
+		case "counterpart_internal_order_code":
+			if err := func() error {
+				s.CounterpartInternalOrderCode.Reset()
+				if err := s.CounterpartInternalOrderCode.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"counterpart_internal_order_code\"")
+			}
 		case "budget_before":
 			if err := func() error {
 				s.BudgetBefore.Reset()
@@ -171263,7 +171606,7 @@ func (s *InternalOrderBudgetChange) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"budget_before\"")
 			}
 		case "budget":
-			requiredBitSet[0] |= 1 << 6
+			requiredBitSet[1] |= 1 << 1
 			if err := func() error {
 				if err := s.Budget.Decode(d); err != nil {
 					return err
@@ -171273,7 +171616,7 @@ func (s *InternalOrderBudgetChange) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"budget\"")
 			}
 		case "change":
-			requiredBitSet[0] |= 1 << 7
+			requiredBitSet[1] |= 1 << 2
 			if err := func() error {
 				if err := s.Change.Decode(d); err != nil {
 					return err
@@ -171320,7 +171663,7 @@ func (s *InternalOrderBudgetChange) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"text\"")
 			}
 		case "created_at":
-			requiredBitSet[1] |= 1 << 3
+			requiredBitSet[1] |= 1 << 6
 			if err := func() error {
 				v, err := json.DecodeDateTime(d)
 				s.CreatedAt = v
@@ -171332,7 +171675,7 @@ func (s *InternalOrderBudgetChange) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"created_at\"")
 			}
 		case "created_by":
-			requiredBitSet[1] |= 1 << 4
+			requiredBitSet[1] |= 1 << 7
 			if err := func() error {
 				v, err := json.DecodeUUID(d)
 				s.CreatedBy = v
@@ -171353,8 +171696,8 @@ func (s *InternalOrderBudgetChange) Decode(d *jx.Decoder) error {
 	// Validate required fields.
 	var failures []validate.FieldError
 	for i, mask := range [2]uint8{
-		0b11001111,
-		0b00011000,
+		0b00001111,
+		0b11000110,
 	} {
 		if result := (requiredBitSet[i] & mask) ^ mask; result != 0 {
 			// Mask only required fields and check equality to mask using XOR.
@@ -171681,6 +172024,260 @@ func (s *InternalOrderBudgetChangePage) MarshalJSON() ([]byte, error) {
 
 // UnmarshalJSON implements stdjson.Unmarshaler.
 func (s *InternalOrderBudgetChangePage) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode implements json.Marshaler.
+func (s *InternalOrderBudgetTransfer) Encode(e *jx.Encoder) {
+	e.ObjStart()
+	s.encodeFields(e)
+	e.ObjEnd()
+}
+
+// encodeFields encodes fields.
+func (s *InternalOrderBudgetTransfer) encodeFields(e *jx.Encoder) {
+	{
+		e.FieldStart("sending")
+		s.Sending.Encode(e)
+	}
+	{
+		e.FieldStart("receiving")
+		s.Receiving.Encode(e)
+	}
+}
+
+var jsonFieldsNameOfInternalOrderBudgetTransfer = [2]string{
+	0: "sending",
+	1: "receiving",
+}
+
+// Decode decodes InternalOrderBudgetTransfer from json.
+func (s *InternalOrderBudgetTransfer) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode InternalOrderBudgetTransfer to nil")
+	}
+	var requiredBitSet [1]uint8
+
+	if err := d.ObjBytes(func(d *jx.Decoder, k []byte) error {
+		switch string(k) {
+		case "sending":
+			requiredBitSet[0] |= 1 << 0
+			if err := func() error {
+				if err := s.Sending.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"sending\"")
+			}
+		case "receiving":
+			requiredBitSet[0] |= 1 << 1
+			if err := func() error {
+				if err := s.Receiving.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"receiving\"")
+			}
+		default:
+			return d.Skip()
+		}
+		return nil
+	}); err != nil {
+		return errors.Wrap(err, "decode InternalOrderBudgetTransfer")
+	}
+	// Validate required fields.
+	var failures []validate.FieldError
+	for i, mask := range [1]uint8{
+		0b00000011,
+	} {
+		if result := (requiredBitSet[i] & mask) ^ mask; result != 0 {
+			// Mask only required fields and check equality to mask using XOR.
+			//
+			// If XOR result is not zero, result is not equal to expected, so some fields are missed.
+			// Bits of fields which would be set are actually bits of missed fields.
+			missed := bits.OnesCount8(result)
+			for bitN := 0; bitN < missed; bitN++ {
+				bitIdx := bits.TrailingZeros8(result)
+				fieldIdx := i*8 + bitIdx
+				var name string
+				if fieldIdx < len(jsonFieldsNameOfInternalOrderBudgetTransfer) {
+					name = jsonFieldsNameOfInternalOrderBudgetTransfer[fieldIdx]
+				} else {
+					name = strconv.Itoa(fieldIdx)
+				}
+				failures = append(failures, validate.FieldError{
+					Name:  name,
+					Error: validate.ErrFieldRequired,
+				})
+				// Reset bit.
+				result &^= 1 << bitIdx
+			}
+		}
+	}
+	if len(failures) > 0 {
+		return &validate.Error{Fields: failures}
+	}
+
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s *InternalOrderBudgetTransfer) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *InternalOrderBudgetTransfer) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode implements json.Marshaler.
+func (s *InternalOrderBudgetTransferCreate) Encode(e *jx.Encoder) {
+	e.ObjStart()
+	s.encodeFields(e)
+	e.ObjEnd()
+}
+
+// encodeFields encodes fields.
+func (s *InternalOrderBudgetTransferCreate) encodeFields(e *jx.Encoder) {
+	{
+		e.FieldStart("receiving_internal_order_id")
+		json.EncodeUUID(e, s.ReceivingInternalOrderID)
+	}
+	{
+		if s.FiscalYear.Set {
+			e.FieldStart("fiscal_year")
+			s.FiscalYear.Encode(e)
+		}
+	}
+	{
+		e.FieldStart("amount")
+		s.Amount.Encode(e)
+	}
+	{
+		if s.Text.Set {
+			e.FieldStart("text")
+			s.Text.Encode(e)
+		}
+	}
+}
+
+var jsonFieldsNameOfInternalOrderBudgetTransferCreate = [4]string{
+	0: "receiving_internal_order_id",
+	1: "fiscal_year",
+	2: "amount",
+	3: "text",
+}
+
+// Decode decodes InternalOrderBudgetTransferCreate from json.
+func (s *InternalOrderBudgetTransferCreate) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode InternalOrderBudgetTransferCreate to nil")
+	}
+	var requiredBitSet [1]uint8
+
+	if err := d.ObjBytes(func(d *jx.Decoder, k []byte) error {
+		switch string(k) {
+		case "receiving_internal_order_id":
+			requiredBitSet[0] |= 1 << 0
+			if err := func() error {
+				v, err := json.DecodeUUID(d)
+				s.ReceivingInternalOrderID = v
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"receiving_internal_order_id\"")
+			}
+		case "fiscal_year":
+			if err := func() error {
+				s.FiscalYear.Reset()
+				if err := s.FiscalYear.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"fiscal_year\"")
+			}
+		case "amount":
+			requiredBitSet[0] |= 1 << 2
+			if err := func() error {
+				if err := s.Amount.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"amount\"")
+			}
+		case "text":
+			if err := func() error {
+				s.Text.Reset()
+				if err := s.Text.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"text\"")
+			}
+		default:
+			return errors.Errorf("unexpected field %q", k)
+		}
+		return nil
+	}); err != nil {
+		return errors.Wrap(err, "decode InternalOrderBudgetTransferCreate")
+	}
+	// Validate required fields.
+	var failures []validate.FieldError
+	for i, mask := range [1]uint8{
+		0b00000101,
+	} {
+		if result := (requiredBitSet[i] & mask) ^ mask; result != 0 {
+			// Mask only required fields and check equality to mask using XOR.
+			//
+			// If XOR result is not zero, result is not equal to expected, so some fields are missed.
+			// Bits of fields which would be set are actually bits of missed fields.
+			missed := bits.OnesCount8(result)
+			for bitN := 0; bitN < missed; bitN++ {
+				bitIdx := bits.TrailingZeros8(result)
+				fieldIdx := i*8 + bitIdx
+				var name string
+				if fieldIdx < len(jsonFieldsNameOfInternalOrderBudgetTransferCreate) {
+					name = jsonFieldsNameOfInternalOrderBudgetTransferCreate[fieldIdx]
+				} else {
+					name = strconv.Itoa(fieldIdx)
+				}
+				failures = append(failures, validate.FieldError{
+					Name:  name,
+					Error: validate.ErrFieldRequired,
+				})
+				// Reset bit.
+				result &^= 1 << bitIdx
+			}
+		}
+	}
+	if len(failures) > 0 {
+		return &validate.Error{Fields: failures}
+	}
+
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s *InternalOrderBudgetTransferCreate) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *InternalOrderBudgetTransferCreate) UnmarshalJSON(data []byte) error {
 	d := jx.DecodeBytes(data)
 	return s.Decode(d)
 }

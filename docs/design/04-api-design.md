@@ -449,7 +449,16 @@ T60o a supplement or return may name a `fiscal_year`, whose budget moves
 with the overall one (409 `controlling.order_budget_annual_missing` for a
 budget without annual budgets), each change carries its kind
 (`original`, `supplement`, `return`) and the read gives each budget's
-`original`, `supplements` and `returns`.
+`original`, `supplements` and `returns`. Since T60r `POST
+/v1/internal-orders/{id}/budget-transfers` (same permissions) transfers
+an amount of the order's budget, overall or of a `fiscal_year`, to
+another order of its company (`receiving_internal_order_id`, 422
+`controlling.order_budget_invalid` otherwise) at the sending budget's
+version: the sender is refused as a return is, the receiver gains as a
+supplement does, both in one transaction; each gains a change of kind
+`transfer_out` or `transfer_in` naming the transfer and the other order,
+the answer (201) holds both, and the read gives `transfers_in` and
+`transfers_out` beside the supplements and returns.
 
 An order's settlement rule (ADR-0064 §3, T60d) is likewise a part of the
 order: `PATCH /v1/internal-orders/{id}/settlement-rule`
