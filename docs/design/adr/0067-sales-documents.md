@@ -2332,3 +2332,14 @@ the reference (from memory, for the specialist).
   its value falling: nothing new is checked (rejecting the rest of a
   blocked order with deliveries as the credit manager's decision stays in
   the credit block variants' leaf).
+- **Batch 108S's integration** (cross-lane checks): with S2j5's kept
+  promise (batch 107S) a rejection cuts the item's confirmation as a
+  lower quantity does, its later schedule line first, and promises
+  nothing for the rejected rest, which the planning run's demand
+  (`PlantRequirementsDue`, which S2n3's plan consumption reads too) no
+  longer holds (`TestRejectionCutsTheLaterLineFirst`, internal/shipping);
+  the revenue contract of an active contract follows a rejection as a
+  lower quantity (`TestContractFollowsRejectedRest`, internal/revenue).
+  A confirmed order without a plant refuses a rejection of a stock item's
+  rest as it refuses a lower quantity (422 `sales.plant_required`,
+  pre-existing; tracker leaf, src review:batch108).

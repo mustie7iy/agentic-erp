@@ -1002,7 +1002,9 @@ requirements under strategy 40, and their reduction at goods issue,
   of the material since the month's first day in the horizon (inventory's
   `PlantIssues`, the issues the forecast is of: 201, 601, 643, less their
   reversals), so what was sold and shipped this month is not planned
-  again. Orders beyond a month's plan, and stock transport orders (which
+  again; every line of a version holds the horizon's months, so the
+  month's first day read for the issues is the same for each material
+  (batch 108S's integration). Orders beyond a month's plan, and stock transport orders (which
   the review's forecast does not hold), are demand as before. The run's
   line gives `plan_quantity`, `plan_demand` (part of `demand`) and
   `order_demand` (`demand` less `plan_demand`); `run_line_plan_demand`
@@ -1034,6 +1036,19 @@ requirements under strategy 40, and their reduction at goods issue,
   `TestMRPSopPlanDemand`, `TestMRPSopPlanDemandAsOwner`. Walkthrough step
   159 (`step_sop_review`): Toronto's run with Maple's approved plan, Sally's
   order of 50 consuming 50 of the hinge's first month's 80.
+- **Batch 108S's integration** (cross-lane checks): a rejected rest of a
+  sales order item (T78f) leaves the order's quantity, so it neither
+  consumes a plan month nor is demand (`TestRejectionCutsTheLaterLineFirst`,
+  internal/shipping, reads `PlantRequirementsDue`, which the run's order
+  demand and the plan's consumption read). The plan's months are dated
+  demand like the orders', so batches 99S–106S's period lot sizes, planned
+  delivery time and order-by day, and plant status apply to them
+  unchanged: a month's plan short of stock is a weekly lot on the run's
+  day, the next month's a lot on its first day, each with its order-by
+  day, and a material whose status refuses planning at the plant has no
+  plan demand, as it has no line (`TestPlanningRunSopDemandLotsAndDelivery`,
+  internal/mrp). The replenishment agent reads such a line's proposal as
+  any other (the bullet above).
 - Left in the tracker's "later: S&OP variants": consumption across periods
   (backward and forward), plan demand per customer, planning strategies
   (make-to-order, without final assembly), other splits of a group's plan,
