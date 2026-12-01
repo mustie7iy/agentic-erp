@@ -20,6 +20,7 @@ import (
 	"github.com/mustie7iy/agentic-erp/internal/platform/pagination"
 	"github.com/mustie7iy/agentic-erp/internal/platform/problem"
 	"github.com/mustie7iy/agentic-erp/internal/platform/reqctx"
+	"github.com/mustie7iy/agentic-erp/internal/tenancy"
 )
 
 // The versions of an order's budget (ADR-0064 §3, T60h). Every change of
@@ -231,11 +232,7 @@ func (e *Endpoints) CreateInternalOrderBudgetChange(ctx context.Context, req *ge
 	if err != nil {
 		return nil, err
 	}
-	m := budgetMove{order: o, le: le.ID, currency: le.LocalCurrency, exp: exp, kind: req.Kind, amount: amount}
-	if y, ok := req.FiscalYear.Get(); ok {
-		year := int16(y) // the contract holds the year to 1900-2999
-		m.year = &year
-	}
+	m := newBudgetMove(o, le, exp, req.Kind, amount, req.FiscalYear)
 	next, err := e.moved(ctx, m, before)
 	if err != nil {
 		return nil, err
@@ -262,6 +259,18 @@ type budgetMove struct {
 	kind     string
 	amount   money.Minor
 	year     *int16
+}
+
+// newBudgetMove is the move of kind asked of order o of legal entity le,
+// whose local currency has exp digits: amount and, when the request names
+// one, the fiscal year whose budget moves with the overall one.
+func newBudgetMove(o Order, le tenancy.Entity, exp int, kind string, amount money.Minor, fiscalYear gen.OptInt32) budgetMove {
+	m := budgetMove{order: o, le: le.ID, currency: le.LocalCurrency, exp: exp, kind: kind, amount: amount}
+	if y, ok := fiscalYear.Get(); ok {
+		year := int16(y) // the contract holds the year to 1900-2999
+		m.year = &year
+	}
+	return m
 }
 
 // moved is the budget a supplement or return leaves: the overall budget

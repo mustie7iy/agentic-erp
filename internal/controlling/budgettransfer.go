@@ -107,14 +107,8 @@ func (e *Endpoints) transferSides(ctx context.Context, tx pgx.Tx, params gen.Cre
 	if err != nil {
 		return transferSide{}, transferSide{}, err
 	}
-	move := budgetMove{le: le.ID, currency: le.LocalCurrency, exp: exp, amount: amount}
-	if y, ok := req.FiscalYear.Get(); ok {
-		year := int16(y) // the contract holds the year to 1900-2999
-		move.year = &year
-	}
-	s.move, r.move = move, move
-	s.move.order, s.move.kind = sender, changeTransferOut
-	r.move.order, r.move.kind = receiver, changeTransferIn
+	s.move = newBudgetMove(sender, le, exp, changeTransferOut, amount, req.FiscalYear)
+	r.move = newBudgetMove(receiver, le, exp, changeTransferIn, amount, req.FiscalYear)
 	for _, side := range []transferSide{s, r} {
 		if err := side.budgetable(); err != nil {
 			return transferSide{}, transferSide{}, err
@@ -144,12 +138,12 @@ func (e *Endpoints) receivingOrder(ctx context.Context, tx pgx.Tx, id uuid.UUID,
 // without annual budgets for a fiscal year's transfer. Each refusal names
 // the order.
 func (s transferSide) budgetable() error {
-	which := "The sending internal order " + s.order.Code
+	which, missing := "The sending internal order "+s.order.Code, " has no budget to transfer; set its budget first."
 	if s.move.kind == changeTransferIn {
-		which = "The receiving internal order " + s.order.Code
+		which, missing = "The receiving internal order "+s.order.Code, " has no budget to receive the transfer into; set its budget first."
 	}
 	if s.before.Version == 0 {
-		return problem.Conflict("controlling.order_budget_missing", which+" has no budget to transfer; set its budget first.")
+		return problem.Conflict("controlling.order_budget_missing", which+missing)
 	}
 	if s.move.year != nil && len(s.before.Annual) == 0 {
 		return problem.Conflict("controlling.order_budget_annual_missing", fmt.Sprintf(

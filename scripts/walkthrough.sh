@@ -20654,7 +20654,7 @@ step_tax_audit_file() {
 # Rita, who reads no sales order, gets no row.
 step_sales_backlog() {
   heading "Step 168 — Open orders and backlog: an order delivered in part leaves its rest in the governed metric open_order_value, its net value less the delivered share as billing values it; nothing taken today is past due, so order_backlog holds none of it; the company's open value by customer equal to the confirmed orders' undelivered parts; without the orders' read, no row"
-  local order day q got want cents backlog
+  local order day today q got want cents asof backlog
   as sally
   day=$(company_day)
   say "Sally takes Northwind's order for 8 training kits at 12.50 CAD, 100.00 net, to be delivered today, and confirms it:"
@@ -20680,9 +20680,13 @@ step_sales_backlog() {
   api 200 '"answered from \(.source) as of \(.as_of)", (.rows[] | "  " + (map(if .value == null then "-" else "\(.value)\(if .currency then " " + .currency else "" end)" end) | join("  ")))' \
     runAnalyticsQuery -body "$q"
   cents='if . == null then "-" else (sub("\\."; "") | tonumber | tostring) end'
-  # Past due only if Maple's midnight passed since the order was taken.
+  # The answer judges past due by Maple's date at its as_of, the instant
+  # it reads (RFC 3339, any offset), so the step does too: a midnight
+  # passing between the order and the query moves both alike.
+  asof='.as_of | capture("^(?<t>[0-9-]+T[0-9:]{8})(\\.[0-9]+)?(?<z>.*)$") | (.t + "Z" | fromdateiso8601) - (if .z == "Z" then 0
+    else .z | capture("^(?<s>[+-])(?<h>[0-9]{2}):(?<m>[0-9]{2})$") | (if .s == "-" then -1 else 1 end) * ((.h | tonumber) * 3600 + (.m | tonumber) * 60) end)'
   backlog=-
-  [ "$(company_day)" = "$day" ] || backlog=6250
+  [ "$(company_day "$(field "$asof")")" = "$day" ] || backlog=6250
   expect "the kits' open value and backlog, in cents" "$(field "[.rows[] | \"\(.[0].value): \(.[1].value | $cents) \(.[1].currency) \(.[2].value | $cents)\"] | join(\"; \")")" "TRAINING-KIT: 6250 CAD $backlog"
   expect "the measures' definitions" "$(field '[.definitions[].name] | join(" ")')" "open_order_value order_backlog"
   say "Maple's open orders by customer, and the same from the confirmed orders themselves: each item's net value less"
@@ -20691,9 +20695,10 @@ step_sales_backlog() {
   api 200 '"answered from \(.source) as of \(.as_of); a due day is no posting, so data through \(if .data_through == "" then "none" else .data_through end)", (.rows[] | "  " + (map(if .value == null then "-" else "\(.value)\(if .currency then " " + .currency else "" end)" end) | join("  ")))' \
     runAnalyticsQuery -body "$q"
   got=$(field "[.rows[] | \"\(.[0].value) \(.[2].value): \(.[3].value | $cents) \(.[4].value | $cents)\"] | sort | join(\"; \")")
+  today=$(company_day "$(field "$asof")")
   QUIET=1 api 200 '' listSalesOrders -p "legal_entity_id=$LE" -p status=confirmed -p page_size=200
   expect "the confirmed sales orders on one page" "$(field '.next_page_token // ""')" ""
-  want=$(jq -r --arg day "$day" '
+  want=$(jq -r --arg day "$today" '
     def cents: sub("\\."; "") | tonumber;
     def rnd: if . >= 0 then (. + 0.5 | floor) else -((-.) + 0.5 | floor) end;
     [.items[] | . as $o | ($o.requested_delivery_date // $o.order_date) as $due | $o.items[] | select(.removed_in_change == null)

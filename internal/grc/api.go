@@ -21,23 +21,26 @@ import (
 // classes).
 func (e *Endpoints) names(ctx context.Context, controls []Control, tests []Test, signOffs []SignOff) (map[uuid.UUID]Person, error) {
 	var ids []uuid.UUID
+	signers := func(s SignOff) {
+		ids = append(ids, s.SignedBy)
+		if s.WithdrawnBy != nil {
+			ids = append(ids, *s.WithdrawnBy)
+		}
+	}
 	for _, c := range controls {
 		ids = append(ids, c.OwnerID)
 		if c.LastTest != nil {
 			ids = append(ids, c.LastTest.TestedBy)
 		}
 		if c.LastSignOff != nil {
-			signOffs = append(signOffs, *c.LastSignOff)
+			signers(*c.LastSignOff) // not appended to signOffs, whose array is the caller's
 		}
 	}
 	for _, t := range tests {
 		ids = append(ids, t.TestedBy)
 	}
 	for _, s := range signOffs {
-		ids = append(ids, s.SignedBy)
-		if s.WithdrawnBy != nil {
-			ids = append(ids, *s.WithdrawnBy)
-		}
+		signers(s)
 	}
 	people, err := e.People.Named(ctx, ids)
 	if err != nil {

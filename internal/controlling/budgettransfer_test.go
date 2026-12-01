@@ -105,7 +105,7 @@ func TestInternalOrderBudgetTransfer(t *testing.T) {
 		unbudgeted := p.releasedOrder(t, "NONE")
 		for name, c := range map[string]struct{ path, body, tag, code, detail string }{
 			"to an order without a budget": {transfers, transferBody(unbudgeted, "1.00", "EUR", 0, ""), `"1"`, "controlling.order_budget_missing",
-				"The receiving internal order NONE has no budget to transfer; set its budget first."},
+				"The receiving internal order NONE has no budget to receive the transfer into; set its budget first."},
 			"from an order without a budget": {"/v1/internal-orders/" + unbudgeted + "/budget-transfers", transferBody(stand, "1.00", "EUR", 0, ""), `"0"`,
 				"controlling.order_budget_missing", "The sending internal order NONE has no budget to transfer; set its budget first."},
 			"of a year without annual budgets": {transfers, transferBody(stand, "1.00", "EUR", 2026, ""), `"1"`, "controlling.order_budget_annual_missing",

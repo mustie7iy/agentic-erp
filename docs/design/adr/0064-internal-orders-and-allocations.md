@@ -1855,6 +1855,15 @@ types beside supplements and returns.
   exists. Schema tests: `db/order_budget_transfer_test.go`
   (`TestOrderBudgetTransferRules`, `TestOrderBudgetTransfersDownRefused`),
   `TestDownsRevert`.
+- **Rolling release** (06 §6.4; noted in batch 106F's integration). While
+  a replica of the previous version still serves, it reads a transfer's
+  change, whose kind it does not know, as a plain change of the budget,
+  as it reads a `PATCH`: its read shows that order's original as the
+  budget after the transfer, and the supplements and returns before it
+  as none. The budget itself, the versions and the availability control
+  are right on both versions; the figures are read from the history
+  (`budgetfigures.go`), so the new version's read is right again as soon
+  as it serves. Nothing is written wrongly, so nothing is repaired.
 - **People only.** `x-agent: false` and on the controlling agent's never
   list (`createInternalOrderBudgetTransfer`); the permission is the
   supplement's and return's, `controlling.order.budget`, with

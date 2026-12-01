@@ -73321,7 +73321,7 @@ components:
             last_test: {$ref: "#/components/schemas/ControlTest", description: "The control's last test: the one with the latest test date, the one recorded last among several of one date. Absent while the control was never tested."}
             current_period: {type: string, pattern: "^[0-9]{4}(-(0[1-9]|1[0-2])|-Q[1-4])?$", description: "The period the control is signed off for now (ADR-0078 §14): the month (`2026-11`), quarter (`2026-Q4`) or year (`2026`) of the database's date today, by the control's frequency: a month for a control performed continuously, daily, weekly or monthly, a quarter for a quarterly one, a year for a yearly or ad hoc one.", readOnly: true}
             current_period_signed_off: {type: boolean, description: "Whether a sign-off of the control's owner stands for `current_period`.", readOnly: true}
-            last_sign_off: {$ref: "#/components/schemas/ControlSignOff", description: "The control's latest sign-off that stands (not withdrawn): the one of the latest period, the one signed last among several periods of one start. Absent while none stands."}
+            last_sign_off: {$ref: "#/components/schemas/ControlSignOff", description: "The control's latest sign-off that stands (not withdrawn): the one whose period starts latest, the one signed last among several whose periods start on the same day. Absent while none stands."}
       examples:
         - id: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5e01"
           version: 1

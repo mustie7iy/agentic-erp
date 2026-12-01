@@ -34552,8 +34552,8 @@ type Control struct {
 	CurrentPeriod string `json:"current_period"`
 	// Whether a sign-off of the control's owner stands for `current_period`.
 	CurrentPeriodSignedOff bool `json:"current_period_signed_off"`
-	// The control's latest sign-off that stands (not withdrawn): the one of the latest period, the one
-	// signed last among several periods of one start. Absent while none stands.
+	// The control's latest sign-off that stands (not withdrawn): the one whose period starts latest, the
+	// one signed last among several whose periods start on the same day. Absent while none stands.
 	LastSignOff OptControlSignOff `json:"last_sign_off"`
 }
 
