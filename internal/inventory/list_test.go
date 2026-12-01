@@ -141,7 +141,7 @@ func TestDatabaseFailures(t *testing.T) {
 			return err
 		},
 		"reverse": func(ctx context.Context) error {
-			_, err := h.ReverseMaterialDocument(ctx, gen.ReverseMaterialDocumentParams{ID: id, IfMatch: tag})
+			_, err := h.ReverseMaterialDocument(ctx, gen.OptMaterialDocumentReversal{}, gen.ReverseMaterialDocumentParams{ID: id, IfMatch: tag})
 			return err
 		},
 		"list documents": func(ctx context.Context) error {

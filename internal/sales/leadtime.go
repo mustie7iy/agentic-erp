@@ -96,6 +96,15 @@ func (lt leadTime) held(it OrderItem, rest *big.Rat) leadTime {
 	return lt.endingOn(l.Date)
 }
 
+// decides reports whether the lead time decides what an item of a
+// material with one (hasLead) confirms: the order's date reaches it, or
+// its company confirms on a later date than asked for (S2j3), so the item
+// is confirmed in full; never for an item whose unit the material lacks
+// (valued false), whose stock cannot be counted.
+func (lt leadTime) decides(hasLead, valued bool) bool {
+	return hasLead && (lt.reached || lt.later) && valued
+}
+
 // leadTimesOf are the lead times of the materials at the order's plant,
 // judged on the company's date today, each later where the date does not
 // reach it and the company confirms on a later date than asked for

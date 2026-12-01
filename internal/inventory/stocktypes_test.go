@@ -194,28 +194,33 @@ func withTransferReasons(c *config.Config) {
 // TestStockTypeReversed (S1c3): each of a pair reverses the other, both
 // ways: the reversal of a 322 is a 321 naming it, with its reason
 // described by the 322's list, and the reversal of a 321 posted on its
-// own is a 322 naming it, which requires no reason of its own; a
-// reversal is not reversed, and the stock is back as before each.
+// own is a 322 naming it, which, since S1c5, names a reason of its own,
+// the 322's, as that type requires; a reversal is not reversed, and the
+// stock is back as before each.
 func TestStockTypeReversed(t *testing.T) {
 	e := setupConfigured(t, withTransferReasons, perms...)
 	e.post(t, "561", e.item("10", "EA", nil))
 	moved := e.post(t, "322", e.item("4", "EA", map[string]any{"reason_code": "QI01"}))
 	released := e.post(t, "321", e.item("1", "EA", nil))
-	reverse := func(t *testing.T, id string) map[string]any {
+	reverse := func(t *testing.T, id, reqBody string) map[string]any {
 		t.Helper()
 		_, tag := e.Must(200, "GET", docs+"/"+id, "", "")
-		got, _ := e.Must(200, "POST", docs+"/"+id+":reverse", "", tag)
+		got, _ := e.Must(200, "POST", docs+"/"+id+":reverse", reqBody, tag)
 		return got
 	}
-	r1 := reverse(t, released["id"].(string))
-	if got, want := fmt.Sprintf("%v of %v: %s", r1["movement_type"], r1["reversal_of_number"], stockTypes(t, r1)),
-		fmt.Sprintf("322 of %v: unrestricted -1, quality_inspection 1", released["number"]); got != want {
+	_, tag := e.Must(200, "GET", docs+"/"+released["id"].(string), "", "")
+	if status, got, _ := e.Do("POST", docs+"/"+released["id"].(string)+":reverse", "", tag); status != 422 || got["code"] != "inventory.movement_reason_required" {
+		t.Errorf("the 321's reversal without the 322's required reason: got %d %v, want 422 inventory.movement_reason_required", status, got)
+	}
+	r1 := reverse(t, released["id"].(string), `{"reason_code": "QI01"}`)
+	if got, want := fmt.Sprintf("%v of %v: %s; %v", r1["movement_type"], r1["reversal_of_number"], stockTypes(t, r1), r1["reason_code"]),
+		fmt.Sprintf("322 of %v: unrestricted -1, quality_inspection 1; QI01", released["number"]); got != want {
 		t.Errorf("the 321's reversal: got %s, want %s", got, want)
 	}
 	if got := e.byType(t, e.s1, ""); got != "6 / 4 / 0" {
 		t.Errorf("stock after reversing the 321: got %s, want 6 / 4 / 0", got)
 	}
-	r2 := reverse(t, moved["id"].(string))
+	r2 := reverse(t, moved["id"].(string), "")
 	if got, want := fmt.Sprintf("%v of %v: %s; %s", r2["movement_type"], r2["reversal_of_number"], stockTypes(t, r2), reasons(t, r2)),
 		fmt.Sprintf("321 of %v: quality_inspection -4, unrestricted 4; QI01 Suspected damage; QI01 Suspected damage", moved["number"]); got != want {
 		t.Errorf("the 322's reversal: got %s, want %s", got, want)
@@ -372,7 +377,7 @@ func TestStockTypeFailures(t *testing.T) {
 			return err
 		},
 		"reverse the 322": func(ctx context.Context) error {
-			_, err := h.ReverseMaterialDocument(ctx, gen.ReverseMaterialDocumentParams{ID: id, IfMatch: tag})
+			_, err := h.ReverseMaterialDocument(ctx, gen.OptMaterialDocumentReversal{}, gen.ReverseMaterialDocumentParams{ID: id, IfMatch: tag})
 			return err
 		},
 		"stock as at a day": func(ctx context.Context) error {

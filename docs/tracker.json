@@ -6034,9 +6034,16 @@
       "c": []
      },
      {
+      "s": "D",
+      "t": "A warehouse clerk names why he reverses a goods movement: the reversal of a document a person posted (502, 562, 202, 552, 312, 302, and a transfer between stock types by its pair's other) names a reason the tenant configures for the reversal's own movement type, required where the configuration says so; the reversal's document keeps it beside its lines' original reasons, the read describes it, the list finds it, the event and audit name it, and the reversal's value and posting are unchanged",
+      "r": "S1c5 · docs/design/plan-supply-chain.md §S1c5 · ADR-0082 As built S1c5 · db/migrations/000534 · inventory.material_document.reason_code · config.ReasonMovementTypes (202, 302, 312, 502, 552, 562) · MaterialDocumentReversal.reason_code on reverseMaterialDocument · MaterialDocument.reason_code, .reason_description · listMaterialDocuments reason_code · MaterialDocumentPosted reason_code · inventory.unknown_movement_reason, inventory.movement_reason_required on reverseMaterialDocument · TestReversalReason, TestReversalReasonRefused, TestReversalReasonPostsNothing, TestReversalReasonFailures, TestReasonMovementTypes, TestMovementReasonsValid, TestStockTypeReversed, TestMaterialDocumentReasonRules, TestMaterialDocumentReasonDownRefused · walkthrough step_goods_movements (step 125)",
+      "src": "po:2026-11-17 · adr:ADR-0082",
+      "c": []
+     },
+     {
       "s": "T",
-      "t": "later: goods movement variants: production movements (with Manufacturing), material period closing, goods receipt slips, movement reasons on the movements other documents post (a purchase order's goods receipt and return, a delivery's goods issue, a customer's return into stock), a reversal's own reason, a reason that decides the account (after the plan's slices; product owner 2026-11-17; movement reasons on a person's goods movements split off as S1c2)",
-      "r": "docs/design/plan-supply-chain.md §S1c, Later; §S1c2, Later",
+      "t": "later: goods movement variants: production movements (with Manufacturing), material period closing, goods receipt slips, movement reasons on the movements other documents post (a purchase order's goods receipt and return, a delivery's goods issue, a customer's return into stock) and on their reversals (102, 123, 602), a reason per line of a reversal, a reversal's reason changed after posting, a reason that decides the account (after the plan's slices; product owner 2026-11-17; movement reasons on a person's goods movements split off as S1c2, a reversal's own reason as S1c5)",
+      "r": "docs/design/plan-supply-chain.md §S1c, Later; §S1c2, Later; §S1c5, Later",
       "src": "baseline",
       "c": []
      }
@@ -6188,9 +6195,16 @@
       "c": []
      },
      {
+      "s": "D",
+      "t": "A difference's reason named or changed when the differences are posted: the posting names an item's reason where its count named none or replaces it, from the configured reasons of the type its difference posts, never removing one; kept with the item's latest count so the 701 or 702 posted, at once or by the approval, carries it; the required-reason rule reads the final reason; the change audited with the reason it replaced and who named it",
+      "r": "S2d4 · docs/design/plan-supply-chain.md §S2d4 · ADR-0082 As built S2d4 · db/migrations/000533 · inventory.count_item.reason_code, count_item_once · internal/inventory/count_reason.go postingReasons, writeReasons · PhysicalInventoryDifferencePosting · PhysicalInventoryDifferenceReasonInput · postPhysicalInventoryDifferences · inventory.count_document.reason (audit) · inventory.unknown_item, inventory.duplicate_item, inventory.unknown_movement_reason, inventory.reason_without_difference, inventory.movement_reason_required · TestCountReasonAtPosting, TestCountReasonAtPostingRefused, TestCountReasonAtPostingRequired, TestCountReasonAtPostingDatabaseFailures, TestCountReasonAtPostingRules, TestCountReasonAtPostingAsOwner, TestDownsRevert · walkthrough step_count (step 141)",
+      "src": "po:2026-11-17 · adr:ADR-0082",
+      "c": []
+     },
+     {
       "s": "T",
-      "t": "later: difference posting variants: a recount by a new document linked to the first (SAP MI11's), a recount while differences wait for approval, approval tiers by value, a difference's reason named or changed when the differences are posted, a reason that decides the account (after the plan's slices; product owner 2026-11-17; difference reasons with the count split off as S2d3)",
-      "r": "docs/design/plan-supply-chain.md §S2d, Later; §S2d3, Later",
+      "t": "later: difference posting variants: a recount by a new document linked to the first (SAP MI11's), a recount while differences wait for approval, approval tiers by value, a posted difference's reason changed afterwards, a reason changed while the differences wait for approval, a reason that decides the account (after the plan's slices; product owner 2026-11-17; difference reasons with the count split off as S2d3, a reason named or changed at posting as S2d4)",
+      "r": "docs/design/plan-supply-chain.md §S2d, Later; §S2d3, Later; §S2d4, Later",
       "src": "baseline",
       "c": []
      },
@@ -6503,9 +6517,16 @@
       "c": []
      },
      {
+      "s": "D",
+      "t": "A quantity change keeps the promise: a change raising a confirmed item's quantity keeps what it was promised, each schedule line on its day, and checks only the rest (the quantity added, with what the last check left unconfirmed) by the existing rules, the stock beyond the promise first, then the lead time, a later line of its own where the company confirms later; a cut takes the latest line first, never below what is delivered; a change of quantity and date together never moves a promise later",
+      "r": "S2j5 · docs/design/plan-supply-chain.md §S2j5 · ADR-0082 As built S2j5 · changeSalesOrder (description) · SalesOrderItem.schedule_lines, lead_time_date (descriptions) · sales keptPromise, rest, joined, redated · TestQuantityChangeKeepsThePromise, TestKeptPromiseInAUnitTheMaterialLacks, TestConfirmOnTheLeadTime, TestRaiseKeepsThePromise, TestRaiseOnALaterDay, TestRaiseAndRedate, TestLaterConfirmationOfUnrestrictedStock · walkthrough step_available_to_promise (quantity_kept, step 150)",
+      "src": "po:2026-11-30 · adr:ADR-0082",
+      "c": []
+     },
+     {
       "s": "T",
-      "t": "later: ATP variants: back-order processing, product allocation, global ATP across plants, planned receipts in the check, a recheck when stock arrives sooner, expired batches left out of the stock the check counts, an order without a requested date confirmed later, a delivery due list by schedule line, schedule lines on the order's output and events, the lead time from planned delivery and goods receipt processing times, working-day calendars (after the plan's slices; product owner 2026-11-17; checking with the replenishment lead time split off as S2j2, confirmation on a later date than asked for as S2j3, a recheck on a changed requested date as S2j4)",
-      "r": "docs/design/plan-supply-chain.md §S2j, Later; §S2j2, Later; §S2j3, Later; §S2j4, Later",
+      "t": "later: ATP variants: back-order processing, product allocation, global ATP across plants, planned receipts in the check, a recheck when stock arrives sooner, expired batches left out of the stock the check counts, an order without a requested date confirmed later, a delivery due list by schedule line, schedule lines on the order's output and events, the lead time from planned delivery and goods receipt processing times, working-day calendars, a third schedule line (more than one part on the lead time per item: a raised item's added quantity confirmed later on another day than its later line, or later beside a part in time; a migration and a contract change beyond an additive one) (after the plan's slices; product owner 2026-11-17; checking with the replenishment lead time split off as S2j2, confirmation on a later date than asked for as S2j3, a recheck on a changed requested date as S2j4, a quantity change keeping the promise as S2j5)",
+      "r": "docs/design/plan-supply-chain.md §S2j, Later; §S2j2, Later; §S2j3, Later; §S2j4, Later; §S2j5, Later",
       "src": "baseline",
       "c": []
      }

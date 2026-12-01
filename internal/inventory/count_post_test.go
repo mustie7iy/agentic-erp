@@ -258,7 +258,7 @@ func TestDifferencesWithoutPolicy(t *testing.T) {
 	h := endpoints(t)
 	h.Requests = noApproval{}
 	err := e.inRequest(t, func(ctx context.Context) error {
-		_, err := h.PostDifferences(ctx, id, func(inventory.CountDocument) error { return nil })
+		_, err := h.PostDifferences(ctx, id, func(inventory.CountDocument) error { return nil }, nil)
 		return err
 	})
 	if err == nil || !strings.Contains(err.Error(), "asks no approval") {

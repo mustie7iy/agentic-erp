@@ -518,7 +518,7 @@ describes it, the list finds documents by it and the event names it.
   filter and on MaterialDocumentPosted's lines; 422
   `inventory.unknown_movement_reason`, `inventory.movement_reason_required`;
   migration 000507 (`inventory.movement.reason_code`). A reversal carries
-  its original's reasons and names none of its own.
+  its original's reasons and names none of its own (its own since S1c5).
 - **Walkthrough:** extends `step_goods_movements` (step 125).
 - **Acceptance:** without the section nothing changes; a scrapping of a
   type that requires a reason is refused without one and with a reason it
@@ -530,12 +530,43 @@ describes it, the list finds documents by it and the event names it.
   procurement's goods movement stores its items itself, and a reason
   required of a 122 would bind its stock items alone), a delivery's goods
   issue (601), a customer's return into stock (653, sales' return receipt,
-  whose returns order has its own reason); a reversal's own reason; a
+  whose returns order has its own reason); a reversal's own reason (S1c5); a
   reason that decides the account posted to; reasons by plant; a count's
   difference reasons (another leaf).
 - **Integration** (batch 100S): beside S1a4's materials section and
   S2b5's partial goods issue, ADR-0082 As built S1c2 ("With S1a4 and
   S2b5").
+
+### S1c5 A reversal's own reason (goods movement variants, the next item)
+
+**Capability.** A warehouse clerk names why he reverses a goods movement:
+the reversal of a document a person posted names a reason the tenant
+configures for the reversal's movement type, required where the
+configuration says so; the reversal's document keeps it beside its
+lines' original reasons, the read describes it, the list finds it and
+the event names it.
+
+- **Adds** (lane revreason, batch 107S, 2026-11-30; the tracker's "later:
+  goods movement variants" split; decided by default, ADR-0082 As built
+  S1c5): the reversal types 202, 302, 312, 502, 552 and 562 in the
+  configuration's `inventory.movement_types` (a stock type pair's other
+  is there already); `reverseMaterialDocument`'s optional body
+  `MaterialDocumentReversal` with `reason_code`; `reason_code` and
+  `reason_description` on the material document, `reason_code` on
+  MaterialDocumentPosted and in `listMaterialDocuments`' filter; 422
+  `inventory.unknown_movement_reason`, `inventory.movement_reason_required`
+  on the reversal; migration 000534
+  (`inventory.material_document.reason_code`).
+- **Walkthrough:** extends `step_goods_movements` (step 125).
+- **Acceptance:** a scrapping's reversal of a type that requires a reason
+  is refused without one and with one of another type, and posts with
+  one; the document names it, its line keeps the scrapping's; the list by
+  it finds the reversal; without a reason and none required the reversal
+  names none of its own; its value and posting are the same as without
+  one.
+- **Later:** a reason on the reversals other documents post (102, 123,
+  602), a reason per line of a reversal, a reversal's reason changed after
+  posting, a reason that decides the account.
 
 ### S1c3 Stock types (stock variants, first slice)
 
@@ -1383,6 +1414,33 @@ posts keeps it, and the inventory controller finds the counts by it.
   value (product owner), a recount by a new document linked to the
   first, a recount while differences wait for approval.
 
+### S2d4 A difference's reason named at posting (difference posting variants, third slice)
+
+**Capability.** The inventory controller posting a count's differences
+names the reason of a difference its count named none for, or replaces
+the count's, from the same configured list; the 701 or 702 posted, now
+or after the approval, carries it, and the change is audited with the
+reason it replaced.
+
+- **Adds** (lane diffreason, 2026-11-30; the tracker's "later:
+  difference posting variants" split, its reason at posting; decided by
+  default, ADR-0082 As built S2d4): an optional body on
+  `:postDifferences` (`items[]` of `item_no` and `reason_code`), checked
+  as a count's reason (422 `inventory.unknown_movement_reason`,
+  `inventory.reason_without_difference`, `inventory.unknown_item`,
+  `inventory.duplicate_item`), kept with the item's latest count
+  (`count_item_once` widened, migration 000533), the required-reason rule
+  reading the final reason (422 `inventory.movement_reason_required`);
+  audited as `inventory.count_document.reason` with the former reason.
+- **Walkthrough:** extends `step_count` (step 141). **Acceptance:** a
+  gain's reason named at posting is shown on the document, kept while it
+  waits for approval and carried onto the approved 701's line; a loss's
+  reason named on a gain is refused.
+- **Later:** a posted difference's reason changed afterwards, a reason
+  changed while the differences wait for approval, a reason that decides
+  the account, approval tiers by value, a recount by a new document
+  linked to the first, a recount while differences wait for approval.
+
 ### S2e Count planning agent
 
 **Capability.** A recommending agent (ADR-0072) proposes the materials to
@@ -1936,6 +1994,37 @@ reaches it.
   refuses for sales is checked again on a date change as before (only
   new items are refused); a promise can rest on an expired batch's stock
   (ADR-0082 As built S2j4).
+
+#### S2j5 A quantity change keeps the promise (ATP variants, fourth slice)
+
+**Capability.** A sales clerk raises a confirmed order item's quantity
+and the customer keeps the dates already promised: only the quantity
+added is checked, and where the plant cannot have it on the requested
+date it gets a schedule line of its own; a cut takes the latest line
+first (product owner 2026-11-30).
+
+- **Adds** (lane atpqty, 2026-11-30; the tracker's "later: ATP variants"
+  split, its fourth item; the product owner's rule, the rest decided by
+  default, ADR-0082 As built S2j5): no field, no migration;
+  `changeSalesOrder` keeps an item's confirmation and its part on the
+  lead time on its day up to the new quantity, a cut taken off the part
+  on the lead time first, and checks only the rest (the quantity added
+  and what the last check left unconfirmed) by the existing rules, from
+  the stock beyond the item's promise, then on the lead time, joining the
+  item's part on it where that part is on the same footing and left
+  unconfirmed where it would need a second. A change of quantity and date
+  together keeps the promise so too; a change of the date alone keeps
+  S2j4's rule.
+- **Walkthrough:** extends `step_available_to_promise`
+  (`quantity_kept`). **Acceptance:** an order confirmed from stock on its
+  requested date, stock moved into quality inspection, raised: the
+  promised quantity still on its date and the added quantity on a later
+  line of its own; cut: the later line takes the cut.
+- **Later:** a third schedule line (more than one part on the lead time
+  per item), a later line brought forward as stock arrives (back-order
+  processing), planned receipts in the check.
+- **As built** (2026-11-30): ADR-0082 As built S2j5, walkthrough step
+  150.
 
 ### S2k MRP net requirements
 
@@ -2597,6 +2686,11 @@ S2a–S2d, S2o and S2p (twelve).
   movement type 701 or 702 (MSEG-GRUND), the reasons of 701 and 702 kept
   per movement type in T157D, and the movement type's field selection
   making it required — all from memory.
+- For S2d4: the reason for an inventory difference entered or changed
+  when the differences are posted (MI07, and MI20's posting of a
+  difference list), replacing the one entered with the count, kept on the
+  count item (ISEG-GRUND), and the poster able to change it — all from
+  memory.
 - For S2s: SAP GTS's sanctioned party list screening and its legal
   control blocking a feeder system's delivery for goods issue until GTS
   releases it, the release of a blocked document done in GTS, and GTS

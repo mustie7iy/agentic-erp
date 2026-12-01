@@ -447,7 +447,8 @@ the product owner).
   posts take reasons (201, 301, 311, 501, 551, 561:
   `config.ReasonMovementTypes`, which `TestReasonMovementTypes` holds to
   inventory's `movementType.byPerson`; since S2d3 also a count's 701 and
-  702); a reversal type takes none.
+  702); a reversal type takes none (until S1c5, which gives the
+  reversal types of these their own).
   Validated with the document (`validator.inventory`); a required type
   has at least one reason.
 - **Governed as the neighbouring lists**: the section is tier 2,
@@ -482,9 +483,10 @@ the product owner).
 - **A reversal carries its original's reasons** (decided by default: the
   reversal undoes the original, and the list by a reason then finds both;
   SAP's reversal takes the original item's reason over, from memory) and
-  names none of its own; a type's `reason_required` does not bind it. Its
+  names none of its own; a type's `reason_required` does not bind it
+  (S1c5 since: a reversal may name its own, which its type may require). Its
   lines' descriptions come from the original type's list
-  (`Document.reasonType`).
+  (`Document.originalType`).
 - People only: `createMaterialDocument` is `x-agent: false` already; no
   new operation.
 - Walkthrough step 125, `step_goods_movements`, extended
@@ -495,7 +497,7 @@ the product owner).
 - **Not built** (plan §S1c2, Later): reasons on the movements other
   documents post (101 and 122, which procurement's goods movement posts and
   whose non-stock items never reach inventory; 601; 653, whose returns
-  order has a reason of its own), a reversal's own reason, a reason that
+  order has a reason of its own), a reversal's own reason (S1c5), a reason that
   decides the account, reasons by plant.
 - **With S1a4 and S2b5** (batch 100S integration). The configuration's
   `inventory` section sits beside S1a4's `materials` section in
@@ -691,6 +693,88 @@ owner; SAP facts from memory, on the specialist list).
   inspection is not the planning run's (`TestPlanningRunUnrestrictedStock`),
   and a proposal for the material still carries its order-by day
   (`TestPlanningRunInspectionStockWithPlannedDelivery`).
+
+### S1c5: a reversal's own reason (2026-11-30)
+
+One item of the plan's "later: goods movement variants" (plan §S1c5;
+batch 107S, lane revreason; decided by default where nothing above
+settles it, each listed for the product owner; SAP facts from memory, on
+the specialist list).
+
+- **Found first.** Inventory's own reversal (`Reverse`,
+  `reverseMaterialDocument`) reverses the documents a person posts: 501,
+  561, 201, 551, 311, 301 by 502, 562, 202, 552, 312, 302, and the six
+  transfers between stock types by the other of their pair (S1c3). The
+  others are refused as before (a purchase order's goods receipt and
+  return, a delivery's goods issue, a stock transport order's, a
+  customer's return, a count's differences): their reversals are posted
+  by the documents that own them, and their reasons stay in the leaf. A
+  reversal carried its original's reasons line by line (S1c2) and named
+  none of its own; the configuration took no reversal type, so a
+  "reason required" bound a reversal only through a stock type pair's
+  other, and not even then (`TestStockTypeReversed`: a 321's reversal, a
+  322, posted without the 322's required reason).
+- **The configuration takes the reversal types** of the types a person
+  posts (202, 302, 312, 502, 552, 562; `config.ReasonMovementTypes`,
+  which `TestReasonMovementTypes` holds to the forward types' reversals),
+  by the same rules, section and governance as S1c2's: a reason of a
+  reversal type is a reason of that type, as SAP's T157D is per movement
+  type, a reversal type included (from memory). A delivery's 602, a
+  goods receipt's 102 and a return's 123 take none.
+- **The reversal names one of its own** (`reverseMaterialDocument`'s new
+  optional body, `MaterialDocumentReversal.reason_code`): a reason of the
+  reversal's own movement type (a 322's when it reverses a 321), refused
+  otherwise (422 `inventory.unknown_movement_reason`, the original's
+  reason included, which is of another type), and required when that
+  type requires one (422 `inventory.movement_reason_required`), each
+  naming `reason_code`, checked by S1c2's `movementReason` after the
+  If-Match and the refusals of what is not reversed here, before the
+  stock and valuations are locked. Without one, and none required, the
+  reversal names none of its own, and its lines keep their original's
+  as before (today's copy kept, on the lines alone). Since S1c5 a
+  type pair's other binds the reversal by its `reason_required`: a 321
+  is reversed with a 322 reason where 322 requires one (a change from
+  S1c3, `TestStockTypeReversed`).
+- **Kept by the document, not its lines** (migration 000534:
+  `inventory.material_document.reason_code`, its format a CHECK,
+  `material_document_reason_code_check`, and only on a reversal,
+  `material_document_reason_reversal`, with their schema tests and the
+  down's refusal; 03-data-model §3.35). Decided by default: the lines
+  keep their original's reasons, as S1c2 built (each line says why the
+  stock it reverses moved), and the document says why it was reversed,
+  so neither replaces the other and a line's description is always of
+  its original type's list (`reasonDescription` takes the type: the
+  original's for a line, the reversal's own for the document). SAP keeps
+  the reversal item's reason on MSEG (from memory): one reason per
+  reversal here, since a document is reversed as a whole.
+- **Read, list, event, audit.** `MaterialDocument.reason_code` and
+  `reason_description` (the active configuration's description of the
+  reversal type's reason); `listMaterialDocuments`' `reason_code` finds
+  a reversal by its own reason too; MaterialDocumentPosted carries
+  `reason_code` (the code alone, not required, ADR-0041), as does the
+  `inventory.material_document.reverse` audit record.
+- **It posts nothing.** The reversal's lines are valued and posted as
+  without a reason (`TestReversalReasonPostsNothing`: two equal
+  scrappings reversed, one naming a reason, post the same entry); a
+  reason that decides the account stays in the leaf (a money rule).
+- **People only**, as before: `reverseMaterialDocument` is
+  `x-agent: false` and the count planning and demand agents' never
+  lists name it (`internal/countagent`, `internal/demandagent`); no
+  permission is added (`inventory.movement.post`).
+- Tests: `TestReversalReason`, `TestReversalReasonRefused`,
+  `TestReversalReasonPostsNothing`, `TestReversalReasonFailures`,
+  `TestReasonMovementTypes`, `TestMovementReasonsValid`,
+  `TestStockTypeReversed`; db `TestMaterialDocumentReasonRules`,
+  `TestMaterialDocumentReasonDownRefused`.
+- Walkthrough step 125 (`movement_reasons`): the scrapping's reversal
+  (552) given 0010 Usable after all, required, in the same governed
+  change; the reversal without it refused, with it posted, naming it
+  beside its line's 0001; the list by 0010 finds the reversal alone.
+- **Not built** (plan §S1c5, Later): a reason on the reversals other
+  documents post (a goods receipt's 102 and a return's 123 through
+  procurement, a delivery's 602 through shipping), a reason per line of
+  a reversal, a reversal's reason changed after posting, a reason that
+  decides the account.
 
 ### S1d (2026-11-18)
 
@@ -1704,6 +1788,74 @@ reasons by plant, approval tiers by value (product owner: a money rule),
 a recount by a new document linked to the first, a recount while
 differences wait for approval.
 
+### S2d4 (2026-11-30)
+
+A difference's reason named or changed when the differences are posted,
+an item of the tracker's "later: difference posting variants" leaf
+(plan-supply-chain.md §S2d4), decided by default from SAP's reason for an
+inventory difference entered when the differences are posted (MI07, and
+MI20's, from memory, for the specialist):
+
+- **On the posting, not a new operation.** `:postDifferences` takes an
+  optional body (`PhysicalInventoryDifferencePosting`, additive): items by
+  number, each with a `reason_code`. Without a body, or for an item it does
+  not name, the posting is today's. The permission stays
+  `inventory.count.post`: whoever posts the differences names their
+  reasons, as SAP's MI07 lets the poster (from memory).
+- **Named where none, replaced otherwise, never taken off.** A reason the
+  posting names is checked as the count's is (`countReason`, S1c2's
+  `movementReason`): one of the configured reasons of the type the item's
+  difference posts (422 `inventory.unknown_movement_reason`, a gain's
+  reason on a loss included), none on an item counted as its book (422
+  `inventory.reason_without_difference`), each item of the document once
+  (422 `inventory.unknown_item`, `inventory.duplicate_item`), each naming
+  `items[i]`. The same list, no second one. A reason is not removed at
+  posting: a count that should name none is recounted (S2d2).
+- **The rule that requires a reason** (S2d3) reads the final reason: a
+  difference without one, from its count or from the posting, while its
+  type requires one is refused (422 `inventory.movement_reason_required`,
+  the existing code, its detail now saying the posting can name it).
+- **Kept with the latest count.** The reason is written to
+  `inventory.count_item.reason_code` under the document's row lock before
+  the differences are valued, so the material document's line carries it
+  (`inventory.movement.reason_code`, MaterialDocumentPosted, the read and
+  `listMaterialDocuments?reason_code=`), and so a posting above the
+  tolerance keeps it while it waits: the approval posts it, checking
+  nothing again (S2d3's rule). Earlier counts keep theirs. A refused
+  posting rolls the reasons back with it. The database lets the reason
+  change only on an open, counted item whose difference is not posted
+  while its document is `counted`, never to none (`count_item_once`,
+  migration 000533; schema tests `TestCountReasonAtPostingRules`,
+  `TestCountReasonAtPostingAsOwner`, the down's revert in
+  `TestDownsRevert`).
+- **Audited, with the former value.** Each reason the posting names or
+  changes is recorded in one audit record per posting,
+  `inventory.count_document.reason` (item, material by id and number, the
+  reason and the one it replaced, none where the count named none), whose
+  actor is who named it; the posting's own record follows as before. A
+  reason named as the count named it changes nothing and is not recorded.
+  No event of its own: a count document's steps publish none but a
+  recount, and MaterialDocumentPosted names the final reason.
+- **People only**: `postPhysicalInventoryDifferences` is human-only
+  (`x-agent: false`) and on the never lists of the count planning and
+  demand forecasting agents by name (`countagent.Never`, `demandagent`'s),
+  so the body adds no agent path.
+- **Locks**: none new. The posting takes the document's row lock first, as
+  before; the reasons are a column of its items, written before the
+  valuations and stock rows are locked in the order every posting takes
+  them.
+- Walkthrough step 141, `step_count`, extended: in the second count, Wade
+  named no reason for the brackets' gain; Ines names FOUND as she posts,
+  FOUND on the bolts' loss is refused naming `items[0].reason_code`, the
+  differences wait for Carla's approval with FOUND kept, and the approved
+  701's line carries FOUND.
+
+**Later** (the leaf's remainder): a posted difference's reason changed
+afterwards, a reason changed while the differences wait for approval, a
+reason that decides the account (a money rule, product owner), approval
+tiers by value, a recount by a new document linked to the first, a recount
+while differences wait for approval.
+
 **S2b1** (ADR-0083, lane ship, 2026-11-19): movement types `601` (goods
 issue for a delivery, posted by shipping through
 `Endpoints.IssueForDelivery`, its reference the outbound delivery's
@@ -2585,7 +2737,8 @@ memory, for the SAP specialist):
   for sooner keeps what it had confirmed (a promise is never taken back)
   with as much of it on the lead time as rested on it before, less the
   stock that arrived since, until the day it did; a check of stock alone
-  never moves a promise onto the lead time. A change of the requested
+  never moves a promise onto the lead time (since S2j5 a change of
+  quantity keeps the promise and checks only the rest, below). A change of the requested
   date alone checks nothing again (S2j); a recheck on it is Later (built
   as S2j4, below), with confirmation on a later date than asked for
   (schedule lines at the lead time's end, S2j3) and planned receipts in
@@ -2682,7 +2835,8 @@ schedule line, all from memory, for the SAP specialist):
 - **Checked again** (a change that adds an item or changes its
   quantity): an order still asked for before the lead time ends has the
   item confirmed in full again, the later part from the change's day, as
-  S2j2 dates its full confirmation on a change. With the setting turned
+  S2j2 dates its full confirmation on a change (since S2j5 the promise
+  keeps its lines and only the rest is checked, below). With the setting turned
   off since, the check of stock alone keeps what rested on the lead time
   as S2j2 does, still later; a part confirmed later stays so until the
   item is checked again (the flag is the check's, not the setting's).
@@ -2771,7 +2925,8 @@ specialist):
   the new date rather than moved to a later line. A part that would grow
   (stock left the plant since) is judged from the change's day, as any
   check judges it. A change of quantity keeps S2j3's rule (the rest on
-  the lead time's end from the change's day).
+  the lead time's end from the change's day; since S2j5 it keeps the
+  promise and checks only the rest, below).
 - **A date moved sooner** keeps what the item was promised, with as much
   of it on the lead time as rested on it (S2j2's rule of a promise never
   taken back): where the company does not confirm later, that part is on
@@ -2822,6 +2977,108 @@ specialist):
   processing), planned receipts in the check, a promise taken back when
   the date moves sooner where the company does not confirm later,
   expired batches left out of the stock the check counts.
+
+### S2j5: a quantity change keeps the promise (2026-11-30)
+
+The fourth item of the tracker's "later: ATP variants" (plan-supply-chain
+§S2j5; no migration, no new contract field). The rule is the product
+owner's (PO 2026-11-30, question 13: when an item's quantity is raised,
+the quantity already promised keeps its promised date and only the
+added quantity is checked, with a schedule line of its own); the rest
+is decided by default, for the product owner's review (SAP's new
+availability check on a changed quantity in VA02 and its "fixed date and
+quantity" confirmation, from memory, for the SAP specialist):
+
+- **Found first**: a change that adds an item or changes its quantity
+  checked the item again in full from the change's day (S2j): it kept at
+  least what it had confirmed, but where the lead time decided (S2j2,
+  S2j3) everything the stock no longer reached went onto the lead time's
+  end from the change's day. So a later line confirmed for 11 January,
+  the item raised on the 9th, moved to the 19th with the added quantity;
+  and where stock had left the plant since (a goods issue, a move into
+  quality inspection), quantity promised on the requested date moved onto
+  the later line. A cut kept what it had up to the new quantity but
+  checked the item again in full, so a later line could move the same
+  way, or come forward as stock arrived. S2j4's change of the date alone
+  never moves a promise later (`leadTime.held`); a change of quantity kept
+  S2j3's rule.
+- **A raise keeps the promise** (`keptPromise`): the item keeps what it
+  confirmed and its part on the lead time with its day, so each schedule
+  line stays as it was. Only the rest is checked (`rest`): the quantity
+  added and, decided, what the item's last check left unconfirmed, which
+  a change of its quantity checked before too (a first confirmation is
+  the same rule with nothing kept). The kept promise takes the stock
+  first, all of it, its part on the lead time too (decided: the rest gets
+  only stock beyond what was promised, so a raise never takes stock a
+  promise counts on); the rest is confirmed from what is left and, where
+  the lead time decides, in full on it from the change's day, by S2j2's
+  and S2j3's rules unchanged.
+- **One part on the lead time** (`joined`): the rest on the lead time
+  joins the item's part on it where the item has none, where both are in
+  time (on the requested date's line; the part's day becomes the later of
+  the two), or where both are later on the same day (one later line).
+  Otherwise, decided, it is left unconfirmed, as a shortage is: an item
+  later on 11 January raised on the 9th, whose rest the lead time would
+  confirm for the 19th, keeps its two lines and the added quantity stays
+  open. The item stores one part on the lead time
+  (`sales_order_item_lead_time`) and the contract shows at most two lines
+  (`schedule_lines` `maxItems: 2`, `line_no` at most 2), so a third line
+  is a migration and a contract change beyond an additive one (Later);
+  folding the earlier part into the first line instead would misstate
+  `lead_time_quantity`.
+- **A cut takes the latest line first** (best practice, the earliest
+  promises kept): what a lower quantity takes off comes off the part on
+  the lead time first, the later line when it is later, then the
+  requested date's line. The quantity is never below what is delivered
+  and in delivery (422 `sales.quantity_below_delivered`, unchanged), and
+  what is delivered is taken from the earliest line (S2j3), so it stays
+  confirmed. A part in time (not later) still rests on the lead time only
+  as far as the stock does not reach what is kept (S2j2's "less the stock
+  that arrived since": its line does not move); a later line is not
+  brought forward as stock arrives, which is a recheck (Later).
+  `TestLaterConfirmationOfUnrestrictedStock` (batch 102S) now reads its
+  cut that way: 4 boxes on the requested date and 6 later, not 10 at
+  once.
+- **Quantity and date in one request** (decided by S2j4's rule, a
+  promise never moved later): an item whose quantity changes keeps its
+  promise as above, its first line on the new requested date and a later
+  line on its day (on the requested date's line once the date reaches
+  it), and its rest is checked for the new date. A later part whose day
+  the requested date has reached is read as the schedule lines read it
+  (`OrderItem.later`): not later, so the stock takes its place as for a
+  part in time, a rest in time joins it, and it is written back without
+  `lead_time_later` (review round 1: on the 9th, an order moved to the
+  20th and raised by one box is confirmed in full, 3 on the lead time
+  until the 19th, `TestRaiseAndRedate`). A change of the date alone
+  keeps S2j4's rule (`redated`).
+- **Unchanged**: the check itself (what counts as stock, the lead time,
+  later confirmation, the materials' locks and their order, item order),
+  the demand it counts, the refusals, the audit record (`availability`
+  detail: `confirmed_before`, `lead_time_before` and what each item
+  confirms after), SalesOrderChanged, If-Match and the permission. No
+  contract field: the item's `schedule_lines` show the added quantity's
+  line, and the change (`listSalesOrderChanges`) and its audit record the
+  quantities before and after. `changeSalesOrder` stays human-only
+  (`x-agent: false`) and on the demand forecast agent's never list
+  (`TestNever`, internal/demandagent); no agent changes orders, so no
+  agent path takes another rule. Deliveries and billing read the lines
+  as before: `TestRaiseKeepsThePromise` delivers the first line after a
+  raise, refuses the later line before its day and counts the planning
+  run's demand by line.
+- `TestQuantityChangeKeepsThePromise`, `TestKeptPromiseInAUnitTheMaterialLacks`,
+  `TestConfirmOnTheLeadTime` (two cases now S2j5's), `TestConfirm`
+  (sales); `TestRaiseKeepsThePromise`, `TestRaiseOnALaterDay`,
+  `TestRaiseAndRedate`, `TestLaterLineOnAChange`, `TestLeadTimeOnAChange`,
+  `TestLaterConfirmationOfUnrestrictedStock` (shipping, on the injected
+  clocks). Walkthrough step 150 (`step_available_to_promise`,
+  `quantity_kept`): an order of 6 latches confirmed from the stock for
+  three days ahead, 2 latches moved into quality inspection, raised to 8:
+  6 on the day asked for and 2 on the lead time's end; cut to 7: 1 later.
+- **Later**: a third schedule line (more than one part on the lead time
+  per item: an added quantity confirmed later on another day than the
+  item's later line, or later beside a part in time), a later line
+  brought forward as stock arrives (back-order processing), planned
+  receipts in the check.
 
 ### Planning (2026-11-21)
 

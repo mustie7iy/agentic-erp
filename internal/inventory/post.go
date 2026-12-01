@@ -395,6 +395,7 @@ type posting struct {
 	headerText   *string
 	reversalOf   *uuid.UUID
 	reference    *string // a purchase order's goods receipt's number (101, 102), an outbound delivery's (601), a stock transport order's (351, 101)
+	reason       *string // a reversal's own reason (S1c5)
 	lines        []Line
 	items        []ItemInput
 	// kind is what the movement type is when it is not movementTypes'
@@ -478,10 +479,10 @@ func (e *Endpoints) numbered(ctx context.Context, in posting) (numbering, error)
 // that posted it, and reads it back.
 func insertDocument(ctx context.Context, tx pgx.Tx, p reqctx.Principal, in posting, n numbering, entry entryRef) (Document, error) {
 	if _, err := tx.Exec(ctx, `INSERT INTO inventory.material_document (tenant_id, id, legal_entity_id, fiscal_year, number, movement_type,
-			posting_date, header_text, reversal_of_id, currency, journal_entry_id, journal_entry_year, journal_entry_number, reference, created_by)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)`,
+			posting_date, header_text, reversal_of_id, currency, journal_entry_id, journal_entry_year, journal_entry_number, reference, reason_code, created_by)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)`,
 		p.TenantID, n.id, in.company.ID, n.year, n.number, in.movementType, in.day, in.headerText, in.reversalOf, in.company.LocalCurrency, entry.id,
-		entry.year, entry.number, in.reference, p.ID); err != nil {
+		entry.year, entry.number, in.reference, in.reason, p.ID); err != nil {
 		return Document{}, fmt.Errorf("inventory: insert material document %s: %w", n.number, err)
 	}
 	if err := writeLines(ctx, tx, p, n.id, in.lines); err != nil {

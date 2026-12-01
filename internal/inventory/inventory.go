@@ -344,6 +344,10 @@ type Document struct {
 	// delivery's (601, 602), the intercompany order's (643) or the
 	// returns order's (653); nil on a document a person posts or a count's.
 	Reference *string
+	// ReasonCode is a reversal's own reason (S1c5), one of its movement
+	// type's, named when it was reversed; nil on a reversal that named
+	// none and on every other document, whose lines name theirs.
+	ReasonCode *string
 	// Currency and Exponent are what its lines are valued in, the
 	// company's; empty on a document posted before valuation (S1c). The
 	// entry is the journal entry that posted its value, nil when none.
