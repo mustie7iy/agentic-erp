@@ -19525,11 +19525,13 @@ step_sop_review() {
     + (.stock_transports.value | tonumber) + (.proposals.value | tonumber) - (.consensus.value | tonumber) - (.projected_stock.value | tonumber)
     | fabs < 0.000001] | all'
   expect "each month's projected stock, its opening stock and receipts less the consensus" "$(field "$balanced")" true
+  say "Mira agrees 80 for the first month, for a promotion, naming its line by key:"
+  api 200 '.lines[] | select(.key == "'"$key1"'") | "  \(.key): consensus \(.consensus.value), opening \(.opening_stock.value), projected \(.projected_stock.value) \(.unit)"' \
+    updateSopPlan -p "id=$plan" -if-match "$ETAG" -body "{\"consensus\": {\"$key1\": \"80\"}}"
   open3=$(field '.lines[] | select(.key == "'"$key3"'") | .opening_stock.value')
-  say "Mira agrees 80 for the first month, for a promotion, and 20 for the third, naming their lines by key; their"
-  say "projected stock follows:"
-  api 200 '.lines[] | select(.key == "'"$key1"'" or .key == "'"$key3"'") | "  \(.key): consensus \(.consensus.value), opening \(.opening_stock.value), projected \(.projected_stock.value) \(.unit)"' \
-    updateSopPlan -p "id=$plan" -if-match "$ETAG" -body "{\"consensus\": {\"$key1\": \"80\", \"$key3\": \"20\"}}"
+  say "and 20 for the third; its projected stock follows:"
+  api 200 '.lines[] | select(.key == "'"$key3"'") | "  \(.key): consensus \(.consensus.value), opening \(.opening_stock.value), projected \(.projected_stock.value) \(.unit)"' \
+    updateSopPlan -p "id=$plan" -if-match "$ETAG" -body "{\"consensus\": {\"$key3\": \"20\"}}"
   expect "the third month's consensus and opening stock" "$(field '.lines[] | select(.key == "'"$key3"'") | "\(.consensus.value) \(.opening_stock.value)"')" "20 $open3"
   expect "its projected stock" "$(field "$balanced")" true
   refused 422 mrp.sop_line_unknown updateSopPlan -p "id=$plan" -if-match "$ETAG" -body '{"consensus": {"BOLTS/EA/2026-01": "5"}}'
