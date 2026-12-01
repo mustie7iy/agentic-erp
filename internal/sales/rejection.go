@@ -21,7 +21,8 @@ import (
 // (sales.rejection_reasons). The item keeps what is delivered as its
 // quantity and the value of that as its net value (valueOf, the value a
 // billing document gives a delivered quantity), and records the rest it
-// took off, the reason and the change. Every reader of an item's quantity
+// took off, the reason with its description as it was then, and the
+// change. Every reader of an item's quantity
 // and value then reads what stays ordered, as it reads an item whose
 // quantity a change lowered: what is open for delivery and billing, the
 // customer's credit exposure and the liquidity forecast (openOrdersOf),
@@ -41,7 +42,7 @@ type ItemRejectionInput struct {
 }
 
 // rejectionReasons are the active configuration's sales settings, whose
-// rejection reasons a rejection names and an order's read describes.
+// rejection reasons a rejection names.
 func (e *Endpoints) rejectionReasons(ctx context.Context) (config.Sales, error) {
 	cfg, _, err := e.Settings.Document(ctx)
 	if err != nil {
@@ -82,12 +83,13 @@ func (e *Endpoints) rejectItems(ctx context.Context, o Order, items []OrderItem,
 		if err != nil {
 			return nil, nil, err
 		}
-		if _, ok := reasons.RejectionReason(r.ReasonCode); !ok {
+		reason, ok := reasons.RejectionReason(r.ReasonCode)
+		if !ok {
 			return nil, nil, problem.Invalid("sales.unknown_rejection_reason", field+".reason_code", r.ReasonCode+
 				" is not a rejection reason (sales.rejection_reasons of the configuration).")
 		}
 		named[r.ItemNo] = true
-		rejected, change := it.rejected(r.ReasonCode, no)
+		rejected, change := it.rejected(reason, no)
 		items[it.ItemNo-1] = rejected // items are numbered from 1 in order (insertItems), and added after the highest (T78e)
 		changes = append(changes, change)
 	}
@@ -148,18 +150,19 @@ func (it OrderItem) rejectable() string {
 	return ""
 }
 
-// rejected is the item with its rest rejected for the reason code in
-// change no, and that change: it keeps what is delivered as its quantity
-// and the value of that (valueOf) as its net value, at its price.
-func (it OrderItem) rejected(code string, no int32) (OrderItem, ItemChange) {
+// rejected is the item with its rest rejected for the reason in change
+// no, and that change: it keeps what is delivered as its quantity and the
+// value of that (valueOf) as its net value, at its price, and the
+// reason's code and description as they are now.
+func (it OrderItem) rejected(reason config.RejectionReason, no int32) (OrderItem, ItemChange) {
 	delivered := money.ParseRat(it.Delivered)
 	rest := money.PlainQuantity(new(big.Rat).Sub(money.ParseRat(it.Quantity), delivered))
 	after := it
 	after.Quantity, after.Net = it.Delivered, it.valueOf(delivered)
-	after.RejectedInChange, after.RejectedQuantity, after.RejectionReason = &no, &rest, &code
+	after.RejectedInChange, after.RejectedQuantity, after.RejectionReason, after.RejectionText = &no, &rest, &reason.Code, &reason.Description
 	return after, ItemChange{ItemNo: it.ItemNo, Kind: ItemRejected, Unit: it.Unit, QuantityBefore: it.Quantity, QuantityAfter: after.Quantity,
 		UnitPriceBefore: it.UnitPrice, UnitPriceAfter: it.UnitPrice, PriceUnitBefore: it.PriceUnit, PriceUnitAfter: it.PriceUnit, NetBefore: it.Net,
-		NetAfter: after.Net, ReasonCode: code}
+		NetAfter: after.Net, ReasonCode: reason.Code}
 }
 
 // writeRejected writes the items whose rest the change rejects (number
@@ -168,22 +171,22 @@ func (it OrderItem) rejected(code string, no int32) (OrderItem, ItemChange) {
 // (sales_order_item_rejected_kept).
 func writeRejected(ctx context.Context, tx pgx.Tx, o Order, c changed, no int32) error {
 	var nos []int32
-	var quantities, rests, codes []string
+	var quantities, rests, codes, texts []string
 	var nets []money.Minor
 	for _, ch := range c.changes {
 		if ch.Kind == ItemRejected {
 			it := c.items[ch.ItemNo-1]
 			nos, quantities, nets = append(nos, ch.ItemNo), append(quantities, it.Quantity), append(nets, it.Net)
-			rests, codes = append(rests, *it.RejectedQuantity), append(codes, ch.ReasonCode)
+			rests, codes, texts = append(rests, *it.RejectedQuantity), append(codes, ch.ReasonCode), append(texts, *it.RejectionText)
 		}
 	}
 	if len(nos) == 0 {
 		return nil
 	}
 	if _, err := tx.Exec(ctx, `UPDATE sales.sales_order_item t SET quantity = x.q::numeric, net_amount = x.na, rejected_quantity = x.r::numeric,
-			rejection_reason_code = x.code, rejected_in_change = $2
-		FROM unnest($3::int[], $4::text[], $5::bigint[], $6::text[], $7::text[]) AS x(n, q, na, r, code)
-		WHERE t.sales_order_id = $1 AND t.item_no = x.n`, o.ID, no, nos, quantities, nets, rests, codes); err != nil {
+			rejection_reason_code = x.code, rejection_reason = x.text, rejected_in_change = $2
+		FROM unnest($3::int[], $4::text[], $5::bigint[], $6::text[], $7::text[], $8::text[]) AS x(n, q, na, r, code, text)
+		WHERE t.sales_order_id = $1 AND t.item_no = x.n`, o.ID, no, nos, quantities, nets, rests, codes, texts); err != nil {
 		return fmt.Errorf("sales: reject the rest of items of sales order %s: %w", o.ID, err)
 	}
 	return nil

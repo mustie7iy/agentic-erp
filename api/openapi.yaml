@@ -68463,7 +68463,7 @@ components:
             rejected_in_change: {type: integer, format: int32, minimum: 1, description: "The change that rejected the item's undelivered rest (`changeSalesOrder`'s `rejected_items`, T78f; `listSalesOrderChanges`, which keeps its quantity and net value before): its `quantity` is then what was delivered of it, its `net_amount` the value of that, and it changes no more. Absent while nothing of it is rejected.", readOnly: true}
             rejected_quantity: {$ref: "#/components/schemas/Quantity", description: "The undelivered rest the rejection took off the item (T78f), in its unit: what was ordered is `quantity` and this together. Absent while nothing of it is rejected."}
             rejection_reason_code: {type: string, description: "The code of the reason its rest was rejected for (T78f), one of the configuration's `sales.rejection_reasons`. Absent while nothing of it is rejected.", readOnly: true}
-            rejection_reason: {type: string, description: "That reason's description in the active configuration. Absent while nothing of it is rejected.", readOnly: true}
+            rejection_reason: {type: string, description: "That reason's description as the configuration gave it when the rest was rejected. Absent while nothing of it is rejected.", readOnly: true}
     SalesOrderChangeRequest:
       type: object
       description: "What a change of a sales order changes (`changeSalesOrder`): items' quantities and unit prices, the requested delivery date, and from T78e items added and removed and the payment term; what is absent stays."

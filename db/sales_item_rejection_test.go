@@ -39,7 +39,7 @@ func TestSalesOrderItemRejectionRules(t *testing.T) {
 	const billingItem = `INSERT INTO sales.billing_document_item (tenant_id, billing_document_id, item_no, sales_order_id, order_item_no, quantity, net_amount)
 		VALUES ($1, $3, 1, $2, 1, 2, 67)`
 	// reject sets item 1's rejection: 2 of 3 delivered keep round(100 × 2 ÷ 3) = 67.
-	const reject = `UPDATE sales.sales_order_item SET quantity = $2, net_amount = $3, rejected_quantity = $4, rejection_reason_code = 'PRICE',
+	const reject = `UPDATE sales.sales_order_item SET quantity = $2, net_amount = $3, rejected_quantity = $4, rejection_reason_code = 'PRICE', rejection_reason = 'Price too high',
 		rejected_in_change = $5 WHERE sales_order_id = $1 AND item_no = 1`
 	const remove = `UPDATE sales.sales_order_item SET removed_in_change = 1 WHERE sales_order_id = $1 AND item_no = 1`
 	type scene struct{ tenant, order, doc, bill uuid.UUID }
@@ -80,7 +80,7 @@ func TestSalesOrderItemRejectionRules(t *testing.T) {
 		}, "its rest is rejected, so it changes no more"},
 		{"a price changed in the rejection", func(s scene) []stmt {
 			return delivered(s, "2", change(s), step(`UPDATE sales.sales_order_item SET quantity = 2, net_amount = 67, rejected_quantity = 1,
-				rejection_reason_code = 'PRICE', rejected_in_change = 1, unit_price = 30 WHERE sales_order_id = $1 AND item_no = 1`, s.order))
+				rejection_reason_code = 'PRICE', rejection_reason = 'Price too high', rejected_in_change = 1, unit_price = 30 WHERE sales_order_id = $1 AND item_no = 1`, s.order))
 		}, "a rejection keeps what is delivered"},
 		{"the rest of an item delivered in full", func(s scene) []stmt { return delivered(s, "3", change(s), rejects(s, "3", 100, "1")) },
 			"a rejection keeps what is delivered"},
@@ -94,15 +94,23 @@ func TestSalesOrderItemRejectionRules(t *testing.T) {
 		}, "its rest is rejected, so it changes no more"},
 		{"a rejection withdrawn", func(s scene) []stmt {
 			return delivered(s, "2", change(s), rejects(s, "2", 67, "1"), owner,
-				step(`UPDATE sales.sales_order_item SET rejected_in_change = NULL, rejected_quantity = NULL, rejection_reason_code = NULL WHERE item_no = 1`))
+				step(`UPDATE sales.sales_order_item SET rejected_in_change = NULL, rejected_quantity = NULL, rejection_reason_code = NULL, rejection_reason = NULL WHERE item_no = 1`))
 		}, "its rest is rejected, so it changes no more"},
 		{"a rejection without its reason", func(s scene) []stmt {
 			return delivered(s, "2", change(s), step(`UPDATE sales.sales_order_item SET quantity = 2, net_amount = 67, rejected_quantity = 1,
 				rejected_in_change = 1 WHERE sales_order_id = $1 AND item_no = 1`, s.order))
 		}, "sales_order_item_rejection"},
+		{"a rejection without its description", func(s scene) []stmt {
+			return delivered(s, "2", change(s), step(`UPDATE sales.sales_order_item SET quantity = 2, net_amount = 67, rejected_quantity = 1,
+				rejection_reason_code = 'PRICE', rejected_in_change = 1 WHERE sales_order_id = $1 AND item_no = 1`, s.order))
+		}, "sales_order_item_rejection"},
+		{"a description of 81", func(s scene) []stmt {
+			return delivered(s, "2", change(s), step(`UPDATE sales.sales_order_item SET quantity = 2, net_amount = 67, rejected_quantity = 1,
+				rejection_reason_code = 'PRICE', rejection_reason = repeat('d', 81), rejected_in_change = 1 WHERE sales_order_id = $1 AND item_no = 1`, s.order))
+		}, "sales_order_item_rejection"},
 		{"a reason in small letters", func(s scene) []stmt {
 			return delivered(s, "2", change(s), step(`UPDATE sales.sales_order_item SET quantity = 2, net_amount = 67, rejected_quantity = 1,
-				rejection_reason_code = 'price', rejected_in_change = 1 WHERE sales_order_id = $1 AND item_no = 1`, s.order))
+				rejection_reason_code = 'price', rejection_reason = 'Price too high', rejected_in_change = 1 WHERE sales_order_id = $1 AND item_no = 1`, s.order))
 		}, "sales_order_item_rejection"},
 		{"a removed item rejected", func(s scene) []stmt {
 			return []stmt{step(header, s.tenant, s.order), step(item, s.tenant, s.order, 1), step(item, s.tenant, s.order, 2), step(confirm, s.order),
@@ -140,7 +148,7 @@ func TestSalesOrderItemRejectionRevert(t *testing.T) {
 	}
 	for name, c := range map[string]struct{ items, reject string }{
 		"an item rejected": {`[]`,
-			`UPDATE sales.sales_order_item SET quantity = 2, net_amount = 40, rejected_quantity = 3, rejection_reason_code = 'PRICE', rejected_in_change = 1
+			`UPDATE sales.sales_order_item SET quantity = 2, net_amount = 40, rejected_quantity = 3, rejection_reason_code = 'PRICE', rejection_reason = 'Price too high', rejected_in_change = 1
 			WHERE sales_order_id = $1`},
 		"a change kept with a rejection": {`[{"item_no": 1, "change": "rejected", "rejection_reason_code": "PRICE"}]`, `SELECT $1::uuid`},
 	} {

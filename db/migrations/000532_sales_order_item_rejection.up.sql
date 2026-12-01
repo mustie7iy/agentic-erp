@@ -7,8 +7,8 @@
 -- quantity and the value of that as its net value, the order item's net
 -- value × delivered ÷ ordered rounded half away from zero, which is what
 -- its billing documents bill of it in all (T79a), and records the rest it
--- took off, the reason's code (configuration sales.rejection_reasons) and
--- the change, after which the item changes no more. Everything that reads
+-- took off, the reason's code (configuration sales.rejection_reasons) with
+-- its description as it was then, and the change, after which the item changes no more. Everything that reads
 -- an item's quantity and net value (delivery, billing, credit exposure,
 -- the liquidity forecast, availability, MRP, revenue) then reads what
 -- stays ordered, as after a lower quantity.
@@ -22,11 +22,14 @@ ALTER TABLE sales.sales_order_item
   ADD COLUMN rejected_in_change integer,
   ADD COLUMN rejected_quantity numeric(20,6),
   ADD COLUMN rejection_reason_code text,
-  -- All three or none; a rest is more than nothing; a code as the configuration's (1 to 10 capitals, digits or
-  -- underscores); a removed item has nothing delivered, so nothing of it is rejected.
+  ADD COLUMN rejection_reason text,
+  -- All four or none; a rest is more than nothing; a code and a description as the configuration's (1 to 10
+  -- capitals, digits or underscores; 1 to 80 characters); a removed item has nothing delivered, so nothing of it
+  -- is rejected.
   ADD CONSTRAINT sales_order_item_rejection CHECK ((rejected_in_change IS NULL) = (rejected_quantity IS NULL)
-    AND (rejected_in_change IS NULL) = (rejection_reason_code IS NULL) AND rejected_quantity > 0
-    AND rejection_reason_code ~ '^[A-Z0-9_]{1,10}$' AND (removed_in_change IS NULL OR rejected_in_change IS NULL));
+    AND (rejected_in_change IS NULL) = (rejection_reason_code IS NULL) AND (rejected_in_change IS NULL) = (rejection_reason IS NULL)
+    AND rejected_quantity > 0 AND rejection_reason_code ~ '^[A-Z0-9_]{1,10}$' AND char_length(rejection_reason) BETWEEN 1 AND 80
+    AND (removed_in_change IS NULL OR rejected_in_change IS NULL));
 
 -- An order item's quantity and price change only while the order is not
 -- cancelled and nothing of the item is billed (000355); it is removed
@@ -86,6 +89,6 @@ END $$;
 DROP TRIGGER sales_order_item_change ON sales.sales_order_item;
 CREATE TRIGGER sales_order_item_change
   BEFORE UPDATE OF quantity, unit_price, price_unit, price_source, conditions, net_amount, removed_in_change, rejected_in_change, rejected_quantity,
-    rejection_reason_code ON sales.sales_order_item
+    rejection_reason_code, rejection_reason ON sales.sales_order_item
   FOR EACH ROW EXECUTE FUNCTION sales.check_sales_order_item_change();
-GRANT UPDATE (rejected_in_change, rejected_quantity, rejection_reason_code) ON sales.sales_order_item TO erp_app;
+GRANT UPDATE (rejected_in_change, rejected_quantity, rejection_reason_code, rejection_reason) ON sales.sales_order_item TO erp_app;

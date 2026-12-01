@@ -70,13 +70,14 @@ type OrderItem struct {
 	Returned        string    `json:"returned_quantity"`
 	RemovedInChange *int32    `json:"removed_in_change"`
 	// RejectedInChange is the change that rejected the item's undelivered
-	// rest (T78f), RejectedQuantity that rest in its unit and
-	// RejectionReason its reason's code, all nil while nothing of it is
-	// rejected: its Quantity is then what was delivered of it, and its
-	// Net the value of that.
+	// rest (T78f), RejectedQuantity that rest in its unit, RejectionReason
+	// its reason's code and RejectionText the reason's description then,
+	// all nil while nothing of it is rejected: its Quantity is then what
+	// was delivered of it, and its Net the value of that.
 	RejectedInChange *int32         `json:"rejected_in_change"`
 	RejectedQuantity *string        `json:"rejected_quantity"`
 	RejectionReason  *string        `json:"rejection_reason_code"`
+	RejectionText    *string        `json:"rejection_reason"`
 	Deliveries       []ItemDelivery `json:"deliveries"`
 	Billings         []ItemBilling  `json:"billings"`
 	Credits          []ItemCredit   `json:"credits"`
@@ -177,7 +178,7 @@ func orderQuery(extra string) string {
 				'billed_quantity', trim_scale(t.billed_quantity)::text,
 				'returned_quantity', trim_scale(t.returned_quantity)::text, 'removed_in_change', t.removed_in_change,
 				'rejected_in_change', t.rejected_in_change, 'rejected_quantity', trim_scale(t.rejected_quantity)::text,
-				'rejection_reason_code', t.rejection_reason_code`+extra) + `,
+				'rejection_reason_code', t.rejection_reason_code, 'rejection_reason', t.rejection_reason`+extra) + `,
 		o.capture, o.version, o.created_at, o.created_by, o.updated_at, o.updated_by
 	FROM sales.sales_order o JOIN ref.currency c ON c.code = o.currency`
 }

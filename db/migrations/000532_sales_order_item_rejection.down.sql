@@ -11,7 +11,7 @@ BEGIN
       USING ERRCODE = 'check_violation';
   END IF;
 END $$;
-REVOKE UPDATE (rejected_in_change, rejected_quantity, rejection_reason_code) ON sales.sales_order_item FROM erp_app;
+REVOKE UPDATE (rejected_in_change, rejected_quantity, rejection_reason_code, rejection_reason) ON sales.sales_order_item FROM erp_app;
 DROP TRIGGER sales_order_item_change ON sales.sales_order_item;
 CREATE OR REPLACE FUNCTION sales.check_sales_order_item_change() RETURNS trigger
 LANGUAGE plpgsql AS $$
@@ -42,6 +42,7 @@ CREATE TRIGGER sales_order_item_change
   FOR EACH ROW EXECUTE FUNCTION sales.check_sales_order_item_change();
 ALTER TABLE sales.sales_order_item
   DROP CONSTRAINT sales_order_item_rejection,
+  DROP COLUMN rejection_reason,
   DROP COLUMN rejection_reason_code,
   DROP COLUMN rejected_quantity,
   DROP COLUMN rejected_in_change;

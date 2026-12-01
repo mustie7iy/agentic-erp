@@ -124954,7 +124954,8 @@ type SalesOrderItem struct {
 	// The code of the reason its rest was rejected for (T78f), one of the configuration's
 	// `sales.rejection_reasons`. Absent while nothing of it is rejected.
 	RejectionReasonCode OptString `json:"rejection_reason_code"`
-	// That reason's description in the active configuration. Absent while nothing of it is rejected.
+	// That reason's description as the configuration gave it when the rest was rejected. Absent while
+	// nothing of it is rejected.
 	RejectionReason OptString `json:"rejection_reason"`
 }
 

@@ -18,17 +18,14 @@ import (
 )
 
 // orderRefs reads what the orders name by id, their plants (S2j)
-// among them, and, when an item's rest is rejected, the rejection
-// reasons (T78f).
+// among them.
 func (e *Endpoints) orderRefs(ctx context.Context, orders []Order) (references, error) {
 	docs := make([]named, len(orders))
 	var plants []uuid.UUID
-	rejected := false
 	for i, o := range orders {
 		items := make([]Item, len(o.Items))
 		for j, it := range o.Items {
 			items[j] = it.Item
-			rejected = rejected || it.RejectionReason != nil
 		}
 		docs[i] = named{legalEntity: o.LegalEntityID, customer: o.CustomerID, items: items}
 		if o.PlantID != nil {
@@ -36,18 +33,11 @@ func (e *Endpoints) orderRefs(ctx context.Context, orders []Order) (references, 
 		}
 	}
 	refs, err := e.references(ctx, docs)
-	if err != nil {
-		return references{}, err
+	if err != nil || len(plants) == 0 {
+		return refs, err
 	}
-	if len(plants) > 0 {
-		if refs.plants, err = e.LegalEntities.OrgUnits(ctx, plants); err != nil {
-			return references{}, fmt.Errorf("sales: plants of %d orders: %w", len(orders), err)
-		}
-	}
-	if rejected {
-		if refs.rejections, err = e.rejectionReasons(ctx); err != nil {
-			return references{}, err
-		}
+	if refs.plants, err = e.LegalEntities.OrgUnits(ctx, plants); err != nil {
+		return references{}, fmt.Errorf("sales: plants of %d orders: %w", len(orders), err)
 	}
 	return refs, nil
 }
@@ -104,10 +94,9 @@ func orderItemAPI(it OrderItem, o Order, refs references) gen.SalesOrderItem {
 	if l := it.LeadTime; l != nil {
 		out.LeadTimeQuantity, out.LeadTimeDate = gen.NewOptQuantity(gen.Quantity{Value: l.Quantity, Unit: it.Unit}), gen.NewOptDate(l.Date)
 	}
-	if it.RejectionReason != nil {
-		reason, _ := refs.rejections.RejectionReason(*it.RejectionReason) // found: a reason is never removed once activated (config.SalesTransitions)
+	if it.RejectedInChange != nil {
 		out.RejectedQuantity = gen.NewOptQuantity(gen.Quantity{Value: *it.RejectedQuantity, Unit: it.Unit})
-		out.RejectionReasonCode, out.RejectionReason = gen.NewOptString(*it.RejectionReason), gen.NewOptString(reason.Description)
+		out.RejectionReasonCode, out.RejectionReason = apitypes.OptString(it.RejectionReason), apitypes.OptString(it.RejectionText)
 	}
 	out.ScheduleLines = scheduleLinesAPI(it, o.DeliveryDate)
 	return out
