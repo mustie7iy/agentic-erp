@@ -7882,6 +7882,7 @@ components:
         responsible_cost_center_code: {type: string}
         status: {type: string, description: 'The status after the change. Open enum: created, released, closed.'}
         change: {type: string, description: 'Open enum: created, released, closed.'}
+        order_type: {type: string, description: 'The internal order type the order was created as (T60q). Absent on an order created without a type.'}
     InternalOrderBudgetChangedV1:
       type: object
       required: [internal_order_id, legal_entity_id, code, name, budget, version]

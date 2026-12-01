@@ -4,6 +4,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"regexp"
+	"strconv"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -80,6 +83,43 @@ func (Numbers) Lock(ctx context.Context, legalEntity uuid.UUID, documentType str
 	}
 	return nil
 }
+
+// Within reports whether number is one the legal entity's range for the
+// document type and fiscal year can issue: its prefix followed by a
+// number from its first to its last, written as Next writes it (no
+// leading zero). It is how an externally numbered document's number is
+// checked (ADR-0064 As built T60q: an internal order of an externally
+// numbered type); the range is read, not locked, and its next number does
+// not move, so a number entered is never drawn: such a range numbers no
+// document internally (config's internal order types). Without a range
+// the answer is Next's 422 config.no_number_range.
+func (Numbers) Within(ctx context.Context, legalEntity uuid.UUID, documentType string, fiscalYear int16, number string) (bool, error) {
+	tx, p, err := reqctx.Request(ctx)
+	if err != nil {
+		return false, err
+	}
+	var prefix string
+	var first, last int64
+	err = tx.QueryRow(ctx, `SELECT prefix, first_value, last_value FROM config.number_range
+		WHERE tenant_id = $1 AND legal_entity_id = $2 AND document_type = $3 AND fiscal_year = $4`, p.TenantID, legalEntity, documentType, fiscalYear).
+		Scan(&prefix, &first, &last)
+	switch {
+	case errors.Is(err, pgx.ErrNoRows):
+		return false, noNumberRange(documentType, fiscalYear)
+	case err != nil:
+		return false, fmt.Errorf("configuration: the %s number range of legal entity %s in fiscal year %d: %w", documentType, legalEntity, fiscalYear, err)
+	}
+	digits, ok := strings.CutPrefix(number, prefix)
+	if !ok || !canonicalRe.MatchString(digits) {
+		return false, nil
+	}
+	n, err := strconv.ParseInt(digits, 10, 64)
+	return err == nil && n >= first && n <= last, nil
+}
+
+// canonicalRe is a number as a range writes it: decimal digits without a
+// leading zero.
+var canonicalRe = regexp.MustCompile(`^[1-9][0-9]*$`)
 
 // Settings reads the tenant's active configuration for other contexts:
 // approval policies, tolerances and limits.

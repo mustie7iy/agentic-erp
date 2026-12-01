@@ -16,16 +16,20 @@ import (
 const internalOrderSQL = `INSERT INTO controlling.internal_order (tenant_id, id, legal_entity_id, code, name, responsible_cost_center_id, status,
 	created_by, updated_by) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $8)`
 
-// orderFixture is a tenant with a created order FAIR and a released one
-// LIVE of its legal entity.
+// typedOrderSQL inserts an order of a type (T60q).
+const typedOrderSQL = `INSERT INTO controlling.internal_order (tenant_id, id, legal_entity_id, code, name, responsible_cost_center_id, status,
+	created_by, updated_by, order_type) VALUES ($1, $2, $3, $4, $5, $6, 'created', $7, $7, $8)`
+
+// orderFixture is a tenant with a created order FAIR, a released one LIVE
+// and a created order TYPED of type FAIR of its legal entity.
 type orderFixture struct {
 	fixture
-	created, released, cc uuid.UUID
+	created, released, typed, cc uuid.UUID
 }
 
 func newOrders(t *testing.T) orderFixture {
 	t.Helper()
-	f := orderFixture{fixture: newFixture(t), created: id(), released: id(), cc: id()}
+	f := orderFixture{fixture: newFixture(t), created: id(), released: id(), typed: id(), cc: id()}
 	mustApp(t, f.tenant, func(tx pgx.Tx) error {
 		for _, s := range []struct {
 			sql  string
@@ -34,6 +38,7 @@ func newOrders(t *testing.T) orderFixture {
 			{internalOrderSQL, []any{f.tenant, f.created, f.entity, "FAIR", "Trade fair", f.cc, "created", f.actor}},
 			{internalOrderSQL, []any{f.tenant, f.released, f.entity, "LIVE", "Released", f.cc, "created", f.actor}},
 			{`UPDATE controlling.internal_order SET status = 'released', version = version + 1 WHERE id = $1`, []any{f.released}},
+			{typedOrderSQL, []any{f.tenant, f.typed, f.entity, "TYPED", "Typed", f.cc, f.actor, "FAIR"}},
 		} {
 			if err := exec(tx, s.sql, s.args...); err != nil {
 				return err
@@ -63,12 +68,19 @@ func TestInternalOrderRules(t *testing.T) {
 		"an order born released":         {internalOrderSQL, []any{f.tenant, id(), f.entity, "NEW", "N", f.cc, "released", f.actor}, "starts as created"},
 		"an order without a cost center": {internalOrderSQL, []any{f.tenant, id(), f.entity, "NEW", "N", nil, "created", f.actor}, "responsible_cost_center_id"},
 		"an order moved to another company": {`UPDATE controlling.internal_order SET legal_entity_id = $2, version = version + 1 WHERE id = $1`,
-			[]any{f.created, id()}, "keeps its company and code"},
+			[]any{f.created, id()}, "keeps its company, code and type"},
 		"an order's code changed": {`UPDATE controlling.internal_order SET code = 'OTHER', version = version + 1 WHERE id = $1`, []any{f.created},
-			"keeps its company and code"},
+			"keeps its company, code and type"},
 		"a release taken back": {`UPDATE controlling.internal_order SET status = 'created', version = version + 1 WHERE id = $1`, []any{f.released},
 			"stays released"},
 		"an order deleted": {`DELETE FROM controlling.internal_order WHERE id = $1`, []any{f.created}, "permission denied"},
+		// An order's type (T60q, migrations 000527 and 000528).
+		"a type the form cannot hold": {typedOrderSQL, []any{f.tenant, id(), f.entity, "NEW", "N", f.cc, f.actor, "capex"}, "internal_order_type_check"},
+		"a type of eleven characters": {typedOrderSQL, []any{f.tenant, id(), f.entity, "NEW", "N", f.cc, f.actor, "ABCDEFGHIJK"}, "internal_order_type_check"},
+		"an order's type changed": {`UPDATE controlling.internal_order SET order_type = 'CAPEX', version = version + 1 WHERE id = $1`, []any{f.created},
+			"keeps its company, code and type"},
+		"a typed order's type taken off": {`UPDATE controlling.internal_order SET order_type = NULL, version = version + 1 WHERE id = $1`, []any{f.typed},
+			"keeps its company, code and type"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			failsWith(t, f.try(t, c.sql, c.args...), c.want)

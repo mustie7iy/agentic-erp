@@ -6903,12 +6903,13 @@ step_customer_invoice() {
   passed
 }
 
-# step_internal_order: internal orders (ADR-0064, T60a, T60b): Carla
-# creates an order of Maple under the finance office's cost center and
-# releases it for posting; Alex posts an expense to it on a journal entry
-# line, and Carla reads it in the order's actual costs.
+# step_internal_order: internal orders (ADR-0064, T60a, T60b, T60q):
+# Carla creates an order of Maple under the finance office's cost center
+# and releases it for posting; Alex posts an expense to it on a journal
+# entry line, and Carla reads it in the order's actual costs. Last, Maple
+# numbers orders by type (order_types).
 step_internal_order() {
-  heading "Step 49 — Internal orders: an order of Maple created under a cost center and released; an expense posted to it shows in its actual costs"
+  heading "Step 49 — Internal orders: an order of Maple created under a cost center and released; an expense posted to it shows in its actual costs; orders numbered by type"
   as carla
   local cc order
   QUIET=1 api 200 '' listCostCenters -p "legal_entity_id=$LE" -p code=CC-1100
@@ -6955,7 +6956,68 @@ step_internal_order() {
   expect "the order's total actual costs" "$(field '"\(.totals.debit.amount) \(.totals.credit.amount) \(.totals.balance.amount) \(.totals.balance.currency)"')" "1500.00 0.00 1500.00 CAD"
   QUIET=1 api 200 '' getJournalEntry -p "id=$entry"
   expect "the entry read again names the order" "$(field '.lines[0].internal_order_code')" "FAIR-$YEAR"
+  order_types "$cc"
   passed
+}
+
+# order_types CC (T60q, ADR-0064 As built T60q): Ada gives Maple two
+# internal order types through a governed change, each numbering its
+# orders from a number range of this fiscal year: EVENT draws its codes
+# from range internal_order (IO), CAPX takes codes its people enter
+# within internal_order_capex (CX). Carla creates an order of each and
+# lists Maple's orders by type; FAIR-<year> above, created without a
+# type, keeps its code and has none.
+order_types() {
+  local cc=$1 base cr request event
+  as ada
+  say "Ada gives Maple internal order types (T60q; SAP's order types, from memory): EVENT numbers its orders from"
+  say "range internal_order, CAPX takes the codes its people enter, within range internal_order_capex. A type posts"
+  say "nothing and only decides how an order is numbered, so the change is tier 2, approved by the process owner:"
+  QUIET=1 api 200 '' listConfigVersions -p is_active=true
+  base=$(field '.items[0].number')
+  jq "{title: \"Internal order types\", rationale: \"Maple's orders numbered by type (T60q)\", base_version: $base,
+    proposed: (.items[0].document
+      | (.companies[] | select(.code == \"$CC\")).internal_order_types = [
+          {code: \"EVENT\", name: \"Events and trade fairs\", number_range: \"internal_order\"},
+          {code: \"CAPX\", name: \"Investments\", number_range: \"internal_order_capex\", external_numbering: true}]
+      | .number_ranges += [{company: \"$CC\", document_type: \"internal_order\", fiscal_year: $YEAR, prefix: \"IO\", first: 1, last: 99999},
+          {company: \"$CC\", document_type: \"internal_order_capex\", fiscal_year: $YEAR, prefix: \"CX\", first: 1, last: 999}])}" \
+    "$WORK/last.json" >"$WORK/ordertypes.json"
+  api 201 '"change request \(.number), \(.status): \(.title)"' createChangeRequest -body @ordertypes.json
+  cr=$(field .id)
+  api 200 '"\(.status), tier \(.tier): \([.items[].path] | join(", "))"' submitChangeRequest -p "id=$cr" -if-match "$ETAG"
+  expect "the change's tier" "$(field .tier)" 2
+  expect "the change" "$(field '[.items[].path] | join(" ")')" \
+    "companies[$CC].internal_order_types[CAPX] companies[$CC].internal_order_types[EVENT] number_ranges[$CC/internal_order/$YEAR] number_ranges[$CC/internal_order_capex/$YEAR]"
+  request=$(field .workflow_request_id)
+  approve priya "$request" "Order types as agreed with the controller"
+  as ada
+  QUIET=1 api 200 '' getChangeRequest -p "id=$cr"
+  api 200 '"\(.status): configuration version \(.activated_version)"' activateChangeRequest -p "id=$cr" -if-match "$ETAG"
+  expect "status after activation" "$(field .status)" active
+  as carla
+  say "Carla creates an order of type EVENT with no code: the type's range gives it the next number:"
+  api 201 '"internal order \(.code) \(.name): type \(.order_type), \(.status)"' createInternalOrder \
+    -body "{\"legal_entity_id\": \"$LE\", \"order_type\": \"EVENT\", \"name\": \"Customer day $YEAR\", \"responsible_cost_center_id\": \"$cc\"}"
+  event=$(field .code)
+  expect "the EVENT order's code and type" "$event $(field .order_type)" "IO1 EVENT"
+  say "An EVENT order takes no code of its own, and a CAPX order's code must be one its range issues:"
+  refused 422 controlling.internal_order_code_invalid createInternalOrder \
+    -body "{\"legal_entity_id\": \"$LE\", \"order_type\": \"EVENT\", \"code\": \"IO7\", \"name\": \"Own code\", \"responsible_cost_center_id\": \"$cc\"}"
+  expect "why the code is refused" "$(field '.errors[0] | "\(.field) \(.code)"')" "code internally_numbered"
+  refused 422 controlling.internal_order_code_invalid createInternalOrder \
+    -body "{\"legal_entity_id\": \"$LE\", \"order_type\": \"CAPX\", \"code\": \"CX1000\", \"name\": \"Too far\", \"responsible_cost_center_id\": \"$cc\"}"
+  expect "why the code is refused" "$(field '.errors[0] | "\(.field) \(.code)"')" "code outside_range"
+  api 201 '"internal order \(.code) \(.name): type \(.order_type), \(.status)"' createInternalOrder \
+    -body "{\"legal_entity_id\": \"$LE\", \"order_type\": \"CAPX\", \"code\": \"CX100\", \"name\": \"Warehouse racking $YEAR\", \"responsible_cost_center_id\": \"$cc\"}"
+  expect "the CAPX order's code and type" "$(field '"\(.code) \(.order_type)"')" "CX100 CAPX"
+  say "Carla lists Maple's orders by type; the trade fair's order, created without one, is of none:"
+  api 200 '.items[] | "  \(.code) \(.name): type \(.order_type)"' listInternalOrders -p "legal_entity_id=$LE" -p order_type=EVENT
+  expect "Maple's EVENT orders" "$(field '[.items[].code] | join(" ")')" "$event"
+  QUIET=1 api 200 '' listInternalOrders -p "legal_entity_id=$LE" -p order_type=CAPX
+  expect "Maple's CAPX orders" "$(field '[.items[].code] | join(" ")')" CX100
+  QUIET=1 api 200 '' listInternalOrders -p "legal_entity_id=$LE" -p "code=FAIR-$YEAR"
+  expect "the trade fair's order's type" "$(field '.items[0].order_type // "none"')" none
 }
 
 # step_order_budget: an order's budget against its actual costs (ADR-0064

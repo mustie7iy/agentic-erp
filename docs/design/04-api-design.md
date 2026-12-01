@@ -393,7 +393,14 @@ creates an order of a company in status `created`: its code is unique in
 the company (409 `controlling.internal_order_exists`) and its responsible
 cost center an active one of the company (422
 `controlling.internal_order_cost_center_invalid`, the field error's code
-`unknown`, `not_in_company` or `not_active`). `POST
+`unknown`, `not_in_company` or `not_active`). Since T60q an order may name
+one of its company's internal order types (`order_type`; 422
+`controlling.internal_order_type_unknown`), whose number range draws its
+code or checks the code entered (422
+`controlling.internal_order_code_invalid`, the field error's code
+`required`, `internally_numbered` or `outside_range`; 422
+`config.no_number_range`, 409 `config.number_range_exhausted`); the list
+filters by `order_type`. `POST
 /v1/internal-orders/{id}:release` (`controlling.order.release`, an approval
 permission, `x-agent: false`; `If-Match`) releases it for posting once (409
 `controlling.internal_order_released`). `GET /v1/internal-orders`

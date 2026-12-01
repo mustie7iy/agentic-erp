@@ -168838,9 +168838,15 @@ func (s *InternalOrder) encodeFields(e *jx.Encoder) {
 		e.FieldStart("status")
 		e.Str(s.Status)
 	}
+	{
+		if s.OrderType.Set {
+			e.FieldStart("order_type")
+			s.OrderType.Encode(e)
+		}
+	}
 }
 
-var jsonFieldsNameOfInternalOrder = [12]string{
+var jsonFieldsNameOfInternalOrder = [13]string{
 	0:  "id",
 	1:  "version",
 	2:  "created_at",
@@ -168853,6 +168859,7 @@ var jsonFieldsNameOfInternalOrder = [12]string{
 	9:  "responsible_cost_center_id",
 	10: "responsible_cost_center_code",
 	11: "status",
+	12: "order_type",
 }
 
 // Decode decodes InternalOrder from json.
@@ -169005,6 +169012,16 @@ func (s *InternalOrder) Decode(d *jx.Decoder) error {
 				return nil
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"status\"")
+			}
+		case "order_type":
+			if err := func() error {
+				s.OrderType.Reset()
+				if err := s.OrderType.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"order_type\"")
 			}
 		default:
 			return d.Skip()
@@ -171279,8 +171296,16 @@ func (s *InternalOrderCreate) encodeFields(e *jx.Encoder) {
 		json.EncodeUUID(e, s.LegalEntityID)
 	}
 	{
-		e.FieldStart("code")
-		e.Str(s.Code)
+		if s.OrderType.Set {
+			e.FieldStart("order_type")
+			s.OrderType.Encode(e)
+		}
+	}
+	{
+		if s.Code.Set {
+			e.FieldStart("code")
+			s.Code.Encode(e)
+		}
 	}
 	{
 		e.FieldStart("name")
@@ -171292,11 +171317,12 @@ func (s *InternalOrderCreate) encodeFields(e *jx.Encoder) {
 	}
 }
 
-var jsonFieldsNameOfInternalOrderCreate = [4]string{
+var jsonFieldsNameOfInternalOrderCreate = [5]string{
 	0: "legal_entity_id",
-	1: "code",
-	2: "name",
-	3: "responsible_cost_center_id",
+	1: "order_type",
+	2: "code",
+	3: "name",
+	4: "responsible_cost_center_id",
 }
 
 // Decode decodes InternalOrderCreate from json.
@@ -171320,12 +171346,20 @@ func (s *InternalOrderCreate) Decode(d *jx.Decoder) error {
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"legal_entity_id\"")
 			}
-		case "code":
-			requiredBitSet[0] |= 1 << 1
+		case "order_type":
 			if err := func() error {
-				v, err := d.Str()
-				s.Code = string(v)
-				if err != nil {
+				s.OrderType.Reset()
+				if err := s.OrderType.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"order_type\"")
+			}
+		case "code":
+			if err := func() error {
+				s.Code.Reset()
+				if err := s.Code.Decode(d); err != nil {
 					return err
 				}
 				return nil
@@ -171333,7 +171367,7 @@ func (s *InternalOrderCreate) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"code\"")
 			}
 		case "name":
-			requiredBitSet[0] |= 1 << 2
+			requiredBitSet[0] |= 1 << 3
 			if err := func() error {
 				v, err := d.Str()
 				s.Name = string(v)
@@ -171345,7 +171379,7 @@ func (s *InternalOrderCreate) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"name\"")
 			}
 		case "responsible_cost_center_id":
-			requiredBitSet[0] |= 1 << 3
+			requiredBitSet[0] |= 1 << 4
 			if err := func() error {
 				v, err := json.DecodeUUID(d)
 				s.ResponsibleCostCenterID = v
@@ -171366,7 +171400,7 @@ func (s *InternalOrderCreate) Decode(d *jx.Decoder) error {
 	// Validate required fields.
 	var failures []validate.FieldError
 	for i, mask := range [1]uint8{
-		0b00001111,
+		0b00011001,
 	} {
 		if result := (requiredBitSet[i] & mask) ^ mask; result != 0 {
 			// Mask only required fields and check equality to mask using XOR.

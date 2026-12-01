@@ -8249,7 +8249,7 @@ paths:
       tags:
         - controlling
       summary: List internal orders
-      description: "Internal orders (ADR-0064 §1) of the legal entities the caller may act in, each with its responsible cost center's code. Sortable by: `code`."
+      description: "Internal orders (ADR-0064 §1) of the legal entities the caller may act in, each with its responsible cost center's code and its type, if it has one. Sortable by: `code`."
       x-permission: controlling.order.read
       x-problem-codes:
         - request.invalid_order_by
@@ -8282,6 +8282,13 @@ paths:
           schema:
             type: string
             format: uuid
+        - name: order_type
+          in: query
+          required: false
+          description: "Only the orders of this type (`companies[].internal_order_types`, T60q); an order created without a type is of none."
+          schema:
+            type: string
+            pattern: "^[0-9A-Z_]{1,10}$"
         - $ref: "#/components/parameters/PageSize"
         - $ref: "#/components/parameters/PageToken"
         - $ref: "#/components/parameters/OrderBy"
@@ -8306,12 +8313,18 @@ paths:
       tags:
         - controlling
       summary: Create an internal order
-      description: "Creates an internal order of a legal entity in status `created` (ADR-0064 §1): a cost object of the controlling context, to which costs are posted once it is released (`:release`). The code is unique in the legal entity (409 `controlling.internal_order_exists`). The responsible cost center must be an active cost center of the legal entity (422 `controlling.internal_order_cost_center_invalid`, whose field error's code says why: `unknown`, `not_in_company`, `not_active`). A legal entity the caller cannot act in is answered as missing (422 `request.reference_not_found`). Created directly by permission, with no approval request. Audited, and published as InternalOrderChanged. Agents may not create one."
+      description: "Creates an internal order of a legal entity in status `created` (ADR-0064 §1): a cost object of the controlling context, to which costs are posted once it is released (`:release`). The code is unique in the legal entity (409 `controlling.internal_order_exists`). The responsible cost center must be an active cost center of the legal entity (422 `controlling.internal_order_cost_center_invalid`, whose field error's code says why: `unknown`, `not_in_company`, `not_active`). A legal entity the caller cannot act in is answered as missing (422 `request.reference_not_found`). An order may name one of its company's internal order types (`order_type`, the configuration's `companies[].internal_order_types`, T60q; 422 `controlling.internal_order_type_unknown` otherwise), which numbers it from the type's number range in the fiscal year of the company's date today: an internally numbered type draws the code from the range, so none may be given; an externally numbered type takes the code given, which must be one the range can issue, its prefix and a number from its first to its last without a leading zero (422 `controlling.internal_order_code_invalid`, whose field error's code says why: `required`, `internally_numbered`, `outside_range`). Without a range for that fiscal year it is 422 `config.no_number_range`, and an exhausted range is 409 `config.number_range_exhausted`; a date in no fiscal year of the company is 422 `ledger.no_fiscal_period`, and a tenant without a configuration 409 `config.not_bootstrapped`. Without a type, the code is required, as before types existed, whether or not the company has types. Created directly by permission, with no approval request. Audited, and published as InternalOrderChanged. Agents may not create one."
       x-permission: controlling.order.write
       x-agent: false
       x-problem-codes:
+        - config.no_number_range
+        - config.not_bootstrapped
+        - config.number_range_exhausted
+        - controlling.internal_order_code_invalid
         - controlling.internal_order_cost_center_invalid
         - controlling.internal_order_exists
+        - controlling.internal_order_type_unknown
+        - ledger.no_fiscal_period
         - request.validation_failed
       parameters:
         - $ref: "#/components/parameters/IdempotencyKey"
@@ -54751,6 +54764,11 @@ components:
                 - released
                 - closed
               readOnly: true
+            order_type:
+              type: string
+              pattern: "^[0-9A-Z_]{1,10}$"
+              description: "The internal order type the order was created as (`companies[].internal_order_types` of its company, T60q), whose number range numbered or checked its code. Absent on an order created without a type. Immutable."
+              readOnly: true
       examples:
         - id: "0192a000-0000-7000-8000-000000000c01"
           version: 2
@@ -54759,17 +54777,17 @@ components:
           updated_at: "2026-11-11T10:00:00Z"
           updated_by: "0192a000-0000-7000-8000-000000000102"
           legal_entity_id: "0192a000-0000-7000-8000-000000000011"
-          code: TRADEFAIR-26
+          code: TF100001
           name: Trade fair 2026
           responsible_cost_center_id: "0192a000-0000-7000-8000-000000000201"
           responsible_cost_center_code: CC-1100
           status: released
+          order_type: FAIR
     InternalOrderCreate:
       type: object
       description: "A new internal order."
       required:
         - legal_entity_id
-        - code
         - name
         - responsible_cost_center_id
       properties:
@@ -54777,10 +54795,14 @@ components:
           type: string
           format: uuid
           description: Legal entity (company code) the order belongs to.
+        order_type:
+          type: string
+          pattern: "^[0-9A-Z_]{1,10}$"
+          description: "One of the legal entity's internal order types (`companies[].internal_order_types`, T60q). Optional: without it the order has no type and its code is required."
         code:
           type: string
           pattern: "^[0-9A-Z_-]{1,12}$"
-          description: Code, unique in the legal entity.
+          description: "Code, unique in the legal entity. Required without `order_type` and with an externally numbered type, within its number range; left out with an internally numbered type, whose range draws it."
         name:
           type: string
           minLength: 1
@@ -54794,6 +54816,10 @@ components:
       examples:
         - legal_entity_id: "0192a000-0000-7000-8000-000000000011"
           code: TRADEFAIR-26
+          name: Trade fair 2026
+          responsible_cost_center_id: "0192a000-0000-7000-8000-000000000201"
+        - legal_entity_id: "0192a000-0000-7000-8000-000000000011"
+          order_type: FAIR
           name: Trade fair 2026
           responsible_cost_center_id: "0192a000-0000-7000-8000-000000000201"
     InternalOrderPage:

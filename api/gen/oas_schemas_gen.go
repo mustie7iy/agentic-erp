@@ -66689,6 +66689,10 @@ type InternalOrder struct {
 	// settled, and no posting any more. Open enumeration: clients must accept and preserve values not
 	// listed here; values may be added within /v1.
 	Status string `json:"status"`
+	// The internal order type the order was created as (`companies[].internal_order_types` of its company,
+	// T60q), whose number range numbered or checked its code. Absent on an order created without a type.
+	// Immutable.
+	OrderType OptString `json:"order_type"`
 }
 
 // GetID returns the value of ID.
@@ -66751,6 +66755,11 @@ func (s *InternalOrder) GetStatus() string {
 	return s.Status
 }
 
+// GetOrderType returns the value of OrderType.
+func (s *InternalOrder) GetOrderType() OptString {
+	return s.OrderType
+}
+
 // SetID sets the value of ID.
 func (s *InternalOrder) SetID(val uuid.UUID) {
 	s.ID = val
@@ -66809,6 +66818,11 @@ func (s *InternalOrder) SetResponsibleCostCenterCode(val string) {
 // SetStatus sets the value of Status.
 func (s *InternalOrder) SetStatus(val string) {
 	s.Status = val
+}
+
+// SetOrderType sets the value of OrderType.
+func (s *InternalOrder) SetOrderType(val OptString) {
+	s.OrderType = val
 }
 
 // An internal order's budget in one fiscal year against its actual costs in that year (ADR-0064 As
@@ -67936,8 +67950,12 @@ func (s *InternalOrderBudgetUpdateAvailabilityControl) SetRefusePercent(val OptI
 type InternalOrderCreate struct {
 	// Legal entity (company code) the order belongs to.
 	LegalEntityID uuid.UUID `json:"legal_entity_id"`
-	// Code, unique in the legal entity.
-	Code string `json:"code"`
+	// One of the legal entity's internal order types (`companies[].internal_order_types`, T60q). Optional:
+	// without it the order has no type and its code is required.
+	OrderType OptString `json:"order_type"`
+	// Code, unique in the legal entity. Required without `order_type` and with an externally numbered
+	// type, within its number range; left out with an internally numbered type, whose range draws it.
+	Code OptString `json:"code"`
 	// Name.
 	Name string `json:"name"`
 	// An active cost center of the legal entity, responsible for the order.
@@ -67949,8 +67967,13 @@ func (s *InternalOrderCreate) GetLegalEntityID() uuid.UUID {
 	return s.LegalEntityID
 }
 
+// GetOrderType returns the value of OrderType.
+func (s *InternalOrderCreate) GetOrderType() OptString {
+	return s.OrderType
+}
+
 // GetCode returns the value of Code.
-func (s *InternalOrderCreate) GetCode() string {
+func (s *InternalOrderCreate) GetCode() OptString {
 	return s.Code
 }
 
@@ -67969,8 +67992,13 @@ func (s *InternalOrderCreate) SetLegalEntityID(val uuid.UUID) {
 	s.LegalEntityID = val
 }
 
+// SetOrderType sets the value of OrderType.
+func (s *InternalOrderCreate) SetOrderType(val OptString) {
+	s.OrderType = val
+}
+
 // SetCode sets the value of Code.
-func (s *InternalOrderCreate) SetCode(val string) {
+func (s *InternalOrderCreate) SetCode(val OptString) {
 	s.Code = val
 }
 
