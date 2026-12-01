@@ -5193,8 +5193,15 @@ step_uae() {
     "AE-AZ AE-DU AE-SH AE-AJ AE-UQ AE-RK AE-FU"
   governed "$cr" "the UAE pack"
   say "The pack's number ranges gave $AE the periods of $YEAR, closed; Ada opens the one of today."
+  # Today is two days on a Toronto evening: the pilot company's, by which
+  # the story dates what it sends ($TODAY), and $AE's own in Dubai, by
+  # which the server dates what it posts for $AE (step 148's billing
+  # document). On a month's last evening they lie in two periods, and the
+  # story needs both open (main's run of 2026-11-30 20:41 UTC was refused
+  # ledger.period_not_open for 2026/12).
   QUIET=1 api 200 '' listFiscalPeriods -p "legal_entity_id=$ae" -p "fiscal_year=$YEAR" -p page_size=100
-  for p in $(jq -r --arg d "$TODAY" '.items[] | select((.is_special | not) and .start_date <= $d and .end_date >= $d and .status == "closed") | "\(.id)/\(.version)"' "$WORK/last.json"); do
+  for p in $(jq -r --arg d "$TODAY" --arg ae "$(ZONE=Asia/Dubai company_day)" '.items[] | select((.is_special | not) and .status == "closed"
+      and ((.start_date <= $d and .end_date >= $d) or (.start_date <= $ae and .end_date >= $ae))) | "\(.id)/\(.version)"' "$WORK/last.json"); do
     api 200 '"period \(.fiscal_year)/\(.period) \(.start_date) to \(.end_date): \(.status)"' openFiscalPeriod -p "id=${p%/*}" -if-match "\"${p#*/}\""
   done
   expect "today's period of $AE open" "$(field .status)" open
