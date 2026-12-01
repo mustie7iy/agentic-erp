@@ -20639,6 +20639,78 @@ step_tax_audit_file() {
   passed
 }
 
+# step_sales_backlog is T91c (ADR-0044 As built, open orders): Sally
+# takes Northwind's order for eight training kits and delivers three; Anna
+# asks the semantic layer for the open order value and the order backlog.
+# What is open of an item is its net value less the share of its
+# delivered quantity, as billing values that share; it is due on its
+# order's requested delivery date, else its order date, and in the backlog
+# once that day is before the company's date. Every order of the story is
+# taken on the run's day, so none is past due (the past-due case is the
+# packages' tests'). A step of its own rather than step 70's: no order
+# there is delivered in part, and one made there would be in every later
+# step's sales, credit and revenue figures. The company's open value by
+# customer is checked against the confirmed orders as the API lists them;
+# Rita, who reads no sales order, gets no row.
+step_sales_backlog() {
+  heading "Step 168 — Open orders and backlog: an order delivered in part leaves its rest in the governed metric open_order_value, its net value less the delivered share as billing values it; nothing taken today is past due, so order_backlog holds none of it; the company's open value by customer equal to the confirmed orders' undelivered parts; without the orders' read, no row"
+  local order day q got want cents backlog
+  as sally
+  day=$(company_day)
+  say "Sally takes Northwind's order for 8 training kits at 12.50 CAD, 100.00 net, to be delivered today, and confirms it:"
+  api 201 '"sales order \(.document_number) of \(.customer_name): \(.items[0].quantity.value) \(.items[0].quantity.unit) \(.items[0].item_key), net \(.net_amount.amount) \(.net_amount.currency), deliver by \(.requested_delivery_date)"' \
+    createSalesOrder -body "{\"legal_entity_id\": \"$LE\", \"customer_id\": \"$CUSTOMER\", \"currency\": \"CAD\", \"requested_delivery_date\": \"$day\", \"items\": [{\"item_key\": \"TRAINING-KIT\", \"description\": \"Training kit\", \"quantity\": {\"value\": \"8\", \"unit\": \"EA\"}, \"unit_price\": {\"amount\": \"12.50\", \"currency\": \"CAD\"}, \"account_id\": \"$(account 4000)\"}]}"
+  order=$(field .id)
+  api 200 '"sales order \(.document_number): \(.status), credit block \(.credit_block)"' confirmSalesOrder -p "id=$order" -if-match "$ETAG"
+  if [ "$(field .credit_block)" = blocked ]; then
+    as ruth
+    say "Northwind is over its credit limit (the orders of the steps before); Ruth releases the block, as in step 68:"
+    api 200 '"sales order \(.document_number): credit block \(.credit_block)"' releaseSalesOrderCreditBlock -p "id=$order" -if-match "$ETAG"
+    as sally
+  fi
+  say "Three kits leave today: Sally confirms their delivery. Five are open, 62.50 CAD of the 100.00 (three eighths,"
+  say "37.50, delivered, as a billing document would bill them):"
+  api 201 '"delivery \(.delivery_no) of sales order \(.sales_order_number) on \(.delivery_date): " + ([.items[] | "item \(.item_no) \(.quantity.value) \(.quantity.unit)"] | join(", "))' \
+    confirmSalesDelivery -p "id=$order" -body "{\"delivery_date\": \"$day\", \"items\": [{\"item_no\": 1, \"quantity\": {\"value\": \"3\", \"unit\": \"EA\"}}]}"
+  as anna
+  say "Anna asks the semantic layer for the kits' open order value and order backlog (ADR-0044 As built, open orders):"
+  say "open_order_value, what is not yet delivered of the confirmed orders' items, and order_backlog, its part due"
+  say "before Maple's today. The kits are due today, not before: open, not past due."
+  q="{\"measures\": [\"open_order_value\", \"order_backlog\"], \"by\": [\"item_key\"], \"companies\": [\"$CC\"], \"where\": [{\"dim\": \"item_key\", \"op\": \"in\", \"values\": [\"TRAINING-KIT\"]}]}"
+  api 200 '"answered from \(.source) as of \(.as_of)", (.rows[] | "  " + (map(if .value == null then "-" else "\(.value)\(if .currency then " " + .currency else "" end)" end) | join("  ")))' \
+    runAnalyticsQuery -body "$q"
+  cents='if . == null then "-" else (sub("\\."; "") | tonumber | tostring) end'
+  # Past due only if Maple's midnight passed since the order was taken.
+  backlog=-
+  [ "$(company_day)" = "$day" ] || backlog=6250
+  expect "the kits' open value and backlog, in cents" "$(field "[.rows[] | \"\(.[0].value): \(.[1].value | $cents) \(.[1].currency) \(.[2].value | $cents)\"] | join(\"; \")")" "TRAINING-KIT: 6250 CAD $backlog"
+  expect "the measures' definitions" "$(field '[.definitions[].name] | join(" ")')" "open_order_value order_backlog"
+  say "Maple's open orders by customer, and the same from the confirmed orders themselves: each item's net value less"
+  say "its delivered share, rounded half away from zero, due on its requested delivery date or else its order date:"
+  q="{\"measures\": [\"open_order_value\", \"order_backlog\"], \"by\": [\"customer\", \"customer_name\", \"currency\"], \"companies\": [\"$CC\"], \"order_by\": \"customer\"}"
+  api 200 '"answered from \(.source) as of \(.as_of); a due day is no posting, so data through \(if .data_through == "" then "none" else .data_through end)", (.rows[] | "  " + (map(if .value == null then "-" else "\(.value)\(if .currency then " " + .currency else "" end)" end) | join("  ")))' \
+    runAnalyticsQuery -body "$q"
+  got=$(field "[.rows[] | \"\(.[0].value) \(.[2].value): \(.[3].value | $cents) \(.[4].value | $cents)\"] | sort | join(\"; \")")
+  QUIET=1 api 200 '' listSalesOrders -p "legal_entity_id=$LE" -p status=confirmed -p page_size=200
+  expect "the confirmed sales orders on one page" "$(field '.next_page_token // ""')" ""
+  want=$(jq -r --arg day "$day" '
+    def cents: sub("\\."; "") | tonumber;
+    def rnd: if . >= 0 then (. + 0.5 | floor) else -((-.) + 0.5 | floor) end;
+    [.items[] | . as $o | ($o.requested_delivery_date // $o.order_date) as $due | $o.items[] | select(.removed_in_change == null)
+      | (.quantity.value | tonumber) as $q | (.delivered_quantity.value | tonumber) as $d | select($d < $q)
+      | (.net_amount.amount | cents) as $net | {c: $o.customer_number, cur: $o.currency, open: ($net - ($net * $d / $q | rnd)), past: ($due < $day)}]
+    | group_by([.c, .cur]) | map("\(.[0].c) \(.[0].cur): \(map(.open) | add) \([.[] | select(.past) | .open] | if length == 0 then "-" else add end)")
+    | sort | join("; ")' "$WORK/last.json")
+  expect "the open value and backlog by customer, the orders' own" "$got" "$want"
+  [ -n "$want" ] || fail "no open sales order: this step's kits are not there"
+  as rita
+  say "Rita holds the forecast's read and the query permission, and reads no sales order: the open order metrics give"
+  say "her no row, refused as the list itself would be."
+  refused 403 identity.permission_missing runAnalyticsQuery -body "$q"
+  as anna
+  passed
+}
+
 # step_close is the financial close (ADR-0058), the story's last step: it
 # stays last, and each slice of T64 adds its part before the sign-off
 # (ADR-0058, Steps). T64a: Ada proposes the close template, a tier 2 change
@@ -22758,7 +22830,7 @@ cash_agent_script() {
     >"$WORK/model-script.json"
 }
 
-STORY='step_tenant step_pack step_migrate step_procure step_invoices step_credit step_payment step_statement step_fx step_ledgers step_tax step_centers step_cash step_reports step_grir step_downpayment step_audit step_capture step_assets step_asset_master step_cash_items step_asset_acquisitions step_cash_forecast step_asset_reversal step_asset_depreciation step_cash_snapshot step_cash_actuals step_cash_variance step_depreciation_run step_cash_variance_comment step_asset_retirement step_asset_transfer step_cash_orders step_asset_history_sheet step_cash_export step_cash_group step_cash_analytics step_cash_forecast_analytics step_cash_forecast_agent step_consolidation step_uae step_year_end step_einvoice step_asset_estimate step_asset_held_for_sale step_asset_order_expenses step_customer step_customer_invoice step_internal_order step_order_budget step_order_settlement step_distribution step_assessment step_incoming_payment step_customer_credit step_ar_aging step_dunning step_collections step_credit_limit step_rfq step_catalog step_quotation step_sales_order step_billing step_price_list step_rfq_award step_revenue_contract step_credit_block step_scheduling_agreement step_revenue_schedule step_sales_analytics step_spend step_credit_agent step_returns step_return_receipt step_credit_memo_request step_credit_memo_posting step_controls step_control_matrix step_access_agent step_access_sod step_access_review step_margin step_plan_version step_drill_through step_follow_up step_regulatory_agent step_support_agent step_risks step_retention step_privacy step_saved_report step_metric_forecast step_metric_watch step_dispute step_lease step_expense_report step_profitability step_order_capture step_collections_agent step_process_mining step_integration_agent step_mcp step_savings_agent step_control_agent step_risk_agent step_planning_agent step_enablement_agent step_partial_payment step_payment_on_account step_dunning_charges step_dunning_blocks step_promise_to_pay step_collection_contacts step_sales_order_change step_billing_cancellation step_rfq_requisition step_receipt_several_customers step_payment_reset step_revenue_follows_order step_sales_order_items step_material step_material_governance step_valuation step_goods_movements step_stock_receipt step_debit_memo step_memo_reversal step_price_scales step_price_groups step_credit_limit_validity step_credit_limit_approval step_aging_as_at step_aging_by_center step_material_items step_receipt_other_currency step_payment_difference_reasons step_dunning_postings step_dispute_items step_dispute_resolution step_count step_outbound_delivery step_goods_issue step_evatra_inbound step_einvoice_render step_einvoice_send step_stock_transport step_einvoice_billing step_batches step_available_to_promise step_serial_numbers step_mrp step_replenishment_agent step_count_agent step_intercompany_transport step_uae_cash_discount step_bad_debt_relief step_demand_forecast_agent step_sop_review step_wms step_tms step_gts step_custom_fields step_controlling_agent step_cash_receipts step_return_into_stock step_tax_audit_file step_close'
+STORY='step_tenant step_pack step_migrate step_procure step_invoices step_credit step_payment step_statement step_fx step_ledgers step_tax step_centers step_cash step_reports step_grir step_downpayment step_audit step_capture step_assets step_asset_master step_cash_items step_asset_acquisitions step_cash_forecast step_asset_reversal step_asset_depreciation step_cash_snapshot step_cash_actuals step_cash_variance step_depreciation_run step_cash_variance_comment step_asset_retirement step_asset_transfer step_cash_orders step_asset_history_sheet step_cash_export step_cash_group step_cash_analytics step_cash_forecast_analytics step_cash_forecast_agent step_consolidation step_uae step_year_end step_einvoice step_asset_estimate step_asset_held_for_sale step_asset_order_expenses step_customer step_customer_invoice step_internal_order step_order_budget step_order_settlement step_distribution step_assessment step_incoming_payment step_customer_credit step_ar_aging step_dunning step_collections step_credit_limit step_rfq step_catalog step_quotation step_sales_order step_billing step_price_list step_rfq_award step_revenue_contract step_credit_block step_scheduling_agreement step_revenue_schedule step_sales_analytics step_spend step_credit_agent step_returns step_return_receipt step_credit_memo_request step_credit_memo_posting step_controls step_control_matrix step_access_agent step_access_sod step_access_review step_margin step_plan_version step_drill_through step_follow_up step_regulatory_agent step_support_agent step_risks step_retention step_privacy step_saved_report step_metric_forecast step_metric_watch step_dispute step_lease step_expense_report step_profitability step_order_capture step_collections_agent step_process_mining step_integration_agent step_mcp step_savings_agent step_control_agent step_risk_agent step_planning_agent step_enablement_agent step_partial_payment step_payment_on_account step_dunning_charges step_dunning_blocks step_promise_to_pay step_collection_contacts step_sales_order_change step_billing_cancellation step_rfq_requisition step_receipt_several_customers step_payment_reset step_revenue_follows_order step_sales_order_items step_material step_material_governance step_valuation step_goods_movements step_stock_receipt step_debit_memo step_memo_reversal step_price_scales step_price_groups step_credit_limit_validity step_credit_limit_approval step_aging_as_at step_aging_by_center step_material_items step_receipt_other_currency step_payment_difference_reasons step_dunning_postings step_dispute_items step_dispute_resolution step_count step_outbound_delivery step_goods_issue step_evatra_inbound step_einvoice_render step_einvoice_send step_stock_transport step_einvoice_billing step_batches step_available_to_promise step_serial_numbers step_mrp step_replenishment_agent step_count_agent step_intercompany_transport step_uae_cash_discount step_bad_debt_relief step_demand_forecast_agent step_sop_review step_wms step_tms step_gts step_custom_fields step_controlling_agent step_cash_receipts step_return_into_stock step_tax_audit_file step_sales_backlog step_close'
 
 main() {
   stop_unseen

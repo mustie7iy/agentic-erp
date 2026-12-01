@@ -9,6 +9,77 @@ import (
 	"testing"
 )
 
+func TestShare(t *testing.T) {
+	cases := map[string]struct {
+		amount      Minor
+		part, whole string
+		want        Minor
+		overflow    bool
+		failed      bool
+	}{
+		"a part delivered":           {150000, "100", "120", 125000, false, false},
+		"half rounds away from zero": {5, "1", "2", 3, false, false},
+		"negative half rounds away":  {-5, "1", "2", -3, false, false},
+		"a third":                    {100, "1", "3", 33, false, false},
+		"six-decimal quantities":     {1000, "0.333333", "1", 333, false, false},
+		"none of it":                 {1000, "0", "2.5", 0, false, false},
+		"all of it":                  {math.MaxInt64, "2.5", "2.5", math.MaxInt64, false, false},
+		"beyond the amount":          {math.MaxInt64, "2", "1", 0, true, false},
+		"no whole":                   {1000, "1", "0", 0, false, true},
+		"a negative whole":           {1000, "1", "-1", 0, false, true},
+	}
+	for name, c := range cases {
+		t.Run(name, func(t *testing.T) {
+			got, err := Share(c.amount, ParseRat(c.part), ParseRat(c.whole))
+			if errors.Is(err, ErrOverflow) != c.overflow {
+				t.Errorf("Share(%d, %s, %s) overflow: got %v, want %v", c.amount, c.part, c.whole, err, c.overflow)
+			}
+			if failed := err != nil && !errors.Is(err, ErrOverflow); failed != c.failed {
+				t.Errorf("Share(%d, %s, %s) invalid input: got %v, want an error %v", c.amount, c.part, c.whole, err, c.failed)
+			}
+			if got != c.want {
+				t.Errorf("Share(%d, %s, %s): got %d, want %d", c.amount, c.part, c.whole, got, c.want)
+			}
+		})
+	}
+}
+
+func TestRemainder(t *testing.T) {
+	cases := map[string]struct {
+		amount      Minor
+		part, whole string
+		want        Minor
+		overflow    bool
+		failed      bool
+	}{
+		"the rest not delivered": {150000, "100", "120", 25000, false, false},
+		"the rest after a half":  {5, "1", "2", 2, false, false},
+		"the rest after a third": {100, "1", "3", 67, false, false},
+		"nothing taken":          {1000, "0", "3", 1000, false, false},
+		"all taken":              {1000, "3", "3", 0, false, false},
+		"a share out of range":   {math.MaxInt64, "2", "1", 0, true, false},
+		"a rest out of range":    {math.MinInt64 + 1, "-1", "1", 0, true, false},
+		"no whole":               {1000, "1", "0", 0, false, true},
+	}
+	for name, c := range cases {
+		t.Run(name, func(t *testing.T) {
+			got, err := Remainder(c.amount, ParseRat(c.part), ParseRat(c.whole))
+			if errors.Is(err, ErrOverflow) != c.overflow {
+				t.Errorf("Remainder(%d, %s, %s) overflow: got %v, want %v", c.amount, c.part, c.whole, err, c.overflow)
+			}
+			if failed := err != nil && !errors.Is(err, ErrOverflow); failed != c.failed {
+				t.Errorf("Remainder(%d, %s, %s) invalid input: got %v, want an error %v", c.amount, c.part, c.whole, err, c.failed)
+			}
+			if got != c.want {
+				t.Errorf("Remainder(%d, %s, %s): got %d, want %d", c.amount, c.part, c.whole, got, c.want)
+			}
+			if share, _ := Share(c.amount, ParseRat(c.part), ParseRat(c.whole)); err == nil && share+got != c.amount {
+				t.Errorf("Share + Remainder of %d: got %d, want the amount", c.amount, share+got)
+			}
+		})
+	}
+}
+
 func TestConvert(t *testing.T) {
 	cases := map[string]struct {
 		amount           Minor

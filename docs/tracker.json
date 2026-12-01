@@ -7874,9 +7874,16 @@
         "c": []
        },
        {
+        "s": "D",
+        "t": "An analyst asks for the open order value and the order backlog by company, customer, item key and month due: governed metrics open_order_value (what is not yet delivered of confirmed sales orders' items, the item's net value less its delivered share as billing values it, in the order's currency) and order_backlog (its part due before the company's date), over a new dataset of open order items read from the confirmed orders (POST /v1/analytics-queries)",
+        "r": "T91c · analytics/datasets/v1/open_orders.yaml · semantic.yaml open_order_value, order_backlog, past_due, default backlog · analytics.Source (addOpenOrders, getLegalEntityToday), FactDatasets (sales.order.read), AdvancesThrough · money.Share, Remainder (billing's share of a delivered quantity) · extract openOrders, companyDays, partnerName · runAnalyticsQuery description · fixture.SalesItem Quantity, Delivered, SalesOrderDue · TestSourceReadsOpenOrders, TestOpenOrdersAreDueByTheCompanysDay, TestSourceOpenOrderErrors, extract TestOpenOrders, TestOpenOrdersRefused, store TestParity (open orders, permissions, isolation) · walkthrough step_sales_backlog · ADR-0044 (As built, open orders) · 03-data-model §3.23",
+        "src": "split:T91a · po:2026-11-10",
+        "c": []
+       },
+       {
         "s": "T",
-        "t": "later: sales metric variants: open order value and backlog, delivery performance, discounts and price realisation, quotation conversion, credit memos and returns rates, revenue recognized against billed, metrics by sales organization or representative (after 1 December 2026: depth phase, not to be picked up before)",
-        "r": "docs/design/plan-breadth-week3.md §T91a, Later",
+        "t": "later: sales metric variants: the open order value and backlog by a schedule line's confirmed date and by delivery (a confirmed part due on a later day than asked for), drill-through from them to the orders, an item's rejected rest leaving the open value once rejection exists, delivery performance, discounts and price realisation, quotation conversion, credit memos and returns rates, revenue recognized against billed, metrics by sales organization or representative (after 1 December 2026: depth phase, not to be picked up before)",
+        "r": "docs/design/plan-breadth-week3.md §T91a, Later · ADR-0044 As built, open orders (not built)",
         "src": "po:2026-11-10 · design:01 §1.2",
         "c": []
        }

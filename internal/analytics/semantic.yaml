@@ -16,6 +16,7 @@ defaults:
   sales: revenue
   orders: order_intake
   billing: billed_value
+  backlog: order_backlog
   spend: spend
   profit: operating_profit
   forecast: forecast_lag_7
@@ -50,6 +51,7 @@ dimensions:
   - {name: customer, label: Customer, description: "The customer's business partner number"}
   - {name: customer_name, label: Customer name}
   - {name: item_key, label: Item key, description: "The free-text key naming what is sold; empty for an item without one"}
+  - {name: past_due, label: Past due, description: "Whether an open order item's due day (its order's requested delivery date, else its order date) is before its company's date in the company's time zone, as of the answer: true for the order backlog"}
   - {name: currency, label: Currency, description: "The currency of the amounts: a company's house banks may keep other currencies than its own"}
   - {name: plant, label: Plant, description: "The plant by its code, unique within its company: two companies' plants of one code are added together unless broken down by company too"}
   - {name: material, label: Material, description: "The material by its number, unique in the tenant"}
@@ -278,6 +280,27 @@ metrics:
     source: sales_lines
     aggregate: count_distinct
     filter: {sales_document: [billing]}
+    dimensions: [company, currency, fiscal_year, fiscal_quarter, fiscal_month, customer, customer_name, item_key]
+
+  - name: open_order_value
+    label: Open order value
+    description: "Net value of what is not yet delivered of the items of confirmed sales orders, as they are now, by the day each is due (its order's requested delivery date, else its order date), in each order's currency, never converted: an item's net value less the value of its delivered quantity as billing bills it, so a quantity in an outbound delivery whose goods issue is not posted is still open. A draft or cancelled order, an item removed from its order and an item delivered in full are not counted."
+    synonyms: [open orders, open sales orders, order book, undelivered orders]
+    type: money
+    source: open_orders
+    aggregate: sum
+    sign: 1
+    dimensions: [company, currency, fiscal_year, fiscal_quarter, fiscal_month, customer, customer_name, item_key, past_due]
+
+  - name: order_backlog
+    label: Order backlog
+    description: "The part of the open order value that is past due: what is not yet delivered of the items of confirmed sales orders whose due day (the order's requested delivery date, else its order date) is before the company's date, as of the answer, in each order's currency, never converted."
+    synonyms: [backlog, past due orders, overdue orders, sales backlog]
+    type: money
+    source: open_orders
+    aggregate: sum
+    sign: 1
+    filter: {past_due: ["true"]}
     dimensions: [company, currency, fiscal_year, fiscal_quarter, fiscal_month, customer, customer_name, item_key]
 
   - name: open_payables

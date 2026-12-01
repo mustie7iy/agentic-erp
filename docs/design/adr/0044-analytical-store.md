@@ -1745,6 +1745,100 @@ parity-tested; the everyday words `stock` and `inventory` mean
   query of the two metrics, the permissions `stock`, isolation of both
   datasets, figures in "not vacuous").
 
+**Open orders (T91c, the leaf "later: sales metric variants", its item
+"open order value and backlog"; `plan-breadth-week3.md` §T91a, Later;
+decided by default).** Dataset `open_orders` v1
+(`analytics/datasets/v1/open_orders.yaml`), a fact of load `snapshot`
+dated `due_date`: one row per item of a confirmed sales order that stands
+and is not delivered in full, as `GET /v1/sales-orders?status=confirmed`
+lists it, with `order_id`, `item_no`, `company`, `past_due`, `customer`,
+`customer_name`, `item_key` and the value not yet delivered as
+`amount_minor`, `currency`, `exponent`; one file per month due. The
+semantic layer gains `open_order_value` and `order_backlog` (sums, the
+second filtered on `past_due`), by company, currency, the fiscal periods
+of the day due, `customer`, `customer_name` and `item_key`, the first by
+`past_due` too, on both paths, parity-tested; the everyday word `backlog`
+means `order_backlog`. The analytics agent lists them with the others
+(`list_metrics` reads the model) and writes nothing new. No migration and
+no new money rule. Decisions:
+- *A dataset of its own.* `sales_lines` is dated by document and holds what
+  was ordered; what is open has another grain and another date, which
+  would make it `sales_lines` v2, so it is a dataset of its own.
+- *Open is not yet delivered.* An item's open quantity is its quantity
+  less its `delivered_quantity`: a quantity an outbound delivery holds
+  whose goods issue is not posted is still open, and one a delivery
+  closed short gave back (S2b6) is open again. A draft or cancelled order
+  and an item removed from its order (T78e) are none; a confirmed order
+  blocked for credit is open, since it is confirmed and not delivered
+  (its block decides its delivery, not what the customer ordered).
+- *Valued as billing bills.* The open value is the item's net value less
+  the share of its delivered quantity, `money.Remainder` over
+  `money.Share`, the rule a billing document bills the delivered part by
+  (`internal/sales/billing.go`'s `billable` now calls `money.Share`): an
+  item's billed part and its open part add up to its net value to the
+  minor unit. No price, discount or tax is read again.
+- *Never converted.* Each value is in its order's currency and
+  `currency` is a dimension: a sum over two is refused, as for
+  `order_intake` (product owner 2026-11-13).
+- *Due on the requested day.* An item is due on its order's requested
+  delivery date, else on its order date (an order asking for no date is
+  due at once). A part the availability check confirmed for a later day
+  (a schedule line, S2j3) is not dated apart: the schedule lines are
+  derived by sales' own rule, which the extract would have to repeat, so
+  the open value by a schedule line's confirmed date is the leaf's
+  remainder.
+- *Backlog is past due by the company's date.* An item is past due when
+  its day is before the company's date in the company's time zone
+  (`companies[].time_zone`, `config.Config.CompanyDay`): the database
+  path asks `getLegalEntityToday` for the zone at the facts' `as_of`, the
+  extract reads the active configuration's zones at its run's `as_of`.
+  An item due today is not yet past due. The store's answer is as of its
+  extract, which the freshness target bounds as every answer of it
+  (`source` and `as_of` say so); across a company's midnight it can lag
+  by that much.
+- *No data_through.* A due day says nothing of how far the actuals
+  reach: neither path advances `data_through` by it
+  (`analytics.AdvancesThrough`, which the plans' period shares).
+- *Permissions: the orders' read.* The database path lists the confirmed
+  orders (`sales.order.read`), the customers' names from
+  `/v1/business-partners` (`partner.supplier.read`, as T91a) and the
+  company's date (`tenancy.org.read`); the store requires the same, in
+  that order. The sales metrics have no row-level rule beyond company
+  access and these reads: `sales.customer_sales_data.read` (product owner
+  2026-11-18) guards a customer's sales data, not the documents, and no
+  sales metric requires it; requiring it is the product owner's
+  (security posture).
+- *Marked due.* A delivery, its reversal, an order's change and
+  cancellation (`sales`), a customer's rename (`partner`) and a time zone's
+  change (`config`) mark the tenant due already.
+- *Defects found and fixed in the step.* The database path counted an
+  item removed from its order in `order_intake`, which the extract
+  leaves out (`TestSourceReadsSalesLines`); the extract named a customer
+  whose personal data is blocked by its name in `sales_lines`, which
+  `/v1/business-partners` masks: both datasets now name customers as the
+  partners dataset does (`partnerName`, `extract.TestOpenOrders`).
+- *Not built* (the leaf's remainder): by a schedule line's confirmed date
+  or by delivery; drill-through to the orders; an item's rejected rest
+  (batch 108S's item rejection) leaving the open value: its read must
+  show the rejected quantity per item (or the open quantity), and its
+  event (`sales_order_changed` or its own) must reach the `sales` relay
+  so the tenant is marked due, as a cancellation does.
+- *Walkthrough.* A step of its own before the close,
+  `step_sales_backlog`: the orders of step 70 hold no order delivered in
+  part, and one made there would be in every later step's sales, credit
+  and revenue figures. Sally takes an order, delivers part of it and Anna
+  finds its rest as the open value by item key, nothing of it past due
+  (every order of the story is taken on the run's day), and the company's
+  open value by customer equal to the confirmed orders' undelivered parts
+  as the API lists them; Rita, who reads no sales order, is refused.
+- *Evidence.* analytics `TestSourceReadsOpenOrders`,
+  `TestOpenOrdersAreDueByTheCompanysDay`, `TestSourceOpenOrderErrors`,
+  `TestSourceReadsSalesLines`, `TestSourcePermissions`; money `TestShare`,
+  `TestRemainder`; extract `TestOpenOrders`, `TestOpenOrdersRefused`, `TestCompanyDays`,
+  `TestColumnsAreTheContract`, `TestDatabaseFailures`; store `TestParity`
+  (every query of the two metrics, permissions `open orders`, isolation
+  of `open_orders`, figures in "not vacuous"), `TestOpenOrdersBudget`.
+
 **Steps.** T55a this ADR and the dataset contract; T55b the snapshot
 migration, extractor and Parquet writer for journal lines; T55c the other
 datasets and the scheduler (migration 000115); T55d `erp-analytics`, the guard and the

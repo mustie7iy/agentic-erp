@@ -1,0 +1,30 @@
+# Dataset contract (ADR-0044). Additive changes only (a new nullable
+# column); a removed, renamed or retyped column or a changed grain is a new
+# version under ../v2. Columns are what the extractor writes to Parquet;
+# internal/analytics/datasets_test.go checks them against semantic.yaml.
+dataset: open_orders
+version: 1
+kind: fact
+grain: One row per item of a confirmed sales order that is not delivered in full, as /v1/sales-orders lists them, dated the day it is due (the order's requested delivery date, else its order date); amount_minor is the value of what is not yet delivered of the item, its net value less the value of its delivered quantity as a billing document bills it, in the order's currency. A draft or cancelled order and an item removed from its order have no row.
+# What is delivered of an item changes with every delivery, a quantity
+# with every change of the order, and an order is cancelled, so each
+# extract is a snapshot of the tenant's open items as they are at its
+# as_of (ADR-0044 As built, open orders). due_date says when an item is
+# due, not how far the data reaches: it does not advance data_through.
+load: snapshot
+date: due_date
+columns:
+  - {name: tenant_id, type: uuid, role: tenant}
+  - {name: order_id, type: uuid, role: id}
+  - {name: item_no, type: int32, role: key}
+  - {name: company, type: string, role: dimension}
+  - {name: due_date, type: date, role: date}
+  # Whether due_date is before the company's date (its time zone's) at the
+  # extract's as_of: the order backlog.
+  - {name: past_due, type: bool, role: dimension}
+  - {name: customer, type: string, role: dimension}
+  - {name: customer_name, type: string, role: dimension}
+  - {name: item_key, type: string, role: dimension, nullable: true}
+  - {name: amount_minor, type: int64, role: amount}
+  - {name: currency, type: string, role: currency}
+  - {name: exponent, type: int32, role: exponent}

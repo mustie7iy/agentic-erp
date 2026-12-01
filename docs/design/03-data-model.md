@@ -4708,6 +4708,20 @@ millionths of the material's `base_uom_code` (exponent 6). No migration;
 querying them is `analytics.query.run`, `materials.material.read` and
 `inventory.valuation.read`.
 
+T91c copies what is open of the sales orders into the analytical store
+(ADR-0044 As built, open orders), storing nothing in PostgreSQL: dataset
+`open_orders`, one row per `sales.sales_order_item` of a confirmed
+`sales.sales_order` that stands (`removed_in_change IS NULL`) and is not
+delivered in full (`delivered_quantity < quantity`), naming its company by
+code and its customer (`partner.business_partner`) by number and name as
+`/v1/business-partners` lists it, its `item_key`, dated its order's
+`requested_delivery_date`, else its `order_date`, past due when that day is
+before the company's date in its `companies[].time_zone` (the active
+`config.config_version`), at its `net_amount` less the share of its
+`delivered_quantity` in its `quantity`, in the order's `currency`. No
+migration; querying it is `analytics.query.run`, `sales.order.read`,
+`partner.supplier.read` and `tenancy.org.read`.
+
 ## 3.24 Consolidation (`consolidation`)
 
 ADR-0059, T68a-T68h. Consolidation is a leaf context: it reads tenancy,

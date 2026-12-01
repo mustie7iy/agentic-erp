@@ -285,7 +285,10 @@ func (p parity) stock(t *testing.T) {
 // a posted document the month after, a draft order, and a confirmed order
 // whose billing document is created and not posted; 1000's confirmed
 // order and its posted billing document. The drafts and the document not
-// posted are in no metric.
+// posted are in no metric. Open in each company is an order delivered in
+// part, past due: 2000's bracket 1125.00 (a quarter of 1500.00 delivered)
+// and 1000's installation 33.00 (two thirds of 99.00); and 2000's bolts
+// due in 2099, 50.00 (ADR-0044 As built, open orders).
 func (p parity) sales(t *testing.T, customer uuid.UUID) {
 	t.Helper()
 	order := p.SalesOrder(t, p.DE, customer, "EUR", "2026-03-12", "confirmed", fixture.SalesItem{Key: "BRACKET-M8", Net: 150000}, fixture.SalesItem{Net: 23753})
@@ -295,6 +298,9 @@ func (p parity) sales(t *testing.T, customer uuid.UUID) {
 	p.BillingDocument(t, later, "2026-09-16", false)
 	us := p.SalesOrder(t, p.US, customer, "USD", "2026-02-20", "confirmed", fixture.SalesItem{Key: "INSTALL", Net: 9900})
 	p.BillingDocument(t, us, "2026-02-25", true)
+	p.SalesOrder(t, p.DE, customer, "EUR", "2026-03-12", "confirmed", fixture.SalesItem{Key: "BRACKET-M8", Net: 150000, Quantity: "4", Delivered: "1"})
+	p.SalesOrderDue(t, p.DE, customer, "EUR", "2026-03-13", "2099-06-15", "confirmed", fixture.SalesItem{Key: "BOLT", Net: 5000, Quantity: "3", Delivered: "0"})
+	p.SalesOrder(t, p.US, customer, "USD", "2026-02-21", "confirmed", fixture.SalesItem{Key: "INSTALL", Net: 9900, Quantity: "3", Delivered: "2"})
 }
 
 // snapshots keeps forecasts of both companies at lags 0, 7 and 30: 2000's
@@ -466,7 +472,10 @@ func TestParity(t *testing.T) {
 		}
 		// The confirmed orders' items and the posted billing document's:
 		// the draft order and the document not posted are not counted.
-		for metric, want := range map[string]string{"order_intake": "1787.53", "billed_value": "1737.53", "billing_document_count": "1",
+		// What is open of the orders delivered in part, the bracket's past
+		// due.
+		for metric, want := range map[string]string{"order_intake": "3337.53", "billed_value": "1737.53", "billing_document_count": "1",
+			"open_order_value": "1175.00", "order_backlog": "1125.00",
 			// The posted documents' items, the credits' negative: 108.00 on
 			// the contract's order; 40.00 less 15.00 and 5.00 off contract.
 			"spend": "128.00", "spend_under_contract": "108.00", "spend_off_contract": "20.00", "off_contract_share": "0.1563",
@@ -658,6 +667,7 @@ func (p parity) permissions(t *testing.T) {
 		"forecast":         `{"measures": ["forecast_lag_7"], "by": ["company", "liquidity_item_name", "house_bank", "flow_source", "certainty"]%s}`,
 		"accuracy":         `{"measures": ["accuracy_lag_30", "variance_lag_30"], "by": ["company", "liquidity_item_name"]%s}`,
 		"sales":            `{"measures": ["order_intake", "billed_value", "billing_document_count"], "by": ["company", "customer_name", "item_key"]%s}`,
+		"open orders":      `{"measures": ["open_order_value", "order_backlog"], "by": ["company", "customer_name", "item_key"]%s}`,
 		"spend":            `{"measures": ["spend", "off_contract_share"], "by": ["company", "vendor_name", "account_name", "cost_center", "contract"]%s}`,
 		// The journal by its centers' codes reads no center; by their
 		// names and nodes it reads them (T56i2).
@@ -677,6 +687,7 @@ func (p parity) permissions(t *testing.T) {
 		"cash and vendors": {"tenancy.org.read", "partner.supplier.read", "cash.forecast.read"}, "forecast": {"tenancy.org.read", "cash.forecast.read"},
 		"accuracy":     {"tenancy.org.read", "cash.forecast.read"},
 		"sales":        {"tenancy.org.read", "partner.supplier.read", "sales.order.read", "sales.billing.read"},
+		"open orders":  {"tenancy.org.read", "partner.supplier.read", "sales.order.read"},
 		"spend":        {"tenancy.org.read", "partner.supplier.read", "ledger.account.read", "procurement.contract.read", "ledger.cost_center.read"},
 		"center codes": {"tenancy.org.read", "partner.supplier.read", "ledger.account.read"},
 		"centers":      {"tenancy.org.read", "partner.supplier.read", "ledger.account.read", "ledger.cost_center.read"},
@@ -820,7 +831,9 @@ func (p parity) isolation(t *testing.T) {
 		// The three figures of every cell at every lag added up.
 		"cash_accuracy": {"1000 20790 USD", "2000 117400 EUR"},
 		// The confirmed orders' items and the posted billing documents'.
-		"sales_lines": {"1000 19800 USD", "2000 352506 EUR"},
+		"sales_lines": {"1000 29700 USD", "2000 507506 EUR"},
+		// What is open of the orders delivered in part.
+		"open_orders": {"1000 3300 USD", "2000 117500 EUR"},
 		// The posted documents' items, the credits' negative.
 		"spend_lines": {"1000 10800 USD", "2000 12800 EUR"},
 		// Every category's current plan lines, CC100's first replaced.
