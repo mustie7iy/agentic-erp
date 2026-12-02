@@ -222,12 +222,13 @@ type Invoker interface {
 	// valid from `valid_from` (ADR-0071 As built T84e): the item's prices are periods that follow one
 	// another without a gap, each valid from its first day until the day before the next one starts, the
 	// last one open-ended, and the price the item was loaded with is the first, valid since it was loaded.
-	// `valid_from` is the company's day (its date in its time zone, as `GET /v1/legal-entities/{id}/today`
-	// gives it) or a later one: a price already valid on an earlier day is never changed (422
-	// `procurement.invalid_validity` on `valid_from`, naming the company's day). The open price, the last
-	// one, ends the day before `valid_from`; a price that already starts on `valid_from` or later is
-	// refused (409 `procurement.catalog_price_overlap`): a new price follows the last one, and periods
-	// never overlap. The price is per the item's `price_unit`, positive, in the item's currency (422
+	// `valid_from` is a day after the company's day (its date in its time zone, as
+	// `GET /v1/legal-entities/{id}/today` gives it): a price already valid is never changed, nor the price
+	// of a requisition raised on the company's day or before (422 `procurement.invalid_validity` on
+	// `valid_from`, naming the company's day). The open price, the last one, ends the day before
+	// `valid_from`; a price that already starts on `valid_from` or later is refused (409
+	// `procurement.catalog_price_overlap`): a new price follows the last one, and periods never overlap.
+	// The price is per the item's `price_unit`, positive, in the item's currency (422
 	// `procurement.currency_mismatch` on `unit_price.currency`; no conversion), and an item that names a
 	// contract item keeps that contract item's price, checked as on loading: the contract still `active`
 	// (422 `procurement.invalid_contract` on `contract_id`, the item's) and the same amount (422
@@ -13923,12 +13924,13 @@ func (c *Client) sendActivateRevenueContract(ctx context.Context, params Activat
 // valid from `valid_from` (ADR-0071 As built T84e): the item's prices are periods that follow one
 // another without a gap, each valid from its first day until the day before the next one starts, the
 // last one open-ended, and the price the item was loaded with is the first, valid since it was loaded.
-// `valid_from` is the company's day (its date in its time zone, as `GET /v1/legal-entities/{id}/today`
-// gives it) or a later one: a price already valid on an earlier day is never changed (422
-// `procurement.invalid_validity` on `valid_from`, naming the company's day). The open price, the last
-// one, ends the day before `valid_from`; a price that already starts on `valid_from` or later is
-// refused (409 `procurement.catalog_price_overlap`): a new price follows the last one, and periods
-// never overlap. The price is per the item's `price_unit`, positive, in the item's currency (422
+// `valid_from` is a day after the company's day (its date in its time zone, as
+// `GET /v1/legal-entities/{id}/today` gives it): a price already valid is never changed, nor the price
+// of a requisition raised on the company's day or before (422 `procurement.invalid_validity` on
+// `valid_from`, naming the company's day). The open price, the last one, ends the day before
+// `valid_from`; a price that already starts on `valid_from` or later is refused (409
+// `procurement.catalog_price_overlap`): a new price follows the last one, and periods never overlap.
+// The price is per the item's `price_unit`, positive, in the item's currency (422
 // `procurement.currency_mismatch` on `unit_price.currency`; no conversion), and an item that names a
 // contract item keeps that contract item's price, checked as on loading: the contract still `active`
 // (422 `procurement.invalid_contract` on `contract_id`, the item's) and the same amount (422

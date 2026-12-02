@@ -24590,7 +24590,7 @@ func (s *CatalogItemPrice) SetUnitPrice(val Money) {
 // A catalog item's new price and its first day (`addCatalogItemPrice`).
 // Ref: #/components/schemas/CatalogItemPriceCreate
 type CatalogItemPriceCreate struct {
-	// The first day the price is valid on: the company's day or a later one, after the first day of the
+	// The first day the price is valid on: a day after the company's day, and after the first day of the
 	// item's last price.
 	ValidFrom time.Time `json:"valid_from"`
 	// The price per the item's `price_unit`, in the item's currency; positive.

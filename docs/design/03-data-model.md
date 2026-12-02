@@ -2246,7 +2246,7 @@ loaded with is its first period, with no `valid_from` (valid since the
 item was loaded: the database does not know the company's time zone),
 inserted by the trigger `catalog_item_first_price` for whichever release
 loads the item; 000542 gave every item there was its first. A later price
-starts on the company's day or after it and ends the open period the day
+starts on a day after the company's day and ends the open period the day
 before; a period is ended once and stays ended (`catalog_item_price_ended`,
 a trigger, for the owner too), and the application updates `valid_to`
 alone (column privileges) and deletes none. `catalog_item.unit_price`

@@ -81,8 +81,11 @@ func TestCatalogItemPrices(t *testing.T) {
 		"2026-06-20": "490.00 EUR on 2026-06-20"} {
 		t.Run("read on "+day, func(t *testing.T) {
 			got, _ := e.onDay(t, day).Must(200, "GET", path, "", "")
-			if priced(got) != price || periods(t, got) != want {
-				t.Errorf("got %s; %s, want %s; %s", priced(got), periods(t, got), price, want)
+			if priced(got) != price {
+				t.Errorf("the price: got %s, want %s", priced(got), price)
+			}
+			if periods(t, got) != want {
+				t.Errorf("the periods: got %s, want %s", periods(t, got), want)
 			}
 			page, _ := e.onDay(t, day).Must(200, "GET", fmt.Sprintf("/v1/catalog-items?legal_entity_id=%s&text=chair-01", e.DE), "", "")
 			if got := priced(apitest.List(t, page, "items")[0].(map[string]any)); got != price {
@@ -107,8 +110,9 @@ func TestCatalogItemPrices(t *testing.T) {
 	}
 }
 
-// TestCatalogItemPriceRefused (T84e): a price from a day before the
-// company's, or from a day a price already starts on or before a later
+// TestCatalogItemPriceRefused (T84e): a price from the company's day or
+// an earlier one (review round 1: a draft raised today keeps its price),
+// or from a day a price already starts on or before a later
 // one's, is refused, as are a price in another currency, of nothing, at
 // another version, of a retired item, and one another company's or a
 // reader may not give; a refusal changes nothing.
@@ -122,6 +126,7 @@ func TestCatalogItemPriceRefused(t *testing.T) {
 		status                           int
 	}{
 		{"a day before the company's", priceBody("2026-06-14", "470.00"), `"2"`, "procurement.invalid_validity", "valid_from", 422},
+		{"the company's day", priceBody("2026-06-15", "470.00"), `"2"`, "procurement.invalid_validity", "valid_from", 422},
 		{"the day the last price starts", priceBody("2026-06-20", "470.00"), `"2"`, "procurement.catalog_price_overlap", "", 409},
 		{"a day before the last price starts", priceBody("2026-06-18", "470.00"), `"2"`, "procurement.catalog_price_overlap", "", 409},
 		{"another currency", `{"valid_from": "2026-06-25", "unit_price": {"amount": "470.00", "currency": "USD"}}`, `"2"`,

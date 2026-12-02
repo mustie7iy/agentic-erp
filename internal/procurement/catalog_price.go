@@ -99,9 +99,10 @@ type NewCatalogPrice struct {
 }
 
 // addCatalogPrice gives an active catalog item a price valid from a day
-// (T84e): the company's day or a later one, never an earlier one, so a
-// past period is never changed and a requisition already priced keeps
-// its price. The open period, the last, is ended the day before; a period
+// (T84e): a day after the company's day, never the day itself or an
+// earlier one, so no price already valid is changed and a requisition
+// already raised, dated on the company's day or before it, keeps its
+// price when its items are sent again. The open period, the last, is ended the day before; a period
 // already starting on that day or later is refused by the database
 // (catalog_item_price_overlap: a price starts after the last one), so
 // the periods stay without gap or overlap. The price is in the item's
@@ -148,7 +149,7 @@ func (e *Endpoints) addCatalogPrice(ctx context.Context, id uuid.UUID, ifMatch f
 }
 
 // newCatalogPrice checks a new price of item c: an active item, a day
-// from the company's day on (c is priced on it), a positive amount in the
+// after the company's day (c is priced on it), a positive amount in the
 // item's currency and, for an item a contract item prices, that item's
 // price per the item's price unit, checked as on loading
 // (catalogContractItem: the contract still active, T84c).
@@ -156,9 +157,9 @@ func newCatalogPrice(ctx context.Context, tx pgx.Tx, c CatalogItem, in NewCatalo
 	if c.Status != Active {
 		return 0, statusConflict("catalog item", c.Status, "adding a price", Active)
 	}
-	if in.ValidFrom.Before(c.PricedOn) {
+	if !in.ValidFrom.After(c.PricedOn) {
 		return 0, problem.Invalid("procurement.invalid_validity", "valid_from",
-			"the company's day "+c.PricedOn.Format(time.DateOnly)+" or a later one: a price already valid is not changed")
+			"a day after the company's day "+c.PricedOn.Format(time.DateOnly)+": a price already valid, and a requisition raised on it, is not changed")
 	}
 	price, err := amount(in.Price, in.Currency, c.Currency, c.Exponent, "unit_price", true)
 	if err != nil {

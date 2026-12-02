@@ -422,11 +422,15 @@ digest.
   to contract. A requisition whose date is before the item was loaded (a
   draft changed to take an item loaded later) takes the loaded price.
 - **A later price (`POST /v1/catalog-items/{id}/prices`).** It starts on
-  the company's day or a later one (422 `procurement.invalid_validity`
-  on `valid_from` naming the company's day): a price already valid on an
-  earlier day is never changed, so a requisition already priced keeps
-  its price. The open period, the last, ends the day before; a price that
-  already starts on that day or later is refused by the database rule,
+  a day after the company's day (422 `procurement.invalid_validity` on
+  `valid_from` naming the company's day): a price already valid is never
+  changed, and a requisition already raised, dated on the company's day
+  or before, keeps its price when its items are sent again. The brief
+  allowed the company's day too; a price from today would have repriced
+  a draft raised earlier the same day (review round 1), so the first day
+  is tomorrow at the earliest. The open period, the last, ends the day
+  before; a price that already starts on that day or later is refused by
+  the database rule,
   so the periods follow one another without a gap and the last is
   open-ended. Ending on a chosen day (a price with its own `valid_to`) is
   not offered: every day of an active item then has a price, so the read
