@@ -82,7 +82,8 @@ func downRefused(t *testing.T, down string, tenant uuid.UUID, rows []stmt, want 
 // of 000527 (planned delivery times), 000529 and 000528 (a delivery
 // closed short) and 000531 and 000530 (receipts into quality
 // inspection) and batch 107S's of 000533 (a count's reason named at
-// posting) and 000534 (a reversal's own reason) revert what their
+// posting) and 000534 (a reversal's own reason), and batch 109S's of
+// 000535 (recount documents) revert what their
 // ups added, so that each up applies again after its down (06 §6.4: a
 // down reverts its up, and
 // TestMigrationsRevertCleanly, reverting the whole chain, would not see
