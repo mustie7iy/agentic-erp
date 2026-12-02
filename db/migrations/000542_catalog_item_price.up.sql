@@ -5,8 +5,8 @@
 -- loaded with is the first period, valid since the item was loaded: it
 -- has no valid_from, since the database does not know the company's time
 -- zone, and no day before the item was loaded prices anything. A later
--- price starts on the company's day or after it and ends the open period
--- the day before; a past period is never changed. Periods of one item
+-- price starts on a day after the company's day and ends the open period
+-- the day before; a period already valid is never changed. Periods of one item
 -- never overlap (catalog_item_price_overlap), a period is ended once
 -- (catalog_item_price_ended), and nothing else of a period changes
 -- (column privileges); no period is deleted.
