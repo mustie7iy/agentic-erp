@@ -2342,4 +2342,11 @@ the reference (from memory, for the specialist).
   lower quantity (`TestContractFollowsRejectedRest`, internal/revenue).
   A confirmed order without a plant refuses a rejection of a stock item's
   rest as it refuses a lower quantity (422 `sales.plant_required`,
-  pre-existing; tracker leaf, src review:batch108).
+  pre-existing; tracker leaf, src review:batch108). With batch 105F's
+  credit block worklist and rejection (T77e, T77f): an order blocked again
+  by a raise after a delivery can have an item's rest rejected; it stays
+  blocked, as a lower value leaves a block as it is, and the worklist
+  still shows the gross value its block recorded; rejecting the blocked
+  order is refused as its cancellation is, something of it being
+  delivered (409 `sales.order_delivered`)
+  (`TestRejectedRestOfABlockedOrder`, internal/sales).
