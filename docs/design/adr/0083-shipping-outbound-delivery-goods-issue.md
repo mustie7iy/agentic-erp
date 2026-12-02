@@ -887,7 +887,10 @@ order. Decided by default while building (listed for the product owner):
   have no configured reason list and the plan asks for none. Not white
   space, at most 2000 characters (`ReasonInput`; the database's
   `outbound_delivery_cancellation_reason_check`). It is on the read, the
-  event and the audit record, as the order's cancellation reason is.
+  event and the audit record, as the order's cancellation reason is,
+  and, as that one is, it is not an entry of the personal data inventory
+  (`records.Inventory`, ADR-0079 §9), the order's cancellation reason's
+  treatment (batch 109S's integration).
 - **The quantities back to the order.** As closing short gives them back
   (S2b6): `sales.Endpoints.CancelDelivery` (sharing `giveBack` with
   `CloseShort`) writes, under the order's lock, a negated
