@@ -13980,6 +13980,13 @@
       "r": ".github/workflows/weekly.yml · .github/workflows/ci.yml · .github/workflows/release.yml · scripts/test-ci-shards.sh · 06 §6.5",
       "src": "ci:batch107 · review:batch107",
       "c": []
+     },
+     {
+      "s": "D",
+      "t": "The Temporal CLI CI installs for the workflow tests is pinned (1.10.1, the version the unpinned installer resolved on 2 Dec 2026) and checked by SHA-256 from the release's checksums.txt before it is installed (scripts/install-temporal-cli.sh, linux/amd64 and darwin/arm64), instead of piping https://temporal.download/cli.sh into sh; a download piped into a shell in a workflow, script or the Makefile fails internal/layout's TestNoPipedInstallers",
+      "r": "scripts/install-temporal-cli.sh · .github/workflows/ci.yml · .github/workflows/weekly.yml · internal/layout/installers_test.go · 06 §6.5",
+      "src": "po:2026-12-02",
+      "c": []
      }
     ]
    },
