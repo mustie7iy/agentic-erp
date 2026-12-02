@@ -126,6 +126,15 @@ func TestDatabaseFailures(t *testing.T) {
 			_, err := h.ListRisks(ctx, gen.ListRisksParams{})
 			return err
 		},
+		"rate a risk residually": func(ctx context.Context) error {
+			_, err := h.CreateRiskRating(ctx, &gen.RiskRatingCreate{Kind: gen.NewOptString(grc.Residual), Likelihood: 1, Impact: 2},
+				gen.CreateRiskRatingParams{ID: risk})
+			return err
+		},
+		"list risks by residual score": func(ctx context.Context) error {
+			_, err := h.ListRisks(ctx, gen.ListRisksParams{OrderBy: gen.NewOptString("residual_score desc"), ResidualScoreMin: gen.NewOptInt32(1)})
+			return err
+		},
 		"ratings": func(ctx context.Context) error {
 			_, err := h.ListRiskRatings(ctx, gen.ListRiskRatingsParams{ID: risk})
 			return err

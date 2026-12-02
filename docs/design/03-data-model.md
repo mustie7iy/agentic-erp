@@ -6555,14 +6555,17 @@ erDiagram
     text title
     text category "free text"
     uuid owner_id "identity: a person"
-    smallint likelihood "1-5, the latest rating's"
-    smallint impact "1-5, the latest rating's"
+    smallint likelihood "1-5, the latest inherent rating's"
+    smallint impact "1-5, the latest inherent rating's"
     smallint score "generated: likelihood x impact"
+    smallint residual_likelihood "1-5, the latest residual rating's, at most likelihood"
+    smallint residual_impact "1-5, the latest residual rating's, at most impact"
     text status "open | closed"
     text close_reason
     int version }
   risk_rating { uuid id PK
     uuid risk_id FK
+    text kind "inherent | residual"
     smallint likelihood
     smallint impact
     uuid rated_by "identity: the person" }
@@ -6665,12 +6668,22 @@ erDiagram
   highest first, then by title (`risk_by_score`). That the owner is an
   active person, and that the risk's likelihood and impact are its
   latest rating's, are the application's, in one transaction under the
-  risk's row lock.
+  risk's row lock. T98d (000540, 000541; ADR-0078 §14): the likelihood,
+  impact and score are the inherent rating's (before the controls); the
+  residual rating's likelihood and impact (after them) are 1 to 5
+  (`risk_residual_likelihood_check`, `risk_residual_impact_check`),
+  given together (`risk_residual_rated_check`) and each at most the
+  inherent one (`risk_residual_within_inherent`, whichever moves), null
+  until rated residually; the register is also read by residual score,
+  a risk not rated residually as 0 (`risk_by_residual_score`).
 - `grc.risk_rating` (T98c): a rating of a risk (`risk_rating_risk_fkey`),
   its likelihood and impact 1 to 5 (`risk_rating_likelihood_check`,
   `risk_rating_impact_check`), who rated and when; insert-only
   (`risk_rating_immutable`). The latest, by `id` (a UUIDv7), is the
-  risk's (`risk_rating_latest`).
+  risk's (`risk_rating_latest`). T98d: its `kind` is `inherent` (the
+  default, every rating before 000540) or `residual`
+  (`risk_rating_kind_check`); the latest of each kind is the risk's of
+  that kind (`risk_rating_latest_of_kind`).
 - `grc.risk_control` (T98c): a control of the library
   (`risk_control_control_fkey`) that mitigates a risk
   (`risk_control_risk_fkey`). A risk names a control once at a time

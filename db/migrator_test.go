@@ -84,7 +84,8 @@ func downRefused(t *testing.T, down string, tenant uuid.UUID, rows []stmt, want 
 // inspection), batch 107S's of 000533 (a count's reason named at
 // posting) and 000534 (a reversal's own reason) and batch 105F's of
 // 000536 and 000535 (an internal order's type), 000537 (collector
-// assignments) and 000539 and 000538 (a credit block's record) revert
+// assignments) and 000539 and 000538 (a credit block's record), and
+// batch 107F's of 000541 and 000540 (residual ratings of risks) revert
 // what their ups added, so that each up applies again after its down
 // (06 §6.4: a down reverts its up, and
 // TestMigrationsRevertCleanly, reverting the whole chain, would not see
@@ -148,6 +149,8 @@ func TestDownsRevert(t *testing.T) {
 		{[]string{"000536_validate_internal_order_type", "000535_internal_order_type"}, "controlling", "internal_order", "order_type", ""},
 		{[]string{"000537_collector_assignment"}, "collections", "collector_assignment", "collector_id", ""},
 		{[]string{"000539_validate_sales_credit_block_worklist", "000538_sales_credit_block_worklist"}, "sales", "sales_order", "credit_blocked_at", ""},
+		{[]string{"000541_validate_risk_residual_rating", "000540_risk_residual_rating"}, "grc", "risk", "residual_likelihood", ""},
+		{[]string{"000541_validate_risk_residual_rating", "000540_risk_residual_rating"}, "grc", "risk_rating", "kind", ""},
 	} {
 		t.Run(c.names[len(c.names)-1], func(t *testing.T) {
 			tx, err := conn.Begin(ctx)

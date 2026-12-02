@@ -207,6 +207,14 @@ func (s *RequisitionItem) setDefaults() {
 }
 
 // setDefaults set default value of fields.
+func (s *RiskRatingCreate) setDefaults() {
+	{
+		val := string("inherent")
+		s.Kind.SetTo(val)
+	}
+}
+
+// setDefaults set default value of fields.
 func (s *SopPlanCreate) setDefaults() {
 	{
 		val := int32(3)

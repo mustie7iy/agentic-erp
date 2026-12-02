@@ -39,6 +39,7 @@ const (
 
 // risks are the open register: one per state of its controls.
 const risks = `{"id": "` + failing + `", "title": "Duplicate payments to suppliers", "category": "Payments", "likelihood": 1, "impact": 4, "score": 4,
+	"residual_likelihood": 1, "residual_impact": 2, "residual_score": 2,
 	"controls": [{"control_id": "` + payControl + `", "code": "PAY-01", "status": "active"}]},
 	{"id": "` + clear + `", "title": "Payroll errors", "category": "People", "likelihood": 2, "impact": 3, "score": 6,
 	"controls": [{"control_id": "` + hrControl + `", "code": "HR-01", "status": "active"}]},
@@ -160,7 +161,9 @@ func refusedWith(t *testing.T, requests []string, want error) {
 
 // TestReview: the agent reviews the five open risks and the tenant in
 // one session and recommends once on each. Its check refuses, and counts,
-// a rating equal to the risk's or off the scale, a new rating of a risk
+// a rating equal to the risk's of its kind, off the scale or of no kind,
+// a residual rating above the inherent and an inherent one below the
+// residual (ADR-0078 §14), a new rating of a risk
 // whose controls all passed with no exception, a new rating citing
 // nothing, one citing a test no read returned, one writing a number no
 // read returned, and a new risk without its title and category; nothing
@@ -170,15 +173,19 @@ func TestReview(t *testing.T) {
 	model := llmtest.New(t,
 		llmtest.Tool("listControlTests", map[string]any{"id": payControl}),
 		llmtest.Tool("listRecommendations", map[string]any{"object_type": "control"}),
-		rec("risk", failing, "rate_again", "Rate: likelihood 1, impact 4\nAs it was."),
-		rec("risk", failing, "rate_again", "Rate: likelihood 6, impact 4\nOff the scale."),
-		rec("risk", clear, "rate_again", "Rate: likelihood 3, impact 3\nPAY-01 failed (control test "+failedTest+")."),
-		rec("risk", failing, "rate_again", "Rate: likelihood 2, impact 4\nIts control failed."),
-		rec("risk", failing, "rate_again", "Rate: likelihood 2, impact 4\nIts control failed (control test "+otherTest+")."),
-		rec("risk", failing, "rate_again", "Rate: likelihood 2, impact 4\nIts control failed 2.75 times (control test "+failedTest+")."),
-		rec("risk", failing, "rate_again", "Rate: likelihood 2, impact 4\nPAY-01 failed its last test on 2026-11-15 (control test "+failedTest+")."),
+		rec("risk", failing, "rate_again", "Rate inherent: likelihood 1, impact 4\nAs it was."),
+		rec("risk", failing, "rate_again", "Rate inherent: likelihood 6, impact 4\nOff the scale."),
+		rec("risk", failing, "rate_again", "Rate: likelihood 2, impact 4\nOf no kind (control test "+failedTest+")."),
+		rec("risk", failing, "rate_again", "Rate residual: likelihood 2, impact 2\nAbove the inherent likelihood (control test "+failedTest+")."),
+		rec("risk", failing, "rate_again", "Rate inherent: likelihood 1, impact 1\nBelow the residual impact (control test "+failedTest+")."),
+		rec("risk", failing, "rate_again", "Rate residual: likelihood 1, impact 2\nAs it was (control test "+failedTest+")."),
+		rec("risk", clear, "rate_again", "Rate inherent: likelihood 3, impact 3\nPAY-01 failed (control test "+failedTest+")."),
+		rec("risk", failing, "rate_again", "Rate inherent: likelihood 2, impact 4\nIts control failed."),
+		rec("risk", failing, "rate_again", "Rate inherent: likelihood 2, impact 4\nIts control failed (control test "+otherTest+")."),
+		rec("risk", failing, "rate_again", "Rate inherent: likelihood 2, impact 4\nIts control failed 2.75 times (control test "+failedTest+")."),
+		rec("risk", failing, "rate_again", "Rate inherent: likelihood 2, impact 4\nPAY-01 failed its last test on 2026-11-15 (control test "+failedTest+")."),
 		rec("risk", clear, "keep", "HR-01 passed its last test; the exception on it was overridden."),
-		rec("risk", excepted, "rate_again", "Rate: likelihood 3, impact 5\nORG-01's rule link is broken (recommendation "+exception+")."),
+		rec("risk", excepted, "rate_again", "Rate residual: likelihood 2, impact 3\nORG-01's rule link is broken (recommendation "+exception+")."),
 		rec("tenant", tenant, "new_risk", "A new risk: payment runs released by organisation managers."),
 		rec("tenant", tenant, "new_risk", "New risk: Payment runs released by organisation managers\nCategory: Payments\n"+
 			"Nothing keeps whoever manages the organisation from releasing payment runs (recommendation "+exception+")."),
@@ -192,8 +199,8 @@ func TestReview(t *testing.T) {
 	if !slices.Equal(res.Recommendations, want) {
 		t.Errorf("recommendations: got %v, want %v", res.Recommendations, want)
 	}
-	if res.Refused != 7 {
-		t.Errorf("refused: got %d, want 7", res.Refused)
+	if res.Refused != 11 {
+		t.Errorf("refused: got %d, want 11", res.Refused)
 	}
 	if len(a.created) != 4 {
 		t.Errorf("recommendations sent: got %d, want 4: the check keeps the others from the API", len(a.created))
@@ -204,16 +211,16 @@ func TestReview(t *testing.T) {
 	}
 	for _, line := range []string{
 		"Review the risk register: 5 open risk(s), as the register gives them today.",
-		`Risk "Duplicate payments to suppliers" (id ` + failing + `), category "Payments": likelihood 1, impact 4, score 4. Control PAY-01 (id ` +
+		`Risk "Duplicate payments to suppliers" (id ` + failing + `), category "Payments": inherent likelihood 1, impact 4, score 4; residual likelihood 1, impact 2, score 2. Control PAY-01 (id ` +
 			payControl + `), active: last tested 2026-11-15, failed; no exception found.`,
-		`Risk "Payroll errors" (id ` + clear + `), category "People": likelihood 2, impact 3, score 6. Control HR-01 (id ` + hrControl +
+		`Risk "Payroll errors" (id ` + clear + `), category "People": inherent likelihood 2, impact 3, score 6; not rated residually. Control HR-01 (id ` + hrControl +
 			`), active: last tested 2026-11-01, passed; an exception found, overridden by a person. Its controls all passed their last test and none has an exception: keep it.`,
 		// An exception that stands makes the risk not clear: no "keep it".
-		`Risk "Access misuse" (id ` + excepted + `), category "Access": likelihood 2, impact 5, score 10. Control ORG-01 (id ` + orgControl +
+		`Risk "Access misuse" (id ` + excepted + `), category "Access": inherent likelihood 2, impact 5, score 10; not rated residually. Control ORG-01 (id ` + orgControl +
 			"), active: last tested 2026-11-02, passed; an exception found.\n",
-		`Risk "Old process" (id ` + retiring + `), category "Legacy": likelihood 1, impact 1, score 1. Control OLD-01 (id ` + oldControl +
+		`Risk "Old process" (id ` + retiring + `), category "Legacy": inherent likelihood 1, impact 1, score 1; not rated residually. Control OLD-01 (id ` + oldControl +
 			"), retired: never tested; not monitored.\n",
-		`Risk "Fraud" (id ` + bare + `), category "Fraud": likelihood 1, impact 5, score 5. No control mitigates it.`,
+		`Risk "Fraud" (id ` + bare + `), category "Fraud": inherent likelihood 1, impact 5, score 5; not rated residually. No control mitigates it.`,
 		"A risk not yet in the register is recommended on the tenant (object_id " + tenant + ").",
 	} {
 		quoted, _ := json.Marshal(line) // the prompt reaches the model as JSON text

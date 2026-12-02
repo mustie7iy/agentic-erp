@@ -6,8 +6,10 @@
 // §4.13) the register, its ratings, the controls and their tests, the
 // control matrix, the audit trail and the recommendations, and leaves for
 // a risk owner to decide one recommendation per open risk, to rate it
-// again (rate_again, the likelihood and impact on the content's first
-// line, each 1 to 5, and why) or to keep it (keep), and at most one on
+// again (rate_again, on the content's first line which rating it means,
+// inherent or residual (ADR-0078 §14), and its likelihood and impact,
+// each 1 to 5, a residual one never above the inherent, and why) or to
+// keep it (keep), and at most one on
 // the tenant, a risk not yet in the register (new_risk: its title and
 // category on the first two lines, and the evidence). A risk whose
 // controls all passed their last test and none of which has an exception
@@ -77,16 +79,18 @@ var Never = []string{"createRisk", "updateRisk", "closeRisk", "createRiskRating"
 const system = `You review the tenant's risk register and recommend new ratings, and a risk not yet in it, with your reasons,
 for a risk owner to decide.
 
-You are given each open risk with its likelihood and impact (each 1 to 5; the score is their product), the controls
-that mitigate it, each control's last test and what the control monitoring agent last found on it. You may read the
+You are given each open risk with its inherent rating (before its controls) and its residual rating (after them, if it
+has one), each a likelihood and an impact from 1 to 5 whose product is the score, the controls that mitigate it, each control's last test and what the control monitoring agent last found on it. You may read the
 register and a risk's ratings (listRisks, getRisk, listRiskRatings), the controls and their tests (listControls,
 getControl, listControlTests), the control matrix (getControlMatrix), the audit trail (listAuditEvents) and the
 recommendations (listRecommendations: the control monitoring agent's are on object_type control, kind exception_found or
 no_exception).
 
 Then recommend once on each risk. rate_again when what you read shows the risk is now more or less likely or its impact
-other than rated: the content's first line is "Rate: likelihood L, impact I", each a whole number from 1 to 5, other than
-the risk's rating now; then why. keep otherwise; a risk whose controls all passed their last test and none of which has an
+other than rated: the content's first line is "Rate inherent: likelihood L, impact I" for the risk before its controls or
+"Rate residual: likelihood L, impact I" for the risk after them, each a whole number from 1 to 5, other than the risk's
+rating of that kind now; a residual likelihood or impact is never above the inherent one, and an inherent one never below
+the residual one; then why. keep otherwise; a risk whose controls all passed their last test and none of which has an
 exception is kept. You may recommend once on the tenant a risk the register does not have: new_risk, whose first line is
 "New risk: " and its title, its second line "Category: " and its category, then the evidence. A new rating and a new risk
 cite what shows them: a control test as "control test " and its id, an audit event as "audit event " and its seq, a
@@ -101,15 +105,19 @@ type Agent struct {
 	MaxIterations int
 }
 
-// risk is an open risk as the register gives it.
+// risk is an open risk as the register gives it: its inherent rating,
+// and its residual one, nil until it is rated residually.
 type risk struct {
-	ID         string `json:"id"`
-	Title      string `json:"title"`
-	Category   string `json:"category"`
-	Likelihood int    `json:"likelihood"`
-	Impact     int    `json:"impact"`
-	Score      int    `json:"score"`
-	Controls   []struct {
+	ID                 string `json:"id"`
+	Title              string `json:"title"`
+	Category           string `json:"category"`
+	Likelihood         int    `json:"likelihood"`
+	Impact             int    `json:"impact"`
+	Score              int    `json:"score"`
+	ResidualLikelihood *int   `json:"residual_likelihood"`
+	ResidualImpact     *int   `json:"residual_impact"`
+	ResidualScore      *int   `json:"residual_score"`
+	Controls           []struct {
 		ID     string `json:"control_id"`
 		Code   string `json:"code"`
 		Status string `json:"status"`
@@ -147,8 +155,10 @@ var (
 	// ErrNoEvidence refuses a new rating or a new risk that cites nothing.
 	ErrNoEvidence = errors.New("riskagent: a new rating or a new risk cites the control tests, audit events or recommendations that show it")
 	// ErrRating refuses a rate_again whose first line is not a rating of
-	// 1 to 5 on each scale other than the risk's now.
-	ErrRating = errors.New(`riskagent: a rate_again's first line is "Rate: likelihood L, impact I", each a whole number from 1 to 5, other than the risk's rating now`)
+	// a kind of 1 to 5 on each scale other than the risk's of that kind
+	// now, or one the register would refuse: a residual above the
+	// inherent.
+	ErrRating = errors.New(`riskagent: a rate_again's first line is "Rate inherent: likelihood L, impact I" or "Rate residual: likelihood L, impact I", each a whole number from 1 to 5, other than the risk's rating of that kind now, a residual likelihood or impact never above the inherent one and an inherent one never below the residual one`)
 	// ErrClear refuses a rate_again of a risk whose controls all passed
 	// their last test and have no exception.
 	ErrClear = errors.New("riskagent: a risk whose controls all passed their last test and have no exception is kept")
@@ -314,7 +324,12 @@ type register struct {
 
 // describe writes a risk and its controls as the prompt gives them.
 func (g register) describe(b *strings.Builder, r risk) {
-	fmt.Fprintf(b, "Risk %q (id %s), category %q: likelihood %d, impact %d, score %d.", r.Title, r.ID, r.Category, r.Likelihood, r.Impact, r.Score)
+	fmt.Fprintf(b, "Risk %q (id %s), category %q: inherent likelihood %d, impact %d, score %d;", r.Title, r.ID, r.Category, r.Likelihood, r.Impact, r.Score)
+	if r.ResidualScore == nil {
+		b.WriteString(" not rated residually.")
+	} else {
+		fmt.Fprintf(b, " residual likelihood %d, impact %d, score %d.", *r.ResidualLikelihood, *r.ResidualImpact, *r.ResidualScore)
+	}
 	if len(r.Controls) == 0 {
 		b.WriteString(" No control mitigates it.")
 	}
@@ -335,8 +350,22 @@ func (g register) describe(b *strings.Builder, r risk) {
 	b.WriteString("\n")
 }
 
-// rated is a rate_again's first line.
-var rated = regexp.MustCompile(`^Rate: likelihood ([1-5]), impact ([1-5])\s*$`)
+// rated is a rate_again's first line: the kind, the likelihood and the
+// impact.
+var rated = regexp.MustCompile(`^Rate (inherent|residual): likelihood ([1-5]), impact ([1-5])\s*$`)
+
+// rerates says whether a rating of the kind, likelihood l and impact i
+// is other than the risk's of that kind now and one the register takes:
+// a residual never above the inherent, an inherent never below the
+// residual (ADR-0078 §14).
+func (r risk) rerates(kind string, l, i int) bool {
+	if kind == "inherent" {
+		below := r.ResidualLikelihood != nil && (l < *r.ResidualLikelihood || i < *r.ResidualImpact)
+		return (l != r.Likelihood || i != r.Impact) && !below
+	}
+	same := r.ResidualLikelihood != nil && l == *r.ResidualLikelihood && i == *r.ResidualImpact
+	return !same && l <= r.Likelihood && i <= r.Impact
+}
 
 // check is the agent's rule on a recommendation the pattern admits
 // (ADR-0072, T105g): a rate_again carries on its first line a rating
@@ -348,11 +377,11 @@ func (g register) check(p recommend.Proposed, f *recommend.Figures) error {
 	switch p.Kind {
 	case RateAgain:
 		first, rest, _ := strings.Cut(p.Content, "\n")
-		r := g.risks[p.ObjectID]
 		m := rated.FindStringSubmatch(first)
-		if m == nil || (m[1] == fmt.Sprint(r.Likelihood) && m[2] == fmt.Sprint(r.Impact)) {
+		if m == nil || !g.risks[p.ObjectID].rerates(m[1], digit(m[2]), digit(m[3])) {
 			return ErrRating
 		}
+		r := g.risks[p.ObjectID]
 		if r.clear(g.controls) {
 			return ErrClear
 		}
@@ -374,6 +403,9 @@ func (g register) check(p recommend.Proposed, f *recommend.Figures) error {
 	}
 	return nil
 }
+
+// digit is a digit's value; rated matches one digit.
+func digit(s string) int { return int(s[0] - '0') }
 
 // named says whether a new_risk's first two lines are its title and its
 // category, as createRisk would take them.

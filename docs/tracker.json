@@ -7700,8 +7700,15 @@
         "c": []
        },
        {
+        "s": "D",
+        "t": "A risk owner rates a risk before its controls (inherent) and after them (residual) on the register's scale, likelihood and impact from 1 to 5: the rating a risk carried becomes its inherent one, the residual is empty until rated and never above the inherent in likelihood or impact (refused whichever moves); the read, the list (ordered and filtered by either score), the audit record (before and after) and RiskChanged show both, and the risk agent names which rating it proposes",
+        "r": "T98d · docs/design/adr/0078-controls-and-risks.md §14 and As built T98d · migrations 000540, 000541 · grc.risk.residual_likelihood, residual_impact · grc.risk_rating.kind · POST /v1/risks/{id}/ratings kind · GET /v1/risks order_by, score_min, residual_score_min · grc.residual_above_inherent · pagination.Sort.Parse · internal/riskagent · walkthrough step_risks · TestResidualRating, TestResidualAboveInherentRefused, TestRegisterByResidual, TestRiskResidualRules, TestRiskRatingsBecomeInherent, TestRiskResidualDownRefused",
+        "src": "split:T98c · adr:ADR-0078",
+        "c": []
+       },
+       {
         "s": "T",
-        "t": "later: risk register variants: risk assessments on a schedule, inherent and residual ratings, key risk indicators from governed metrics, treatment plans and their tasks, risk appetite and thresholds, a heat map, risks per company (after 1 December 2026: depth phase, not to be picked up before)",
+        "t": "later: risk register variants: risk assessments on a schedule, key risk indicators from governed metrics, treatment plans and their tasks, risk appetite and thresholds, a heat map, risks per company (after 1 December 2026: depth phase, not to be picked up before)",
         "r": "docs/design/plan-breadth-week3.md §T98c, Later",
         "src": "po:2026-11-10 · design:01 §1.2",
         "c": []
