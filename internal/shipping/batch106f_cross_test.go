@@ -1,7 +1,6 @@
 package shipping_test
 
 import (
-	"context"
 	"fmt"
 	"net/http/httptest"
 	"strings"
@@ -17,26 +16,29 @@ import (
 // and an order blocked for credit and rejected (T77e, T77f, batch 105F).
 
 // TestOpenOrdersAfterCloseShort (batch 106F: T91c × S2b6): an order of 10
-// EA at 1.00 EUR is issued in part (6 EA) and its delivery closed short.
-// The 4 the delivery held go back to the order, open for another
-// delivery as billing and the availability check read them, so they stay
-// open in the governed metric: 4.00 EUR, due today, not past due. The
+// BOX at 1.00 EUR, asked for on 5 January 2099, is issued in part (6 BOX)
+// and its delivery closed short. The 4 the delivery held go back to the
+// order, open for another delivery as billing and the availability check
+// read them, so they stay open in the governed metric: 4.00 EUR, not past
+// due (a day far ahead, so no midnight during the test moves it). The
 // facts are the semantic layer's database path's, which the parity test
 // holds the store's extract to.
 func TestOpenOrdersAfterCloseShort(t *testing.T) {
 	e := setupWith(t, valued, "tenancy.org.read", "partner.supplier.read")
-	order := e.order(t, false, e.ofMaterial(e.bracket, "10 EA"))
-	id, tag := e.picked(t, order, "1 10 EA")
-	_, tag = e.partly(t, id, tag, part("1 6 EA", ""))
-	_, tag = e.Must(200, "POST", deliveries+"/"+id+":pick", pick("1 6 EA"), tag)
-	if d, _ := e.closeShort(t, id, tag); d["status"] != "closed_short" {
-		t.Fatalf("the delivery: got %v, want closed_short", d["status"])
+	id := e.askedFor(t, "2099-01-05", e.ofMaterial(e.bracket, "10 BOX"))
+	e.confirmedOn(t, id)
+	order := id.String()
+	d, tag := e.picked(t, order, "1 10 BOX")
+	_, tag = e.partly(t, d, tag, part("1 6 BOX", ""))
+	_, tag = e.Must(200, "POST", deliveries+"/"+d+":pick", pick("1 6 BOX"), tag)
+	if got, _ := e.closeShort(t, d, tag); got["status"] != "closed_short" {
+		t.Fatalf("the delivery: got %v, want closed_short", got["status"])
 	}
 	if got := e.orderItem(t, order); got != "6 delivered, 0 in delivery, 0 billed" {
 		t.Fatalf("the order's item: got %s, want 6 delivered and the 4 open again", got)
 	}
 	if got := e.openOrders(t, order); got != "4.00 EUR past due false" {
-		t.Errorf("the order's open items: got %q, want the 4 EA closed short off the delivery, 4.00 EUR, not past due", got)
+		t.Errorf("the order's open items: got %q, want the 4 BOX closed short off the delivery, 4.00 EUR, not past due", got)
 	}
 }
 
@@ -53,7 +55,7 @@ func (e env) openOrders(t *testing.T, order string) string {
 	}
 	src := analytics.Source{API: &apitools.Client{BaseURL: srv.URL, Token: e.API.Issuer.Token(t, e.Tenant.ID, e.Tenant.Human.Subject, nil), HTTP: srv.Client()},
 		Datasets: []string{"open_orders"}}
-	f, err := src.Facts(context.Background(), m, time.Now())
+	f, err := src.Facts(t.Context(), m, time.Now())
 	if err != nil {
 		t.Fatalf("got %v, want the open orders' facts", err)
 	}

@@ -88,9 +88,8 @@ func downRefused(t *testing.T, down string, tenant uuid.UUID, rows []stmt, want 
 // 106F's of 000542 (control sign-offs) and of 000544 and 000543 (budget
 // transfers between internal orders) revert what their ups added, so that
 // each up applies again after its down (06 §6.4: a down reverts its up,
-// and
-// TestMigrationsRevertCleanly, reverting the whole chain, would not see
-// one that left its columns behind).
+// and TestMigrationsRevertCleanly, reverting the whole chain, would not
+// see one that left its columns behind).
 func TestDownsRevert(t *testing.T) {
 	conn := emptyDatabase(t)
 	ctx := context.Background()
