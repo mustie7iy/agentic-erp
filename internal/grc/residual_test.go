@@ -198,3 +198,22 @@ func (e env) pages(t *testing.T, query string) string {
 	}
 	return strings.Join(titles, " | ")
 }
+
+// TestResidualColumnsWithoutARating pins the invariant scanRisk relies
+// on: a risk's residual likelihood and impact are set only beside a
+// residual rating (Rate writes the two together). A row given the columns
+// past Rate, which the database's checks allow, is refused on read (500,
+// with scanRisk's error) rather than shown with a residual rating no one
+// recorded or read into a panic (review of T98f).
+func TestResidualColumnsWithoutARating(t *testing.T) {
+	e := setup(t)
+	id, _ := e.risk(t, "Duplicate payments", "Payments", 2, 4)
+	pgtest.Exec(t, `UPDATE grc.risk SET residual_likelihood = 1, residual_impact = 1, version = version + 1 WHERE tenant_id = $1 AND id = $2`, e.Tenant.ID, id)
+	if code, body, _ := e.Do("GET", "/v1/risks/"+id, "", ""); code != 500 {
+		t.Errorf("a risk with residual columns and no residual rating: got %d %v, want 500", code, body)
+	}
+	// The refusal is scanRisk's error, not a panic on the missing rating.
+	if logs, want := e.API.Logs(), "without a residual rating"; !strings.Contains(logs, want) || strings.Contains(logs, `"panic"`) {
+		t.Errorf("logs: got %s, want %q and no panic", logs, want)
+	}
+}

@@ -145,8 +145,14 @@ func scanRisk(row pgx.Row) (Risk, error) {
 	}
 	r.Controls = []RiskControl{}
 	// The columns and the rating are written together (Rate), so the
-	// residual columns are set exactly when a residual rating exists.
+	// residual columns are set exactly when a residual rating exists. The
+	// database holds the two columns together (risk_residual_rated_check)
+	// but not the rating beside them, so a row written past Rate is refused
+	// here rather than shown with a residual rating no one recorded.
 	if likelihood != nil {
+		if ratedAt == nil || ratedBy == nil {
+			return Risk{}, fmt.Errorf("grc: risk %s: residual likelihood and impact without a residual rating", r.ID)
+		}
 		r.Residual = &ResidualRating{Likelihood: *likelihood, Impact: *impact, Score: *likelihood * *impact, RatedAt: *ratedAt, RatedBy: *ratedBy}
 	}
 	return r, nil
