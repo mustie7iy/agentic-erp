@@ -349,30 +349,8 @@ func movedItems(in []ReceiptItem, mt string, le uuid.UUID, current []orderItem) 
 	for i, it := range in {
 		field := fmt.Sprintf("items[%d]", i)
 		oi := current[i]
-		switch {
-		case !oi.found || oi.legalEntity != le:
-			return nil, nil, problem.Invalid("procurement.unknown_order_item", field, "an item of a purchase order of the legal entity")
-		case mt == Receipt && oi.status != Released:
-			return nil, nil, problem.Conflict("procurement.order_not_released", "Purchase order "+oi.documentNumber+" is "+oi.status+"; goods are received only on released orders.")
-		case mt == Receipt && oi.awaitingIssue:
-			return nil, nil, problem.Conflict("procurement.intercompany_not_issued", "Purchase order "+oi.documentNumber+
-				" is an intercompany stock transport order whose goods issue is not posted; its goods are received once the supplying company issues them.")
-		case mt == Return && oi.status != Released && oi.status != Closed:
-			return nil, nil, problem.Conflict("procurement.order_not_released", "Purchase order "+oi.documentNumber+" is "+oi.status+"; goods are returned only on released or closed orders.")
-		case it.Unit != oi.unit:
-			return nil, nil, problem.Invalid("procurement.unit_mismatch", field+".quantity.unit", "the purchase order item's unit "+oi.unit)
-		case oi.storageLocation == nil && (it.Batch != nil || len(it.SerialNumbers) > 0 || it.StockType != ""):
-			return nil, nil, notStockItem(field, it, oi)
-		case mt == Return && it.StockType != "":
-			return nil, nil, problem.Invalid("procurement.stock_type_not_allowed", field+".stock_type", "A return to the supplier takes unrestricted "+
-				"stock; a return out of quality inspection or blocked stock is not posted yet.")
-		case mt == Return && it.Batch != nil && (it.Batch.ManufactureDate != nil || it.Batch.ExpiryDate != nil):
-			return nil, nil, problem.Invalid("procurement.return_batch_dates", field+".batch", "A return names the batch it gives back by its number alone; "+
-				"the batch's dates are its own.")
-		case mt == Receipt && it.Batch != nil:
-			if err := batchIssued(field+".batch.number", oi.documentNumber, it.POItemNo, it.Batch.Number, oi.issuedBatch); err != nil {
-				return nil, nil, err
-			}
+		if err := itemRefused(field, it, oi, mt, le); err != nil {
+			return nil, nil, err
 		}
 		if mt == Return {
 			it.Quantity = negated(it.Quantity)
@@ -388,6 +366,37 @@ func movedItems(in []ReceiptItem, mt string, le uuid.UUID, current []orderItem) 
 		out[i] = it
 	}
 	return out, moved, nil
+}
+
+// itemRefused checks one item of a receipt or return (field) against the
+// order item it moves: of the legal entity, the order's status, the unit,
+// a stock item's batch, serial numbers and stock type, and, on a receipt
+// of an intercompany order, the batch its goods issue issued (S2f4).
+func itemRefused(field string, it ReceiptItem, oi orderItem, mt string, le uuid.UUID) error {
+	switch {
+	case !oi.found || oi.legalEntity != le:
+		return problem.Invalid("procurement.unknown_order_item", field, "an item of a purchase order of the legal entity")
+	case mt == Receipt && oi.status != Released:
+		return problem.Conflict("procurement.order_not_released", "Purchase order "+oi.documentNumber+" is "+oi.status+"; goods are received only on released orders.")
+	case mt == Receipt && oi.awaitingIssue:
+		return problem.Conflict("procurement.intercompany_not_issued", "Purchase order "+oi.documentNumber+
+			" is an intercompany stock transport order whose goods issue is not posted; its goods are received once the supplying company issues them.")
+	case mt == Return && oi.status != Released && oi.status != Closed:
+		return problem.Conflict("procurement.order_not_released", "Purchase order "+oi.documentNumber+" is "+oi.status+"; goods are returned only on released or closed orders.")
+	case it.Unit != oi.unit:
+		return problem.Invalid("procurement.unit_mismatch", field+".quantity.unit", "the purchase order item's unit "+oi.unit)
+	case oi.storageLocation == nil && (it.Batch != nil || len(it.SerialNumbers) > 0 || it.StockType != ""):
+		return notStockItem(field, it, oi)
+	case mt == Return && it.StockType != "":
+		return problem.Invalid("procurement.stock_type_not_allowed", field+".stock_type", "A return to the supplier takes unrestricted "+
+			"stock; a return out of quality inspection or blocked stock is not posted yet.")
+	case mt == Return && it.Batch != nil && (it.Batch.ManufactureDate != nil || it.Batch.ExpiryDate != nil):
+		return problem.Invalid("procurement.return_batch_dates", field+".batch", "A return names the batch it gives back by its number alone; "+
+			"the batch's dates are its own.")
+	case mt == Receipt && it.Batch != nil:
+		return batchIssued(field+".batch.number", oi.documentNumber, it.POItemNo, it.Batch.Number, oi.issuedBatch)
+	}
+	return nil
 }
 
 // receivedWithin refuses a movement of type mt that would leave an order
