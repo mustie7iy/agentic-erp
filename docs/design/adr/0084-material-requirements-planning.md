@@ -913,6 +913,8 @@ as requisitions, material changes and inventory differences use it):
   sales, intercompany and stock transport orders), so no run reads only
   approved plans; that link waits for a run that plans by forecast,
   which no tracker leaf asks for yet (listed for the product owner).
+  Since S2n3 (below) a run started with `sop_plan_demand` reads the
+  approved version.
 - **Imports.** mrp imports approvals (`layout`), as inventory and credit
   do: the engine is the workflow context's published API, which imports
   only config, so no cycle and no new direction.
@@ -948,3 +950,106 @@ as requisitions, material changes and inventory differences use it):
   jobs', not the approvals'.
 - Left in the tracker's "later: S&OP variants": capacity and supply
   optimisation, scenario comparison.
+
+### S2n3 the approved S&OP plan as a planning run's demand (batch 108S, 2026-12-01; product owner 2026-11-30)
+
+The product owner decided on 30 November (question 8) that a planning
+run takes the approved S&OP consensus plan as demand, the first slice of
+the depth phase. Decided by default (SAP's planned independent
+requirements from a released demand plan, consumed by customer
+requirements under strategy 40, and their reduction at goods issue,
+**from memory**, for the SAP specialist):
+
+- **An option of the run** (`MrpRunStart.sop_plan_demand`, false by
+  default): a run without it, or of a company that fixed no version,
+  plans exactly as before (`TestPlanningRunSopDemandWithoutPlan`; every
+  earlier run test unchanged). Human-only as `startMrpRun` is; the agents'
+  never lists hold `startMrpRun` already.
+- **The approved plan** is the company's version fixed last
+  (`fixed_at`, then number), when the run is started: fixed by a planner
+  where the company approves nothing, approved by its last step where it
+  does (S2n2); a draft or submitted version is never read. The run names
+  it (`mrp.run.sop_plan_id`, a fixed version of its own company: trigger
+  `run_sop_plan`, `run_sop_plan_fkey`; `MrpRun.sop_plan_id`,
+  `sop_plan_number`; the start's audit record). A version fixed later
+  does not change a queued or finished run (fixed versions change no
+  more; the run's lines keep the quantities).
+- **The split.** A version's consensus is by material group, unit and
+  month for the company; a run plans materials at a plant. Every review
+  now keeps, per line, the forecast it counted of each material at each
+  plant (`mrp.sop_plan_split`, migration 000540), and a run splits the
+  line's consensus by those shares, evenly where the line's forecast is
+  nothing (a planner's consensus with no history behind it), rounded up to
+  six decimals in the material's base unit (as a shortage is, so the plan
+  is never planned short). This is the plan's own disaggregation, the
+  proportional factors the review computed; other splits (by history, by
+  fixed proportions, by hand) are left in the leaf. A version reviewed
+  before 000540 has no split: a run asking for it is refused at the start
+  (409 `mrp.sop_plan_not_split`, start a new review) rather than plan it
+  as nothing.
+- **Dated at the month's start.** Each month of the plan not ended on the
+  run's day is due on its first day in the plan's horizon, or the run's
+  day when that is later, as a period lot dated at its period's start is
+  (As built, a period lot's date); a month that has ended is past, what it
+  did not sell is no need (SAP's PIRs in the past are reorganised, from
+  memory).
+- **Consumption, within the month, never below nothing** (the product
+  owner's default to review): the plant's confirmed sales orders and the
+  intercompany orders it supplies consume the plan month they are due in,
+  as the run dates them (overdue on the run's day; one due before the
+  plan's first day in its first month, as the review counted it into the
+  forecast); and in the month of the run's day, the plant's goods issues
+  of the material since the month's first day in the horizon (inventory's
+  `PlantIssues`, the issues the forecast is of: 201, 601, 643, less their
+  reversals), so what was sold and shipped this month is not planned
+  again; every line of a version holds the horizon's months, so the
+  month's first day read for the issues is the same for each material
+  (batch 108S's integration). Orders beyond a month's plan, and stock transport orders (which
+  the review's forecast does not hold), are demand as before. The run's
+  line gives `plan_quantity`, `plan_demand` (part of `demand`) and
+  `order_demand` (`demand` less `plan_demand`); `run_line_plan_demand`
+  holds them together.
+- **Lot sizing and dated receipts** take the plan's months as any other
+  dated demand: a period procedure sizes a month's plan into its period,
+  lot for lot proposes it with the rest on the run's day, and a receipt
+  due before a month's first day covers it.
+- **The replenishment agent** reads the run as before (`getMrpRun`): its
+  recommendation is per proposal and names no share of plan or orders, so
+  it is unchanged; the line's new fields are in what it reads, and its
+  suite is not changed.
+- **Locks and writes.** Starting reads the fixed version without a lock
+  (a fixed version changes no more; the run's foreign key takes its key
+  share); the review writes the splits in its insert with its lines; the
+  run reads them in its transaction. Nothing new is locked.
+- **Rolling upgrade** (expand only): a table, nullable columns, a column
+  with a default and a unique key; the release before writes no split and
+  starts no run with the option. The down refuses while a run was started
+  with the option, a line holds plan quantities or a split exists
+  (`TestMRPSopPlanDemandDownRefused`), and otherwise drops what the up
+  added (`TestDownsRevert`).
+- Tests: `TestPlanningRunSopDemand` (the split by forecast and evenly, an
+  order consuming part of a month, a version fixed later, the next run's
+  version, a run without the option), `TestPlanningRunSopDemandWithoutPlan`
+  (none fixed; a plan of another plant), `TestPlanningRunSopDemandConsumption`
+  (an ended month, the month's goods issues), `TestPlanningRunSopDemandRefused`,
+  `TestConsumed`, `TestSopDemandDatabaseFailures`; schema
+  `TestMRPSopPlanDemand`, `TestMRPSopPlanDemandAsOwner`. Walkthrough step
+  159 (`step_sop_review`): Toronto's run with Maple's approved plan, Sally's
+  order of 50 consuming 50 of the hinge's first month's 80.
+- **Batch 108S's integration** (cross-lane checks): a rejected rest of a
+  sales order item (T78f) leaves the order's quantity, so it neither
+  consumes a plan month nor is demand (`TestRejectionCutsTheLaterLineFirst`,
+  internal/shipping, reads `PlantRequirementsDue`, which the run's order
+  demand and the plan's consumption read). The plan's months are dated
+  demand like the orders', so batches 99S–106S's period lot sizes, planned
+  delivery time and order-by day, and plant status apply to them
+  unchanged: a month's plan short of stock is a weekly lot on the run's
+  day, the next month's a lot on its first day, each with its order-by
+  day, and a material whose status refuses planning at the plant has no
+  plan demand, as it has no line (`TestPlanningRunSopDemandLotsAndDelivery`,
+  internal/mrp). The replenishment agent reads such a line's proposal as
+  any other (the bullet above).
+- Left in the tracker's "later: S&OP variants": consumption across periods
+  (backward and forward), plan demand per customer, planning strategies
+  (make-to-order, without final assembly), other splits of a group's plan,
+  beside capacity and supply optimisation and scenario comparison.

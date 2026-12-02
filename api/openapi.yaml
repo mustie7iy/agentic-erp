@@ -13966,7 +13966,7 @@ paths:
       tags:
         - procurement
       summary: Compare an RFQ's quotations
-      description: "The comparison of one RFQ's quotations by price (ADR-0069 §7), computed on each read and stored nowhere: one row per supplier invited, with its quotation's total and its price and amount of each RFQ item. A quotation that prices every RFQ item and is valid on the legal entity's date today in its company's time zone (`as_of`) is ranked by its total, the lowest first; equal totals share a rank and stand in the order the suppliers were invited. After the ranked rows come the quotations that are not ranked, in the order invited: one that leaves RFQ items out (`complete` false, `unquoted_item_nos` naming them) and one whose `valid_until` is before `as_of` (`expired`). Last come the suppliers invited that have no quotation (`answered` false). Amounts are compared exactly, in the currency's minor units. Of each RFQ item the lowest amount among the quotations not expired is given (`items[].lowest_amount`), and every price at that amount is marked (`lowest`), also in a quotation that is not ranked for leaving other items out. The comparison is not paged: its rows are bounded by the suppliers an RFQ can invite (100) and each row's prices by the items an RFQ can hold (1,000), the bounds of a page of `rfqs/{id}/quotations`. An RFQ of a legal entity the caller cannot act in is answered as missing (404)."
+      description: "The comparison of one RFQ's quotations by price (ADR-0069 §7), computed on each read and stored nowhere: one row per supplier invited, with its quotation's total and its price and amount of each RFQ item. A quotation that prices every RFQ item and is valid on the legal entity's date today in its company's time zone (`as_of`) is ranked by its total, the lowest first; equal totals share a rank and stand in the order the suppliers were invited. After the ranked rows come the quotations that are not ranked, in the order invited: one that leaves RFQ items out (`complete` false, `unquoted_item_nos` naming them) and one whose `valid_until` is before `as_of` (`expired`). Last come the suppliers invited that have no quotation (`answered` false). Amounts are compared exactly, in the currency's minor units. Of each RFQ item the lowest amount among the quotations not expired is given (`items[].lowest_amount`), and every price at that amount is marked (`lowest`), also in a quotation that is not ranked for leaving other items out. Beside each RFQ item of a material (T82i) stand two reference prices, read only: the last purchase price, the item of the material on the legal entity's purchase order with the latest order date up to `as_of` that is released or closed (not an intercompany stock transport order, whose price is a transfer price), in its own currency and unit (`items[].last_purchase`); and the best contract price, the lowest price per unit among the items of the material in the RFQ item's unit on the legal entity's active contracts and scheduling agreements of any supplier in the RFQ's currency valid on `as_of`, the ones a purchase order of the RFQ's currency could be placed against that day (`items[].contract_price`). Each is absent when there is none, and for an RFQ item without a material. Each quoted price is set against them in percent of the reference price per unit, (quoted ÷ price unit − reference ÷ its price unit) × 100 ÷ (reference ÷ its price unit), two decimals rounded half away from zero, negative below it (`prices[].last_purchase_difference_percent`, `prices[].contract_difference_percent`); the difference to the last purchase price is given only where its currency is the RFQ's and its unit the RFQ item's (no amount is converted) and its price is above zero. The references are shown only to a caller who may read purchase orders (`procurement.order.read`) and contracts (`procurement.contract.read`) respectively, as those reads require; `last_purchase_shown` and `contract_price_shown` say whether they were looked for. They change nothing in the ranking. The comparison is not paged: its rows are bounded by the suppliers an RFQ can invite (100) and each row's prices by the items an RFQ can hold (1,000), the bounds of a page of `rfqs/{id}/quotations`. An RFQ of a legal entity the caller cannot act in is answered as missing (404)."
       x-permission: procurement.rfq.read
       x-problem-codes:
         - config.not_bootstrapped
@@ -24680,7 +24680,7 @@ paths:
       tags:
         - sales
       summary: Change a sales order
-      description: "Changes a `draft` or `confirmed` sales order in place (ADR-0067, As built T78d), at the version the caller read (`If-Match`): items' quantities and unit prices and the order's requested delivery date. The order is read under a row lock; a cancelled order is not changed (409 `sales.invalid_status`). Each item named by its number (422 `sales.unknown_order_item` naming `items[i].item_no`, once: 422 `sales.item_repeated`) takes the quantity given, in its own unit (422 `sales.unit_mismatch`), and the unit price given, in the order's currency, with its price unit; what is not given stays. A changed item is checked and priced again as an item given directly is (`createSalesOrder`), on the order's date: an entered price stays entered, an item priced from the price records takes the record valid on that date again, with the pricing procedure's discounts; its account, tax code and tax jurisdiction, which stay, are checked again on that date (422 `sales.account_not_postable`, `sales.unknown_tax_code`, `sales.tax_jurisdiction_required`, `sales.tax_jurisdiction_not_levied`). An item's quantity is never below what is delivered of it (422 `sales.quantity_below_delivered` naming `items[i].quantity.value`), and an item of which something is billed keeps its quantity and price (422 `sales.order_item_billed` naming `items[i]`): cancel the billing document first (`cancelBillingDocument`). A confirmed order's revenue contract (`getRevenueContract`) follows the change by itself, shortly after it (ADR-0068, As built T81e). `requested_delivery_date` is on or after the order's date (422 `sales.invalid_requested_delivery_date`); `null` clears it. From T78e a change also adds items (`new_items`), removes items with nothing delivered (`removed_items`) and changes the payment term while nothing of the order is billed (`payment_term_code`); a removed item is not changed again (422 `sales.order_item_removed`). A request that changes nothing is refused (422 `sales.nothing_changed`). The order's net value is the sum of its items' that stand again. A change that raises a confirmed order's net value checks the customer's credit for the increase, as a confirmation checks the order (`confirmSalesOrder`): an order that no longer fits the limit is blocked again (`credit_block` `blocked`, published as SalesOrderCreditBlocked), whatever an earlier release; a lower value leaves the block as it is. A confirmed order without a plant takes no item of a material kept in stock that the change adds or whose quantity it changes (422 `sales.plant_required` naming `plant_id`; product owner 2026-11-21): its availability could not be checked. A confirmed order with a plant has the items the change adds, and those whose quantity it changes, checked for availability again as a confirmation checks them (`confirmSalesOrder`, S2j), keeping what each was promised (S2j5, product owner 2026-11-30): an item keeps what it had confirmed, up to its new quantity, each schedule line on its day, a lower quantity taken off its later line (its part on the lead time) first; only the rest, the quantity added with what its last check left unconfirmed, is checked: confirmed as far as the plant has it available beyond the item's promise, or in full on the material's replenishment lead time when the order, as changed, asks for delivery on or after the company's date today plus that lead time (S2j2), or, where its company confirms on a later date than asked for, sooner (S2j3): the rest then on the lead time's end from the change's day, a later schedule line. That rest joins the item's part on the lead time where the item has one in time (both on the requested date's line) or one confirmed later for the same day, and is otherwise left unconfirmed, as a shortage is: an item rests one part on the lead time, in at most two schedule lines. A change of quantity and requested date together keeps the promise so too, and never moves a part on the lead time later. A change of the requested delivery date checks again, by the same rules, the items of a material with a replenishment lead time at the order's plant, whose confirmation the date decides (an item keeps at least what it had confirmed, so what is delivered or in an outbound delivery stays confirmed, and a part on the lead time keeps its day while it does not grow, and the open rest is confirmed in full, the rest on the lead time, when the new date reaches it, or in a later schedule line where the company confirms later); an item of a material without a lead time keeps what it has, and a cleared date checks nothing. An item a change does not check again keeps its later line on its day, and a date asked for on or after that day takes the line onto the requested date's. The change is kept, numbered within the order, with its reason and its values before and after (`listSalesOrderChanges`), and the order's `changes` counts it. Nothing is posted. Audited, and published as SalesOrderChanged. A retry with the same `Idempotency-Key` answers the changed order. Human-only (`x-agent: false`)."
+      description: "Changes a `draft` or `confirmed` sales order in place (ADR-0067, As built T78d), at the version the caller read (`If-Match`): items' quantities and unit prices and the order's requested delivery date. The order is read under a row lock; a cancelled order is not changed (409 `sales.invalid_status`). Each item named by its number (422 `sales.unknown_order_item` naming `items[i].item_no`, once: 422 `sales.item_repeated`) takes the quantity given, in its own unit (422 `sales.unit_mismatch`), and the unit price given, in the order's currency, with its price unit; what is not given stays. A changed item is checked and priced again as an item given directly is (`createSalesOrder`), on the order's date: an entered price stays entered, an item priced from the price records takes the record valid on that date again, with the pricing procedure's discounts; its account, tax code and tax jurisdiction, which stay, are checked again on that date (422 `sales.account_not_postable`, `sales.unknown_tax_code`, `sales.tax_jurisdiction_required`, `sales.tax_jurisdiction_not_levied`). An item's quantity is never below what is delivered of it (422 `sales.quantity_below_delivered` naming `items[i].quantity.value`), and an item of which something is billed keeps its quantity and price (422 `sales.order_item_billed` naming `items[i]`): cancel the billing document first (`cancelBillingDocument`). A confirmed order's revenue contract (`getRevenueContract`) follows the change by itself, shortly after it (ADR-0068, As built T81e). `requested_delivery_date` is on or after the order's date (422 `sales.invalid_requested_delivery_date`); `null` clears it. From T78e a change also adds items (`new_items`), removes items with nothing delivered (`removed_items`) and changes the payment term while nothing of the order is billed (`payment_term_code`); a removed item is not changed again (422 `sales.order_item_removed`). From T78f a change also rejects the undelivered rest of items of which something is delivered (`rejected_items`), each with a reason of the configuration (`sales.rejection_reasons`; SAP's reason for rejection, from memory): the item keeps what is delivered as its quantity and the value of it as a billing document values a delivered quantity (its net value × what is delivered ÷ what was ordered, rounded half away from zero), so the rest leaves the order's net value and is not delivered, billed, confirmed (its confirmed quantity cut to what is delivered, as a lower quantity cuts it), counted in the customer's credit exposure or the liquidity forecast, or followed by the revenue contract, as a lower quantity is not; the delivered and billed part stays as it is, and the item changes no more (422 `sales.order_item_rejected`). An item is rejected once, with something delivered, something open and nothing in an outbound delivery (422 `sales.order_item_not_rejectable`), with a configured reason (422 `sales.unknown_rejection_reason` naming `rejected_items[i].reason_code`). A request that changes nothing is refused (422 `sales.nothing_changed`). The order's net value is the sum of its items' that stand again. A change that raises a confirmed order's net value checks the customer's credit for the increase, as a confirmation checks the order (`confirmSalesOrder`): an order that no longer fits the limit is blocked again (`credit_block` `blocked`, published as SalesOrderCreditBlocked), whatever an earlier release; a lower value leaves the block as it is. A confirmed order without a plant takes no item of a material kept in stock that the change adds or whose quantity it changes (422 `sales.plant_required` naming `plant_id`; product owner 2026-11-21): its availability could not be checked. A confirmed order with a plant has the items the change adds, and those whose quantity it changes, checked for availability again as a confirmation checks them (`confirmSalesOrder`, S2j), keeping what each was promised (S2j5, product owner 2026-11-30): an item keeps what it had confirmed, up to its new quantity, each schedule line on its day, a lower quantity taken off its later line (its part on the lead time) first; only the rest, the quantity added with what its last check left unconfirmed, is checked: confirmed as far as the plant has it available beyond the item's promise, or in full on the material's replenishment lead time when the order, as changed, asks for delivery on or after the company's date today plus that lead time (S2j2), or, where its company confirms on a later date than asked for, sooner (S2j3): the rest then on the lead time's end from the change's day, a later schedule line. That rest joins the item's part on the lead time where the item has one in time (both on the requested date's line) or one confirmed later for the same day, and is otherwise left unconfirmed, as a shortage is: an item rests one part on the lead time, in at most two schedule lines. A change of quantity and requested date together keeps the promise so too, and never moves a part on the lead time later. A change of the requested delivery date checks again, by the same rules, the items of a material with a replenishment lead time at the order's plant, whose confirmation the date decides (an item keeps at least what it had confirmed, so what is delivered or in an outbound delivery stays confirmed, and a part on the lead time keeps its day while it does not grow, and the open rest is confirmed in full, the rest on the lead time, when the new date reaches it, or in a later schedule line where the company confirms later); an item of a material without a lead time keeps what it has, and a cleared date checks nothing. An item a change does not check again keeps its later line on its day, and a date asked for on or after that day takes the line onto the requested date's. The change is kept, numbered within the order, with its reason and its values before and after (`listSalesOrderChanges`), and the order's `changes` counts it. Nothing is posted. Audited, and published as SalesOrderChanged. A retry with the same `Idempotency-Key` answers the changed order. Human-only (`x-agent: false`)."
       x-permission: sales.order.write
       x-agent: false
       x-problem-codes:
@@ -24709,6 +24709,8 @@ paths:
         - sales.order_delivered
         - sales.order_item_billed
         - sales.order_item_delivered
+        - sales.order_item_not_rejectable
+        - sales.order_item_rejected
         - sales.order_item_removed
         - sales.order_needs_item
         - sales.plant_required
@@ -24721,6 +24723,7 @@ paths:
         - sales.unknown_currency
         - sales.unknown_order_item
         - sales.unknown_payment_term
+        - sales.unknown_rejection_reason
         - sales.unknown_tax_code
         - sales.unknown_unit
       parameters:
@@ -29025,12 +29028,13 @@ paths:
       tags:
         - mrp
       summary: Start a planning run
-      description: "Starts a planning run of a plant (ADR-0084 §3; SAP's MRP run for one plant, MD01N): the run is written `queued` with its Operation (kind `mrp.run`, its `resource` the run) and carried out as a workflow, or in process in a cell without a workflow engine, as the person who started it. On the plant's company's day it plans each material the plant plans by reorder point (`createMaterialPlan`) that is active and kept in stock there, in its base unit: the demand of the plant's confirmed sales orders (each standing item's ordered quantity less what is delivered) and the ordered quantities of the intercompany purchase orders the plant supplies (`supplying_plant_id`) that are not closed, cancelled or issued (their standing items) and of the stock transport orders within the company from the plant that are not issued, the plant's stock at its storage locations (not stock in transit), and its open receipts (the open quantities of the stock items of purchase orders not closed or cancelled at the plant, the quantities of the stock transport orders within the company to the plant that are not received, open or in transit, and the items of the requisitions earlier runs proposed that a person took over and that are not ordered, cancelled or rejected). Each receipt is due on its day: a purchase order item's delivery date, else its order's date, a proposal taken over by its `needed_by`, a stock transport order (which has no delivery date) and anything overdue on the run's day. Where the stock and receipts less the demand fall below the reorder point, or a demand is not covered by the stock and the receipts due on or before its day (a receipt due later does not cover it), the shortage, what brings them back to the reorder point or, when more, what the receipts due in time leave uncovered, is sized by the planning data's lot sizing procedure (lot for lot: the shortage itself; a fixed lot size; up to the maximum stock level; or a lot per day, ISO week or calendar month of the company's days for what the demand due in it, by the day each sales order's customer asked for, else its date, and each intercompany order item's delivery date, else its date, the stock transport orders' and demand overdue on the run's day, takes below the reorder point or leaves uncovered by the receipts due by then; with the minimum and maximum lot sizes and the rounding value) and proposed as a draft purchase requisition of the material in its base unit, an item per lot, raised by the person who started the run in the company's currency at the material's valuation price at the plant (zero when it has none), naming the planning data's account and needed by the run's day, or for period lots by the first lot's day (`lot_schedule` gives each lot's: its period's first requirement date, or by the planning data's `period_lot_date` `period_start` its period's first day, the run's day when that is later). Before it plans, the run cancels the plant's earlier proposals still its own: drafts no person changed since a run proposed them. A proposal a person changed or submitted is theirs from then on and is never touched; a requisition a person raised is never touched either. The run's lines say what it counted and proposed per material, and the receipts due after a demand they would have covered (`receipts_late`), which a buyer could bring forward. The plant is an active plant of a company the caller may act in (422 `mrp.plant_invalid`); a run of the plant already queued is 409 `mrp.run_in_progress`, whose detail names it. A business problem while planning (the company's requisition number range exhausted, the account no longer postable, the requester no longer active, an open quantity in a unit the material no longer has: `mrp.unit_not_convertible`; a shortage needing more than 100 lots of a material's fixed or maximum lot size or over its periods: `mrp.too_many_lots`; `MrpRunError` lists them) fails the run and its Operation with the problem, nothing proposed or cancelled. Cancelling the Operation before the run is carried out fails it with `mrp.run_cancelled`. Audited. Human-only (`x-agent: false`)."
+      description: "Starts a planning run of a plant (ADR-0084 §3; SAP's MRP run for one plant, MD01N): the run is written `queued` with its Operation (kind `mrp.run`, its `resource` the run) and carried out as a workflow, or in process in a cell without a workflow engine, as the person who started it. On the plant's company's day it plans each material the plant plans by reorder point (`createMaterialPlan`) that is active and kept in stock there, in its base unit: the demand of the plant's confirmed sales orders (each standing item's ordered quantity less what is delivered) and the ordered quantities of the intercompany purchase orders the plant supplies (`supplying_plant_id`) that are not closed, cancelled or issued (their standing items) and of the stock transport orders within the company from the plant that are not issued, the plant's stock at its storage locations (not stock in transit), and its open receipts (the open quantities of the stock items of purchase orders not closed or cancelled at the plant, the quantities of the stock transport orders within the company to the plant that are not received, open or in transit, and the items of the requisitions earlier runs proposed that a person took over and that are not ordered, cancelled or rejected). Each receipt is due on its day: a purchase order item's delivery date, else its order's date, a proposal taken over by its `needed_by`, a stock transport order (which has no delivery date) and anything overdue on the run's day. Where the stock and receipts less the demand fall below the reorder point, or a demand is not covered by the stock and the receipts due on or before its day (a receipt due later does not cover it), the shortage, what brings them back to the reorder point or, when more, what the receipts due in time leave uncovered, is sized by the planning data's lot sizing procedure (lot for lot: the shortage itself; a fixed lot size; up to the maximum stock level; or a lot per day, ISO week or calendar month of the company's days for what the demand due in it, by the day each sales order's customer asked for, else its date, and each intercompany order item's delivery date, else its date, the stock transport orders' and demand overdue on the run's day, takes below the reorder point or leaves uncovered by the receipts due by then; with the minimum and maximum lot sizes and the rounding value) and proposed as a draft purchase requisition of the material in its base unit, an item per lot, raised by the person who started the run in the company's currency at the material's valuation price at the plant (zero when it has none), naming the planning data's account and needed by the run's day, or for period lots by the first lot's day (`lot_schedule` gives each lot's: its period's first requirement date, or by the planning data's `period_lot_date` `period_start` its period's first day, the run's day when that is later). Before it plans, the run cancels the plant's earlier proposals still its own: drafts no person changed since a run proposed them. A proposal a person changed or submitted is theirs from then on and is never touched; a requisition a person raised is never touched either. The run's lines say what it counted and proposed per material, and the receipts due after a demand they would have covered (`receipts_late`), which a buyer could bring forward. With `sop_plan_demand` (product owner 2026-11-30; ADR-0084 As built, the S&OP plan as demand; SAP's planned independent requirements consumed by customer requirements, strategy 40, from memory) the run also counts the company's approved S&OP consensus plan as demand: the version fixed last (`fixSopPlan`, or approved through `submitSopPlan`) when the run is started, which the run names (`sop_plan_id`, `sop_plan_number`) and keeps whatever is fixed later. Each line's consensus of a material group and month is split over the group's materials and plants by the forecast the review counted of each (evenly where the line's forecast is nothing), rounded up to six decimals in the material's base unit; each month that has not ended is the plant's demand of the material on its first day in the plan's horizon, or the run's day when that is later, less what consumes it: the confirmed sales orders and the intercompany orders the plant supplies that are due in that month (an order overdue, by the run's day; one due before the plan's first day, in its first month, as the review counted it), and in the month the run falls in the plant's goods issues of the material counted since the month's first day in the horizon (those the review's forecast is of), never below nothing, so a quantity is not counted twice; orders beyond a month's plan, and stock transport orders, are demand as before. Without `sop_plan_demand`, or where the company has fixed no version, the run plans as before. The plant is an active plant of a company the caller may act in (422 `mrp.plant_invalid`); a run of the plant already queued is 409 `mrp.run_in_progress`, whose detail names it; the version fixed last was reviewed before reviews kept their split by material and plant: 409 `mrp.sop_plan_not_split` (start a new review and fix it). A business problem while planning (the company's requisition number range exhausted, the account no longer postable, the requester no longer active, an open quantity in a unit the material no longer has: `mrp.unit_not_convertible`; a shortage needing more than 100 lots of a material's fixed or maximum lot size or over its periods: `mrp.too_many_lots`; `MrpRunError` lists them) fails the run and its Operation with the problem, nothing proposed or cancelled. Cancelling the Operation before the run is carried out fails it with `mrp.run_cancelled`. Audited. Human-only (`x-agent: false`)."
       x-permission: mrp.run.start
       x-agent: false
       x-problem-codes:
         - mrp.plant_invalid
         - mrp.run_in_progress
+        - mrp.sop_plan_not_split
       parameters:
         - $ref: "#/components/parameters/IdempotencyKey"
       requestBody:
@@ -29045,6 +29049,11 @@ paths:
                 summary: Plan the Toronto plant
                 value:
                   plant_id: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d61"
+              sop_plan:
+                summary: Plan the Toronto plant with the approved S&OP plan as demand
+                value:
+                  plant_id: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d61"
+                  sop_plan_demand: true
       responses:
         "202":
           description: "Accepted; the run continues as a long-running operation. Poll the Operation at `Location`; its `resource` is the run (`GET /v1/mrp-runs/{id}`)."
@@ -60685,6 +60694,16 @@ components:
         lowest_amount:
           $ref: "#/components/schemas/Money"
           description: "The lowest amount (quantity × unit price ÷ price unit) quoted for the item by a quotation that is not expired; absent when none prices it."
+        material_id:
+          type: string
+          format: uuid
+          description: "The RFQ item's material (materials context); absent for an item named by its key alone, which has no reference prices."
+        last_purchase:
+          $ref: "#/components/schemas/RfqComparisonLastPurchase"
+          description: "The material's last purchase price in the legal entity (T82i); absent when it was never ordered, for an item without a material, and when `last_purchase_shown` is false."
+        contract_price:
+          $ref: "#/components/schemas/RfqComparisonContractPrice"
+          description: "The material's best contract price in the RFQ's currency and the item's unit on `as_of` (T82i); absent when no valid contract prices it, for an item without a material, and when `contract_price_shown` is false."
       examples:
         - rfq_item_no: 1
           material_key: CHAIR-ERGO-01
@@ -60695,6 +60714,162 @@ components:
           lowest_amount:
             amount: "16500.00"
             currency: EUR
+          material_id: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d61"
+          last_purchase:
+            purchase_order_id: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d62"
+            purchase_order_document_number: PO100004
+            item_no: 1
+            order_date: "2026-09-14"
+            supplier_id: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d58"
+            supplier_number: BP90000002
+            supplier_name: Cabot Components
+            unit_price:
+              amount: "430.00"
+              currency: EUR
+            price_unit: 1
+            unit: EA
+          contract_price:
+            contract_id: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d63"
+            contract_document_number: CT100002
+            item_no: 1
+            supplier_id: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d58"
+            supplier_number: BP90000002
+            supplier_name: Cabot Components
+            unit_price:
+              amount: "400.00"
+              currency: EUR
+            price_unit: 1
+            valid_from: "2026-01-01"
+            valid_to: "2026-12-31"
+    RfqComparisonLastPurchase:
+      type: object
+      description: "An RFQ item's material's last purchase price in the RFQ's legal entity (T82i): the item of the material on the legal entity's purchase order with the latest order date up to the comparison's `as_of` (then the order created last, then its first such item) that is released or closed; draft, waiting, cancelled and intercompany stock transport orders and removed items are not purchases. In the order's currency and unit, which may differ from the RFQ's."
+      required:
+        - purchase_order_id
+        - purchase_order_document_number
+        - item_no
+        - order_date
+        - supplier_id
+        - supplier_number
+        - supplier_name
+        - unit_price
+        - price_unit
+        - unit
+      properties:
+        purchase_order_id:
+          type: string
+          format: uuid
+          description: The purchase order.
+        purchase_order_document_number:
+          type: string
+          description: The purchase order's document number.
+        item_no:
+          type: integer
+          format: int32
+          description: The order item's number.
+        order_date:
+          type: string
+          format: date
+          description: The order's date.
+        supplier_id:
+          type: string
+          format: uuid
+          description: The order's supplier (business partner id).
+        supplier_number:
+          type: string
+          description: The business partner's number.
+        supplier_name:
+          type: string
+          description: The business partner's name.
+        unit_price:
+          $ref: "#/components/schemas/Money"
+          description: "The order item's price per `price_unit` of `unit`, in the order's currency."
+        price_unit:
+          type: integer
+          format: int32
+          description: Quantity the unit price refers to.
+        unit:
+          type: string
+          description: The order item's unit of measure.
+      additionalProperties: false
+      examples:
+        - purchase_order_id: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d62"
+          purchase_order_document_number: PO100004
+          item_no: 1
+          order_date: "2026-09-14"
+          supplier_id: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d58"
+          supplier_number: BP90000002
+          supplier_name: Cabot Components
+          unit_price:
+            amount: "430.00"
+            currency: EUR
+          price_unit: 1
+          unit: EA
+    RfqComparisonContractPrice:
+      type: object
+      description: "An RFQ item's material's best contract price (T82i): of the items of the material in the RFQ item's unit on the RFQ's legal entity's active contracts and scheduling agreements of any supplier, in the RFQ's currency and valid on the comparison's `as_of`, the one with the lowest price per unit (then the lowest contract number, then item number). Contracts in another currency or unit are not compared: no amount is converted."
+      required:
+        - contract_id
+        - contract_document_number
+        - item_no
+        - supplier_id
+        - supplier_number
+        - supplier_name
+        - unit_price
+        - price_unit
+        - valid_from
+        - valid_to
+      properties:
+        contract_id:
+          type: string
+          format: uuid
+          description: The contract or scheduling agreement.
+        contract_document_number:
+          type: string
+          description: Its document number.
+        item_no:
+          type: integer
+          format: int32
+          description: The contract item's number.
+        supplier_id:
+          type: string
+          format: uuid
+          description: The contract's supplier (business partner id).
+        supplier_number:
+          type: string
+          description: The business partner's number.
+        supplier_name:
+          type: string
+          description: The business partner's name.
+        unit_price:
+          $ref: "#/components/schemas/Money"
+          description: "The contract item's price per `price_unit` of the RFQ item's unit, in the RFQ's currency."
+        price_unit:
+          type: integer
+          format: int32
+          description: Quantity the unit price refers to.
+        valid_from:
+          type: string
+          format: date
+          description: The first day the contract is valid.
+        valid_to:
+          type: string
+          format: date
+          description: The last day the contract is valid.
+      additionalProperties: false
+      examples:
+        - contract_id: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d63"
+          contract_document_number: CT100002
+          item_no: 1
+          supplier_id: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d58"
+          supplier_number: BP90000002
+          supplier_name: Cabot Components
+          unit_price:
+            amount: "400.00"
+            currency: EUR
+          price_unit: 1
+          valid_from: "2026-01-01"
+          valid_to: "2026-12-31"
     RfqComparisonPrice:
       type: object
       description: "A supplier's price of one RFQ item in the comparison."
@@ -60722,6 +60897,12 @@ components:
         lowest:
           type: boolean
           description: "Whether the amount is the lowest quoted for the RFQ item among the quotations not expired; several quotations at the same amount are all marked."
+        last_purchase_difference_percent:
+          $ref: "#/components/schemas/Decimal"
+          description: "How far the quoted price per unit is above the item's last purchase price per unit (`items[].last_purchase`), in percent of that price, two decimals rounded half away from zero, negative below it (T82i); absent without a last purchase price, where its currency is not the RFQ's or its unit not the RFQ item's, and where it is zero."
+        contract_difference_percent:
+          $ref: "#/components/schemas/Decimal"
+          description: "How far the quoted price per unit is above the item's best contract price per unit (`items[].contract_price`), in percent of that price, two decimals rounded half away from zero, negative below it (T82i); absent without a contract price."
       examples:
         - rfq_item_no: 1
           unit_price:
@@ -60732,6 +60913,8 @@ components:
             amount: "16500.00"
             currency: EUR
           lowest: true
+          last_purchase_difference_percent: "-4.07"
+          contract_difference_percent: "3.13"
     RfqComparisonSupplier:
       type: object
       description: "A supplier invited to an RFQ in the comparison, with its quotation when it has one."
@@ -60843,6 +61026,8 @@ components:
         - invited_count
         - answered_count
         - ranked_count
+        - last_purchase_shown
+        - contract_price_shown
         - items
         - suppliers
       properties:
@@ -60865,7 +61050,7 @@ components:
           description: The legal entity's name.
         currency:
           type: string
-          description: "The RFQ's currency, which every amount of the comparison is in."
+          description: "The RFQ's currency, which every amount of the comparison is in but a last purchase price, in its order's currency."
           pattern: "^[A-Z]{3}$"
           example: EUR
         status:
@@ -60895,6 +61080,12 @@ components:
           type: integer
           format: int32
           description: "The number of quotations ranked: complete and not expired."
+        last_purchase_shown:
+          type: boolean
+          description: "Whether the items' last purchase prices were looked for (T82i): only for a caller who may read purchase orders (`procurement.order.read`); when false, no item has a `last_purchase` and no price a `last_purchase_difference_percent`."
+        contract_price_shown:
+          type: boolean
+          description: "Whether the items' best contract prices were looked for (T82i): only for a caller who may read contracts (`procurement.contract.read`); when false, no item has a `contract_price` and no price a `contract_difference_percent`."
         items:
           type: array
           items:
@@ -60918,6 +61109,8 @@ components:
           invited_count: 2
           answered_count: 1
           ranked_count: 1
+          last_purchase_shown: true
+          contract_price_shown: true
           items:
             - rfq_item_no: 1
               material_key: CHAIR-ERGO-01
@@ -69310,6 +69503,10 @@ components:
             billed_quantity: {$ref: "#/components/schemas/Quantity", description: "The quantity billed so far by the order's billing documents (`createBillingDocument`), in the item's unit; at most `delivered_quantity`."}
             returned_quantity: {$ref: "#/components/schemas/Quantity", description: "The quantity the returns orders for the order's billing documents take (`createReturnsOrder`), drafts included, in the item's unit; at most `billed_quantity`."}
             removed_in_change: {type: integer, format: int32, minimum: 1, description: "The change that removed the item (`changeSalesOrder`, T78e; `listSalesOrderChanges`): it keeps its values, is not in the order's net value and is not delivered or billed. Absent while the item stands.", readOnly: true}
+            rejected_in_change: {type: integer, format: int32, minimum: 1, description: "The change that rejected the item's undelivered rest (`changeSalesOrder`'s `rejected_items`, T78f; `listSalesOrderChanges`, which keeps its quantity and net value before): its `quantity` is then what was delivered of it, its `net_amount` the value of that, and it changes no more. Absent while nothing of it is rejected.", readOnly: true}
+            rejected_quantity: {$ref: "#/components/schemas/Quantity", description: "The undelivered rest the rejection took off the item (T78f), in its unit: what was ordered is `quantity` and this together. Absent while nothing of it is rejected."}
+            rejection_reason_code: {type: string, description: "The code of the reason its rest was rejected for (T78f), one of the configuration's `sales.rejection_reasons`. Absent while nothing of it is rejected.", readOnly: true}
+            rejection_reason: {type: string, description: "That reason's description as the configuration gave it when the rest was rejected. Absent while nothing of it is rejected.", readOnly: true}
     SalesOrderChangeRequest:
       type: object
       description: "What a change of a sales order changes (`changeSalesOrder`): items' quantities and unit prices, the requested delivery date, and from T78e items added and removed and the payment term; what is absent stays."
@@ -69336,7 +69533,21 @@ components:
           maxItems: 999
           uniqueItems: true
           items: {type: integer, format: int32, minimum: 1}
-          description: "The items removed, by number (T78e): each an item of the order (422 `sales.unknown_order_item` naming `removed_items[i]`), not also in `items` (422 `sales.item_repeated`), not removed already (422 `sales.order_item_removed`) and with nothing delivered (422 `sales.order_item_delivered`; only what is delivered is billed). A removed item stays on the order, marked with the change (`removed_in_change`), out of its net value, its delivery and its billing. The order keeps at least one item (422 `sales.order_needs_item`: cancel it instead)."
+          description: "The items removed, by number (T78e): each an item of the order (422 `sales.unknown_order_item` naming `removed_items[i]`), not also in `items` (422 `sales.item_repeated`), not removed already (422 `sales.order_item_removed`), nor its rest rejected (422 `sales.order_item_rejected`, T78f) and with nothing delivered (422 `sales.order_item_delivered`; only what is delivered is billed). A removed item stays on the order, marked with the change (`removed_in_change`), out of its net value, its delivery and its billing. The order keeps at least one item (422 `sales.order_needs_item`: cancel it instead)."
+        rejected_items:
+          type: array
+          minItems: 1
+          maxItems: 999
+          items: {$ref: "#/components/schemas/SalesOrderItemRejection"}
+          description: "The items whose undelivered rest is rejected (T78f), each named by its number once and not also in `items` or `removed_items` (422 `sales.unknown_order_item`, `sales.item_repeated` naming `rejected_items[i].item_no`)."
+    SalesOrderItemRejection:
+      type: object
+      description: "The rejection of an item's undelivered rest (T78f; SAP's reason for rejection, VBAP-ABGRU, from memory): something of the item is delivered, nothing is in an outbound delivery and something is still open (422 `sales.order_item_not_rejectable`); the item was not rejected before (422 `sales.order_item_rejected`)."
+      required: [item_no, reason_code]
+      additionalProperties: false
+      properties:
+        item_no: {type: integer, format: int32, minimum: 1, description: "The order's item whose rest is rejected."}
+        reason_code: {type: string, pattern: "^[A-Z0-9_]{1,10}$", description: "Why: the code of one of the active configuration's rejection reasons (`sales.rejection_reasons`, `GET /v1/config-versions`; 422 `sales.unknown_rejection_reason`)."}
     SalesOrderItemChange:
       type: object
       description: "A change of one item of a sales order: its new quantity, its new unit price, or both."
@@ -69410,8 +69621,8 @@ components:
         item_no: {type: integer, format: int32, minimum: 1, description: "The order's item.", readOnly: true}
         change:
           type: string
-          x-extensible-enum: [changed, added, removed]
-          description: "What the change did to the item: `changed` its quantity or price, `added` it or `removed` it (T78e). Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1."
+          x-extensible-enum: [changed, added, removed, rejected]
+          description: "What the change did to the item: `changed` its quantity or price, `added` it or `removed` it (T78e), or `rejected` its undelivered rest (T78f: its quantity after is what was delivered, its net value after the value of that). Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1."
           readOnly: true
         quantity_before: {$ref: "#/components/schemas/Quantity", description: "Its quantity before."}
         quantity_after: {$ref: "#/components/schemas/Quantity", description: "Its quantity after."}
@@ -69421,6 +69632,8 @@ components:
         price_unit_after: {type: integer, format: int32, minimum: 1, description: "Its price unit after.", readOnly: true}
         net_amount_before: {$ref: "#/components/schemas/Money", description: "Its net value before."}
         net_amount_after: {$ref: "#/components/schemas/Money", description: "Its net value after."}
+        rejection_reason_code: {type: string, description: "The reason a `rejected` item's rest was rejected for (T78f), a code of the configuration's `sales.rejection_reasons`; absent for any other change.", readOnly: true}
+        rejection_reason: {type: string, description: "That reason's description as the configuration gave it then; absent for any other change.", readOnly: true}
     SalesOrderChangePage:
       type: object
       description: One page of a sales order's changes.
@@ -69508,7 +69721,7 @@ components:
         - $ref: "#/components/schemas/AuditFields"
         - type: object
           required: [document_number, legal_entity_id, company_code, company_name, customer_id, customer_number, customer_name, order_date,
-            currency, payment_term_code, net_amount, status, credit_block, changes, items]
+            currency, payment_term_code, net_amount, status, credit_block, changes, items, complete]
           properties:
             document_number: {type: string, description: "The document number, from the company's `sales_order` number range.", readOnly: true}
             legal_entity_id: {type: string, format: uuid, description: "The company that took the order.", readOnly: true}
@@ -69551,6 +69764,7 @@ components:
               description: "The items, by item number."
               readOnly: true
             capture: {$ref: "#/components/schemas/SalesOrderCaptured"}
+            complete: {type: boolean, description: "Whether the order is complete (T78f; SAP's overall status completed, from memory): `confirmed`, and each item that stands (not removed) delivered as far as it is ordered, its undelivered rest rejected (`rejected_in_change`) or none; nothing more is delivered of it then, and what is left to bill is what is delivered and not yet billed. False for a draft and a cancelled order.", readOnly: true}
       examples:
         - id: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d81"
           version: 1
@@ -69573,6 +69787,7 @@ components:
           net_amount: {amount: "1500.00", currency: CAD}
           status: draft
           credit_block: none
+          complete: false
           items:
             - item_no: 1
               item_key: BRACKET-M8
@@ -73004,6 +73219,7 @@ components:
       additionalProperties: false
       properties:
         plant_id: {type: string, format: uuid, description: "The plant to plan.", example: 01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d61}
+        sop_plan_demand: {type: boolean, default: false, description: "Count the company's approved S&OP consensus plan (the version fixed last) as demand beside the orders, each month's quantity consumed by the orders due in it (`startMrpRun`). Without it, or where the company has fixed no version, the run plans by its orders alone."}
     MrpRunError:
       type: object
       description: "The problem that failed a run: `mrp.run_cancelled` (its Operation cancelled before it was carried out), `mrp.unit_not_convertible` (an open quantity in a unit the material no longer has), `mrp.too_many_lots` (a material's fixed or maximum lot size, or its periods, need more than 100 lots for its shortage), `identity.principal_blocked` (who started it is no longer active), `platform.internal` (an error outlasting its retries), or a problem a proposed requisition was refused with (`procurement.account_not_postable`, `procurement.invalid_quantity`, `procurement.material_not_usable`, `config.no_number_range`, `config.number_range_exhausted`, `config.not_bootstrapped`). Open list: values may be added within /v1."
@@ -73020,7 +73236,10 @@ components:
         material_number: {type: string, description: "The material's number."}
         material_description: {type: string, description: "The material's description, as it is now."}
         reorder_point: {$ref: "#/components/schemas/Quantity", description: "The reorder point the run planned by."}
-        demand: {$ref: "#/components/schemas/Quantity", description: "What the plant's confirmed sales orders ordered and have not delivered, and the ordered quantities of the intercompany purchase orders it supplies that are not closed, cancelled or issued and of the stock transport orders within the company from it that are not issued."}
+        demand: {$ref: "#/components/schemas/Quantity", description: "What the plant's confirmed sales orders ordered and have not delivered, and the ordered quantities of the intercompany purchase orders it supplies that are not closed, cancelled or issued and of the stock transport orders within the company from it that are not issued; on a run that read an S&OP plan, with the plan's quantity the orders did not consume (`plan_demand`)."}
+        order_demand: {$ref: "#/components/schemas/Quantity", description: "What of `demand` is the orders': `demand` less `plan_demand`. Present on the lines of a run that read an S&OP plan (`MrpRun.sop_plan_id`); on the other lines all of `demand` is the orders'."}
+        plan_quantity: {$ref: "#/components/schemas/Quantity", description: "What the S&OP plan the run read gives the material at the plant in the months that had not ended on the run's day: each month's consensus of its group split by the forecast the review counted of the material there, rounded up to six decimals; zero for a material the plan has nothing of at the plant. Present on the lines of a run that read a plan."}
+        plan_demand: {$ref: "#/components/schemas/Quantity", description: "What of `plan_quantity` the run counted as demand: each month's quantity less the orders due in it and, in the month of the run's day, the goods issues since its first day, never below nothing; dated at the month's first day in the plan's horizon, or the run's day when that is later. Part of `demand`. Present on the lines of a run that read a plan."}
         stock: {$ref: "#/components/schemas/Quantity", description: "The plant's stock at its storage locations."}
         receipts: {$ref: "#/components/schemas/Quantity", description: "The plant's open receipts, whenever due: purchase orders' open quantities, the quantities of the stock transport orders within the company to it that are not received, and the proposals a person took over."}
         shortage: {$ref: "#/components/schemas/Quantity", description: "What brings the stock and receipts less the demand back to the reorder point or, when more, what of the demand the stock and the receipts due on or before its day do not cover (a receipt due later does not cover it); zero when neither falls short."}
@@ -73069,7 +73288,7 @@ components:
       allOf:
         - $ref: "#/components/schemas/AuditFields"
         - type: object
-          required: [plant_id, plant_code, plant_name, legal_entity_id, company_code, status, operation_id, lines, replaced]
+          required: [plant_id, plant_code, plant_name, legal_entity_id, company_code, status, operation_id, sop_plan_demand, lines, replaced]
           properties:
             plant_id: {type: string, format: uuid, description: "The plant.", readOnly: true}
             plant_code: {type: string, description: "The plant's code.", readOnly: true}
@@ -73083,6 +73302,9 @@ components:
               readOnly: true
             operation_id: {type: string, format: uuid, description: "Its Operation (`GET /v1/operations/{id}`).", readOnly: true}
             run_date: {type: string, format: date, description: "The company's day it planned on; absent until it completed.", readOnly: true}
+            sop_plan_demand: {type: boolean, description: "Whether it was started to count the approved S&OP plan as demand (`MrpRunStart.sop_plan_demand`); false on a run before.", readOnly: true}
+            sop_plan_id: {type: string, format: uuid, description: "The approved S&OP plan version it counts as demand (`GET /v1/sop-plans/{id}`): its company's version fixed last when it was started. Absent without `sop_plan_demand`, or where the company had fixed none (the run then planned by its orders alone).", readOnly: true}
+            sop_plan_number: {type: integer, format: int32, description: "That version's number in its company.", readOnly: true}
             materials_planned: {type: integer, format: int32, description: "The materials it planned; absent until it completed.", readOnly: true}
             proposals_created: {type: integer, format: int32, description: "The requisitions it proposed; absent until it completed.", readOnly: true}
             proposals_replaced: {type: integer, format: int32, description: "The earlier runs' proposals it cancelled; absent until it completed.", readOnly: true}

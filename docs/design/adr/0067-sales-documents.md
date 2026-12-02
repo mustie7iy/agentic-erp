@@ -2248,3 +2248,105 @@ names the account, tax code and jurisdiction, and a material's status
 since is the delivery's and the availability check's concern (S2j).
 Tests: `TestOrderFromQuotationRechecked` (sales), reproducing the stale
 check first.
+
+### T78f An order item's undelivered rest rejected with a reason (migration 000541)
+
+`docs/design/plan-breadth-week2.md` §T78b, Later ("cancelling an order
+with deliveries (a reason for rejection per item)"), taken in the depth
+phase (lane itemreject, batch 108S). SAP's VA02, where an item's reason
+for rejection (VBAP-ABGRU, reasons in TVAG) closes what is left of it, is
+the reference (from memory, for the specialist).
+
+- `internal/sales/rejection.go` (`rejectItems`, `toReject`,
+  `rejectable`, `rejected`, `writeRejected`, `rejectedDetail`,
+  `Order.Complete`); `order_change.go`'s `change`, `writeChange`,
+  `planItems` and `quantityChanged` take them; `billing.go`'s
+  `OrderItem.valueOf` is the one rule for what a quantity of an item is
+  worth, which `billable` and a rejection share; the configuration's
+  `sales.rejection_reasons` (`internal/config/sales.go`, checked as
+  movement reasons are by `validator.reason`, never removed once
+  activated, `SalesTransitions`; tier 2, a description tier 1).
+- Migration 000541: `sales.sales_order_item.rejected_in_change`,
+  `rejected_quantity`, `rejection_reason_code` and `rejection_reason`
+  with their rules (03-data-model §3.29). Schema tests in
+  `db/sales_item_rejection_test.go`.
+- `POST /v1/sales-orders/{id}:change` takes `rejected_items` (each an
+  item named once and not also changed or removed,
+  `sales.item_repeated`; known, `sales.unknown_order_item`; not removed,
+  `sales.order_item_removed`; not rejected already,
+  `sales.order_item_rejected`; with something delivered, something open,
+  nothing in an outbound delivery and a delivered part worth at least a
+  minor unit, `sales.order_item_not_rejectable`; a configured reason,
+  `sales.unknown_rejection_reason`). The item keeps what is delivered as
+  its `quantity` and the value of that as its `net_amount`, and shows
+  `rejected_quantity`, `rejection_reason_code`, `rejection_reason` and
+  `rejected_in_change`; the change lists it `rejected` with its reason;
+  the audit record lists the rejections; a rejected item is not changed
+  or removed again (422 `sales.order_item_rejected` naming
+  `items[i].item_no` or `removed_items[i]`). The
+  order shows `complete`: confirmed, and each item that stands delivered
+  as far as it is ordered.
+- Nothing has a rule of its own for the rejected rest: it leaves the
+  item's quantity and value as a lower quantity does, so delivery and
+  billing take what stays ordered (a billing document bills the delivered
+  part at the value the item keeps, to the minor unit), the customer's
+  credit exposure and the liquidity forecast (`openOrdersOf`: net value
+  less what is posted) leave it out, the availability check cuts the
+  item's confirmation to what is delivered (`quantityChanged`), MRP's
+  demand reads the lower quantity, the analytics extract's sales lines
+  the lower net value, and the revenue contract follows the lower net
+  value (ADR-0068 As built T81e).
+- Walkthrough step 121 (`step_sales_order_items`, `rejected_rest`): Ada
+  configures two reasons through a governed change (tier 2, Priya
+  approves); the order's brackets and 80 of its 120 anchors are
+  delivered; Sally rejects the anchors' rest for `PRICE`: the item keeps
+  80 at 40.00, the order is complete at 1360.00 and takes no more
+  anchors; the contract follows, 1295.24 and 64.76 allocated; Ruth bills
+  1360.00 and nothing is left to bill.
+- **Decided by default:** (1) a rejection is a change of the order
+  (`rejected_items` of `changeSalesOrder`, If-Match, kept, audited,
+  published as SalesOrderChanged), as SAP sets the reason in VA02; people
+  only, as every change (`x-agent: false`; the demand agent's never list
+  names `changeSalesOrder`); (2) the rest leaves the item's quantity and
+  net value, what was ordered being `quantity` and `rejected_quantity`
+  together, so every reader follows by the rule a lower quantity follows
+  and none gains one of its own; SAP keeps the ordered quantity and
+  leaves the rejected item out by its status (from memory); (3) only an
+  item with something delivered is rejected: one with nothing delivered
+  is removed (T78e), one delivered in full has nothing open; (4) not
+  while an outbound delivery holds part of it: its goods issue would
+  deliver beyond what the item keeps, so the delivery is issued or closed
+  short first; (5) something billed does not stop it, since what is
+  billed is at most what is delivered, which stays; (6) a delivered part
+  worth less than a minor unit is refused, since an item's net value is
+  above zero; (7) the reasons are the tenant's, as SAP's are the client's,
+  not a company's; the item keeps the reason's description as it was, so
+  an order's read reads no configuration; (8) `complete` is read from the
+  items, not a status of its own, so nothing that reads `confirmed`
+  changes; (9) a goods issue reversed after a rejection makes the
+  reversed quantity open again within what stays ordered, as a reversal
+  does today, to deliver again; (10) withdrawing a rejection is not built
+  (remainder): it would raise the quantity of an item that may be billed,
+  which a change refuses today, and needs the availability check for the
+  rest again; (11) an order blocked for credit is rejected as any change,
+  its value falling: nothing new is checked (rejecting the rest of a
+  blocked order with deliveries as the credit manager's decision stays in
+  the credit block variants' leaf).
+- **Batch 108S's integration** (cross-lane checks): with S2j5's kept
+  promise (batch 107S) a rejection cuts the item's confirmation as a
+  lower quantity does, its later schedule line first, and promises
+  nothing for the rejected rest, which the planning run's demand
+  (`PlantRequirementsDue`, which S2n3's plan consumption reads too) no
+  longer holds (`TestRejectionCutsTheLaterLineFirst`, internal/shipping);
+  the revenue contract of an active contract follows a rejection as a
+  lower quantity (`TestContractFollowsRejectedRest`, internal/revenue).
+  A confirmed order without a plant refuses a rejection of a stock item's
+  rest as it refuses a lower quantity (422 `sales.plant_required`,
+  pre-existing; tracker leaf, src review:batch108). With batch 105F's
+  credit block worklist and rejection (T77e, T77f): an order blocked again
+  by a raise after a delivery can have an item's rest rejected; it stays
+  blocked, as a lower value leaves a block as it is, and the worklist
+  still shows the gross value its block recorded; rejecting the blocked
+  order is refused as its cancellation is, something of it being
+  delivered (409 `sales.order_delivered`)
+  (`TestRejectedRestOfABlockedOrder`, internal/sales).

@@ -260,14 +260,17 @@ func TestRFQComparisonDatabaseFailures(t *testing.T) {
 // with their quotations: an RFQ of 50 items with 20 suppliers invited,
 // each quoting every item, so 1,000 prices are read, valued and ranked on
 // each read. No requirement names an RFQ's size; this is far above an RFQ
-// of the first version, whose quotations a buyer types in.
+// of the first version, whose quotations a buyer types in. Each item is of
+// a material bought on five orders and priced on two contracts, so its
+// reference prices (T82i) are read with every comparison too.
 func TestRFQComparisonBudget(t *testing.T) {
 	nfr.Measure(t)
 	e := setupIn2026(t)
 	const nItems, nSuppliers = 50, 20
 	its, suppliers := make([]string, nItems), make([]uuid.UUID, nSuppliers)
+	materials := e.boughtMaterials(t, nItems)
 	for i := range its {
-		its[i] = rfqItem(fmt.Sprintf("M-%03d", i+1), "12.5", "EA", e.office, "")
+		its[i] = e.rfqOfMaterial(materials[i], "12.5 EA", "")
 	}
 	for i := range suppliers {
 		suppliers[i] = e.NewSupplier(t, fmt.Sprintf("BP91%06d", i+1))
@@ -282,7 +285,8 @@ func TestRFQComparisonBudget(t *testing.T) {
 		}
 		e.Must(201, "POST", path+"/quotations", quotationBody(supplier, fmt.Sprintf("Q-%d", s+1), prices...), "")
 	}
-	pgtest.Exec(t, `ANALYZE procurement.rfq, procurement.rfq_item, procurement.rfq_supplier, procurement.supplier_quotation, procurement.supplier_quotation_item`)
+	pgtest.Exec(t, `ANALYZE procurement.rfq, procurement.rfq_item, procurement.rfq_supplier, procurement.supplier_quotation, procurement.supplier_quotation_item,
+		procurement.purchase_order, procurement.purchase_order_item, procurement.contract, procurement.contract_item`)
 	var times []time.Duration
 	for range 20 {
 		start := time.Now()
@@ -291,6 +295,9 @@ func TestRFQComparisonBudget(t *testing.T) {
 		if got["ranked_count"] != float64(nSuppliers) {
 			t.Fatalf("ranked_count: got %v, want %d", got["ranked_count"], nSuppliers)
 		}
+		if refs := references(t, got); !strings.Contains(refs["50"], "1.50 EUR/1 EA | contract: ") || strings.HasSuffix(refs["50"], "contract: -") {
+			t.Fatalf("item 50's references: got %s, want the last order's 1.50 and a contract", refs["50"])
+		}
 	}
 	slices.Sort(times)
 	p95 := times[len(times)*95/100]
@@ -298,4 +305,32 @@ func TestRFQComparisonBudget(t *testing.T) {
 	if budget := nfr.Budget(150 * time.Millisecond); p95 > budget {
 		t.Fatalf("comparison p95 %v exceeds the %v budget (150 ms scaled by ERP_BUDGET_SCALE)", p95, budget)
 	}
+}
+
+// boughtMaterials are n materials, each bought on five released orders, the
+// last at 1.50, and priced on two active contracts.
+func (e env) boughtMaterials(t *testing.T, n int) []string {
+	t.Helper()
+	materials := make([]string, n)
+	for i := range materials {
+		materials[i] = e.material(t, fmt.Sprintf("MA-BUDGET-%03d", i+1), "active")
+	}
+	for day := range 5 {
+		its := make([]string, n)
+		for i, m := range materials {
+			its[i] = e.refItem(m, "1 EA", fmt.Sprintf("1.%d0", day+1), 1)
+		}
+		e.refOrder(t, e.Supplier, fmt.Sprintf("2026-05-%02d", day+1), its...)
+	}
+	for c, supplier := range []uuid.UUID{e.Supplier, e.Vendor} {
+		its := make([]string, n)
+		for i, m := range materials {
+			its[i] = fmt.Sprintf(`{"material_key": "MA-BUDGET-%03d", "material_id": %q, "description": "Part", "unit_price": {"amount": "1.%d5", "currency": "EUR"},
+				"uom_code": "EA", "account_id": %q}`, i+1, m, c, e.office)
+		}
+		k, _ := e.Must(201, "POST", "/v1/contracts", fmt.Sprintf(`{"legal_entity_id": %q, "supplier_id": %q, "currency": "EUR", "valid_from": "2026-01-01",
+			"valid_to": "2026-12-31", "target_value": {"amount": "1000.00", "currency": "EUR"}, "items": %s}`, e.DE, supplier, items(its...)), "")
+		e.act(t, "/v1/contracts/"+id(k), "release", "")
+	}
+	return materials
 }

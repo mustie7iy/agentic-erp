@@ -51,7 +51,8 @@ type work struct {
 	plans     []Plan
 	materials map[uuid.UUID]materials.Material
 	ids       []uuid.UUID
-	taken     []Due // what proposals a person took over have open, by the day each is needed by (the run's day for none)
+	taken     []Due                     // what proposals a person took over have open, by the day each is needed by (the run's day for none)
+	plan      map[uuid.UUID][]planMonth // what the S&OP plan the run reads gives each material, by month (plandemand.go)
 	replaced  int
 	lines     []Line
 	proposed  []proposal
@@ -104,9 +105,10 @@ func (e *Endpoints) PlanRun(ctx context.Context, id uuid.UUID) error {
 }
 
 // prepare reads what a run plans: its plant and company, the company's
-// day now, and the plans by reorder point of materials still active, kept
+// day now, the plans by reorder point of materials still active, kept
 // in stock, extended to the plant and in no status there that refuses
-// planning on that day (ADR-0082 As built S1a5), by material.
+// planning on that day (ADR-0082 As built S1a5), by material, and what
+// the S&OP plan it reads gives them (readPlan).
 func (e *Endpoints) prepare(ctx context.Context, tx pgx.Tx, r Run) (work, error) {
 	units, err := e.Plants.OrgUnits(ctx, []uuid.UUID{r.PlantID})
 	if err != nil {
@@ -143,6 +145,9 @@ func (e *Endpoints) prepare(ctx context.Context, tx pgx.Tx, r Run) (work, error)
 		if _, extended := m.Plant(r.PlantID); ok && m.Status == "active" && m.Stocked() && extended && !blocked {
 			w.plans, w.ids = append(w.plans, pl), append(w.ids, pl.MaterialID)
 		}
+	}
+	if err := w.readPlan(ctx, tx); err != nil {
+		return work{}, err
 	}
 	return w, nil
 }

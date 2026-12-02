@@ -83,6 +83,35 @@ func TestPercentOfSigns(t *testing.T) {
 	}
 }
 
+// TestPriceDifferencePercent: a price against a reference price per their
+// own quantities, above and below it, equal per unit though stated per
+// different quantities, halves away from zero, and the extremes of int64
+// and of a price unit without overflow.
+func TestPriceDifferencePercent(t *testing.T) {
+	cases := map[string]struct {
+		price  Minor
+		per    int64
+		ref    Minor
+		refPer int64
+		want   string
+	}{
+		"below":                        {41250, 1, 43000, 1, "-4.07"},
+		"above, a half away from zero": {41250, 1, 40000, 1, "3.13"},
+		"equal":                        {250, 1, 250, 1, "0.00"},
+		"equal per unit, by threes":    {285000, 3, 95000, 1, "0.00"},
+		"by threes against by tens":    {300, 3, 1100, 10, "-9.09"},
+		"a hair below, unsigned zero":  {99999, 1, 100000, 1, "0.00"},
+		"the largest against a cent":   {math.MaxInt64, 1, 1, 10000, "9223372036854775806999900.00"},
+	}
+	for name, c := range cases {
+		t.Run(name, func(t *testing.T) {
+			if got := PriceDifferencePercent(c.price, c.per, c.ref, c.refPer); got != c.want {
+				t.Errorf("PriceDifferencePercent(%d, %d, %d, %d): got %s, want %s", c.price, c.per, c.ref, c.refPer, got, c.want)
+			}
+		})
+	}
+}
+
 // TestAbovePercent: strictly above, exact at the boundary, with a zero
 // whole, and at the extremes of int64 without overflow.
 func TestAbovePercent(t *testing.T) {

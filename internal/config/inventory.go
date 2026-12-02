@@ -48,9 +48,11 @@ var ReasonMovementTypes = []string{"201", "202", "301", "302", "311", "312", "32
 // MaxMovementReasons bounds a movement type's reasons.
 const MaxMovementReasons = 100
 
-// movementReasonRe is a reason's code: 1 to 10 capitals, digits or
-// underscores, as inventory.movement stores it (movement_reason_code_check).
-var movementReasonRe = regexp.MustCompile(`^[A-Z0-9_]{1,10}$`)
+// documentReasonRe is a reason's code, a movement's or a rejection's: 1 to
+// 10 capitals, digits or underscores, as inventory.movement stores it
+// (movement_reason_code_check) and sales.sales_order_item
+// (sales_order_item_rejection).
+var documentReasonRe = regexp.MustCompile(`^[A-Z0-9_]{1,10}$`)
 
 // reasons is the movement type's entry, if configured.
 func (i Inventory) reasons(movementType string) (MovementTypeReasons, bool) {
@@ -107,18 +109,28 @@ func (v *validator) inventory(c *Config) {
 		}
 		codes := map[string]bool{}
 		for j, r := range t.Reasons {
-			rp := p + ".reasons[" + r.Code + "]"
-			if !movementReasonRe.MatchString(r.Code) {
-				rp = fmt.Sprintf("%s.reasons[%d]", p, j)
-				v.err(rp+".code", "must be 1-10 capital letters, digits or underscores")
-			} else if codes[r.Code] {
-				v.err(rp, "duplicate reason code")
-			}
-			codes[r.Code] = true
-			if n := utf8.RuneCountInString(r.Description); n == 0 || n > 80 {
-				v.err(rp+".description", "a description of 1 to 80 characters")
-			}
+			v.reason(p+".reasons", j, r.Code, r.Description, codes)
 		}
+	}
+}
+
+// reason checks the reason at index j of the list of reasons at p, a
+// movement type's (S1c2) or the sales order items' rejection reasons
+// (T78f): a code of 1 to 10 capitals, digits or underscores, as the
+// documents that keep it store it, once in the list (seen), and a
+// description of 1 to 80 characters. A finding names the reason by its
+// code, by its index when the code is malformed.
+func (v *validator) reason(p string, j int, code, description string, seen map[string]bool) {
+	rp := p + "[" + code + "]"
+	if !documentReasonRe.MatchString(code) {
+		rp = fmt.Sprintf("%s[%d]", p, j)
+		v.err(rp+".code", "must be 1-10 capital letters, digits or underscores")
+	} else if seen[code] {
+		v.err(rp, "duplicate reason code")
+	}
+	seen[code] = true
+	if n := utf8.RuneCountInString(description); n == 0 || n > 80 {
+		v.err(rp+".description", "a description of 1 to 80 characters")
 	}
 }
 

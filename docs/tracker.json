@@ -5161,9 +5161,16 @@
         "c": []
        },
        {
+        "s": "D",
+        "t": "The buyer reads the comparison of an RFQ's quotations with each item of a material against its last purchase price in the company (the order, its date, supplier and price in its own currency and unit) and its best valid contract price in the RFQ's currency and unit, each quoted price with its difference to them in percent where the currency and unit match; read-only, the ranking unchanged, each reference shown only to a caller who may read purchase orders or contracts",
+        "r": "T82i · docs/design/adr/0069-sourcing-rfq-to-award.md As built T82i · no migration · internal/procurement/rfq_reference.go, rfq_comparison.go, rfq_api.go · money.PriceDifferencePercent · GET /v1/rfqs/{id}/comparison last_purchase, contract_price, *_difference_percent, *_shown · TestRFQReferencePrices, TestRFQReferencePricesShownTo, TestRFQReferencePricesDatabaseFailures, TestRFQComparisonBudget · walkthrough step_rfq_reference_prices",
+        "src": "split:T82c · adr:ADR-0069",
+        "c": []
+       },
+       {
         "s": "T",
-        "t": "later: bid comparison variants: criteria other than price and their weights, comparison against the last purchase price and the contract price, total cost of ownership, export of the comparison (after 1 December 2026: depth phase, not to be picked up before)",
-        "r": "docs/design/plan-breadth-week2.md §T82c, Later",
+        "t": "later: bid comparison variants: criteria other than price and their weights, total cost of ownership, export of the comparison, reference prices converted from another currency or unit (after 1 December 2026: depth phase, not to be picked up before)",
+        "r": "docs/design/plan-breadth-week2.md §T82c, Later · ADR-0069 As built T82i",
         "src": "po:2026-11-10 · design:01 §1.2",
         "c": []
        }
@@ -5474,9 +5481,30 @@
         "c": []
        },
        {
+        "s": "D",
+        "t": "A sales representative rejects the undelivered rest of an order item delivered in part, with a reason from the configured list: the item keeps what is delivered at its value, the rest is no longer open for delivery or billing, its confirmed quantity is given back and the credit exposure, the liquidity forecast and the revenue contract no longer count it, by the rule a lower quantity follows; an order whose every item is delivered or rejected reads complete",
+        "r": "T78f · docs/design/adr/0067-sales-documents.md As built T78f · migration 000541 · sales.sales_order_item.rejected_in_change, rejected_quantity, rejection_reason_code, rejection_reason · configuration sales.rejection_reasons · POST /v1/sales-orders/{id}:change rejected_items · SalesOrder.complete · internal/sales/rejection.go · TestOrderItemRestRejected, TestOrderItemRejectionRefused, TestOrderComplete, TestOrderItemRejectionFailures, TestRejectedRestGivesItsPromiseBack, TestSalesOrderItemRejectionRules, TestRejectionReasonsValid · walkthrough step_sales_order_items (rejected_rest), TestRejectionCutsTheLaterLineFirst (internal/shipping), TestContractFollowsRejectedRest (internal/revenue), TestRejectedRestOfABlockedOrder (internal/sales)",
+        "src": "split:T78b · po:2026-11-10",
+        "c": []
+       },
+       {
         "s": "T",
-        "t": "later: sales order variants: cancelling an order with deliveries (a reason for rejection per item), sales organizations and sales areas, partner functions, order types, schedule lines and requested delivery dates per item, incompletion checks, approval, the order confirmation as a document, custom fields, taking open orders over from SAP (after 1 December 2026: depth phase, not to be picked up before)",
-        "r": "docs/design/plan-breadth-week2.md §T78b, Later",
+        "t": "fix: a confirmed sales order without a plant refuses a lower quantity of an item of a material kept in stock, and so the rejection of its rest (T78f), with 422 sales.plant_required, although a cut or a rejection only gives a promise back and needs no availability check (pre-existing since the plant rule of product owner 2026-11-21; found in batch 108S's itemreject review)",
+        "r": "internal/sales/availability.go plantRequiredFor · internal/sales/order_change.go quantityChanged · ADR-0067 As built T78f · ADR-0082 As built S2j5",
+        "src": "review:batch108",
+        "c": []
+       },
+       {
+        "s": "T",
+        "t": "fix: a test that the analytics sales lines (internal/analytics/extract/sales.go, salesLinesSQL) read a confirmed order item whose rest is rejected (T78f) at the quantity and net value it keeps, as every other reader of an order item has one (batch 108S's cross-lane check found none, and no sales lines test to extend)",
+        "r": "internal/analytics/extract/sales.go · ADR-0067 As built T78f",
+        "src": "review:batch108",
+        "c": []
+       },
+       {
+        "s": "T",
+        "t": "later: sales order variants: withdrawing a rejection of an item's rest, sales organizations and sales areas, partner functions, order types, schedule lines and requested delivery dates per item, incompletion checks, approval, the order confirmation as a document, custom fields, taking open orders over from SAP (after 1 December 2026: depth phase, not to be picked up before)",
+        "r": "docs/design/plan-breadth-week2.md §T78b, Later · ADR-0067 As built T78f",
         "src": "po:2026-11-10 · design:03 §3.16",
         "c": []
        }
@@ -6713,8 +6741,15 @@
       "c": []
      },
      {
+      "s": "D",
+      "t": "A planning run takes the approved S&OP consensus plan as demand: started with sop_plan_demand it names its company's version fixed last and counts each month's consensus, split over the group's materials and plants by the review's forecast, as the plant's demand on the month's first day, consumed within the month by the orders due in it and the month's goods issues, never below nothing; its lines show the plan's and the orders' share; without the option or a fixed version the run plans as before; people only",
+      "r": "S2n3 · docs/design/plan-supply-chain.md §S2n (S2n3) · ADR-0084 As built S2n3 · internal/mrp plandemand.go · migration 000540 · mrp.sop_plan_split · MrpRunStart.sop_plan_demand · MrpRun.sop_plan_id · MrpRunLine.plan_quantity, plan_demand, order_demand · mrp.sop_plan_not_split · TestPlanningRunSopDemand, TestPlanningRunSopDemandWithoutPlan, TestPlanningRunSopDemandConsumption · walkthrough step_sop_review (step 159) · TestPlanningRunSopDemandLotsAndDelivery (batch 108S)",
+      "src": "po:2026-11-30 · adr:ADR-0084",
+      "c": []
+     },
+     {
       "s": "T",
-      "t": "later: S&OP variants: capacity and supply optimisation, scenario comparison (the consensus plan's approval is S2n2, which no planning run reads yet; after the plan's slices; product owner 2026-11-17)",
+      "t": "later: S&OP variants: capacity and supply optimisation, scenario comparison, the plan as demand's variants: consumption across periods (backward and forward), plan demand per customer, planning strategies, a group's plan split otherwise than by the review's forecast (by history, fixed proportions, by hand) (the consensus plan's approval is S2n2, the plan as a run's demand S2n3; after the plan's slices; product owner 2026-11-17)",
       "r": "docs/design/plan-supply-chain.md §S2n, Later",
       "src": "baseline",
       "c": []

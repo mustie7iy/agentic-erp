@@ -50,6 +50,8 @@ func setup(t *testing.T) env {
 			config.Account{Number: "245000", Name: "Contract liabilities", Type: config.Liability},
 			config.Account{Number: "410000", Name: "Service revenue", Type: config.Revenue})
 		de.AccountDetermination.ContractAsset, de.AccountDetermination.ContractLiability = "125000", "245000"
+		// An order item's rest is rejected for a configured reason (T78f).
+		doc.Sales.RejectionReasons = []config.RejectionReason{{Code: "LATE", Description: "Delivery too late"}}
 		// The entries customer invoices post draw their numbers from journal_dr (T79b).
 		for _, y := range fixture.Years() {
 			doc.NumberRanges = append(doc.NumberRanges, config.NumberRange{Company: "2000", DocumentType: "journal_dr", FiscalYear: y, First: 100000, Last: 999999})
