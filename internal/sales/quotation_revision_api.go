@@ -47,7 +47,8 @@ func revisionAPI(r QuotationRevision, currency string, exp int) gen.QuotationRev
 	amount := func(m money.Minor) gen.Money { return apitypes.Money(m, currency, exp) }
 	out := gen.QuotationRevision{ID: r.ID, Revision: r.No, QuotationID: r.QuotationID, Version: r.Version, Reason: apitypes.OptString(r.Reason),
 		NetAmountBefore: amount(r.NetBefore), NetAmountAfter: amount(r.NetAfter), ValidUntilBefore: r.ValidBefore, ValidUntilAfter: r.ValidAfter,
-		Items: make([]gen.QuotationRevisionItem, len(r.Items)), CreatedAt: r.CreatedAt, CreatedBy: r.CreatedBy}
+		Items: make([]gen.QuotationRevisionItem, len(r.Items)), CreatedAt: r.CreatedAt, CreatedBy: r.CreatedBy,
+		CreatedByName: r.CreatedByName}
 	for i, it := range r.Items {
 		out.Items[i] = gen.QuotationRevisionItem{ItemNo: it.ItemNo, Change: it.Kind, QuantityBefore: gen.Quantity{Value: it.QuantityBefore, Unit: it.Unit},
 			QuantityAfter: gen.Quantity{Value: it.QuantityAfter, Unit: it.Unit}, UnitPriceBefore: amount(it.UnitPriceBefore),

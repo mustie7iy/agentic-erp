@@ -5468,8 +5468,8 @@
        },
        {
         "s": "T",
-        "t": "fix: a quotation's revision (GET /v1/quotations/{id}/revisions) names who made it by principal id alone (created_by), so a consumer reads GET /v1/principals/{id} once per revision for the person's name; give the name beside the id, as an order item's rejection withdrawal keeps rejection_withdrawn_by_name, and check the other resources that carry created_by alone",
-        "r": "api/openapi.yaml QuotationRevision.created_by · internal/sales/quotation_revision.go · REVIEW.md API-consumer classes (an identifier without the name its consumer needs)",
+        "t": "fix: resources that name who made them by principal id alone (created_by), such as a sales order's changes (GET /v1/sales-orders/{id}/changes), so a consumer reads GET /v1/principals/{id} once per row for the person's name: give the name beside the id, as a quotation's revision (created_by_name, batch 110S) and an order item's rejection withdrawal (rejection_withdrawn_by_name) do, after a sweep of the contract for every such resource",
+        "r": "api/openapi.yaml SalesOrderChange.created_by and every resource with created_by alone · REVIEW.md API-consumer classes (an identifier without the name its consumer needs)",
         "src": "review:batch110",
         "c": []
        },

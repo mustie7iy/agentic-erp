@@ -90,6 +90,9 @@ func TestQuotationRevised(t *testing.T) {
 	fields(t, listed[0], map[string]any{"revision": float64(2), "quotation_id": id, "version": float64(2),
 		"reason": "Five brackets, the freight dropped, an hour of fitting", "valid_until_before": far, "valid_until_after": "2099-06-30",
 		"created_by": e.Tenant.Human.ID.String()})
+	if name, _ := listed[0]["created_by_name"].(string); name == "" {
+		t.Errorf("created_by_name: got %v, want the revising person's name", listed[0]["created_by_name"])
+	}
 	if got := amount(t, listed[0], "net_amount_before") + " → " + amount(t, listed[0], "net_amount_after"); got != "40.00 EUR → 57.00 EUR" {
 		t.Errorf("net value before and after: got %s, want 40.00 EUR → 57.00 EUR", got)
 	}

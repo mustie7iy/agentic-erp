@@ -27,8 +27,8 @@ func TestQuotationRevisionRules(t *testing.T) {
 	const item = `INSERT INTO sales.quotation_item (tenant_id, quotation_id, item_no, description, quantity, uom_code, unit_price, price_unit,
 		net_amount, account_id) VALUES ($1, $2, $3, 'Bracket', 1, 'EA', 150, 1, 150, gen_random_uuid())`
 	const kept = `INSERT INTO sales.quotation_revision (tenant_id, id, quotation_id, revision, quotation_version, reason, net_amount_before,
-		net_amount_after, valid_until_before, valid_until_after, items, created_by)
-		VALUES ($1, gen_random_uuid(), $2, $3, 2, $4, 300, $5, '2026-04-10', '2026-04-20', $6, $1)`
+		net_amount_after, valid_until_before, valid_until_after, items, created_by, created_by_name)
+		VALUES ($1, gen_random_uuid(), $2, $3, 2, $4, 300, $5, '2026-04-10', '2026-04-20', $6, $1, 'Sally Sales')`
 	const revise = `UPDATE sales.quotation SET net_amount = 450, valid_until = '2026-04-20', revision = $1, version = version + 1`
 	const answer = `UPDATE sales.quotation SET status = 'accepted', version = version + 1`
 	type scene struct{ tenant, doc uuid.UUID }
@@ -180,8 +180,8 @@ func TestQuotationRevisionRevert(t *testing.T) {
 	for name, revised := range map[string]string{
 		"a quotation revised": `UPDATE sales.quotation SET revision = 2 WHERE id = $1`,
 		"a revision kept": `INSERT INTO sales.quotation_revision (tenant_id, id, quotation_id, revision, quotation_version, net_amount_before,
-			net_amount_after, valid_until_before, valid_until_after, items, created_by)
-			SELECT tenant_id, gen_random_uuid(), id, 2, 2, 100, 100, valid_until, valid_until, '[]', tenant_id FROM sales.quotation WHERE id = $1`,
+			net_amount_after, valid_until_before, valid_until_after, items, created_by, created_by_name)
+			SELECT tenant_id, gen_random_uuid(), id, 2, 2, 100, 100, valid_until, valid_until, '[]', tenant_id, 'Sally Sales' FROM sales.quotation WHERE id = $1`,
 		"an item removed": `UPDATE sales.quotation_item SET removed_in_revision = 2 WHERE quotation_id = $1`,
 	} {
 		t.Run(name, func(t *testing.T) {

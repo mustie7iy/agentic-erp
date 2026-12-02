@@ -70000,7 +70000,7 @@ components:
     QuotationRevision:
       type: object
       description: "A revision of a quotation (ADR-0067, As built T78a2), as it was made: never altered."
-      required: [id, revision, quotation_id, version, net_amount_before, net_amount_after, valid_until_before, valid_until_after, items, created_at, created_by]
+      required: [id, revision, quotation_id, version, net_amount_before, net_amount_after, valid_until_before, valid_until_after, items, created_at, created_by, created_by_name]
       properties:
         id: {type: string, format: uuid, description: "The revision's id.", readOnly: true}
         revision: {type: integer, format: int32, minimum: 2, description: "The revision's number within the quotation, from 2: the quotation as made is revision 1.", readOnly: true}
@@ -70018,6 +70018,7 @@ components:
           readOnly: true
         created_at: {type: string, format: date-time, description: "When the revision was made.", readOnly: true}
         created_by: {type: string, format: uuid, description: "Who made it (`GET /v1/principals/{id}`).", readOnly: true}
+        created_by_name: {type: string, description: "The name of who made it, as it was when they made it.", readOnly: true}
       examples:
         - id: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d93"
           revision: 2
@@ -70043,6 +70044,7 @@ components:
               net_amount_after: {amount: "1875.00", currency: CAD}
           created_at: "2026-11-19T11:00:00Z"
           created_by: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d08"
+          created_by_name: Sally Sales
     QuotationRevisionItem:
       type: object
       description: "An item a revision changed, with what it names (its description, item key and material, so that a removed item, which the quotation no longer lists, is known) and its quantity, unit price, price unit and net value before and after. An item added had nothing before it (a quantity and a net value of zero), a removed one has nothing after it."

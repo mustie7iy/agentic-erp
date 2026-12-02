@@ -112788,6 +112788,8 @@ type QuotationRevision struct {
 	CreatedAt time.Time `json:"created_at"`
 	// Who made it (`GET /v1/principals/{id}`).
 	CreatedBy uuid.UUID `json:"created_by"`
+	// The name of who made it, as it was when they made it.
+	CreatedByName string `json:"created_by_name"`
 }
 
 // GetID returns the value of ID.
@@ -112850,6 +112852,11 @@ func (s *QuotationRevision) GetCreatedBy() uuid.UUID {
 	return s.CreatedBy
 }
 
+// GetCreatedByName returns the value of CreatedByName.
+func (s *QuotationRevision) GetCreatedByName() string {
+	return s.CreatedByName
+}
+
 // SetID sets the value of ID.
 func (s *QuotationRevision) SetID(val uuid.UUID) {
 	s.ID = val
@@ -112908,6 +112915,11 @@ func (s *QuotationRevision) SetCreatedAt(val time.Time) {
 // SetCreatedBy sets the value of CreatedBy.
 func (s *QuotationRevision) SetCreatedBy(val uuid.UUID) {
 	s.CreatedBy = val
+}
+
+// SetCreatedByName sets the value of CreatedByName.
+func (s *QuotationRevision) SetCreatedByName(val string) {
+	s.CreatedByName = val
 }
 
 // An item a revision changed, with what it names (its description, item key and material, so that a

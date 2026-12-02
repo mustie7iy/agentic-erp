@@ -55,6 +55,8 @@ type QuotationRevision struct {
 	Items                   []RevisedItem
 	CreatedAt               time.Time
 	CreatedBy               uuid.UUID
+	// CreatedByName is who made it, by name as it was then (review:batch110).
+	CreatedByName string
 }
 
 // RevisedItem is what a revision did to one item, with what the item
@@ -105,7 +107,11 @@ func (e *Endpoints) ReviseQuotation(ctx context.Context, id uuid.UUID, ifMatch f
 	if err != nil {
 		return Quotation{}, err
 	}
-	if err := writeRevision(ctx, tx, p, q, r, in.Reason); err != nil {
+	people, err := e.People.PersonNames(ctx, []uuid.UUID{p.ID})
+	if err != nil {
+		return Quotation{}, fmt.Errorf("sales: name of the person revising quotation %s: %w", id, err)
+	}
+	if err := writeRevision(ctx, tx, p, people[p.ID], q, r, in.Reason); err != nil {
 		return Quotation{}, err
 	}
 	after, err := loadQuotation(ctx, tx, id, false)
@@ -304,16 +310,16 @@ func addQuotationItems(ctx context.Context, tx pgx.Tx, check itemCheck, q Quotat
 // value, revision and version. The revision is written first: the
 // quotation's and its items' rules find it (quotation_answered_once,
 // quotation_item_revised, quotation_item_added_kept).
-func writeRevision(ctx context.Context, tx pgx.Tx, p reqctx.Principal, q Quotation, r revised, reason *string) error {
+func writeRevision(ctx context.Context, tx pgx.Tx, p reqctx.Principal, name string, q Quotation, r revised, reason *string) error {
 	no := q.Revision + 1
 	changes := r.changes
 	if changes == nil {
 		changes = []RevisedItem{} // stored as an empty array, not null
 	}
 	if _, err := tx.Exec(ctx, `INSERT INTO sales.quotation_revision (tenant_id, id, quotation_id, revision, quotation_version, reason, net_amount_before,
-			net_amount_after, valid_until_before, valid_until_after, items, created_by)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`,
-		p.TenantID, uuid.Must(uuid.NewV7()), q.ID, no, q.Version+1, reason, q.Net, r.net, q.ValidUntil, r.validUntil, changes, p.ID); err != nil {
+			net_amount_after, valid_until_before, valid_until_after, items, created_by, created_by_name)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)`,
+		p.TenantID, uuid.Must(uuid.NewV7()), q.ID, no, q.Version+1, reason, q.Net, r.net, q.ValidUntil, r.validUntil, changes, p.ID, name); err != nil {
 		return fmt.Errorf("sales: keep revision %d of quotation %s: %w", no, q.ID, err)
 	}
 	var removed []int32
@@ -345,13 +351,13 @@ func writeRevision(ctx context.Context, tx pgx.Tx, p reqctx.Principal, q Quotati
 
 // revisionSelect reads a quotation's revisions.
 const revisionSelect = `SELECT r.id, r.revision, r.quotation_id, r.quotation_version, r.reason, r.net_amount_before, r.net_amount_after,
-		r.valid_until_before, r.valid_until_after, r.items, r.created_at, r.created_by
+		r.valid_until_before, r.valid_until_after, r.items, r.created_at, r.created_by, r.created_by_name
 	FROM sales.quotation_revision r`
 
 func scanRevision(row pgx.Row) (QuotationRevision, error) {
 	var r QuotationRevision
 	err := row.Scan(&r.ID, &r.No, &r.QuotationID, &r.Version, &r.Reason, &r.NetBefore, &r.NetAfter, &r.ValidBefore, &r.ValidAfter, &r.Items,
-		&r.CreatedAt, &r.CreatedBy)
+		&r.CreatedAt, &r.CreatedBy, &r.CreatedByName)
 	return r, errs.Wrapf(err, "scan quotation revision")
 }
 

@@ -173,7 +173,11 @@ func TestCatalogItemPriceOfAContractItem(t *testing.T) {
 	}
 	_, tag := e.Must(201, "POST", path+"/prices", priceBody("2026-06-16", "5.00"), `"1"`)
 	tomorrow := e.onDay(t, "2026-06-16")
-	for day, x := range map[string]env{"2026-06-15": e, "2026-06-16": tomorrow} {
+	for _, c := range []struct {
+		day string
+		x   env
+	}{{"2026-06-15", e}, {"2026-06-16", tomorrow}} {
+		day, x := c.day, c.x
 		t.Run("a requisition on "+day, func(t *testing.T) {
 			r := x.requisition(t, items(x.fromCatalog(id(paper), "2", "")), "")
 			if got := fmt.Sprint(r["requisition_date"], " ", firstItem(t, r)["unit_price"].(map[string]any)["amount"], " ", r["contract_id"]); got != day+" 5.00 "+id(active) {

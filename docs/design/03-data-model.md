@@ -5746,6 +5746,8 @@ erDiagram
     date valid_until_before
     date valid_until_after
     jsonb items "each item changed, added or removed, before and after"
+    uuid created_by
+    text created_by_name "who made it, by name as it was then"
   }
   quotation_item { uuid quotation_id PK
     int item_no PK
@@ -6181,7 +6183,8 @@ erDiagram
   quantity, unit price, price unit and net value before and after, in a
   sales order change's shape, and what it names (`description`,
   `item_key`, `material_id`), since a removed item leaves the quotation's
-  items (`quotation_revision_items_check`).
+  items (`quotation_revision_items_check`), and who made it, by id and by
+  name as it was then (`created_by_name`, review:batch110).
   Insert-only (`platform.forbid_mutation`); the list reads a quotation's
   revisions by number.
 - `sales.delivery` (T78c, migration 000292): a confirmation that

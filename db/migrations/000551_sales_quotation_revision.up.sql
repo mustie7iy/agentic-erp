@@ -45,6 +45,7 @@ CREATE TABLE sales.quotation_revision (
   items               jsonb NOT NULL CONSTRAINT quotation_revision_items_check CHECK (jsonb_typeof(items) = 'array'),
   created_at          timestamptz NOT NULL DEFAULT now(),
   created_by          uuid NOT NULL,
+  created_by_name     text NOT NULL,
   PRIMARY KEY (tenant_id, id),
   CONSTRAINT quotation_revision_once UNIQUE (tenant_id, quotation_id, revision),
   CONSTRAINT quotation_revision_quotation_fkey FOREIGN KEY (tenant_id, quotation_id) REFERENCES sales.quotation (tenant_id, id)

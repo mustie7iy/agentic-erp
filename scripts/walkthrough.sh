@@ -8628,11 +8628,12 @@ step_quotation() {
     changeQuotation -p "id=$second" -if-match "$ETAG" \
     -body "{\"reason\": \"Northwind asks for 60 brackets and a week more.\", \"valid_until\": \"$later\", \"items\": [{\"item_no\": 1, \"quantity\": {\"value\": \"60\", \"unit\": \"EA\"}}]}"
   expect "the revised quotation" "$(field '"\(.status) \(.revision) \(.version) \(.valid_until) \(.net_amount.amount)"')" "open 2 2 $later 750.00"
-  api 200 '.items[] | "  revision \(.revision), \(.reason): net \(.net_amount_before.amount) to \(.net_amount_after.amount), valid until \(.valid_until_before) to \(.valid_until_after)", (.items[] | "    item \(.item_no) \(.change): \(.quantity_before.value) to \(.quantity_after.value) \(.quantity_after.unit), \(.net_amount_before.amount) to \(.net_amount_after.amount)")' \
+  api 200 '.items[] | "  revision \(.revision) by \(.created_by_name), \(.reason): net \(.net_amount_before.amount) to \(.net_amount_after.amount), valid until \(.valid_until_before) to \(.valid_until_after)", (.items[] | "    item \(.item_no) \(.change): \(.quantity_before.value) to \(.quantity_after.value) \(.quantity_after.unit), \(.net_amount_before.amount) to \(.net_amount_after.amount)")' \
     listQuotationRevisions -p "id=$second"
   expect "revision 2, before and after" \
     "$(field '.items[] | "\(.revision) \(.valid_until_before) \(.valid_until_after); " + (.items[] | "\(.item_no) \(.change) \(.quantity_before.value) \(.quantity_after.value) \(.net_amount_before.amount) \(.net_amount_after.amount)")')" \
     "2 $until $later; 1 changed 40 60 500.00 750.00"
+  expect "the revision names who made it" "$(field '.items[0] | .created_by_name != null and .created_by_name != ""')" "true"
   say "The quotation Northwind accepted is not revised any more:"
   QUIET=1 api 200 '' getQuotation -p "id=$quotation"
   refused 409 sales.invalid_status changeQuotation -p "id=$quotation" -if-match "$ETAG" \

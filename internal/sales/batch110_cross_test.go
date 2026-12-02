@@ -40,7 +40,14 @@ func TestWithdrawnRejectionOnARevisedQuotationsOrder(t *testing.T) {
 	e.Must(200, "POST", revising(q), `{"items": [{"item_no": 2, "quantity": {"value": "4", "unit": "KG"}}], "removed_items": [1], "new_items": [`+
 		e.item(line{quantity: "10"})+`]}`, `"1"`)
 	page, _ := e.Must(200, "GET", revisions(q), "", "")
-	revision := items(t, items(t, page)[0])
+	listed := items(t, page)
+	if len(listed) != 1 {
+		t.Fatalf("the quotation's revisions: got %d, want 1", len(listed))
+	}
+	revision := items(t, listed[0])
+	if len(revision) != 3 {
+		t.Fatalf("the revision's entries: got %d, want 3 (removed, changed, added)", len(revision))
+	}
 	e.Must(200, "POST", "/v1/quotations/"+q+":accept", "", `"2"`)
 	order, _ := e.Must(201, "POST", "/v1/sales-orders", fromQuotation(q), "")
 	id := order["id"].(string)
@@ -89,18 +96,13 @@ func TestWithdrawnRejectionOnARevisedQuotationsOrder(t *testing.T) {
 	if a, b := recordKeys(reasonless), recordKeys(withdrawn[0]); a != b {
 		t.Errorf("the withdrawal's entry: got fields %s, want the rejection's without its reason, %s", b, a)
 	}
+	var records []string
 	for _, r := range revision {
-		t.Run(fmt.Sprint("revision item ", r["item_no"]), func(t *testing.T) {
-			for _, k := range []string{"item_no", "change", "quantity_before", "quantity_after", "net_amount_before", "net_amount_after",
-				"unit_price_before", "unit_price_after"} {
-				if _, ok := withdrawn[0][k]; !ok {
-					t.Errorf("the withdrawal's entry: got no %s, want it as the revision's entry has it", k)
-				}
-				if _, ok := r[k]; !ok {
-					t.Errorf("the revision's entry: got no %s, want it as the order change's entry has it", k)
-				}
-			}
-		})
+		records = append(records, changeRecord(t, r))
+	}
+	if s, want := strings.Join(records, "; "), "1 removed 3 EA>0 EA 30.00 EUR>0.00 EUR; 2 changed 2 KG>4 KG 10.00 EUR>20.00 EUR; "+
+		"3 added 0 EA>10 EA 0.00 EUR>100.00 EUR"; s != want {
+		t.Errorf("the revision's entries in the order change's shape: got %s, want %s", s, want)
 	}
 }
 

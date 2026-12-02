@@ -272665,9 +272665,13 @@ func (s *QuotationRevision) encodeFields(e *jx.Encoder) {
 		e.FieldStart("created_by")
 		json.EncodeUUID(e, s.CreatedBy)
 	}
+	{
+		e.FieldStart("created_by_name")
+		e.Str(s.CreatedByName)
+	}
 }
 
-var jsonFieldsNameOfQuotationRevision = [12]string{
+var jsonFieldsNameOfQuotationRevision = [13]string{
 	0:  "id",
 	1:  "revision",
 	2:  "quotation_id",
@@ -272680,6 +272684,7 @@ var jsonFieldsNameOfQuotationRevision = [12]string{
 	9:  "items",
 	10: "created_at",
 	11: "created_by",
+	12: "created_by_name",
 }
 
 // Decode decodes QuotationRevision from json.
@@ -272835,6 +272840,18 @@ func (s *QuotationRevision) Decode(d *jx.Decoder) error {
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"created_by\"")
 			}
+		case "created_by_name":
+			requiredBitSet[1] |= 1 << 4
+			if err := func() error {
+				v, err := d.Str()
+				s.CreatedByName = string(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"created_by_name\"")
+			}
 		default:
 			return d.Skip()
 		}
@@ -272846,7 +272863,7 @@ func (s *QuotationRevision) Decode(d *jx.Decoder) error {
 	var failures []validate.FieldError
 	for i, mask := range [2]uint8{
 		0b11101111,
-		0b00001111,
+		0b00011111,
 	} {
 		if result := (requiredBitSet[i] & mask) ^ mask; result != 0 {
 			// Mask only required fields and check equality to mask using XOR.

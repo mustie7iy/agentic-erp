@@ -2570,3 +2570,8 @@ once answered.
   does not; (12) people only (`x-agent: false`): no agent writes
   quotations and no never list names a quotation write, so none changes;
   (13) the reason is optional, as an order change's.
+- **Integration (batch 110S).** A revision names who made it by id and
+  by name as it was then (`created_by_name`, `sales.quotation_revision`
+  in 000551), so a consumer of the revisions list needs no call per
+  revision (review:batch110, round 1). A revision's items and an order's
+  change entries are built by the same record helpers (`items.go`).
