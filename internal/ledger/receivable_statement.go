@@ -108,7 +108,7 @@ func scanReceivableLine(r pgx.CollectableRow) (ReceivableLine, error) {
 		number, docType *string
 	}
 	err := l.scan(r, "scan customer line", &l.DocumentType, &l.ClosedOn, &k.id, &k.date, &k.year, &k.entryID, &k.number, &k.docType)
-	if k.id != nil { // a clearing's columns are null together
+	if err == nil && k.id != nil { // a clearing's columns are null together; a failed scan may leave them half set
 		l.Clearing = &ItemClearing{ID: *k.id, Date: *k.date, EntryYear: *k.year, EntryID: *k.entryID, Number: *k.number, DocumentType: *k.docType}
 	}
 	return l, err

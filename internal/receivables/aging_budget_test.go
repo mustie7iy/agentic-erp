@@ -158,7 +158,11 @@ func TestCustomerAccountStatementBudget(t *testing.T) {
 		}
 		next = "" // the first page and the second in turn
 		if i%2 == 0 {
-			next = "&page_token=" + got["next_page_token"].(string)
+			token, ok := got["next_page_token"].(string)
+			if !ok {
+				t.Fatalf("the first page: got no next_page_token, want one")
+			}
+			next = "&page_token=" + token
 		}
 	}
 	slices.Sort(times)
