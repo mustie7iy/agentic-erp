@@ -3979,13 +3979,15 @@ erDiagram
   order_budget_change { uuid id PK
     uuid internal_order_id FK
     int budget_version "the budget's, once per order"
-    text kind "original, set, supplement, return"
+    text kind "original, set, supplement, return, transfer_out, transfer_in"
     bigint budget_before "NULL without a budget"
     bigint budget_after
     smallint warn_percent
     smallint refuse_percent
     text text
-    smallint fiscal_year "a year's supplement or return" }
+    smallint fiscal_year "a year's supplement, return or transfer"
+    uuid transfer_id "a transfer's two sides"
+    uuid counterpart_internal_order_id FK "a transfer's other order" }
   order_budget_change ||--o{ order_budget_year : "per fiscal year"
   order_budget_year { uuid internal_order_id PK
     int budget_version PK "the change's"
@@ -4089,7 +4091,7 @@ erDiagram
 | `controlling.plan_line` | A line of a batch: one center (`plan_line_one_center`), a period 1-16, a P&L account, the amount in the company's local currency, an optional positive quantity with its unit (`plan_line_quantity_unit`); of its batch's category, company and year (foreign key). Never deleted: a later batch of the same category, company and year naming its center sets `replaced_by_batch_id` once (`plan_line_replaced_once`, `plan_line_replaced_later`), so the plan is the lines not replaced, one per category, company, year, center, account and period (`plan_line_once`, a partial unique index), and every earlier plan stays readable. Nothing is written or replaced on a locked category (`plan_category_open`, the category read FOR SHARE). A batch that would write or replace a cost center's line in a period sharing a day with a period of the center whose `ledger.cost_center_period.lock_plan` is set is refused (T56g2; checked in the service through the ledger's port, the centers held FOR KEY SHARE; no trigger reads across the context boundary) |
 | `controlling.internal_order` | An internal order (ADR-0064 §1, T60a): a cost object of one company with a code unique in it (`^[0-9A-Z_-]{1,12}$`, `internal_order_code_once`), a name, a responsible cost center (the ledger's; no foreign key crosses the schema: checked through `ledger.AssignmentBalances.CostCenterRefs` to be an active cost center of the company) and a status, `created` then `released` (`controlling.order.release`, read FOR UPDATE with the caller's version). It starts as `created`, keeps its company and code and stays released (`internal_order_lifecycle`, a trigger); never deleted. Since T60q (migrations 000535, 000536) it may carry the type it was created as (`order_type`, `^[0-9A-Z_]{1,10}$`, `internal_order_type_check`; none on an order created without one, every earlier order among them): one of the company's `companies[].internal_order_types` in the configuration, a document, so no foreign key; the type's number range drew or checked its code, and the trigger keeps the type with the company and code. Journal lines name it (`ledger.journal_line.internal_order_id`, §3.7, T60b) without a foreign key: the ledger asks `controlling.CostObjects` (its port `ledger.CostObjects`) for the orders a posting names, which holds them `FOR SHARE`; the order's actual costs are those lines, read through `ledger.AssignmentBalances.OrderActuals` and stored nowhere else |
 | `controlling.order_budget` | An order's budget (ADR-0064 §3, T60c): at most one row per order (the primary key; `order_budget_order`, a foreign key to the order), one overall amount of zero or more (`order_budget_not_negative`) in minor units of the order's company's local currency, which a company keeps (000045). An order without a row has no budget. Replaced with the version its reader saw (`controlling.order.budget`; the order read FOR UPDATE, the version one more with every change, `platform.touch`), each change audited with the amounts before and after; never deleted. `GET /v1/internal-orders/{id}/budget` compares it with the order's balance in the leading ledger over every year (`ledger.AssignmentBalances.OrderBalance`). Since T60h (000357) it may carry an availability control, `warn_percent` and `refuse_percent` (each 1-999, `order_budget_warn_percent`, `order_budget_refuse_percent`; the warning below the refusal, `order_budget_warn_below_refuse`): a posting that adds to the order is checked against them (`controlling.CostObjects.Consume`, the row read FOR UPDATE after the order's FOR SHARE), refused above the refusal limit and published as a warning above the warning limit |
-| `controlling.order_budget_change` | The versions of an order's budget (ADR-0064 §3, T60h, 000357), insert-only (no version column of its own, so no `UPDATE` is granted, and no `DELETE`): one row per version the budget reached since T60h (`order_budget_change_version_once` on the order and `budget_version`), its kind (`set` by `PATCH`, `supplement`, `return`; `order_budget_change_kind`), the budget before (NULL when there was none) and after (zero or more, `order_budget_change_not_negative`) in minor units of the company's local currency, the limits after it, and a text of 1-200 characters (`order_budget_change_text`). A supplement raises a budget that exists and a return lowers one (`order_budget_change_direction`). Since T60o (000525, validated by 000526) a `PATCH`'s change is of kind `original` (those kept before stay `set`, read as original), and a supplement or return may name the `fiscal_year` (1900-2999, `order_budget_change_fiscal_year`; only a supplement or return, `order_budget_change_year_kind`) whose budget moved with the overall one; the budget's original, supplements and returns are read from these rows in version order. Written in the transaction that writes the budget, under the order's FOR UPDATE |
+| `controlling.order_budget_change` | The versions of an order's budget (ADR-0064 §3, T60h, 000357), insert-only (no version column of its own, so no `UPDATE` is granted, and no `DELETE`): one row per version the budget reached since T60h (`order_budget_change_version_once` on the order and `budget_version`), its kind (`set` by `PATCH`, `supplement`, `return`; `order_budget_change_kind`), the budget before (NULL when there was none) and after (zero or more, `order_budget_change_not_negative`) in minor units of the company's local currency, the limits after it, and a text of 1-200 characters (`order_budget_change_text`). A supplement raises a budget that exists and a return lowers one (`order_budget_change_direction`). Since T60o (000525, validated by 000526) a `PATCH`'s change is of kind `original` (those kept before stay `set`, read as original), and a supplement or return may name the `fiscal_year` (1900-2999, `order_budget_change_fiscal_year`; only a supplement or return, `order_budget_change_year_kind`) whose budget moved with the overall one; the budget's original, supplements and returns are read from these rows in version order. Since T60r (000543, validated by 000544) a budget transferred to another order of the company is one change of each order, of kind `transfer_out` (lowering the sender's budget) or `transfer_in` (raising the receiver's; `order_budget_change_kind`, `order_budget_change_direction`), each naming the transfer (`transfer_id`) and the other order (`counterpart_internal_order_id`, a foreign key to the order, `order_budget_change_counterpart`): such a change, and only one, names both (`order_budget_change_transfer`), never its own order (`order_budget_change_counterpart_other`), one change of each kind per transfer (`order_budget_change_transfer_once`), and it may name a `fiscal_year` (`order_budget_change_year_kind`); the read's transfers in and out come from these rows too. Written in the transaction that writes the budget, under the order's FOR UPDATE (a transfer's under both orders', taken in id order) |
 | `controlling.order_budget_year` | The annual values of an order's budget (ADR-0064 As built T60m, 000512), per version of the budget: one row per fiscal year (as the company's fiscal year variant numbers it, 1900-2999, `order_budget_year_fiscal_year`) of a version the budget's change kept (`order_budget_year_change`, a foreign key to `order_budget_change` by order and `budget_version`; the primary key on the order, version and year), its budget of zero or more (`order_budget_year_not_negative`) in minor units of the company's local currency. A version's years together are at most its overall budget, the change's `budget_after` (`order_budget_years_within_overall`, a constraint trigger after each insert). Insert-only (`order_budget_year_immutable`; no version column, so no `UPDATE` is granted, and no `DELETE`): every change of a budget that has annual values writes the ones after it under the version it made, in the statement after the change, under the order's FOR UPDATE; the current values are those of the budget's `version`. A posting to an order with annual values is checked in its fiscal year too (`controlling.CostObjects.Consume`, read after the budget's FOR UPDATE), against the order's balance in that year (`ledger.AssignmentBalances.OrderYearBalances`). The down refuses while any row exists |
 | `controlling.settlement_rule` | An order's settlement rule (ADR-0064 §3, T60d): at most one row per order (the primary key; `settlement_rule_order`, a foreign key to the order) naming its one receiver, a cost center (the ledger's; no foreign key crosses the schema: checked when the rule is set, through `ledger.AssignmentBalances.CostCenterRefs` and `CostCenterValidOn`, to be an active cost center of the order's company valid on the company's date), which takes the whole. An order without a row has no rule. Replaced with the order's version (`controlling.order.write`; the order read FOR UPDATE and its version moved with the rule), each change audited with the receivers before and after; the row's own `version` counts its replacements (`platform.touch`); never deleted |
 | `controlling.order_settlement` | A settlement of an order (ADR-0064 §3, T60e), insert-only (no `UPDATE` or `DELETE` granted): the order (`order_settlement_order`), its company, the fiscal year and regular period settled up to, the posting date (the period's last day), the receiving cost center and the journal entry (the ledger's; no foreign key crosses the schema; an entry is one settlement's, `order_settlement_entry_once`) with its document number, the amount moved in minor units of the company's local currency (the total of the accounts' balances, negative for a credit balance) and the number of accounts. The entry is posted through `ledger.Postings.Post` with `source_context` `controlling` and the settlement as its source document: per account the order credited and the receiver debited, so each account's balance is unchanged. The order is read FOR UPDATE from before its balance is read (`ledger.AssignmentBalances.OrderAccountBalances`) until the entry is posted; with nothing unsettled no row is written. A settled order, its balance zero on every account, is closed (`controlling.internal_order.status` `closed`, from `released` alone and for good, `internal_order_lifecycle`): a closed order takes no posting, and the entries that posted to it are no longer reversed |
@@ -4730,6 +4732,20 @@ first holds its `value` in its `currency`, the second its `quantity` in
 millionths of the material's `base_uom_code` (exponent 6). No migration;
 querying them is `analytics.query.run`, `materials.material.read` and
 `inventory.valuation.read`.
+
+T91c copies what is open of the sales orders into the analytical store
+(ADR-0044 As built, open orders), storing nothing in PostgreSQL: dataset
+`open_orders`, one row per `sales.sales_order_item` of a confirmed
+`sales.sales_order` that stands (`removed_in_change IS NULL`) and is not
+delivered in full (`delivered_quantity < quantity`), naming its company by
+code and its customer (`partner.business_partner`) by number and name as
+`/v1/business-partners` lists it, its `item_key`, dated its order's
+`requested_delivery_date`, else its `order_date`, past due when that day is
+before the company's date in its `companies[].time_zone` (the active
+`config.config_version`), at its `net_amount` less the share of its
+`delivered_quantity` in its `quantity`, in the order's `currency`. No
+migration; querying it is `analytics.query.run`, `sales.order.read`,
+`partner.supplier.read` and `tenancy.org.read`.
 
 ## 3.24 Consolidation (`consolidation`)
 
@@ -6659,6 +6675,7 @@ is computed on read (ADR-0078 §8).
 erDiagram
   control ||--o{ control_test : "tested"
   control ||--o{ control_link : "enforced by"
+  control ||--o{ control_sign_off : "signed off"
   risk ||--o{ risk_rating : "rated"
   risk ||--o{ risk_control : "mitigated by"
   control ||--o{ risk_control : "mitigates"
@@ -6703,6 +6720,16 @@ erDiagram
     text result "passed | failed"
     text note "of the evidence"
     uuid tested_by "identity: the person" }
+  control_sign_off { uuid id PK
+    uuid control_id FK
+    text period_kind "month | quarter | year"
+    date period_start
+    text conclusion "effective | effective_with_exceptions | not_effective"
+    text comment
+    text status "signed | withdrawn"
+    text withdrawal_reason
+    uuid signed_by "identity: the owner"
+    int version }
 ```
 
 - `grc.control`: a control of the library. Its code is 1 to 40 letters,
@@ -6760,6 +6787,29 @@ erDiagram
   order they were made (`control_link_by_control`). That the target is
   there when the link is made, and that the control is active, are the
   application's checks, under the control's row lock.
+- `grc.control_sign_off` (T98d, 000542): a control's owner's sign-off of
+  it (`control_sign_off_control_fkey`) for a month, a quarter or a year
+  (`control_sign_off_period_kind_check`) from the period's first day
+  (`control_sign_off_period_check`), with a conclusion `effective`,
+  `effective_with_exceptions` or `not_effective`
+  (`control_sign_off_conclusion_check`) and a comment of up to 2,000
+  characters (`control_sign_off_comment_check`). Which kind of period a
+  control's frequency gives is `grc.sign_off_period_kind`, which the
+  library's read uses too. One sign-off stands per control and period
+  (`control_sign_off_once`, partial on `signed`, which the API answers
+  409 `grc.control_signed_off`). A sign-off is `signed` or `withdrawn`
+  (`control_sign_off_status_check`); a withdrawn one has a reason of up
+  to 1,000 characters (`control_sign_off_withdrawal_reason_check`), when
+  and by whom, and a standing one none
+  (`control_sign_off_withdrawn_check`). Withdrawing is its only change
+  (the application is granted the update of the status, the withdrawal's
+  columns, `version` and `updated_by`, and no delete), with the next
+  version (`platform.touch`), and a withdrawn row is fixed
+  (`control_sign_off_withdrawn_fixed`). A control's sign-offs are read
+  the latest period first (`control_sign_off_latest`). That the signer
+  is the control's owner, that the control is active, and that the
+  period is of the control's kind and has started are the application's
+  checks, under the control's row lock.
 - `grc.risk` (T98c): a risk of the register, with a title of up to 200
   characters and a category of up to 100, each without white space
   around it (`risk_title_check`, `risk_category_check`), the person who

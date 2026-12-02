@@ -2262,7 +2262,10 @@ the reference (from memory, for the specialist).
   `Order.Complete`); `order_change.go`'s `change`, `writeChange`,
   `planItems` and `quantityChanged` take them; `billing.go`'s
   `OrderItem.valueOf` is the one rule for what a quantity of an item is
-  worth, which `billable` and a rejection share; the configuration's
+  worth, which `billable` and a rejection share (since batch 106F it
+  calls `money.Share`, which the analytics' open order value takes
+  through `money.Remainder`: one rule, ADR-0044 As built, open orders);
+  the configuration's
   `sales.rejection_reasons` (`internal/config/sales.go`, checked as
   movement reasons are by `validator.reason`, never removed once
   activated, `SalesTransitions`; tier 2, a description tier 1).

@@ -295,14 +295,21 @@ larger or self-hosted ones:
   plain `go build`, so under `go test -race` only the test process that
   starts them is race-built, and its three runs (1497, 1830 and 2041 s in
   PR #157's run 46191667623) were three identical runs of binaries
-  without the race detector. `make ci-local`'s full form and `weekly.yml`'s
-  shuffle job do the same: the suite three times with `-skip
-  '^TestWalkthrough$'`, then the walkthrough once. `ci-shards.sh check`
+  without the race detector. `make ci-local`'s full form does the same:
+  the suite three times with `-skip '^TestWalkthrough$'`, then the
+  walkthrough once. `weekly.yml`'s shuffle job runs the race plan's
+  shards, one job each, as the `race` jobs do (`ci-shards.sh run race`,
+  after its own `shuffle-shards` job's `check` and `matrix`), with the
+  `race` jobs' 60-minute limit: in one job the suite outgrew any limit
+  (manual run 46734386661, 2026-12-01: stopped by its 120 minutes with
+  42 of the 180 packages done and no test failed, `internal/closing`'s
+  three runs alone 963 s). `ci-shards.sh check`
   fails when a test of `ONCE` has no weight line of its own or is planned
   other than once, or when any other test is planned once, and
   `scripts/test-ci-shards.sh` proves on a tree of its own that every
   shard's `go test` runs the test of `ONCE` once and every other piece
-  three times, and holds the two whole-suite runs to the same. A
+  three times, holds `make ci-local`'s whole-suite run to the same, and
+  holds the weekly shuffle job to the shards (no `go test` of its own). A
   walkthrough against race-built binaries is a tracker leaf of its own,
   waiting for the product owner. 21 race shards on 2026-11-30 where the
   three runs made 23. 13 race shards on 2026-11-13, with
@@ -692,9 +699,18 @@ larger or self-hosted ones:
   14 minutes. The `changes` job builds nothing: it gates every other job and
   stays within a few minutes, with gitleaks as its released binary checked
   by hash.
+- Every tool the workflows download with curl (`ci.yml`, `weekly.yml`,
+  `release.yml`: gitleaks, git-cliff, the Temporal CLI's installer) is
+  fetched with `--retry 3 --retry-all-errors`, its hash checked as before
+  where it has one (the Temporal installer has none): main's run 46664725912 failed `release-scripts` once on an HTTP
+  error from git-cliff's download that its rerun did not see. The
+  installer is saved to a file and run from it, since a retry cannot take
+  back what curl already piped to `sh`; what that installer itself
+  downloads is its own and is not retried by us.
 
 Weekly (Sundays) and on demand before a release: the load and soak suites
-(05 §5.8), the whole suite three times in random order, longer fuzzing, the
+(05 §5.8), the whole suite three times in random order (in the race
+jobs' shards, the walkthrough once), longer fuzzing, the
 reproducibility gate, the signing round trip, the image scan of `main` again,
 `govulncheck` in every Go module (`scripts/each-module.sh`) and a check that the pinned base image is still its tag's digest (ADR-0032),
 dependency updates. Latency budgets on the shared runner are scaled by `ERP_BUDGET_SCALE`

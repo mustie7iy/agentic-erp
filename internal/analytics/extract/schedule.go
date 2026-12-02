@@ -23,7 +23,9 @@ import (
 // confirmed and billing documents posted change the sales lines (T91a);
 // inventory's goods movements and price changes, and a material's group or
 // description changed, change the stock (ADR-0044 As built, inventory
-// metrics).
+// metrics); the sales context's deliveries, their reversals and the
+// orders' changes and cancellations, and the configuration's time zones,
+// change the open orders (ADR-0044 As built, open orders).
 var changing = []string{"tenancy", "config", "partner", "ledger", "procurement", "payables", "payments", "cash", "sales", "inventory", "materials"}
 
 // MarkChanged marks the tenants of a relayed batch of a context's events

@@ -365,6 +365,10 @@ type CreateControlRes interface {
 	createControlRes()
 }
 
+type CreateControlSignOffRes interface {
+	createControlSignOffRes()
+}
+
 type CreateControlTestRes interface {
 	createControlTestRes()
 }
@@ -455,6 +459,10 @@ type CreateIntercompanyBillingRes interface {
 
 type CreateInternalOrderBudgetChangeRes interface {
 	createInternalOrderBudgetChangeRes()
+}
+
+type CreateInternalOrderBudgetTransferRes interface {
+	createInternalOrderBudgetTransferRes()
 }
 
 type CreateInternalOrderRes interface {
@@ -1699,6 +1707,10 @@ type ListConsolidationRunsRes interface {
 
 type ListContractsRes interface {
 	listContractsRes()
+}
+
+type ListControlSignOffsRes interface {
+	listControlSignOffsRes()
 }
 
 type ListControlTestsRes interface {
@@ -2963,6 +2975,10 @@ type VerifyAuditChainRes interface {
 
 type WithdrawChangeRequestRes interface {
 	withdrawChangeRequestRes()
+}
+
+type WithdrawControlSignOffRes interface {
+	withdrawControlSignOffRes()
 }
 
 type WithdrawOutgoingEInvoiceTaxDataRes interface {

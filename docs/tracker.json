@@ -4090,9 +4090,16 @@
         "c": []
        },
        {
+        "s": "D",
+        "t": "A controller transfers an amount of an internal order's budget, overall or of one fiscal year's, to another order of the same company in one transaction: the sender is refused as a return is, the receiver gains as a supplement does, each order's budget gains a change naming the transfer and the other order, and each budget's read shows its transfers in and out beside its supplements and returns",
+        "r": "T60r · docs/design/adr/0064-internal-orders-and-allocations.md As built T60r · migrations 000543, 000544 · internal/controlling/budgettransfer.go, budgetchanges.go, budgetfigures.go · POST /v1/internal-orders/{id}/budget-transfers · scripts/walkthrough.sh step_order_budget",
+        "src": "split:T60c · adr:ADR-0064",
+        "c": []
+       },
+       {
         "s": "T",
-        "t": "later: order budget variants: transfers of a budget between fiscal years or between orders, commitments counted against the budget, tolerances by activity group in a budget profile, approval of budget changes, a warning on the posting's own answer",
-        "r": "docs/design/plan-breadth-week1.md §T60c, Later · docs/design/plan-depth-1.md §T60h, Later · ADR-0064 As built T60o",
+        "t": "later: order budget variants: transfers of a budget between fiscal years, commitments counted against the budget, tolerances by activity group in a budget profile, approval of budget changes (a transfer or a supplement above an amount: the product owner's money question), a warning on the posting's own answer",
+        "r": "docs/design/plan-breadth-week1.md §T60c, Later · docs/design/plan-depth-1.md §T60h, Later · ADR-0064 As built T60o, T60r",
         "src": "po:2026-11-10 · design:07 §7.6 · adr:ADR-0050",
         "c": []
        }
@@ -7728,9 +7735,23 @@
         "c": []
        },
        {
+        "s": "D",
+        "t": "The owner of a control signs it off for the month, quarter or year its frequency gives, with a conclusion (effective, effective with exceptions, not effective) and a comment; only the owner signs, never an agent; one sign-off stands per control and period, replaced only by withdrawing it with a reason (the withdrawn one kept); a control shows its latest sign-off and whether its current period is signed off, and the library is filtered by it",
+        "r": "T98d · docs/design/plan-breadth-week3.md §T98a, Later · db/migrations/000542 · grc.control_sign_off, grc.sign_off_period_kind · POST /v1/controls/{id}/sign-offs · GET /v1/controls/{id}/sign-offs · POST /v1/controls/{id}/sign-offs/{sign_off_id}:withdraw · GET /v1/controls?current_period_signed_off · ControlChanged (signed_off, sign_off_withdrawn) · controlagent.Never, riskagent.Never · walkthrough step_controls, step_control_agent · ADR-0078 §14 and As built T98d",
+        "src": "split:T98a · po:2026-11-10 · adr:ADR-0078",
+        "c": []
+       },
+       {
         "s": "T",
-        "t": "later: control library variants: test plans and their schedule, sign-off of a control by its owner, issues and remediation plans, evidence attached as files, controls per company, a library shipped with a country pack, controls changed through approval (after 1 December 2026: depth phase, not to be picked up before)",
-        "r": "docs/design/plan-breadth-week3.md §T98a, Later",
+        "t": "Signing off a control and withdrawing a sign-off take a permission of their own (grc.control.sign_off) instead of grc.control.write held by the control's owner: the permission in the catalogue and the role templates, the two operations' x-permission, a migration granting it where grc.control.write is held today, the walkthrough's owner given it (a later slice, approved by the product owner on 1 December 2026; not built in batch 106F)",
+        "r": "ADR-0078 §14 and As built T98d (the owner signs with grc.control.write) · POST /v1/controls/{id}/sign-offs · POST /v1/controls/{id}/sign-offs/{sign_off_id}:withdraw",
+        "src": "po:2026-12-01",
+        "c": []
+       },
+       {
+        "s": "T",
+        "t": "later: control library variants: test plans and their schedule, issues and remediation plans, evidence attached as files, controls per company, a library shipped with a country pack, controls changed through approval, a control's sign-off as a condition of the period close (after 1 December 2026: depth phase, not to be picked up before)",
+        "r": "docs/design/plan-breadth-week3.md §T98a, Later · ADR-0078 §14 and As built T98d",
         "src": "po:2026-11-10 · design:01 §1.2",
         "c": []
        }
@@ -7965,9 +7986,16 @@
         "c": []
        },
        {
+        "s": "D",
+        "t": "An analyst asks for the open order value and the order backlog by company, customer, item key and month due: governed metrics open_order_value (what is not yet delivered of confirmed sales orders' items, the item's net value less its delivered share as billing values it, in the order's currency) and order_backlog (its part due before the company's date), over a new dataset of open order items read from the confirmed orders (POST /v1/analytics-queries)",
+        "r": "T91c · analytics/datasets/v1/open_orders.yaml · semantic.yaml open_order_value, order_backlog, past_due, default backlog · analytics.Source (addOpenOrders, getLegalEntityToday), FactDatasets (sales.order.read), AdvancesThrough · money.Share, Remainder (billing's share of a delivered quantity) · extract openOrders, companyDays, partnerName · runAnalyticsQuery description · fixture.SalesItem Quantity, Delivered, SalesOrderDue · TestSourceReadsOpenOrders, TestOpenOrdersAreDueByTheCompanysDay, TestSourceOpenOrderErrors, extract TestOpenOrders, TestOpenOrdersRefused, store TestParity (open orders, permissions, isolation) · walkthrough step_sales_backlog · ADR-0044 (As built, open orders) · 03-data-model §3.23",
+        "src": "split:T91a · po:2026-11-10",
+        "c": []
+       },
+       {
         "s": "T",
-        "t": "later: sales metric variants: open order value and backlog, delivery performance, discounts and price realisation, quotation conversion, credit memos and returns rates, revenue recognized against billed, metrics by sales organization or representative (after 1 December 2026: depth phase, not to be picked up before)",
-        "r": "docs/design/plan-breadth-week3.md §T91a, Later",
+        "t": "later: sales metric variants: the open order value and backlog by a schedule line's confirmed date and by delivery (a confirmed part due on a later day than asked for), drill-through from them to the orders, delivery performance, discounts and price realisation, quotation conversion, credit memos and returns rates, revenue recognized against billed, metrics by sales organization or representative (after 1 December 2026: depth phase, not to be picked up before)",
+        "r": "docs/design/plan-breadth-week3.md §T91a, Later · ADR-0044 As built, open orders (not built)",
         "src": "po:2026-11-10 · design:01 §1.2",
         "c": []
        }
@@ -13965,6 +13993,13 @@
       "t": "The breaking-change check fails on a value removed from an open enumeration (x-extensible-enum, which oasdiff does not read) unless api/breaking-accepted.txt carries the removal under its reason (batch 65 removed the documented /v1 value method_not_allowed unnoticed)",
       "r": "api/enumcompat.go · cmd/enumcompat · scripts/ci-local.sh · .github/workflows/ci.yml · api/breaking-accepted.txt · 06 §6.5 · ADR-0041",
       "src": "ci:batch65",
+      "c": []
+     },
+     {
+      "s": "D",
+      "t": "The weekly shuffle job runs in the race jobs' shards (scripts/ci-shards.sh's plan, checked first; one job per shard with the race jobs' 60-minute limit; the walkthrough once by ONCE): in one job the suite three times shuffled was stopped by its 120 minutes with 42 of 180 packages done and no test failed (manual run 46734386661 on main 1f4438a33). Every tool the workflows download with curl (ci.yml, weekly.yml, release.yml) retries (--retry 3 --retry-all-errors, the Temporal CLI's installer saved to a file before it runs): main's run 46664725912 failed release-scripts once on an HTTP error from git-cliff's download",
+      "r": ".github/workflows/weekly.yml · .github/workflows/ci.yml · .github/workflows/release.yml · scripts/test-ci-shards.sh · 06 §6.5",
+      "src": "ci:batch107 · review:batch107",
       "c": []
      }
     ]

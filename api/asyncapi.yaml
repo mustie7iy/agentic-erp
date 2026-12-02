@@ -3852,7 +3852,10 @@ components:
         since T60o, `set` before it) and
         `internal-orders/{id}/budget-changes` (POST, kind `supplement` or
         `return`, T60h; of a fiscal year's budget with `fiscal_year`,
-        T60o), ADR-0064 §3: the order's budget, one overall
+        T60o) and `internal-orders/{id}/budget-transfers` (POST, once for
+        each order: kind `transfer_out` for the sending order and
+        `transfer_in` for the receiving one, each naming the transfer and
+        the other order, T60r), ADR-0064 §3: the order's budget, one overall
         amount in its legal entity's local currency, with the amount it
         replaced, its availability control and its annual budgets (T60m). `GET
         /v1/internal-orders/{id}/budget` compares it with the order's
@@ -5064,17 +5067,21 @@ components:
     ControlChanged:
       name: ControlChanged
       title: Control changed
-      summary: A control of the control library was recorded, changed, retired or tested.
+      summary: A control of the control library was recorded, changed, retired, tested, linked or signed off.
       description: |
         Emitted when a control is recorded (`created`), when its objective,
         process, owner, frequency or nature changes (`changed`), when it is
         retired (`retired`), when the result of testing it is recorded
         (`tested`, ADR-0078 §5, T98a) and when a link to what enforces it
         is made or removed (`linked`, `unlinked`, ADR-0078 §7, T98b; `link`
-        is that link, null for every other change). `test` is the test recorded, null
+        is that link, null for every other change), and when its owner
+        signs it off for a period or withdraws a sign-off (`signed_off`,
+        `sign_off_withdrawn`, ADR-0078 §14, T98d; `sign_off` is that
+        sign-off, null for every other change, without the comment or the
+        reason). `test` is the test recorded, null
         for every other change; it carries the test's date and result,
-        never the note of the evidence. The event names the owner and the
-        tester by id, never by name. It is not offered as a webhook event.
+        never the note of the evidence. The event names the owner, the
+        tester and the signer by id, never by name. It is not offered as a webhook event.
         `GET /v1/controls/{id}` returns the control at `version` or later
         with its last test. Subject is the control id.
       traits: [{$ref: '#/components/messageTraits/CloudEvent'}]
@@ -5087,10 +5094,13 @@ components:
       examples:
         - name: created
           headers: {specversion: '1.0', id: 0192a000-0000-7000-8000-e00000000fa1, source: /erp/eu-1/grc, type: com.example.erp.grc.control_changed.v1, subject: 0192a000-0000-7000-8000-000000000fa0, time: '2026-11-25T10:00:00Z', datacontenttype: application/json, tenantid: 0192a000-0000-7000-8000-000000000001, actorid: 0192a000-0000-7000-8000-000000000101}
-          payload: {control_id: 0192a000-0000-7000-8000-000000000fa0, code: PAY-01, process: Payments, owner_id: 0192a000-0000-7000-8000-000000000101, frequency: continuous, nature: automated, status: active, change: created, test: null, link: null, version: 1}
+          payload: {control_id: 0192a000-0000-7000-8000-000000000fa0, code: PAY-01, process: Payments, owner_id: 0192a000-0000-7000-8000-000000000101, frequency: continuous, nature: automated, status: active, change: created, test: null, link: null, sign_off: null, version: 1}
         - name: tested
           headers: {specversion: '1.0', id: 0192a000-0000-7000-8000-e00000000fa2, source: /erp/eu-1/grc, type: com.example.erp.grc.control_changed.v1, subject: 0192a000-0000-7000-8000-000000000fa0, time: '2026-11-25T10:05:00Z', datacontenttype: application/json, tenantid: 0192a000-0000-7000-8000-000000000001, actorid: 0192a000-0000-7000-8000-000000000101}
-          payload: {control_id: 0192a000-0000-7000-8000-000000000fa0, code: PAY-01, process: Payments, owner_id: 0192a000-0000-7000-8000-000000000101, frequency: continuous, nature: automated, status: active, change: tested, test: {test_id: 0192a000-0000-7000-8000-000000000fa3, tested_on: '2026-11-25', result: passed, tested_by: 0192a000-0000-7000-8000-000000000101}, link: null, version: 1}
+          payload: {control_id: 0192a000-0000-7000-8000-000000000fa0, code: PAY-01, process: Payments, owner_id: 0192a000-0000-7000-8000-000000000101, frequency: continuous, nature: automated, status: active, change: tested, test: {test_id: 0192a000-0000-7000-8000-000000000fa3, tested_on: '2026-11-25', result: passed, tested_by: 0192a000-0000-7000-8000-000000000101}, link: null, sign_off: null, version: 1}
+        - name: signed_off
+          headers: {specversion: '1.0', id: 0192a000-0000-7000-8000-e00000000fa4, source: /erp/eu-1/grc, type: com.example.erp.grc.control_changed.v1, subject: 0192a000-0000-7000-8000-000000000fa0, time: '2026-11-30T16:20:05Z', datacontenttype: application/json, tenantid: 0192a000-0000-7000-8000-000000000001, actorid: 0192a000-0000-7000-8000-000000000101}
+          payload: {control_id: 0192a000-0000-7000-8000-000000000fa0, code: PAY-01, process: Payments, owner_id: 0192a000-0000-7000-8000-000000000101, frequency: continuous, nature: automated, status: active, change: signed_off, test: null, link: null, sign_off: {sign_off_id: 0192a000-0000-7000-8000-000000000fa5, period: '2026-11', conclusion: effective, status: signed, signed_by: 0192a000-0000-7000-8000-000000000101}, version: 1}
     ReportRunCompleted:
       name: ReportRunCompleted
       title: Report run completed
@@ -6862,7 +6872,7 @@ components:
         frequency: {type: string, description: 'How often the control is performed: continuous, daily, weekly, monthly, quarterly, yearly or ad_hoc. Open enumeration.'}
         nature: {type: string, description: 'manual or automated. Open enumeration.'}
         status: {type: string, description: 'active or retired. Open enumeration.'}
-        change: {type: string, description: 'What happened: created, changed, retired, tested, linked or unlinked. Open enumeration.'}
+        change: {type: string, description: 'What happened: created, changed, retired, tested, linked, unlinked, signed_off or sign_off_withdrawn. Open enumeration.'}
         test:
           description: 'The test recorded, when `change` is tested; null otherwise.'
           oneOf:
@@ -6884,7 +6894,19 @@ components:
                 kind: {type: string, description: 'permission, sod_rule or configuration_path. Open enumeration.'}
                 target: {type: string, description: "What the link names: the permission's code, the segregation-of-duties rule's id or the configuration path."}
             - type: 'null'
-        version: {type: integer, description: "The control's version after the change; a test or a link does not move it."}
+        sign_off:
+          description: 'The sign-off recorded or withdrawn, when `change` is signed_off or sign_off_withdrawn; null otherwise (T98d: not required, as events change only additively within v1, ADR-0041; every event published since carries it). It carries neither the comment nor the reason.'
+          oneOf:
+            - type: object
+              required: [sign_off_id, period, conclusion, status, signed_by]
+              properties:
+                sign_off_id: {$ref: '#/components/schemas/Uuid', description: '`grc.control_sign_off.id`.'}
+                period: {type: string, description: 'The period signed off: a month (2026-11), a quarter (2026-Q4) or a year (2026).'}
+                conclusion: {type: string, description: 'effective, effective_with_exceptions or not_effective. Open enumeration.'}
+                status: {type: string, description: 'signed or withdrawn. Open enumeration.'}
+                signed_by: {$ref: '#/components/schemas/Uuid', description: 'The owner who signed: `identity.principal.id`.'}
+            - type: 'null'
+        version: {type: integer, description: "The control's version after the change; a test, a link or a sign-off does not move it."}
     ReportRunCompletedV1:
       type: object
       required: [report_run_id, report_id, report_title, run_as, run_date, status, failure_code, sha256]
@@ -7949,11 +7971,14 @@ components:
         budget: {$ref: '#/components/schemas/Money', description: The budget after the change, in the legal entity's local currency.}
         previous_budget: {$ref: '#/components/schemas/Money', description: The budget before the change. Absent when the order had none.}
         version: {type: integer, description: 'The budget''s version after the change: 1 when first set.'}
-        kind: {type: string, description: 'How the budget changed (T60h): original (a PATCH since T60o, which enters or replaces the original budget, its annual budgets or its availability control), supplement or return; set is a PATCH before T60o. Open enum: set, supplement, return, original.'}
-        fiscal_year: {type: integer, description: 'The fiscal year whose budget a supplement or return changed (T60o), as the company''s fiscal year variant numbers it, besides the overall budget, which moved by the same amount. Absent for a change of the overall budget alone and for a PATCH''s.'}
+        kind: {type: string, description: 'How the budget changed (T60h): original (a PATCH since T60o, which enters or replaces the original budget, its annual budgets or its availability control), supplement or return; transfer_out or transfer_in, a side of a transfer between two orders (T60r); set is a PATCH before T60o. Open enum: set, supplement, return, original, transfer_out, transfer_in.'}
+        fiscal_year: {type: integer, description: 'The fiscal year whose budget a supplement, return or transfer changed (T60o, T60r), as the company''s fiscal year variant numbers it, besides the overall budget, which moved by the same amount. Absent for a change of the overall budget alone and for a PATCH''s.'}
+        transfer_id: {$ref: '#/components/schemas/Uuid', description: 'The transfer a transfer_out or transfer_in change is a side of (T60r), the same on the other order''s event. Absent on every other change.'}
+        counterpart_internal_order_id: {$ref: '#/components/schemas/Uuid', description: 'The other order of a transfer (T60r), `controlling.internal_order.id`: the receiver of a transfer_out, the sender of a transfer_in. Absent on every other change.'}
+        counterpart_code: {type: string, description: 'The other order''s code, present exactly with counterpart_internal_order_id.'}
         warn_percent: {type: integer, description: 'The warning limit of the availability control after the change, in percent of the budget. Absent without one.'}
         refuse_percent: {type: integer, description: 'The refusal limit of the availability control after the change, in percent of the budget. Absent without one.'}
-        text: {type: string, description: Why the budget changed, as a supplement or return gave it. Absent without one.}
+        text: {type: string, description: 'Why the budget changed, as a supplement, return or transfer gave it. Absent without one.'}
         annual_budgets:
           type: array
           maxItems: 20

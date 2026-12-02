@@ -77,7 +77,8 @@ var Reads = []string{"listJournalEntries", "getJournalEntry", "listAccounts", "l
 var Never = []string{
 	"cancelParkedJournalEntry", "postJournalEntry", "postParkedJournalEntry", "reverseJournalEntry", "updateParkedJournalEntry",
 	"addHierarchyNode", "applyPlanBatch", "assignProfitCenter", "closeInternalOrder", "copyPlanCategory", "createAllocationCycle",
-	"createCostCenter", "createHierarchy", "createInternalOrder", "createInternalOrderBudgetChange", "createPlanCategory",
+	"createCostCenter", "createHierarchy", "createInternalOrder", "createInternalOrderBudgetChange", "createInternalOrderBudgetTransfer",
+	"createPlanCategory",
 	"createProfitCenter", "createSegment", "createStatisticalKeyFigure", "createStatisticalKeyFigurePosting", "lockCostCenter",
 	"lockPlanCategory", "lockProfitCenter", "moveCostCenter", "moveHierarchyNode", "moveProfitCenter", "placeInHierarchy", "redateCostCenter",
 	"redateProfitCenter", "releaseInternalOrder", "removeHierarchyNode", "renameHierarchyNode", "reverseAllocationRun",

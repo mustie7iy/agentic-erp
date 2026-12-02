@@ -8540,7 +8540,7 @@ paths:
       tags:
         - controlling
       summary: List the changes of an internal order's budget
-      description: "The versions of one internal order's budget (ADR-0064 §3, T60h), latest first: each change with its kind (`original` by `PATCH /v1/internal-orders/{id}/budget`, `set` for such a change before T60o, `supplement` or `return` by `POST`, with the `fiscal_year` of a year's), the budget before and after it, the availability control and the annual budgets (T60m) after it, its text, who made it and when. A change is never changed or removed. Changes made before T60h are not kept, so a budget's history may start after its version 1. An order of a legal entity the caller cannot act in is answered as missing (404). Sortable by: `version`."
+      description: "The versions of one internal order's budget (ADR-0064 §3, T60h), latest first: each change with its kind (`original` by `PATCH /v1/internal-orders/{id}/budget`, `set` for such a change before T60o, `supplement` or `return` by `POST`, with the `fiscal_year` of a year's, `transfer_out` or `transfer_in` by `POST /v1/internal-orders/{id}/budget-transfers` with the transfer and the other order, T60r), the budget before and after it, the availability control and the annual budgets (T60m) after it, its text, who made it and when. A change is never changed or removed. Changes made before T60h are not kept, so a budget's history may start after its version 1. An order of a legal entity the caller cannot act in is answered as missing (404). Sortable by: `version`."
       x-permission: controlling.order.read
       x-problem-codes:
         - request.invalid_order_by
@@ -8608,6 +8608,66 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/InternalOrderBudgetChange"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "412":
+          $ref: "#/components/responses/PreconditionFailed"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "428":
+          $ref: "#/components/responses/PreconditionRequired"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+  "/v1/internal-orders/{id}/budget-transfers":
+    post:
+      operationId: createInternalOrderBudgetTransfer
+      tags:
+        - controlling
+      summary: Transfer budget from an internal order to another
+      description: "Transfers an amount of an internal order's budget to another order of the same legal entity (T60r, ADR-0064 As built T60r): the order of the path sends it, `receiving_internal_order_id` receives it, both in one transaction or neither. The sender's budget is lowered as a return lowers it and refused as a return is refused: never below the order's actual costs, the debits less the credits of the leading ledger's lines naming it over every fiscal year, nor below zero, nor, for an order with annual budgets, below their total (409 `controlling.order_budget_return_too_large`, naming what may be transferred). The receiver's budget is raised as a supplement raises it. With `fiscal_year` the year's budget of each order moves by the amount and its overall budget with it, so the years stay within it: both orders need annual budgets for that (409 `controlling.order_budget_annual_missing`, naming the order), the sender's year is never taken below the order's actual costs in that fiscal year nor below zero (409 `controlling.order_budget_return_too_large`), and the receiver's year without a budget of its own is given its first while its budget holds fewer than 20 years (422 `controlling.order_budget_invalid` on `fiscal_year`). Both orders need a budget set first (409 `controlling.order_budget_missing`, naming the order). The receiver is another order of the sender's legal entity, whose local currency both budgets are in (422 `controlling.order_budget_invalid` on `receiving_internal_order_id`, code `unknown` for an order that does not exist or that the caller cannot act in, `other_legal_entity`, or `same_order`). The amount is positive and in the legal entity's local currency (422 `controlling.order_budget_invalid` on `amount.amount` or `amount.currency`, and on `amount.amount` for a transfer after which either budget's supplements, returns or transfers would add up beyond the largest amount). `If-Match` is the sending budget's version as `GET /v1/internal-orders/{id}/budget` gave it (412 otherwise); both orders are read under row locks taken in the orders' id order, so of two changes at one version the second is refused and two transfers between the same orders in opposite directions wait for each other. Each order's budget gains one new version, a change of kind `transfer_out` for the sender and `transfer_in` for the receiver, each naming the transfer and the other order, kept in its history (`GET /v1/internal-orders/{id}/budget-changes`) with an optional text, audited on its order and published as InternalOrderBudgetChanged; the answer's `ETag` is the sending budget's new version. The availability controls are kept as they are, and so are the annual budgets for a transfer of the overall budgets alone. Changed directly by permission, with no approval request; the sender's check reads the actual costs, so the caller also needs `ledger.entry.read`. An order of the path of a legal entity the caller cannot act in is answered as missing (404). Agents may not change a budget."
+      x-permission: controlling.order.budget
+      x-also-permissions:
+        - ledger.entry.read
+      x-agent: false
+      x-problem-codes:
+        - controlling.order_budget_annual_missing
+        - controlling.order_budget_invalid
+        - controlling.order_budget_missing
+        - controlling.order_budget_return_too_large
+        - request.version_mismatch
+      parameters:
+        - $ref: "#/components/parameters/Id"
+        - $ref: "#/components/parameters/IfMatch"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        description: The transfer.
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/InternalOrderBudgetTransferCreate"
+      responses:
+        "201":
+          description: "The transfer: the change of each order's budget, the sending budget's new version as `ETag`."
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+            Idempotent-Replayed:
+              $ref: "#/components/headers/IdempotentReplayed"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/InternalOrderBudgetTransfer"
         "400":
           $ref: "#/components/responses/BadRequest"
         "401":
@@ -21115,7 +21175,7 @@ paths:
       tags:
         - grc
       summary: List the control library
-      description: "The tenant's control library (ADR-0078 §2-§4, T98a): each control as `getControl` gives it, with its owner's name and its last test. Filtered by process (the exact text), by status, by owner and by the result of the last test: `last_result=passed` or `failed` gives the controls whose last test had that result, `last_result=none` those never tested. Sortable by: `code` (default)."
+      description: "The tenant's control library (ADR-0078 §2-§4, T98a): each control as `getControl` gives it, with its owner's name, its last test, its latest sign-off and whether it is signed off for its current period (ADR-0078 §14, T98d). Filtered by process (the exact text), by status, by owner, by the result of the last test: `last_result=passed` or `failed` gives the controls whose last test had that result, `last_result=none` those never tested; and by `current_period_signed_off`: `false` gives the controls not signed off for their current period, the owners' sign-offs still to come. Sortable by: `code` (default)."
       x-permission: grc.control.read
       x-problem-codes:
         - request.invalid_order_by
@@ -21158,6 +21218,12 @@ paths:
               - passed
               - failed
               - none
+        - name: current_period_signed_off
+          in: query
+          required: false
+          description: "Only the controls signed off (`true`) or not signed off (`false`) for their current period: the month, quarter or year of the database's date today that the control's frequency gives (`current_period`)."
+          schema:
+            type: boolean
         - $ref: "#/components/parameters/PageSize"
         - $ref: "#/components/parameters/PageToken"
         - $ref: "#/components/parameters/OrderBy"
@@ -21232,7 +21298,7 @@ paths:
       tags:
         - grc
       summary: Get a control
-      description: "One control of the library (ADR-0078 §2, T98a) with its owner's name and its last test: the test with the latest test date, the one recorded last among several of one date; absent while the control was never tested. Every test is read with `listControlTests`."
+      description: "One control of the library (ADR-0078 §2, T98a) with its owner's name and its last test: the test with the latest test date, the one recorded last among several of one date; absent while the control was never tested. Every test is read with `listControlTests`. It also gives the control's current sign-off period and whether its owner signed it off for that period, and its latest sign-off (ADR-0078 §14, T98d); every sign-off is read with `listControlSignOffs`."
       x-permission: grc.control.read
       x-problem-codes: []
       parameters:
@@ -21568,6 +21634,168 @@ paths:
           $ref: "#/components/responses/NotFound"
         "409":
           $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "428":
+          $ref: "#/components/responses/PreconditionRequired"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+  "/v1/controls/{id}/sign-offs":
+    get:
+      operationId: listControlSignOffs
+      tags:
+        - grc
+      summary: List a control's sign-offs
+      description: "The sign-offs of one control by its owner (ADR-0078 §14, T98d), the latest period first and, among the sign-offs of one period, the one signed last first; withdrawn sign-offs are kept and listed with their reason, who withdrew them and when. Filtered by status. Sortable by: `period_start` (default, descending)."
+      x-permission: grc.control.read
+      x-problem-codes:
+        - request.invalid_order_by
+        - request.invalid_page_size
+        - request.invalid_page_token
+      parameters:
+        - $ref: "#/components/parameters/Id"
+        - name: status
+          in: query
+          required: false
+          description: Only the sign-offs in this status.
+          schema:
+            type: string
+            description: "Status of a control's sign-off. Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1."
+            x-extensible-enum:
+              - signed
+              - withdrawn
+        - $ref: "#/components/parameters/PageSize"
+        - $ref: "#/components/parameters/PageToken"
+        - $ref: "#/components/parameters/OrderBy"
+      responses:
+        "200":
+          description: One page of the control's sign-offs.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ControlSignOffPage"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+    post:
+      operationId: createControlSignOff
+      tags:
+        - grc
+      summary: Sign a control off for a period
+      description: "The control's owner signs an active control off for a period (ADR-0078 §14, T98d): the period, a conclusion (`effective`, `effective_with_exceptions` or `not_effective`) and a comment. Only the person the control names as its owner signs it (403 `grc.not_control_owner`); the operation needs `grc.control.write` besides. The period is the one the control's frequency gives: a month (`2026-11`) for a control performed continuously, daily, weekly or monthly, a quarter (`2026-Q4`) for a quarterly one, a year (`2026`) for a yearly or ad hoc one (422 `grc.sign_off_period_mismatch` naming `period` otherwise, with the form expected); the current period (`current_period` on the control) or an earlier one, never a period that has not started by the database's date today (422 `grc.sign_off_period_in_future`). One sign-off stands per control and period (409 `grc.control_signed_off`): it is replaced only by withdrawing it with a reason (`withdrawControlSignOff`) and signing again. The comment is a text, not white space alone, and a conclusion the contract does not list is refused (422 `request.validation_failed`, naming the field). A retired control is not signed off (409 `grc.control_retired`). The control's version does not move. An audit record and ControlChanged (`signed_off`) are written with it; neither carries the comment. Human-only (`x-agent: false`): a sign-off is the owner's statement, and an agent's monitoring result never signs a control off."
+      x-permission: grc.control.write
+      x-agent: false
+      x-problem-codes:
+        - grc.control_retired
+        - grc.control_signed_off
+        - grc.not_control_owner
+        - grc.sign_off_period_in_future
+        - grc.sign_off_period_mismatch
+        - request.validation_failed
+      parameters:
+        - $ref: "#/components/parameters/Id"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        description: The sign-off to record.
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ControlSignOffCreate"
+      responses:
+        "201":
+          description: "Created; the sign-off."
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+            Idempotent-Replayed:
+              $ref: "#/components/headers/IdempotentReplayed"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ControlSignOff"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "428":
+          $ref: "#/components/responses/PreconditionRequired"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+  "/v1/controls/{id}/sign-offs/{sign_off_id}:withdraw":
+    post:
+      operationId: withdrawControlSignOff
+      tags:
+        - grc
+      summary: Withdraw a control's sign-off
+      description: "Withdraws a sign-off of an active control (ADR-0078 §14, T98d), once (409 `grc.sign_off_withdrawn` after), at the sign-off's version (`If-Match`, the ETag `createControlSignOff` answered and the `version` the sign-off shows), with the reason, a text not white space alone (422 `request.validation_failed`, naming `reason`). Only the person the control names as its owner now withdraws it (403 `grc.not_control_owner`); the operation needs `grc.control.write` besides. Nothing is deleted (04 §4.3): the sign-off is kept as `withdrawn` with the reason, who withdrew it and when, and the control's period can be signed off again. A retired control's sign-offs stay as they are (409 `grc.control_retired`). A sign-off of another control is not found (404). The control's version does not move. An audit record on the control and ControlChanged (`sign_off_withdrawn`) are written with it; neither carries the reason. Human-only (`x-agent: false`)."
+      x-permission: grc.control.write
+      x-agent: false
+      x-problem-codes:
+        - grc.control_retired
+        - grc.control_signed_off
+        - grc.not_control_owner
+        - grc.sign_off_withdrawn
+        - request.validation_failed
+        - request.version_mismatch
+      parameters:
+        - $ref: "#/components/parameters/Id"
+        - name: sign_off_id
+          in: path
+          required: true
+          description: Control sign-off identifier (UUIDv7).
+          schema:
+            type: string
+            format: uuid
+          example: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5e21"
+        - $ref: "#/components/parameters/IfMatch"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        description: Why the sign-off is withdrawn.
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ControlSignOffWithdrawal"
+      responses:
+        "200":
+          description: The sign-off after withdrawControlSignOff.
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+            Idempotent-Replayed:
+              $ref: "#/components/headers/IdempotentReplayed"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ControlSignOff"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "412":
+          $ref: "#/components/responses/PreconditionFailed"
         "422":
           $ref: "#/components/responses/Unprocessable"
         "428":
@@ -41139,7 +41367,7 @@ paths:
       tags:
         - analytics
       summary: Run a semantic analytics query
-      description: "Answers governed metrics (the semantic model in the active configuration version's `analytics` section, `semantic.yaml` until a change request adds one; metric definitions change only through change requests), broken down by its dimensions and filtered on them, for the companies the principal may read. A query names metrics and dimensions, never SQL. It is answered from the analytical store when the tenant's store was found current within the freshness target and no earlier than `as_of`, else from the database; `source` and `as_of` say which (ADR-0044). The database answers through the API's own reads as the caller, so a metric over data the caller may not read is 403 as that read is, and the store answers only a caller who holds the permissions of those reads; the cash actuals (metric `actual`, ADR-0051 §11) are read as `getCashActuals` classifies them, with `cash.forecast.read`, and name no supplier, so a query of them alone needs no `partner.supplier.read`; so are the forecast's metrics (`forecast_lag_0`, `forecast_lag_7`, `forecast_lag_30`, ADR-0051 §6), each value date's flows as the company's snapshot taken that many days before it kept them (its daily snapshot, else the last taken on demand that day; at document level, blocked suppliers' flows left out), so a week or a month adds days of different snapshots, unlike `getLiquidityForecastVariance`, which compares one snapshot over its period, each flow's source the dimension `flow_source`; and so are the forecast's variance and accuracy (`variance_lag_N`, `absolute_variance_lag_N`, `absolute_forecast_lag_N`, `accuracy_lag_N` for N of 0, 7 and 30, ADR-0051 §11), in cells of a company's value date, currency and liquidity item compared as that report compares them (days passed, of a snapshot taken the lag before): the accuracy is 1 less the weighted absolute percentage error, the cells' absolute variances over their absolute forecasts, rounded as that report's `variance_percent` first, so one cell's is 100% less its `variance_percent`, and null where nothing was forecast; actuals adding up to more than an amount can hold are 422 `cash.amount_too_large`. The sales metrics (`order_intake`, `billed_value`, `billing_document_count`, T91a) are the net amounts of the items of confirmed sales orders by order date and of posted billing documents by billing date, each in its document's currency and never converted, by the customer's number (`customer`) and name (`customer_name`), the item key (`item_key`) and `currency`; a draft order and a billing document not posted are not counted. They are read as `listSalesOrders` and `listBillingDocuments` list them, so they need `sales.order.read` and `sales.billing.read` both, and, since they name customers, `partner.supplier.read` as the vendors' names do. The spend metrics (`spend`, `spend_under_contract`, `spend_off_contract`, `off_contract_share`, T91b) are the net amounts of the items of posted supplier invoices by posting date, less those of posted credit memos (a subsequent debit adds, a subsequent credit reduces; a document parked, on hold, rejected, cancelled or reversed is not counted), each in its document's currency and never converted, by `vendor` and `vendor_name`, `account` and `account_name`, `cost_center` (its code), `contract` (the document number of the contract the item's purchase order was made on) and `currency`; an item on a purchase order has the order item's account and cost center, and is under contract when the order was made on a contract, while an item on no order, or on an order made on no contract, is off contract; `off_contract_share` is the part off contract over spend, null where there is none. They are read as `listSupplierInvoices`, `listPurchaseOrders`, `listContracts` and `listCostCenters` list them, so they need `payables.invoice.read`, `procurement.order.read`, `procurement.contract.read` and `ledger.cost_center.read`, with `partner.supplier.read` and `ledger.account.read` for the names. The stock metrics (`stock_value`, `stock_quantity`, ADR-0044 As built, inventory metrics) are the valuated stock of materials as it is now, each material's valuation in a plant (stock in transit to the plant included) as `listMaterialValuations` lists it: its value in the company's local currency and its quantity in the material's base unit, by `plant` (its code, unique within its company), `material` (its number), `material_description`, `material_group`, `currency` or `unit`; they are no period's figures, so they are not broken down or filtered by date. They need `inventory.valuation.read` and, for the materials' groups, `materials.material.read`. A quantity is never added to one in another unit: each quantity cell names its `unit`. A tenant without a configuration is 409 `config.not_bootstrapped`. A query the semantic layer refuses (an unknown metric or dimension, a filter it cannot apply, amounts of two currencies or quantities of two units summed) is 422 `analytics.invalid_query`; too many queries answering at once on the server is 503 `analytics.busy` with `Retry-After`. The result is JSON (`format=json`, the default) or an Excel workbook (`format=xlsx`, T95d, ADR-0076 §8): one sheet, a header row of the columns' names, a money measure followed by its currency's column (`<name>_currency`) and a quantity measure by its unit's (`<name>_unit`) as `getReportRun`'s CSV has them, then a row per result row; a measure is a number written from its exact decimal, with as many decimals shown as it has digits, and every other cell is text, never a formula. A result cut at the rows a query answers (`truncated`) is not written as a workbook, which could not say so (422 `analytics.result_truncated`: narrow the query or give it a `limit`). A format the contract does not list is 422 `request.validation_failed`. Changes nothing: agents of any autonomy level may run it."
+      description: "Answers governed metrics (the semantic model in the active configuration version's `analytics` section, `semantic.yaml` until a change request adds one; metric definitions change only through change requests), broken down by its dimensions and filtered on them, for the companies the principal may read. A query names metrics and dimensions, never SQL. It is answered from the analytical store when the tenant's store was found current within the freshness target and no earlier than `as_of`, else from the database; `source` and `as_of` say which (ADR-0044). The database answers through the API's own reads as the caller, so a metric over data the caller may not read is 403 as that read is, and the store answers only a caller who holds the permissions of those reads; the cash actuals (metric `actual`, ADR-0051 §11) are read as `getCashActuals` classifies them, with `cash.forecast.read`, and name no supplier, so a query of them alone needs no `partner.supplier.read`; so are the forecast's metrics (`forecast_lag_0`, `forecast_lag_7`, `forecast_lag_30`, ADR-0051 §6), each value date's flows as the company's snapshot taken that many days before it kept them (its daily snapshot, else the last taken on demand that day; at document level, blocked suppliers' flows left out), so a week or a month adds days of different snapshots, unlike `getLiquidityForecastVariance`, which compares one snapshot over its period, each flow's source the dimension `flow_source`; and so are the forecast's variance and accuracy (`variance_lag_N`, `absolute_variance_lag_N`, `absolute_forecast_lag_N`, `accuracy_lag_N` for N of 0, 7 and 30, ADR-0051 §11), in cells of a company's value date, currency and liquidity item compared as that report compares them (days passed, of a snapshot taken the lag before): the accuracy is 1 less the weighted absolute percentage error, the cells' absolute variances over their absolute forecasts, rounded as that report's `variance_percent` first, so one cell's is 100% less its `variance_percent`, and null where nothing was forecast; actuals adding up to more than an amount can hold are 422 `cash.amount_too_large`. The sales metrics (`order_intake`, `billed_value`, `billing_document_count`, T91a) are the net amounts of the items of confirmed sales orders by order date and of posted billing documents by billing date, each in its document's currency and never converted, by the customer's number (`customer`) and name (`customer_name`), the item key (`item_key`) and `currency`; a draft order and a billing document not posted are not counted. They are read as `listSalesOrders` and `listBillingDocuments` list them, so they need `sales.order.read` and `sales.billing.read` both, and, since they name customers, `partner.supplier.read` as the vendors' names do. The open order metrics (`open_order_value`, `order_backlog`, T91c) are what is not yet delivered of the items of confirmed sales orders as they are now: an item's net value less the share of its delivered quantity, as a billing document bills that share, in its order's currency and never converted, by the day it is due (its order's requested delivery date, else its order date) as `fiscal_year`, `fiscal_quarter` and `fiscal_month`, `customer`, `customer_name`, `item_key` and `currency`; `order_backlog` is the part past due, its day before the company's date in the company's time zone as of the answer (`getLegalEntityToday`), which `past_due` breaks `open_order_value` down by; a draft or cancelled order, an item removed from its order and an item delivered in full are not counted, and the due day does not advance `data_through`. They are read as `listSalesOrders` lists the confirmed orders, so they need `sales.order.read`, with `partner.supplier.read` for the customers' names and `tenancy.org.read` for the company's date. The spend metrics (`spend`, `spend_under_contract`, `spend_off_contract`, `off_contract_share`, T91b) are the net amounts of the items of posted supplier invoices by posting date, less those of posted credit memos (a subsequent debit adds, a subsequent credit reduces; a document parked, on hold, rejected, cancelled or reversed is not counted), each in its document's currency and never converted, by `vendor` and `vendor_name`, `account` and `account_name`, `cost_center` (its code), `contract` (the document number of the contract the item's purchase order was made on) and `currency`; an item on a purchase order has the order item's account and cost center, and is under contract when the order was made on a contract, while an item on no order, or on an order made on no contract, is off contract; `off_contract_share` is the part off contract over spend, null where there is none. They are read as `listSupplierInvoices`, `listPurchaseOrders`, `listContracts` and `listCostCenters` list them, so they need `payables.invoice.read`, `procurement.order.read`, `procurement.contract.read` and `ledger.cost_center.read`, with `partner.supplier.read` and `ledger.account.read` for the names. The stock metrics (`stock_value`, `stock_quantity`, ADR-0044 As built, inventory metrics) are the valuated stock of materials as it is now, each material's valuation in a plant (stock in transit to the plant included) as `listMaterialValuations` lists it: its value in the company's local currency and its quantity in the material's base unit, by `plant` (its code, unique within its company), `material` (its number), `material_description`, `material_group`, `currency` or `unit`; they are no period's figures, so they are not broken down or filtered by date. They need `inventory.valuation.read` and, for the materials' groups, `materials.material.read`. A quantity is never added to one in another unit: each quantity cell names its `unit`. A tenant without a configuration is 409 `config.not_bootstrapped`. A query the semantic layer refuses (an unknown metric or dimension, a filter it cannot apply, amounts of two currencies or quantities of two units summed) is 422 `analytics.invalid_query`; too many queries answering at once on the server is 503 `analytics.busy` with `Retry-After`. The result is JSON (`format=json`, the default) or an Excel workbook (`format=xlsx`, T95d, ADR-0076 §8): one sheet, a header row of the columns' names, a money measure followed by its currency's column (`<name>_currency`) and a quantity measure by its unit's (`<name>_unit`) as `getReportRun`'s CSV has them, then a row per result row; a measure is a number written from its exact decimal, with as many decimals shown as it has digits, and every other cell is text, never a formula. A result cut at the rows a query answers (`truncated`) is not written as a workbook, which could not say so (422 `analytics.result_truncated`: narrow the query or give it a `limit`). A format the contract does not list is 422 `request.validation_failed`. Changes nothing: agents of any autonomy level may run it."
       x-permission: analytics.query.run
       x-autonomy: read
       x-problem-codes:
@@ -55742,10 +55970,10 @@ components:
           readOnly: true
         budget:
           $ref: "#/components/schemas/Money"
-          description: "The budget: one overall amount for the order, zero or more; the current budget, its original with the supplements added and the returns taken off (T60o). Absent while it was never set."
+          description: "The budget: one overall amount for the order, zero or more; the current budget, its original with the supplements added and the returns taken off (T60o), and the transfers in added and the transfers out taken off (T60r). Absent while it was never set."
         original:
           $ref: "#/components/schemas/Money"
-          description: "The original budget (T60o): the overall amount `PATCH /v1/internal-orders/{id}/budget` last entered, from which `supplements` and `returns` count; `budget` is `original` plus `supplements` less `returns`. Absent while the budget was never set."
+          description: "The original budget (T60o): the overall amount `PATCH /v1/internal-orders/{id}/budget` last entered, from which `supplements`, `returns`, `transfers_in` and `transfers_out` count; `budget` is `original` plus `supplements` less `returns` plus `transfers_in` less `transfers_out`. Absent while the budget was never set."
           readOnly: true
         supplements:
           $ref: "#/components/schemas/Money"
@@ -55754,6 +55982,14 @@ components:
         returns:
           $ref: "#/components/schemas/Money"
           description: "What the returns since the original was entered took off the overall budget (T60o), those of the overall budget and those of a fiscal year's, which lower it too; zero without any. Absent while the budget was never set."
+          readOnly: true
+        transfers_in:
+          $ref: "#/components/schemas/Money"
+          description: "What transfers from other orders (`POST /v1/internal-orders/{id}/budget-transfers` naming this order as the receiver, T60r) added to the overall budget since the original was entered, of the overall budget and of a fiscal year's; zero without any. Absent while the budget was never set."
+          readOnly: true
+        transfers_out:
+          $ref: "#/components/schemas/Money"
+          description: "What transfers to other orders (T60r) took off the overall budget since the original was entered, of the overall budget and of a fiscal year's; zero without any. Absent while the budget was never set."
           readOnly: true
         actual:
           $ref: "#/components/schemas/Money"
@@ -55817,6 +56053,12 @@ components:
           returns:
             amount: "500.00"
             currency: EUR
+          transfers_in:
+            amount: "0.00"
+            currency: EUR
+          transfers_out:
+            amount: "0.00"
+            currency: EUR
           actual:
             amount: "1500.00"
             currency: EUR
@@ -55840,6 +56082,8 @@ components:
         - original
         - supplements
         - returns
+        - transfers_in
+        - transfers_out
         - actual
         - remaining
         - exceeded
@@ -55851,7 +56095,7 @@ components:
           readOnly: true
         budget:
           $ref: "#/components/schemas/Money"
-          description: "The year's budget, zero or more; zero for a year in which the order has an actual but no budget of its own. The year's current budget: its original with the year's supplements added and its returns taken off (T60o)."
+          description: "The year's budget, zero or more; zero for a year in which the order has an actual but no budget of its own. The year's current budget: its original with the year's supplements added and its returns taken off (T60o), and its transfers in added and its transfers out taken off (T60r)."
           readOnly: true
         original:
           $ref: "#/components/schemas/Money"
@@ -55864,6 +56108,14 @@ components:
         returns:
           $ref: "#/components/schemas/Money"
           description: "What the year's returns took off since its original was given (T60o); zero without any."
+          readOnly: true
+        transfers_in:
+          $ref: "#/components/schemas/Money"
+          description: "What transfers of the year's budget from other orders added since its original was given (T60r); zero without any."
+          readOnly: true
+        transfers_out:
+          $ref: "#/components/schemas/Money"
+          description: "What transfers of the year's budget to other orders took off since its original was given (T60r); zero without any."
           readOnly: true
         actual:
           $ref: "#/components/schemas/Money"
@@ -55901,6 +56153,12 @@ components:
             amount: "2000.00"
             currency: EUR
           returns:
+            amount: "0.00"
+            currency: EUR
+          transfers_in:
+            amount: "0.00"
+            currency: EUR
+          transfers_out:
             amount: "0.00"
             currency: EUR
           actual:
@@ -56061,17 +56319,33 @@ components:
           readOnly: true
         kind:
           type: string
-          description: "`original` (T60o: a change by `PATCH /v1/internal-orders/{id}/budget`, which enters or replaces the original budget, its annual budgets or its availability control alone), `supplement` or `return` (`POST /v1/internal-orders/{id}/budget-changes`, of the overall budget or, with `fiscal_year`, of a year's). `set` is a `PATCH`'s change made before T60o, which the budget's read counts as `original` does; the history is never rewritten. Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1."
+          description: "`original` (T60o: a change by `PATCH /v1/internal-orders/{id}/budget`, which enters or replaces the original budget, its annual budgets or its availability control alone), `supplement` or `return` (`POST /v1/internal-orders/{id}/budget-changes`, of the overall budget or, with `fiscal_year`, of a year's), `transfer_out` or `transfer_in` (T60r: the sending or the receiving order's side of `POST /v1/internal-orders/{id}/budget-transfers`, naming `transfer_id` and the other order). `set` is a `PATCH`'s change made before T60o, which the budget's read counts as `original` does; the history is never rewritten. Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1."
           x-extensible-enum:
             - set
             - supplement
             - return
             - original
+            - transfer_out
+            - transfer_in
           readOnly: true
         fiscal_year:
           type: integer
           format: int32
-          description: "The fiscal year whose budget a supplement or return changed (T60o), besides the overall budget. Absent for a change of the overall budget alone and for an `original` or `set` change."
+          description: "The fiscal year whose budget a supplement, return or transfer changed (T60o, T60r), besides the overall budget. Absent for a change of the overall budget alone and for an `original` or `set` change."
+          readOnly: true
+        transfer_id:
+          type: string
+          format: uuid
+          description: "The transfer a `transfer_out` or `transfer_in` change is a side of (T60r), the same on the other order's change. Absent on every other change."
+          readOnly: true
+        counterpart_internal_order_id:
+          type: string
+          format: uuid
+          description: "The other order of a transfer (T60r): the receiver of a `transfer_out`, the sender of a `transfer_in` (`GET /v1/internal-orders/{id}`). Absent on every other change."
+          readOnly: true
+        counterpart_internal_order_code:
+          type: string
+          description: "The other order's code, present exactly with `counterpart_internal_order_id`."
           readOnly: true
         budget_before:
           $ref: "#/components/schemas/Money"
@@ -56083,7 +56357,7 @@ components:
           readOnly: true
         change:
           $ref: "#/components/schemas/Money"
-          description: "How much the overall budget moved: the budget after less the budget before (the whole budget when there was none); positive for a supplement, negative for a return, zero when only the availability control changed. A fiscal year's supplement or return moves its year's budget by the same amount."
+          description: "How much the overall budget moved: the budget after less the budget before (the whole budget when there was none); positive for a supplement or a transfer in, negative for a return or a transfer out, zero when only the availability control changed. A fiscal year's supplement, return or transfer moves its year's budget by the same amount."
           readOnly: true
         availability_control:
           $ref: "#/components/schemas/InternalOrderAvailabilityControl"
@@ -56097,7 +56371,7 @@ components:
           readOnly: true
         text:
           type: string
-          description: "Why the budget changed, as the supplement or return gave it. Absent on a change without one."
+          description: "Why the budget changed, as the supplement, return or transfer gave it (a transfer's on both of its changes). Absent on a change without one."
           readOnly: true
         created_at:
           type: string
@@ -56129,6 +56403,92 @@ components:
           text: Second exhibition hall booked
           created_at: "2026-11-17T10:00:00Z"
           created_by: "0192a000-0000-7000-8000-000000000101"
+    InternalOrderBudgetTransferCreate:
+      type: object
+      description: "A transfer of an amount of the order's budget, overall or of one fiscal year's, to another order of its legal entity (T60r)."
+      required:
+        - receiving_internal_order_id
+        - amount
+      properties:
+        receiving_internal_order_id:
+          type: string
+          format: uuid
+          description: "The order that receives the amount: another order of the sending order's legal entity (`GET /v1/internal-orders/{id}`)."
+        fiscal_year:
+          type: integer
+          format: int32
+          minimum: 1900
+          maximum: 2999
+          description: "The fiscal year whose budget is transferred, as the company's fiscal year variant numbers it: the sender's year's budget and the receiver's of the same year move by the amount, and each overall budget with it. Only for budgets that both have annual budgets (409 `controlling.order_budget_annual_missing`). Absent: the overall budgets alone."
+        amount:
+          $ref: "#/components/schemas/Money"
+          description: "The amount transferred, positive, in the legal entity's local currency."
+        text:
+          type: string
+          minLength: 1
+          maxLength: 200
+          description: "Why the budget is transferred, kept with both changes."
+      additionalProperties: false
+      examples:
+        - receiving_internal_order_id: "0192a000-0000-7000-8000-000000000c02"
+          amount:
+            amount: "1500.00"
+            currency: EUR
+          text: Stand moved to the second hall
+    InternalOrderBudgetTransfer:
+      type: object
+      description: "A transfer of budget between two internal orders of one legal entity (T60r): the change of each order's budget it made."
+      required:
+        - sending
+        - receiving
+      properties:
+        sending:
+          $ref: "#/components/schemas/InternalOrderBudgetChange"
+          description: "The sending order's change, of kind `transfer_out`: its budget's new version."
+        receiving:
+          $ref: "#/components/schemas/InternalOrderBudgetChange"
+          description: "The receiving order's change, of kind `transfer_in`: its budget's new version."
+      examples:
+        - sending:
+            id: "0192a000-0000-7000-8000-000000000c31"
+            internal_order_id: "0192a000-0000-7000-8000-000000000c01"
+            version: 4
+            kind: transfer_out
+            transfer_id: "0192a000-0000-7000-8000-000000000c30"
+            counterpart_internal_order_id: "0192a000-0000-7000-8000-000000000c02"
+            counterpart_internal_order_code: STAND-26
+            budget_before:
+              amount: "22500.00"
+              currency: EUR
+            budget:
+              amount: "21000.00"
+              currency: EUR
+            change:
+              amount: "-1500.00"
+              currency: EUR
+            text: Stand moved to the second hall
+            created_at: "2026-11-18T10:00:00Z"
+            created_by: "0192a000-0000-7000-8000-000000000101"
+          receiving:
+            id: "0192a000-0000-7000-8000-000000000c32"
+            internal_order_id: "0192a000-0000-7000-8000-000000000c02"
+            version: 2
+            kind: transfer_in
+            transfer_id: "0192a000-0000-7000-8000-000000000c30"
+            counterpart_internal_order_id: "0192a000-0000-7000-8000-000000000c01"
+            counterpart_internal_order_code: TRADEFAIR-26
+            budget_before:
+              amount: "3000.00"
+              currency: EUR
+            budget:
+              amount: "4500.00"
+              currency: EUR
+            change:
+              amount: "1500.00"
+              currency: EUR
+            text: Stand moved to the second hall
+            created_at: "2026-11-18T10:00:00Z"
+            created_by: "0192a000-0000-7000-8000-000000000101"
     InternalOrderBudgetChangePage:
       type: object
       description: One page of an internal order budget's changes.
@@ -74056,7 +74416,7 @@ components:
       allOf:
         - $ref: "#/components/schemas/AuditFields"
         - type: object
-          required: [code, objective, process, owner_id, owner_name, frequency, nature, status, framework_references]
+          required: [code, objective, process, owner_id, owner_name, frequency, nature, status, framework_references, current_period, current_period_signed_off]
           properties:
             code: {type: string, description: "The tenant's code of the control, unique in the library.", readOnly: true}
             objective: {type: string, description: "What the control is to achieve."}
@@ -74078,6 +74438,9 @@ components:
               readOnly: true
             framework_references: {type: array, items: {type: string}, description: "The tenant's own references to a framework it names, in the order it gave them; empty when it gave none. No framework's text or numbering is shipped."}
             last_test: {$ref: "#/components/schemas/ControlTest", description: "The control's last test: the one with the latest test date, the one recorded last among several of one date. Absent while the control was never tested."}
+            current_period: {type: string, pattern: "^[0-9]{4}(-(0[1-9]|1[0-2])|-Q[1-4])?$", description: "The period the control is signed off for now (ADR-0078 §14): the month (`2026-11`), quarter (`2026-Q4`) or year (`2026`) of the database's date today, by the control's frequency: a month for a control performed continuously, daily, weekly or monthly, a quarter for a quarterly one, a year for a yearly or ad hoc one.", readOnly: true}
+            current_period_signed_off: {type: boolean, description: "Whether a sign-off of the control's owner stands for `current_period`.", readOnly: true}
+            last_sign_off: {$ref: "#/components/schemas/ControlSignOff", description: "The control's latest sign-off that stands (not withdrawn): the one whose period starts latest, the one signed last among several whose periods start on the same day. Absent while none stands."}
       examples:
         - id: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5e01"
           version: 1
@@ -74104,6 +74467,22 @@ components:
             tested_by: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d08"
             tested_by_name: Carla Controller
             created_at: "2026-11-25T14:10:42Z"
+          current_period: "2026-11"
+          current_period_signed_off: true
+          last_sign_off:
+            id: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5e21"
+            control_id: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5e01"
+            control_code: PAY-01
+            period: "2026-11"
+            period_start: "2026-11-01"
+            period_end: "2026-11-30"
+            conclusion: effective
+            comment: "Every run of November released by another person than its proposer; tested 25 Nov."
+            status: signed
+            signed_by: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d08"
+            signed_by_name: Carla Controller
+            signed_at: "2026-11-30T16:20:05Z"
+            version: 1
     ControlPage:
       type: object
       description: One page of the control library.
@@ -74312,6 +74691,85 @@ components:
           type: array
           items: {$ref: "#/components/schemas/ControlTest"}
           description: The tests on this page.
+        next_page_token: {type: string, maxLength: 2048, description: "Opaque cursor for the next page; absent on the last page."}
+    ControlSignOffCreate:
+      type: object
+      description: "Sign a control off for a period. The signer is the caller, the control's owner."
+      required: [period, conclusion, comment]
+      additionalProperties: false
+      properties:
+        period: {type: string, pattern: "^[0-9]{4}(-(0[1-9]|1[0-2])|-Q[1-4])?$", description: "The period signed off, in the form the control's frequency gives (its `current_period`'s): a month (`2026-11`), a quarter (`2026-Q4`) or a year (`2026`); the current period or an earlier one."}
+        conclusion:
+          type: string
+          description: "The owner's conclusion on the control in the period. Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1."
+          x-extensible-enum: [effective, effective_with_exceptions, not_effective]
+        comment: {type: string, minLength: 1, maxLength: 2000, description: "The owner's comment: what the conclusion rests on, and the exceptions found."}
+      examples:
+        - period: "2026-11"
+          conclusion: effective
+          comment: "Every run of November released by another person than its proposer; tested 25 Nov."
+    ControlSignOffWithdrawal:
+      type: object
+      description: "Withdraw a control's sign-off."
+      required: [reason]
+      additionalProperties: false
+      properties:
+        reason: {type: string, minLength: 1, maxLength: 1000, description: "Why the sign-off is withdrawn."}
+      examples:
+        - reason: A run released by its proposer was found after the sign-off.
+    ControlSignOff:
+      type: object
+      description: "A control signed off by its owner for a period (grc, ADR-0078 §14). It is withdrawn once, with a reason, and never deleted."
+      required: [id, control_id, control_code, period, period_start, period_end, conclusion, comment, status, signed_by, signed_by_name, signed_at, version]
+      properties:
+        id: {type: string, format: uuid, description: "Identifier (UUIDv7).", readOnly: true}
+        control_id: {type: string, format: uuid, description: "The control signed off (`GET /v1/controls/{id}`).", readOnly: true}
+        control_code: {type: string, description: "The control's code.", readOnly: true}
+        period: {type: string, description: "The period signed off: a month (`2026-11`), a quarter (`2026-Q4`) or a year (`2026`).", readOnly: true}
+        period_start: {type: string, format: date, description: "The period's first day.", readOnly: true}
+        period_end: {type: string, format: date, description: "The period's last day.", readOnly: true}
+        conclusion:
+          type: string
+          description: "The owner's conclusion. Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1."
+          x-extensible-enum: [effective, effective_with_exceptions, not_effective]
+          readOnly: true
+        comment: {type: string, description: "The owner's comment.", readOnly: true}
+        status:
+          type: string
+          description: "`signed`, or `withdrawn` for good (`withdrawControlSignOff`). Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1."
+          x-extensible-enum: [signed, withdrawn]
+          readOnly: true
+        signed_by: {type: string, format: uuid, description: "The control's owner who signed it off (`GET /v1/principals/{id}`).", readOnly: true}
+        signed_by_name: {type: string, description: "The signer's name, as it is now.", readOnly: true}
+        signed_at: {type: string, format: date-time, description: "When it was signed off (UTC).", readOnly: true}
+        withdrawal_reason: {type: string, description: "Why it was withdrawn; absent while it stands.", readOnly: true}
+        withdrawn_by: {type: string, format: uuid, description: "Who withdrew it (`GET /v1/principals/{id}`); absent while it stands.", readOnly: true}
+        withdrawn_by_name: {type: string, description: "The name of who withdrew it, as it is now; absent while it stands.", readOnly: true}
+        withdrawn_at: {type: string, format: date-time, description: "When it was withdrawn (UTC); absent while it stands.", readOnly: true}
+        version: {type: integer, format: int32, minimum: 1, description: "The sign-off's version, the ETag `withdrawControlSignOff` takes; a withdrawal moves it.", readOnly: true}
+      examples:
+        - id: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5e21"
+          control_id: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5e01"
+          control_code: PAY-01
+          period: "2026-11"
+          period_start: "2026-11-01"
+          period_end: "2026-11-30"
+          conclusion: effective
+          comment: "Every run of November released by another person than its proposer; tested 25 Nov."
+          status: signed
+          signed_by: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d08"
+          signed_by_name: Carla Controller
+          signed_at: "2026-11-30T16:20:05Z"
+          version: 1
+    ControlSignOffPage:
+      type: object
+      description: One page of a control's sign-offs.
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: {$ref: "#/components/schemas/ControlSignOff"}
+          description: The sign-offs on this page.
         next_page_token: {type: string, maxLength: 2048, description: "Opaque cursor for the next page; absent on the last page."}
     RiskCreate:
       type: object
