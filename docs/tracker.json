@@ -1156,9 +1156,16 @@
         "c": []
        },
        {
+        "s": "D",
+        "t": "An AR accountant reads a customer's account statement in a company over a period: per document currency the balance brought forward (the items open the day before), the period's debits and credits and the closing balance (the items open on its last day), each beside its figure in the company's currency, and the period's lines by posting date, each still open with its net due date and each closed with its clearing's entry",
+        "r": "T75p · docs/design/adr/0063-accounts-receivable.md As built T75p · migration 000554 (ledger.reversal_by_reversal_entry) · GET /v1/customer-account-statement · receivables.invoice.read · internal/receivables/account_statement.go · ledger.OpenItems.ReceivableHistory, ReceivableLine.OpenOn (internal/ledger/receivable_statement.go) · TestAccountStatement, TestAccountStatementAcrossCurrencies, TestAccountStatementReversalBeforeItsOriginal, TestAccountStatementPages, TestReceivableHistory, TestCustomerAccountStatementBudget · walkthrough step_incoming_payment",
+        "src": "split:T75b · adr:ADR-0063",
+        "c": []
+       },
+       {
         "s": "T",
-        "t": "later: customer open item variants: reversal through the document, changing or cancelling a draft, parked invoices and approval, the customer account statement, down payments received, attachments and custom fields, sending e-invoices, taking customer open items over from SAP (after 1 December 2026: depth phase, not to be picked up before)",
-        "r": "docs/design/plan-breadth-week1.md §T75b, Later · invoices created by billing are T79b (docs/design/plan-breadth-week2.md §T79b), as that paragraph says of week 2",
+        "t": "later: customer open item variants: reversal through the document, changing or cancelling a draft, parked invoices and approval, the customer account statement sent to the customer as a document (PDF or e-mail, none for the pilot, PO 2026-11-04), a balance confirmation with the customer's reply, statements for a group of customers or a head office, interest on the statement, down payments received, attachments and custom fields, sending e-invoices, taking customer open items over from SAP (after 1 December 2026: depth phase, not to be picked up before)",
+        "r": "docs/design/plan-breadth-week1.md §T75b, Later · invoices created by billing are T79b (docs/design/plan-breadth-week2.md §T79b), as that paragraph says of week 2 · the statement as a read is T75p (ADR-0063 As built T75p)",
         "src": "po:2026-11-10 · design:03 §3.16",
         "c": []
        }

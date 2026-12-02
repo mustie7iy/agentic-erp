@@ -1746,3 +1746,110 @@ residuals' write-offs and the dispute write-offs post to as well. Built:
   `TestDiscountKeysValid`. Walkthrough step 156: the DZ entry's net lines
   are on 6800, which UAE pack 2026.10 brought in step 41, and 6850 keeps
   the payment differences.
+
+### T75p The customer account statement (migration 000554)
+An item of "later: customer open item variants" (plan-breadth-week1.md
+§T75b, Later; the depth phase, lane brief of 2 December 2026): an AR
+accountant reads one customer's account statement in one company over a
+period, `GET /v1/customer-account-statement?legal_entity_id&customer_id&from&to`,
+as SAP's periodic account statement (F.27) and the line item display
+(FBL5N) list a customer's items (from memory, not checked against a
+source: the specialist list). It is computed on read and stored nowhere.
+
+- **One read** (`ledger.OpenItems.ReceivableHistory`,
+  `internal/ledger/receivable_statement.go`): every customer line of the
+  customer on the company's customer reconciliation accounts of the
+  leading ledger posted by `to`, open or closed, with the day it was
+  closed (its clearing's date or its entry's reversal's posting date, the
+  earlier) and the clearing that holds it. A first version read the
+  opening and closing balances with `ReceivableOn` and the period with two
+  more queries; over the budget's 100,000 items of one customer it took a
+  median of 6.6 s, four passes over the same lines, so the lines are read
+  once and `ReceivableLine.OpenOn` applies `ReceivableOn`'s rule to each
+  (posted on or before the day, not closed by then). Each line's clearing
+  and reversal are looked up by key one line at a time (`LATERAL`): as
+  joins, the planner, expecting few lines of one partner, scanned the
+  tenant's clearings once per line. The reversal a line's entry is, is
+  found by a new index on `ledger.reversal`'s reversal entry
+  (`reversal_by_reversal_entry`, migration 000554, built concurrently),
+  `ledger.reversal`'s key being the original's;
+  `TestReceivableHistory` holds that the two agree on every day of a
+  month with a clearing, a reversal and a reversal dated before its
+  original.
+- **Balances** per document currency (`balances`, by code), never added
+  across currencies: the opening balance is the customer's lines open on
+  the day before `from` and the closing balance those open on `to`; no
+  balance is stored and no money rule is added. Between them are the
+  period's debits and credits, the sums of its lines by sign.
+  Each figure stands beside its figure in the company's currency
+  (`_lc`), as `GET /v1/open-items` gives each item's `amount_lc`.
+- **Lines:** every customer line posted from `from` to `to`, cleared or
+  not, by posting date, journal entry and
+  line, with its entry's document type, number, reference and special
+  G/L indicator; each still open on `to` with its net due date
+  (`ReceivableItem.NetDueDate`, the aging's rule: without terms, its
+  document date), each closed by then with the clearing that closed it
+  (`cleared_on`, the clearing's journal entry by year, id and number; a
+  clearing dated after `to` is not shown).
+  A clearing entry's own lines (a manual clearing's offsets, a payment's
+  customer line) are lines like any other.
+- **Why the lines add up** (`receivable_statement.go`'s package comment):
+  a line moves its currency's balance on its posting date and leaves it
+  on the day it is closed, the day ReceivableOn stops reading it;
+  the lines one clearing or one reversal closes net to zero in their
+  currency (`clearingLines`, `clearReversal`), so the opening balance plus
+  the lines is the closing balance. Two cases need more: a clearing
+  across currencies (T75n: a receipt in GBP clears an invoice in EUR) nets
+  to zero only in the company's currency, so per clearing entry and
+  currency what it closed of the customer's items is a line of its own,
+  negated (`kind` `clearing`: the statement sums the lines whose clearing
+  is dated in the period per clearing entry and currency and keeps the
+  sums that are not nothing); and a reversal the
+  ledger dated before its original leaves the pair open on no day (T75l),
+  so neither line is a movement on any day and both are left out
+  (the read's `before_original`). The tests check opening + debits + credits
+  = closing, in both currencies, on every statement they read
+  (`balanced`).
+- **Paging, freshness:** the lines in cursor pages (the cursor the last
+  line's date, entry, line and currency), the balances the whole
+  period's on every page, as the aging's totals are; a token is good only
+  for the same company, customer and period. Neither an ETag nor an
+  `as_of`: the aging, its neighbour computed on read, has neither.
+- **Decided by default:** (1) the permission is
+  `receivables.invoice.read`, the AR aging's: every operation's
+  permission is its own context's (the contract's tags and permissions
+  agree throughout), and the ledger's `GET /v1/open-items` under
+  `ledger.entry.read` lists every partner's items, not a customer's
+  statement; agents holding it may read the statement as they read the
+  aging (no `x-agent: false`), no write is added, so no agent's never
+  list changes, and no agent's tool list is extended in this step; (2)
+  the customer is named by number and name through
+  `partner.Payees.Names`, the name masked for a customer whose personal
+  data is blocked to a caller who may not read it (ADR-0079 §11), as the
+  aging names its rows; an id that is no business partner is 422
+  `request.reference_not_found` naming `customer_id`, and a partner
+  without items in the company has a statement without balances or lines;
+  (3) the period: `to` not before `from`, both in the years 1900 to 2999,
+  the aging's key date's range (422 `request.validation_failed` naming
+  the field); no maximum length and a `to` after today read as they are,
+  the items posted by now, as the aging reads any key date in those
+  years and the AR lists filter posting dates without a bound: one
+  customer's items are what the read is bounded by; (4) a line's
+  `document_type` is its entry's two-letter code (DR, DG, DZ, AB, SA),
+  not a kind of our own; (5) a line of amount zero counts as a debit
+  (or a credit by its local amount), so every line is on one side; (6)
+  sums out of range are 422 `receivables.amount_too_large`, the aging's
+  code.
+- **Not built (the leaf's remainder):** the statement sent to the
+  customer as a document (PDF or e-mail; none for the pilot, PO
+  2026-11-04), a balance confirmation with the customer's reply,
+  statements for a group of customers or a head office, interest.
+- **Budget:** `TestCustomerAccountStatementBudget` holds the read to the
+  aging's 3 s over its 100,000 items, all of one customer, posted on 1
+  March and half cleared on 15 July by a hundred clearings, from March to
+  July: every line read once, sorted and summed; measured at the default
+  scale under load 6: median 1.47 s, p95 1.54 s.
+- Walkthrough step 54 (`step_incoming_payment`): after the payment,
+  Ruth reads Northwind's statement for the month: CAD 0.00 brought
+  forward, the invoice of 1,595.05 and the payment's line, both cleared by
+  the payment's entry, 0.00 at the end.

@@ -4871,6 +4871,40 @@ type Handler interface {
 	//
 	// GET /v1/me
 	GetCurrentPrincipal(ctx context.Context) (GetCurrentPrincipalRes, error)
+	// GetCustomerAccountStatement implements getCustomerAccountStatement operation.
+	//
+	// The account statement of one customer in one company over a period, `from` to `to` (T75p, ADR-0063
+	// As built), as SAP's periodic account statement (F.27) lists a customer's items (from memory, not
+	// checked against a source): computed on read from the ledger's customer items of the leading ledger,
+	// the items `GET /v1/receivables-aging` ages, and stored nowhere. Per document currency (`balances`,
+	// by currency code; amounts in different currencies are never added together): the opening balance,
+	// the items open on the day before `from`, as the aging with `open_on` `key_date` reads them on that
+	// day; the period's debits and credits, the lines below; and the closing balance, the items open on
+	// `to`; the opening balance plus the debits and the credits is the closing balance, in the document
+	// currency and in the company's (`currency`), whose figure stands beside each, as `GET /v1/open-items`
+	// gives each item's `amount_lc`. `balances` are those of the whole period on every page, and name
+	// every currency with a balance or a line. `items` are the period's lines in posting date order (then
+	// by journal entry and line), in cursor pages: each customer line posted from `from` to `to` (`kind`
+	// `item`: an invoice, a credit memo, a debit memo, a payment's line, a clearing's, a manual or
+	// migrated entry's), cleared or not, with its document type and number, its amount in its document
+	// currency and in the company's, whether it is still open on `to` and, if it is, its net due date (an
+	// item posted without payment terms is due on its document date, as the aging takes it), or else the
+	// clearing that closed it by then (`cleared_on`, the clearing's journal entry). A clearing dated in
+	// the period that settled items in one currency against items in another (a receipt in another
+	// currency than the invoices it paid, T75n) is a line of its own in each currency (`kind` `clearing`,
+	// dated on the clearing date, naming its journal entry): what it closed of the customer's items in
+	// that currency, negated, so the currency's balance adds up. A reversal the ledger dated before its
+	// original nets to nothing on any day and is left out with its original. The company must be one the
+	// caller may act in (422 `request.reference_not_found` naming `legal_entity_id`), the customer a
+	// business partner (422 `request.reference_not_found` naming `customer_id`): a partner without items
+	// in the company has a statement without balances or lines. The customer's name is masked for a
+	// customer whose personal data is blocked, unless the caller may read it, as in the aging. `to` is not
+	// before `from`, both in the years 1900 to 2999 (422 `request.validation_failed` naming the field); a
+	// period of any length and a `to` after today are read as they are, the items posted by now. The page
+	// token is good only for the same company, customer and period.
+	//
+	// GET /v1/customer-account-statement
+	GetCustomerAccountStatement(ctx context.Context, params GetCustomerAccountStatementParams) (GetCustomerAccountStatementRes, error)
 	// GetCustomerContact implements getCustomerContact operation.
 	//
 	// One contact with a customer (ADR-0065 As built, T76g) with its company's code and name, its
