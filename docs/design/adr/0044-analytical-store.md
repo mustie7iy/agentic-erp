@@ -1843,7 +1843,9 @@ no new money rule. Decisions:
   of `open_orders`, figures in "not vacuous"), `TestOpenOrdersBudget`;
   shipping `TestOpenOrdersAfterCloseShort` (batch 106F's integration: a
   delivery issued in part and closed short leaves the rest it held open,
-  by the database path's facts).
+  by the database path's facts) and `TestOpenOrdersOfACreditBlock`
+  (batch 105F's credit block: a blocked confirmed order is open; rejected
+  through `rejectCreditBlock` it is cancelled and leaves the open orders).
 
 **Steps.** T55a this ADR and the dataset contract; T55b the snapshot
 migration, extractor and Parquet writer for journal lines; T55c the other

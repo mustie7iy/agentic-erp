@@ -1961,6 +1961,10 @@ types beside supplements and returns.
   are right on both versions; the figures are read from the history
   (`budgetfigures.go`), so the new version's read is right again as soon
   as it serves. Nothing is written wrongly, so nothing is repaired.
+- **Typed orders** (T60q, batch 105F; checked in batch 106F's
+  integration): an order of a type sends and receives a transfer as an
+  untyped one, read through `orderInCompany` with its type
+  (`TestTypedOrdersTransferABudget`).
 - **People only.** `x-agent: false` and on the controlling agent's never
   list (`createInternalOrderBudgetTransfer`); the permission is the
   supplement's and return's, `controlling.order.budget`, with
