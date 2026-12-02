@@ -158,7 +158,9 @@ func TestCatalogItemPriceRefused(t *testing.T) {
 
 // TestCatalogItemPriceOfAContractItem (T84e, T84c): an item a contract
 // item prices takes a new price only at that item's price, and none once
-// the contract is no longer active, as on loading.
+// the contract is no longer active, as on loading; a requisition from it
+// takes the contract's amount on either side of the new price's first
+// day (batch 110S).
 func TestCatalogItemPriceOfAContractItem(t *testing.T) {
 	e := setupIn2026(t)
 	active := e.contract(t, e.Supplier.String(), "")
@@ -170,6 +172,15 @@ func TestCatalogItemPriceOfAContractItem(t *testing.T) {
 		t.Errorf("the refusal: got %s, want it to name the contract item", detail)
 	}
 	_, tag := e.Must(201, "POST", path+"/prices", priceBody("2026-06-16", "5.00"), `"1"`)
+	tomorrow := e.onDay(t, "2026-06-16")
+	for day, x := range map[string]env{"2026-06-15": e, "2026-06-16": tomorrow} {
+		t.Run("a requisition on "+day, func(t *testing.T) {
+			r := x.requisition(t, items(x.fromCatalog(id(paper), "2", "")), "")
+			if got := fmt.Sprint(r["requisition_date"], " ", firstItem(t, r)["unit_price"].(map[string]any)["amount"], " ", r["contract_id"]); got != day+" 5.00 "+id(active) {
+				t.Errorf("got %s, want %s 5.00 at the contract item's price, under contract %s", got, day, id(active))
+			}
+		})
+	}
 	e.act(t, "/v1/contracts/"+id(active), "terminate", `{"reason": "Supplier left"}`)
 	e.Problem(422, "procurement.invalid_contract", "POST", path+"/prices", priceBody("2026-06-20", "5.00"), tag)
 }
