@@ -28602,9 +28602,13 @@ type CollectionWorklistCustomer struct {
 	// When the customer's last contact was (`createCustomerContact`, T76g): its latest by `contacted_at`;
 	// absent when it was never contacted.
 	LastContactedAt OptDateTime `json:"last_contacted_at"`
-	// The outcome of that contact; absent when the customer was never contacted. Open enumeration: clients
-	// must accept and preserve values not listed here; values may be added within /v1.
+	// The outcome of that contact, one of the tenant's contact outcomes (T76k); absent when the customer
+	// was never contacted. Open enumeration: clients must accept and preserve values not listed here;
+	// values may be added within /v1.
 	LastContactOutcome OptString `json:"last_contact_outcome"`
+	// That outcome's name as the contact recorded it (`outcome_name`, T76k); absent with
+	// `last_contact_outcome`.
+	LastContactOutcomeName OptString `json:"last_contact_outcome_name"`
 	// That contact's resubmission date, on or before the key date (a customer whose last contact's
 	// resubmission date is after the key date is not listed); absent when it set none.
 	ResubmissionDate OptDate `json:"resubmission_date"`
@@ -28697,6 +28701,11 @@ func (s *CollectionWorklistCustomer) GetLastContactedAt() OptDateTime {
 // GetLastContactOutcome returns the value of LastContactOutcome.
 func (s *CollectionWorklistCustomer) GetLastContactOutcome() OptString {
 	return s.LastContactOutcome
+}
+
+// GetLastContactOutcomeName returns the value of LastContactOutcomeName.
+func (s *CollectionWorklistCustomer) GetLastContactOutcomeName() OptString {
+	return s.LastContactOutcomeName
 }
 
 // GetResubmissionDate returns the value of ResubmissionDate.
@@ -28797,6 +28806,11 @@ func (s *CollectionWorklistCustomer) SetLastContactedAt(val OptDateTime) {
 // SetLastContactOutcome sets the value of LastContactOutcome.
 func (s *CollectionWorklistCustomer) SetLastContactOutcome(val OptString) {
 	s.LastContactOutcome = val
+}
+
+// SetLastContactOutcomeName sets the value of LastContactOutcomeName.
+func (s *CollectionWorklistCustomer) SetLastContactOutcomeName(val OptString) {
+	s.LastContactOutcomeName = val
 }
 
 // SetResubmissionDate sets the value of ResubmissionDate.
@@ -42075,9 +42089,14 @@ type CustomerContact struct {
 	ContactedAt time.Time `json:"contacted_at"`
 	// Whom at the customer the collector spoke to; absent when not given.
 	ContactName OptString `json:"contact_name"`
-	// `reached`, `not_reached` or `left_message`. Open enumeration: clients must accept and preserve
-	// values not listed here; values may be added within /v1.
+	// The outcome's code: one of the tenant's contact outcomes when the contact was recorded (T76k), or
+	// `reached`, `not_reached` or `left_message` while it configured none. Open enumeration: clients must
+	// accept and preserve values not listed here; values may be added within /v1.
 	Outcome string `json:"outcome"`
+	// The outcome's name as the configuration gave it when the contact was recorded (T76k); for `reached`,
+	// `not_reached` and `left_message` recorded while the tenant configured no outcomes: `Reached`,
+	// `Not reached`, `Message left`.
+	OutcomeName string `json:"outcome_name"`
 	// What was said or agreed; absent when not given.
 	Note OptString `json:"note"`
 	// The date the customer is to be worked again; absent when none was set.
@@ -42159,6 +42178,11 @@ func (s *CustomerContact) GetContactName() OptString {
 // GetOutcome returns the value of Outcome.
 func (s *CustomerContact) GetOutcome() string {
 	return s.Outcome
+}
+
+// GetOutcomeName returns the value of OutcomeName.
+func (s *CustomerContact) GetOutcomeName() string {
+	return s.OutcomeName
 }
 
 // GetNote returns the value of Note.
@@ -42251,6 +42275,11 @@ func (s *CustomerContact) SetOutcome(val string) {
 	s.Outcome = val
 }
 
+// SetOutcomeName sets the value of OutcomeName.
+func (s *CustomerContact) SetOutcomeName(val string) {
+	s.OutcomeName = val
+}
+
 // SetNote sets the value of Note.
 func (s *CustomerContact) SetNote(val OptString) {
 	s.Note = val
@@ -42277,9 +42306,11 @@ type CustomerContactCreate struct {
 	ContactedAt time.Time `json:"contacted_at"`
 	// Whom at the customer the collector spoke to or wrote to; absent when nobody was reached by name.
 	ContactName OptString `json:"contact_name"`
-	// `reached`: the collector spoke to the customer; `not_reached`: nobody answered; `left_message`: a
-	// message was left. Open enumeration: clients must accept and preserve values not listed here; values
-	// may be added within /v1.
+	// The code of one of the tenant's active contact outcomes (`collections.contact_outcomes` in the
+	// active configuration, `GET /v1/config-versions`; T76k). While it configures none: `reached`, the
+	// collector spoke to the customer; `not_reached`, nobody answered; `left_message`, a message was left.
+	// Open enumeration: clients must accept and preserve values not listed here; values may be added
+	// within /v1.
 	Outcome string `json:"outcome"`
 	// What was said or agreed.
 	Note OptString `json:"note"`

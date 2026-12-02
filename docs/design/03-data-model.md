@@ -5466,8 +5466,14 @@ erDiagram
 - `collections.customer_contact` (T76g, migration 000366): a
   collector's contact with a customer, by its number
   (`customer_contact_customer_number_check`), at `contacted_at`, with an
-  outcome of `reached`, `not_reached` or `left_message`
-  (`customer_contact_outcome_check`), whom at the customer and a note,
+  outcome of `reached`, `not_reached` or `left_message`, or from T76k
+  (migrations 000545, 000546) any code of the tenant's configured
+  outcomes, lower case letters, digits and underscores up to 40
+  (`customer_contact_outcome_check`), and the outcome's name as the
+  configuration gave it then (`outcome_name`, more than white space and
+  at most 60 characters, `customer_contact_outcome_name_check`), which
+  only `reached`, `not_reached` and `left_message` go without, read by
+  their fixed names (`customer_contact_outcome_named`), whom at the customer and a note,
   each more than white space and at most 200 and 2,000 characters or
   absent (`customer_contact_contact_name_check`,
   `customer_contact_note_check`), and a resubmission date up to

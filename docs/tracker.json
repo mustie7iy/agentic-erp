@@ -3374,8 +3374,15 @@
         "c": []
        },
        {
+        "s": "D",
+        "t": "A tenant configures the outcomes a collector records a contact with (code, name, active) by a governed change; a contact names an active one (an unknown or retired outcome is refused) and keeps its code and name as recorded, which the contact and the worklist show; a tenant that configures none keeps reached, not_reached and left_message",
+        "r": "T76k · docs/design/plan-depth-2.md §coll, Later · db/migrations/000545, 000546 · collections.customer_contact.outcome_name · configuration collections.contact_outcomes · config.CollectionsTransitions · POST /v1/customer-contacts (collections.outcome_retired) · GET /v1/collection-worklist last_contact_outcome_name · walkthrough step_collection_contacts · ADR-0065 As built",
+        "src": "split:T76c · po:2026-11-10",
+        "c": []
+       },
+       {
         "s": "T",
-        "t": "later: collection worklist variants: strategies and priorities, promises in instalments, changed or withdrawn, contact outcomes from configuration, collection groups and the automatic distribution of customers among collectors (after 1 December 2026: depth phase, not to be picked up before)",
+        "t": "later: collection worklist variants: strategies and priorities, promises in instalments, changed or withdrawn, collection groups and the automatic distribution of customers among collectors (after 1 December 2026: depth phase, not to be picked up before)",
         "r": "docs/design/plan-breadth-week1.md §T76c, Later · docs/design/plan-depth-2.md §coll, Later",
         "src": "po:2026-11-10 · design:01 §1.2",
         "c": []

@@ -1901,19 +1901,24 @@ type Handler interface {
 	//
 	// Records a collector's contact with a customer of a company (ADR-0065 As built, T76g): when it was
 	// (`contacted_at`, not after now: 422 `collections.invalid_contact_time`), whom at the customer the
-	// collector spoke to (`contact_name`, optional), its `outcome` (an open enumeration: 422
-	// `collections.unknown_outcome` for a value the server does not know) and a `note`, and optionally a
+	// collector spoke to (`contact_name`, optional), its `outcome` and a `note`, and optionally a
 	// `resubmission_date`, after the company's today in its time zone and at most 2100-12-31 (422
 	// `collections.invalid_resubmission_date`). The company is one the caller may act in (422
 	// `request.reference_not_found` naming `legal_entity_id`), the customer a business partner of the
 	// tenant (422 `request.reference_not_found` naming `customer_id`). Texts of white space alone are
-	// refused (422 `request.validation_failed`). A customer's last contact is its latest by
-	// `contacted_at`: while that contact's resubmission date is after a worklist's key date, the customer
-	// is not on that worklist (`getCollectionWorklist`), so it reappears on its resubmission date; a later
-	// contact without a resubmission date brings it back at once. A contact is a record of what happened:
-	// it is not changed; a correction is a later contact. Recording one posts nothing and sends nothing.
-	// Audited. A retry with the same `Idempotency-Key` answers the contact recorded. Human-only
-	// (`x-agent: false`).
+	// refused (422 `request.validation_failed`). The outcome is one of the tenant's contact outcomes
+	// (T76k): those of the active configuration's `collections.contact_outcomes`
+	// (`GET /v1/config-versions`), changed by a governed change request, or, while it configures none,
+	// `reached`, `not_reached` and `left_message`; another value is 422 `collections.unknown_outcome` and
+	// a configured outcome retired (`active: false`) 422 `collections.outcome_retired`, each naming
+	// `outcome`. The contact keeps the outcome's code and its name (`outcome_name`) as they are when it is
+	// recorded, so a later change of the configuration changes no contact recorded before. A customer's
+	// last contact is its latest by `contacted_at`: while that contact's resubmission date is after a
+	// worklist's key date, the customer is not on that worklist (`getCollectionWorklist`), so it reappears
+	// on its resubmission date; a later contact without a resubmission date brings it back at once. A
+	// contact is a record of what happened: it is not changed; a correction is a later contact. Recording
+	// one posts nothing and sends nothing. Audited. A retry with the same `Idempotency-Key` answers the
+	// contact recorded. Human-only (`x-agent: false`).
 	//
 	// POST /v1/customer-contacts
 	CreateCustomerContact(ctx context.Context, req *CustomerContactCreate, params CreateCustomerContactParams) (CreateCustomerContactRes, error)

@@ -135,6 +135,7 @@ func (d Dependencies) check(ctx context.Context, tx pgx.Tx, base, proposed *conf
 	findings = append(findings, config.MaterialsTransitions(base, proposed)...)
 	findings = append(findings, config.MovementReasonTransitions(base, proposed)...)
 	findings = append(findings, config.SalesTransitions(base, proposed)...)
+	findings = append(findings, config.CollectionsTransitions(base, proposed)...)
 	companies, err := rangeCompanies(ctx, d.LegalEntities, proposed)
 	if err != nil {
 		return err
