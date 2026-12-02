@@ -135,6 +135,6 @@ func TestOpenOrdersAfterARejectedRest(t *testing.T) {
 		t.Errorf("the rest rejected: got %q, want nothing open", got)
 	}
 	if after := len(apitest.Published(t, e.Tenant, outbox.Event{Context: "sales", Name: "sales_order_changed"})); after != before+1 {
-		t.Errorf("sales_order_changed events: got %d after the rejection, want %d: the event marks the tenant due an extract", after, before+1)
+		t.Errorf("sales_order_changed events: got %d after the rejection, want %d: the event every sales change publishes, which the sales relay marks the tenant due by (extract.MarkChanged)", after, before+1)
 	}
 }
