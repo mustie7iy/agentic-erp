@@ -8,6 +8,7 @@ import (
 
 	"github.com/mustie7iy/agentic-erp/internal/app/apitest"
 	"github.com/mustie7iy/agentic-erp/internal/platform/outbox"
+	"github.com/mustie7iy/agentic-erp/internal/platform/pgtest"
 )
 
 // recount sends the document's items for a recount at its version, wanting
@@ -239,4 +240,24 @@ func TestRecountAndPostAtOnce(t *testing.T) {
 	default:
 		t.Errorf("a recount and a posting at once: got %s, want [200 412] counting or [412 200] posted", got)
 	}
+}
+
+// TestRecountAtTheLimit: an item counted maxCounts times (its recounts at
+// 98, the most count_item_recounts_check allows) is refused a recount on
+// its document (409 inventory.recount_limit, naming the item), its count
+// kept; a recount by a new document (S2d5) is still open to it.
+func TestRecountAtTheLimit(t *testing.T) {
+	e := countSetup(t)
+	e.post(t, "561", e.item("10", "EA", nil))
+	id := e.counted(t, []string{e.bracket}, "7")
+	pgtest.Unguarded(t, `UPDATE inventory.count_item SET recounts = 98 WHERE tenant_id = $1 AND count_document_id = $2 AND item_no = 1`, e.Tenant.ID, id)
+	got := e.recount(t, id, 409, 1)
+	if got["code"] != "inventory.recount_limit" || !strings.Contains(fmt.Sprint(got["detail"]), "Item 1 ") {
+		t.Errorf("a recount at the limit: got %v %v, want inventory.recount_limit naming item 1", got["code"], got["detail"])
+	}
+	d, _ := e.Must(200, "GET", counts+"/"+id, "", "")
+	if got := history(t, d); got != "1 #99 7 []" {
+		t.Errorf("the item after the refusal: got %s, want its 99th count kept", got)
+	}
+	e.recountDoc(t, id, 201, 1)
 }
