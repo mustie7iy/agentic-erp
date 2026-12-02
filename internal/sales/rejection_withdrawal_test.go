@@ -8,10 +8,12 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/mustie7iy/agentic-erp/api/gen"
 	"github.com/mustie7iy/agentic-erp/internal/app/apitest"
 	"github.com/mustie7iy/agentic-erp/internal/platform/pgtest"
+	"github.com/mustie7iy/agentic-erp/internal/platform/problem"
 )
 
 // withdrawing is the path of the withdrawal of an order item's rejection.
@@ -51,7 +53,9 @@ func TestOrderItemRejectionWithdrawn(t *testing.T) {
 	if x := e.exposed(t, e.customer); !strings.Contains(x, "1 order(s) 55.00 EUR") {
 		t.Errorf("exposure with the rest rejected: got %s, want 55.00 EUR open", x)
 	}
+	before := time.Now().Truncate(time.Second)
 	got, tag := e.Must(200, "POST", withdrawing(id), withdrawal(1, "The customer takes the rest after all"), e.version(t, id))
+	after := time.Now()
 	fields(t, got, map[string]any{"changes": float64(2), "complete": false, "status": "confirmed", "credit_block": "none"})
 	if n := amount(t, got, "net_amount"); n != "115.00 EUR" {
 		t.Errorf("net value: got %s, want 115.00 EUR, the 6 EA back", n)
@@ -66,8 +70,12 @@ func TestOrderItemRejectionWithdrawn(t *testing.T) {
 	if name, _ := it["rejection_withdrawn_by_name"].(string); name == "" {
 		t.Errorf("rejection_withdrawn_by_name: got %v, want the withdrawing person's name", it["rejection_withdrawn_by_name"])
 	}
-	if at, err := time.Parse(time.RFC3339, fmt.Sprint(it["rejection_withdrawn_at"])); err != nil || time.Since(at) > time.Hour {
-		t.Errorf("rejection_withdrawn_at: got %v, want now", it["rejection_withdrawn_at"])
+	at, err := time.Parse(time.RFC3339, fmt.Sprint(it["rejection_withdrawn_at"]))
+	if err != nil {
+		t.Fatalf("rejection_withdrawn_at: got %v, want a time: %v", it["rejection_withdrawn_at"], err)
+	}
+	if at.Before(before) || at.After(after) {
+		t.Errorf("rejection_withdrawn_at: got %s, want the request's time, between %s and %s", at, before, after)
 	}
 	page, _ := e.Must(200, "GET", "/v1/sales-orders/"+id+"/changes", "", "")
 	kept := items(t, page)[1]
@@ -90,8 +98,11 @@ func TestOrderItemRejectionWithdrawn(t *testing.T) {
 		t.Errorf("the withdrawal's audit: got %s, want %s", detail, want)
 	}
 	published := e.events(t, "sales_order_changed", "sales_order_id", id)
-	if last := published[len(published)-1]; len(published) != 4 || fmt.Sprint(last["changes"], " ", last["net_amount"]) != "2 map[amount:115.00 currency:EUR]" {
-		t.Errorf("SalesOrderChanged events: got %d, the last %v; want 4, the last with change 2 and 115.00 EUR", len(published), last)
+	if len(published) != 4 {
+		t.Fatalf("SalesOrderChanged events: got %d, want 4, created, confirmed, rejected and withdrawn", len(published))
+	}
+	if last := fmt.Sprint(published[3]["changes"], " ", published[3]["net_amount"]); last != "2 map[amount:115.00 currency:EUR]" {
+		t.Errorf("the withdrawal's SalesOrderChanged: got %s, want change 2 and 115.00 EUR", last)
 	}
 	for _, c := range []struct{ name, path, body, code, field string }{
 		{"withdrawn again", withdrawing(id), withdrawal(1, "Again"), "sales.order_item_rejection_withdrawn", "item_no"},
@@ -108,6 +119,48 @@ func TestOrderItemRejectionWithdrawn(t *testing.T) {
 	doc, _ := e.Must(201, "POST", billings, bill(id, ""), "")
 	if n := amount(t, doc, "net_amount"); n != "60.00 EUR" {
 		t.Errorf("the rest billed: got %s, want 60.00 EUR, 100.00 less the 40.00 billed", n)
+	}
+}
+
+// TestWithdrawnItemChangesAsAnyOther: an item whose rejection is
+// withdrawn, nothing of it billed, takes a new quantity as any item does,
+// kept as a change of kind changed; it is not removed, something of it
+// being delivered; once something of it is billed its quantity stays
+// (T78g).
+func TestWithdrawnItemChangesAsAnyOther(t *testing.T) {
+	e := setupRejecting(t)
+	id, today := e.confirmed(t, e.item(line{quantity: "10"}), e.item(line{}))
+	e.Must(201, "POST", deliveries(id), delivered(today, "1 4 EA"), "")
+	e.Must(200, "POST", changing(id), rejecting("", "1 PRICE"), e.version(t, id))
+	e.Must(200, "POST", withdrawing(id), withdrawal(1, "Taken after all"), e.version(t, id))
+	got, _ := e.Must(200, "POST", changing(id), changeBody("", itemChange("1 12 EA", "")), e.version(t, id))
+	if q := fmt.Sprintf("%s %s", quantity(t, items(t, got)[0], "quantity"), amount(t, items(t, got)[0], "net_amount")); q != "12 EA 120.00 EUR" {
+		t.Errorf("the withdrawn item changed: got %s, want 12 EA 120.00 EUR", q)
+	}
+	page, _ := e.Must(200, "GET", "/v1/sales-orders/"+id+"/changes", "", "")
+	if kinds := fmt.Sprint(items(t, items(t, page)[2])[0]["change"]); kinds != "changed" {
+		t.Errorf("change 3's item: got %s, want changed", kinds)
+	}
+	refused := e.In(t).Problem(422, "sales.order_item_delivered", "POST", changing(id), `{"removed_items": [1]}`, e.version(t, id))
+	if f := field(refused); f != "removed_items[0]" {
+		t.Errorf("a withdrawn item removed: field got %v, want removed_items[0]", f)
+	}
+	e.Must(201, "POST", billings, bill(id, ""), "")
+	refused = e.In(t).Problem(422, "sales.order_item_billed", "POST", changing(id), changeBody("", itemChange("1 11 EA", "")), e.version(t, id))
+	if f := field(refused); f != "items[0]" {
+		t.Errorf("a billed withdrawn item changed: field got %v, want items[0]", f)
+	}
+}
+
+// TestRejectionWithdrawalConstraint: the database's refusal of a
+// withdrawal whose item no longer holds what its rejection left it answers
+// 409 sales.order_item_changed_since_rejection; the handler reads the
+// figures under the order's lock, so it is reached only should the item
+// be changed outside the rules (T78g).
+func TestRejectionWithdrawalConstraint(t *testing.T) {
+	p := problem.From(&pgconn.PgError{Code: "23514", ConstraintName: "sales_order_item_rejection_withdrawn_figures"})
+	if p.Code != "sales.order_item_changed_since_rejection" || p.Status != 409 {
+		t.Errorf("got %d %s, want 409 sales.order_item_changed_since_rejection", p.Status, p.Code)
 	}
 }
 

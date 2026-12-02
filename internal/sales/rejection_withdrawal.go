@@ -69,7 +69,7 @@ func (e *Endpoints) WithdrawRejection(ctx context.Context, id uuid.UUID, ifMatch
 	if err != nil {
 		return Order{}, err
 	}
-	it, err := withdrawable(o, n)
+	at, err := withdrawable(o, n)
 	if err != nil {
 		return Order{}, err
 	}
@@ -77,6 +77,7 @@ func (e *Endpoints) WithdrawRejection(ctx context.Context, id uuid.UUID, ifMatch
 	if err != nil {
 		return Order{}, fmt.Errorf("sales: company of sales order %s: %w", id, err)
 	}
+	it := o.Items[at]
 	rejection, err := rejectionOf(ctx, tx, o, it)
 	if err != nil {
 		return Order{}, err
@@ -88,7 +89,7 @@ func (e *Endpoints) WithdrawRejection(ctx context.Context, id uuid.UUID, ifMatch
 	w := RejectionWithdrawal{InChange: o.Changes + 1, At: clock.Now(e.Now), By: p.ID, ByName: people[p.ID], Reason: reason}
 	c := changed{items: slices.Clone(o.Items), delivery: o.DeliveryDate, term: o.PaymentTermCode}
 	var change ItemChange
-	c.items[it.ItemNo-1], change = withdrawnItem(it, rejection, w) // items are numbered from 1 in order (insertItems), and added after the highest (T78e)
+	c.items[at], change = withdrawnItem(it, rejection, w)
 	c.changes = []ItemChange{change}
 	if err := e.valued(ctx, tx, o, le, &c); err != nil {
 		return Order{}, err
@@ -96,27 +97,27 @@ func (e *Endpoints) WithdrawRejection(ctx context.Context, id uuid.UUID, ifMatch
 	return e.keep(ctx, tx, p, o, le, c, &reason, "sales.sales_order.withdraw_item_rejection")
 }
 
-// withdrawable is the order's item n whose rejection a request withdraws,
-// refusing, naming item_no, one that is unknown (422
+// withdrawable is the place among the order's items of its item n whose
+// rejection a request withdraws, refusing, naming item_no, one that is unknown (422
 // sales.unknown_order_item), removed (sales.order_item_removed), whose
 // rejection is withdrawn already (sales.order_item_rejection_withdrawn) or
 // whose rest is not rejected (sales.order_item_not_rejected).
-func withdrawable(o Order, n int32) (OrderItem, error) {
+func withdrawable(o Order, n int32) (int, error) {
 	at := slices.IndexFunc(o.Items, func(it OrderItem) bool { return it.ItemNo == n })
 	if at < 0 {
-		return OrderItem{}, problem.Invalid("sales.unknown_order_item", "item_no", fmt.Sprintf("Sales order %s has no item %d.", o.DocumentNumber, n))
+		return 0, problem.Invalid("sales.unknown_order_item", "item_no", fmt.Sprintf("Sales order %s has no item %d.", o.DocumentNumber, n))
 	}
 	it := o.Items[at]
 	switch {
 	case it.RemovedInChange != nil:
-		return OrderItem{}, itemRemoved("item_no", o, it)
+		return 0, itemRemoved("item_no", o, it)
 	case it.RejectionWithdrawal != nil:
-		return OrderItem{}, rejectionWithdrawn("item_no", o, it)
+		return 0, rejectionWithdrawn("item_no", o, it)
 	case it.RejectedInChange == nil:
-		return OrderItem{}, problem.Invalid("sales.order_item_not_rejected", "item_no", fmt.Sprintf(
+		return 0, problem.Invalid("sales.order_item_not_rejected", "item_no", fmt.Sprintf(
 			"The rest of item %d of sales order %s is not rejected, so there is no rejection to withdraw.", n, o.DocumentNumber))
 	}
-	return it, nil
+	return at, nil
 }
 
 // rejectionWithdrawn refuses a withdrawal or a rejection of an item whose

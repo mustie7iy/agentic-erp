@@ -2393,7 +2393,8 @@ the reference (from memory, for the specialist).
   `rejected_items[i].item_no`).
 - Tests: `TestOrderItemRejectionWithdrawn`,
   `TestOrderItemRejectionWithdrawalRefused`,
-  `TestRejectionWithdrawalChecksCredit`,
+  `TestRejectionWithdrawalChecksCredit`, `TestWithdrawnItemChangesAsAnyOther`,
+  `TestRejectionWithdrawalConstraint`,
   `TestOrderItemRejectionWithdrawalFailures` (internal/sales),
   `TestWithdrawnRejectionChecksTheRestOnly` (internal/shipping),
   `TestContractFollowsWithdrawnRejection` (internal/revenue),
@@ -2442,7 +2443,9 @@ the reference (from memory, for the specialist).
   made, with the withdrawal beside it (the change, who by id and by name
   as it was then, as a cancellation keeps its canceller's, when and why);
   both stay as they were made, so a withdrawn item's rest is not rejected
-  again (Later: it needs the rejections of an item as a list); (7) the
+  again (Later: it needs the rejections of an item as a list); so a
+withdrawn item with something billed keeps its quantity until that
+billing is cancelled, as any billed item does; (7) the
   returned quantity is a raise to the existing rules, with nothing of its
   own: the credit check of an increase (an order no longer within the
   limit is blocked again, `TestRejectionWithdrawalChecksCredit`), the
