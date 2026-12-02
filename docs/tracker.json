@@ -8353,8 +8353,15 @@
         "c": []
        },
        {
+        "s": "D",
+        "t": "An analyst pauses one of their metric watchers and resumes it, or snoozes it until an instant, after which it is evaluated again with no action: a held watcher is not evaluated after a refresh, raises no alert when evaluated, and nothing is raised for it later; the read and the list show and filter the hold",
+        "r": "T96c · docs/design/adr/0077-metric-watchers-and-alerts.md As built T96c · db/migrations/000545 · analytics.metric_watcher.status paused, snoozed_until · POST /v1/metric-watchers/{id}:pause · POST /v1/metric-watchers/{id}:snooze · POST /v1/metric-watchers/{id}:resume · GET /v1/metric-watchers?status=paused&snoozed= · MetricWatcherEvaluation.held · internal/analytics/watchers/hold.go · TestPauseAndResume, TestSnooze, TestPausedWatcherFails, TestMetricWatcherPause, TestMetricWatcherPauseDown · walkthrough step_metric_watch",
+        "src": "split:T96a · po:2026-11-10",
+        "c": []
+       },
+       {
         "s": "T",
-        "t": "later: metric watcher variants: conditions on ratios and on several metrics, watchers per dimension value, a watcher proposed by the analytics agent, pausing and snoozing, watchers as configuration with approval (after 1 December 2026: depth phase, not to be picked up before)",
+        "t": "later: metric watcher variants: conditions on ratios and on several metrics, watchers per dimension value, a watcher proposed by the analytics agent, watchers as configuration with approval (after 1 December 2026: depth phase, not to be picked up before)",
         "r": "docs/design/plan-breadth-week3.md §T96a, Later",
         "src": "po:2026-11-10 · design:01 §1.2",
         "c": []

@@ -12,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/mustie7iy/agentic-erp/internal/platform/authz"
+	"github.com/mustie7iy/agentic-erp/internal/platform/clock"
 	"github.com/mustie7iy/agentic-erp/internal/platform/database"
 	"github.com/mustie7iy/agentic-erp/internal/platform/problem"
 	"github.com/mustie7iy/agentic-erp/internal/platform/reqctx"
@@ -27,7 +28,8 @@ type Actors interface {
 }
 
 // Worker evaluates a tenant's active watchers after a refresh of its
-// analytical store (ADR-0077 §4): each in a transaction of its own as its
+// analytical store (ADR-0077 §4), passing over the paused and those a
+// snooze holds at Now (T96c): each in a transaction of its own as its
 // creator, with their company access and permissions, as evaluateMetricWatcher
 // evaluates it. Watchers reads the figures through a Queries that answers
 // from the store and never reads the API as the creator; a watcher the
@@ -38,7 +40,7 @@ type Worker struct {
 	Begin    database.BeginFunc
 	AppRole  string // erp_app: in the tenant's scope
 	Actors   Actors
-	Now      func() time.Time // stamps the audit entries; nil: the wall clock
+	Now      func() time.Time // stamps the audit entries and ends snoozes; nil: the wall clock
 	Log      *slog.Logger
 }
 
@@ -83,12 +85,14 @@ func (w *Worker) Refreshed(ctx context.Context, tenant uuid.UUID) error {
 	return errors.Join(errs...)
 }
 
-// active lists the tenant's active watchers with their creators.
+// active lists the tenant's active watchers no snooze holds now, with
+// their creators.
 func (w *Worker) active(ctx context.Context, tenant uuid.UUID) ([]due, error) {
 	var list []due
 	err := uow.Job{Begin: w.Begin, Scope: database.Scope{Role: w.AppRole, TenantID: tenant, ReadOnly: true}, Name: "analytics: watchers"}.Tx(ctx,
 		func(ctx context.Context, tx pgx.Tx) (bool, error) {
-			rows, _ := tx.Query(ctx, `SELECT id, created_by FROM analytics.metric_watcher WHERE status = 'active' ORDER BY id`)
+			rows, _ := tx.Query(ctx, `SELECT id, created_by FROM analytics.metric_watcher
+				WHERE status = 'active' AND (snoozed_until IS NULL OR snoozed_until <= $1) ORDER BY id`, clock.Now(w.Now))
 			var err error
 			list, err = pgx.CollectRows(rows, func(r pgx.CollectableRow) (due, error) {
 				var d due

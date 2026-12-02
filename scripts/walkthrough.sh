@@ -12124,9 +12124,13 @@ step_metric_forecast() {
 # from the month before judges nothing without spend that month; Carla,
 # the controller, lists the open alerts of her companies and acknowledges
 # Ben's, once; Rita, who reads no supplier invoice, sees no alert on spend.
+# T96c: before the first evaluation Ben pauses the watcher, which is judged
+# and raises nothing, and resumes it, so the evaluation raises the alert;
+# a snooze in the past is refused, one until tomorrow is listed as
+# snoozed, and resuming ends it.
 step_metric_watch() {
-  heading "Step 94 — Metric watchers: spend watched above a value, evaluated as its creator; the alert names the figure and the value, once per month; a deviation needs earlier months; the controller lists and acknowledges the alert"
-  local q year month cur figure cents value watcher alert
+  heading "Step 94 — Metric watchers: spend watched above a value, evaluated as its creator; a paused watcher raises nothing, resumed it does; a snooze in the past refused; the alert names the figure and the value, once per month; a deviation needs earlier months; the controller lists and acknowledges the alert"
+  local q year month cur figure cents value watcher alert tag until
   as ben
   say "Ben asks the semantic layer for Maple's spend by currency and fiscal month, as step 71 read it by supplier:"
   q="{\"measures\": [\"spend\"], \"by\": [\"currency\", \"fiscal_year\", \"fiscal_month\"], \"companies\": [\"$CC\"]}"
@@ -12145,6 +12149,21 @@ step_metric_watch() {
     -body "{\"name\": \"Spend above $value\", \"metric\": \"spend\", \"company\": \"$CC\", \"grain\": \"month\", \"condition\": {\"kind\": \"above\", \"value\": \"$value\", \"currency\": \"$cur\"}}"
   watcher=$(field .id)
   expect "the watcher" "$(field '"\(.status) \(.version)"')" "active 1"
+  say "He pauses it first (T96c): a paused watcher is judged as before and raises nothing, and nothing is raised for"
+  say "it later either: once it is resumed, the next evaluation judges the latest month then."
+  api 200 '"watcher \(.name): \(.status), version \(.version)"' pauseMetricWatcher -p "id=$watcher" -if-match "$ETAG"
+  expect "paused" "$(field '"\(.status) \(.version)"')" "paused 2"
+  api 200 '"period \(.fiscal_year)/\(.fiscal_period), held \(.held), raised \(.raised)", (.series[] | "  \(.company) \(.currency): \(.figure) against \(.compared_with // "-"), holds \(.holds)")' \
+    evaluateMetricWatcher -p "id=$watcher" -if-match "$ETAG"
+  expect "judged and held" "$(field '"\(.held) \(.raised) \(.alert == null) \([.series[] | select(.holds)] | length)"')" "true false true 1"
+  api 200 '"watcher \(.name): \(.status), version \(.version)"' resumeMetricWatcher -p "id=$watcher" -if-match "$ETAG"
+  expect "resumed" "$(field '"\(.status) \(.version)"')" "active 3"
+  tag=$ETAG
+  say "A snooze ends at an instant after now; one in the past is refused, and the watcher stays as it was:"
+  refused 422 analytics.invalid_watcher snoozeMetricWatcher -p "id=$watcher" -if-match "$tag" -body '{"until": "2020-01-01T00:00:00Z"}'
+  expect "the field refused" "$(field '.errors[0].field')" "until"
+  QUIET=1 api 200 '' getMetricWatcher -p "id=$watcher"
+  expect "the watcher after the refusal" "$(field '"\(.status) \(.version) \(.snoozed_until // "none")"')" "active 3 none"
   say "He evaluates it: the query runs as Ben, the latest month with data is judged, and the condition holds:"
   api 200 '"period \(.fiscal_year)/\(.fiscal_period), raised \(.raised)", (.series[] | "  \(.company) \(.currency): \(.figure) against \(.compared_with // "-"), holds \(.holds)"),
     "  alert \(.alert.watcher_name): \(.alert.findings | map("\(.company) \(.figure) \(.currency) above \(.compared_with)") | join("; "))"' \
@@ -12156,6 +12175,13 @@ step_metric_watch() {
   say "Evaluated again in the same month, it raises no second alert and answers the one raised:"
   api 200 '"raised \(.raised): alert \(.alert.id)"' evaluateMetricWatcher -p "id=$watcher" -if-match "$ETAG"
   expect "the same alert" "$(field '"\(.raised) \(.alert.id)"')" "false $alert"
+  until=$(date -u -d '+1 day' +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || date -u -v+1d +%Y-%m-%dT%H:%M:%SZ)
+  say "He snoozes it until this time tomorrow, $until: it is listed as snoozed, and resuming ends the snooze early:"
+  api 200 '"watcher \(.name): \(.status), snoozed until \(.snoozed_until)"' snoozeMetricWatcher -p "id=$watcher" -if-match "$ETAG" -body "{\"until\": \"$until\"}"
+  QUIET=1 api 200 '' listMetricWatchers -p snoozed=true
+  expect "listed as snoozed" "$(field "[.items[] | select(.id == \"$watcher\") | .version] | join(\" \")")" "4"
+  api 200 '"watcher \(.name): \(.status), snoozed until \(.snoozed_until // "none")"' resumeMetricWatcher -p "id=$watcher" -if-match '"4"'
+  expect "resumed, the snooze ended" "$(field '"\(.status) \(.snoozed_until // "none") \(.version)"')" "active none 5"
   as olive
   say "Olive, who holds the same permissions, does not see Ben's watcher: it is his alone."
   refused 404 request.not_found getMetricWatcher -p "id=$watcher"
@@ -12185,6 +12211,9 @@ step_metric_watch() {
   expect "the watcher's alerts" "$(field '[.items[] | "\(.id) \(.status)"] | join(", ")')" "$alert acknowledged"
   QUIET=1 api 200 '' listAuditEvents -p object_type=analytics.metric_alert -p "object_id=$alert"
   expect "the alert's audit trail" "$(field '[.items[].action] | sort | join(" ")')" "analytics.metric_alert.acknowledge analytics.metric_alert.raise"
+  QUIET=1 api 200 '' listAuditEvents -p object_type=analytics.metric_watcher -p "object_id=$watcher"
+  expect "the watcher's audit trail" "$(field '[.items[].action] | sort | join(" ")')" \
+    "analytics.metric_watcher.create analytics.metric_watcher.pause analytics.metric_watcher.resume analytics.metric_watcher.resume analytics.metric_watcher.snooze"
   as ada
   say "Ada lets Rita read alerts; Rita reads no supplier invoice, so she sees no alert on spend (ADR-0077 §5):"
   grant "$(role cash_reporting)" analytics.alert.read
