@@ -521,6 +521,10 @@ type CreatePhysicalInventoryDocumentRes interface {
 	createPhysicalInventoryDocumentRes()
 }
 
+type CreatePhysicalInventoryRecountDocumentRes interface {
+	createPhysicalInventoryRecountDocumentRes()
+}
+
 type CreatePlanCategoryRes interface {
 	createPlanCategoryRes()
 }

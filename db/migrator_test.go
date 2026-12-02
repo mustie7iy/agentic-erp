@@ -82,11 +82,12 @@ func downRefused(t *testing.T, down string, tenant uuid.UUID, rows []stmt, want 
 // of 000527 (planned delivery times), 000529 and 000528 (a delivery
 // closed short) and 000531 and 000530 (receipts into quality
 // inspection), batch 107S's of 000533 (a count's reason named at
-// posting) and 000534 (a reversal's own reason) and batch 105F's of
+// posting) and 000534 (a reversal's own reason), batch 105F's of
 // 000536 and 000535 (an internal order's type), 000537 (collector
-// assignments) and 000539 and 000538 (a credit block's record) revert
-// what their ups added, so that each up applies again after its down
-// (06 §6.4: a down reverts its up, and
+// assignments) and 000539 and 000538 (a credit block's record) and
+// batch 109S's of 000546 (recount documents) revert what their ups
+// added, so that each up applies again after its down (06 §6.4: a
+// down reverts its up, and
 // TestMigrationsRevertCleanly, reverting the whole chain, would not see
 // one that left its columns behind).
 func TestDownsRevert(t *testing.T) {
@@ -103,6 +104,7 @@ func TestDownsRevert(t *testing.T) {
 		// the case in a failure.
 		check string
 	}{
+		{[]string{"000546_count_recount_documents"}, "inventory", "count_item", "recount_document_id", ""},
 		{[]string{"000521_mrp_period_lot_date"}, "mrp", "material_plan", "period_lot_date", ""},
 		{[]string{"000527_planned_delivery_time"}, "materials", "plant_data", "planned_delivery_days", ""},
 		{[]string{"000522_material_similar_duplicates"}, "materials", "material_change", "duplicate_confirmation_required", ""},

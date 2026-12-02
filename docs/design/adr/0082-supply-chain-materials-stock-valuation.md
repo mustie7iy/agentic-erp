@@ -1856,6 +1856,120 @@ reason that decides the account (a money rule, product owner), approval
 tiers by value, a recount by a new document linked to the first, a recount
 while differences wait for approval.
 
+### S2d5 (2026-12-01)
+
+A recount by a new document linked to the first, an item of the
+tracker's "later: difference posting variants" leaf (plan-supply-chain.md
+§S2d5), decided by default from SAP's recount (MI11 creates a recount
+document whose items refer to the original's, and the original's items
+are marked as recounted; all from memory, for the specialist):
+
+- **Beside the same-document recount, not in its place.** S2d2's
+  `:recount` stays as it is: the plan lists the linked document as a
+  separate later item and does not say it replaces it. Which one a
+  controller uses is theirs: the same document keeps one history per
+  item; a new document gives the recount its own number, date, counter
+  and approval.
+- **A new operation**, `POST /v1/physical-inventory-documents/{id}:createRecountDocument`
+  (`createPhysicalInventoryRecountDocument`, body as `:recount`'s: items
+  by number), rather than a flag on `:recount`: it creates a document,
+  so it answers 201 with the new document, its `ETag` and `Location`. The
+  first's `If-Match` guards it, and the first's version moves by one.
+  Permission `inventory.count.write`, as `:recount` (SAP's MI11 is the
+  counting clerk's, from memory); human-only (`x-agent: false`), on the
+  count planning and demand forecasting agents' never lists
+  (`countagent.Never`, `demandagent.Never`, ADR-0072 As built S2e, S2m).
+- **When.** As `:recount`: a `counting` or `counted` document, each item
+  counted (409 `inventory.item_not_counted`), named once (422
+  `inventory.unknown_item`, `inventory.duplicate_item`); a document
+  pending approval, posted, rejected or withdrawn is refused (409
+  `inventory.count_invalid_status`); a recount while differences wait for
+  approval stays in the remainder. The 99-count limit is the same
+  document's (S2d2): the new document counts the item from its first
+  count, so `inventory.recount_limit` is `:recount`'s alone.
+- **The recount document.** Of the same plant and storage location,
+  dated the company's date today and numbered from its
+  `physical_inventory` range like any count document, `counting`, its
+  items numbered from 1 in the first's item order, each with the first's
+  material and book quantity, copied, not read again: the posting block
+  has kept the stock as the first froze it, so the difference is measured
+  against the same book. The materials are not checked again as a new
+  document's are (a material blocked since is counted, as on the first).
+  It names the first (`recount_of_id`, `recount_of_number`) and is
+  counted, recounted (either way) and posted by every rule of a count
+  document: the approval above the company's tolerance, reasons (S2d3,
+  S2d4). A recount document's items can be handed on to a further one.
+- **The first.** Each item handed over keeps its count (no earlier count
+  is written: the count stays the item's), names the recount document
+  (`recount_document_id`, `_number`, and its `_status` read now) and is
+  closed there. It is never posted or recounted there (409
+  `inventory.item_under_recount` from `:recount`, `:createRecountDocument`,
+  a count entered for it at `:enterCount` and a reason named for it at
+  `:postDifferences`). Posting the first
+  posts its other items' differences only; an item handed over keeps no
+  difference, value or material document, and a first whose every item
+  was handed over posts nothing when it is posted, which closes it.
+- **Settled by the recount.** The handed item's outcome is the recount
+  document's, read through the link: posted by it, or, when its
+  differences are rejected or withdrawn, nothing posted, the material free
+  and counted again by a new document as S2d has it for any rejected
+  count. The first's item is not opened again: no count document is
+  deleted (a deletion flag is S2c's Later), and opening a closed item would
+  reopen a document that may be posted. The counts due and the count
+  calendar (`dueJoins`) and the count planning agent (`reading.counts`)
+  read an item handed over as no count of its document, neither posted nor
+  open: the recount document's own item holds the location while it is
+  open, and its posting is the count, or nothing when it posts none.
+- **No gap in the posting block.** In one transaction under the first's
+  row lock: the recount document's row, the first's items closed and
+  linked, then the recount's items, open. A movement checks the open
+  items under its stock rows' locks and the database's
+  `count_posting_block` on every movement; at every commit one of the two
+  items is open, so none passes between them. The first's items close
+  before the recount's open, as `count_item_one_open` asks; no stock row
+  is locked, since neither the stock nor the book is read.
+- **The database holds the pair** (03 §3.35, migration 000546):
+  `count_document.recount_of` of the same location
+  (`count_document_recount_of_fkey`, `_check`), never updated (no grant);
+  `count_item.recount_document_id` only on a counted, closed item posting
+  nothing (`count_item_recount_document_check`), set once while open on a
+  counting or counted document, closing it, to a counting document whose
+  `recount_of` is its own (`count_item_once`, widened); the items pair by
+  material and book at commit (`count_recount_paired`, a deferred
+  constraint trigger: the first's item closes before the recount's
+  opens). The down refuses while a recount document exists. Schema tests
+  `TestRecountDocumentRules`, `TestRecountDocumentTriggersAsOwner`,
+  `TestRecountDocumentDownRefused`, and the down's revert in
+  `TestDownsRevert`.
+- **Locks.** The first document's row (`FOR UPDATE`), which every writer
+  of its items takes first; the recount document is the transaction's
+  alone until it commits. Its foreign keys take key shares on the
+  first's row, which the transaction holds already, and on its own.
+  A recount by a new document and the first's posting at once are
+  ordered by the row lock and the second refused at the version it read
+  (`TestRecountByDocumentAndPostAtOnce`).
+- **Audited on both, published once.** The recount document's creation
+  (`inventory.count_document.create`) names the first (`recount_of`,
+  `recount_of_number`); the first's
+  `inventory.count_document.recount_document` names the recount document
+  and the items handed over with their counts, and each item's link.
+  PhysicalInventoryRecountRequested is published for the first, as a
+  recount on the same document is, its items in the request's order with
+  the count each keeps, and two new optional fields,
+  `recount_document_id` and `recount_document_number` (asyncapi,
+  additive, ADR-0041), so whoever counts again learns which document to
+  count on.
+- Walkthrough step 141, `step_count`, extended (`count_recount_document`):
+  a third count of the brackets and bolts, the bolts handed to a recount
+  document, the first showing the link and posting the brackets alone,
+  the bolts recounted and their 702 posted from the recount document, the
+  first's bolts then settled.
+
+**Later** (the leaf's remainder): a recount while differences wait for
+approval, approval tiers by value, a posted difference's reason changed
+afterwards, a reason changed while the differences wait for approval, a
+reason that decides the account.
+
 **S2b1** (ADR-0083, lane ship, 2026-11-19): movement types `601` (goods
 issue for a delivery, posted by shipping through
 `Endpoints.IssueForDelivery`, its reference the outbound delivery's

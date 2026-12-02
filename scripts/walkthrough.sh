@@ -16525,9 +16525,62 @@ step_dispute_resolution() {
 # and S2d4 (ADR-0082 As built S2d4): Ines names the reason of a gain the
 # count named none for as she posts the differences, a loss's reason on
 # it refused, and the approved 701 carries it.
+# count_recount_document: step 141's third count, the bolts recounted by a
+# new count document linked to the first (S2d5; SAP MI11's recount document
+# and its reference to the original, from memory). The brackets' count
+# equals the book, so only the bolts' stock moves, by 2.
+count_recount_document() {
+  local doc recount book bolts
+  as wade
+  say "Later that day Wade counts the brackets and bolts once more: the brackets as the book has them, 3 bolts missing:"
+  api 201 '"count document \(.number): \(.status)"' createPhysicalInventoryDocument -body "{\"plant_id\": \"$PLANT\", \"storage_location_id\": \"$MAIN_STORE\",
+      \"items\": [{\"material_id\": \"$MATERIAL\"}, {\"material_id\": \"$BOLT\"}]}"
+  doc=$(field .id)
+  book=$(field '.items[0].book_quantity.value')
+  bolts=$(field '.items[1].book_quantity.value')
+  api 200 '"\(.status)"' enterPhysicalInventoryCount -p "id=$doc" -if-match "$ETAG" -body "{\"items\": [
+      {\"item_no\": 1, \"quantity\": {\"value\": \"$book\", \"unit\": \"EA\"}},
+      {\"item_no\": 2, \"quantity\": {\"value\": \"$((bolts - 3))\", \"unit\": \"EA\"}, \"reason_code\": \"MISS\"}]}"
+  as ines
+  say "Ines has the bolts recounted by a new document linked to this one (S2d5; SAP MI11's recount document, from memory):"
+  say "it counts them from the same book quantity and holds their posting block from now on; this document keeps Wade's"
+  say "count of them, names the recount document, and posts nothing of them:"
+  QUIET=1 api 200 '' getPhysicalInventoryDocument -p "id=$doc"
+  api 201 '"recount document \(.number) of \(.recount_of_number): \(.status)", (.items[] | "  item \(.item_no): \(.material_number) \(.material_description), book \(.book_quantity.value) \(.book_quantity.unit)")' \
+    createPhysicalInventoryRecountDocument -p "id=$doc" -if-match "$ETAG" -body '{"items": [{"item_no": 2}]}'
+  recount=$(field .id)
+  expect "the recount document of the first" "$(field '"\(.recount_of_id) \(.status) " + ([.items[] | "\(.material_id) \(.book_quantity.value)"] | join(","))')" \
+    "$doc counting $BOLT $bolts"
+  api 200 '"count document \(.number): \(.status)", (.items[] | "  item \(.item_no) \(.material_number): counted \(.counted_quantity.value), recounted by \(.recount_document_number // "-") \(.recount_document_status // "")")' \
+    getPhysicalInventoryDocument -p "id=$doc"
+  expect "the first document showing the link" "$(field '[.items[] | "\(.recount_document_id // "-") \(.recount_document_status // "-")"] | join(", ")')" "- -, $recount counting"
+  say "The bolts are not recounted on the first document again:"
+  refused 409 inventory.item_under_recount recountPhysicalInventoryItems -p "id=$doc" -if-match "$ETAG" -body '{"items": [{"item_no": 2}]}'
+  say "She posts the first document: the brackets without a difference; the bolts are the recount's to post:"
+  QUIET=1 api 200 '' getPhysicalInventoryDocument -p "id=$doc"
+  api 200 '"count document \(.number): \(.status)", (.items[] | "  item \(.item_no) \(.material_number): difference \(.difference.value // "none, recounted by \(.recount_document_number)")")' \
+    postPhysicalInventoryDifferences -p "id=$doc" -if-match "$ETAG"
+  expect "the first posted" "$(field '"\(.status) \(.items[0].difference.value) \(.items[1].difference.value // "none")"')" "posted 0 none"
+  as wade
+  say "Wade recounts the bolts and finds 2 missing, not 3:"
+  QUIET=1 api 200 '' getPhysicalInventoryDocument -p "id=$recount"
+  api 200 '"\(.status)"' enterPhysicalInventoryCount -p "id=$recount" -if-match "$ETAG" \
+    -body "{\"items\": [{\"item_no\": 1, \"quantity\": {\"value\": \"$((bolts - 2))\", \"unit\": \"EA\"}, \"reason_code\": \"MISS\"}]}"
+  as ines
+  say "Ines posts the recount: the 2 bolts as a 702 at their standard price, within the tolerance, from the recount document:"
+  QUIET=1 api 200 '' getPhysicalInventoryDocument -p "id=$recount"
+  api 200 '"count document \(.number): \(.status)", (.items[] | "  item \(.item_no) \(.material_number): difference \(.difference.value) \(.difference.unit) worth \(.difference_value.amount) \(.difference_value.currency), material document \(.material_document_number)")' \
+    postPhysicalInventoryDifferences -p "id=$recount" -if-match "$ETAG"
+  expect "the recount posted" "$(field '"\(.status) \(.items[0].difference.value) \(.items[0].difference_value.amount)"')" "posted -2 -1.10"
+  say "The first document's bolts are settled by the recount:"
+  api 200 '"  item 2 \(.items[1].material_number): recounted by \(.items[1].recount_document_number), \(.items[1].recount_document_status)"' \
+    getPhysicalInventoryDocument -p "id=$doc"
+  expect "the first's bolts" "$(field '.items[1].recount_document_status')" posted
+}
+
 step_count() {
   local loss brackets ind_a ind_c due bolts from token apply weeks
-  heading "Step 141 — Physical inventory: cycle counting indicators A and C given to the brackets and bolts, both due at the main store and counted from the list; a count document freezing their book quantities and blocking their postings; a second count of them refused; the counts entered in two entries, each item once until the brackets are sent for a recount, their first count kept and the latest posted; the differences posted (701, 702) within the tolerance at once and above it once the controller approves; counted, not due again until their intervals have passed; the count calendar showing them held by the open document, then the brackets' next count 90 days on; the bolts' indicator taken off, once; the ABC analysis of the plant previewed and applied as indicators, a stale preview refused; a loss counted naming its reason, refused without one, carried onto its 702 and found by it; a gain's reason named as the differences are posted, carried onto its 701"
+  heading "Step 141 — Physical inventory: cycle counting indicators A and C given to the brackets and bolts, both due at the main store and counted from the list; a count document freezing their book quantities and blocking their postings; a second count of them refused; the counts entered in two entries, each item once until the brackets are sent for a recount, their first count kept and the latest posted; the differences posted (701, 702) within the tolerance at once and above it once the controller approves; counted, not due again until their intervals have passed; the count calendar showing them held by the open document, then the brackets' next count 90 days on; the bolts' indicator taken off, once; the ABC analysis of the plant previewed and applied as indicators, a stale preview refused; a loss counted naming its reason, refused without one, carried onto its 702 and found by it; a gain's reason named as the differences are posted, carried onto its 701; the bolts recounted by a new document linked to the first, which shows the link and posts nothing of them, the difference posted from the recount"
   local doc book
   [ -n "$BOLT" ] || fail "step 124's valuations are not there"
   as ines
@@ -16672,6 +16725,7 @@ step_count() {
   api 200 '"material document \(.number) (\(.movement_type)): line 1 reason \(.lines[0].reason_code) \(.lines[0].reason_description)"' \
     getMaterialDocument -p "id=$(field '.items[0].material_document_id')"
   expect "the 701's reason, named as posted" "$(field '"\(.movement_type) \(.lines[0].reason_code) \(.lines[0].reason_description)"')" "701 FOUND Found in another bin"
+  count_recount_document
   say "Counted today, the brackets fall due again in 90 days and the bolts in 365; nothing is due at the main store:"
   api 200 '"  \(.items | length) counts due"' listCycleCountsDue -p "plant_id=$PLANT" -p "storage_location_id=$MAIN_STORE"
   expect "the counts due once counted" "$(field '.items | length')" 0

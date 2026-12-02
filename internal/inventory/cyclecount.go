@@ -388,7 +388,9 @@ func (d Due) dueKey() string {
 // Due scans them (dueOutput their names outside the subquery); dueJoins
 // are the stock rows of the materials with an active indicator at their
 // plant, with their last posted count at the storage location (l: the
-// latest by its date; a rejected or withdrawn count is none); dueWhere
+// latest by its date; a rejected or withdrawn count is none, and so is an
+// item a posted document handed to a recount document, S2d5, whose own
+// posting is the count); dueWhere
 // keeps a plant's ($1) rows holding stock (as listStock and the count
 // planning agent read them), at a storage location ($2) and of an
 // indicator ($3) when given.
@@ -405,7 +407,7 @@ const (
 	LEFT JOIN LATERAL (SELECT d.id, d.number, d.document_date FROM inventory.count_item c
 			JOIN inventory.count_document d ON d.tenant_id = c.tenant_id AND d.id = c.count_document_id
 			WHERE c.tenant_id = s.tenant_id AND c.material_id = s.material_id AND c.plant_id = s.plant_id AND c.storage_location_id = s.storage_location_id
-				AND d.status = 'posted'
+				AND d.status = 'posted' AND c.recount_document_id IS NULL
 			ORDER BY d.document_date DESC, d.created_at DESC, d.id DESC LIMIT 1) l ON true`
 	dueWhere = `
 	WHERE s.plant_id = $1 AND s.quantity <> 0 AND ($2::uuid IS NULL OR s.storage_location_id = $2) AND ($3::uuid IS NULL OR a.indicator_id = $3)`
