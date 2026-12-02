@@ -100,8 +100,12 @@ var documents = `{"items": [` + strings.Join([]string{
 // and a day ago and once more two years ago, the fresh one ten days ago,
 // one rejected for B, an open one holding the opened material, and one
 // posted yesterday that handed A to a recount document (S2d5), which is
-// not A's count: that document's posting would be.
+// not A's count: that document's posting would be; and one still counting
+// that handed B to a recount document since rejected, which holds B no
+// longer: B is still due.
 const counts = `{"items": [
+	{"number": "PI7", "document_date": "2026-11-20", "status": "counting", "storage_location_id": "` + main + `", "items": [{"material_id": "` + matB + `",
+		"recount_document_id": "01a1aa00-0000-7000-8000-000000000e02"}]},
 	{"number": "PI6", "document_date": "2026-11-20", "status": "posted", "storage_location_id": "` + main + `", "items": [{"material_id": "` + matA + `",
 		"recount_document_id": "01a1aa00-0000-7000-8000-000000000e01"}]},
 	{"number": "PI5", "document_date": "2026-11-11", "status": "posted", "storage_location_id": "` + main + `", "items": [{"material_id": "` + fresh + `"}]},

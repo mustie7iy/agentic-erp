@@ -93,6 +93,9 @@ func checkCounts(d CountDocument, entries []CountEntry, r refs) ([]counting, err
 			return nil, problem.Invalid("inventory.unknown_item", at+"item_no", fmt.Sprintf("Count document %s has no item %d.", d.Number, en.ItemNo))
 		case seen[en.ItemNo]:
 			return nil, problem.Invalid("inventory.duplicate_item", at+"item_no", fmt.Sprintf("Item %d is entered once in a request.", en.ItemNo))
+		case it.handed():
+			return nil, problem.Conflict("inventory.item_under_recount", fmt.Sprintf("Item %d of count document %s is recounted by count document "+
+				"%s; its count is entered there.", en.ItemNo, d.Number, *it.RecountDocumentNumber))
 		case it.Counted != nil:
 			return nil, problem.Conflict("inventory.item_counted", fmt.Sprintf("Item %d of count document %s is counted already (%s %s); send it for a "+
 				"recount first (:recount).", en.ItemNo, d.Number, *it.Counted, r.materials[it.MaterialID].BaseUnit))

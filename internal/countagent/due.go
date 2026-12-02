@@ -298,15 +298,18 @@ func (r *reading) value(a amount) (money.Minor, error) {
 
 // counts keeps each place's latest posted count and the places an open
 // count holds. An item a document handed to a recount document (S2d5) is
-// counted by that document, not by its own.
+// counted by that document, not by its own: neither its own document's
+// posting nor, while it is open, its own document holds the place; the
+// recount document's item does, as any.
 func (r *reading) counts(docs []countDocument) {
 	for _, d := range docs {
 		for _, it := range d.Items {
 			p := place{it.MaterialID, d.StorageLocationID}
 			switch {
+			case it.RecountDocumentID != "":
 			case openCount(d.Status):
 				r.open[p] = true
-			case d.Status == "posted" && it.RecountDocumentID == "" && d.DocumentDate > r.last[p].date:
+			case d.Status == "posted" && d.DocumentDate > r.last[p].date:
 				r.last[p] = lastCount{d.DocumentDate, d.Number}
 			}
 		}

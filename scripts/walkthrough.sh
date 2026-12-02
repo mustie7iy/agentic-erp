@@ -16434,7 +16434,7 @@ count_recount_document() {
 step_count() {
   local loss brackets ind_a ind_c due bolts from token apply weeks
   heading "Step 141 — Physical inventory: cycle counting indicators A and C given to the brackets and bolts, both due at the main store and counted from the list; a count document freezing their book quantities and blocking their postings; a second count of them refused; the counts entered in two entries, each item once until the brackets are sent for a recount, their first count kept and the latest posted; the differences posted (701, 702) within the tolerance at once and above it once the controller approves; counted, not due again until their intervals have passed; the count calendar showing them held by the open document, then the brackets' next count 90 days on; the bolts' indicator taken off, once; the ABC analysis of the plant previewed and applied as indicators, a stale preview refused; a loss counted naming its reason, refused without one, carried onto its 702 and found by it; a gain's reason named as the differences are posted, carried onto its 701; the bolts recounted by a new document linked to the first, which shows the link and posts nothing of them, the difference posted from the recount"
-  local doc book recount
+  local doc book
   [ -n "$BOLT" ] || fail "step 124's valuations are not there"
   as ines
   say "Ines, the inventory controller, plans cycle counting at the Toronto plant (S2c2; SAP T159C, from memory): indicator"

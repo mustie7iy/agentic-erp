@@ -378,7 +378,10 @@ func freeze(ctx context.Context, tx pgx.Tx, p reqctx.Principal, company uuid.UUI
 // number with it, ok = false when there is none. The caller holds the
 // keys' stock rows' locks, which a count takes before it writes its items,
 // so it sees every count created before it and none can be created behind
-// it.
+// it. A recount document (S2d5) writes its items without them: it takes
+// over a location its first already holds, closing the first's item and
+// opening its own in one transaction, so this one statement's snapshot
+// sees one of the two open, never neither.
 func openCount(ctx context.Context, tx pgx.Tx, keys []stockKey) (k stockKey, number string, ok bool, err error) {
 	ms, plants, locations := make([]uuid.UUID, len(keys)), make([]uuid.UUID, len(keys)), make([]uuid.UUID, len(keys))
 	for i, key := range keys {

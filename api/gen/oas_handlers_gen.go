@@ -28320,18 +28320,19 @@ func (s *Server) handleCreatePhysicalInventoryDocumentRequest(args [0]string, ar
 // and names the first (`recount_of_id`, `recount_of_number`). On the first, each item handed over
 // keeps its count, names the recount document (`recount_document_id`, `recount_document_number`,
 // `recount_document_status`) and is closed there: its difference is never posted or recounted there
-// (409 `inventory.item_under_recount` from `recountPhysicalInventoryItems`, this operation and a
-// reason named by `postPhysicalInventoryDifferences`; posting the first's differences posts its other
-// items'), and its outcome is the recount document's: posted by it, or, when the recount's differences
-// are rejected or withdrawn, nothing posted, the material counted again by a new document as any. The
-// posting block passes from the first's item to the recount's in one step, so no goods movement falls
-// between them. The recount document is counted, recounted and posted as any count document, by the
-// same rules (approval above the company's tolerance, reasons). An item not counted is not handed over
-// (409 `inventory.item_not_counted`); a document whose differences are posted, wait for approval, or
-// were rejected or withdrawn hands none (409 `inventory.count_invalid_status`). One of a company the
-// caller may not act in is not found (404). Audited on both documents, each naming the other, and
-// published as PhysicalInventoryRecountRequested naming the recount document. The `ETag` is the new
-// document's; the first's version moves by one. Human-only (`x-agent: false`).
+// (409 `inventory.item_under_recount` from `recountPhysicalInventoryItems`, this operation, a count
+// entered by `enterPhysicalInventoryCount` and a reason named by `postPhysicalInventoryDifferences`;
+// posting the first's differences posts its other items'), and its outcome is the recount document's:
+// posted by it, or, when the recount's differences are rejected or withdrawn, nothing posted, the
+// material counted again by a new document as any. The posting block passes from the first's item to
+// the recount's in one step, so no goods movement falls between them. The recount document is counted,
+// recounted and posted as any count document, by the same rules (approval above the company's
+// tolerance, reasons). An item not counted is not handed over (409 `inventory.item_not_counted`); a
+// document whose differences are posted, wait for approval, or were rejected or withdrawn hands none
+// (409 `inventory.count_invalid_status`). One of a company the caller may not act in is not found
+// (404). Audited on both documents, each naming the other, and published as
+// PhysicalInventoryRecountRequested naming the recount document. The `ETag` is the new document's; the
+// first's version moves by one. Human-only (`x-agent: false`).
 //
 // POST /v1/physical-inventory-documents/{id}:createRecountDocument
 func (s *Server) handleCreatePhysicalInventoryRecountDocumentRequest(args [1]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
@@ -39831,13 +39832,14 @@ func (s *Server) handleEnterIntercompanySupplierInvoiceRequest(args [1]string, a
 // `inventory.unknown_movement_reason`), required when the configuration says that type requires one
 // (422 `inventory.movement_reason_required`); a count equal to the book names none (422
 // `inventory.reason_without_difference`). The reason is kept with the count and carried onto the line
-// of the material document the difference posts. An item is counted once (409
-// `inventory.item_counted`) until it is sent for a recount (`recountPhysicalInventoryItems`, S2d2),
-// which keeps its count as an earlier count; its recount is entered here as its first count was. A
-// material blocked since is still counted. Items may be entered in several calls; once every item is
-// counted the document is `counted`, its differences ready to post (S2d). A document no longer
-// `counting` takes no count (409 `inventory.count_invalid_status`); one of a company the caller may
-// not act in is not found (404). Audited. Human-only (`x-agent: false`).
+// of the material document the difference posts. An item handed to a recount document is counted there
+// (409 `inventory.item_under_recount`, S2d5). An item is counted once (409 `inventory.item_counted`)
+// until it is sent for a recount (`recountPhysicalInventoryItems`, S2d2), which keeps its count as an
+// earlier count; its recount is entered here as its first count was. A material blocked since is still
+// counted. Items may be entered in several calls; once every item is counted the document is
+// `counted`, its differences ready to post (S2d). A document no longer `counting` takes no count (409
+// `inventory.count_invalid_status`); one of a company the caller may not act in is not found (404).
+// Audited. Human-only (`x-agent: false`).
 //
 // POST /v1/physical-inventory-documents/{id}:enterCount
 func (s *Server) handleEnterPhysicalInventoryCountRequest(args [1]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {

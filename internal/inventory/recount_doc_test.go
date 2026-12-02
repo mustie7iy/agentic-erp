@@ -262,6 +262,37 @@ func TestRecountByDocumentRefused(t *testing.T) {
 	if n := len(rows(t, page, "items")); n != 1 {
 		t.Errorf("the bracket's count documents: got %d, want 1, no recount document", n)
 	}
+	e.recountDoc(t, counting, 201, 1)
+	if got := e.enter(t, counting, 409, [3]string{"1", "9", "EA"}); got["code"] != "inventory.item_under_recount" {
+		t.Errorf("a count entered on an item handed over: got %v, want inventory.item_under_recount", got)
+	}
+}
+
+// TestRecountByDocumentAndIssueAtOnce (S2d5): a goods issue of the material
+// while its item is handed to a recount document finds the location held
+// whichever commits first: by the first's open item before, by the
+// recount's after, never neither.
+func TestRecountByDocumentAndIssueAtOnce(t *testing.T) {
+	e := countSetup(t)
+	e.post(t, "561", e.item("10", "EA", nil))
+	id := e.counted(t, []string{e.bracket}, "9")
+	_, tag := e.Must(200, "GET", counts+"/"+id, "", "")
+	issue := body(t, "201", e.item("1", "EA", map[string]any{"cost_center_id": e.c1}))
+	var wg sync.WaitGroup
+	statuses := make([]int, 2)
+	wg.Add(2)
+	go func() {
+		defer wg.Done()
+		statuses[0], _, _ = e.Do("POST", counts+"/"+id+":createRecountDocument", `{"items": [{"item_no": 1}]}`, tag)
+	}()
+	go func() {
+		defer wg.Done()
+		statuses[1], _, _ = e.Do("POST", docs, issue, "")
+	}()
+	wg.Wait()
+	if got := fmt.Sprint(statuses, " ", e.stock(t, e.s1, "")); got != "[201 409] 10 EA" {
+		t.Errorf("a recount document and an issue at once: got %s, want [201 409] 10 EA", got)
+	}
 }
 
 // TestRecountByDocumentReasonRefused (S2d5): a reason named at posting for

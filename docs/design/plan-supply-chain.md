@@ -1464,7 +1464,8 @@ no gap.
   handed over keeps its count, is closed and names the recount document
   (`recount_document_id`, `_number`, `_status`). 409
   `inventory.item_under_recount` for an item handed over (from this
-  operation, `:recount` and a reason named at `:postDifferences`); the
+  operation, `:recount`, `:enterCount` and a reason named at
+  `:postDifferences`); the
   first's posting posts its other items only. Migration 000535
   (`count_document.recount_of`, `count_item.recount_document_id`,
   `count_item_once` widened, `count_recount_paired`). Audited on both

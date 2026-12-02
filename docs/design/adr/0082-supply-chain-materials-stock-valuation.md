@@ -1904,8 +1904,8 @@ are marked as recounted; all from memory, for the specialist):
   (`recount_document_id`, `_number`, and its `_status` read now) and is
   closed there. It is never posted or recounted there (409
   `inventory.item_under_recount` from `:recount`, `:createRecountDocument`,
-  and a reason named for it at `:postDifferences`; a count entered for it
-  meets `inventory.item_counted` as any counted item). Posting the first
+  a count entered for it at `:enterCount` and a reason named for it at
+  `:postDifferences`). Posting the first
   posts its other items' differences only; an item handed over keeps no
   difference, value or material document, and a first whose every item
   was handed over posts nothing when it is posted, which closes it.
@@ -1917,8 +1917,9 @@ are marked as recounted; all from memory, for the specialist):
   deleted (a deletion flag is S2c's Later), and opening a closed item would
   reopen a document that may be posted. The counts due and the count
   calendar (`dueJoins`) and the count planning agent (`reading.counts`)
-  read an item handed over as no count of its document: the recount
-  document's posting is its count, or nothing when it posts none.
+  read an item handed over as no count of its document, neither posted nor
+  open: the recount document's own item holds the location while it is
+  open, and its posting is the count, or nothing when it posts none.
 - **No gap in the posting block.** In one transaction under the first's
   row lock: the recount document's row, the first's items closed and
   linked, then the recount's items, open. A movement checks the open
