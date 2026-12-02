@@ -94,8 +94,9 @@ func TestOpenOrders(t *testing.T) {
 		m := e.manifest(t, e.run(t).ManifestKey)
 		rows, _ := openRows(t, e, m, names)
 		sales, _ := salesRows(t, e, m, names)
-		// The bracket and the later bolts are open; the five confirmed
-		// orders are sales lines: every row is still there, masked.
+		// The bracket and the later bolts are open; the four confirmed
+		// orders' five items are sales lines: every row is still there,
+		// masked.
 		if len(rows) != 2 || len(sales) != 5 {
 			t.Fatalf("rows: got %d open and %d sales lines, want 2 and 5: %q %q", len(rows), len(sales), rows, sales)
 		}
