@@ -962,6 +962,9 @@ erDiagram
 Rules enforced in the database:
 - Journal entries and lines are insert-only; corrections are reversal entries
   (`reversal_of_id`), and an entry can be reversed at most once (unique index).
+  `ledger.reversal` is also indexed by its reversal entry
+  (`reversal_by_reversal_entry`, migration 000540, T75p), which the
+  customer account statement looks a line's entry up by.
 - Every entry balances to zero in local and group currency, checked by a
   deferred constraint trigger at commit; transaction-currency balance is
   checked per currency.

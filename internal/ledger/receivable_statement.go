@@ -75,23 +75,7 @@ func (OpenItems) ReceivableHistory(ctx context.Context, legalEntity, customer uu
 	if err != nil {
 		return nil, err
 	}
-	// An entry is the original of at most one reversal (its key) and is
-	// not both an original and a reversal (Postings.Reverse refuses to
-	// reverse a reversal); the aggregate gives one row either way.
-	rows, _ := tx.Query(ctx, `SELECT `+receivableColumns+`, e.document_type, least(kc.clearing_date, rv.reversed_on),
-			kc.id, kc.clearing_date, kc.clearing_entry_year, kc.clearing_entry_id, ce.document_number, ce.document_type`+receivableFrom+`
-		LEFT JOIN ledger.clearing_item ci ON ci.tenant_id = l.tenant_id AND ci.fiscal_year = l.fiscal_year AND ci.journal_entry_id = l.journal_entry_id
-			AND ci.line_no = l.line_no
-		LEFT JOIN ledger.clearing kc ON kc.tenant_id = ci.tenant_id AND kc.id = ci.clearing_id
-		LEFT JOIN ledger.journal_entry ce ON ce.tenant_id = kc.tenant_id AND ce.fiscal_year = kc.clearing_entry_year AND ce.id = kc.clearing_entry_id
-		CROSS JOIN LATERAL (SELECT min(v.posting_date) AS reversed_on, bool_or(v.posting_date < o.posting_date) AS before_original
-			FROM ledger.reversal r
-			JOIN ledger.journal_entry o ON o.tenant_id = r.tenant_id AND o.fiscal_year = r.original_year AND o.id = r.original_entry_id
-			JOIN ledger.journal_entry v ON v.tenant_id = r.tenant_id AND v.fiscal_year = r.reversal_year AND v.id = r.reversal_entry_id
-			WHERE r.tenant_id = l.tenant_id AND ((r.original_year = l.fiscal_year AND r.original_entry_id = l.journal_entry_id)
-				OR (r.reversal_year = l.fiscal_year AND r.reversal_entry_id = l.journal_entry_id))) rv
-		WHERE l.legal_entity_id = $1 AND l.partner_id = $2 AND l.posting_date <= $3 AND rv.before_original IS NOT TRUE
-		ORDER BY l.posting_date, l.fiscal_year, l.journal_entry_id, l.line_no`, legalEntity, customer, to)
+	rows, _ := tx.Query(ctx, receivableHistorySQL, legalEntity, customer, to)
 	lines, err := pgx.CollectRows(rows, scanReceivableLine)
 	if err != nil {
 		return nil, fmt.Errorf("ledger: lines of customer %s in %s posted by %s: %w", customer, legalEntity, to.Format(time.DateOnly), err)
@@ -113,3 +97,32 @@ func scanReceivableLine(r pgx.CollectableRow) (ReceivableLine, error) {
 	}
 	return l, err
 }
+
+// receivableHistorySQL is ReceivableHistory's query. Each line's
+// clearing and reversal are looked up by key, one line at a time (LATERAL),
+// as receivableOpenOn's EXISTS checks are: as joins, the planner, which
+// expects few lines of one partner, scanned the tenant's clearings once
+// per line, which over 100,000 lines of one customer took most of the
+// read's time (TestCustomerAccountStatementBudget). A line's entry is the
+// original of one reversal at most (the reversal's key) and the reversal
+// of one original at most (Postings.Reverse posts one reversal entry per
+// original), found by reversal_by_reversal_entry (migration 000540).
+const receivableHistorySQL = `SELECT ` + receivableColumns + `, e.document_type, least(k.clearing_date, ro.reversed_on, rr.reversed_on),
+			k.id, k.clearing_date, k.clearing_entry_year, k.clearing_entry_id, k.document_number, k.document_type` + receivableFrom + `
+		LEFT JOIN LATERAL (SELECT kc.id, kc.clearing_date, kc.clearing_entry_year, kc.clearing_entry_id, ce.document_number, ce.document_type
+			FROM ledger.clearing_item ci
+			JOIN ledger.clearing kc ON kc.tenant_id = ci.tenant_id AND kc.id = ci.clearing_id
+			JOIN ledger.journal_entry ce ON ce.tenant_id = kc.tenant_id AND ce.fiscal_year = kc.clearing_entry_year AND ce.id = kc.clearing_entry_id
+			WHERE ci.tenant_id = l.tenant_id AND ci.fiscal_year = l.fiscal_year AND ci.journal_entry_id = l.journal_entry_id AND ci.line_no = l.line_no) k
+			ON true
+		LEFT JOIN LATERAL (SELECT v.posting_date AS reversed_on, v.posting_date < e.posting_date AS before_original
+			FROM ledger.reversal r
+			JOIN ledger.journal_entry v ON v.tenant_id = r.tenant_id AND v.fiscal_year = r.reversal_year AND v.id = r.reversal_entry_id
+			WHERE r.tenant_id = l.tenant_id AND r.original_year = l.fiscal_year AND r.original_entry_id = l.journal_entry_id) ro ON true
+		LEFT JOIN LATERAL (SELECT e.posting_date AS reversed_on, e.posting_date < o.posting_date AS before_original
+			FROM ledger.reversal r
+			JOIN ledger.journal_entry o ON o.tenant_id = r.tenant_id AND o.fiscal_year = r.original_year AND o.id = r.original_entry_id
+			WHERE r.tenant_id = l.tenant_id AND r.reversal_year = l.fiscal_year AND r.reversal_entry_id = l.journal_entry_id) rr ON true
+		WHERE l.legal_entity_id = $1 AND l.partner_id = $2 AND l.posting_date <= $3
+			AND NOT coalesce(ro.before_original, rr.before_original, false)
+		ORDER BY l.posting_date, l.fiscal_year, l.journal_entry_id, l.line_no`

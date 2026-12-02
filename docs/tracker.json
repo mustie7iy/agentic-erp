@@ -1158,7 +1158,7 @@
        {
         "s": "D",
         "t": "An AR accountant reads a customer's account statement in a company over a period: per document currency the balance brought forward (the items open the day before), the period's debits and credits and the closing balance (the items open on its last day), each beside its figure in the company's currency, and the period's lines by posting date, each still open with its net due date and each closed with its clearing's entry",
-        "r": "T75p · docs/design/adr/0063-accounts-receivable.md As built T75p · GET /v1/customer-account-statement · receivables.invoice.read · internal/receivables/account_statement.go · ledger.OpenItems.ReceivableHistory, ReceivableLine.OpenOn (internal/ledger/receivable_statement.go) · TestAccountStatement, TestAccountStatementAcrossCurrencies, TestAccountStatementReversalBeforeItsOriginal, TestAccountStatementPages, TestReceivableHistory, TestCustomerAccountStatementBudget · walkthrough step_incoming_payment",
+        "r": "T75p · docs/design/adr/0063-accounts-receivable.md As built T75p · migration 000540 (ledger.reversal_by_reversal_entry) · GET /v1/customer-account-statement · receivables.invoice.read · internal/receivables/account_statement.go · ledger.OpenItems.ReceivableHistory, ReceivableLine.OpenOn (internal/ledger/receivable_statement.go) · TestAccountStatement, TestAccountStatementAcrossCurrencies, TestAccountStatementReversalBeforeItsOriginal, TestAccountStatementPages, TestReceivableHistory, TestCustomerAccountStatementBudget · walkthrough step_incoming_payment",
         "src": "split:T75b · adr:ADR-0063",
         "c": []
        },

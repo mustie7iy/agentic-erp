@@ -1747,7 +1747,7 @@ residuals' write-offs and the dispute write-offs post to as well. Built:
   are on 6800, which UAE pack 2026.10 brought in step 41, and 6850 keeps
   the payment differences.
 
-### T75p The customer account statement (no migration)
+### T75p The customer account statement (migration 000540)
 An item of "later: customer open item variants" (plan-breadth-week1.md
 §T75b, Later; the depth phase, lane brief of 2 December 2026): an AR
 accountant reads one customer's account statement in one company over a
@@ -1766,7 +1766,13 @@ source: the specialist list). It is computed on read and stored nowhere.
   more queries; over the budget's 100,000 items of one customer it took a
   median of 6.6 s, four passes over the same lines, so the lines are read
   once and `ReceivableLine.OpenOn` applies `ReceivableOn`'s rule to each
-  (posted on or before the day, not closed by then);
+  (posted on or before the day, not closed by then). Each line's clearing
+  and reversal are looked up by key one line at a time (`LATERAL`): as
+  joins, the planner, expecting few lines of one partner, scanned the
+  tenant's clearings once per line. The reversal a line's entry is, is
+  found by a new index on `ledger.reversal`'s reversal entry
+  (`reversal_by_reversal_entry`, migration 000540, built concurrently),
+  `ledger.reversal`'s key being the original's;
   `TestReceivableHistory` holds that the two agree on every day of a
   month with a clearing, a reversal and a reversal dated before its
   original.
@@ -1841,7 +1847,8 @@ source: the specialist list). It is computed on read and stored nowhere.
 - **Budget:** `TestCustomerAccountStatementBudget` holds the read to the
   aging's 3 s over its 100,000 items, all of one customer, posted on 1
   March and half cleared on 15 July by a hundred clearings, from March to
-  July: every line read once, sorted and summed.
+  July: every line read once, sorted and summed; measured at the default
+  scale under load 6: median 1.47 s, p95 1.54 s.
 - Walkthrough step 54 (`step_incoming_payment`): after the payment,
   Ruth reads Northwind's statement for the month: CAD 0.00 brought
   forward, the invoice of 1,595.05 and the payment's line, both cleared by
