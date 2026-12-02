@@ -8,7 +8,6 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/mustie7iy/agentic-erp/internal/platform/audit"
-	"github.com/mustie7iy/agentic-erp/internal/platform/errs"
 	"github.com/mustie7iy/agentic-erp/internal/platform/reqctx"
 )
 
@@ -93,21 +92,21 @@ func writeRecountDocument(ctx context.Context, tx pgx.Tx, p reqctx.Principal, d 
 }
 
 // recordRecountDocument adds the audit records of a recount by a new
-// document (ADR-0011), each naming the other: the recount document's
-// creation, naming the first it recounts, and the first's handing over
+// document (ADR-0011), each naming the other: the first's handing over
 // (inventory.count_document.recount_document), naming the recount
-// document and the items handed to it with their counts; and publishes
+// document and the items handed to it with their counts, and the recount
+// document's creation, naming the first it recounts; and publishes
 // PhysicalInventoryRecountRequested of the first in the same transaction
 // (ADR-0007), as a recount on the same document does, naming the recount
 // document, for whoever counts the items again.
 func recordRecountDocument(ctx context.Context, first, recount CountDocument, set []CountItem, r refs) error {
-	if err := recordCount(ctx, "inventory.count_document.create", recount, r); err != nil {
-		return err
-	}
 	payload, items := recountPayload(first, set, r)
 	payload["recount_document_id"], payload["recount_document_number"] = recount.ID, recount.Number
 	detail := countDetail(first, r)
 	detail["recounted"], detail["recount_document_id"], detail["recount_document_number"] = items, recount.ID, recount.Number
-	return errs.Wrapf(audit.Record(ctx, "inventory.count_document.recount_document", "inventory.count_document", first.ID, detail,
-		recountEvent(first, payload)), "inventory: record the recount of count document %s by %s", first.Number, recount.Number)
+	if err := audit.Record(ctx, "inventory.count_document.recount_document", "inventory.count_document", first.ID, detail,
+		recountEvent(first, payload)); err != nil {
+		return fmt.Errorf("inventory: record the recount of count document %s by %s: %w", first.Number, recount.Number, err)
+	}
+	return recordCount(ctx, "inventory.count_document.create", recount, r)
 }

@@ -307,6 +307,7 @@ func (r *reading) counts(docs []countDocument) {
 			p := place{it.MaterialID, d.StorageLocationID}
 			switch {
 			case it.RecountDocumentID != "":
+				// The recount document's own item holds or counts the place.
 			case openCount(d.Status):
 				r.open[p] = true
 			case d.Status == "posted" && d.DocumentDate > r.last[p].date:
