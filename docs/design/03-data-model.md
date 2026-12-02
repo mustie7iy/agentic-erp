@@ -6762,7 +6762,8 @@ erDiagram
 - Permissions `grc.control.read`, `grc.control.write`,
   `grc.control.test`, `grc.control.sign_off` (T98e, 000545: signing off
   the controls one owns, given by the migration to every role holding
-  `grc.control.write`), `grc.risk.read` and `grc.risk.write`.
+  `grc.control.write`, and each segregation-of-duties rule on the write
+  copied to it), `grc.risk.read` and `grc.risk.write`.
 
 ## 3.32 Records management (`records`)
 

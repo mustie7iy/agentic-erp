@@ -669,11 +669,19 @@ The product owner's answer of 1 December 2026 to T98d's question.
   for the same days from today at the earliest, in the name of whoever
   made the grant it copies (row-level security off for the migration,
   the grants read under a SHARE lock so none made meanwhile is missed).
-  No owner who signs today loses it. Down removes the grants, the
+  No owner who signs today loses it. Every segregation-of-duties rule
+  naming `grc.control.write` in force today or from a later day is
+  copied the same way, `grc.control.sign_off` in the write's place
+  beside the rule's other permission (the pair in its canonical order,
+  the description and maker kept): a rule is judged on the operation's
+  permission, so one left on the write alone would stop barring the
+  sign-off it barred the day before (review round 1 of T98e). Nobody
+  gains or loses access the day it ships. Down removes the grants, the
   segregation-of-duties rules naming the permission and the permission.
   Tests: `TestControlSignOffPermission`,
   `TestControlSignOffPermissionExpand` (db), `TestGRCPermissions`,
-  `TestSignOffPermission` (grc).
+  `TestSignOffPermission` (grc, a rule on the permission bars the
+  owner: 403 `identity.sod_conflict`).
 - No role template exists: a tenant's roles are its own (ADR-0010), and
   a new tenant's administrator holds every permission
   (`GrantEveryPermission`), this one with them. The access agent's
@@ -695,10 +703,11 @@ The product owner's answer of 1 December 2026 to T98d's question.
   expand copies the permission to every role holding the write,
   compliance roles included: a role's purpose is not recorded, so the
   migration cannot tell an owner's role from a compliance officer's;
-  the contract half is the tenant's (`endRolePermission`). (2) A
-  segregation-of-duties rule naming `grc.control.write` is not copied to
-  one naming the new permission, as 000394 copied none: rules are the
-  tenant's (ADR-0010). (3) The copied grants write no audit record and
+  the contract half is the tenant's (`endRolePermission`). (2) No new
+  segregation-of-duties rule is seeded (rules are the tenant's,
+  ADR-0010); only the tenant's own rules on the write are carried over,
+  as above, unlike 000394, which carried none (a gap listed for the
+  coordinator, review:T98e). (3) The copied grants write no audit record and
   publish no event, as no permission seed has. (4) A control's owner is
   still any active person (§2): holding the permission is not required
   of an owner when one is named (`authz.AssignableWith` not applied),

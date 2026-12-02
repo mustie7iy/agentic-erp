@@ -41,7 +41,10 @@ const signOffGrants = `SELECT coalesce(string_agg(t.n || '/' || r.code || ' ' ||
 // or from a later day, in every tenant, for the same days from today at
 // the earliest and in the name of whoever made the write's grant, so no
 // owner who signs today loses it; a grant ended today or before, and the
-// library's other permissions, give nothing. Its down removes the
+// library's other permissions, give nothing. Each segregation-of-duties
+// rule naming the write in force today or from a later day is copied with
+// the new permission in the write's place, so whoever it bars from signing
+// today stays barred (copiedSignOffRules). Its down removes the
 // permission, its grants and the rules naming it, and leaves the write.
 func TestControlSignOffPermissionExpand(t *testing.T) {
 	conn := emptyDatabase(t)
@@ -81,6 +84,7 @@ func TestControlSignOffPermissionExpand(t *testing.T) {
 			t.Fatalf("grant %s to %s: %v", g.perm, g.code, err)
 		}
 	}
+	seedWriteRules(t, conn, tenants, actor)
 	var before string
 	if err := conn.QueryRow(ctx, signOffGrants, tenants, actor).Scan(&before); err != nil {
 		t.Fatal(err)
@@ -98,7 +102,58 @@ func TestControlSignOffPermissionExpand(t *testing.T) {
 	if want := "1/auditors 0..20 tenant, 1/compliance 0.. actor, 1/next_month 10.. actor, 2/compliance 0.. actor"; got != want {
 		t.Errorf("the grants given: got %q, want %q", got, want)
 	}
+	if err := conn.QueryRow(ctx, signOffRules, tenants, actor).Scan(&got); err != nil {
+		t.Fatal(err)
+	}
+	if want := "1/grc.control.read+grc.control.sign_off 0..20 tenant Readers apart from the library, " +
+		"1/grc.control.sign_off+payments.run.release 0.. actor Controls apart from releases, " +
+		"1/grc.control.sign_off+tenancy.org.manage 10.. actor Controls apart from the organisation, " +
+		"2/grc.control.sign_off+payments.run.release 0.. actor Controls apart from releases"; got != want {
+		t.Errorf("the rules copied: got %q, want %q", got, want)
+	}
 	signOffPermissionDown(t, conn, tenants[0], actor)
+}
+
+// signOffRules are the tenants' segregation-of-duties rules naming
+// grc.control.sign_off, each as tenant/pair from..to (days from today),
+// who made it and its description, in order.
+const signOffRules = `SELECT coalesce(string_agg(t.n || '/' || r.permission_a || '+' || r.permission_b || ' ' || (r.valid_from - current_date) || '..'
+		|| coalesce((r.valid_to - current_date)::text, '') || ' ' || CASE WHEN r.created_by = $2 THEN 'actor' ELSE 'tenant' END || ' ' || r.description,
+		', ' ORDER BY t.n, r.permission_a, r.permission_b), '')
+	FROM identity.sod_rule r JOIN unnest($1::uuid[]) WITH ORDINALITY AS t(id, n) ON t.id = r.tenant_id
+	WHERE 'grc.control.sign_off' IN (r.permission_a, r.permission_b)`
+
+// seedWriteRules makes the tenants' segregation-of-duties rules before
+// 000545: on the write, with it first or second in the pair, in force,
+// from a later day or ended today, and a rule on another permission.
+func seedWriteRules(t *testing.T, conn *pgx.Conn, tenants []uuid.UUID, actor uuid.UUID) {
+	t.Helper()
+	const rule = `INSERT INTO identity.sod_rule (tenant_id, id, permission_a, permission_b, description, valid_from, valid_to, created_by)
+		VALUES ($1, gen_random_uuid(), $2, $3, $4, current_date + $5::int, current_date + $6::int, $7)`
+	never := (*int)(nil)
+	days := func(n int) *int { return &n }
+	for _, r := range []struct {
+		tenant          uuid.UUID
+		a, b, about     string
+		from            int
+		to              *int
+		createdByTenant bool
+	}{
+		{tenants[0], "grc.control.write", "payments.run.release", "Controls apart from releases", -30, never, false},
+		{tenants[0], "grc.control.read", "grc.control.write", "Readers apart from the library", -30, days(20), true},
+		{tenants[0], "grc.control.write", "tenancy.org.manage", "Controls apart from the organisation", 10, never, false},
+		{tenants[0], "grc.control.write", "identity.access.manage", "Controls apart from access, ended", -30, days(0), false},
+		{tenants[0], "grc.control.test", "payments.run.release", "Tests apart from releases", -30, never, false},
+		{tenants[1], "grc.control.write", "payments.run.release", "Controls apart from releases", -5, never, false},
+	} {
+		by := actor
+		if r.createdByTenant {
+			by = r.tenant
+		}
+		if _, err := conn.Exec(t.Context(), rule, r.tenant, r.a, r.b, r.about, r.from, r.to, by); err != nil {
+			t.Fatalf("rule %s: %v", r.about, err)
+		}
+	}
 }
 
 // signOffPermissionDown runs 000545's down after a rule naming the new
@@ -115,7 +170,7 @@ func signOffPermissionDown(t *testing.T, conn *pgx.Conn, tenant, actor uuid.UUID
 	// The new permission on either side of a rule (permission_a < permission_b).
 	if _, err := tx.Exec(ctx, `INSERT INTO identity.sod_rule (tenant_id, id, permission_a, permission_b, description, valid_from, created_by)
 		VALUES ($1, gen_random_uuid(), 'grc.control.sign_off', 'grc.control.write', 'Owners apart from the library', current_date, $2),
-		($1, gen_random_uuid(), 'grc.control.read', 'grc.control.sign_off', 'Readers apart from owners', current_date, $2)`,
+		($1, gen_random_uuid(), 'grc.control.sign_off', 'grc.risk.read', 'Owners apart from risks', current_date, $2)`,
 		tenant, actor); err != nil {
 		t.Fatal(err)
 	}

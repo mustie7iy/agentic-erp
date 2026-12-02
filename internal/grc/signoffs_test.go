@@ -220,7 +220,8 @@ func TestSignOffRefusals(t *testing.T) {
 // refused both, naming the permission, and nothing changes; the owner
 // holding it without the write signs and withdraws; it is necessary, not
 // sufficient: another person holding it is refused as before, and so is
-// an agent, since a sign-off is a person's statement.
+// an agent, since a sign-off is a person's statement; a
+// segregation-of-duties rule on it bars the owner.
 func TestSignOffPermission(t *testing.T) {
 	e := setup(t)
 	id, tag := e.record(t, "PAY-01", "Payments")
@@ -252,8 +253,19 @@ func TestSignOffPermission(t *testing.T) {
 		e.As(e.carla).In(t).Problem(403, "grc.not_control_owner", "POST", path, signOffOf(month(t, -2), "effective", "Seen."), "")
 	})
 	t.Run("an agent holding it", func(t *testing.T) {
+		// The agent rule is judged before any permission (authz), so the
+		// grant changes nothing: it shows that holding the permission
+		// never opens the operation to an agent.
 		e.Tenant.Grant(t, "grc.control.sign_off", e.Tenant.Agent)
 		e.As(e.Tenant.Agent).In(t).Problem(403, "identity.agent_not_allowed", "POST", path, signOffOf(month(t, -2), "effective", "Seen."), "")
+	})
+	t.Run("the owner barred by a rule on it", func(t *testing.T) {
+		// As 000545's copy of a rule on the write bars the owner holding
+		// both permissions of the pair.
+		pgtest.Exec(t, `INSERT INTO identity.sod_rule (tenant_id, id, permission_a, permission_b, description, valid_from, created_by)
+			VALUES ($1, gen_random_uuid(), 'grc.control.sign_off', 'grc.control.test', 'Owners apart from testers', current_date, $2)`,
+			e.Tenant.ID, e.Tenant.Human.ID)
+		e.in(t).Problem(403, "identity.sod_conflict", "POST", path, signOffOf(month(t, -2), "effective", "Seen."), "")
 	})
 }
 
