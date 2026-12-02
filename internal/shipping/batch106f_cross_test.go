@@ -9,11 +9,15 @@ import (
 
 	"github.com/mustie7iy/agentic-erp/internal/analytics"
 	"github.com/mustie7iy/agentic-erp/internal/apitools"
+	"github.com/mustie7iy/agentic-erp/internal/app/apitest"
+	"github.com/mustie7iy/agentic-erp/internal/config"
+	"github.com/mustie7iy/agentic-erp/internal/platform/outbox"
 )
 
 // Batch 106F's cross-lane checks of the open orders (T91c; ADR-0044 As
 // built, open orders) against a delivery closed short (S2b6, batch 106S)
-// and an order blocked for credit and rejected (T77e, T77f, batch 105F).
+// an order blocked for credit and rejected (T77e, T77f, batch 105F) and
+// an item's rest rejected (T78f, batch 108S).
 
 // TestOpenOrdersAfterCloseShort (batch 106F: T91c × S2b6): an order of 10
 // BOX at 1.00 EUR, asked for on 5 January 2099, is issued in part (6 BOX)
@@ -95,5 +99,42 @@ func TestOpenOrdersOfACreditBlock(t *testing.T) {
 	e.Must(200, "POST", "/v1/sales-orders/"+order+":rejectCreditBlock", `{"reason": "Not paid"}`, tag)
 	if got := e.openOrders(t, order); got != "" {
 		t.Errorf("rejected: got %q, want none open", got)
+	}
+}
+
+// TestOpenOrdersAfterARejectedRest (batch 106F: T91c × T78f, batch 108S):
+// an order of 8 BOX at 1.00 EUR, asked for on 5 January 2099, ships 3:
+// 5.00 EUR is open. Its item's rest rejected, the item keeps the 3
+// delivered as its quantity and their value (valueOf, money.Share, the
+// rule billing and the open value share), so nothing of it is open: the
+// open value and the backlog lose it, as after a cancellation. The change
+// is published as the sales context's sales_order_changed, which marks
+// the tenant due an extract as every sales event does.
+func TestOpenOrdersAfterARejectedRest(t *testing.T) {
+	e := setupWith(t, func(c *config.Config) {
+		valued(c)
+		c.Sales.RejectionReasons = []config.RejectionReason{{Code: "LATE", Description: "Delivery too late"}}
+	}, "tenancy.org.read", "partner.supplier.read")
+	id := e.askedFor(t, "2099-01-05", e.ofMaterial(e.bracket, "8 BOX"))
+	e.confirmedOn(t, id)
+	order := id.String()
+	d, tag := e.Must(201, "POST", deliveries, e.create(order, "1 3 BOX"), "")
+	_, tag = e.Must(200, "POST", deliveries+"/"+d["id"].(string)+":pick", pick("1 3 BOX"), tag)
+	e.issued(t, d["id"].(string), tag)
+	if got := e.openOrders(t, order); got != "5.00 EUR past due false" {
+		t.Fatalf("delivered in part: got %q, want the 5 BOX open, 5.00 EUR", got)
+	}
+	before := len(apitest.Published(t, e.Tenant, outbox.Event{Context: "sales", Name: "sales_order_changed"}))
+	_, version := e.Must(200, "GET", "/v1/sales-orders/"+order, "", "")
+	got, _ := e.Must(200, "POST", "/v1/sales-orders/"+order+":change", `{"rejected_items": [{"item_no": 1, "reason_code": "LATE"}]}`, version)
+	it := rows(t, got, "items")[0]
+	if q, n := it["quantity"].(map[string]any)["value"], it["net_amount"].(map[string]any)["amount"]; q != "3" || n != "3.00" {
+		t.Errorf("the rejected item: got %v BOX worth %v, want the 3 delivered worth 3.00", q, n)
+	}
+	if got := e.openOrders(t, order); got != "" {
+		t.Errorf("the rest rejected: got %q, want nothing open", got)
+	}
+	if after := len(apitest.Published(t, e.Tenant, outbox.Event{Context: "sales", Name: "sales_order_changed"})); after != before+1 {
+		t.Errorf("sales_order_changed events: got %d after the rejection, want %d: the event marks the tenant due an extract", after, before+1)
 	}
 }

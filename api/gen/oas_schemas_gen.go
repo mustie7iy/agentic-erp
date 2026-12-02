@@ -87917,6 +87917,15 @@ type MrpRun struct {
 	OperationID uuid.UUID `json:"operation_id"`
 	// The company's day it planned on; absent until it completed.
 	RunDate OptDate `json:"run_date"`
+	// Whether it was started to count the approved S&OP plan as demand (`MrpRunStart.sop_plan_demand`);
+	// false on a run before.
+	SopPlanDemand bool `json:"sop_plan_demand"`
+	// The approved S&OP plan version it counts as demand (`GET /v1/sop-plans/{id}`): its company's version
+	// fixed last when it was started. Absent without `sop_plan_demand`, or where the company had fixed
+	// none (the run then planned by its orders alone).
+	SopPlanID OptUUID `json:"sop_plan_id"`
+	// That version's number in its company.
+	SopPlanNumber OptInt32 `json:"sop_plan_number"`
 	// The materials it planned; absent until it completed.
 	MaterialsPlanned OptInt32 `json:"materials_planned"`
 	// The requisitions it proposed; absent until it completed.
@@ -87999,6 +88008,21 @@ func (s *MrpRun) GetOperationID() uuid.UUID {
 // GetRunDate returns the value of RunDate.
 func (s *MrpRun) GetRunDate() OptDate {
 	return s.RunDate
+}
+
+// GetSopPlanDemand returns the value of SopPlanDemand.
+func (s *MrpRun) GetSopPlanDemand() bool {
+	return s.SopPlanDemand
+}
+
+// GetSopPlanID returns the value of SopPlanID.
+func (s *MrpRun) GetSopPlanID() OptUUID {
+	return s.SopPlanID
+}
+
+// GetSopPlanNumber returns the value of SopPlanNumber.
+func (s *MrpRun) GetSopPlanNumber() OptInt32 {
+	return s.SopPlanNumber
 }
 
 // GetMaterialsPlanned returns the value of MaterialsPlanned.
@@ -88099,6 +88123,21 @@ func (s *MrpRun) SetOperationID(val uuid.UUID) {
 // SetRunDate sets the value of RunDate.
 func (s *MrpRun) SetRunDate(val OptDate) {
 	s.RunDate = val
+}
+
+// SetSopPlanDemand sets the value of SopPlanDemand.
+func (s *MrpRun) SetSopPlanDemand(val bool) {
+	s.SopPlanDemand = val
+}
+
+// SetSopPlanID sets the value of SopPlanID.
+func (s *MrpRun) SetSopPlanID(val OptUUID) {
+	s.SopPlanID = val
+}
+
+// SetSopPlanNumber sets the value of SopPlanNumber.
+func (s *MrpRun) SetSopPlanNumber(val OptInt32) {
+	s.SopPlanNumber = val
 }
 
 // SetMaterialsPlanned sets the value of MaterialsPlanned.
@@ -88208,8 +88247,22 @@ type MrpRunLine struct {
 	ReorderPoint Quantity `json:"reorder_point"`
 	// What the plant's confirmed sales orders ordered and have not delivered, and the ordered quantities
 	// of the intercompany purchase orders it supplies that are not closed, cancelled or issued and of the
-	// stock transport orders within the company from it that are not issued.
+	// stock transport orders within the company from it that are not issued; on a run that read an S&OP
+	// plan, with the plan's quantity the orders did not consume (`plan_demand`).
 	Demand Quantity `json:"demand"`
+	// What of `demand` is the orders': `demand` less `plan_demand`. Present on the lines of a run that
+	// read an S&OP plan (`MrpRun.sop_plan_id`); on the other lines all of `demand` is the orders'.
+	OrderDemand OptQuantity `json:"order_demand"`
+	// What the S&OP plan the run read gives the material at the plant in the months that had not ended on
+	// the run's day: each month's consensus of its group split by the forecast the review counted of the
+	// material there, rounded up to six decimals; zero for a material the plan has nothing of at the
+	// plant. Present on the lines of a run that read a plan.
+	PlanQuantity OptQuantity `json:"plan_quantity"`
+	// What of `plan_quantity` the run counted as demand: each month's quantity less the orders due in it
+	// and, in the month of the run's day, the goods issues since its first day, never below nothing; dated
+	// at the month's first day in the plan's horizon, or the run's day when that is later. Part of
+	// `demand`. Present on the lines of a run that read a plan.
+	PlanDemand OptQuantity `json:"plan_demand"`
 	// The plant's stock at its storage locations.
 	Stock Quantity `json:"stock"`
 	// The plant's open receipts, whenever due: purchase orders' open quantities, the quantities of the
@@ -88293,6 +88346,21 @@ func (s *MrpRunLine) GetReorderPoint() Quantity {
 // GetDemand returns the value of Demand.
 func (s *MrpRunLine) GetDemand() Quantity {
 	return s.Demand
+}
+
+// GetOrderDemand returns the value of OrderDemand.
+func (s *MrpRunLine) GetOrderDemand() OptQuantity {
+	return s.OrderDemand
+}
+
+// GetPlanQuantity returns the value of PlanQuantity.
+func (s *MrpRunLine) GetPlanQuantity() OptQuantity {
+	return s.PlanQuantity
+}
+
+// GetPlanDemand returns the value of PlanDemand.
+func (s *MrpRunLine) GetPlanDemand() OptQuantity {
+	return s.PlanDemand
 }
 
 // GetStock returns the value of Stock.
@@ -88388,6 +88456,21 @@ func (s *MrpRunLine) SetReorderPoint(val Quantity) {
 // SetDemand sets the value of Demand.
 func (s *MrpRunLine) SetDemand(val Quantity) {
 	s.Demand = val
+}
+
+// SetOrderDemand sets the value of OrderDemand.
+func (s *MrpRunLine) SetOrderDemand(val OptQuantity) {
+	s.OrderDemand = val
+}
+
+// SetPlanQuantity sets the value of PlanQuantity.
+func (s *MrpRunLine) SetPlanQuantity(val OptQuantity) {
+	s.PlanQuantity = val
+}
+
+// SetPlanDemand sets the value of PlanDemand.
+func (s *MrpRunLine) SetPlanDemand(val OptQuantity) {
+	s.PlanDemand = val
 }
 
 // SetStock sets the value of Stock.
@@ -88593,6 +88676,10 @@ func (s *MrpRunReplaced) SetMaterialNumber(val string) {
 type MrpRunStart struct {
 	// The plant to plan.
 	PlantID uuid.UUID `json:"plant_id"`
+	// Count the company's approved S&OP consensus plan (the version fixed last) as demand beside the
+	// orders, each month's quantity consumed by the orders due in it (`startMrpRun`). Without it, or where
+	// the company has fixed no version, the run plans by its orders alone.
+	SopPlanDemand OptBool `json:"sop_plan_demand"`
 }
 
 // GetPlantID returns the value of PlantID.
@@ -88600,9 +88687,19 @@ func (s *MrpRunStart) GetPlantID() uuid.UUID {
 	return s.PlantID
 }
 
+// GetSopPlanDemand returns the value of SopPlanDemand.
+func (s *MrpRunStart) GetSopPlanDemand() OptBool {
+	return s.SopPlanDemand
+}
+
 // SetPlantID sets the value of PlantID.
 func (s *MrpRunStart) SetPlantID(val uuid.UUID) {
 	s.PlantID = val
+}
+
+// SetSopPlanDemand sets the value of SopPlanDemand.
+func (s *MrpRunStart) SetSopPlanDemand(val OptBool) {
+	s.SopPlanDemand = val
 }
 
 // NewNilDateTime returns new NilDateTime with value set to v.
@@ -95745,6 +95842,98 @@ func (o OptReportTileWhere) Get() (v ReportTileWhere, ok bool) {
 
 // Or returns value if set, or given parameter if does not.
 func (o OptReportTileWhere) Or(d ReportTileWhere) ReportTileWhere {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewOptRfqComparisonContractPrice returns new OptRfqComparisonContractPrice with value set to v.
+func NewOptRfqComparisonContractPrice(v RfqComparisonContractPrice) OptRfqComparisonContractPrice {
+	return OptRfqComparisonContractPrice{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptRfqComparisonContractPrice is optional RfqComparisonContractPrice.
+type OptRfqComparisonContractPrice struct {
+	Value RfqComparisonContractPrice
+	Set   bool
+}
+
+// IsSet returns true if OptRfqComparisonContractPrice was set.
+func (o OptRfqComparisonContractPrice) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptRfqComparisonContractPrice) Reset() {
+	var v RfqComparisonContractPrice
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptRfqComparisonContractPrice) SetTo(v RfqComparisonContractPrice) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptRfqComparisonContractPrice) Get() (v RfqComparisonContractPrice, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptRfqComparisonContractPrice) Or(d RfqComparisonContractPrice) RfqComparisonContractPrice {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewOptRfqComparisonLastPurchase returns new OptRfqComparisonLastPurchase with value set to v.
+func NewOptRfqComparisonLastPurchase(v RfqComparisonLastPurchase) OptRfqComparisonLastPurchase {
+	return OptRfqComparisonLastPurchase{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptRfqComparisonLastPurchase is optional RfqComparisonLastPurchase.
+type OptRfqComparisonLastPurchase struct {
+	Value RfqComparisonLastPurchase
+	Set   bool
+}
+
+// IsSet returns true if OptRfqComparisonLastPurchase was set.
+func (o OptRfqComparisonLastPurchase) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptRfqComparisonLastPurchase) Reset() {
+	var v RfqComparisonLastPurchase
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptRfqComparisonLastPurchase) SetTo(v RfqComparisonLastPurchase) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptRfqComparisonLastPurchase) Get() (v RfqComparisonLastPurchase, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptRfqComparisonLastPurchase) Or(d RfqComparisonLastPurchase) RfqComparisonLastPurchase {
 	if v, ok := o.Get(); ok {
 		return v
 	}
@@ -121948,7 +122137,8 @@ type RfqComparison struct {
 	CompanyCode string `json:"company_code"`
 	// The legal entity's name.
 	CompanyName string `json:"company_name"`
-	// The RFQ's currency, which every amount of the comparison is in.
+	// The RFQ's currency, which every amount of the comparison is in but a last purchase price, in its
+	// order's currency.
 	Currency string `json:"currency"`
 	// The RFQ's lifecycle status. Open enumeration: clients must accept and preserve values not listed
 	// here; values may be added within /v1.
@@ -121964,6 +122154,14 @@ type RfqComparison struct {
 	AnsweredCount int32 `json:"answered_count"`
 	// The number of quotations ranked: complete and not expired.
 	RankedCount int32 `json:"ranked_count"`
+	// Whether the items' last purchase prices were looked for (T82i): only for a caller who may read
+	// purchase orders (`procurement.order.read`); when false, no item has a `last_purchase` and no price a
+	// `last_purchase_difference_percent`.
+	LastPurchaseShown bool `json:"last_purchase_shown"`
+	// Whether the items' best contract prices were looked for (T82i): only for a caller who may read
+	// contracts (`procurement.contract.read`); when false, no item has a `contract_price` and no price a
+	// `contract_difference_percent`.
+	ContractPriceShown bool `json:"contract_price_shown"`
 	// The RFQ's items, by item number, each with the lowest amount quoted for it.
 	Items []RfqComparisonItem `json:"items"`
 	// One row per supplier invited: the ranked quotations by rank, then the quotations not ranked, then
@@ -122029,6 +122227,16 @@ func (s *RfqComparison) GetAnsweredCount() int32 {
 // GetRankedCount returns the value of RankedCount.
 func (s *RfqComparison) GetRankedCount() int32 {
 	return s.RankedCount
+}
+
+// GetLastPurchaseShown returns the value of LastPurchaseShown.
+func (s *RfqComparison) GetLastPurchaseShown() bool {
+	return s.LastPurchaseShown
+}
+
+// GetContractPriceShown returns the value of ContractPriceShown.
+func (s *RfqComparison) GetContractPriceShown() bool {
+	return s.ContractPriceShown
 }
 
 // GetItems returns the value of Items.
@@ -122101,6 +122309,16 @@ func (s *RfqComparison) SetRankedCount(val int32) {
 	s.RankedCount = val
 }
 
+// SetLastPurchaseShown sets the value of LastPurchaseShown.
+func (s *RfqComparison) SetLastPurchaseShown(val bool) {
+	s.LastPurchaseShown = val
+}
+
+// SetContractPriceShown sets the value of ContractPriceShown.
+func (s *RfqComparison) SetContractPriceShown(val bool) {
+	s.ContractPriceShown = val
+}
+
 // SetItems sets the value of Items.
 func (s *RfqComparison) SetItems(val []RfqComparisonItem) {
 	s.Items = val
@@ -122112,6 +122330,135 @@ func (s *RfqComparison) SetSuppliers(val []RfqComparisonSupplier) {
 }
 
 func (*RfqComparison) getRfqComparisonRes() {}
+
+// An RFQ item's material's best contract price (T82i): of the items of the material in the RFQ item's
+// unit on the RFQ's legal entity's active contracts and scheduling agreements of any supplier, in the
+// RFQ's currency and valid on the comparison's `as_of`, the one with the lowest price per unit (then
+// the lowest contract number, then item number). Contracts in another currency or unit are not
+// compared: no amount is converted.
+// Ref: #/components/schemas/RfqComparisonContractPrice
+type RfqComparisonContractPrice struct {
+	// The contract or scheduling agreement.
+	ContractID uuid.UUID `json:"contract_id"`
+	// Its document number.
+	ContractDocumentNumber string `json:"contract_document_number"`
+	// The contract item's number.
+	ItemNo int32 `json:"item_no"`
+	// The contract's supplier (business partner id).
+	SupplierID uuid.UUID `json:"supplier_id"`
+	// The business partner's number.
+	SupplierNumber string `json:"supplier_number"`
+	// The business partner's name.
+	SupplierName string `json:"supplier_name"`
+	// The contract item's price per `price_unit` of the RFQ item's unit, in the RFQ's currency.
+	UnitPrice Money `json:"unit_price"`
+	// Quantity the unit price refers to.
+	PriceUnit int32 `json:"price_unit"`
+	// The first day the contract is valid.
+	ValidFrom time.Time `json:"valid_from"`
+	// The last day the contract is valid.
+	ValidTo time.Time `json:"valid_to"`
+}
+
+// GetContractID returns the value of ContractID.
+func (s *RfqComparisonContractPrice) GetContractID() uuid.UUID {
+	return s.ContractID
+}
+
+// GetContractDocumentNumber returns the value of ContractDocumentNumber.
+func (s *RfqComparisonContractPrice) GetContractDocumentNumber() string {
+	return s.ContractDocumentNumber
+}
+
+// GetItemNo returns the value of ItemNo.
+func (s *RfqComparisonContractPrice) GetItemNo() int32 {
+	return s.ItemNo
+}
+
+// GetSupplierID returns the value of SupplierID.
+func (s *RfqComparisonContractPrice) GetSupplierID() uuid.UUID {
+	return s.SupplierID
+}
+
+// GetSupplierNumber returns the value of SupplierNumber.
+func (s *RfqComparisonContractPrice) GetSupplierNumber() string {
+	return s.SupplierNumber
+}
+
+// GetSupplierName returns the value of SupplierName.
+func (s *RfqComparisonContractPrice) GetSupplierName() string {
+	return s.SupplierName
+}
+
+// GetUnitPrice returns the value of UnitPrice.
+func (s *RfqComparisonContractPrice) GetUnitPrice() Money {
+	return s.UnitPrice
+}
+
+// GetPriceUnit returns the value of PriceUnit.
+func (s *RfqComparisonContractPrice) GetPriceUnit() int32 {
+	return s.PriceUnit
+}
+
+// GetValidFrom returns the value of ValidFrom.
+func (s *RfqComparisonContractPrice) GetValidFrom() time.Time {
+	return s.ValidFrom
+}
+
+// GetValidTo returns the value of ValidTo.
+func (s *RfqComparisonContractPrice) GetValidTo() time.Time {
+	return s.ValidTo
+}
+
+// SetContractID sets the value of ContractID.
+func (s *RfqComparisonContractPrice) SetContractID(val uuid.UUID) {
+	s.ContractID = val
+}
+
+// SetContractDocumentNumber sets the value of ContractDocumentNumber.
+func (s *RfqComparisonContractPrice) SetContractDocumentNumber(val string) {
+	s.ContractDocumentNumber = val
+}
+
+// SetItemNo sets the value of ItemNo.
+func (s *RfqComparisonContractPrice) SetItemNo(val int32) {
+	s.ItemNo = val
+}
+
+// SetSupplierID sets the value of SupplierID.
+func (s *RfqComparisonContractPrice) SetSupplierID(val uuid.UUID) {
+	s.SupplierID = val
+}
+
+// SetSupplierNumber sets the value of SupplierNumber.
+func (s *RfqComparisonContractPrice) SetSupplierNumber(val string) {
+	s.SupplierNumber = val
+}
+
+// SetSupplierName sets the value of SupplierName.
+func (s *RfqComparisonContractPrice) SetSupplierName(val string) {
+	s.SupplierName = val
+}
+
+// SetUnitPrice sets the value of UnitPrice.
+func (s *RfqComparisonContractPrice) SetUnitPrice(val Money) {
+	s.UnitPrice = val
+}
+
+// SetPriceUnit sets the value of PriceUnit.
+func (s *RfqComparisonContractPrice) SetPriceUnit(val int32) {
+	s.PriceUnit = val
+}
+
+// SetValidFrom sets the value of ValidFrom.
+func (s *RfqComparisonContractPrice) SetValidFrom(val time.Time) {
+	s.ValidFrom = val
+}
+
+// SetValidTo sets the value of ValidTo.
+func (s *RfqComparisonContractPrice) SetValidTo(val time.Time) {
+	s.ValidTo = val
+}
 
 // An item of the RFQ compared, with the lowest amount quoted for it.
 // Ref: #/components/schemas/RfqComparisonItem
@@ -122127,6 +122474,16 @@ type RfqComparisonItem struct {
 	// The lowest amount (quantity × unit price ÷ price unit) quoted for the item by a quotation that is
 	// not expired; absent when none prices it.
 	LowestAmount OptMoney `json:"lowest_amount"`
+	// The RFQ item's material (materials context); absent for an item named by its key alone, which has no
+	// reference prices.
+	MaterialID OptUUID `json:"material_id"`
+	// The material's last purchase price in the legal entity (T82i); absent when it was never ordered, for
+	// an item without a material, and when `last_purchase_shown` is false.
+	LastPurchase OptRfqComparisonLastPurchase `json:"last_purchase"`
+	// The material's best contract price in the RFQ's currency and the item's unit on `as_of` (T82i);
+	// absent when no valid contract prices it, for an item without a material, and when
+	// `contract_price_shown` is false.
+	ContractPrice OptRfqComparisonContractPrice `json:"contract_price"`
 }
 
 // GetRfqItemNo returns the value of RfqItemNo.
@@ -122154,6 +122511,21 @@ func (s *RfqComparisonItem) GetLowestAmount() OptMoney {
 	return s.LowestAmount
 }
 
+// GetMaterialID returns the value of MaterialID.
+func (s *RfqComparisonItem) GetMaterialID() OptUUID {
+	return s.MaterialID
+}
+
+// GetLastPurchase returns the value of LastPurchase.
+func (s *RfqComparisonItem) GetLastPurchase() OptRfqComparisonLastPurchase {
+	return s.LastPurchase
+}
+
+// GetContractPrice returns the value of ContractPrice.
+func (s *RfqComparisonItem) GetContractPrice() OptRfqComparisonContractPrice {
+	return s.ContractPrice
+}
+
 // SetRfqItemNo sets the value of RfqItemNo.
 func (s *RfqComparisonItem) SetRfqItemNo(val int32) {
 	s.RfqItemNo = val
@@ -122179,6 +122551,150 @@ func (s *RfqComparisonItem) SetLowestAmount(val OptMoney) {
 	s.LowestAmount = val
 }
 
+// SetMaterialID sets the value of MaterialID.
+func (s *RfqComparisonItem) SetMaterialID(val OptUUID) {
+	s.MaterialID = val
+}
+
+// SetLastPurchase sets the value of LastPurchase.
+func (s *RfqComparisonItem) SetLastPurchase(val OptRfqComparisonLastPurchase) {
+	s.LastPurchase = val
+}
+
+// SetContractPrice sets the value of ContractPrice.
+func (s *RfqComparisonItem) SetContractPrice(val OptRfqComparisonContractPrice) {
+	s.ContractPrice = val
+}
+
+// An RFQ item's material's last purchase price in the RFQ's legal entity (T82i): the item of the
+// material on the legal entity's purchase order with the latest order date up to the comparison's
+// `as_of` (then the order created last, then its first such item) that is released or closed; draft,
+// waiting, cancelled and intercompany stock transport orders and removed items are not purchases. In
+// the order's currency and unit, which may differ from the RFQ's.
+// Ref: #/components/schemas/RfqComparisonLastPurchase
+type RfqComparisonLastPurchase struct {
+	// The purchase order.
+	PurchaseOrderID uuid.UUID `json:"purchase_order_id"`
+	// The purchase order's document number.
+	PurchaseOrderDocumentNumber string `json:"purchase_order_document_number"`
+	// The order item's number.
+	ItemNo int32 `json:"item_no"`
+	// The order's date.
+	OrderDate time.Time `json:"order_date"`
+	// The order's supplier (business partner id).
+	SupplierID uuid.UUID `json:"supplier_id"`
+	// The business partner's number.
+	SupplierNumber string `json:"supplier_number"`
+	// The business partner's name.
+	SupplierName string `json:"supplier_name"`
+	// The order item's price per `price_unit` of `unit`, in the order's currency.
+	UnitPrice Money `json:"unit_price"`
+	// Quantity the unit price refers to.
+	PriceUnit int32 `json:"price_unit"`
+	// The order item's unit of measure.
+	Unit string `json:"unit"`
+}
+
+// GetPurchaseOrderID returns the value of PurchaseOrderID.
+func (s *RfqComparisonLastPurchase) GetPurchaseOrderID() uuid.UUID {
+	return s.PurchaseOrderID
+}
+
+// GetPurchaseOrderDocumentNumber returns the value of PurchaseOrderDocumentNumber.
+func (s *RfqComparisonLastPurchase) GetPurchaseOrderDocumentNumber() string {
+	return s.PurchaseOrderDocumentNumber
+}
+
+// GetItemNo returns the value of ItemNo.
+func (s *RfqComparisonLastPurchase) GetItemNo() int32 {
+	return s.ItemNo
+}
+
+// GetOrderDate returns the value of OrderDate.
+func (s *RfqComparisonLastPurchase) GetOrderDate() time.Time {
+	return s.OrderDate
+}
+
+// GetSupplierID returns the value of SupplierID.
+func (s *RfqComparisonLastPurchase) GetSupplierID() uuid.UUID {
+	return s.SupplierID
+}
+
+// GetSupplierNumber returns the value of SupplierNumber.
+func (s *RfqComparisonLastPurchase) GetSupplierNumber() string {
+	return s.SupplierNumber
+}
+
+// GetSupplierName returns the value of SupplierName.
+func (s *RfqComparisonLastPurchase) GetSupplierName() string {
+	return s.SupplierName
+}
+
+// GetUnitPrice returns the value of UnitPrice.
+func (s *RfqComparisonLastPurchase) GetUnitPrice() Money {
+	return s.UnitPrice
+}
+
+// GetPriceUnit returns the value of PriceUnit.
+func (s *RfqComparisonLastPurchase) GetPriceUnit() int32 {
+	return s.PriceUnit
+}
+
+// GetUnit returns the value of Unit.
+func (s *RfqComparisonLastPurchase) GetUnit() string {
+	return s.Unit
+}
+
+// SetPurchaseOrderID sets the value of PurchaseOrderID.
+func (s *RfqComparisonLastPurchase) SetPurchaseOrderID(val uuid.UUID) {
+	s.PurchaseOrderID = val
+}
+
+// SetPurchaseOrderDocumentNumber sets the value of PurchaseOrderDocumentNumber.
+func (s *RfqComparisonLastPurchase) SetPurchaseOrderDocumentNumber(val string) {
+	s.PurchaseOrderDocumentNumber = val
+}
+
+// SetItemNo sets the value of ItemNo.
+func (s *RfqComparisonLastPurchase) SetItemNo(val int32) {
+	s.ItemNo = val
+}
+
+// SetOrderDate sets the value of OrderDate.
+func (s *RfqComparisonLastPurchase) SetOrderDate(val time.Time) {
+	s.OrderDate = val
+}
+
+// SetSupplierID sets the value of SupplierID.
+func (s *RfqComparisonLastPurchase) SetSupplierID(val uuid.UUID) {
+	s.SupplierID = val
+}
+
+// SetSupplierNumber sets the value of SupplierNumber.
+func (s *RfqComparisonLastPurchase) SetSupplierNumber(val string) {
+	s.SupplierNumber = val
+}
+
+// SetSupplierName sets the value of SupplierName.
+func (s *RfqComparisonLastPurchase) SetSupplierName(val string) {
+	s.SupplierName = val
+}
+
+// SetUnitPrice sets the value of UnitPrice.
+func (s *RfqComparisonLastPurchase) SetUnitPrice(val Money) {
+	s.UnitPrice = val
+}
+
+// SetPriceUnit sets the value of PriceUnit.
+func (s *RfqComparisonLastPurchase) SetPriceUnit(val int32) {
+	s.PriceUnit = val
+}
+
+// SetUnit sets the value of Unit.
+func (s *RfqComparisonLastPurchase) SetUnit(val string) {
+	s.Unit = val
+}
+
 // A supplier's price of one RFQ item in the comparison.
 // Ref: #/components/schemas/RfqComparisonPrice
 type RfqComparisonPrice struct {
@@ -122194,6 +122710,15 @@ type RfqComparisonPrice struct {
 	// Whether the amount is the lowest quoted for the RFQ item among the quotations not expired; several
 	// quotations at the same amount are all marked.
 	Lowest bool `json:"lowest"`
+	// How far the quoted price per unit is above the item's last purchase price per unit
+	// (`items[].last_purchase`), in percent of that price, two decimals rounded half away from zero,
+	// negative below it (T82i); absent without a last purchase price, where its currency is not the RFQ's
+	// or its unit not the RFQ item's, and where it is zero.
+	LastPurchaseDifferencePercent OptDecimal `json:"last_purchase_difference_percent"`
+	// How far the quoted price per unit is above the item's best contract price per unit
+	// (`items[].contract_price`), in percent of that price, two decimals rounded half away from zero,
+	// negative below it (T82i); absent without a contract price.
+	ContractDifferencePercent OptDecimal `json:"contract_difference_percent"`
 }
 
 // GetRfqItemNo returns the value of RfqItemNo.
@@ -122221,6 +122746,16 @@ func (s *RfqComparisonPrice) GetLowest() bool {
 	return s.Lowest
 }
 
+// GetLastPurchaseDifferencePercent returns the value of LastPurchaseDifferencePercent.
+func (s *RfqComparisonPrice) GetLastPurchaseDifferencePercent() OptDecimal {
+	return s.LastPurchaseDifferencePercent
+}
+
+// GetContractDifferencePercent returns the value of ContractDifferencePercent.
+func (s *RfqComparisonPrice) GetContractDifferencePercent() OptDecimal {
+	return s.ContractDifferencePercent
+}
+
 // SetRfqItemNo sets the value of RfqItemNo.
 func (s *RfqComparisonPrice) SetRfqItemNo(val int32) {
 	s.RfqItemNo = val
@@ -122244,6 +122779,16 @@ func (s *RfqComparisonPrice) SetAmount(val Money) {
 // SetLowest sets the value of Lowest.
 func (s *RfqComparisonPrice) SetLowest(val bool) {
 	s.Lowest = val
+}
+
+// SetLastPurchaseDifferencePercent sets the value of LastPurchaseDifferencePercent.
+func (s *RfqComparisonPrice) SetLastPurchaseDifferencePercent(val OptDecimal) {
+	s.LastPurchaseDifferencePercent = val
+}
+
+// SetContractDifferencePercent sets the value of ContractDifferencePercent.
+func (s *RfqComparisonPrice) SetContractDifferencePercent(val OptDecimal) {
+	s.ContractDifferencePercent = val
 }
 
 // A supplier invited to an RFQ in the comparison, with its quotation when it has one.
@@ -125597,6 +126142,11 @@ type SalesOrder struct {
 	// The items, by item number.
 	Items   []SalesOrderItem      `json:"items"`
 	Capture OptSalesOrderCaptured `json:"capture"`
+	// Whether the order is complete (T78f; SAP's overall status completed, from memory): `confirmed`, and
+	// each item that stands (not removed) delivered as far as it is ordered, its undelivered rest rejected
+	// (`rejected_in_change`) or none; nothing more is delivered of it then, and what is left to bill is
+	// what is delivered and not yet billed. False for a draft and a cancelled order.
+	Complete bool `json:"complete"`
 }
 
 // GetID returns the value of ID.
@@ -125774,6 +126324,11 @@ func (s *SalesOrder) GetCapture() OptSalesOrderCaptured {
 	return s.Capture
 }
 
+// GetComplete returns the value of Complete.
+func (s *SalesOrder) GetComplete() bool {
+	return s.Complete
+}
+
 // SetID sets the value of ID.
 func (s *SalesOrder) SetID(val uuid.UUID) {
 	s.ID = val
@@ -125947,6 +126502,11 @@ func (s *SalesOrder) SetItems(val []SalesOrderItem) {
 // SetCapture sets the value of Capture.
 func (s *SalesOrder) SetCapture(val OptSalesOrderCaptured) {
 	s.Capture = val
+}
+
+// SetComplete sets the value of Complete.
+func (s *SalesOrder) SetComplete(val bool) {
+	s.Complete = val
 }
 
 // Capture a customer's purchase order from a direct upload into a draft sales order of the company.
@@ -126390,9 +126950,10 @@ func (s *SalesOrderChange) SetCreatedBy(val uuid.UUID) {
 type SalesOrderChangeItem struct {
 	// The order's item.
 	ItemNo int32 `json:"item_no"`
-	// What the change did to the item: `changed` its quantity or price, `added` it or `removed` it (T78e).
-	// Open enumeration: clients must accept and preserve values not listed here; values may be added
-	// within /v1.
+	// What the change did to the item: `changed` its quantity or price, `added` it or `removed` it (T78e),
+	// or `rejected` its undelivered rest (T78f: its quantity after is what was delivered, its net value
+	// after the value of that). Open enumeration: clients must accept and preserve values not listed here;
+	// values may be added within /v1.
 	Change string `json:"change"`
 	// Its quantity before.
 	QuantityBefore Quantity `json:"quantity_before"`
@@ -126410,6 +126971,11 @@ type SalesOrderChangeItem struct {
 	NetAmountBefore Money `json:"net_amount_before"`
 	// Its net value after.
 	NetAmountAfter Money `json:"net_amount_after"`
+	// The reason a `rejected` item's rest was rejected for (T78f), a code of the configuration's
+	// `sales.rejection_reasons`; absent for any other change.
+	RejectionReasonCode OptString `json:"rejection_reason_code"`
+	// That reason's description as the configuration gave it then; absent for any other change.
+	RejectionReason OptString `json:"rejection_reason"`
 }
 
 // GetItemNo returns the value of ItemNo.
@@ -126462,6 +127028,16 @@ func (s *SalesOrderChangeItem) GetNetAmountAfter() Money {
 	return s.NetAmountAfter
 }
 
+// GetRejectionReasonCode returns the value of RejectionReasonCode.
+func (s *SalesOrderChangeItem) GetRejectionReasonCode() OptString {
+	return s.RejectionReasonCode
+}
+
+// GetRejectionReason returns the value of RejectionReason.
+func (s *SalesOrderChangeItem) GetRejectionReason() OptString {
+	return s.RejectionReason
+}
+
 // SetItemNo sets the value of ItemNo.
 func (s *SalesOrderChangeItem) SetItemNo(val int32) {
 	s.ItemNo = val
@@ -126510,6 +127086,16 @@ func (s *SalesOrderChangeItem) SetNetAmountBefore(val Money) {
 // SetNetAmountAfter sets the value of NetAmountAfter.
 func (s *SalesOrderChangeItem) SetNetAmountAfter(val Money) {
 	s.NetAmountAfter = val
+}
+
+// SetRejectionReasonCode sets the value of RejectionReasonCode.
+func (s *SalesOrderChangeItem) SetRejectionReasonCode(val OptString) {
+	s.RejectionReasonCode = val
+}
+
+// SetRejectionReason sets the value of RejectionReason.
+func (s *SalesOrderChangeItem) SetRejectionReason(val OptString) {
+	s.RejectionReason = val
 }
 
 // One page of a sales order's changes.
@@ -126566,11 +127152,16 @@ type SalesOrderChangeRequest struct {
 	NewItems []SalesItemCreate `json:"new_items"`
 	// The items removed, by number (T78e): each an item of the order (422 `sales.unknown_order_item`
 	// naming `removed_items[i]`), not also in `items` (422 `sales.item_repeated`), not removed already
-	// (422 `sales.order_item_removed`) and with nothing delivered (422 `sales.order_item_delivered`; only
-	// what is delivered is billed). A removed item stays on the order, marked with the change
-	// (`removed_in_change`), out of its net value, its delivery and its billing. The order keeps at least
-	// one item (422 `sales.order_needs_item`: cancel it instead).
+	// (422 `sales.order_item_removed`), nor its rest rejected (422 `sales.order_item_rejected`, T78f) and
+	// with nothing delivered (422 `sales.order_item_delivered`; only what is delivered is billed). A
+	// removed item stays on the order, marked with the change (`removed_in_change`), out of its net value,
+	// its delivery and its billing. The order keeps at least one item (422 `sales.order_needs_item`:
+	// cancel it instead).
 	RemovedItems []int32 `json:"removed_items"`
+	// The items whose undelivered rest is rejected (T78f), each named by its number once and not also in
+	// `items` or `removed_items` (422 `sales.unknown_order_item`, `sales.item_repeated` naming
+	// `rejected_items[i].item_no`).
+	RejectedItems []SalesOrderItemRejection `json:"rejected_items"`
 }
 
 // GetReason returns the value of Reason.
@@ -126603,6 +127194,11 @@ func (s *SalesOrderChangeRequest) GetRemovedItems() []int32 {
 	return s.RemovedItems
 }
 
+// GetRejectedItems returns the value of RejectedItems.
+func (s *SalesOrderChangeRequest) GetRejectedItems() []SalesOrderItemRejection {
+	return s.RejectedItems
+}
+
 // SetReason sets the value of Reason.
 func (s *SalesOrderChangeRequest) SetReason(val OptString) {
 	s.Reason = val
@@ -126631,6 +127227,11 @@ func (s *SalesOrderChangeRequest) SetNewItems(val []SalesItemCreate) {
 // SetRemovedItems sets the value of RemovedItems.
 func (s *SalesOrderChangeRequest) SetRemovedItems(val []int32) {
 	s.RemovedItems = val
+}
+
+// SetRejectedItems sets the value of RejectedItems.
+func (s *SalesOrderChangeRequest) SetRejectedItems(val []SalesOrderItemRejection) {
+	s.RejectedItems = val
 }
 
 // Create a sales order: from an accepted quotation (`quotation_id` alone, with `payment_term_code` if
@@ -126892,6 +127493,20 @@ type SalesOrderItem struct {
 	// values, is not in the order's net value and is not delivered or billed. Absent while the item
 	// stands.
 	RemovedInChange OptInt32 `json:"removed_in_change"`
+	// The change that rejected the item's undelivered rest (`changeSalesOrder`'s `rejected_items`, T78f;
+	// `listSalesOrderChanges`, which keeps its quantity and net value before): its `quantity` is then what
+	// was delivered of it, its `net_amount` the value of that, and it changes no more. Absent while
+	// nothing of it is rejected.
+	RejectedInChange OptInt32 `json:"rejected_in_change"`
+	// The undelivered rest the rejection took off the item (T78f), in its unit: what was ordered is
+	// `quantity` and this together. Absent while nothing of it is rejected.
+	RejectedQuantity OptQuantity `json:"rejected_quantity"`
+	// The code of the reason its rest was rejected for (T78f), one of the configuration's
+	// `sales.rejection_reasons`. Absent while nothing of it is rejected.
+	RejectionReasonCode OptString `json:"rejection_reason_code"`
+	// That reason's description as the configuration gave it when the rest was rejected. Absent while
+	// nothing of it is rejected.
+	RejectionReason OptString `json:"rejection_reason"`
 }
 
 // GetItemNo returns the value of ItemNo.
@@ -127014,6 +127629,26 @@ func (s *SalesOrderItem) GetRemovedInChange() OptInt32 {
 	return s.RemovedInChange
 }
 
+// GetRejectedInChange returns the value of RejectedInChange.
+func (s *SalesOrderItem) GetRejectedInChange() OptInt32 {
+	return s.RejectedInChange
+}
+
+// GetRejectedQuantity returns the value of RejectedQuantity.
+func (s *SalesOrderItem) GetRejectedQuantity() OptQuantity {
+	return s.RejectedQuantity
+}
+
+// GetRejectionReasonCode returns the value of RejectionReasonCode.
+func (s *SalesOrderItem) GetRejectionReasonCode() OptString {
+	return s.RejectionReasonCode
+}
+
+// GetRejectionReason returns the value of RejectionReason.
+func (s *SalesOrderItem) GetRejectionReason() OptString {
+	return s.RejectionReason
+}
+
 // SetItemNo sets the value of ItemNo.
 func (s *SalesOrderItem) SetItemNo(val int32) {
 	s.ItemNo = val
@@ -127134,6 +127769,26 @@ func (s *SalesOrderItem) SetRemovedInChange(val OptInt32) {
 	s.RemovedInChange = val
 }
 
+// SetRejectedInChange sets the value of RejectedInChange.
+func (s *SalesOrderItem) SetRejectedInChange(val OptInt32) {
+	s.RejectedInChange = val
+}
+
+// SetRejectedQuantity sets the value of RejectedQuantity.
+func (s *SalesOrderItem) SetRejectedQuantity(val OptQuantity) {
+	s.RejectedQuantity = val
+}
+
+// SetRejectionReasonCode sets the value of RejectionReasonCode.
+func (s *SalesOrderItem) SetRejectionReasonCode(val OptString) {
+	s.RejectionReasonCode = val
+}
+
+// SetRejectionReason sets the value of RejectionReason.
+func (s *SalesOrderItem) SetRejectionReason(val OptString) {
+	s.RejectionReason = val
+}
+
 // A change of one item of a sales order: its new quantity, its new unit price, or both.
 // Ref: #/components/schemas/SalesOrderItemChange
 type SalesOrderItemChange struct {
@@ -127191,6 +127846,39 @@ func (s *SalesOrderItemChange) SetUnitPrice(val OptMoney) {
 // SetPriceUnit sets the value of PriceUnit.
 func (s *SalesOrderItemChange) SetPriceUnit(val OptInt32) {
 	s.PriceUnit = val
+}
+
+// The rejection of an item's undelivered rest (T78f; SAP's reason for rejection, VBAP-ABGRU, from
+// memory): something of the item is delivered, nothing is in an outbound delivery and something is
+// still open (422 `sales.order_item_not_rejectable`); the item was not rejected before (422
+// `sales.order_item_rejected`).
+// Ref: #/components/schemas/SalesOrderItemRejection
+type SalesOrderItemRejection struct {
+	// The order's item whose rest is rejected.
+	ItemNo int32 `json:"item_no"`
+	// Why: the code of one of the active configuration's rejection reasons (`sales.rejection_reasons`,
+	// `GET /v1/config-versions`; 422 `sales.unknown_rejection_reason`).
+	ReasonCode string `json:"reason_code"`
+}
+
+// GetItemNo returns the value of ItemNo.
+func (s *SalesOrderItemRejection) GetItemNo() int32 {
+	return s.ItemNo
+}
+
+// GetReasonCode returns the value of ReasonCode.
+func (s *SalesOrderItemRejection) GetReasonCode() string {
+	return s.ReasonCode
+}
+
+// SetItemNo sets the value of ItemNo.
+func (s *SalesOrderItemRejection) SetItemNo(val int32) {
+	s.ItemNo = val
+}
+
+// SetReasonCode sets the value of ReasonCode.
+func (s *SalesOrderItemRejection) SetReasonCode(val string) {
+	s.ReasonCode = val
 }
 
 // One page of sales orders.

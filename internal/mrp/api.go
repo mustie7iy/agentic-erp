@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"fmt"
+	"math/big"
 	"slices"
 
 	"github.com/google/uuid"
@@ -11,6 +12,7 @@ import (
 
 	"github.com/mustie7iy/agentic-erp/api/gen"
 	"github.com/mustie7iy/agentic-erp/internal/materials"
+	"github.com/mustie7iy/agentic-erp/internal/money"
 	"github.com/mustie7iy/agentic-erp/internal/platform/apitypes"
 	"github.com/mustie7iy/agentic-erp/internal/platform/authz"
 	"github.com/mustie7iy/agentic-erp/internal/platform/etag"
@@ -172,7 +174,7 @@ func (e *Endpoints) ListMaterialPlans(ctx context.Context, params gen.ListMateri
 
 // StartMrpRun implements POST /v1/mrp-runs.
 func (e *Endpoints) StartMrpRun(ctx context.Context, req *gen.MrpRunStart, _ gen.StartMrpRunParams) (gen.StartMrpRunRes, error) {
-	op, err := e.StartRun(ctx, req.PlantID)
+	op, err := e.StartPlanRun(ctx, RunInput{PlantID: req.PlantID, SopPlanDemand: req.SopPlanDemand.Or(false)})
 	if err != nil {
 		return nil, err
 	}
@@ -201,35 +203,47 @@ func runAPI(r Run, x refs) gen.MrpRun {
 	out := gen.MrpRun{ID: r.ID, Version: r.Version, CreatedAt: r.CreatedAt, CreatedBy: r.CreatedBy, UpdatedAt: r.UpdatedAt, UpdatedBy: gen.NewOptUUID(r.UpdatedBy),
 		PlantID: r.PlantID, PlantCode: plant.Code, PlantName: plant.Name, LegalEntityID: r.LegalEntityID, CompanyCode: x.companies[r.LegalEntityID],
 		Status: r.Status, OperationID: r.OperationID, RunDate: apitypes.OptDate(r.RunDate), MaterialsPlanned: optCount(r.Planned),
-		ProposalsCreated: optCount(r.Created), ProposalsReplaced: optCount(r.Replaced), Lines: make([]gen.MrpRunLine, len(r.Lines)),
+		ProposalsCreated: optCount(r.Created), ProposalsReplaced: optCount(r.Replaced), SopPlanDemand: r.SopPlanDemand,
+		SopPlanID: apitypes.OptUUID(r.SopPlanID), SopPlanNumber: apitypes.OptInt32(r.SopPlanNumber), Lines: make([]gen.MrpRunLine, len(r.Lines)),
 		Replaced: make([]gen.MrpRunReplaced, len(r.Replacements))}
 	if r.Error != nil {
 		out.Error = gen.NewOptMrpRunError(gen.MrpRunError{Code: r.Error.Code, Detail: r.Error.Detail})
 	}
 	for i, l := range r.Lines {
-		m := x.materials[l.MaterialID]
-		q := func(v string) gen.Quantity { return gen.Quantity{Value: v, Unit: l.Unit} }
-		out.Lines[i] = gen.MrpRunLine{MaterialID: l.MaterialID, MaterialNumber: m.Number, MaterialDescription: m.Description,
-			ReorderPoint: q(l.ReorderPoint), Demand: q(l.Demand), Stock: q(l.Stock), Receipts: q(l.Receipts), Shortage: q(l.Shortage),
-			LotSize: l.LotSize, Proposed: q(l.Proposed), Lots: apitypes.OptInt32(l.Lots),
-			RequisitionID: apitypes.OptUUID(l.RequisitionID), RequisitionNumber: apitypes.OptString(l.RequisitionNumber),
-			PeriodLotDate: apitypes.OptString(l.PeriodLotDate), PlannedDeliveryDays: apitypes.OptInt32(l.PlannedDeliveryDays),
-			OrderBy: apitypes.OptDate(l.OrderBy)}
-		if l.ReceiptsLate != nil {
-			out.Lines[i].ReceiptsLate = gen.NewOptQuantity(q(*l.ReceiptsLate))
-		}
-		if l.ProposedLate != nil {
-			out.Lines[i].ProposedLate = gen.NewOptQuantity(q(*l.ProposedLate))
-		}
-		for _, x := range l.Schedule {
-			out.Lines[i].LotSchedule = append(out.Lines[i].LotSchedule, gen.MrpRunLot{Quantity: q(x.Quantity), NeededBy: x.NeededBy,
-				OrderBy: apitypes.OptDate(x.OrderBy)})
-		}
+		out.Lines[i] = lineAPI(l, x.materials[l.MaterialID])
 	}
 	slices.SortStableFunc(out.Lines, func(a, b gen.MrpRunLine) int { return cmp.Compare(a.MaterialNumber, b.MaterialNumber) })
 	for i, p := range r.Replacements {
 		out.Replaced[i] = gen.MrpRunReplaced{RequisitionID: p.RequisitionID, RequisitionNumber: p.RequisitionNumber, MaterialID: p.MaterialID,
 			MaterialNumber: x.materials[p.MaterialID].Number}
+	}
+	return out
+}
+
+// lineAPI is a run's line of the material as the API gives it: on a run
+// that read an S&OP plan, the orders' part of its demand beside the plan's
+// (plandemand.go).
+func lineAPI(l Line, m materials.Material) gen.MrpRunLine {
+	q := func(v string) gen.Quantity { return gen.Quantity{Value: v, Unit: l.Unit} }
+	out := gen.MrpRunLine{MaterialID: l.MaterialID, MaterialNumber: m.Number, MaterialDescription: m.Description,
+		ReorderPoint: q(l.ReorderPoint), Demand: q(l.Demand), Stock: q(l.Stock), Receipts: q(l.Receipts), Shortage: q(l.Shortage),
+		LotSize: l.LotSize, Proposed: q(l.Proposed), Lots: apitypes.OptInt32(l.Lots),
+		RequisitionID: apitypes.OptUUID(l.RequisitionID), RequisitionNumber: apitypes.OptString(l.RequisitionNumber),
+		PeriodLotDate: apitypes.OptString(l.PeriodLotDate), PlannedDeliveryDays: apitypes.OptInt32(l.PlannedDeliveryDays),
+		OrderBy: apitypes.OptDate(l.OrderBy)}
+	if l.ReceiptsLate != nil {
+		out.ReceiptsLate = gen.NewOptQuantity(q(*l.ReceiptsLate))
+	}
+	if l.ProposedLate != nil {
+		out.ProposedLate = gen.NewOptQuantity(q(*l.ProposedLate))
+	}
+	if l.PlanQuantity != nil && l.PlanDemand != nil { // both or neither (run_line_plan_demand)
+		orders := new(big.Rat).Sub(money.ParseRat(l.Demand), money.ParseRat(*l.PlanDemand))
+		out.PlanQuantity, out.PlanDemand = gen.NewOptQuantity(q(*l.PlanQuantity)), gen.NewOptQuantity(q(*l.PlanDemand))
+		out.OrderDemand = gen.NewOptQuantity(q(money.PlainQuantity(orders)))
+	}
+	for _, x := range l.Schedule {
+		out.LotSchedule = append(out.LotSchedule, gen.MrpRunLot{Quantity: q(x.Quantity), NeededBy: x.NeededBy, OrderBy: apitypes.OptDate(x.OrderBy)})
 	}
 	return out
 }

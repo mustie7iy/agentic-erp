@@ -85,6 +85,10 @@ type Config struct {
 	// As built S1c2): the reasons per movement type. None: no movement
 	// names a reason.
 	Inventory Inventory `yaml:"inventory,omitempty" json:"inventory,omitzero"`
+	// Sales is how the tenant's sales orders are kept beyond pricing
+	// (ADR-0067 As built T78f): the reasons for rejecting an item's
+	// undelivered rest. None: no item's rest is rejected.
+	Sales Sales `yaml:"sales,omitempty" json:"sales,omitzero"`
 }
 
 // Calendar is a company's weekend and holidays, each date once.

@@ -84,12 +84,14 @@ func downRefused(t *testing.T, down string, tenant uuid.UUID, rows []stmt, want 
 // inspection), batch 107S's of 000533 (a count's reason named at
 // posting) and 000534 (a reversal's own reason), batch 105F's of
 // 000536 and 000535 (an internal order's type), 000537 (collector
-// assignments) and 000539 and 000538 (a credit block's record) and batch
-// 106F's of 000542 (control sign-offs) and of 000544 and 000543 (budget
-// transfers between internal orders) revert what their ups added, so that
-// each up applies again after its down (06 §6.4: a down reverts its up,
-// and TestMigrationsRevertCleanly, reverting the whole chain, would not
-// see one that left its columns behind).
+// assignments) and 000539 and 000538 (a credit block's record), batch
+// 108S's of 000540 (the S&OP plan as a run's demand) and 000541 (an
+// item's rest rejected) and batch 106F's of 000542 (control sign-offs)
+// and of 000544 and 000543 (budget transfers between internal orders)
+// revert what their ups added, so that each up applies again after its
+// down (06 §6.4: a down reverts its up, and TestMigrationsRevertCleanly,
+// reverting the whole chain, would not see one that left its columns
+// behind).
 func TestDownsRevert(t *testing.T) {
 	conn := emptyDatabase(t)
 	ctx := context.Background()
@@ -151,6 +153,8 @@ func TestDownsRevert(t *testing.T) {
 		{[]string{"000536_validate_internal_order_type", "000535_internal_order_type"}, "controlling", "internal_order", "order_type", ""},
 		{[]string{"000537_collector_assignment"}, "collections", "collector_assignment", "collector_id", ""},
 		{[]string{"000539_validate_sales_credit_block_worklist", "000538_sales_credit_block_worklist"}, "sales", "sales_order", "credit_blocked_at", ""},
+		{[]string{"000540_mrp_sop_plan_demand"}, "mrp", "run", "sop_plan_demand", ""},
+		{[]string{"000541_sales_order_item_rejection"}, "sales", "sales_order_item", "rejected_in_change", ""},
 	} {
 		t.Run(c.names[len(c.names)-1], func(t *testing.T) {
 			tx, err := conn.Begin(ctx)

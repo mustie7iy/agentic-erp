@@ -9895,33 +9895,44 @@ func (s *Server) handleChangeMaterialPriceRequest(args [1]string, argsEscaped bo
 // after the order's date (422 `sales.invalid_requested_delivery_date`); `null` clears it. From T78e a
 // change also adds items (`new_items`), removes items with nothing delivered (`removed_items`) and
 // changes the payment term while nothing of the order is billed (`payment_term_code`); a removed item
-// is not changed again (422 `sales.order_item_removed`). A request that changes nothing is refused
-// (422 `sales.nothing_changed`). The order's net value is the sum of its items' that stand again. A
-// change that raises a confirmed order's net value checks the customer's credit for the increase, as a
-// confirmation checks the order (`confirmSalesOrder`): an order that no longer fits the limit is
-// blocked again (`credit_block` `blocked`, published as SalesOrderCreditBlocked), whatever an earlier
-// release; a lower value leaves the block as it is. A confirmed order without a plant takes no item of
-// a material kept in stock that the change adds or whose quantity it changes (422
-// `sales.plant_required` naming `plant_id`; product owner 2026-11-21): its availability could not be
-// checked. A confirmed order with a plant has the items the change adds, and those whose quantity it
-// changes, checked for availability again as a confirmation checks them (`confirmSalesOrder`, S2j),
-// keeping what each was promised (S2j5, product owner 2026-11-30): an item keeps what it had
-// confirmed, up to its new quantity, each schedule line on its day, a lower quantity taken off its
-// later line (its part on the lead time) first; only the rest, the quantity added with what its last
-// check left unconfirmed, is checked: confirmed as far as the plant has it available beyond the item's
-// promise, or in full on the material's replenishment lead time when the order, as changed, asks for
-// delivery on or after the company's date today plus that lead time (S2j2), or, where its company
-// confirms on a later date than asked for, sooner (S2j3): the rest then on the lead time's end from
-// the change's day, a later schedule line. That rest joins the item's part on the lead time where the
-// item has one in time (both on the requested date's line) or one confirmed later for the same day,
-// and is otherwise left unconfirmed, as a shortage is: an item rests one part on the lead time, in at
-// most two schedule lines. A change of quantity and requested date together keeps the promise so too,
-// and never moves a part on the lead time later. A change of the requested delivery date checks again,
-// by the same rules, the items of a material with a replenishment lead time at the order's plant,
-// whose confirmation the date decides (an item keeps at least what it had confirmed, so what is
-// delivered or in an outbound delivery stays confirmed, and a part on the lead time keeps its day
-// while it does not grow, and the open rest is confirmed in full, the rest on the lead time, when the
-// new date reaches it, or in a later schedule line where the company confirms later); an item of a
+// is not changed again (422 `sales.order_item_removed`). From T78f a change also rejects the
+// undelivered rest of items of which something is delivered (`rejected_items`), each with a reason of
+// the configuration (`sales.rejection_reasons`; SAP's reason for rejection, from memory): the item
+// keeps what is delivered as its quantity and the value of it as a billing document values a delivered
+// quantity (its net value × what is delivered ÷ what was ordered, rounded half away from zero), so
+// the rest leaves the order's net value and is not delivered, billed, confirmed (its confirmed
+// quantity cut to what is delivered, as a lower quantity cuts it), counted in the customer's credit
+// exposure or the liquidity forecast, or followed by the revenue contract, as a lower quantity is not;
+// the delivered and billed part stays as it is, and the item changes no more (422
+// `sales.order_item_rejected`). An item is rejected once, with something delivered, something open and
+// nothing in an outbound delivery (422 `sales.order_item_not_rejectable`), with a configured reason
+// (422 `sales.unknown_rejection_reason` naming `rejected_items[i].reason_code`). A request that
+// changes nothing is refused (422 `sales.nothing_changed`). The order's net value is the sum of its
+// items' that stand again. A change that raises a confirmed order's net value checks the customer's
+// credit for the increase, as a confirmation checks the order (`confirmSalesOrder`): an order that no
+// longer fits the limit is blocked again (`credit_block` `blocked`, published as
+// SalesOrderCreditBlocked), whatever an earlier release; a lower value leaves the block as it is. A
+// confirmed order without a plant takes no item of a material kept in stock that the change adds or
+// whose quantity it changes (422 `sales.plant_required` naming `plant_id`; product owner 2026-11-21):
+// its availability could not be checked. A confirmed order with a plant has the items the change adds,
+// and those whose quantity it changes, checked for availability again as a confirmation checks them
+// (`confirmSalesOrder`, S2j), keeping what each was promised (S2j5, product owner 2026-11-30): an item
+// keeps what it had confirmed, up to its new quantity, each schedule line on its day, a lower quantity
+// taken off its later line (its part on the lead time) first; only the rest, the quantity added with
+// what its last check left unconfirmed, is checked: confirmed as far as the plant has it available
+// beyond the item's promise, or in full on the material's replenishment lead time when the order, as
+// changed, asks for delivery on or after the company's date today plus that lead time (S2j2), or,
+// where its company confirms on a later date than asked for, sooner (S2j3): the rest then on the lead
+// time's end from the change's day, a later schedule line. That rest joins the item's part on the lead
+// time where the item has one in time (both on the requested date's line) or one confirmed later for
+// the same day, and is otherwise left unconfirmed, as a shortage is: an item rests one part on the
+// lead time, in at most two schedule lines. A change of quantity and requested date together keeps the
+// promise so too, and never moves a part on the lead time later. A change of the requested delivery
+// date checks again, by the same rules, the items of a material with a replenishment lead time at the
+// order's plant, whose confirmation the date decides (an item keeps at least what it had confirmed, so
+// what is delivered or in an outbound delivery stays confirmed, and a part on the lead time keeps its
+// day while it does not grow, and the open rest is confirmed in full, the rest on the lead time, when
+// the new date reaches it, or in a later schedule line where the company confirms later); an item of a
 // material without a lead time keeps what it has, and a cleared date checks nothing. An item a change
 // does not check again keeps its later line on its day, and a date asked for on or after that day
 // takes the line onto the requested date's. The change is kept, numbered within the order, with its
@@ -71825,10 +71836,26 @@ func (s *Server) handleGetRfqRequest(args [1]string, argsEscaped bool, w http.Re
 // come the suppliers invited that have no quotation (`answered` false). Amounts are compared exactly,
 // in the currency's minor units. Of each RFQ item the lowest amount among the quotations not expired
 // is given (`items[].lowest_amount`), and every price at that amount is marked (`lowest`), also in a
-// quotation that is not ranked for leaving other items out. The comparison is not paged: its rows are
-// bounded by the suppliers an RFQ can invite (100) and each row's prices by the items an RFQ can hold
-// (1,000), the bounds of a page of `rfqs/{id}/quotations`. An RFQ of a legal entity the caller cannot
-// act in is answered as missing (404).
+// quotation that is not ranked for leaving other items out. Beside each RFQ item of a material (T82i)
+// stand two reference prices, read only: the last purchase price, the item of the material on the
+// legal entity's purchase order with the latest order date up to `as_of` that is released or closed
+// (not an intercompany stock transport order, whose price is a transfer price), in its own currency
+// and unit (`items[].last_purchase`); and the best contract price, the lowest price per unit among the
+// items of the material in the RFQ item's unit on the legal entity's active contracts and scheduling
+// agreements of any supplier in the RFQ's currency valid on `as_of`, the ones a purchase order of the
+// RFQ's currency could be placed against that day (`items[].contract_price`). Each is absent when
+// there is none, and for an RFQ item without a material. Each quoted price is set against them in
+// percent of the reference price per unit, (quoted ÷ price unit − reference ÷ its price unit) ×
+// 100 ÷ (reference ÷ its price unit), two decimals rounded half away from zero, negative below it
+// (`prices[].last_purchase_difference_percent`, `prices[].contract_difference_percent`); the
+// difference to the last purchase price is given only where its currency is the RFQ's and its unit the
+// RFQ item's (no amount is converted) and its price is above zero. The references are shown only to a
+// caller who may read purchase orders (`procurement.order.read`) and contracts
+// (`procurement.contract.read`) respectively, as those reads require; `last_purchase_shown` and
+// `contract_price_shown` say whether they were looked for. They change nothing in the ranking. The
+// comparison is not paged: its rows are bounded by the suppliers an RFQ can invite (100) and each
+// row's prices by the items an RFQ can hold (1,000), the bounds of a page of `rfqs/{id}/quotations`.
+// An RFQ of a legal entity the caller cannot act in is answered as missing (404).
 //
 // GET /v1/rfqs/{id}/comparison
 func (s *Server) handleGetRfqComparisonRequest(args [1]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
@@ -145233,14 +145260,31 @@ func (s *Server) handleStartMigrationRunRequest(args [1]string, argsEscaped bool
 // person changed or submitted is theirs from then on and is never touched; a requisition a person
 // raised is never touched either. The run's lines say what it counted and proposed per material, and
 // the receipts due after a demand they would have covered (`receipts_late`), which a buyer could bring
-// forward. The plant is an active plant of a company the caller may act in (422 `mrp.plant_invalid`);
-// a run of the plant already queued is 409 `mrp.run_in_progress`, whose detail names it. A business
-// problem while planning (the company's requisition number range exhausted, the account no longer
-// postable, the requester no longer active, an open quantity in a unit the material no longer has:
-// `mrp.unit_not_convertible`; a shortage needing more than 100 lots of a material's fixed or maximum
-// lot size or over its periods: `mrp.too_many_lots`; `MrpRunError` lists them) fails the run and its
-// Operation with the problem, nothing proposed or cancelled. Cancelling the Operation before the run
-// is carried out fails it with `mrp.run_cancelled`. Audited. Human-only (`x-agent: false`).
+// forward. With `sop_plan_demand` (product owner 2026-11-30; ADR-0084 As built, the S&OP plan as
+// demand; SAP's planned independent requirements consumed by customer requirements, strategy 40, from
+// memory) the run also counts the company's approved S&OP consensus plan as demand: the version fixed
+// last (`fixSopPlan`, or approved through `submitSopPlan`) when the run is started, which the run
+// names (`sop_plan_id`, `sop_plan_number`) and keeps whatever is fixed later. Each line's consensus of
+// a material group and month is split over the group's materials and plants by the forecast the review
+// counted of each (evenly where the line's forecast is nothing), rounded up to six decimals in the
+// material's base unit; each month that has not ended is the plant's demand of the material on its
+// first day in the plan's horizon, or the run's day when that is later, less what consumes it: the
+// confirmed sales orders and the intercompany orders the plant supplies that are due in that month (an
+// order overdue, by the run's day; one due before the plan's first day, in its first month, as the
+// review counted it), and in the month the run falls in the plant's goods issues of the material
+// counted since the month's first day in the horizon (those the review's forecast is of), never below
+// nothing, so a quantity is not counted twice; orders beyond a month's plan, and stock transport
+// orders, are demand as before. Without `sop_plan_demand`, or where the company has fixed no version,
+// the run plans as before. The plant is an active plant of a company the caller may act in (422
+// `mrp.plant_invalid`); a run of the plant already queued is 409 `mrp.run_in_progress`, whose detail
+// names it; the version fixed last was reviewed before reviews kept their split by material and plant:
+// 409 `mrp.sop_plan_not_split` (start a new review and fix it). A business problem while planning (the
+// company's requisition number range exhausted, the account no longer postable, the requester no
+// longer active, an open quantity in a unit the material no longer has: `mrp.unit_not_convertible`; a
+// shortage needing more than 100 lots of a material's fixed or maximum lot size or over its periods:
+// `mrp.too_many_lots`; `MrpRunError` lists them) fails the run and its Operation with the problem,
+// nothing proposed or cancelled. Cancelling the Operation before the run is carried out fails it with
+// `mrp.run_cancelled`. Audited. Human-only (`x-agent: false`).
 //
 // POST /v1/mrp-runs
 func (s *Server) handleStartMrpRunRequest(args [0]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {

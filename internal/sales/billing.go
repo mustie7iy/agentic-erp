@@ -224,8 +224,7 @@ func billable(ctx context.Context, tx pgx.Tx, o Order) ([]BillingItem, error) {
 	for _, it := range o.Items {
 		delivered := money.ParseRat(it.Delivered)
 		open := new(big.Rat).Sub(delivered, money.ParseRat(it.Billed))
-		upTo, _ := money.Share(it.Net, delivered, money.ParseRat(it.Quantity)) // delivered is at most ordered (sales_order_item_quantities) and ordered is positive, so this is at most the item's net value, which is in range
-		amount := upTo - earlier[it.ItemNo]
+		amount := it.valueOf(delivered) - earlier[it.ItemNo]
 		if open.Sign() <= 0 || amount <= 0 {
 			continue
 		}
@@ -238,6 +237,17 @@ func billable(ctx context.Context, tx pgx.Tx, o Order) ([]BillingItem, error) {
 			" has nothing to bill: a billing document bills what is delivered of its items and not yet billed.")
 	}
 	return items, nil
+}
+
+// valueOf is what q of the item is worth: its net value × q ÷ its
+// quantity, rounded half away from zero. It is how a billing document
+// values the quantity delivered (billable) and what an item keeps of its
+// value when its rest is rejected (T78f). q is at most the item's
+// quantity (sales_order_item_quantities), so the value is at most its net
+// value, which is in range.
+func (it OrderItem) valueOf(q *big.Rat) money.Minor {
+	value, _ := money.Share(it.Net, q, money.ParseRat(it.Quantity)) // in range, and the quantity positive (sales_order_item_quantities): see above
+	return value
 }
 
 // billedAmounts are the amounts earlier billing documents that are not

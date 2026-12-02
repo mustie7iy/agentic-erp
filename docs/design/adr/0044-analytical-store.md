@@ -1817,12 +1817,15 @@ no new money rule. Decisions:
   whose personal data is blocked by its name in `sales_lines`, which
   `/v1/business-partners` masks: both datasets now name customers as the
   partners dataset does (`partnerName`, `extract.TestOpenOrders`).
+- *An item's rejected rest* (batch 108S's T78f; checked in batch 106F's
+  integration): a rejection lowers the item's quantity to what is
+  delivered and its value to that part's (`valueOf`, which now calls
+  `money.Share`, the one rule billing and the open value use), so the
+  item leaves the open value and the backlog with no rule of its own;
+  the change is published as `sales_order_changed`, which marks the
+  tenant due (`TestOpenOrdersAfterARejectedRest`).
 - *Not built* (the leaf's remainder): by a schedule line's confirmed date
-  or by delivery; drill-through to the orders; an item's rejected rest
-  (batch 108S's item rejection) leaving the open value: its read must
-  show the rejected quantity per item (or the open quantity), and its
-  event (`sales_order_changed` or its own) must reach the `sales` relay
-  so the tenant is marked due, as a cancellation does.
+  or by delivery; drill-through to the orders.
 - *Walkthrough.* A step of its own before the close,
   `step_sales_backlog`: the orders of step 70 hold no order delivered in
   part, and one made there would be in every later step's sales, credit
@@ -1845,7 +1848,8 @@ no new money rule. Decisions:
   delivery issued in part and closed short leaves the rest it held open,
   by the database path's facts) and `TestOpenOrdersOfACreditBlock`
   (batch 105F's credit block: a blocked confirmed order is open; rejected
-  through `rejectCreditBlock` it is cancelled and leaves the open orders).
+  through `rejectCreditBlock` it is cancelled and leaves the open orders)
+  and `TestOpenOrdersAfterARejectedRest`.
 
 **Steps.** T55a this ADR and the dataset contract; T55b the snapshot
 migration, extractor and Parquet writer for journal lines; T55c the other

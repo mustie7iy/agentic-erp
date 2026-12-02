@@ -541,3 +541,29 @@ func TestContractFollowsItemsAddedRemoved(t *testing.T) {
 		}
 	})
 }
+
+// TestContractFollowsRejectedRest (batch 108S: T78f × T81e): an active
+// contract follows an order item whose rest is rejected as it follows a
+// lower quantity: 40 of the 120 brackets delivered and the rest rejected,
+// the item's obligation is valued at the 500.00 it keeps, the transaction
+// price drops by the rest's 1000.00 and is allocated again over the
+// obligations by their stand-alone selling prices.
+func TestContractFollowsRejectedRest(t *testing.T) {
+	e := setup(t)
+	_, order := e.active(t, e.goods(), e.support())
+	var log pgtest.SyncBuffer
+	c := consumer(t, &log)
+	e.delivered(t, order, 1, "40", "2026-01-15")
+	e.changeOrder(t, order, `{"rejected_items": [{"item_no": 1, "reason_code": "LATE"}]}`)
+	e.handled(t, c, order)
+	got := e.contractOf(t, order)
+	if a := amount(t, got, "transaction_price"); a != "1700.00 EUR" {
+		t.Errorf("transaction price: got %s, want 1700.00 EUR, the 40 brackets kept and the support", a)
+	}
+	if n := netAmounts(t, got); !slices.Equal(n, []string{"500.00 EUR", "1200.00 EUR"}) {
+		t.Errorf("order values: got %v, want 500.00 EUR, what the rejected item keeps, and 1200.00 EUR", n)
+	}
+	if a := allocated(t, got); !slices.Equal(a, []string{"944.44 EUR", "755.56 EUR"}) {
+		t.Errorf("allocated amounts: got %v, want 1700.00 EUR over 1500.00 and 1200.00", a)
+	}
+}
