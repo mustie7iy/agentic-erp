@@ -626,4 +626,11 @@ limit.
   3, inherent 4) before the bank details risk (residual 2, inherent 15),
   and `residual_score_min=3` keeps the first alone.
 - Default 19's "without `order_by`" is superseded by default 26.
+- `score desc` and `residual_score desc` read their indexes; the `asc`
+  orders (title ascending under a key ascending) have none and sort the
+  tenant's filtered register, which a register's size allows. A
+  register page token issued before T98d (or by a server of the
+  previous version during the rolling upgrade) is refused as
+  `request.invalid_page_token`: its scope now names the order and the
+  least scores.
 - Decided by default while building: the defaults 21 to 27 above.
