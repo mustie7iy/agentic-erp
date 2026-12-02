@@ -200,3 +200,19 @@ func TestRequisitionAtTheCatalogPriceOfItsDate(t *testing.T) {
 	tomorrow.Problem(422, "procurement.catalog_item_override", "PATCH", "/v1/requisitions/"+id(after),
 		`{"items": `+items(tomorrow.fromCatalog(id(chair), "2", `, "unit_price": {"amount": "450.00", "currency": "EUR"}`))+`}`, `"1"`)
 }
+
+// TestCatalogItemWithBrokenPrices (T84e): an item none of whose periods
+// covers the company's day, or the first day of a new price, which the
+// database's rules and the trigger never leave, is reported as broken
+// data (500), never read or priced at nothing.
+func TestCatalogItemWithBrokenPrices(t *testing.T) {
+	e := setupIn2026(t)
+	chair := e.catalogItem(t, e.Supplier, "CHAIR-01", "Office chair", "450.00", "")
+	path := "/v1/catalog-items/" + id(chair)
+	// The loaded price ended today, with no price after it.
+	pgtest.Exec(t, `UPDATE procurement.catalog_item_price SET valid_to = '2026-06-15' WHERE catalog_item_id = $1`, id(chair))
+	e.Problem(500, "platform.internal", "POST", path+"/prices", priceBody("2026-06-20", "480.00"), `"1"`)
+	// No price at all.
+	pgtest.Exec(t, `DELETE FROM procurement.catalog_item_price WHERE catalog_item_id = $1`, id(chair))
+	e.Problem(500, "platform.internal", "GET", path, "", "")
+}
