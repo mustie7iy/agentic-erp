@@ -159,8 +159,11 @@ func TestWithdrawnItemChangesAsAnyOther(t *testing.T) {
 // be changed outside the rules (T78g).
 func TestRejectionWithdrawalConstraint(t *testing.T) {
 	p := problem.From(&pgconn.PgError{Code: "23514", ConstraintName: "sales_order_item_rejection_withdrawn_figures"})
-	if p.Code != "sales.order_item_changed_since_rejection" || p.Status != 409 {
-		t.Errorf("got %d %s, want 409 sales.order_item_changed_since_rejection", p.Status, p.Code)
+	if p.Code != "sales.order_item_changed_since_rejection" {
+		t.Errorf("code: got %s, want sales.order_item_changed_since_rejection", p.Code)
+	}
+	if p.Status != 409 {
+		t.Errorf("status: got %d, want 409", p.Status)
 	}
 }
 

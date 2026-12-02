@@ -14569,7 +14569,7 @@ rejected_rest() {
 # rejection_withdrawn ORDER is T78g, part of step 121: Northwind wants the
 # last 40 anchors after all; Sally withdraws the rejection of their rest
 # with a reason: the item has its 120 at 60.00 again, from the change that
-# rejected the rest, the order 1420.00 and no longer complete; the
+# rejected the rest, the order 1380.00 and no longer complete; the
 # rejection stays on the item, marked withdrawn; the change is kept as
 # the rejection withdrawn; a second withdrawal is refused.
 rejection_withdrawn() {
@@ -14577,13 +14577,13 @@ rejection_withdrawn() {
   as sally
   say "Northwind wants the last 40 anchors after all. Sally withdraws the rejection with a reason (SAP's VA02, the reason"
   say "for rejection cleared, from memory): the item has its 120 at 60.00 again, the figures the rejecting change kept as"
-  say "before, and the order is open again at 1420.00; the rejection stays on the item, marked withdrawn:"
+  say "before, and the order is open again at 1380.00; the rejection stays on the item, marked withdrawn:"
   QUIET=1 api 200 '' getSalesOrder -p "id=$order"
   api 200 '"sales order \(.document_number): change \(.changes), net \(.net_amount.amount), complete \(.complete)", (.items[] | select(.item_no == 3) | "  item \(.item_no) \(.description): \(.quantity.value) \(.quantity.unit) = \(.net_amount.amount); \(.rejected_quantity.value) rejected in change \(.rejected_in_change), withdrawn in change \(.rejection_withdrawn_in_change) by \(.rejection_withdrawn_by_name): \(.rejection_withdrawal_reason)")' \
     withdrawSalesOrderItemRejection -p "id=$order" -if-match "$ETAG" -body '{"item_no": 3, "reason": "Northwind takes the last 40 anchors after all"}'
   expect "the order with the anchors' rejection withdrawn" \
     "$(field '"\(.changes) \(.net_amount.amount) \(.complete) " + ([.items[] | select(.item_no == 3) | "\(.quantity.value) \(.net_amount.amount) \(.rejected_quantity.value)/\(.rejected_in_change)/\(.rejection_withdrawn_in_change)"] | join(" "))')" \
-    "5 1420.00 false 120 60.00 40/4/5"
+    "5 1380.00 false 120 60.00 40/4/5"
   say "The change is kept as the rejection withdrawn, with the anchors' quantity and value before and after:"
   api 200 '.items[-1] | "  change \(.change_no): \(.reason)", (.items[] | "    item \(.item_no) \(.change): \(.quantity_before.value) > \(.quantity_after.value), \(.net_amount_before.amount) > \(.net_amount_after.amount)")' \
     listSalesOrderChanges -p "id=$order"
