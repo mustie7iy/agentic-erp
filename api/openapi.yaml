@@ -32245,6 +32245,67 @@ paths:
           $ref: "#/components/responses/Unprocessable"
         "429":
           $ref: "#/components/responses/TooManyRequests"
+  /v1/customer-account-statement:
+    get:
+      operationId: getCustomerAccountStatement
+      tags:
+        - receivables
+      summary: Read a customer's account statement over a period
+      description: "The account statement of one customer in one company over a period, `from` to `to` (T75p, ADR-0063 As built), as SAP's periodic account statement (F.27) lists a customer's items (from memory, not checked against a source): computed on read from the ledger's customer items of the leading ledger, the items `GET /v1/receivables-aging` ages, and stored nowhere. Per document currency (`balances`, by currency code; amounts in different currencies are never added together): the opening balance, the items open on the day before `from`, as the aging with `open_on` `key_date` reads them on that day; the period's debits and credits, the lines below; and the closing balance, the items open on `to`; the opening balance plus the debits and the credits is the closing balance, in the document currency and in the company's (`currency`), whose figure stands beside each, as `GET /v1/open-items` gives each item's `amount_lc`. `balances` are those of the whole period on every page, and name every currency with a balance or a line. `items` are the period's lines in posting date order (then by journal entry and line), in cursor pages: each customer line posted from `from` to `to` (`kind` `item`: an invoice, a credit memo, a debit memo, a payment's line, a clearing's, a manual or migrated entry's), cleared or not, with its document type and number, its amount in its document currency and in the company's, whether it is still open on `to` and, if it is, its net due date (an item posted without payment terms is due on its document date, as the aging takes it), or else the clearing that closed it by then (`cleared_on`, the clearing's journal entry). A clearing dated in the period that settled items in one currency against items in another (a receipt in another currency than the invoices it paid, T75n) is a line of its own in each currency (`kind` `clearing`, dated on the clearing date, naming its journal entry): what it closed of the customer's items in that currency, negated, so the currency's balance adds up. A reversal the ledger dated before its original nets to nothing on any day and is left out with its original. The company must be one the caller may act in (422 `request.reference_not_found` naming `legal_entity_id`), the customer a business partner (422 `request.reference_not_found` naming `customer_id`): a partner without items in the company has a statement without balances or lines. The customer's name is masked for a customer whose personal data is blocked, unless the caller may read it, as in the aging. `to` is not before `from`, both in the years 1900 to 2999 (422 `request.validation_failed` naming the field); a period of any length and a `to` after today are read as they are, the items posted by now. The page token is good only for the same company, customer and period."
+      x-permission: receivables.invoice.read
+      x-problem-codes:
+        - receivables.amount_too_large
+        - request.invalid_page_size
+        - request.invalid_page_token
+        - request.validation_failed
+      parameters:
+        - name: legal_entity_id
+          in: query
+          required: true
+          description: The company whose customer items to list.
+          schema:
+            type: string
+            format: uuid
+        - name: customer_id
+          in: query
+          required: true
+          description: The customer (business partner id).
+          schema:
+            type: string
+            format: uuid
+        - name: from
+          in: query
+          required: true
+          description: "The period's first posting date: the opening balance is the items open on the day before."
+          schema:
+            type: string
+            format: date
+        - name: to
+          in: query
+          required: true
+          description: "The period's last posting date, not before `from`: the closing balance is the items open on it."
+          schema:
+            type: string
+            format: date
+        - $ref: "#/components/parameters/PageSize"
+        - $ref: "#/components/parameters/PageToken"
+      responses:
+        "200":
+          description: "The statement: its balances per currency and one page of the period's lines."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CustomerAccountStatement"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
   "/v1/e-invoices:fetch":
     post:
       operationId: fetchEInvoices
@@ -73334,6 +73395,125 @@ components:
                 - {bucket: overdue, days_from: 1, days_to: 30, item_count: 2, amount: {amount: "1680.00", currency: CAD}}
                 - {bucket: overdue, days_from: 31, item_count: 0, amount: {amount: "0.00", currency: CAD}}
                 - {bucket: no_due_date, item_count: 0, amount: {amount: "0.00", currency: CAD}}
+    CustomerAccountStatement:
+      type: object
+      description: "A customer's account statement in a company over a period (T75p): its balances per document currency and one page of the period's lines."
+      required: [legal_entity_id, company_code, company_name, customer_id, customer_number, customer_name, from, to, currency, balances, items]
+      properties:
+        legal_entity_id: {type: string, format: uuid, description: "The company.", readOnly: true}
+        company_code: {type: string, description: "The company's code.", readOnly: true}
+        company_name: {type: string, description: "The company's name, as it is now.", readOnly: true}
+        customer_id: {type: string, format: uuid, description: "The customer (business partner id).", readOnly: true}
+        customer_number: {type: string, description: "The customer's number.", readOnly: true}
+        customer_name: {type: string, description: "The customer's name, as it is now; masked for a customer whose personal data is blocked, unless the caller may read it.", readOnly: true}
+        from: {type: string, format: date, description: "The period's first posting date.", readOnly: true}
+        to: {type: string, format: date, description: "The period's last posting date.", readOnly: true}
+        currency: {type: string, pattern: "^[A-Z]{3}$", description: "The company's local currency (ISO 4217), every `_lc` amount's.", readOnly: true}
+        balances:
+          type: array
+          items: {$ref: "#/components/schemas/CustomerAccountStatementBalance"}
+          description: "The period's balances per document currency, by currency code: every currency with an opening or closing balance or a line in the period; the same on every page. Empty for a customer without items in the company by `to`."
+          readOnly: true
+        items:
+          type: array
+          items: {$ref: "#/components/schemas/CustomerAccountStatementLine"}
+          description: "The period's lines on this page, by posting date, journal entry and line."
+          readOnly: true
+        next_page_token: {type: string, maxLength: 2048, description: "Opaque cursor for the next page; absent on the last page."}
+      examples:
+        - legal_entity_id: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d01"
+          company_code: "3000"
+          company_name: Maple Industries Canada
+          customer_id: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d42"
+          customer_number: BP100042
+          customer_name: Northwind Traders
+          from: "2026-12-01"
+          to: "2026-12-31"
+          currency: CAD
+          balances:
+            - currency: CAD
+              opening: {amount: "100.00", currency: CAD}
+              opening_lc: {amount: "100.00", currency: CAD}
+              debits: {amount: "1595.05", currency: CAD}
+              debits_lc: {amount: "1595.05", currency: CAD}
+              credits: {amount: "-1595.05", currency: CAD}
+              credits_lc: {amount: "-1595.05", currency: CAD}
+              closing: {amount: "100.00", currency: CAD}
+              closing_lc: {amount: "100.00", currency: CAD}
+              line_count: 2
+          items:
+            - kind: item
+              posting_date: "2026-12-02"
+              document_date: "2026-12-02"
+              document_type: DR
+              fiscal_year: 2026
+              journal_entry_id: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5e10"
+              journal_entry_number: "100000"
+              line_no: 1
+              amount: {amount: "1595.05", currency: CAD}
+              amount_lc: {amount: "1595.05", currency: CAD}
+              open: false
+              cleared_on: "2026-12-04"
+              clearing_journal_entry_year: 2026
+              clearing_journal_entry_id: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5e11"
+              clearing_journal_entry_number: "100001"
+            - kind: item
+              posting_date: "2026-12-04"
+              document_date: "2026-12-04"
+              document_type: DZ
+              fiscal_year: 2026
+              journal_entry_id: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5e11"
+              journal_entry_number: "100001"
+              line_no: 2
+              amount: {amount: "-1595.05", currency: CAD}
+              amount_lc: {amount: "-1595.05", currency: CAD}
+              open: false
+              cleared_on: "2026-12-04"
+              clearing_journal_entry_year: 2026
+              clearing_journal_entry_id: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5e11"
+              clearing_journal_entry_number: "100001"
+    CustomerAccountStatementBalance:
+      type: object
+      description: "A customer's balances in one document currency over a statement's period, each beside its figure in the company's currency: the opening balance plus the debits and the credits is the closing balance, in each."
+      required: [currency, opening, opening_lc, debits, debits_lc, credits, credits_lc, closing, closing_lc, line_count]
+      properties:
+        currency: {type: string, pattern: "^[A-Z]{3}$", description: "The document currency (ISO 4217).", readOnly: true}
+        opening: {$ref: "#/components/schemas/Money", description: "The items open on the day before the period, in the currency; what the customer owes positive.", readOnly: true}
+        opening_lc: {$ref: "#/components/schemas/Money", description: "The same items in the company's currency, as booked.", readOnly: true}
+        debits: {$ref: "#/components/schemas/Money", description: "The period's lines in the currency that add to what the customer owes.", readOnly: true}
+        debits_lc: {$ref: "#/components/schemas/Money", description: "The debits' lines in the company's currency, as booked.", readOnly: true}
+        credits: {$ref: "#/components/schemas/Money", description: "The period's lines in the currency that reduce it, negative.", readOnly: true}
+        credits_lc: {$ref: "#/components/schemas/Money", description: "The credits' lines in the company's currency, as booked.", readOnly: true}
+        closing: {$ref: "#/components/schemas/Money", description: "The items open on the period's last day, in the currency.", readOnly: true}
+        closing_lc: {$ref: "#/components/schemas/Money", description: "The same items in the company's currency, as booked.", readOnly: true}
+        line_count: {type: integer, format: int64, description: "How many of the period's lines are in the currency.", readOnly: true}
+    CustomerAccountStatementLine:
+      type: object
+      description: "A line of a customer's account statement: a customer line posted in the period (`item`), or what a clearing in the period settled of the customer's items in this currency against items in another (`clearing`)."
+      required: [kind, posting_date, document_type, fiscal_year, journal_entry_id, journal_entry_number, amount, amount_lc, open]
+      properties:
+        kind:
+          type: string
+          x-extensible-enum: [item, clearing]
+          description: "`item`, a customer line posted in the period; `clearing`, what a clearing dated in the period settled of the customer's items in the line's currency against items in another currency, negated. Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1."
+          readOnly: true
+        posting_date: {type: string, format: date, description: "The line's posting date; a clearing's, its clearing date.", readOnly: true}
+        document_date: {type: string, format: date, description: "The document date of the line's journal entry; absent on a clearing's line.", readOnly: true}
+        document_type: {type: string, description: "The document type of the line's journal entry (`DR` an invoice, `DG` a credit memo, `DZ` a payment, …), or of the clearing's.", readOnly: true}
+        fiscal_year: {type: integer, format: int32, minimum: 1900, maximum: 2999, description: "The fiscal year of the line's journal entry, or of the clearing's.", readOnly: true}
+        journal_entry_id: {type: string, format: uuid, description: "The line's journal entry, or the clearing's.", readOnly: true}
+        journal_entry_number: {type: string, description: "That journal entry's document number.", readOnly: true}
+        line_no: {type: integer, format: int32, minimum: 1, description: "The line's number in its journal entry; absent on a clearing's line.", readOnly: true}
+        reference: {type: string, description: "The external reference of the line's journal entry, when it has one.", readOnly: true}
+        special_gl: {type: string, description: "The line's special G/L indicator (ADR-0037), absent on ordinary lines.", readOnly: true}
+        amount: {$ref: "#/components/schemas/Money", description: "The amount in the document currency, what the customer owes positive.", readOnly: true}
+        amount_lc: {$ref: "#/components/schemas/Money", description: "The amount in the company's currency, as booked.", readOnly: true}
+        open: {type: boolean, description: "Whether the line is still open on the period's last day; always false on a clearing's line.", readOnly: true}
+        net_due_date: {type: string, format: date, description: "When the line is due, given while it is open on the period's last day: by the payment terms it was posted with, else its document date.", readOnly: true}
+        cleared_on: {type: string, format: date, description: "The date of the clearing that closed the line by the period's last day; absent while open, on a line a reversal closed without a clearing, and on a clearing's line.", readOnly: true}
+        clearing_journal_entry_year: {type: integer, format: int32, minimum: 1900, maximum: 2999, description: "The fiscal year of that clearing's journal entry.", readOnly: true}
+        clearing_journal_entry_id: {type: string, format: uuid, description: "That clearing's journal entry: the payment, the memo or the reversal it was cleared with.", readOnly: true}
+        clearing_journal_entry_number: {type: string, description: "That journal entry's document number.", readOnly: true}
     ControlCreate:
       type: object
       description: "Record a control in the control library. It is created `active`."

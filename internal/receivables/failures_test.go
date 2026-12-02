@@ -169,6 +169,11 @@ func TestDatabaseFailures(t *testing.T) {
 				GroupBy: gen.NewOptString("profit_center")})
 			return err
 		},
+		"account statement": func(ctx context.Context) error {
+			_, err := h.GetCustomerAccountStatement(ctx, gen.GetCustomerAccountStatementParams{LegalEntityID: e.DE, CustomerID: e.customer,
+				From: date(t, "2026-03-01"), To: date(t, "2026-03-31")})
+			return err
+		},
 		"create": func(ctx context.Context) error {
 			_, err := h.CreateCustomerInvoice(ctx, create, gen.CreateCustomerInvoiceParams{})
 			return err
@@ -206,6 +211,11 @@ func TestDatabaseFailures(t *testing.T) {
 		"aging": func(ctx context.Context) error {
 			_, err := h.GetReceivablesAging(ctx, gen.GetReceivablesAgingParams{LegalEntityID: e.DE, KeyDate: date(t, "2026-05-15"),
 				PageSize: gen.NewOptInt32(0)})
+			return err
+		},
+		"account statement": func(ctx context.Context) error {
+			_, err := h.GetCustomerAccountStatement(ctx, gen.GetCustomerAccountStatementParams{LegalEntityID: e.DE, CustomerID: e.customer,
+				From: date(t, "2026-03-01"), To: date(t, "2026-03-31"), PageSize: gen.NewOptInt32(0)})
 			return err
 		},
 	} {

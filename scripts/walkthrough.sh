@@ -7688,6 +7688,9 @@ run_reversed_and_fixed() {
 # finds it among the receipts not yet applied and applies it to the
 # invoice, in full and exactly: one entry clears the receipt and the
 # invoice, the customer has no open item left and nothing waits on 1015.
+# Northwind's account statement for the month (T75p) then shows nothing
+# brought forward, the invoice and the payment's line, both cleared by the
+# payment's entry, and nothing owed at the month's end.
 step_incoming_payment() {
   heading "Step 54 — Incoming payments: a statement credit matched as incoming waits on the bank's incoming account; applied in full to the customer's invoice, one entry clears both"
   local customer=$CUSTOMER invoice=$CUSTOMER_INVOICE item st receipt payment clearing body number reference
@@ -7754,6 +7757,15 @@ step_incoming_payment() {
   say "Northwind has no open item left, and nothing waits on the incoming account:"
   QUIET=1 api 200 '' listOpenItems -p "legal_entity_id=$LE" -p "partner_id=$customer"
   expect "the customer's open items" "$(field '.items | length')" 0
+  say "Ruth reads Northwind's account statement for the month (T75p): nothing brought forward from before the"
+  say "month, the invoice and the payment that cleared it, each naming the payment's entry as its clearing, and"
+  say "nothing owed at its end. The opening balance and the lines add up to the closing balance, in CAD:"
+  api 200 '"statement of \(.customer_number) \(.customer_name), \(.company_code), \(.from) to \(.to)", (.balances[] | "  \(.currency): opening \(.opening.amount), debits \(.debits.amount), credits \(.credits.amount), closing \(.closing.amount), \(.line_count) lines"), (.items[] | "  \(.posting_date) \(.document_type) \(.journal_entry_number): \(.amount.amount) \(.amount.currency), cleared \(.cleared_on // "-") by \(.clearing_journal_entry_number // "-")")' \
+    getCustomerAccountStatement -p "legal_entity_id=$LE" -p "customer_id=$customer" -p "from=${TODAY:0:8}01" -p "to=$TODAY"
+  expect "the statement's balances" "$(field '[.balances[] | "\(.currency) \(.opening.amount) \(.debits.amount) \(.credits.amount) \(.closing.amount) \(.line_count)"] | join(", ")')" \
+    "CAD 0.00 1595.05 -1595.05 0.00 2"
+  expect "the statement's lines" "$(field '[.items[] | "\(.kind) \(.journal_entry_id) \(.amount.amount) \(.open) \(.clearing_journal_entry_id)"] | join(", ")')" \
+    "item $CUSTOMER_INVOICE_ENTRY 1595.05 false $clearing, item $clearing -1595.05 false $clearing"
   QUIET=1 api 200 '' listUnappliedReceipts -p "legal_entity_id=$LE"
   expect "the receipts not yet applied" "$(field '.items | length')" 0
   say "Applying the same receipt again changes nothing: it is no longer open."

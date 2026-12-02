@@ -53684,6 +53684,241 @@ func (s *Server) handleGetCurrentPrincipalRequest(args [0]string, argsEscaped bo
 	}
 }
 
+// handleGetCustomerAccountStatementRequest handles getCustomerAccountStatement operation.
+//
+// The account statement of one customer in one company over a period, `from` to `to` (T75p, ADR-0063
+// As built), as SAP's periodic account statement (F.27) lists a customer's items (from memory, not
+// checked against a source): computed on read from the ledger's customer items of the leading ledger,
+// the items `GET /v1/receivables-aging` ages, and stored nowhere. Per document currency (`balances`,
+// by currency code; amounts in different currencies are never added together): the opening balance,
+// the items open on the day before `from`, as the aging with `open_on` `key_date` reads them on that
+// day; the period's debits and credits, the lines below; and the closing balance, the items open on
+// `to`; the opening balance plus the debits and the credits is the closing balance, in the document
+// currency and in the company's (`currency`), whose figure stands beside each, as `GET /v1/open-items`
+// gives each item's `amount_lc`. `balances` are those of the whole period on every page, and name
+// every currency with a balance or a line. `items` are the period's lines in posting date order (then
+// by journal entry and line), in cursor pages: each customer line posted from `from` to `to` (`kind`
+// `item`: an invoice, a credit memo, a debit memo, a payment's line, a clearing's, a manual or
+// migrated entry's), cleared or not, with its document type and number, its amount in its document
+// currency and in the company's, whether it is still open on `to` and, if it is, its net due date (an
+// item posted without payment terms is due on its document date, as the aging takes it), or else the
+// clearing that closed it by then (`cleared_on`, the clearing's journal entry). A clearing dated in
+// the period that settled items in one currency against items in another (a receipt in another
+// currency than the invoices it paid, T75n) is a line of its own in each currency (`kind` `clearing`,
+// dated on the clearing date, naming its journal entry): what it closed of the customer's items in
+// that currency, negated, so the currency's balance adds up. A reversal the ledger dated before its
+// original nets to nothing on any day and is left out with its original. The company must be one the
+// caller may act in (422 `request.reference_not_found` naming `legal_entity_id`), the customer a
+// business partner (422 `request.reference_not_found` naming `customer_id`): a partner without items
+// in the company has a statement without balances or lines. The customer's name is masked for a
+// customer whose personal data is blocked, unless the caller may read it, as in the aging. `to` is not
+// before `from`, both in the years 1900 to 2999 (422 `request.validation_failed` naming the field); a
+// period of any length and a `to` after today are read as they are, the items posted by now. The page
+// token is good only for the same company, customer and period.
+//
+// GET /v1/customer-account-statement
+func (s *Server) handleGetCustomerAccountStatementRequest(args [0]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("getCustomerAccountStatement"),
+		semconv.HTTPRequestMethodKey.String("GET"),
+		semconv.HTTPRouteKey.String("/v1/customer-account-statement"),
+	}
+	// Add attributes from config.
+	otelAttrs = append(otelAttrs, s.cfg.Attributes...)
+
+	// Start a span for this request.
+	ctx, span := s.cfg.Tracer.Start(r.Context(), GetCustomerAccountStatementOperation,
+		trace.WithAttributes(otelAttrs...),
+		serverSpanKind,
+	)
+	defer span.End()
+
+	// Add Labeler to context.
+	labeler := &Labeler{attrs: otelAttrs}
+	ctx = contextWithLabeler(ctx, labeler)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		elapsedDuration := time.Since(startTime)
+
+		attrSet := labeler.AttributeSet()
+		attrs := attrSet.ToSlice()
+		code := statusWriter.status
+		if code != 0 {
+			codeAttr := semconv.HTTPResponseStatusCode(code)
+			attrs = append(attrs, codeAttr)
+			span.SetAttributes(attrs...)
+		}
+		attrOpt := metric.WithAttributes(attrs...)
+
+		// Increment request counter.
+		s.requests.Add(ctx, 1, attrOpt)
+
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		s.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), attrOpt)
+	}()
+
+	var (
+		recordError = func(stage string, err error) {
+			span.RecordError(err)
+
+			// https://opentelemetry.io/docs/specs/semconv/http/http-spans/#status
+			// Span Status MUST be left unset if HTTP status code was in the 1xx, 2xx or 3xx ranges,
+			// unless there was another error (e.g., network error receiving the response body; or 3xx codes with
+			// max redirects exceeded), in which case status MUST be set to Error.
+			code := statusWriter.status
+			if code < 100 || code >= 500 {
+				span.SetStatus(codes.Error, stage)
+			}
+
+			attrSet := labeler.AttributeSet()
+			attrs := attrSet.ToSlice()
+			if code != 0 {
+				attrs = append(attrs, semconv.HTTPResponseStatusCode(code))
+			}
+
+			s.errors.Add(ctx, 1, metric.WithAttributes(attrs...))
+		}
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: GetCustomerAccountStatementOperation,
+			ID:   "getCustomerAccountStatement",
+		}
+	)
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			sctx, ok, err := s.securityOidc(ctx, GetCustomerAccountStatementOperation, r)
+			if err != nil {
+				err = &ogenerrors.SecurityError{
+					OperationContext: opErrContext,
+					Security:         "Oidc",
+					Err:              err,
+				}
+				defer recordError("Security:Oidc", err)
+				s.cfg.ErrorHandler(ctx, w, r, err)
+				return
+			}
+			if ok {
+				satisfied[0] |= 1 << 0
+				ctx = sctx
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			err = &ogenerrors.SecurityError{
+				OperationContext: opErrContext,
+				Err:              ogenerrors.ErrSecurityRequirementIsNotSatisfied,
+			}
+			defer recordError("Security", err)
+			s.cfg.ErrorHandler(ctx, w, r, err)
+			return
+		}
+	}
+	params, err := decodeGetCustomerAccountStatementParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+
+	var response GetCustomerAccountStatementRes
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    GetCustomerAccountStatementOperation,
+			OperationSummary: "Read a customer's account statement over a period",
+			OperationID:      "getCustomerAccountStatement",
+			Body:             nil,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "legal_entity_id",
+					In:   "query",
+				}: params.LegalEntityID,
+				{
+					Name: "customer_id",
+					In:   "query",
+				}: params.CustomerID,
+				{
+					Name: "from",
+					In:   "query",
+				}: params.From,
+				{
+					Name: "to",
+					In:   "query",
+				}: params.To,
+				{
+					Name: "page_size",
+					In:   "query",
+				}: params.PageSize,
+				{
+					Name: "page_token",
+					In:   "query",
+				}: params.PageToken,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = struct{}
+			Params   = GetCustomerAccountStatementParams
+			Response = GetCustomerAccountStatementRes
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackGetCustomerAccountStatementParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.GetCustomerAccountStatement(ctx, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.GetCustomerAccountStatement(ctx, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeGetCustomerAccountStatementResponse(response, w, span); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
 // handleGetCustomerContactRequest handles getCustomerContact operation.
 //
 // One contact with a customer (ADR-0065 As built, T76g) with its company's code and name, its
