@@ -6898,7 +6898,7 @@ components:
         sha256: {type: [string, 'null'], description: "A succeeded run's SHA-256 of its results, in hexadecimal; null for a failure."}
     RiskChangedV1:
       type: object
-      required: [risk_id, title, category, owner_id, likelihood, impact, score, residual_likelihood, residual_impact, residual_score, control_ids, status, change, rating, version]
+      required: [risk_id, title, category, owner_id, likelihood, impact, score, control_ids, status, change, rating, version]
       properties:
         risk_id: {$ref: '#/components/schemas/Uuid', description: '`grc.risk.id`.'}
         title: {type: string, description: What the risk is.}
@@ -6907,7 +6907,7 @@ components:
         likelihood: {type: integer, description: 'The inherent likelihood (before the controls): the latest inherent rating''s, from 1 to 5.'}
         impact: {type: integer, description: 'The inherent impact: the latest inherent rating''s, from 1 to 5.'}
         score: {type: integer, description: The inherent likelihood times the inherent impact.}
-        residual_likelihood: {type: [integer, 'null'], description: 'The residual likelihood (after the controls): the latest residual rating''s, from 1 to 5, never above `likelihood`; null until the risk is rated residually.'}
+        residual_likelihood: {type: [integer, 'null'], description: 'The residual likelihood (after the controls): the latest residual rating''s, from 1 to 5, never above `likelihood`; null until the risk is rated residually. Added in T98d: always present since, absent from earlier events.'}
         residual_impact: {type: [integer, 'null'], description: 'The residual impact: the latest residual rating''s, from 1 to 5, never above `impact`; null until the risk is rated residually.'}
         residual_score: {type: [integer, 'null'], description: The residual likelihood times the residual impact; null until the risk is rated residually.}
         control_ids:
@@ -6920,10 +6920,10 @@ components:
           description: 'The rating recorded, when `change` is created or rated; null otherwise.'
           oneOf:
             - type: object
-              required: [rating_id, kind, likelihood, impact, score, rated_by]
+              required: [rating_id, likelihood, impact, score, rated_by]
               properties:
                 rating_id: {$ref: '#/components/schemas/Uuid', description: '`grc.risk_rating.id`.'}
-                kind: {type: string, description: 'inherent (before the controls) or residual (after them). Open enumeration.'}
+                kind: {type: string, description: 'inherent (before the controls) or residual (after them). Open enumeration. Added in T98d: always present since; an earlier event''s rating, without it, is inherent.'}
                 likelihood: {type: integer, description: The likelihood rated.}
                 impact: {type: integer, description: The impact rated.}
                 score: {type: integer, description: The likelihood times the impact.}
