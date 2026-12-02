@@ -1883,6 +1883,7 @@ back from the day it is needed. Decided by default:
   their deliveries (`createSalesOrder`, `captureSalesOrder`,
   `createSalesOrderUpload`, `confirmSalesOrder`,
   `releaseSalesOrderCreditBlock`, `changeSalesOrder`, `cancelSalesOrder`,
+  `withdrawSalesOrderItemRejection` (T78g),
   `confirmSalesDelivery`, `createOutboundDelivery`,
   `pickOutboundDelivery`, `releaseOutboundDeliveryTradeComplianceBlock`,
   `reverseOutboundDeliveryGoodsIssue` (batch 94S), `createReturnsOrder`,

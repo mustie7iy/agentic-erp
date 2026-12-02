@@ -5752,6 +5752,11 @@ erDiagram
     numeric rejected_quantity "with rejected_in_change, the rest rejected"
     text rejection_reason_code "with rejected_in_change, a configured reason"
     text rejection_reason "with rejected_in_change, its description then"
+    int rejection_withdrawn_in_change "optional, the change that withdrew it (T78g)"
+    timestamptz rejection_withdrawn_at "with rejection_withdrawn_in_change"
+    uuid rejection_withdrawn_by "with rejection_withdrawn_in_change"
+    text rejection_withdrawn_by_name "with rejection_withdrawn_in_change"
+    text rejection_withdrawal_reason "with rejection_withdrawn_in_change"
   }
   sales_order ||--o{ delivery : "is delivered by"
   delivery ||--|{ delivery_item : "has"
@@ -6058,6 +6063,23 @@ erDiagram
   then the item changes no more (`sales_order_item_rejected_fixed`), for
   the tables' owner too. Every reader of an item's quantity and net value
   reads what stays ordered.
+  T78g (migration 000542; ADR-0067 As built T78g) adds
+  `rejection_withdrawn_in_change`, `rejection_withdrawn_at`,
+  `rejection_withdrawn_by`, `rejection_withdrawn_by_name` and
+  `rejection_withdrawal_reason`: the change that withdrew the rejection,
+  when, who by id and by name as it was then, and why, all five or none,
+  only on a rejected item, in a later change than the rejection's, the
+  reason not white space and at most 500 characters
+  (`sales_order_item_rejection_withdrawal`). The rule
+  `sales_order_item_change` sets them only in the transaction that keeps
+  the order's next change, which they name
+  (`sales_order_item_rejection_withdrawn_kept`), with the item's
+  `quantity` and `net_amount` set to those the rejecting change's entry
+  kept as before, of an item that holds what that entry kept as after,
+  its price unchanged (`sales_order_item_rejection_withdrawn_figures`);
+  something billed does not stop it. The item then changes as any other,
+  while its rejection and withdrawal stay as they were made
+  (`sales_order_item_rejection_kept`), for the tables' owner too.
   S2j's
   migration 000430 also adds `sales.delivery_assignment.plant_id`, the plant the delivery ships
   from (the existing ones take their delivery's; NOT NULL since the
@@ -6077,7 +6099,7 @@ erDiagram
   value before and after (`sales_order_change_items_check`); from T78e
   each with its `change` (`changed`, `added`, `removed`, from T78f
   `rejected` with its `rejection_reason_code` and `rejection_reason`, the
-  description as it was then; absent in a change kept
+  description as it was then, from T78g `rejection_withdrawn`; absent in a change kept
   before T78e, which is `changed`), and the payment term before and
   after, both or neither (`sales_order_change_payment_term`).
   Insert-only (`platform.forbid_mutation`); the list reads an order's

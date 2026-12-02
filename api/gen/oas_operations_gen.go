@@ -745,5 +745,6 @@ const (
 	VerifyAuditChainOperation                            OperationName = "VerifyAuditChain"
 	WithdrawChangeRequestOperation                       OperationName = "WithdrawChangeRequest"
 	WithdrawOutgoingEInvoiceTaxDataOperation             OperationName = "WithdrawOutgoingEInvoiceTaxData"
+	WithdrawSalesOrderItemRejectionOperation             OperationName = "WithdrawSalesOrderItemRejection"
 	WithdrawTaxReturnOperation                           OperationName = "WithdrawTaxReturn"
 )
