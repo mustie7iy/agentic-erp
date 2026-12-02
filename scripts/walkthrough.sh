@@ -14446,9 +14446,15 @@ step_revenue_follows_order() {
 # kind and the term before and after; the removed item stays on the
 # order, out of its value, and is not delivered; the order's revenue
 # contract follows, an obligation added for the new item and the removed
-# item's ended. Nothing is posted.
+# item's ended. Nothing is posted. T78f (ADR-0067, As built T78f): Ada
+# configures two reasons for rejection through a governed change; the
+# brackets are delivered and 80 of the 120 anchors, and Sally rejects
+# the anchors' rest for one of them: the item keeps the 80 at 40.00, the
+# order is complete at 1360.00 and takes no more anchors; the contract
+# follows; Ruth's billing document bills what was delivered, and nothing
+# is left to bill.
 step_sales_order_items() {
-  heading "Step 121 — Sales order items added and removed, the payment term changed: one change adds an item, removes one with nothing delivered and changes the term; the removed item kept, out of the order's value, and not delivered; the revenue contract following"
+  heading "Step 121 — Sales order items added and removed, the payment term changed: one change adds an item, removes one with nothing delivered and changes the term; the removed item kept, out of the order's value, and not delivered; the revenue contract following; an item delivered in part has its rest rejected with a reason, the order complete and nothing left to bill beyond what was delivered"
   local order=$REVENUE_FOLLOWED_ORDER contract=$REVENUE_FOLLOWED_CONTRACT sales item day i
   [ -n "$order" ] || fail "step 120's order is not there"
   as sally
@@ -14486,7 +14492,75 @@ step_sales_order_items() {
   expect "the followed contract (after $i checks)" \
     "$(field '"\(.changes) \(.transaction_price.amount) " + ([.obligations[] | "\(.obligation_no):\(.allocated_amount.amount):\(.ended_at != null)"] | join(" "))')" \
     "3 1380.00 1:1314.29:false 2:0.00:true 3:65.71:false"
+  rejected_rest "$order" "$contract"
   passed
+}
+
+# rejected_rest ORDER CONTRACT is T78f, part of step 121: Ada configures
+# the reasons for rejection (tier 2, Priya approves); the order's 120
+# brackets are delivered and 80 of its 120 anchors; Sally rejects the
+# anchors' rest for PRICE; the order reads complete; the contract
+# follows; Ruth bills the order and nothing is left to bill.
+rejected_rest() {
+  local order=$1 contract=$2 base cr day i
+  as ada
+  say "Maple records why it stops delivering what a customer ordered (T78f; SAP's reasons for rejection, from memory)."
+  say "Ada proposes two reasons for rejection; they post nothing, so the change is tier 2:"
+  QUIET=1 api 200 '' listConfigVersions -p is_active=true
+  base=$(field '.items[0].number')
+  jq "{title: \"Reasons for rejection\", rationale: \"Why an order item's rest is not delivered (T78f)\", base_version: $base,
+    proposed: (.items[0].document | .sales.rejection_reasons = [{code: \"PRICE\", description: \"Customer found a better price\"},
+      {code: \"LATE\", description: \"Delivery too late for the customer\"}])}" "$WORK/last.json" >"$WORK/rejection_reasons.json"
+  api 201 '"change request \(.number), \(.status): \(.title)"' createChangeRequest -body @rejection_reasons.json
+  cr=$(field .id)
+  api 200 '"\(.status), tier \(.tier): \([.items[].path] | join(", "))"' submitChangeRequest -p "id=$cr" -if-match "$ETAG"
+  expect "the change's tier" "$(field .tier)" 2
+  approve priya "$(field .workflow_request_id)" "Reasons for rejection, as sales asked"
+  as ada
+  QUIET=1 api 200 '' getChangeRequest -p "id=$cr"
+  api 200 '"\(.status): configuration version \(.activated_version)"' activateChangeRequest -p "id=$cr" -if-match "$ETAG"
+  expect "status after activation" "$(field .status)" active
+  as sally
+  day=$(company_day)
+  say "The 120 brackets leave, and 80 of the 120 anchors; Sally confirms the delivery:"
+  api 201 '"delivery \(.delivery_no) of sales order \(.sales_order_number) on \(.delivery_date)"' confirmSalesDelivery -p "id=$order" \
+    -body "{\"delivery_date\": \"$day\", \"items\": [{\"item_no\": 1, \"quantity\": {\"value\": \"120\", \"unit\": \"EA\"}}, {\"item_no\": 3, \"quantity\": {\"value\": \"80\", \"unit\": \"EA\"}}]}"
+  say "Northwind found the last 40 anchors cheaper elsewhere. Sally rejects the anchors' rest for PRICE: the item keeps"
+  say "the 80 delivered at their value, 80 × 0.50 = 40.00, and the order is complete at 1360.00 (SAP's VA02):"
+  QUIET=1 api 200 '' getSalesOrder -p "id=$order"
+  api 200 '"sales order \(.document_number): change \(.changes), net \(.net_amount.amount), complete \(.complete)", (.items[] | select(.removed_in_change == null) | "  item \(.item_no) \(.description): \(.quantity.value) \(.quantity.unit) = \(.net_amount.amount), delivered \(.delivered_quantity.value)" + (if .rejected_in_change then ", \(.rejected_quantity.value) rejected in change \(.rejected_in_change): \(.rejection_reason_code) \(.rejection_reason)" else "" end))' \
+    changeSalesOrder -p "id=$order" -if-match "$ETAG" -body '{"reason": "Northwind takes no more anchors", "rejected_items": [{"item_no": 3, "reason_code": "PRICE"}]}'
+  expect "the order with the anchors' rest rejected" \
+    "$(field '"\(.changes) \(.net_amount.amount) \(.complete) " + ([.items[] | select(.item_no == 3) | "\(.quantity.value)/\(.rejected_quantity.value) \(.net_amount.amount) \(.rejection_reason_code) \(.rejected_in_change)"] | join(" "))')" \
+    "4 1360.00 true 80/40 40.00 PRICE 4"
+  say "The change is kept with the item rejected, its quantity and value before and after, and the reason:"
+  api 200 '.items[-1] | "  change \(.change_no): \(.reason)", (.items[] | "    item \(.item_no) \(.change): \(.quantity_before.value) > \(.quantity_after.value), \(.net_amount_before.amount) > \(.net_amount_after.amount), \(.rejection_reason_code)")' \
+    listSalesOrderChanges -p "id=$order"
+  expect "the change's item" "$(field '[.items[-1].items[] | "\(.item_no) \(.change) \(.quantity_before.value)>\(.quantity_after.value) \(.rejection_reason_code)"] | join(", ")')" \
+    "3 rejected 120>80 PRICE"
+  say "The rejected anchors take no delivery, and the item changes no more:"
+  refused 422 sales.exceeds_open_quantity confirmSalesDelivery -p "id=$order" \
+    -body "{\"delivery_date\": \"$day\", \"items\": [{\"item_no\": 3, \"quantity\": {\"value\": \"1\", \"unit\": \"EA\"}}]}"
+  QUIET=1 api 200 '' getSalesOrder -p "id=$order"
+  refused 422 sales.order_item_rejected changeSalesOrder -p "id=$order" -if-match "$ETAG" \
+    -body '{"items": [{"item_no": 3, "quantity": {"value": "120", "unit": "EA"}}]}'
+  as nora
+  say "The revenue contract follows the anchors' value, as it follows a lower quantity: 1360.00 allocated by the"
+  say "stand-alone selling prices, 1200.00 and 60.00: 1295.24 and 64.76."
+  for i in $(seq 1 240); do
+    QUIET=1 api 200 '' getRevenueContract -p "id=$contract"
+    if [ "$(field .changes)" = 4 ]; then break; fi
+    sleep 0.25
+  done
+  expect "the followed contract (after $i checks)" \
+    "$(field '"\(.changes) \(.transaction_price.amount) " + ([.obligations[] | "\(.obligation_no):\(.allocated_amount.amount):\(.ended_at != null)"] | join(" "))')" \
+    "4 1360.00 1:1295.24:false 2:0.00:true 3:64.76:false"
+  as ruth
+  say "Ruth bills the order: the brackets and the 80 anchors delivered, 1360.00; nothing is left to bill."
+  api 201 '"billing document \(.document_number): \(.status), net \(.net_amount.amount) \(.net_amount.currency)", (.items[] | "  item \(.item_no) \(.description): \(.quantity.value) \(.quantity.unit) = \(.net_amount.amount)")' \
+    createBillingDocument -body "{\"sales_order_id\": \"$order\"}"
+  expect "the billing document" "$(field '"\(.net_amount.amount) " + ([.items[] | "\(.quantity.value)=\(.net_amount.amount)"] | join(" "))')" "1360.00 120=1320.00 80=40.00"
+  refused 422 sales.nothing_to_bill createBillingDocument -body "{\"sales_order_id\": \"$order\"}"
 }
 
 # material_request MATERIAL is the approval request of the material's
@@ -19706,8 +19780,8 @@ company_account() {
 # its open purchase orders, stock transports and the planning runs'
 # proposals still to be ordered. The projected stock is the opening stock
 # and receipts less the consensus, which starts as the forecast. Mira
-# agrees 20 for the third month, naming its line by key; a key that is no
-# line is refused. The demand forecasting agent's own review is refused
+# agrees 80 for the first month (a promotion) and 20 for the third, naming
+# their lines by key; a key that is no line is refused. The demand forecasting agent's own review is refused
 # (x-agent: false). S2n2 (ADR-0084 As built S2n2): Maple's plans are
 # approved (companies[].sop_approval, step 1: the process owner, then the
 # controller), so Mira's fix is refused and she submits the version; while
@@ -19716,9 +19790,15 @@ company_account() {
 # Mira raises that month to 25 and submits it anew; Priya approves the
 # first step, cannot approve the controller's, and Carla approves it: the
 # version is fixed by Carla, changes no more, and is Maple's consensus
-# plan.
+# plan. The plan as demand (product owner 2026-11-30; ADR-0084 As built,
+# the S&OP plan as demand): Ben runs planning for Toronto with the
+# approved plan as demand; the run names the version, and the fasteners'
+# consensus, all of it the hinge's at Toronto (the review's forecast is
+# all there), is the hinge's demand beside its orders, each month less the
+# orders due in it: Sally's order of 50 consumes 50 of the first month's
+# 80, so 30 of it is planned besides the order.
 step_sop_review() {
-  heading "Step 159 — S&OP review: Maple's demand forecast reviewed against supply by material group and month; the planner agrees the consensus and submits the plan version; the process owner rejects it, then approves it again submitted, and the controller's approval fixes it, so it changes no more; the forecasting agent's own review and submission refused"
+  heading "Step 159 — S&OP review: Maple's demand forecast reviewed against supply by material group and month; the planner agrees the consensus and submits the plan version; the process owner rejects it, then approves it again submitted, and the controller's approval fixes it, so it changes no more; the forecasting agent's own review and submission refused; a planning run of Toronto takes the approved plan as demand, an order consuming part of its first month"
   local plan key1 key3 stock open3 balanced request carla tag
   [ -n "${HINGE:-}" ] || fail "step 152's hinge is not there"
   as mira
@@ -19740,8 +19820,11 @@ step_sop_review() {
     + (.stock_transports.value | tonumber) + (.proposals.value | tonumber) - (.consensus.value | tonumber) - (.projected_stock.value | tonumber)
     | fabs < 0.000001] | all'
   expect "each month's projected stock, its opening stock and receipts less the consensus" "$(field "$balanced")" true
+  say "Mira agrees 80 for the first month, for a promotion, naming its line by key:"
+  api 200 '.lines[] | select(.key == "'"$key1"'") | "  \(.key): consensus \(.consensus.value), opening \(.opening_stock.value), projected \(.projected_stock.value) \(.unit)"' \
+    updateSopPlan -p "id=$plan" -if-match "$ETAG" -body "{\"consensus\": {\"$key1\": \"80\"}}"
   open3=$(field '.lines[] | select(.key == "'"$key3"'") | .opening_stock.value')
-  say "Mira agrees 20 for the third month, naming its line by key; its projected stock follows:"
+  say "and 20 for the third; its projected stock follows:"
   api 200 '.lines[] | select(.key == "'"$key3"'") | "  \(.key): consensus \(.consensus.value), opening \(.opening_stock.value), projected \(.projected_stock.value) \(.unit)"' \
     updateSopPlan -p "id=$plan" -if-match "$ETAG" -body "{\"consensus\": {\"$key3\": \"20\"}}"
   expect "the third month's consensus and opening stock" "$(field '.lines[] | select(.key == "'"$key3"'") | "\(.consensus.value) \(.opening_stock.value)"')" "20 $open3"
@@ -19790,7 +19873,38 @@ step_sop_review() {
   refused 409 mrp.sop_plan_fixed updateSopPlan -p "id=$plan" -if-match "$ETAG" -body "{\"consensus\": {\"$key3\": \"30\"}}"
   api 200 '.items[] | "  consensus plan: version \(.number), fixed \(.fixed_at)"' listSopPlans -p "legal_entity_id=$LE" -p status=fixed
   expect "Maple's fixed versions" "$(field '[.items[].id] | join(" ")')" "$plan"
+  sop_demand "$plan"
   passed
+}
+
+# sop_demand is step_sop_review's planning run with the approved plan $1
+# as demand (ADR-0084 As built, the S&OP plan as demand), the plan last
+# read: the fasteners' lines are all the hinge's at Toronto, so the run
+# counts each month's consensus less the orders due in it, never below
+# nothing.
+sop_demand() {
+  local plan=$1 fasteners quantity planned run
+  fasteners='[.items[0].lines[] | select(.material_group == "FASTENERS" and .unit == "EA")]'
+  expect "the first month's consensus and orders" "$(field "$fasteners"'[0] | "\(.consensus.value) \(.orders.value)"')" "80 50"
+  quantity=$(field "$fasteners"' | map(.consensus.value | tonumber) | add')
+  planned=$(field "$fasteners"' | map((.consensus.value | tonumber) - (.orders.value | tonumber) | if . > 0 then . else 0 end) | add')
+  as ben
+  say "Ben runs planning for Toronto with Maple's approved plan as demand (product owner 2026-11-30; SAP's planned"
+  say "independent requirements consumed by the customer's orders, strategy 40, from memory): the run names the version"
+  say "fixed last; the fasteners' consensus, split by the review's forecast, is all the hinge's at Toronto, its demand"
+  say "beside the orders, each month on its first day less the orders due in it: Sally's 50 consume 50 of the first"
+  say "month's 80, so 30 of it is planned besides the order:"
+  api 202 '"\(.kind) \(.status)"' startMrpRun -body "{\"plant_id\": \"$PLANT\", \"sop_plan_demand\": true}"
+  run=$(field .resource)
+  run=${run##*/}
+  wait_op
+  api 200 '"run of \(.plant_code) on \(.run_date): \(.status), S&OP plan \(.sop_plan_number)",
+    (.lines[] | select(.material_id == "'"$HINGE"'") | "  \(.material_number): demand \(.demand.value) (orders \(.order_demand.value), plan \(.plan_demand.value) of \(.plan_quantity.value)), stock \(.stock.value), receipts \(.receipts.value), shortage \(.shortage.value) \(.shortage.unit)")' \
+    getMrpRun -p "id=$run"
+  expect "the run's plan" "$(field '"\(.status) \(.sop_plan_demand) \(.sop_plan_id)"')" "completed true $plan"
+  expect "the hinge's plan quantity ($quantity) and what the orders left of it ($planned), its demand the orders' and the plan's" \
+    "$(field '.lines[] | select(.material_id == "'"$HINGE"'") | [(.plan_quantity.value | tonumber) - '"$quantity"', (.plan_demand.value | tonumber) - '"$planned"',
+      (.demand.value | tonumber) - (.order_demand.value | tonumber) - (.plan_demand.value | tonumber)] | map(fabs < 0.000001) | all')" true
 }
 
 # step_wms is S2q1 (ADR-0082 As built S2q, plan-supply-chain.md §S2q1):
@@ -20615,6 +20729,73 @@ step_cash_receipts() {
   QUIET=1 api 200 '' listLiquidityForecastFlows -p "legal_entity_id=$LE" -p currency=CAD -p "from=$read" -p "to=$(date_add "$read" 4)" -p page_size=100
   one_flow_page
   expect "the cancelled order's receipt" "$(field "[.items[] | select(any(.documents[]; .id == \"$order\"))] | length")" 0
+  passed
+}
+
+# step_rfq_reference_prices is T82i (ADR-0069 As built T82i): the bid
+# comparison of step_rfq against the last purchase price and the contract
+# price, in a step of its own because step 60's RFQ is of items without a
+# material and the materials are there from step 122 on. Ben orders ten of
+# step 122's brackets (MATERIAL) from Tyrell at 2.60 CAD, releases and
+# closes the order; he agrees a contract with $DP_NAME at 2.40 a bracket
+# for a year and releases it; he then asks Tyrell for a quotation for 200
+# brackets, which comes at 2.55. The comparison shows beside the item the
+# bracket's last purchase price (his order, the latest by date and the last
+# created) and its best contract price ($DP_NAME's), and Tyrell's price
+# 1.92 percent below the one and 6.25 percent above the other; the ranking
+# is the comparison's as before.
+step_rfq_reference_prices() {
+  heading "Step 168 — Bid comparison against reference prices: a quotation for brackets set against their last purchase price and their best contract price, below the one and above the other, both differences in percent"
+  [ -n "${MATERIAL:-}" ] || fail "step 122's bracket is not there"
+  as ben
+  local today until po number contract agreement rfq due
+  today=$(company_day)
+  until=$(date_add "$today" 364)
+  due=$(date_add "$today" 14)
+  say "Ben orders ten brackets from Tyrell at 2.60 CAD for the main store, releases the order and closes it once"
+  say "Tyrell confirms; it is the bracket's last purchase:"
+  api 201 '"purchase order \(.document_number): \(.status), \(.items[0].quantity.value) \(.items[0].quantity.unit) at \(.items[0].unit_price.amount) \(.items[0].unit_price.currency)"' createPurchaseOrder \
+    -body "{\"legal_entity_id\": \"$LE\", \"supplier_id\": \"$SUPPLIER\", \"currency\": \"CAD\", \"order_date\": \"$today\", \"items\": [
+      {\"material_id\": \"$MATERIAL\", \"description\": \"Machined bracket M10\", \"quantity\": {\"value\": \"10\", \"unit\": \"EA\"}, \"unit_price\": {\"amount\": \"2.60\", \"currency\": \"CAD\"},
+       \"account_id\": \"$(account 6000)\", \"plant_id\": \"$PLANT\", \"storage_location_id\": \"$MAIN_STORE\"}]}"
+  po=$(field .id) number=$(field .document_number)
+  api 200 '"\(.status)"' releasePurchaseOrder -p "id=$po" -if-match "$ETAG"
+  if [ "$(field .status)" = pending_approval ]; then
+    approve priya "$(field .release_request_id)" "Brackets for the main store"
+    as ben
+  fi
+  QUIET=1 api 200 '' getPurchaseOrder -p "id=$po"
+  api 200 '"purchase order \(.document_number): \(.status)"' closePurchaseOrder -p "id=$po" -if-match "$ETAG"
+  expect "the order closed" "$(field .status)" closed
+  say "He agrees a contract with $DP_NAME for brackets at 2.40 CAD each, valid for a year, and releases it:"
+  api 201 '"contract \(.document_number): \(.status), \(.valid_from) to \(.valid_to)", (.items[] | "  item \(.item_no) \(.material_key): \(.unit_price.amount) \(.unit_price.currency) per \(.price_unit) \(.uom_code)")' createContract \
+    -body "{\"legal_entity_id\": \"$LE\", \"supplier_id\": \"$DP_SUPPLIER\", \"currency\": \"CAD\", \"valid_from\": \"$today\", \"valid_to\": \"$until\",
+      \"target_value\": {\"amount\": \"2400.00\", \"currency\": \"CAD\"}, \"items\": [{\"material_key\": \"BRACKET-M10\", \"material_id\": \"$MATERIAL\",
+      \"description\": \"Machined bracket M10\", \"unit_price\": {\"amount\": \"2.40\", \"currency\": \"CAD\"}, \"uom_code\": \"EA\", \"account_id\": \"$(account 6000)\"}]}"
+  contract=$(field .id) agreement=$(field .document_number)
+  api 200 '"contract \(.document_number): \(.status)"' releaseContract -p "id=$contract" -if-match "$ETAG"
+  expect "the contract released" "$(field .status)" active
+  say "For a larger lot of 200 brackets Ben asks Tyrell for a quotation; it quotes 2.55 a bracket:"
+  api 201 '"RFQ \(.document_number): \(.status)", (.items[] | "  item \(.item_no) \(.material_key): \(.quantity.value) \(.quantity.unit)")' createRfq \
+    -body "{\"legal_entity_id\": \"$LE\", \"currency\": \"CAD\", \"due_date\": \"$due\", \"items\": [{\"material_id\": \"$MATERIAL\",
+      \"quantity\": {\"value\": \"200\", \"unit\": \"EA\"}, \"account_id\": \"$(account 6000)\"}], \"supplier_ids\": [\"$SUPPLIER\"]}"
+  rfq=$(field .id)
+  QUIET=1 api 200 '' publishRfq -p "id=$rfq" -if-match "$ETAG"
+  QUIET=1 api 201 '' createSupplierQuotation -p "id=$rfq" -body "{\"supplier_id\": \"$SUPPLIER\", \"supplier_reference\": \"TY-Q-212\",
+    \"valid_until\": \"$due\", \"items\": [{\"rfq_item_no\": 1, \"unit_price\": {\"amount\": \"2.55\", \"currency\": \"CAD\"}}]}"
+  say "The comparison (T82i) now shows beside the item the bracket's last purchase price, Ben's order, and its best"
+  say "valid contract price, $DP_NAME's, each with its supplier; Tyrell's price is set against both in percent, below"
+  say "the last price and above the contract. Ben may read orders and contracts, so both are shown; the ranking is"
+  say "by the quotations alone, as before:"
+  api 200 '"compared on \(.as_of): last purchase prices shown \(.last_purchase_shown), contract prices shown \(.contract_price_shown)", (.items[] | "  item \(.rfq_item_no) \(.material_key): last bought on \(.last_purchase.purchase_order_document_number) of \(.last_purchase.order_date) from \(.last_purchase.supplier_number) \(.last_purchase.supplier_name) at \(.last_purchase.unit_price.amount) \(.last_purchase.unit_price.currency) per \(.last_purchase.price_unit) \(.last_purchase.unit); contract \(.contract_price.contract_document_number) of \(.contract_price.supplier_number) \(.contract_price.supplier_name) at \(.contract_price.unit_price.amount) \(.contract_price.unit_price.currency)"), (.suppliers[] | "  rank \(.rank): \(.supplier_number) \(.supplier_name)", (.prices[] | "    item \(.rfq_item_no): \(.unit_price.amount) \(.unit_price.currency), \(.last_purchase_difference_percent)% against the last purchase, \(.contract_difference_percent)% against the contract"))' \
+    getRfqComparison -p "id=$rfq"
+  expect "the shown references" "$(field '"\(.last_purchase_shown) \(.contract_price_shown)"')" "true true"
+  expect "the last purchase price" "$(field '.items[0].last_purchase | "\(.purchase_order_id) \(.purchase_order_document_number) \(.order_date) \(.supplier_id) \(.unit_price.amount) \(.unit_price.currency) \(.price_unit) \(.unit)"')" \
+    "$po $number $today $SUPPLIER 2.60 CAD 1 EA"
+  expect "the best contract price" "$(field '.items[0].contract_price | "\(.contract_id) \(.contract_document_number) \(.supplier_id) \(.unit_price.amount) \(.unit_price.currency) \(.valid_from) \(.valid_to)"')" \
+    "$contract $agreement $DP_SUPPLIER 2.40 CAD $today $until"
+  expect "Tyrell's price against both" "$(field '.suppliers[0] | "\(.rank) \(.supplier_id) \(.prices[0].last_purchase_difference_percent) \(.prices[0].contract_difference_percent)"')" \
+    "1 $SUPPLIER -1.92 6.25"
   passed
 }
 
@@ -22790,7 +22971,7 @@ cash_agent_script() {
     >"$WORK/model-script.json"
 }
 
-STORY='step_tenant step_pack step_migrate step_procure step_invoices step_credit step_payment step_statement step_fx step_ledgers step_tax step_centers step_cash step_reports step_grir step_downpayment step_audit step_capture step_assets step_asset_master step_cash_items step_asset_acquisitions step_cash_forecast step_asset_reversal step_asset_depreciation step_cash_snapshot step_cash_actuals step_cash_variance step_depreciation_run step_cash_variance_comment step_asset_retirement step_asset_transfer step_cash_orders step_asset_history_sheet step_cash_export step_cash_group step_cash_analytics step_cash_forecast_analytics step_cash_forecast_agent step_consolidation step_uae step_year_end step_einvoice step_asset_estimate step_asset_held_for_sale step_asset_order_expenses step_customer step_customer_invoice step_internal_order step_order_budget step_order_settlement step_distribution step_assessment step_incoming_payment step_customer_credit step_ar_aging step_dunning step_collections step_credit_limit step_rfq step_catalog step_quotation step_sales_order step_billing step_price_list step_rfq_award step_revenue_contract step_credit_block step_scheduling_agreement step_revenue_schedule step_sales_analytics step_spend step_credit_agent step_returns step_return_receipt step_credit_memo_request step_credit_memo_posting step_controls step_control_matrix step_access_agent step_access_sod step_access_review step_margin step_plan_version step_drill_through step_follow_up step_regulatory_agent step_support_agent step_risks step_retention step_privacy step_saved_report step_metric_forecast step_metric_watch step_dispute step_lease step_expense_report step_profitability step_order_capture step_collections_agent step_process_mining step_integration_agent step_mcp step_savings_agent step_control_agent step_risk_agent step_planning_agent step_enablement_agent step_partial_payment step_payment_on_account step_dunning_charges step_dunning_blocks step_promise_to_pay step_collection_contacts step_sales_order_change step_billing_cancellation step_rfq_requisition step_receipt_several_customers step_payment_reset step_revenue_follows_order step_sales_order_items step_material step_material_governance step_valuation step_goods_movements step_stock_receipt step_debit_memo step_memo_reversal step_price_scales step_price_groups step_credit_limit_validity step_credit_limit_approval step_aging_as_at step_aging_by_center step_material_items step_receipt_other_currency step_payment_difference_reasons step_dunning_postings step_dispute_items step_dispute_resolution step_count step_outbound_delivery step_goods_issue step_evatra_inbound step_einvoice_render step_einvoice_send step_stock_transport step_einvoice_billing step_batches step_available_to_promise step_serial_numbers step_mrp step_replenishment_agent step_count_agent step_intercompany_transport step_uae_cash_discount step_bad_debt_relief step_demand_forecast_agent step_sop_review step_wms step_tms step_gts step_custom_fields step_controlling_agent step_cash_receipts step_return_into_stock step_tax_audit_file step_close'
+STORY='step_tenant step_pack step_migrate step_procure step_invoices step_credit step_payment step_statement step_fx step_ledgers step_tax step_centers step_cash step_reports step_grir step_downpayment step_audit step_capture step_assets step_asset_master step_cash_items step_asset_acquisitions step_cash_forecast step_asset_reversal step_asset_depreciation step_cash_snapshot step_cash_actuals step_cash_variance step_depreciation_run step_cash_variance_comment step_asset_retirement step_asset_transfer step_cash_orders step_asset_history_sheet step_cash_export step_cash_group step_cash_analytics step_cash_forecast_analytics step_cash_forecast_agent step_consolidation step_uae step_year_end step_einvoice step_asset_estimate step_asset_held_for_sale step_asset_order_expenses step_customer step_customer_invoice step_internal_order step_order_budget step_order_settlement step_distribution step_assessment step_incoming_payment step_customer_credit step_ar_aging step_dunning step_collections step_credit_limit step_rfq step_catalog step_quotation step_sales_order step_billing step_price_list step_rfq_award step_revenue_contract step_credit_block step_scheduling_agreement step_revenue_schedule step_sales_analytics step_spend step_credit_agent step_returns step_return_receipt step_credit_memo_request step_credit_memo_posting step_controls step_control_matrix step_access_agent step_access_sod step_access_review step_margin step_plan_version step_drill_through step_follow_up step_regulatory_agent step_support_agent step_risks step_retention step_privacy step_saved_report step_metric_forecast step_metric_watch step_dispute step_lease step_expense_report step_profitability step_order_capture step_collections_agent step_process_mining step_integration_agent step_mcp step_savings_agent step_control_agent step_risk_agent step_planning_agent step_enablement_agent step_partial_payment step_payment_on_account step_dunning_charges step_dunning_blocks step_promise_to_pay step_collection_contacts step_sales_order_change step_billing_cancellation step_rfq_requisition step_receipt_several_customers step_payment_reset step_revenue_follows_order step_sales_order_items step_material step_material_governance step_valuation step_goods_movements step_stock_receipt step_debit_memo step_memo_reversal step_price_scales step_price_groups step_credit_limit_validity step_credit_limit_approval step_aging_as_at step_aging_by_center step_material_items step_receipt_other_currency step_payment_difference_reasons step_dunning_postings step_dispute_items step_dispute_resolution step_count step_outbound_delivery step_goods_issue step_evatra_inbound step_einvoice_render step_einvoice_send step_stock_transport step_einvoice_billing step_batches step_available_to_promise step_serial_numbers step_mrp step_replenishment_agent step_count_agent step_intercompany_transport step_uae_cash_discount step_bad_debt_relief step_demand_forecast_agent step_sop_review step_wms step_tms step_gts step_custom_fields step_controlling_agent step_cash_receipts step_return_into_stock step_tax_audit_file step_rfq_reference_prices step_close'
 
 main() {
   stop_unseen

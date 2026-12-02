@@ -248,6 +248,11 @@ var tierRules = []struct {
 	// text.
 	{rx(`^inventory\.movement_types\[\*\]\.reasons\[\*\]\.description$`), TierCosmetic},
 	{rx(`^inventory(\.|$)`), TierOperational},
+	// Rejection reasons post nothing: they say why an order item's rest
+	// is not delivered (ADR-0067 As built T78f), as movement reasons say
+	// why stock moved. A reason's description is a text.
+	{rx(`^sales\.rejection_reasons\[\*\]\.description$`), TierCosmetic},
+	{rx(`^sales(\.|$)`), TierOperational},
 }
 
 func rx(s string) *regexp.Regexp { return regexp.MustCompile(s) }
@@ -327,6 +332,9 @@ var listKeys = map[string]string{
 	// (ADR-0082 As built S1c2).
 	"movement_types": "movement_type",
 	"reasons":        "code",
+	// Sales order items' rejection reasons by code (ADR-0067 As built
+	// T78f).
+	"rejection_reasons": "code",
 }
 
 // pathKeys override listKeys for a list at one path, where its name is

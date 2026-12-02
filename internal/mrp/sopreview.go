@@ -82,8 +82,18 @@ type sums struct {
 	stock, purchases, transports, proposed *big.Rat
 }
 
+// split is a line's forecast of one material at one plant (S&OP plan as
+// demand, plandemand.go): its group, month index and forecast.
+type split struct {
+	pair
+	group    group
+	month    int
+	forecast *big.Rat
+}
+
 // review is a review being counted: the company's day and horizon, the
-// materials it plans by plant, and the groups' sums.
+// materials it plans by plant, the groups' sums and their splits by
+// material and plant.
 type review struct {
 	le        tenancy.Entity
 	day       time.Time
@@ -94,6 +104,7 @@ type review struct {
 	pairs     map[pair]bool
 	codes     map[uuid.UUID]string // the plants' codes
 	groups    map[group]*sums
+	splits    []split // by plant, material and month
 }
 
 // sumsOf is the material's group's sums, the material counted in it.
@@ -205,8 +216,10 @@ func (e *Endpoints) countPlant(ctx context.Context, r *review, plant uuid.UUID) 
 		rate.Quo(rate, big.NewRat(HistoryDays, 1))
 		for i, b := range r.months {
 			o := ordered[id][i]
-			s.forecast[i].Add(s.forecast[i], money.MaxRat(new(big.Rat).Mul(rate, big.NewRat(b.days(), 1)), o))
+			f := money.MaxRat(new(big.Rat).Mul(rate, big.NewRat(b.days(), 1)), o)
+			s.forecast[i].Add(s.forecast[i], f)
 			s.orders[i].Add(s.orders[i], o)
+			r.splits = append(r.splits, split{pair: pair{plant, id}, group: group{m.Group, m.BaseUnit}, month: i, forecast: f})
 		}
 		s.stock.Add(s.stock, orZero(money.ParseRat(stock[id])))
 	}
@@ -339,20 +352,21 @@ func (r *review) lines() []SopLine {
 	return out
 }
 
-// countReview counts the company's review on its day over the months.
-func (e *Endpoints) countReview(ctx context.Context, tx pgx.Tx, le tenancy.Entity, day time.Time, months int) ([]SopLine, error) {
+// countReview counts the company's review on its day over the months:
+// its lines and their splits by material and plant.
+func (e *Endpoints) countReview(ctx context.Context, tx pgx.Tx, le tenancy.Entity, day time.Time, months int) ([]SopLine, []split, error) {
 	r := &review{le: le, day: day, months: horizon(day, months), planned: map[uuid.UUID][]uuid.UUID{}, pairs: map[pair]bool{},
 		codes: map[uuid.UUID]string{}, groups: map[group]*sums{}}
 	if err := e.prepareReview(ctx, tx, r); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	for _, plant := range r.plants {
 		if err := e.countPlant(ctx, r, plant); err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 	}
 	if err := e.countProposals(ctx, tx, r); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	return r.lines(), nil
+	return r.lines(), r.splits, nil
 }

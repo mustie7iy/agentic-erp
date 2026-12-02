@@ -350,6 +350,10 @@ total (equal totals share a rank, in the order invited), then the
 incomplete and the expired ones, then the suppliers that have not
 answered; each price carries its amount and whether it is the lowest
 quoted for its RFQ item, and the RFQ's items carry that lowest amount.
+An item of a material also carries its last purchase price and its best
+valid contract price in the company, each price its difference to them in
+percent (T82i, ADR-0069 As built), shown only to a caller who may read
+purchase orders and contracts respectively.
 `POST /v1/rfqs/{id}:award` (`procurement.rfq.award`, `x-agent: false`,
 `If-Match`; T82d) awards a published RFQ once to one of its quotations as
 a whole (409 `procurement.invalid_status` for a second award): the

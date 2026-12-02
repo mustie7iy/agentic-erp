@@ -25,7 +25,8 @@ import (
 // (T78d): a reason, the requested delivery date when DeliveryDateSet
 // (DeliveryDate nil clears it) and the items that change; from T78e the
 // items added (NewItems, as a new order's), the items removed by number
-// and the payment term (nil: it stays).
+// and the payment term (nil: it stays); from T78f the items whose
+// undelivered rest is rejected.
 type OrderChangeInput struct {
 	Reason          *string
 	DeliveryDateSet bool
@@ -34,6 +35,7 @@ type OrderChangeInput struct {
 	NewItems        []ItemInput
 	Removed         []int32
 	PaymentTerm     *string
+	Rejected        []ItemRejectionInput
 }
 
 // ItemChangeInput is a change of one item of a sales order: its new
@@ -51,7 +53,9 @@ type ItemChangeInput struct {
 // before and after, amounts in minor units of the order's currency. Kind
 // says what the change did (T78e): ItemChanged, ItemAdded (nothing
 // before: a quantity and a net value of zero) or ItemRemoved (nothing
-// after); a change kept before T78e has none and is ItemChanged.
+// after), or ItemRejected (T78f: what was delivered after, rejected for
+// ReasonCode, described as ReasonText); a change kept before T78e has
+// none and is ItemChanged.
 type ItemChange struct {
 	ItemNo          int32       `json:"item_no"`
 	Kind            string      `json:"change,omitempty"`
@@ -64,6 +68,8 @@ type ItemChange struct {
 	PriceUnitAfter  int32       `json:"price_unit_after"`
 	NetBefore       money.Minor `json:"net_amount_before"`
 	NetAfter        money.Minor `json:"net_amount_after"`
+	ReasonCode      string      `json:"rejection_reason_code,omitempty"`
+	ReasonText      string      `json:"rejection_reason,omitempty"`
 }
 
 // OrderChange is a row of sales.sales_order_change: a change of an order,
@@ -210,9 +216,21 @@ func (e *Endpoints) ChangeOrder(ctx context.Context, id uuid.UUID, ifMatch func(
 	if err != nil {
 		return Order{}, fmt.Errorf("sales: customer of sales order %s: %w", id, err)
 	}
-	extra := map[string]any{"change_no": no, "reason": in.Reason, "items_changed": len(c.changes), "net_amount_before": money.EventAmount(o.Net, o.Currency, o.Exponent)}
+	return after, recordOrder(ctx, "sales.sales_order.change", after, le, names[o.CustomerID].Number, &o.Status, c.check,
+		changeDetail(o, c, no, in.Reason, promises))
+}
+
+// changeDetail is the audit detail a change of the order adds: its
+// number and reason, how many items it changed, the net value before,
+// the availability it checked, the rest of items it rejected (T78f) and
+// the default jurisdictions of the items it added.
+func changeDetail(o Order, c changed, no int32, reason *string, promises []promise) map[string]any {
+	extra := map[string]any{"change_no": no, "reason": reason, "items_changed": len(c.changes), "net_amount_before": money.EventAmount(o.Net, o.Currency, o.Exponent)}
 	if checked := promised(promises, o.PlantID); checked != nil {
 		extra["availability"] = checked
+	}
+	if rejected := rejectedDetail(c); rejected != nil {
+		extra["rejected_items"] = rejected
 	}
 	added := make([]Item, len(c.items))
 	for i, it := range c.items {
@@ -221,7 +239,7 @@ func (e *Endpoints) ChangeOrder(ctx context.Context, id uuid.UUID, ifMatch func(
 	if defaults := jurisdictionDefaults(added); defaults != nil {
 		extra["tax_jurisdiction_defaults"] = defaults
 	}
-	return after, recordOrder(ctx, "sales.sales_order.change", after, le, names[o.CustomerID].Number, &o.Status, c.check, extra)
+	return extra
 }
 
 // recheck checks the availability of a confirmed order's items the
@@ -254,13 +272,14 @@ func rechecked(changes []ItemChange, dated bool) func(OrderItem, bool) bool {
 }
 
 // quantityChanged reports whether a change added the item or changed its
-// quantity: what a confirmed order's availability check confirms again
+// quantity, a rejection of its rest (T78f) lowering it to what is
+// delivered: what a confirmed order's availability check confirms again
 // (S2j), as far as there is stock, keeping what the item had confirmed up
 // to its new quantity.
 func quantityChanged(changes []ItemChange) func(OrderItem) bool {
 	return func(it OrderItem) bool {
 		i := slices.IndexFunc(changes, func(c ItemChange) bool { return c.ItemNo == it.ItemNo })
-		return i >= 0 && (changes[i].Kind == ItemAdded ||
+		return i >= 0 && (changes[i].Kind == ItemAdded || changes[i].Kind == ItemRejected ||
 			changes[i].Kind == ItemChanged && money.ParseRat(changes[i].QuantityBefore).Cmp(money.ParseRat(changes[i].QuantityAfter)) != 0)
 	}
 }
@@ -282,6 +301,9 @@ func (e *Endpoints) change(ctx context.Context, tx pgx.Tx, o Order, le tenancy.E
 		return changed{}, err
 	}
 	if c.items, c.changes, err = e.changeItems(ctx, tx, o, le, in); err != nil {
+		return changed{}, err
+	}
+	if c.items, c.changes, err = e.rejectItems(ctx, o, c.items, c.changes, in); err != nil {
 		return changed{}, err
 	}
 	if len(c.changes) == 0 && clock.SameDay(c.delivery, o.DeliveryDate) && c.term == o.PaymentTermCode {
@@ -321,7 +343,8 @@ type itemPlan struct {
 // sales.item_repeated naming items[i].item_no), in its own unit
 // (sales.unit_mismatch); an item of which something is billed keeps its
 // quantity and price (422 sales.order_item_billed naming items[i]); a
-// removed one changes no more (422 sales.order_item_removed); a new
+// removed one changes no more (422 sales.order_item_removed), nor does
+// one whose rest is rejected (sales.order_item_rejected, T78f); a new
 // quantity is never below what is delivered (422
 // sales.quantity_below_delivered). The item is checked and priced as an
 // item given directly is (itemCheck.item, ADR-0067 §3), on the order's
@@ -372,8 +395,8 @@ func (e *Endpoints) changeItems(ctx context.Context, tx pgx.Tx, o Order, le tena
 
 // planItems matches the request's item changes to the order's items and
 // refuses what no pricing could take: an unknown or repeated item, a
-// quantity in another unit, a removed item, an item of which something is
-// billed.
+// quantity in another unit, a removed item or one whose rest is rejected,
+// an item of which something is billed.
 func planItems(o Order, in []ItemChangeInput) ([]itemPlan, error) {
 	byNo := make(map[int32]OrderItem, len(o.Items))
 	for _, it := range o.Items {
@@ -393,6 +416,8 @@ func planItems(o Order, in []ItemChangeInput) ([]itemPlan, error) {
 			return nil, problem.Invalid("sales.unit_mismatch", field+".quantity.unit", fmt.Sprintf("Item %d is ordered in %s.", ch.ItemNo, it.Unit))
 		case it.RemovedInChange != nil:
 			return nil, itemRemoved(field+".item_no", o, it)
+		case it.RejectedInChange != nil:
+			return nil, itemRejected(field+".item_no", o, it)
 		case money.ParseRat(it.Billed).Sign() != 0:
 			return nil, problem.Invalid("sales.order_item_billed", field, fmt.Sprintf(
 				"Item %d of sales order %s has %s %s billed, so its quantity and price stay; cancel its billing documents first.", ch.ItemNo, o.DocumentNumber, it.Billed, it.Unit))
@@ -463,6 +488,9 @@ func writeChange(ctx context.Context, tx pgx.Tx, p reqctx.Principal, o Order, c 
 		return 0, fmt.Errorf("sales: keep change %d of sales order %s: %w", no, o.ID, err)
 	}
 	if err := updateItems(ctx, tx, o, c); err != nil {
+		return 0, err
+	}
+	if err := writeRejected(ctx, tx, o, c, no); err != nil {
 		return 0, err
 	}
 	if err := writeItemsAddedRemoved(ctx, tx, p, o, c, no); err != nil {
