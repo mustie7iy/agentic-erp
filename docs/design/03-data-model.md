@@ -3943,7 +3943,8 @@ erDiagram
     text code "unique per company"
     text name
     uuid responsible_cost_center_id "ledger context"
-    text status "created, released, closed" }
+    text status "created, released, closed"
+    text order_type "configuration's, T60q" }
   internal_order ||--o| order_budget : "budgeted by"
   order_budget { uuid internal_order_id PK
     bigint amount "local currency, minor units, zero or more"
@@ -4062,7 +4063,7 @@ erDiagram
 | `controlling.plan_category` | A plan category (SAP's category for planning): code (`^[0-9A-Z_]{1,10}$`, unique), name, and `locked`; locked and unlocked by a person (`controlling.plan.lock`) with the caller's version, read FOR UPDATE; never deleted |
 | `controlling.plan_batch` | A batch applied, insert-only: its key once per category, company and year (`plan_batch_key_once`) and the digest of its lines, so the same batch again is recognised and changes nothing and the key with other lines is refused; at least one line; refused on a locked category (`plan_category_open`). A batch written by a copy of another category's plan (`POST /v1/plan-categories/{id}:copy`, T93a, migration 000309; ADR-0050 §8 As built) names the category copied from and the percentage its amounts were multiplied by, both or neither (`plan_batch_copy_origin`): the percentage above 0 and at most 1000 (`plan_batch_copy_percentage`), the category an existing one (`plan_batch_copied_from`) and another than the batch's (`plan_batch_copy_other_category`); its key is generated (`copy-<id>`), and it replaces the target's whole plan of the company and year. A category that changes is held `FOR NO KEY UPDATE` (T93a), so the foreign key's check of the category copied from never waits for a batch, a copy or a lock of it |
 | `controlling.plan_line` | A line of a batch: one center (`plan_line_one_center`), a period 1-16, a P&L account, the amount in the company's local currency, an optional positive quantity with its unit (`plan_line_quantity_unit`); of its batch's category, company and year (foreign key). Never deleted: a later batch of the same category, company and year naming its center sets `replaced_by_batch_id` once (`plan_line_replaced_once`, `plan_line_replaced_later`), so the plan is the lines not replaced, one per category, company, year, center, account and period (`plan_line_once`, a partial unique index), and every earlier plan stays readable. Nothing is written or replaced on a locked category (`plan_category_open`, the category read FOR SHARE). A batch that would write or replace a cost center's line in a period sharing a day with a period of the center whose `ledger.cost_center_period.lock_plan` is set is refused (T56g2; checked in the service through the ledger's port, the centers held FOR KEY SHARE; no trigger reads across the context boundary) |
-| `controlling.internal_order` | An internal order (ADR-0064 §1, T60a): a cost object of one company with a code unique in it (`^[0-9A-Z_-]{1,12}$`, `internal_order_code_once`), a name, a responsible cost center (the ledger's; no foreign key crosses the schema: checked through `ledger.AssignmentBalances.CostCenterRefs` to be an active cost center of the company) and a status, `created` then `released` (`controlling.order.release`, read FOR UPDATE with the caller's version). It starts as `created`, keeps its company and code and stays released (`internal_order_lifecycle`, a trigger); never deleted. Journal lines name it (`ledger.journal_line.internal_order_id`, §3.7, T60b) without a foreign key: the ledger asks `controlling.CostObjects` (its port `ledger.CostObjects`) for the orders a posting names, which holds them `FOR SHARE`; the order's actual costs are those lines, read through `ledger.AssignmentBalances.OrderActuals` and stored nowhere else |
+| `controlling.internal_order` | An internal order (ADR-0064 §1, T60a): a cost object of one company with a code unique in it (`^[0-9A-Z_-]{1,12}$`, `internal_order_code_once`), a name, a responsible cost center (the ledger's; no foreign key crosses the schema: checked through `ledger.AssignmentBalances.CostCenterRefs` to be an active cost center of the company) and a status, `created` then `released` (`controlling.order.release`, read FOR UPDATE with the caller's version). It starts as `created`, keeps its company and code and stays released (`internal_order_lifecycle`, a trigger); never deleted. Since T60q (migrations 000535, 000536) it may carry the type it was created as (`order_type`, `^[0-9A-Z_]{1,10}$`, `internal_order_type_check`; none on an order created without one, every earlier order among them): one of the company's `companies[].internal_order_types` in the configuration, a document, so no foreign key; the type's number range drew or checked its code, and the trigger keeps the type with the company and code. Journal lines name it (`ledger.journal_line.internal_order_id`, §3.7, T60b) without a foreign key: the ledger asks `controlling.CostObjects` (its port `ledger.CostObjects`) for the orders a posting names, which holds them `FOR SHARE`; the order's actual costs are those lines, read through `ledger.AssignmentBalances.OrderActuals` and stored nowhere else |
 | `controlling.order_budget` | An order's budget (ADR-0064 §3, T60c): at most one row per order (the primary key; `order_budget_order`, a foreign key to the order), one overall amount of zero or more (`order_budget_not_negative`) in minor units of the order's company's local currency, which a company keeps (000045). An order without a row has no budget. Replaced with the version its reader saw (`controlling.order.budget`; the order read FOR UPDATE, the version one more with every change, `platform.touch`), each change audited with the amounts before and after; never deleted. `GET /v1/internal-orders/{id}/budget` compares it with the order's balance in the leading ledger over every year (`ledger.AssignmentBalances.OrderBalance`). Since T60h (000357) it may carry an availability control, `warn_percent` and `refuse_percent` (each 1-999, `order_budget_warn_percent`, `order_budget_refuse_percent`; the warning below the refusal, `order_budget_warn_below_refuse`): a posting that adds to the order is checked against them (`controlling.CostObjects.Consume`, the row read FOR UPDATE after the order's FOR SHARE), refused above the refusal limit and published as a warning above the warning limit |
 | `controlling.order_budget_change` | The versions of an order's budget (ADR-0064 §3, T60h, 000357), insert-only (no version column of its own, so no `UPDATE` is granted, and no `DELETE`): one row per version the budget reached since T60h (`order_budget_change_version_once` on the order and `budget_version`), its kind (`set` by `PATCH`, `supplement`, `return`; `order_budget_change_kind`), the budget before (NULL when there was none) and after (zero or more, `order_budget_change_not_negative`) in minor units of the company's local currency, the limits after it, and a text of 1-200 characters (`order_budget_change_text`). A supplement raises a budget that exists and a return lowers one (`order_budget_change_direction`). Since T60o (000525, validated by 000526) a `PATCH`'s change is of kind `original` (those kept before stay `set`, read as original), and a supplement or return may name the `fiscal_year` (1900-2999, `order_budget_change_fiscal_year`; only a supplement or return, `order_budget_change_year_kind`) whose budget moved with the overall one; the budget's original, supplements and returns are read from these rows in version order. Written in the transaction that writes the budget, under the order's FOR UPDATE |
 | `controlling.order_budget_year` | The annual values of an order's budget (ADR-0064 As built T60m, 000512), per version of the budget: one row per fiscal year (as the company's fiscal year variant numbers it, 1900-2999, `order_budget_year_fiscal_year`) of a version the budget's change kept (`order_budget_year_change`, a foreign key to `order_budget_change` by order and `budget_version`; the primary key on the order, version and year), its budget of zero or more (`order_budget_year_not_negative`) in minor units of the company's local currency. A version's years together are at most its overall budget, the change's `budget_after` (`order_budget_years_within_overall`, a constraint trigger after each insert). Insert-only (`order_budget_year_immutable`; no version column, so no `UPDATE` is granted, and no `DELETE`): every change of a budget that has annual values writes the ones after it under the version it made, in the statement after the change, under the order's FOR UPDATE; the current values are those of the budget's `version`. A posting to an order with annual values is checked in its fiscal year too (`controlling.CostObjects.Consume`, read after the budget's FOR UPDATE), against the order's balance in that year (`ledger.AssignmentBalances.OrderYearBalances`). The down refuses while any row exists |
@@ -5269,6 +5270,14 @@ erDiagram
     timestamptz released_at
     uuid released_by
     int version }
+  collector_assignment { uuid id PK
+    uuid legal_entity_id "tenancy"
+    uuid customer_id "partner"
+    text customer_number "when assigned"
+    uuid collector_id "identity: a person"
+    timestamptz removed_at
+    uuid removed_by
+    int version }
   dispute_case { uuid id PK
     uuid legal_entity_id "tenancy"
     uuid customer_id "partner"
@@ -5455,6 +5464,21 @@ erDiagram
   list reads the tenant's contacts by `contacted_at`
   (`customer_contact_by_contacted_at`). `contact_name` and `note` are in
   the personal data inventory.
+- `collections.collector_assignment` (T76j, migration 000537): a
+  customer of a company, by its number
+  (`collector_assignment_customer_number_check`), worked by one collector,
+  a principal by id alone (no name is kept); one assignment in force per
+  customer and company (`collector_assignment_one_in_force`, a unique
+  index over the unremoved ones, which the worklist also reads a page's
+  collectors over); a removed one with when and by whom
+  (`collector_assignment_removed_check`), removed once and then not
+  changed, for every role (`collector_assignment_removed_once`); the
+  application updates only what a removal sets and deletes none; version
+  from 1 (`collector_assignment_version_check`). A collector's customers
+  are read over `collector_assignment_by_collector`, the list by
+  `created_at` (`collector_assignment_by_created_at`). Assigned and
+  removed with `collections.collector.assign`, read with
+  `collections.worklist.read`.
 - `collections.dispute_case` (T86a, migration 000324): an open item of
   the ledger, named by its journal line (`dispute_case_line_no_check`),
   with its customer's number and its document number
@@ -5940,7 +5964,25 @@ erDiagram
   `plant_id`, the tenancy plant the order delivers from, optional,
   written with the order and never changed (the application's grants
   leave it out); `sales_order_by_plant` finds a plant's confirmed orders
-  for the availability check.
+  for the availability check. T77e and T77f (migrations 000538, 000539;
+  ADR-0066 As built T77e and T77f) add the record of a credit block and
+  its rejection: `credit_blocked_at`, when the order was blocked, and
+  `credit_block_gross` and `credit_block_gross_local`, its gross value
+  then in its currency and the company's, both or neither, never
+  negative; a `blocked` or `rejected` order has a time and no other one
+  does (`sales_order_credit_block_record`). The record is written when an
+  order enters `blocked` (the transaction's time when no time is given),
+  cleared by a release and changed by nothing else
+  (`sales_order_credit_block_kept`, a trigger). `credit_block` may be
+  `rejected` (`sales_order_credit_block_check`), a cancelled order's
+  alone (`sales_order_credit_rejected`): the change rule
+  (`sales_order_confirmed_once`) admits a confirmed blocked order
+  cancelled with its block `rejected`, while no item has anything
+  delivered, as any cancellation. The credit block worklist reads a
+  company's confirmed blocked orders by `sales_order_credit_blocked`
+  (`tenant_id, legal_entity_id, credit_blocked_at, id` where `status =
+  'confirmed' AND credit_block = 'blocked'`). The application may also
+  update the record's three columns.
 - `sales.sales_order_item`: a quotation item's columns and rules, with
   `delivered_quantity` and `billed_quantity`, 0 when created:
   `0 <= billed_quantity <= delivered_quantity <= quantity`

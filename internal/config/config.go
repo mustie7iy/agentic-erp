@@ -349,6 +349,11 @@ type Company struct {
 	// (ADR-0082 As built S2f3). None, the default: as S2f, S2f1 and S2f2
 	// move them.
 	Batches CompanyBatches `yaml:"batches,omitempty" json:"batches,omitzero"`
+	// InternalOrderTypes are the kinds of internal order the company
+	// keeps, each numbering its orders from a number range (ADR-0064 As
+	// built T60q). None: an order's code is entered, as before types
+	// existed; with types, an order may name one or none.
+	InternalOrderTypes []InternalOrderType `yaml:"internal_order_types,omitempty" json:"internal_order_types,omitempty"`
 }
 
 // CompanyBatches is how a company's goods issues treat a batch past its

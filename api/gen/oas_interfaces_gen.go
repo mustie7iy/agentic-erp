@@ -329,6 +329,10 @@ type CreateClearingRes interface {
 	createClearingRes()
 }
 
+type CreateCollectorAssignmentRes interface {
+	createCollectorAssignmentRes()
+}
+
 type CreateCompanyAccessRes interface {
 	createCompanyAccessRes()
 }
@@ -933,6 +937,10 @@ type GetCollectionWorklistRes interface {
 	getCollectionWorklistRes()
 }
 
+type GetCollectorAssignmentRes interface {
+	getCollectorAssignmentRes()
+}
+
 type GetCompanyAccessRes interface {
 	getCompanyAccessRes()
 }
@@ -975,6 +983,10 @@ type GetControlRes interface {
 
 type GetCostCenterRes interface {
 	getCostCenterRes()
+}
+
+type GetCreditBlockWorklistRes interface {
+	getCreditBlockWorklistRes()
 }
 
 type GetCreditExposureRes interface {
@@ -1643,6 +1655,10 @@ type ListClearingsRes interface {
 
 type ListCloseTasksRes interface {
 	listCloseTasksRes()
+}
+
+type ListCollectorAssignmentsRes interface {
+	listCollectorAssignmentsRes()
 }
 
 type ListCompanyAccessRes interface {
@@ -2465,6 +2481,10 @@ type RejectPaymentRunRes interface {
 	rejectPaymentRunRes()
 }
 
+type RejectSalesOrderCreditBlockRes interface {
+	rejectSalesOrderCreditBlockRes()
+}
+
 type RejectVarianceCommentRes interface {
 	rejectVarianceCommentRes()
 }
@@ -2503,6 +2523,10 @@ type ReleaseSalesOrderCreditBlockRes interface {
 
 type ReleaseSupplierInvoiceRes interface {
 	releaseSupplierInvoiceRes()
+}
+
+type RemoveCollectorAssignmentRes interface {
+	removeCollectorAssignmentRes()
 }
 
 type RemoveControlLinkRes interface {

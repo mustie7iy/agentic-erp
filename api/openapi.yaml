@@ -8252,7 +8252,7 @@ paths:
       tags:
         - controlling
       summary: List internal orders
-      description: "Internal orders (ADR-0064 §1) of the legal entities the caller may act in, each with its responsible cost center's code. Sortable by: `code`."
+      description: "Internal orders (ADR-0064 §1) of the legal entities the caller may act in, each with its responsible cost center's code and its type, if it has one. Sortable by: `code`."
       x-permission: controlling.order.read
       x-problem-codes:
         - request.invalid_order_by
@@ -8285,6 +8285,13 @@ paths:
           schema:
             type: string
             format: uuid
+        - name: order_type
+          in: query
+          required: false
+          description: "Only the orders of this type (`companies[].internal_order_types`, T60q); an order created without a type is of none."
+          schema:
+            type: string
+            pattern: "^[0-9A-Z_]{1,10}$"
         - $ref: "#/components/parameters/PageSize"
         - $ref: "#/components/parameters/PageToken"
         - $ref: "#/components/parameters/OrderBy"
@@ -8309,12 +8316,18 @@ paths:
       tags:
         - controlling
       summary: Create an internal order
-      description: "Creates an internal order of a legal entity in status `created` (ADR-0064 §1): a cost object of the controlling context, to which costs are posted once it is released (`:release`). The code is unique in the legal entity (409 `controlling.internal_order_exists`). The responsible cost center must be an active cost center of the legal entity (422 `controlling.internal_order_cost_center_invalid`, whose field error's code says why: `unknown`, `not_in_company`, `not_active`). A legal entity the caller cannot act in is answered as missing (422 `request.reference_not_found`). Created directly by permission, with no approval request. Audited, and published as InternalOrderChanged. Agents may not create one."
+      description: "Creates an internal order of a legal entity in status `created` (ADR-0064 §1): a cost object of the controlling context, to which costs are posted once it is released (`:release`). The code is unique in the legal entity (409 `controlling.internal_order_exists`). The responsible cost center must be an active cost center of the legal entity (422 `controlling.internal_order_cost_center_invalid`, whose field error's code says why: `unknown`, `not_in_company`, `not_active`). A legal entity the caller cannot act in is answered as missing (422 `request.reference_not_found`). An order may name one of its company's internal order types (`order_type`, the configuration's `companies[].internal_order_types`, T60q; 422 `controlling.internal_order_type_unknown` otherwise), which numbers it from the type's number range in the fiscal year of the company's date today: an internally numbered type draws the code from the range, so none may be given; an externally numbered type takes the code given, which must be one the range can issue, its prefix and a number from its first to its last without a leading zero (422 `controlling.internal_order_code_invalid`, whose field error's code says why: `required`, `internally_numbered`, `outside_range`). A code given, with an externally numbered type or none, is never one that a number range of the legal entity's internally numbered types can draw in any fiscal year (the same problem, code `internally_numbered_range`), and a draw passes over a code an order already holds. Without a range for that fiscal year it is 422 `config.no_number_range`, and an exhausted range is 409 `config.number_range_exhausted`; a date in no fiscal year of the company is 422 `ledger.no_fiscal_period`, and a tenant without a configuration 409 `config.not_bootstrapped`. Without a type, the code is required, as before types existed, whether or not the company has types. Created directly by permission, with no approval request. Audited, and published as InternalOrderChanged. Agents may not create one."
       x-permission: controlling.order.write
       x-agent: false
       x-problem-codes:
+        - config.no_number_range
+        - config.not_bootstrapped
+        - config.number_range_exhausted
+        - controlling.internal_order_code_invalid
         - controlling.internal_order_cost_center_invalid
         - controlling.internal_order_exists
+        - controlling.internal_order_type_unknown
+        - ledger.no_fiscal_period
         - request.validation_failed
       parameters:
         - $ref: "#/components/parameters/IdempotencyKey"
@@ -19386,7 +19399,7 @@ paths:
       tags:
         - collections
       summary: Get a company's collection worklist
-      description: "The collection worklist of a company on a key date (ADR-0065 §9, T76c): its customers with overdue items, the largest overdue amount first (customers with the same amount by `customer_id`), each with its number and name, what its open items add up to (`open_amount`, credits included), what its overdue items add up to (`overdue_amount`), the earliest net due date among them, the highest dunning level and the latest dunning date the confirmed dunning runs recorded for its open items (`confirmDunningRun`; level 0 and no date for a customer never dunned), and beside its overdue amount what the open dispute cases of its open items dispute (`disputed_amount`, in the company's currency as each case's share of its item was booked) and how many they are (`open_dispute_cases`; T86b): a disputed item stays open and overdue, so the order and the totals are as without the cases. Each customer also shows its promises to pay as they stand on the key date (T76f): what its open promises promise (`promised_amount`), how many they are, the earliest promised date among them, and how many of its promises are broken, and its last contact (when, its outcome and its resubmission date; T76g); a customer whose last contact's resubmission date is after the key date is not listed until then, and is counted in `resubmission_count` and `resubmission_overdue_amount` instead. A promise is open on the key date when its `promised_date` is on or after it and it is not kept (its items no longer open add up to less than the promised amount), broken when its date is before it and it is not kept. An item is overdue as a dunning run counts it: the customer owes it (a debit) and the key date is past its net due date, which is that of the payment terms it was posted with or, for an item posted without payment terms (a manual or migrated entry's), its document date; an item due on the key date is not overdue, so an item without terms is overdue from the day after its document date, and credit items reduce no overdue amount. A customer with nothing overdue is not listed, whatever it owes. The worklist is computed at the read from one database state (a repeatable-read snapshot) and stores nothing: the items are the ones open now on the company's customer reconciliation accounts in the leading ledger, whoever posted them, and the key date only counts what is overdue. Amounts are in the company's currency, as the items were booked. `customer_count`, `open_amount`, `overdue_amount`, `disputed_amount`, `open_dispute_cases` and `promised_amount` at the top are the totals of every customer listed, not of the page. Paged by cursor in the worklist's order; a page token is bound to the company and key date. Each page is computed anew and continues after the last customer's overdue amount and id: a customer whose overdue amount fell between two pages can be listed again with its new amount, and one whose amount rose is not read again, so a consumer that pages while items are posted or cleared keys its rows by `customer_id`. The worklist needs no dunning levels: a company without any has one too. A key date after 2100-12-31 is refused (422 `collections.invalid_key_date`, naming `key_date`). A legal entity the caller cannot act in is 404."
+      description: "The collection worklist of a company on a key date (ADR-0065 §9, T76c): its customers with overdue items, the largest overdue amount first (customers with the same amount by `customer_id`), each with its number and name, what its open items add up to (`open_amount`, credits included), what its overdue items add up to (`overdue_amount`), the earliest net due date among them, the highest dunning level and the latest dunning date the confirmed dunning runs recorded for its open items (`confirmDunningRun`; level 0 and no date for a customer never dunned), and beside its overdue amount what the open dispute cases of its open items dispute (`disputed_amount`, in the company's currency as each case's share of its item was booked) and how many they are (`open_dispute_cases`; T86b): a disputed item stays open and overdue, so the order and the totals are as without the cases. Each customer also shows its promises to pay as they stand on the key date (T76f): what its open promises promise (`promised_amount`), how many they are, the earliest promised date among them, and how many of its promises are broken, its last contact (when, its outcome and its resubmission date; T76g), and the collector it is assigned to in the company, by id and name, with whether that collector may still work the worklist (`collector_active`; T76j; a customer stays assigned to a collector deactivated since, flagged, until the assignment is removed); a customer whose last contact's resubmission date is after the key date is not listed until then, and is counted in `resubmission_count` and `resubmission_overdue_amount` instead. A promise is open on the key date when its `promised_date` is on or after it and it is not kept (its items no longer open add up to less than the promised amount), broken when its date is before it and it is not kept. An item is overdue as a dunning run counts it: the customer owes it (a debit) and the key date is past its net due date, which is that of the payment terms it was posted with or, for an item posted without payment terms (a manual or migrated entry's), its document date; an item due on the key date is not overdue, so an item without terms is overdue from the day after its document date, and credit items reduce no overdue amount. A customer with nothing overdue is not listed, whatever it owes. The worklist is computed at the read from one database state (a repeatable-read snapshot) and stores nothing: the items are the ones open now on the company's customer reconciliation accounts in the leading ledger, whoever posted them, and the key date only counts what is overdue. Amounts are in the company's currency, as the items were booked. `customer_count`, `open_amount`, `overdue_amount`, `disputed_amount`, `open_dispute_cases` and `promised_amount` at the top are the totals of every customer listed, not of the page. With `collector` the worklist lists, and its totals and `resubmission_count` count, only the customers assigned to that collector (`me`: the caller); an unassigned customer is listed only without it. Paged by cursor in the worklist's order; a page token is bound to the company, the key date and `collector`. Each page is computed anew and continues after the last customer's overdue amount and id: a customer whose overdue amount fell between two pages can be listed again with its new amount, and one whose amount rose is not read again, so a consumer that pages while items are posted or cleared keys its rows by `customer_id`. The worklist needs no dunning levels: a company without any has one too. A key date after 2100-12-31 is refused (422 `collections.invalid_key_date`, naming `key_date`). A legal entity the caller cannot act in is 404."
       x-permission: collections.worklist.read
       x-slo-class: report
       x-snapshot: true
@@ -19410,6 +19423,14 @@ paths:
           schema:
             type: string
             format: date
+        - name: collector
+          in: query
+          required: false
+          description: "Only the customers assigned to a collector in the company (T76j): `me` for the caller's, or a principal's id for that collector's. Without it every customer is listed, assigned or not."
+          schema:
+            type: string
+            pattern: "^(me|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$"
+          example: me
         - $ref: "#/components/parameters/PageSize"
         - $ref: "#/components/parameters/PageToken"
       responses:
@@ -19429,6 +19450,194 @@ paths:
           $ref: "#/components/responses/NotFound"
         "422":
           $ref: "#/components/responses/Unprocessable"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+  /v1/collector-assignments:
+    get:
+      operationId: listCollectorAssignments
+      tags:
+        - collections
+      summary: List collector assignments
+      description: "The collector assignments of the companies the caller may act in (ADR-0065 As built, T76j), each as `getCollectorAssignment` gives it: with its company's code and name, its customer's number and name, its collector's id and name and whether the collector may still work the worklist, and its status. Filtered by company, customer, collector (`me` for the caller's) and status. Sortable by: `created_at` (default, the latest first)."
+      x-permission: collections.worklist.read
+      x-problem-codes:
+        - request.invalid_order_by
+        - request.invalid_page_size
+        - request.invalid_page_token
+      parameters:
+        - $ref: "#/components/parameters/LegalEntityId"
+        - name: customer_id
+          in: query
+          required: false
+          description: Only the assignments of this customer (business partner id).
+          schema:
+            type: string
+            format: uuid
+        - name: collector
+          in: query
+          required: false
+          description: "`me` for the caller's assignments, or a principal's id for that collector's."
+          schema:
+            type: string
+            pattern: "^(me|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$"
+          example: me
+        - name: status
+          in: query
+          required: false
+          description: Only assignments in this status.
+          schema:
+            type: string
+            description: "Collector assignment status. Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1."
+            x-extensible-enum:
+              - active
+              - removed
+        - $ref: "#/components/parameters/PageSize"
+        - $ref: "#/components/parameters/PageToken"
+        - $ref: "#/components/parameters/OrderBy"
+      responses:
+        "200":
+          description: One page of collector assignments.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CollectorAssignmentPage"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+    post:
+      operationId: createCollectorAssignment
+      tags:
+        - collections
+      summary: Assign a customer to a collector
+      description: "Assigns a customer of a company to a collector (ADR-0065 As built, T76j), who works it on the company's collection worklist (`getCollectionWorklist?collector=`). The company is one the caller may act in (422 `request.reference_not_found` naming `legal_entity_id`); the customer a business partner of the tenant (422 `request.reference_not_found` naming `customer_id`); the collector an active person of the tenant who may act in the company and may use `collections.worklist.write`, with which a collector records promises to pay and contacts (422 `collections.collector_invalid` naming `collector_id`, its message saying which: not an agent, a service, a blocked or an unknown principal, nor a person without the company's access or the permission). A customer has one collector per company at a time: while an assignment of it is `active` another is refused (409 `collections.customer_assigned`, whether it comes after the first or races it), and the one in force is removed first (`removeCollectorAssignment`). The assignment is created `active`. It posts nothing, changes nothing on the customer and publishes no event; the collector is kept by id alone. Audited. A retry with the same `Idempotency-Key` answers the assignment made. Human-only (`x-agent: false`)."
+      x-permission: collections.collector.assign
+      x-agent: false
+      x-problem-codes:
+        - collections.collector_invalid
+        - collections.customer_assigned
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        description: The collector assignment to make.
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CollectorAssignmentCreate"
+            examples:
+              assign:
+                summary: Northwind assigned to a collector
+                value:
+                  legal_entity_id: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d01"
+                  customer_id: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d42"
+                  collector_id: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d08"
+      responses:
+        "201":
+          description: "Created; the new collector assignment."
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+            Location:
+              $ref: "#/components/headers/Location"
+            Idempotent-Replayed:
+              $ref: "#/components/headers/IdempotentReplayed"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CollectorAssignment"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "428":
+          $ref: "#/components/responses/PreconditionRequired"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+  "/v1/collector-assignments/{id}":
+    get:
+      operationId: getCollectorAssignment
+      tags:
+        - collections
+      summary: Get a collector assignment
+      description: "One collector assignment (ADR-0065 As built, T76j) with its company's code and name, its customer's number and name, its collector's id and name and whether the collector may still work the company's worklist (`collector_active`), its status, and once removed who removed it when. One of a company the caller may not act in is not found (404), as one that does not exist."
+      x-permission: collections.worklist.read
+      x-problem-codes: []
+      parameters:
+        - $ref: "#/components/parameters/Id"
+      responses:
+        "200":
+          description: The collector assignment.
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CollectorAssignment"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+  "/v1/collector-assignments/{id}:remove":
+    post:
+      operationId: removeCollectorAssignment
+      tags:
+        - collections
+      summary: Remove a collector assignment
+      description: "Removes an `active` collector assignment once (ADR-0065 As built, T76j), at the version the caller read (`If-Match`; 412 when another change came first): the assignment is read under a row lock and becomes `removed`, kept with who removed it when; the customer has no collector until it is assigned again, and the worklist lists it under no collector. A removed assignment is refused (409 `collections.assignment_removed`). An assignment whose collector was deactivated since is removed the same way. Audited. A retry with the same `Idempotency-Key` answers the removed assignment. An assignment of a company the caller may not act in is not found (404). Human-only (`x-agent: false`)."
+      x-permission: collections.collector.assign
+      x-agent: false
+      x-problem-codes:
+        - collections.assignment_removed
+        - collections.customer_assigned
+        - request.version_mismatch
+      parameters:
+        - $ref: "#/components/parameters/Id"
+        - $ref: "#/components/parameters/IfMatch"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      responses:
+        "200":
+          description: "The collector assignment, removed."
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+            Idempotent-Replayed:
+              $ref: "#/components/headers/IdempotentReplayed"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CollectorAssignment"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "412":
+          $ref: "#/components/responses/PreconditionFailed"
+        "428":
+          $ref: "#/components/responses/PreconditionRequired"
         "429":
           $ref: "#/components/responses/TooManyRequests"
   /v1/dispute-cases:
@@ -23479,7 +23688,7 @@ paths:
         - name: credit_block
           in: query
           required: false
-          description: "Only orders with this credit block: `blocked` finds the orders waiting for a release (`releaseSalesOrderCreditBlock`)."
+          description: "Only orders with this credit block: `blocked` finds the orders blocked for credit, with those cancelled while blocked; the credit block worklist (`getCreditBlockWorklist`) lists those waiting for a release or a rejection."
           schema:
             type: string
             description: "Credit block of a sales order. Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1."
@@ -23487,6 +23696,7 @@ paths:
               - none
               - blocked
               - released
+              - rejected
         - $ref: "#/components/parameters/DocumentNumber"
         - name: quotation_id
           in: query
@@ -23931,6 +24141,113 @@ paths:
           $ref: "#/components/responses/PreconditionFailed"
         "428":
           $ref: "#/components/responses/PreconditionRequired"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+  "/v1/sales-orders/{id}:rejectCreditBlock":
+    post:
+      operationId: rejectSalesOrderCreditBlock
+      tags:
+        - sales
+      summary: Reject a blocked sales order
+      description: "Rejects a sales order blocked for credit (ADR-0066, As built T77f): the credit manager's decision not to release it, with a reason, at the version the caller read (`If-Match`). The order is read under a row lock and cancelled as `cancelSalesOrder` cancels one, once: it moves to `cancelled`, naming the reason, who rejected it, by id and name, and when (`cancellation_reason`, `cancelled_by`, `cancelled_by_name`, `cancelled_at`), and its `credit_block` moves from `blocked` to `rejected`, so it leaves the credit block worklist (`getCreditBlockWorklist`). Only a `confirmed` order whose block is `blocked` is rejected: one without a block, or whose block is released, is refused (409 `sales.order_not_credit_blocked`), and a cancelled one too (409 `sales.invalid_status`). An order blocked again by a change after something of it was delivered, or while an outbound delivery holds some of it, is refused as its cancellation is (409 `sales.order_delivered`): what is delivered stays, and only what is delivered is billed. A blocked order counts in no exposure (`getCreditExposure`), and a cancelled one neither, so the customer's exposure is as it was. A confirmed order's revenue contract ends by itself, shortly after (ADR-0068, As built T81e), as a cancelled order's does. Rejecting is by the release's permission, `sales.order.credit_release`. Nothing is posted. Audited, and published as SalesOrderChanged with the order's final state. A retry with the same `Idempotency-Key` answers the rejected order. Human-only (`x-agent: false`)."
+      x-permission: sales.order.credit_release
+      x-agent: false
+      x-problem-codes:
+        - request.validation_failed
+        - request.version_mismatch
+        - sales.invalid_status
+        - sales.order_delivered
+        - sales.order_not_credit_blocked
+        - sales.quotation_ordered
+      parameters:
+        - $ref: "#/components/parameters/Id"
+        - $ref: "#/components/parameters/IfMatch"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        description: Why the order is rejected.
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ReasonInput"
+      responses:
+        "200":
+          description: "The sales order, cancelled with its credit block rejected."
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+            Idempotent-Replayed:
+              $ref: "#/components/headers/IdempotentReplayed"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SalesOrder"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "412":
+          $ref: "#/components/responses/PreconditionFailed"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "428":
+          $ref: "#/components/responses/PreconditionRequired"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+  /v1/credit-block-worklist:
+    get:
+      operationId: getCreditBlockWorklist
+      tags:
+        - sales
+      summary: Get a company's credit block worklist
+      description: "The sales orders of a company blocked for credit (ADR-0066, As built T77e): its `confirmed` orders whose `credit_block` is `blocked`, waiting for a credit manager to release them (`releaseSalesOrderCreditBlock`) or reject them (`rejectSalesOrderCreditBlock`), the longest blocked first (orders blocked at the same instant by `sales_order_id`; `order_by=blocked_at desc` for the latest first). Each shows its number, version and date, its customer's id, number and name, its gross value as the block recorded it, in the order's currency and in the company's (`gross_amount`, `company_gross_amount`: the net value of its items plus their output tax, as the confirmation or the change that blocked it checked it; absent for an order blocked before the block's value was recorded), when it was blocked (`blocked_at`), the company's date then (`blocked_on`) and its age in days (`age_days`), the company's date today (`today`) less `blocked_on`. The dates are the company's in its time zone (`time_zone`), today's at the read. A block lasts from the confirmation or the change that blocked the order until its release or rejection; an order released and blocked again by a later change is listed from the new block. Filtered by customer. Paged by cursor in the worklist's order; a page token is bound to the company, the customer filter and the order. A legal entity the caller cannot act in is 404; without an active configuration to read the company's time zone from, 409 `config.not_bootstrapped`. Sortable by: `blocked_at`."
+      x-permission: sales.order.read
+      x-problem-codes:
+        - config.not_bootstrapped
+        - request.invalid_order_by
+        - request.invalid_page_size
+        - request.invalid_page_token
+      parameters:
+        - name: legal_entity_id
+          in: query
+          required: true
+          description: Legal entity (required).
+          schema:
+            type: string
+            format: uuid
+        - name: customer_id
+          in: query
+          required: false
+          description: Only the orders of this customer (business partner id).
+          schema:
+            type: string
+            format: uuid
+        - $ref: "#/components/parameters/PageSize"
+        - $ref: "#/components/parameters/PageToken"
+        - $ref: "#/components/parameters/OrderBy"
+      responses:
+        "200":
+          description: One page of the worklist.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CreditBlockWorklist"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
         "429":
           $ref: "#/components/responses/TooManyRequests"
   /v1/sales-prices:
@@ -55007,6 +55324,11 @@ components:
                 - released
                 - closed
               readOnly: true
+            order_type:
+              type: string
+              pattern: "^[0-9A-Z_]{1,10}$"
+              description: "The internal order type the order was created as (`companies[].internal_order_types` of its company, T60q), whose number range numbered or checked its code. Absent on an order created without a type. Immutable."
+              readOnly: true
       examples:
         - id: "0192a000-0000-7000-8000-000000000c01"
           version: 2
@@ -55015,17 +55337,17 @@ components:
           updated_at: "2026-11-11T10:00:00Z"
           updated_by: "0192a000-0000-7000-8000-000000000102"
           legal_entity_id: "0192a000-0000-7000-8000-000000000011"
-          code: TRADEFAIR-26
+          code: TF100001
           name: Trade fair 2026
           responsible_cost_center_id: "0192a000-0000-7000-8000-000000000201"
           responsible_cost_center_code: CC-1100
           status: released
+          order_type: FAIR
     InternalOrderCreate:
       type: object
       description: "A new internal order."
       required:
         - legal_entity_id
-        - code
         - name
         - responsible_cost_center_id
       properties:
@@ -55033,10 +55355,14 @@ components:
           type: string
           format: uuid
           description: Legal entity (company code) the order belongs to.
+        order_type:
+          type: string
+          pattern: "^[0-9A-Z_]{1,10}$"
+          description: "One of the legal entity's internal order types (`companies[].internal_order_types`, T60q). Optional: without it the order has no type and its code is required."
         code:
           type: string
           pattern: "^[0-9A-Z_-]{1,12}$"
-          description: Code, unique in the legal entity.
+          description: "Code, unique in the legal entity. Required without `order_type` and with an externally numbered type, within its number range; left out with an internally numbered type, whose range draws it."
         name:
           type: string
           minLength: 1
@@ -55050,6 +55376,10 @@ components:
       examples:
         - legal_entity_id: "0192a000-0000-7000-8000-000000000011"
           code: TRADEFAIR-26
+          name: Trade fair 2026
+          responsible_cost_center_id: "0192a000-0000-7000-8000-000000000201"
+        - legal_entity_id: "0192a000-0000-7000-8000-000000000011"
+          order_type: FAIR
           name: Trade fair 2026
           responsible_cost_center_id: "0192a000-0000-7000-8000-000000000201"
     InternalOrderPage:
@@ -67256,6 +67586,69 @@ components:
         last_contacted_at: {type: string, format: date-time, description: "When the customer's last contact was (`createCustomerContact`, T76g): its latest by `contacted_at`; absent when it was never contacted.", readOnly: true}
         last_contact_outcome: {type: string, x-extensible-enum: [reached, not_reached, left_message], description: "The outcome of that contact; absent when the customer was never contacted. Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1.", readOnly: true}
         resubmission_date: {type: string, format: date, description: "That contact's resubmission date, on or before the key date (a customer whose last contact's resubmission date is after the key date is not listed); absent when it set none.", readOnly: true}
+        collector_id: {type: string, format: uuid, description: "The collector the customer is assigned to in the company (`createCollectorAssignment`, T76j; `GET /v1/principals/{id}`); absent when it is assigned to nobody.", readOnly: true}
+        collector_name: {type: string, description: "The collector's name, as it is now; absent with `collector_id`.", readOnly: true}
+        collector_active: {type: boolean, description: "Whether the collector may still work the worklist now (an active person who may act in the company and may use `collections.worklist.write`); false once the collector is deactivated or loses the access or the permission, while the customer stays assigned. Absent with `collector_id`.", readOnly: true}
+    CollectorAssignmentCreate:
+      type: object
+      description: "Assign a customer of a company to a collector. It is created `active`."
+      required: [legal_entity_id, customer_id, collector_id]
+      additionalProperties: false
+      properties:
+        legal_entity_id: {type: string, format: uuid, description: "The company whose worklist the collector works the customer on: a legal entity the caller may act in."}
+        customer_id: {type: string, format: uuid, description: "The customer (a business partner) assigned."}
+        collector_id: {type: string, format: uuid, description: "The collector: an active person of the tenant who may act in the company and may use `collections.worklist.write` (`GET /v1/principals/{id}`)."}
+    CollectorAssignment:
+      description: "A collector assignment (collections, ADR-0065 As built, T76j): a company's customer worked by one collector."
+      allOf:
+        - $ref: "#/components/schemas/AuditFields"
+        - type: object
+          required: [legal_entity_id, company_code, company_name, customer_id, customer_number, customer_name, collector_id, collector_name, collector_active, status]
+          properties:
+            legal_entity_id: {type: string, format: uuid, description: "The company.", readOnly: true}
+            company_code: {type: string, description: "The company's code.", readOnly: true}
+            company_name: {type: string, description: "The company's name, as it is now.", readOnly: true}
+            customer_id: {type: string, format: uuid, description: "The customer (`GET /v1/business-partners/{id}`).", readOnly: true}
+            customer_number: {type: string, description: "The customer's business partner number when it was assigned.", readOnly: true}
+            customer_name: {type: string, description: "The customer's name, as it is now.", readOnly: true}
+            collector_id: {type: string, format: uuid, description: "The collector (`GET /v1/principals/{id}`).", readOnly: true}
+            collector_name: {type: string, description: "The collector's name, as it is now.", readOnly: true}
+            collector_active: {type: boolean, description: "Whether the collector may still work the company's worklist now: an active person who may act in the company and may use `collections.worklist.write`. False once the collector is deactivated or loses the company's access or the permission: the assignment stays, and is removed (`removeCollectorAssignment`) to give the customer to someone else.", readOnly: true}
+            status:
+              type: string
+              x-extensible-enum: [active, removed]
+              description: "`active`: the collector works the customer; `removed`: removed (`removeCollectorAssignment`) and kept as a record. Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1."
+              readOnly: true
+            removed_at: {type: string, format: date-time, description: "When the assignment was removed; absent while it is active.", readOnly: true}
+            removed_by: {type: string, format: uuid, description: "Who removed it; absent while it is active.", readOnly: true}
+            removed_by_name: {type: string, description: "The name of who removed it, as it is now; absent while it is active.", readOnly: true}
+      examples:
+        - id: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d95"
+          version: 1
+          created_at: "2026-12-01T09:12:00Z"
+          created_by: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d07"
+          updated_at: "2026-12-01T09:12:00Z"
+          updated_by: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d07"
+          legal_entity_id: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d01"
+          company_code: "3000"
+          company_name: Maple Industries Canada
+          customer_id: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d42"
+          customer_number: BP100042
+          customer_name: Northwind Traders
+          collector_id: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d08"
+          collector_name: Ruth Receivables
+          collector_active: true
+          status: active
+    CollectorAssignmentPage:
+      type: object
+      description: One page of collector assignments.
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: {$ref: "#/components/schemas/CollectorAssignment"}
+          description: The collector assignments on this page.
+        next_page_token: {type: string, maxLength: 2048, description: "Opaque cursor for the next page; absent on the last page."}
     CollectionWorklist:
       type: object
       description: "A company's collection worklist on a key date (collections, ADR-0065 §9): one page of its customers with overdue items, the largest overdue amount first, with the totals of every customer listed."
@@ -68954,7 +69347,7 @@ components:
             status:
               type: string
               x-extensible-enum: [draft, confirmed, cancelled]
-              description: "`draft`: created; `confirmed`: confirmed, once (`:confirm`); `cancelled`: cancelled, once, with nothing delivered (`:cancel`, T78d). Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1."
+              description: "`draft`: created; `confirmed`: confirmed, once (`:confirm`); `cancelled`: cancelled, once, with nothing delivered (`:cancel`, T78d), or rejected for credit (`:rejectCreditBlock`, T77f). Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1."
               readOnly: true
             requested_delivery_date: {type: string, format: date, description: "The day the customer asks to be delivered on; absent when none is asked for. Changed by `changeSalesOrder`.", readOnly: true}
             plant_id: {type: string, format: uuid, description: "The plant the order delivers from (`plant_id` of `createSalesOrder`, S2j): where its items of a material kept in stock are checked for availability and shipped from. Absent when it names none.", readOnly: true}
@@ -68967,8 +69360,8 @@ components:
             cancelled_at: {type: string, format: date-time, description: "When it was cancelled; absent unless `status` is `cancelled`.", readOnly: true}
             credit_block:
               type: string
-              x-extensible-enum: [none, blocked, released]
-              description: "The order's credit block (ADR-0066, T77b). `none`: a draft, which is not checked, or an order confirmed within the customer's credit limit or for a customer without one; `blocked`: confirmed over the limit, taking no delivery until it is released; `released`: the block was released (`:releaseCreditBlock`). Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1."
+              x-extensible-enum: [none, blocked, released, rejected]
+              description: "The order's credit block (ADR-0066, T77b). `none`: a draft, which is not checked, or an order confirmed within the customer's credit limit or for a customer without one; `blocked`: confirmed over the limit, taking no delivery until it is released; `released`: the block was released (`:releaseCreditBlock`); `rejected`: the blocked order was rejected, and so cancelled (`:rejectCreditBlock`, T77f). A blocked order cancelled with `:cancel` keeps `blocked`. Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1."
               readOnly: true
             credit_released_by: {type: string, format: uuid, description: "The principal who released the credit block (`GET /v1/principals/{id}`), as `created_by` names one; absent unless `credit_block` is `released`.", readOnly: true}
             credit_released_by_name: {type: string, description: "The name of who released the credit block, as it was when they released it; absent unless `credit_block` is `released`.", readOnly: true}
@@ -69029,6 +69422,60 @@ components:
           items: {$ref: "#/components/schemas/SalesOrder"}
           description: The sales orders on this page.
         next_page_token: {type: string, maxLength: 2048, description: "Opaque cursor for the next page; absent on the last page."}
+    CreditBlockWorklist:
+      type: object
+      description: "A company's sales orders blocked for credit (ADR-0066, As built T77e): one page of them, the longest blocked first, as `getCreditBlockWorklist` gives them."
+      required: [legal_entity_id, company_code, company_name, currency, today, time_zone, items]
+      properties:
+        legal_entity_id: {type: string, format: uuid, description: "The company.", readOnly: true}
+        company_code: {type: string, description: "The company's code.", readOnly: true}
+        company_name: {type: string, description: "The company's name, as it is now.", readOnly: true}
+        currency: {type: string, pattern: "^[A-Z]{3}$", description: "The company's currency (ISO 4217), the currency of every `company_gross_amount`.", readOnly: true}
+        today: {type: string, format: date, description: "The company's date at the read, which each order's `age_days` counts to.", readOnly: true}
+        time_zone: {type: string, description: "The IANA time zone `today` and each `blocked_on` are the company's dates in (UTC when the company sets none).", readOnly: true}
+        items:
+          type: array
+          items: {$ref: "#/components/schemas/CreditBlockedSalesOrder"}
+          description: "The blocked orders on this page, the longest blocked first."
+          readOnly: true
+        next_page_token: {type: string, maxLength: 2048, description: "Opaque cursor for the next page; absent on the last page."}
+      examples:
+        - legal_entity_id: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d01"
+          company_code: "3000"
+          company_name: Maple Industries Canada
+          currency: CAD
+          today: "2026-11-24"
+          time_zone: America/Toronto
+          items:
+            - sales_order_id: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d81"
+              document_number: SO100004
+              version: 2
+              order_date: "2026-11-21"
+              customer_id: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d42"
+              customer_number: BP100042
+              customer_name: Northwind Traders
+              gross_amount: {amount: "5250.00", currency: CAD}
+              company_gross_amount: {amount: "5250.00", currency: CAD}
+              blocked_at: "2026-11-21T15:04:05Z"
+              blocked_on: "2026-11-21"
+              age_days: 3
+    CreditBlockedSalesOrder:
+      type: object
+      description: "A sales order blocked for credit on the credit block worklist (ADR-0066, As built T77e)."
+      required: [sales_order_id, document_number, version, order_date, customer_id, customer_number, customer_name, blocked_at, blocked_on, age_days]
+      properties:
+        sales_order_id: {type: string, format: uuid, description: "The order (`GET /v1/sales-orders/{id}`).", readOnly: true}
+        document_number: {type: string, description: "The order's document number.", readOnly: true}
+        version: {type: integer, format: int32, description: "The order's version, as its `ETag` gives it: `releaseSalesOrderCreditBlock` and `rejectSalesOrderCreditBlock` take it in `If-Match`.", readOnly: true}
+        order_date: {type: string, format: date, description: "The order's date.", readOnly: true}
+        customer_id: {type: string, format: uuid, description: "The customer (business partner id).", readOnly: true}
+        customer_number: {type: string, description: "The customer's business partner number.", readOnly: true}
+        customer_name: {type: string, description: "The customer's name, as it is now.", readOnly: true}
+        gross_amount: {$ref: "#/components/schemas/Money", description: "The order's gross value in its own currency when it was blocked: its items' net values plus their output tax, as the confirmation or the change that blocked it checked it. Absent for an order blocked before the block's value was recorded (T77e)."}
+        company_gross_amount: {$ref: "#/components/schemas/Money", description: "The same value in the company's currency, as the check compared it with the customer's credit limit (an order in another currency at the average rate valid on its date). Absent when `gross_amount` is."}
+        blocked_at: {type: string, format: date-time, description: "When the order was blocked: its confirmation, or the change that blocked it again.", readOnly: true}
+        blocked_on: {type: string, format: date, description: "The company's date when the order was blocked.", readOnly: true}
+        age_days: {type: integer, format: int32, minimum: 0, description: "How many days the order has been blocked: `today` less `blocked_on`, 0 on the day it was blocked.", readOnly: true}
     SalesPriceCreate:
       type: object
       description: "Record a price for an item key (ADR-0067 §10), or a discount on it (§11): for every customer of the company, or for one. A price gives `unit` and `unit_price`; a discount gives `condition_type`, a configured type of kind `discount_percent`, and `percent`."

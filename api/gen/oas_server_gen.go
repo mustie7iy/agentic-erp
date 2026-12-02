@@ -1650,6 +1650,25 @@ type Handler interface {
 	//
 	// POST /v1/clearings
 	CreateClearing(ctx context.Context, req *ClearingCreate, params CreateClearingParams) (CreateClearingRes, error)
+	// CreateCollectorAssignment implements createCollectorAssignment operation.
+	//
+	// Assigns a customer of a company to a collector (ADR-0065 As built, T76j), who works it on the
+	// company's collection worklist (`getCollectionWorklist?collector=`). The company is one the caller
+	// may act in (422 `request.reference_not_found` naming `legal_entity_id`); the customer a business
+	// partner of the tenant (422 `request.reference_not_found` naming `customer_id`); the collector an
+	// active person of the tenant who may act in the company and may use `collections.worklist.write`,
+	// with which a collector records promises to pay and contacts (422 `collections.collector_invalid`
+	// naming `collector_id`, its message saying which: not an agent, a service, a blocked or an unknown
+	// principal, nor a person without the company's access or the permission). A customer has one
+	// collector per company at a time: while an assignment of it is `active` another is refused (409
+	// `collections.customer_assigned`, whether it comes after the first or races it), and the one in force
+	// is removed first (`removeCollectorAssignment`). The assignment is created `active`. It posts
+	// nothing, changes nothing on the customer and publishes no event; the collector is kept by id alone.
+	// Audited. A retry with the same `Idempotency-Key` answers the assignment made. Human-only
+	// (`x-agent: false`).
+	//
+	// POST /v1/collector-assignments
+	CreateCollectorAssignment(ctx context.Context, req *CollectorAssignmentCreate, params CreateCollectorAssignmentParams) (CreateCollectorAssignmentRes, error)
 	// CreateCompanyAccess implements createCompanyAccess operation.
 	//
 	// Allows a principal to act in a legal entity for a period.
@@ -2324,9 +2343,22 @@ type Handler interface {
 	// in the legal entity (409 `controlling.internal_order_exists`). The responsible cost center must be
 	// an active cost center of the legal entity (422 `controlling.internal_order_cost_center_invalid`,
 	// whose field error's code says why: `unknown`, `not_in_company`, `not_active`). A legal entity the
-	// caller cannot act in is answered as missing (422 `request.reference_not_found`). Created directly by
-	// permission, with no approval request. Audited, and published as InternalOrderChanged. Agents may not
-	// create one.
+	// caller cannot act in is answered as missing (422 `request.reference_not_found`). An order may name
+	// one of its company's internal order types (`order_type`, the configuration's
+	// `companies[].internal_order_types`, T60q; 422 `controlling.internal_order_type_unknown` otherwise),
+	// which numbers it from the type's number range in the fiscal year of the company's date today: an
+	// internally numbered type draws the code from the range, so none may be given; an externally numbered
+	// type takes the code given, which must be one the range can issue, its prefix and a number from its
+	// first to its last without a leading zero (422 `controlling.internal_order_code_invalid`, whose field
+	// error's code says why: `required`, `internally_numbered`, `outside_range`). A code given, with an
+	// externally numbered type or none, is never one that a number range of the legal entity's internally
+	// numbered types can draw in any fiscal year (the same problem, code `internally_numbered_range`), and
+	// a draw passes over a code an order already holds. Without a range for that fiscal year it is 422
+	// `config.no_number_range`, and an exhausted range is 409 `config.number_range_exhausted`; a date in
+	// no fiscal year of the company is 422 `ledger.no_fiscal_period`, and a tenant without a configuration
+	// 409 `config.not_bootstrapped`. Without a type, the code is required, as before types existed,
+	// whether or not the company has types. Created directly by permission, with no approval request.
+	// Audited, and published as InternalOrderChanged. Agents may not create one.
 	//
 	// POST /v1/internal-orders
 	CreateInternalOrder(ctx context.Context, req *InternalOrderCreate, params CreateInternalOrderParams) (CreateInternalOrderRes, error)
@@ -4455,23 +4487,28 @@ type Handler interface {
 	// T86b): a disputed item stays open and overdue, so the order and the totals are as without the cases.
 	// Each customer also shows its promises to pay as they stand on the key date (T76f): what its open
 	// promises promise (`promised_amount`), how many they are, the earliest promised date among them, and
-	// how many of its promises are broken, and its last contact (when, its outcome and its resubmission
-	// date; T76g); a customer whose last contact's resubmission date is after the key date is not listed
-	// until then, and is counted in `resubmission_count` and `resubmission_overdue_amount` instead. A
-	// promise is open on the key date when its `promised_date` is on or after it and it is not kept (its
-	// items no longer open add up to less than the promised amount), broken when its date is before it and
-	// it is not kept. An item is overdue as a dunning run counts it: the customer owes it (a debit) and
-	// the key date is past its net due date, which is that of the payment terms it was posted with or, for
-	// an item posted without payment terms (a manual or migrated entry's), its document date; an item due
-	// on the key date is not overdue, so an item without terms is overdue from the day after its document
-	// date, and credit items reduce no overdue amount. A customer with nothing overdue is not listed,
-	// whatever it owes. The worklist is computed at the read from one database state (a repeatable-read
-	// snapshot) and stores nothing: the items are the ones open now on the company's customer
-	// reconciliation accounts in the leading ledger, whoever posted them, and the key date only counts
-	// what is overdue. Amounts are in the company's currency, as the items were booked. `customer_count`,
-	// `open_amount`, `overdue_amount`, `disputed_amount`, `open_dispute_cases` and `promised_amount` at
-	// the top are the totals of every customer listed, not of the page. Paged by cursor in the worklist's
-	// order; a page token is bound to the company and key date. Each page is computed anew and continues
+	// how many of its promises are broken, its last contact (when, its outcome and its resubmission date;
+	// T76g), and the collector it is assigned to in the company, by id and name, with whether that
+	// collector may still work the worklist (`collector_active`; T76j; a customer stays assigned to a
+	// collector deactivated since, flagged, until the assignment is removed); a customer whose last
+	// contact's resubmission date is after the key date is not listed until then, and is counted in
+	// `resubmission_count` and `resubmission_overdue_amount` instead. A promise is open on the key date
+	// when its `promised_date` is on or after it and it is not kept (its items no longer open add up to
+	// less than the promised amount), broken when its date is before it and it is not kept. An item is
+	// overdue as a dunning run counts it: the customer owes it (a debit) and the key date is past its net
+	// due date, which is that of the payment terms it was posted with or, for an item posted without
+	// payment terms (a manual or migrated entry's), its document date; an item due on the key date is not
+	// overdue, so an item without terms is overdue from the day after its document date, and credit items
+	// reduce no overdue amount. A customer with nothing overdue is not listed, whatever it owes. The
+	// worklist is computed at the read from one database state (a repeatable-read snapshot) and stores
+	// nothing: the items are the ones open now on the company's customer reconciliation accounts in the
+	// leading ledger, whoever posted them, and the key date only counts what is overdue. Amounts are in
+	// the company's currency, as the items were booked. `customer_count`, `open_amount`, `overdue_amount`,
+	// `disputed_amount`, `open_dispute_cases` and `promised_amount` at the top are the totals of every
+	// customer listed, not of the page. With `collector` the worklist lists, and its totals and
+	// `resubmission_count` count, only the customers assigned to that collector (`me`: the caller); an
+	// unassigned customer is listed only without it. Paged by cursor in the worklist's order; a page token
+	// is bound to the company, the key date and `collector`. Each page is computed anew and continues
 	// after the last customer's overdue amount and id: a customer whose overdue amount fell between two
 	// pages can be listed again with its new amount, and one whose amount rose is not read again, so a
 	// consumer that pages while items are posted or cleared keys its rows by `customer_id`. The worklist
@@ -4481,6 +4518,15 @@ type Handler interface {
 	//
 	// GET /v1/collection-worklist
 	GetCollectionWorklist(ctx context.Context, params GetCollectionWorklistParams) (GetCollectionWorklistRes, error)
+	// GetCollectorAssignment implements getCollectorAssignment operation.
+	//
+	// One collector assignment (ADR-0065 As built, T76j) with its company's code and name, its customer's
+	// number and name, its collector's id and name and whether the collector may still work the company's
+	// worklist (`collector_active`), its status, and once removed who removed it when. One of a company
+	// the caller may not act in is not found (404), as one that does not exist.
+	//
+	// GET /v1/collector-assignments/{id}
+	GetCollectorAssignment(ctx context.Context, params GetCollectorAssignmentParams) (GetCollectorAssignmentRes, error)
 	// GetCompanyAccess implements getCompanyAccess operation.
 	//
 	// Returns one company access grant.
@@ -4648,6 +4694,27 @@ type Handler interface {
 	//
 	// GET /v1/cost-centers/{id}
 	GetCostCenter(ctx context.Context, params GetCostCenterParams) (GetCostCenterRes, error)
+	// GetCreditBlockWorklist implements getCreditBlockWorklist operation.
+	//
+	// The sales orders of a company blocked for credit (ADR-0066, As built T77e): its `confirmed` orders
+	// whose `credit_block` is `blocked`, waiting for a credit manager to release them
+	// (`releaseSalesOrderCreditBlock`) or reject them (`rejectSalesOrderCreditBlock`), the longest blocked
+	// first (orders blocked at the same instant by `sales_order_id`; `order_by=blocked_at desc` for the
+	// latest first). Each shows its number, version and date, its customer's id, number and name, its
+	// gross value as the block recorded it, in the order's currency and in the company's (`gross_amount`,
+	// `company_gross_amount`: the net value of its items plus their output tax, as the confirmation or the
+	// change that blocked it checked it; absent for an order blocked before the block's value was
+	// recorded), when it was blocked (`blocked_at`), the company's date then (`blocked_on`) and its age in
+	// days (`age_days`), the company's date today (`today`) less `blocked_on`. The dates are the company's
+	// in its time zone (`time_zone`), today's at the read. A block lasts from the confirmation or the
+	// change that blocked the order until its release or rejection; an order released and blocked again by
+	// a later change is listed from the new block. Filtered by customer. Paged by cursor in the worklist's
+	// order; a page token is bound to the company, the customer filter and the order. A legal entity the
+	// caller cannot act in is 404; without an active configuration to read the company's time zone from,
+	// 409 `config.not_bootstrapped`. Sortable by: `blocked_at`.
+	//
+	// GET /v1/credit-block-worklist
+	GetCreditBlockWorklist(ctx context.Context, params GetCreditBlockWorklistParams) (GetCreditBlockWorklistRes, error)
 	// GetCreditExposure implements getCreditExposure operation.
 	//
 	// A customer's credit exposure in a company and whether an amount is within its credit limit (ADR-0066
@@ -6649,6 +6716,16 @@ type Handler interface {
 	//
 	// GET /v1/close-tasks
 	ListCloseTasks(ctx context.Context, params ListCloseTasksParams) (ListCloseTasksRes, error)
+	// ListCollectorAssignments implements listCollectorAssignments operation.
+	//
+	// The collector assignments of the companies the caller may act in (ADR-0065 As built, T76j), each as
+	// `getCollectorAssignment` gives it: with its company's code and name, its customer's number and name,
+	// its collector's id and name and whether the collector may still work the worklist, and its status.
+	// Filtered by company, customer, collector (`me` for the caller's) and status. Sortable by:
+	// `created_at` (default, the latest first).
+	//
+	// GET /v1/collector-assignments
+	ListCollectorAssignments(ctx context.Context, params ListCollectorAssignmentsParams) (ListCollectorAssignmentsRes, error)
 	// ListCompanyAccess implements listCompanyAccess operation.
 	//
 	// Effective-dated legal entity access grants, including ended ones. Sortable by: `valid_from`.
@@ -7315,7 +7392,7 @@ type Handler interface {
 	// ListInternalOrders implements listInternalOrders operation.
 	//
 	// Internal orders (ADR-0064 §1) of the legal entities the caller may act in, each with its
-	// responsible cost center's code. Sortable by: `code`.
+	// responsible cost center's code and its type, if it has one. Sortable by: `code`.
 	//
 	// GET /v1/internal-orders
 	ListInternalOrders(ctx context.Context, params ListInternalOrdersParams) (ListInternalOrdersRes, error)
@@ -9425,6 +9502,27 @@ type Handler interface {
 	//
 	// POST /v1/payment-runs/{id}:reject
 	RejectPaymentRun(ctx context.Context, req *ReasonInput, params RejectPaymentRunParams) (RejectPaymentRunRes, error)
+	// RejectSalesOrderCreditBlock implements rejectSalesOrderCreditBlock operation.
+	//
+	// Rejects a sales order blocked for credit (ADR-0066, As built T77f): the credit manager's decision
+	// not to release it, with a reason, at the version the caller read (`If-Match`). The order is read
+	// under a row lock and cancelled as `cancelSalesOrder` cancels one, once: it moves to `cancelled`,
+	// naming the reason, who rejected it, by id and name, and when (`cancellation_reason`, `cancelled_by`,
+	// `cancelled_by_name`, `cancelled_at`), and its `credit_block` moves from `blocked` to `rejected`, so
+	// it leaves the credit block worklist (`getCreditBlockWorklist`). Only a `confirmed` order whose block
+	// is `blocked` is rejected: one without a block, or whose block is released, is refused (409
+	// `sales.order_not_credit_blocked`), and a cancelled one too (409 `sales.invalid_status`). An order
+	// blocked again by a change after something of it was delivered, or while an outbound delivery holds
+	// some of it, is refused as its cancellation is (409 `sales.order_delivered`): what is delivered
+	// stays, and only what is delivered is billed. A blocked order counts in no exposure
+	// (`getCreditExposure`), and a cancelled one neither, so the customer's exposure is as it was. A
+	// confirmed order's revenue contract ends by itself, shortly after (ADR-0068, As built T81e), as a
+	// cancelled order's does. Rejecting is by the release's permission, `sales.order.credit_release`.
+	// Nothing is posted. Audited, and published as SalesOrderChanged with the order's final state. A retry
+	// with the same `Idempotency-Key` answers the rejected order. Human-only (`x-agent: false`).
+	//
+	// POST /v1/sales-orders/{id}:rejectCreditBlock
+	RejectSalesOrderCreditBlock(ctx context.Context, req *ReasonInput, params RejectSalesOrderCreditBlockParams) (RejectSalesOrderCreditBlockRes, error)
 	// RejectVarianceComment implements rejectVarianceComment operation.
 	//
 	// A person rejects an agent's proposed comment, with a reason (409 `closing.comment_not_proposed` for
@@ -9577,6 +9675,18 @@ type Handler interface {
 	//
 	// POST /v1/supplier-invoices/{id}:release
 	ReleaseSupplierInvoice(ctx context.Context, req OptDecisionInput, params ReleaseSupplierInvoiceParams) (ReleaseSupplierInvoiceRes, error)
+	// RemoveCollectorAssignment implements removeCollectorAssignment operation.
+	//
+	// Removes an `active` collector assignment once (ADR-0065 As built, T76j), at the version the caller
+	// read (`If-Match`; 412 when another change came first): the assignment is read under a row lock and
+	// becomes `removed`, kept with who removed it when; the customer has no collector until it is assigned
+	// again, and the worklist lists it under no collector. A removed assignment is refused (409
+	// `collections.assignment_removed`). An assignment whose collector was deactivated since is removed
+	// the same way. Audited. A retry with the same `Idempotency-Key` answers the removed assignment. An
+	// assignment of a company the caller may not act in is not found (404). Human-only (`x-agent: false`).
+	//
+	// POST /v1/collector-assignments/{id}:remove
+	RemoveCollectorAssignment(ctx context.Context, params RemoveCollectorAssignmentParams) (RemoveCollectorAssignmentRes, error)
 	// RemoveControlLink implements removeControlLink operation.
 	//
 	// Removes a link of an active control (ADR-0078 §7, T98b), once (409 `grc.control_link_removed`

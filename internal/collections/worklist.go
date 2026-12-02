@@ -57,6 +57,10 @@ type WorklistCustomer struct {
 	// LastContact is the customer's last contact (T76g), read for a
 	// page's customers (describe); nil when it was never contacted.
 	LastContact *lastContact
+	// Collector is who the customer is assigned to in the company (T76j),
+	// read for a page's customers (describe); nil when it is assigned to
+	// nobody.
+	Collector *collectorRef
 
 	items []ledger.ReceivableItem // its open items
 }
@@ -85,6 +89,9 @@ type Worklist struct {
 
 	open map[ledger.ItemRef]bool   // the company's open customer items
 	held map[uuid.UUID]lastContact // the last contacts that may hold their customers off
+	// only, with a collector asked for, are the customers assigned to that
+	// collector (T76j); nil: every customer.
+	only map[uuid.UUID]uuid.UUID
 }
 
 // isOpen is whether the company's customer item is open now.
@@ -107,8 +114,10 @@ func inWorklistOrder(a, b WorklistCustomer) int {
 // an item posted without payment terms is due on its document date);
 // a customer with nothing overdue is not listed, whatever it owes. The
 // customers' numbers, names and dunning are not read here: describe reads
-// them for a page.
-func (e *Endpoints) WorklistOf(ctx context.Context, legalEntity uuid.UUID, keyDate time.Time) (Worklist, error) {
+// them for a page. With a collector, only the customers assigned to that
+// collector in the company are listed and counted (T76j); an unassigned
+// customer is listed only without one.
+func (e *Endpoints) WorklistOf(ctx context.Context, legalEntity uuid.UUID, keyDate time.Time, collector *uuid.UUID) (Worklist, error) {
 	tx, _, err := reqctx.Request(ctx)
 	if err != nil {
 		return Worklist{}, err
@@ -149,6 +158,11 @@ func (e *Endpoints) WorklistOf(ctx context.Context, legalEntity uuid.UUID, keyDa
 		return Worklist{}, err
 	}
 	w := Worklist{Company: le, KeyDate: keyDate, Exponent: exp, open: make(map[ledger.ItemRef]bool, len(open)), held: held}
+	if collector != nil {
+		if w.only, err = assignedTo(ctx, tx, le.ID, nil, collector); err != nil {
+			return Worklist{}, err
+		}
+	}
 	for _, it := range open {
 		w.open[it.ItemRef] = true
 	}
@@ -176,23 +190,17 @@ func (w *Worklist) add(open []ledger.ReceivableItem, disputes map[ledger.ItemRef
 			n++
 		}
 		c := WorklistCustomer{CustomerID: open[0].PartnerID, items: open[:n]}
-		var all, due, disputed []money.Minor
-		cases := map[uuid.UUID]bool{} // a case over several of the customer's items counts once (T86c)
+		var due []money.Minor
 		for _, o := range overdue(c.items, w.KeyDate) {
 			due = append(due, o.AmountLC)
 			if d := o.NetDueDate(); c.OldestDue.IsZero() || d.Before(c.OldestDue) {
 				c.OldestDue = d
 			}
 		}
-		for _, it := range c.items {
-			all = append(all, it.AmountLC)
-			if d, ok := disputes[it.ItemRef]; ok {
-				disputed, cases[d.ID] = append(disputed, d.AmountLC), true
-			}
-		}
+		all, disputed, cases := amountsOf(c.items, disputes)
 		open = open[n:]
-		if len(due) == 0 {
-			continue // nothing overdue: not on the worklist
+		if len(due) == 0 || w.othersCustomer(c.CustomerID) {
+			continue // nothing overdue, or another collector's: not on the worklist
 		}
 		if w.held[c.CustomerID].heldUntil(w.KeyDate) {
 			w.Resubmitted, w.ResubmittedOverdue = w.Resubmitted+1, sum(w.ResubmittedOverdue, sum(due...))
@@ -204,6 +212,28 @@ func (w *Worklist) add(open []ledger.ReceivableItem, disputes map[ledger.ItemRef
 		w.Customers = append(w.Customers, c)
 	}
 	return fits
+}
+
+// amountsOf are what a customer's open items amount to in the company's
+// currency, item by item, and what the open dispute cases of them
+// dispute, with the cases by id: a case over several of the customer's
+// items counts once (T86c).
+func amountsOf(items []ledger.ReceivableItem, disputes map[ledger.ItemRef]openCase) (all, disputed []money.Minor, cases map[uuid.UUID]bool) {
+	cases = map[uuid.UUID]bool{}
+	for _, it := range items {
+		all = append(all, it.AmountLC)
+		if d, ok := disputes[it.ItemRef]; ok {
+			disputed, cases[d.ID] = append(disputed, d.AmountLC), true
+		}
+	}
+	return all, disputed, cases
+}
+
+// othersCustomer is whether the worklist is read for a collector who is
+// not assigned the customer (T76j).
+func (w *Worklist) othersCustomer(customer uuid.UUID) bool {
+	_, assigned := w.only[customer]
+	return w.only != nil && !assigned
 }
 
 // promise gives the listed customers what their promises to pay open on
@@ -270,7 +300,8 @@ func (e *Endpoints) page(w Worklist, scope string, size int, token string, hasTo
 // describe completes the customers of a page with what they are shown
 // with: each one's number and name, the highest dunning level and latest
 // dunning date recorded for its open items, how many of its promises to
-// pay are broken on the worklist's key date, and its last contact.
+// pay are broken on the worklist's key date, its last contact and its
+// collector.
 func (e *Endpoints) describe(ctx context.Context, tx pgx.Tx, w Worklist, page []WorklistCustomer) error {
 	ids := make([]uuid.UUID, len(page))
 	var refs []ledger.ItemRef
@@ -296,6 +327,10 @@ func (e *Endpoints) describe(ctx context.Context, tx pgx.Tx, w Worklist, page []
 	if err != nil {
 		return err
 	}
+	collectors, err := e.collectorsOfPage(ctx, tx, w.Company.ID, ids)
+	if err != nil {
+		return err
+	}
 	for i := range page {
 		c := &page[i]
 		named, ok := names[c.CustomerID]
@@ -305,6 +340,9 @@ func (e *Endpoints) describe(ctx context.Context, tx pgx.Tx, w Worklist, page []
 		c.Number, c.Name, c.BrokenPromises = named.Number, named.Name, broken[c.CustomerID]
 		if last, ok := contacts[c.CustomerID]; ok {
 			c.LastContact = &last
+		}
+		if collector, ok := collectors[c.CustomerID]; ok {
+			c.Collector = &collector
 		}
 		c.dunnedFrom(levels)
 	}

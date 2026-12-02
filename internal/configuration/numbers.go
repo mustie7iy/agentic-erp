@@ -4,6 +4,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"regexp"
+	"strconv"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -80,6 +83,78 @@ func (Numbers) Lock(ctx context.Context, legalEntity uuid.UUID, documentType str
 	}
 	return nil
 }
+
+// Within reports whether number is one the legal entity's range for the
+// document type and fiscal year can issue: its prefix followed by a
+// number from its first to its last, written as Next writes it (no
+// leading zero). It is how an externally numbered document's number is
+// checked (ADR-0064 As built T60q: an internal order of an externally
+// numbered type); the range is read, not locked, and its next number does
+// not move, so a number entered is never drawn: such a range numbers no
+// document internally (config's internal order types). Without a range
+// the answer is Next's 422 config.no_number_range.
+func (Numbers) Within(ctx context.Context, legalEntity uuid.UUID, documentType string, fiscalYear int16, number string) (bool, error) {
+	tx, p, err := reqctx.Request(ctx)
+	if err != nil {
+		return false, err
+	}
+	var prefix string
+	var first, last int64
+	err = tx.QueryRow(ctx, `SELECT prefix, first_value, last_value FROM config.number_range
+		WHERE tenant_id = $1 AND legal_entity_id = $2 AND document_type = $3 AND fiscal_year = $4`, p.TenantID, legalEntity, documentType, fiscalYear).
+		Scan(&prefix, &first, &last)
+	switch {
+	case errors.Is(err, pgx.ErrNoRows):
+		return false, noNumberRange(documentType, fiscalYear)
+	case err != nil:
+		return false, fmt.Errorf("configuration: the %s number range of legal entity %s in fiscal year %d: %w", documentType, legalEntity, fiscalYear, err)
+	}
+	return issues(prefix, first, last, number), nil
+}
+
+// Issues reports which of the legal entity's ranges of the document types
+// can issue number, in any fiscal year, as Within judges one: how an
+// entered internal order code is kept out of the ranges internally
+// numbered types draw from (ADR-0064 As built T60q). The ranges are read,
+// not locked; an activated range only grows its last number. Its result
+// is a document type issuing it, the first by type and year, and whether
+// there is one.
+func (Numbers) Issues(ctx context.Context, legalEntity uuid.UUID, documentTypes []string, number string) (string, bool, error) {
+	tx, p, err := reqctx.Request(ctx)
+	if err != nil {
+		return "", false, err
+	}
+	rows, _ := tx.Query(ctx, `SELECT document_type, prefix, first_value, last_value FROM config.number_range
+		WHERE tenant_id = $1 AND legal_entity_id = $2 AND document_type = ANY($3) ORDER BY document_type, fiscal_year`, p.TenantID, legalEntity, documentTypes)
+	found := ""
+	var documentType, prefix string
+	var first, last int64
+	_, err = pgx.ForEachRow(rows, []any{&documentType, &prefix, &first, &last}, func() error {
+		if found == "" && issues(prefix, first, last, number) {
+			found = documentType
+		}
+		return nil
+	})
+	if err != nil {
+		return "", false, fmt.Errorf("configuration: the %v number ranges of legal entity %s: %w", documentTypes, legalEntity, err)
+	}
+	return found, found != "", nil
+}
+
+// issues says whether a range of the prefix from first to last issues
+// number: the prefix and a value between them, without a leading zero.
+func issues(prefix string, first, last int64, number string) bool {
+	digits, ok := strings.CutPrefix(number, prefix)
+	if !ok || !canonicalRe.MatchString(digits) {
+		return false
+	}
+	n, err := strconv.ParseInt(digits, 10, 64)
+	return err == nil && n >= first && n <= last
+}
+
+// canonicalRe is a number as a range writes it: decimal digits without a
+// leading zero.
+var canonicalRe = regexp.MustCompile(`^[1-9][0-9]*$`)
 
 // Settings reads the tenant's active configuration for other contexts:
 // approval policies, tolerances and limits.

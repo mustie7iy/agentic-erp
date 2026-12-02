@@ -6903,12 +6903,13 @@ step_customer_invoice() {
   passed
 }
 
-# step_internal_order: internal orders (ADR-0064, T60a, T60b): Carla
-# creates an order of Maple under the finance office's cost center and
-# releases it for posting; Alex posts an expense to it on a journal entry
-# line, and Carla reads it in the order's actual costs.
+# step_internal_order: internal orders (ADR-0064, T60a, T60b, T60q):
+# Carla creates an order of Maple under the finance office's cost center
+# and releases it for posting; Alex posts an expense to it on a journal
+# entry line, and Carla reads it in the order's actual costs. Last, Maple
+# numbers orders by type (order_types).
 step_internal_order() {
-  heading "Step 49 — Internal orders: an order of Maple created under a cost center and released; an expense posted to it shows in its actual costs"
+  heading "Step 49 — Internal orders: an order of Maple created under a cost center and released; an expense posted to it shows in its actual costs; orders numbered by type"
   as carla
   local cc order
   QUIET=1 api 200 '' listCostCenters -p "legal_entity_id=$LE" -p code=CC-1100
@@ -6955,7 +6956,68 @@ step_internal_order() {
   expect "the order's total actual costs" "$(field '"\(.totals.debit.amount) \(.totals.credit.amount) \(.totals.balance.amount) \(.totals.balance.currency)"')" "1500.00 0.00 1500.00 CAD"
   QUIET=1 api 200 '' getJournalEntry -p "id=$entry"
   expect "the entry read again names the order" "$(field '.lines[0].internal_order_code')" "FAIR-$YEAR"
+  order_types "$cc"
   passed
+}
+
+# order_types CC (T60q, ADR-0064 As built T60q): Ada gives Maple two
+# internal order types through a governed change, each numbering its
+# orders from a number range of this fiscal year: EVENT draws its codes
+# from range internal_order (IO), CAPX takes codes its people enter
+# within internal_order_capex (CX). Carla creates an order of each and
+# lists Maple's orders by type; FAIR-<year> above, created without a
+# type, keeps its code and has none.
+order_types() {
+  local cc=$1 base cr request event
+  as ada
+  say "Ada gives Maple internal order types (T60q; SAP's order types, from memory): EVENT numbers its orders from"
+  say "range internal_order, CAPX takes the codes its people enter, within range internal_order_capex. A type posts"
+  say "nothing and only decides how an order is numbered, so the change is tier 2, approved by the process owner:"
+  QUIET=1 api 200 '' listConfigVersions -p is_active=true
+  base=$(field '.items[0].number')
+  jq "{title: \"Internal order types\", rationale: \"Maple's orders numbered by type (T60q)\", base_version: $base,
+    proposed: (.items[0].document
+      | (.companies[] | select(.code == \"$CC\")).internal_order_types = [
+          {code: \"EVENT\", name: \"Events and trade fairs\", number_range: \"internal_order\"},
+          {code: \"CAPX\", name: \"Investments\", number_range: \"internal_order_capex\", external_numbering: true}]
+      | .number_ranges += [{company: \"$CC\", document_type: \"internal_order\", fiscal_year: $YEAR, prefix: \"IO\", first: 1, last: 99999},
+          {company: \"$CC\", document_type: \"internal_order_capex\", fiscal_year: $YEAR, prefix: \"CX\", first: 1, last: 999}])}" \
+    "$WORK/last.json" >"$WORK/ordertypes.json"
+  api 201 '"change request \(.number), \(.status): \(.title)"' createChangeRequest -body @ordertypes.json
+  cr=$(field .id)
+  api 200 '"\(.status), tier \(.tier): \([.items[].path] | join(", "))"' submitChangeRequest -p "id=$cr" -if-match "$ETAG"
+  expect "the change's tier" "$(field .tier)" 2
+  expect "the change" "$(field '[.items[].path] | join(" ")')" \
+    "companies[$CC].internal_order_types[CAPX] companies[$CC].internal_order_types[EVENT] number_ranges[$CC/internal_order/$YEAR] number_ranges[$CC/internal_order_capex/$YEAR]"
+  request=$(field .workflow_request_id)
+  approve priya "$request" "Order types as agreed with the controller"
+  as ada
+  QUIET=1 api 200 '' getChangeRequest -p "id=$cr"
+  api 200 '"\(.status): configuration version \(.activated_version)"' activateChangeRequest -p "id=$cr" -if-match "$ETAG"
+  expect "status after activation" "$(field .status)" active
+  as carla
+  say "Carla creates an order of type EVENT with no code: the type's range gives it the next number:"
+  api 201 '"internal order \(.code) \(.name): type \(.order_type), \(.status)"' createInternalOrder \
+    -body "{\"legal_entity_id\": \"$LE\", \"order_type\": \"EVENT\", \"name\": \"Customer day $YEAR\", \"responsible_cost_center_id\": \"$cc\"}"
+  event=$(field .code)
+  expect "the EVENT order's code and type" "$event $(field .order_type)" "IO1 EVENT"
+  say "An EVENT order takes no code of its own, and a CAPX order's code must be one its range issues:"
+  refused 422 controlling.internal_order_code_invalid createInternalOrder \
+    -body "{\"legal_entity_id\": \"$LE\", \"order_type\": \"EVENT\", \"code\": \"IO7\", \"name\": \"Own code\", \"responsible_cost_center_id\": \"$cc\"}"
+  expect "why the code is refused" "$(field '.errors[0] | "\(.field) \(.code)"')" "code internally_numbered"
+  refused 422 controlling.internal_order_code_invalid createInternalOrder \
+    -body "{\"legal_entity_id\": \"$LE\", \"order_type\": \"CAPX\", \"code\": \"CX1000\", \"name\": \"Too far\", \"responsible_cost_center_id\": \"$cc\"}"
+  expect "why the code is refused" "$(field '.errors[0] | "\(.field) \(.code)"')" "code outside_range"
+  api 201 '"internal order \(.code) \(.name): type \(.order_type), \(.status)"' createInternalOrder \
+    -body "{\"legal_entity_id\": \"$LE\", \"order_type\": \"CAPX\", \"code\": \"CX100\", \"name\": \"Warehouse racking $YEAR\", \"responsible_cost_center_id\": \"$cc\"}"
+  expect "the CAPX order's code and type" "$(field '"\(.code) \(.order_type)"')" "CX100 CAPX"
+  say "Carla lists Maple's orders by type; the trade fair's order, created without one, is of none:"
+  api 200 '.items[] | "  \(.code) \(.name): type \(.order_type)"' listInternalOrders -p "legal_entity_id=$LE" -p order_type=EVENT
+  expect "Maple's EVENT orders" "$(field '[.items[].code] | join(" ")')" "$event"
+  QUIET=1 api 200 '' listInternalOrders -p "legal_entity_id=$LE" -p order_type=CAPX
+  expect "Maple's CAPX orders" "$(field '[.items[].code] | join(" ")')" CX100
+  QUIET=1 api 200 '' listInternalOrders -p "legal_entity_id=$LE" -p "code=FAIR-$YEAR"
+  expect "the trade fair's order's type" "$(field '.items[0].order_type // "none"')" none
 }
 
 # step_order_budget: an order's budget against its actual costs (ADR-0064
@@ -7987,6 +8049,59 @@ step_collections() {
   passed
 }
 
+# collectors_and_worklist KEY is T76j (ADR-0065 As built): Carla assigns
+# the worklist's first two customers at KEY to Ruth and Alex, each to
+# one collector (a person who may act in Maple and record a collector's
+# work); each reads their own customers with collector=me; the whole
+# worklist names each customer's collector; a second collector for a
+# customer and a principal that is no person are refused; Carla then
+# lists Alex's assignment and removes it, and that customer is under no
+# collector. Ruth's assignment stays: it changes nothing the later steps
+# read.
+collectors_and_worklist() {
+  local key=$1 ruth alex first second mine
+  ruth=$(awk -F'\t' '$2 == "Ruth Receivables" { print $1 }' "$WORK/names")
+  alex=$(awk -F'\t' '$2 == "Alex Payables" { print $1 }' "$WORK/names")
+  [ -n "$ruth" ] && [ -n "$alex" ] || fail "Ruth or Alex is not there"
+  QUIET=1 api 200 '' getCollectionWorklist -p "legal_entity_id=$LE" -p "key_date=$key" -p page_size=100
+  [ "$(field '.items | length')" -ge 2 ] || fail "the worklist at $key: got $(field '.items | length') customer(s), want two at least"
+  first=$(field '.items[0].customer_id') second=$(field '.items[1].customer_id')
+  as carla
+  say "Carla, the controller, splits Maple's collections (T76j): the worklist's first customer goes to Ruth, its second to"
+  say "Alex, who helps out. A collector is a person who may act in Maple and record a collector's work:"
+  api 201 '"\(.customer_number) \(.customer_name) assigned to \(.collector_name) (active: \(.collector_active)), \(.status)"' \
+    createCollectorAssignment -body "{\"legal_entity_id\": \"$LE\", \"customer_id\": \"$first\", \"collector_id\": \"$ruth\"}"
+  expect "the first customer's collector" "$(field '"\(.collector_id) \(.collector_active) \(.status) \(.version)"')" "$ruth true active 1"
+  api 201 '"\(.customer_number) \(.customer_name) assigned to \(.collector_name) (active: \(.collector_active)), \(.status)"' \
+    createCollectorAssignment -body "{\"legal_entity_id\": \"$LE\", \"customer_id\": \"$second\", \"collector_id\": \"$alex\"}"
+  say "A customer has one collector at a time, and a collector is a person, not an id nobody holds:"
+  refused 409 collections.customer_assigned createCollectorAssignment \
+    -body "{\"legal_entity_id\": \"$LE\", \"customer_id\": \"$first\", \"collector_id\": \"$alex\"}"
+  refused 422 collections.collector_invalid createCollectorAssignment \
+    -body "{\"legal_entity_id\": \"$LE\", \"customer_id\": \"$first\", \"collector_id\": \"00000000-0000-4000-8000-000000000000\"}"
+  say "The whole worklist names each customer's collector:"
+  api 200 '.items[0:3][] | "  \(.customer_number) \(.customer_name): \(.overdue_amount.amount) \(.overdue_amount.currency) overdue, collector \(.collector_name // "none")"' \
+    getCollectionWorklist -p "legal_entity_id=$LE" -p "key_date=$key" -p page_size=100
+  expect "the collectors on the worklist" "$(field "[.items[] | select(.customer_id == \"$first\" or .customer_id == \"$second\") | .collector_id] | join(\" \")")" "$ruth $alex"
+  for mine in "ruth $first" "alex $second"; do
+    as "${mine% *}"
+    api 200 '"\(.customer_count) customer(s) of mine at \(.key_date): " + ([.items[] | "\(.customer_number) \(.customer_name)"] | join(", "))' \
+      getCollectionWorklist -p "legal_entity_id=$LE" -p "key_date=$key" -p collector=me
+    expect "${mine% *}'s own customers" "$(field '[.items[].customer_id] | join(" ")') $(field .customer_count)" "${mine#* } 1"
+  done
+  as carla
+  say "Alex is needed back in payables. Carla finds Alex's assignment and removes it with her version of it; the"
+  say "customer is then under no collector until it is assigned again:"
+  api 200 '.items[] | "  \(.customer_number) \(.customer_name): \(.collector_name), \(.status), version \(.version)"' \
+    listCollectorAssignments -p "legal_entity_id=$LE" -p "collector=$alex" -p status=active
+  expect "Alex's assignments" "$(field '[.items[].customer_id] | join(" ")')" "$second"
+  api 200 '"\(.customer_number) \(.customer_name): \(.status) by \(.removed_by_name)"' \
+    removeCollectorAssignment -p "id=$(field '.items[0].id')" -if-match "\"$(field '.items[0].version')\""
+  expect "the removed assignment" "$(field '"\(.status) \(.version)"')" "removed 2"
+  QUIET=1 api 200 '' getCollectionWorklist -p "legal_entity_id=$LE" -p "key_date=$key" -p page_size=100
+  expect "the second customer's collector" "$(field "[.items[] | select(.customer_id == \"$second\") | .collector_id // \"none\"] | join(\" \")")" none
+}
+
 # step_credit_limit is T77a (ADR-0066): Ruth reads what Northwind owes
 # Maple, its credit exposure, which is what its open items add up to;
 # without a limit the customer is not restricted, and the answer says none
@@ -8936,15 +9051,19 @@ step_revenue_contract() {
 # not hold): Sally is refused, Ruth releases it, once, and the delivery
 # is confirmed. Throughout, the exposure shows Northwind's confirmed
 # orders not yet billed, gross, beside its open items; a blocked order
-# counts only once it is released. CREDIT_ORDER is the released order,
-# delivered and not billed, for later steps. The amounts follow from the exposure
+# counts only once it is released. A third order is blocked too: the
+# credit manager's worklist shows the two blocked orders, the longer
+# blocked first, with their gross values and ages (T77e), and Ruth
+# rejects the third with a reason, which cancels it (T77f); the exposure
+# is as it was. CREDIT_ORDER is the released order, delivered and not
+# billed, for later steps. The amounts follow from the exposure
 # read, so the step holds whatever earlier steps left open. Of the earlier
 # orders, step 63's no longer counts, since step 64 posted its billing
 # document as a customer invoice (T79b), which Northwind paid; step 67's
 # (REVENUE_ORDER), confirmed and not billed, counts at its gross value.
 step_credit_block() {
-  heading "Step 68 — Order credit blocks: a sales order's gross value checked against the customer's credit limit when it is confirmed; an order within the limit confirmed without a block, a larger one blocked and refused a delivery; the block released by the credit manager, once; confirmed orders not yet billed in the exposure beside the open items"
-  local customer=$CUSTOMER sales role ruth items orders count exposure limit available small large number day tag
+  heading "Step 68 — Order credit blocks: a sales order's gross value checked against the customer's credit limit when it is confirmed; an order within the limit confirmed without a block, a larger one blocked and refused a delivery; the credit manager's worklist of blocked orders, the longer blocked first; one rejected with a reason, the other released, once; confirmed orders not yet billed in the exposure beside the open items"
+  local customer=$CUSTOMER sales role ruth items orders count exposure limit available small large number day tag third third_number third_tag
   [ -n "$customer" ] || fail "step 47's customer is not there"
   [ -n "$SALES_ORDER" ] && [ -n "$REVENUE_ORDER" ] || fail "the sales orders of steps 63 and 67 are not there"
   as ada
@@ -9004,14 +9123,37 @@ step_credit_block() {
   day=$(company_day)
   refused 409 sales.order_credit_blocked confirmSalesDelivery -p "id=$large" \
     -body "{\"delivery_date\": \"$day\", \"items\": [{\"item_no\": 1, \"quantity\": {\"value\": \"500\", \"unit\": \"EA\"}}]}"
-  say "The credit manager finds the orders waiting for her, and sees that a blocked order takes none of the"
-  say "customer's room: the exposure is as it was."
+  say "Northwind also orders 600 brackets, 6000.00 net and 6300.00 with GST: blocked too, as a blocked order takes"
+  say "none of the room the first would:"
+  QUIET=1 api 201 '' createSalesOrder -body "{\"legal_entity_id\": \"$LE\", \"customer_id\": \"$customer\", \"currency\": \"CAD\", \"items\": [{\"description\": \"Machined bracket M10\", \"quantity\": {\"value\": \"600\", \"unit\": \"EA\"}, \"unit_price\": {\"amount\": \"10.00\", \"currency\": \"CAD\"}, \"account_id\": \"$sales\", \"tax_code\": \"GO5\"}]}"
+  third=$(field .id) third_number=$(field .document_number)
+  api 200 '"sales order \(.document_number): \(.status), net \(.net_amount.amount) \(.net_amount.currency), credit block \(.credit_block)"' \
+    confirmSalesOrder -p "id=$third" -if-match "$ETAG"
+  third_tag=$ETAG
+  expect "the third order over the limit" "$(field '"\(.status) \(.credit_block)"')" "confirmed blocked"
+  say "The credit manager's worklist (T77e) shows the company's orders waiting for her decision, the longer blocked"
+  say "first, each with its gross value as the block recorded it, in the order's currency and the company's, and"
+  say "how many days it has been blocked on the company's dates; both were blocked today:"
   as ruth
-  api 200 '.items[] | "  \(.document_number) \(.customer_number) \(.customer_name): \(.net_amount.amount) \(.net_amount.currency), credit block \(.credit_block)"' \
-    listSalesOrders -p "legal_entity_id=$LE" -p credit_block=blocked
-  expect "the blocked orders" "$(field '[.items[].document_number] | join(" ")')" "$number"
+  api 200 '"today \(.today) (\(.time_zone)):" , (.items[] | "  \(.document_number) \(.customer_number) \(.customer_name): \(.gross_amount.amount) \(.gross_amount.currency) (\(.company_gross_amount.amount) \(.company_gross_amount.currency)), blocked on \(.blocked_on), \(.age_days) days")' \
+    getCreditBlockWorklist -p "legal_entity_id=$LE" -p "customer_id=$customer"
+  expect "the blocked orders, the longer blocked first" "$(field '[.items[] | "\(.document_number) \(.gross_amount.amount) \(.company_gross_amount.amount) \(.age_days)"] | join(", ")')" \
+    "$number 5250.00 5250.00 0, $third_number 6300.00 6300.00 0"
+  say "A blocked order takes none of the customer's room: the exposure is as it was."
   QUIET=1 api 200 '' getCreditExposure -p "legal_entity_id=$LE" -p "customer_id=$customer"
-  expect "what is available with the order blocked" "$(field .available.amount)" "$available"
+  expect "what is available with the orders blocked" "$(field .available.amount)" "$available"
+  say "Ruth will not take the third order on: she rejects it with a reason, at the version she read. The rejection"
+  say "cancels it, with who rejected it and when, its credit block rejected; audited and published as"
+  say "SalesOrderChanged (T77f):"
+  api 200 '"sales order \(.document_number): \(.status), credit block \(.credit_block), by \(.cancelled_by_name): \(.cancellation_reason)"' \
+    rejectSalesOrderCreditBlock -p "id=$third" -if-match "$third_tag" \
+    -body '{"reason": "The order would take Northwind far over its limit; offered a smaller order on prepayment"}'
+  expect "the rejected order" "$(field '"\(.status) \(.credit_block) \(.cancelled_by) \(.version)"')" "cancelled rejected $ruth 3"
+  refused 409 sales.invalid_status rejectSalesOrderCreditBlock -p "id=$third" -if-match "$ETAG" -body '{"reason": "Again"}'
+  QUIET=1 api 200 '' getCreditBlockWorklist -p "legal_entity_id=$LE" -p "customer_id=$customer"
+  expect "the worklist after the rejection" "$(field '[.items[].document_number] | join(" ")')" "$number"
+  QUIET=1 api 200 '' getCreditExposure -p "legal_entity_id=$LE" -p "customer_id=$customer"
+  expect "what is available after the rejection" "$(field .available.amount)" "$available"
   say "Sally may not release the block herself:"
   as sally
   refused 403 identity.permission_missing releaseSalesOrderCreditBlock -p "id=$large" -if-match "$tag"
@@ -13720,9 +13862,13 @@ step_promise_to_pay() {
 # until then Lakeshore is off the worklist, counted aside, and on that
 # date it is back with its last contact. A contact dated in the future is
 # refused. A later message left without a resubmission date brings
-# Lakeshore back at once; its contacts read the latest first.
+# Lakeshore back at once; its contacts read the latest first. Then (T76j)
+# Carla splits the worklist at that key date between Ruth and Alex, each
+# reading their own with collector=me, and removes Alex's again
+# (collectors_and_worklist): the first step whose worklist holds two
+# customers.
 step_collection_contacts() {
-  heading "Step 119 — Contacts with customers: a call recorded with whom, the outcome, a note and a resubmission date; the customer off the worklist until that date and back on it then; a later contact without one brings it back"
+  heading "Step 119 — Contacts with customers: a call recorded with whom, the outcome, a note and a resubmission date; the customer off the worklist until that date and back on it then; a later contact without one brings it back; customers assigned to collectors, each reading their own"
   local customer=$LAKESHORE key=$LAKESHORE_PUMP_KEY resubmit row called later
   [ -n "$key" ] || fail "step 118's key date is not there"
   resubmit=$(jq -rn --arg d "$TODAY" '$d | strptime("%Y-%m-%d") | mktime + 135 * 86400 | strftime("%Y-%m-%d")')
@@ -13758,6 +13904,7 @@ step_collection_contacts() {
   api 200 '.items[] | "  \(.contacted_at) \(.outcome) by \(.contacted_by_name)\(if .resubmission_date then ", resubmission \(.resubmission_date)" else "" end)"' \
     listCustomerContacts -p "customer_id=$customer"
   expect "Lakeshore's contacts, the latest first" "$(field '[.items[].outcome] | join(" ")')" "left_message reached"
+  collectors_and_worklist "$key"
   passed
 }
 

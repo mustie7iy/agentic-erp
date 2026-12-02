@@ -100,16 +100,8 @@ type taskFilter struct {
 
 // filterOf reads the worklist's filters; assignee me is the caller.
 func filterOf(p reqctx.Principal, params gen.ListCloseTasksParams) taskFilter {
-	f := taskFilter{legalEntity: apitypes.Ptr[uuid.UUID](params.LegalEntityID), closeID: apitypes.Ptr[uuid.UUID](params.CloseID),
-		status: params.Status.Value, dueBefore: apitypes.Ptr[time.Time](params.DueBefore)}
-	if a, ok := params.Assignee.Get(); ok {
-		id := p.ID
-		if a != "me" {
-			id = uuid.MustParse(a) // the contract's pattern admits me or a uuid alone
-		}
-		f.assignee = &id
-	}
-	return f
+	return taskFilter{legalEntity: apitypes.Ptr[uuid.UUID](params.LegalEntityID), closeID: apitypes.Ptr[uuid.UUID](params.CloseID),
+		status: params.Status.Value, dueBefore: apitypes.Ptr[time.Time](params.DueBefore), assignee: apitypes.MeOrID(params.Assignee, p.ID)}
 }
 
 // ListCloseTasks implements GET /v1/close-tasks: tasks across the closes

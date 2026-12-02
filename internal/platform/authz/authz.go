@@ -43,13 +43,7 @@ func Permissions(ctx context.Context) (map[string]bool, error) {
 		return nil, errOutsideRequest
 	}
 	// CollectRows below returns the query's error.
-	rows, _ := tx.Query(ctx, `SELECT DISTINCT rp.permission_code
-		FROM identity.principal_role pr
-		JOIN identity.role r ON r.tenant_id = pr.tenant_id AND r.id = pr.role_id AND r.status = 'active'
-		JOIN identity.role_permission rp ON rp.tenant_id = pr.tenant_id AND rp.role_id = pr.role_id
-		WHERE pr.principal_id = $1
-		  AND current_date >= pr.valid_from AND (pr.valid_to IS NULL OR current_date < pr.valid_to)
-		  AND current_date >= rp.valid_from AND (rp.valid_to IS NULL OR current_date < rp.valid_to)`, p.ID)
+	rows, _ := tx.Query(ctx, `SELECT DISTINCT rp.permission_code FROM `+roleGrants+` AND pr.principal_id = $1`, p.ID)
 	codes, err := pgx.CollectRows(rows, pgx.RowTo[string])
 	if err != nil {
 		return nil, fmt.Errorf("authz: permissions: %w", err)
@@ -61,6 +55,16 @@ func Permissions(ctx context.Context) (map[string]bool, error) {
 	}
 	return set, nil
 }
+
+// roleGrants is what principals hold through their roles today: their
+// role assignments joined to their active roles' permissions, both valid
+// on the database's date. The caller adds the principal (and permission)
+// to its WHERE.
+const roleGrants = `identity.principal_role pr
+		JOIN identity.role r ON r.tenant_id = pr.tenant_id AND r.id = pr.role_id AND r.status = 'active'
+		JOIN identity.role_permission rp ON rp.tenant_id = pr.tenant_id AND rp.role_id = pr.role_id
+		WHERE current_date >= pr.valid_from AND (pr.valid_to IS NULL OR current_date < pr.valid_to)
+		  AND current_date >= rp.valid_from AND (rp.valid_to IS NULL OR current_date < rp.valid_to)`
 
 // everyonesOwn are the permissions every principal holds, person, agent or
 // service, whatever its roles: reading who it is and the names of the
@@ -361,10 +365,13 @@ type Assignability int
 // Assignable: the principal may be assigned the work. NotActivePerson: it
 // is an agent, a service, blocked, deprovisioned or not the tenant's.
 // NoCompanyAccess: it is an active person who may not act in the company.
+// LacksPermission: it is an active person of the company who may not use
+// the permission the work needs (AssignableWith).
 const (
 	Assignable Assignability = iota
 	NotActivePerson
 	NoCompanyAccess
+	LacksPermission
 )
 
 // AssignableTo judges a principal as the assignee of work of a company,
@@ -393,6 +400,58 @@ func AssignableTo(ctx context.Context, principal, legalEntity uuid.UUID) (Assign
 		return NoCompanyAccess, nil
 	}
 	return Assignable, nil
+}
+
+// AssignableWith judges a principal as the assignee of work of a company
+// that needs a permission (a customer's collector, ADR-0065 As built
+// T76j): AssignableTo's rule, and the person may use the permission as
+// Authorize decides it for their own requests (Holders).
+func AssignableWith(ctx context.Context, principal, legalEntity uuid.UUID, permission string) (Assignability, error) {
+	a, err := AssignableTo(ctx, principal, legalEntity)
+	if err != nil || a != Assignable {
+		return a, err
+	}
+	may, err := Holders(ctx, []uuid.UUID{principal}, legalEntity, permission)
+	if err != nil {
+		return 0, err
+	}
+	if !may[principal] {
+		return LacksPermission, nil
+	}
+	return Assignable, nil
+}
+
+// Holders reports, in one read in the request's transaction, which of the
+// principals AssignableWith would judge Assignable now: active persons of
+// the tenant who may act in the company and hold the permission, through
+// a role or as their own (Own), barred by no segregation-of-duties rule
+// in force (MayUse's rule). Work assigned earlier reads with it whether
+// its assignee still may do it. The others are absent.
+func Holders(ctx context.Context, principals []uuid.UUID, legalEntity uuid.UUID, permission string) (map[uuid.UUID]bool, error) {
+	tx, ok := reqctx.TxFrom(ctx)
+	if !ok {
+		return nil, errOutsideRequest
+	}
+	own := Own(reqctx.KindHuman)
+	// CollectRows below returns the query's error.
+	rows, _ := tx.Query(ctx, `SELECT p.id FROM identity.principal p
+		WHERE p.id = ANY($1) AND p.kind = 'human' AND p.status = 'active'
+		  AND (p.all_companies OR EXISTS (SELECT FROM identity.company_access ca WHERE ca.tenant_id = p.tenant_id AND ca.principal_id = p.id
+		    AND ca.legal_entity_id = $2 AND current_date >= ca.valid_from AND (ca.valid_to IS NULL OR current_date < ca.valid_to)))
+		  AND ($3 = ANY($4) OR EXISTS (SELECT FROM `+roleGrants+` AND pr.principal_id = p.id AND rp.permission_code = $3))
+		  AND NOT EXISTS (SELECT FROM identity.sod_rule s, LATERAL (SELECT CASE WHEN s.permission_a = $3 THEN s.permission_b ELSE s.permission_a END) o(code)
+		    WHERE (s.permission_a = $3 OR s.permission_b = $3) AND current_date >= s.valid_from AND (s.valid_to IS NULL OR current_date < s.valid_to)
+		      AND (o.code = ANY($4) OR EXISTS (SELECT FROM `+roleGrants+` AND pr.principal_id = p.id AND rp.permission_code = o.code)))
+		ORDER BY p.id`, principals, legalEntity, permission, own)
+	ids, err := pgx.CollectRows(rows, pgx.RowTo[uuid.UUID])
+	if err != nil {
+		return nil, fmt.Errorf("authz: holders of %s in company %s: %w", permission, legalEntity, err)
+	}
+	out := make(map[uuid.UUID]bool, len(ids))
+	for _, id := range ids {
+		out[id] = true
+	}
+	return out, nil
 }
 
 // Companies returns the principal's legal entity access. Contexts filter

@@ -217,6 +217,12 @@ var tierRules = []struct {
 	// an expense report's lines post to (ADR-0074 §2): posting-related.
 	{rx(`^companies\[\*\]\.expense_types\[\*\]\.name$`), TierCosmetic},
 	{rx(`^companies\[\*\]\.expense_types(\[|$)`), TierPostingRelated},
+	// An internal order type's name is a text; its code, number range and
+	// numbering decide how a new order of the type is numbered and post
+	// nothing (ADR-0064 As built T60q), as material types decide what a
+	// new material may take.
+	{rx(`^companies\[\*\]\.internal_order_types\[\*\]\.name$`), TierCosmetic},
+	{rx(`^companies\[\*\]\.internal_order_types(\[|$)`), TierOperational},
 	// Condition types and the pricing procedure post nothing: they decide
 	// the net value new sales items take (ADR-0067 §11), as payment terms
 	// decide what is due; so do price groups (§13). A type's and a group's
@@ -315,6 +321,8 @@ var listKeys = map[string]string{
 	"material_types": "code", "material_groups": "code",
 	// Plant statuses by code (As built S1a5).
 	"plant_statuses": "code",
+	// A company's internal order types by code (ADR-0064 As built T60q).
+	"internal_order_types": "code",
 	// Inventory's movement types by their type, a type's reasons by code
 	// (ADR-0082 As built S1c2).
 	"movement_types": "movement_type",
