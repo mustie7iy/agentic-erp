@@ -13917,6 +13917,13 @@
       "r": "api/enumcompat.go · cmd/enumcompat · scripts/ci-local.sh · .github/workflows/ci.yml · api/breaking-accepted.txt · 06 §6.5 · ADR-0041",
       "src": "ci:batch65",
       "c": []
+     },
+     {
+      "s": "D",
+      "t": "The weekly shuffle job runs in the race jobs' shards (scripts/ci-shards.sh's plan, checked first; one job per shard with the race jobs' 60-minute limit; the walkthrough once by ONCE): in one job the suite three times shuffled was stopped by its 120 minutes with 42 of 180 packages done and no test failed (manual run 46734386661 on main 1f4438a33). Every tool the workflows download with curl (ci.yml, weekly.yml, release.yml) retries (--retry 3 --retry-all-errors, the Temporal CLI's installer saved to a file before it runs): main's run 46664725912 failed release-scripts once on an HTTP error from git-cliff's download",
+      "r": ".github/workflows/weekly.yml · .github/workflows/ci.yml · .github/workflows/release.yml · scripts/test-ci-shards.sh · 06 §6.5",
+      "src": "ci:batch107 · review:batch107",
+      "c": []
      }
     ]
    },
