@@ -359,13 +359,15 @@ type Company struct {
 // CompanyBatches is how a company's goods issues treat a batch past its
 // expiry date (ADR-0082 As built S2f3).
 type CompanyBatches struct {
-	// ExpiryCheck refuses a goods issue to a customer or to consumption
-	// (a delivery's goods issue and its parts, 601; an issue to a cost
-	// center, 201) from a batch whose expiry date is before the posting's
-	// day (SAP's shelf life expiration date check, from memory). Off, the
-	// default: an expired batch is issued as any other, as before it
-	// existed. Scrapping, transfers, returns to the supplier, counts and
-	// reversals are never checked, so expired stock can always leave.
+	// ExpiryCheck refuses a goods issue to a customer, to consumption or
+	// to another plant (a delivery's goods issue and its parts, 601; an
+	// issue to a cost center, 201; a stock transport order's goods issue,
+	// 351, and an intercompany one's, 643, S2f4) from a batch whose expiry
+	// date is before the posting's day (SAP's shelf life expiration date
+	// check, from memory). Off, the default: an expired batch is issued
+	// as any other, as before it existed. Scrapping, a person's transfers
+	// (301, 311), returns to the supplier, counts and reversals are never
+	// checked, so expired stock can always leave.
 	ExpiryCheck bool `yaml:"expiry_check,omitempty" json:"expiry_check,omitempty"`
 }
 
