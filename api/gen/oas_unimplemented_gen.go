@@ -647,6 +647,32 @@ func (UnimplementedHandler) CancelOperation(ctx context.Context, params CancelOp
 	return r, ht.ErrNotImplemented
 }
 
+// CancelOutboundDelivery implements cancelOutboundDelivery operation.
+//
+// Cancels an outbound delivery of which nothing stands issued (S2b7; ADR-0083 As built S2b7; SAP's
+// delivery deleted before its goods issue, VL02N, or after the goods issue's reversal, VL09, from
+// memory), once, with a reason, at the version read (`If-Match`; 412 `request.version_mismatch`),
+// while it is `created` (409 `shipping.goods_issued`, `shipping.goods_issue_reversed`,
+// `shipping.closed_short`, `shipping.cancelled`): with no partial goods issue not reversed (409
+// `shipping.partly_issued`, naming the first: it is reversed first
+// (`reverseOutboundDeliveryPartialGoodsIssue`), or the delivery is closed short
+// (`closeOutboundDeliveryShort`)). With nothing standing issued nothing of it is billed. A delivery
+// whose goods issue is reversed gave its quantities back to the order then and is not cancelled.
+// Nothing is posted and no stock moves; what is picked reserved nothing and stays as recorded. What
+// the delivery holds of each order item goes back to the order: the order item's
+// `in_delivery_quantity` falls by it and it is open again for another delivery, under the order's
+// lock, whatever its credit block; its confirmation, schedule lines and billing are unchanged. The
+// delivery is kept, `cancelled` on the company's date today (`cancelled_date`) with the reason
+// (`cancellation_reason`), every item's `open_quantity` zero; it changes no more but for its shipment,
+// and `listOutboundDeliveries` with `status=created` leaves it out. Audited, and published as
+// OutboundDeliveryChanged. A retry with the same `Idempotency-Key` answers the delivery as it left it.
+// Human-only (`x-agent: false`); the goods issue's permission, as closing short.
+//
+// POST /v1/outbound-deliveries/{id}:cancel
+func (UnimplementedHandler) CancelOutboundDelivery(ctx context.Context, req *ReasonInput, params CancelOutboundDeliveryParams) (r CancelOutboundDeliveryRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
 // CancelParkedJournalEntry implements cancelParkedJournalEntry operation.
 //
 // Cancels a parked journal entry in status `parked` for good (status `cancelled`,

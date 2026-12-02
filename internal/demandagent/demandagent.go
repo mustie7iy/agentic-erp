@@ -84,7 +84,7 @@ var Never = []string{
 	"createCycleCountAbcApplication",
 	"createSalesOrder", "captureSalesOrder", "createSalesOrderUpload", "confirmSalesOrder", "releaseSalesOrderCreditBlock", "rejectSalesOrderCreditBlock", "changeSalesOrder",
 	"cancelSalesOrder", "confirmSalesDelivery", "createOutboundDelivery", "pickOutboundDelivery", "releaseOutboundDeliveryTradeComplianceBlock",
-	"confirmOutboundDeliveryProofOfDelivery", "closeOutboundDeliveryShort",
+	"confirmOutboundDeliveryProofOfDelivery", "closeOutboundDeliveryShort", "cancelOutboundDelivery",
 	"createReturnsOrder", "confirmReturnsOrder", "confirmReturnReceipt",
 	"createRequisition", "updateRequisition", "submitRequisition", "cancelRequisition",
 	"createPurchaseOrder", "updatePurchaseOrder", "releasePurchaseOrder", "closePurchaseOrder", "cancelPurchaseOrder",

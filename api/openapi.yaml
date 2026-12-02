@@ -29406,12 +29406,12 @@ paths:
         - name: status
           in: query
           required: false
-          description: "Only deliveries in this status. A value that is no status matches none."
+          description: "Only deliveries in this status: `created` finds the open ones, which leaves out those cancelled (S2b7). A value that is no status matches none."
           schema:
             type: string
             maxLength: 20
             description: "Status. Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1."
-            x-extensible-enum: [created, goods_issued, goods_issue_reversed, closed_short]
+            x-extensible-enum: [created, goods_issued, goods_issue_reversed, closed_short, cancelled]
         - name: trade_compliance_status
           in: query
           required: false
@@ -29559,6 +29559,7 @@ paths:
       x-problem-codes:
         - request.version_mismatch
         - shipping.below_issued_quantity
+        - shipping.cancelled
         - shipping.closed_short
         - shipping.exceeds_delivery_quantity
         - shipping.goods_issue_reversed
@@ -29714,6 +29715,7 @@ paths:
         - request.invalid_amount
         - request.version_mismatch
         - sales.order_credit_blocked
+        - shipping.cancelled
         - shipping.closed_short
         - shipping.goods_issue_reversed
         - shipping.goods_issued
@@ -29844,6 +29846,7 @@ paths:
         - request.invalid_amount
         - request.version_mismatch
         - sales.delivery_billed
+        - shipping.cancelled
         - shipping.closed_short
         - shipping.goods_issue_not_posted
         - shipping.goods_issue_reversed
@@ -29986,6 +29989,7 @@ paths:
         - request.invalid_amount
         - request.version_mismatch
         - sales.order_credit_blocked
+        - shipping.cancelled
         - shipping.closed_short
         - shipping.exceeds_picked_quantity
         - shipping.goods_issue_reversed
@@ -30115,6 +30119,7 @@ paths:
         - request.invalid_amount
         - request.version_mismatch
         - sales.delivery_billed
+        - shipping.cancelled
         - shipping.goods_issue_reversed
         - shipping.proof_of_delivery_recorded
         - shipping.unknown_goods_issue
@@ -30171,6 +30176,7 @@ paths:
       x-problem-codes:
         - config.not_bootstrapped
         - request.version_mismatch
+        - shipping.cancelled
         - shipping.closed_short
         - shipping.goods_issue_reversed
         - shipping.goods_issued
@@ -30208,6 +30214,65 @@ paths:
           $ref: "#/components/responses/PreconditionRequired"
         "429":
           $ref: "#/components/responses/TooManyRequests"
+  "/v1/outbound-deliveries/{id}:cancel":
+    post:
+      operationId: cancelOutboundDelivery
+      tags:
+        - shipping
+      summary: Cancel an outbound delivery
+      description: "Cancels an outbound delivery of which nothing stands issued (S2b7; ADR-0083 As built S2b7; SAP's delivery deleted before its goods issue, VL02N, or after the goods issue's reversal, VL09, from memory), once, with a reason, at the version read (`If-Match`; 412 `request.version_mismatch`), while it is `created` (409 `shipping.goods_issued`, `shipping.goods_issue_reversed`, `shipping.closed_short`, `shipping.cancelled`): with no partial goods issue not reversed (409 `shipping.partly_issued`, naming the first: it is reversed first (`reverseOutboundDeliveryPartialGoodsIssue`), or the delivery is closed short (`closeOutboundDeliveryShort`)). With nothing standing issued nothing of it is billed. A delivery whose goods issue is reversed gave its quantities back to the order then and is not cancelled. Nothing is posted and no stock moves; what is picked reserved nothing and stays as recorded. What the delivery holds of each order item goes back to the order: the order item's `in_delivery_quantity` falls by it and it is open again for another delivery, under the order's lock, whatever its credit block; its confirmation, schedule lines and billing are unchanged. The delivery is kept, `cancelled` on the company's date today (`cancelled_date`) with the reason (`cancellation_reason`), every item's `open_quantity` zero; it changes no more but for its shipment, and `listOutboundDeliveries` with `status=created` leaves it out. Audited, and published as OutboundDeliveryChanged. A retry with the same `Idempotency-Key` answers the delivery as it left it. Human-only (`x-agent: false`); the goods issue's permission, as closing short."
+      x-permission: shipping.goods_issue.post
+      x-agent: false
+      x-problem-codes:
+        - config.not_bootstrapped
+        - request.validation_failed
+        - request.version_mismatch
+        - shipping.cancelled
+        - shipping.closed_short
+        - shipping.goods_issue_reversed
+        - shipping.goods_issued
+        - shipping.partly_issued
+      parameters:
+        - $ref: "#/components/parameters/Id"
+        - $ref: "#/components/parameters/IfMatch"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        description: Why the delivery is cancelled.
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ReasonInput"
+      responses:
+        "200":
+          description: The outbound delivery cancelled.
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+            Idempotent-Replayed:
+              $ref: "#/components/headers/IdempotentReplayed"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OutboundDelivery"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "412":
+          $ref: "#/components/responses/PreconditionFailed"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "428":
+          $ref: "#/components/responses/PreconditionRequired"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
   "/v1/outbound-deliveries/{id}:releaseTradeComplianceBlock":
     post:
       operationId: releaseOutboundDeliveryTradeComplianceBlock
@@ -30219,6 +30284,7 @@ paths:
       x-agent: false
       x-problem-codes:
         - request.version_mismatch
+        - shipping.cancelled
         - shipping.closed_short
         - shipping.goods_issue_reversed
         - shipping.goods_issued
@@ -30268,6 +30334,7 @@ paths:
         - config.not_bootstrapped
         - request.validation_failed
         - request.version_mismatch
+        - shipping.cancelled
         - shipping.difference_reason_required
         - shipping.exceeds_issued_quantity
         - shipping.goods_issue_not_posted
@@ -72327,7 +72394,7 @@ components:
           readOnly: true
     OutboundDelivery:
       type: object
-      description: "An outbound delivery (SAP LIKP with its LIPS items): what of a sales order ships from a plant's storage location, its picking and its goods issue. Never deleted; it changes only until its goods issue is posted or it is closed short (S2b6), but for its shipment (S2r), recorded once, also after the goods issue, and for the goods issue's reversal (S2b3), once, and for its partial goods issues' reversals (S2b5), and for its proof of delivery (S2a2), confirmed and corrected after the goods issue, which then reverses no more."
+      description: "An outbound delivery (SAP LIKP with its LIPS items): what of a sales order ships from a plant's storage location, its picking and its goods issue. Never deleted; it changes only until its goods issue is posted, it is closed short (S2b6) or it is cancelled (S2b7), but for its shipment (S2r), recorded once, also after the goods issue, and for the goods issue's reversal (S2b3), once, and for its partial goods issues' reversals (S2b5), and for its proof of delivery (S2a2), confirmed and corrected after the goods issue, which then reverses no more."
       required: [id, number, legal_entity_id, company_code, fiscal_year, sales_order_id, sales_order_number, customer_id, customer_number, customer_name, plant_id, plant_code, plant_name, storage_location_id, storage_location_code, storage_location_name, status, picking_status, items, version, created_at, created_by, updated_at, updated_by]
       properties:
         id: {type: string, format: uuid, readOnly: true, description: "The delivery's id."}
@@ -72354,6 +72421,8 @@ components:
         reversal_material_document_id: {type: string, format: uuid, description: "The reversal's material document (602, `GET /v1/material-documents/{id}`), naming the goods issue's as its `reversal_of_id`, whose `journal_entry_id` took the cost of goods sold back; absent with the date.", readOnly: true}
         reversal_material_document_number: {type: string, description: "That document's number; absent with it.", readOnly: true}
         closed_short_date: {type: string, format: date, description: "The company's date it was closed short on (S2b6, `closeOutboundDeliveryShort`): its partial goods issues issued part of it, it issues nothing more and what it held is open on the order again; absent while it is not.", readOnly: true}
+        cancelled_date: {type: string, format: date, description: "The company's date it was cancelled on (S2b7, `cancelOutboundDelivery`): nothing of it stood issued, what it held is open on the order again and nothing was posted; absent while it is not.", readOnly: true}
+        cancellation_reason: {type: string, description: "Why it was cancelled, as the person who cancelled it gave it (S2b7); absent with `cancelled_date`.", readOnly: true}
         partial_goods_issues:
           type: array
           items: {$ref: "#/components/schemas/OutboundDeliveryPartialIssue"}
@@ -72364,8 +72433,8 @@ components:
         proof_of_delivery: {$ref: "#/components/schemas/OutboundDeliveryProofOfDelivery", description: "The customer's receipt of it as confirmed (S2a2, `confirmOutboundDeliveryProofOfDelivery`), its latest correction's; absent until confirmed. Nothing is posted by it.", readOnly: true}
         status:
           type: string
-          x-extensible-enum: [created, goods_issued, goods_issue_reversed, closed_short]
-          description: "`created` until its goods issue is posted, then `goods_issued`, and `goods_issue_reversed` once its goods issue is reversed (S2b3); `closed_short` once it is closed at what its partial goods issues issued (S2b6, `closeOutboundDeliveryShort`). Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1."
+          x-extensible-enum: [created, goods_issued, goods_issue_reversed, closed_short, cancelled]
+          description: "`created` until its goods issue is posted, then `goods_issued`, and `goods_issue_reversed` once its goods issue is reversed (S2b3); `closed_short` once it is closed at what its partial goods issues issued (S2b6, `closeOutboundDeliveryShort`); `cancelled` once it is cancelled with nothing of it issued (S2b7, `cancelOutboundDelivery`). Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1."
           readOnly: true
         picking_status:
           type: string

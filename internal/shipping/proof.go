@@ -149,7 +149,7 @@ func (e *Endpoints) ConfirmProofOfDelivery(ctx context.Context, id uuid.UUID, if
 }
 
 // closed refuses a delivery whose goods issue is not posted, or is
-// reversed: only a goods-issued delivery, or one closed short (S2b6) with
+// reversed, and one cancelled (S2b7): only a goods-issued delivery, or one closed short (S2b6) with
 // a partial goods issue not reversed, is received as a whole.
 func closed(d Delivery) error {
 	switch d.Status {
@@ -163,6 +163,8 @@ func closed(d Delivery) error {
 			"confirmed once its goods issue closes it, its partial goods issues with it, or once it is closed short (closeOutboundDeliveryShort).")
 	case GoodsIssueReversed:
 		return reversedAlready(d)
+	case Cancelled:
+		return cancelled(d)
 	}
 	return nil
 }

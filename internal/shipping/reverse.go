@@ -70,8 +70,8 @@ func (e *Endpoints) ReverseGoodsIssue(ctx context.Context, id uuid.UUID, ifMatch
 
 // issued reads a delivery to reverse under its row lock, at the version
 // the caller read, refusing one whose goods issue is not posted or is
-// reversed already, one closed short, which has none, and one whose
-// receipt the customer confirmed (S2a2).
+// reversed already, one closed short or cancelled, which has none, and
+// one whose receipt the customer confirmed (S2a2).
 func issued(ctx context.Context, tx pgx.Tx, id uuid.UUID, ifMatch func(int32) error) (Delivery, error) {
 	d, err := accessible(ctx, tx, id, true)
 	if err != nil {
@@ -88,6 +88,8 @@ func issued(ctx context.Context, tx pgx.Tx, id uuid.UUID, ifMatch func(int32) er
 		return Delivery{}, reversedAlready(d)
 	case ClosedShort:
 		return Delivery{}, closedShort(d)
+	case Cancelled:
+		return Delivery{}, cancelled(d)
 	}
 	if err := proofRecorded(d); err != nil {
 		return Delivery{}, err

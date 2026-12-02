@@ -20363,6 +20363,77 @@ type CancelOperationUnprocessableEntity Problem
 
 func (*CancelOperationUnprocessableEntity) cancelOperationRes() {}
 
+type CancelOutboundDeliveryBadRequest Problem
+
+func (*CancelOutboundDeliveryBadRequest) cancelOutboundDeliveryRes() {}
+
+type CancelOutboundDeliveryForbidden Problem
+
+func (*CancelOutboundDeliveryForbidden) cancelOutboundDeliveryRes() {}
+
+type CancelOutboundDeliveryNotFound Problem
+
+func (*CancelOutboundDeliveryNotFound) cancelOutboundDeliveryRes() {}
+
+// CancelOutboundDeliveryOKHeaders wraps OutboundDelivery with response headers.
+type CancelOutboundDeliveryOKHeaders struct {
+	ETag               OptString
+	IdempotentReplayed OptBool
+	Response           OutboundDelivery
+}
+
+// GetETag returns the value of ETag.
+func (s *CancelOutboundDeliveryOKHeaders) GetETag() OptString {
+	return s.ETag
+}
+
+// GetIdempotentReplayed returns the value of IdempotentReplayed.
+func (s *CancelOutboundDeliveryOKHeaders) GetIdempotentReplayed() OptBool {
+	return s.IdempotentReplayed
+}
+
+// GetResponse returns the value of Response.
+func (s *CancelOutboundDeliveryOKHeaders) GetResponse() OutboundDelivery {
+	return s.Response
+}
+
+// SetETag sets the value of ETag.
+func (s *CancelOutboundDeliveryOKHeaders) SetETag(val OptString) {
+	s.ETag = val
+}
+
+// SetIdempotentReplayed sets the value of IdempotentReplayed.
+func (s *CancelOutboundDeliveryOKHeaders) SetIdempotentReplayed(val OptBool) {
+	s.IdempotentReplayed = val
+}
+
+// SetResponse sets the value of Response.
+func (s *CancelOutboundDeliveryOKHeaders) SetResponse(val OutboundDelivery) {
+	s.Response = val
+}
+
+func (*CancelOutboundDeliveryOKHeaders) cancelOutboundDeliveryRes()                      {}
+func (*CancelOutboundDeliveryOKHeaders) closeOutboundDeliveryShortRes()                  {}
+func (*CancelOutboundDeliveryOKHeaders) confirmOutboundDeliveryProofOfDeliveryRes()      {}
+func (*CancelOutboundDeliveryOKHeaders) pickOutboundDeliveryRes()                        {}
+func (*CancelOutboundDeliveryOKHeaders) postOutboundDeliveryGoodsIssueRes()              {}
+func (*CancelOutboundDeliveryOKHeaders) postOutboundDeliveryPartialGoodsIssueRes()       {}
+func (*CancelOutboundDeliveryOKHeaders) releaseOutboundDeliveryTradeComplianceBlockRes() {}
+func (*CancelOutboundDeliveryOKHeaders) reverseOutboundDeliveryGoodsIssueRes()           {}
+func (*CancelOutboundDeliveryOKHeaders) reverseOutboundDeliveryPartialGoodsIssueRes()    {}
+
+type CancelOutboundDeliveryPreconditionFailed Problem
+
+func (*CancelOutboundDeliveryPreconditionFailed) cancelOutboundDeliveryRes() {}
+
+type CancelOutboundDeliveryPreconditionRequired Problem
+
+func (*CancelOutboundDeliveryPreconditionRequired) cancelOutboundDeliveryRes() {}
+
+type CancelOutboundDeliveryUnprocessableEntity Problem
+
+func (*CancelOutboundDeliveryUnprocessableEntity) cancelOutboundDeliveryRes() {}
+
 type CancelParkedJournalEntryBadRequest Problem
 
 func (*CancelParkedJournalEntryBadRequest) cancelParkedJournalEntryRes() {}
@@ -27799,52 +27870,6 @@ type CloseOutboundDeliveryShortNotFound Problem
 
 func (*CloseOutboundDeliveryShortNotFound) closeOutboundDeliveryShortRes() {}
 
-// CloseOutboundDeliveryShortOKHeaders wraps OutboundDelivery with response headers.
-type CloseOutboundDeliveryShortOKHeaders struct {
-	ETag               OptString
-	IdempotentReplayed OptBool
-	Response           OutboundDelivery
-}
-
-// GetETag returns the value of ETag.
-func (s *CloseOutboundDeliveryShortOKHeaders) GetETag() OptString {
-	return s.ETag
-}
-
-// GetIdempotentReplayed returns the value of IdempotentReplayed.
-func (s *CloseOutboundDeliveryShortOKHeaders) GetIdempotentReplayed() OptBool {
-	return s.IdempotentReplayed
-}
-
-// GetResponse returns the value of Response.
-func (s *CloseOutboundDeliveryShortOKHeaders) GetResponse() OutboundDelivery {
-	return s.Response
-}
-
-// SetETag sets the value of ETag.
-func (s *CloseOutboundDeliveryShortOKHeaders) SetETag(val OptString) {
-	s.ETag = val
-}
-
-// SetIdempotentReplayed sets the value of IdempotentReplayed.
-func (s *CloseOutboundDeliveryShortOKHeaders) SetIdempotentReplayed(val OptBool) {
-	s.IdempotentReplayed = val
-}
-
-// SetResponse sets the value of Response.
-func (s *CloseOutboundDeliveryShortOKHeaders) SetResponse(val OutboundDelivery) {
-	s.Response = val
-}
-
-func (*CloseOutboundDeliveryShortOKHeaders) closeOutboundDeliveryShortRes()                  {}
-func (*CloseOutboundDeliveryShortOKHeaders) confirmOutboundDeliveryProofOfDeliveryRes()      {}
-func (*CloseOutboundDeliveryShortOKHeaders) pickOutboundDeliveryRes()                        {}
-func (*CloseOutboundDeliveryShortOKHeaders) postOutboundDeliveryGoodsIssueRes()              {}
-func (*CloseOutboundDeliveryShortOKHeaders) postOutboundDeliveryPartialGoodsIssueRes()       {}
-func (*CloseOutboundDeliveryShortOKHeaders) releaseOutboundDeliveryTradeComplianceBlockRes() {}
-func (*CloseOutboundDeliveryShortOKHeaders) reverseOutboundDeliveryGoodsIssueRes()           {}
-func (*CloseOutboundDeliveryShortOKHeaders) reverseOutboundDeliveryPartialGoodsIssueRes()    {}
-
 type CloseOutboundDeliveryShortPreconditionFailed Problem
 
 func (*CloseOutboundDeliveryShortPreconditionFailed) closeOutboundDeliveryShortRes() {}
@@ -30056,6 +30081,7 @@ func (*ConflictHeaders) cancelDownPaymentRequestRes()                    {}
 func (*ConflictHeaders) cancelDunningRunRes()                            {}
 func (*ConflictHeaders) cancelMemoRecordRes()                            {}
 func (*ConflictHeaders) cancelOperationRes()                             {}
+func (*ConflictHeaders) cancelOutboundDeliveryRes()                      {}
 func (*ConflictHeaders) cancelParkedJournalEntryRes()                    {}
 func (*ConflictHeaders) cancelPurchaseOrderChangeRes()                   {}
 func (*ConflictHeaders) cancelPurchaseOrderRes()                         {}
@@ -96158,10 +96184,10 @@ func (s *OrgUnitUpdate) SetRegion(val OptNilString) {
 
 // An outbound delivery (SAP LIKP with its LIPS items): what of a sales order ships from a plant's
 // storage location, its picking and its goods issue. Never deleted; it changes only until its goods
-// issue is posted or it is closed short (S2b6), but for its shipment (S2r), recorded once, also after
-// the goods issue, and for the goods issue's reversal (S2b3), once, and for its partial goods issues'
-// reversals (S2b5), and for its proof of delivery (S2a2), confirmed and corrected after the goods
-// issue, which then reverses no more.
+// issue is posted, it is closed short (S2b6) or it is cancelled (S2b7), but for its shipment (S2r),
+// recorded once, also after the goods issue, and for the goods issue's reversal (S2b3), once, and for
+// its partial goods issues' reversals (S2b5), and for its proof of delivery (S2a2), confirmed and
+// corrected after the goods issue, which then reverses no more.
 // Ref: #/components/schemas/OutboundDelivery
 type OutboundDelivery struct {
 	// The delivery's id.
@@ -96218,6 +96244,11 @@ type OutboundDelivery struct {
 	// issues issued part of it, it issues nothing more and what it held is open on the order again; absent
 	// while it is not.
 	ClosedShortDate OptDate `json:"closed_short_date"`
+	// The company's date it was cancelled on (S2b7, `cancelOutboundDelivery`): nothing of it stood issued,
+	// what it held is open on the order again and nothing was posted; absent while it is not.
+	CancelledDate OptDate `json:"cancelled_date"`
+	// Why it was cancelled, as the person who cancelled it gave it (S2b7); absent with `cancelled_date`.
+	CancellationReason OptString `json:"cancellation_reason"`
 	// Its partial goods issues (S2b5, `postOutboundDeliveryPartialGoodsIssue`), by number, reversed ones
 	// included; absent while it has none. `material_document_id`, `goods_issue_date`, `cost_of_goods_sold`
 	// and the items' `cost` are its goods issue's, which issues the rest and closes it.
@@ -96234,8 +96265,9 @@ type OutboundDelivery struct {
 	ProofOfDelivery OptOutboundDeliveryProofOfDelivery `json:"proof_of_delivery"`
 	// `created` until its goods issue is posted, then `goods_issued`, and `goods_issue_reversed` once its
 	// goods issue is reversed (S2b3); `closed_short` once it is closed at what its partial goods issues
-	// issued (S2b6, `closeOutboundDeliveryShort`). Open enumeration: clients must accept and preserve
-	// values not listed here; values may be added within /v1.
+	// issued (S2b6, `closeOutboundDeliveryShort`); `cancelled` once it is cancelled with nothing of it
+	// issued (S2b7, `cancelOutboundDelivery`). Open enumeration: clients must accept and preserve values
+	// not listed here; values may be added within /v1.
 	Status string `json:"status"`
 	// `not_picked` while nothing is picked, `picked` when every item is picked in full, `partly_picked`
 	// between (SAP's A, C and B). Open enumeration: clients must accept and preserve values not listed
@@ -96373,6 +96405,16 @@ func (s *OutboundDelivery) GetReversalMaterialDocumentNumber() OptString {
 // GetClosedShortDate returns the value of ClosedShortDate.
 func (s *OutboundDelivery) GetClosedShortDate() OptDate {
 	return s.ClosedShortDate
+}
+
+// GetCancelledDate returns the value of CancelledDate.
+func (s *OutboundDelivery) GetCancelledDate() OptDate {
+	return s.CancelledDate
+}
+
+// GetCancellationReason returns the value of CancellationReason.
+func (s *OutboundDelivery) GetCancellationReason() OptString {
+	return s.CancellationReason
 }
 
 // GetPartialGoodsIssues returns the value of PartialGoodsIssues.
@@ -96553,6 +96595,16 @@ func (s *OutboundDelivery) SetReversalMaterialDocumentNumber(val OptString) {
 // SetClosedShortDate sets the value of ClosedShortDate.
 func (s *OutboundDelivery) SetClosedShortDate(val OptDate) {
 	s.ClosedShortDate = val
+}
+
+// SetCancelledDate sets the value of CancelledDate.
+func (s *OutboundDelivery) SetCancelledDate(val OptDate) {
+	s.CancelledDate = val
+}
+
+// SetCancellationReason sets the value of CancellationReason.
+func (s *OutboundDelivery) SetCancellationReason(val OptString) {
+	s.CancellationReason = val
 }
 
 // SetPartialGoodsIssues sets the value of PartialGoodsIssues.
@@ -136913,6 +136965,7 @@ func (*TooManyRequestsHeaders) cancelDownPaymentRequestRes()                    
 func (*TooManyRequestsHeaders) cancelDunningRunRes()                            {}
 func (*TooManyRequestsHeaders) cancelMemoRecordRes()                            {}
 func (*TooManyRequestsHeaders) cancelOperationRes()                             {}
+func (*TooManyRequestsHeaders) cancelOutboundDeliveryRes()                      {}
 func (*TooManyRequestsHeaders) cancelParkedJournalEntryRes()                    {}
 func (*TooManyRequestsHeaders) cancelPurchaseOrderChangeRes()                   {}
 func (*TooManyRequestsHeaders) cancelPurchaseOrderRes()                         {}
@@ -137957,6 +138010,7 @@ func (*UnauthorizedHeaders) cancelDownPaymentRequestRes()                    {}
 func (*UnauthorizedHeaders) cancelDunningRunRes()                            {}
 func (*UnauthorizedHeaders) cancelMemoRecordRes()                            {}
 func (*UnauthorizedHeaders) cancelOperationRes()                             {}
+func (*UnauthorizedHeaders) cancelOutboundDeliveryRes()                      {}
 func (*UnauthorizedHeaders) cancelParkedJournalEntryRes()                    {}
 func (*UnauthorizedHeaders) cancelPurchaseOrderChangeRes()                   {}
 func (*UnauthorizedHeaders) cancelPurchaseOrderRes()                         {}

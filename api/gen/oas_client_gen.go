@@ -561,6 +561,29 @@ type Invoker interface {
 	//
 	// POST /v1/operations/{id}:cancel
 	CancelOperation(ctx context.Context, params CancelOperationParams) (CancelOperationRes, error)
+	// CancelOutboundDelivery invokes cancelOutboundDelivery operation.
+	//
+	// Cancels an outbound delivery of which nothing stands issued (S2b7; ADR-0083 As built S2b7; SAP's
+	// delivery deleted before its goods issue, VL02N, or after the goods issue's reversal, VL09, from
+	// memory), once, with a reason, at the version read (`If-Match`; 412 `request.version_mismatch`),
+	// while it is `created` (409 `shipping.goods_issued`, `shipping.goods_issue_reversed`,
+	// `shipping.closed_short`, `shipping.cancelled`): with no partial goods issue not reversed (409
+	// `shipping.partly_issued`, naming the first: it is reversed first
+	// (`reverseOutboundDeliveryPartialGoodsIssue`), or the delivery is closed short
+	// (`closeOutboundDeliveryShort`)). With nothing standing issued nothing of it is billed. A delivery
+	// whose goods issue is reversed gave its quantities back to the order then and is not cancelled.
+	// Nothing is posted and no stock moves; what is picked reserved nothing and stays as recorded. What
+	// the delivery holds of each order item goes back to the order: the order item's
+	// `in_delivery_quantity` falls by it and it is open again for another delivery, under the order's
+	// lock, whatever its credit block; its confirmation, schedule lines and billing are unchanged. The
+	// delivery is kept, `cancelled` on the company's date today (`cancelled_date`) with the reason
+	// (`cancellation_reason`), every item's `open_quantity` zero; it changes no more but for its shipment,
+	// and `listOutboundDeliveries` with `status=created` leaves it out. Audited, and published as
+	// OutboundDeliveryChanged. A retry with the same `Idempotency-Key` answers the delivery as it left it.
+	// Human-only (`x-agent: false`); the goods issue's permission, as closing short.
+	//
+	// POST /v1/outbound-deliveries/{id}:cancel
+	CancelOutboundDelivery(ctx context.Context, request *ReasonInput, params CancelOutboundDeliveryParams) (CancelOutboundDeliveryRes, error)
 	// CancelParkedJournalEntry invokes cancelParkedJournalEntry operation.
 	//
 	// Cancels a parked journal entry in status `parked` for good (status `cancelled`,
@@ -17376,6 +17399,183 @@ func (c *Client) sendCancelOperation(ctx context.Context, params CancelOperation
 
 	stage = "DecodeResponse"
 	result, err := decodeCancelOperationResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
+// CancelOutboundDelivery invokes cancelOutboundDelivery operation.
+//
+// Cancels an outbound delivery of which nothing stands issued (S2b7; ADR-0083 As built S2b7; SAP's
+// delivery deleted before its goods issue, VL02N, or after the goods issue's reversal, VL09, from
+// memory), once, with a reason, at the version read (`If-Match`; 412 `request.version_mismatch`),
+// while it is `created` (409 `shipping.goods_issued`, `shipping.goods_issue_reversed`,
+// `shipping.closed_short`, `shipping.cancelled`): with no partial goods issue not reversed (409
+// `shipping.partly_issued`, naming the first: it is reversed first
+// (`reverseOutboundDeliveryPartialGoodsIssue`), or the delivery is closed short
+// (`closeOutboundDeliveryShort`)). With nothing standing issued nothing of it is billed. A delivery
+// whose goods issue is reversed gave its quantities back to the order then and is not cancelled.
+// Nothing is posted and no stock moves; what is picked reserved nothing and stays as recorded. What
+// the delivery holds of each order item goes back to the order: the order item's
+// `in_delivery_quantity` falls by it and it is open again for another delivery, under the order's
+// lock, whatever its credit block; its confirmation, schedule lines and billing are unchanged. The
+// delivery is kept, `cancelled` on the company's date today (`cancelled_date`) with the reason
+// (`cancellation_reason`), every item's `open_quantity` zero; it changes no more but for its shipment,
+// and `listOutboundDeliveries` with `status=created` leaves it out. Audited, and published as
+// OutboundDeliveryChanged. A retry with the same `Idempotency-Key` answers the delivery as it left it.
+// Human-only (`x-agent: false`); the goods issue's permission, as closing short.
+//
+// POST /v1/outbound-deliveries/{id}:cancel
+func (c *Client) CancelOutboundDelivery(ctx context.Context, request *ReasonInput, params CancelOutboundDeliveryParams) (CancelOutboundDeliveryRes, error) {
+	res, err := c.sendCancelOutboundDelivery(ctx, request, params)
+	return res, err
+}
+
+func (c *Client) sendCancelOutboundDelivery(ctx context.Context, request *ReasonInput, params CancelOutboundDeliveryParams) (res CancelOutboundDeliveryRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("cancelOutboundDelivery"),
+		semconv.HTTPRequestMethodKey.String("POST"),
+		semconv.URLTemplateKey.String("/v1/outbound-deliveries/{id}:cancel"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, CancelOutboundDeliveryOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [3]string
+	pathParts[0] = "/v1/outbound-deliveries/"
+	{
+		// Encode "id" parameter.
+		e := uri.NewPathEncoder(uri.PathEncoderConfig{
+			Param:   "id",
+			Style:   uri.PathStyleSimple,
+			Explode: false,
+		})
+		if err := func() error {
+			return e.EncodeValue(conv.UUIDToString(params.ID))
+		}(); err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		encoded, err := e.Result()
+		if err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		pathParts[1] = encoded
+	}
+	pathParts[2] = ":cancel"
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "POST", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+	if err := encodeCancelOutboundDeliveryRequest(request, r); err != nil {
+		return res, errors.Wrap(err, "encode request")
+	}
+
+	stage = "EncodeHeaderParams"
+	h := uri.NewHeaderEncoder(r.Header)
+	{
+		cfg := uri.HeaderParameterEncodingConfig{
+			Name:    "If-Match",
+			Explode: false,
+		}
+		if err := h.EncodeParam(cfg, func(e uri.Encoder) error {
+			return e.EncodeValue(conv.StringToString(params.IfMatch))
+		}); err != nil {
+			return res, errors.Wrap(err, "encode header")
+		}
+	}
+	{
+		cfg := uri.HeaderParameterEncodingConfig{
+			Name:    "Idempotency-Key",
+			Explode: false,
+		}
+		if err := h.EncodeParam(cfg, func(e uri.Encoder) error {
+			return e.EncodeValue(conv.StringToString(params.IdempotencyKey))
+		}); err != nil {
+			return res, errors.Wrap(err, "encode header")
+		}
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:Oidc"
+			switch err := c.securityOidc(ctx, CancelOutboundDeliveryOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"Oidc\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer func() {
+		// Drain the body to EOF before closing, so the underlying
+		// connection can be reused by the Transport regardless of the
+		// response status code. See https://github.com/ogen-go/ogen/issues/1670.
+		_, _ = io.Copy(io.Discard, body)
+		_ = body.Close()
+	}()
+
+	stage = "DecodeResponse"
+	result, err := decodeCancelOutboundDeliveryResponse(resp)
 	if err != nil {
 		return res, errors.Wrap(err, "decode response")
 	}
