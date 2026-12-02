@@ -45,6 +45,8 @@ func TestDatabaseFailures(t *testing.T) {
 	risk := uuid.MustParse(riskID)
 	e.Must(201, "POST", "/v1/risks/"+riskID+"/ratings", `{"likelihood": 1, "impact": 4}`, "")
 	closing, _ := e.risk(t, "Fraud", "Payments", 1, 1)
+	signed, _ := e.Must(201, "POST", "/v1/controls/"+recorded+"/sign-offs", signOffOf(month(t, -1), "effective", "Seen."), "")
+	signedOff := uuid.MustParse(apitest.String(t, signed, "id"))
 	calls := map[string]func(ctx context.Context) error{
 		"create": func(ctx context.Context) error {
 			_, err := h.CreateControl(ctx, &gen.ControlCreate{Code: "PAY-09", Objective: "x", Process: "Payments", OwnerID: e.carla.ID,
@@ -100,6 +102,20 @@ func TestDatabaseFailures(t *testing.T) {
 			_, err := h.ListControlTests(ctx, gen.ListControlTestsParams{ID: id})
 			return err
 		},
+		"sign off": func(ctx context.Context) error {
+			_, err := h.CreateControlSignOff(ctx, &gen.ControlSignOffCreate{Period: month(t, 0), Conclusion: "effective", Comment: "Seen."},
+				gen.CreateControlSignOffParams{ID: id})
+			return err
+		},
+		"withdraw a sign-off": func(ctx context.Context) error {
+			_, err := h.WithdrawControlSignOff(ctx, &gen.ControlSignOffWithdrawal{Reason: "Too early."},
+				gen.WithdrawControlSignOffParams{ID: id, SignOffID: signedOff, IfMatch: `"1"`})
+			return err
+		},
+		"sign-offs": func(ctx context.Context) error {
+			_, err := h.ListControlSignOffs(ctx, gen.ListControlSignOffsParams{ID: id})
+			return err
+		},
 		"record a risk": func(ctx context.Context) error {
 			_, err := h.CreateRisk(ctx, &gen.RiskCreate{Title: "Fraud", Category: "Payments", OwnerID: e.carla.ID, Likelihood: 1, Impact: 2,
 				ControlIds: []uuid.UUID{id}}, gen.CreateRiskParams{})
@@ -150,6 +166,10 @@ func TestDatabaseFailures(t *testing.T) {
 		},
 		"tests page size": func(ctx context.Context) error {
 			_, err := h.ListControlTests(ctx, gen.ListControlTestsParams{ID: id, PageSize: gen.NewOptInt32(0)})
+			return err
+		},
+		"sign-offs page size": func(ctx context.Context) error {
+			_, err := h.ListControlSignOffs(ctx, gen.ListControlSignOffsParams{ID: id, PageSize: gen.NewOptInt32(0)})
 			return err
 		},
 		"risks page size": func(ctx context.Context) error {

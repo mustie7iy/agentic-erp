@@ -1809,6 +1809,27 @@ type Invoker interface {
 	//
 	// POST /v1/controls/{id}/links
 	CreateControlLink(ctx context.Context, request *ControlLinkCreate, params CreateControlLinkParams) (CreateControlLinkRes, error)
+	// CreateControlSignOff invokes createControlSignOff operation.
+	//
+	// The control's owner signs an active control off for a period (ADR-0078 §14, T98d): the period, a
+	// conclusion (`effective`, `effective_with_exceptions` or `not_effective`) and a comment. Only the
+	// person the control names as its owner signs it (403 `grc.not_control_owner`); the operation needs
+	// `grc.control.write` besides. The period is the one the control's frequency gives: a month
+	// (`2026-11`) for a control performed continuously, daily, weekly or monthly, a quarter (`2026-Q4`)
+	// for a quarterly one, a year (`2026`) for a yearly or ad hoc one (422 `grc.sign_off_period_mismatch`
+	// naming `period` otherwise, with the form expected); the current period (`current_period` on the
+	// control) or an earlier one, never a period that has not started by the database's date today (422
+	// `grc.sign_off_period_in_future`). One sign-off stands per control and period (409
+	// `grc.control_signed_off`): it is replaced only by withdrawing it with a reason
+	// (`withdrawControlSignOff`) and signing again. The comment is a text, not white space alone, and a
+	// conclusion the contract does not list is refused (422 `request.validation_failed`, naming the
+	// field). A retired control is not signed off (409 `grc.control_retired`). The control's version does
+	// not move. An audit record and ControlChanged (`signed_off`) are written with it; neither carries the
+	// comment. Human-only (`x-agent: false`): a sign-off is the owner's statement, and an agent's
+	// monitoring result never signs a control off.
+	//
+	// POST /v1/controls/{id}/sign-offs
+	CreateControlSignOff(ctx context.Context, request *ControlSignOffCreate, params CreateControlSignOffParams) (CreateControlSignOffRes, error)
 	// CreateControlTest invokes createControlTest operation.
 	//
 	// Records that an active control was tested (ADR-0078 §3, T98a): the date of the test, its result
@@ -2426,6 +2447,42 @@ type Invoker interface {
 	//
 	// POST /v1/internal-orders/{id}/budget-changes
 	CreateInternalOrderBudgetChange(ctx context.Context, request *InternalOrderBudgetChangeCreate, params CreateInternalOrderBudgetChangeParams) (CreateInternalOrderBudgetChangeRes, error)
+	// CreateInternalOrderBudgetTransfer invokes createInternalOrderBudgetTransfer operation.
+	//
+	// Transfers an amount of an internal order's budget to another order of the same legal entity (T60r,
+	// ADR-0064 As built T60r): the order of the path sends it, `receiving_internal_order_id` receives it,
+	// both in one transaction or neither. The sender's budget is lowered as a return lowers it and refused
+	// as a return is refused: never below the order's actual costs, the debits less the credits of the
+	// leading ledger's lines naming it over every fiscal year, nor below zero, nor, for an order with
+	// annual budgets, below their total (409 `controlling.order_budget_return_too_large`, naming what may
+	// be transferred). The receiver's budget is raised as a supplement raises it. With `fiscal_year` the
+	// year's budget of each order moves by the amount and its overall budget with it, so the years stay
+	// within it: both orders need annual budgets for that (409 `controlling.order_budget_annual_missing`,
+	// naming the order), the sender's year is never taken below the order's actual costs in that fiscal
+	// year nor below zero (409 `controlling.order_budget_return_too_large`), and the receiver's year
+	// without a budget of its own is given its first while its budget holds fewer than 20 years (422
+	// `controlling.order_budget_invalid` on `fiscal_year`). Both orders need a budget set first (409
+	// `controlling.order_budget_missing`, naming the order). The receiver is another order of the sender's
+	// legal entity, whose local currency both budgets are in (422 `controlling.order_budget_invalid` on
+	// `receiving_internal_order_id`, code `unknown` for an order that does not exist or that the caller
+	// cannot act in, `other_legal_entity`, or `same_order`). The amount is positive and in the legal
+	// entity's local currency (422 `controlling.order_budget_invalid` on `amount.amount` or
+	// `amount.currency`, and on `amount.amount` for a transfer after which either budget's supplements,
+	// returns or transfers would add up beyond the largest amount). `If-Match` is the sending budget's
+	// version as `GET /v1/internal-orders/{id}/budget` gave it (412 otherwise); both orders are read under
+	// row locks taken in the orders' id order, so of two changes at one version the second is refused and
+	// two transfers between the same orders in opposite directions wait for each other. Each order's
+	// budget gains one new version, a change of kind `transfer_out` for the sender and `transfer_in` for
+	// the receiver, each naming the transfer and the other order, kept in its history
+	// (`GET /v1/internal-orders/{id}/budget-changes`) with an optional text, audited on its order and
+	// published as InternalOrderBudgetChanged; the answer's `ETag` is the sending budget's new version.
+	// The availability controls are kept as they are, and so are the annual budgets for a transfer of the
+	// overall budgets alone. Changed directly by permission, with no approval request; the sender's check
+	// reads the actual costs, so the caller also needs `ledger.entry.read`. An order of the path of a
+	// legal entity the caller cannot act in is answered as missing (404). Agents may not change a budget.
+	//
+	// POST /v1/internal-orders/{id}/budget-transfers
+	CreateInternalOrderBudgetTransfer(ctx context.Context, request *InternalOrderBudgetTransferCreate, params CreateInternalOrderBudgetTransferParams) (CreateInternalOrderBudgetTransferRes, error)
 	// CreateLeaseContract invokes createLeaseContract operation.
 	//
 	// Creates a lease contract a company enters as lessee (ADR-0073 §3-§4, T88a), with its payment
@@ -4694,7 +4751,9 @@ type Invoker interface {
 	//
 	// One control of the library (ADR-0078 §2, T98a) with its owner's name and its last test: the test
 	// with the latest test date, the one recorded last among several of one date; absent while the control
-	// was never tested. Every test is read with `listControlTests`.
+	// was never tested. Every test is read with `listControlTests`. It also gives the control's current
+	// sign-off period and whether its owner signed it off for that period, and its latest sign-off
+	// (ADR-0078 §14, T98d); every sign-off is read with `listControlSignOffs`.
 	//
 	// GET /v1/controls/{id}
 	GetControl(ctx context.Context, params GetControlParams) (GetControlRes, error)
@@ -6874,6 +6933,15 @@ type Invoker interface {
 	//
 	// GET /v1/contracts
 	ListContracts(ctx context.Context, params ListContractsParams) (ListContractsRes, error)
+	// ListControlSignOffs invokes listControlSignOffs operation.
+	//
+	// The sign-offs of one control by its owner (ADR-0078 §14, T98d), the latest period first and, among
+	// the sign-offs of one period, the one signed last first; withdrawn sign-offs are kept and listed with
+	// their reason, who withdrew them and when. Filtered by status. Sortable by: `period_start` (default,
+	// descending).
+	//
+	// GET /v1/controls/{id}/sign-offs
+	ListControlSignOffs(ctx context.Context, params ListControlSignOffsParams) (ListControlSignOffsRes, error)
 	// ListControlTests invokes listControlTests operation.
 	//
 	// The results of testing one control (ADR-0078 §3, T98a), the latest test date first and, among the
@@ -6885,9 +6953,12 @@ type Invoker interface {
 	// ListControls invokes listControls operation.
 	//
 	// The tenant's control library (ADR-0078 §2-§4, T98a): each control as `getControl` gives it, with
-	// its owner's name and its last test. Filtered by process (the exact text), by status, by owner and by
-	// the result of the last test: `last_result=passed` or `failed` gives the controls whose last test had
-	// that result, `last_result=none` those never tested. Sortable by: `code` (default).
+	// its owner's name, its last test, its latest sign-off and whether it is signed off for its current
+	// period (ADR-0078 §14, T98d). Filtered by process (the exact text), by status, by owner, by the
+	// result of the last test: `last_result=passed` or `failed` gives the controls whose last test had
+	// that result, `last_result=none` those never tested; and by `current_period_signed_off`: `false`
+	// gives the controls not signed off for their current period, the owners' sign-offs still to come.
+	// Sortable by: `code` (default).
 	//
 	// GET /v1/controls
 	ListControls(ctx context.Context, params ListControlsParams) (ListControlsRes, error)
@@ -7394,11 +7465,12 @@ type Invoker interface {
 	//
 	// The versions of one internal order's budget (ADR-0064 §3, T60h), latest first: each change with its
 	// kind (`original` by `PATCH /v1/internal-orders/{id}/budget`, `set` for such a change before T60o,
-	// `supplement` or `return` by `POST`, with the `fiscal_year` of a year's), the budget before and after
-	// it, the availability control and the annual budgets (T60m) after it, its text, who made it and when.
-	// A change is never changed or removed. Changes made before T60h are not kept, so a budget's history
-	// may start after its version 1. An order of a legal entity the caller cannot act in is answered as
-	// missing (404). Sortable by: `version`.
+	// `supplement` or `return` by `POST`, with the `fiscal_year` of a year's, `transfer_out` or
+	// `transfer_in` by `POST /v1/internal-orders/{id}/budget-transfers` with the transfer and the other
+	// order, T60r), the budget before and after it, the availability control and the annual budgets (T60m)
+	// after it, its text, who made it and when. A change is never changed or removed. Changes made before
+	// T60h are not kept, so a budget's history may start after its version 1. An order of a legal entity
+	// the caller cannot act in is answered as missing (404). Sortable by: `version`.
 	//
 	// GET /v1/internal-orders/{id}/budget-changes
 	ListInternalOrderBudgetChanges(ctx context.Context, params ListInternalOrderBudgetChangesParams) (ListInternalOrderBudgetChangesRes, error)
@@ -10498,38 +10570,49 @@ type Invoker interface {
 	// (`item_key`) and `currency`; a draft order and a billing document not posted are not counted. They
 	// are read as `listSalesOrders` and `listBillingDocuments` list them, so they need `sales.order.read`
 	// and `sales.billing.read` both, and, since they name customers, `partner.supplier.read` as the
-	// vendors' names do. The spend metrics (`spend`, `spend_under_contract`, `spend_off_contract`,
-	// `off_contract_share`, T91b) are the net amounts of the items of posted supplier invoices by posting
-	// date, less those of posted credit memos (a subsequent debit adds, a subsequent credit reduces; a
-	// document parked, on hold, rejected, cancelled or reversed is not counted), each in its document's
-	// currency and never converted, by `vendor` and `vendor_name`, `account` and `account_name`,
-	// `cost_center` (its code), `contract` (the document number of the contract the item's purchase order
-	// was made on) and `currency`; an item on a purchase order has the order item's account and cost
-	// center, and is under contract when the order was made on a contract, while an item on no order, or
-	// on an order made on no contract, is off contract; `off_contract_share` is the part off contract over
-	// spend, null where there is none. They are read as `listSupplierInvoices`, `listPurchaseOrders`,
-	// `listContracts` and `listCostCenters` list them, so they need `payables.invoice.read`,
-	// `procurement.order.read`, `procurement.contract.read` and `ledger.cost_center.read`, with
-	// `partner.supplier.read` and `ledger.account.read` for the names. The stock metrics (`stock_value`,
-	// `stock_quantity`, ADR-0044 As built, inventory metrics) are the valuated stock of materials as it is
-	// now, each material's valuation in a plant (stock in transit to the plant included) as
-	// `listMaterialValuations` lists it: its value in the company's local currency and its quantity in the
-	// material's base unit, by `plant` (its code, unique within its company), `material` (its number),
-	// `material_description`, `material_group`, `currency` or `unit`; they are no period's figures, so
-	// they are not broken down or filtered by date. They need `inventory.valuation.read` and, for the
-	// materials' groups, `materials.material.read`. A quantity is never added to one in another unit: each
-	// quantity cell names its `unit`. A tenant without a configuration is 409 `config.not_bootstrapped`. A
-	// query the semantic layer refuses (an unknown metric or dimension, a filter it cannot apply, amounts
-	// of two currencies or quantities of two units summed) is 422 `analytics.invalid_query`; too many
-	// queries answering at once on the server is 503 `analytics.busy` with `Retry-After`. The result is
-	// JSON (`format=json`, the default) or an Excel workbook (`format=xlsx`, T95d, ADR-0076 §8): one
-	// sheet, a header row of the columns' names, a money measure followed by its currency's column
-	// (`<name>_currency`) and a quantity measure by its unit's (`<name>_unit`) as `getReportRun`'s CSV has
-	// them, then a row per result row; a measure is a number written from its exact decimal, with as many
-	// decimals shown as it has digits, and every other cell is text, never a formula. A result cut at the
-	// rows a query answers (`truncated`) is not written as a workbook, which could not say so (422
-	// `analytics.result_truncated`: narrow the query or give it a `limit`). A format the contract does not
-	// list is 422 `request.validation_failed`. Changes nothing: agents of any autonomy level may run it.
+	// vendors' names do. The open order metrics (`open_order_value`, `order_backlog`, T91c) are what is
+	// not yet delivered of the items of confirmed sales orders as they are now: an item's net value less
+	// the share of its delivered quantity, as a billing document bills that share, in its order's currency
+	// and never converted, by the day it is due (its order's requested delivery date, else its order date)
+	// as `fiscal_year`, `fiscal_quarter` and `fiscal_month`, `customer`, `customer_name`, `item_key` and
+	// `currency`; `order_backlog` is the part past due, its day before the company's date in the company's
+	// time zone as of the answer (`getLegalEntityToday`), which `past_due` breaks `open_order_value` down
+	// by; a draft or cancelled order, an item removed from its order and an item delivered in full are not
+	// counted, and the due day does not advance `data_through`. They are read as `listSalesOrders` lists
+	// the confirmed orders, so they need `sales.order.read`, with `partner.supplier.read` for the
+	// customers' names and `tenancy.org.read` for the company's date. The spend metrics (`spend`,
+	// `spend_under_contract`, `spend_off_contract`, `off_contract_share`, T91b) are the net amounts of the
+	// items of posted supplier invoices by posting date, less those of posted credit memos (a subsequent
+	// debit adds, a subsequent credit reduces; a document parked, on hold, rejected, cancelled or reversed
+	// is not counted), each in its document's currency and never converted, by `vendor` and `vendor_name`,
+	// `account` and `account_name`, `cost_center` (its code), `contract` (the document number of the
+	// contract the item's purchase order was made on) and `currency`; an item on a purchase order has the
+	// order item's account and cost center, and is under contract when the order was made on a contract,
+	// while an item on no order, or on an order made on no contract, is off contract; `off_contract_share`
+	// is the part off contract over spend, null where there is none. They are read as
+	// `listSupplierInvoices`, `listPurchaseOrders`, `listContracts` and `listCostCenters` list them, so
+	// they need `payables.invoice.read`, `procurement.order.read`, `procurement.contract.read` and
+	// `ledger.cost_center.read`, with `partner.supplier.read` and `ledger.account.read` for the names. The
+	// stock metrics (`stock_value`, `stock_quantity`, ADR-0044 As built, inventory metrics) are the
+	// valuated stock of materials as it is now, each material's valuation in a plant (stock in transit to
+	// the plant included) as `listMaterialValuations` lists it: its value in the company's local currency
+	// and its quantity in the material's base unit, by `plant` (its code, unique within its company),
+	// `material` (its number), `material_description`, `material_group`, `currency` or `unit`; they are no
+	// period's figures, so they are not broken down or filtered by date. They need
+	// `inventory.valuation.read` and, for the materials' groups, `materials.material.read`. A quantity is
+	// never added to one in another unit: each quantity cell names its `unit`. A tenant without a
+	// configuration is 409 `config.not_bootstrapped`. A query the semantic layer refuses (an unknown
+	// metric or dimension, a filter it cannot apply, amounts of two currencies or quantities of two units
+	// summed) is 422 `analytics.invalid_query`; too many queries answering at once on the server is 503
+	// `analytics.busy` with `Retry-After`. The result is JSON (`format=json`, the default) or an Excel
+	// workbook (`format=xlsx`, T95d, ADR-0076 §8): one sheet, a header row of the columns' names, a money
+	// measure followed by its currency's column (`<name>_currency`) and a quantity measure by its unit's
+	// (`<name>_unit`) as `getReportRun`'s CSV has them, then a row per result row; a measure is a number
+	// written from its exact decimal, with as many decimals shown as it has digits, and every other cell
+	// is text, never a formula. A result cut at the rows a query answers (`truncated`) is not written as a
+	// workbook, which could not say so (422 `analytics.result_truncated`: narrow the query or give it a
+	// `limit`). A format the contract does not list is 422 `request.validation_failed`. Changes nothing:
+	// agents of any autonomy level may run it.
 	//
 	// POST /v1/analytics-queries
 	RunAnalyticsQuery(ctx context.Context, request *AnalyticsQuery, params RunAnalyticsQueryParams) (RunAnalyticsQueryRes, error)
@@ -11608,6 +11691,21 @@ type Invoker interface {
 	//
 	// POST /v1/change-requests/{id}:withdraw
 	WithdrawChangeRequest(ctx context.Context, request *ReasonInput, params WithdrawChangeRequestParams) (WithdrawChangeRequestRes, error)
+	// WithdrawControlSignOff invokes withdrawControlSignOff operation.
+	//
+	// Withdraws a sign-off of an active control (ADR-0078 §14, T98d), once (409 `grc.sign_off_withdrawn`
+	// after), at the sign-off's version (`If-Match`, the ETag `createControlSignOff` answered and the
+	// `version` the sign-off shows), with the reason, a text not white space alone (422
+	// `request.validation_failed`, naming `reason`). Only the person the control names as its owner now
+	// withdraws it (403 `grc.not_control_owner`); the operation needs `grc.control.write` besides. Nothing
+	// is deleted (04 §4.3): the sign-off is kept as `withdrawn` with the reason, who withdrew it and
+	// when, and the control's period can be signed off again. A retired control's sign-offs stay as they
+	// are (409 `grc.control_retired`). A sign-off of another control is not found (404). The control's
+	// version does not move. An audit record on the control and ControlChanged (`sign_off_withdrawn`) are
+	// written with it; neither carries the reason. Human-only (`x-agent: false`).
+	//
+	// POST /v1/controls/{id}/sign-offs/{sign_off_id}:withdraw
+	WithdrawControlSignOff(ctx context.Context, request *ControlSignOffWithdrawal, params WithdrawControlSignOffParams) (WithdrawControlSignOffRes, error)
 	// WithdrawOutgoingEInvoiceTaxData invokes withdrawOutgoingEInvoiceTaxData operation.
 	//
 	// Asks the company's accredited provider to withdraw the tax data document reported for a transmitted
@@ -26494,6 +26592,170 @@ func (c *Client) sendCreateControlLink(ctx context.Context, request *ControlLink
 	return result, nil
 }
 
+// CreateControlSignOff invokes createControlSignOff operation.
+//
+// The control's owner signs an active control off for a period (ADR-0078 §14, T98d): the period, a
+// conclusion (`effective`, `effective_with_exceptions` or `not_effective`) and a comment. Only the
+// person the control names as its owner signs it (403 `grc.not_control_owner`); the operation needs
+// `grc.control.write` besides. The period is the one the control's frequency gives: a month
+// (`2026-11`) for a control performed continuously, daily, weekly or monthly, a quarter (`2026-Q4`)
+// for a quarterly one, a year (`2026`) for a yearly or ad hoc one (422 `grc.sign_off_period_mismatch`
+// naming `period` otherwise, with the form expected); the current period (`current_period` on the
+// control) or an earlier one, never a period that has not started by the database's date today (422
+// `grc.sign_off_period_in_future`). One sign-off stands per control and period (409
+// `grc.control_signed_off`): it is replaced only by withdrawing it with a reason
+// (`withdrawControlSignOff`) and signing again. The comment is a text, not white space alone, and a
+// conclusion the contract does not list is refused (422 `request.validation_failed`, naming the
+// field). A retired control is not signed off (409 `grc.control_retired`). The control's version does
+// not move. An audit record and ControlChanged (`signed_off`) are written with it; neither carries the
+// comment. Human-only (`x-agent: false`): a sign-off is the owner's statement, and an agent's
+// monitoring result never signs a control off.
+//
+// POST /v1/controls/{id}/sign-offs
+func (c *Client) CreateControlSignOff(ctx context.Context, request *ControlSignOffCreate, params CreateControlSignOffParams) (CreateControlSignOffRes, error) {
+	res, err := c.sendCreateControlSignOff(ctx, request, params)
+	return res, err
+}
+
+func (c *Client) sendCreateControlSignOff(ctx context.Context, request *ControlSignOffCreate, params CreateControlSignOffParams) (res CreateControlSignOffRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("createControlSignOff"),
+		semconv.HTTPRequestMethodKey.String("POST"),
+		semconv.URLTemplateKey.String("/v1/controls/{id}/sign-offs"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, CreateControlSignOffOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [3]string
+	pathParts[0] = "/v1/controls/"
+	{
+		// Encode "id" parameter.
+		e := uri.NewPathEncoder(uri.PathEncoderConfig{
+			Param:   "id",
+			Style:   uri.PathStyleSimple,
+			Explode: false,
+		})
+		if err := func() error {
+			return e.EncodeValue(conv.UUIDToString(params.ID))
+		}(); err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		encoded, err := e.Result()
+		if err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		pathParts[1] = encoded
+	}
+	pathParts[2] = "/sign-offs"
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "POST", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+	if err := encodeCreateControlSignOffRequest(request, r); err != nil {
+		return res, errors.Wrap(err, "encode request")
+	}
+
+	stage = "EncodeHeaderParams"
+	h := uri.NewHeaderEncoder(r.Header)
+	{
+		cfg := uri.HeaderParameterEncodingConfig{
+			Name:    "Idempotency-Key",
+			Explode: false,
+		}
+		if err := h.EncodeParam(cfg, func(e uri.Encoder) error {
+			return e.EncodeValue(conv.StringToString(params.IdempotencyKey))
+		}); err != nil {
+			return res, errors.Wrap(err, "encode header")
+		}
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:Oidc"
+			switch err := c.securityOidc(ctx, CreateControlSignOffOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"Oidc\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer func() {
+		// Drain the body to EOF before closing, so the underlying
+		// connection can be reused by the Transport regardless of the
+		// response status code. See https://github.com/ogen-go/ogen/issues/1670.
+		_, _ = io.Copy(io.Discard, body)
+		_ = body.Close()
+	}()
+
+	stage = "DecodeResponse"
+	result, err := decodeCreateControlSignOffResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
 // CreateControlTest invokes createControlTest operation.
 //
 // Records that an active control was tested (ADR-0078 §3, T98a): the date of the test, its result
@@ -30148,6 +30410,196 @@ func (c *Client) sendCreateInternalOrderBudgetChange(ctx context.Context, reques
 
 	stage = "DecodeResponse"
 	result, err := decodeCreateInternalOrderBudgetChangeResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
+// CreateInternalOrderBudgetTransfer invokes createInternalOrderBudgetTransfer operation.
+//
+// Transfers an amount of an internal order's budget to another order of the same legal entity (T60r,
+// ADR-0064 As built T60r): the order of the path sends it, `receiving_internal_order_id` receives it,
+// both in one transaction or neither. The sender's budget is lowered as a return lowers it and refused
+// as a return is refused: never below the order's actual costs, the debits less the credits of the
+// leading ledger's lines naming it over every fiscal year, nor below zero, nor, for an order with
+// annual budgets, below their total (409 `controlling.order_budget_return_too_large`, naming what may
+// be transferred). The receiver's budget is raised as a supplement raises it. With `fiscal_year` the
+// year's budget of each order moves by the amount and its overall budget with it, so the years stay
+// within it: both orders need annual budgets for that (409 `controlling.order_budget_annual_missing`,
+// naming the order), the sender's year is never taken below the order's actual costs in that fiscal
+// year nor below zero (409 `controlling.order_budget_return_too_large`), and the receiver's year
+// without a budget of its own is given its first while its budget holds fewer than 20 years (422
+// `controlling.order_budget_invalid` on `fiscal_year`). Both orders need a budget set first (409
+// `controlling.order_budget_missing`, naming the order). The receiver is another order of the sender's
+// legal entity, whose local currency both budgets are in (422 `controlling.order_budget_invalid` on
+// `receiving_internal_order_id`, code `unknown` for an order that does not exist or that the caller
+// cannot act in, `other_legal_entity`, or `same_order`). The amount is positive and in the legal
+// entity's local currency (422 `controlling.order_budget_invalid` on `amount.amount` or
+// `amount.currency`, and on `amount.amount` for a transfer after which either budget's supplements,
+// returns or transfers would add up beyond the largest amount). `If-Match` is the sending budget's
+// version as `GET /v1/internal-orders/{id}/budget` gave it (412 otherwise); both orders are read under
+// row locks taken in the orders' id order, so of two changes at one version the second is refused and
+// two transfers between the same orders in opposite directions wait for each other. Each order's
+// budget gains one new version, a change of kind `transfer_out` for the sender and `transfer_in` for
+// the receiver, each naming the transfer and the other order, kept in its history
+// (`GET /v1/internal-orders/{id}/budget-changes`) with an optional text, audited on its order and
+// published as InternalOrderBudgetChanged; the answer's `ETag` is the sending budget's new version.
+// The availability controls are kept as they are, and so are the annual budgets for a transfer of the
+// overall budgets alone. Changed directly by permission, with no approval request; the sender's check
+// reads the actual costs, so the caller also needs `ledger.entry.read`. An order of the path of a
+// legal entity the caller cannot act in is answered as missing (404). Agents may not change a budget.
+//
+// POST /v1/internal-orders/{id}/budget-transfers
+func (c *Client) CreateInternalOrderBudgetTransfer(ctx context.Context, request *InternalOrderBudgetTransferCreate, params CreateInternalOrderBudgetTransferParams) (CreateInternalOrderBudgetTransferRes, error) {
+	res, err := c.sendCreateInternalOrderBudgetTransfer(ctx, request, params)
+	return res, err
+}
+
+func (c *Client) sendCreateInternalOrderBudgetTransfer(ctx context.Context, request *InternalOrderBudgetTransferCreate, params CreateInternalOrderBudgetTransferParams) (res CreateInternalOrderBudgetTransferRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("createInternalOrderBudgetTransfer"),
+		semconv.HTTPRequestMethodKey.String("POST"),
+		semconv.URLTemplateKey.String("/v1/internal-orders/{id}/budget-transfers"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, CreateInternalOrderBudgetTransferOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [3]string
+	pathParts[0] = "/v1/internal-orders/"
+	{
+		// Encode "id" parameter.
+		e := uri.NewPathEncoder(uri.PathEncoderConfig{
+			Param:   "id",
+			Style:   uri.PathStyleSimple,
+			Explode: false,
+		})
+		if err := func() error {
+			return e.EncodeValue(conv.UUIDToString(params.ID))
+		}(); err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		encoded, err := e.Result()
+		if err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		pathParts[1] = encoded
+	}
+	pathParts[2] = "/budget-transfers"
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "POST", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+	if err := encodeCreateInternalOrderBudgetTransferRequest(request, r); err != nil {
+		return res, errors.Wrap(err, "encode request")
+	}
+
+	stage = "EncodeHeaderParams"
+	h := uri.NewHeaderEncoder(r.Header)
+	{
+		cfg := uri.HeaderParameterEncodingConfig{
+			Name:    "If-Match",
+			Explode: false,
+		}
+		if err := h.EncodeParam(cfg, func(e uri.Encoder) error {
+			return e.EncodeValue(conv.StringToString(params.IfMatch))
+		}); err != nil {
+			return res, errors.Wrap(err, "encode header")
+		}
+	}
+	{
+		cfg := uri.HeaderParameterEncodingConfig{
+			Name:    "Idempotency-Key",
+			Explode: false,
+		}
+		if err := h.EncodeParam(cfg, func(e uri.Encoder) error {
+			return e.EncodeValue(conv.StringToString(params.IdempotencyKey))
+		}); err != nil {
+			return res, errors.Wrap(err, "encode header")
+		}
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:Oidc"
+			switch err := c.securityOidc(ctx, CreateInternalOrderBudgetTransferOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"Oidc\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer func() {
+		// Drain the body to EOF before closing, so the underlying
+		// connection can be reused by the Transport regardless of the
+		// response status code. See https://github.com/ogen-go/ogen/issues/1670.
+		_, _ = io.Copy(io.Discard, body)
+		_ = body.Close()
+	}()
+
+	stage = "DecodeResponse"
+	result, err := decodeCreateInternalOrderBudgetTransferResponse(resp)
 	if err != nil {
 		return res, errors.Wrap(err, "decode response")
 	}
@@ -49985,7 +50437,9 @@ func (c *Client) sendGetContract(ctx context.Context, params GetContractParams) 
 //
 // One control of the library (ADR-0078 §2, T98a) with its owner's name and its last test: the test
 // with the latest test date, the one recorded last among several of one date; absent while the control
-// was never tested. Every test is read with `listControlTests`.
+// was never tested. Every test is read with `listControlTests`. It also gives the control's current
+// sign-off period and whether its owner signed it off for that period, and its latest sign-off
+// (ADR-0078 §14, T98d); every sign-off is read with `listControlSignOffs`.
 //
 // GET /v1/controls/{id}
 func (c *Client) GetControl(ctx context.Context, params GetControlParams) (GetControlRes, error) {
@@ -81114,6 +81568,213 @@ func (c *Client) sendListContracts(ctx context.Context, params ListContractsPara
 	return result, nil
 }
 
+// ListControlSignOffs invokes listControlSignOffs operation.
+//
+// The sign-offs of one control by its owner (ADR-0078 §14, T98d), the latest period first and, among
+// the sign-offs of one period, the one signed last first; withdrawn sign-offs are kept and listed with
+// their reason, who withdrew them and when. Filtered by status. Sortable by: `period_start` (default,
+// descending).
+//
+// GET /v1/controls/{id}/sign-offs
+func (c *Client) ListControlSignOffs(ctx context.Context, params ListControlSignOffsParams) (ListControlSignOffsRes, error) {
+	res, err := c.sendListControlSignOffs(ctx, params)
+	return res, err
+}
+
+func (c *Client) sendListControlSignOffs(ctx context.Context, params ListControlSignOffsParams) (res ListControlSignOffsRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("listControlSignOffs"),
+		semconv.HTTPRequestMethodKey.String("GET"),
+		semconv.URLTemplateKey.String("/v1/controls/{id}/sign-offs"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, ListControlSignOffsOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [3]string
+	pathParts[0] = "/v1/controls/"
+	{
+		// Encode "id" parameter.
+		e := uri.NewPathEncoder(uri.PathEncoderConfig{
+			Param:   "id",
+			Style:   uri.PathStyleSimple,
+			Explode: false,
+		})
+		if err := func() error {
+			return e.EncodeValue(conv.UUIDToString(params.ID))
+		}(); err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		encoded, err := e.Result()
+		if err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		pathParts[1] = encoded
+	}
+	pathParts[2] = "/sign-offs"
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeQueryParams"
+	q := uri.NewQueryEncoder()
+	{
+		// Encode "status" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "status",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.Status.Get(); ok {
+				return e.EncodeValue(conv.StringToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "page_size" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "page_size",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.PageSize.Get(); ok {
+				return e.EncodeValue(conv.Int32ToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "page_token" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "page_token",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.PageToken.Get(); ok {
+				return e.EncodeValue(conv.StringToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "order_by" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "order_by",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.OrderBy.Get(); ok {
+				return e.EncodeValue(conv.StringToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	u.RawQuery = q.Values().Encode()
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "GET", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:Oidc"
+			switch err := c.securityOidc(ctx, ListControlSignOffsOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"Oidc\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer func() {
+		// Drain the body to EOF before closing, so the underlying
+		// connection can be reused by the Transport regardless of the
+		// response status code. See https://github.com/ogen-go/ogen/issues/1670.
+		_, _ = io.Copy(io.Discard, body)
+		_ = body.Close()
+	}()
+
+	stage = "DecodeResponse"
+	result, err := decodeListControlSignOffsResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
 // ListControlTests invokes listControlTests operation.
 //
 // The results of testing one control (ADR-0078 §3, T98a), the latest test date first and, among the
@@ -81323,9 +81984,12 @@ func (c *Client) sendListControlTests(ctx context.Context, params ListControlTes
 // ListControls invokes listControls operation.
 //
 // The tenant's control library (ADR-0078 §2-§4, T98a): each control as `getControl` gives it, with
-// its owner's name and its last test. Filtered by process (the exact text), by status, by owner and by
-// the result of the last test: `last_result=passed` or `failed` gives the controls whose last test had
-// that result, `last_result=none` those never tested. Sortable by: `code` (default).
+// its owner's name, its last test, its latest sign-off and whether it is signed off for its current
+// period (ADR-0078 §14, T98d). Filtered by process (the exact text), by status, by owner, by the
+// result of the last test: `last_result=passed` or `failed` gives the controls whose last test had
+// that result, `last_result=none` those never tested; and by `current_period_signed_off`: `false`
+// gives the controls not signed off for their current period, the owners' sign-offs still to come.
+// Sortable by: `code` (default).
 //
 // GET /v1/controls
 func (c *Client) ListControls(ctx context.Context, params ListControlsParams) (ListControlsRes, error) {
@@ -81438,6 +82102,23 @@ func (c *Client) sendListControls(ctx context.Context, params ListControlsParams
 		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
 			if val, ok := params.LastResult.Get(); ok {
 				return e.EncodeValue(conv.StringToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "current_period_signed_off" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "current_period_signed_off",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.CurrentPeriodSignedOff.Get(); ok {
+				return e.EncodeValue(conv.BoolToString(val))
 			}
 			return nil
 		}); err != nil {
@@ -91398,11 +92079,12 @@ func (c *Client) sendListInternalOrderBalances(ctx context.Context, params ListI
 //
 // The versions of one internal order's budget (ADR-0064 §3, T60h), latest first: each change with its
 // kind (`original` by `PATCH /v1/internal-orders/{id}/budget`, `set` for such a change before T60o,
-// `supplement` or `return` by `POST`, with the `fiscal_year` of a year's), the budget before and after
-// it, the availability control and the annual budgets (T60m) after it, its text, who made it and when.
-// A change is never changed or removed. Changes made before T60h are not kept, so a budget's history
-// may start after its version 1. An order of a legal entity the caller cannot act in is answered as
-// missing (404). Sortable by: `version`.
+// `supplement` or `return` by `POST`, with the `fiscal_year` of a year's, `transfer_out` or
+// `transfer_in` by `POST /v1/internal-orders/{id}/budget-transfers` with the transfer and the other
+// order, T60r), the budget before and after it, the availability control and the annual budgets (T60m)
+// after it, its text, who made it and when. A change is never changed or removed. Changes made before
+// T60h are not kept, so a budget's history may start after its version 1. An order of a legal entity
+// the caller cannot act in is answered as missing (404). Sortable by: `version`.
 //
 // GET /v1/internal-orders/{id}/budget-changes
 func (c *Client) ListInternalOrderBudgetChanges(ctx context.Context, params ListInternalOrderBudgetChangesParams) (ListInternalOrderBudgetChangesRes, error) {
@@ -132470,38 +133152,49 @@ func (c *Client) sendRunAnalyticsForecast(ctx context.Context, request *Analytic
 // (`item_key`) and `currency`; a draft order and a billing document not posted are not counted. They
 // are read as `listSalesOrders` and `listBillingDocuments` list them, so they need `sales.order.read`
 // and `sales.billing.read` both, and, since they name customers, `partner.supplier.read` as the
-// vendors' names do. The spend metrics (`spend`, `spend_under_contract`, `spend_off_contract`,
-// `off_contract_share`, T91b) are the net amounts of the items of posted supplier invoices by posting
-// date, less those of posted credit memos (a subsequent debit adds, a subsequent credit reduces; a
-// document parked, on hold, rejected, cancelled or reversed is not counted), each in its document's
-// currency and never converted, by `vendor` and `vendor_name`, `account` and `account_name`,
-// `cost_center` (its code), `contract` (the document number of the contract the item's purchase order
-// was made on) and `currency`; an item on a purchase order has the order item's account and cost
-// center, and is under contract when the order was made on a contract, while an item on no order, or
-// on an order made on no contract, is off contract; `off_contract_share` is the part off contract over
-// spend, null where there is none. They are read as `listSupplierInvoices`, `listPurchaseOrders`,
-// `listContracts` and `listCostCenters` list them, so they need `payables.invoice.read`,
-// `procurement.order.read`, `procurement.contract.read` and `ledger.cost_center.read`, with
-// `partner.supplier.read` and `ledger.account.read` for the names. The stock metrics (`stock_value`,
-// `stock_quantity`, ADR-0044 As built, inventory metrics) are the valuated stock of materials as it is
-// now, each material's valuation in a plant (stock in transit to the plant included) as
-// `listMaterialValuations` lists it: its value in the company's local currency and its quantity in the
-// material's base unit, by `plant` (its code, unique within its company), `material` (its number),
-// `material_description`, `material_group`, `currency` or `unit`; they are no period's figures, so
-// they are not broken down or filtered by date. They need `inventory.valuation.read` and, for the
-// materials' groups, `materials.material.read`. A quantity is never added to one in another unit: each
-// quantity cell names its `unit`. A tenant without a configuration is 409 `config.not_bootstrapped`. A
-// query the semantic layer refuses (an unknown metric or dimension, a filter it cannot apply, amounts
-// of two currencies or quantities of two units summed) is 422 `analytics.invalid_query`; too many
-// queries answering at once on the server is 503 `analytics.busy` with `Retry-After`. The result is
-// JSON (`format=json`, the default) or an Excel workbook (`format=xlsx`, T95d, ADR-0076 §8): one
-// sheet, a header row of the columns' names, a money measure followed by its currency's column
-// (`<name>_currency`) and a quantity measure by its unit's (`<name>_unit`) as `getReportRun`'s CSV has
-// them, then a row per result row; a measure is a number written from its exact decimal, with as many
-// decimals shown as it has digits, and every other cell is text, never a formula. A result cut at the
-// rows a query answers (`truncated`) is not written as a workbook, which could not say so (422
-// `analytics.result_truncated`: narrow the query or give it a `limit`). A format the contract does not
-// list is 422 `request.validation_failed`. Changes nothing: agents of any autonomy level may run it.
+// vendors' names do. The open order metrics (`open_order_value`, `order_backlog`, T91c) are what is
+// not yet delivered of the items of confirmed sales orders as they are now: an item's net value less
+// the share of its delivered quantity, as a billing document bills that share, in its order's currency
+// and never converted, by the day it is due (its order's requested delivery date, else its order date)
+// as `fiscal_year`, `fiscal_quarter` and `fiscal_month`, `customer`, `customer_name`, `item_key` and
+// `currency`; `order_backlog` is the part past due, its day before the company's date in the company's
+// time zone as of the answer (`getLegalEntityToday`), which `past_due` breaks `open_order_value` down
+// by; a draft or cancelled order, an item removed from its order and an item delivered in full are not
+// counted, and the due day does not advance `data_through`. They are read as `listSalesOrders` lists
+// the confirmed orders, so they need `sales.order.read`, with `partner.supplier.read` for the
+// customers' names and `tenancy.org.read` for the company's date. The spend metrics (`spend`,
+// `spend_under_contract`, `spend_off_contract`, `off_contract_share`, T91b) are the net amounts of the
+// items of posted supplier invoices by posting date, less those of posted credit memos (a subsequent
+// debit adds, a subsequent credit reduces; a document parked, on hold, rejected, cancelled or reversed
+// is not counted), each in its document's currency and never converted, by `vendor` and `vendor_name`,
+// `account` and `account_name`, `cost_center` (its code), `contract` (the document number of the
+// contract the item's purchase order was made on) and `currency`; an item on a purchase order has the
+// order item's account and cost center, and is under contract when the order was made on a contract,
+// while an item on no order, or on an order made on no contract, is off contract; `off_contract_share`
+// is the part off contract over spend, null where there is none. They are read as
+// `listSupplierInvoices`, `listPurchaseOrders`, `listContracts` and `listCostCenters` list them, so
+// they need `payables.invoice.read`, `procurement.order.read`, `procurement.contract.read` and
+// `ledger.cost_center.read`, with `partner.supplier.read` and `ledger.account.read` for the names. The
+// stock metrics (`stock_value`, `stock_quantity`, ADR-0044 As built, inventory metrics) are the
+// valuated stock of materials as it is now, each material's valuation in a plant (stock in transit to
+// the plant included) as `listMaterialValuations` lists it: its value in the company's local currency
+// and its quantity in the material's base unit, by `plant` (its code, unique within its company),
+// `material` (its number), `material_description`, `material_group`, `currency` or `unit`; they are no
+// period's figures, so they are not broken down or filtered by date. They need
+// `inventory.valuation.read` and, for the materials' groups, `materials.material.read`. A quantity is
+// never added to one in another unit: each quantity cell names its `unit`. A tenant without a
+// configuration is 409 `config.not_bootstrapped`. A query the semantic layer refuses (an unknown
+// metric or dimension, a filter it cannot apply, amounts of two currencies or quantities of two units
+// summed) is 422 `analytics.invalid_query`; too many queries answering at once on the server is 503
+// `analytics.busy` with `Retry-After`. The result is JSON (`format=json`, the default) or an Excel
+// workbook (`format=xlsx`, T95d, ADR-0076 §8): one sheet, a header row of the columns' names, a money
+// measure followed by its currency's column (`<name>_currency`) and a quantity measure by its unit's
+// (`<name>_unit`) as `getReportRun`'s CSV has them, then a row per result row; a measure is a number
+// written from its exact decimal, with as many decimals shown as it has digits, and every other cell
+// is text, never a formula. A result cut at the rows a query answers (`truncated`) is not written as a
+// workbook, which could not say so (422 `analytics.result_truncated`: narrow the query or give it a
+// `limit`). A format the contract does not list is 422 `request.validation_failed`. Changes nothing:
+// agents of any autonomy level may run it.
 //
 // POST /v1/analytics-queries
 func (c *Client) RunAnalyticsQuery(ctx context.Context, request *AnalyticsQuery, params RunAnalyticsQueryParams) (RunAnalyticsQueryRes, error) {
@@ -143781,6 +144474,194 @@ func (c *Client) sendWithdrawChangeRequest(ctx context.Context, request *ReasonI
 
 	stage = "DecodeResponse"
 	result, err := decodeWithdrawChangeRequestResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
+// WithdrawControlSignOff invokes withdrawControlSignOff operation.
+//
+// Withdraws a sign-off of an active control (ADR-0078 §14, T98d), once (409 `grc.sign_off_withdrawn`
+// after), at the sign-off's version (`If-Match`, the ETag `createControlSignOff` answered and the
+// `version` the sign-off shows), with the reason, a text not white space alone (422
+// `request.validation_failed`, naming `reason`). Only the person the control names as its owner now
+// withdraws it (403 `grc.not_control_owner`); the operation needs `grc.control.write` besides. Nothing
+// is deleted (04 §4.3): the sign-off is kept as `withdrawn` with the reason, who withdrew it and
+// when, and the control's period can be signed off again. A retired control's sign-offs stay as they
+// are (409 `grc.control_retired`). A sign-off of another control is not found (404). The control's
+// version does not move. An audit record on the control and ControlChanged (`sign_off_withdrawn`) are
+// written with it; neither carries the reason. Human-only (`x-agent: false`).
+//
+// POST /v1/controls/{id}/sign-offs/{sign_off_id}:withdraw
+func (c *Client) WithdrawControlSignOff(ctx context.Context, request *ControlSignOffWithdrawal, params WithdrawControlSignOffParams) (WithdrawControlSignOffRes, error) {
+	res, err := c.sendWithdrawControlSignOff(ctx, request, params)
+	return res, err
+}
+
+func (c *Client) sendWithdrawControlSignOff(ctx context.Context, request *ControlSignOffWithdrawal, params WithdrawControlSignOffParams) (res WithdrawControlSignOffRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("withdrawControlSignOff"),
+		semconv.HTTPRequestMethodKey.String("POST"),
+		semconv.URLTemplateKey.String("/v1/controls/{id}/sign-offs/{sign_off_id}:withdraw"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, WithdrawControlSignOffOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [5]string
+	pathParts[0] = "/v1/controls/"
+	{
+		// Encode "id" parameter.
+		e := uri.NewPathEncoder(uri.PathEncoderConfig{
+			Param:   "id",
+			Style:   uri.PathStyleSimple,
+			Explode: false,
+		})
+		if err := func() error {
+			return e.EncodeValue(conv.UUIDToString(params.ID))
+		}(); err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		encoded, err := e.Result()
+		if err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		pathParts[1] = encoded
+	}
+	pathParts[2] = "/sign-offs/"
+	{
+		// Encode "sign_off_id" parameter.
+		e := uri.NewPathEncoder(uri.PathEncoderConfig{
+			Param:   "sign_off_id",
+			Style:   uri.PathStyleSimple,
+			Explode: false,
+		})
+		if err := func() error {
+			return e.EncodeValue(conv.UUIDToString(params.SignOffID))
+		}(); err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		encoded, err := e.Result()
+		if err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		pathParts[3] = encoded
+	}
+	pathParts[4] = ":withdraw"
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "POST", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+	if err := encodeWithdrawControlSignOffRequest(request, r); err != nil {
+		return res, errors.Wrap(err, "encode request")
+	}
+
+	stage = "EncodeHeaderParams"
+	h := uri.NewHeaderEncoder(r.Header)
+	{
+		cfg := uri.HeaderParameterEncodingConfig{
+			Name:    "If-Match",
+			Explode: false,
+		}
+		if err := h.EncodeParam(cfg, func(e uri.Encoder) error {
+			return e.EncodeValue(conv.StringToString(params.IfMatch))
+		}); err != nil {
+			return res, errors.Wrap(err, "encode header")
+		}
+	}
+	{
+		cfg := uri.HeaderParameterEncodingConfig{
+			Name:    "Idempotency-Key",
+			Explode: false,
+		}
+		if err := h.EncodeParam(cfg, func(e uri.Encoder) error {
+			return e.EncodeValue(conv.StringToString(params.IdempotencyKey))
+		}); err != nil {
+			return res, errors.Wrap(err, "encode header")
+		}
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:Oidc"
+			switch err := c.securityOidc(ctx, WithdrawControlSignOffOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"Oidc\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer func() {
+		// Drain the body to EOF before closing, so the underlying
+		// connection can be reused by the Transport regardless of the
+		// response status code. See https://github.com/ogen-go/ogen/issues/1670.
+		_, _ = io.Copy(io.Discard, body)
+		_ = body.Close()
+	}()
+
+	stage = "DecodeResponse"
+	result, err := decodeWithdrawControlSignOffResponse(resp)
 	if err != nil {
 		return res, errors.Wrap(err, "decode response")
 	}

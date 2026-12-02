@@ -39,8 +39,9 @@ type salesLine struct {
 // document and item, so the same rows always give the same file. A billing
 // document's item names what is sold by its order's item, which nothing
 // changes. A draft order, an order's removed item (T78e) and a billing
-// document not posted are left out.
-const salesLinesSQL = `SELECT s.tenant_id, s.id, s.item_no, s.kind, le.code, s.document_date, bp.number, bp.name, s.item_key, s.net_amount, s.currency, c.exponent
+// document not posted are left out. The customer's name is the one
+// /v1/business-partners shows (partnerName).
+const salesLinesSQL = `SELECT s.tenant_id, s.id, s.item_no, s.kind, le.code, s.document_date, bp.number, ` + partnerName + `, s.item_key, s.net_amount, s.currency, c.exponent
 	FROM (
 		SELECT o.tenant_id, o.id, i.item_no, 'order' AS kind, o.legal_entity_id, o.customer_id, o.order_date AS document_date, i.item_key, i.net_amount, o.currency
 		FROM sales.sales_order o

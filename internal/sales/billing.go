@@ -246,8 +246,7 @@ func billable(ctx context.Context, tx pgx.Tx, o Order) ([]BillingItem, error) {
 // quantity (sales_order_item_quantities), so the value is at most its net
 // value, which is in range.
 func (it OrderItem) valueOf(q *big.Rat) money.Minor {
-	share := new(big.Rat).Quo(q, money.ParseRat(it.Quantity))
-	value, _ := money.Round(share.Mul(share, new(big.Rat).SetInt64(int64(it.Net))), 0) // in range: see above
+	value, _ := money.Share(it.Net, q, money.ParseRat(it.Quantity)) // in range, and the quantity positive (sales_order_item_quantities): see above
 	return value
 }
 

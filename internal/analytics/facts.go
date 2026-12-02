@@ -57,6 +57,17 @@ type Facts struct {
 	Centers bool
 }
 
+// AdvancesThrough reports whether a fact table's date says how far the
+// data reaches (DataThrough): a posting's or a document's does, a plan's
+// period and an open order's due date do not, since next December's plan
+// or an order due next month says nothing of how far the actuals reach.
+// The store's answer keeps to it here; the database path by building
+// those facts with fiscalDims, never calendar, which advances it
+// (addPlanLine, addOpenOrder).
+func AdvancesThrough(dataset string) bool {
+	return dataset != PlanLines && dataset != openOrders
+}
+
 // fiscal maps an ISO date to fiscal year and period. With a start month
 // other than January, the fiscal year is named after the calendar year in
 // which it ends.

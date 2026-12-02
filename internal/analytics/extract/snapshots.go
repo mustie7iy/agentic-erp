@@ -111,21 +111,23 @@ const (
 		JOIN ledger.gl_account a ON a.tenant_id = ca.tenant_id AND a.id = ca.account_id
 		JOIN tenancy.legal_entity le ON le.tenant_id = ca.tenant_id AND le.id = ca.legal_entity_id
 		ORDER BY le.code, a.number`
-	// Every partner, as /v1/business-partners lists them, with its roles;
-	// the name of one whose personal data is blocked masked, as the
-	// partner context answers it to a reader without the permission to
-	// read it (ADR-0079 §11): analytics readers hold no such permission.
-	partnersSQL = `SELECT bp.tenant_id, bp.number,
-		CASE WHEN bp.personal_data_blocked_at IS NOT NULL AND bp.personal_data_deleted_at IS NULL THEN '[blocked]' ELSE bp.name END,
+	// Every partner, as /v1/business-partners lists them, with its roles.
+	partnersSQL = `SELECT bp.tenant_id, bp.number, ` + partnerName + `,
 		EXISTS (SELECT FROM partner.partner_role r WHERE r.tenant_id = bp.tenant_id AND r.partner_id = bp.id AND r.role = 'supplier'),
 		EXISTS (SELECT FROM partner.partner_role r WHERE r.tenant_id = bp.tenant_id AND r.partner_id = bp.id AND r.role = 'customer')
 		FROM partner.business_partner bp ORDER BY bp.number`
 )
 
+// partnerName is business partner bp's name as /v1/business-partners
+// lists it: the name of one whose personal data is blocked masked, as the
+// partner context answers it to a reader without the permission to read
+// it (ADR-0079 §11); analytics readers hold no such permission.
+const partnerName = `CASE WHEN bp.personal_data_blocked_at IS NOT NULL AND bp.personal_data_deleted_at IS NULL THEN '[blocked]' ELSE bp.name END`
+
 // snapshots reads every snapshot dataset.
 func (r *run) snapshots(ctx context.Context, tx pgx.Tx) error {
 	for _, read := range []func(context.Context, pgx.Tx) error{r.poLines, r.apInvoices, r.spendLines, r.salesLines, r.openItems, r.accounts, r.partners,
-		r.costCenters, r.profitCenters, r.segments, r.planLines, r.stock, r.cashActuals, r.cashForecast, r.cashAccuracy} {
+		r.costCenters, r.profitCenters, r.segments, r.planLines, r.stock, r.openOrders, r.cashActuals, r.cashForecast, r.cashAccuracy} {
 		if err := read(ctx, tx); err != nil {
 			return err
 		}

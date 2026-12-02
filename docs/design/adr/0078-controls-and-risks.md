@@ -2,7 +2,8 @@
 
 **Status:** accepted (T98a, 2026-11-12; decided by default under ADR-0053 d;
 `go-reviewer` had no blocking finding on T98a's and T98b's last commit;
-§10-§13 added by T98c, 2026-11-13). It decides
+§10-§13 added by T98c, 2026-11-13; §14 added by T98d, 2026-12-01,
+decided by default in the depth phase). It decides
 the governance, risk and compliance context and the slices T98a to T98c
 (`docs/design/plan-breadth-week3.md`, Lane C), each of which records what
 it built under "As built". The defaults taken and the questions left are
@@ -342,6 +343,61 @@ operation of the register is an agent tool as any operation is, within
 its autonomy level (04 §4.13): a rating is a judgment of likelihood, not
 a statement of evidence seen, as a control's test is (§6).
 
+### 14. A sign-off by the control's owner
+
+A sign-off (`grc.control_sign_off`, T98d) is the control's owner's
+statement on whether the control worked in a period: a `conclusion`
+(`effective`, `effective_with_exceptions` or `not_effective`) and a
+`comment` (up to 2,000 characters), by the owner, when.
+
+- **The period** is the one the control's frequency gives: a month for a
+  control performed `continuous`, `daily`, `weekly` or `monthly`, a
+  quarter for a `quarterly` one, a year for a `yearly` or `ad_hoc` one
+  (`grc.sign_off_period_kind`, the one place the rule is written). The
+  API writes it `2026-11`, `2026-Q4` or `2026` and gives its first and
+  last day; a period of another kind is refused (422
+  `grc.sign_off_period_mismatch`, naming the form expected). The
+  periods are calendar ones by the database's date, as a test's date is
+  (§3): the library is the tenant's, not a company's, so no fiscal year
+  variant or time zone applies. The current period, or an earlier one,
+  is signed off; one that has not started is refused (422
+  `grc.sign_off_period_in_future`). The current period can be signed off
+  before it ends: the owner decides when they have seen enough.
+- **Who signs.** Only the person the control names as its owner now
+  (403 `grc.not_control_owner`), with `grc.control.write`, the library's
+  write permission, restricted so: no permission is added (a security
+  posture question for the product owner, listed below). A sign-off is
+  a person's statement, as a test is: `x-agent: false`, and the control
+  monitoring and risk agents' never lists name both operations; an
+  agent's monitoring result never signs a control off.
+- **One per period.** One sign-off stands per control and period
+  (`control_sign_off_once`, 409 `grc.control_signed_off`). It is
+  replaced only by withdrawing it, at its version (`If-Match`), with a
+  reason, by the control's owner now (`POST …/sign-offs/{id}:withdraw`):
+  it is kept as `withdrawn` with the reason, who and when, and the period
+  can be signed off again. A retired control is neither signed off nor
+  has a sign-off withdrawn (409 `grc.control_retired`).
+- **Locks.** Signing off and withdrawing lock the control's row first,
+  as a test, a link, a change and a retirement do, then (to withdraw)
+  the sign-off: a sign-off never passes a retirement or a change of
+  owner. The control's version does not move.
+- **Reads.** A control (`getControl`, `listControls`, the matrix's rows)
+  gives its `current_period`, whether a sign-off stands for it
+  (`current_period_signed_off`) and its `last_sign_off`, the standing one
+  of the latest period. The library is filtered by
+  `current_period_signed_off`: `false` lists the sign-offs still to
+  come. `GET /v1/controls/{id}/sign-offs` lists a control's sign-offs,
+  withdrawn ones too, the latest period first.
+- **Audit and events.** `grc.control.sign_off` and
+  `grc.control.withdraw_sign_off` on the control, with the sign-off's id,
+  period and conclusion; `ControlChanged` (`signed_off`,
+  `sign_off_withdrawn`) with `sign_off` (id, period, conclusion, status,
+  signer). Neither carries the comment or the reason, a person's free
+  text.
+- **Not yet.** A sign-off is no condition of a period close (ADR-0058),
+  and test plans, issues and evidence files do not feed it: each stays
+  in the control library's later variants.
+
 ## Alternatives
 
 - **The last test stored on the control.** It makes the library's filter
@@ -435,7 +491,30 @@ a statement of evidence seen, as a control's test is (§6).
 20. `RiskChanged` carries the title and category but not a closing's
     reason; it is no webhook event.
 
+21. A control is signed off by the month (continuous, daily, weekly,
+    monthly), the quarter (quarterly) or the year (yearly, ad hoc),
+    calendar periods by the database's date.
+22. The current period may be signed off before it ends; a period not
+    started may not; earlier periods may.
+23. Only the control's owner signs, with `grc.control.write`; the owner
+    now, not the signer, withdraws a sign-off.
+24. The comment is required whatever the conclusion; the withdrawal's
+    reason is required.
+25. A sign-off has a version of its own, which its withdrawal takes as
+    `If-Match`; neither moves the control's version.
+26. The latest sign-off shown on a control is the standing one of the
+    latest period; a withdrawn one is listed, never shown as the latest.
+
 ## Questions
+
+From T98d, for the product owner: should signing off a control have a
+permission of its own (say `grc.control.sign_off`), so that an owner
+need not hold `grc.control.write`, which also lets them record, change
+and retire any control? The slice uses the write permission restricted
+to the owner, as the brief asked, and adds no permission (security
+posture). Answered by the product owner on 1 December 2026: yes, as a
+later slice (tracker leaf, src po:2026-12-01); until it is built the
+owner signs with `grc.control.write`.
 
 None for the product owner or a specialist from T98a or T98b. One fact
 for the coordinator: the plan's walkthrough line for T98b ("linked ... to
@@ -526,3 +605,40 @@ limit.
   5 lists first, is closed with a reason and takes no further rating;
   the open register shows the first risk with its score and control.
 - Decided by default while building: the defaults 15 to 20 above.
+
+### T98d A control signed off by its owner (migration 000542)
+
+- Migration 000542: `grc.sign_off_period_kind` and
+  `grc.control_sign_off` as §14 describes them, with a trigger that
+  refuses any change of a withdrawn sign-off. Its down refuses, rather
+  than drops, any sign-off (06 §6.4; added in batch 106F's integration).
+  Schema tests in `db/grc_test.go` (`TestControlSignOffRules`,
+  `TestControlSignOffWithdrawnFixedForTheOwner`, `TestSignOffPeriodKind`,
+  `TestControlSignOffDownRefused`) and `TestDownsRevert`.
+- `internal/grc`: `RecordSignOff` and `WithdrawSignOff`
+  (`signoffs.go`) with the handlers of
+  `POST /v1/controls/{id}/sign-offs`,
+  `GET /v1/controls/{id}/sign-offs` and
+  `POST /v1/controls/{id}/sign-offs/{sign_off_id}:withdraw`
+  (`signoffs_api.go`); every read of a control gives its current period,
+  whether it is signed off and its latest sign-off (`controlSelect`), and
+  `listControls` takes `current_period_signed_off`. The lock order has
+  its test (`TestSignOffWaitsForARetirement`).
+- `ControlChanged` gains `sign_off` (null for every other change; not
+  required in the schema, since an event changes only additively within
+  v1, ADR-0041, `cmd/eventcompat`) and the changes `signed_off` and
+  `sign_off_withdrawn`.
+- `controlagent.Never` and `riskagent.Never` name `createControlSignOff`
+  and `withdrawControlSignOff` (ADR-0072's table).
+- The audit evidence export (ADR-0011, T101a) lists no controls, so it
+  gains nothing: the sign-offs' audit records are among the audit events
+  it exports. Evidence per control stays in T101a's Later.
+- Walkthrough: `step_controls` (step 76): Tara, PAY-01's owner, signs it
+  off for the current month as effective; Olive, who is not the owner,
+  is refused; a second sign-off of the month is refused; Tara withdraws
+  hers with a reason and signs the month off again, with exceptions; the
+  library filtered by `current_period_signed_off=true` shows PAY-01 with
+  its latest sign-off. `step_control_agent` (step 105): the library shows
+  PAY-01 signed off for the current month and ORG-01 not, and the agent's
+  sign-off of ORG-01 is refused (403 `identity.agent_not_allowed`).
+- Decided by default while building: the defaults 21 to 26 above.

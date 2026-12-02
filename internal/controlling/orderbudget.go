@@ -146,7 +146,7 @@ func controlToAPI(warn, refuse *int32) gen.OptInternalOrderAvailabilityControl {
 
 // budgetAgainstActual is the order's budget beside its actual costs, the
 // ledger's balance of the order over every year, and what remains, with
-// its original, supplements and returns (T60o).
+// its original, supplements and returns (T60o) and transfers (T60r).
 func (e *Endpoints) budgetAgainstActual(ctx context.Context, tx pgx.Tx, o Order, le tenancy.Entity, exp int, b orderBudget) (gen.InternalOrderBudget, error) {
 	actual, err := e.Ledger.OrderBalance(ctx, le.ID, o.ID)
 	if err != nil {
@@ -170,6 +170,8 @@ func (e *Endpoints) budgetAgainstActual(ctx context.Context, tx pgx.Tx, o Order,
 	out.Original.SetTo(apitypes.Money(figures.overall.original(), le.LocalCurrency, exp))
 	out.Supplements.SetTo(apitypes.Money(figures.overall.supplements, le.LocalCurrency, exp))
 	out.Returns.SetTo(apitypes.Money(figures.overall.returns, le.LocalCurrency, exp))
+	out.TransfersIn.SetTo(apitypes.Money(figures.overall.transfersIn, le.LocalCurrency, exp))
+	out.TransfersOut.SetTo(apitypes.Money(figures.overall.transfersOut, le.LocalCurrency, exp))
 	out.Remaining.SetTo(apitypes.Money(remaining, le.LocalCurrency, exp))
 	out.Exceeded = actual > b.Amount
 	if b.Amount != 0 {

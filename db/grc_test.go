@@ -666,3 +666,183 @@ func TestRiskControlRules(t *testing.T) {
 			"risk_control_removed_fixed")
 	})
 }
+
+// signOffSQL records a sign-off ($2) of the tenant's ($1) control ($3)
+// for a period ($4 kind, $5 first day), by the tenant's id as its
+// people.
+const signOffSQL = `INSERT INTO grc.control_sign_off (tenant_id, id, control_id, period_kind, period_start, conclusion, comment, signed_by, updated_by)
+	VALUES ($1, $2, $3, $4, $5, 'effective', 'Seen.', $1, $1)`
+
+// withdrawSQL withdraws the sign-off ($2) by the tenant's id ($1).
+const withdrawSQL = `UPDATE grc.control_sign_off SET status = 'withdrawn', withdrawal_reason = 'Too early.', withdrawn_at = now(),
+	withdrawn_by = $1, version = version + 1, updated_by = $1 WHERE id = $2`
+
+// TestControlSignOffRules (T98d, migration 000542; ADR-0078 §14): a
+// sign-off is of a control of the tenant, for a month, a quarter or a
+// year from its first day, with a conclusion of the list and a comment;
+// one stands per control and period, and a withdrawn one frees the
+// period; it is withdrawn once with a reason, who and when, at its next
+// version, and then fixed; what was signed never changes and no sign-off
+// is deleted.
+func TestControlSignOffRules(t *testing.T) {
+	need(t)
+	const control = `INSERT INTO grc.control (tenant_id, id, code, objective, process, owner_id, frequency, nature, created_by, updated_by)
+		VALUES ($1, $2, 'PAY-01', 'x', 'Payments', $1, 'monthly', 'manual', $1, $1)`
+	type scene struct{ tenant, control, signOff uuid.UUID }
+	record := func(s scene) stmt { return step(control, s.tenant, s.control) }
+	sign := func(s scene, kind, start string) stmt {
+		return step(signOffSQL, s.tenant, s.signOff, s.control, kind, start)
+	}
+	november := func(s scene) []stmt { return []stmt{record(s), sign(s, "month", "2026-11-01")} }
+	with := func(s scene, column, value string) []stmt {
+		return []stmt{record(s), step(`INSERT INTO grc.control_sign_off (tenant_id, id, control_id, period_kind, period_start, conclusion, comment,
+			signed_by, updated_by) VALUES ($1, $2, $3, 'month', '2026-11-01', 'effective', 'Seen.', $1, $1)`, s.tenant, s.signOff, s.control),
+			step(`UPDATE grc.control_sign_off SET `+column+` = $2, version = version + 1 WHERE id = $1`, s.signOff, value)}
+	}
+	cases := []struct {
+		name string
+		run  func(s scene) []stmt
+		want string // empty: allowed
+	}{
+		{"a month", november, ""},
+		{"a quarter", func(s scene) []stmt { return []stmt{record(s), sign(s, "quarter", "2026-10-01")} }, ""},
+		{"a year", func(s scene) []stmt { return []stmt{record(s), sign(s, "year", "2026-01-01")} }, ""},
+		{"a week", func(s scene) []stmt { return []stmt{record(s), sign(s, "week", "2026-11-02")} }, "control_sign_off_period_kind_check"},
+		{"a month from its second day", func(s scene) []stmt { return []stmt{record(s), sign(s, "month", "2026-11-02")} }, "control_sign_off_period_check"},
+		{"a quarter from its second month", func(s scene) []stmt { return []stmt{record(s), sign(s, "quarter", "2026-11-01")} },
+			"control_sign_off_period_check"},
+		{"a year from July", func(s scene) []stmt { return []stmt{record(s), sign(s, "year", "2026-07-01")} }, "control_sign_off_period_check"},
+		{"an unknown conclusion", func(s scene) []stmt {
+			return []stmt{record(s), step(`INSERT INTO grc.control_sign_off (tenant_id, id, control_id, period_kind, period_start, conclusion, comment,
+				signed_by, updated_by) VALUES ($1, $2, $3, 'month', '2026-11-01', 'mostly', 'Seen.', $1, $1)`, s.tenant, s.signOff, s.control)}
+		}, "control_sign_off_conclusion_check"},
+		{"a comment of white space", func(s scene) []stmt {
+			return []stmt{record(s), step(`INSERT INTO grc.control_sign_off (tenant_id, id, control_id, period_kind, period_start, conclusion, comment,
+				signed_by, updated_by) VALUES ($1, $2, $3, 'month', '2026-11-01', 'effective', '  ', $1, $1)`, s.tenant, s.signOff, s.control)}
+		}, "control_sign_off_comment_check"},
+		{"a comment of 2001 characters", func(s scene) []stmt {
+			return []stmt{record(s), step(`INSERT INTO grc.control_sign_off (tenant_id, id, control_id, period_kind, period_start, conclusion, comment,
+				signed_by, updated_by) VALUES ($1, $2, $3, 'month', '2026-11-01', 'effective', repeat('c', 2001), $1, $1)`, s.tenant, s.signOff, s.control)}
+		}, "control_sign_off_comment_check"},
+		{"made at version 0", func(s scene) []stmt {
+			return []stmt{record(s), step(`INSERT INTO grc.control_sign_off (tenant_id, id, control_id, period_kind, period_start, conclusion, comment,
+				version, signed_by, updated_by) VALUES ($1, $2, $3, 'month', '2026-11-01', 'effective', 'Seen.', 0, $1, $1)`, s.tenant, s.signOff, s.control)}
+		}, "control_sign_off_version_check"},
+		{"a sign-off of no control", func(s scene) []stmt { return []stmt{sign(s, "month", "2026-11-01")} }, "control_sign_off_control_fkey"},
+		{"a second sign-off of the period", func(s scene) []stmt {
+			return append(november(s), step(signOffSQL, s.tenant, id(), s.control, "month", "2026-11-01"))
+		}, "control_sign_off_once"},
+		{"a sign-off of another period", func(s scene) []stmt {
+			return append(november(s), step(signOffSQL, s.tenant, id(), s.control, "month", "2026-10-01"))
+		}, ""},
+		{"withdrawn", func(s scene) []stmt { return append(november(s), step(withdrawSQL, s.tenant, s.signOff)) }, ""},
+		{"signed again after the withdrawal", func(s scene) []stmt {
+			return append(november(s), step(withdrawSQL, s.tenant, s.signOff), step(signOffSQL, s.tenant, id(), s.control, "month", "2026-11-01"))
+		}, ""},
+		{"withdrawn without the next version", func(s scene) []stmt {
+			return append(november(s), step(`UPDATE grc.control_sign_off SET status = 'withdrawn', withdrawal_reason = 'x', withdrawn_at = now(),
+				withdrawn_by = $1 WHERE id = $2`, s.tenant, s.signOff))
+		}, "optimistic lock"},
+		{"withdrawn without a reason", func(s scene) []stmt {
+			return append(november(s), step(`UPDATE grc.control_sign_off SET status = 'withdrawn', withdrawn_at = now(), withdrawn_by = $1,
+				version = version + 1 WHERE id = $2`, s.tenant, s.signOff))
+		}, "control_sign_off_withdrawn_check"},
+		{"withdrawn without who", func(s scene) []stmt {
+			return append(november(s), step(`UPDATE grc.control_sign_off SET status = 'withdrawn', withdrawal_reason = 'x', withdrawn_at = now(),
+				version = version + 1 WHERE id = $1`, s.signOff))
+		}, "control_sign_off_withdrawn_check"},
+		{"a reason while it stands", func(s scene) []stmt { return with(s, "withdrawal_reason", "x") }, "control_sign_off_withdrawn_check"},
+		{"a reason of white space", func(s scene) []stmt {
+			return append(november(s), step(`UPDATE grc.control_sign_off SET status = 'withdrawn', withdrawal_reason = ' ', withdrawn_at = now(),
+				withdrawn_by = $1, version = version + 1 WHERE id = $2`, s.tenant, s.signOff))
+		}, "control_sign_off_withdrawal_reason_check"},
+		{"a reason of 1001 characters", func(s scene) []stmt {
+			return append(november(s), step(`UPDATE grc.control_sign_off SET status = 'withdrawn', withdrawal_reason = repeat('r', 1001), withdrawn_at = now(),
+				withdrawn_by = $1, version = version + 1 WHERE id = $2`, s.tenant, s.signOff))
+		}, "control_sign_off_withdrawal_reason_check"},
+		{"a withdrawal time alone", func(s scene) []stmt {
+			return append(november(s), step(`UPDATE grc.control_sign_off SET withdrawn_at = now(), version = version + 1 WHERE id = $1`, s.signOff))
+		}, "control_sign_off_withdrawn_check"},
+		{"an unknown status", func(s scene) []stmt { return with(s, "status", "lapsed") }, "control_sign_off_status_check"},
+		{"a withdrawn sign-off signed again", func(s scene) []stmt {
+			return append(november(s), step(withdrawSQL, s.tenant, s.signOff), step(`UPDATE grc.control_sign_off SET status = 'signed',
+				withdrawal_reason = NULL, withdrawn_at = NULL, withdrawn_by = NULL, version = version + 1 WHERE id = $1`, s.signOff))
+		}, "control_sign_off_withdrawn_fixed"},
+		{"the conclusion changed", func(s scene) []stmt {
+			return append(november(s), step(`UPDATE grc.control_sign_off SET conclusion = 'not_effective' WHERE id = $1`, s.signOff))
+		}, "permission denied"},
+		{"the period changed", func(s scene) []stmt {
+			return append(november(s), step(`UPDATE grc.control_sign_off SET period_start = '2026-10-01' WHERE id = $1`, s.signOff))
+		}, "permission denied"},
+		{"the signer changed", func(s scene) []stmt {
+			return append(november(s), step(`UPDATE grc.control_sign_off SET signed_by = gen_random_uuid() WHERE id = $1`, s.signOff))
+		}, "permission denied"},
+		{"a sign-off deleted", func(s scene) []stmt { return append(november(s), step(`DELETE FROM grc.control_sign_off`)) }, "permission denied"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			s := scene{tenant: id(), control: id(), signOff: id()}
+			err := asApp(t, s.tenant, func(tx pgx.Tx) error { return all(tx, c.run(s)...) })
+			if c.want != "" {
+				failsWith(t, err, c.want)
+				return
+			}
+			if err != nil {
+				t.Fatalf("got %v, want no error", err)
+			}
+		})
+	}
+}
+
+// TestControlSignOffWithdrawnFixedForTheOwner (T98d, migration 000542):
+// a withdrawn sign-off stays as it is for the owner of the table too,
+// whom no grant holds back.
+func TestControlSignOffWithdrawnFixedForTheOwner(t *testing.T) {
+	need(t)
+	ctx := context.Background()
+	tx, err := testDB.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback(ctx)
+	tenant, control, signOff := id(), id(), id()
+	if err := all(tx, step(`INSERT INTO grc.control (tenant_id, id, code, objective, process, owner_id, frequency, nature, created_by, updated_by)
+			VALUES ($1, $2, 'PAY-01', 'x', 'Payments', $1, 'daily', 'manual', $1, $1)`, tenant, control),
+		step(signOffSQL, tenant, signOff, control, "month", "2026-11-01"), step(withdrawSQL, tenant, signOff)); err != nil {
+		t.Fatal(err)
+	}
+	failsWith(t, exec(tx, `UPDATE grc.control_sign_off SET comment = 'Changed.', version = version + 1 WHERE id = $1`, signOff),
+		"control_sign_off_withdrawn_fixed")
+}
+
+// TestSignOffPeriodKind (T98d, migration 000542; ADR-0078 §14): a
+// control performed continuously, daily, weekly or monthly is signed off
+// by the month, a quarterly one by the quarter, a yearly or ad hoc one by
+// the year.
+func TestSignOffPeriodKind(t *testing.T) {
+	need(t)
+	for frequency, want := range map[string]string{"continuous": "month", "daily": "month", "weekly": "month", "monthly": "month",
+		"quarterly": "quarter", "yearly": "year", "ad_hoc": "year"} {
+		t.Run(frequency, func(t *testing.T) {
+			var got string
+			if err := testDB.QueryRow(context.Background(), `SELECT grc.sign_off_period_kind($1)`, frequency).Scan(&got); err != nil {
+				t.Fatal(err)
+			}
+			if got != want {
+				t.Errorf("got %s, want %s", got, want)
+			}
+		})
+	}
+}
+
+// TestControlSignOffDownRefused (migration 000542): the down refuses,
+// rather than drops, sign-offs the previous version cannot hold (06 §6.4).
+func TestControlSignOffDownRefused(t *testing.T) {
+	need(t)
+	tenant, control := id(), id()
+	downRefused(t, migrationNamed(t, "000542_control_sign_off").Down, tenant,
+		[]stmt{step(`INSERT INTO grc.control (tenant_id, id, code, objective, process, owner_id, frequency, nature, created_by, updated_by)
+			VALUES ($1, $2, 'PAY-01', 'x', 'Payments', $1, 'monthly', 'manual', $1, $1)`, tenant, control),
+			step(signOffSQL, tenant, id(), control, "month", "2026-11-01")},
+		"control sign-offs exist")
+}

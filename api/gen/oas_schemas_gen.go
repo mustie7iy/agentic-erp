@@ -30111,6 +30111,7 @@ func (*ConflictHeaders) createConsolidationRunRes()                      {}
 func (*ConflictHeaders) createContractRes()                              {}
 func (*ConflictHeaders) createControlLinkRes()                           {}
 func (*ConflictHeaders) createControlRes()                               {}
+func (*ConflictHeaders) createControlSignOffRes()                        {}
 func (*ConflictHeaders) createControlTestRes()                           {}
 func (*ConflictHeaders) createCostCenterRes()                            {}
 func (*ConflictHeaders) createCreditLimitRes()                           {}
@@ -30134,6 +30135,7 @@ func (*ConflictHeaders) createHierarchyRes()                             {}
 func (*ConflictHeaders) createIncomingPaymentRes()                       {}
 func (*ConflictHeaders) createIntercompanyBillingRes()                   {}
 func (*ConflictHeaders) createInternalOrderBudgetChangeRes()             {}
+func (*ConflictHeaders) createInternalOrderBudgetTransferRes()           {}
 func (*ConflictHeaders) createInternalOrderRes()                         {}
 func (*ConflictHeaders) createLeaseContractRes()                         {}
 func (*ConflictHeaders) createLeaseRunRes()                              {}
@@ -30467,6 +30469,7 @@ func (*ConflictHeaders) updateYearCloseTaskRes()                         {}
 func (*ConflictHeaders) uploadMemoRecordsRes()                           {}
 func (*ConflictHeaders) verifyAuditChainRes()                            {}
 func (*ConflictHeaders) withdrawChangeRequestRes()                       {}
+func (*ConflictHeaders) withdrawControlSignOffRes()                      {}
 func (*ConflictHeaders) withdrawOutgoingEInvoiceTaxDataRes()             {}
 func (*ConflictHeaders) withdrawTaxReturnRes()                           {}
 
@@ -34948,6 +34951,16 @@ type Control struct {
 	// The control's last test: the one with the latest test date, the one recorded last among several of
 	// one date. Absent while the control was never tested.
 	LastTest OptControlTest `json:"last_test"`
+	// The period the control is signed off for now (ADR-0078 §14): the month (`2026-11`), quarter
+	// (`2026-Q4`) or year (`2026`) of the database's date today, by the control's frequency: a month for a
+	// control performed continuously, daily, weekly or monthly, a quarter for a quarterly one, a year for
+	// a yearly or ad hoc one.
+	CurrentPeriod string `json:"current_period"`
+	// Whether a sign-off of the control's owner stands for `current_period`.
+	CurrentPeriodSignedOff bool `json:"current_period_signed_off"`
+	// The control's latest sign-off that stands (not withdrawn): the one whose period starts latest, the
+	// one signed last among several whose periods start on the same day. Absent while none stands.
+	LastSignOff OptControlSignOff `json:"last_sign_off"`
 }
 
 // GetID returns the value of ID.
@@ -35030,6 +35043,21 @@ func (s *Control) GetLastTest() OptControlTest {
 	return s.LastTest
 }
 
+// GetCurrentPeriod returns the value of CurrentPeriod.
+func (s *Control) GetCurrentPeriod() string {
+	return s.CurrentPeriod
+}
+
+// GetCurrentPeriodSignedOff returns the value of CurrentPeriodSignedOff.
+func (s *Control) GetCurrentPeriodSignedOff() bool {
+	return s.CurrentPeriodSignedOff
+}
+
+// GetLastSignOff returns the value of LastSignOff.
+func (s *Control) GetLastSignOff() OptControlSignOff {
+	return s.LastSignOff
+}
+
 // SetID sets the value of ID.
 func (s *Control) SetID(val uuid.UUID) {
 	s.ID = val
@@ -35108,6 +35136,21 @@ func (s *Control) SetFrameworkReferences(val []string) {
 // SetLastTest sets the value of LastTest.
 func (s *Control) SetLastTest(val OptControlTest) {
 	s.LastTest = val
+}
+
+// SetCurrentPeriod sets the value of CurrentPeriod.
+func (s *Control) SetCurrentPeriod(val string) {
+	s.CurrentPeriod = val
+}
+
+// SetCurrentPeriodSignedOff sets the value of CurrentPeriodSignedOff.
+func (s *Control) SetCurrentPeriodSignedOff(val bool) {
+	s.CurrentPeriodSignedOff = val
+}
+
+// SetLastSignOff sets the value of LastSignOff.
+func (s *Control) SetLastSignOff(val OptControlSignOff) {
+	s.LastSignOff = val
 }
 
 // Record a control in the control library. It is created `active`.
@@ -35796,6 +35839,349 @@ func (s *ControlPage) SetNextPageToken(val OptString) {
 }
 
 func (*ControlPage) listControlsRes() {}
+
+// A control signed off by its owner for a period (grc, ADR-0078 §14). It is withdrawn once, with a
+// reason, and never deleted.
+// Ref: #/components/schemas/ControlSignOff
+type ControlSignOff struct {
+	// Identifier (UUIDv7).
+	ID uuid.UUID `json:"id"`
+	// The control signed off (`GET /v1/controls/{id}`).
+	ControlID uuid.UUID `json:"control_id"`
+	// The control's code.
+	ControlCode string `json:"control_code"`
+	// The period signed off: a month (`2026-11`), a quarter (`2026-Q4`) or a year (`2026`).
+	Period string `json:"period"`
+	// The period's first day.
+	PeriodStart time.Time `json:"period_start"`
+	// The period's last day.
+	PeriodEnd time.Time `json:"period_end"`
+	// The owner's conclusion. Open enumeration: clients must accept and preserve values not listed here;
+	// values may be added within /v1.
+	Conclusion string `json:"conclusion"`
+	// The owner's comment.
+	Comment string `json:"comment"`
+	// `signed`, or `withdrawn` for good (`withdrawControlSignOff`). Open enumeration: clients must accept
+	// and preserve values not listed here; values may be added within /v1.
+	Status string `json:"status"`
+	// The control's owner who signed it off (`GET /v1/principals/{id}`).
+	SignedBy uuid.UUID `json:"signed_by"`
+	// The signer's name, as it is now.
+	SignedByName string `json:"signed_by_name"`
+	// When it was signed off (UTC).
+	SignedAt time.Time `json:"signed_at"`
+	// Why it was withdrawn; absent while it stands.
+	WithdrawalReason OptString `json:"withdrawal_reason"`
+	// Who withdrew it (`GET /v1/principals/{id}`); absent while it stands.
+	WithdrawnBy OptUUID `json:"withdrawn_by"`
+	// The name of who withdrew it, as it is now; absent while it stands.
+	WithdrawnByName OptString `json:"withdrawn_by_name"`
+	// When it was withdrawn (UTC); absent while it stands.
+	WithdrawnAt OptDateTime `json:"withdrawn_at"`
+	// The sign-off's version, the ETag `withdrawControlSignOff` takes; a withdrawal moves it.
+	Version int32 `json:"version"`
+}
+
+// GetID returns the value of ID.
+func (s *ControlSignOff) GetID() uuid.UUID {
+	return s.ID
+}
+
+// GetControlID returns the value of ControlID.
+func (s *ControlSignOff) GetControlID() uuid.UUID {
+	return s.ControlID
+}
+
+// GetControlCode returns the value of ControlCode.
+func (s *ControlSignOff) GetControlCode() string {
+	return s.ControlCode
+}
+
+// GetPeriod returns the value of Period.
+func (s *ControlSignOff) GetPeriod() string {
+	return s.Period
+}
+
+// GetPeriodStart returns the value of PeriodStart.
+func (s *ControlSignOff) GetPeriodStart() time.Time {
+	return s.PeriodStart
+}
+
+// GetPeriodEnd returns the value of PeriodEnd.
+func (s *ControlSignOff) GetPeriodEnd() time.Time {
+	return s.PeriodEnd
+}
+
+// GetConclusion returns the value of Conclusion.
+func (s *ControlSignOff) GetConclusion() string {
+	return s.Conclusion
+}
+
+// GetComment returns the value of Comment.
+func (s *ControlSignOff) GetComment() string {
+	return s.Comment
+}
+
+// GetStatus returns the value of Status.
+func (s *ControlSignOff) GetStatus() string {
+	return s.Status
+}
+
+// GetSignedBy returns the value of SignedBy.
+func (s *ControlSignOff) GetSignedBy() uuid.UUID {
+	return s.SignedBy
+}
+
+// GetSignedByName returns the value of SignedByName.
+func (s *ControlSignOff) GetSignedByName() string {
+	return s.SignedByName
+}
+
+// GetSignedAt returns the value of SignedAt.
+func (s *ControlSignOff) GetSignedAt() time.Time {
+	return s.SignedAt
+}
+
+// GetWithdrawalReason returns the value of WithdrawalReason.
+func (s *ControlSignOff) GetWithdrawalReason() OptString {
+	return s.WithdrawalReason
+}
+
+// GetWithdrawnBy returns the value of WithdrawnBy.
+func (s *ControlSignOff) GetWithdrawnBy() OptUUID {
+	return s.WithdrawnBy
+}
+
+// GetWithdrawnByName returns the value of WithdrawnByName.
+func (s *ControlSignOff) GetWithdrawnByName() OptString {
+	return s.WithdrawnByName
+}
+
+// GetWithdrawnAt returns the value of WithdrawnAt.
+func (s *ControlSignOff) GetWithdrawnAt() OptDateTime {
+	return s.WithdrawnAt
+}
+
+// GetVersion returns the value of Version.
+func (s *ControlSignOff) GetVersion() int32 {
+	return s.Version
+}
+
+// SetID sets the value of ID.
+func (s *ControlSignOff) SetID(val uuid.UUID) {
+	s.ID = val
+}
+
+// SetControlID sets the value of ControlID.
+func (s *ControlSignOff) SetControlID(val uuid.UUID) {
+	s.ControlID = val
+}
+
+// SetControlCode sets the value of ControlCode.
+func (s *ControlSignOff) SetControlCode(val string) {
+	s.ControlCode = val
+}
+
+// SetPeriod sets the value of Period.
+func (s *ControlSignOff) SetPeriod(val string) {
+	s.Period = val
+}
+
+// SetPeriodStart sets the value of PeriodStart.
+func (s *ControlSignOff) SetPeriodStart(val time.Time) {
+	s.PeriodStart = val
+}
+
+// SetPeriodEnd sets the value of PeriodEnd.
+func (s *ControlSignOff) SetPeriodEnd(val time.Time) {
+	s.PeriodEnd = val
+}
+
+// SetConclusion sets the value of Conclusion.
+func (s *ControlSignOff) SetConclusion(val string) {
+	s.Conclusion = val
+}
+
+// SetComment sets the value of Comment.
+func (s *ControlSignOff) SetComment(val string) {
+	s.Comment = val
+}
+
+// SetStatus sets the value of Status.
+func (s *ControlSignOff) SetStatus(val string) {
+	s.Status = val
+}
+
+// SetSignedBy sets the value of SignedBy.
+func (s *ControlSignOff) SetSignedBy(val uuid.UUID) {
+	s.SignedBy = val
+}
+
+// SetSignedByName sets the value of SignedByName.
+func (s *ControlSignOff) SetSignedByName(val string) {
+	s.SignedByName = val
+}
+
+// SetSignedAt sets the value of SignedAt.
+func (s *ControlSignOff) SetSignedAt(val time.Time) {
+	s.SignedAt = val
+}
+
+// SetWithdrawalReason sets the value of WithdrawalReason.
+func (s *ControlSignOff) SetWithdrawalReason(val OptString) {
+	s.WithdrawalReason = val
+}
+
+// SetWithdrawnBy sets the value of WithdrawnBy.
+func (s *ControlSignOff) SetWithdrawnBy(val OptUUID) {
+	s.WithdrawnBy = val
+}
+
+// SetWithdrawnByName sets the value of WithdrawnByName.
+func (s *ControlSignOff) SetWithdrawnByName(val OptString) {
+	s.WithdrawnByName = val
+}
+
+// SetWithdrawnAt sets the value of WithdrawnAt.
+func (s *ControlSignOff) SetWithdrawnAt(val OptDateTime) {
+	s.WithdrawnAt = val
+}
+
+// SetVersion sets the value of Version.
+func (s *ControlSignOff) SetVersion(val int32) {
+	s.Version = val
+}
+
+// Sign a control off for a period. The signer is the caller, the control's owner.
+// Ref: #/components/schemas/ControlSignOffCreate
+type ControlSignOffCreate struct {
+	// The period signed off, in the form the control's frequency gives (its `current_period`'s): a month
+	// (`2026-11`), a quarter (`2026-Q4`) or a year (`2026`); the current period or an earlier one.
+	Period string `json:"period"`
+	// The owner's conclusion on the control in the period. Open enumeration: clients must accept and
+	// preserve values not listed here; values may be added within /v1.
+	Conclusion string `json:"conclusion"`
+	// The owner's comment: what the conclusion rests on, and the exceptions found.
+	Comment string `json:"comment"`
+}
+
+// GetPeriod returns the value of Period.
+func (s *ControlSignOffCreate) GetPeriod() string {
+	return s.Period
+}
+
+// GetConclusion returns the value of Conclusion.
+func (s *ControlSignOffCreate) GetConclusion() string {
+	return s.Conclusion
+}
+
+// GetComment returns the value of Comment.
+func (s *ControlSignOffCreate) GetComment() string {
+	return s.Comment
+}
+
+// SetPeriod sets the value of Period.
+func (s *ControlSignOffCreate) SetPeriod(val string) {
+	s.Period = val
+}
+
+// SetConclusion sets the value of Conclusion.
+func (s *ControlSignOffCreate) SetConclusion(val string) {
+	s.Conclusion = val
+}
+
+// SetComment sets the value of Comment.
+func (s *ControlSignOffCreate) SetComment(val string) {
+	s.Comment = val
+}
+
+// ControlSignOffHeaders wraps ControlSignOff with response headers.
+type ControlSignOffHeaders struct {
+	ETag               OptString
+	IdempotentReplayed OptBool
+	Response           ControlSignOff
+}
+
+// GetETag returns the value of ETag.
+func (s *ControlSignOffHeaders) GetETag() OptString {
+	return s.ETag
+}
+
+// GetIdempotentReplayed returns the value of IdempotentReplayed.
+func (s *ControlSignOffHeaders) GetIdempotentReplayed() OptBool {
+	return s.IdempotentReplayed
+}
+
+// GetResponse returns the value of Response.
+func (s *ControlSignOffHeaders) GetResponse() ControlSignOff {
+	return s.Response
+}
+
+// SetETag sets the value of ETag.
+func (s *ControlSignOffHeaders) SetETag(val OptString) {
+	s.ETag = val
+}
+
+// SetIdempotentReplayed sets the value of IdempotentReplayed.
+func (s *ControlSignOffHeaders) SetIdempotentReplayed(val OptBool) {
+	s.IdempotentReplayed = val
+}
+
+// SetResponse sets the value of Response.
+func (s *ControlSignOffHeaders) SetResponse(val ControlSignOff) {
+	s.Response = val
+}
+
+func (*ControlSignOffHeaders) createControlSignOffRes()   {}
+func (*ControlSignOffHeaders) withdrawControlSignOffRes() {}
+
+// One page of a control's sign-offs.
+// Ref: #/components/schemas/ControlSignOffPage
+type ControlSignOffPage struct {
+	// The sign-offs on this page.
+	Items []ControlSignOff `json:"items"`
+	// Opaque cursor for the next page; absent on the last page.
+	NextPageToken OptString `json:"next_page_token"`
+}
+
+// GetItems returns the value of Items.
+func (s *ControlSignOffPage) GetItems() []ControlSignOff {
+	return s.Items
+}
+
+// GetNextPageToken returns the value of NextPageToken.
+func (s *ControlSignOffPage) GetNextPageToken() OptString {
+	return s.NextPageToken
+}
+
+// SetItems sets the value of Items.
+func (s *ControlSignOffPage) SetItems(val []ControlSignOff) {
+	s.Items = val
+}
+
+// SetNextPageToken sets the value of NextPageToken.
+func (s *ControlSignOffPage) SetNextPageToken(val OptString) {
+	s.NextPageToken = val
+}
+
+func (*ControlSignOffPage) listControlSignOffsRes() {}
+
+// Withdraw a control's sign-off.
+// Ref: #/components/schemas/ControlSignOffWithdrawal
+type ControlSignOffWithdrawal struct {
+	// Why the sign-off is withdrawn.
+	Reason string `json:"reason"`
+}
+
+// GetReason returns the value of Reason.
+func (s *ControlSignOffWithdrawal) GetReason() string {
+	return s.Reason
+}
+
+// SetReason sets the value of Reason.
+func (s *ControlSignOffWithdrawal) SetReason(val string) {
+	s.Reason = val
+}
 
 // The result of testing a control once (grc, ADR-0078 §3). It is never changed.
 // Ref: #/components/schemas/ControlTest
@@ -37993,6 +38379,26 @@ type CreateControlPreconditionRequired Problem
 
 func (*CreateControlPreconditionRequired) createControlRes() {}
 
+type CreateControlSignOffBadRequest Problem
+
+func (*CreateControlSignOffBadRequest) createControlSignOffRes() {}
+
+type CreateControlSignOffForbidden Problem
+
+func (*CreateControlSignOffForbidden) createControlSignOffRes() {}
+
+type CreateControlSignOffNotFound Problem
+
+func (*CreateControlSignOffNotFound) createControlSignOffRes() {}
+
+type CreateControlSignOffPreconditionRequired Problem
+
+func (*CreateControlSignOffPreconditionRequired) createControlSignOffRes() {}
+
+type CreateControlSignOffUnprocessableEntity Problem
+
+func (*CreateControlSignOffUnprocessableEntity) createControlSignOffRes() {}
+
 type CreateControlTestBadRequest Problem
 
 func (*CreateControlTestBadRequest) createControlTestRes() {}
@@ -38461,6 +38867,31 @@ func (*CreateInternalOrderBudgetChangePreconditionRequired) createInternalOrderB
 type CreateInternalOrderBudgetChangeUnprocessableEntity Problem
 
 func (*CreateInternalOrderBudgetChangeUnprocessableEntity) createInternalOrderBudgetChangeRes() {}
+
+type CreateInternalOrderBudgetTransferBadRequest Problem
+
+func (*CreateInternalOrderBudgetTransferBadRequest) createInternalOrderBudgetTransferRes() {}
+
+type CreateInternalOrderBudgetTransferForbidden Problem
+
+func (*CreateInternalOrderBudgetTransferForbidden) createInternalOrderBudgetTransferRes() {}
+
+type CreateInternalOrderBudgetTransferNotFound Problem
+
+func (*CreateInternalOrderBudgetTransferNotFound) createInternalOrderBudgetTransferRes() {}
+
+type CreateInternalOrderBudgetTransferPreconditionFailed Problem
+
+func (*CreateInternalOrderBudgetTransferPreconditionFailed) createInternalOrderBudgetTransferRes() {}
+
+type CreateInternalOrderBudgetTransferPreconditionRequired Problem
+
+func (*CreateInternalOrderBudgetTransferPreconditionRequired) createInternalOrderBudgetTransferRes() {
+}
+
+type CreateInternalOrderBudgetTransferUnprocessableEntity Problem
+
+func (*CreateInternalOrderBudgetTransferUnprocessableEntity) createInternalOrderBudgetTransferRes() {}
 
 type CreateInternalOrderForbidden Problem
 
@@ -67705,7 +68136,7 @@ type InternalOrderAnnualBudget struct {
 	FiscalYear int32 `json:"fiscal_year"`
 	// The year's budget, zero or more; zero for a year in which the order has an actual but no budget of
 	// its own. The year's current budget: its original with the year's supplements added and its returns
-	// taken off (T60o).
+	// taken off (T60o), and its transfers in added and its transfers out taken off (T60r).
 	Budget Money `json:"budget"`
 	// The year's original budget (T60o): the value `PATCH /v1/internal-orders/{id}/budget` last gave the
 	// year in `annual_budgets`, from which the year's `supplements` and `returns` count; zero for a year a
@@ -67716,6 +68147,12 @@ type InternalOrderAnnualBudget struct {
 	Supplements Money `json:"supplements"`
 	// What the year's returns took off since its original was given (T60o); zero without any.
 	Returns Money `json:"returns"`
+	// What transfers of the year's budget from other orders added since its original was given (T60r);
+	// zero without any.
+	TransfersIn Money `json:"transfers_in"`
+	// What transfers of the year's budget to other orders took off since its original was given (T60r);
+	// zero without any.
+	TransfersOut Money `json:"transfers_out"`
 	// The order's actual costs in the fiscal year: the debits less the credits of the leading ledger's
 	// journal lines of the year that name the order.
 	Actual Money `json:"actual"`
@@ -67756,6 +68193,16 @@ func (s *InternalOrderAnnualBudget) GetSupplements() Money {
 // GetReturns returns the value of Returns.
 func (s *InternalOrderAnnualBudget) GetReturns() Money {
 	return s.Returns
+}
+
+// GetTransfersIn returns the value of TransfersIn.
+func (s *InternalOrderAnnualBudget) GetTransfersIn() Money {
+	return s.TransfersIn
+}
+
+// GetTransfersOut returns the value of TransfersOut.
+func (s *InternalOrderAnnualBudget) GetTransfersOut() Money {
+	return s.TransfersOut
 }
 
 // GetActual returns the value of Actual.
@@ -67806,6 +68253,16 @@ func (s *InternalOrderAnnualBudget) SetSupplements(val Money) {
 // SetReturns sets the value of Returns.
 func (s *InternalOrderAnnualBudget) SetReturns(val Money) {
 	s.Returns = val
+}
+
+// SetTransfersIn sets the value of TransfersIn.
+func (s *InternalOrderAnnualBudget) SetTransfersIn(val Money) {
+	s.TransfersIn = val
+}
+
+// SetTransfersOut sets the value of TransfersOut.
+func (s *InternalOrderAnnualBudget) SetTransfersOut(val Money) {
+	s.TransfersOut = val
 }
 
 // SetActual sets the value of Actual.
@@ -68175,11 +68632,13 @@ type InternalOrderBudget struct {
 	// change.
 	Version int32 `json:"version"`
 	// The budget: one overall amount for the order, zero or more; the current budget, its original with
-	// the supplements added and the returns taken off (T60o). Absent while it was never set.
+	// the supplements added and the returns taken off (T60o), and the transfers in added and the transfers
+	// out taken off (T60r). Absent while it was never set.
 	Budget OptMoney `json:"budget"`
 	// The original budget (T60o): the overall amount `PATCH /v1/internal-orders/{id}/budget` last entered,
-	// from which `supplements` and `returns` count; `budget` is `original` plus `supplements` less
-	// `returns`. Absent while the budget was never set.
+	// from which `supplements`, `returns`, `transfers_in` and `transfers_out` count; `budget` is
+	// `original` plus `supplements` less `returns` plus `transfers_in` less `transfers_out`. Absent while
+	// the budget was never set.
 	Original OptMoney `json:"original"`
 	// What the supplements since the original was entered added to the overall budget (T60o), those of the
 	// overall budget and those of a fiscal year's, which raise it too; zero without any. Absent while the
@@ -68189,6 +68648,13 @@ type InternalOrderBudget struct {
 	// overall budget and those of a fiscal year's, which lower it too; zero without any. Absent while the
 	// budget was never set.
 	Returns OptMoney `json:"returns"`
+	// What transfers from other orders (`POST /v1/internal-orders/{id}/budget-transfers` naming this order
+	// as the receiver, T60r) added to the overall budget since the original was entered, of the overall
+	// budget and of a fiscal year's; zero without any. Absent while the budget was never set.
+	TransfersIn OptMoney `json:"transfers_in"`
+	// What transfers to other orders (T60r) took off the overall budget since the original was entered, of
+	// the overall budget and of a fiscal year's; zero without any. Absent while the budget was never set.
+	TransfersOut OptMoney `json:"transfers_out"`
 	// The order's actual costs: the debits less the credits of the leading ledger's journal lines that
 	// name the order, over every fiscal year. Negative when the credits exceed the debits.
 	Actual Money `json:"actual"`
@@ -68263,6 +68729,16 @@ func (s *InternalOrderBudget) GetSupplements() OptMoney {
 // GetReturns returns the value of Returns.
 func (s *InternalOrderBudget) GetReturns() OptMoney {
 	return s.Returns
+}
+
+// GetTransfersIn returns the value of TransfersIn.
+func (s *InternalOrderBudget) GetTransfersIn() OptMoney {
+	return s.TransfersIn
+}
+
+// GetTransfersOut returns the value of TransfersOut.
+func (s *InternalOrderBudget) GetTransfersOut() OptMoney {
+	return s.TransfersOut
 }
 
 // GetActual returns the value of Actual.
@@ -68355,6 +68831,16 @@ func (s *InternalOrderBudget) SetReturns(val OptMoney) {
 	s.Returns = val
 }
 
+// SetTransfersIn sets the value of TransfersIn.
+func (s *InternalOrderBudget) SetTransfersIn(val OptMoney) {
+	s.TransfersIn = val
+}
+
+// SetTransfersOut sets the value of TransfersOut.
+func (s *InternalOrderBudget) SetTransfersOut(val OptMoney) {
+	s.TransfersOut = val
+}
+
 // SetActual sets the value of Actual.
 func (s *InternalOrderBudget) SetActual(val Money) {
 	s.Actual = val
@@ -68412,27 +68898,40 @@ type InternalOrderBudgetChange struct {
 	// `original` (T60o: a change by `PATCH /v1/internal-orders/{id}/budget`, which enters or replaces the
 	// original budget, its annual budgets or its availability control alone), `supplement` or `return`
 	// (`POST /v1/internal-orders/{id}/budget-changes`, of the overall budget or, with `fiscal_year`, of a
-	// year's). `set` is a `PATCH`'s change made before T60o, which the budget's read counts as `original`
-	// does; the history is never rewritten. Open enumeration: clients must accept and preserve values not
-	// listed here; values may be added within /v1.
+	// year's), `transfer_out` or `transfer_in` (T60r: the sending or the receiving order's side of
+	// `POST /v1/internal-orders/{id}/budget-transfers`, naming `transfer_id` and the other order). `set`
+	// is a `PATCH`'s change made before T60o, which the budget's read counts as `original` does; the
+	// history is never rewritten. Open enumeration: clients must accept and preserve values not listed
+	// here; values may be added within /v1.
 	Kind string `json:"kind"`
-	// The fiscal year whose budget a supplement or return changed (T60o), besides the overall budget.
-	// Absent for a change of the overall budget alone and for an `original` or `set` change.
+	// The fiscal year whose budget a supplement, return or transfer changed (T60o, T60r), besides the
+	// overall budget. Absent for a change of the overall budget alone and for an `original` or `set`
+	// change.
 	FiscalYear OptInt32 `json:"fiscal_year"`
+	// The transfer a `transfer_out` or `transfer_in` change is a side of (T60r), the same on the other
+	// order's change. Absent on every other change.
+	TransferID OptUUID `json:"transfer_id"`
+	// The other order of a transfer (T60r): the receiver of a `transfer_out`, the sender of a
+	// `transfer_in` (`GET /v1/internal-orders/{id}`). Absent on every other change.
+	CounterpartInternalOrderID OptUUID `json:"counterpart_internal_order_id"`
+	// The other order's code, present exactly with `counterpart_internal_order_id`.
+	CounterpartInternalOrderCode OptString `json:"counterpart_internal_order_code"`
 	// The budget before the change, in the legal entity's local currency. Absent when the order had none.
 	BudgetBefore OptMoney `json:"budget_before"`
 	// The budget after the change.
 	Budget Money `json:"budget"`
 	// How much the overall budget moved: the budget after less the budget before (the whole budget when
-	// there was none); positive for a supplement, negative for a return, zero when only the availability
-	// control changed. A fiscal year's supplement or return moves its year's budget by the same amount.
+	// there was none); positive for a supplement or a transfer in, negative for a return or a transfer
+	// out, zero when only the availability control changed. A fiscal year's supplement, return or transfer
+	// moves its year's budget by the same amount.
 	Change Money `json:"change"`
 	// The availability control after the change. Absent when the budget had none.
 	AvailabilityControl OptInternalOrderAvailabilityControl `json:"availability_control"`
 	// The budget per fiscal year after the change (T60m), in fiscal year order. Absent when the budget had
 	// none after it.
 	AnnualBudgets []InternalOrderAnnualBudgetValue `json:"annual_budgets"`
-	// Why the budget changed, as the supplement or return gave it. Absent on a change without one.
+	// Why the budget changed, as the supplement, return or transfer gave it (a transfer's on both of its
+	// changes). Absent on a change without one.
 	Text OptString `json:"text"`
 	// When the change was made (UTC).
 	CreatedAt time.Time `json:"created_at"`
@@ -68463,6 +68962,21 @@ func (s *InternalOrderBudgetChange) GetKind() string {
 // GetFiscalYear returns the value of FiscalYear.
 func (s *InternalOrderBudgetChange) GetFiscalYear() OptInt32 {
 	return s.FiscalYear
+}
+
+// GetTransferID returns the value of TransferID.
+func (s *InternalOrderBudgetChange) GetTransferID() OptUUID {
+	return s.TransferID
+}
+
+// GetCounterpartInternalOrderID returns the value of CounterpartInternalOrderID.
+func (s *InternalOrderBudgetChange) GetCounterpartInternalOrderID() OptUUID {
+	return s.CounterpartInternalOrderID
+}
+
+// GetCounterpartInternalOrderCode returns the value of CounterpartInternalOrderCode.
+func (s *InternalOrderBudgetChange) GetCounterpartInternalOrderCode() OptString {
+	return s.CounterpartInternalOrderCode
 }
 
 // GetBudgetBefore returns the value of BudgetBefore.
@@ -68528,6 +69042,21 @@ func (s *InternalOrderBudgetChange) SetKind(val string) {
 // SetFiscalYear sets the value of FiscalYear.
 func (s *InternalOrderBudgetChange) SetFiscalYear(val OptInt32) {
 	s.FiscalYear = val
+}
+
+// SetTransferID sets the value of TransferID.
+func (s *InternalOrderBudgetChange) SetTransferID(val OptUUID) {
+	s.TransferID = val
+}
+
+// SetCounterpartInternalOrderID sets the value of CounterpartInternalOrderID.
+func (s *InternalOrderBudgetChange) SetCounterpartInternalOrderID(val OptUUID) {
+	s.CounterpartInternalOrderID = val
+}
+
+// SetCounterpartInternalOrderCode sets the value of CounterpartInternalOrderCode.
+func (s *InternalOrderBudgetChange) SetCounterpartInternalOrderCode(val OptString) {
+	s.CounterpartInternalOrderCode = val
 }
 
 // SetBudgetBefore sets the value of BudgetBefore.
@@ -68740,6 +69269,133 @@ func (s *InternalOrderBudgetHeaders) SetResponse(val InternalOrderBudget) {
 }
 
 func (*InternalOrderBudgetHeaders) getInternalOrderBudgetRes() {}
+
+// A transfer of budget between two internal orders of one legal entity (T60r): the change of each
+// order's budget it made.
+// Ref: #/components/schemas/InternalOrderBudgetTransfer
+type InternalOrderBudgetTransfer struct {
+	// The sending order's change, of kind `transfer_out`: its budget's new version.
+	Sending InternalOrderBudgetChange `json:"sending"`
+	// The receiving order's change, of kind `transfer_in`: its budget's new version.
+	Receiving InternalOrderBudgetChange `json:"receiving"`
+}
+
+// GetSending returns the value of Sending.
+func (s *InternalOrderBudgetTransfer) GetSending() InternalOrderBudgetChange {
+	return s.Sending
+}
+
+// GetReceiving returns the value of Receiving.
+func (s *InternalOrderBudgetTransfer) GetReceiving() InternalOrderBudgetChange {
+	return s.Receiving
+}
+
+// SetSending sets the value of Sending.
+func (s *InternalOrderBudgetTransfer) SetSending(val InternalOrderBudgetChange) {
+	s.Sending = val
+}
+
+// SetReceiving sets the value of Receiving.
+func (s *InternalOrderBudgetTransfer) SetReceiving(val InternalOrderBudgetChange) {
+	s.Receiving = val
+}
+
+// A transfer of an amount of the order's budget, overall or of one fiscal year's, to another order of
+// its legal entity (T60r).
+// Ref: #/components/schemas/InternalOrderBudgetTransferCreate
+type InternalOrderBudgetTransferCreate struct {
+	// The order that receives the amount: another order of the sending order's legal entity
+	// (`GET /v1/internal-orders/{id}`).
+	ReceivingInternalOrderID uuid.UUID `json:"receiving_internal_order_id"`
+	// The fiscal year whose budget is transferred, as the company's fiscal year variant numbers it: the
+	// sender's year's budget and the receiver's of the same year move by the amount, and each overall
+	// budget with it. Only for budgets that both have annual budgets (409
+	// `controlling.order_budget_annual_missing`). Absent: the overall budgets alone.
+	FiscalYear OptInt32 `json:"fiscal_year"`
+	// The amount transferred, positive, in the legal entity's local currency.
+	Amount Money `json:"amount"`
+	// Why the budget is transferred, kept with both changes.
+	Text OptString `json:"text"`
+}
+
+// GetReceivingInternalOrderID returns the value of ReceivingInternalOrderID.
+func (s *InternalOrderBudgetTransferCreate) GetReceivingInternalOrderID() uuid.UUID {
+	return s.ReceivingInternalOrderID
+}
+
+// GetFiscalYear returns the value of FiscalYear.
+func (s *InternalOrderBudgetTransferCreate) GetFiscalYear() OptInt32 {
+	return s.FiscalYear
+}
+
+// GetAmount returns the value of Amount.
+func (s *InternalOrderBudgetTransferCreate) GetAmount() Money {
+	return s.Amount
+}
+
+// GetText returns the value of Text.
+func (s *InternalOrderBudgetTransferCreate) GetText() OptString {
+	return s.Text
+}
+
+// SetReceivingInternalOrderID sets the value of ReceivingInternalOrderID.
+func (s *InternalOrderBudgetTransferCreate) SetReceivingInternalOrderID(val uuid.UUID) {
+	s.ReceivingInternalOrderID = val
+}
+
+// SetFiscalYear sets the value of FiscalYear.
+func (s *InternalOrderBudgetTransferCreate) SetFiscalYear(val OptInt32) {
+	s.FiscalYear = val
+}
+
+// SetAmount sets the value of Amount.
+func (s *InternalOrderBudgetTransferCreate) SetAmount(val Money) {
+	s.Amount = val
+}
+
+// SetText sets the value of Text.
+func (s *InternalOrderBudgetTransferCreate) SetText(val OptString) {
+	s.Text = val
+}
+
+// InternalOrderBudgetTransferHeaders wraps InternalOrderBudgetTransfer with response headers.
+type InternalOrderBudgetTransferHeaders struct {
+	ETag               OptString
+	IdempotentReplayed OptBool
+	Response           InternalOrderBudgetTransfer
+}
+
+// GetETag returns the value of ETag.
+func (s *InternalOrderBudgetTransferHeaders) GetETag() OptString {
+	return s.ETag
+}
+
+// GetIdempotentReplayed returns the value of IdempotentReplayed.
+func (s *InternalOrderBudgetTransferHeaders) GetIdempotentReplayed() OptBool {
+	return s.IdempotentReplayed
+}
+
+// GetResponse returns the value of Response.
+func (s *InternalOrderBudgetTransferHeaders) GetResponse() InternalOrderBudgetTransfer {
+	return s.Response
+}
+
+// SetETag sets the value of ETag.
+func (s *InternalOrderBudgetTransferHeaders) SetETag(val OptString) {
+	s.ETag = val
+}
+
+// SetIdempotentReplayed sets the value of IdempotentReplayed.
+func (s *InternalOrderBudgetTransferHeaders) SetIdempotentReplayed(val OptBool) {
+	s.IdempotentReplayed = val
+}
+
+// SetResponse sets the value of Response.
+func (s *InternalOrderBudgetTransferHeaders) SetResponse(val InternalOrderBudgetTransfer) {
+	s.Response = val
+}
+
+func (*InternalOrderBudgetTransferHeaders) createInternalOrderBudgetTransferRes() {}
 
 // The budget an internal order is given, its availability control, its annual budgets, or any of them
 // (a merge patch of its budget: `budget`, `availability_control` and `annual_budgets` are each
@@ -76867,6 +77523,18 @@ func (*ListContractsBadRequest) listContractsRes() {}
 type ListContractsForbidden Problem
 
 func (*ListContractsForbidden) listContractsRes() {}
+
+type ListControlSignOffsBadRequest Problem
+
+func (*ListControlSignOffsBadRequest) listControlSignOffsRes() {}
+
+type ListControlSignOffsForbidden Problem
+
+func (*ListControlSignOffsForbidden) listControlSignOffsRes() {}
+
+type ListControlSignOffsNotFound Problem
+
+func (*ListControlSignOffsNotFound) listControlSignOffsRes() {}
 
 type ListControlTestsBadRequest Problem
 
@@ -91066,6 +91734,52 @@ func (o OptConsolidationRunProblem) Get() (v ConsolidationRunProblem, ok bool) {
 
 // Or returns value if set, or given parameter if does not.
 func (o OptConsolidationRunProblem) Or(d ConsolidationRunProblem) ConsolidationRunProblem {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewOptControlSignOff returns new OptControlSignOff with value set to v.
+func NewOptControlSignOff(v ControlSignOff) OptControlSignOff {
+	return OptControlSignOff{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptControlSignOff is optional ControlSignOff.
+type OptControlSignOff struct {
+	Value ControlSignOff
+	Set   bool
+}
+
+// IsSet returns true if OptControlSignOff was set.
+func (o OptControlSignOff) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptControlSignOff) Reset() {
+	var v ControlSignOff
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptControlSignOff) SetTo(v ControlSignOff) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptControlSignOff) Get() (v ControlSignOff, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptControlSignOff) Or(d ControlSignOff) ControlSignOff {
 	if v, ok := o.Get(); ok {
 		return v
 	}
@@ -129189,6 +129903,7 @@ func (*ServiceUnavailableHeaders) createForecastVarianceCommentRes()         {}
 func (*ServiceUnavailableHeaders) createGrIrClearingRes()                    {}
 func (*ServiceUnavailableHeaders) createHierarchyRes()                       {}
 func (*ServiceUnavailableHeaders) createInternalOrderBudgetChangeRes()       {}
+func (*ServiceUnavailableHeaders) createInternalOrderBudgetTransferRes()     {}
 func (*ServiceUnavailableHeaders) createInternalOrderRes()                   {}
 func (*ServiceUnavailableHeaders) createLegalEntityRes()                     {}
 func (*ServiceUnavailableHeaders) createMemoRecordRes()                      {}
@@ -137656,6 +138371,7 @@ func (*TooManyRequestsHeaders) createConsolidationRunRes()                      
 func (*TooManyRequestsHeaders) createContractRes()                              {}
 func (*TooManyRequestsHeaders) createControlLinkRes()                           {}
 func (*TooManyRequestsHeaders) createControlRes()                               {}
+func (*TooManyRequestsHeaders) createControlSignOffRes()                        {}
 func (*TooManyRequestsHeaders) createControlTestRes()                           {}
 func (*TooManyRequestsHeaders) createCostCenterRes()                            {}
 func (*TooManyRequestsHeaders) createCreditLimitRes()                           {}
@@ -137679,6 +138395,7 @@ func (*TooManyRequestsHeaders) createHierarchyRes()                             
 func (*TooManyRequestsHeaders) createIncomingPaymentRes()                       {}
 func (*TooManyRequestsHeaders) createIntercompanyBillingRes()                   {}
 func (*TooManyRequestsHeaders) createInternalOrderBudgetChangeRes()             {}
+func (*TooManyRequestsHeaders) createInternalOrderBudgetTransferRes()           {}
 func (*TooManyRequestsHeaders) createInternalOrderRes()                         {}
 func (*TooManyRequestsHeaders) createLeaseContractRes()                         {}
 func (*TooManyRequestsHeaders) createLeaseRunRes()                              {}
@@ -137990,6 +138707,7 @@ func (*TooManyRequestsHeaders) listConsolidationEntriesRes()                    
 func (*TooManyRequestsHeaders) listConsolidationGroupsRes()                     {}
 func (*TooManyRequestsHeaders) listConsolidationRunsRes()                       {}
 func (*TooManyRequestsHeaders) listContractsRes()                               {}
+func (*TooManyRequestsHeaders) listControlSignOffsRes()                         {}
 func (*TooManyRequestsHeaders) listControlTestsRes()                            {}
 func (*TooManyRequestsHeaders) listControlsRes()                                {}
 func (*TooManyRequestsHeaders) listCostCenterBalancesRes()                      {}
@@ -138305,6 +139023,7 @@ func (*TooManyRequestsHeaders) updateYearCloseTaskRes()                         
 func (*TooManyRequestsHeaders) uploadMemoRecordsRes()                           {}
 func (*TooManyRequestsHeaders) verifyAuditChainRes()                            {}
 func (*TooManyRequestsHeaders) withdrawChangeRequestRes()                       {}
+func (*TooManyRequestsHeaders) withdrawControlSignOffRes()                      {}
 func (*TooManyRequestsHeaders) withdrawOutgoingEInvoiceTaxDataRes()             {}
 func (*TooManyRequestsHeaders) withdrawTaxReturnRes()                           {}
 
@@ -138700,6 +139419,7 @@ func (*UnauthorizedHeaders) createConsolidationRunRes()                      {}
 func (*UnauthorizedHeaders) createContractRes()                              {}
 func (*UnauthorizedHeaders) createControlLinkRes()                           {}
 func (*UnauthorizedHeaders) createControlRes()                               {}
+func (*UnauthorizedHeaders) createControlSignOffRes()                        {}
 func (*UnauthorizedHeaders) createControlTestRes()                           {}
 func (*UnauthorizedHeaders) createCostCenterRes()                            {}
 func (*UnauthorizedHeaders) createCreditLimitRes()                           {}
@@ -138723,6 +139443,7 @@ func (*UnauthorizedHeaders) createHierarchyRes()                             {}
 func (*UnauthorizedHeaders) createIncomingPaymentRes()                       {}
 func (*UnauthorizedHeaders) createIntercompanyBillingRes()                   {}
 func (*UnauthorizedHeaders) createInternalOrderBudgetChangeRes()             {}
+func (*UnauthorizedHeaders) createInternalOrderBudgetTransferRes()           {}
 func (*UnauthorizedHeaders) createInternalOrderRes()                         {}
 func (*UnauthorizedHeaders) createLeaseContractRes()                         {}
 func (*UnauthorizedHeaders) createLeaseRunRes()                              {}
@@ -139034,6 +139755,7 @@ func (*UnauthorizedHeaders) listConsolidationEntriesRes()                    {}
 func (*UnauthorizedHeaders) listConsolidationGroupsRes()                     {}
 func (*UnauthorizedHeaders) listConsolidationRunsRes()                       {}
 func (*UnauthorizedHeaders) listContractsRes()                               {}
+func (*UnauthorizedHeaders) listControlSignOffsRes()                         {}
 func (*UnauthorizedHeaders) listControlTestsRes()                            {}
 func (*UnauthorizedHeaders) listControlsRes()                                {}
 func (*UnauthorizedHeaders) listCostCenterBalancesRes()                      {}
@@ -139349,6 +140071,7 @@ func (*UnauthorizedHeaders) updateYearCloseTaskRes()                         {}
 func (*UnauthorizedHeaders) uploadMemoRecordsRes()                           {}
 func (*UnauthorizedHeaders) verifyAuditChainRes()                            {}
 func (*UnauthorizedHeaders) withdrawChangeRequestRes()                       {}
+func (*UnauthorizedHeaders) withdrawControlSignOffRes()                      {}
 func (*UnauthorizedHeaders) withdrawOutgoingEInvoiceTaxDataRes()             {}
 func (*UnauthorizedHeaders) withdrawTaxReturnRes()                           {}
 
@@ -143762,6 +144485,30 @@ func (*WithdrawChangeRequestPreconditionRequired) withdrawChangeRequestRes() {}
 type WithdrawChangeRequestUnprocessableEntity Problem
 
 func (*WithdrawChangeRequestUnprocessableEntity) withdrawChangeRequestRes() {}
+
+type WithdrawControlSignOffBadRequest Problem
+
+func (*WithdrawControlSignOffBadRequest) withdrawControlSignOffRes() {}
+
+type WithdrawControlSignOffForbidden Problem
+
+func (*WithdrawControlSignOffForbidden) withdrawControlSignOffRes() {}
+
+type WithdrawControlSignOffNotFound Problem
+
+func (*WithdrawControlSignOffNotFound) withdrawControlSignOffRes() {}
+
+type WithdrawControlSignOffPreconditionFailed Problem
+
+func (*WithdrawControlSignOffPreconditionFailed) withdrawControlSignOffRes() {}
+
+type WithdrawControlSignOffPreconditionRequired Problem
+
+func (*WithdrawControlSignOffPreconditionRequired) withdrawControlSignOffRes() {}
+
+type WithdrawControlSignOffUnprocessableEntity Problem
+
+func (*WithdrawControlSignOffUnprocessableEntity) withdrawControlSignOffRes() {}
 
 type WithdrawOutgoingEInvoiceTaxDataBadRequest Problem
 

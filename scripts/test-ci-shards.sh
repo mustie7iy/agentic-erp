@@ -226,21 +226,25 @@ mv "$work/profiles/shard-3.profile" "$work/profiles/kept"
 refuses "a shard whose profile is missing fails the gate" "no profile at $work/profiles/shard-3.profile" gate
 refuses "the gate needs the profiles' directory" "COVERAGE_DIR" shards gate
 
-# The race runs of the whole suite outside the shards, the full form of
-# scripts/ci-local.sh and weekly.yml's shuffle job, hold the walkthrough
-# as the plan's ONCE does: the suite three times without it, then it once.
-for f in scripts/ci-local.sh .github/workflows/weekly.yml; do
-  is "$f: one run of three, without the walkthrough" "$(grep -F -- '-count=3' "$root/$f" | grep -cF -- "-skip '^TestWalkthrough\$' ./...")" 1
-  is "$f: no other run of three" "$(grep -cF -- '-count=3' "$root/$f")" 1
-  is "$f: the walkthrough once" "$(grep -F -- '-race -shuffle=on -count=1' "$root/$f" | grep -cF -- "-run '^TestWalkthrough\$' ./cmd/erp")" 1
-done
+# The race run of the whole suite outside the shards, the full form of
+# scripts/ci-local.sh, holds the walkthrough as the plan's ONCE does: the
+# suite three times without it, then it once.
+f=scripts/ci-local.sh
+is "$f: one run of three, without the walkthrough" "$(grep -F -- '-count=3' "$root/$f" | grep -cF -- "-skip '^TestWalkthrough\$' ./...")" 1
+is "$f: no other run of three" "$(grep -cF -- '-count=3' "$root/$f")" 1
+is "$f: the walkthrough once" "$(grep -F -- '-race -shuffle=on -count=1' "$root/$f" | grep -cF -- "-run '^TestWalkthrough\$' ./cmd/erp")" 1
 # ci-local.sh: both in the full form's branch, where the race step was.
 is "ci-local.sh: the run of three and the walkthrough once in the full form" \
   "$(awk '/^if \[ "\$form" = full \]; then$/ { f = 1; next } f && /^else$/ { exit } f && /-race -shuffle=on -count=[13] / { n++ } END { print n + 0 }' "$root/scripts/ci-local.sh")" 2
-# weekly.yml: the walkthrough's step runs after a failed suite too, as it
-# did when it was part of it.
-is "weekly.yml: the walkthrough after a failed suite too" \
-  "$(grep -A1 -F -- '- name: The walkthrough, once' "$root/.github/workflows/weekly.yml" | grep -cF 'if: ${{ !cancelled() }}')" 1
+# weekly.yml's shuffle job runs the race plan's shards as ci.yml's race
+# jobs do, and so the walkthrough once by ONCE: no go test of its own runs
+# the suite in one job (which outgrew its limit, run 46734386661), and its
+# matrix is the plan's, checked first.
+wf="$root/.github/workflows/weekly.yml"
+is "weekly.yml: the shuffle job runs a shard of the race plan" "$(grep -cF -- './scripts/ci-shards.sh run race "$SHARD"' "$wf")" 1
+is "weekly.yml: no go test of its own" "$(grep -cE -- '^[[:space:]]*(run: )?go test ' "$wf")" 0
+is "weekly.yml: the shards are checked" "$(grep -cF -- './scripts/ci-shards.sh check' "$wf")" 1
+is "weekly.yml: the shuffle job's matrix is the race plan" "$(grep -cF -- 'shard: ${{ fromJSON(needs.shuffle-shards.outputs.race) }}' "$wf")" 1
 
 refuses "a mode the plan does not know" "plan race\|coverage" shards plan fast
 refuses "no command" "usage: ci-shards.sh" shards

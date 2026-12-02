@@ -20,8 +20,8 @@ import (
 type Source struct {
 	API *apitools.Client
 	// Datasets are the fact tables to build (gl_lines, po_lines,
-	// ap_invoices, spend_lines, sales_lines, plan_lines, stock_values,
-	// stock_quantities): a query needs
+	// ap_invoices, spend_lines, sales_lines, open_orders, plan_lines,
+	// stock_values, stock_quantities): a query needs
 	// only its metrics', and reads nothing it does not need, so a
 	// permission another fact type needs does not refuse it. Nil builds
 	// every one.
@@ -83,6 +83,10 @@ var FactDatasets = []FactDataset{
 	{"gl_lines", "ledger.entry.read"}, {"po_lines", "procurement.order.read"}, {"ap_invoices", "payables.invoice.read"},
 	{spendLines, "payables.invoice.read"}, {spendLines, "procurement.order.read"}, {spendLines, "procurement.contract.read"},
 	{spendLines, "ledger.cost_center.read"}, {salesLines, "sales.order.read"}, {salesLines, "sales.billing.read"},
+	// The open orders are the confirmed orders' items, judged by the
+	// company's date (ADR-0044 As built, open orders), which
+	// tenancy.org.read reads.
+	{openOrders, "sales.order.read"},
 	{cashActuals, "cash.forecast.read"}, {cashSnapshots, "cash.forecast.read"}, {cashAccuracy, "cash.forecast.read"},
 	// The plans are read with their categories and lines' permission, and
 	// dated by the company's fiscal periods (T56i3).
@@ -104,9 +108,11 @@ func (s Source) builds(dataset string) bool {
 // alone needs no partner.supplier.read (product owner 2026-11-02: supplier
 // names only with that permission). The sales lines name customers, whose
 // names that list shows under the same permission: there is no customer
-// read permission (ADR-0044, the query endpoint; As built T91a).
+// read permission (ADR-0044, the query endpoint; As built T91a). The open
+// orders name them too.
 func (s Source) namesPartners() bool {
-	return s.builds("gl_lines") || s.builds("po_lines") || s.builds("ap_invoices") || s.builds(spendLines) || s.builds(salesLines)
+	return s.builds("gl_lines") || s.builds("po_lines") || s.builds("ap_invoices") || s.builds(spendLines) || s.builds(salesLines) ||
+		s.builds(openOrders)
 }
 
 // namesCenters reports whether it reads the centers' names and nodes,

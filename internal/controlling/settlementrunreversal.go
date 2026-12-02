@@ -249,9 +249,7 @@ func (e *Endpoints) holdForReversal(ctx context.Context, tx pgx.Tx, batch []sett
 	if err := e.Postings.LockEntries(ctx, entries); err != nil {
 		return fmt.Errorf("controlling: lock the entries of %d settlements: %w", len(entries), err)
 	}
-	rows, _ := tx.Query(ctx, `SELECT o.id FROM controlling.internal_order o WHERE o.id = ANY($1) ORDER BY o.id FOR UPDATE OF o`, orders)
-	_, err := pgx.CollectRows(rows, pgx.RowTo[uuid.UUID])
-	return errs.Wrapf(err, "controlling: lock %d orders", len(orders))
+	return lockOrders(ctx, tx, orders)
 }
 
 // reverseInRun reverses one settlement of a run under a savepoint, as

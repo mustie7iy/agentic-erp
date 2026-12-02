@@ -1880,6 +1880,122 @@ settlement profile, statistical orders), and the settlement run's
 selection by order type, now possible since orders carry a type (in
 "later: order settlement variants").
 
+### T60r: a budget transferred between internal orders (migrations 000543, 000544)
+An item of the leaf "later: order budget variants" ("transfers of a
+budget between orders"; plan-depth-1 §T60h, Later). SAP S/4HANA is the
+reference, stated from memory for the specialist to confirm: an order's
+budget can be transferred to another order, the sender's budget lowered
+and the receiver's raised by the amount in one document, overall or for
+a fiscal year, and the budget report shows transfers as their own value
+types beside supplements and returns.
+- **No new money rule.** The sender gives the amount by T60h's and T60o's
+  return rule, reused as it is (`moved`, `returned`, `returnedFromYear`):
+  never below the order's actual costs over every year, nor below its
+  annual budgets' total for a transfer of the overall budget alone, nor a
+  year's budget below the order's actual costs in that fiscal year (409
+  `controlling.order_budget_return_too_large`, its text saying "may be
+  transferred"). The receiver takes it by the supplement rule: the
+  overall budget raised, a year without a budget of its own given its
+  first while its version holds fewer than 20 years (422
+  `controlling.order_budget_invalid` on `fiscal_year`). Commitments are
+  still not counted; no approval and no tolerance apply.
+- **API** (additive): `POST /v1/internal-orders/{id}/budget-transfers`
+  (`createInternalOrderBudgetTransfer`): the order of the path sends,
+  `receiving_internal_order_id` receives, `amount` (positive, the
+  company's local currency), optional `fiscal_year` (both orders' budgets
+  of that year, each overall budget with it) and `text`. `If-Match` is the
+  sending budget's version; the answer (201) is both changes, `sending`
+  and `receiving`, with the sending budget's new version as `ETag`. A
+  receiver that is the sender (`same_order`), that does not exist or is of
+  a company the caller cannot act in (`unknown`), or of another company
+  (`other_legal_entity`) is 422 `controlling.order_budget_invalid` on
+  `receiving_internal_order_id`; either order without a budget is 409
+  `controlling.order_budget_missing`, and either without annual budgets
+  for a year's transfer 409 `controlling.order_budget_annual_missing`,
+  each naming the sending or receiving order by its code. The changes'
+  kinds `transfer_out` and `transfer_in` join the open enumeration; a
+  change gains `transfer_id`, `counterpart_internal_order_id` and
+  `counterpart_internal_order_code`; the budget's read and each fiscal
+  year's gain `transfers_in` and `transfers_out`.
+- **The read.** `budget` is `original` + `supplements` - `returns` +
+  `transfers_in` - `transfers_out`, overall and per fiscal year, read from
+  the history as T60o's figures are (`budgetfigures.go`); what raised the
+  budget (supplements and transfers in) and what lowered it (returns and
+  transfers out) each stay an amount, so a change after which either
+  would not is refused (422 on `amount.amount`), the history always
+  replayable.
+- **One transaction, both sides.** Each order's budget gains one version,
+  written by `writeBudget` as every change is (at the version read, the
+  change kept with its annual values), audited on its order
+  (`controlling.internal_order.send_budget`,
+  `controlling.internal_order.receive_budget`, the detail naming
+  `transfer_id`, `counterpart_internal_order_id` and `counterpart_code`)
+  and published as `InternalOrderBudgetChanged` with the same three
+  fields; a failure of either side rolls both back.
+- **Locks.** Both orders `FOR UPDATE` in id order (`lockOrders`, which the
+  settlement run's reversal now shares), the order postings take orders
+  `FOR SHARE` in: two transfers between the same orders in opposite
+  directions wait for each other and the second is then refused (412: the
+  first moved the budget it read; `TestInternalOrderBudgetTransfersOpposite`),
+  never deadlocked. The change rows' foreign keys to both orders take
+  `FOR KEY SHARE` on rows the transfer already holds.
+- **Table** (000543, validated by 000544): `controlling.order_budget_change`
+  gains `transfer_id` and `counterpart_internal_order_id` (a foreign key to
+  the order, `order_budget_change_counterpart`): a transfer's change, and
+  only one, names both (`order_budget_change_transfer`), never its own
+  order (`order_budget_change_counterpart_other`), one change of each
+  kind per transfer (`order_budget_change_transfer_once`); the kinds
+  (`order_budget_change_kind`), the direction (a transfer in raises, a
+  transfer out lowers, `order_budget_change_direction`) and the kinds that
+  name a year (`order_budget_change_year_kind`) widened, `NOT VALID` and
+  validated in the next migration. The down refuses while a transfer
+  exists. Schema tests: `db/order_budget_transfer_test.go`
+  (`TestOrderBudgetTransferRules`, `TestOrderBudgetTransfersDownRefused`),
+  `TestDownsRevert`.
+- **Rolling release** (06 §6.4; noted in batch 106F's integration). While
+  a replica of the previous version still serves, it reads a transfer's
+  change, whose kind it does not know, as a plain change of the budget,
+  as it reads a `PATCH`: its read shows that order's original as the
+  budget after the transfer, and the supplements and returns before it
+  as none. The budget itself, the versions and the availability control
+  are right on both versions; the figures are read from the history
+  (`budgetfigures.go`), so the new version's read is right again as soon
+  as it serves. Nothing is written wrongly, so nothing is repaired.
+- **Typed orders** (T60q, batch 105F; checked in batch 106F's
+  integration): an order of a type sends and receives a transfer as an
+  untyped one, read through `orderInCompany` with its type
+  (`TestTypedOrdersTransferABudget`).
+- **People only.** `x-agent: false` and on the controlling agent's never
+  list (`createInternalOrderBudgetTransfer`); the permission is the
+  supplement's and return's, `controlling.order.budget`, with
+  `ledger.entry.read` for the sender's check of the actual costs.
+- **Decided by default:**
+  1. The read shows transfers as their own figures, `transfers_in` and
+     `transfers_out`, beside the supplements and returns, as SAP's budget
+     report does (from memory); counting them as supplements and returns
+     would hide that the budget only moved inside the company. A client
+     that added up `original`, `supplements` and `returns` alone reads a
+     budget that has transfers short or long by them: the fields are new
+     and zero until a transfer exists.
+  2. `fiscal_year` is optional, as for a supplement or return: absent, the
+     overall budgets alone move; named, the same year of both orders.
+     Transfers between fiscal years stay in the leaf.
+  3. `If-Match` names the sender's version only: the receiver only gains,
+     so a version of it the caller read guards nothing a transfer could
+     break; it is held `FOR UPDATE` and its new version is in the answer.
+  4. An order's status is not checked, as it is not for a supplement or a
+     return: a created, released or closed order may send or receive.
+  5. The receiver needs a budget set first, as a supplement does.
+  6. The text is kept on both changes.
+- **Walkthrough**: `step_order_budget` extended (`order_budget_transfer`):
+  Carla creates STAND-<year>, gives it CAD 1,000.00 for next fiscal year,
+  and transfers CAD 500.00 of the fair's next year to it (the fair's
+  version 8, the stand's 2); a transfer of CAD 700.00 of this year's,
+  where the fair may give CAD 600.00, is refused; both budgets' figures
+  show the transfer overall and per year, and the stand's history names
+  the fair. STAND is created, not released, and has no costs, so the
+  settlement steps and `step_close` pass it over.
+
 ### T56k2: an order named by a cost object custom field (ADR-0046, no migration)
 - A purchase order's or supplier invoice's custom field of `x-cost-object:
   internal_order` names an order (PO 2026-11-30, question 9). The ledger
