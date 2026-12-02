@@ -88,7 +88,8 @@ contract again, as they do for any contract.
 What an item offers is not changed afterwards: the application may
 update an item's status and nothing else (column privileges). A new
 price is a new item after the old one is retired. Changing a price with
-validity dates is the "later" leaf.
+validity dates is the "later" leaf. (Built by T84e, As built below: a
+later price is added from a day, and the price loaded is the first.)
 
 ### 3. Searching and retiring
 
@@ -190,7 +191,8 @@ other; the order's items are the buyer's, as today.
 - A catalog is kept by hand through the API until the bulk load is
   built; the search is sized for that.
 - A price change is a retire and a load, which leaves the old item on
-  the requisitions that took it.
+  the requisitions that took it. (From T84e a later price is added to
+  the item from a day; a requisition keeps the price of its date.)
 
 ## Defaults chosen (for the product owner's digest)
 
@@ -393,3 +395,86 @@ status, `material_id` added within v1); the report names every key still
 without a material and why. A catalog item's material is never changed
 after (`catalog_item_material_fixed`): a new material is a new item, as a
 new price is.
+
+### T84e A catalog item's price with validity dates (migration 000542)
+
+One item of the "later: catalog variants" leaf ("changing an item's
+price with validity dates"; lane brief batch 110S). Decided by default
+from the neighbouring patterns, each listed for the product owner's
+digest.
+
+- **Periods.** `procurement.catalog_item_price` holds an item's prices
+  over time (03 §3.8): a price per the item's `price_unit` in its
+  currency, valid from `valid_from` to `valid_to`, both days included as
+  a procurement contract's and a sales price's validity are, the periods
+  of one item never overlapping (`catalog_item_price_overlap`, 409
+  `procurement.catalog_price_overlap`). The price unit stays the item's:
+  a price is an amount, and a different price unit is a different offer
+  (a new item), as a contract item's price unit belongs to the item.
+- **The loaded price is the first period (expand and migrate).** It has
+  no `valid_from`: it is valid since the item was loaded, and the
+  database, which does not know the company's time zone, does not date
+  it. The trigger `catalog_item_first_price` inserts it for every item
+  loaded, so the previous release, which loads items during the rollout
+  and knows nothing of periods, leaves none without a price; 000542 gave
+  every item there was its first. `catalog_item.unit_price` stays the
+  loaded price, immutable, read only by the trigger, so there is nothing
+  to contract. A requisition whose date is before the item was loaded (a
+  draft changed to take an item loaded later) takes the loaded price.
+- **A later price (`POST /v1/catalog-items/{id}/prices`).** It starts on
+  a day after the company's day (422 `procurement.invalid_validity` on
+  `valid_from` naming the company's day): a price already valid is never
+  changed, and a requisition already raised, dated on the company's day
+  or before, keeps its price when its items are sent again. The brief
+  allowed the company's day too; a price from today would have repriced
+  a draft raised earlier the same day (review round 1), so the first day
+  is tomorrow at the earliest. The open period, the last, ends the day
+  before; a price that already starts on that day or later is refused by
+  the database rule,
+  so the periods follow one another without a gap and the last is
+  open-ended. Ending on a chosen day (a price with its own `valid_to`) is
+  not offered: every day of an active item then has a price, so the read
+  and a requisition always find one; an end without a successor is the
+  item's retirement. A future price is not corrected or withdrawn (the
+  remainder). The item is read `FOR UPDATE` at the `If-Match` version, so
+  two prices added at once are taken one after the other, and its version
+  is raised; the periods' writes take no other row lock than the item's
+  (the period's foreign key is to the item the call holds).
+- **Same checks as loading.** A retired item takes no price (409
+  `procurement.invalid_status`); the price is positive and in the item's
+  currency (no conversion, no rounding rule: `amount`); an item a
+  contract item prices takes a price only at that item's price and while
+  its contract is active (`catalogContractItem`, T84c), which keeps
+  T84c's rule that the two prices agree.
+- **The read.** `CatalogItem.unit_price` is the price valid on
+  `price_date`, the company's day of the read (`config.EntityDay`), and
+  `prices` lists every period: the existing field keeps its meaning for
+  every item without a later price and reads as the price valid on the
+  company's day for one with. The search prices its page on the
+  company's day too (one read of the periods per page).
+- **Requisitions.** An item taken from the catalog takes the price valid
+  on the requisition's date, `requisition_date`, the company's day it was
+  raised (T72n5), which the requisition already uses for its number and
+  its routing rate: on creation that is the company's day, and a change
+  of a draft that sends its items again resolves them at the same date,
+  so a requisition raised before a later price keeps its price, read
+  back and sent again (`noOverride` compares with that price).
+- **Audit and event.** `procurement.catalog_item.price` records the
+  first day with the price valid on it before (`unit_price_before`) and
+  after (`unit_price`). `CatalogItemChanged` is published with
+  `status_before` its unchanged status (as the material mapping does) and
+  gains, within v1, `price_date` and `prices` on every change.
+- **Permission and agents.** `procurement.catalog.manage`, as loading and
+  retiring; not `x-agent: false`, as loading and retiring are not (default
+  6). No agent holds a catalog write among its tools: the replenishment
+  agent reads catalog items (`listCatalogItems`, `getCatalogItem`) and
+  takes `unit_price` as today's price.
+- **Not built (remainder of the leaf).** Prices loaded in bulk or by
+  schedule, scale prices by quantity, prices per purchasing organization,
+  a future price corrected or withdrawn. A price change approved above a
+  percentage is a money question for the product owner.
+- **Walkthrough.** `step_catalog` (step 61) extended: Priya adds the
+  chair's price from tomorrow, 480.00 CAD; the chair reads 450.00 CAD on
+  Maple's day with both periods, the loaded one ending today; a second
+  price from tomorrow is refused; Ben's requisition of today takes
+  450.00.

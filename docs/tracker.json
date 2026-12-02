@@ -5238,9 +5238,16 @@
         "c": []
        },
        {
+        "s": "D",
+        "t": "A catalog manager adds a catalog item's later price from a day (after the company's day): the open price ends the day before, a price starting on that day or later is refused, the price the item was loaded with is its first period; the item reads the price valid on the company's day with every period, and a requisition takes the price valid on its date, so one already raised keeps its price",
+        "r": "T84e · docs/design/adr/0071-catalogs.md As built T84e · migration 000542 · procurement.catalog_item_price, catalog_item_price_overlap, catalog_item_price_ended, catalog_item_first_price · POST /v1/catalog-items/{id}/prices · CatalogItem.price_date, prices · CatalogItemChanged.price_date, prices · procurement.catalog_price_overlap · internal/procurement/catalog_price.go · TestCatalogItemPrices, TestCatalogItemPriceRefused, TestCatalogItemPriceOfAContractItem, TestRequisitionAtTheCatalogPriceOfItsDate, TestCatalogItemPriceRules, TestCatalogItemPriceBackfilled · walkthrough step_catalog",
+        "src": "split:T84a · po:2026-11-10",
+        "c": []
+       },
+       {
         "s": "T",
-        "t": "later: catalog variants: punch-out to a supplier's catalog (cXML PunchOut, OCI) and its connector, loading a catalog file in bulk and by schedule, changing an item's price with validity dates, categories and their default accounts, images and attachments, a catalog shared by several companies or kept per purchasing organization, search ranking (after 1 December 2026: depth phase, not to be picked up before)",
-        "r": "docs/design/plan-breadth-week2.md §T84a, Later",
+        "t": "later: catalog variants: punch-out to a supplier's catalog (cXML PunchOut, OCI) and its connector, loading a catalog file in bulk and by schedule, of an item's prices with validity dates: prices loaded in bulk or by schedule, scale prices by quantity, a future price corrected or withdrawn; categories and their default accounts, images and attachments, a catalog shared by several companies or kept per purchasing organization (prices per purchasing organization with it), search ranking (after 1 December 2026: depth phase, not to be picked up before)",
+        "r": "docs/design/plan-breadth-week2.md §T84a, Later · ADR-0071 As built T84e",
         "src": "po:2026-11-10 · design:01 §1.2",
         "c": []
        }

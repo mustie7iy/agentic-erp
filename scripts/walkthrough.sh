@@ -8404,11 +8404,14 @@ step_rfq_award() {
 # raises a requisition from the chair with a quantity: its description,
 # unit, price and supplier are the catalog's, and it is submitted and
 # approved as any other. Read back, its item is sent again as it was
-# read, at the catalog's price; another price is refused (T84d).
+# read, at the catalog's price; another price is refused (T84d). Priya
+# adds the chair's price from tomorrow (T84e): today's price stays, the
+# item shows both periods, a second price from the same day is refused,
+# and Ben's requisition of today takes today's price.
 step_catalog() {
-  heading "Step 61 — Catalog items: two items of a supplier loaded into the company's catalog and found by a search on a word of their description; a retired item is no longer found; a requisition from a catalog item takes its price and supplier"
+  heading "Step 61 — Catalog items: two items of a supplier loaded into the company's catalog and found by a search on a word of their description; a retired item is no longer found; a later price added from tomorrow; a requisition from a catalog item takes its price of the day and supplier"
   as priya
-  local chair desk arm req request expense read tag
+  local chair desk arm req request expense read tag today tomorrow
   say "Priya loads Tyrell's items into Maple's catalog, one at a time: an item key, a description, a unit and one"
   say "price each (ADR-0071). The supplier must be one Maple can order from, as a purchase order's must be."
   api 201 '"catalog item \(.item_key) of \(.supplier_number) \(.supplier_name): \(.description), \(.unit_price.amount) \(.unit_price.currency) per \(.price_unit) \(.unit), \(.status)"' createCatalogItem \
@@ -8429,6 +8432,21 @@ step_catalog() {
   api 200 '"catalog item \(.item_key): \(.status), version \(.version)"' retireCatalogItem -p "id=$arm" -if-match "$ETAG"
   expect "the arm's status" "$(field .status)" retired
   refused 409 procurement.invalid_status retireCatalogItem -p "id=$arm" -if-match "$ETAG"
+  today=$(company_day)
+  tomorrow=$(date_add "$today" 1)
+  say "Tyrell raises the chair's price from tomorrow, $tomorrow. Priya adds the new price with its first day, at the"
+  say "version she read (T84e). Today's price, the one a requisition raised today takes, stays as it was; the item"
+  say "shows its prices over time, the price it was loaded with ending today:"
+  QUIET=1 api 200 '' getCatalogItem -p "id=$chair"
+  api 201 '"catalog item \(.item_key): \(.unit_price.amount) \(.unit_price.currency) on \(.price_date), version \(.version)", (.prices[] | "  from \(.valid_from // "its loading") to \(.valid_to // "further notice"): \(.unit_price.amount) \(.unit_price.currency)")' \
+    addCatalogItemPrice -p "id=$chair" -if-match "$ETAG" -body "{\"valid_from\": \"$tomorrow\", \"unit_price\": {\"amount\": \"480.00\", \"currency\": \"CAD\"}}"
+  expect "the chair's price today" "$(field '"\(.unit_price.amount) \(.unit_price.currency)"')" "450.00 CAD"
+  expect_today "the day it is valid on, Maple's today" "$(field .price_date)" "$today"
+  expect "the chair's prices" "$(field '[.prices[] | "\(.valid_from // "-")..\(.valid_to // "-") \(.unit_price.amount)"] | join(", ")')" \
+    "-..$today 450.00, $tomorrow..- 480.00"
+  say "A second price from the same day is refused: a new price follows the last one, and prices never overlap."
+  refused 409 procurement.catalog_price_overlap addCatalogItemPrice -p "id=$chair" -if-match "$ETAG" \
+    -body "{\"valid_from\": \"$tomorrow\", \"unit_price\": {\"amount\": \"470.00\", \"currency\": \"CAD\"}}"
   as ben
   say "Ben needs furniture for a new colleague. He searches Maple's catalog for a word, whatever its case; the"
   say "search reads item keys and descriptions and returns active items, each with its supplier's number and name:"
@@ -8444,7 +8462,8 @@ step_catalog() {
   accounts
   expense=$(account 6000)
   say "Ben asks for two of the chairs. He names the catalog item, a quantity and the account to charge; the"
-  say "description, the unit, the price and the supplier are the catalog's (ADR-0071 §6, T84b):"
+  say "description, the unit, the price and the supplier are the catalog's (ADR-0071 §6, T84b), the price the one"
+  say "valid on the requisition's date, today's 450.00 and not tomorrow's 480.00 (T84e):"
   api 201 '"requisition \(.document_number): \(.status), \(.total_amount.amount) \(.total_amount.currency)", (.items[] | "  item \(.item_no): \(.quantity.value) \(.quantity.unit) of \(.item_key) \(.description) at \(.unit_price.amount) \(.unit_price.currency)")' createRequisition \
     -body "{\"legal_entity_id\": \"$LE\", \"currency\": \"CAD\", \"items\": [{\"catalog_item_id\": \"$chair\", \"quantity\": {\"value\": \"2\", \"unit\": \"EA\"}, \"account_id\": \"$expense\"}]}"
   req=$(field .id)

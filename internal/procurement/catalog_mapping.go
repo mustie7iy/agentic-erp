@@ -145,11 +145,11 @@ func (e *Endpoints) mapItem(ctx context.Context, tx pgx.Tx, p reqctx.Principal, 
 		c.ID, material, p.ID); err != nil {
 		return fmt.Errorf("procurement: map catalog item %s onto material %s: %w", c.ID, material, err)
 	}
-	after, err := getCatalogItem(ctx, tx, c.ID, false)
+	after, err := e.getCatalogItem(ctx, tx, c.ID, false)
 	if err != nil {
 		return err
 	}
-	return e.catalogChanged(ctx, after, "map_material", &c.Status) // its status stays, as the event says (status_before)
+	return e.catalogChanged(ctx, after, "map_material", &c.Status, nil) // its status stays, as the event says (status_before)
 }
 
 // MapCatalogItemMaterials implements POST /v1/catalog-material-mappings.
