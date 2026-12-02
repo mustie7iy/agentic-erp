@@ -8508,11 +8508,14 @@ step_catalog() {
 # representative, makes a quotation to the customer of step_customer,
 # valid for thirty days, and reads it back with each item's value and its
 # net value; an input tax code and an unknown unit are refused naming the
-# item's own field; she records that Northwind accepted it, once. Nothing
-# is posted. QUOTATION is the accepted quotation for later steps.
+# item's own field; she records that Northwind accepted it, once. T78a2
+# (ADR-0067, As built T78a2): she revises a second, open quotation, an
+# item's quantity and its validity, kept as revision 2 with its values
+# before and after; the accepted quotation is not revised. Nothing is
+# posted. QUOTATION is the accepted quotation for later steps.
 step_quotation() {
-  heading "Step 62 — Quotations: a quotation to a customer created with its items priced net of tax, read back with its net value; the customer's acceptance recorded once; nothing posted"
-  local customer=$CUSTOMER sales until before item1 item2 quotation number open
+  heading "Step 62 — Quotations: a quotation to a customer created with its items priced net of tax, read back with its net value; the customer's acceptance recorded once; an open quotation revised, revision 2 kept with before and after; nothing posted"
+  local customer=$CUSTOMER sales until before item1 item2 quotation number open second later
   as ada
   say "Ada adds Sally, the sales representative, to the team:"
   person sally "Sally Sales" finance_staff
@@ -8560,6 +8563,28 @@ step_quotation() {
   refused 409 sales.invalid_status declineQuotation -p "id=$quotation" -if-match "$ETAG"
   QUIET=1 api 200 '' listQuotations -p "customer_id=$customer" -p status=accepted
   expect "the customer's accepted quotations" "$(field '[.items[].document_number] | join(" ")')" "$number"
+  say "Northwind asks for a second price, for 40 brackets more, and before answering asks for 60 and a week more"
+  say "to decide. Sally revises the open quotation at the version she read (T78a2): the item is priced again on the"
+  say "quotation's own date, and the revision is kept as revision 2 with what it changed, before and after."
+  api 201 '"quotation \(.document_number): \(.status), revision \(.revision), valid until \(.valid_until), net \(.net_amount.amount) \(.net_amount.currency)"' \
+    createQuotation -body "{\"legal_entity_id\": \"$LE\", \"customer_id\": \"$customer\", \"valid_until\": \"$until\", \"currency\": \"CAD\", \"items\": [${item1/\"120\"/\"40\"}]}"
+  second=$(field .id)
+  later=$(jq -rn --arg d "$until" '$d | strptime("%Y-%m-%d") | mktime + 7 * 86400 | strftime("%Y-%m-%d")')
+  api 200 '"quotation \(.document_number): \(.status), revision \(.revision), version \(.version), valid until \(.valid_until), net \(.net_amount.amount) \(.net_amount.currency)"' \
+    changeQuotation -p "id=$second" -if-match "$ETAG" \
+    -body "{\"reason\": \"Northwind asks for 60 brackets and a week more.\", \"valid_until\": \"$later\", \"items\": [{\"item_no\": 1, \"quantity\": {\"value\": \"60\", \"unit\": \"EA\"}}]}"
+  expect "the revised quotation" "$(field '"\(.status) \(.revision) \(.version) \(.valid_until) \(.net_amount.amount)"')" "open 2 2 $later 750.00"
+  api 200 '.items[] | "  revision \(.revision), \(.reason): net \(.net_amount_before.amount) to \(.net_amount_after.amount), valid until \(.valid_until_before) to \(.valid_until_after)", (.items[] | "    item \(.item_no) \(.change): \(.quantity_before.value) to \(.quantity_after.value) \(.quantity_after.unit), \(.net_amount_before.amount) to \(.net_amount_after.amount)")' \
+    listQuotationRevisions -p "id=$second"
+  expect "revision 2, before and after" \
+    "$(field '.items[] | "\(.revision) \(.valid_until_before) \(.valid_until_after); " + (.items[] | "\(.item_no) \(.change) \(.quantity_before.value) \(.quantity_after.value) \(.net_amount_before.amount) \(.net_amount_after.amount)")')" \
+    "2 $until $later; 1 changed 40 60 500.00 750.00"
+  say "The quotation Northwind accepted is not revised any more:"
+  QUIET=1 api 200 '' getQuotation -p "id=$quotation"
+  refused 409 sales.invalid_status changeQuotation -p "id=$quotation" -if-match "$ETAG" \
+    -body "{\"items\": [{\"item_no\": 1, \"quantity\": {\"value\": \"150\", \"unit\": \"EA\"}}]}"
+  QUIET=1 api 200 '' getQuotation -p "id=$quotation"
+  expect "the accepted quotation, as it was" "$(field '"\(.status) \(.revision) \(.version) \(.net_amount.amount)"')" "accepted 1 2 1737.53"
   QUOTATION=$quotation
   say "A quotation posts nothing: Northwind's open items are as they were."
   QUIET=1 api 200 '' listOpenItems -p "legal_entity_id=$LE" -p "partner_id=$customer"

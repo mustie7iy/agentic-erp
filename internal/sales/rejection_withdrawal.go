@@ -150,9 +150,9 @@ func rejectionOf(ctx context.Context, tx pgx.Tx, o Order, it OrderItem) (ItemCha
 func withdrawnItem(it OrderItem, rejection ItemChange, w RejectionWithdrawal) (OrderItem, ItemChange) {
 	after := it
 	after.Quantity, after.Net, after.RejectionWithdrawal = rejection.QuantityBefore, rejection.NetBefore, &w
-	return after, ItemChange{ItemNo: it.ItemNo, Kind: ItemRejectionWithdrawn, Unit: it.Unit, QuantityBefore: it.Quantity, QuantityAfter: after.Quantity,
-		UnitPriceBefore: it.UnitPrice, UnitPriceAfter: it.UnitPrice, PriceUnitBefore: it.PriceUnit, PriceUnitAfter: it.PriceUnit, NetBefore: it.Net,
-		NetAfter: after.Net}
+	ch := changedRecord(it.Item, after.Item)
+	ch.Kind = ItemRejectionWithdrawn
+	return after, ch
 }
 
 // writeWithdrawn writes the items whose rejection the change withdraws:

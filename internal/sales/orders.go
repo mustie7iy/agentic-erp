@@ -426,7 +426,8 @@ func (e *Endpoints) source(ctx context.Context, tx pgx.Tx, in OrderInput) (order
 }
 
 // fromQuotation is the order an accepted quotation gives: its company,
-// customer, currency and items as they were offered, dated the company's
+// customer, currency and items as they were offered and stand after its
+// last revision, numbered from 1 (renumbered; T78a2), dated the company's
 // date today, each item checked again on that date (orderableOn). The
 // quotation is read under its row lock, so two requests for the same
 // quotation's order wait for one another and the second finds the
@@ -461,7 +462,7 @@ func (e *Endpoints) fromQuotation(ctx context.Context, tx pgx.Tx, id uuid.UUID) 
 		return ordered{}, err
 	}
 	return ordered{doc: document{le: le, customer: q.CustomerID, currency: q.Currency, exp: q.Exponent, date: day.Date, zone: day.Zone}, customer: q.CustomerID, customerField: "quotation_id",
-		quotation: &q.ID, items: q.Items, net: q.Net}, nil
+		quotation: &q.ID, items: renumbered(q.Items), net: q.Net}, nil
 }
 
 // orderableOn refuses an order from the quotation dated date one of

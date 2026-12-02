@@ -23735,6 +23735,130 @@ paths:
           $ref: "#/components/responses/PreconditionRequired"
         "429":
           $ref: "#/components/responses/TooManyRequests"
+  "/v1/quotations/{id}:change":
+    post:
+      operationId: changeQuotation
+      tags:
+        - sales
+      summary: Revise a quotation
+      description: "Revises an `open` quotation in place (ADR-0067, As built T78a2; SAP's VA22, from memory), at the version the caller read (`If-Match`): its items' quantities, items added and removed, and its validity. The quotation is read under a row lock; one that is not open, accepted (and so perhaps ordered) or rejected, is refused (409 `sales.invalid_status`), and so is an open one whose `valid_until` is before the company's date today in its time zone (409 `sales.quotation_expired`): it is made again. Each item named by its number (422 `sales.unknown_quotation_item` naming `items[i].item_no`: one the quotation does not have, or no longer has, since a revision removed it), once (422 `sales.item_repeated`), takes the quantity given, in its own unit (422 `sales.unit_mismatch` naming `items[i].quantity.unit`), and is checked and priced again as an item given directly is (`createQuotation`), on the quotation's date: an entered price stays entered, an item priced from the price records takes the record valid on that date again, with the pricing procedure's discounts and the scale its new quantity reaches; its account, tax code and tax jurisdiction, which stay, are checked again on that date (422 `sales.account_not_postable`, `sales.unknown_tax_code`, `sales.tax_jurisdiction_required`, `sales.tax_jurisdiction_not_levied`). An item that comes out as it was is no change. The items added (`new_items`) are checked and priced as a new quotation's items are, on the quotation's date, and numbered in their order after the quotation's highest item, removed ones included; refusals name `new_items[i]`. A quotation numbers at most 999 items, removed ones included (422 `sales.too_many_items` naming `new_items`). The items removed (`removed_items`) are each one the quotation has (422 `sales.unknown_quotation_item` naming `removed_items[i]`) and not also in `items` (422 `sales.item_repeated`); a removed item leaves the quotation's items and its net value, and the revision keeps what it was. The quotation keeps at least one item (422 `sales.items_required` naming `removed_items`: decline it instead). `valid_until` is not before the company's date today (422 `sales.invalid_validity`). A request that changes nothing is refused (422 `sales.nothing_changed`). The quotation's net value is the sum of its items' again. Each revision is kept, numbered from 2 (the quotation as made is revision 1), with its reason, who made it and when, and its values before and after (`listQuotationRevisions`), and the quotation's `revision` is the latest's number. An order created from the quotation once it is accepted copies its items as they stand (`createSalesOrder`). Nothing is posted. Audited, and published as QuotationChanged. A retry with the same `Idempotency-Key` answers the revised quotation. Human-only (`x-agent: false`)."
+      x-permission: sales.quotation.write
+      x-agent: false
+      x-problem-codes:
+        - config.not_bootstrapped
+        - request.invalid_amount
+        - request.validation_failed
+        - request.version_mismatch
+        - sales.account_not_postable
+        - sales.amount_not_positive
+        - sales.amount_too_large
+        - sales.currency_mismatch
+        - sales.invalid_material_quantity
+        - sales.invalid_quantity
+        - sales.invalid_status
+        - sales.invalid_validity
+        - sales.item_key_not_material
+        - sales.item_repeated
+        - sales.items_required
+        - sales.material_blocked_at_plant
+        - sales.material_not_usable
+        - sales.no_price
+        - sales.nothing_changed
+        - sales.quotation_expired
+        - sales.tax_jurisdiction_not_levied
+        - sales.tax_jurisdiction_required
+        - sales.too_many_items
+        - sales.unit_mismatch
+        - sales.unknown_currency
+        - sales.unknown_quotation_item
+        - sales.unknown_tax_code
+        - sales.unknown_unit
+      parameters:
+        - $ref: "#/components/parameters/Id"
+        - $ref: "#/components/parameters/IfMatch"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        description: What the revision changes.
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/QuotationChangeRequest"
+            examples:
+              quantity_and_validity:
+                summary: An item's quantity and the validity
+                value:
+                  reason: The customer asks for 150 brackets and a week more to decide.
+                  valid_until: "2026-12-25"
+                  items:
+                    - item_no: 1
+                      quantity:
+                        value: "150"
+                        unit: EA
+      responses:
+        "200":
+          description: "The quotation, revised."
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+            Idempotent-Replayed:
+              $ref: "#/components/headers/IdempotentReplayed"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Quotation"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "412":
+          $ref: "#/components/responses/PreconditionFailed"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "428":
+          $ref: "#/components/responses/PreconditionRequired"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+  "/v1/quotations/{id}/revisions":
+    get:
+      operationId: listQuotationRevisions
+      tags:
+        - sales
+      summary: List a quotation's revisions
+      description: "The revisions of a quotation (ADR-0067, As built T78a2), each as `changeQuotation` made it: its number within the quotation (from 2; the quotation as made, revision 1, is the quotation's own `created_at` and `created_by`), the quotation's version after it, its reason, who made it and when, and what it changed with its values before and after: the net value, the validity and each item changed, added or removed. A revision is kept as it was made and never altered. A quotation of a company the caller may not act in is not found (404), as one that does not exist. Sortable by: `revision`."
+      x-permission: sales.quotation.read
+      x-problem-codes:
+        - request.invalid_order_by
+        - request.invalid_page_size
+        - request.invalid_page_token
+      parameters:
+        - $ref: "#/components/parameters/Id"
+        - $ref: "#/components/parameters/PageSize"
+        - $ref: "#/components/parameters/PageToken"
+        - $ref: "#/components/parameters/OrderBy"
+      responses:
+        "200":
+          description: One page of the quotation's revisions.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/QuotationRevisionPage"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
   /v1/sales-orders:
     get:
       operationId: listSalesOrders
@@ -23824,7 +23948,7 @@ paths:
       tags:
         - sales
       summary: Create a sales order
-      description: "Creates a sales order (ADR-0067 §5, T78b), from an accepted quotation or directly. With `quotation_id`, the order copies the quotation's company, customer, currency and items as they were offered, prices included; the request names none of them (422 `sales.quotation_or_items` naming the field given). The quotation is one of a company the caller may act in (422 `request.reference_not_found` naming `quotation_id`) that the customer accepted (409 `sales.quotation_not_accepted`), and it gives one order: a second is refused (409 `sales.quotation_ordered`). The quotation's items are checked again on the order's date, as an item entered directly is: an item whose account can no longer be posted in the company, whose tax code is no output tax code of the company with a rate on that date, or whose tax jurisdiction that code does not levy then (none where the code levies its items' subdivision, or one it does not levy) refuses the order (422 `sales.quotation_item_not_orderable` naming `quotation_id`, with the item in the message); the quotation stays accepted. Without `quotation_id`, the request gives `legal_entity_id`, `customer_id`, `currency` and `items` (422 `sales.quotation_or_items` naming the one missing), and the items are checked and priced as a quotation's are (`createQuotation`; an item of a batch-managed or serial-managed material too, S2f2, S2g2), on the order's date: an item without a `unit_price` takes the price recorded for its `item_key` (422 `sales.no_price` when there is none). Either way the order needs the customer's data in the company, as a receivables document does: a customer that is not active, has no customer role, has no data in the company or is blocked for posting there is refused (422 `sales.customer_not_usable`, naming `quotation_id` or `customer_id`). The order's payment term is `payment_term_code`, a configured term (422 `sales.unknown_payment_term`), else the customer's in the company. `plant_id`, with either, is the plant the order delivers from: an active plant of the order's company (422 `sales.plant_invalid`); its confirmation then checks the availability of its items of a material kept in stock there (S2j, `confirmSalesOrder`). Without it the order delivers from the company's only active plant when it has exactly one (product owner 2026-11-21), else from none, and an order without a plant is not confirmed while it has an item of a material kept in stock (422 `sales.plant_required`). A UAE item that names no `tax_jurisdiction` takes the seller's emirate: its plant's `region` for an item of a material kept in stock of an order with a plant, else the company's establishment, the region of its postal address (`SalesItemCreate`); an order from a quotation keeps its items' emirates as offered, the company's establishment's for a stock item even when the order has a plant (a quotation has none). It is created `draft`, dated the company's date today in its time zone, with a document number from the company's `sales_order` number range of that date's fiscal year; each item starts with nothing delivered or billed. Amounts are net; nothing is posted. Audited, and published as SalesOrderChanged. A retry with the same `Idempotency-Key` answers the order created. Human-only (`x-agent: false`)."
+      description: "Creates a sales order (ADR-0067 §5, T78b), from an accepted quotation or directly. With `quotation_id`, the order copies the quotation's company, customer, currency and items as they were offered, prices included, as they stand after its last revision (`changeQuotation`, T78a2: an item a revision removed is not copied), numbered from 1 in their order; the request names none of them (422 `sales.quotation_or_items` naming the field given). The quotation is one of a company the caller may act in (422 `request.reference_not_found` naming `quotation_id`) that the customer accepted (409 `sales.quotation_not_accepted`), and it gives one order: a second is refused (409 `sales.quotation_ordered`). The quotation's items are checked again on the order's date, as an item entered directly is: an item whose account can no longer be posted in the company, whose tax code is no output tax code of the company with a rate on that date, or whose tax jurisdiction that code does not levy then (none where the code levies its items' subdivision, or one it does not levy) refuses the order (422 `sales.quotation_item_not_orderable` naming `quotation_id`, with the item in the message); the quotation stays accepted. Without `quotation_id`, the request gives `legal_entity_id`, `customer_id`, `currency` and `items` (422 `sales.quotation_or_items` naming the one missing), and the items are checked and priced as a quotation's are (`createQuotation`; an item of a batch-managed or serial-managed material too, S2f2, S2g2), on the order's date: an item without a `unit_price` takes the price recorded for its `item_key` (422 `sales.no_price` when there is none). Either way the order needs the customer's data in the company, as a receivables document does: a customer that is not active, has no customer role, has no data in the company or is blocked for posting there is refused (422 `sales.customer_not_usable`, naming `quotation_id` or `customer_id`). The order's payment term is `payment_term_code`, a configured term (422 `sales.unknown_payment_term`), else the customer's in the company. `plant_id`, with either, is the plant the order delivers from: an active plant of the order's company (422 `sales.plant_invalid`); its confirmation then checks the availability of its items of a material kept in stock there (S2j, `confirmSalesOrder`). Without it the order delivers from the company's only active plant when it has exactly one (product owner 2026-11-21), else from none, and an order without a plant is not confirmed while it has an item of a material kept in stock (422 `sales.plant_required`). A UAE item that names no `tax_jurisdiction` takes the seller's emirate: its plant's `region` for an item of a material kept in stock of an order with a plant, else the company's establishment, the region of its postal address (`SalesItemCreate`); an order from a quotation keeps its items' emirates as offered, the company's establishment's for a stock item even when the order has a plant (a quotation has none). It is created `draft`, dated the company's date today in its time zone, with a document number from the company's `sales_order` number range of that date's fiscal year; each item starts with nothing delivered or billed. Amounts are net; nothing is posted. Audited, and published as SalesOrderChanged. A retry with the same `Idempotency-Key` answers the order created. Human-only (`x-agent: false`)."
       x-permission: sales.order.write
       x-agent: false
       x-problem-codes:
@@ -69411,7 +69535,7 @@ components:
         - $ref: "#/components/schemas/AuditFields"
         - type: object
           required: [document_number, legal_entity_id, company_code, company_name, customer_id, customer_number, customer_name, quotation_date,
-            valid_until, currency, net_amount, status, items]
+            valid_until, currency, net_amount, status, revision, items]
           properties:
             document_number: {type: string, description: "The document number, from the company's `quotation` number range.", readOnly: true}
             legal_entity_id: {type: string, format: uuid, description: "The company that made the quotation.", readOnly: true}
@@ -69429,10 +69553,11 @@ components:
               x-extensible-enum: [open, accepted, rejected]
               description: "`open`: made, the customer has not answered; `accepted` or `rejected`: the customer's answer, recorded once (`:accept`, `:decline`). Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1."
               readOnly: true
+            revision: {type: integer, format: int32, minimum: 1, description: "The quotation's revision: 1 as made, then the number of its latest revision (`changeQuotation`, T78a2; `listQuotationRevisions`). Not its `version`, which also moves with the customer's answer.", readOnly: true}
             items:
               type: array
               items: {$ref: "#/components/schemas/SalesItem"}
-              description: "The items, by item number."
+              description: "The items as they stand, by item number: an item a revision removed is not among them, and its revision keeps what it was (`listQuotationRevisions`)."
               readOnly: true
       examples:
         - id: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d71"
@@ -69453,6 +69578,7 @@ components:
           currency: CAD
           net_amount: {amount: "1500.00", currency: CAD}
           status: open
+          revision: 1
           items:
             - item_no: 1
               item_key: BRACKET-M8
@@ -69477,12 +69603,124 @@ components:
           items: {$ref: "#/components/schemas/Quotation"}
           description: The quotations on this page.
         next_page_token: {type: string, maxLength: 2048, description: "Opaque cursor for the next page; absent on the last page."}
+    QuotationChangeRequest:
+      type: object
+      description: "What a revision of a quotation changes (`changeQuotation`, T78a2): items' quantities, items added and removed, and the validity; what is absent stays."
+      additionalProperties: false
+      properties:
+        reason: {type: string, minLength: 1, maxLength: 500, description: "Why the quotation is revised; kept with the revision."}
+        valid_until: {type: string, format: date, description: "The last day the customer may accept the quotation, on the company's date; not before today (422 `sales.invalid_validity`). Absent: it stays."}
+        items:
+          type: array
+          minItems: 1
+          maxItems: 999
+          items: {$ref: "#/components/schemas/QuotationItemChange"}
+          description: "The items whose quantity changes, each named by its number, once."
+        new_items:
+          type: array
+          minItems: 1
+          maxItems: 999
+          items: {$ref: "#/components/schemas/SalesItemCreate"}
+          description: "The items added, each checked and priced as a new quotation's item is (`createQuotation`), on the quotation's date, and numbered in this order after the quotation's highest item, removed ones included; refusals name `new_items[i]`. A quotation numbers at most 999 items (422 `sales.too_many_items`)."
+        removed_items:
+          type: array
+          minItems: 1
+          maxItems: 999
+          uniqueItems: true
+          items: {type: integer, format: int32, minimum: 1}
+          description: "The items removed, by number: each an item of the quotation (422 `sales.unknown_quotation_item` naming `removed_items[i]`) not also in `items` (422 `sales.item_repeated`). A removed item leaves the quotation's items and its net value; the revision keeps what it was. The quotation keeps at least one item (422 `sales.items_required`: decline it instead)."
+    QuotationItemChange:
+      type: object
+      description: "A change of one item of a quotation: its new quantity."
+      required: [item_no, quantity]
+      additionalProperties: false
+      properties:
+        item_no: {type: integer, format: int32, minimum: 1, description: "The quotation's item that changes."}
+        quantity: {$ref: "#/components/schemas/Quantity", description: "The new quantity, more than zero, in the item's own unit. An item of a material keeps its material, whatever its status since, and its new quantity converts to the material's base unit exactly (422 `sales.invalid_material_quantity` naming `items[i].quantity.unit`)."}
+    QuotationRevision:
+      type: object
+      description: "A revision of a quotation (ADR-0067, As built T78a2), as it was made: never altered."
+      required: [id, revision, quotation_id, version, net_amount_before, net_amount_after, valid_until_before, valid_until_after, items, created_at, created_by]
+      properties:
+        id: {type: string, format: uuid, description: "The revision's id.", readOnly: true}
+        revision: {type: integer, format: int32, minimum: 2, description: "The revision's number within the quotation, from 2: the quotation as made is revision 1.", readOnly: true}
+        quotation_id: {type: string, format: uuid, description: "The quotation revised.", readOnly: true}
+        version: {type: integer, format: int32, description: "The quotation's version after the revision.", readOnly: true}
+        reason: {type: string, description: "Why the quotation was revised; absent when none was given.", readOnly: true}
+        net_amount_before: {$ref: "#/components/schemas/Money", description: "The quotation's net value before the revision."}
+        net_amount_after: {$ref: "#/components/schemas/Money", description: "The quotation's net value after it."}
+        valid_until_before: {type: string, format: date, description: "The last day the customer could accept it before the revision.", readOnly: true}
+        valid_until_after: {type: string, format: date, description: "The last day the customer may accept it after the revision.", readOnly: true}
+        items:
+          type: array
+          items: {$ref: "#/components/schemas/QuotationRevisionItem"}
+          description: "The items the revision changed, added or removed, by item number; none when it changed the validity alone."
+          readOnly: true
+        created_at: {type: string, format: date-time, description: "When the revision was made.", readOnly: true}
+        created_by: {type: string, format: uuid, description: "Who made it (`GET /v1/principals/{id}`).", readOnly: true}
+      examples:
+        - id: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d93"
+          revision: 2
+          quotation_id: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d71"
+          version: 2
+          reason: The customer asks for 150 brackets and a week more to decide.
+          net_amount_before: {amount: "1500.00", currency: CAD}
+          net_amount_after: {amount: "1875.00", currency: CAD}
+          valid_until_before: "2026-12-18"
+          valid_until_after: "2026-12-25"
+          items:
+            - item_no: 1
+              description: Machined bracket M8
+              item_key: BRACKET-M8
+              change: changed
+              quantity_before: {value: "120", unit: EA}
+              quantity_after: {value: "150", unit: EA}
+              unit_price_before: {amount: "12.50", currency: CAD}
+              unit_price_after: {amount: "12.50", currency: CAD}
+              price_unit_before: 1
+              price_unit_after: 1
+              net_amount_before: {amount: "1500.00", currency: CAD}
+              net_amount_after: {amount: "1875.00", currency: CAD}
+          created_at: "2026-11-19T11:00:00Z"
+          created_by: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d08"
+    QuotationRevisionItem:
+      type: object
+      description: "An item a revision changed, with what it names (its description, item key and material, so that a removed item, which the quotation no longer lists, is known) and its quantity, unit price, price unit and net value before and after. An item added had nothing before it (a quantity and a net value of zero), a removed one has nothing after it."
+      required: [item_no, description, change, quantity_before, quantity_after, unit_price_before, unit_price_after, price_unit_before, price_unit_after, net_amount_before, net_amount_after]
+      properties:
+        item_no: {type: integer, format: int32, minimum: 1, description: "The quotation's item.", readOnly: true}
+        description: {type: string, description: "What the item sells, as it described it.", readOnly: true}
+        item_key: {type: string, description: "Its item key; absent when it has none.", readOnly: true}
+        material_id: {type: string, format: uuid, description: "The material it sells (`GET /v1/materials/{id}`); absent for an item without one.", readOnly: true}
+        change:
+          type: string
+          x-extensible-enum: [changed, added, removed]
+          description: "What the revision did to the item: `changed` its quantity (and so perhaps its price), `added` it or `removed` it. Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1."
+          readOnly: true
+        quantity_before: {$ref: "#/components/schemas/Quantity", description: "Its quantity before."}
+        quantity_after: {$ref: "#/components/schemas/Quantity", description: "Its quantity after."}
+        unit_price_before: {$ref: "#/components/schemas/Money", description: "Its unit price before."}
+        unit_price_after: {$ref: "#/components/schemas/Money", description: "Its unit price after."}
+        price_unit_before: {type: integer, format: int32, minimum: 1, description: "Its price unit before.", readOnly: true}
+        price_unit_after: {type: integer, format: int32, minimum: 1, description: "Its price unit after.", readOnly: true}
+        net_amount_before: {$ref: "#/components/schemas/Money", description: "Its net value before."}
+        net_amount_after: {$ref: "#/components/schemas/Money", description: "Its net value after."}
+    QuotationRevisionPage:
+      type: object
+      description: One page of a quotation's revisions.
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: {$ref: "#/components/schemas/QuotationRevision"}
+          description: The revisions on this page.
+        next_page_token: {type: string, maxLength: 2048, description: "Opaque cursor for the next page; absent on the last page."}
     SalesOrderCreate:
       type: object
       description: "Create a sales order: from an accepted quotation (`quotation_id` alone, with `payment_term_code` if wanted), or directly (`legal_entity_id`, `customer_id`, `currency` and `items`). It is created `draft`, dated the company's date today."
       additionalProperties: false
       properties:
-        quotation_id: {type: string, format: uuid, description: "The accepted quotation the order is created from: its company, customer, currency and items are copied. Absent: the order is created directly."}
+        quotation_id: {type: string, format: uuid, description: "The accepted quotation the order is created from: its company, customer, currency and items are copied, the items as they stand after its last revision (`changeQuotation`), numbered from 1 in their order. Absent: the order is created directly."}
         legal_entity_id: {type: string, format: uuid, description: "The company that takes the order: a legal entity the caller may act in. Required without `quotation_id`, refused with it."}
         customer_id: {type: string, format: uuid, description: "The customer: an active business partner with the customer role and data in the company. Required without `quotation_id`, refused with it."}
         currency: {type: string, pattern: "^[A-Z]{3}$", description: "The order's currency (ISO 4217), every item's. Required without `quotation_id`, refused with it."}

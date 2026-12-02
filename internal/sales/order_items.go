@@ -10,7 +10,6 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
-	"github.com/mustie7iy/agentic-erp/internal/ledger"
 	"github.com/mustie7iy/agentic-erp/internal/partner"
 	"github.com/mustie7iy/agentic-erp/internal/platform/problem"
 	"github.com/mustie7iy/agentic-erp/internal/platform/reqctx"
@@ -94,26 +93,11 @@ func (e *Endpoints) changeCheck(ctx context.Context, tx pgx.Tx, o Order, le tena
 		plant := plants[*o.PlantID] // a stored order's plant exists
 		doc.plant = &plant
 	}
-	units := map[string]bool{}
-	if len(added) > 0 {
-		named := make([]string, len(added))
-		for i, it := range added {
-			named[i] = it.Unit
-		}
-		if units, err = knownUnits(ctx, tx, named); err != nil {
-			return itemCheck{}, err
-		}
+	kept := make([]Item, len(o.Items))
+	for i, it := range o.Items {
+		kept[i] = it.Item
 	}
-	named := append([]ItemInput(nil), added...)
-	for _, it := range o.Items {
-		units[it.Unit] = true
-		named = append(named, ItemInput{MaterialID: it.MaterialID})
-	}
-	ms, err := e.itemMaterials(ctx, named)
-	if err != nil {
-		return itemCheck{}, err
-	}
-	return itemCheck{e: e, tx: tx, doc: doc, units: units, materials: ms, accounts: map[uuid.UUID]bool{}, codes: map[string]ledger.TaxCode{}}, nil
+	return e.keptCheck(ctx, tx, doc, kept, added)
 }
 
 // removeItems removes the items the request names (T78e), each once and
@@ -149,11 +133,8 @@ func removeItems(o Order, items []OrderItem, changes []ItemChange, in OrderChang
 				"Item %d of sales order %s has %s, so it is not removed.", n, o.DocumentNumber, o.Items[at].taken()))
 		}
 		named[n] = true
-		it := o.Items[at]
 		items[at].RemovedInChange = &no
-		changes = append(changes, ItemChange{ItemNo: n, Kind: ItemRemoved, Unit: it.Unit, QuantityBefore: it.Quantity, QuantityAfter: "0",
-			UnitPriceBefore: it.UnitPrice, UnitPriceAfter: it.UnitPrice, PriceUnitBefore: it.PriceUnit, PriceUnitAfter: it.PriceUnit,
-			NetBefore: it.Net})
+		changes = append(changes, removedRecord(o.Items[at].Item))
 	}
 	return items, changes, nil
 }
@@ -184,17 +165,14 @@ func addItems(ctx context.Context, check itemCheck, o Order, items []OrderItem, 
 		return nil, nil, problem.Invalid("sales.too_many_items", "new_items", fmt.Sprintf("Sales order %s has %d items; an order holds at most %d.",
 			o.DocumentNumber, len(o.Items), MaxOrderItems))
 	}
-	next := int32(len(o.Items)) // the highest number: items are numbered from 1 without a gap and never deleted
-	for i, input := range in {
-		it, err := check.item(ctx, i, input)
-		if err != nil {
-			return nil, nil, asNewItem(err)
-		}
-		next++
-		it.ItemNo = next
+	// The highest number: items are numbered from 1 without a gap and never deleted.
+	added, err := priceAdded(ctx, check, int32(len(o.Items)), in)
+	if err != nil {
+		return nil, nil, err
+	}
+	for _, it := range added {
 		items = append(items, OrderItem{Item: it, Delivered: "0", Billed: "0", Returned: "0"})
-		changes = append(changes, ItemChange{ItemNo: it.ItemNo, Kind: ItemAdded, Unit: it.Unit, QuantityBefore: "0", QuantityAfter: it.Quantity,
-			UnitPriceAfter: it.UnitPrice, PriceUnitBefore: it.PriceUnit, PriceUnitAfter: it.PriceUnit, NetAfter: it.Net})
+		changes = append(changes, addedRecord(it))
 	}
 	if len(standing(items)) == 0 {
 		return nil, nil, problem.Invalid("sales.order_needs_item", "removed_items", "Sales order "+o.DocumentNumber+

@@ -189,6 +189,10 @@ type ChangeMaterialPriceRes interface {
 	changeMaterialPriceRes()
 }
 
+type ChangeQuotationRes interface {
+	changeQuotationRes()
+}
+
 type ChangeSalesOrderRes interface {
 	changeSalesOrderRes()
 }
@@ -2071,6 +2075,10 @@ type ListPurchaseOrderChangesRes interface {
 
 type ListPurchaseOrdersRes interface {
 	listPurchaseOrdersRes()
+}
+
+type ListQuotationRevisionsRes interface {
+	listQuotationRevisionsRes()
 }
 
 type ListQuotationsRes interface {

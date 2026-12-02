@@ -164,9 +164,9 @@ func (it OrderItem) rejected(reason config.RejectionReason, no int32) (OrderItem
 	after := it
 	after.Quantity, after.Net = it.Delivered, it.valueOf(delivered)
 	after.RejectedInChange, after.RejectedQuantity, after.RejectionReasonCode, after.RejectionReason = &no, &rest, &reason.Code, &reason.Description
-	return after, ItemChange{ItemNo: it.ItemNo, Kind: ItemRejected, Unit: it.Unit, QuantityBefore: it.Quantity, QuantityAfter: after.Quantity,
-		UnitPriceBefore: it.UnitPrice, UnitPriceAfter: it.UnitPrice, PriceUnitBefore: it.PriceUnit, PriceUnitAfter: it.PriceUnit, NetBefore: it.Net,
-		NetAfter: after.Net, ReasonCode: reason.Code, ReasonText: reason.Description}
+	ch := changedRecord(it.Item, after.Item)
+	ch.Kind, ch.ReasonCode, ch.ReasonText = ItemRejected, reason.Code, reason.Description
+	return after, ch
 }
 
 // writeRejected writes the items whose rest the change rejects (number
