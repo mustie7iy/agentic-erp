@@ -2479,6 +2479,10 @@ the reference (from memory, for the specialist).
   credit stays blocked when a withdrawal raises it, with the block it
   recorded; one whose block was released is checked for the increase and
   blocked again (`TestWithdrawalOfABlockedOrReleasedOrder`).
+  A withdrawn rejection puts the rest back into the open order value and
+  the backlog (T91c), which read the order again on the
+  SalesOrderChanged the withdrawal publishes; `valueOf` stays on
+  `money.Share` (`TestOpenOrdersAfterAWithdrawnRejection`).
 
 ### T78a2 A quotation revised while it is open (migration 000551)
 

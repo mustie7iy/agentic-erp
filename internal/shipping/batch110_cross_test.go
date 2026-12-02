@@ -4,7 +4,9 @@ import (
 	"fmt"
 	"testing"
 
+	"github.com/mustie7iy/agentic-erp/internal/app/apitest"
 	"github.com/mustie7iy/agentic-erp/internal/config"
+	"github.com/mustie7iy/agentic-erp/internal/platform/outbox"
 )
 
 // TestWithdrawalWithAnOpenDelivery (batch 110S: T78g × S2b3): an order
@@ -39,5 +41,44 @@ func TestWithdrawalWithAnOpenDelivery(t *testing.T) {
 	more, _ := e.Must(201, "POST", deliveries, e.create(a), "")
 	if s := items(t, more); s != "1: 3 BOX, picked 0" {
 		t.Errorf("a delivery after the withdrawal: got %s, want the 3 BOX beyond the open delivery's 5", s)
+	}
+}
+
+// TestOpenOrdersAfterAWithdrawnRejection (batch 110S: T78g × T91c, batch
+// 106F), beside TestOpenOrdersAfterARejectedRest: an order of 8 BOX at
+// 1.00 EUR ships 3 and has its rest rejected, so nothing of it is open;
+// the rejection withdrawn gives the item its 8 BOX and 8.00 EUR back, so
+// the 5 BOX not delivered are open again at 5.00 EUR (the item's net
+// value less its delivered share, money.Share). The withdrawal is
+// published as sales_order_changed, which marks the tenant due an
+// extract.
+func TestOpenOrdersAfterAWithdrawnRejection(t *testing.T) {
+	e := setupWith(t, func(c *config.Config) {
+		valued(c)
+		c.Sales.RejectionReasons = []config.RejectionReason{{Code: "LATE", Description: "Delivery too late"}}
+	}, "tenancy.org.read", "partner.supplier.read")
+	id := e.askedFor(t, "2099-01-05", e.ofMaterial(e.bracket, "8 BOX"))
+	e.confirmedOn(t, id)
+	order := id.String()
+	d, tag := e.Must(201, "POST", deliveries, e.create(order, "1 3 BOX"), "")
+	_, tag = e.Must(200, "POST", deliveries+"/"+d["id"].(string)+":pick", pick("1 3 BOX"), tag)
+	e.issued(t, d["id"].(string), tag)
+	_, version := e.Must(200, "GET", "/v1/sales-orders/"+order, "", "")
+	e.Must(200, "POST", "/v1/sales-orders/"+order+":change", `{"rejected_items": [{"item_no": 1, "reason_code": "LATE"}]}`, version)
+	if got := e.openOrders(t, order); got != "" {
+		t.Fatalf("the rest rejected: got %q, want nothing open", got)
+	}
+	before := len(apitest.Published(t, e.Tenant, outbox.Event{Context: "sales", Name: "sales_order_changed"}))
+	_, version = e.Must(200, "GET", "/v1/sales-orders/"+order, "", "")
+	got, _ := e.Must(200, "POST", "/v1/sales-orders/"+order+":withdrawItemRejection", `{"item_no": 1, "reason": "The customer waits"}`, version)
+	it := rows(t, got, "items")[0]
+	if q, n := it["quantity"].(map[string]any)["value"], it["net_amount"].(map[string]any)["amount"]; q != "8" || n != "8.00" {
+		t.Errorf("the item after the withdrawal: got %v BOX worth %v, want 8 worth 8.00", q, n)
+	}
+	if got := e.openOrders(t, order); got != "5.00 EUR past due false" {
+		t.Errorf("the rejection withdrawn: got %q, want the 5 BOX open again, 5.00 EUR, not past due", got)
+	}
+	if after := len(apitest.Published(t, e.Tenant, outbox.Event{Context: "sales", Name: "sales_order_changed"})); after != before+1 {
+		t.Errorf("sales_order_changed events: got %d after the withdrawal, want %d", after, before+1)
 	}
 }
