@@ -79,8 +79,12 @@ func TestRejectionAfterACancelledDelivery(t *testing.T) {
 	ship := func(quantity string) (string, string) {
 		t.Helper()
 		d, tag := e.Must(201, "POST", deliveries, e.create(a, "1 "+quantity+" BOX"), "")
-		_, tag = e.Must(200, "POST", deliveries+"/"+d["id"].(string)+":pick", pick("1 "+quantity+" BOX"), tag)
-		return d["id"].(string), tag
+		id, ok := d["id"].(string)
+		if !ok {
+			t.Fatalf("the delivery of %s BOX: got id %v, want one", quantity, d["id"])
+		}
+		_, tag = e.Must(200, "POST", deliveries+"/"+id+":pick", pick("1 "+quantity+" BOX"), tag)
+		return id, tag
 	}
 	first, firstTag := ship("3")
 	e.issued(t, first, firstTag)
