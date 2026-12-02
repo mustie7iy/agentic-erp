@@ -5439,8 +5439,15 @@
         "c": []
        },
        {
+        "s": "D",
+        "t": "A sales representative revises an open quotation that is still valid, at the version read: items' quantities, items added and removed and its validity in one revision, the changed items priced again on the quotation's own date; each revision is kept, numbered from 2, with who, when, its reason and its values before and after, the quotation shows its revision number, and an accepted, rejected or expired quotation is not revised; an order from the accepted quotation copies its items as they stand",
+        "r": "T78a2 · docs/design/adr/0067-sales-documents.md As built T78a2 · migration 000542 · sales.quotation.revision, sales.quotation_revision, sales.quotation_item.removed_in_revision · POST /v1/quotations/{id}:change · GET /v1/quotations/{id}/revisions · Quotation.revision · QuotationChanged.revision · internal/sales/quotation_revision.go · TestQuotationRevised, TestQuotationRevisionPriced, TestQuotationRevisionRefused, TestQuotationRevisionDates, TestQuotationRevisionsAtOnce, TestQuotationRevisionsListed, TestQuotationRevisionDatabaseFailures, TestQuotationRevisionRules, TestQuotationRevisionRevert · walkthrough step_quotation",
+        "src": "split:T78a · po:2026-11-10",
+        "c": []
+       },
+       {
         "s": "T",
-        "t": "later: quotation variants: changing a quotation and its versions, the quotation as a document sent to the customer, the tax shown on it, alternative items, follow-up and win probability, quotations from the CRM and CPQ connectors, approval below a margin (after 1 December 2026: depth phase, not to be picked up before)",
+        "t": "later: quotation variants: the quotation as a document sent to the customer, the tax shown on it, alternative items, follow-up and win probability, quotations from the CRM and CPQ connectors, approval below a margin, a manual price entered on a revised item, a requested delivery date on the quotation (after 1 December 2026: depth phase, not to be picked up before)",
         "r": "docs/design/plan-breadth-week2.md §T78a, Later",
         "src": "po:2026-11-10 · design:03 §3.16",
         "c": []

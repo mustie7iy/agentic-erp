@@ -453,7 +453,7 @@ func (e *Endpoints) fromQuotation(ctx context.Context, tx pgx.Tx, id uuid.UUID) 
 		return ordered{}, err
 	}
 	return ordered{doc: document{le: le, customer: q.CustomerID, currency: q.Currency, exp: q.Exponent, date: day.Date, zone: day.Zone}, customer: q.CustomerID, customerField: "quotation_id",
-		quotation: &q.ID, items: q.Items, net: q.Net}, nil
+		quotation: &q.ID, items: renumbered(q.Items), net: q.Net}, nil
 }
 
 // orderableOn refuses an order from the quotation dated date one of

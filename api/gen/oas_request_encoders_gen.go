@@ -534,6 +534,20 @@ func encodeChangeMaterialPriceRequest(
 	return nil
 }
 
+func encodeChangeQuotationRequest(
+	req *QuotationChangeRequest,
+	r *http.Request,
+) error {
+	const contentType = "application/json"
+	e := new(jx.Encoder)
+	{
+		req.Encode(e)
+	}
+	encoded := e.Bytes()
+	ht.SetBody(r, bytes.NewReader(encoded), contentType)
+	return nil
+}
+
 func encodeChangeSalesOrderRequest(
 	req *SalesOrderChangeRequest,
 	r *http.Request,

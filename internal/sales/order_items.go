@@ -10,7 +10,6 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
-	"github.com/mustie7iy/agentic-erp/internal/ledger"
 	"github.com/mustie7iy/agentic-erp/internal/partner"
 	"github.com/mustie7iy/agentic-erp/internal/platform/problem"
 	"github.com/mustie7iy/agentic-erp/internal/platform/reqctx"
@@ -94,26 +93,11 @@ func (e *Endpoints) changeCheck(ctx context.Context, tx pgx.Tx, o Order, le tena
 		plant := plants[*o.PlantID] // a stored order's plant exists
 		doc.plant = &plant
 	}
-	units := map[string]bool{}
-	if len(added) > 0 {
-		named := make([]string, len(added))
-		for i, it := range added {
-			named[i] = it.Unit
-		}
-		if units, err = knownUnits(ctx, tx, named); err != nil {
-			return itemCheck{}, err
-		}
+	kept := make([]Item, len(o.Items))
+	for i, it := range o.Items {
+		kept[i] = it.Item
 	}
-	named := append([]ItemInput(nil), added...)
-	for _, it := range o.Items {
-		units[it.Unit] = true
-		named = append(named, ItemInput{MaterialID: it.MaterialID})
-	}
-	ms, err := e.itemMaterials(ctx, named)
-	if err != nil {
-		return itemCheck{}, err
-	}
-	return itemCheck{e: e, tx: tx, doc: doc, units: units, materials: ms, accounts: map[uuid.UUID]bool{}, codes: map[string]ledger.TaxCode{}}, nil
+	return e.keptCheck(ctx, tx, doc, kept, added)
 }
 
 // removeItems removes the items the request names (T78e), each once and

@@ -2350,3 +2350,86 @@ the reference (from memory, for the specialist).
   order is refused as its cancellation is, something of it being
   delivered (409 `sales.order_delivered`)
   (`TestRejectedRestOfABlockedOrder`, internal/sales).
+
+### T78a2 A quotation revised while it is open (migration 000542)
+
+`docs/design/plan-breadth-week2.md` §T78a, Later ("changing a quotation
+and its versions"), taken in the depth phase (lane quotechange, batch
+110S). SAP's VA22, which changes a quotation in place and keeps each
+change as a change document, is the reference (from memory, for the
+specialist). §2's "a quotation is not changed" now reads: not changed
+once answered.
+
+- `internal/sales/quotation_revision.go` (`ReviseQuotation`, `revise`,
+  `reviseItems`, `quotationPlans`, `addQuotationItems`, `writeRevision`,
+  `renumbered`) and `quotation_revision_api.go` (`ChangeQuotation`,
+  `ListQuotationRevisions`). Shared with the order's change, moved to
+  `items.go` rather than copied: `keptCheck` (the item check of a change,
+  which `order_items.go`'s `changeCheck` now calls), `repriceItems` (the
+  update of repriced items, which `order_change.go`'s `updateItems` now
+  calls) and `itemsJSONWhere` (`itemsJSON` with a condition). `orders.go`'s
+  `fromQuotation` copies `renumbered(q.Items)`; `quotations.go`'s
+  `openQuotation` says what is refused, `validOn` is `stillValid`'s rule
+  on a given day, and `recordQuotation` takes the action's audit detail.
+- Migration 000542: `sales.quotation.revision` (1 as made),
+  `sales.quotation_revision` and `sales.quotation_item.removed_in_revision`
+  with their rules (03-data-model §3.29): the quotation's change rule
+  admits a revision with its row kept, the items' rules an item changed,
+  removed or added only with the open quotation's next revision kept.
+  Schema tests in `db/sales_quotation_revision_test.go`; two cases of
+  `TestQuotationRules` now fail on the rules rather than the grants.
+- `POST /v1/quotations/{id}:change` (`If-Match`, idempotent, human-only,
+  `sales.quotation.write`): `items` (a new quantity in the item's unit),
+  `new_items`, `removed_items`, `valid_until` and an optional `reason`;
+  `GET /v1/quotations/{id}/revisions` (`sales.quotation.read`, paged by
+  `revision`); `Quotation.revision`; `QuotationChanged.revision`
+  (additive, not required). Refusals: 409 `sales.invalid_status` (not
+  open), `sales.quotation_expired` (past its validity on the company's
+  date); 422 `sales.unknown_quotation_item` (an item the quotation does
+  not have, or no longer has), `sales.item_repeated`,
+  `sales.unit_mismatch`, `sales.invalid_validity`,
+  `sales.items_required` (none left), `sales.too_many_items`,
+  `sales.nothing_changed`, and the item check's own, an added item's
+  naming `new_items[i]`.
+- Walkthrough step 62 (`step_quotation`): after Northwind accepts the
+  first quotation, Sally makes a second one for 40 brackets and revises
+  it to 60 and a week more: revision 2, version 2, net 750.00, the
+  revision listed with item 1 changed from 40 to 60 and 500.00 to 750.00
+  and its validity before and after; the accepted quotation's revision is
+  refused (409 `sales.invalid_status`) and it stays as it was.
+- **Decided by default:** (1) a revision changes the quotation in place
+  and keeps what it changed, before and after, in a sales order change's
+  shape, as an order change does (T78d, T78e), rather than a copy of the
+  whole quotation per version: the quotation read is the current
+  version, the revisions are its history; (2) it is called a revision
+  and numbered from 2, the quotation as made being revision 1, because
+  `version` is already the concurrency version, which an answer moves
+  too; (3) the revisions are a list of their own
+  (`listQuotationRevisions`), as an order's changes are, not embedded in
+  the read, whose size it would leave unbounded; (4) only an open
+  quotation still valid on the company's date is revised: one past its
+  validity is made again, as §2 has it for its acceptance, so its
+  validity is not moved after the fact; (5) a changed item is priced
+  again on the quotation's own date, the date its prices were determined
+  on, as an order change prices on the order's date: an entered price
+  stays entered, a price from the records is determined again with the
+  scale its new quantity reaches; an item not named keeps its price; (6)
+  what a revision changes is what the plan names: quantities, items added
+  and removed, and the validity; a new price entered on an item, the
+  customer and the currency are not (remainder for the price; a quotation
+  for another customer or currency is made again); (7) a quotation has no
+  requested delivery date (§2), so none is changed: a requested date on
+  the quotation is remainder, as the order takes its own at creation; (8)
+  a removed item stays, marked with its revision, out of the quotation's
+  items and net value, as the application deletes nothing (000011);
+  unlike an order's removed item, which an order shows, the quotation
+  shows only what it offers, since that is what an order copies, and the
+  revision keeps what the item was; (9) an added item is numbered after
+  the highest, removed ones included, so a number names one item for
+  good; (10) an order from the accepted quotation copies its items as
+  they stand, numbered from 1, since an order's items are numbered
+  without a gap (`addItems`); the quotation's item numbers are not kept on
+  the order; (11) the customer is not checked again, as an order change
+  does not; (12) people only (`x-agent: false`): no agent writes
+  quotations and no never list names a quotation write, so none changes;
+  (13) the reason is optional, as an order change's.

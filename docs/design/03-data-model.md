@@ -5693,7 +5693,19 @@ erDiagram
     char currency
     bigint net_amount "sum of the items'"
     text status "open, accepted, rejected"
+    int revision "1 as made, then its latest revision's (T78a2)"
     int version
+  }
+  quotation ||--o{ quotation_revision : "is revised by"
+  quotation_revision { uuid id PK
+    uuid quotation_id "unique with revision"
+    int revision "from 2 within the quotation"
+    int quotation_version "the quotation's after the revision"
+    bigint net_amount_before
+    bigint net_amount_after
+    date valid_until_before
+    date valid_until_after
+    jsonb items "each item changed, added or removed, before and after"
   }
   quotation_item { uuid quotation_id PK
     int item_no PK
@@ -5710,6 +5722,7 @@ erDiagram
     uuid account_id "ledger, revenue as a rule"
     text tax_code "optional output tax code"
     text tax_jurisdiction "ISO 3166-2, with a code levying it (000420)"
+    int removed_in_revision "the revision that removed it (T78a2)"
   }
   quotation ||--o| sales_order : "gives one"
   sales_order ||--|{ sales_order_item : "has"
@@ -5890,10 +5903,14 @@ erDiagram
   (`quotation_number_once`); valid until a day not before its date
   (`quotation_validity`); a net value above zero
   (`quotation_net_positive`), minor units of `currency`; the status is
-  `open`, `accepted` or `rejected` (`quotation_status_check`). The
-  customer's answer is its one change: an open quotation becomes accepted
-  or rejected, once (`quotation_answered_once`), and the application may
-  update `status`, `version` and `updated_by` alone and delete nothing.
+  `open`, `accepted` or `rejected` (`quotation_status_check`). It changes
+  only while open (`quotation_answered_once`): by the customer's answer,
+  once, which leaves its net value, validity and revision as they are, or
+  from T78a2 (migration 000542) by a revision, which keeps it open and
+  moves `revision` (1 as made, `quotation_revision_positive`) by one to a
+  revision kept in `sales.quotation_revision`. The application may update
+  `status`, `valid_until`, `net_amount`, `revision`, `version` and
+  `updated_by` alone and delete nothing.
   The list reads a company's quotations by date and a customer's
   (`quotation_by_date`, `quotation_by_customer`).
 - `sales.quotation_item`: a description, and an item key when it has
@@ -5903,8 +5920,17 @@ erDiagram
   (`quotation_item_quantity_positive`) in a unit of the reference data, a
   unit price above zero per a price unit above zero
   (`quotation_item_price_positive`, `quotation_item_price_unit_positive`)
-  and a net value above zero (`quotation_item_net_positive`);
-  insert-only (`platform.forbid_mutation`). `price_source` (T80a) says
+  and a net value above zero (`quotation_item_net_positive`); never
+  deleted (`quotation_item_kept`). Until T78a2 insert-only; from migration
+  000542 an item's quantity and pricing change, and it is removed
+  (`removed_in_revision`, above 1,
+  `quotation_item_removed_in_revision_check`), only in the transaction
+  that keeps its open quotation's next revision, which a removal names
+  (`quotation_item_revised`); a removed item changes no more and is not
+  among the quotation's items; an item is added only with that revision
+  kept, numbered after the quotation's highest, removed ones included
+  (`quotation_item_added`). What an item names, its unit, account, tax
+  code and jurisdiction never change (the column grant). `price_source` (T80a) says
   where the unit price came from: `manual`, entered with the item, the
   default, or `price_list`, a price record's
   (`quotation_item_price_source_check`; on an order item
@@ -6082,6 +6108,18 @@ erDiagram
   after, both or neither (`sales_order_change_payment_term`).
   Insert-only (`platform.forbid_mutation`); the list reads an order's
   changes by number.
+- `sales.quotation_revision` (T78a2, migration 000542): a revision of an
+  open quotation, numbered from 2 within it (`quotation_revision_no_check`,
+  `quotation_revision_once`; the quotation as made is revision 1), with the
+  quotation's version after it (`quotation_revision_version_check`), an
+  optional reason (not white space, at most 500 characters,
+  `quotation_revision_reason_check`), its net value before and after
+  (above zero), its validity before and after, and `items`, a JSON array
+  of the items changed, added or removed, each with its `change`,
+  quantity, unit price, price unit and net value before and after, in a
+  sales order change's shape (`quotation_revision_items_check`).
+  Insert-only (`platform.forbid_mutation`); the list reads a quotation's
+  revisions by number.
 - `sales.delivery` (T78c, migration 000292): a confirmation that
   quantities of an order's items were delivered on `delivery_date`,
   numbered within its order (`delivery_no_positive`, `delivery_no_once`).

@@ -263,6 +263,7 @@ func (s *AcceptQuotationOKHeaders) SetResponse(val Quotation) {
 }
 
 func (*AcceptQuotationOKHeaders) acceptQuotationRes()  {}
+func (*AcceptQuotationOKHeaders) changeQuotationRes()  {}
 func (*AcceptQuotationOKHeaders) declineQuotationRes() {}
 
 type AcceptQuotationPreconditionFailed Problem
@@ -25317,6 +25318,30 @@ type ChangeMaterialPriceUnprocessableEntity Problem
 
 func (*ChangeMaterialPriceUnprocessableEntity) changeMaterialPriceRes() {}
 
+type ChangeQuotationBadRequest Problem
+
+func (*ChangeQuotationBadRequest) changeQuotationRes() {}
+
+type ChangeQuotationForbidden Problem
+
+func (*ChangeQuotationForbidden) changeQuotationRes() {}
+
+type ChangeQuotationNotFound Problem
+
+func (*ChangeQuotationNotFound) changeQuotationRes() {}
+
+type ChangeQuotationPreconditionFailed Problem
+
+func (*ChangeQuotationPreconditionFailed) changeQuotationRes() {}
+
+type ChangeQuotationPreconditionRequired Problem
+
+func (*ChangeQuotationPreconditionRequired) changeQuotationRes() {}
+
+type ChangeQuotationUnprocessableEntity Problem
+
+func (*ChangeQuotationUnprocessableEntity) changeQuotationRes() {}
+
 // Merged schema.
 // Ref: #/components/schemas/ChangeRequest
 type ChangeRequest struct {
@@ -30068,6 +30093,7 @@ func (*ConflictHeaders) cancelSupplierInvoiceRes()                       {}
 func (*ConflictHeaders) captureSalesOrderRes()                           {}
 func (*ConflictHeaders) captureSupplierInvoiceRes()                      {}
 func (*ConflictHeaders) changeMaterialPriceRes()                         {}
+func (*ConflictHeaders) changeQuotationRes()                             {}
 func (*ConflictHeaders) changeSalesOrderRes()                            {}
 func (*ConflictHeaders) checkCloseTaskRes()                              {}
 func (*ConflictHeaders) checkYearCloseTaskRes()                          {}
@@ -77732,6 +77758,18 @@ type ListPurchaseOrdersForbidden Problem
 
 func (*ListPurchaseOrdersForbidden) listPurchaseOrdersRes() {}
 
+type ListQuotationRevisionsBadRequest Problem
+
+func (*ListQuotationRevisionsBadRequest) listQuotationRevisionsRes() {}
+
+type ListQuotationRevisionsForbidden Problem
+
+func (*ListQuotationRevisionsForbidden) listQuotationRevisionsRes() {}
+
+type ListQuotationRevisionsNotFound Problem
+
+func (*ListQuotationRevisionsNotFound) listQuotationRevisionsRes() {}
+
 type ListQuotationsBadRequest Problem
 
 func (*ListQuotationsBadRequest) listQuotationsRes() {}
@@ -111372,7 +111410,11 @@ type Quotation struct {
 	// recorded once (`:accept`, `:decline`). Open enumeration: clients must accept and preserve values not
 	// listed here; values may be added within /v1.
 	Status string `json:"status"`
-	// The items, by item number.
+	// The quotation's revision: 1 as made, then the number of its latest revision (`changeQuotation`,
+	// T78a2; `listQuotationRevisions`). Not its `version`, which also moves with the customer's answer.
+	Revision int32 `json:"revision"`
+	// The items as they stand, by item number: an item a revision removed is not among them, and its
+	// revision keeps what it was (`listQuotationRevisions`).
 	Items []SalesItem `json:"items"`
 }
 
@@ -111464,6 +111506,11 @@ func (s *Quotation) GetNetAmount() Money {
 // GetStatus returns the value of Status.
 func (s *Quotation) GetStatus() string {
 	return s.Status
+}
+
+// GetRevision returns the value of Revision.
+func (s *Quotation) GetRevision() int32 {
+	return s.Revision
 }
 
 // GetItems returns the value of Items.
@@ -111561,9 +111608,87 @@ func (s *Quotation) SetStatus(val string) {
 	s.Status = val
 }
 
+// SetRevision sets the value of Revision.
+func (s *Quotation) SetRevision(val int32) {
+	s.Revision = val
+}
+
 // SetItems sets the value of Items.
 func (s *Quotation) SetItems(val []SalesItem) {
 	s.Items = val
+}
+
+// What a revision of a quotation changes (`changeQuotation`, T78a2): items' quantities, items added
+// and removed, and the validity; what is absent stays.
+// Ref: #/components/schemas/QuotationChangeRequest
+type QuotationChangeRequest struct {
+	// Why the quotation is revised; kept with the revision.
+	Reason OptString `json:"reason"`
+	// The last day the customer may accept the quotation, on the company's date; not before today (422
+	// `sales.invalid_validity`). Absent: it stays.
+	ValidUntil OptDate `json:"valid_until"`
+	// The items whose quantity changes, each named by its number, once.
+	Items []QuotationItemChange `json:"items"`
+	// The items added, each checked and priced as a new quotation's item is (`createQuotation`), on the
+	// quotation's date, and numbered in this order after the quotation's highest item, removed ones
+	// included; refusals name `new_items[i]`. A quotation numbers at most 999 items (422
+	// `sales.too_many_items`).
+	NewItems []SalesItemCreate `json:"new_items"`
+	// The items removed, by number: each an item of the quotation (422 `sales.unknown_quotation_item`
+	// naming `removed_items[i]`) not also in `items` (422 `sales.item_repeated`). A removed item leaves
+	// the quotation's items and its net value; the revision keeps what it was. The quotation keeps at
+	// least one item (422 `sales.items_required`: decline it instead).
+	RemovedItems []int32 `json:"removed_items"`
+}
+
+// GetReason returns the value of Reason.
+func (s *QuotationChangeRequest) GetReason() OptString {
+	return s.Reason
+}
+
+// GetValidUntil returns the value of ValidUntil.
+func (s *QuotationChangeRequest) GetValidUntil() OptDate {
+	return s.ValidUntil
+}
+
+// GetItems returns the value of Items.
+func (s *QuotationChangeRequest) GetItems() []QuotationItemChange {
+	return s.Items
+}
+
+// GetNewItems returns the value of NewItems.
+func (s *QuotationChangeRequest) GetNewItems() []SalesItemCreate {
+	return s.NewItems
+}
+
+// GetRemovedItems returns the value of RemovedItems.
+func (s *QuotationChangeRequest) GetRemovedItems() []int32 {
+	return s.RemovedItems
+}
+
+// SetReason sets the value of Reason.
+func (s *QuotationChangeRequest) SetReason(val OptString) {
+	s.Reason = val
+}
+
+// SetValidUntil sets the value of ValidUntil.
+func (s *QuotationChangeRequest) SetValidUntil(val OptDate) {
+	s.ValidUntil = val
+}
+
+// SetItems sets the value of Items.
+func (s *QuotationChangeRequest) SetItems(val []QuotationItemChange) {
+	s.Items = val
+}
+
+// SetNewItems sets the value of NewItems.
+func (s *QuotationChangeRequest) SetNewItems(val []SalesItemCreate) {
+	s.NewItems = val
+}
+
+// SetRemovedItems sets the value of RemovedItems.
+func (s *QuotationChangeRequest) SetRemovedItems(val []int32) {
+	s.RemovedItems = val
 }
 
 // Create a quotation. It is created `open`, dated the company's date today; its items' values and its
@@ -111682,6 +111807,37 @@ func (s *QuotationHeaders) SetResponse(val Quotation) {
 
 func (*QuotationHeaders) createQuotationRes() {}
 
+// A change of one item of a quotation: its new quantity.
+// Ref: #/components/schemas/QuotationItemChange
+type QuotationItemChange struct {
+	// The quotation's item that changes.
+	ItemNo int32 `json:"item_no"`
+	// The new quantity, more than zero, in the item's own unit. An item of a material keeps its material,
+	// whatever its status since, and its new quantity converts to the material's base unit exactly (422
+	// `sales.invalid_material_quantity` naming `items[i].quantity.unit`).
+	Quantity Quantity `json:"quantity"`
+}
+
+// GetItemNo returns the value of ItemNo.
+func (s *QuotationItemChange) GetItemNo() int32 {
+	return s.ItemNo
+}
+
+// GetQuantity returns the value of Quantity.
+func (s *QuotationItemChange) GetQuantity() Quantity {
+	return s.Quantity
+}
+
+// SetItemNo sets the value of ItemNo.
+func (s *QuotationItemChange) SetItemNo(val int32) {
+	s.ItemNo = val
+}
+
+// SetQuantity sets the value of Quantity.
+func (s *QuotationItemChange) SetQuantity(val Quantity) {
+	s.Quantity = val
+}
+
 // One page of quotations.
 // Ref: #/components/schemas/QuotationPage
 type QuotationPage struct {
@@ -111712,6 +111868,316 @@ func (s *QuotationPage) SetNextPageToken(val OptString) {
 }
 
 func (*QuotationPage) listQuotationsRes() {}
+
+// A revision of a quotation (ADR-0067, As built T78a2), as it was made: never altered.
+// Ref: #/components/schemas/QuotationRevision
+type QuotationRevision struct {
+	// The revision's id.
+	ID uuid.UUID `json:"id"`
+	// The revision's number within the quotation, from 2: the quotation as made is revision 1.
+	Revision int32 `json:"revision"`
+	// The quotation revised.
+	QuotationID uuid.UUID `json:"quotation_id"`
+	// The quotation's version after the revision.
+	Version int32 `json:"version"`
+	// Why the quotation was revised; absent when none was given.
+	Reason OptString `json:"reason"`
+	// The quotation's net value before the revision.
+	NetAmountBefore Money `json:"net_amount_before"`
+	// The quotation's net value after it.
+	NetAmountAfter Money `json:"net_amount_after"`
+	// The last day the customer could accept it before the revision.
+	ValidUntilBefore time.Time `json:"valid_until_before"`
+	// The last day the customer may accept it after the revision.
+	ValidUntilAfter time.Time `json:"valid_until_after"`
+	// The items the revision changed, added or removed, by item number; none when it changed the validity
+	// alone.
+	Items []QuotationRevisionItem `json:"items"`
+	// When the revision was made.
+	CreatedAt time.Time `json:"created_at"`
+	// Who made it (`GET /v1/principals/{id}`).
+	CreatedBy uuid.UUID `json:"created_by"`
+}
+
+// GetID returns the value of ID.
+func (s *QuotationRevision) GetID() uuid.UUID {
+	return s.ID
+}
+
+// GetRevision returns the value of Revision.
+func (s *QuotationRevision) GetRevision() int32 {
+	return s.Revision
+}
+
+// GetQuotationID returns the value of QuotationID.
+func (s *QuotationRevision) GetQuotationID() uuid.UUID {
+	return s.QuotationID
+}
+
+// GetVersion returns the value of Version.
+func (s *QuotationRevision) GetVersion() int32 {
+	return s.Version
+}
+
+// GetReason returns the value of Reason.
+func (s *QuotationRevision) GetReason() OptString {
+	return s.Reason
+}
+
+// GetNetAmountBefore returns the value of NetAmountBefore.
+func (s *QuotationRevision) GetNetAmountBefore() Money {
+	return s.NetAmountBefore
+}
+
+// GetNetAmountAfter returns the value of NetAmountAfter.
+func (s *QuotationRevision) GetNetAmountAfter() Money {
+	return s.NetAmountAfter
+}
+
+// GetValidUntilBefore returns the value of ValidUntilBefore.
+func (s *QuotationRevision) GetValidUntilBefore() time.Time {
+	return s.ValidUntilBefore
+}
+
+// GetValidUntilAfter returns the value of ValidUntilAfter.
+func (s *QuotationRevision) GetValidUntilAfter() time.Time {
+	return s.ValidUntilAfter
+}
+
+// GetItems returns the value of Items.
+func (s *QuotationRevision) GetItems() []QuotationRevisionItem {
+	return s.Items
+}
+
+// GetCreatedAt returns the value of CreatedAt.
+func (s *QuotationRevision) GetCreatedAt() time.Time {
+	return s.CreatedAt
+}
+
+// GetCreatedBy returns the value of CreatedBy.
+func (s *QuotationRevision) GetCreatedBy() uuid.UUID {
+	return s.CreatedBy
+}
+
+// SetID sets the value of ID.
+func (s *QuotationRevision) SetID(val uuid.UUID) {
+	s.ID = val
+}
+
+// SetRevision sets the value of Revision.
+func (s *QuotationRevision) SetRevision(val int32) {
+	s.Revision = val
+}
+
+// SetQuotationID sets the value of QuotationID.
+func (s *QuotationRevision) SetQuotationID(val uuid.UUID) {
+	s.QuotationID = val
+}
+
+// SetVersion sets the value of Version.
+func (s *QuotationRevision) SetVersion(val int32) {
+	s.Version = val
+}
+
+// SetReason sets the value of Reason.
+func (s *QuotationRevision) SetReason(val OptString) {
+	s.Reason = val
+}
+
+// SetNetAmountBefore sets the value of NetAmountBefore.
+func (s *QuotationRevision) SetNetAmountBefore(val Money) {
+	s.NetAmountBefore = val
+}
+
+// SetNetAmountAfter sets the value of NetAmountAfter.
+func (s *QuotationRevision) SetNetAmountAfter(val Money) {
+	s.NetAmountAfter = val
+}
+
+// SetValidUntilBefore sets the value of ValidUntilBefore.
+func (s *QuotationRevision) SetValidUntilBefore(val time.Time) {
+	s.ValidUntilBefore = val
+}
+
+// SetValidUntilAfter sets the value of ValidUntilAfter.
+func (s *QuotationRevision) SetValidUntilAfter(val time.Time) {
+	s.ValidUntilAfter = val
+}
+
+// SetItems sets the value of Items.
+func (s *QuotationRevision) SetItems(val []QuotationRevisionItem) {
+	s.Items = val
+}
+
+// SetCreatedAt sets the value of CreatedAt.
+func (s *QuotationRevision) SetCreatedAt(val time.Time) {
+	s.CreatedAt = val
+}
+
+// SetCreatedBy sets the value of CreatedBy.
+func (s *QuotationRevision) SetCreatedBy(val uuid.UUID) {
+	s.CreatedBy = val
+}
+
+// An item a revision changed, with its quantity, unit price, price unit and net value before and
+// after. An item added had nothing before it (a quantity and a net value of zero), a removed one has
+// nothing after it.
+// Ref: #/components/schemas/QuotationRevisionItem
+type QuotationRevisionItem struct {
+	// The quotation's item.
+	ItemNo int32 `json:"item_no"`
+	// What the revision did to the item: `changed` its quantity (and so perhaps its price), `added` it or
+	// `removed` it. Open enumeration: clients must accept and preserve values not listed here; values may
+	// be added within /v1.
+	Change string `json:"change"`
+	// Its quantity before.
+	QuantityBefore Quantity `json:"quantity_before"`
+	// Its quantity after.
+	QuantityAfter Quantity `json:"quantity_after"`
+	// Its unit price before.
+	UnitPriceBefore Money `json:"unit_price_before"`
+	// Its unit price after.
+	UnitPriceAfter Money `json:"unit_price_after"`
+	// Its price unit before.
+	PriceUnitBefore int32 `json:"price_unit_before"`
+	// Its price unit after.
+	PriceUnitAfter int32 `json:"price_unit_after"`
+	// Its net value before.
+	NetAmountBefore Money `json:"net_amount_before"`
+	// Its net value after.
+	NetAmountAfter Money `json:"net_amount_after"`
+}
+
+// GetItemNo returns the value of ItemNo.
+func (s *QuotationRevisionItem) GetItemNo() int32 {
+	return s.ItemNo
+}
+
+// GetChange returns the value of Change.
+func (s *QuotationRevisionItem) GetChange() string {
+	return s.Change
+}
+
+// GetQuantityBefore returns the value of QuantityBefore.
+func (s *QuotationRevisionItem) GetQuantityBefore() Quantity {
+	return s.QuantityBefore
+}
+
+// GetQuantityAfter returns the value of QuantityAfter.
+func (s *QuotationRevisionItem) GetQuantityAfter() Quantity {
+	return s.QuantityAfter
+}
+
+// GetUnitPriceBefore returns the value of UnitPriceBefore.
+func (s *QuotationRevisionItem) GetUnitPriceBefore() Money {
+	return s.UnitPriceBefore
+}
+
+// GetUnitPriceAfter returns the value of UnitPriceAfter.
+func (s *QuotationRevisionItem) GetUnitPriceAfter() Money {
+	return s.UnitPriceAfter
+}
+
+// GetPriceUnitBefore returns the value of PriceUnitBefore.
+func (s *QuotationRevisionItem) GetPriceUnitBefore() int32 {
+	return s.PriceUnitBefore
+}
+
+// GetPriceUnitAfter returns the value of PriceUnitAfter.
+func (s *QuotationRevisionItem) GetPriceUnitAfter() int32 {
+	return s.PriceUnitAfter
+}
+
+// GetNetAmountBefore returns the value of NetAmountBefore.
+func (s *QuotationRevisionItem) GetNetAmountBefore() Money {
+	return s.NetAmountBefore
+}
+
+// GetNetAmountAfter returns the value of NetAmountAfter.
+func (s *QuotationRevisionItem) GetNetAmountAfter() Money {
+	return s.NetAmountAfter
+}
+
+// SetItemNo sets the value of ItemNo.
+func (s *QuotationRevisionItem) SetItemNo(val int32) {
+	s.ItemNo = val
+}
+
+// SetChange sets the value of Change.
+func (s *QuotationRevisionItem) SetChange(val string) {
+	s.Change = val
+}
+
+// SetQuantityBefore sets the value of QuantityBefore.
+func (s *QuotationRevisionItem) SetQuantityBefore(val Quantity) {
+	s.QuantityBefore = val
+}
+
+// SetQuantityAfter sets the value of QuantityAfter.
+func (s *QuotationRevisionItem) SetQuantityAfter(val Quantity) {
+	s.QuantityAfter = val
+}
+
+// SetUnitPriceBefore sets the value of UnitPriceBefore.
+func (s *QuotationRevisionItem) SetUnitPriceBefore(val Money) {
+	s.UnitPriceBefore = val
+}
+
+// SetUnitPriceAfter sets the value of UnitPriceAfter.
+func (s *QuotationRevisionItem) SetUnitPriceAfter(val Money) {
+	s.UnitPriceAfter = val
+}
+
+// SetPriceUnitBefore sets the value of PriceUnitBefore.
+func (s *QuotationRevisionItem) SetPriceUnitBefore(val int32) {
+	s.PriceUnitBefore = val
+}
+
+// SetPriceUnitAfter sets the value of PriceUnitAfter.
+func (s *QuotationRevisionItem) SetPriceUnitAfter(val int32) {
+	s.PriceUnitAfter = val
+}
+
+// SetNetAmountBefore sets the value of NetAmountBefore.
+func (s *QuotationRevisionItem) SetNetAmountBefore(val Money) {
+	s.NetAmountBefore = val
+}
+
+// SetNetAmountAfter sets the value of NetAmountAfter.
+func (s *QuotationRevisionItem) SetNetAmountAfter(val Money) {
+	s.NetAmountAfter = val
+}
+
+// One page of a quotation's revisions.
+// Ref: #/components/schemas/QuotationRevisionPage
+type QuotationRevisionPage struct {
+	// The revisions on this page.
+	Items []QuotationRevision `json:"items"`
+	// Opaque cursor for the next page; absent on the last page.
+	NextPageToken OptString `json:"next_page_token"`
+}
+
+// GetItems returns the value of Items.
+func (s *QuotationRevisionPage) GetItems() []QuotationRevision {
+	return s.Items
+}
+
+// GetNextPageToken returns the value of NextPageToken.
+func (s *QuotationRevisionPage) GetNextPageToken() OptString {
+	return s.NextPageToken
+}
+
+// SetItems sets the value of Items.
+func (s *QuotationRevisionPage) SetItems(val []QuotationRevision) {
+	s.Items = val
+}
+
+// SetNextPageToken sets the value of NextPageToken.
+func (s *QuotationRevisionPage) SetNextPageToken(val OptString) {
+	s.NextPageToken = val
+}
+
+func (*QuotationRevisionPage) listQuotationRevisionsRes() {}
 
 type RealiseMemoRecordBadRequest Problem
 
@@ -126526,7 +126992,8 @@ func (s *SalesOrderChangeRequest) SetRejectedItems(val []SalesOrderItemRejection
 // Ref: #/components/schemas/SalesOrderCreate
 type SalesOrderCreate struct {
 	// The accepted quotation the order is created from: its company, customer, currency and items are
-	// copied. Absent: the order is created directly.
+	// copied, the items as they stand after its last revision (`changeQuotation`), numbered from 1 in
+	// their order. Absent: the order is created directly.
 	QuotationID OptUUID `json:"quotation_id"`
 	// The company that takes the order: a legal entity the caller may act in. Required without
 	// `quotation_id`, refused with it.
@@ -137613,6 +138080,7 @@ func (*TooManyRequestsHeaders) cancelSupplierInvoiceRes()                       
 func (*TooManyRequestsHeaders) captureSalesOrderRes()                           {}
 func (*TooManyRequestsHeaders) captureSupplierInvoiceRes()                      {}
 func (*TooManyRequestsHeaders) changeMaterialPriceRes()                         {}
+func (*TooManyRequestsHeaders) changeQuotationRes()                             {}
 func (*TooManyRequestsHeaders) changeSalesOrderRes()                            {}
 func (*TooManyRequestsHeaders) checkCloseTaskRes()                              {}
 func (*TooManyRequestsHeaders) checkYearCloseTaskRes()                          {}
@@ -138084,6 +138552,7 @@ func (*TooManyRequestsHeaders) listProfitCentersRes()                           
 func (*TooManyRequestsHeaders) listPromisesToPayRes()                           {}
 func (*TooManyRequestsHeaders) listPurchaseOrderChangesRes()                    {}
 func (*TooManyRequestsHeaders) listPurchaseOrdersRes()                          {}
+func (*TooManyRequestsHeaders) listQuotationRevisionsRes()                      {}
 func (*TooManyRequestsHeaders) listQuotationsRes()                              {}
 func (*TooManyRequestsHeaders) listRecommendationsRes()                         {}
 func (*TooManyRequestsHeaders) listRegressionSuitesRes()                        {}
@@ -138657,6 +139126,7 @@ func (*UnauthorizedHeaders) cancelSupplierInvoiceRes()                       {}
 func (*UnauthorizedHeaders) captureSalesOrderRes()                           {}
 func (*UnauthorizedHeaders) captureSupplierInvoiceRes()                      {}
 func (*UnauthorizedHeaders) changeMaterialPriceRes()                         {}
+func (*UnauthorizedHeaders) changeQuotationRes()                             {}
 func (*UnauthorizedHeaders) changeSalesOrderRes()                            {}
 func (*UnauthorizedHeaders) checkCloseTaskRes()                              {}
 func (*UnauthorizedHeaders) checkYearCloseTaskRes()                          {}
@@ -139128,6 +139598,7 @@ func (*UnauthorizedHeaders) listProfitCentersRes()                           {}
 func (*UnauthorizedHeaders) listPromisesToPayRes()                           {}
 func (*UnauthorizedHeaders) listPurchaseOrderChangesRes()                    {}
 func (*UnauthorizedHeaders) listPurchaseOrdersRes()                          {}
+func (*UnauthorizedHeaders) listQuotationRevisionsRes()                      {}
 func (*UnauthorizedHeaders) listQuotationsRes()                              {}
 func (*UnauthorizedHeaders) listRecommendationsRes()                         {}
 func (*UnauthorizedHeaders) listRegressionSuitesRes()                        {}

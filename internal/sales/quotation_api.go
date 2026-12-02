@@ -138,7 +138,7 @@ func quotationAPI(q Quotation, refs references) gen.Quotation {
 		UpdatedBy: gen.NewOptUUID(q.UpdatedBy), DocumentNumber: q.DocumentNumber, LegalEntityID: q.LegalEntityID, CompanyCode: le.Code,
 		CompanyName: le.Name, CustomerID: q.CustomerID, CustomerNumber: customer.Number, CustomerName: customer.Name,
 		QuotationDate: q.QuotationDate, ValidUntil: q.ValidUntil, Currency: q.Currency, NetAmount: apitypes.Money(q.Net, q.Currency, q.Exponent),
-		Status: q.Status, Items: make([]gen.SalesItem, len(q.Items))}
+		Status: q.Status, Revision: q.Revision, Items: make([]gen.SalesItem, len(q.Items))}
 	for i, it := range q.Items {
 		out.Items[i] = itemAPI(it, q.Currency, q.Exponent, refs)
 	}

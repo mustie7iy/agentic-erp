@@ -511,31 +511,13 @@ func writeChange(ctx context.Context, tx pgx.Tx, p reqctx.Principal, o Order, c 
 
 // updateItems writes the changed items' quantity and pricing.
 func updateItems(ctx context.Context, tx pgx.Tx, o Order, c changed) error {
-	var priced []ItemChange
+	var priced []Item
 	for _, ch := range c.changes {
 		if ch.Kind == ItemChanged {
-			priced = append(priced, ch)
+			priced = append(priced, c.items[ch.ItemNo-1].Item)
 		}
 	}
-	if len(priced) == 0 {
-		return nil
-	}
-	n := len(priced)
-	nos, quantities, prices, units, nets := make([]int32, n), make([]string, n), make([]money.Minor, n), make([]int32, n), make([]money.Minor, n)
-	sources, conditions := make([]string, n), make([][]Condition, n)
-	for i, ch := range priced {
-		it := c.items[ch.ItemNo-1].Item
-		nos[i], quantities[i], prices[i], units[i], nets[i], sources[i], conditions[i] = it.ItemNo, it.Quantity, it.UnitPrice, it.PriceUnit, it.Net,
-			it.PriceSource, conditionsOf(it)
-	}
-	if _, err := tx.Exec(ctx, `UPDATE sales.sales_order_item t SET quantity = x.q::numeric, unit_price = x.p, price_unit = x.pu, net_amount = x.na,
-			price_source = x.ps, conditions = $8::jsonb -> (x.ord::int - 1)
-		FROM unnest($2::int[], $3::text[], $4::bigint[], $5::int[], $6::bigint[], $7::text[]) WITH ORDINALITY AS x(n, q, p, pu, na, ps, ord)
-		WHERE t.sales_order_id = $1 AND t.item_no = x.n`,
-		o.ID, nos, quantities, prices, units, nets, sources, conditions); err != nil {
-		return fmt.Errorf("sales: write the changed items of sales order %s: %w", o.ID, err)
-	}
-	return nil
+	return repriceItems(ctx, tx, "sales_order_item", "sales_order_id", o.ID, priced)
 }
 
 // CancelOrder cancels a draft or confirmed order of which nothing is
