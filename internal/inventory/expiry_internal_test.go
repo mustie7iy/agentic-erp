@@ -27,7 +27,7 @@ func TestExpiryMovementTypes(t *testing.T) {
 			checked = append(checked, code)
 		}
 	}
-	if want := []string{"201", "601"}; !slices.Equal(checked, want) {
+	if want := []string{"201", "351", "601", "643"}; !slices.Equal(checked, want) {
 		t.Errorf("the movement types checked for expiry: got %v, want %v", checked, want)
 	}
 }
@@ -68,7 +68,7 @@ func TestExpiredBatches(t *testing.T) {
 	case p.Code != "inventory.batch_expired" || len(p.Errors) != 1 || p.Errors[0].Field != "items[3].batch_number":
 		t.Errorf("a batch expired yesterday: got %s %v, want inventory.batch_expired naming items[3].batch_number", p.Code, p.Errors)
 	case p.Detail != "Batch B-OLD of material M-1 expired on 2026-11-28, before 2026-11-29, today in company 2000, which issues no expired batch "+
-		"to a customer or to consumption: it is scrapped (551) or moved to blocked stock (344).":
+		"to a customer, to consumption or to another plant or company: it is scrapped (551) or moved to blocked stock (344).":
 		t.Errorf("the refusal's detail: got %q, want the batch, its expiry date and the day", p.Detail)
 	}
 	for name, c := range map[string]struct {
@@ -85,5 +85,17 @@ func TestExpiredBatches(t *testing.T) {
 				t.Errorf("got %v, want nothing refused", err)
 			}
 		})
+	}
+}
+
+// TestBatchNotSupported (S2f): a movement type that carries no batch (a
+// count's 701) refuses a batch-managed material, naming its material;
+// every other movement type carries batches since S2f4.
+func TestBatchNotSupported(t *testing.T) {
+	m := materials.Material{ID: uuid.New(), Number: "M-1", BatchManaged: true}
+	err := batchOf("items[0].", ItemInput{MaterialID: m.ID}, movementTypes["701"], m, refs{})
+	var p *problem.Problem
+	if !errors.As(err, &p) || p.Code != "inventory.batch_not_supported" || p.Errors[0].Field != "items[0].material_id" {
+		t.Errorf("a count's 701 of a batch-managed material: got %v, want inventory.batch_not_supported naming items[0].material_id", err)
 	}
 }

@@ -34,9 +34,12 @@ import (
 // number too (S2f2, deliveryBatches), whose reversal gives the batches
 // back. A company checking batch expiry refuses an issue to a customer or
 // to consumption from a batch expired before the posting's day (S2f3,
-// expiry.go). The movement types
-// that carry no batch yet (a stock transport order's goods issue, an
-// intercompany one's 643, a count's) refuse a batch-managed material.
+// expiry.go). A stock transport order's goods issue names its batches by
+// number too, and the stock it puts in transit keeps them
+// (inventory.transit_batch_stock) until its goods receipt takes the same
+// batches out into the receiving location; an intercompany one's 643
+// names them likewise (S2f4, transport.go). The movement types that carry
+// no batch yet (a count's) refuse a batch-managed material.
 
 func init() {
 	problem.RegisterConstraint("batch_number_once", func() *problem.Problem {
@@ -167,7 +170,7 @@ func batchOf(at string, it ItemInput, mt movementType, m materials.Material, r r
 	case m.BatchManaged && !mt.tracked:
 		return problem.Invalid("inventory.batch_not_supported", at+"material_id", "Material "+m.Number+" is managed in batches; a "+
 			lowerFirst(mt.name)+" does not carry batches yet.")
-	case m.BatchManaged && it.BatchID == nil:
+	case m.BatchManaged && it.BatchID == nil && !mt.batchLater:
 		return problem.Invalid("inventory.batch_required", at+"batch_id", "Material "+m.Number+" is managed in batches; the item names its batch.")
 	case !m.BatchManaged && it.BatchID != nil:
 		return problem.Invalid("inventory.batch_not_allowed", at+"batch_id", "Material "+m.Number+" is not managed in batches; the item names no batch.")
@@ -178,16 +181,19 @@ func batchOf(at string, it ItemInput, mt movementType, m materials.Material, r r
 }
 
 // batchKey is what a batch stock row is of: a batch at a storage
-// location of a plant.
+// location of a plant, or in transit to it (inventory.transit_batch_stock,
+// S2f4).
 type batchKey struct {
 	material, plant, location, batch uuid.UUID
+	transit                          bool
 }
 
-// compare orders batch keys as every posting locks their rows, as
-// PostgreSQL orders their uuids (bytewise).
+// compare orders batch keys as every posting locks their rows: the
+// batches at locations before those in transit, each as PostgreSQL
+// orders their uuids (bytewise), as stockKey.compare orders the stock.
 func (k batchKey) compare(o batchKey) int {
-	return cmp.Or(bytes.Compare(k.material[:], o.material[:]), bytes.Compare(k.plant[:], o.plant[:]), bytes.Compare(k.location[:], o.location[:]),
-		bytes.Compare(k.batch[:], o.batch[:]))
+	return cmp.Or(compareBool(k.transit, o.transit), bytes.Compare(k.material[:], o.material[:]), bytes.Compare(k.plant[:], o.plant[:]),
+		bytes.Compare(k.location[:], o.location[:]), bytes.Compare(k.batch[:], o.batch[:]))
 }
 
 // takeBatches locks the batch stock rows the lines move, writing a row
@@ -226,58 +232,88 @@ func takeBatches(ctx context.Context, tx pgx.Tx, p reqctx.Principal, company uui
 		move := money.ParseRat(l.Quantity)
 		after := new(big.Rat).Add(have, move)
 		if after.Sign() < 0 {
-			m := r.materials[k.material]
-			return problem.Conflict("inventory.insufficient_stock", fmt.Sprintf("Batch %s of material %s %s has %s %s %s at %s when the document's "+
+			m, where := r.materials[k.material], stockKey{material: k.material, plant: k.plant, location: k.location, transit: k.transit}
+			return problem.Conflict("inventory.insufficient_stock", fmt.Sprintf("Batch %s of material %s %s has %s %s %s when the document's "+
 				"line takes %s, more than that.", numbers[k.batch], m.Number, m.Description, money.PlainQuantity(have), m.BaseUnit,
-				stockTypeName(k.stockType), r.where(stockKey{material: k.material, plant: k.plant, location: k.location}),
-				money.PlainQuantity(new(big.Rat).Neg(move))))
+				heldAt(k.stockType, where, r), money.PlainQuantity(new(big.Rat).Neg(move))))
 		}
 		current[k] = after
 	}
 	return nil
 }
 
+// heldAt names where a stock of a stock type is: the type at its
+// location, or in transit there, which has no stock type.
+func heldAt(stockType string, k stockKey, r refs) string {
+	if k.transit {
+		return r.where(k)
+	}
+	return stockTypeName(stockType) + " at " + r.where(k)
+}
+
 // batchKeyOf is the batch stock a line moves, ok = false when it moves
-// none: a line of a material not batch-managed (a line in transit is of
-// one).
+// none: a line of a material not batch-managed.
 func batchKeyOf(l Line) (batchKey, bool) {
 	if l.BatchID == nil {
 		return batchKey{}, false
 	}
-	return batchKey{l.MaterialID, l.PlantID, l.StorageLocationID, *l.BatchID}, true
+	return batchKey{l.MaterialID, l.PlantID, l.StorageLocationID, *l.BatchID, l.InTransit}, true
 }
 
 // lockBatches writes the batch stock rows of the keys a posting moves the
-// first time, with no quantity, and locks every one in the keys' order.
-// It answers what each row holds by stock type (S1c3) and each batch's
-// number.
+// first time, with no quantity, and locks every one in the keys' order:
+// the batches at locations (inventory.batch_stock), then those in transit
+// (inventory.transit_batch_stock). It answers what each row holds by
+// stock type (S1c3; a row in transit holds unrestricted stock alone) and
+// each batch's number.
 func lockBatches(ctx context.Context, tx pgx.Tx, p reqctx.Principal, company uuid.UUID, keys []batchKey) (map[batchKey]stockHeld, map[uuid.UUID]string,
 	error) {
+	out, numbers := map[batchKey]stockHeld{}, map[uuid.UUID]string{}
+	at := slices.DeleteFunc(slices.Clone(keys), func(k batchKey) bool { return k.transit })
+	if err := lockBatchRows(ctx, tx, p, company, "batch_stock", at, out, numbers); err != nil {
+		return nil, nil, err
+	}
+	if transit := slices.DeleteFunc(slices.Clone(keys), func(k batchKey) bool { return !k.transit }); len(transit) > 0 {
+		if err := lockBatchRows(ctx, tx, p, company, "transit_batch_stock", transit, out, numbers); err != nil {
+			return nil, nil, err
+		}
+	}
+	return out, numbers, nil
+}
+
+// lockBatchRows writes and locks the rows of keys, all of one kind, in
+// table (inventory.batch_stock or inventory.transit_batch_stock), adding
+// what they hold to out and their batches' numbers to numbers.
+func lockBatchRows(ctx context.Context, tx pgx.Tx, p reqctx.Principal, company uuid.UUID, table string, keys []batchKey, out map[batchKey]stockHeld,
+	numbers map[uuid.UUID]string) error {
 	n := len(keys)
 	ids, ms, plants, locations, batches := make([]uuid.UUID, n), make([]uuid.UUID, n), make([]uuid.UUID, n), make([]uuid.UUID, n), make([]uuid.UUID, n)
 	for i, k := range keys {
 		ids[i], ms[i], plants[i], locations[i], batches[i] = uuid.Must(uuid.NewV7()), k.material, k.plant, k.location, k.batch
 	}
-	if _, err := tx.Exec(ctx, `INSERT INTO inventory.batch_stock (tenant_id, id, legal_entity_id, material_id, plant_id, storage_location_id, batch_id)
+	name := pgx.Identifier{"inventory", table}.Sanitize()
+	if _, err := tx.Exec(ctx, `INSERT INTO `+name+` (tenant_id, id, legal_entity_id, material_id, plant_id, storage_location_id, batch_id)
 		SELECT $1, x.id, $2, x.m, x.p, x.s, x.b FROM unnest($3::uuid[], $4::uuid[], $5::uuid[], $6::uuid[], $7::uuid[]) WITH ORDINALITY AS x (id, m, p, s, b, n)
 		ORDER BY x.n ON CONFLICT (tenant_id, material_id, plant_id, storage_location_id, batch_id) DO NOTHING`,
 		p.TenantID, company, ids, ms, plants, locations, batches); err != nil {
-		return nil, nil, fmt.Errorf("inventory: batch stock rows of %d batches: %w", n, err)
+		return fmt.Errorf("inventory: %s rows of %d batches: %w", table, n, err)
 	}
-	rows, _ := tx.Query(ctx, `SELECT s.material_id, s.plant_id, s.storage_location_id, s.batch_id, b.number, s.quantity::text, s.quality_inspection::text,
-			s.blocked::text FROM inventory.batch_stock s
+	types := `s.quality_inspection::text, s.blocked::text`
+	if table == "transit_batch_stock" {
+		types = `'0', '0'`
+	}
+	rows, _ := tx.Query(ctx, `SELECT s.material_id, s.plant_id, s.storage_location_id, s.batch_id, b.number, s.quantity::text, `+types+` FROM `+name+` s
 		JOIN inventory.batch b ON b.tenant_id = s.tenant_id AND b.id = s.batch_id
 		JOIN unnest($1::uuid[], $2::uuid[], $3::uuid[], $4::uuid[]) AS x (m, p, l, b)
 			ON s.material_id = x.m AND s.plant_id = x.p AND s.storage_location_id = x.l AND s.batch_id = x.b
 		ORDER BY s.material_id, s.plant_id, s.storage_location_id, s.batch_id FOR UPDATE OF s`, ms, plants, locations, batches)
-	out, numbers := map[batchKey]stockHeld{}, map[uuid.UUID]string{}
-	var k batchKey
+	k := batchKey{transit: table == "transit_batch_stock"}
 	var number, q, inspection, held string
 	if _, err := pgx.ForEachRow(rows, []any{&k.material, &k.plant, &k.location, &k.batch, &number, &q, &inspection, &held}, func() error {
 		out[k], numbers[k.batch] = stockHeld{money.ParseRat(q), money.ParseRat(inspection), money.ParseRat(held)}, number
 		return nil
 	}); err != nil {
-		return nil, nil, fmt.Errorf("inventory: lock the stock of %d batches: %w", n, err)
+		return fmt.Errorf("inventory: lock the %s of %d batches: %w", table, n, err)
 	}
-	return out, numbers, nil
+	return nil
 }

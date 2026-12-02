@@ -2402,7 +2402,102 @@ movement type, from memory, for the SAP specialist):
   check off again after `batch_expiry`, its default.
 - **Later**: a minimum remaining shelf life per customer, a shelf life
   check at goods receipt, batch status, batch determination (FEFO), and
-  the check on a stock transport order's issue once it carries batches.
+  the check on a stock transport order's issue once it carries batches
+  (S2f4 adds it).
+
+### S2f4: batches in stock transport orders (2026-12-01)
+
+One item of the tracker's "later: batch variants" (plan-supply-chain
+§S2f4; migration 000535). Decided by default, for the product owner's
+review (SAP's 351, 101 and 643 with a batch, the batch in the stock in
+transit and the cross-company receipt under the issuing batch, from
+memory, for the SAP specialist):
+
+- **Found first**: a delivery's goods issue names its batches by number
+  (S2f2, `deliveryBatches`) and refuses an expired one where the company
+  checks expiry (S2f3); a purchase order's goods receipt names its batch
+  by number, creating a new one with its dates (S2f1); a person's
+  transfer keeps the batch on both its lines. A stock transport order
+  (S2h) and an intercompany one (S2i1) refused a batch-managed material
+  at creation (`inventory.batch_not_supported`, the order's check of its
+  items; `procurement.invalid_stock_item` for an intercompany order), and
+  the database refused a batch on a line in transit
+  (`movement_batch_not_in_transit`). Neither side of either order is
+  reversed yet (409 `inventory.reverse_stock_transport`; the 644, 352
+  and the 351's 101 reversal are S2h/S2i Later), so "reversals give the
+  batch back" applies to the one reversal that exists: the intercompany
+  order's receipt is a purchase order's 101, whose 102 takes its batch
+  back out of the receiving store (S2f1, `TestIntercompanyBatches`).
+- **Where the batch is named**: at the goods issue, not on the order (the
+  order is created without one: `TransportQuantities` checks its items
+  as the issue will, the batch aside, `batchLater`), by number, one batch
+  per item: within a company in an optional body of `:postGoodsIssue`,
+  `items[{item_no, batch_number}]`, each item once and only the order's
+  (422 `procurement.stock_transport_batch_item`); between companies as
+  `batch_number` on the 643's items. Inventory checks it as a delivery's
+  (`deliveryBatches`: required for a batch-managed material, none for
+  another, one of the material's batches) and moves it under the stock's
+  locks (`takeBatches`). A batch split per item is Later.
+- **Expiry**: the 351 and the 643 are marked `expiry`: an order's goods
+  issue ships the goods to another plant or company for use there, as a
+  delivery ships them to a customer, so a company checking batch expiry
+  refuses an expired batch at both (422 `inventory.batch_expired` naming
+  the request's `batch_number`). Expired stock still moves between plants
+  by a person's transfer (301), which is not marked.
+- **In transit**: the 351's line in transit carries the batch, and adds
+  to `inventory.transit_batch_stock` beside `inventory.transit_stock`, as
+  `inventory.batch_stock` is beside `inventory.stock` (S2f's shape, so the
+  stock in transit and its readers stay as they are); the database adds a
+  batch's line in transit to it and refuses one that would leave them
+  apart, so the batches in transit add up to the stock in transit
+  (`TestTransitBatchRules`). Its rows are locked after the batches at
+  locations, in the same key order (`batchKey.compare`, transit last, as
+  `stockKey.compare`). `GET /v1/batch-stock?in_transit=true` lists it,
+  `in_transit` on each row; the default list is as before. Between
+  companies nothing is in transit as stock (S2i): the 643's lines name
+  the batch issued.
+- **The receipt**: within a company the goods receipt names its batches
+  as the issue does (same body, required for a batch-managed item), takes
+  the batch out of transit and into the receiving store under the same
+  batch. A batch is the material's, not a plant's (`inventory.batch` is
+  keyed by material and number, SAP's batch level material, from memory),
+  so it is the same batch with the same dates at both plants and in both
+  companies; nothing is copied. Between companies the receiving company's
+  goods receipt names the batch by number as any receipt does (S2f1),
+  which finds the existing batch; dates it gives must be the batch's
+  (`inventory.batch_dates_differ`).
+- **Another batch than issued**: refused, 422
+  `procurement.batch_not_issued` naming the receipt's batch field and
+  both batches, before inventory moves anything. Procurement checks it,
+  which knows the order: inventory's `IssuedBatches` reads the batch each
+  item of the goods issue's material document took out of stock, by the
+  document's item number, which is the item's position among the order's
+  items as the issue listed them (a stock transport order's items are
+  never changed; an intercompany order's are not once released,
+  `procurement.intercompany_order_change`). The read is by id within the
+  tenant, whichever company the caller acts in: the receiving company's
+  clerk learns the batch numbers the goods carry, no more. A receipt
+  naming no batch is inventory's `inventory.batch_required`.
+- **Valuation unchanged**: a batch has no price of its own; the 351, 101
+  and 643 value and post exactly as before (no split valuation).
+- **People and agents**: the operations are the existing ones, under the
+  same permissions (`procurement.stock_transport.post`,
+  `procurement.receipt.post`), human-only as before (`x-agent: false`); no
+  operation is new, so no never list changes. Serial numbers in stock
+  transport orders stay refused (`carriesSerials` excludes them; the
+  serial leaf).
+- `TestTransitBatchRules`, `TestTransitBatchDown` (db),
+  `TestStockTransportBatches`, `TestStockTransportBatchExpiry`,
+  `TestIntercompanyBatches`, `TestStockTransportBatchDatabaseFailures`,
+  `TestIntercompanyBatchDatabaseFailures` (inventory). Walkthrough step
+  149 (`step_batches`, `batch_transport`): the sealant, kept in Montreal
+  too, goes there under lot L2611A, a receipt naming L2611B refused; step
+  155 (`step_intercompany_transport`): the desk lamp, batch-managed,
+  issued by Maple Gulf Trading from lot DL2611 and received under it, a
+  receipt naming DL2612 refused.
+- **Later**: a batch split in an item, the reversals of either side with
+  their batches (with the reversals themselves, S2h/S2i Later), serial
+  numbers in stock transport orders, batch determination (FEFO).
 
 ### S2g (2026-11-21)
 

@@ -97,9 +97,10 @@ func (e *Endpoints) stockItem(ctx context.Context, h orderHeader, field string, 
 // company, and that its material is active, kept in stock, kept at its
 // storage location there and in no status there that refuses purchasing
 // (plantStatus). A batch-managed or serial-managed material's
-// goods receipt names its batch or serial numbers (S2f1, S2g1), but an
-// intercompany stock transport order's goods issue carries neither yet
-// (ADR-0082 As built S2f, S2g), so such an order refuses one.
+// goods receipt names its batch or serial numbers (S2f1, S2g1), and an
+// intercompany stock transport order's goods issue names its batches
+// (S2f4), but no serial numbers yet (ADR-0082 As built S2g), so such an
+// order refuses a serial-managed material.
 func (e *Endpoints) usableAt(ctx context.Context, h orderHeader, field string, it Item, m materials.Material) error {
 	if err := e.orgUnit(ctx, it.PlantID, h.le.ID, "plant", field+".plant_id"); err != nil {
 		return err
@@ -108,9 +109,6 @@ func (e *Endpoints) usableAt(ctx context.Context, h orderHeader, field string, i
 	case m.Status != materials.Active || !m.Stocked():
 		return problem.Invalid("procurement.invalid_stock_item", field+".material_id", "Material "+m.Number+" is "+m.Status+" and of type "+m.Type+
 			"; a stock item is of an active material kept in stock.")
-	case h.intercompany != nil && m.BatchManaged:
-		return problem.Invalid("procurement.invalid_stock_item", field+".material_id", "Material "+m.Number+
-			" is managed in batches; an intercompany stock transport order's goods issue carries no batch yet.")
 	case h.intercompany != nil && m.SerialManaged:
 		return problem.Invalid("procurement.invalid_stock_item", field+".material_id", "Material "+m.Number+
 			" has a serial number profile; an intercompany stock transport order's goods issue carries no serial numbers yet.")

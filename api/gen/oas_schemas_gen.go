@@ -17953,6 +17953,9 @@ type BatchStock struct {
 	QualityInspectionQuantity Quantity `json:"quality_inspection_quantity"`
 	// The batch's blocked stock there (S1c3), in the material's base unit; `0` when none.
 	BlockedQuantity Quantity `json:"blocked_quantity"`
+	// Whether it is the batch's stock in transit to the plant and storage location by a stock transport
+	// order (ADR-0082 As built S2f4), unrestricted alone, rather than held there.
+	InTransit bool `json:"in_transit"`
 }
 
 // GetMaterialID returns the value of MaterialID.
@@ -18045,6 +18048,11 @@ func (s *BatchStock) GetBlockedQuantity() Quantity {
 	return s.BlockedQuantity
 }
 
+// GetInTransit returns the value of InTransit.
+func (s *BatchStock) GetInTransit() bool {
+	return s.InTransit
+}
+
 // SetMaterialID sets the value of MaterialID.
 func (s *BatchStock) SetMaterialID(val uuid.UUID) {
 	s.MaterialID = val
@@ -18133,6 +18141,11 @@ func (s *BatchStock) SetQualityInspectionQuantity(val Quantity) {
 // SetBlockedQuantity sets the value of BlockedQuantity.
 func (s *BatchStock) SetBlockedQuantity(val Quantity) {
 	s.BlockedQuantity = val
+}
+
+// SetInTransit sets the value of InTransit.
+func (s *BatchStock) SetInTransit(val bool) {
+	s.InTransit = val
 }
 
 // One page of stock by batch.
@@ -67508,6 +67521,9 @@ type IntercompanyGoodsIssueItemsItem struct {
 	PoItemNo int32 `json:"po_item_no"`
 	// The storage location of the supplying plant it is issued from.
 	StorageLocationID uuid.UUID `json:"storage_location_id"`
+	// The batch of a batch-managed material it issues from, by its number
+	// (`GET /v1/batch-stock?material_id=`; ADR-0082 As built S2f4); absent for another material.
+	BatchNumber OptString `json:"batch_number"`
 }
 
 // GetPoItemNo returns the value of PoItemNo.
@@ -67520,6 +67536,11 @@ func (s *IntercompanyGoodsIssueItemsItem) GetStorageLocationID() uuid.UUID {
 	return s.StorageLocationID
 }
 
+// GetBatchNumber returns the value of BatchNumber.
+func (s *IntercompanyGoodsIssueItemsItem) GetBatchNumber() OptString {
+	return s.BatchNumber
+}
+
 // SetPoItemNo sets the value of PoItemNo.
 func (s *IntercompanyGoodsIssueItemsItem) SetPoItemNo(val int32) {
 	s.PoItemNo = val
@@ -67528,6 +67549,11 @@ func (s *IntercompanyGoodsIssueItemsItem) SetPoItemNo(val int32) {
 // SetStorageLocationID sets the value of StorageLocationID.
 func (s *IntercompanyGoodsIssueItemsItem) SetStorageLocationID(val uuid.UUID) {
 	s.StorageLocationID = val
+}
+
+// SetBatchNumber sets the value of BatchNumber.
+func (s *IntercompanyGoodsIssueItemsItem) SetBatchNumber(val OptString) {
+	s.BatchNumber = val
 }
 
 // Merged schema.
@@ -95307,6 +95333,52 @@ func (o OptStatementLineRef) Get() (v StatementLineRef, ok bool) {
 
 // Or returns value if set, or given parameter if does not.
 func (o OptStatementLineRef) Or(d StatementLineRef) StatementLineRef {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewOptStockTransportGoodsMovement returns new OptStockTransportGoodsMovement with value set to v.
+func NewOptStockTransportGoodsMovement(v StockTransportGoodsMovement) OptStockTransportGoodsMovement {
+	return OptStockTransportGoodsMovement{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptStockTransportGoodsMovement is optional StockTransportGoodsMovement.
+type OptStockTransportGoodsMovement struct {
+	Value StockTransportGoodsMovement
+	Set   bool
+}
+
+// IsSet returns true if OptStockTransportGoodsMovement was set.
+func (o OptStockTransportGoodsMovement) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptStockTransportGoodsMovement) Reset() {
+	var v StockTransportGoodsMovement
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptStockTransportGoodsMovement) SetTo(v StockTransportGoodsMovement) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptStockTransportGoodsMovement) Get() (v StockTransportGoodsMovement, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptStockTransportGoodsMovement) Or(d StockTransportGoodsMovement) StockTransportGoodsMovement {
 	if v, ok := o.Get(); ok {
 		return v
 	}
@@ -131296,6 +131368,53 @@ func (s *StockPage) SetNextPageToken(val OptString) {
 }
 
 func (*StockPage) listStockRes() {}
+
+// The batches a stock transport order's goods issue or goods receipt moves (ADR-0082 As built S2f4):
+// for each item of a batch-managed material, its batch by number, each item once; an order without
+// such an item needs no body.
+// Ref: #/components/schemas/StockTransportGoodsMovement
+type StockTransportGoodsMovement struct {
+	// The order's items of batch-managed materials, each once.
+	Items []StockTransportGoodsMovementItemsItem `json:"items"`
+}
+
+// GetItems returns the value of Items.
+func (s *StockTransportGoodsMovement) GetItems() []StockTransportGoodsMovementItemsItem {
+	return s.Items
+}
+
+// SetItems sets the value of Items.
+func (s *StockTransportGoodsMovement) SetItems(val []StockTransportGoodsMovementItemsItem) {
+	s.Items = val
+}
+
+type StockTransportGoodsMovementItemsItem struct {
+	// The order's item.
+	ItemNo int32 `json:"item_no"`
+	// The batch it moves, by its number (`GET /v1/batch-stock?material_id=`): at the goods issue one at
+	// the supplying storage location, at the goods receipt the one its goods issue put in transit.
+	BatchNumber string `json:"batch_number"`
+}
+
+// GetItemNo returns the value of ItemNo.
+func (s *StockTransportGoodsMovementItemsItem) GetItemNo() int32 {
+	return s.ItemNo
+}
+
+// GetBatchNumber returns the value of BatchNumber.
+func (s *StockTransportGoodsMovementItemsItem) GetBatchNumber() string {
+	return s.BatchNumber
+}
+
+// SetItemNo sets the value of ItemNo.
+func (s *StockTransportGoodsMovementItemsItem) SetItemNo(val int32) {
+	s.ItemNo = val
+}
+
+// SetBatchNumber sets the value of BatchNumber.
+func (s *StockTransportGoodsMovementItemsItem) SetBatchNumber(val string) {
+	s.BatchNumber = val
+}
 
 // A stock transport order within a company (SAP's purchasing document type UB, from memory): materials
 // ordered from one plant to another of the same company, issued into stock in transit and received out

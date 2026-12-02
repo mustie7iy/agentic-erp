@@ -542,11 +542,11 @@ func TestStockTransportDatabaseFailures(t *testing.T) {
 			return err
 		},
 		"goods issue": func(ctx context.Context) error {
-			_, err := h.PostStockTransportGoodsIssue(ctx, gen.PostStockTransportGoodsIssueParams{ID: openID, IfMatch: `"1"`})
+			_, err := h.PostStockTransportGoodsIssue(ctx, gen.OptStockTransportGoodsMovement{}, gen.PostStockTransportGoodsIssueParams{ID: openID, IfMatch: `"1"`})
 			return err
 		},
 		"goods receipt": func(ctx context.Context) error {
-			_, err := h.PostStockTransportGoodsReceipt(ctx, gen.PostStockTransportGoodsReceiptParams{ID: issuedID, IfMatch: `"2"`})
+			_, err := h.PostStockTransportGoodsReceipt(ctx, gen.OptStockTransportGoodsMovement{}, gen.PostStockTransportGoodsReceiptParams{ID: issuedID, IfMatch: `"2"`})
 			return err
 		},
 		"cancel": func(ctx context.Context) error {

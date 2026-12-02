@@ -6258,8 +6258,15 @@
       "c": []
      },
      {
+      "s": "D",
+      "t": "S2f4 A stock transport order carries batches: its goods issue, within a company (351) and between companies (643), names the batch each item of a batch-managed material leaves from by number, checked as a delivery's goods issue is (an expired batch refused where the company checks expiry); the stock in transit within a company keeps the batch; the goods receipt names the batch issued and takes it in under the same batch with its dates, refused naming another; the intercompany receipt's reversal (102) takes the batch out again",
+      "r": "S2f4 · docs/design/plan-supply-chain.md §S2f, S2f4 · ADR-0082 As built S2f4 · db/migrations/000535 · inventory.transit_batch_stock · the optional body of POST /v1/stock-transport-orders/{id}:postGoodsIssue and :postGoodsReceipt · batch_number on postIntercompanyGoodsIssue's items · in_transit on GET /v1/batch-stock · procurement.batch_not_issued, procurement.stock_transport_batch_item · TestStockTransportBatches, TestStockTransportBatchExpiry, TestIntercompanyBatches, TestTransitBatchRules · walkthrough step_batches (step 149, batch_transport) and step_intercompany_transport (step 155)",
+      "src": "po:2026-11-17 · adr:ADR-0082",
+      "c": []
+     },
+     {
       "s": "T",
-      "t": "later: batch variants: batches in stock transport orders (an intercompany one's 643 goods issue included, which still refuses a batch-managed material), counts, the SAP stock take-over and a WMS-reported goods receipt or goods issue (refused for a batch-managed material until then), batches named at picking, internal batch numbers, batch dates changed, batch status, a minimum remaining shelf life per customer, a shelf life check at goods receipt, stock by batch as at a date, transfer to another batch (309), classification, batch determination (FEFO), where-used lists and recall (after the plan's slices; product owner 2026-11-17; an expired batch's check at goods issue split off as S2f3)",
+      "t": "later: batch variants: a batch split in a stock transport order's item (one batch per item until then), counts, the SAP stock take-over and a WMS-reported goods receipt or goods issue (refused for a batch-managed material until then), batches named at picking, internal batch numbers, batch dates changed, batch status, a minimum remaining shelf life per customer, a shelf life check at goods receipt, stock by batch as at a date, transfer to another batch (309), classification, batch determination (FEFO), where-used lists and recall (after the plan's slices; product owner 2026-11-17; an expired batch's check at goods issue split off as S2f3, batches in stock transport orders as S2f4)",
       "r": "docs/design/plan-supply-chain.md §S2f, Later",
       "src": "baseline",
       "c": []

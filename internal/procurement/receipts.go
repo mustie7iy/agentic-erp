@@ -153,6 +153,15 @@ type orderItem struct {
 	// whose goods issue is not posted (S2i1), so nothing is received yet;
 	// intercompany: of one, issued or not.
 	awaitingIssue, intercompany bool
+	// issueDocument is an intercompany order's goods issue (643) once
+	// posted, and issueItem the item of it that issued this order item:
+	// its position among the order's items, as the goods issue listed
+	// them (issueItems), which do not change once it is released
+	// (intercompany_order_change). issuedBatch is the batch that item
+	// issued, "" for none (S2f4; issuedBatches).
+	issueDocument *uuid.UUID
+	issueItem     int16
+	issuedBatch   string
 }
 
 // lockItems locks the purchase order items a movement touches, in a fixed
@@ -172,7 +181,9 @@ func lockItems(ctx context.Context, tx pgx.Tx, items []ReceiptItem) ([]orderItem
 				AND g.purchase_order_id = i.purchase_order_id AND g.po_item_no = i.item_no), 0))::text, coalesce(o.document_number, ''),
 			coalesce(o.currency, ''), coalesce(o.valuation, ''), coalesce(i.valuation_price, 0), coalesce(i.valuation_price_unit, 1), coalesce(i.account_id, $3),
 			i.cost_center_id, CASE WHEN i.storage_location_id IS NOT NULL THEN i.material_id END, i.plant_id, i.storage_location_id,
-			coalesce(o.supplying_plant_id IS NOT NULL AND o.issue_document_id IS NULL, false), coalesce(o.supplying_plant_id IS NOT NULL, false)
+			coalesce(o.supplying_plant_id IS NOT NULL AND o.issue_document_id IS NULL, false), coalesce(o.supplying_plant_id IS NOT NULL, false),
+			o.issue_document_id, (SELECT count(*) FROM procurement.purchase_order_item j WHERE j.tenant_id = i.tenant_id
+				AND j.purchase_order_id = i.purchase_order_id AND NOT j.is_removed AND j.item_no <= i.item_no)::smallint
 		FROM unnest($1::uuid[], $2::int[]) WITH ORDINALITY AS x(o, n, ord)
 		LEFT JOIN procurement.purchase_order o ON o.id = x.o
 		LEFT JOIN procurement.purchase_order_item i ON i.tenant_id = o.tenant_id AND i.purchase_order_id = o.id AND i.item_no = x.n AND NOT i.is_removed
@@ -181,7 +192,7 @@ func lockItems(ctx context.Context, tx pgx.Tx, items []ReceiptItem) ([]orderItem
 	var oi orderItem
 	_, err := pgx.ForEachRow(rows, []any{&oi.found, &oi.legalEntity, &oi.status, &oi.unit, &oi.ordered, &oi.tolerance, &oi.received, &oi.documentNumber,
 		&oi.currency, &oi.valuation, &oi.valuationPrice, &oi.valuationPriceUnit, &oi.account, &oi.costCenter, &oi.material, &oi.plant, &oi.storageLocation,
-		&oi.awaitingIssue, &oi.intercompany},
+		&oi.awaitingIssue, &oi.intercompany, &oi.issueDocument, &oi.issueItem},
 		func() error { out = append(out, oi); return nil })
 	if err != nil {
 		return nil, fmt.Errorf("procurement: read %d purchase order items: %w", len(items), err)
@@ -290,6 +301,11 @@ func (e *Endpoints) postReceipt(ctx context.Context, in ReceiptInput, post bool)
 	if err != nil {
 		return GoodsReceipt{}, err
 	}
+	if mt == Receipt {
+		if err := e.issuedBatches(ctx, current); err != nil {
+			return GoodsReceipt{}, err
+		}
+	}
 	items, left, err := movedItems(in.Items, mt, le.ID, current)
 	if err != nil {
 		return GoodsReceipt{}, err
@@ -353,6 +369,10 @@ func movedItems(in []ReceiptItem, mt string, le uuid.UUID, current []orderItem) 
 		case mt == Return && it.Batch != nil && (it.Batch.ManufactureDate != nil || it.Batch.ExpiryDate != nil):
 			return nil, nil, problem.Invalid("procurement.return_batch_dates", field+".batch", "A return names the batch it gives back by its number alone; "+
 				"the batch's dates are its own.")
+		case mt == Receipt && it.Batch != nil:
+			if err := batchIssued(field+".batch.number", oi.documentNumber, it.POItemNo, it.Batch.Number, oi.issuedBatch); err != nil {
+				return nil, nil, err
+			}
 		}
 		if mt == Return {
 			it.Quantity = negated(it.Quantity)

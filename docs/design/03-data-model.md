@@ -7357,7 +7357,7 @@ erDiagram
   (`batch_dates`); insert-only. `inventory.movement.batch_id`: the batch a
   line moves, one of its material (`movement_batch_fkey`, NOT VALID and
   validated by 000429), never on a line in transit
-  (`movement_batch_not_in_transit`). `inventory.stock.batch_managed` and
+  (`movement_batch_not_in_transit`, until S2f4). `inventory.stock.batch_managed` and
   `inventory.transit_stock.batch_managed`: whether the row's material is
   batch-managed, written with the row and not updated by the application.
   `inventory.batch_stock` (SAP MCHB): a batch's stock at a storage
@@ -7367,9 +7367,24 @@ erDiagram
   (`batch_stock_not_negative`, 409 `inventory.insufficient_stock`).
   `movement_stock` refuses a movement at a location that names a batch
   where its stock row is not batch-managed, or none where it is, and one
-  in transit of a batch-managed material (`movement_batch`), and adds a
+  in transit of a batch-managed material (`movement_batch`; S2f4 lets it
+  name its batch), and adds a
   batch's line to its batch stock row, which must exist
   (`movement_batch_stock`): the batches at a location add up to its stock.
+- S2f4 (migration 000535): a line in transit names the batch it carries
+  (`movement_batch_not_in_transit` dropped). `inventory.transit_batch_stock`:
+  a batch's stock in transit to a storage location of a plant by a stock
+  transport order's goods issue (351), written empty
+  (`transit_batch_stock_from_movements`), once per material, plant,
+  storage location and batch (`transit_batch_stock_once`), of a batch of
+  its material (`transit_batch_stock_batch_fkey`), never below zero
+  (`transit_batch_stock_not_negative`, 409 `inventory.insufficient_stock`),
+  unrestricted alone. `movement_stock` refuses a line, at a location or
+  in transit, that names a batch where its row is not batch-managed, or
+  none where it is (`movement_batch`), and adds a batch's line in transit
+  to its transit batch stock row, which must exist
+  (`movement_batch_stock`): the batches in transit add up to the stock in
+  transit.
 - S2g (migration 000435): `materials.material.serial_managed` (a serial
   number profile, SAP MARC's SERNP kept on the material, from memory),
   fixed once created (`material_fixed`). `inventory.stock.serial_managed`
