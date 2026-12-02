@@ -27,7 +27,11 @@ GRANT UPDATE (cancelled_date, cancellation_reason) ON shipping.outbound_delivery
 
 -- A delivery is cancelled only while nothing of it stands issued: a
 -- partial goods issue not reversed refuses it (the application refuses
--- it first, 409 shipping.partly_issued).
+-- it first, 409 shipping.partly_issued). Neither this trigger nor 000508's
+-- outbound_delivery_partial_issue_open locks what it reads: the rule
+-- holds against concurrent writers because every application path that
+-- changes a delivery or its partial goods issues takes the delivery's row
+-- lock first (ADR-0008).
 CREATE FUNCTION shipping.outbound_delivery_cancelled_unissued() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
   IF EXISTS (SELECT FROM shipping.outbound_delivery_partial_issue p

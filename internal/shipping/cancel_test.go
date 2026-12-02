@@ -16,6 +16,7 @@ import (
 	"github.com/mustie7iy/agentic-erp/internal/platform/problem"
 	"github.com/mustie7iy/agentic-erp/internal/platform/reqctx"
 	"github.com/mustie7iy/agentic-erp/internal/sales"
+	"github.com/mustie7iy/agentic-erp/internal/shipping"
 )
 
 // Cancelling a delivery nothing stands issued of (S2b7; ADR-0083 As built
@@ -77,6 +78,13 @@ func TestCancel(t *testing.T) {
 		t.Errorf("the order's audit records: got %v, want one naming %v", s, got["number"])
 	}
 	cancelledRefuses(t, e, id, tag)
+	if err := e.inRequest(t, func(ctx context.Context) error {
+		_, err := endpoints(t).RecordShipment(ctx, uuid.MustParse(id), shipping.ShipmentInput{Number: "SH-1", Carrier: "NLX", FreightAmount: "10.00",
+			Currency: "EUR"})
+		return err
+	}); err != nil {
+		t.Errorf("a transport system's shipment of the cancelled delivery: got %v, want it recorded (freight may be due)", err)
+	}
 	for status, want := range map[string]int{"created": 0, "cancelled": 1} {
 		page, _ := e.Must(200, "GET", deliveries+"?sales_order_id="+order+"&status="+status, "", "")
 		if n := len(rows(t, page, "items")); n != want {
