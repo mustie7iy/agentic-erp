@@ -2961,6 +2961,10 @@ type WithdrawOutgoingEInvoiceTaxDataRes interface {
 	withdrawOutgoingEInvoiceTaxDataRes()
 }
 
+type WithdrawSalesOrderItemRejectionRes interface {
+	withdrawSalesOrderItemRejectionRes()
+}
+
 type WithdrawTaxReturnRes interface {
 	withdrawTaxReturnRes()
 }

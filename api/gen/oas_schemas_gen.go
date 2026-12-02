@@ -20659,11 +20659,12 @@ func (s *CancelSalesOrderOKHeaders) SetResponse(val SalesOrder) {
 	s.Response = val
 }
 
-func (*CancelSalesOrderOKHeaders) cancelSalesOrderRes()             {}
-func (*CancelSalesOrderOKHeaders) changeSalesOrderRes()             {}
-func (*CancelSalesOrderOKHeaders) confirmSalesOrderRes()            {}
-func (*CancelSalesOrderOKHeaders) rejectSalesOrderCreditBlockRes()  {}
-func (*CancelSalesOrderOKHeaders) releaseSalesOrderCreditBlockRes() {}
+func (*CancelSalesOrderOKHeaders) cancelSalesOrderRes()                {}
+func (*CancelSalesOrderOKHeaders) changeSalesOrderRes()                {}
+func (*CancelSalesOrderOKHeaders) confirmSalesOrderRes()               {}
+func (*CancelSalesOrderOKHeaders) rejectSalesOrderCreditBlockRes()     {}
+func (*CancelSalesOrderOKHeaders) releaseSalesOrderCreditBlockRes()    {}
+func (*CancelSalesOrderOKHeaders) withdrawSalesOrderItemRejectionRes() {}
 
 type CancelSalesOrderPreconditionFailed Problem
 
@@ -30635,6 +30636,7 @@ func (*ConflictHeaders) uploadMemoRecordsRes()                           {}
 func (*ConflictHeaders) verifyAuditChainRes()                            {}
 func (*ConflictHeaders) withdrawChangeRequestRes()                       {}
 func (*ConflictHeaders) withdrawOutgoingEInvoiceTaxDataRes()             {}
+func (*ConflictHeaders) withdrawSalesOrderItemRejectionRes()             {}
 func (*ConflictHeaders) withdrawTaxReturnRes()                           {}
 
 // Merged schema.
@@ -125567,8 +125569,9 @@ type SalesOrder struct {
 	Capture OptSalesOrderCaptured `json:"capture"`
 	// Whether the order is complete (T78f; SAP's overall status completed, from memory): `confirmed`, and
 	// each item that stands (not removed) delivered as far as it is ordered, its undelivered rest rejected
-	// (`rejected_in_change`) or none; nothing more is delivered of it then, and what is left to bill is
-	// what is delivered and not yet billed. False for a draft and a cancelled order.
+	// (`rejected_in_change`, the rejection not withdrawn: `rejection_withdrawn_in_change`) or none;
+	// nothing more is delivered of it then, and what is left to bill is what is delivered and not yet
+	// billed. False for a draft and a cancelled order.
 	Complete bool `json:"complete"`
 }
 
@@ -126374,9 +126377,11 @@ type SalesOrderChangeItem struct {
 	// The order's item.
 	ItemNo int32 `json:"item_no"`
 	// What the change did to the item: `changed` its quantity or price, `added` it or `removed` it (T78e),
-	// or `rejected` its undelivered rest (T78f: its quantity after is what was delivered, its net value
-	// after the value of that). Open enumeration: clients must accept and preserve values not listed here;
-	// values may be added within /v1.
+	// `rejected` its undelivered rest (T78f: its quantity after is what was delivered, its net value after
+	// the value of that), or `rejection_withdrawn`: withdrew that rejection (T78g,
+	// `withdrawSalesOrderItemRejection`: its quantity and net value after are the rejection's before).
+	// Open enumeration: clients must accept and preserve values not listed here; values may be added
+	// within /v1.
 	Change string `json:"change"`
 	// Its quantity before.
 	QuantityBefore Quantity `json:"quantity_before"`
@@ -126918,8 +126923,9 @@ type SalesOrderItem struct {
 	RemovedInChange OptInt32 `json:"removed_in_change"`
 	// The change that rejected the item's undelivered rest (`changeSalesOrder`'s `rejected_items`, T78f;
 	// `listSalesOrderChanges`, which keeps its quantity and net value before): its `quantity` is then what
-	// was delivered of it, its `net_amount` the value of that, and it changes no more. Absent while
-	// nothing of it is rejected.
+	// was delivered of it, its `net_amount` the value of that, and it changes no more while the rejection
+	// stands. Kept when the rejection is withdrawn (`rejection_withdrawn_in_change`, T78g): the item then
+	// has its quantity and net value of before again. Absent while nothing of it is rejected.
 	RejectedInChange OptInt32 `json:"rejected_in_change"`
 	// The undelivered rest the rejection took off the item (T78f), in its unit: what was ordered is
 	// `quantity` and this together. Absent while nothing of it is rejected.
@@ -126930,6 +126936,21 @@ type SalesOrderItem struct {
 	// That reason's description as the configuration gave it when the rest was rejected. Absent while
 	// nothing of it is rejected.
 	RejectionReason OptString `json:"rejection_reason"`
+	// The change that withdrew the rejection of the item's rest (`withdrawSalesOrderItemRejection`, T78g;
+	// `listSalesOrderChanges`): the item took back the quantity and the net value it had before the
+	// rejection, which stays shown (`rejected_in_change` and the fields beside it) as it was made, and it
+	// is changed as any other item since. Absent while no rejection of it is withdrawn.
+	RejectionWithdrawnInChange OptInt32 `json:"rejection_withdrawn_in_change"`
+	// Who withdrew the rejection (`GET /v1/principals/{id}`), as `created_by` names one; absent with
+	// `rejection_withdrawn_in_change`.
+	RejectionWithdrawnBy OptUUID `json:"rejection_withdrawn_by"`
+	// The name of who withdrew the rejection, as it was when they withdrew it; absent with
+	// `rejection_withdrawn_in_change`.
+	RejectionWithdrawnByName OptString `json:"rejection_withdrawn_by_name"`
+	// When the rejection was withdrawn; absent with `rejection_withdrawn_in_change`.
+	RejectionWithdrawnAt OptDateTime `json:"rejection_withdrawn_at"`
+	// Why the rejection was withdrawn, as given; absent with `rejection_withdrawn_in_change`.
+	RejectionWithdrawalReason OptString `json:"rejection_withdrawal_reason"`
 }
 
 // GetItemNo returns the value of ItemNo.
@@ -127072,6 +127093,31 @@ func (s *SalesOrderItem) GetRejectionReason() OptString {
 	return s.RejectionReason
 }
 
+// GetRejectionWithdrawnInChange returns the value of RejectionWithdrawnInChange.
+func (s *SalesOrderItem) GetRejectionWithdrawnInChange() OptInt32 {
+	return s.RejectionWithdrawnInChange
+}
+
+// GetRejectionWithdrawnBy returns the value of RejectionWithdrawnBy.
+func (s *SalesOrderItem) GetRejectionWithdrawnBy() OptUUID {
+	return s.RejectionWithdrawnBy
+}
+
+// GetRejectionWithdrawnByName returns the value of RejectionWithdrawnByName.
+func (s *SalesOrderItem) GetRejectionWithdrawnByName() OptString {
+	return s.RejectionWithdrawnByName
+}
+
+// GetRejectionWithdrawnAt returns the value of RejectionWithdrawnAt.
+func (s *SalesOrderItem) GetRejectionWithdrawnAt() OptDateTime {
+	return s.RejectionWithdrawnAt
+}
+
+// GetRejectionWithdrawalReason returns the value of RejectionWithdrawalReason.
+func (s *SalesOrderItem) GetRejectionWithdrawalReason() OptString {
+	return s.RejectionWithdrawalReason
+}
+
 // SetItemNo sets the value of ItemNo.
 func (s *SalesOrderItem) SetItemNo(val int32) {
 	s.ItemNo = val
@@ -127212,6 +127258,31 @@ func (s *SalesOrderItem) SetRejectionReason(val OptString) {
 	s.RejectionReason = val
 }
 
+// SetRejectionWithdrawnInChange sets the value of RejectionWithdrawnInChange.
+func (s *SalesOrderItem) SetRejectionWithdrawnInChange(val OptInt32) {
+	s.RejectionWithdrawnInChange = val
+}
+
+// SetRejectionWithdrawnBy sets the value of RejectionWithdrawnBy.
+func (s *SalesOrderItem) SetRejectionWithdrawnBy(val OptUUID) {
+	s.RejectionWithdrawnBy = val
+}
+
+// SetRejectionWithdrawnByName sets the value of RejectionWithdrawnByName.
+func (s *SalesOrderItem) SetRejectionWithdrawnByName(val OptString) {
+	s.RejectionWithdrawnByName = val
+}
+
+// SetRejectionWithdrawnAt sets the value of RejectionWithdrawnAt.
+func (s *SalesOrderItem) SetRejectionWithdrawnAt(val OptDateTime) {
+	s.RejectionWithdrawnAt = val
+}
+
+// SetRejectionWithdrawalReason sets the value of RejectionWithdrawalReason.
+func (s *SalesOrderItem) SetRejectionWithdrawalReason(val OptString) {
+	s.RejectionWithdrawalReason = val
+}
+
 // A change of one item of a sales order: its new quantity, its new unit price, or both.
 // Ref: #/components/schemas/SalesOrderItemChange
 type SalesOrderItemChange struct {
@@ -127334,6 +127405,37 @@ func (s *SalesOrderPage) SetNextPageToken(val OptString) {
 }
 
 func (*SalesOrderPage) listSalesOrdersRes() {}
+
+// The item of a sales order whose rejection is withdrawn (`withdrawSalesOrderItemRejection`, T78g),
+// and why.
+// Ref: #/components/schemas/SalesOrderRejectionWithdrawal
+type SalesOrderRejectionWithdrawal struct {
+	// The order's item whose undelivered rest is rejected (`rejected_in_change`).
+	ItemNo int32 `json:"item_no"`
+	// Why the rejection is withdrawn; kept with the change and on the item
+	// (`rejection_withdrawal_reason`). Not white space alone (422 `request.validation_failed`).
+	Reason string `json:"reason"`
+}
+
+// GetItemNo returns the value of ItemNo.
+func (s *SalesOrderRejectionWithdrawal) GetItemNo() int32 {
+	return s.ItemNo
+}
+
+// GetReason returns the value of Reason.
+func (s *SalesOrderRejectionWithdrawal) GetReason() string {
+	return s.Reason
+}
+
+// SetItemNo sets the value of ItemNo.
+func (s *SalesOrderRejectionWithdrawal) SetItemNo(val int32) {
+	s.ItemNo = val
+}
+
+// SetReason sets the value of Reason.
+func (s *SalesOrderRejectionWithdrawal) SetReason(val string) {
+	s.Reason = val
+}
 
 // A quantity of a sales order item confirmed for delivery on a day (S2j3).
 // Ref: #/components/schemas/SalesOrderScheduleLine
@@ -138445,6 +138547,7 @@ func (*TooManyRequestsHeaders) uploadMemoRecordsRes()                           
 func (*TooManyRequestsHeaders) verifyAuditChainRes()                            {}
 func (*TooManyRequestsHeaders) withdrawChangeRequestRes()                       {}
 func (*TooManyRequestsHeaders) withdrawOutgoingEInvoiceTaxDataRes()             {}
+func (*TooManyRequestsHeaders) withdrawSalesOrderItemRejectionRes()             {}
 func (*TooManyRequestsHeaders) withdrawTaxReturnRes()                           {}
 
 // A journal line's trading partner (ADR-0059 §4): a legal entity of the tenant, by id and, to a
@@ -139490,6 +139593,7 @@ func (*UnauthorizedHeaders) uploadMemoRecordsRes()                           {}
 func (*UnauthorizedHeaders) verifyAuditChainRes()                            {}
 func (*UnauthorizedHeaders) withdrawChangeRequestRes()                       {}
 func (*UnauthorizedHeaders) withdrawOutgoingEInvoiceTaxDataRes()             {}
+func (*UnauthorizedHeaders) withdrawSalesOrderItemRejectionRes()             {}
 func (*UnauthorizedHeaders) withdrawTaxReturnRes()                           {}
 
 type UnblockBusinessPartnerBadRequest Problem
@@ -143926,6 +144030,30 @@ func (*WithdrawOutgoingEInvoiceTaxDataPreconditionRequired) withdrawOutgoingEInv
 type WithdrawOutgoingEInvoiceTaxDataUnprocessableEntity Problem
 
 func (*WithdrawOutgoingEInvoiceTaxDataUnprocessableEntity) withdrawOutgoingEInvoiceTaxDataRes() {}
+
+type WithdrawSalesOrderItemRejectionBadRequest Problem
+
+func (*WithdrawSalesOrderItemRejectionBadRequest) withdrawSalesOrderItemRejectionRes() {}
+
+type WithdrawSalesOrderItemRejectionForbidden Problem
+
+func (*WithdrawSalesOrderItemRejectionForbidden) withdrawSalesOrderItemRejectionRes() {}
+
+type WithdrawSalesOrderItemRejectionNotFound Problem
+
+func (*WithdrawSalesOrderItemRejectionNotFound) withdrawSalesOrderItemRejectionRes() {}
+
+type WithdrawSalesOrderItemRejectionPreconditionFailed Problem
+
+func (*WithdrawSalesOrderItemRejectionPreconditionFailed) withdrawSalesOrderItemRejectionRes() {}
+
+type WithdrawSalesOrderItemRejectionPreconditionRequired Problem
+
+func (*WithdrawSalesOrderItemRejectionPreconditionRequired) withdrawSalesOrderItemRejectionRes() {}
+
+type WithdrawSalesOrderItemRejectionUnprocessableEntity Problem
+
+func (*WithdrawSalesOrderItemRejectionUnprocessableEntity) withdrawSalesOrderItemRejectionRes() {}
 
 type WithdrawTaxReturnBadRequest Problem
 

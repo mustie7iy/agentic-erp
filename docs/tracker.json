@@ -5509,9 +5509,16 @@
         "c": []
        },
        {
+        "s": "D",
+        "t": "A sales representative withdraws the rejection of an order item's rest with a reason: the item takes back the quantity and net value the rejecting change kept as before, the rejection stays marked withdrawn with who, when and why, and the returned quantity is checked for credit and availability as a raise is; a second withdrawal, a cancelled order and an item changed since the rejection are refused",
+        "r": "T78g · docs/design/adr/0067-sales-documents.md As built T78g · migration 000542 · sales.sales_order_item.rejection_withdrawn_in_change, rejection_withdrawn_at, rejection_withdrawn_by, rejection_withdrawn_by_name, rejection_withdrawal_reason · POST /v1/sales-orders/{id}:withdrawItemRejection · internal/sales/rejection_withdrawal.go · TestOrderItemRejectionWithdrawn, TestOrderItemRejectionWithdrawalRefused, TestRejectionWithdrawalChecksCredit, TestOrderItemRejectionWithdrawalFailures, TestWithdrawnItemChangesAsAnyOther, TestRejectionWithdrawalConstraint, TestSalesOrderItemRejectionWithdrawalRules, TestSalesOrderItemRejectionWithdrawalRevert · TestWithdrawnRejectionChecksTheRestOnly (internal/shipping), TestContractFollowsWithdrawnRejection (internal/revenue) · walkthrough step_sales_order_items (rejection_withdrawn)",
+        "src": "split:T78b · po:2026-11-10",
+        "c": []
+       },
+       {
         "s": "T",
-        "t": "later: sales order variants: withdrawing a rejection of an item's rest, sales organizations and sales areas, partner functions, order types, schedule lines and requested delivery dates per item, incompletion checks, approval, the order confirmation as a document, custom fields, taking open orders over from SAP (after 1 December 2026: depth phase, not to be picked up before)",
-        "r": "docs/design/plan-breadth-week2.md §T78b, Later · ADR-0067 As built T78f",
+        "t": "later: sales order variants: a rejection of an item's rest changed (another reason), a partial withdrawal of a rejection, a rest rejected again after its rejection was withdrawn, sales organizations and sales areas, partner functions, order types, schedule lines and requested delivery dates per item, incompletion checks, approval, the order confirmation as a document, custom fields, taking open orders over from SAP (after 1 December 2026: depth phase, not to be picked up before)",
+        "r": "docs/design/plan-breadth-week2.md §T78b, Later · ADR-0067 As built T78f, T78g",
         "src": "po:2026-11-10 · design:03 §3.16",
         "c": []
        }

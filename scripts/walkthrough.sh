@@ -14471,9 +14471,11 @@ step_revenue_follows_order() {
 # the anchors' rest for one of them: the item keeps the 80 at 40.00, the
 # order is complete at 1360.00 and takes no more anchors; the contract
 # follows; Ruth's billing document bills what was delivered, and nothing
-# is left to bill.
+# is left to bill. T78g (ADR-0067, As built T78g): Sally withdraws the
+# rejection; the anchors' 120 at 60.00 are back, the order is open again,
+# and a second withdrawal is refused.
 step_sales_order_items() {
-  heading "Step 121 — Sales order items added and removed, the payment term changed: one change adds an item, removes one with nothing delivered and changes the term; the removed item kept, out of the order's value, and not delivered; the revenue contract following; an item delivered in part has its rest rejected with a reason, the order complete and nothing left to bill beyond what was delivered"
+  heading "Step 121 — Sales order items added and removed, the payment term changed: one change adds an item, removes one with nothing delivered and changes the term; the removed item kept, out of the order's value, and not delivered; the revenue contract following; an item delivered in part has its rest rejected with a reason, the order complete and nothing left to bill beyond what was delivered; the rejection withdrawn, the item's quantity and value back, a second withdrawal refused"
   local order=$REVENUE_FOLLOWED_ORDER contract=$REVENUE_FOLLOWED_CONTRACT sales item day i
   [ -n "$order" ] || fail "step 120's order is not there"
   as sally
@@ -14580,6 +14582,36 @@ rejected_rest() {
     createBillingDocument -body "{\"sales_order_id\": \"$order\"}"
   expect "the billing document" "$(field '"\(.net_amount.amount) " + ([.items[] | "\(.quantity.value)=\(.net_amount.amount)"] | join(" "))')" "1360.00 120=1320.00 80=40.00"
   refused 422 sales.nothing_to_bill createBillingDocument -body "{\"sales_order_id\": \"$order\"}"
+  rejection_withdrawn "$order"
+}
+
+# rejection_withdrawn ORDER is T78g, part of step 121: Northwind wants the
+# last 40 anchors after all; Sally withdraws the rejection of their rest
+# with a reason: the item has its 120 at 60.00 again, from the change that
+# rejected the rest, the order 1380.00 and no longer complete; the
+# rejection stays on the item, marked withdrawn; the change is kept as
+# the rejection withdrawn; a second withdrawal is refused.
+rejection_withdrawn() {
+  local order=$1
+  as sally
+  say "Northwind wants the last 40 anchors after all. Sally withdraws the rejection with a reason (SAP's VA02, the reason"
+  say "for rejection cleared, from memory): the item has its 120 at 60.00 again, the figures the rejecting change kept as"
+  say "before, and the order is open again at 1380.00; the rejection stays on the item, marked withdrawn:"
+  QUIET=1 api 200 '' getSalesOrder -p "id=$order"
+  api 200 '"sales order \(.document_number): change \(.changes), net \(.net_amount.amount), complete \(.complete)", (.items[] | select(.item_no == 3) | "  item \(.item_no) \(.description): \(.quantity.value) \(.quantity.unit) = \(.net_amount.amount); \(.rejected_quantity.value) rejected in change \(.rejected_in_change), withdrawn in change \(.rejection_withdrawn_in_change) by \(.rejection_withdrawn_by_name): \(.rejection_withdrawal_reason)")' \
+    withdrawSalesOrderItemRejection -p "id=$order" -if-match "$ETAG" -body '{"item_no": 3, "reason": "Northwind takes the last 40 anchors after all"}'
+  expect "the order with the anchors' rejection withdrawn" \
+    "$(field '"\(.changes) \(.net_amount.amount) \(.complete) " + ([.items[] | select(.item_no == 3) | "\(.quantity.value) \(.net_amount.amount) \(.rejected_quantity.value)/\(.rejected_in_change)/\(.rejection_withdrawn_in_change)"] | join(" "))')" \
+    "5 1380.00 false 120 60.00 40/4/5"
+  say "The change is kept as the rejection withdrawn, with the anchors' quantity and value before and after:"
+  api 200 '.items[-1] | "  change \(.change_no): \(.reason)", (.items[] | "    item \(.item_no) \(.change): \(.quantity_before.value) > \(.quantity_after.value), \(.net_amount_before.amount) > \(.net_amount_after.amount)")' \
+    listSalesOrderChanges -p "id=$order"
+  expect "the change's item" "$(field '[.items[-1].items[] | "\(.item_no) \(.change) \(.quantity_before.value)>\(.quantity_after.value) \(.net_amount_before.amount)>\(.net_amount_after.amount)"] | join(", ")')" \
+    "3 rejection_withdrawn 80>120 40.00>60.00"
+  say "A rejection is withdrawn once:"
+  QUIET=1 api 200 '' getSalesOrder -p "id=$order"
+  refused 422 sales.order_item_rejection_withdrawn withdrawSalesOrderItemRejection -p "id=$order" -if-match "$ETAG" \
+    -body '{"item_no": 3, "reason": "Northwind takes them again"}'
 }
 
 # material_request MATERIAL is the approval request of the material's

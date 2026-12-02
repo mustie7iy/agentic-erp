@@ -142,7 +142,7 @@ func removeItems(o Order, items []OrderItem, changes []ItemChange, in OrderChang
 			return nil, nil, problem.Invalid("sales.item_repeated", field, fmt.Sprintf("A change names an item once; item %d is named more than once.", n))
 		case o.Items[at].RemovedInChange != nil:
 			return nil, nil, itemRemoved(field, o, o.Items[at])
-		case o.Items[at].RejectedInChange != nil:
+		case o.Items[at].rejectionStands():
 			return nil, nil, itemRejected(field, o, o.Items[at])
 		case o.Items[at].taken() != "":
 			return nil, nil, problem.Invalid("sales.order_item_delivered", field, fmt.Sprintf(

@@ -2350,3 +2350,113 @@ the reference (from memory, for the specialist).
   order is refused as its cancellation is, something of it being
   delivered (409 `sales.order_delivered`)
   (`TestRejectedRestOfABlockedOrder`, internal/sales).
+
+### T78g The rejection of an item's rest withdrawn (migration 000542)
+
+`docs/design/plan-breadth-week2.md` §T78b, Later ("withdrawing a
+rejection of an item's rest", the remainder of T78f's decision 10),
+taken in the depth phase (lane unreject, batch 110S). SAP's VA02, where
+an item's reason for rejection is cleared and the item is open again, is
+the reference (from memory, for the specialist).
+
+- `internal/sales/rejection_withdrawal.go` (`WithdrawRejection`,
+  `withdrawable`, `rejectionOf`, `withdrawnItem`, `writeWithdrawn`,
+  `withdrawnDetail`, `rejectionWithdrawn`); `order_change.go`'s
+  `ChangeOrder` is split into `change`, `valued` (the net value and the
+  credit check of an increase) and `keep` (the plant rule, the kept
+  change, the availability check again, the audit and the event), which
+  the withdrawal shares; `quantityChanged` counts a withdrawal as a
+  quantity changed; `rejectionStands` is what "rejected" means to a
+  change, a removal and a rejection (`planItems`, `removeItems`,
+  `toReject`).
+- Migration 000542: `sales.sales_order_item.rejection_withdrawn_in_change`,
+  `rejection_withdrawn_at`, `rejection_withdrawn_by`,
+  `rejection_withdrawn_by_name` and `rejection_withdrawal_reason` with
+  their rules (03-data-model §3.29). Schema tests in
+  `db/sales_item_rejection_withdrawal_test.go`.
+- `POST /v1/sales-orders/{id}:withdrawItemRejection`
+  (`withdrawSalesOrderItemRejection`; `item_no`, a required `reason`;
+  If-Match; `sales.order.write`, the permission a rejection takes): the
+  item named (`sales.unknown_order_item`), not removed
+  (`sales.order_item_removed`), with its rest rejected
+  (`sales.order_item_not_rejected`) and the rejection not withdrawn
+  (`sales.order_item_rejection_withdrawn`), of an order not cancelled
+  (`sales.invalid_status`), takes back the quantity and the net value the
+  rejecting change kept as before; the order's `complete` follows; the
+  change is listed `rejection_withdrawn`; audited as
+  `sales.sales_order.withdraw_item_rejection` with the rejections it
+  withdrew; published as SalesOrderChanged with the net value after,
+  and SalesOrderCreditBlocked when the credit check blocks the order
+  again. The item shows the withdrawal beside the rejection, which stays.
+  A withdrawn item's rest is not rejected again (422
+  `sales.order_item_rejection_withdrawn` naming
+  `rejected_items[i].item_no`).
+- Tests: `TestOrderItemRejectionWithdrawn`,
+  `TestOrderItemRejectionWithdrawalRefused`,
+  `TestRejectionWithdrawalChecksCredit`, `TestWithdrawnItemChangesAsAnyOther`,
+  `TestRejectionWithdrawalConstraint`,
+  `TestOrderItemRejectionWithdrawalFailures` (internal/sales),
+  `TestWithdrawnRejectionChecksTheRestOnly` (internal/shipping),
+  `TestContractFollowsWithdrawnRejection` (internal/revenue),
+  `TestSalesOrderItemRejectionWithdrawalRules`,
+  `TestSalesOrderItemRejectionWithdrawalRevert` (db).
+- Walkthrough step 121 (`step_sales_order_items`, `rejection_withdrawn`):
+  after Ruth's billing, Sally withdraws the anchors' rejection: the item
+  has its 120 at 60.00 again, the order 1380.00 and is no longer
+  complete; the change reads `rejection_withdrawn` 80 > 120, 40.00 >
+  60.00; a second withdrawal is refused.
+- **Decided by default:** (1) the withdrawal is an operation of its own,
+  not a field of `changeSalesOrder`: one item, a required reason, its own
+  audit action and never-list entry (the demand agent's;
+  `RefusalsAudited` audits its refusals), while it is kept, numbered,
+  versioned and published as every change is (`keep`), so the change
+  history shows the rejection and its withdrawal in order; (2) the
+  quantity and the net value given back are those the rejecting change's
+  entry kept as before (`quantity_before`, `net_amount_before`;
+  `sales.sales_order_change` is insert-only), never the item's quantity
+  plus its rest or a price determined again: what the record holds,
+  which nothing can move; (3) "an item changed since the rejection in a
+  way that makes the old figures wrong" is an item whose quantity, net
+  value, unit price or price unit is not what the rejecting change left
+  it (`quantity_after`, `net_amount_after`, `unit_price_after`,
+  `price_unit_after`): the database's rule
+  (`sales_order_item_rejection_withdrawn_figures`) refuses its
+  withdrawal, answered as 409 `sales.order_item_changed_since_rejection`.
+  The item rule fixes a rejected item's quantity and price
+  (`sales_order_item_rejected_fixed`), so through the application this
+  is a guard only. What moves after a rejection, its delivered, billed and
+  returned quantities (a goods issue reversed, a billing document
+  cancelled, a return), leaves the ordered figures right and does not
+  stop a withdrawal; (4) something billed does not stop it, as it does not
+  stop a rejection: a billing document values what is delivered at the
+  item's net value × delivered ÷ ordered (`valueOf`), which is the same
+  share of the same value before and after (the rejection kept that
+  share as the net value), so the billed part keeps its value and the
+  rest is billed at the remainder (the test bills 60.00 after 40.00 of
+  100.00); (5) an order `complete` only by the rejected rest is not
+  refused: `complete` is read from the items (T78f decision 8), so a
+  withdrawal is what makes it open again, as SAP's overall status reopens
+  when the reason is cleared (from memory). A rejected item's order cannot
+  be cancelled or rejected as a whole, something of it being delivered,
+  and a cancelled one is refused as every change (409
+  `sales.invalid_status`); (6) the rejection stays on the item as it was
+  made, with the withdrawal beside it (the change, who by id and by name
+  as it was then, as a cancellation keeps its canceller's, when and why);
+  both stay as they were made, so a withdrawn item's rest is not rejected
+  again (Later: it needs the rejections of an item as a list). A
+  withdrawn item with something billed keeps its quantity until that
+  billing is cancelled, as any billed item does
+  (`TestWithdrawnItemChangesAsAnyOther`); (7) the
+  returned quantity is a raise to the existing rules, with nothing of its
+  own: the credit check of an increase (an order no longer within the
+  limit is blocked again, `TestRejectionWithdrawalChecksCredit`), the
+  plant rule and the availability check of a raised quantity, which
+  keeps what the item had confirmed and checks only the quantity it takes
+  back (S2j5, `TestWithdrawnRejectionChecksTheRestOnly`); the revenue
+  contract follows the higher value (`TestContractFollowsWithdrawnRejection`);
+  (8) no new event: SalesOrderChanged carries the net value after, as it
+  carries a rejection's; (9) people only (`x-agent: false`).
+- Later (remainder of the leaf): a rejection changed (another reason), a
+  partial withdrawal, a rest rejected again after its rejection was
+  withdrawn. Checking credit again when a value drops is a product owner
+  question (2 December 2026), not built.

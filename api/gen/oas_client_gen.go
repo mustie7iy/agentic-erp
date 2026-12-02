@@ -783,7 +783,9 @@ type Invoker interface {
 	// the delivered and billed part stays as it is, and the item changes no more (422
 	// `sales.order_item_rejected`). An item is rejected once, with something delivered, something open and
 	// nothing in an outbound delivery (422 `sales.order_item_not_rejectable`), with a configured reason
-	// (422 `sales.unknown_rejection_reason` naming `rejected_items[i].reason_code`). A request that
+	// (422 `sales.unknown_rejection_reason` naming `rejected_items[i].reason_code`). From T78g the
+	// rejection is withdrawn by `withdrawSalesOrderItemRejection`: the item is changed as any other then,
+	// and its rest is not rejected again (422 `sales.order_item_rejection_withdrawn`). A request that
 	// changes nothing is refused (422 `sales.nothing_changed`). The order's net value is the sum of its
 	// items' that stand again. A change that raises a confirmed order's net value checks the customer's
 	// credit for the increase, as a confirmation checks the order (`confirmSalesOrder`): an order that no
@@ -8070,12 +8072,12 @@ type Invoker interface {
 	ListSalesDeliveries(ctx context.Context, params ListSalesDeliveriesParams) (ListSalesDeliveriesRes, error)
 	// ListSalesOrderChanges invokes listSalesOrderChanges operation.
 	//
-	// The changes of a sales order (ADR-0067, As built T78d), each as `changeSalesOrder` made it: its
-	// number within the order, the order's version after it, its reason, who made it and when, and what it
-	// changed with its values before and after: the net value, the requested delivery date, the credit
-	// block and each item changed. A change is kept as it was made and never altered. An order of a
-	// company the caller may not act in is not found (404), as one that does not exist. Sortable by:
-	// `change_no`.
+	// The changes of a sales order (ADR-0067, As built T78d), each as `changeSalesOrder` made it, or
+	// `withdrawSalesOrderItemRejection` (T78g): its number within the order, the order's version after it,
+	// its reason, who made it and when, and what it changed with its values before and after: the net
+	// value, the requested delivery date, the credit block and each item changed. A change is kept as it
+	// was made and never altered. An order of a company the caller may not act in is not found (404), as
+	// one that does not exist. Sortable by: `change_no`.
 	//
 	// GET /v1/sales-orders/{id}/changes
 	ListSalesOrderChanges(ctx context.Context, params ListSalesOrderChangesParams) (ListSalesOrderChangesRes, error)
@@ -11658,6 +11660,43 @@ type Invoker interface {
 	//
 	// POST /v1/outgoing-e-invoices/{id}:withdrawTaxData
 	WithdrawOutgoingEInvoiceTaxData(ctx context.Context, params WithdrawOutgoingEInvoiceTaxDataParams) (WithdrawOutgoingEInvoiceTaxDataRes, error)
+	// WithdrawSalesOrderItemRejection invokes withdrawSalesOrderItemRejection operation.
+	//
+	// Withdraws the rejection of an item's undelivered rest (`changeSalesOrder`'s `rejected_items`, T78f)
+	// as a change of the order (ADR-0067, As built T78g; SAP's reason for rejection cleared in VA02, from
+	// memory), at the version the caller read (`If-Match`), with a reason. The order is read under a row
+	// lock; a cancelled order, or one rejected for credit, is not changed (409 `sales.invalid_status`).
+	// The item named (422 `sales.unknown_order_item` naming `item_no`) is not removed (422
+	// `sales.order_item_removed`) and has its rest rejected (422 `sales.order_item_not_rejected`), once: a
+	// rejection already withdrawn is refused (422 `sales.order_item_rejection_withdrawn`). The item takes
+	// back the quantity and the net value the change that rejected its rest kept as its values before
+	// (`listSalesOrderChanges`), computed from that change, never from the item: the rejected rest is open
+	// again for delivery and billing, at its price, and counts again in the customer's credit exposure,
+	// the liquidity forecast, the planning run's demand and the revenue contract, which follows by itself,
+	// shortly after (ADR-0068, As built T81e). The item must hold what the rejection left it, its
+	// quantity, net value and price, which a rejected item keeps by the database's rule; otherwise the
+	// withdrawal is refused (409 `sales.order_item_changed_since_rejection`). Something billed of the item
+	// does not stop it, as it does not stop a rejection: what is billed is valued at the same share of the
+	// same net value before and after. The rejection stays on the item (`rejected_in_change`,
+	// `rejected_quantity`, `rejection_reason_code`, `rejection_reason`), marked withdrawn with the change,
+	// who withdrew it, by id and name, when and why (`rejection_withdrawn_in_change`,
+	// `rejection_withdrawn_by`, `rejection_withdrawn_by_name`, `rejection_withdrawn_at`,
+	// `rejection_withdrawal_reason`); the item is then changed as any other, and its rest is not rejected
+	// again (Later). The returned quantity is treated as a raise of the item's quantity by
+	// `changeSalesOrder`: the order's credit is checked for the increase and an order that no longer fits
+	// the limit is blocked again (`credit_block` `blocked`, published as SalesOrderCreditBlocked), a
+	// confirmed order without a plant takes back no rest of a material kept in stock (422
+	// `sales.plant_required` naming `plant_id`), and an order with a plant has the item checked for
+	// availability again, keeping what it had confirmed and checking only the quantity added. The order is
+	// no longer `complete` while something of the item is open. The change is kept, numbered within the
+	// order, with the reason and the item listed `rejection_withdrawn` with its quantity and net value
+	// before and after, and the order's `changes` counts it. Nothing is posted. Audited, and published as
+	// SalesOrderChanged with the order's net value after it. A retry with the same `Idempotency-Key`
+	// answers the changed order. Rejecting an item's rest and withdrawing it take the same permission,
+	// `sales.order.write`. Human-only (`x-agent: false`).
+	//
+	// POST /v1/sales-orders/{id}:withdrawItemRejection
+	WithdrawSalesOrderItemRejection(ctx context.Context, request *SalesOrderRejectionWithdrawal, params WithdrawSalesOrderItemRejectionParams) (WithdrawSalesOrderItemRejectionRes, error)
 	// WithdrawTaxReturn invokes withdrawTaxReturn operation.
 	//
 	// Withdraws a prepared or approved return that is not filed (ADR-0049 §11): its pending approval
@@ -19623,7 +19662,9 @@ func (c *Client) sendChangeMaterialPrice(ctx context.Context, request *MaterialP
 // the delivered and billed part stays as it is, and the item changes no more (422
 // `sales.order_item_rejected`). An item is rejected once, with something delivered, something open and
 // nothing in an outbound delivery (422 `sales.order_item_not_rejectable`), with a configured reason
-// (422 `sales.unknown_rejection_reason` naming `rejected_items[i].reason_code`). A request that
+// (422 `sales.unknown_rejection_reason` naming `rejected_items[i].reason_code`). From T78g the
+// rejection is withdrawn by `withdrawSalesOrderItemRejection`: the item is changed as any other then,
+// and its rest is not rejected again (422 `sales.order_item_rejection_withdrawn`). A request that
 // changes nothing is refused (422 `sales.nothing_changed`). The order's net value is the sum of its
 // items' that stand again. A change that raises a confirmed order's net value checks the customer's
 // credit for the increase, as a confirmation checks the order (`confirmSalesOrder`): an order that no
@@ -107974,12 +108015,12 @@ func (c *Client) sendListSalesDeliveries(ctx context.Context, params ListSalesDe
 
 // ListSalesOrderChanges invokes listSalesOrderChanges operation.
 //
-// The changes of a sales order (ADR-0067, As built T78d), each as `changeSalesOrder` made it: its
-// number within the order, the order's version after it, its reason, who made it and when, and what it
-// changed with its values before and after: the net value, the requested delivery date, the credit
-// block and each item changed. A change is kept as it was made and never altered. An order of a
-// company the caller may not act in is not found (404), as one that does not exist. Sortable by:
-// `change_no`.
+// The changes of a sales order (ADR-0067, As built T78d), each as `changeSalesOrder` made it, or
+// `withdrawSalesOrderItemRejection` (T78g): its number within the order, the order's version after it,
+// its reason, who made it and when, and what it changed with its values before and after: the net
+// value, the requested delivery date, the credit block and each item changed. A change is kept as it
+// was made and never altered. An order of a company the caller may not act in is not found (404), as
+// one that does not exist. Sortable by: `change_no`.
 //
 // GET /v1/sales-orders/{id}/changes
 func (c *Client) ListSalesOrderChanges(ctx context.Context, params ListSalesOrderChangesParams) (ListSalesOrderChangesRes, error) {
@@ -144161,6 +144202,197 @@ func (c *Client) sendWithdrawOutgoingEInvoiceTaxData(ctx context.Context, params
 
 	stage = "DecodeResponse"
 	result, err := decodeWithdrawOutgoingEInvoiceTaxDataResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
+// WithdrawSalesOrderItemRejection invokes withdrawSalesOrderItemRejection operation.
+//
+// Withdraws the rejection of an item's undelivered rest (`changeSalesOrder`'s `rejected_items`, T78f)
+// as a change of the order (ADR-0067, As built T78g; SAP's reason for rejection cleared in VA02, from
+// memory), at the version the caller read (`If-Match`), with a reason. The order is read under a row
+// lock; a cancelled order, or one rejected for credit, is not changed (409 `sales.invalid_status`).
+// The item named (422 `sales.unknown_order_item` naming `item_no`) is not removed (422
+// `sales.order_item_removed`) and has its rest rejected (422 `sales.order_item_not_rejected`), once: a
+// rejection already withdrawn is refused (422 `sales.order_item_rejection_withdrawn`). The item takes
+// back the quantity and the net value the change that rejected its rest kept as its values before
+// (`listSalesOrderChanges`), computed from that change, never from the item: the rejected rest is open
+// again for delivery and billing, at its price, and counts again in the customer's credit exposure,
+// the liquidity forecast, the planning run's demand and the revenue contract, which follows by itself,
+// shortly after (ADR-0068, As built T81e). The item must hold what the rejection left it, its
+// quantity, net value and price, which a rejected item keeps by the database's rule; otherwise the
+// withdrawal is refused (409 `sales.order_item_changed_since_rejection`). Something billed of the item
+// does not stop it, as it does not stop a rejection: what is billed is valued at the same share of the
+// same net value before and after. The rejection stays on the item (`rejected_in_change`,
+// `rejected_quantity`, `rejection_reason_code`, `rejection_reason`), marked withdrawn with the change,
+// who withdrew it, by id and name, when and why (`rejection_withdrawn_in_change`,
+// `rejection_withdrawn_by`, `rejection_withdrawn_by_name`, `rejection_withdrawn_at`,
+// `rejection_withdrawal_reason`); the item is then changed as any other, and its rest is not rejected
+// again (Later). The returned quantity is treated as a raise of the item's quantity by
+// `changeSalesOrder`: the order's credit is checked for the increase and an order that no longer fits
+// the limit is blocked again (`credit_block` `blocked`, published as SalesOrderCreditBlocked), a
+// confirmed order without a plant takes back no rest of a material kept in stock (422
+// `sales.plant_required` naming `plant_id`), and an order with a plant has the item checked for
+// availability again, keeping what it had confirmed and checking only the quantity added. The order is
+// no longer `complete` while something of the item is open. The change is kept, numbered within the
+// order, with the reason and the item listed `rejection_withdrawn` with its quantity and net value
+// before and after, and the order's `changes` counts it. Nothing is posted. Audited, and published as
+// SalesOrderChanged with the order's net value after it. A retry with the same `Idempotency-Key`
+// answers the changed order. Rejecting an item's rest and withdrawing it take the same permission,
+// `sales.order.write`. Human-only (`x-agent: false`).
+//
+// POST /v1/sales-orders/{id}:withdrawItemRejection
+func (c *Client) WithdrawSalesOrderItemRejection(ctx context.Context, request *SalesOrderRejectionWithdrawal, params WithdrawSalesOrderItemRejectionParams) (WithdrawSalesOrderItemRejectionRes, error) {
+	res, err := c.sendWithdrawSalesOrderItemRejection(ctx, request, params)
+	return res, err
+}
+
+func (c *Client) sendWithdrawSalesOrderItemRejection(ctx context.Context, request *SalesOrderRejectionWithdrawal, params WithdrawSalesOrderItemRejectionParams) (res WithdrawSalesOrderItemRejectionRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("withdrawSalesOrderItemRejection"),
+		semconv.HTTPRequestMethodKey.String("POST"),
+		semconv.URLTemplateKey.String("/v1/sales-orders/{id}:withdrawItemRejection"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, WithdrawSalesOrderItemRejectionOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [3]string
+	pathParts[0] = "/v1/sales-orders/"
+	{
+		// Encode "id" parameter.
+		e := uri.NewPathEncoder(uri.PathEncoderConfig{
+			Param:   "id",
+			Style:   uri.PathStyleSimple,
+			Explode: false,
+		})
+		if err := func() error {
+			return e.EncodeValue(conv.UUIDToString(params.ID))
+		}(); err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		encoded, err := e.Result()
+		if err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		pathParts[1] = encoded
+	}
+	pathParts[2] = ":withdrawItemRejection"
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "POST", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+	if err := encodeWithdrawSalesOrderItemRejectionRequest(request, r); err != nil {
+		return res, errors.Wrap(err, "encode request")
+	}
+
+	stage = "EncodeHeaderParams"
+	h := uri.NewHeaderEncoder(r.Header)
+	{
+		cfg := uri.HeaderParameterEncodingConfig{
+			Name:    "If-Match",
+			Explode: false,
+		}
+		if err := h.EncodeParam(cfg, func(e uri.Encoder) error {
+			return e.EncodeValue(conv.StringToString(params.IfMatch))
+		}); err != nil {
+			return res, errors.Wrap(err, "encode header")
+		}
+	}
+	{
+		cfg := uri.HeaderParameterEncodingConfig{
+			Name:    "Idempotency-Key",
+			Explode: false,
+		}
+		if err := h.EncodeParam(cfg, func(e uri.Encoder) error {
+			return e.EncodeValue(conv.StringToString(params.IdempotencyKey))
+		}); err != nil {
+			return res, errors.Wrap(err, "encode header")
+		}
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:Oidc"
+			switch err := c.securityOidc(ctx, WithdrawSalesOrderItemRejectionOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"Oidc\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer func() {
+		// Drain the body to EOF before closing, so the underlying
+		// connection can be reused by the Transport regardless of the
+		// response status code. See https://github.com/ogen-go/ogen/issues/1670.
+		_, _ = io.Copy(io.Discard, body)
+		_ = body.Close()
+	}()
+
+	stage = "DecodeResponse"
+	result, err := decodeWithdrawSalesOrderItemRejectionResponse(resp)
 	if err != nil {
 		return res, errors.Wrap(err, "decode response")
 	}
