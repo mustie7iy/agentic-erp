@@ -7700,9 +7700,9 @@
         "c": []
        },
        {
-        "s": "T",
-        "t": "Signing off a control and withdrawing a sign-off take a permission of their own (grc.control.sign_off) instead of grc.control.write held by the control's owner: the permission in the catalogue and the role templates, the two operations' x-permission, a migration granting it where grc.control.write is held today, the walkthrough's owner given it (a later slice, approved by the product owner on 1 December 2026; not built in batch 106F)",
-        "r": "ADR-0078 §14 and As built T98d (the owner signs with grc.control.write) · POST /v1/controls/{id}/sign-offs · POST /v1/controls/{id}/sign-offs/{sign_off_id}:withdraw",
+        "s": "D",
+        "t": "Signing off a control and withdrawing a sign-off take a permission of their own (grc.control.sign_off) instead of grc.control.write held by the control's owner: the permission in the catalogue (no role template exists; a new tenant's administrator holds every permission), the two operations' x-permission, a migration granting it where grc.control.write is held today, the walkthrough's owner given it; still only the owner signs, never an agent (a later slice, approved by the product owner on 1 December 2026)",
+        "r": "T98e · ADR-0078 §14 and As built T98e · db/migrations/000545 · grc.control.sign_off · POST /v1/controls/{id}/sign-offs · POST /v1/controls/{id}/sign-offs/{sign_off_id}:withdraw · walkthrough step_controls",
         "src": "po:2026-12-01",
         "c": []
        },

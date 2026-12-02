@@ -19422,12 +19422,14 @@ func (s *Server) handleCreateControlLinkRequest(args [1]string, argsEscaped bool
 //
 // The control's owner signs an active control off for a period (ADR-0078 §14, T98d): the period, a
 // conclusion (`effective`, `effective_with_exceptions` or `not_effective`) and a comment. Only the
-// person the control names as its owner signs it (403 `grc.not_control_owner`); the operation needs
-// `grc.control.write` besides. The period is the one the control's frequency gives: a month
-// (`2026-11`) for a control performed continuously, daily, weekly or monthly, a quarter (`2026-Q4`)
-// for a quarterly one, a year (`2026`) for a yearly or ad hoc one (422 `grc.sign_off_period_mismatch`
-// naming `period` otherwise, with the form expected); the current period (`current_period` on the
-// control) or an earlier one, never a period that has not started by the database's date today (422
+// person the control names as its owner signs it (403 `grc.not_control_owner`), and only with
+// `grc.control.sign_off` (403 `identity.permission_missing` otherwise): the permission is necessary,
+// not sufficient, and `grc.control.write`, the library's, neither gives it nor is needed (product
+// owner 2026-12-01, T98e). The period is the one the control's frequency gives: a month (`2026-11`)
+// for a control performed continuously, daily, weekly or monthly, a quarter (`2026-Q4`) for a
+// quarterly one, a year (`2026`) for a yearly or ad hoc one (422 `grc.sign_off_period_mismatch` naming
+// `period` otherwise, with the form expected); the current period (`current_period` on the control) or
+// an earlier one, never a period that has not started by the database's date today (422
 // `grc.sign_off_period_in_future`). One sign-off stands per control and period (409
 // `grc.control_signed_off`): it is replaced only by withdrawing it with a reason
 // (`withdrawControlSignOff`) and signing again. The comment is a text, not white space alone, and a
@@ -157027,12 +157029,14 @@ func (s *Server) handleWithdrawChangeRequestRequest(args [1]string, argsEscaped 
 // after), at the sign-off's version (`If-Match`, the ETag `createControlSignOff` answered and the
 // `version` the sign-off shows), with the reason, a text not white space alone (422
 // `request.validation_failed`, naming `reason`). Only the person the control names as its owner now
-// withdraws it (403 `grc.not_control_owner`); the operation needs `grc.control.write` besides. Nothing
-// is deleted (04 §4.3): the sign-off is kept as `withdrawn` with the reason, who withdrew it and
-// when, and the control's period can be signed off again. A retired control's sign-offs stay as they
-// are (409 `grc.control_retired`). A sign-off of another control is not found (404). The control's
-// version does not move. An audit record on the control and ControlChanged (`sign_off_withdrawn`) are
-// written with it; neither carries the reason. Human-only (`x-agent: false`).
+// withdraws it (403 `grc.not_control_owner`), and only with `grc.control.sign_off` (403
+// `identity.permission_missing` otherwise), as a sign-off is made; `grc.control.write` neither gives
+// it nor is needed (product owner 2026-12-01, T98e). Nothing is deleted (04 §4.3): the sign-off is
+// kept as `withdrawn` with the reason, who withdrew it and when, and the control's period can be
+// signed off again. A retired control's sign-offs stay as they are (409 `grc.control_retired`). A
+// sign-off of another control is not found (404). The control's version does not move. An audit record
+// on the control and ControlChanged (`sign_off_withdrawn`) are written with it; neither carries the
+// reason. Human-only (`x-agent: false`).
 //
 // POST /v1/controls/{id}/sign-offs/{sign_off_id}:withdraw
 func (s *Server) handleWithdrawControlSignOffRequest(args [2]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {

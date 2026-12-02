@@ -246,8 +246,9 @@ func TestMonitorRefusals(t *testing.T) {
 
 // TestNever: the agent's tools are reads and the one recommendation; none
 // is an operation of its never list, which holds every write of the
-// control library, and the contract closes recording a test to agents
-// (ADR-0072, T105f).
+// control library, and the contract closes recording a test and signing
+// off to agents (ADR-0072, T105f); grc.control.sign_off is needed by the
+// two sign-off operations alone, so no agent ever uses it (T98e).
 func TestNever(t *testing.T) {
 	ops, err := api.Operations()
 	if err != nil {
@@ -284,5 +285,15 @@ func TestNever(t *testing.T) {
 		if ops[id].AgentAllowed {
 			t.Errorf("%s: open to agents, want x-agent: false", id)
 		}
+	}
+	var signing []string
+	for id, op := range ops {
+		if op.Permission == "grc.control.sign_off" || slices.Contains(op.AlsoPermissions, "grc.control.sign_off") {
+			signing = append(signing, id)
+		}
+	}
+	slices.Sort(signing)
+	if got, want := strings.Join(signing, " "), "createControlSignOff withdrawControlSignOff"; got != want {
+		t.Errorf("the operations needing grc.control.sign_off: got %s, want %s, each closed to agents above", got, want)
 	}
 }

@@ -3,7 +3,8 @@
 **Status:** accepted (T98a, 2026-11-12; decided by default under ADR-0053 d;
 `go-reviewer` had no blocking finding on T98a's and T98b's last commit;
 §10-§13 added by T98c, 2026-11-13; §14 added by T98d, 2026-12-01,
-decided by default in the depth phase). It decides
+decided by default in the depth phase; its permission changed by T98e,
+2026-12-02, as the product owner decided on 2026-12-01). It decides
 the governance, risk and compliance context and the slices T98a to T98c
 (`docs/design/plan-breadth-week3.md`, Lane C), each of which records what
 it built under "As built". The defaults taken and the questions left are
@@ -154,7 +155,8 @@ may name people; people are named by id only. The event is not marked
 ### 6. Permissions and agents
 
 `grc.control.read` (the library and the tests), `grc.control.write`
-(record, change, retire) and `grc.control.test` (record a test). None is
+(record, change, retire), `grc.control.test` (record a test) and, since
+T98e, `grc.control.sign_off` (sign off the controls one owns, §14). None is
 an approval permission, and no segregation-of-duties rule is added
 between them (product owner, 2026-11-12): the tenant's own rules apply.
 The reads and the writes of a control are agent tools as any operation
@@ -364,9 +366,11 @@ statement on whether the control worked in a period: a `conclusion`
   `grc.sign_off_period_in_future`). The current period can be signed off
   before it ends: the owner decides when they have seen enough.
 - **Who signs.** Only the person the control names as its owner now
-  (403 `grc.not_control_owner`), with `grc.control.write`, the library's
-  write permission, restricted so: no permission is added (a security
-  posture question for the product owner, listed below). A sign-off is
+  (403 `grc.not_control_owner`), with `grc.control.sign_off`, the
+  sign-off's own permission (T98e, product owner 2026-12-01; until T98e
+  `grc.control.write`, the library's write, restricted so): the
+  permission is necessary, not sufficient, and the write neither gives
+  it nor is needed. A sign-off is
   a person's statement, as a test is: `x-agent: false`, and the control
   monitoring and risk agents' never lists name both operations; an
   agent's monitoring result never signs a control off.
@@ -496,8 +500,9 @@ statement on whether the control worked in a period: a `conclusion`
     calendar periods by the database's date.
 22. The current period may be signed off before it ends; a period not
     started may not; earlier periods may.
-23. Only the control's owner signs, with `grc.control.write`; the owner
-    now, not the signer, withdraws a sign-off.
+23. Only the control's owner signs, with `grc.control.write` (since
+    T98e `grc.control.sign_off`, the product owner's answer below); the
+    owner now, not the signer, withdraws a sign-off.
 24. The comment is required whatever the conclusion; the withdrawal's
     reason is required.
 25. A sign-off has a version of its own, which its withdrawal takes as
@@ -513,8 +518,8 @@ need not hold `grc.control.write`, which also lets them record, change
 and retire any control? The slice uses the write permission restricted
 to the owner, as the brief asked, and adds no permission (security
 posture). Answered by the product owner on 1 December 2026: yes, as a
-later slice (tracker leaf, src po:2026-12-01); until it is built the
-owner signs with `grc.control.write`.
+later slice (tracker leaf, src po:2026-12-01); built by T98e (As
+built).
 
 None for the product owner or a specialist from T98a or T98b. One fact
 for the coordinator: the plan's walkthrough line for T98b ("linked ... to
@@ -642,3 +647,60 @@ limit.
   PAY-01 signed off for the current month and ORG-01 not, and the agent's
   sign-off of ORG-01 is refused (403 `identity.agent_not_allowed`).
 - Decided by default while building: the defaults 21 to 26 above.
+
+### T98e The sign-off's own permission (migration 000545)
+
+The product owner's answer of 1 December 2026 to T98d's question.
+
+- Contract: `createControlSignOff` and `withdrawControlSignOff` take
+  `grc.control.sign_off` in place of `grc.control.write`; their
+  descriptions say so. No handler changes: the operation's
+  `x-permission` is the check (`internal/platform/authz`), before the
+  owner rule in `signable`, so a caller without the permission is 403
+  `identity.permission_missing` naming it, and one with it who is not
+  the owner 403 `grc.not_control_owner` as before. Changing an
+  operation's permission is not a change oasdiff reports (an extension,
+  not the schema), so `api/breaking-accepted.txt` has no entry, as for
+  T56f and the customer sales data (ADR-0067 As built, migration
+  000394); this section and the operations' descriptions record it.
+- Migration 000545 (expand, 06 §6.4, as 000394): the permission, no
+  approval one; every role grant of `grc.control.write` in force today
+  or from a later day, in every tenant, copied to `grc.control.sign_off`
+  for the same days from today at the earliest, in the name of whoever
+  made the grant it copies (row-level security off for the migration,
+  the grants read under a SHARE lock so none made meanwhile is missed).
+  No owner who signs today loses it. Down removes the grants, the
+  segregation-of-duties rules naming the permission and the permission.
+  Tests: `TestControlSignOffPermission`,
+  `TestControlSignOffPermissionExpand` (db), `TestGRCPermissions`,
+  `TestSignOffPermission` (grc).
+- No role template exists: a tenant's roles are its own (ADR-0010), and
+  a new tenant's administrator holds every permission
+  (`GrantEveryPermission`), this one with them. The access agent's
+  review and the segregation-of-duties checks read the catalogue
+  (`ref.permission`) and the contract, so they name the permission with
+  no list to change; the matrix links a control to it as to any
+  permission (§7).
+- People only: both operations stay `x-agent: false`, in
+  `controlagent.Never` and `riskagent.Never`; an agent holding the
+  permission (the migration copies an agent role's write as any role's)
+  is still refused (403 `identity.agent_not_allowed`). `TestNever`
+  (controlagent) holds that the two are the only operations needing it.
+- Walkthrough `step_controls` (step 76): `finance_staff` no longer holds
+  `grc.control.sign_off`; Tara, PAY-01's owner, holding the write, is
+  refused (403 `identity.permission_missing`); Ada creates the role
+  `control_owner` holding it and gives it to Tara and Tom; Tom, not the
+  owner, is refused (403 `grc.not_control_owner`); Tara signs.
+- **Decided by default** (for the product owner's digest): (1) the
+  expand copies the permission to every role holding the write,
+  compliance roles included: a role's purpose is not recorded, so the
+  migration cannot tell an owner's role from a compliance officer's;
+  the contract half is the tenant's (`endRolePermission`). (2) A
+  segregation-of-duties rule naming `grc.control.write` is not copied to
+  one naming the new permission, as 000394 copied none: rules are the
+  tenant's (ADR-0010). (3) The copied grants write no audit record and
+  publish no event, as no permission seed has. (4) A control's owner is
+  still any active person (§2): holding the permission is not required
+  of an owner when one is named (`authz.AssignableWith` not applied),
+  since that would refuse controls owned today; the refusal comes when
+  the owner signs.

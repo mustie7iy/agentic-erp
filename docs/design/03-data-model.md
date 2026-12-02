@@ -6760,7 +6760,9 @@ erDiagram
 - `grc.outbox`, `grc.inbox`: the context's events (`ControlChanged`,
   `RiskChanged`).
 - Permissions `grc.control.read`, `grc.control.write`,
-  `grc.control.test`, `grc.risk.read` and `grc.risk.write`.
+  `grc.control.test`, `grc.control.sign_off` (T98e, 000545: signing off
+  the controls one owns, given by the migration to every role holding
+  `grc.control.write`), `grc.risk.read` and `grc.risk.write`.
 
 ## 3.32 Records management (`records`)
 

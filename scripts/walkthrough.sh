@@ -703,8 +703,10 @@ latest_pack() {
 
 # The permissions of everyone's day-to-day work: all but administering
 # access and the organisation, activating configuration, the AI policy,
-# releasing payments and deciding approvals, which the approver roles hold.
-STAFF_DENIED=' partner.privacy.block partner.privacy.read_blocked records.privacy.delete identity.access.manage tenancy.org.manage config.change.activate agents.ai_policy.manage agents.model.invoke payments.run.release payments.file.transmit workflow.request.decide sales.order.credit_release sales.customer_sales_data.write shipping.trade_compliance.release '
+# releasing payments and deciding approvals, which the approver roles hold,
+# and the few duties later steps give to roles of their own (signing a
+# control off is a control owner's, step 76).
+STAFF_DENIED=' partner.privacy.block partner.privacy.read_blocked records.privacy.delete identity.access.manage tenancy.org.manage config.change.activate agents.ai_policy.manage agents.model.invoke payments.run.release payments.file.transmit workflow.request.decide sales.order.credit_release sales.customer_sales_data.write shipping.trade_compliance.release grc.control.sign_off '
 
 # grant ROLE_ID PERMISSION... grants a role the permissions.
 grant() {
@@ -9352,15 +9354,18 @@ step_scheduling_agreement() {
 # refused. She tests it on step 6's payment run, records the test as
 # passed with a note of the evidence and reads the library with the
 # control's last test; a test dated after today is refused, and a test is
-# never changed. Tara, its owner, signs the control off for its current
-# month (T98d, ADR-0078 §14); Olive's sign-off is refused, as is a second
-# one of the month; Tara withdraws hers with a reason and signs the month
-# off again, with exceptions, and the library shows the control signed
-# off with its latest sign-off. CONTROL is the control, for
-# step_control_matrix.
+# never changed. Signing off takes grc.control.sign_off (T98e, product
+# owner 2026-12-01), which finance_staff does not hold: Tara, PAY-01's
+# owner, is refused with the library's write alone; Ada creates the
+# control owner's role and gives it to Tara and Tom. Tom, who is not the
+# owner, is refused; Tara signs the control off for its current month
+# (T98d, ADR-0078 §14); a second sign-off of the month is refused; Tara
+# withdraws hers with a reason and signs the month off again, with
+# exceptions, and the library shows the control signed off with its
+# latest sign-off. CONTROL is the control, for step_control_matrix.
 step_controls() {
-  heading "Step 76 — Controls: a control on payment release recorded in the control library, tested as passed with a note of the evidence, signed off by its owner for the month, and the library read with its last test and sign-off"
-  local owner tag test later note period first stag second
+  heading "Step 76 — Controls: a control on payment release recorded in the control library, tested as passed with a note of the evidence, signed off by its owner for the month under the sign-off's own permission, and the library read with its last test and sign-off"
+  local owner tag test later note period first stag second role tom
   as ada
   say "Ada adds Olive, the compliance officer, to the team:"
   person olive "Olive Compliance Officer" finance_staff
@@ -9410,7 +9415,22 @@ step_controls() {
   api 200 '"control \(.code), performed \(.frequency): current period \(.current_period), signed off \(.current_period_signed_off)"' getControl -p "id=$CONTROL"
   period=$(field .current_period)
   expect "the control's current period, unsigned" "$(field '"\(.current_period_signed_off) \(has("last_sign_off"))"')" "false false"
-  say "Only the owner signs a control off. Olive, who is not the owner, is refused:"
+  say "Signing off takes its own permission, grc.control.sign_off (product owner, 2026-12-01), which finance_staff"
+  say "does not hold: the library's write does not sign. Tara, the owner, holds the write through finance_staff and is refused:"
+  as tara
+  refused 403 identity.permission_missing createControlSignOff -p "id=$CONTROL" \
+    -body "{\"period\": \"$period\", \"conclusion\": \"effective\", \"comment\": \"Every run released by another person.\"}"
+  as ada
+  say "Ada creates the control owner's role and gives it to Tara and Tom, who own Maple's treasury controls:"
+  api 201 '"role \(.code), \(.name)"' createRole -body '{"code": "control_owner", "name": "Control owner"}'
+  role=$(field .id)
+  grant "$role" grc.control.sign_off
+  tom=$(awk -F'\t' '$2 == "Tom Treasurer" { print $1 }' "$WORK/names")
+  [ -n "$tom" ] || fail "step 1's Tom is not there"
+  QUIET=1 api 201 '' createRoleAssignment -body "{\"principal_id\": \"$tom\", \"role_id\": \"$role\"}"
+  QUIET=1 api 201 '' createRoleAssignment -body "{\"principal_id\": \"$owner\", \"role_id\": \"$role\"}"
+  as tom
+  say "The permission is not enough: only the control's owner signs it off. Tom, who is not PAY-01's owner, is refused:"
   refused 403 grc.not_control_owner createControlSignOff -p "id=$CONTROL" \
     -body "{\"period\": \"$period\", \"conclusion\": \"effective\", \"comment\": \"Not mine to sign.\"}"
   as tara
