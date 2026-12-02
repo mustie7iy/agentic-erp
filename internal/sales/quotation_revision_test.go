@@ -59,7 +59,8 @@ func TestQuotationRevised(t *testing.T) {
 	id := created["id"].(string)
 	fields(t, created, map[string]any{"revision": float64(1), "version": float64(1)})
 	body := `{"reason": "Five brackets, the freight dropped, an hour of fitting", "valid_until": "2099-06-30",
-		"items": [{"item_no": 1, "quantity": {"value": "5", "unit": "EA"}}], "removed_items": [2], "new_items": [` + e.item(line{price: "7.00", unit: "H"}) + `]}`
+		"items": [{"item_no": 1, "quantity": {"value": "5", "unit": "EA"}}], "removed_items": [2], "new_items": [` +
+		strings.Replace(e.item(line{price: "7.00", unit: "H"}), "Machined bracket", "Fitting on site", 1) + `]}`
 	req := apitest.Req{Method: "POST", Path: revising(id), Body: body, Tenant: e.Tenant.ID, As: e.Tenant.Human, Key: apitest.NewKey(), IfMatch: `"1"`}
 	first, replay := e.API.Do(req), e.API.Do(req)
 	for i, rec := range []*httptest.ResponseRecorder{first, replay} {
@@ -93,7 +94,7 @@ func TestQuotationRevised(t *testing.T) {
 		t.Errorf("net value before and after: got %s, want 40.00 EUR → 57.00 EUR", got)
 	}
 	want := "1 Machined bracket changed 3 EA → 5 EA, 30.00 EUR → 50.00 EUR; 2 Machined bracket removed 2 KG → 0 KG, 10.00 EUR → 0.00 EUR; " +
-		"3 Machined bracket added 0 H → 1 H, 0.00 EUR → 7.00 EUR"
+		"3 Fitting on site added 0 H → 1 H, 0.00 EUR → 7.00 EUR"
 	if s := revisedItems(t, listed[0]); s != want {
 		t.Errorf("the revision's items: got %s, want %s", s, want)
 	}
