@@ -1853,3 +1853,12 @@ source: the specialist list). It is computed on read and stored nowhere.
   Ruth reads Northwind's statement for the month: CAD 0.00 brought
   forward, the invoice of 1,595.05 and the payment's line, both cleared by
   the payment's entry, 0.00 at the end.
+- **With the aging (batch 107F's integration):** the statement's closing
+  balances in the company's currency, added up, are what the aging open
+  on the same key date says the customer owes, with an invoice paid
+  across currencies, one paid in EUR and items open in EUR and GBP, and a
+  blocked customer is masked in both (`TestAccountStatementAgreesWithTheAging`).
+  The refactor of `receivable.go` leaves `receivableSelect`, which
+  `ReceivableOn` and `ReceivableItems` read, the same 970 bytes as before
+  it; the tax audit file reads `ledger.Archive`, which the step does not
+  touch.

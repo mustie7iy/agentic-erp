@@ -751,7 +751,9 @@ The product owner's answer of 1 December 2026 to T98d's question.
   gains or loses access the day it ships. Down removes the grants, the
   segregation-of-duties rules naming the permission and the permission.
   Tests: `TestControlSignOffPermission`,
-  `TestControlSignOffPermissionExpand` (db), `TestGRCPermissions`,
+  `TestControlSignOffPermissionExpand`,
+  `TestControlSignOffBarredAfterTheExpand` (db, through `authz.Require`
+  and `authz.Effective`; batch 107F's integration), `TestGRCPermissions`,
   `TestSignOffPermission` (grc, a rule on the permission bars the
   owner: 403 `identity.sod_conflict`).
 - No role template exists: a tenant's roles are its own (ADR-0010), and
@@ -803,7 +805,9 @@ The product owner's answer of 1 December 2026 to T98d's question.
   `risk_residual_within_inherent`. `pagination.Sort.Parse` reads
   `order_by` for the keysets and the register alike. Tests
   `TestResidualRating`, `TestResidualAboveInherentRefused`,
-  `TestRegisterByResidual` and `TestDatabaseFailures`' residual cases.
+  `TestRegisterByResidual`, `TestDatabaseFailures`' residual cases and
+  `TestResidualColumnsWithoutARating` (a risk's residual columns without a
+  residual rating are refused on read, not shown; batch 107F's integration).
 - `internal/riskagent`: both ratings in the prompt and the kind on a
   `rate_again`'s first line; `evals/risk` and step 106 replay
   "Rate inherent: …".

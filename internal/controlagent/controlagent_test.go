@@ -296,4 +296,12 @@ func TestNever(t *testing.T) {
 	if got, want := strings.Join(signing, " "), "createControlSignOff withdrawControlSignOff"; got != want {
 		t.Errorf("the operations needing grc.control.sign_off: got %s, want %s, each closed to agents above", got, want)
 	}
+	// A person's judgment of a risk (T98f) and of a control's period
+	// (T98d, T98e) is none of this agent's tools: the risk agent's never
+	// list holds the rating, this one the sign-offs (batch 107F).
+	for _, id := range []string{"createRiskRating", "createControlSignOff", "withdrawControlSignOff"} {
+		if slices.Contains(tools, id) {
+			t.Errorf("%s: among the agent's tools %v, want it left out", id, tools)
+		}
+	}
 }

@@ -298,4 +298,12 @@ func TestNever(t *testing.T) {
 			}
 		})
 	}
+	// The residual rating (T98f) is the same operation as the inherent
+	// one, and the control sign-offs (T98d) take their own permission
+	// (T98e): each stays on the never list by name.
+	for _, id := range []string{"createRiskRating", "createControlSignOff", "withdrawControlSignOff"} {
+		if !slices.Contains(riskagent.Never, id) {
+			t.Errorf("never list: got %v, want it to hold %s", riskagent.Never, id)
+		}
+	}
 }
