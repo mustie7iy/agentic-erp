@@ -52,9 +52,24 @@ type QuotationRevision struct {
 	Reason                  *string
 	NetBefore, NetAfter     money.Minor
 	ValidBefore, ValidAfter time.Time
-	Items                   []ItemChange
+	Items                   []RevisedItem
 	CreatedAt               time.Time
 	CreatedBy               uuid.UUID
+}
+
+// RevisedItem is what a revision did to one item, with what the item
+// names: an item a revision removed is no longer among the quotation's
+// items, so its revision says what it was.
+type RevisedItem struct {
+	ItemChange
+	ItemKey     *string    `json:"item_key"`
+	MaterialID  *uuid.UUID `json:"material_id"`
+	Description string     `json:"description"`
+}
+
+// revisedItem is the change of the item it, as the item names itself.
+func revisedItem(ch ItemChange, it Item) RevisedItem {
+	return RevisedItem{ItemChange: ch, ItemKey: it.ItemKey, MaterialID: it.MaterialID, Description: it.Description}
 }
 
 // revised is what a revision makes of a quotation: the items that stand
@@ -63,7 +78,7 @@ type QuotationRevision struct {
 // after it, its net value and its validity.
 type revised struct {
 	items         []Item
-	changes       []ItemChange
+	changes       []RevisedItem
 	priced, added []Item
 	net           money.Minor
 	validUntil    time.Time
@@ -182,8 +197,7 @@ func (e *Endpoints) reviseItems(ctx context.Context, tx pgx.Tx, q Quotation, doc
 	for _, it := range q.Items {
 		switch plan, ok := plans[it.ItemNo]; {
 		case removed[it.ItemNo]:
-			r.changes = append(r.changes, ItemChange{ItemNo: it.ItemNo, Kind: ItemRemoved, Unit: it.Unit, QuantityBefore: it.Quantity, QuantityAfter: "0",
-				UnitPriceBefore: it.UnitPrice, UnitPriceAfter: it.UnitPrice, PriceUnitBefore: it.PriceUnit, PriceUnitAfter: it.PriceUnit, NetBefore: it.Net})
+			r.changes = append(r.changes, revisedItem(removedRecord(it), it))
 		case ok:
 			after, err := check.item(ctx, plan.i, plan.input)
 			if err != nil {
@@ -193,9 +207,7 @@ func (e *Endpoints) reviseItems(ctx context.Context, tx pgx.Tx, q Quotation, doc
 			r.items = append(r.items, after)
 			if !samePricing(it, after) {
 				r.priced = append(r.priced, after)
-				r.changes = append(r.changes, ItemChange{ItemNo: it.ItemNo, Kind: ItemChanged, Unit: it.Unit, QuantityBefore: it.Quantity,
-					QuantityAfter: after.Quantity, UnitPriceBefore: it.UnitPrice, UnitPriceAfter: after.UnitPrice, PriceUnitBefore: it.PriceUnit,
-					PriceUnitAfter: after.PriceUnit, NetBefore: it.Net, NetAfter: after.Net})
+				r.changes = append(r.changes, revisedItem(changedRecord(it, after), after))
 			}
 		default:
 			r.items = append(r.items, it)
@@ -276,17 +288,14 @@ func addQuotationItems(ctx context.Context, tx pgx.Tx, check itemCheck, q Quotat
 		return revised{}, problem.Invalid("sales.too_many_items", "new_items", fmt.Sprintf("Quotation %s has numbered %d items; a quotation numbers at most %d.",
 			q.DocumentNumber, highest, MaxOrderItems))
 	}
-	for i, input := range in {
-		it, err := check.item(ctx, i, input)
-		if err != nil {
-			return revised{}, asNewItem(err)
-		}
-		it.ItemNo = highest + int32(i) + 1
-		r.items = append(r.items, it)
-		r.added = append(r.added, it)
-		r.changes = append(r.changes, ItemChange{ItemNo: it.ItemNo, Kind: ItemAdded, Unit: it.Unit, QuantityBefore: "0", QuantityAfter: it.Quantity,
-			UnitPriceAfter: it.UnitPrice, PriceUnitBefore: it.PriceUnit, PriceUnitAfter: it.PriceUnit, NetAfter: it.Net})
+	added, err := priceAdded(ctx, check, highest, in)
+	if err != nil {
+		return revised{}, err
 	}
+	for _, it := range added {
+		r.changes = append(r.changes, revisedItem(addedRecord(it), it))
+	}
+	r.items, r.added = append(r.items, added...), added
 	return r, nil
 }
 
@@ -299,7 +308,7 @@ func writeRevision(ctx context.Context, tx pgx.Tx, p reqctx.Principal, q Quotati
 	no := q.Revision + 1
 	changes := r.changes
 	if changes == nil {
-		changes = []ItemChange{} // stored as an empty array, not null
+		changes = []RevisedItem{} // stored as an empty array, not null
 	}
 	if _, err := tx.Exec(ctx, `INSERT INTO sales.quotation_revision (tenant_id, id, quotation_id, revision, quotation_version, reason, net_amount_before,
 			net_amount_after, valid_until_before, valid_until_after, items, created_by)

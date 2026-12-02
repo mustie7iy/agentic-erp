@@ -22,13 +22,13 @@ func revising(id string) string { return "/v1/quotations/" + id + ":change" }
 
 func revisions(id string) string { return "/v1/quotations/" + id + "/revisions" }
 
-// revisedItems are a revision's items, each as "no change quantity before
-// → after, net before → after".
+// revisedItems are a revision's items, each as "no description change
+// quantity before → after, net before → after".
 func revisedItems(t *testing.T, r map[string]any) string {
 	t.Helper()
 	var out []string
 	for _, it := range items(t, r) {
-		out = append(out, fmt.Sprintf("%v %v %s → %s, %s → %s", it["item_no"], it["change"], quantity(t, it, "quantity_before"),
+		out = append(out, fmt.Sprintf("%v %v %v %s → %s, %s → %s", it["item_no"], it["description"], it["change"], quantity(t, it, "quantity_before"),
 			quantity(t, it, "quantity_after"), amount(t, it, "net_amount_before"), amount(t, it, "net_amount_after")))
 	}
 	return strings.Join(out, "; ")
@@ -92,7 +92,8 @@ func TestQuotationRevised(t *testing.T) {
 	if got := amount(t, listed[0], "net_amount_before") + " → " + amount(t, listed[0], "net_amount_after"); got != "40.00 EUR → 57.00 EUR" {
 		t.Errorf("net value before and after: got %s, want 40.00 EUR → 57.00 EUR", got)
 	}
-	want := "1 changed 3 EA → 5 EA, 30.00 EUR → 50.00 EUR; 2 removed 2 KG → 0 KG, 10.00 EUR → 0.00 EUR; 3 added 0 H → 1 H, 0.00 EUR → 7.00 EUR"
+	want := "1 Machined bracket changed 3 EA → 5 EA, 30.00 EUR → 50.00 EUR; 2 Machined bracket removed 2 KG → 0 KG, 10.00 EUR → 0.00 EUR; " +
+		"3 Machined bracket added 0 H → 1 H, 0.00 EUR → 7.00 EUR"
 	if s := revisedItems(t, listed[0]); s != want {
 		t.Errorf("the revision's items: got %s, want %s", s, want)
 	}

@@ -69471,6 +69471,8 @@ components:
           valid_until_after: "2026-12-25"
           items:
             - item_no: 1
+              description: Machined bracket M8
+              item_key: BRACKET-M8
               change: changed
               quantity_before: {value: "120", unit: EA}
               quantity_after: {value: "150", unit: EA}
@@ -69484,10 +69486,13 @@ components:
           created_by: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d08"
     QuotationRevisionItem:
       type: object
-      description: "An item a revision changed, with its quantity, unit price, price unit and net value before and after. An item added had nothing before it (a quantity and a net value of zero), a removed one has nothing after it."
-      required: [item_no, change, quantity_before, quantity_after, unit_price_before, unit_price_after, price_unit_before, price_unit_after, net_amount_before, net_amount_after]
+      description: "An item a revision changed, with what it names (its description, item key and material, so that a removed item, which the quotation no longer lists, is known) and its quantity, unit price, price unit and net value before and after. An item added had nothing before it (a quantity and a net value of zero), a removed one has nothing after it."
+      required: [item_no, description, change, quantity_before, quantity_after, unit_price_before, unit_price_after, price_unit_before, price_unit_after, net_amount_before, net_amount_after]
       properties:
         item_no: {type: integer, format: int32, minimum: 1, description: "The quotation's item.", readOnly: true}
+        description: {type: string, description: "What the item sells, as it described it.", readOnly: true}
+        item_key: {type: string, description: "Its item key; absent when it has none.", readOnly: true}
+        material_id: {type: string, format: uuid, description: "The material it sells (`GET /v1/materials/{id}`); absent for an item without one.", readOnly: true}
         change:
           type: string
           x-extensible-enum: [changed, added, removed]

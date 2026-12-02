@@ -301,7 +301,8 @@ func (e *Endpoints) MarkRejected(ctx context.Context, id uuid.UUID, ifMatch func
 
 // openQuotation reads the quotation to answer or revise FOR UPDATE, at
 // the version the caller read, with its company: only an open one is
-// answered or revised (ADR-0008; what says which, in words), so a second
+// answered or revised (ADR-0008; what names the refused action in the
+// 409's message), so a second
 // answer waits for the first and is then refused, 409 sales.invalid_status,
 // as is a revision that waits for an answer.
 func (e *Endpoints) openQuotation(ctx context.Context, tx pgx.Tx, id uuid.UUID, ifMatch func(int32) error, what string) (Quotation, tenancy.Entity, error) {

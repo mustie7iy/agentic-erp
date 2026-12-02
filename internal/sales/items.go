@@ -409,3 +409,41 @@ func repriceItems(ctx context.Context, tx pgx.Tx, table, column string, doc uuid
 	}
 	return nil
 }
+
+// changedRecord is what a change that priced an item again did to it.
+func changedRecord(before, after Item) ItemChange {
+	return ItemChange{ItemNo: after.ItemNo, Kind: ItemChanged, Unit: after.Unit, QuantityBefore: before.Quantity, QuantityAfter: after.Quantity,
+		UnitPriceBefore: before.UnitPrice, UnitPriceAfter: after.UnitPrice, PriceUnitBefore: before.PriceUnit, PriceUnitAfter: after.PriceUnit,
+		NetBefore: before.Net, NetAfter: after.Net}
+}
+
+// removedRecord is what a change that removed an item did to it: nothing
+// is left after it.
+func removedRecord(it Item) ItemChange {
+	return ItemChange{ItemNo: it.ItemNo, Kind: ItemRemoved, Unit: it.Unit, QuantityBefore: it.Quantity, QuantityAfter: "0",
+		UnitPriceBefore: it.UnitPrice, UnitPriceAfter: it.UnitPrice, PriceUnitBefore: it.PriceUnit, PriceUnitAfter: it.PriceUnit, NetBefore: it.Net}
+}
+
+// addedRecord is what a change that added an item did: nothing was there
+// before it.
+func addedRecord(it Item) ItemChange {
+	return ItemChange{ItemNo: it.ItemNo, Kind: ItemAdded, Unit: it.Unit, QuantityBefore: "0", QuantityAfter: it.Quantity,
+		UnitPriceAfter: it.UnitPrice, PriceUnitBefore: it.PriceUnit, PriceUnitAfter: it.PriceUnit, NetAfter: it.Net}
+}
+
+// priceAdded checks and prices the items a change adds to a document as
+// a new document's items are, numbered after highest, the document's
+// highest item number; a refusal names the request's new_items[i]
+// (asNewItem).
+func priceAdded(ctx context.Context, check itemCheck, highest int32, in []ItemInput) ([]Item, error) {
+	added := make([]Item, len(in))
+	for i, input := range in {
+		it, err := check.item(ctx, i, input)
+		if err != nil {
+			return nil, asNewItem(err)
+		}
+		it.ItemNo = highest + int32(i) + 1
+		added[i] = it
+	}
+	return added, nil
+}

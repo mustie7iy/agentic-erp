@@ -418,7 +418,8 @@ func (e *Endpoints) source(ctx context.Context, tx pgx.Tx, in OrderInput) (order
 }
 
 // fromQuotation is the order an accepted quotation gives: its company,
-// customer, currency and items as they were offered, dated the company's
+// customer, currency and items as they were offered and stand after its
+// last revision, numbered from 1 (renumbered; T78a2), dated the company's
 // date today, each item checked again on that date (orderableOn). The
 // quotation is read under its row lock, so two requests for the same
 // quotation's order wait for one another and the second finds the

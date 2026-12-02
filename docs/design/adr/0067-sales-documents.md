@@ -2368,7 +2368,9 @@ once answered.
   which `order_items.go`'s `changeCheck` now calls), `repriceItems` (the
   update of repriced items, which `order_change.go`'s `updateItems` now
   calls) and `itemsJSONWhere` (`itemsJSON` with a condition). `orders.go`'s
-  `fromQuotation` copies `renumbered(q.Items)`; `quotations.go`'s
+  `fromQuotation` copies `renumbered(q.Items)`; the change records
+  `changedRecord`, `removedRecord`, `addedRecord` and the add loop
+  `priceAdded` are shared with the order's change in `items.go` too; `quotations.go`'s
   `openQuotation` says what is refused, `validOn` is `stillValid`'s rule
   on a given day, and `recordQuotation` takes the action's audit detail.
 - Migration 000542: `sales.quotation.revision` (1 as made),
@@ -2424,12 +2426,14 @@ once answered.
   items and net value, as the application deletes nothing (000011);
   unlike an order's removed item, which an order shows, the quotation
   shows only what it offers, since that is what an order copies, and the
-  revision keeps what the item was; (9) an added item is numbered after
+  revision keeps what the item was: what it named (description, item key,
+  material) with its quantity, price and value; (9) an added item is numbered after
   the highest, removed ones included, so a number names one item for
   good; (10) an order from the accepted quotation copies its items as
   they stand, numbered from 1, since an order's items are numbered
   without a gap (`addItems`); the quotation's item numbers are not kept on
-  the order; (11) the customer is not checked again, as an order change
+  the order (an order item's reference to its quotation item is
+  remainder); (11) the customer is not checked again, as an order change
   does not; (12) people only (`x-agent: false`): no agent writes
   quotations and no never list names a quotation write, so none changes;
   (13) the reason is optional, as an order change's.

@@ -270614,6 +270614,22 @@ func (s *QuotationRevisionItem) encodeFields(e *jx.Encoder) {
 		e.Int32(s.ItemNo)
 	}
 	{
+		e.FieldStart("description")
+		e.Str(s.Description)
+	}
+	{
+		if s.ItemKey.Set {
+			e.FieldStart("item_key")
+			s.ItemKey.Encode(e)
+		}
+	}
+	{
+		if s.MaterialID.Set {
+			e.FieldStart("material_id")
+			s.MaterialID.Encode(e)
+		}
+	}
+	{
 		e.FieldStart("change")
 		e.Str(s.Change)
 	}
@@ -270651,17 +270667,20 @@ func (s *QuotationRevisionItem) encodeFields(e *jx.Encoder) {
 	}
 }
 
-var jsonFieldsNameOfQuotationRevisionItem = [10]string{
-	0: "item_no",
-	1: "change",
-	2: "quantity_before",
-	3: "quantity_after",
-	4: "unit_price_before",
-	5: "unit_price_after",
-	6: "price_unit_before",
-	7: "price_unit_after",
-	8: "net_amount_before",
-	9: "net_amount_after",
+var jsonFieldsNameOfQuotationRevisionItem = [13]string{
+	0:  "item_no",
+	1:  "description",
+	2:  "item_key",
+	3:  "material_id",
+	4:  "change",
+	5:  "quantity_before",
+	6:  "quantity_after",
+	7:  "unit_price_before",
+	8:  "unit_price_after",
+	9:  "price_unit_before",
+	10: "price_unit_after",
+	11: "net_amount_before",
+	12: "net_amount_after",
 }
 
 // Decode decodes QuotationRevisionItem from json.
@@ -270685,8 +270704,40 @@ func (s *QuotationRevisionItem) Decode(d *jx.Decoder) error {
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"item_no\"")
 			}
-		case "change":
+		case "description":
 			requiredBitSet[0] |= 1 << 1
+			if err := func() error {
+				v, err := d.Str()
+				s.Description = string(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"description\"")
+			}
+		case "item_key":
+			if err := func() error {
+				s.ItemKey.Reset()
+				if err := s.ItemKey.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"item_key\"")
+			}
+		case "material_id":
+			if err := func() error {
+				s.MaterialID.Reset()
+				if err := s.MaterialID.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"material_id\"")
+			}
+		case "change":
+			requiredBitSet[0] |= 1 << 4
 			if err := func() error {
 				v, err := d.Str()
 				s.Change = string(v)
@@ -270698,7 +270749,7 @@ func (s *QuotationRevisionItem) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"change\"")
 			}
 		case "quantity_before":
-			requiredBitSet[0] |= 1 << 2
+			requiredBitSet[0] |= 1 << 5
 			if err := func() error {
 				if err := s.QuantityBefore.Decode(d); err != nil {
 					return err
@@ -270708,7 +270759,7 @@ func (s *QuotationRevisionItem) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"quantity_before\"")
 			}
 		case "quantity_after":
-			requiredBitSet[0] |= 1 << 3
+			requiredBitSet[0] |= 1 << 6
 			if err := func() error {
 				if err := s.QuantityAfter.Decode(d); err != nil {
 					return err
@@ -270718,7 +270769,7 @@ func (s *QuotationRevisionItem) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"quantity_after\"")
 			}
 		case "unit_price_before":
-			requiredBitSet[0] |= 1 << 4
+			requiredBitSet[0] |= 1 << 7
 			if err := func() error {
 				if err := s.UnitPriceBefore.Decode(d); err != nil {
 					return err
@@ -270728,7 +270779,7 @@ func (s *QuotationRevisionItem) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"unit_price_before\"")
 			}
 		case "unit_price_after":
-			requiredBitSet[0] |= 1 << 5
+			requiredBitSet[1] |= 1 << 0
 			if err := func() error {
 				if err := s.UnitPriceAfter.Decode(d); err != nil {
 					return err
@@ -270738,7 +270789,7 @@ func (s *QuotationRevisionItem) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"unit_price_after\"")
 			}
 		case "price_unit_before":
-			requiredBitSet[0] |= 1 << 6
+			requiredBitSet[1] |= 1 << 1
 			if err := func() error {
 				v, err := d.Int32()
 				s.PriceUnitBefore = int32(v)
@@ -270750,7 +270801,7 @@ func (s *QuotationRevisionItem) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"price_unit_before\"")
 			}
 		case "price_unit_after":
-			requiredBitSet[0] |= 1 << 7
+			requiredBitSet[1] |= 1 << 2
 			if err := func() error {
 				v, err := d.Int32()
 				s.PriceUnitAfter = int32(v)
@@ -270762,7 +270813,7 @@ func (s *QuotationRevisionItem) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"price_unit_after\"")
 			}
 		case "net_amount_before":
-			requiredBitSet[1] |= 1 << 0
+			requiredBitSet[1] |= 1 << 3
 			if err := func() error {
 				if err := s.NetAmountBefore.Decode(d); err != nil {
 					return err
@@ -270772,7 +270823,7 @@ func (s *QuotationRevisionItem) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"net_amount_before\"")
 			}
 		case "net_amount_after":
-			requiredBitSet[1] |= 1 << 1
+			requiredBitSet[1] |= 1 << 4
 			if err := func() error {
 				if err := s.NetAmountAfter.Decode(d); err != nil {
 					return err
@@ -270791,8 +270842,8 @@ func (s *QuotationRevisionItem) Decode(d *jx.Decoder) error {
 	// Validate required fields.
 	var failures []validate.FieldError
 	for i, mask := range [2]uint8{
-		0b11111111,
-		0b00000011,
+		0b11110011,
+		0b00011111,
 	} {
 		if result := (requiredBitSet[i] & mask) ^ mask; result != 0 {
 			// Mask only required fields and check equality to mask using XOR.

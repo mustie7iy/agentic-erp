@@ -6117,7 +6117,9 @@ erDiagram
   (above zero), its validity before and after, and `items`, a JSON array
   of the items changed, added or removed, each with its `change`,
   quantity, unit price, price unit and net value before and after, in a
-  sales order change's shape (`quotation_revision_items_check`).
+  sales order change's shape, and what it names (`description`,
+  `item_key`, `material_id`), since a removed item leaves the quotation's
+  items (`quotation_revision_items_check`).
   Insert-only (`platform.forbid_mutation`); the list reads a quotation's
   revisions by number.
 - `sales.delivery` (T78c, migration 000292): a confirmation that

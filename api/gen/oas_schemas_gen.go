@@ -112019,13 +112019,20 @@ func (s *QuotationRevision) SetCreatedBy(val uuid.UUID) {
 	s.CreatedBy = val
 }
 
-// An item a revision changed, with its quantity, unit price, price unit and net value before and
-// after. An item added had nothing before it (a quantity and a net value of zero), a removed one has
-// nothing after it.
+// An item a revision changed, with what it names (its description, item key and material, so that a
+// removed item, which the quotation no longer lists, is known) and its quantity, unit price, price
+// unit and net value before and after. An item added had nothing before it (a quantity and a net value
+// of zero), a removed one has nothing after it.
 // Ref: #/components/schemas/QuotationRevisionItem
 type QuotationRevisionItem struct {
 	// The quotation's item.
 	ItemNo int32 `json:"item_no"`
+	// What the item sells, as it described it.
+	Description string `json:"description"`
+	// Its item key; absent when it has none.
+	ItemKey OptString `json:"item_key"`
+	// The material it sells (`GET /v1/materials/{id}`); absent for an item without one.
+	MaterialID OptUUID `json:"material_id"`
 	// What the revision did to the item: `changed` its quantity (and so perhaps its price), `added` it or
 	// `removed` it. Open enumeration: clients must accept and preserve values not listed here; values may
 	// be added within /v1.
@@ -112051,6 +112058,21 @@ type QuotationRevisionItem struct {
 // GetItemNo returns the value of ItemNo.
 func (s *QuotationRevisionItem) GetItemNo() int32 {
 	return s.ItemNo
+}
+
+// GetDescription returns the value of Description.
+func (s *QuotationRevisionItem) GetDescription() string {
+	return s.Description
+}
+
+// GetItemKey returns the value of ItemKey.
+func (s *QuotationRevisionItem) GetItemKey() OptString {
+	return s.ItemKey
+}
+
+// GetMaterialID returns the value of MaterialID.
+func (s *QuotationRevisionItem) GetMaterialID() OptUUID {
+	return s.MaterialID
 }
 
 // GetChange returns the value of Change.
@@ -112101,6 +112123,21 @@ func (s *QuotationRevisionItem) GetNetAmountAfter() Money {
 // SetItemNo sets the value of ItemNo.
 func (s *QuotationRevisionItem) SetItemNo(val int32) {
 	s.ItemNo = val
+}
+
+// SetDescription sets the value of Description.
+func (s *QuotationRevisionItem) SetDescription(val string) {
+	s.Description = val
+}
+
+// SetItemKey sets the value of ItemKey.
+func (s *QuotationRevisionItem) SetItemKey(val OptString) {
+	s.ItemKey = val
+}
+
+// SetMaterialID sets the value of MaterialID.
+func (s *QuotationRevisionItem) SetMaterialID(val OptUUID) {
+	s.MaterialID = val
 }
 
 // SetChange sets the value of Change.

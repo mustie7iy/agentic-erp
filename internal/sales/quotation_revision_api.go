@@ -52,7 +52,8 @@ func revisionAPI(r QuotationRevision, currency string, exp int) gen.QuotationRev
 		out.Items[i] = gen.QuotationRevisionItem{ItemNo: it.ItemNo, Change: it.Kind, QuantityBefore: gen.Quantity{Value: it.QuantityBefore, Unit: it.Unit},
 			QuantityAfter: gen.Quantity{Value: it.QuantityAfter, Unit: it.Unit}, UnitPriceBefore: amount(it.UnitPriceBefore),
 			UnitPriceAfter: amount(it.UnitPriceAfter), PriceUnitBefore: it.PriceUnitBefore, PriceUnitAfter: it.PriceUnitAfter,
-			NetAmountBefore: amount(it.NetBefore), NetAmountAfter: amount(it.NetAfter)}
+			NetAmountBefore: amount(it.NetBefore), NetAmountAfter: amount(it.NetAfter), ItemKey: apitypes.OptString(it.ItemKey),
+			MaterialID: apitypes.OptUUID(it.MaterialID), Description: it.Description}
 	}
 	return out
 }

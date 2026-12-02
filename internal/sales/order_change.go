@@ -379,9 +379,7 @@ func (e *Endpoints) changeItems(ctx context.Context, tx pgx.Tx, o Order, le tena
 			continue
 		}
 		items[plan.item.ItemNo-1].Item = after // items are numbered from 1 in order (insertItems), and added after the highest (T78e)
-		changes = append(changes, ItemChange{ItemNo: after.ItemNo, Kind: ItemChanged, Unit: after.Unit, QuantityBefore: plan.item.Quantity,
-			QuantityAfter: after.Quantity, UnitPriceBefore: plan.item.UnitPrice, UnitPriceAfter: after.UnitPrice, PriceUnitBefore: plan.item.PriceUnit,
-			PriceUnitAfter: after.PriceUnit, NetBefore: plan.item.Net, NetAfter: after.Net})
+		changes = append(changes, changedRecord(plan.item.Item, after))
 	}
 	if items, changes, err = removeItems(o, items, changes, in); err != nil {
 		return nil, nil, err
