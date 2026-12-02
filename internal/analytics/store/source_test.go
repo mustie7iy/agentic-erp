@@ -82,7 +82,7 @@ func (d *fakeDatabase) Facts(context.Context, *analytics.Model, time.Time) (*ana
 
 func source(r store.Querier, d store.Database) *store.Source {
 	return &store.Source{Reader: r, Database: d, Datasets: []string{"gl_lines", "po_lines", "ap_invoices", "cash_actuals", "cash_snapshots", "cash_accuracy", "sales_lines", "spend_lines", "plan_lines",
-		"stock_values", "stock_quantities"},
+		"stock_values", "stock_quantities", "open_orders"},
 		Log: slog.New(slog.DiscardHandler),
 		Now: func() time.Time { return storeAsOf }}
 }

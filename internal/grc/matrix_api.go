@@ -85,7 +85,7 @@ func (e *Endpoints) GetControlMatrix(ctx context.Context, params gen.GetControlM
 		return nil, fmt.Errorf("grc: controls of a page of the matrix: %w", err)
 	}
 	items, next, err := apitypes.PageWith(ks, controls, func(c Control) (string, uuid.UUID) { return c.Code, c.ID },
-		func(page []Control) (map[uuid.UUID]Person, error) { return e.names(ctx, page, nil) },
+		func(page []Control) (map[uuid.UUID]Person, error) { return e.names(ctx, page, nil, nil) },
 		func(c Control, people map[uuid.UUID]Person) gen.ControlMatrixRow {
 			links := make([]gen.ControlLink, len(s.links[c.ID]))
 			for i, l := range s.links[c.ID] {

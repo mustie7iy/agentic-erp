@@ -110,6 +110,36 @@ func Divide(amount Minor, divisor int64) (Minor, error) {
 	return Minor(q), nil
 }
 
+// Share is the part of amount that part of whole takes: amount × part ÷
+// whole, rounded half away from zero, in exact rational arithmetic. It
+// values a part of a document item's quantity at the item's value, as a
+// billing document bills what is delivered of an order item and an open
+// order holds what is not (ADR-0067 §9; ADR-0044 As built, open orders):
+// taking the shares of growing parts and differencing them, the parts of
+// a whole add up to the amount to the minor unit. The whole is positive;
+// a result out of range is ErrOverflow.
+func Share(amount Minor, part, whole *big.Rat) (Minor, error) {
+	if whole.Sign() <= 0 {
+		return 0, fmt.Errorf("money: share of %s in %s: the whole must be positive", part.RatString(), whole.RatString())
+	}
+	v := new(big.Rat).Mul(new(big.Rat).SetInt64(int64(amount)), part)
+	return fromBig(roundHalfAway(v.Quo(v, whole)))
+}
+
+// Remainder is what is left of amount once part of whole is taken: amount
+// less its Share, so the share and the remainder add up to amount to the
+// minor unit (an open order item's value not yet delivered, the share
+// delivered being what billing bills). A share out of range is
+// ErrOverflow; the remainder of a part between none and the whole is in
+// range.
+func Remainder(amount Minor, part, whole *big.Rat) (Minor, error) {
+	taken, err := Share(amount, part, whole)
+	if err != nil {
+		return 0, err
+	}
+	return Diff(amount, taken)
+}
+
 // Round returns a rational number of major units in minor units with exp
 // digits, rounding half away from zero: a quotient of amounts, or a ratio
 // kept to a fixed number of digits, without a float in between. A result

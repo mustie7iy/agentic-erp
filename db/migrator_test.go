@@ -86,12 +86,14 @@ func downRefused(t *testing.T, down string, tenant uuid.UUID, rows []stmt, want 
 // 000536 and 000535 (an internal order's type), 000537 (collector
 // assignments) and 000539 and 000538 (a credit block's record), batch
 // 108S's of 000540 (the S&OP plan as a run's demand) and 000541 (an
-// item's rest rejected) and batch 109S's of 000545 (batches in
-// transit), 000546 (recount documents) and 000548 and 000547 (a
-// delivery cancelled) revert what their ups added, so that each up
-// applies again after its down (06 §6.4: a down reverts its up, and
-// TestMigrationsRevertCleanly, reverting the whole chain, would not see
-// one that left its columns behind).
+// item's rest rejected), batch 106F's of 000542 (control sign-offs)
+// and of 000544 and 000543 (budget transfers between internal orders)
+// and batch 109S's of 000545 (batches in transit), 000546 (recount
+// documents) and 000548 and 000547 (a delivery cancelled) revert what
+// their ups added, so that each up applies again after its down (06
+// §6.4: a down reverts its up, and TestMigrationsRevertCleanly,
+// reverting the whole chain, would not see one that left its columns
+// behind).
 func TestDownsRevert(t *testing.T) {
 	conn := emptyDatabase(t)
 	ctx := context.Background()
@@ -143,6 +145,8 @@ func TestDownsRevert(t *testing.T) {
 		{[]string{"000518_count_difference_reasons"}, "inventory", "count_item_recount", "reason_code", ""},
 		{[]string{"000519_material_plant_status"}, "materials", "plant_data", "status", ""},
 		{[]string{"000526_validate_order_budget_change_kinds", "000525_order_budget_change_kinds"}, "controlling", "order_budget_change", "fiscal_year", ""},
+		{[]string{"000542_control_sign_off"}, "grc", "control_sign_off", "conclusion", ""},
+		{[]string{"000544_validate_order_budget_transfers", "000543_order_budget_transfers"}, "controlling", "order_budget_change", "transfer_id", ""},
 		{[]string{"000529_validate_delivery_closed_short", "000528_delivery_closed_short"}, "shipping", "outbound_delivery", "closed_short_date", ""},
 		{[]string{"000531_validate_receipt_stock_type", "000530_receipts_into_quality_inspection"}, "materials", "plant_data", "receipts_to_quality_inspection", ""},
 		{[]string{"000531_validate_receipt_stock_type", "000530_receipts_into_quality_inspection"}, "procurement", "goods_movement_item", "stock_type", ""},

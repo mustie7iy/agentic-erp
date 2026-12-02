@@ -1022,6 +1022,20 @@ func encodeCreateControlLinkRequest(
 	return nil
 }
 
+func encodeCreateControlSignOffRequest(
+	req *ControlSignOffCreate,
+	r *http.Request,
+) error {
+	const contentType = "application/json"
+	e := new(jx.Encoder)
+	{
+		req.Encode(e)
+	}
+	encoded := e.Bytes()
+	ht.SetBody(r, bytes.NewReader(encoded), contentType)
+	return nil
+}
+
 func encodeCreateControlTestRequest(
 	req *ControlTestCreate,
 	r *http.Request,
@@ -1346,6 +1360,20 @@ func encodeCreateInternalOrderRequest(
 
 func encodeCreateInternalOrderBudgetChangeRequest(
 	req *InternalOrderBudgetChangeCreate,
+	r *http.Request,
+) error {
+	const contentType = "application/json"
+	e := new(jx.Encoder)
+	{
+		req.Encode(e)
+	}
+	encoded := e.Bytes()
+	ht.SetBody(r, bytes.NewReader(encoded), contentType)
+	return nil
+}
+
+func encodeCreateInternalOrderBudgetTransferRequest(
+	req *InternalOrderBudgetTransferCreate,
 	r *http.Request,
 ) error {
 	const contentType = "application/json"
@@ -4382,6 +4410,20 @@ func encodeVerifyAuditChainRequest(
 
 func encodeWithdrawChangeRequestRequest(
 	req *ReasonInput,
+	r *http.Request,
+) error {
+	const contentType = "application/json"
+	e := new(jx.Encoder)
+	{
+		req.Encode(e)
+	}
+	encoded := e.Bytes()
+	ht.SetBody(r, bytes.NewReader(encoded), contentType)
+	return nil
+}
+
+func encodeWithdrawControlSignOffRequest(
+	req *ControlSignOffWithdrawal,
 	r *http.Request,
 ) error {
 	const contentType = "application/json"

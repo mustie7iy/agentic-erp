@@ -15,19 +15,32 @@ import (
 	"github.com/mustie7iy/agentic-erp/internal/platform/reqctx"
 )
 
-// names reads the names of the people the controls and tests name by id
-// (owners and testers), in one call: what a consumer needs beside an id
-// (REVIEW.md, API-consumer classes).
-func (e *Endpoints) names(ctx context.Context, controls []Control, tests []Test) (map[uuid.UUID]Person, error) {
+// names reads the names of the people the controls, tests and sign-offs
+// name by id (owners, testers, signers and who withdrew a sign-off), in
+// one call: what a consumer needs beside an id (REVIEW.md, API-consumer
+// classes).
+func (e *Endpoints) names(ctx context.Context, controls []Control, tests []Test, signOffs []SignOff) (map[uuid.UUID]Person, error) {
 	var ids []uuid.UUID
+	signers := func(s SignOff) {
+		ids = append(ids, s.SignedBy)
+		if s.WithdrawnBy != nil {
+			ids = append(ids, *s.WithdrawnBy)
+		}
+	}
 	for _, c := range controls {
 		ids = append(ids, c.OwnerID)
 		if c.LastTest != nil {
 			ids = append(ids, c.LastTest.TestedBy)
 		}
+		if c.LastSignOff != nil {
+			signers(*c.LastSignOff) // not appended to signOffs, whose array is the caller's
+		}
 	}
 	for _, t := range tests {
 		ids = append(ids, t.TestedBy)
+	}
+	for _, s := range signOffs {
+		signers(s)
 	}
 	people, err := e.People.Named(ctx, ids)
 	if err != nil {
@@ -47,9 +60,13 @@ func testToAPI(t Test, people map[uuid.UUID]Person) gen.ControlTest {
 func controlToAPI(c Control, people map[uuid.UUID]Person) gen.Control {
 	out := gen.Control{ID: c.ID, Version: c.Version, CreatedAt: c.CreatedAt, CreatedBy: c.CreatedBy, UpdatedAt: c.UpdatedAt,
 		UpdatedBy: gen.NewOptUUID(c.UpdatedBy), Code: c.Code, Objective: c.Objective, Process: c.Process, OwnerID: c.OwnerID,
-		OwnerName: people[c.OwnerID].Name, Frequency: c.Frequency, Nature: c.Nature, Status: c.Status, FrameworkReferences: c.FrameworkReferences}
+		OwnerName: people[c.OwnerID].Name, Frequency: c.Frequency, Nature: c.Nature, Status: c.Status, FrameworkReferences: c.FrameworkReferences,
+		CurrentPeriod: c.CurrentPeriod.String(), CurrentPeriodSignedOff: c.CurrentSignedOff}
 	if c.LastTest != nil {
 		out.LastTest.SetTo(testToAPI(*c.LastTest, people))
+	}
+	if c.LastSignOff != nil {
+		out.LastSignOff.SetTo(signOffToAPI(*c.LastSignOff, people))
 	}
 	return out
 }
@@ -59,7 +76,7 @@ func (e *Endpoints) one(ctx context.Context, c Control, err error) (gen.Control,
 	if err != nil {
 		return gen.Control{}, gen.OptString{}, err
 	}
-	people, err := e.names(ctx, []Control{c}, nil)
+	people, err := e.names(ctx, []Control{c}, nil, nil)
 	if err != nil {
 		return gen.Control{}, gen.OptString{}, err
 	}
@@ -115,30 +132,33 @@ func (e *Endpoints) RetireControl(ctx context.Context, params gen.RetireControlP
 var controlSort = pagination.Sort{Default: "code", Fields: []pagination.Field{{Name: "code", Column: "c.code", Type: "text"}}}
 
 // ListControls implements GET /v1/controls: the tenant's library by
-// code, filtered by process, status, owner and the last test's result
-// ("none": never tested).
+// code, filtered by process, status, owner, the last test's result
+// ("none": never tested) and whether a sign-off stands for the current
+// period.
 func (e *Endpoints) ListControls(ctx context.Context, params gen.ListControlsParams) (gen.ListControlsRes, error) {
 	tx, _, err := reqctx.Request(ctx)
 	if err != nil {
 		return nil, err
 	}
 	process, status, last := apitypes.Ptr[string](params.Process), apitypes.Ptr[string](params.Status), apitypes.Ptr[string](params.LastResult)
-	owner := apitypes.Ptr[uuid.UUID](params.OwnerID)
-	scope := fmt.Sprintf("listControls|%q|%s|%s|%s", params.Process.Value, params.Status.Value, owner, params.LastResult.Value)
+	owner, signed := apitypes.Ptr[uuid.UUID](params.OwnerID), apitypes.Ptr[bool](params.CurrentPeriodSignedOff)
+	scope := fmt.Sprintf("listControls|%q|%s|%s|%s|%+v", params.Process.Value, params.Status.Value, owner, params.LastResult.Value,
+		params.CurrentPeriodSignedOff)
 	ks, err := e.Pages.Keyset(controlSort, scope, apitypes.Page(params.OrderBy, params.PageSize, params.PageToken))
 	if err != nil {
 		return nil, fmt.Errorf("grc: page of controls: %w", err)
 	}
 	q, args := ks.SQL(controlSelect+` WHERE ($1::text IS NULL OR c.process = $1) AND ($2::text IS NULL OR c.status = $2)
 		AND ($3::uuid IS NULL OR c.owner_id = $3)
-		AND ($4::text IS NULL OR ($4 = 'none' AND t.test_id IS NULL) OR t.result = $4)`, []any{process, status, owner, last})
+		AND ($4::text IS NULL OR ($4 = 'none' AND t.test_id IS NULL) OR t.result = $4)
+		AND ($5::boolean IS NULL OR cs.signed = $5)`, []any{process, status, owner, last, signed})
 	rows, _ := tx.Query(ctx, q, args...)
 	controls, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (Control, error) { return scanControl(r) })
 	if err != nil {
 		return nil, fmt.Errorf("grc: list controls: %w", err)
 	}
 	items, next, err := apitypes.PageWith(ks, controls, func(c Control) (string, uuid.UUID) { return c.Code, c.ID },
-		func(page []Control) (map[uuid.UUID]Person, error) { return e.names(ctx, page, nil) }, controlToAPI)
+		func(page []Control) (map[uuid.UUID]Person, error) { return e.names(ctx, page, nil, nil) }, controlToAPI)
 	if err != nil {
 		return nil, err
 	}
@@ -151,7 +171,7 @@ func (e *Endpoints) CreateControlTest(ctx context.Context, req *gen.ControlTestC
 	if err != nil {
 		return nil, err
 	}
-	people, err := e.names(ctx, nil, []Test{t})
+	people, err := e.names(ctx, nil, []Test{t}, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -190,7 +210,7 @@ func (e *Endpoints) ListControlTests(ctx context.Context, params gen.ListControl
 		return nil, fmt.Errorf("grc: list the tests of control %s: %w", c.ID, err)
 	}
 	items, next, err := apitypes.PageWith(ks, tests, func(t Test) (string, uuid.UUID) { return t.TestedOn.Format("2006-01-02"), t.ID },
-		func(page []Test) (map[uuid.UUID]Person, error) { return e.names(ctx, nil, page) }, testToAPI)
+		func(page []Test) (map[uuid.UUID]Person, error) { return e.names(ctx, nil, page, nil) }, testToAPI)
 	if err != nil {
 		return nil, err
 	}

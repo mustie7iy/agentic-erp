@@ -66,8 +66,11 @@ var Reads = []string{"listControls", "getControl", "listControlTests", "getContr
 
 // Never are the operations the agent never calls (ADR-0072): recording a
 // test, recording, changing or retiring a control, making or removing a
-// link, every write of the control library, which its tools hold none of.
-var Never = []string{"createControl", "updateControl", "retireControl", "createControlTest", "createControlLink", "removeControlLink"}
+// link, signing a control off or withdrawing a sign-off (ADR-0078 §14:
+// a monitoring result never signs a control off), every write of the
+// control library, which its tools hold none of.
+var Never = []string{"createControl", "updateControl", "retireControl", "createControlTest", "createControlLink", "removeControlLink",
+	"createControlSignOff", "withdrawControlSignOff"}
 
 const system = `You monitor the tenant's controls and recommend, per control, whether you found an exception, for the
 compliance officer to decide.

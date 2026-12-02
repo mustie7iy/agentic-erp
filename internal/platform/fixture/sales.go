@@ -13,11 +13,14 @@ import (
 // the tests of what reads them (the analytical store's sales lines,
 // T91a): the sales context's own tests create theirs through the API.
 
-// SalesItem is an item SalesOrder writes: its item key ("": none) and its
-// net amount in minor units of the order's currency.
+// SalesItem is an item SalesOrder writes: its item key ("": none), its
+// net amount in minor units of the order's currency, and its quantity in
+// EA and what is delivered of it, plain decimals ("": one, and all of
+// it).
 type SalesItem struct {
-	Key string
-	Net int64
+	Key                 string
+	Net                 int64
+	Quantity, Delivered string
 }
 
 // Customer writes an active business partner in the customer role alone
@@ -34,11 +37,18 @@ func (e Env) Customer(tb testing.TB, number, name string) uuid.UUID {
 
 // SalesOrder writes a sales order of the legal entity to the customer,
 // dated date, in status (draft or confirmed), with the items numbered
-// from 1, each one unit at its net amount on its company's revenue
-// account 400000 and
-// delivered in full, as createSalesOrder, confirmSalesOrder and
+// from 1, each its quantity (one unit unless given) at its net amount on
+// its company's revenue account 400000 and delivered as given (in full
+// unless given), as createSalesOrder, confirmSalesOrder and
 // confirmSalesDelivery would leave it, and returns its id.
 func (e Env) SalesOrder(tb testing.TB, legalEntity, customer uuid.UUID, currency, date, status string, items ...SalesItem) uuid.UUID {
+	tb.Helper()
+	return e.SalesOrderDue(tb, legalEntity, customer, currency, date, "", status, items...)
+}
+
+// SalesOrderDue is SalesOrder of an order whose customer asks to be
+// delivered on requested ("": none).
+func (e Env) SalesOrderDue(tb testing.TB, legalEntity, customer uuid.UUID, currency, date, requested, status string, items ...SalesItem) uuid.UUID {
 	tb.Helper()
 	id := uuid.Must(uuid.NewV7())
 	var net int64
@@ -46,18 +56,19 @@ func (e Env) SalesOrder(tb testing.TB, legalEntity, customer uuid.UUID, currency
 		net += it.Net
 	}
 	pgtest.Exec(tb, `INSERT INTO sales.sales_order (tenant_id, id, document_number, legal_entity_id, customer_id, order_date, currency, payment_term_code,
-			net_amount, status, created_by, updated_by)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, 'NT30', $8, $9, $10, $10)`,
-		e.Tenant.ID, id, "SO"+id.String()[24:], legalEntity, customer, date, currency, net, status, e.Tenant.Human.ID)
+			net_amount, status, requested_delivery_date, created_by, updated_by)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, 'NT30', $8, $9, nullif($11, '')::date, $10, $10)`,
+		e.Tenant.ID, id, "SO"+id.String()[24:], legalEntity, customer, date, currency, net, status, e.Tenant.Human.ID, requested)
 	for i, it := range items {
 		pgtest.Exec(tb, `INSERT INTO sales.sales_order_item (tenant_id, sales_order_id, item_no, item_key, description, quantity, uom_code, unit_price, net_amount,
 				account_id, delivered_quantity)
-			SELECT $1, $2, $3, nullif($4, ''), 'Item', 1, 'EA', $5, $5, a.id, 1
+			SELECT $1, $2, $3, nullif($4, ''), 'Item', q, 'EA', $5, $5, a.id, coalesce(nullif($8, '')::numeric, q)
 			FROM tenancy.legal_entity le
 			JOIN ledger.chart_of_accounts c ON c.tenant_id = le.tenant_id AND c.code = le.code
-			JOIN ledger.gl_account a ON a.chart_id = c.id AND a.number = '400000'
+			JOIN ledger.gl_account a ON a.chart_id = c.id AND a.number = '400000',
+			coalesce(nullif($7, '')::numeric, 1) q
 			WHERE le.tenant_id = $1 AND le.id = $6`,
-			e.Tenant.ID, id, i+1, it.Key, it.Net, legalEntity)
+			e.Tenant.ID, id, i+1, it.Key, it.Net, legalEntity, it.Quantity, it.Delivered)
 	}
 	return id
 }

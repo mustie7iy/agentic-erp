@@ -7033,9 +7033,12 @@ order_types() {
 # posting through, and a return below the year's actual costs is refused;
 # the read shows each budget's original, supplements and returns. Alex
 # reverses the posting, so the order's costs are what the settlement step
-# settles.
+# settles. Last Carla transfers part of next fiscal year's budget to the
+# stand's own order (T60r, order_budget_transfer): both budgets show the
+# transfer, and a transfer of more of this year's than the fair does not
+# use is refused.
 step_order_budget() {
-  heading "Step 50 — An order's budget: the trade fair's order is given a budget, supplemented and partly returned; a posting above its availability control's refusal limit is refused, overall or in its fiscal year, until the year's budget is supplemented"
+  heading "Step 50 — An order's budget: the trade fair's order is given a budget, supplemented and partly returned; a posting above its availability control's refusal limit is refused, overall or in its fiscal year, until the year's budget is supplemented; part of it is transferred to another order"
   as carla
   local order line tag
   line='"order \(.internal_order_code) \(.internal_order_name): budget \(.budget.amount // "none"), actual \(.actual.amount), remaining \(.remaining.amount // "none") \(.actual.currency)\(if .exceeded then ", exceeded" else "" end) (version \(.version))"'
@@ -7164,7 +7167,58 @@ step_order_budget() {
   as carla
   api 200 "$line" getInternalOrderBudget -p "id=$order"
   expect "the order's actual costs, the carpet reversed" "$(field .actual.amount)" 1500.00
+  order_budget_transfer "$order" "$next"
   passed
+}
+
+# order_budget_transfer ORDER NEXT is T60r's part of step_order_budget:
+# Carla creates STAND, the stand's own order, with a budget of CAD
+# 1,000.00 for next fiscal year, and transfers CAD 500.00 of the fair's
+# next year's budget to it; both budgets show the transfer, the stand's
+# history names the fair, and a transfer of CAD 700.00 of this year's
+# budget, of which the fair uses all but CAD 600.00, is refused. STAND
+# has no costs, so the settlement steps and step_close pass it over.
+order_budget_transfer() {
+  local order=$1 next=$2 cc stand tag figures both
+  QUIET=1 api 200 '' listCostCenters -p "legal_entity_id=$LE" -p code=CC-1100
+  cc=$(field '.items[0].id')
+  say "The fair's stand for the new year is run by an order of its own: Carla creates STAND-$YEAR under CC-1100 and"
+  say "gives it a budget of CAD 1,000.00, all of it next fiscal year's:"
+  api 201 '"internal order \(.code) \(.name): \(.status)"' createInternalOrder \
+    -body "{\"legal_entity_id\": \"$LE\", \"code\": \"STAND-$YEAR\", \"name\": \"Trade fair stand $next\", \"responsible_cost_center_id\": \"$cc\"}"
+  stand=$(field .id)
+  QUIET=1 api 200 '' updateInternalOrderBudget -p "id=$stand" -if-match '"0"' \
+    -body "{\"budget\": {\"amount\": \"1000.00\", \"currency\": \"CAD\"}, \"annual_budgets\": [{\"fiscal_year\": $next, \"budget\": {\"amount\": \"1000.00\", \"currency\": \"CAD\"}}]}"
+  QUIET=1 api 200 '' getInternalOrderBudget -p "id=$order"
+  tag=$ETAG
+  say "The stand needs more than its budget. Carla transfers CAD 500.00 of the fair's next fiscal year's budget to it"
+  say "(T60r), at the fair's budget's version: in one transaction the fair's year and overall budget give the amount, as a"
+  say "return gives it, and the stand's take it, as a supplement does; each order's budget gains a version naming the other:"
+  both='"\(.sending.version) \(.sending.kind) \(.sending.fiscal_year) \(.sending.budget.amount) \(.sending.counterpart_internal_order_code); \(.receiving.version) \(.receiving.kind) \(.receiving.fiscal_year) \(.receiving.budget.amount) \(.receiving.counterpart_internal_order_code)"'
+  api 201 "\"fair: version \"+(.sending.version|tostring)+\", \"+.sending.kind+\" of CAD \"+(.sending.change.amount)+\"; stand: version \"+(.receiving.version|tostring)+\", \"+.receiving.kind+\" of CAD \"+(.receiving.change.amount)" \
+    createInternalOrderBudgetTransfer -p "id=$order" -if-match "$tag" \
+    -body "{\"receiving_internal_order_id\": \"$stand\", \"fiscal_year\": $next, \"amount\": {\"amount\": \"500.00\", \"currency\": \"CAD\"}, \"text\": \"Stand for the new year\"}"
+  expect "the transfer's two sides" "$(field "$both")" "8 transfer_out $next 3600.00 STAND-$YEAR; 2 transfer_in $next 1500.00 FAIR-$YEAR"
+  expect "one transfer on both sides" "$(field '.sending.transfer_id == .receiving.transfer_id')" true
+  tag=$ETAG
+  say "This fiscal year the fair has CAD 2,100.00 and has used CAD 1,500.00 of it, so CAD 700.00 is more than it can give:"
+  refused 409 controlling.order_budget_return_too_large createInternalOrderBudgetTransfer -p "id=$order" -if-match "$tag" \
+    -body "{\"receiving_internal_order_id\": \"$stand\", \"fiscal_year\": $YEAR, \"amount\": {\"amount\": \"700.00\", \"currency\": \"CAD\"}}"
+  expect "what may be transferred" "$(field .detail)" \
+    "At most 600.00 CAD of fiscal year $YEAR's budget may be transferred: the year's budget less the order's actual costs in that fiscal year."
+  figures='"\(.original.amount) + \(.supplements.amount) - \(.returns.amount) + \(.transfers_in.amount) - \(.transfers_out.amount) = \(.budget.amount) \(.budget.currency)"'
+  say "Both budgets show the transfer beside the supplements and returns: original + supplements - returns + transfers in"
+  say "- transfers out = budget, overall and for each fiscal year:"
+  api 200 "\"\\(.internal_order_code) overall: \"+($figures), (.annual_budgets[] | \"  \\(.fiscal_year): \"+($figures))" getInternalOrderBudget -p "id=$order"
+  expect "the fair's figures" "$(field "[\"overall: \"+($figures)] + [.annual_budgets[] | \"\\(.fiscal_year): \"+($figures)] | join(\"; \")")" \
+    "overall: 5000.00 + 1100.00 - 2000.00 + 0.00 - 500.00 = 3600.00 CAD; $YEAR: 2000.00 + 100.00 - 0.00 + 0.00 - 0.00 = 2100.00 CAD; $next: 2000.00 + 0.00 - 0.00 + 0.00 - 500.00 = 1500.00 CAD"
+  api 200 "\"\\(.internal_order_code) overall: \"+($figures), (.annual_budgets[] | \"  \\(.fiscal_year): \"+($figures))" getInternalOrderBudget -p "id=$stand"
+  expect "the stand's figures" "$(field "[\"overall: \"+($figures)] + [.annual_budgets[] | \"\\(.fiscal_year): \"+($figures)] | join(\"; \")")" \
+    "overall: 1000.00 + 0.00 - 0.00 + 500.00 - 0.00 = 1500.00 CAD; $next: 1000.00 + 0.00 - 0.00 + 500.00 - 0.00 = 1500.00 CAD"
+  api 200 '.items[] | "  version \(.version) \(.kind)\(if .counterpart_internal_order_code then " from \(.counterpart_internal_order_code)" else "" end): \(.budget_before.amount // "none") -> \(.budget.amount) \(.budget.currency)"' \
+    listInternalOrderBudgetChanges -p "id=$stand"
+  expect "the stand's versions, latest first" "$(field '[.items[] | "\(.version) \(.kind) \(.counterpart_internal_order_code // "-")"] | join("; ")')" \
+    "2 transfer_in FAIR-$YEAR; 1 original -"
 }
 
 # annual_budgets YEAR AMOUNT ... is a budget patch giving the order these
@@ -9298,10 +9352,15 @@ step_scheduling_agreement() {
 # refused. She tests it on step 6's payment run, records the test as
 # passed with a note of the evidence and reads the library with the
 # control's last test; a test dated after today is refused, and a test is
-# never changed. CONTROL is the control, for step_control_matrix.
+# never changed. Tara, its owner, signs the control off for its current
+# month (T98d, ADR-0078 §14); Olive's sign-off is refused, as is a second
+# one of the month; Tara withdraws hers with a reason and signs the month
+# off again, with exceptions, and the library shows the control signed
+# off with its latest sign-off. CONTROL is the control, for
+# step_control_matrix.
 step_controls() {
-  heading "Step 76 — Controls: a control on payment release recorded in the control library, tested as passed with a note of the evidence, and the library read with its last test"
-  local owner tag test later note
+  heading "Step 76 — Controls: a control on payment release recorded in the control library, tested as passed with a note of the evidence, signed off by its owner for the month, and the library read with its last test and sign-off"
+  local owner tag test later note period first stag second
   as ada
   say "Ada adds Olive, the compliance officer, to the team:"
   person olive "Olive Compliance Officer" finance_staff
@@ -9346,8 +9405,47 @@ step_controls() {
   expect "the control's version after its test" "$(field .version) $ETAG" "1 $tag"
   QUIET=1 api 200 '' listControlTests -p "id=$CONTROL"
   expect "the control's tests" "$(field '[.items[] | "\(.id) \(.result)"] | join(", ")')" "$test passed"
+  say "The control's owner signs it off for a period: it is performed continuously, so by the month (ADR-0078 §14)."
+  say "The library shows the period and that nobody signed it off yet:"
+  api 200 '"control \(.code), performed \(.frequency): current period \(.current_period), signed off \(.current_period_signed_off)"' getControl -p "id=$CONTROL"
+  period=$(field .current_period)
+  expect "the control's current period, unsigned" "$(field '"\(.current_period_signed_off) \(has("last_sign_off"))"')" "false false"
+  say "Only the owner signs a control off. Olive, who is not the owner, is refused:"
+  refused 403 grc.not_control_owner createControlSignOff -p "id=$CONTROL" \
+    -body "{\"period\": \"$period\", \"conclusion\": \"effective\", \"comment\": \"Not mine to sign.\"}"
+  as tara
+  say "Tara, the owner, signs the month off as effective, with her comment. A sign-off is a person's statement: an"
+  say "agent cannot make one."
+  api 201 '"sign-off of \(.control_code) for \(.period) (\(.period_start) to \(.period_end)): \(.conclusion), by \(.signed_by_name)", "  \(.comment)"' \
+    createControlSignOff -p "id=$CONTROL" \
+    -body "{\"period\": \"$period\", \"conclusion\": \"effective\", \"comment\": \"Every payment run of the month released by another person than its proposer; tested by Olive.\"}"
+  first=$(field .id) stag=$ETAG
+  expect "the sign-off" "$(field '"\(.control_id) \(.period) \(.conclusion) \(.status) \(.signed_by_name) \(.version)"')" \
+    "$CONTROL $period effective signed Tara Treasury Manager 1"
+  say "One sign-off stands for a period:"
+  refused 409 grc.control_signed_off createControlSignOff -p "id=$CONTROL" \
+    -body "{\"period\": \"$period\", \"conclusion\": \"not_effective\", \"comment\": \"Signed twice.\"}"
+  say "She replaces it only by withdrawing it, at its version and with a reason; the withdrawn one is kept:"
+  api 200 '"sign-off for \(.period): \(.status) by \(.withdrawn_by_name): \(.withdrawal_reason)"' withdrawControlSignOff -p "id=$CONTROL" \
+    -p "sign_off_id=$first" -if-match "$stag" -body '{"reason": "Step 6 refused a release by the proposer: an exception to state."}'
+  expect "the withdrawn sign-off" "$(field '"\(.id) \(.status) \(.version)"')" "$first withdrawn 2"
+  api 201 '"sign-off of \(.control_code) for \(.period): \(.conclusion), by \(.signed_by_name)"' createControlSignOff -p "id=$CONTROL" \
+    -body "{\"period\": \"$period\", \"conclusion\": \"effective_with_exceptions\", \"comment\": \"Every run released by another person; one release by the proposer was refused, as designed.\"}"
+  second=$(field .id)
+  say "The library of the controls signed off for their current period shows the control with its latest sign-off:"
+  api 200 '.items[] | "  \(.code): \(.current_period) signed off \(.current_period_signed_off), \(.last_sign_off.conclusion) by \(.last_sign_off.signed_by_name)"' \
+    listControls -p current_period_signed_off=true
+  expect "the controls signed off" "$(field '[.items[] | "\(.code) \(.current_period) \(.last_sign_off.id) \(.last_sign_off.conclusion)"] | join(", ")')" \
+    "PAY-01 $period $second effective_with_exceptions"
+  QUIET=1 api 200 '' listControlSignOffs -p "id=$CONTROL"
+  expect "the control's sign-offs, the one signed last first, the withdrawn one kept" "$(field '[.items[] | "\(.id) \(.status)"] | join(", ")')" \
+    "$second signed, $first withdrawn"
+  QUIET=1 api 200 '' getControl -p "id=$CONTROL"
+  expect "the control's version after its sign-offs" "$(field .version) $ETAG" "1 $tag"
+  as olive
   QUIET=1 api 200 '' listAuditEvents -p object_type=grc.control -p "object_id=$CONTROL"
-  expect "the control's audit trail" "$(field '[.items[].action] | sort | join(" ")')" "grc.control.create grc.control.test"
+  expect "the control's audit trail" "$(field '[.items[].action] | sort | join(" ")')" \
+    "grc.control.create grc.control.sign_off grc.control.sign_off grc.control.test grc.control.withdraw_sign_off"
   passed
 }
 
@@ -9455,7 +9553,7 @@ step_control_matrix() {
   expect "the control's version, which its links did not move" "$(field .version)" 2
   QUIET=1 api 200 '' listAuditEvents -p object_type=grc.control -p "object_id=$CONTROL" -p page_size=100
   expect "the control's audit trail" "$(field '[.items[].action] | sort | join(" ")')" \
-    "grc.control.change grc.control.create grc.control.link grc.control.link grc.control.link grc.control.link grc.control.test grc.control.unlink"
+    "grc.control.change grc.control.create grc.control.link grc.control.link grc.control.link grc.control.link grc.control.sign_off grc.control.sign_off grc.control.test grc.control.unlink grc.control.withdraw_sign_off"
   passed
 }
 
@@ -13097,13 +13195,15 @@ step_savings_agent() {
 # default (product owner, 2026-11-12). Its no_exception on the control is
 # refused by the run (the link is broken); it recommends an exception
 # naming the broken link and citing the audit events of the rule's
-# creation and of its end. Its own test of the control is refused; Olive
-# accepts, which records no test and changes nothing. Step 76's
-# propose-and-release rule and PAY-01 are not touched. CONTROL_AGENT_REC
+# creation and of its end. Its own test of the control, and its sign-off
+# of it, are refused; Olive accepts, which records no test and changes
+# nothing. Step 76's propose-and-release rule and PAY-01 are not
+# touched; the library shows PAY-01 signed off for the current period by
+# its owner and ORG-01 not (T98d). CONTROL_AGENT_REC
 # is the recommendation, which the risk agent reads (step_risk_agent).
 step_control_agent() {
   heading "Step 105 — The control monitoring agent: a control whose segregation-of-duties rule was ended found with an exception naming the broken link and citing the audit events of the rule; its no_exception refused; the compliance officer decides, no test recorded"
-  local role tomorrow after rule control link created ended got session rec
+  local role tomorrow after rule control link created ended got session rec period signed
   as ada
   say "Ada sets up the control monitoring agent (ADR-0072): an agent principal of type control_monitoring at autonomy"
   say "level 1 on erp-default. Its role reads the control library and approval requests and records its sessions and"
@@ -13179,6 +13279,11 @@ step_control_agent() {
   say "Recommending is all it may do: recording a test is a person's statement (x-agent: false), erp agent builds it no"
   say "tool for it, and the API refuses its own call:"
   refused 403 identity.agent_not_allowed createControlTest -p "id=$control" -body "{\"tested_on\": \"$(utc_day)\", \"result\": \"failed\", \"note\": \"The rule was ended.\"}"
+  say "Nor does a monitoring result sign a control off: a sign-off is the owner's statement (ADR-0078 §14)."
+  QUIET=1 api 200 '' getControl -p "id=$control"
+  period=$(field .current_period)
+  refused 403 identity.agent_not_allowed createControlSignOff -p "id=$control" \
+    -body "{\"period\": \"$period\", \"conclusion\": \"not_effective\", \"comment\": \"The rule was ended.\"}"
   api 200 '"  its tool calls: \([.items[] | "\(.tool)\(if .is_error then " (refused)" else "" end)"] | join(", "))"' listAgentToolCalls -p "id=$session"
   expect "its tool calls" "$(field '[.items[].tool] | join(" ")')" "listAuditEvents createRecommendation createRecommendation"
   as olive
@@ -13190,6 +13295,16 @@ step_control_agent() {
   expect "the recommendation's outcome" "$(field .outcome)" accepted
   QUIET=1 api 200 '' getControl -p "id=$control"
   expect "the control as it was, never tested" "$(field '"\(.status) \(.version) \(has("last_test"))"')" "active 1 false"
+  say "The library shows which controls their owners signed off for the current period: step 76's PAY-01, by Tara,"
+  say "and not ORG-01, whose sign-off is still to come:"
+  api 200 '.items[] | "  \(.code), owned by \(.owner_name): \(.current_period) signed off \(.current_period_signed_off)"' listControls -p status=active
+  # PAY-01 was signed off for step 76's month; a run that crossed into
+  # the next month since finds it unsigned for the new one.
+  signed=$(field '.items[] | select(.code == "PAY-01") | .last_sign_off.period == .current_period')
+  expect "the library's sign-offs for the current period" "$(field '[.items[] | "\(.code) \(.current_period_signed_off)"] | join(", ")')" \
+    "ORG-01 false, PAY-01 $signed"
+  QUIET=1 api 200 '' listControls -p current_period_signed_off=false
+  expect "the controls whose sign-off is still to come" "$(field '[.items[] | select(.code == "ORG-01") | .id] | join(" ")')" "$control"
   CONTROL_AGENT_REC=$rec
   passed
 }
@@ -21041,6 +21156,83 @@ step_tax_audit_file() {
   passed
 }
 
+# step_sales_backlog is T91c (ADR-0044 As built, open orders): Sally
+# takes Northwind's order for eight training kits and delivers three; Anna
+# asks the semantic layer for the open order value and the order backlog.
+# What is open of an item is its net value less the share of its
+# delivered quantity, as billing values that share; it is due on its
+# order's requested delivery date, else its order date, and in the backlog
+# once that day is before the company's date. Every order of the story is
+# taken on the run's day, so none is past due (the past-due case is the
+# packages' tests'). A step of its own rather than step 70's: no order
+# there is delivered in part, and one made there would be in every later
+# step's sales, credit and revenue figures. The company's open value by
+# customer is checked against the confirmed orders as the API lists them;
+# Rita, who reads no sales order, gets no row.
+step_sales_backlog() {
+  heading "Step 169 — Open orders and backlog: an order delivered in part leaves its rest in the governed metric open_order_value, its net value less the delivered share as billing values it; nothing taken today is past due, so order_backlog holds none of it; the company's open value by customer equal to the confirmed orders' undelivered parts; without the orders' read, no row"
+  local order day today q got want cents asof backlog
+  as sally
+  day=$(company_day)
+  say "Sally takes Northwind's order for 8 training kits at 12.50 CAD, 100.00 net, to be delivered today, and confirms it:"
+  api 201 '"sales order \(.document_number) of \(.customer_name): \(.items[0].quantity.value) \(.items[0].quantity.unit) \(.items[0].item_key), net \(.net_amount.amount) \(.net_amount.currency), deliver by \(.requested_delivery_date)"' \
+    createSalesOrder -body "{\"legal_entity_id\": \"$LE\", \"customer_id\": \"$CUSTOMER\", \"currency\": \"CAD\", \"requested_delivery_date\": \"$day\", \"items\": [{\"item_key\": \"TRAINING-KIT\", \"description\": \"Training kit\", \"quantity\": {\"value\": \"8\", \"unit\": \"EA\"}, \"unit_price\": {\"amount\": \"12.50\", \"currency\": \"CAD\"}, \"account_id\": \"$(account 4000)\"}]}"
+  order=$(field .id)
+  api 200 '"sales order \(.document_number): \(.status), credit block \(.credit_block)"' confirmSalesOrder -p "id=$order" -if-match "$ETAG"
+  if [ "$(field .credit_block)" = blocked ]; then
+    as ruth
+    say "Northwind is over its credit limit (the orders of the steps before); Ruth releases the block, as in step 68:"
+    api 200 '"sales order \(.document_number): credit block \(.credit_block)"' releaseSalesOrderCreditBlock -p "id=$order" -if-match "$ETAG"
+    as sally
+  fi
+  say "Three kits leave today: Sally confirms their delivery. Five are open, 62.50 CAD of the 100.00 (three eighths,"
+  say "37.50, delivered, as a billing document would bill them):"
+  api 201 '"delivery \(.delivery_no) of sales order \(.sales_order_number) on \(.delivery_date): " + ([.items[] | "item \(.item_no) \(.quantity.value) \(.quantity.unit)"] | join(", "))' \
+    confirmSalesDelivery -p "id=$order" -body "{\"delivery_date\": \"$day\", \"items\": [{\"item_no\": 1, \"quantity\": {\"value\": \"3\", \"unit\": \"EA\"}}]}"
+  as anna
+  say "Anna asks the semantic layer for the kits' open order value and order backlog (ADR-0044 As built, open orders):"
+  say "open_order_value, what is not yet delivered of the confirmed orders' items, and order_backlog, its part due"
+  say "before Maple's today. The kits are due today, not before: open, not past due."
+  q="{\"measures\": [\"open_order_value\", \"order_backlog\"], \"by\": [\"item_key\"], \"companies\": [\"$CC\"], \"where\": [{\"dim\": \"item_key\", \"op\": \"in\", \"values\": [\"TRAINING-KIT\"]}]}"
+  api 200 '"answered from \(.source) as of \(.as_of)", (.rows[] | "  " + (map(if .value == null then "-" else "\(.value)\(if .currency then " " + .currency else "" end)" end) | join("  ")))' \
+    runAnalyticsQuery -body "$q"
+  cents='if . == null then "-" else (sub("\\."; "") | tonumber | tostring) end'
+  # The answer judges past due by Maple's date at its as_of, the instant
+  # it reads (RFC 3339, any offset), so the step does too: a midnight
+  # passing between the order and the query moves both alike.
+  asof='.as_of | capture("^(?<t>[0-9-]+T[0-9:]{8})(\\.[0-9]+)?(?<z>.*)$") | (.t + "Z" | fromdateiso8601) - (if .z == "Z" then 0
+    else .z | capture("^(?<s>[+-])(?<h>[0-9]{2}):(?<m>[0-9]{2})$") | (if .s == "-" then -1 else 1 end) * ((.h | tonumber) * 3600 + (.m | tonumber) * 60) end)'
+  backlog=-
+  [ "$(company_day "$(field "$asof")")" = "$day" ] || backlog=6250
+  expect "the kits' open value and backlog, in cents" "$(field "[.rows[] | \"\(.[0].value): \(.[1].value | $cents) \(.[1].currency) \(.[2].value | $cents)\"] | join(\"; \")")" "TRAINING-KIT: 6250 CAD $backlog"
+  expect "the measures' definitions" "$(field '[.definitions[].name] | join(" ")')" "open_order_value order_backlog"
+  say "Maple's open orders by customer, and the same from the confirmed orders themselves: each item's net value less"
+  say "its delivered share, rounded half away from zero, due on its requested delivery date or else its order date:"
+  q="{\"measures\": [\"open_order_value\", \"order_backlog\"], \"by\": [\"customer\", \"customer_name\", \"currency\"], \"companies\": [\"$CC\"], \"order_by\": \"customer\"}"
+  api 200 '"answered from \(.source) as of \(.as_of); a due day is no posting, so data through \(if .data_through == "" then "none" else .data_through end)", (.rows[] | "  " + (map(if .value == null then "-" else "\(.value)\(if .currency then " " + .currency else "" end)" end) | join("  ")))' \
+    runAnalyticsQuery -body "$q"
+  got=$(field "[.rows[] | \"\(.[0].value) \(.[2].value): \(.[3].value | $cents) \(.[4].value | $cents)\"] | sort | join(\"; \")")
+  today=$(company_day "$(field "$asof")")
+  QUIET=1 api 200 '' listSalesOrders -p "legal_entity_id=$LE" -p status=confirmed -p page_size=200
+  expect "the confirmed sales orders on one page" "$(field '.next_page_token // ""')" ""
+  want=$(jq -r --arg day "$today" '
+    def cents: sub("\\."; "") | tonumber;
+    def rnd: if . >= 0 then (. + 0.5 | floor) else -((-.) + 0.5 | floor) end;
+    [.items[] | . as $o | ($o.requested_delivery_date // $o.order_date) as $due | $o.items[] | select(.removed_in_change == null)
+      | (.quantity.value | tonumber) as $q | (.delivered_quantity.value | tonumber) as $d | select($d < $q)
+      | (.net_amount.amount | cents) as $net | {c: $o.customer_number, cur: $o.currency, open: ($net - ($net * $d / $q | rnd)), past: ($due < $day)}]
+    | group_by([.c, .cur]) | map("\(.[0].c) \(.[0].cur): \(map(.open) | add) \([.[] | select(.past) | .open] | if length == 0 then "-" else add end)")
+    | sort | join("; ")' "$WORK/last.json")
+  expect "the open value and backlog by customer, the orders' own" "$got" "$want"
+  [ -n "$want" ] || fail "no open sales order: this step's kits are not there"
+  as rita
+  say "Rita holds the forecast's read and the query permission, and reads no sales order: the open order metrics give"
+  say "her no row, refused as the list itself would be."
+  refused 403 identity.permission_missing runAnalyticsQuery -body "$q"
+  as anna
+  passed
+}
+
 # step_close is the financial close (ADR-0058), the story's last step: it
 # stays last, and each slice of T64 adds its part before the sign-off
 # (ADR-0058, Steps). T64a: Ada proposes the close template, a tier 2 change
@@ -23160,7 +23352,7 @@ cash_agent_script() {
     >"$WORK/model-script.json"
 }
 
-STORY='step_tenant step_pack step_migrate step_procure step_invoices step_credit step_payment step_statement step_fx step_ledgers step_tax step_centers step_cash step_reports step_grir step_downpayment step_audit step_capture step_assets step_asset_master step_cash_items step_asset_acquisitions step_cash_forecast step_asset_reversal step_asset_depreciation step_cash_snapshot step_cash_actuals step_cash_variance step_depreciation_run step_cash_variance_comment step_asset_retirement step_asset_transfer step_cash_orders step_asset_history_sheet step_cash_export step_cash_group step_cash_analytics step_cash_forecast_analytics step_cash_forecast_agent step_consolidation step_uae step_year_end step_einvoice step_asset_estimate step_asset_held_for_sale step_asset_order_expenses step_customer step_customer_invoice step_internal_order step_order_budget step_order_settlement step_distribution step_assessment step_incoming_payment step_customer_credit step_ar_aging step_dunning step_collections step_credit_limit step_rfq step_catalog step_quotation step_sales_order step_billing step_price_list step_rfq_award step_revenue_contract step_credit_block step_scheduling_agreement step_revenue_schedule step_sales_analytics step_spend step_credit_agent step_returns step_return_receipt step_credit_memo_request step_credit_memo_posting step_controls step_control_matrix step_access_agent step_access_sod step_access_review step_margin step_plan_version step_drill_through step_follow_up step_regulatory_agent step_support_agent step_risks step_retention step_privacy step_saved_report step_metric_forecast step_metric_watch step_dispute step_lease step_expense_report step_profitability step_order_capture step_collections_agent step_process_mining step_integration_agent step_mcp step_savings_agent step_control_agent step_risk_agent step_planning_agent step_enablement_agent step_partial_payment step_payment_on_account step_dunning_charges step_dunning_blocks step_promise_to_pay step_collection_contacts step_sales_order_change step_billing_cancellation step_rfq_requisition step_receipt_several_customers step_payment_reset step_revenue_follows_order step_sales_order_items step_material step_material_governance step_valuation step_goods_movements step_stock_receipt step_debit_memo step_memo_reversal step_price_scales step_price_groups step_credit_limit_validity step_credit_limit_approval step_aging_as_at step_aging_by_center step_material_items step_receipt_other_currency step_payment_difference_reasons step_dunning_postings step_dispute_items step_dispute_resolution step_count step_outbound_delivery step_goods_issue step_evatra_inbound step_einvoice_render step_einvoice_send step_stock_transport step_einvoice_billing step_batches step_available_to_promise step_serial_numbers step_mrp step_replenishment_agent step_count_agent step_intercompany_transport step_uae_cash_discount step_bad_debt_relief step_demand_forecast_agent step_sop_review step_wms step_tms step_gts step_custom_fields step_controlling_agent step_cash_receipts step_return_into_stock step_tax_audit_file step_rfq_reference_prices step_close'
+STORY='step_tenant step_pack step_migrate step_procure step_invoices step_credit step_payment step_statement step_fx step_ledgers step_tax step_centers step_cash step_reports step_grir step_downpayment step_audit step_capture step_assets step_asset_master step_cash_items step_asset_acquisitions step_cash_forecast step_asset_reversal step_asset_depreciation step_cash_snapshot step_cash_actuals step_cash_variance step_depreciation_run step_cash_variance_comment step_asset_retirement step_asset_transfer step_cash_orders step_asset_history_sheet step_cash_export step_cash_group step_cash_analytics step_cash_forecast_analytics step_cash_forecast_agent step_consolidation step_uae step_year_end step_einvoice step_asset_estimate step_asset_held_for_sale step_asset_order_expenses step_customer step_customer_invoice step_internal_order step_order_budget step_order_settlement step_distribution step_assessment step_incoming_payment step_customer_credit step_ar_aging step_dunning step_collections step_credit_limit step_rfq step_catalog step_quotation step_sales_order step_billing step_price_list step_rfq_award step_revenue_contract step_credit_block step_scheduling_agreement step_revenue_schedule step_sales_analytics step_spend step_credit_agent step_returns step_return_receipt step_credit_memo_request step_credit_memo_posting step_controls step_control_matrix step_access_agent step_access_sod step_access_review step_margin step_plan_version step_drill_through step_follow_up step_regulatory_agent step_support_agent step_risks step_retention step_privacy step_saved_report step_metric_forecast step_metric_watch step_dispute step_lease step_expense_report step_profitability step_order_capture step_collections_agent step_process_mining step_integration_agent step_mcp step_savings_agent step_control_agent step_risk_agent step_planning_agent step_enablement_agent step_partial_payment step_payment_on_account step_dunning_charges step_dunning_blocks step_promise_to_pay step_collection_contacts step_sales_order_change step_billing_cancellation step_rfq_requisition step_receipt_several_customers step_payment_reset step_revenue_follows_order step_sales_order_items step_material step_material_governance step_valuation step_goods_movements step_stock_receipt step_debit_memo step_memo_reversal step_price_scales step_price_groups step_credit_limit_validity step_credit_limit_approval step_aging_as_at step_aging_by_center step_material_items step_receipt_other_currency step_payment_difference_reasons step_dunning_postings step_dispute_items step_dispute_resolution step_count step_outbound_delivery step_goods_issue step_evatra_inbound step_einvoice_render step_einvoice_send step_stock_transport step_einvoice_billing step_batches step_available_to_promise step_serial_numbers step_mrp step_replenishment_agent step_count_agent step_intercompany_transport step_uae_cash_discount step_bad_debt_relief step_demand_forecast_agent step_sop_review step_wms step_tms step_gts step_custom_fields step_controlling_agent step_cash_receipts step_return_into_stock step_tax_audit_file step_rfq_reference_prices step_sales_backlog step_close'
 
 main() {
   stop_unseen
