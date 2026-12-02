@@ -1204,7 +1204,9 @@ As built in T56g (migration 000164):
     new rounding rule.
   - *Totals on the first page only*, as the ledger reconciliation gives
     its trial balances: summed over every row the filters select, not the
-    page's, per account in the order of its id and overall. An account's
+    page's, per account in the order of its id and overall, read with the
+    page's rows as of one database state (`x-snapshot: true`, REPEATABLE
+    READ, as the collection worklist's totals). An account's
     sums are PostgreSQL's (numeric over the bigints, exact) read back as
     an amount, so a sum beyond one fails the read (500) instead of
     wrapping; the overall sums are `money.Sum`'s and every difference

@@ -8290,12 +8290,12 @@ func (UnimplementedHandler) ListCostCenterPlanActual(ctx context.Context, params
 // `missing_in`, which version has no line where only one has (`plan_category` or
 // `compare_plan_category`; absent when both have one, of whatever amount). The first page (no
 // `page_token`) also gives `totals`: per account and overall, each version's amount and the
-// difference, of every row the filters select, not only the page's. Rows are in the order of
-// `cost_center_id`, `account_id`, then `fiscal_period`. The same category twice is refused (422
-// `controlling.plan_comparison_same_version` naming `compare_plan_category_id`). A legal entity the
-// caller cannot act in, or a plan category that does not exist, has no rows and no totals. A locked
-// category is read as an open one. Only plan figures are read, so `controlling.plan.read` is the only
-// permission.
+// difference, of every row the filters select, not only the page's, read with its rows as of one
+// database state (`x-snapshot`). Rows are in the order of `cost_center_id`, `account_id`, then
+// `fiscal_period`. The same category twice is refused (422 `controlling.plan_comparison_same_version`
+// naming `compare_plan_category_id`). A legal entity the caller cannot act in, or a plan category that
+// does not exist, has no rows and no totals. A locked category is read as an open one. Only plan
+// figures are read, so `controlling.plan.read` is the only permission.
 //
 // GET /v1/cost-center-plan-comparison
 func (UnimplementedHandler) ListCostCenterPlanComparison(ctx context.Context, params ListCostCenterPlanComparisonParams) (r ListCostCenterPlanComparisonRes, _ error) {
@@ -9487,12 +9487,12 @@ func (UnimplementedHandler) ListProfitCenterPlanActual(ctx context.Context, para
 // variance, and `missing_in`, which version has no line where only one has (`plan_category` or
 // `compare_plan_category`; absent when both have one, of whatever amount). The first page (no
 // `page_token`) also gives `totals`: per account and overall, each version's amount and the
-// difference, of every row the filters select, not only the page's. Rows are in the order of
-// `profit_center_id`, `account_id`, then `fiscal_period`. The same category twice is refused (422
-// `controlling.plan_comparison_same_version` naming `compare_plan_category_id`). A legal entity the
-// caller cannot act in, or a plan category that does not exist, has no rows and no totals. A locked
-// category is read as an open one. Only plan figures are read, so `controlling.plan.read` is the only
-// permission.
+// difference, of every row the filters select, not only the page's, read with its rows as of one
+// database state (`x-snapshot`). Rows are in the order of `profit_center_id`, `account_id`, then
+// `fiscal_period`. The same category twice is refused (422 `controlling.plan_comparison_same_version`
+// naming `compare_plan_category_id`). A legal entity the caller cannot act in, or a plan category that
+// does not exist, has no rows and no totals. A locked category is read as an open one. Only plan
+// figures are read, so `controlling.plan.read` is the only permission.
 //
 // GET /v1/profit-center-plan-comparison
 func (UnimplementedHandler) ListProfitCenterPlanComparison(ctx context.Context, params ListProfitCenterPlanComparisonParams) (r ListProfitCenterPlanComparisonRes, _ error) {
