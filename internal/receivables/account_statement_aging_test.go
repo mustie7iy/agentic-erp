@@ -42,6 +42,9 @@ func TestAccountStatementAgreesWithTheAging(t *testing.T) {
 			statement := e.statement(t, e.customer, "2026-03-01", c.keyDate, "")
 			var closing money.Minor
 			raw, _ := statement["balances"].([]any)
+			if len(raw) == 0 {
+				t.Fatalf("the statement's balances: got %v, want one per currency", statement["balances"])
+			}
 			for _, r := range raw {
 				b, _ := r.(map[string]any)
 				lc, currency := minor(t, b, "closing_lc")

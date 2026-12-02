@@ -7722,6 +7722,13 @@
        },
        {
         "s": "T",
+        "t": "A rollback of migration 000555 (or 000394) deletes the segregation-of-duties rules a tenant made on the new permission after the up, so a person a rule on grc.control.sign_off alone barred can sign off again under the previous release, which checks grc.control.write: the down should refuse while such a rule exists or carry it back onto the old permission",
+        "r": "db/migrations/000555_control_sign_off_permission.down.sql · db/migrations/000394_customer_sales_data_permission.down.sql · ADR-0078 As built T98e · 06 §6.4",
+        "src": "review:batch107",
+        "c": []
+       },
+       {
+        "s": "T",
         "t": "later: control library variants: test plans and their schedule, issues and remediation plans, evidence attached as files, controls per company, a library shipped with a country pack, controls changed through approval, a control's sign-off as a condition of the period close (after 1 December 2026: depth phase, not to be picked up before)",
         "r": "docs/design/plan-breadth-week3.md §T98a, Later · ADR-0078 §14 and As built T98d",
         "src": "po:2026-11-10 · design:01 §1.2",
