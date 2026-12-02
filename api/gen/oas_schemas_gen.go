@@ -37614,6 +37614,249 @@ func (s *CostCenterPlanActualPage) SetNextPageToken(val OptString) {
 
 func (*CostCenterPlanActualPage) listCostCenterPlanActualRes() {}
 
+// A cost center's plan line of an account and period in two planning versions (ADR-0050 §8, As built
+// T93b), in the legal entity's local currency, debit positive.
+// Ref: #/components/schemas/CostCenterPlanComparison
+type CostCenterPlanComparison struct {
+	// The plan category of the first version.
+	PlanCategoryID uuid.UUID `json:"plan_category_id"`
+	// The plan category of the version compared with it.
+	ComparePlanCategoryID uuid.UUID `json:"compare_plan_category_id"`
+	// The legal entity.
+	LegalEntityID uuid.UUID `json:"legal_entity_id"`
+	// The fiscal year.
+	FiscalYear int32 `json:"fiscal_year"`
+	// The period.
+	FiscalPeriod int32 `json:"fiscal_period"`
+	// The cost center.
+	CostCenterID uuid.UUID `json:"cost_center_id"`
+	// The cost center's code.
+	CostCenterCode string `json:"cost_center_code"`
+	// The cost center's name.
+	CostCenterName string `json:"cost_center_name"`
+	// The account.
+	AccountID uuid.UUID `json:"account_id"`
+	// The account's number.
+	AccountNumber string `json:"account_number"`
+	// The account's name.
+	AccountName string `json:"account_name"`
+	// The first version's line; zero when it has none.
+	Amount Money `json:"amount"`
+	// The compared version's line; zero when it has none.
+	CompareAmount Money `json:"compare_amount"`
+	// `compare_amount` less `amount`.
+	Difference Money `json:"difference"`
+	// The difference in percent of `amount`, two decimals, rounded half away from zero; absent when
+	// `amount` is zero.
+	DifferencePercent OptDecimal `json:"difference_percent"`
+	// The version without a line where only one has it: `plan_category` (the first) or
+	// `compare_plan_category`; absent when both have one. Open enumeration: clients must accept and
+	// preserve values not listed here; values may be added within /v1.
+	MissingIn OptString `json:"missing_in"`
+}
+
+// GetPlanCategoryID returns the value of PlanCategoryID.
+func (s *CostCenterPlanComparison) GetPlanCategoryID() uuid.UUID {
+	return s.PlanCategoryID
+}
+
+// GetComparePlanCategoryID returns the value of ComparePlanCategoryID.
+func (s *CostCenterPlanComparison) GetComparePlanCategoryID() uuid.UUID {
+	return s.ComparePlanCategoryID
+}
+
+// GetLegalEntityID returns the value of LegalEntityID.
+func (s *CostCenterPlanComparison) GetLegalEntityID() uuid.UUID {
+	return s.LegalEntityID
+}
+
+// GetFiscalYear returns the value of FiscalYear.
+func (s *CostCenterPlanComparison) GetFiscalYear() int32 {
+	return s.FiscalYear
+}
+
+// GetFiscalPeriod returns the value of FiscalPeriod.
+func (s *CostCenterPlanComparison) GetFiscalPeriod() int32 {
+	return s.FiscalPeriod
+}
+
+// GetCostCenterID returns the value of CostCenterID.
+func (s *CostCenterPlanComparison) GetCostCenterID() uuid.UUID {
+	return s.CostCenterID
+}
+
+// GetCostCenterCode returns the value of CostCenterCode.
+func (s *CostCenterPlanComparison) GetCostCenterCode() string {
+	return s.CostCenterCode
+}
+
+// GetCostCenterName returns the value of CostCenterName.
+func (s *CostCenterPlanComparison) GetCostCenterName() string {
+	return s.CostCenterName
+}
+
+// GetAccountID returns the value of AccountID.
+func (s *CostCenterPlanComparison) GetAccountID() uuid.UUID {
+	return s.AccountID
+}
+
+// GetAccountNumber returns the value of AccountNumber.
+func (s *CostCenterPlanComparison) GetAccountNumber() string {
+	return s.AccountNumber
+}
+
+// GetAccountName returns the value of AccountName.
+func (s *CostCenterPlanComparison) GetAccountName() string {
+	return s.AccountName
+}
+
+// GetAmount returns the value of Amount.
+func (s *CostCenterPlanComparison) GetAmount() Money {
+	return s.Amount
+}
+
+// GetCompareAmount returns the value of CompareAmount.
+func (s *CostCenterPlanComparison) GetCompareAmount() Money {
+	return s.CompareAmount
+}
+
+// GetDifference returns the value of Difference.
+func (s *CostCenterPlanComparison) GetDifference() Money {
+	return s.Difference
+}
+
+// GetDifferencePercent returns the value of DifferencePercent.
+func (s *CostCenterPlanComparison) GetDifferencePercent() OptDecimal {
+	return s.DifferencePercent
+}
+
+// GetMissingIn returns the value of MissingIn.
+func (s *CostCenterPlanComparison) GetMissingIn() OptString {
+	return s.MissingIn
+}
+
+// SetPlanCategoryID sets the value of PlanCategoryID.
+func (s *CostCenterPlanComparison) SetPlanCategoryID(val uuid.UUID) {
+	s.PlanCategoryID = val
+}
+
+// SetComparePlanCategoryID sets the value of ComparePlanCategoryID.
+func (s *CostCenterPlanComparison) SetComparePlanCategoryID(val uuid.UUID) {
+	s.ComparePlanCategoryID = val
+}
+
+// SetLegalEntityID sets the value of LegalEntityID.
+func (s *CostCenterPlanComparison) SetLegalEntityID(val uuid.UUID) {
+	s.LegalEntityID = val
+}
+
+// SetFiscalYear sets the value of FiscalYear.
+func (s *CostCenterPlanComparison) SetFiscalYear(val int32) {
+	s.FiscalYear = val
+}
+
+// SetFiscalPeriod sets the value of FiscalPeriod.
+func (s *CostCenterPlanComparison) SetFiscalPeriod(val int32) {
+	s.FiscalPeriod = val
+}
+
+// SetCostCenterID sets the value of CostCenterID.
+func (s *CostCenterPlanComparison) SetCostCenterID(val uuid.UUID) {
+	s.CostCenterID = val
+}
+
+// SetCostCenterCode sets the value of CostCenterCode.
+func (s *CostCenterPlanComparison) SetCostCenterCode(val string) {
+	s.CostCenterCode = val
+}
+
+// SetCostCenterName sets the value of CostCenterName.
+func (s *CostCenterPlanComparison) SetCostCenterName(val string) {
+	s.CostCenterName = val
+}
+
+// SetAccountID sets the value of AccountID.
+func (s *CostCenterPlanComparison) SetAccountID(val uuid.UUID) {
+	s.AccountID = val
+}
+
+// SetAccountNumber sets the value of AccountNumber.
+func (s *CostCenterPlanComparison) SetAccountNumber(val string) {
+	s.AccountNumber = val
+}
+
+// SetAccountName sets the value of AccountName.
+func (s *CostCenterPlanComparison) SetAccountName(val string) {
+	s.AccountName = val
+}
+
+// SetAmount sets the value of Amount.
+func (s *CostCenterPlanComparison) SetAmount(val Money) {
+	s.Amount = val
+}
+
+// SetCompareAmount sets the value of CompareAmount.
+func (s *CostCenterPlanComparison) SetCompareAmount(val Money) {
+	s.CompareAmount = val
+}
+
+// SetDifference sets the value of Difference.
+func (s *CostCenterPlanComparison) SetDifference(val Money) {
+	s.Difference = val
+}
+
+// SetDifferencePercent sets the value of DifferencePercent.
+func (s *CostCenterPlanComparison) SetDifferencePercent(val OptDecimal) {
+	s.DifferencePercent = val
+}
+
+// SetMissingIn sets the value of MissingIn.
+func (s *CostCenterPlanComparison) SetMissingIn(val OptString) {
+	s.MissingIn = val
+}
+
+// One page of two planning versions compared by cost center, the first with the totals.
+// Ref: #/components/schemas/CostCenterPlanComparisonPage
+type CostCenterPlanComparisonPage struct {
+	// The rows on this page.
+	Items  []CostCenterPlanComparison `json:"items"`
+	Totals OptPlanComparisonTotals    `json:"totals"`
+	// Opaque cursor for the next page; absent on the last page.
+	NextPageToken OptString `json:"next_page_token"`
+}
+
+// GetItems returns the value of Items.
+func (s *CostCenterPlanComparisonPage) GetItems() []CostCenterPlanComparison {
+	return s.Items
+}
+
+// GetTotals returns the value of Totals.
+func (s *CostCenterPlanComparisonPage) GetTotals() OptPlanComparisonTotals {
+	return s.Totals
+}
+
+// GetNextPageToken returns the value of NextPageToken.
+func (s *CostCenterPlanComparisonPage) GetNextPageToken() OptString {
+	return s.NextPageToken
+}
+
+// SetItems sets the value of Items.
+func (s *CostCenterPlanComparisonPage) SetItems(val []CostCenterPlanComparison) {
+	s.Items = val
+}
+
+// SetTotals sets the value of Totals.
+func (s *CostCenterPlanComparisonPage) SetTotals(val OptPlanComparisonTotals) {
+	s.Totals = val
+}
+
+// SetNextPageToken sets the value of NextPageToken.
+func (s *CostCenterPlanComparisonPage) SetNextPageToken(val OptString) {
+	s.NextPageToken = val
+}
+
+func (*CostCenterPlanComparisonPage) listCostCenterPlanComparisonRes() {}
+
 // A released country pack version (ADR-0048): a country's chart of accounts, tax codes, holidays,
 // number ranges and payment terms, with the legal sources they rest on. Released versions never
 // change.
@@ -77584,6 +77827,18 @@ type ListCostCenterPlanActualForbidden Problem
 
 func (*ListCostCenterPlanActualForbidden) listCostCenterPlanActualRes() {}
 
+type ListCostCenterPlanComparisonBadRequest Problem
+
+func (*ListCostCenterPlanComparisonBadRequest) listCostCenterPlanComparisonRes() {}
+
+type ListCostCenterPlanComparisonForbidden Problem
+
+func (*ListCostCenterPlanComparisonForbidden) listCostCenterPlanComparisonRes() {}
+
+type ListCostCenterPlanComparisonUnprocessableEntity Problem
+
+func (*ListCostCenterPlanComparisonUnprocessableEntity) listCostCenterPlanComparisonRes() {}
+
 type ListCostCentersBadRequest Problem
 
 func (*ListCostCentersBadRequest) listCostCentersRes() {}
@@ -78359,6 +78614,18 @@ func (*ListProfitCenterPlanActualBadRequest) listProfitCenterPlanActualRes() {}
 type ListProfitCenterPlanActualForbidden Problem
 
 func (*ListProfitCenterPlanActualForbidden) listProfitCenterPlanActualRes() {}
+
+type ListProfitCenterPlanComparisonBadRequest Problem
+
+func (*ListProfitCenterPlanComparisonBadRequest) listProfitCenterPlanComparisonRes() {}
+
+type ListProfitCenterPlanComparisonForbidden Problem
+
+func (*ListProfitCenterPlanComparisonForbidden) listProfitCenterPlanComparisonRes() {}
+
+type ListProfitCenterPlanComparisonUnprocessableEntity Problem
+
+func (*ListProfitCenterPlanComparisonUnprocessableEntity) listProfitCenterPlanComparisonRes() {}
 
 type ListProfitCentersBadRequest Problem
 
@@ -95480,6 +95747,52 @@ func (o OptPhysicalInventoryDifferencePosting) Or(d PhysicalInventoryDifferenceP
 	return d
 }
 
+// NewOptPlanComparisonTotals returns new OptPlanComparisonTotals with value set to v.
+func NewOptPlanComparisonTotals(v PlanComparisonTotals) OptPlanComparisonTotals {
+	return OptPlanComparisonTotals{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptPlanComparisonTotals is optional PlanComparisonTotals.
+type OptPlanComparisonTotals struct {
+	Value PlanComparisonTotals
+	Set   bool
+}
+
+// IsSet returns true if OptPlanComparisonTotals was set.
+func (o OptPlanComparisonTotals) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptPlanComparisonTotals) Reset() {
+	var v PlanComparisonTotals
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptPlanComparisonTotals) SetTo(v PlanComparisonTotals) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptPlanComparisonTotals) Get() (v PlanComparisonTotals, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptPlanComparisonTotals) Or(d PlanComparisonTotals) PlanComparisonTotals {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
 // NewOptProblem returns new OptProblem with value set to v.
 func NewOptProblem(v Problem) OptProblem {
 	return OptProblem{
@@ -106220,6 +106533,140 @@ func (s *PlanCategoryPage) SetTotalEstimate(val OptInt64) {
 
 func (*PlanCategoryPage) listPlanCategoriesRes() {}
 
+// An account's lines in two planning versions summed over the rows the filters select (ADR-0050 §8,
+// As built T93b).
+// Ref: #/components/schemas/PlanComparisonAccountTotal
+type PlanComparisonAccountTotal struct {
+	// The account.
+	AccountID uuid.UUID `json:"account_id"`
+	// The account's number.
+	AccountNumber string `json:"account_number"`
+	// The account's name.
+	AccountName string `json:"account_name"`
+	// The first version's lines on the account summed.
+	Amount Money `json:"amount"`
+	// The compared version's lines on the account summed.
+	CompareAmount Money `json:"compare_amount"`
+	// `compare_amount` less `amount`.
+	Difference Money `json:"difference"`
+}
+
+// GetAccountID returns the value of AccountID.
+func (s *PlanComparisonAccountTotal) GetAccountID() uuid.UUID {
+	return s.AccountID
+}
+
+// GetAccountNumber returns the value of AccountNumber.
+func (s *PlanComparisonAccountTotal) GetAccountNumber() string {
+	return s.AccountNumber
+}
+
+// GetAccountName returns the value of AccountName.
+func (s *PlanComparisonAccountTotal) GetAccountName() string {
+	return s.AccountName
+}
+
+// GetAmount returns the value of Amount.
+func (s *PlanComparisonAccountTotal) GetAmount() Money {
+	return s.Amount
+}
+
+// GetCompareAmount returns the value of CompareAmount.
+func (s *PlanComparisonAccountTotal) GetCompareAmount() Money {
+	return s.CompareAmount
+}
+
+// GetDifference returns the value of Difference.
+func (s *PlanComparisonAccountTotal) GetDifference() Money {
+	return s.Difference
+}
+
+// SetAccountID sets the value of AccountID.
+func (s *PlanComparisonAccountTotal) SetAccountID(val uuid.UUID) {
+	s.AccountID = val
+}
+
+// SetAccountNumber sets the value of AccountNumber.
+func (s *PlanComparisonAccountTotal) SetAccountNumber(val string) {
+	s.AccountNumber = val
+}
+
+// SetAccountName sets the value of AccountName.
+func (s *PlanComparisonAccountTotal) SetAccountName(val string) {
+	s.AccountName = val
+}
+
+// SetAmount sets the value of Amount.
+func (s *PlanComparisonAccountTotal) SetAmount(val Money) {
+	s.Amount = val
+}
+
+// SetCompareAmount sets the value of CompareAmount.
+func (s *PlanComparisonAccountTotal) SetCompareAmount(val Money) {
+	s.CompareAmount = val
+}
+
+// SetDifference sets the value of Difference.
+func (s *PlanComparisonAccountTotal) SetDifference(val Money) {
+	s.Difference = val
+}
+
+// Two planning versions' totals (ADR-0050 §8, As built T93b): every row the filters select summed,
+// per account and overall, in the legal entity's local currency. Given on the first page only; absent
+// on later pages, and when the legal entity is not one the caller may act in or a plan category does
+// not exist.
+// Ref: #/components/schemas/PlanComparisonTotals
+type PlanComparisonTotals struct {
+	// The first version's lines summed.
+	Amount Money `json:"amount"`
+	// The compared version's lines summed.
+	CompareAmount Money `json:"compare_amount"`
+	// `compare_amount` less `amount`.
+	Difference Money `json:"difference"`
+	// Per account with a line in either version, in the order of `account_id`.
+	Accounts []PlanComparisonAccountTotal `json:"accounts"`
+}
+
+// GetAmount returns the value of Amount.
+func (s *PlanComparisonTotals) GetAmount() Money {
+	return s.Amount
+}
+
+// GetCompareAmount returns the value of CompareAmount.
+func (s *PlanComparisonTotals) GetCompareAmount() Money {
+	return s.CompareAmount
+}
+
+// GetDifference returns the value of Difference.
+func (s *PlanComparisonTotals) GetDifference() Money {
+	return s.Difference
+}
+
+// GetAccounts returns the value of Accounts.
+func (s *PlanComparisonTotals) GetAccounts() []PlanComparisonAccountTotal {
+	return s.Accounts
+}
+
+// SetAmount sets the value of Amount.
+func (s *PlanComparisonTotals) SetAmount(val Money) {
+	s.Amount = val
+}
+
+// SetCompareAmount sets the value of CompareAmount.
+func (s *PlanComparisonTotals) SetCompareAmount(val Money) {
+	s.CompareAmount = val
+}
+
+// SetDifference sets the value of Difference.
+func (s *PlanComparisonTotals) SetDifference(val Money) {
+	s.Difference = val
+}
+
+// SetAccounts sets the value of Accounts.
+func (s *PlanComparisonTotals) SetAccounts(val []PlanComparisonAccountTotal) {
+	s.Accounts = val
+}
+
 // A plan line (ADR-0050 §8): the amount planned in a category on a cost center or a profit center and
 // an account in a period.
 // Ref: #/components/schemas/PlanLine
@@ -109317,6 +109764,249 @@ func (s *ProfitCenterPlanActualPage) SetNextPageToken(val OptString) {
 }
 
 func (*ProfitCenterPlanActualPage) listProfitCenterPlanActualRes() {}
+
+// A profit center's plan line of an account and period in two planning versions (ADR-0050 §8, As
+// built T93b), in the legal entity's local currency, debit positive.
+// Ref: #/components/schemas/ProfitCenterPlanComparison
+type ProfitCenterPlanComparison struct {
+	// The plan category of the first version.
+	PlanCategoryID uuid.UUID `json:"plan_category_id"`
+	// The plan category of the version compared with it.
+	ComparePlanCategoryID uuid.UUID `json:"compare_plan_category_id"`
+	// The legal entity.
+	LegalEntityID uuid.UUID `json:"legal_entity_id"`
+	// The fiscal year.
+	FiscalYear int32 `json:"fiscal_year"`
+	// The period.
+	FiscalPeriod int32 `json:"fiscal_period"`
+	// The profit center.
+	ProfitCenterID uuid.UUID `json:"profit_center_id"`
+	// The profit center's code.
+	ProfitCenterCode string `json:"profit_center_code"`
+	// The profit center's name.
+	ProfitCenterName string `json:"profit_center_name"`
+	// The account.
+	AccountID uuid.UUID `json:"account_id"`
+	// The account's number.
+	AccountNumber string `json:"account_number"`
+	// The account's name.
+	AccountName string `json:"account_name"`
+	// The first version's line; zero when it has none.
+	Amount Money `json:"amount"`
+	// The compared version's line; zero when it has none.
+	CompareAmount Money `json:"compare_amount"`
+	// `compare_amount` less `amount`.
+	Difference Money `json:"difference"`
+	// The difference in percent of `amount`, two decimals, rounded half away from zero; absent when
+	// `amount` is zero.
+	DifferencePercent OptDecimal `json:"difference_percent"`
+	// The version without a line where only one has it: `plan_category` (the first) or
+	// `compare_plan_category`; absent when both have one. Open enumeration: clients must accept and
+	// preserve values not listed here; values may be added within /v1.
+	MissingIn OptString `json:"missing_in"`
+}
+
+// GetPlanCategoryID returns the value of PlanCategoryID.
+func (s *ProfitCenterPlanComparison) GetPlanCategoryID() uuid.UUID {
+	return s.PlanCategoryID
+}
+
+// GetComparePlanCategoryID returns the value of ComparePlanCategoryID.
+func (s *ProfitCenterPlanComparison) GetComparePlanCategoryID() uuid.UUID {
+	return s.ComparePlanCategoryID
+}
+
+// GetLegalEntityID returns the value of LegalEntityID.
+func (s *ProfitCenterPlanComparison) GetLegalEntityID() uuid.UUID {
+	return s.LegalEntityID
+}
+
+// GetFiscalYear returns the value of FiscalYear.
+func (s *ProfitCenterPlanComparison) GetFiscalYear() int32 {
+	return s.FiscalYear
+}
+
+// GetFiscalPeriod returns the value of FiscalPeriod.
+func (s *ProfitCenterPlanComparison) GetFiscalPeriod() int32 {
+	return s.FiscalPeriod
+}
+
+// GetProfitCenterID returns the value of ProfitCenterID.
+func (s *ProfitCenterPlanComparison) GetProfitCenterID() uuid.UUID {
+	return s.ProfitCenterID
+}
+
+// GetProfitCenterCode returns the value of ProfitCenterCode.
+func (s *ProfitCenterPlanComparison) GetProfitCenterCode() string {
+	return s.ProfitCenterCode
+}
+
+// GetProfitCenterName returns the value of ProfitCenterName.
+func (s *ProfitCenterPlanComparison) GetProfitCenterName() string {
+	return s.ProfitCenterName
+}
+
+// GetAccountID returns the value of AccountID.
+func (s *ProfitCenterPlanComparison) GetAccountID() uuid.UUID {
+	return s.AccountID
+}
+
+// GetAccountNumber returns the value of AccountNumber.
+func (s *ProfitCenterPlanComparison) GetAccountNumber() string {
+	return s.AccountNumber
+}
+
+// GetAccountName returns the value of AccountName.
+func (s *ProfitCenterPlanComparison) GetAccountName() string {
+	return s.AccountName
+}
+
+// GetAmount returns the value of Amount.
+func (s *ProfitCenterPlanComparison) GetAmount() Money {
+	return s.Amount
+}
+
+// GetCompareAmount returns the value of CompareAmount.
+func (s *ProfitCenterPlanComparison) GetCompareAmount() Money {
+	return s.CompareAmount
+}
+
+// GetDifference returns the value of Difference.
+func (s *ProfitCenterPlanComparison) GetDifference() Money {
+	return s.Difference
+}
+
+// GetDifferencePercent returns the value of DifferencePercent.
+func (s *ProfitCenterPlanComparison) GetDifferencePercent() OptDecimal {
+	return s.DifferencePercent
+}
+
+// GetMissingIn returns the value of MissingIn.
+func (s *ProfitCenterPlanComparison) GetMissingIn() OptString {
+	return s.MissingIn
+}
+
+// SetPlanCategoryID sets the value of PlanCategoryID.
+func (s *ProfitCenterPlanComparison) SetPlanCategoryID(val uuid.UUID) {
+	s.PlanCategoryID = val
+}
+
+// SetComparePlanCategoryID sets the value of ComparePlanCategoryID.
+func (s *ProfitCenterPlanComparison) SetComparePlanCategoryID(val uuid.UUID) {
+	s.ComparePlanCategoryID = val
+}
+
+// SetLegalEntityID sets the value of LegalEntityID.
+func (s *ProfitCenterPlanComparison) SetLegalEntityID(val uuid.UUID) {
+	s.LegalEntityID = val
+}
+
+// SetFiscalYear sets the value of FiscalYear.
+func (s *ProfitCenterPlanComparison) SetFiscalYear(val int32) {
+	s.FiscalYear = val
+}
+
+// SetFiscalPeriod sets the value of FiscalPeriod.
+func (s *ProfitCenterPlanComparison) SetFiscalPeriod(val int32) {
+	s.FiscalPeriod = val
+}
+
+// SetProfitCenterID sets the value of ProfitCenterID.
+func (s *ProfitCenterPlanComparison) SetProfitCenterID(val uuid.UUID) {
+	s.ProfitCenterID = val
+}
+
+// SetProfitCenterCode sets the value of ProfitCenterCode.
+func (s *ProfitCenterPlanComparison) SetProfitCenterCode(val string) {
+	s.ProfitCenterCode = val
+}
+
+// SetProfitCenterName sets the value of ProfitCenterName.
+func (s *ProfitCenterPlanComparison) SetProfitCenterName(val string) {
+	s.ProfitCenterName = val
+}
+
+// SetAccountID sets the value of AccountID.
+func (s *ProfitCenterPlanComparison) SetAccountID(val uuid.UUID) {
+	s.AccountID = val
+}
+
+// SetAccountNumber sets the value of AccountNumber.
+func (s *ProfitCenterPlanComparison) SetAccountNumber(val string) {
+	s.AccountNumber = val
+}
+
+// SetAccountName sets the value of AccountName.
+func (s *ProfitCenterPlanComparison) SetAccountName(val string) {
+	s.AccountName = val
+}
+
+// SetAmount sets the value of Amount.
+func (s *ProfitCenterPlanComparison) SetAmount(val Money) {
+	s.Amount = val
+}
+
+// SetCompareAmount sets the value of CompareAmount.
+func (s *ProfitCenterPlanComparison) SetCompareAmount(val Money) {
+	s.CompareAmount = val
+}
+
+// SetDifference sets the value of Difference.
+func (s *ProfitCenterPlanComparison) SetDifference(val Money) {
+	s.Difference = val
+}
+
+// SetDifferencePercent sets the value of DifferencePercent.
+func (s *ProfitCenterPlanComparison) SetDifferencePercent(val OptDecimal) {
+	s.DifferencePercent = val
+}
+
+// SetMissingIn sets the value of MissingIn.
+func (s *ProfitCenterPlanComparison) SetMissingIn(val OptString) {
+	s.MissingIn = val
+}
+
+// One page of two planning versions compared by profit center, the first with the totals.
+// Ref: #/components/schemas/ProfitCenterPlanComparisonPage
+type ProfitCenterPlanComparisonPage struct {
+	// The rows on this page.
+	Items  []ProfitCenterPlanComparison `json:"items"`
+	Totals OptPlanComparisonTotals      `json:"totals"`
+	// Opaque cursor for the next page; absent on the last page.
+	NextPageToken OptString `json:"next_page_token"`
+}
+
+// GetItems returns the value of Items.
+func (s *ProfitCenterPlanComparisonPage) GetItems() []ProfitCenterPlanComparison {
+	return s.Items
+}
+
+// GetTotals returns the value of Totals.
+func (s *ProfitCenterPlanComparisonPage) GetTotals() OptPlanComparisonTotals {
+	return s.Totals
+}
+
+// GetNextPageToken returns the value of NextPageToken.
+func (s *ProfitCenterPlanComparisonPage) GetNextPageToken() OptString {
+	return s.NextPageToken
+}
+
+// SetItems sets the value of Items.
+func (s *ProfitCenterPlanComparisonPage) SetItems(val []ProfitCenterPlanComparison) {
+	s.Items = val
+}
+
+// SetTotals sets the value of Totals.
+func (s *ProfitCenterPlanComparisonPage) SetTotals(val OptPlanComparisonTotals) {
+	s.Totals = val
+}
+
+// SetNextPageToken sets the value of NextPageToken.
+func (s *ProfitCenterPlanComparisonPage) SetNextPageToken(val OptString) {
+	s.NextPageToken = val
+}
+
+func (*ProfitCenterPlanComparisonPage) listProfitCenterPlanComparisonRes() {}
 
 // One page of a legal entity's net revenue by profitability segment (ADR-0075 §6), with the selection
 // and the totals on every page. It has no cost side, and says so.
@@ -138713,6 +139403,7 @@ func (*TooManyRequestsHeaders) listControlsRes()                                
 func (*TooManyRequestsHeaders) listCostCenterBalancesRes()                      {}
 func (*TooManyRequestsHeaders) listCostCenterPathsRes()                         {}
 func (*TooManyRequestsHeaders) listCostCenterPlanActualRes()                    {}
+func (*TooManyRequestsHeaders) listCostCenterPlanComparisonRes()                {}
 func (*TooManyRequestsHeaders) listCostCentersRes()                             {}
 func (*TooManyRequestsHeaders) listCountryPacksRes()                            {}
 func (*TooManyRequestsHeaders) listCreditLimitChangesRes()                      {}
@@ -138798,6 +139489,7 @@ func (*TooManyRequestsHeaders) listPrincipalsRes()                              
 func (*TooManyRequestsHeaders) listProfitCenterBalancesRes()                    {}
 func (*TooManyRequestsHeaders) listProfitCenterPathsRes()                       {}
 func (*TooManyRequestsHeaders) listProfitCenterPlanActualRes()                  {}
+func (*TooManyRequestsHeaders) listProfitCenterPlanComparisonRes()              {}
 func (*TooManyRequestsHeaders) listProfitCentersRes()                           {}
 func (*TooManyRequestsHeaders) listPromisesToPayRes()                           {}
 func (*TooManyRequestsHeaders) listPurchaseOrderChangesRes()                    {}
@@ -139761,6 +140453,7 @@ func (*UnauthorizedHeaders) listControlsRes()                                {}
 func (*UnauthorizedHeaders) listCostCenterBalancesRes()                      {}
 func (*UnauthorizedHeaders) listCostCenterPathsRes()                         {}
 func (*UnauthorizedHeaders) listCostCenterPlanActualRes()                    {}
+func (*UnauthorizedHeaders) listCostCenterPlanComparisonRes()                {}
 func (*UnauthorizedHeaders) listCostCentersRes()                             {}
 func (*UnauthorizedHeaders) listCountryPacksRes()                            {}
 func (*UnauthorizedHeaders) listCreditLimitChangesRes()                      {}
@@ -139846,6 +140539,7 @@ func (*UnauthorizedHeaders) listPrincipalsRes()                              {}
 func (*UnauthorizedHeaders) listProfitCenterBalancesRes()                    {}
 func (*UnauthorizedHeaders) listProfitCenterPathsRes()                       {}
 func (*UnauthorizedHeaders) listProfitCenterPlanActualRes()                  {}
+func (*UnauthorizedHeaders) listProfitCenterPlanComparisonRes()              {}
 func (*UnauthorizedHeaders) listProfitCentersRes()                           {}
 func (*UnauthorizedHeaders) listPromisesToPayRes()                           {}
 func (*UnauthorizedHeaders) listPurchaseOrderChangesRes()                    {}

@@ -4321,9 +4321,16 @@
         "c": []
        },
        {
+        "s": "D",
+        "t": "A controller compares two planning versions of a company and fiscal year line by line: per cost or profit center, account and period each version's amount, the difference and which version has no line, with totals per account and overall (GET /v1/cost-center-plan-comparison, GET /v1/profit-center-plan-comparison)",
+        "r": "T93b · docs/design/adr/0050-cost-and-profit-center-accounting.md §8 (As built, Two planning versions compared) · internal/controlling/plancompare.go · controlling.Endpoints.ListCostCenterPlanComparison, ListProfitCenterPlanComparison · planningagent.Reads · TestCostCenterPlanComparison, TestProfitCenterPlanComparison, TestPlanComparisonBeyondAnAmount, TestPlanComparisonDatabaseFailures, TestPlanComparisonPageSize, TestPlanComparisonBudget · walkthrough step_plan_version (plan_comparison) · 03-data-model §3.19 · 04-api-design",
+        "src": "split:T93a · adr:ADR-0050",
+        "c": []
+       },
+       {
         "s": "T",
-        "t": "later: planning version variants: planning on accounts without a center, top-down distribution and seasonal spreading, planning in quantities and drivers, approval of a version, comparison of two versions line by line, rolling forecasts, plan data loaded from a planning tool (after 1 December 2026: depth phase, not to be picked up before)",
-        "r": "docs/design/plan-breadth-week3.md §T93a, Later",
+        "t": "later: planning version variants: planning on accounts without a center, top-down distribution and seasonal spreading, planning in quantities and drivers, approval of a version, comparison of two versions across companies, fiscal years or in the group's currency, with actuals in the same read or by an account number range, an export of a comparison, rolling forecasts, plan data loaded from a planning tool (after 1 December 2026: depth phase, not to be picked up before)",
+        "r": "docs/design/plan-breadth-week3.md §T93a, Later · ADR-0050 §8 As built T93b",
         "src": "po:2026-11-10 · design:01 §1.2",
         "c": []
        }

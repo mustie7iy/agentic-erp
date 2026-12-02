@@ -1164,7 +1164,84 @@ As built in T56g (migration 000164):
   Walkthrough step 79 (`step_plan_version`). Not built (the plan's
   "Later"): planning on accounts without a center, top-down distribution,
   quantities and drivers scaled, approval of a version, comparison of two
-  versions, rolling forecasts, loads from a planning tool.
+  versions (T93b since), rolling forecasts, loads from a planning tool.
+- **Two planning versions compared** (T93b, one item of the plan's
+  "Later" for planning versions; no migration). `GET
+  /v1/cost-center-plan-comparison` and `GET
+  /v1/profit-center-plan-comparison` (`controlling.plan.read`,
+  `x-slo-class: report`; `plancompare.go`) compare two categories'
+  current plans of one company and fiscal year line by line: a row per
+  center, account and period with a current line in either version, each
+  version's amount (zero where it has none), the difference (the compared
+  version's less the first's), the difference in percent of the first's
+  and `missing_in`, the version without a line; the first page also gives
+  `totals`, per account and overall, of every row the filters select.
+  Decided by default, where the plan left a choice:
+  - *A version is a category's plan of a company and year*, as T93a
+    copies one, so the request names two categories (`plan_category_id`,
+    `compare_plan_category_id`), one `legal_entity_id` and one
+    `fiscal_year`. Versions of two companies or two currencies cannot be
+    asked for, so nothing refuses them: a category is the tenant's, and a
+    plan line has only its company's local currency (000164), so one
+    company is one currency. Two fiscal years are not compared either: a
+    period of another year is another month, and a version is made within
+    its year (T93a). Across companies, years or in the group's currency is
+    the remainder.
+  - *The same category twice* is 422
+    `controlling.plan_comparison_same_version` naming
+    `compare_plan_category_id`: a well-formed request whose answer would
+    hold no difference.
+  - *A row per period*, not summed over the periods as plan against
+    actual's rows are: the plan's lines are per period, and a version
+    changed in one month and not another shows where. The period filter
+    narrows them.
+  - *A line of zero is a line*: `missing_in` reads whether a version has
+    a current line, not its amount; a missing side's amount reads zero so
+    that the difference is always given.
+  - *The percent is plan against actual's*: the difference in percent of
+    the first version's amount by `money.PercentOf` (exact, two decimals,
+    half away from zero), absent when that amount is zero or missing. No
+    new rounding rule.
+  - *Totals on the first page only*, as the ledger reconciliation gives
+    its trial balances: summed over every row the filters select, not the
+    page's, per account in the order of its id and overall. An account's
+    sums are PostgreSQL's (numeric over the bigints, exact) read back as
+    an amount, so a sum beyond one fails the read (500) instead of
+    wrapping; the overall sums are `money.Sum`'s and every difference
+    `money.Diff`'s (`TestPlanComparisonBeyondAnAmount`).
+  - *Filters*: plan against actual's (a range of periods, a center or a
+    node of a hierarchy of the kind) and `account_id`, as the center
+    balances take one account. No read of the product filters by an
+    account number range, so none is invented here; a range is remainder.
+  - *By cost center and by profit center apart*, as plan against actual:
+    a category may plan an account on both kinds, and one set of rows or
+    totals would count it twice (ADR-0058 §9). Each kind reads only lines
+    whose other center is null (`plan_line_one_center` makes that every
+    line of the kind), so each version's first lines after a page's start
+    come from `plan_line_once` in its own order (both centers' columns,
+    then account and period) with the cursor as an index condition; the
+    two versions' are joined on the key (a full join of at most a page
+    and one more each), planned per call as plan against actual's are.
+  - *Who reads it*: only plan figures are read, so `controlling.plan.read`
+    alone, not the ledger's permission. A locked category reads as an open
+    one; locking guards writes. The planning agent's reads are a closed
+    list (ADR-0072) and gain both operations, with a line of its prompt;
+    the controlling agent reads no plan (its reads are the journal, the
+    centers and their balances) and the close agent reads plan against
+    actual for variance comments only: both unchanged. No write is added,
+    so no never list changes.
+  - *A budget test* (`TestPlanComparisonBudget`): plan against actual has
+    none, so the comparison's is the week 3 budget of a report read (p95
+    3 s, as the margin report's) among as many plan lines as plan against
+    actual's rows were measured at (2.4 million): two categories' plans of
+    ten years, each year 120,000 lines (100 cost centers, 100 accounts, 12
+    periods; more than twice what a copy may write), the first page of 500
+    rows with the totals and the page after it.
+  Walkthrough step 79 (`step_plan_version`, `plan_comparison`): a revised
+  budget, REV, with one line changed, one added and one left out,
+  compared with PLAN. Not built (remainder): comparison across companies,
+  fiscal years or in the group's currency, with actuals in the same read,
+  an account number range, an export.
 - **Not built:** a profit center's `locked` is not read
   by batches; agents' plan uploads as drafts (§12, T56j); a category's
   rename.

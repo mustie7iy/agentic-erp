@@ -4093,6 +4093,13 @@ which the ledger reads as its cost center (or profit center) report does
 (§3.7, exact at the read; by profit center on profit and loss accounts
 only, the segments summed).
 
+Two planning versions compared (`GET /v1/cost-center-plan-comparison`, `GET
+/v1/profit-center-plan-comparison`, T93b) store nothing either: the two
+categories' current lines of a company and year are joined on center,
+account and period, each version's first lines after the page's start read
+through `plan_line_once` in its key order, and the totals summed per
+account over every line selected.
+
 The margin report (`GET /v1/margin-report`, ADR-0075, T92b) stores
 nothing either: per profit center of a company, over a range of periods
 of a fiscal year, the revenue (credits less debits on the accounts of type
