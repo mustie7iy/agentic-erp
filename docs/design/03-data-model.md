@@ -7518,13 +7518,15 @@ erDiagram
     text customer_number
     uuid plant_id "tenancy"
     uuid storage_location_id "tenancy"
-    text status "created, goods_issued, goods_issue_reversed, closed_short"
+    text status "created, goods_issued, goods_issue_reversed, closed_short, cancelled"
     date goods_issue_date "once issued"
     uuid material_document_id "inventory: the 601, once issued"
     text currency "the costs', once issued"
     date goods_issue_reversal_date "once reversed (S2b3)"
     uuid reversal_material_document_id "inventory: the 602, once reversed"
     date closed_short_date "once closed short (S2b6)"
+    date cancelled_date "once cancelled (S2b7)"
+    text cancellation_reason "once cancelled (S2b7)"
     integer version }
   outbound_delivery_item { uuid outbound_delivery_id PK
     integer item_no PK
@@ -7761,6 +7763,23 @@ erDiagram
   the order goes back as a goods issue gives it back, by negated
   `sales.delivery_assignment` rows. The down refuses while a delivery is
   closed short.
+- S2b7 (migrations 000540, 000541; ADR-0083 As built S2b7): a delivery
+  cancelled. `shipping.outbound_delivery.status` takes `cancelled`
+  (`outbound_delivery_status_check`), with `cancelled_date`, the
+  company's date it was cancelled, and `cancellation_reason`, not white
+  space and at most 2000 characters
+  (`outbound_delivery_cancellation_reason_check`), exactly then
+  (`outbound_delivery_cancelled`); the application sets them once, while
+  the delivery is created (`outbound_delivery_issued_fixed`) and no
+  partial goods issue of it stands not reversed (the trigger
+  `outbound_delivery_cancelled_unissued`, which holds for the owner too).
+  Cancelled, it changes by its shipment alone, its items no more
+  (`outbound_delivery_item_issued_fixed`), and it takes no partial goods
+  issue (`outbound_delivery_partial_issue_open`) or proof of delivery
+  (`outbound_delivery_proof_issued`). It is never deleted. What it held
+  of the order goes back by negated `sales.delivery_assignment` rows, as
+  closing short gives it back. The down refuses while a delivery is
+  cancelled.
 - S1e3 (migration 000517; ADR-0082 As built S1e3): delivery tolerances.
   `procurement.purchase_order_item.under_delivery_pct`, a percentage from
   0 to 100 (`purchase_order_item_under_delivery_pct_check`), 0 for the

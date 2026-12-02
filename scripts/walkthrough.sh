@@ -16831,12 +16831,13 @@ step_outbound_delivery() {
 # not, and bills the order: both items, the brackets as issued. Then
 # S2b3: a goods issue reversed (goods_issue_reversal). Then S2b5: a
 # delivery issued in part, then in full (goods_issue_partial). Then S2b6:
-# a delivery issued in part closed short (goods_issue_short). Then S2b2:
+# a delivery issued in part closed short (goods_issue_short). Then S2b7:
+# a delivery nothing was issued of cancelled (goods_issue_cancel). Then S2b2:
 # cost of sales and margin by profitability segment (goods_issue_margin),
 # where the reversed goods issue's cost nets out. Last, S2f2 and S2g2: batches
 # and serial numbers issued and reversed (goods_issue_tracked).
 step_goods_issue() {
-  heading "Step 143 — Goods issue: the picked delivery's 601 takes the stock at the moving price and posts its value to the cost of goods sold; the order delivered by it and billed; once only; a stock item not confirmed by hand; cost of sales and margin by profitability segment; a delivery of 10 issued as 6 and 4, the first bill taking the 6; a delivery of 5 issued 3 and closed short, the 2 open on the order again; a batch-managed and a serial-managed material issued naming the batch and the serial number, the latter reversed"
+  heading "Step 143 — Goods issue: the picked delivery's 601 takes the stock at the moving price and posts its value to the cost of goods sold; the order delivered by it and billed; once only; a stock item not confirmed by hand; cost of sales and margin by profitability segment; a delivery of 10 issued as 6 and 4, the first bill taking the 6; a delivery of 5 issued 3 and closed short, the 2 open on the order again; a delivery nothing was issued of cancelled with a reason, the order delivered by a new one, whose cancellation after its goods issue is refused; a batch-managed and a serial-managed material issued naming the batch and the serial number, the latter reversed"
   local before after doc cost day
   [ -n "$DELIVERY" ] || fail "step 142's delivery is not there"
   accounts
@@ -16882,6 +16883,7 @@ step_goods_issue() {
   goods_issue_reversal
   goods_issue_partial
   goods_issue_short
+  goods_issue_cancel
   goods_issue_margin
   goods_issue_tracked
   passed
@@ -17020,6 +17022,70 @@ goods_issue_short() {
   api 201 '"billing document \(.document_number): \([.items[] | "\(.quantity.value) \(.quantity.unit)"] | join(", "))"' createBillingDocument -body "{\"sales_order_id\": \"$order\"}"
   expect "the items billed" "$(field '[.items[] | "\(.quantity.value) \(.quantity.unit)"] | join(", ")')" "3 EA"
   ISSUED_COST=$(jq -rn --arg a "$ISSUED_COST" --arg i "$issued" '(($a | tonumber) * 100 + ($i | tonumber) * 100) | round / 100')
+}
+
+# goods_issue_cancel is S2b7's part of step_goods_issue (ADR-0083 As
+# built S2b7): Sally sells Northwind 2 brackets; Wade delivers and picks
+# both, but Northwind asks for them on next week's truck instead, so he
+# cancels the delivery with the reason before anything is issued (SAP's
+# delivery deleted, VL02N, from memory): nothing is posted and no stock
+# moves; the delivery is kept, cancelled with its reason, and takes no
+# goods issue; the 2 are open on the order again. A new delivery takes
+# them and is issued; its cancellation is then refused. Sally bills the
+# 2, whose cost counts in the bracket's cost of sales (goods_issue_margin).
+goods_issue_cancel() {
+  local order delivery tag sales stock cost
+  as sally
+  sales=$(account 4000)
+  say "Sally sells Northwind 2 brackets from the Toronto plant; Wade delivers and picks both (S2b7):"
+  QUIET=1 api 201 '' createSalesOrder -body "{\"legal_entity_id\": \"$LE\", \"customer_id\": \"$CUSTOMER\", \"currency\": \"CAD\", \"plant_id\": \"$PLANT\",
+    \"items\": [{\"material_id\": \"$MATERIAL\", \"quantity\": {\"value\": \"2\", \"unit\": \"EA\"},
+    \"unit_price\": {\"amount\": \"12.00\", \"currency\": \"CAD\"}, \"account_id\": \"$sales\", \"tax_code\": \"GO5\"}]}"
+  order=$(field .id)
+  QUIET=1 api 200 '' confirmSalesOrder -p "id=$order" -if-match "$ETAG"
+  if [ "$(field .credit_block)" = blocked ]; then
+    tag=$ETAG
+    as ruth
+    QUIET=1 api 200 '' releaseSalesOrderCreditBlock -p "id=$order" -if-match "$tag"
+  fi
+  as wade
+  QUIET=1 api 201 '' createOutboundDelivery -body "{\"sales_order_id\": \"$order\", \"plant_id\": \"$PLANT\", \"storage_location_id\": \"$MAIN_STORE\"}"
+  delivery=$(field .id)
+  QUIET=1 api 200 '' pickOutboundDelivery -p "id=$delivery" -if-match "$ETAG" -body '{"items": [{"item_no": 1, "quantity": {"value": "2", "unit": "EA"}}]}'
+  tag=$ETAG
+  QUIET=1 api 200 '' listStock -p "material_id=$MATERIAL"
+  stock=$(field '[.items[] | "\(.storage_location_code) \(.quantity.value)"] | join(", ")')
+  say "Northwind asks for the 2 on next week's truck instead: Wade cancels the delivery before anything is issued (SAP"
+  say "VL02N, the delivery deleted, from memory). It is kept, cancelled with the reason; nothing is posted:"
+  api 200 '"outbound delivery \(.number): \(.status) on \(.cancelled_date), reason \(.cancellation_reason); \(.items[0].open_quantity.value) \(.items[0].open_quantity.unit) open, goods issue \(.material_document_number // "none")"' \
+    cancelOutboundDelivery -p "id=$delivery" -if-match "$tag" -body '{"reason": "Northwind takes the 2 on next week'"'"'s truck"}'
+  expect "the delivery" "$(field '"\(.status) \(.cancelled_date) \(.items[0].open_quantity.value) \(.material_document_id)"')" "cancelled $(company_day) 0 null"
+  tag=$ETAG
+  QUIET=1 api 200 '' listStock -p "material_id=$MATERIAL"
+  expect "the bracket's stock" "$(field '[.items[] | "\(.storage_location_code) \(.quantity.value)"] | join(", ")')" "$stock"
+  say "A cancelled delivery takes no goods issue:"
+  refused 409 shipping.cancelled postOutboundDeliveryGoodsIssue -p "id=$delivery" -if-match "$tag"
+  QUIET=1 api 200 '' listOutboundDeliveries -p "sales_order_id=$order" -p "status=created"
+  expect "the order's open deliveries" "$(field '.items | length')" 0
+  as sally
+  say "The 2 are open on the order again:"
+  QUIET=1 api 200 '' getSalesOrder -p "id=$order"
+  expect "the order's bracket" "$(field '.items[0] | "\(.quantity.value) ordered, \(.delivered_quantity.value) delivered, \(.in_delivery_quantity.value) in delivery"')" \
+    "2 ordered, 0 delivered, 0 in delivery"
+  as wade
+  say "Next week a new delivery takes the 2, picked and issued:"
+  QUIET=1 api 201 '' createOutboundDelivery -body "{\"sales_order_id\": \"$order\", \"plant_id\": \"$PLANT\", \"storage_location_id\": \"$MAIN_STORE\"}"
+  delivery=$(field .id)
+  expect "the new delivery's quantity" "$(field '.items[0].quantity.value')" 2
+  QUIET=1 api 200 '' pickOutboundDelivery -p "id=$delivery" -if-match "$ETAG" -body '{"items": [{"item_no": 1, "quantity": {"value": "2", "unit": "EA"}}]}'
+  api 200 '"outbound delivery \(.number): \(.status), material document \(.material_document_number)"' postOutboundDeliveryGoodsIssue -p "id=$delivery" -if-match "$ETAG"
+  cost=$(field .cost_of_goods_sold.amount)
+  say "Once issued, it is not cancelled: its goods issue is reversed instead:"
+  refused 409 shipping.goods_issued cancelOutboundDelivery -p "id=$delivery" -if-match "$ETAG" -body '{"reason": "Too late"}'
+  as sally
+  api 201 '"billing document \(.document_number): \([.items[] | "\(.quantity.value) \(.quantity.unit)"] | join(", "))"' createBillingDocument -body "{\"sales_order_id\": \"$order\"}"
+  expect "the items billed" "$(field '[.items[] | "\(.quantity.value) \(.quantity.unit)"] | join(", ")')" "2 EA"
+  ISSUED_COST=$(jq -rn --arg a "$ISSUED_COST" --arg c "$cost" '(($a | tonumber) * 100 + ($c | tonumber) * 100) | round / 100')
 }
 
 # goods_issue_proof is S2a2's part of goods_issue_partial (ADR-0083 As

@@ -6399,8 +6399,8 @@
      },
      {
       "s": "T",
-      "t": "later: goods issue variants: picking by wave or bin, a warehouse system's partial goods issue and its closing a delivery short, closing short with a reason for the shortfall, a delivery nothing was issued of cancelled or deleted (after the plan's slices; product owner 2026-11-17; the goods issue reversal split off as S2b3, the partial goods issue as S2b5, closing a delivery short as S2b6)",
-      "r": "docs/design/plan-supply-chain.md §S2b, Later; §S2b5; §S2b6, Later",
+      "t": "later: goods issue variants: picking by wave or bin, a warehouse system's partial goods issue and its closing a delivery short or cancelling it, closing short with a reason for the shortfall, a delivery nothing was issued of deleted, a delivery cancelled with its order, a configured list of cancellation reasons (after the plan's slices; product owner 2026-11-17; the goods issue reversal split off as S2b3, the partial goods issue as S2b5, closing a delivery short as S2b6, cancelling a delivery nothing stands issued of as S2b7)",
+      "r": "docs/design/plan-supply-chain.md §S2b, Later; §S2b5; §S2b6, Later; §S2b7, Later",
       "src": "baseline",
       "c": []
      },
@@ -6408,6 +6408,13 @@
       "s": "D",
       "t": "A warehouse clerk closes short an outbound delivery its partial goods issues issued in part, with nothing picked left to issue: it ends closed_short on the company's date at what was issued, nothing posted and no stock moved, and what it held is open on the sales order again as a goods issue gives back what is not picked; billing bills what was issued; refused for a delivery nothing is issued of and one with picked quantity not issued; closed, it changes no more but for its shipment, its partial goods issues' reversals and its proof of delivery",
       "r": "S2b6 · docs/design/plan-supply-chain.md §S2b6 · ADR-0083 As built S2b6 · db/migrations/000528, 000529 · shipping.outbound_delivery.closed_short_date, status closed_short · outbound_delivery_closed_short, outbound_delivery_proof_issued (widened) · closeOutboundDeliveryShort · OutboundDelivery.closed_short_date · OutboundDeliveryChanged.closed_short_date · shipping.closed_short, shipping.nothing_issued, shipping.picked_not_issued · sales.Endpoints.CloseShort, sales.ShortClosure · demandagent never list · TestCloseShort, TestCloseShortOfOneItem, TestCloseShortRefusals, TestCloseShortProofOfDelivery, TestCloseShortDatabaseFailures, TestDeliveryClosedShortRules, TestDeliveryClosedShortDownRefused · walkthrough step_goods_issue (goods_issue_short, step 143)",
+      "src": "po:2026-11-17 · adr:ADR-0083",
+      "c": []
+     },
+     {
+      "s": "D",
+      "t": "A warehouse clerk cancels an outbound delivery of which nothing stands issued (no goods issue, every partial goods issue reversed), with a reason: it is kept, cancelled on the company's date with the reason, nothing posted and no stock moved, and what it held is open on the sales order again as closing short gives it back, its confirmation and schedule lines unchanged; refused when something stands issued, when goods-issued, reversed, closed short or cancelled; cancelled, it changes no more but for its shipment, and the open deliveries' list leaves it out",
+      "r": "S2b7 · docs/design/plan-supply-chain.md §S2b7 · ADR-0083 As built S2b7 · db/migrations/000540, 000541 · shipping.outbound_delivery.cancelled_date, cancellation_reason, status cancelled · outbound_delivery_cancelled, outbound_delivery_cancellation_reason_check, outbound_delivery_cancelled_unissued · cancelOutboundDelivery · OutboundDelivery.cancelled_date, cancellation_reason · OutboundDeliveryChanged.cancelled_date, cancellation_reason · shipping.cancelled, shipping.partly_issued · sales.Endpoints.CancelDelivery, sales.DeliveryCancellation · demandagent never list · TestCancel, TestCancelAfterPartialGoodsIssues, TestCancelRefusals, TestCancelRacesGoodsIssue, TestCancelDatabaseFailures, TestDeliveryCancellationRules, TestDeliveryCancellationDownRefused · walkthrough step_goods_issue (goods_issue_cancel, step 143)",
       "src": "po:2026-11-17 · adr:ADR-0083",
       "c": []
      },
