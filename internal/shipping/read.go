@@ -40,6 +40,7 @@ const deliverySelect = `SELECT d.id, d.legal_entity_id, d.fiscal_year, d.number,
 		d.trade_compliance_status, d.trade_compliance_reason, d.trade_compliance_screened_at, d.trade_compliance_released_by,
 		d.trade_compliance_released_by_name, d.trade_compliance_released_at,
 		d.goods_issue_reversal_date, d.reversal_material_document_id, d.reversal_material_document_number, d.closed_short_date,
+		d.cancelled_date, d.cancellation_reason,
 		(SELECT json_agg(json_build_object('issue_no', p.issue_no, 'date', to_char(p.goods_issue_date, 'YYYY-MM-DD"T00:00:00Z"'),
 			'material_document_id', p.material_document_id, 'material_document_number', p.material_document_number, 'currency', p.currency,
 			'exponent', (SELECT c.exponent FROM ref.currency c WHERE c.code = p.currency),
@@ -77,7 +78,7 @@ func scanDelivery(row pgx.Row) (Delivery, error) {
 		&d.Version, &d.CreatedAt,
 		&d.CreatedBy, &d.UpdatedAt, &d.UpdatedBy, &number, &carrier, &freight, &currency, &exp, &recorded,
 		&tradeStatus, &tc.ReasonCode, &tc.ScreenedAt, &tc.ReleasedBy, &tc.ReleasedByName, &tc.ReleasedAt,
-		&reversed, &reversal, &reversalNumber, &d.ClosedShortDate, &d.PartialIssues, &d.Proof)
+		&reversed, &reversal, &reversalNumber, &d.ClosedShortDate, &d.CancelledDate, &d.CancellationReason, &d.PartialIssues, &d.Proof)
 	if err == nil && number != nil { // outbound_delivery_shipment: all five or none
 		d.Shipment = &Shipment{Number: *number, Carrier: *carrier, Freight: *freight, Currency: *currency, Exponent: exp, RecordedAt: *recorded}
 	}
@@ -217,7 +218,8 @@ func (e *Endpoints) record(ctx context.Context, action string, d Delivery, detai
 		"picking_status": d.PickingStatus(), "goods_issue_date": issued, "material_document_id": d.MaterialDocumentID,
 		"material_document_number": d.MaterialDocumentNumber, "items": items, "shipment": shipmentEvent(d.Shipment),
 		"trade_compliance": tradeEvent(d.TradeCompliance), "goods_issue_reversal": reversalEvent(d.Reversal), "partial_goods_issues": partialEvent(d),
-		"proof_of_delivery": proofEvent(d), "closed_short_date": closed, "version": d.Version}
+		"proof_of_delivery": proofEvent(d), "closed_short_date": closed, "cancelled_date": dayOf(d.CancelledDate),
+		"cancellation_reason": d.CancellationReason, "version": d.Version}
 	audited := map[string]any{"number": d.Number, "sales_order_id": d.OrderID, "sales_order_number": d.OrderNumber, "status": d.Status,
 		"picking_status": d.PickingStatus(), "items": items}
 	for k, v := range detail {
@@ -254,7 +256,8 @@ func issueLinesEvent(it Item) []map[string]any {
 
 // openQuantity is what the delivery holds of the item's order item for a
 // goods issue: what its partial goods issues did not take while it is
-// created, nothing once its goods issue is posted.
+// created, nothing once its goods issue is posted, it is closed short or
+// it is cancelled.
 func (d Delivery) openQuantity(it Item) string {
 	if d.Status != Created {
 		return "0"

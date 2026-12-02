@@ -7172,7 +7172,7 @@ components:
         plant_code: {type: string, description: "The plant's code."}
         storage_location_id: {$ref: '#/components/schemas/Uuid', description: 'The storage location it ships from: `tenancy.org_unit.id`.'}
         storage_location_code: {type: string, description: "The storage location's code."}
-        status: {type: string, description: 'Open enum: created, goods_issued, goods_issue_reversed, closed_short.'}
+        status: {type: string, description: 'Open enum: created, goods_issued, goods_issue_reversed, closed_short, cancelled.'}
         picking_status: {type: string, description: 'Open enum: not_picked, partly_picked, picked.'}
         goods_issue_date:
           description: "The company's date its goods issue was posted on; null before."
@@ -7284,6 +7284,14 @@ components:
           oneOf:
             - $ref: '#/components/schemas/Date'
             - type: 'null'
+        cancelled_date:
+          description: "The company's date it was cancelled on (S2b7; ADR-0083 As built S2b7): nothing of it stood issued and what it held is open on the order again; null while it is not. Not required (ADR-0041)."
+          oneOf:
+            - $ref: '#/components/schemas/Date'
+            - type: 'null'
+        cancellation_reason:
+          description: "Why it was cancelled, as the person who cancelled it gave it (S2b7); null with `cancelled_date`. Not required (ADR-0041)."
+          type: [string, 'null']
         goods_issue_reversal:
           description: "Once its goods issue is reversed (S2b3; ADR-0083 As built S2b3): the company's `date` it was reversed on and the reversal's material document (602) by `material_document_id` and `material_document_number`; null before. Not required (ADR-0041)."
           oneOf:

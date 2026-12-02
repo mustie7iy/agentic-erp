@@ -19,8 +19,8 @@ import (
 // What outbound deliveries hold of a sales order (ADR-0083 §4): the
 // shipping context takes quantities of an order's items into a delivery
 // (Ship) and, at its goods issue, gives them back and delivers what it
-// issued (S2b1), or, closing it short, gives back what it still holds
-// (CloseShort, S2b6). Sales keeps them as assignments
+// issued (S2b1), or, closing it short or cancelling it, gives back what
+// it still holds (CloseShort, S2b6; CancelDelivery, S2b7). Sales keeps them as assignments
 // (sales.delivery_assignment), which the database adds to each item's
 // in_delivery_quantity, so an order change, an item's removal and the
 // order's cancellation are judged on them as on what is delivered.
@@ -303,6 +303,27 @@ type ShortClosure struct {
 // the delivery's row lock taken before the order's, as the goods issue
 // takes them.
 func (e *Endpoints) CloseShort(ctx context.Context, in ShortClosure) error {
+	return giveBack(ctx, in, "sales.sales_order.close_delivery_short", "closed short")
+}
+
+// DeliveryCancellation is an outbound delivery cancelled as sales records
+// it (S2b7; ADR-0083 As built S2b7): as a delivery closed short, what it
+// held of each order item, which goes back to the order.
+type DeliveryCancellation = ShortClosure
+
+// CancelDelivery gives back to the order what a cancelled outbound
+// delivery held of its items (S2b7), as CloseShort gives back what one
+// closed short held, its audit record naming the cancellation. Shipping
+// cancels a delivery once, nothing of it issued, under the delivery's row
+// lock taken before the order's.
+func (e *Endpoints) CancelDelivery(ctx context.Context, in DeliveryCancellation) error {
+	return giveBack(ctx, in, "sales.sales_order.cancel_delivery", "cancelled")
+}
+
+// giveBack writes, under the order's row lock, an assignment per item
+// negating what the delivery held, and its audit record (action), saying
+// how the delivery ended (how) should it fail.
+func giveBack(ctx context.Context, in ShortClosure, action, how string) error {
 	tx, p, err := reqctx.Request(ctx)
 	if err != nil {
 		return err
@@ -316,8 +337,8 @@ func (e *Endpoints) CloseShort(ctx context.Context, in ShortClosure) error {
 	}
 	detail := map[string]any{"document_number": o.DocumentNumber, "outbound_delivery_id": in.DeliveryID, "outbound_delivery_number": in.DeliveryNumber,
 		"items": shippedDetail(o, in.Items)}
-	if err := audit.Record(ctx, "sales.sales_order.close_delivery_short", "sales.sales_order", o.ID, detail); err != nil {
-		return fmt.Errorf("sales: record outbound delivery %s of sales order %s closed short: %w", in.DeliveryNumber, o.ID, err)
+	if err := audit.Record(ctx, action, "sales.sales_order", o.ID, detail); err != nil {
+		return fmt.Errorf("sales: record outbound delivery %s of sales order %s %s: %w", in.DeliveryNumber, o.ID, how, err)
 	}
 	return nil
 }

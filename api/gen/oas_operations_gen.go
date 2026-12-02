@@ -40,6 +40,7 @@ const (
 	CancelDunningRunOperation                            OperationName = "CancelDunningRun"
 	CancelMemoRecordOperation                            OperationName = "CancelMemoRecord"
 	CancelOperationOperation                             OperationName = "CancelOperation"
+	CancelOutboundDeliveryOperation                      OperationName = "CancelOutboundDelivery"
 	CancelParkedJournalEntryOperation                    OperationName = "CancelParkedJournalEntry"
 	CancelPurchaseOrderOperation                         OperationName = "CancelPurchaseOrder"
 	CancelPurchaseOrderChangeOperation                   OperationName = "CancelPurchaseOrderChange"

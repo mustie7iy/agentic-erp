@@ -137,6 +137,10 @@ type CancelOperationRes interface {
 	cancelOperationRes()
 }
 
+type CancelOutboundDeliveryRes interface {
+	cancelOutboundDeliveryRes()
+}
+
 type CancelParkedJournalEntryRes interface {
 	cancelParkedJournalEntryRes()
 }

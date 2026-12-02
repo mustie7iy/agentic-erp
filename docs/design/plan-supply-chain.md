@@ -1222,6 +1222,47 @@ not picked (S2b1). Billing bills what the partial goods issues issued.
   and 000529, walkthrough step 143 (`goods_issue_short`); batch 106S's
   cross-lane tests in its integration bullet.
 
+#### S2b7 Cancelling a delivery nothing was issued of
+
+One item of the leaf "later: goods issue variants" left by S2b6 (lane
+delcancel, 2026-12-01); what is left of it stays a leaf: picking by wave
+or bin, a warehouse system's partial goods issue and its closing short or
+cancellation, a reason for the shortfall, a delivery deleted, a delivery
+cancelled with its order.
+
+**Capability.** A warehouse clerk cancels a delivery of which nothing
+stands issued (created by mistake, or the customer wants it later), with
+a reason: it is kept, cancelled, and what it held is open on the order
+again for another delivery. Nothing is posted and no stock moves.
+
+- **Adds:** `POST /v1/outbound-deliveries/{id}:cancel` (`If-Match`, a
+  reason, the goods issue's permission, human-only); the delivery's
+  status `cancelled`, `cancelled_date` and `cancellation_reason`, also on
+  OutboundDeliveryChanged; the columns and the trigger
+  `outbound_delivery_cancelled_unissued` (migrations 000547, 000548);
+  sales' `Endpoints.CancelDelivery`, giving back what the delivery held
+  under the order's lock; the problem codes `shipping.cancelled` and
+  `shipping.partly_issued`.
+- **Decided by default (ADR-0083 As built S2b7):** "nothing issued" is a
+  created delivery with no partial goods issue not reversed; one whose
+  goods issue is reversed gave its quantities back then and is not
+  cancelled; a free-text reason (deliveries have no reason list); the
+  delivery kept, never deleted; picked quantities kept as recorded
+  (picking reserves nothing); the confirmation and schedule lines
+  unchanged; once cancelled it changes no more but for its shipment.
+- **Walkthrough:** `step_goods_issue` (`goods_issue_cancel`): a delivery
+  of 2 brackets picked and cancelled with a reason, nothing posted, the 2
+  open on the order again; a new delivery takes and issues them, and its
+  cancellation is refused.
+- **Acceptance:** the delivery cancels once, with its reason; no stock or
+  posting changes; the order item's quantity in delivery falls by what
+  the delivery held and is open again; every later operation of it is
+  refused; a delivery with something issued is refused.
+- **Later:** deleting a delivery; a warehouse system's cancellation;
+  cancelling a delivery with its order; a configured list of reasons.
+- **As built** (2026-12-01): ADR-0083 As built S2b7, migrations 000547
+  and 000548, walkthrough step 143 (`goods_issue_cancel`).
+
 #### S2a2 Proof of delivery confirmed by a person
 
 One item of the leaf "later: delivery variants" (lane podproof,
