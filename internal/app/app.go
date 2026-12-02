@@ -337,7 +337,8 @@ func New(cfg Config) (http.Handler, error) {
 func Controlling(cfg Config) *controlling.Endpoints {
 	return &controlling.Endpoints{Pages: cfg.Pages, LegalEntities: tenancy.Directory{}, Ledger: ledger.AssignmentBalances{},
 		Settings: configuration.Settings{}, Now: cfg.Now, Postings: controllingPostings(), Calendar: calendar(), Sales: sales.Orders{},
-		Partners: partner.Payees{}, Runs: runOperations{kind: controlling.KindSettle}, Reversals: runOperations{kind: controlling.KindReverseSettlement}}
+		Partners: partner.Payees{}, Runs: runOperations{kind: controlling.KindSettle}, Reversals: runOperations{kind: controlling.KindReverseSettlement},
+		Numbers: configuration.Numbers{}}
 }
 
 // taxFiling is the tax filing context as the API wires it.

@@ -41,6 +41,7 @@ var RefusalsAudited = map[string]audit.Entry{
 	"postIntercompanyGoodsIssue":       {Action: "procurement.purchase_order.goods_issue", ObjectType: "procurement.purchase_order"},
 	"confirmSalesOrder":                {Action: "sales.sales_order.confirm", ObjectType: "sales.sales_order"},
 	"releaseSalesOrderCreditBlock":     {Action: "sales.sales_order.release_credit_block", ObjectType: "sales.sales_order"},
+	"rejectSalesOrderCreditBlock":      {Action: "sales.sales_order.reject_credit_block", ObjectType: "sales.sales_order"},
 	"changeSalesOrder":                 {Action: "sales.sales_order.change", ObjectType: "sales.sales_order"},
 	"cancelSalesOrder":                 {Action: "sales.sales_order.cancel", ObjectType: "sales.sales_order"},
 	"confirmSalesDelivery":             {Action: "sales.delivery.confirm", ObjectType: "sales.sales_order"},

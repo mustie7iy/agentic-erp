@@ -113,6 +113,7 @@ func (v *validator) sections(c *Config) {
 	v.packs(c)
 	v.calendars(c)
 	v.controlling(c)
+	v.internalOrderTypes(c)
 	v.cash(c)
 	v.assetClasses(c)
 	v.closeTemplate(c)

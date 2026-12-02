@@ -28,6 +28,21 @@ func Ptr[T any](o interface{ Get() (T, bool) }) *T {
 	return nil
 }
 
+// MeOrID is the principal an optional `me`-or-id query parameter names
+// (a close task's assignee, a customer's collector): nil when it was
+// absent, me for "me", the id otherwise. The contract's pattern admits
+// "me" or a uuid alone, so the value parses.
+func MeOrID(o gen.OptString, me uuid.UUID) *uuid.UUID {
+	v, ok := o.Get()
+	if !ok {
+		return nil
+	}
+	if v != "me" {
+		me = uuid.MustParse(v)
+	}
+	return &me
+}
+
 // SamePtr tells whether two optional values are the same: both absent, or
 // both present and equal.
 func SamePtr[T comparable](a, b *T) bool {

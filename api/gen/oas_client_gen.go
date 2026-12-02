@@ -1671,6 +1671,25 @@ type Invoker interface {
 	//
 	// POST /v1/clearings
 	CreateClearing(ctx context.Context, request *ClearingCreate, params CreateClearingParams) (CreateClearingRes, error)
+	// CreateCollectorAssignment invokes createCollectorAssignment operation.
+	//
+	// Assigns a customer of a company to a collector (ADR-0065 As built, T76j), who works it on the
+	// company's collection worklist (`getCollectionWorklist?collector=`). The company is one the caller
+	// may act in (422 `request.reference_not_found` naming `legal_entity_id`); the customer a business
+	// partner of the tenant (422 `request.reference_not_found` naming `customer_id`); the collector an
+	// active person of the tenant who may act in the company and may use `collections.worklist.write`,
+	// with which a collector records promises to pay and contacts (422 `collections.collector_invalid`
+	// naming `collector_id`, its message saying which: not an agent, a service, a blocked or an unknown
+	// principal, nor a person without the company's access or the permission). A customer has one
+	// collector per company at a time: while an assignment of it is `active` another is refused (409
+	// `collections.customer_assigned`, whether it comes after the first or races it), and the one in force
+	// is removed first (`removeCollectorAssignment`). The assignment is created `active`. It posts
+	// nothing, changes nothing on the customer and publishes no event; the collector is kept by id alone.
+	// Audited. A retry with the same `Idempotency-Key` answers the assignment made. Human-only
+	// (`x-agent: false`).
+	//
+	// POST /v1/collector-assignments
+	CreateCollectorAssignment(ctx context.Context, request *CollectorAssignmentCreate, params CreateCollectorAssignmentParams) (CreateCollectorAssignmentRes, error)
 	// CreateCompanyAccess invokes createCompanyAccess operation.
 	//
 	// Allows a principal to act in a legal entity for a period.
@@ -2366,9 +2385,22 @@ type Invoker interface {
 	// in the legal entity (409 `controlling.internal_order_exists`). The responsible cost center must be
 	// an active cost center of the legal entity (422 `controlling.internal_order_cost_center_invalid`,
 	// whose field error's code says why: `unknown`, `not_in_company`, `not_active`). A legal entity the
-	// caller cannot act in is answered as missing (422 `request.reference_not_found`). Created directly by
-	// permission, with no approval request. Audited, and published as InternalOrderChanged. Agents may not
-	// create one.
+	// caller cannot act in is answered as missing (422 `request.reference_not_found`). An order may name
+	// one of its company's internal order types (`order_type`, the configuration's
+	// `companies[].internal_order_types`, T60q; 422 `controlling.internal_order_type_unknown` otherwise),
+	// which numbers it from the type's number range in the fiscal year of the company's date today: an
+	// internally numbered type draws the code from the range, so none may be given; an externally numbered
+	// type takes the code given, which must be one the range can issue, its prefix and a number from its
+	// first to its last without a leading zero (422 `controlling.internal_order_code_invalid`, whose field
+	// error's code says why: `required`, `internally_numbered`, `outside_range`). A code given, with an
+	// externally numbered type or none, is never one that a number range of the legal entity's internally
+	// numbered types can draw in any fiscal year (the same problem, code `internally_numbered_range`), and
+	// a draw passes over a code an order already holds. Without a range for that fiscal year it is 422
+	// `config.no_number_range`, and an exhausted range is 409 `config.number_range_exhausted`; a date in
+	// no fiscal year of the company is 422 `ledger.no_fiscal_period`, and a tenant without a configuration
+	// 409 `config.not_bootstrapped`. Without a type, the code is required, as before types existed,
+	// whether or not the company has types. Created directly by permission, with no approval request.
+	// Audited, and published as InternalOrderChanged. Agents may not create one.
 	//
 	// POST /v1/internal-orders
 	CreateInternalOrder(ctx context.Context, request *InternalOrderCreate, params CreateInternalOrderParams) (CreateInternalOrderRes, error)
@@ -4533,23 +4565,28 @@ type Invoker interface {
 	// T86b): a disputed item stays open and overdue, so the order and the totals are as without the cases.
 	// Each customer also shows its promises to pay as they stand on the key date (T76f): what its open
 	// promises promise (`promised_amount`), how many they are, the earliest promised date among them, and
-	// how many of its promises are broken, and its last contact (when, its outcome and its resubmission
-	// date; T76g); a customer whose last contact's resubmission date is after the key date is not listed
-	// until then, and is counted in `resubmission_count` and `resubmission_overdue_amount` instead. A
-	// promise is open on the key date when its `promised_date` is on or after it and it is not kept (its
-	// items no longer open add up to less than the promised amount), broken when its date is before it and
-	// it is not kept. An item is overdue as a dunning run counts it: the customer owes it (a debit) and
-	// the key date is past its net due date, which is that of the payment terms it was posted with or, for
-	// an item posted without payment terms (a manual or migrated entry's), its document date; an item due
-	// on the key date is not overdue, so an item without terms is overdue from the day after its document
-	// date, and credit items reduce no overdue amount. A customer with nothing overdue is not listed,
-	// whatever it owes. The worklist is computed at the read from one database state (a repeatable-read
-	// snapshot) and stores nothing: the items are the ones open now on the company's customer
-	// reconciliation accounts in the leading ledger, whoever posted them, and the key date only counts
-	// what is overdue. Amounts are in the company's currency, as the items were booked. `customer_count`,
-	// `open_amount`, `overdue_amount`, `disputed_amount`, `open_dispute_cases` and `promised_amount` at
-	// the top are the totals of every customer listed, not of the page. Paged by cursor in the worklist's
-	// order; a page token is bound to the company and key date. Each page is computed anew and continues
+	// how many of its promises are broken, its last contact (when, its outcome and its resubmission date;
+	// T76g), and the collector it is assigned to in the company, by id and name, with whether that
+	// collector may still work the worklist (`collector_active`; T76j; a customer stays assigned to a
+	// collector deactivated since, flagged, until the assignment is removed); a customer whose last
+	// contact's resubmission date is after the key date is not listed until then, and is counted in
+	// `resubmission_count` and `resubmission_overdue_amount` instead. A promise is open on the key date
+	// when its `promised_date` is on or after it and it is not kept (its items no longer open add up to
+	// less than the promised amount), broken when its date is before it and it is not kept. An item is
+	// overdue as a dunning run counts it: the customer owes it (a debit) and the key date is past its net
+	// due date, which is that of the payment terms it was posted with or, for an item posted without
+	// payment terms (a manual or migrated entry's), its document date; an item due on the key date is not
+	// overdue, so an item without terms is overdue from the day after its document date, and credit items
+	// reduce no overdue amount. A customer with nothing overdue is not listed, whatever it owes. The
+	// worklist is computed at the read from one database state (a repeatable-read snapshot) and stores
+	// nothing: the items are the ones open now on the company's customer reconciliation accounts in the
+	// leading ledger, whoever posted them, and the key date only counts what is overdue. Amounts are in
+	// the company's currency, as the items were booked. `customer_count`, `open_amount`, `overdue_amount`,
+	// `disputed_amount`, `open_dispute_cases` and `promised_amount` at the top are the totals of every
+	// customer listed, not of the page. With `collector` the worklist lists, and its totals and
+	// `resubmission_count` count, only the customers assigned to that collector (`me`: the caller); an
+	// unassigned customer is listed only without it. Paged by cursor in the worklist's order; a page token
+	// is bound to the company, the key date and `collector`. Each page is computed anew and continues
 	// after the last customer's overdue amount and id: a customer whose overdue amount fell between two
 	// pages can be listed again with its new amount, and one whose amount rose is not read again, so a
 	// consumer that pages while items are posted or cleared keys its rows by `customer_id`. The worklist
@@ -4559,6 +4596,15 @@ type Invoker interface {
 	//
 	// GET /v1/collection-worklist
 	GetCollectionWorklist(ctx context.Context, params GetCollectionWorklistParams) (GetCollectionWorklistRes, error)
+	// GetCollectorAssignment invokes getCollectorAssignment operation.
+	//
+	// One collector assignment (ADR-0065 As built, T76j) with its company's code and name, its customer's
+	// number and name, its collector's id and name and whether the collector may still work the company's
+	// worklist (`collector_active`), its status, and once removed who removed it when. One of a company
+	// the caller may not act in is not found (404), as one that does not exist.
+	//
+	// GET /v1/collector-assignments/{id}
+	GetCollectorAssignment(ctx context.Context, params GetCollectorAssignmentParams) (GetCollectorAssignmentRes, error)
 	// GetCompanyAccess invokes getCompanyAccess operation.
 	//
 	// Returns one company access grant.
@@ -4728,6 +4774,27 @@ type Invoker interface {
 	//
 	// GET /v1/cost-centers/{id}
 	GetCostCenter(ctx context.Context, params GetCostCenterParams) (GetCostCenterRes, error)
+	// GetCreditBlockWorklist invokes getCreditBlockWorklist operation.
+	//
+	// The sales orders of a company blocked for credit (ADR-0066, As built T77e): its `confirmed` orders
+	// whose `credit_block` is `blocked`, waiting for a credit manager to release them
+	// (`releaseSalesOrderCreditBlock`) or reject them (`rejectSalesOrderCreditBlock`), the longest blocked
+	// first (orders blocked at the same instant by `sales_order_id`; `order_by=blocked_at desc` for the
+	// latest first). Each shows its number, version and date, its customer's id, number and name, its
+	// gross value as the block recorded it, in the order's currency and in the company's (`gross_amount`,
+	// `company_gross_amount`: the net value of its items plus their output tax, as the confirmation or the
+	// change that blocked it checked it; absent for an order blocked before the block's value was
+	// recorded), when it was blocked (`blocked_at`), the company's date then (`blocked_on`) and its age in
+	// days (`age_days`), the company's date today (`today`) less `blocked_on`. The dates are the company's
+	// in its time zone (`time_zone`), today's at the read. A block lasts from the confirmation or the
+	// change that blocked the order until its release or rejection; an order released and blocked again by
+	// a later change is listed from the new block. Filtered by customer. Paged by cursor in the worklist's
+	// order; a page token is bound to the company, the customer filter and the order. A legal entity the
+	// caller cannot act in is 404; without an active configuration to read the company's time zone from,
+	// 409 `config.not_bootstrapped`. Sortable by: `blocked_at`.
+	//
+	// GET /v1/credit-block-worklist
+	GetCreditBlockWorklist(ctx context.Context, params GetCreditBlockWorklistParams) (GetCreditBlockWorklistRes, error)
 	// GetCreditExposure invokes getCreditExposure operation.
 	//
 	// A customer's credit exposure in a company and whether an amount is within its credit limit (ADR-0066
@@ -6729,6 +6796,16 @@ type Invoker interface {
 	//
 	// GET /v1/close-tasks
 	ListCloseTasks(ctx context.Context, params ListCloseTasksParams) (ListCloseTasksRes, error)
+	// ListCollectorAssignments invokes listCollectorAssignments operation.
+	//
+	// The collector assignments of the companies the caller may act in (ADR-0065 As built, T76j), each as
+	// `getCollectorAssignment` gives it: with its company's code and name, its customer's number and name,
+	// its collector's id and name and whether the collector may still work the worklist, and its status.
+	// Filtered by company, customer, collector (`me` for the caller's) and status. Sortable by:
+	// `created_at` (default, the latest first).
+	//
+	// GET /v1/collector-assignments
+	ListCollectorAssignments(ctx context.Context, params ListCollectorAssignmentsParams) (ListCollectorAssignmentsRes, error)
 	// ListCompanyAccess invokes listCompanyAccess operation.
 	//
 	// Effective-dated legal entity access grants, including ended ones. Sortable by: `valid_from`.
@@ -7408,7 +7485,7 @@ type Invoker interface {
 	// ListInternalOrders invokes listInternalOrders operation.
 	//
 	// Internal orders (ADR-0064 §1) of the legal entities the caller may act in, each with its
-	// responsible cost center's code. Sortable by: `code`.
+	// responsible cost center's code and its type, if it has one. Sortable by: `code`.
 	//
 	// GET /v1/internal-orders
 	ListInternalOrders(ctx context.Context, params ListInternalOrdersParams) (ListInternalOrdersRes, error)
@@ -9518,6 +9595,27 @@ type Invoker interface {
 	//
 	// POST /v1/payment-runs/{id}:reject
 	RejectPaymentRun(ctx context.Context, request *ReasonInput, params RejectPaymentRunParams) (RejectPaymentRunRes, error)
+	// RejectSalesOrderCreditBlock invokes rejectSalesOrderCreditBlock operation.
+	//
+	// Rejects a sales order blocked for credit (ADR-0066, As built T77f): the credit manager's decision
+	// not to release it, with a reason, at the version the caller read (`If-Match`). The order is read
+	// under a row lock and cancelled as `cancelSalesOrder` cancels one, once: it moves to `cancelled`,
+	// naming the reason, who rejected it, by id and name, and when (`cancellation_reason`, `cancelled_by`,
+	// `cancelled_by_name`, `cancelled_at`), and its `credit_block` moves from `blocked` to `rejected`, so
+	// it leaves the credit block worklist (`getCreditBlockWorklist`). Only a `confirmed` order whose block
+	// is `blocked` is rejected: one without a block, or whose block is released, is refused (409
+	// `sales.order_not_credit_blocked`), and a cancelled one too (409 `sales.invalid_status`). An order
+	// blocked again by a change after something of it was delivered, or while an outbound delivery holds
+	// some of it, is refused as its cancellation is (409 `sales.order_delivered`): what is delivered
+	// stays, and only what is delivered is billed. A blocked order counts in no exposure
+	// (`getCreditExposure`), and a cancelled one neither, so the customer's exposure is as it was. A
+	// confirmed order's revenue contract ends by itself, shortly after (ADR-0068, As built T81e), as a
+	// cancelled order's does. Rejecting is by the release's permission, `sales.order.credit_release`.
+	// Nothing is posted. Audited, and published as SalesOrderChanged with the order's final state. A retry
+	// with the same `Idempotency-Key` answers the rejected order. Human-only (`x-agent: false`).
+	//
+	// POST /v1/sales-orders/{id}:rejectCreditBlock
+	RejectSalesOrderCreditBlock(ctx context.Context, request *ReasonInput, params RejectSalesOrderCreditBlockParams) (RejectSalesOrderCreditBlockRes, error)
 	// RejectVarianceComment invokes rejectVarianceComment operation.
 	//
 	// A person rejects an agent's proposed comment, with a reason (409 `closing.comment_not_proposed` for
@@ -9670,6 +9768,18 @@ type Invoker interface {
 	//
 	// POST /v1/supplier-invoices/{id}:release
 	ReleaseSupplierInvoice(ctx context.Context, request OptDecisionInput, params ReleaseSupplierInvoiceParams) (ReleaseSupplierInvoiceRes, error)
+	// RemoveCollectorAssignment invokes removeCollectorAssignment operation.
+	//
+	// Removes an `active` collector assignment once (ADR-0065 As built, T76j), at the version the caller
+	// read (`If-Match`; 412 when another change came first): the assignment is read under a row lock and
+	// becomes `removed`, kept with who removed it when; the customer has no collector until it is assigned
+	// again, and the worklist lists it under no collector. A removed assignment is refused (409
+	// `collections.assignment_removed`). An assignment whose collector was deactivated since is removed
+	// the same way. Audited. A retry with the same `Idempotency-Key` answers the removed assignment. An
+	// assignment of a company the caller may not act in is not found (404). Human-only (`x-agent: false`).
+	//
+	// POST /v1/collector-assignments/{id}:remove
+	RemoveCollectorAssignment(ctx context.Context, params RemoveCollectorAssignmentParams) (RemoveCollectorAssignmentRes, error)
 	// RemoveControlLink invokes removeControlLink operation.
 	//
 	// Removes a link of an active control (ADR-0078 §7, T98b), once (409 `grc.control_link_removed`
@@ -25413,6 +25523,149 @@ func (c *Client) sendCreateClearing(ctx context.Context, request *ClearingCreate
 	return result, nil
 }
 
+// CreateCollectorAssignment invokes createCollectorAssignment operation.
+//
+// Assigns a customer of a company to a collector (ADR-0065 As built, T76j), who works it on the
+// company's collection worklist (`getCollectionWorklist?collector=`). The company is one the caller
+// may act in (422 `request.reference_not_found` naming `legal_entity_id`); the customer a business
+// partner of the tenant (422 `request.reference_not_found` naming `customer_id`); the collector an
+// active person of the tenant who may act in the company and may use `collections.worklist.write`,
+// with which a collector records promises to pay and contacts (422 `collections.collector_invalid`
+// naming `collector_id`, its message saying which: not an agent, a service, a blocked or an unknown
+// principal, nor a person without the company's access or the permission). A customer has one
+// collector per company at a time: while an assignment of it is `active` another is refused (409
+// `collections.customer_assigned`, whether it comes after the first or races it), and the one in force
+// is removed first (`removeCollectorAssignment`). The assignment is created `active`. It posts
+// nothing, changes nothing on the customer and publishes no event; the collector is kept by id alone.
+// Audited. A retry with the same `Idempotency-Key` answers the assignment made. Human-only
+// (`x-agent: false`).
+//
+// POST /v1/collector-assignments
+func (c *Client) CreateCollectorAssignment(ctx context.Context, request *CollectorAssignmentCreate, params CreateCollectorAssignmentParams) (CreateCollectorAssignmentRes, error) {
+	res, err := c.sendCreateCollectorAssignment(ctx, request, params)
+	return res, err
+}
+
+func (c *Client) sendCreateCollectorAssignment(ctx context.Context, request *CollectorAssignmentCreate, params CreateCollectorAssignmentParams) (res CreateCollectorAssignmentRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("createCollectorAssignment"),
+		semconv.HTTPRequestMethodKey.String("POST"),
+		semconv.URLTemplateKey.String("/v1/collector-assignments"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, CreateCollectorAssignmentOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [1]string
+	pathParts[0] = "/v1/collector-assignments"
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "POST", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+	if err := encodeCreateCollectorAssignmentRequest(request, r); err != nil {
+		return res, errors.Wrap(err, "encode request")
+	}
+
+	stage = "EncodeHeaderParams"
+	h := uri.NewHeaderEncoder(r.Header)
+	{
+		cfg := uri.HeaderParameterEncodingConfig{
+			Name:    "Idempotency-Key",
+			Explode: false,
+		}
+		if err := h.EncodeParam(cfg, func(e uri.Encoder) error {
+			return e.EncodeValue(conv.StringToString(params.IdempotencyKey))
+		}); err != nil {
+			return res, errors.Wrap(err, "encode header")
+		}
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:Oidc"
+			switch err := c.securityOidc(ctx, CreateCollectorAssignmentOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"Oidc\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer func() {
+		// Drain the body to EOF before closing, so the underlying
+		// connection can be reused by the Transport regardless of the
+		// response status code. See https://github.com/ogen-go/ogen/issues/1670.
+		_, _ = io.Copy(io.Discard, body)
+		_ = body.Close()
+	}()
+
+	stage = "DecodeResponse"
+	result, err := decodeCreateCollectorAssignmentResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
 // CreateCompanyAccess invokes createCompanyAccess operation.
 //
 // Allows a principal to act in a legal entity for a period.
@@ -29780,9 +30033,22 @@ func (c *Client) sendCreateIntercompanyBilling(ctx context.Context, request *Int
 // in the legal entity (409 `controlling.internal_order_exists`). The responsible cost center must be
 // an active cost center of the legal entity (422 `controlling.internal_order_cost_center_invalid`,
 // whose field error's code says why: `unknown`, `not_in_company`, `not_active`). A legal entity the
-// caller cannot act in is answered as missing (422 `request.reference_not_found`). Created directly by
-// permission, with no approval request. Audited, and published as InternalOrderChanged. Agents may not
-// create one.
+// caller cannot act in is answered as missing (422 `request.reference_not_found`). An order may name
+// one of its company's internal order types (`order_type`, the configuration's
+// `companies[].internal_order_types`, T60q; 422 `controlling.internal_order_type_unknown` otherwise),
+// which numbers it from the type's number range in the fiscal year of the company's date today: an
+// internally numbered type draws the code from the range, so none may be given; an externally numbered
+// type takes the code given, which must be one the range can issue, its prefix and a number from its
+// first to its last without a leading zero (422 `controlling.internal_order_code_invalid`, whose field
+// error's code says why: `required`, `internally_numbered`, `outside_range`). A code given, with an
+// externally numbered type or none, is never one that a number range of the legal entity's internally
+// numbered types can draw in any fiscal year (the same problem, code `internally_numbered_range`), and
+// a draw passes over a code an order already holds. Without a range for that fiscal year it is 422
+// `config.no_number_range`, and an exhausted range is 409 `config.number_range_exhausted`; a date in
+// no fiscal year of the company is 422 `ledger.no_fiscal_period`, and a tenant without a configuration
+// 409 `config.not_bootstrapped`. Without a type, the code is required, as before types existed,
+// whether or not the company has types. Created directly by permission, with no approval request.
+// Audited, and published as InternalOrderChanged. Agents may not create one.
 //
 // POST /v1/internal-orders
 func (c *Client) CreateInternalOrder(ctx context.Context, request *InternalOrderCreate, params CreateInternalOrderParams) (CreateInternalOrderRes, error) {
@@ -48550,23 +48816,28 @@ func (c *Client) sendGetCloseCalendar(ctx context.Context, params GetCloseCalend
 // T86b): a disputed item stays open and overdue, so the order and the totals are as without the cases.
 // Each customer also shows its promises to pay as they stand on the key date (T76f): what its open
 // promises promise (`promised_amount`), how many they are, the earliest promised date among them, and
-// how many of its promises are broken, and its last contact (when, its outcome and its resubmission
-// date; T76g); a customer whose last contact's resubmission date is after the key date is not listed
-// until then, and is counted in `resubmission_count` and `resubmission_overdue_amount` instead. A
-// promise is open on the key date when its `promised_date` is on or after it and it is not kept (its
-// items no longer open add up to less than the promised amount), broken when its date is before it and
-// it is not kept. An item is overdue as a dunning run counts it: the customer owes it (a debit) and
-// the key date is past its net due date, which is that of the payment terms it was posted with or, for
-// an item posted without payment terms (a manual or migrated entry's), its document date; an item due
-// on the key date is not overdue, so an item without terms is overdue from the day after its document
-// date, and credit items reduce no overdue amount. A customer with nothing overdue is not listed,
-// whatever it owes. The worklist is computed at the read from one database state (a repeatable-read
-// snapshot) and stores nothing: the items are the ones open now on the company's customer
-// reconciliation accounts in the leading ledger, whoever posted them, and the key date only counts
-// what is overdue. Amounts are in the company's currency, as the items were booked. `customer_count`,
-// `open_amount`, `overdue_amount`, `disputed_amount`, `open_dispute_cases` and `promised_amount` at
-// the top are the totals of every customer listed, not of the page. Paged by cursor in the worklist's
-// order; a page token is bound to the company and key date. Each page is computed anew and continues
+// how many of its promises are broken, its last contact (when, its outcome and its resubmission date;
+// T76g), and the collector it is assigned to in the company, by id and name, with whether that
+// collector may still work the worklist (`collector_active`; T76j; a customer stays assigned to a
+// collector deactivated since, flagged, until the assignment is removed); a customer whose last
+// contact's resubmission date is after the key date is not listed until then, and is counted in
+// `resubmission_count` and `resubmission_overdue_amount` instead. A promise is open on the key date
+// when its `promised_date` is on or after it and it is not kept (its items no longer open add up to
+// less than the promised amount), broken when its date is before it and it is not kept. An item is
+// overdue as a dunning run counts it: the customer owes it (a debit) and the key date is past its net
+// due date, which is that of the payment terms it was posted with or, for an item posted without
+// payment terms (a manual or migrated entry's), its document date; an item due on the key date is not
+// overdue, so an item without terms is overdue from the day after its document date, and credit items
+// reduce no overdue amount. A customer with nothing overdue is not listed, whatever it owes. The
+// worklist is computed at the read from one database state (a repeatable-read snapshot) and stores
+// nothing: the items are the ones open now on the company's customer reconciliation accounts in the
+// leading ledger, whoever posted them, and the key date only counts what is overdue. Amounts are in
+// the company's currency, as the items were booked. `customer_count`, `open_amount`, `overdue_amount`,
+// `disputed_amount`, `open_dispute_cases` and `promised_amount` at the top are the totals of every
+// customer listed, not of the page. With `collector` the worklist lists, and its totals and
+// `resubmission_count` count, only the customers assigned to that collector (`me`: the caller); an
+// unassigned customer is listed only without it. Paged by cursor in the worklist's order; a page token
+// is bound to the company, the key date and `collector`. Each page is computed anew and continues
 // after the last customer's overdue amount and id: a customer whose overdue amount fell between two
 // pages can be listed again with its new amount, and one whose amount rose is not read again, so a
 // consumer that pages while items are posted or cleared keys its rows by `customer_id`. The worklist
@@ -48647,6 +48918,23 @@ func (c *Client) sendGetCollectionWorklist(ctx context.Context, params GetCollec
 
 		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
 			return e.EncodeValue(conv.DateToString(params.KeyDate))
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "collector" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "collector",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.Collector.Get(); ok {
+				return e.EncodeValue(conv.StringToString(val))
+			}
+			return nil
 		}); err != nil {
 			return res, errors.Wrap(err, "encode query")
 		}
@@ -48742,6 +49030,140 @@ func (c *Client) sendGetCollectionWorklist(ctx context.Context, params GetCollec
 
 	stage = "DecodeResponse"
 	result, err := decodeGetCollectionWorklistResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
+// GetCollectorAssignment invokes getCollectorAssignment operation.
+//
+// One collector assignment (ADR-0065 As built, T76j) with its company's code and name, its customer's
+// number and name, its collector's id and name and whether the collector may still work the company's
+// worklist (`collector_active`), its status, and once removed who removed it when. One of a company
+// the caller may not act in is not found (404), as one that does not exist.
+//
+// GET /v1/collector-assignments/{id}
+func (c *Client) GetCollectorAssignment(ctx context.Context, params GetCollectorAssignmentParams) (GetCollectorAssignmentRes, error) {
+	res, err := c.sendGetCollectorAssignment(ctx, params)
+	return res, err
+}
+
+func (c *Client) sendGetCollectorAssignment(ctx context.Context, params GetCollectorAssignmentParams) (res GetCollectorAssignmentRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("getCollectorAssignment"),
+		semconv.HTTPRequestMethodKey.String("GET"),
+		semconv.URLTemplateKey.String("/v1/collector-assignments/{id}"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, GetCollectorAssignmentOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [2]string
+	pathParts[0] = "/v1/collector-assignments/"
+	{
+		// Encode "id" parameter.
+		e := uri.NewPathEncoder(uri.PathEncoderConfig{
+			Param:   "id",
+			Style:   uri.PathStyleSimple,
+			Explode: false,
+		})
+		if err := func() error {
+			return e.EncodeValue(conv.UUIDToString(params.ID))
+		}(); err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		encoded, err := e.Result()
+		if err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		pathParts[1] = encoded
+	}
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "GET", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:Oidc"
+			switch err := c.securityOidc(ctx, GetCollectorAssignmentOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"Oidc\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer func() {
+		// Drain the body to EOF before closing, so the underlying
+		// connection can be reused by the Transport regardless of the
+		// response status code. See https://github.com/ogen-go/ogen/issues/1670.
+		_, _ = io.Copy(io.Discard, body)
+		_ = body.Close()
+	}()
+
+	stage = "DecodeResponse"
+	result, err := decodeGetCollectorAssignmentResponse(resp)
 	if err != nil {
 		return res, errors.Wrap(err, "decode response")
 	}
@@ -50450,6 +50872,220 @@ func (c *Client) sendGetCostCenter(ctx context.Context, params GetCostCenterPara
 
 	stage = "DecodeResponse"
 	result, err := decodeGetCostCenterResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
+// GetCreditBlockWorklist invokes getCreditBlockWorklist operation.
+//
+// The sales orders of a company blocked for credit (ADR-0066, As built T77e): its `confirmed` orders
+// whose `credit_block` is `blocked`, waiting for a credit manager to release them
+// (`releaseSalesOrderCreditBlock`) or reject them (`rejectSalesOrderCreditBlock`), the longest blocked
+// first (orders blocked at the same instant by `sales_order_id`; `order_by=blocked_at desc` for the
+// latest first). Each shows its number, version and date, its customer's id, number and name, its
+// gross value as the block recorded it, in the order's currency and in the company's (`gross_amount`,
+// `company_gross_amount`: the net value of its items plus their output tax, as the confirmation or the
+// change that blocked it checked it; absent for an order blocked before the block's value was
+// recorded), when it was blocked (`blocked_at`), the company's date then (`blocked_on`) and its age in
+// days (`age_days`), the company's date today (`today`) less `blocked_on`. The dates are the company's
+// in its time zone (`time_zone`), today's at the read. A block lasts from the confirmation or the
+// change that blocked the order until its release or rejection; an order released and blocked again by
+// a later change is listed from the new block. Filtered by customer. Paged by cursor in the worklist's
+// order; a page token is bound to the company, the customer filter and the order. A legal entity the
+// caller cannot act in is 404; without an active configuration to read the company's time zone from,
+// 409 `config.not_bootstrapped`. Sortable by: `blocked_at`.
+//
+// GET /v1/credit-block-worklist
+func (c *Client) GetCreditBlockWorklist(ctx context.Context, params GetCreditBlockWorklistParams) (GetCreditBlockWorklistRes, error) {
+	res, err := c.sendGetCreditBlockWorklist(ctx, params)
+	return res, err
+}
+
+func (c *Client) sendGetCreditBlockWorklist(ctx context.Context, params GetCreditBlockWorklistParams) (res GetCreditBlockWorklistRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("getCreditBlockWorklist"),
+		semconv.HTTPRequestMethodKey.String("GET"),
+		semconv.URLTemplateKey.String("/v1/credit-block-worklist"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, GetCreditBlockWorklistOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [1]string
+	pathParts[0] = "/v1/credit-block-worklist"
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeQueryParams"
+	q := uri.NewQueryEncoder()
+	{
+		// Encode "legal_entity_id" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "legal_entity_id",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			return e.EncodeValue(conv.UUIDToString(params.LegalEntityID))
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "customer_id" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "customer_id",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.CustomerID.Get(); ok {
+				return e.EncodeValue(conv.UUIDToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "page_size" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "page_size",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.PageSize.Get(); ok {
+				return e.EncodeValue(conv.Int32ToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "page_token" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "page_token",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.PageToken.Get(); ok {
+				return e.EncodeValue(conv.StringToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "order_by" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "order_by",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.OrderBy.Get(); ok {
+				return e.EncodeValue(conv.StringToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	u.RawQuery = q.Values().Encode()
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "GET", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:Oidc"
+			switch err := c.securityOidc(ctx, GetCreditBlockWorklistOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"Oidc\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer func() {
+		// Drain the body to EOF before closing, so the underlying
+		// connection can be reused by the Transport regardless of the
+		// response status code. See https://github.com/ogen-go/ogen/issues/1670.
+		_, _ = io.Copy(io.Discard, body)
+		_ = body.Close()
+	}()
+
+	stage = "DecodeResponse"
+	result, err := decodeGetCreditBlockWorklistResponse(resp)
 	if err != nil {
 		return res, errors.Wrap(err, "decode response")
 	}
@@ -78779,6 +79415,246 @@ func (c *Client) sendListCloseTasks(ctx context.Context, params ListCloseTasksPa
 	return result, nil
 }
 
+// ListCollectorAssignments invokes listCollectorAssignments operation.
+//
+// The collector assignments of the companies the caller may act in (ADR-0065 As built, T76j), each as
+// `getCollectorAssignment` gives it: with its company's code and name, its customer's number and name,
+// its collector's id and name and whether the collector may still work the worklist, and its status.
+// Filtered by company, customer, collector (`me` for the caller's) and status. Sortable by:
+// `created_at` (default, the latest first).
+//
+// GET /v1/collector-assignments
+func (c *Client) ListCollectorAssignments(ctx context.Context, params ListCollectorAssignmentsParams) (ListCollectorAssignmentsRes, error) {
+	res, err := c.sendListCollectorAssignments(ctx, params)
+	return res, err
+}
+
+func (c *Client) sendListCollectorAssignments(ctx context.Context, params ListCollectorAssignmentsParams) (res ListCollectorAssignmentsRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("listCollectorAssignments"),
+		semconv.HTTPRequestMethodKey.String("GET"),
+		semconv.URLTemplateKey.String("/v1/collector-assignments"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, ListCollectorAssignmentsOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [1]string
+	pathParts[0] = "/v1/collector-assignments"
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeQueryParams"
+	q := uri.NewQueryEncoder()
+	{
+		// Encode "legal_entity_id" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "legal_entity_id",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.LegalEntityID.Get(); ok {
+				return e.EncodeValue(conv.UUIDToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "customer_id" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "customer_id",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.CustomerID.Get(); ok {
+				return e.EncodeValue(conv.UUIDToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "collector" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "collector",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.Collector.Get(); ok {
+				return e.EncodeValue(conv.StringToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "status" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "status",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.Status.Get(); ok {
+				return e.EncodeValue(conv.StringToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "page_size" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "page_size",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.PageSize.Get(); ok {
+				return e.EncodeValue(conv.Int32ToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "page_token" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "page_token",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.PageToken.Get(); ok {
+				return e.EncodeValue(conv.StringToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "order_by" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "order_by",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.OrderBy.Get(); ok {
+				return e.EncodeValue(conv.StringToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	u.RawQuery = q.Values().Encode()
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "GET", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:Oidc"
+			switch err := c.securityOidc(ctx, ListCollectorAssignmentsOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"Oidc\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer func() {
+		// Drain the body to EOF before closing, so the underlying
+		// connection can be reused by the Transport regardless of the
+		// response status code. See https://github.com/ogen-go/ogen/issues/1670.
+		_, _ = io.Copy(io.Discard, body)
+		_ = body.Close()
+	}()
+
+	stage = "DecodeResponse"
+	result, err := decodeListCollectorAssignmentsResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
 // ListCompanyAccess invokes listCompanyAccess operation.
 //
 // Effective-dated legal entity access grants, including ended ones. Sortable by: `valid_from`.
@@ -91986,7 +92862,7 @@ func (c *Client) sendListInternalOrderSettlements(ctx context.Context, params Li
 // ListInternalOrders invokes listInternalOrders operation.
 //
 // Internal orders (ADR-0064 §1) of the legal entities the caller may act in, each with its
-// responsible cost center's code. Sortable by: `code`.
+// responsible cost center's code and its type, if it has one. Sortable by: `code`.
 //
 // GET /v1/internal-orders
 func (c *Client) ListInternalOrders(ctx context.Context, params ListInternalOrdersParams) (ListInternalOrdersRes, error) {
@@ -92099,6 +92975,23 @@ func (c *Client) sendListInternalOrders(ctx context.Context, params ListInternal
 		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
 			if val, ok := params.ResponsibleCostCenterID.Get(); ok {
 				return e.EncodeValue(conv.UUIDToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "order_type" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "order_type",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.OrderType.Get(); ok {
+				return e.EncodeValue(conv.StringToString(val))
 			}
 			return nil
 		}); err != nil {
@@ -123498,6 +124391,181 @@ func (c *Client) sendRejectPaymentRun(ctx context.Context, request *ReasonInput,
 	return result, nil
 }
 
+// RejectSalesOrderCreditBlock invokes rejectSalesOrderCreditBlock operation.
+//
+// Rejects a sales order blocked for credit (ADR-0066, As built T77f): the credit manager's decision
+// not to release it, with a reason, at the version the caller read (`If-Match`). The order is read
+// under a row lock and cancelled as `cancelSalesOrder` cancels one, once: it moves to `cancelled`,
+// naming the reason, who rejected it, by id and name, and when (`cancellation_reason`, `cancelled_by`,
+// `cancelled_by_name`, `cancelled_at`), and its `credit_block` moves from `blocked` to `rejected`, so
+// it leaves the credit block worklist (`getCreditBlockWorklist`). Only a `confirmed` order whose block
+// is `blocked` is rejected: one without a block, or whose block is released, is refused (409
+// `sales.order_not_credit_blocked`), and a cancelled one too (409 `sales.invalid_status`). An order
+// blocked again by a change after something of it was delivered, or while an outbound delivery holds
+// some of it, is refused as its cancellation is (409 `sales.order_delivered`): what is delivered
+// stays, and only what is delivered is billed. A blocked order counts in no exposure
+// (`getCreditExposure`), and a cancelled one neither, so the customer's exposure is as it was. A
+// confirmed order's revenue contract ends by itself, shortly after (ADR-0068, As built T81e), as a
+// cancelled order's does. Rejecting is by the release's permission, `sales.order.credit_release`.
+// Nothing is posted. Audited, and published as SalesOrderChanged with the order's final state. A retry
+// with the same `Idempotency-Key` answers the rejected order. Human-only (`x-agent: false`).
+//
+// POST /v1/sales-orders/{id}:rejectCreditBlock
+func (c *Client) RejectSalesOrderCreditBlock(ctx context.Context, request *ReasonInput, params RejectSalesOrderCreditBlockParams) (RejectSalesOrderCreditBlockRes, error) {
+	res, err := c.sendRejectSalesOrderCreditBlock(ctx, request, params)
+	return res, err
+}
+
+func (c *Client) sendRejectSalesOrderCreditBlock(ctx context.Context, request *ReasonInput, params RejectSalesOrderCreditBlockParams) (res RejectSalesOrderCreditBlockRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("rejectSalesOrderCreditBlock"),
+		semconv.HTTPRequestMethodKey.String("POST"),
+		semconv.URLTemplateKey.String("/v1/sales-orders/{id}:rejectCreditBlock"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, RejectSalesOrderCreditBlockOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [3]string
+	pathParts[0] = "/v1/sales-orders/"
+	{
+		// Encode "id" parameter.
+		e := uri.NewPathEncoder(uri.PathEncoderConfig{
+			Param:   "id",
+			Style:   uri.PathStyleSimple,
+			Explode: false,
+		})
+		if err := func() error {
+			return e.EncodeValue(conv.UUIDToString(params.ID))
+		}(); err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		encoded, err := e.Result()
+		if err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		pathParts[1] = encoded
+	}
+	pathParts[2] = ":rejectCreditBlock"
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "POST", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+	if err := encodeRejectSalesOrderCreditBlockRequest(request, r); err != nil {
+		return res, errors.Wrap(err, "encode request")
+	}
+
+	stage = "EncodeHeaderParams"
+	h := uri.NewHeaderEncoder(r.Header)
+	{
+		cfg := uri.HeaderParameterEncodingConfig{
+			Name:    "If-Match",
+			Explode: false,
+		}
+		if err := h.EncodeParam(cfg, func(e uri.Encoder) error {
+			return e.EncodeValue(conv.StringToString(params.IfMatch))
+		}); err != nil {
+			return res, errors.Wrap(err, "encode header")
+		}
+	}
+	{
+		cfg := uri.HeaderParameterEncodingConfig{
+			Name:    "Idempotency-Key",
+			Explode: false,
+		}
+		if err := h.EncodeParam(cfg, func(e uri.Encoder) error {
+			return e.EncodeValue(conv.StringToString(params.IdempotencyKey))
+		}); err != nil {
+			return res, errors.Wrap(err, "encode header")
+		}
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:Oidc"
+			switch err := c.securityOidc(ctx, RejectSalesOrderCreditBlockOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"Oidc\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer func() {
+		// Drain the body to EOF before closing, so the underlying
+		// connection can be reused by the Transport regardless of the
+		// response status code. See https://github.com/ogen-go/ogen/issues/1670.
+		_, _ = io.Copy(io.Discard, body)
+		_ = body.Close()
+	}()
+
+	stage = "DecodeResponse"
+	result, err := decodeRejectSalesOrderCreditBlockResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
 // RejectVarianceComment invokes rejectVarianceComment operation.
 //
 // A person rejects an agent's proposed comment, with a reason (409 `closing.comment_not_proposed` for
@@ -125162,6 +126230,169 @@ func (c *Client) sendReleaseSupplierInvoice(ctx context.Context, request OptDeci
 
 	stage = "DecodeResponse"
 	result, err := decodeReleaseSupplierInvoiceResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
+// RemoveCollectorAssignment invokes removeCollectorAssignment operation.
+//
+// Removes an `active` collector assignment once (ADR-0065 As built, T76j), at the version the caller
+// read (`If-Match`; 412 when another change came first): the assignment is read under a row lock and
+// becomes `removed`, kept with who removed it when; the customer has no collector until it is assigned
+// again, and the worklist lists it under no collector. A removed assignment is refused (409
+// `collections.assignment_removed`). An assignment whose collector was deactivated since is removed
+// the same way. Audited. A retry with the same `Idempotency-Key` answers the removed assignment. An
+// assignment of a company the caller may not act in is not found (404). Human-only (`x-agent: false`).
+//
+// POST /v1/collector-assignments/{id}:remove
+func (c *Client) RemoveCollectorAssignment(ctx context.Context, params RemoveCollectorAssignmentParams) (RemoveCollectorAssignmentRes, error) {
+	res, err := c.sendRemoveCollectorAssignment(ctx, params)
+	return res, err
+}
+
+func (c *Client) sendRemoveCollectorAssignment(ctx context.Context, params RemoveCollectorAssignmentParams) (res RemoveCollectorAssignmentRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("removeCollectorAssignment"),
+		semconv.HTTPRequestMethodKey.String("POST"),
+		semconv.URLTemplateKey.String("/v1/collector-assignments/{id}:remove"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, RemoveCollectorAssignmentOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [3]string
+	pathParts[0] = "/v1/collector-assignments/"
+	{
+		// Encode "id" parameter.
+		e := uri.NewPathEncoder(uri.PathEncoderConfig{
+			Param:   "id",
+			Style:   uri.PathStyleSimple,
+			Explode: false,
+		})
+		if err := func() error {
+			return e.EncodeValue(conv.UUIDToString(params.ID))
+		}(); err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		encoded, err := e.Result()
+		if err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		pathParts[1] = encoded
+	}
+	pathParts[2] = ":remove"
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "POST", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+
+	stage = "EncodeHeaderParams"
+	h := uri.NewHeaderEncoder(r.Header)
+	{
+		cfg := uri.HeaderParameterEncodingConfig{
+			Name:    "If-Match",
+			Explode: false,
+		}
+		if err := h.EncodeParam(cfg, func(e uri.Encoder) error {
+			return e.EncodeValue(conv.StringToString(params.IfMatch))
+		}); err != nil {
+			return res, errors.Wrap(err, "encode header")
+		}
+	}
+	{
+		cfg := uri.HeaderParameterEncodingConfig{
+			Name:    "Idempotency-Key",
+			Explode: false,
+		}
+		if err := h.EncodeParam(cfg, func(e uri.Encoder) error {
+			return e.EncodeValue(conv.StringToString(params.IdempotencyKey))
+		}); err != nil {
+			return res, errors.Wrap(err, "encode header")
+		}
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:Oidc"
+			switch err := c.securityOidc(ctx, RemoveCollectorAssignmentOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"Oidc\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer func() {
+		// Drain the body to EOF before closing, so the underlying
+		// connection can be reused by the Transport regardless of the
+		// response status code. See https://github.com/ogen-go/ogen/issues/1670.
+		_, _ = io.Copy(io.Discard, body)
+		_ = body.Close()
+	}()
+
+	stage = "DecodeResponse"
+	result, err := decodeRemoveCollectorAssignmentResponse(resp)
 	if err != nil {
 		return res, errors.Wrap(err, "decode response")
 	}

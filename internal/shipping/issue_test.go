@@ -148,7 +148,7 @@ func TestGoodsIssueRefusals(t *testing.T) {
 	_, tag = e.Must(200, "POST", deliveries+"/"+id+":pick", pick("1 1 BOX"), tag)
 	e.Problem(412, "request.version_mismatch", "POST", deliveries+"/"+id+":postGoodsIssue", "", `"1"`)
 	pgtest.Exec(t, `DO $$ BEGIN SET LOCAL session_replication_role = replica;
-		UPDATE sales.sales_order SET credit_block = 'blocked' WHERE id = '`+order+`'; END $$`)
+		UPDATE sales.sales_order SET credit_block = 'blocked', credit_blocked_at = now() WHERE id = '`+order+`'; END $$`)
 	e.Problem(409, "sales.order_credit_blocked", "POST", deliveries+"/"+id+":postGoodsIssue", "", tag)
 
 	bolt := e.material(t, "Hex bolt M10", "raw_material")

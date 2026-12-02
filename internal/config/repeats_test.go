@@ -81,6 +81,14 @@ func TestRangeRepeats(t *testing.T) {
 		"materials of two companies apart": {nil, doc(r("1000", "material", 2026, "PY"), r("2000", "material", 2026, "PZ")), ""},
 		"materials of a company's next year": {nil, doc(r("1000", "material", 2026, "PY"), r("1000", "material", 2027, "PY")),
 			"number_ranges[1000/material/2027].prefix"},
+		// Internal orders' codes are one space per company whatever the
+		// type (T60q): two order ranges of a company, in any years.
+		"two order ranges of a company": {nil, doc(r("1000", "internal_order", 2026, "PY"), r("1000", "internal_order_capex", 2026, "PY")),
+			"number_ranges[1000/internal_order_capex/2026].prefix"},
+		"order ranges of two years": {nil, doc(r("1000", "internal_order", 2026, "PY"), r("1000", "internal_order_capex", 2027, "PY")),
+			"number_ranges[1000/internal_order_capex/2027].prefix"},
+		"order ranges of two companies": {nil, doc(r("1000", "internal_order", 2026, "PY"), r("2000", "internal_order_capex", 2026, "PY")), ""},
+		"order ranges apart":            {nil, doc(r("1000", "internal_order", 2026, "PY"), r("1000", "internal_order_capex", 2026, "PZ")), ""},
 	} {
 		t.Run(name, func(t *testing.T) {
 			var paths []string
@@ -109,6 +117,8 @@ func TestRepeatMessage(t *testing.T) {
 	}{
 		"another year":    {r("1000", 2026), "material numbers are unique across fiscal years, and this range would issue MA1, which fiscal year 2026's range issues too"},
 		"another company": {r("2000", 2026), "material numbers are unique in the tenant, and this range would issue MA1, which company 2000's range of fiscal year 2026 issues too"},
+		"another order range": {NumberRange{Company: "1000", DocumentType: "internal_order", FiscalYear: 2026},
+			"internal orders' codes are unique in the company whatever their type, and this range would issue MA1, which its internal_order range of fiscal year 2026 issues too"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			if got := repeatMessage(r("1000", 2027), c.other, "MA1"); !strings.HasPrefix(got, c.want) {

@@ -57,8 +57,11 @@ func RangeRepeats(base, proposed *Config) []Finding {
 // compared says whether two ranges must not issue the same number: ranges
 // of one document type, numbered across fiscal years, of the same company
 // in different years or, for a type numbered across the tenant, of any two
-// companies.
+// companies; and two of a company's internal order ranges, in any years.
 func compared(a, b NumberRange) bool {
+	if a.Company == b.Company && a.DocumentType != b.DocumentType && IsOrderRange(a.DocumentType) && IsOrderRange(b.DocumentType) {
+		return true // internal orders' codes, one space per company whatever their type (T60q)
+	}
 	if a.DocumentType != b.DocumentType || NumberedPerYear(a.DocumentType) {
 		return false
 	}
@@ -72,6 +75,11 @@ func compared(a, b NumberRange) bool {
 // how to keep them apart.
 func repeatMessage(n, other NumberRange, number string) string {
 	what := strings.ReplaceAll(n.DocumentType, "_", " ")
+	if n.DocumentType != other.DocumentType {
+		return fmt.Sprintf("internal orders' codes are unique in the company whatever their type, and this range would issue %s, which its %s range "+
+			"of fiscal year %d issues too; give it a prefix that range's numbers cannot begin with, or numbers outside it", number, other.DocumentType,
+			other.FiscalYear)
+	}
 	if n.Company != other.Company {
 		return fmt.Sprintf("%s numbers are unique in the tenant, and this range would issue %s, which company %s's range of fiscal year %d issues too; "+
 			"give it a prefix that company %s's numbers cannot begin with, or numbers outside that range's", what, number, other.Company,

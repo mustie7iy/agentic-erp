@@ -157,6 +157,14 @@ func TestDatabaseFailures(t *testing.T) {
 			_, err := h.ReleaseSalesOrderCreditBlock(ctx, gen.ReleaseSalesOrderCreditBlockParams{ID: blocked, IfMatch: `"2"`})
 			return err
 		},
+		"reject a credit block": func(ctx context.Context) error {
+			_, err := h.RejectSalesOrderCreditBlock(ctx, &gen.ReasonInput{Reason: "Not paid"}, gen.RejectSalesOrderCreditBlockParams{ID: blocked, IfMatch: `"2"`})
+			return err
+		},
+		"the credit block worklist": func(ctx context.Context) error {
+			_, err := h.GetCreditBlockWorklist(ctx, gen.GetCreditBlockWorklistParams{LegalEntityID: e.DE})
+			return err
+		},
 		"confirm in another currency": func(ctx context.Context) error {
 			_, err := h.ConfirmSalesOrder(ctx, gen.ConfirmSalesOrderParams{ID: dollars, IfMatch: `"1"`})
 			return err
@@ -245,6 +253,10 @@ func TestDatabaseFailures(t *testing.T) {
 	lists := map[string]func(ctx context.Context) error{
 		"orders": func(ctx context.Context) error {
 			_, err := h.ListSalesOrders(ctx, gen.ListSalesOrdersParams{PageSize: gen.NewOptInt32(0)})
+			return err
+		},
+		"credit block worklist": func(ctx context.Context) error {
+			_, err := h.GetCreditBlockWorklist(ctx, gen.GetCreditBlockWorklistParams{LegalEntityID: e.DE, PageSize: gen.NewOptInt32(0)})
 			return err
 		},
 		"order changes": func(ctx context.Context) error {

@@ -1783,6 +1783,103 @@ period, stated from memory for the specialist to confirm.
   so `close_settlement` finds only its own order, and the sign-off at the
   close passes.
 
+### T60q: internal order types with number ranges (migrations 000535, 000536)
+One item of "later: internal order master variants" (plan-breadth-week1
+§T60b, Later): order types and number ranges. The rest stays in the leaf.
+- **Configuration** `companies[].internal_order_types[]` (config
+  `InternalOrderType`, internal/config/ordertypes.go): a `code`
+  (`^[0-9A-Z_]{1,10}$`, once per company), a `name` (1-60 characters), a
+  `number_range` (a document type of the company's `number_ranges`) and
+  `external_numbering`. Validation refuses more than 100 types, a range
+  that is not `internal_order` or `internal_order_<letters>` (so a type
+  never draws another document's numbers), a range the company has in no
+  fiscal year, a range whose prefix and last number exceed an order's 12
+  characters, and two types numbering one range the two ways (numbers
+  drawn would meet numbers entered). The ranges are the existing
+  `number_ranges`, per company, document type and fiscal year; numbers do
+  not repeat across years (`RangeRepeats`, as for every document numbered
+  across years).
+- **Tier.** A type's name is tier 1; a type, its range and its numbering
+  tier 2 (operational): they decide how a new order is numbered and post
+  nothing, as material types decide what a new material may take
+  (S1a4). Ranges stay tier 1 as before.
+- **Numbering** (internal/controlling/ordertypes.go `orderCode`): the
+  fiscal year is the one the company's date today falls in (its time
+  zone, `ledger.Calendar.FiscalYear`), as a material's number is drawn.
+  An internally numbered type draws `configuration.Numbers.Next` (the
+  range's row locked to the transaction's end, as every document's
+  number); an externally numbered type takes the code given if
+  `configuration.Numbers.Within` (new) finds it is the range's prefix and
+  a number from its first to its last, written without a leading zero;
+  nothing is drawn, so `next_value` does not move. Uniqueness stays the
+  order's own constraint (409 `controlling.internal_order_exists`).
+- **Drawn and entered codes kept apart** (review round 1, a draw that
+  met an entered code would roll its number back and stop the range for
+  good): a company's internal order ranges are one number space, so
+  `RangeRepeats` refuses two of them (any document types, any years)
+  that can issue a number in common; a code entered, without a type or
+  with an externally numbered one, is refused when a range of the
+  company's internally numbered types can draw it in any fiscal year
+  (`configuration.Numbers.Issues`, new; 422
+  `controlling.internal_order_code_invalid`, field code
+  `internally_numbered_range`); and a draw passes over a code an order
+  already holds (entered before the type existed, or while the type was
+  numbered externally), taking the range's next number, the range locked
+  by the first draw to the transaction's end.
+- **Table** `controlling.internal_order.order_type` (000535, nullable;
+  `internal_order_type_check` added `NOT VALID`, validated by 000536):
+  the type an order was created as; `internal_order_lifecycle` now keeps
+  company, code and type; 000535's down refuses while a typed order
+  exists (`TestInternalOrderTypeDownRefused`, added at integration, batch
+  105F). Schema tests in `db/internal_order_test.go`, the downs in
+  `TestDownsRevert`.
+- **API** (additive): `InternalOrderCreate.order_type`; `code` is no
+  longer required by the schema but by the rule: required without a type
+  and with an externally numbered type, refused with an internally
+  numbered one. New problems: 422 `controlling.internal_order_type_unknown`
+  (field `order_type`, code `unknown`), 422
+  `controlling.internal_order_code_invalid` (field `code`: `required`,
+  `internally_numbered`, `outside_range`, `internally_numbered_range`); the range's own 422
+  `config.no_number_range` and 409 `config.number_range_exhausted`.
+  `InternalOrder.order_type` and the list's `order_type` filter;
+  `InternalOrderChanged` and the audit records carry `order_type` when
+  the order has one.
+- **Agents.** `createInternalOrder` stays `x-agent: false` and on the
+  controlling agent's never list (`controllingagent.Never`); no operation
+  is added.
+- **Walkthrough**: `step_internal_order` (`order_types`): Ada adds types
+  EVENT (internal, range `internal_order`, IO) and CAPX (external, range
+  `internal_order_capex`, CX) with this year's ranges through a tier 2
+  change Priya approves; Carla's EVENT order is IO1, a code given to it
+  and a CAPX code above its range are refused, CX100 is accepted, and the
+  list filters by type; FAIR-<year>, created without a type, has none.
+
+Decided by default (T60q), for the product owner to overrule:
+1. The type stays optional when the company has types, as a cost
+   center's category is optional though categories are configured; an
+   order without a type keeps an entered code. Existing orders and
+   tenants without types behave exactly as before.
+2. Types are per company (`companies[]`), as expense types are, and one
+   range may serve several types numbering it alike (SAP lets order types
+   share a number range group, from memory).
+3. A type's range follows the existing range convention, per fiscal
+   year: a new year needs its ranges, as materials' do; an order created
+   on a day whose fiscal year has no range is refused.
+4. An external number is checked against the range of the fiscal year of
+   today, written as the range writes its numbers (no leading zero).
+5. The type is kept for good with the code it numbered.
+6. The order shows the type's code only, as it shows the responsible
+   cost center's code; the type's name is the configuration's.
+
+Specialist list (from memory, not stated as fact in the product): SAP's
+order types (KOT2, AUART) and internal order number ranges (KONK, number
+range groups with internal and external intervals).
+
+Remainder (in the leaf): an order type's defaults (budget profile,
+settlement profile, statistical orders), and the settlement run's
+selection by order type, now possible since orders carry a type (in
+"later: order settlement variants").
+
 ### T60r: a budget transferred between internal orders (migrations 000543, 000544)
 An item of the leaf "later: order budget variants" ("transfers of a
 budget between orders"; plan-depth-1 §T60h, Later). SAP S/4HANA is the
