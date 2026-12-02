@@ -2,9 +2,11 @@ package layout
 
 import (
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -18,11 +20,14 @@ var shells = map[string]bool{"sh": true, "bash": true, "dash": true, "zsh": true
 // substituted is a download a shell runs without a pipe: as a command
 // substitution (`sh -c "$(curl …)"`) or a process substitution
 // (`bash <(curl …)`).
-var substituted = regexp.MustCompile("\\b(ba|da|z|k|fi)?sh\\b[^|;&]*(\\$\\(|<\\(|`)\\s*(curl|wget)\\b")
+var substituted = regexp.MustCompile(`\b(` + strings.Join(slices.Sorted(maps.Keys(shells)), "|") + `)\b[^|;&]*(\$\(|<\(|` + "`" + `)\s*(curl|wget)\b`)
 
-// sudoArgs are sudo's options that take the next word as their argument,
-// so that word is not the program (`sudo -u root sh`).
-var sudoArgs = map[string]bool{"-u": true, "-g": true, "-C": true, "-h": true, "-p": true, "-U": true, "-r": true, "-t": true, "-D": true}
+// optionArgs are the options of sudo (short and long) and env that take
+// the next word as their argument, so that word is not the program
+// (`sudo -u root sh`, `sudo --user root sh`, `env -u NAME sh`).
+var optionArgs = map[string]bool{"-u": true, "-g": true, "-C": true, "-h": true, "-p": true, "-U": true, "-r": true, "-t": true, "-D": true,
+	"--user": true, "--group": true, "--prompt": true, "--chdir": true, "--close-from": true, "--host": true, "--role": true, "--type": true,
+	"--other-user": true, "--unset": true}
 
 // pipesDownloadIntoShell reports whether a command line pipes a download
 // into a shell: `curl … | sh`, the form the Temporal CLI was installed in
@@ -55,8 +60,8 @@ func pipesDownloadIntoShell(line string) bool {
 }
 
 // command is the base name of the program a pipeline stage runs, past
-// `sudo` and `env`, their options (with the argument of those of sudo's
-// that take one) and env's assignments.
+// `sudo` and `env`, their options (with the argument of those that take
+// one, optionArgs) and env's assignments.
 func command(stage string) string {
 	words := strings.Fields(stage)
 	for len(words) > 0 {
@@ -65,7 +70,7 @@ func command(stage string) string {
 			return filepath.Base(w)
 		}
 		words = words[1:]
-		if sudoArgs[w] && len(words) > 0 {
+		if optionArgs[w] && len(words) > 0 {
 			words = words[1:]
 		}
 	}
@@ -89,6 +94,9 @@ func TestPipedInstallerPattern(t *testing.T) {
 		{"through tee", "curl -fsSL https://example.invalid/x | tee x | sh", true},
 		{"into env", "curl -fsSL https://example.invalid/x | env A=1 bash -s", true},
 		{"into sudo as another user", "curl -fsSL https://example.invalid/x | sudo -u root sh", true},
+		{"into sudo with a long option", "curl -fsSL https://example.invalid/x | sudo --user root sh", true},
+		{"into env unsetting a name", "curl -fsSL https://example.invalid/x | env -u HOME sh", true},
+		{"ash through a command substitution", `ash -c "$(curl -fsSL https://example.invalid/x)"`, true},
 		{"a command substitution", `sh -c "$(curl -fsSL https://example.invalid/x)"`, true},
 		{"a process substitution", "bash <(curl -fsSL https://example.invalid/x)", true},
 		{"a backquoted substitution", "sh -c \"`wget -qO- https://example.invalid/x`\"", true},
