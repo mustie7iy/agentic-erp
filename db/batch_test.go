@@ -61,7 +61,7 @@ func (s batchScene) received() []stmt {
 // names a batch of its material exactly when its stock row is
 // batch-managed, and adds to the batch's stock row, which must exist; a
 // line in transit names a batch exactly when its transit stock row is
-// batch-managed (000535; TestTransitBatchRules); a stock row's batch
+// batch-managed (000545; TestTransitBatchRules); a stock row's batch
 // management is not changed by the application.
 func TestBatchRules(t *testing.T) {
 	need(t)

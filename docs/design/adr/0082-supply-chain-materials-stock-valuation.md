@@ -2408,7 +2408,7 @@ movement type, from memory, for the SAP specialist):
 ### S2f4: batches in stock transport orders (2026-12-01)
 
 One item of the tracker's "later: batch variants" (plan-supply-chain
-§S2f4; migration 000535). Decided by default, for the product owner's
+§S2f4; migration 000545). Decided by default, for the product owner's
 review (SAP's 351, 101 and 643 with a batch, the batch in the stock in
 transit and the cross-company receipt under the issuing batch, from
 memory, for the SAP specialist):

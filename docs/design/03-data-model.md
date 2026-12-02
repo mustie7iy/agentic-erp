@@ -7371,7 +7371,7 @@ erDiagram
   name its batch), and adds a
   batch's line to its batch stock row, which must exist
   (`movement_batch_stock`): the batches at a location add up to its stock.
-- S2f4 (migration 000535): a line in transit names the batch it carries
+- S2f4 (migration 000545): a line in transit names the batch it carries
   (`movement_batch_not_in_transit` dropped). `inventory.transit_batch_stock`:
   a batch's stock in transit to a storage location of a plant by a stock
   transport order's goods issue (351), written empty

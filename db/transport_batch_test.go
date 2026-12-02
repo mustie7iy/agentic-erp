@@ -49,7 +49,7 @@ func (s batchScene) s1Transit() uuid.UUID {
 	return t
 }
 
-// TestTransitBatchRules (S2f4, migration 000535; ADR-0082 As built S2f4):
+// TestTransitBatchRules (S2f4, migration 000545; ADR-0082 As built S2f4):
 // a line in transit of a batch-managed material names its batch and adds
 // to the batch's stock in transit to its location, a row written empty
 // before it, once per batch and location, of a batch of its material,
@@ -127,14 +127,14 @@ func TestTransitBatchRules(t *testing.T) {
 	})
 }
 
-// TestTransitBatchDown (S2f4, migration 000535): its down refuses once a
+// TestTransitBatchDown (S2f4, migration 000545): its down refuses once a
 // batch has moved in transit (06 §6.4: a down migration loses no data),
 // and a role held to row-level security, which would see no such line,
 // fails rather than reverts.
 func TestTransitBatchDown(t *testing.T) {
 	need(t)
 	ctx := context.Background()
-	down := migrationNamed(t, "000535_transport_batches").Down
+	down := migrationNamed(t, "000545_transport_batches").Down
 	tx, err := testDB.Begin(ctx)
 	if err != nil {
 		t.Fatal(err)
