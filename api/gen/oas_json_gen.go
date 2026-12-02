@@ -99163,6 +99163,44 @@ func (s *CreateRiskRatingPreconditionRequired) UnmarshalJSON(data []byte) error 
 	return s.Decode(d)
 }
 
+// Encode encodes CreateRiskRatingUnprocessableEntity as json.
+func (s *CreateRiskRatingUnprocessableEntity) Encode(e *jx.Encoder) {
+	unwrapped := (*Problem)(s)
+
+	unwrapped.Encode(e)
+}
+
+// Decode decodes CreateRiskRatingUnprocessableEntity from json.
+func (s *CreateRiskRatingUnprocessableEntity) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode CreateRiskRatingUnprocessableEntity to nil")
+	}
+	var unwrapped Problem
+	if err := func() error {
+		if err := unwrapped.Decode(d); err != nil {
+			return err
+		}
+		return nil
+	}(); err != nil {
+		return errors.Wrap(err, "alias")
+	}
+	*s = CreateRiskRatingUnprocessableEntity(unwrapped)
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s *CreateRiskRatingUnprocessableEntity) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *CreateRiskRatingUnprocessableEntity) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
 // Encode encodes CreateRiskUnprocessableEntity as json.
 func (s *CreateRiskUnprocessableEntity) Encode(e *jx.Encoder) {
 	unwrapped := (*Problem)(s)
@@ -302408,6 +302446,42 @@ func (s *Risk) encodeFields(e *jx.Encoder) {
 		e.Str(s.RatedByName)
 	}
 	{
+		if s.ResidualLikelihood.Set {
+			e.FieldStart("residual_likelihood")
+			s.ResidualLikelihood.Encode(e)
+		}
+	}
+	{
+		if s.ResidualImpact.Set {
+			e.FieldStart("residual_impact")
+			s.ResidualImpact.Encode(e)
+		}
+	}
+	{
+		if s.ResidualScore.Set {
+			e.FieldStart("residual_score")
+			s.ResidualScore.Encode(e)
+		}
+	}
+	{
+		if s.ResidualRatedAt.Set {
+			e.FieldStart("residual_rated_at")
+			s.ResidualRatedAt.Encode(e, json.EncodeDateTime)
+		}
+	}
+	{
+		if s.ResidualRatedBy.Set {
+			e.FieldStart("residual_rated_by")
+			s.ResidualRatedBy.Encode(e)
+		}
+	}
+	{
+		if s.ResidualRatedByName.Set {
+			e.FieldStart("residual_rated_by_name")
+			s.ResidualRatedByName.Encode(e)
+		}
+	}
+	{
 		e.FieldStart("controls")
 		e.ArrStart()
 		for _, elem := range s.Controls {
@@ -302445,7 +302519,7 @@ func (s *Risk) encodeFields(e *jx.Encoder) {
 	}
 }
 
-var jsonFieldsNameOfRisk = [22]string{
+var jsonFieldsNameOfRisk = [28]string{
 	0:  "id",
 	1:  "version",
 	2:  "created_at",
@@ -302462,12 +302536,18 @@ var jsonFieldsNameOfRisk = [22]string{
 	13: "rated_at",
 	14: "rated_by",
 	15: "rated_by_name",
-	16: "controls",
-	17: "status",
-	18: "close_reason",
-	19: "closed_at",
-	20: "closed_by",
-	21: "closed_by_name",
+	16: "residual_likelihood",
+	17: "residual_impact",
+	18: "residual_score",
+	19: "residual_rated_at",
+	20: "residual_rated_by",
+	21: "residual_rated_by_name",
+	22: "controls",
+	23: "status",
+	24: "close_reason",
+	25: "closed_at",
+	26: "closed_by",
+	27: "closed_by_name",
 }
 
 // Decode decodes Risk from json.
@@ -302475,7 +302555,7 @@ func (s *Risk) Decode(d *jx.Decoder) error {
 	if s == nil {
 		return errors.New("invalid: unable to decode Risk to nil")
 	}
-	var requiredBitSet [3]uint8
+	var requiredBitSet [4]uint8
 
 	if err := d.ObjBytes(func(d *jx.Decoder, k []byte) error {
 		switch string(k) {
@@ -302669,8 +302749,68 @@ func (s *Risk) Decode(d *jx.Decoder) error {
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"rated_by_name\"")
 			}
+		case "residual_likelihood":
+			if err := func() error {
+				s.ResidualLikelihood.Reset()
+				if err := s.ResidualLikelihood.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"residual_likelihood\"")
+			}
+		case "residual_impact":
+			if err := func() error {
+				s.ResidualImpact.Reset()
+				if err := s.ResidualImpact.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"residual_impact\"")
+			}
+		case "residual_score":
+			if err := func() error {
+				s.ResidualScore.Reset()
+				if err := s.ResidualScore.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"residual_score\"")
+			}
+		case "residual_rated_at":
+			if err := func() error {
+				s.ResidualRatedAt.Reset()
+				if err := s.ResidualRatedAt.Decode(d, json.DecodeDateTime); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"residual_rated_at\"")
+			}
+		case "residual_rated_by":
+			if err := func() error {
+				s.ResidualRatedBy.Reset()
+				if err := s.ResidualRatedBy.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"residual_rated_by\"")
+			}
+		case "residual_rated_by_name":
+			if err := func() error {
+				s.ResidualRatedByName.Reset()
+				if err := s.ResidualRatedByName.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"residual_rated_by_name\"")
+			}
 		case "controls":
-			requiredBitSet[2] |= 1 << 0
+			requiredBitSet[2] |= 1 << 6
 			if err := func() error {
 				s.Controls = make([]RiskControl, 0)
 				if err := d.Arr(func(d *jx.Decoder) error {
@@ -302688,7 +302828,7 @@ func (s *Risk) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"controls\"")
 			}
 		case "status":
-			requiredBitSet[2] |= 1 << 1
+			requiredBitSet[2] |= 1 << 7
 			if err := func() error {
 				v, err := d.Str()
 				s.Status = string(v)
@@ -302748,10 +302888,11 @@ func (s *Risk) Decode(d *jx.Decoder) error {
 	}
 	// Validate required fields.
 	var failures []validate.FieldError
-	for i, mask := range [3]uint8{
+	for i, mask := range [4]uint8{
 		0b11011111,
 		0b11111111,
-		0b00000011,
+		0b11000000,
+		0b00000000,
 	} {
 		if result := (requiredBitSet[i] & mask) ^ mask; result != 0 {
 			// Mask only required fields and check equality to mask using XOR.
@@ -303358,6 +303499,10 @@ func (s *RiskRating) encodeFields(e *jx.Encoder) {
 		json.EncodeUUID(e, s.RiskID)
 	}
 	{
+		e.FieldStart("kind")
+		e.Str(s.Kind)
+	}
+	{
 		e.FieldStart("likelihood")
 		e.Int32(s.Likelihood)
 	}
@@ -303383,15 +303528,16 @@ func (s *RiskRating) encodeFields(e *jx.Encoder) {
 	}
 }
 
-var jsonFieldsNameOfRiskRating = [8]string{
+var jsonFieldsNameOfRiskRating = [9]string{
 	0: "id",
 	1: "risk_id",
-	2: "likelihood",
-	3: "impact",
-	4: "score",
-	5: "rated_by",
-	6: "rated_by_name",
-	7: "rated_at",
+	2: "kind",
+	3: "likelihood",
+	4: "impact",
+	5: "score",
+	6: "rated_by",
+	7: "rated_by_name",
+	8: "rated_at",
 }
 
 // Decode decodes RiskRating from json.
@@ -303399,7 +303545,7 @@ func (s *RiskRating) Decode(d *jx.Decoder) error {
 	if s == nil {
 		return errors.New("invalid: unable to decode RiskRating to nil")
 	}
-	var requiredBitSet [1]uint8
+	var requiredBitSet [2]uint8
 
 	if err := d.ObjBytes(func(d *jx.Decoder, k []byte) error {
 		switch string(k) {
@@ -303427,8 +303573,20 @@ func (s *RiskRating) Decode(d *jx.Decoder) error {
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"risk_id\"")
 			}
-		case "likelihood":
+		case "kind":
 			requiredBitSet[0] |= 1 << 2
+			if err := func() error {
+				v, err := d.Str()
+				s.Kind = string(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"kind\"")
+			}
+		case "likelihood":
+			requiredBitSet[0] |= 1 << 3
 			if err := func() error {
 				v, err := d.Int32()
 				s.Likelihood = int32(v)
@@ -303440,7 +303598,7 @@ func (s *RiskRating) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"likelihood\"")
 			}
 		case "impact":
-			requiredBitSet[0] |= 1 << 3
+			requiredBitSet[0] |= 1 << 4
 			if err := func() error {
 				v, err := d.Int32()
 				s.Impact = int32(v)
@@ -303452,7 +303610,7 @@ func (s *RiskRating) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"impact\"")
 			}
 		case "score":
-			requiredBitSet[0] |= 1 << 4
+			requiredBitSet[0] |= 1 << 5
 			if err := func() error {
 				v, err := d.Int32()
 				s.Score = int32(v)
@@ -303464,7 +303622,7 @@ func (s *RiskRating) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"score\"")
 			}
 		case "rated_by":
-			requiredBitSet[0] |= 1 << 5
+			requiredBitSet[0] |= 1 << 6
 			if err := func() error {
 				v, err := json.DecodeUUID(d)
 				s.RatedBy = v
@@ -303476,7 +303634,7 @@ func (s *RiskRating) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"rated_by\"")
 			}
 		case "rated_by_name":
-			requiredBitSet[0] |= 1 << 6
+			requiredBitSet[0] |= 1 << 7
 			if err := func() error {
 				v, err := d.Str()
 				s.RatedByName = string(v)
@@ -303488,7 +303646,7 @@ func (s *RiskRating) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"rated_by_name\"")
 			}
 		case "rated_at":
-			requiredBitSet[0] |= 1 << 7
+			requiredBitSet[1] |= 1 << 0
 			if err := func() error {
 				v, err := json.DecodeDateTime(d)
 				s.RatedAt = v
@@ -303508,8 +303666,9 @@ func (s *RiskRating) Decode(d *jx.Decoder) error {
 	}
 	// Validate required fields.
 	var failures []validate.FieldError
-	for i, mask := range [1]uint8{
+	for i, mask := range [2]uint8{
 		0b11111111,
+		0b00000001,
 	} {
 		if result := (requiredBitSet[i] & mask) ^ mask; result != 0 {
 			// Mask only required fields and check equality to mask using XOR.
@@ -303565,6 +303724,12 @@ func (s *RiskRatingCreate) Encode(e *jx.Encoder) {
 // encodeFields encodes fields.
 func (s *RiskRatingCreate) encodeFields(e *jx.Encoder) {
 	{
+		if s.Kind.Set {
+			e.FieldStart("kind")
+			s.Kind.Encode(e)
+		}
+	}
+	{
 		e.FieldStart("likelihood")
 		e.Int32(s.Likelihood)
 	}
@@ -303574,9 +303739,10 @@ func (s *RiskRatingCreate) encodeFields(e *jx.Encoder) {
 	}
 }
 
-var jsonFieldsNameOfRiskRatingCreate = [2]string{
-	0: "likelihood",
-	1: "impact",
+var jsonFieldsNameOfRiskRatingCreate = [3]string{
+	0: "kind",
+	1: "likelihood",
+	2: "impact",
 }
 
 // Decode decodes RiskRatingCreate from json.
@@ -303585,11 +303751,22 @@ func (s *RiskRatingCreate) Decode(d *jx.Decoder) error {
 		return errors.New("invalid: unable to decode RiskRatingCreate to nil")
 	}
 	var requiredBitSet [1]uint8
+	s.setDefaults()
 
 	if err := d.ObjBytes(func(d *jx.Decoder, k []byte) error {
 		switch string(k) {
+		case "kind":
+			if err := func() error {
+				s.Kind.Reset()
+				if err := s.Kind.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"kind\"")
+			}
 		case "likelihood":
-			requiredBitSet[0] |= 1 << 0
+			requiredBitSet[0] |= 1 << 1
 			if err := func() error {
 				v, err := d.Int32()
 				s.Likelihood = int32(v)
@@ -303601,7 +303778,7 @@ func (s *RiskRatingCreate) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"likelihood\"")
 			}
 		case "impact":
-			requiredBitSet[0] |= 1 << 1
+			requiredBitSet[0] |= 1 << 2
 			if err := func() error {
 				v, err := d.Int32()
 				s.Impact = int32(v)
@@ -303622,7 +303799,7 @@ func (s *RiskRatingCreate) Decode(d *jx.Decoder) error {
 	// Validate required fields.
 	var failures []validate.FieldError
 	for i, mask := range [1]uint8{
-		0b00000011,
+		0b00000110,
 	} {
 		if result := (requiredBitSet[i] & mask) ^ mask; result != 0 {
 			// Mask only required fields and check equality to mask using XOR.

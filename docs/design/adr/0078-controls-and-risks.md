@@ -3,7 +3,7 @@
 **Status:** accepted (T98a, 2026-11-12; decided by default under ADR-0053 d;
 `go-reviewer` had no blocking finding on T98a's and T98b's last commit;
 §10-§13 added by T98c, 2026-11-13; §14 added by T98d, 2026-12-01,
-decided by default in the depth phase). It decides
+decided by default in the depth phase; §15 by T98f, 2026-12-02). It decides
 the governance, risk and compliance context and the slices T98a to T98c
 (`docs/design/plan-breadth-week3.md`, Lane C), each of which records what
 it built under "As built". The defaults taken and the questions left are
@@ -398,6 +398,53 @@ statement on whether the control worked in a period: a `conclusion`
   and test plans, issues and evidence files do not feed it: each stays
   in the control library's later variants.
 
+### 15. Inherent and residual ratings
+
+A risk is rated twice on the register's one scale (§10, §11: a
+likelihood and an impact from 1 to 5, their product the score): before
+its controls, its inherent rating, and after them, its residual rating
+(T98f, the depth phase's first item of the register's variants). A
+rating says which it is (`kind`, `inherent` or `residual`; `inherent`
+when a request names none, so a client of the first version rates as it
+did). The risk's `likelihood`, `impact`, `score`, `rated_at` and
+`rated_by` keep their names and are the inherent rating's: every risk and
+rating recorded before T98f was rated before its controls in the
+register's own words ("the controls that mitigate it" are named beside
+the rating), so the existing rating becomes the inherent one, and its
+ratings are inherent ones (migration 000552, expand only). The residual
+rating (`residual_likelihood`, `residual_impact`, `residual_score`, with
+who rated it and when) is absent until a person rates it; it is never
+derived from the inherent rating or the controls' tests.
+
+Controls lower a risk and never raise it, so the residual likelihood and
+the residual impact are each at most the inherent one: the rule is the
+database's (`risk_residual_within_inherent` on the risk's row, which
+holds both), so it refuses a residual rating above the inherent one and
+an inherent rating below the residual one alike, 422
+`grc.residual_above_inherent`. Each scale is compared on its own rather
+than the scores: a residual of 5 by 1 under an inherent 2 by 4 has a
+lower score but a likelihood controls could not have raised. A residual
+rating needs no control named on the risk: the plan asks for none
+(plan-breadth-week3 §T98c, Later), and a risk may be lowered by what the
+library does not hold.
+
+The register is ordered by `order_by`: `score` (the inherent score, the
+default, highest first) or `residual_score`, each `asc` or `desc`, then
+by title and id; a risk not rated residually comes after every risk that
+is, either way. It is filtered by a least inherent score (`score_min`)
+and a least residual score (`residual_score_min`, which leaves out a
+risk not rated residually). A rating's audit record keeps its kind and
+the risk's rating of that kind before it (null for a first residual
+rating) beside the new one; `RiskChanged` carries the residual
+likelihood, impact and score (null until rated) and its `rating`'s
+`kind`. Rating stays `grc.risk.write`'s (§13): no permission is added.
+
+The risk agent (ADR-0072, T105g) reads both ratings and names on a
+`rate_again`'s first line which one it proposes ("Rate inherent: …" or
+"Rate residual: …"); its run refuses a proposal the register would
+refuse (a residual above the inherent, an inherent below the residual).
+Rating is still none of its tools (its `Never`).
+
 ## Alternatives
 
 - **The last test stored on the control.** It makes the library's filter
@@ -504,6 +551,30 @@ statement on whether the control worked in a period: a `conclusion`
     `If-Match`; neither moves the control's version.
 26. The latest sign-off shown on a control is the standing one of the
     latest period; a withdrawn one is listed, never shown as the latest.
+
+27. The rating a risk carried before T98f, and every rating before it,
+    is its inherent rating; the residual rating is empty until rated
+    (the brief's rule; the register's text names the controls beside the
+    rating).
+28. Inherent and residual are rated on the register's one scale, both
+    pairs of likelihood and impact; no other scale, threshold or
+    appetite is added.
+29. The residual likelihood and impact are each at most the inherent
+    one, compared scale by scale, not by score; a database rule, refused
+    whichever rating moves.
+30. A residual rating needs no control named on the risk (the plan asks
+    for none).
+31. `kind` defaults to `inherent`, and the existing fields keep their
+    names as the inherent rating's (an added field, not a rename: no
+    breaking change).
+32. The register's `order_by` takes `score` and `residual_score` in
+    either direction (a field alone ascending, as `order_by` reads
+    everywhere; the default stays `score desc`); a risk not rated
+    residually comes last either way; the least-score filters are
+    `score_min` and `residual_score_min`.
+33. The risk agent's `rate_again` names the kind on its first line
+    ("Rate inherent:" or "Rate residual:"); the first version's "Rate:"
+    is refused, as it does not say which rating it means.
 
 ## Questions
 
@@ -642,3 +713,40 @@ limit.
   PAY-01 signed off for the current month and ORG-01 not, and the agent's
   sign-off of ORG-01 is refused (403 `identity.agent_not_allowed`).
 - Decided by default while building: the defaults 21 to 26 above.
+
+### T98f Inherent and residual ratings (migrations 000552, 000553)
+
+- Migration 000552: `grc.risk.residual_likelihood` and
+  `.residual_impact` (nullable, 1 to 5, given together,
+  `risk_residual_within_inherent`), `grc.risk_rating.kind` (`inherent`
+  by default, so every earlier rating is inherent), the indexes
+  `risk_by_residual_score` and `risk_rating_latest_of_kind`; checks added
+  `NOT VALID` and validated by 000553. Its down refuses while a residual
+  rating exists. Schema tests `TestRiskResidualRules`,
+  `TestRiskRatingsBecomeInherent`, `TestRiskResidualDownRefused` and
+  `TestDownsRevert`'s cases.
+- `internal/grc`: `Rate` takes the kind; the risk read carries its
+  residual rating (`ResidualRating`); the register's `order_by`,
+  `score_min` and `residual_score_min`; the problem of
+  `risk_residual_within_inherent`. `pagination.Sort.Parse` reads
+  `order_by` for the keysets and the register alike. Tests
+  `TestResidualRating`, `TestResidualAboveInherentRefused`,
+  `TestRegisterByResidual` and `TestDatabaseFailures`' residual cases.
+- `internal/riskagent`: both ratings in the prompt and the kind on a
+  `rate_again`'s first line; `evals/risk` and step 106 replay
+  "Rate inherent: …".
+- Walkthrough `step_risks` (step 89): Tara rates the two risks after
+  their controls (1 by 3 and 1 by 2), a residual rating of 2 by 3 above
+  the inherent 1 by 4 is refused, the register ordered by
+  `residual_score desc` lists the risk of duplicate payments (residual
+  3, inherent 4) before the bank details risk (residual 2, inherent 15),
+  and `residual_score_min=3` keeps the first alone.
+- Default 19's "without `order_by`" is superseded by default 32.
+- `score desc` and `residual_score desc` read their indexes; the `asc`
+  orders (title ascending under a key ascending) have none and sort the
+  tenant's filtered register, which a register's size allows. A
+  register page token issued before T98f (or by a server of the
+  previous version during the rolling upgrade) is refused as
+  `request.invalid_page_token`: its scope now names the order and the
+  least scores.
+- Decided by default while building: the defaults 27 to 33 above.

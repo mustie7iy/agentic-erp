@@ -39507,6 +39507,10 @@ type CreateRiskRatingPreconditionRequired Problem
 
 func (*CreateRiskRatingPreconditionRequired) createRiskRatingRes() {}
 
+type CreateRiskRatingUnprocessableEntity Problem
+
+func (*CreateRiskRatingUnprocessableEntity) createRiskRatingRes() {}
+
 type CreateRiskUnprocessableEntity Problem
 
 func (*CreateRiskUnprocessableEntity) createRiskRes() {}
@@ -123438,18 +123442,35 @@ type Risk struct {
 	OwnerID uuid.UUID `json:"owner_id"`
 	// The owner's name, as it is now.
 	OwnerName string `json:"owner_name"`
-	// The likelihood of the latest rating, from 1 to 5.
+	// The inherent likelihood (before the controls): the latest inherent rating's, from 1 to 5.
 	Likelihood int32 `json:"likelihood"`
-	// The impact of the latest rating, from 1 to 5.
+	// The inherent impact: the latest inherent rating's, from 1 to 5.
 	Impact int32 `json:"impact"`
-	// The likelihood times the impact of the latest rating, from 1 to 25; the register is listed by it.
+	// The inherent score: the likelihood times the impact of the latest inherent rating, from 1 to 25; the
+	// register is listed by it unless `order_by` says otherwise.
 	Score int32 `json:"score"`
-	// When the latest rating was recorded (UTC).
+	// When the latest inherent rating was recorded (UTC).
 	RatedAt time.Time `json:"rated_at"`
-	// The person who recorded the latest rating (`GET /v1/principals/{id}`).
+	// The person who recorded the latest inherent rating (`GET /v1/principals/{id}`).
 	RatedBy uuid.UUID `json:"rated_by"`
 	// The rater's name, as it is now.
 	RatedByName string `json:"rated_by_name"`
+	// The residual likelihood (after the controls): the latest residual rating's, from 1 to 5, never above
+	// `likelihood`; absent until the risk is rated residually.
+	ResidualLikelihood OptInt32 `json:"residual_likelihood"`
+	// The residual impact: the latest residual rating's, from 1 to 5, never above `impact`; absent until
+	// the risk is rated residually.
+	ResidualImpact OptInt32 `json:"residual_impact"`
+	// The residual score: the residual likelihood times the residual impact, from 1 to 25; absent until
+	// the risk is rated residually.
+	ResidualScore OptInt32 `json:"residual_score"`
+	// When the latest residual rating was recorded (UTC); absent until the risk is rated residually.
+	ResidualRatedAt OptDateTime `json:"residual_rated_at"`
+	// The person who recorded the latest residual rating (`GET /v1/principals/{id}`); absent until the
+	// risk is rated residually.
+	ResidualRatedBy OptUUID `json:"residual_rated_by"`
+	// That person's name, as it is now; absent until the risk is rated residually.
+	ResidualRatedByName OptString `json:"residual_rated_by_name"`
 	// The controls that mitigate the risk now, by code; empty when it names none.
 	Controls []RiskControl `json:"controls"`
 	// `open`, or `closed` for good (`closeRisk`). Open enumeration: clients must accept and preserve
@@ -123543,6 +123564,36 @@ func (s *Risk) GetRatedBy() uuid.UUID {
 // GetRatedByName returns the value of RatedByName.
 func (s *Risk) GetRatedByName() string {
 	return s.RatedByName
+}
+
+// GetResidualLikelihood returns the value of ResidualLikelihood.
+func (s *Risk) GetResidualLikelihood() OptInt32 {
+	return s.ResidualLikelihood
+}
+
+// GetResidualImpact returns the value of ResidualImpact.
+func (s *Risk) GetResidualImpact() OptInt32 {
+	return s.ResidualImpact
+}
+
+// GetResidualScore returns the value of ResidualScore.
+func (s *Risk) GetResidualScore() OptInt32 {
+	return s.ResidualScore
+}
+
+// GetResidualRatedAt returns the value of ResidualRatedAt.
+func (s *Risk) GetResidualRatedAt() OptDateTime {
+	return s.ResidualRatedAt
+}
+
+// GetResidualRatedBy returns the value of ResidualRatedBy.
+func (s *Risk) GetResidualRatedBy() OptUUID {
+	return s.ResidualRatedBy
+}
+
+// GetResidualRatedByName returns the value of ResidualRatedByName.
+func (s *Risk) GetResidualRatedByName() OptString {
+	return s.ResidualRatedByName
 }
 
 // GetControls returns the value of Controls.
@@ -123653,6 +123704,36 @@ func (s *Risk) SetRatedBy(val uuid.UUID) {
 // SetRatedByName sets the value of RatedByName.
 func (s *Risk) SetRatedByName(val string) {
 	s.RatedByName = val
+}
+
+// SetResidualLikelihood sets the value of ResidualLikelihood.
+func (s *Risk) SetResidualLikelihood(val OptInt32) {
+	s.ResidualLikelihood = val
+}
+
+// SetResidualImpact sets the value of ResidualImpact.
+func (s *Risk) SetResidualImpact(val OptInt32) {
+	s.ResidualImpact = val
+}
+
+// SetResidualScore sets the value of ResidualScore.
+func (s *Risk) SetResidualScore(val OptInt32) {
+	s.ResidualScore = val
+}
+
+// SetResidualRatedAt sets the value of ResidualRatedAt.
+func (s *Risk) SetResidualRatedAt(val OptDateTime) {
+	s.ResidualRatedAt = val
+}
+
+// SetResidualRatedBy sets the value of ResidualRatedBy.
+func (s *Risk) SetResidualRatedBy(val OptUUID) {
+	s.ResidualRatedBy = val
+}
+
+// SetResidualRatedByName sets the value of ResidualRatedByName.
+func (s *Risk) SetResidualRatedByName(val OptString) {
+	s.ResidualRatedByName = val
 }
 
 // SetControls sets the value of Controls.
@@ -123905,13 +123986,17 @@ func (s *RiskPage) SetNextPageToken(val OptString) {
 
 func (*RiskPage) listRisksRes() {}
 
-// A rating of a risk (grc, ADR-0078 §11). It is never changed.
+// A rating of a risk (grc, ADR-0078 §11, §15). It is never changed.
 // Ref: #/components/schemas/RiskRating
 type RiskRating struct {
 	// Identifier (UUIDv7).
 	ID uuid.UUID `json:"id"`
 	// The risk rated (`GET /v1/risks/{id}`).
 	RiskID uuid.UUID `json:"risk_id"`
+	// `inherent` (before the risk's controls) or `residual` (after them); every rating recorded before
+	// residual ratings existed is `inherent`. Open enumeration: clients must accept and preserve values
+	// not listed here; values may be added within /v1.
+	Kind string `json:"kind"`
 	// The likelihood, from 1 to 5.
 	Likelihood int32 `json:"likelihood"`
 	// The impact, from 1 to 5.
@@ -123934,6 +124019,11 @@ func (s *RiskRating) GetID() uuid.UUID {
 // GetRiskID returns the value of RiskID.
 func (s *RiskRating) GetRiskID() uuid.UUID {
 	return s.RiskID
+}
+
+// GetKind returns the value of Kind.
+func (s *RiskRating) GetKind() string {
+	return s.Kind
 }
 
 // GetLikelihood returns the value of Likelihood.
@@ -123976,6 +124066,11 @@ func (s *RiskRating) SetRiskID(val uuid.UUID) {
 	s.RiskID = val
 }
 
+// SetKind sets the value of Kind.
+func (s *RiskRating) SetKind(val string) {
+	s.Kind = val
+}
+
 // SetLikelihood sets the value of Likelihood.
 func (s *RiskRating) SetLikelihood(val int32) {
 	s.Likelihood = val
@@ -124006,13 +124101,22 @@ func (s *RiskRating) SetRatedAt(val time.Time) {
 	s.RatedAt = val
 }
 
-// Rate a risk again. The rater is the caller.
+// Rate a risk again, before its controls or after them. The rater is the caller.
 // Ref: #/components/schemas/RiskRatingCreate
 type RiskRatingCreate struct {
+	// Which rating it is: `inherent`, the risk before its controls (the default), or `residual`, the risk
+	// after them, never above the inherent rating in likelihood or impact. Open enumeration: clients must
+	// accept and preserve values not listed here; values may be added within /v1.
+	Kind OptString `json:"kind"`
 	// How likely the risk is to occur now, from 1 (least) to 5 (most).
 	Likelihood int32 `json:"likelihood"`
 	// How much it would weigh now if it occurred, from 1 (least) to 5 (most).
 	Impact int32 `json:"impact"`
+}
+
+// GetKind returns the value of Kind.
+func (s *RiskRatingCreate) GetKind() OptString {
+	return s.Kind
 }
 
 // GetLikelihood returns the value of Likelihood.
@@ -124023,6 +124127,11 @@ func (s *RiskRatingCreate) GetLikelihood() int32 {
 // GetImpact returns the value of Impact.
 func (s *RiskRatingCreate) GetImpact() int32 {
 	return s.Impact
+}
+
+// SetKind sets the value of Kind.
+func (s *RiskRatingCreate) SetKind(val OptString) {
+	s.Kind = val
 }
 
 // SetLikelihood sets the value of Likelihood.

@@ -3255,28 +3255,36 @@ type Invoker interface {
 	//
 	// Records a risk in the tenant's risk register (ADR-0078 §10-§12, T98c): its title, its category in
 	// the tenant's own words, the person who owns it, its first rating (`likelihood` and `impact`, each a
-	// whole number from 1 to 5; its score is their product) and the controls of the library that mitigate
-	// it (`control_ids`, each once). It is created `open`, and its first rating is the first of its
-	// ratings (`listRiskRatings`), by the caller. The owner is a person of the tenant who is active (422
-	// `request.reference_not_found` naming `owner_id` for an unknown principal, `grc.invalid_owner` for an
-	// agent, a service or a person who is not active). The title and the category are texts without white
-	// space around them (422 `grc.invalid_text`, naming the field). A control must be one of the library
-	// (422 `request.reference_not_found` naming the entry of `control_ids`) and active, not retired, and
-	// is named once (422 `grc.invalid_control`, naming the entry). No register is shipped: every risk is
-	// the tenant's. An audit record and RiskChanged (`created`) are written with it. A retry with the same
-	// `Idempotency-Key` answers the risk recorded.
+	// whole number from 1 to 5; its score is their product), an inherent rating: the risk before its
+	// controls (a residual rating, after them, is `createRiskRating`'s) and the controls of the library
+	// that mitigate it (`control_ids`, each once). It is created `open`, and its first rating is the first
+	// of its ratings (`listRiskRatings`), by the caller. The owner is a person of the tenant who is active
+	// (422 `request.reference_not_found` naming `owner_id` for an unknown principal, `grc.invalid_owner`
+	// for an agent, a service or a person who is not active). The title and the category are texts without
+	// white space around them (422 `grc.invalid_text`, naming the field). A control must be one of the
+	// library (422 `request.reference_not_found` naming the entry of `control_ids`) and active, not
+	// retired, and is named once (422 `grc.invalid_control`, naming the entry). No register is shipped:
+	// every risk is the tenant's. An audit record and RiskChanged (`created`) are written with it. A retry
+	// with the same `Idempotency-Key` answers the risk recorded.
 	//
 	// POST /v1/risks
 	CreateRisk(ctx context.Context, request *RiskCreate, params CreateRiskParams) (CreateRiskRes, error)
 	// CreateRiskRating invokes createRiskRating operation.
 	//
-	// Rates an open risk again (ADR-0078 §11, T98c): its likelihood and impact now, each a whole number
-	// from 1 to 5. The rater is the caller, and the rating is kept with who rated and when; it is never
-	// changed or removed. The rating becomes the risk's: its likelihood, impact and score are the latest
-	// rating's, so the risk's version moves (its ETag changes) and its place in the register too. A rating
-	// equal to the risk's is recorded as well: it says the risk was looked at again. A closed risk takes
-	// no rating (409 `grc.risk_closed`). An audit record and RiskChanged (`rated`) are written with it.
-	// The answer is the rating; `getRisk` gives the risk at its new version.
+	// Rates an open risk again (ADR-0078 §11, §15, T98c, T98f): its likelihood and impact now, each a
+	// whole number from 1 to 5, either before its controls (`kind` `inherent`, the default) or after them
+	// (`residual`). The rater is the caller, and the rating is kept with its kind, who rated and when; it
+	// is never changed or removed. The rating becomes the risk's of its kind: an inherent rating sets the
+	// risk's `likelihood`, `impact` and `score`, a residual one its `residual_likelihood`,
+	// `residual_impact` and `residual_score`, so the risk's version moves (its ETag changes) and its place
+	// in the register too. A rating equal to the risk's is recorded as well: it says the risk was looked
+	// at again. Controls lower a risk and never raise it: a residual likelihood or impact above the risk's
+	// inherent one, or an inherent likelihood or impact below its residual one, is refused (422
+	// `grc.residual_above_inherent`). A residual rating needs no control named on the risk. A kind the
+	// contract does not list is refused (422 `request.validation_failed`, naming `kind`). A closed risk
+	// takes no rating (409 `grc.risk_closed`). An audit record with the risk's rating of the kind before
+	// and after, and RiskChanged (`rated`), are written with it. The answer is the rating; `getRisk` gives
+	// the risk at its new version.
 	//
 	// POST /v1/risks/{id}/ratings
 	CreateRiskRating(ctx context.Context, request *RiskRatingCreate, params CreateRiskRatingParams) (CreateRiskRatingRes, error)
@@ -6080,10 +6088,11 @@ type Invoker interface {
 	GetRfqComparison(ctx context.Context, params GetRfqComparisonParams) (GetRfqComparisonRes, error)
 	// GetRisk invokes getRisk operation.
 	//
-	// One risk of the register (ADR-0078 §10-§12, T98c) with its owner's name, the likelihood, impact
-	// and score of its latest rating and who rated it when, and the controls that mitigate it now, each
-	// with its code and status (a control retired after it was named stays, shown as retired). Every
-	// rating is read with `listRiskRatings`.
+	// One risk of the register (ADR-0078 §10-§12, §15, T98c, T98f) with its owner's name, the
+	// likelihood, impact and score of its latest inherent rating (before its controls) and who rated it
+	// when, those of its latest residual rating (after them) once it has one, and the controls that
+	// mitigate it now, each with its code and status (a control retired after it was named stays, shown as
+	// retired). Every rating is read with `listRiskRatings`.
 	//
 	// GET /v1/risks/{id}
 	GetRisk(ctx context.Context, params GetRiskParams) (GetRiskRes, error)
@@ -8069,18 +8078,26 @@ type Invoker interface {
 	ListRfqs(ctx context.Context, params ListRfqsParams) (ListRfqsRes, error)
 	// ListRiskRatings invokes listRiskRatings operation.
 	//
-	// The ratings of one risk (ADR-0078 §11, T98c), the latest first: the first is the risk's. Each says
-	// the likelihood, the impact and their score, who rated and when; a rating is never changed.
+	// The ratings of one risk (ADR-0078 §11, §15, T98c, T98f), inherent and residual, the latest first:
+	// the first of each kind is the risk's of that kind. Each says its kind, the likelihood, the impact
+	// and their score, who rated and when; a rating is never changed.
 	//
 	// GET /v1/risks/{id}/ratings
 	ListRiskRatings(ctx context.Context, params ListRiskRatingsParams) (ListRiskRatingsRes, error)
 	// ListRisks invokes listRisks operation.
 	//
-	// The tenant's risk register (ADR-0078 §10-§12, T98c): each risk as `getRisk` gives it, the highest
-	// score first and, among risks of one score, by title (then by id). The score is the likelihood times
-	// the impact of the risk's latest rating. Filtered by status, by category (the exact text), by owner
-	// and by a control that mitigates the risk (`control_id`: the risks that name it among their controls
-	// now). Closed risks are listed unless the status filter leaves them out. Paged by cursor in the
+	// The tenant's risk register (ADR-0078 §10-§12, §15, T98c, T98f): each risk as `getRisk` gives it,
+	// the highest score first and, among risks of one score, by title (then by id). The score is the
+	// likelihood times the impact of the risk's latest inherent rating (before its controls). `order_by`
+	// orders the register by `score` (the inherent score) or by `residual_score` (the residual score,
+	// after the controls), `desc` (the highest first) or `asc` (also a field named without a direction, as
+	// `order_by` reads everywhere); without it the register is by `score desc`. Risks of one score are by
+	// title, then by id, either way, and a risk not rated residually comes after every risk that is, in
+	// either direction (another field is 400 `request.invalid_order_by`). Filtered by status, by category
+	// (the exact text), by owner, by a control that mitigates the risk (`control_id`: the risks that name
+	// it among their controls now), by an inherent score of at least `score_min` and by a residual score
+	// of at least `residual_score_min` (a risk not rated residually has none, so this filter leaves it
+	// out). Closed risks are listed unless the status filter leaves them out. Paged by cursor in the
 	// register's order: each page continues after the last risk's score, title and id, so a risk rated
 	// again between two pages can be listed twice or not at all; a consumer that pages while risks are
 	// rated keys its rows by `id`.
@@ -35509,16 +35526,17 @@ func (c *Client) sendCreateRfq(ctx context.Context, request *RfqCreate, params C
 //
 // Records a risk in the tenant's risk register (ADR-0078 §10-§12, T98c): its title, its category in
 // the tenant's own words, the person who owns it, its first rating (`likelihood` and `impact`, each a
-// whole number from 1 to 5; its score is their product) and the controls of the library that mitigate
-// it (`control_ids`, each once). It is created `open`, and its first rating is the first of its
-// ratings (`listRiskRatings`), by the caller. The owner is a person of the tenant who is active (422
-// `request.reference_not_found` naming `owner_id` for an unknown principal, `grc.invalid_owner` for an
-// agent, a service or a person who is not active). The title and the category are texts without white
-// space around them (422 `grc.invalid_text`, naming the field). A control must be one of the library
-// (422 `request.reference_not_found` naming the entry of `control_ids`) and active, not retired, and
-// is named once (422 `grc.invalid_control`, naming the entry). No register is shipped: every risk is
-// the tenant's. An audit record and RiskChanged (`created`) are written with it. A retry with the same
-// `Idempotency-Key` answers the risk recorded.
+// whole number from 1 to 5; its score is their product), an inherent rating: the risk before its
+// controls (a residual rating, after them, is `createRiskRating`'s) and the controls of the library
+// that mitigate it (`control_ids`, each once). It is created `open`, and its first rating is the first
+// of its ratings (`listRiskRatings`), by the caller. The owner is a person of the tenant who is active
+// (422 `request.reference_not_found` naming `owner_id` for an unknown principal, `grc.invalid_owner`
+// for an agent, a service or a person who is not active). The title and the category are texts without
+// white space around them (422 `grc.invalid_text`, naming the field). A control must be one of the
+// library (422 `request.reference_not_found` naming the entry of `control_ids`) and active, not
+// retired, and is named once (422 `grc.invalid_control`, naming the entry). No register is shipped:
+// every risk is the tenant's. An audit record and RiskChanged (`created`) are written with it. A retry
+// with the same `Idempotency-Key` answers the risk recorded.
 //
 // POST /v1/risks
 func (c *Client) CreateRisk(ctx context.Context, request *RiskCreate, params CreateRiskParams) (CreateRiskRes, error) {
@@ -35648,13 +35666,20 @@ func (c *Client) sendCreateRisk(ctx context.Context, request *RiskCreate, params
 
 // CreateRiskRating invokes createRiskRating operation.
 //
-// Rates an open risk again (ADR-0078 §11, T98c): its likelihood and impact now, each a whole number
-// from 1 to 5. The rater is the caller, and the rating is kept with who rated and when; it is never
-// changed or removed. The rating becomes the risk's: its likelihood, impact and score are the latest
-// rating's, so the risk's version moves (its ETag changes) and its place in the register too. A rating
-// equal to the risk's is recorded as well: it says the risk was looked at again. A closed risk takes
-// no rating (409 `grc.risk_closed`). An audit record and RiskChanged (`rated`) are written with it.
-// The answer is the rating; `getRisk` gives the risk at its new version.
+// Rates an open risk again (ADR-0078 §11, §15, T98c, T98f): its likelihood and impact now, each a
+// whole number from 1 to 5, either before its controls (`kind` `inherent`, the default) or after them
+// (`residual`). The rater is the caller, and the rating is kept with its kind, who rated and when; it
+// is never changed or removed. The rating becomes the risk's of its kind: an inherent rating sets the
+// risk's `likelihood`, `impact` and `score`, a residual one its `residual_likelihood`,
+// `residual_impact` and `residual_score`, so the risk's version moves (its ETag changes) and its place
+// in the register too. A rating equal to the risk's is recorded as well: it says the risk was looked
+// at again. Controls lower a risk and never raise it: a residual likelihood or impact above the risk's
+// inherent one, or an inherent likelihood or impact below its residual one, is refused (422
+// `grc.residual_above_inherent`). A residual rating needs no control named on the risk. A kind the
+// contract does not list is refused (422 `request.validation_failed`, naming `kind`). A closed risk
+// takes no rating (409 `grc.risk_closed`). An audit record with the risk's rating of the kind before
+// and after, and RiskChanged (`rated`), are written with it. The answer is the rating; `getRisk` gives
+// the risk at its new version.
 //
 // POST /v1/risks/{id}/ratings
 func (c *Client) CreateRiskRating(ctx context.Context, request *RiskRatingCreate, params CreateRiskRatingParams) (CreateRiskRatingRes, error) {
@@ -65451,10 +65476,11 @@ func (c *Client) sendGetRfqComparison(ctx context.Context, params GetRfqComparis
 
 // GetRisk invokes getRisk operation.
 //
-// One risk of the register (ADR-0078 §10-§12, T98c) with its owner's name, the likelihood, impact
-// and score of its latest rating and who rated it when, and the controls that mitigate it now, each
-// with its code and status (a control retired after it was named stays, shown as retired). Every
-// rating is read with `listRiskRatings`.
+// One risk of the register (ADR-0078 §10-§12, §15, T98c, T98f) with its owner's name, the
+// likelihood, impact and score of its latest inherent rating (before its controls) and who rated it
+// when, those of its latest residual rating (after them) once it has one, and the controls that
+// mitigate it now, each with its code and status (a control retired after it was named stays, shown as
+// retired). Every rating is read with `listRiskRatings`.
 //
 // GET /v1/risks/{id}
 func (c *Client) GetRisk(ctx context.Context, params GetRiskParams) (GetRiskRes, error) {
@@ -107239,8 +107265,9 @@ func (c *Client) sendListRfqs(ctx context.Context, params ListRfqsParams) (res L
 
 // ListRiskRatings invokes listRiskRatings operation.
 //
-// The ratings of one risk (ADR-0078 §11, T98c), the latest first: the first is the risk's. Each says
-// the likelihood, the impact and their score, who rated and when; a rating is never changed.
+// The ratings of one risk (ADR-0078 §11, §15, T98c, T98f), inherent and residual, the latest first:
+// the first of each kind is the risk's of that kind. Each says its kind, the likelihood, the impact
+// and their score, who rated and when; a rating is never changed.
 //
 // GET /v1/risks/{id}/ratings
 func (c *Client) ListRiskRatings(ctx context.Context, params ListRiskRatingsParams) (ListRiskRatingsRes, error) {
@@ -107410,11 +107437,18 @@ func (c *Client) sendListRiskRatings(ctx context.Context, params ListRiskRatings
 
 // ListRisks invokes listRisks operation.
 //
-// The tenant's risk register (ADR-0078 §10-§12, T98c): each risk as `getRisk` gives it, the highest
-// score first and, among risks of one score, by title (then by id). The score is the likelihood times
-// the impact of the risk's latest rating. Filtered by status, by category (the exact text), by owner
-// and by a control that mitigates the risk (`control_id`: the risks that name it among their controls
-// now). Closed risks are listed unless the status filter leaves them out. Paged by cursor in the
+// The tenant's risk register (ADR-0078 §10-§12, §15, T98c, T98f): each risk as `getRisk` gives it,
+// the highest score first and, among risks of one score, by title (then by id). The score is the
+// likelihood times the impact of the risk's latest inherent rating (before its controls). `order_by`
+// orders the register by `score` (the inherent score) or by `residual_score` (the residual score,
+// after the controls), `desc` (the highest first) or `asc` (also a field named without a direction, as
+// `order_by` reads everywhere); without it the register is by `score desc`. Risks of one score are by
+// title, then by id, either way, and a risk not rated residually comes after every risk that is, in
+// either direction (another field is 400 `request.invalid_order_by`). Filtered by status, by category
+// (the exact text), by owner, by a control that mitigates the risk (`control_id`: the risks that name
+// it among their controls now), by an inherent score of at least `score_min` and by a residual score
+// of at least `residual_score_min` (a risk not rated residually has none, so this filter leaves it
+// out). Closed risks are listed unless the status filter leaves them out. Paged by cursor in the
 // register's order: each page continues after the last risk's score, title and id, so a risk rated
 // again between two pages can be listed twice or not at all; a consumer that pages while risks are
 // rated keys its rows by `id`.
@@ -107530,6 +107564,57 @@ func (c *Client) sendListRisks(ctx context.Context, params ListRisksParams) (res
 		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
 			if val, ok := params.ControlID.Get(); ok {
 				return e.EncodeValue(conv.UUIDToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "score_min" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "score_min",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.ScoreMin.Get(); ok {
+				return e.EncodeValue(conv.Int32ToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "residual_score_min" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "residual_score_min",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.ResidualScoreMin.Get(); ok {
+				return e.EncodeValue(conv.Int32ToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "order_by" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "order_by",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.OrderBy.Get(); ok {
+				return e.EncodeValue(conv.StringToString(val))
 			}
 			return nil
 		}); err != nil {

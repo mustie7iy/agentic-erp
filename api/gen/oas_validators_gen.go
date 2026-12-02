@@ -32210,6 +32210,14 @@ func (s *CreateRiskRatingPreconditionRequired) Validate() error {
 	return nil
 }
 
+func (s *CreateRiskRatingUnprocessableEntity) Validate() error {
+	alias := (*Problem)(s)
+	if err := alias.Validate(); err != nil {
+		return err
+	}
+	return nil
+}
+
 func (s *CreateRiskUnprocessableEntity) Validate() error {
 	alias := (*Problem)(s)
 	if err := alias.Validate(); err != nil {

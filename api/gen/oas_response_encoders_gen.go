@@ -35199,6 +35199,18 @@ func encodeCreateRiskRatingResponse(response CreateRiskRatingRes, w http.Respons
 
 		return nil
 
+	case *CreateRiskRatingUnprocessableEntity:
+		w.Header().Set("Content-Type", "application/problem+json")
+		w.WriteHeader(422)
+
+		e := new(jx.Encoder)
+		response.Encode(e)
+		if _, err := e.WriteTo(w); err != nil {
+			return errors.Wrap(err, "write")
+		}
+
+		return nil
+
 	case *CreateRiskRatingPreconditionRequired:
 		w.Header().Set("Content-Type", "application/problem+json")
 		w.WriteHeader(428)

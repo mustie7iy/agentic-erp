@@ -59,28 +59,9 @@ func (c *Codec) Keyset(s Sort, scope string, r Request) (*Keyset, error) {
 	if err != nil {
 		return nil, err
 	}
-	k := &Keyset{codec: c, size: size, desc: s.DefaultDesc}
-	name := s.Default
-	if spec := strings.Join(strings.Fields(r.OrderBy), " "); spec != "" {
-		f, dir, _ := strings.Cut(spec, " ")
-		switch dir {
-		case "", "asc":
-			k.desc = false
-		case "desc":
-			k.desc = true
-		default:
-			return nil, badOrder(s)
-		}
-		name = f
-	}
-	found := false
-	for _, f := range s.Fields {
-		if f.Name == name {
-			k.field, found = f, true
-		}
-	}
-	if !found {
-		return nil, badOrder(s)
+	k := &Keyset{codec: c, size: size}
+	if k.field, k.desc, err = s.Parse(r.OrderBy); err != nil {
+		return nil, err
 	}
 	k.scope = fmt.Sprintf("%s|%s %t", scope, k.field.Name, k.desc)
 	if r.PageTokenSet {
@@ -90,6 +71,31 @@ func (c *Codec) Keyset(s Sort, scope string, r Request) (*Keyset, error) {
 		}
 	}
 	return k, nil
+}
+
+// Parse is the field and direction order_by names: the default without
+// one, a field alone ascending. A field the sort does not have, or
+// another direction, is 400 request.invalid_order_by.
+func (s Sort) Parse(orderBy string) (Field, bool, error) {
+	name, desc := s.Default, s.DefaultDesc
+	if spec := strings.Join(strings.Fields(orderBy), " "); spec != "" {
+		f, dir, _ := strings.Cut(spec, " ")
+		switch dir {
+		case "", "asc":
+			desc = false
+		case "desc":
+			desc = true
+		default:
+			return Field{}, false, badOrder(s)
+		}
+		name = f
+	}
+	for _, f := range s.Fields {
+		if f.Name == name {
+			return f, desc, nil
+		}
+	}
+	return Field{}, false, badOrder(s)
 }
 
 func badOrder(s Sort) error {
