@@ -87,3 +87,15 @@ func TestExpiredBatches(t *testing.T) {
 		})
 	}
 }
+
+// TestBatchNotSupported (S2f): a movement type that carries no batch (a
+// count's 701) refuses a batch-managed material, naming its material;
+// every other movement type carries batches since S2f4.
+func TestBatchNotSupported(t *testing.T) {
+	m := materials.Material{ID: uuid.New(), Number: "M-1", BatchManaged: true}
+	err := batchOf("items[0].", ItemInput{MaterialID: m.ID}, movementTypes["701"], m, refs{})
+	var p *problem.Problem
+	if !errors.As(err, &p) || p.Code != "inventory.batch_not_supported" || p.Errors[0].Field != "items[0].material_id" {
+		t.Errorf("a count's 701 of a batch-managed material: got %v, want inventory.batch_not_supported naming items[0].material_id", err)
+	}
+}

@@ -119,6 +119,7 @@ func TestStockTransportBatches(t *testing.T) {
 		t.Errorf("after the issue, by batch|by location|in transit: got %s, want %s", got, want)
 	}
 	e.refused(t, "postGoodsReceipt", 422, "inventory.batch_required", "items")
+	e.refused(t, "postGoodsReceipt", 422, "procurement.stock_transport_batch_item", "items[0].item_no", named(3, "L1"))
 	e.refused(t, "postGoodsReceipt", 422, "procurement.batch_not_issued", "items[0].batch_number", named(1, "L2"))
 	received := e.move(t, "postGoodsReceipt", 200, named(1, "L1"))
 	if got, want := e.docBatches(t, received["receipt_document_id"].(string)), "S3 L1 -4 true; S3 L1 4 false"; got != want {
@@ -304,6 +305,13 @@ func TestIntercompanyBatchDatabaseFailures(t *testing.T) {
 			Items: []gen.GoodsReceiptItemInput{{PurchaseOrderID: uuid.MustParse(e.order["id"].(string)), PoItemNo: 1, Quantity: gen.Quantity{Value: "1", Unit: "EA"},
 				Batch: gen.NewOptGoodsReceiptBatch(gen.GoodsReceiptBatch{Number: "LY"})}}}, gen.PostGoodsReceiptParams{})
 		return err
+	}
+	inv := endpoints(t)
+	if _, err := inv.IssuedBatches(context.Background(), uuid.New()); err == nil {
+		t.Error("the batches issued, outside a unit of work: got nil error, want an error")
+	}
+	if _, _, err := inv.TransportQuantities(context.Background(), nil); err == nil {
+		t.Error("an order's quantities, outside a unit of work: got nil error, want an error")
 	}
 	if err := receive(context.Background()); err == nil {
 		t.Error("outside a unit of work: got nil error, want an error")
