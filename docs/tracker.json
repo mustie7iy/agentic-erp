@@ -5622,6 +5622,13 @@
        },
        {
         "s": "T",
+        "t": "Segregation-of-duties rules on sales.price.read or .write carried over to sales.customer_sales_data.read or .write: migration 000394 copied the grants but not the rules, so a person barred by a rule on sales.price.write could set up customer sales data from the day it shipped; copy the rules in force (as 000555 does for grc.control.sign_off) or record the gap as accepted by the product owner",
+        "r": "db/migrations/000394 · ADR-0067 As built (customer sales data under its own permission) · ADR-0078 As built T98e (rules copied) · internal/platform/authz barredBy",
+        "src": "review:T98e",
+        "c": []
+       },
+       {
+        "s": "T",
         "t": "later: price determination variants: prices per price list type or sales organization, surcharges and freight, minimum prices and manual price approval, currency conversion of a price, repricing a document, mass changes and price uploads, prices taken over from SAP (after 1 December 2026: depth phase, not to be picked up before)",
         "r": "docs/design/plan-breadth-week2.md §T80a, Later",
         "src": "po:2026-11-10 · design:03 §3.16",
@@ -7707,9 +7714,9 @@
         "c": []
        },
        {
-        "s": "T",
-        "t": "Signing off a control and withdrawing a sign-off take a permission of their own (grc.control.sign_off) instead of grc.control.write held by the control's owner: the permission in the catalogue and the role templates, the two operations' x-permission, a migration granting it where grc.control.write is held today, the walkthrough's owner given it (a later slice, approved by the product owner on 1 December 2026; not built in batch 106F)",
-        "r": "ADR-0078 §14 and As built T98d (the owner signs with grc.control.write) · POST /v1/controls/{id}/sign-offs · POST /v1/controls/{id}/sign-offs/{sign_off_id}:withdraw",
+        "s": "D",
+        "t": "Signing off a control and withdrawing a sign-off take a permission of their own (grc.control.sign_off) instead of grc.control.write held by the control's owner: the permission in the catalogue (no role template exists; a new tenant's administrator holds every permission), the two operations' x-permission, a migration granting it where grc.control.write is held today, the walkthrough's owner given it; still only the owner signs, never an agent (a later slice, approved by the product owner on 1 December 2026)",
+        "r": "T98e · ADR-0078 §14 and As built T98e · db/migrations/000555 · grc.control.sign_off · POST /v1/controls/{id}/sign-offs · POST /v1/controls/{id}/sign-offs/{sign_off_id}:withdraw · walkthrough step_controls",
         "src": "po:2026-12-01",
         "c": []
        },
