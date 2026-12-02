@@ -221,8 +221,7 @@ jobs:
       - name: Install the Temporal CLI
         # The workflow tests start its development server (ADR-0012).
         run: |
-          curl -sSf https://temporal.download/cli.sh | sh
-          echo "$HOME/.temporalio/bin" >> "$GITHUB_PATH"
+          ./scripts/install-temporal-cli.sh >> "$GITHUB_PATH" # pinned, hash-checked
       - name: Raise the database connection limit
         # As in the test job: the suites' parallel pools exceed the default 100.
         run: |
@@ -347,8 +346,7 @@ jobs:
         # The workflow engine's development server (ADR-0012): tests start it
         # headless on a free port when the CLI is on the path.
         run: |
-          curl -sSf https://temporal.download/cli.sh | sh
-          echo "$HOME/.temporalio/bin" >> "$GITHUB_PATH"
+          ./scripts/install-temporal-cli.sh >> "$GITHUB_PATH" # pinned, hash-checked
       - name: Raise the database connection limit
         # The service container keeps PostgreSQL's default of 100 connections; the
         # suites run packages in parallel, each with its own pool, and have hit
@@ -527,8 +525,7 @@ jobs:
         # The workflow engine's development server (ADR-0012): tests start it
         # headless on a free port when the CLI is on the path.
         run: |
-          curl -sSf https://temporal.download/cli.sh | sh
-          echo "$HOME/.temporalio/bin" >> "$GITHUB_PATH"
+          ./scripts/install-temporal-cli.sh >> "$GITHUB_PATH" # pinned, hash-checked
       - name: Raise the database connection limit
         # As in the test job: the suites' parallel pools exceed the default 100.
         run: |
@@ -590,8 +587,7 @@ jobs:
           cache: false # as the race job: an instrumented build of its own
       - name: Install the Temporal CLI
         run: |
-          curl -sSf https://temporal.download/cli.sh | sh
-          echo "$HOME/.temporalio/bin" >> "$GITHUB_PATH"
+          ./scripts/install-temporal-cli.sh >> "$GITHUB_PATH" # pinned, hash-checked
       - name: Raise the database connection limit
         run: |
           PGPASSWORD=dev psql -h localhost -U postgres -c "ALTER SYSTEM SET max_connections = 300"

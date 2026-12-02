@@ -142,8 +142,7 @@ jobs:
       - name: Install the Temporal CLI
         # As in ci.yml: the workflow tests start its development server.
         run: |
-          curl -sSf https://temporal.download/cli.sh | sh
-          echo "$HOME/.temporalio/bin" >> "$GITHUB_PATH"
+          ./scripts/install-temporal-cli.sh >> "$GITHUB_PATH" # pinned, hash-checked
       - name: Raise the database connection limit
         # As in ci.yml and the nfr job below.
         run: |

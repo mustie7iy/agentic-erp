@@ -692,6 +692,14 @@ larger or self-hosted ones:
   14 minutes. The `changes` job builds nothing: it gates every other job and
   stays within a few minutes, with gitleaks as its released binary checked
   by hash.
+- The Temporal CLI whose development server the workflow tests start is
+  checked by hash too (PO 2026-12-02): `scripts/install-temporal-cli.sh`
+  fetches the release archive of the version it pins from the publisher's
+  GitHub release and installs it only when its SHA-256 is the one recorded
+  there (from the release's `checksums.txt`) for the platform, linux/amd64
+  on the runner and darwin/arm64 locally; any other archive or platform
+  fails. No workflow, script or `Makefile` pipes a download into a shell:
+  `internal/layout`'s `TestNoPipedInstallers` refuses one.
 
 Weekly (Sundays) and on demand before a release: the load and soak suites
 (05 §5.8), the whole suite three times in random order, longer fuzzing, the

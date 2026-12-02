@@ -77,7 +77,7 @@ if [ -n "$(git status --porcelain)" ]; then
   exit 2
 fi
 command -v temporal >/dev/null || {
-  echo "ci-local: the Temporal CLI is not on the path; without it the workflow tests skip" >&2
+  echo "ci-local: the Temporal CLI is not on the path; without it the workflow tests skip (scripts/install-temporal-cli.sh installs CI's version)" >&2
   exit 2
 }
 head="$(git rev-parse HEAD)"
