@@ -82,11 +82,12 @@ func downRefused(t *testing.T, down string, tenant uuid.UUID, rows []stmt, want 
 // of 000527 (planned delivery times), 000529 and 000528 (a delivery
 // closed short) and 000531 and 000530 (receipts into quality
 // inspection), batch 107S's of 000533 (a count's reason named at
-// posting) and 000534 (a reversal's own reason) and batch 108S's of
-// 000540 (the S&OP plan as a run's demand) and 000541 (an item's rest
-// rejected) revert what their
-// ups added, so that each up applies again after its down (06 §6.4: a
-// down reverts its up, and
+// posting) and 000534 (a reversal's own reason), batch 105F's of
+// 000536 and 000535 (an internal order's type), 000537 (collector
+// assignments) and 000539 and 000538 (a credit block's record) and batch
+// 108S's of 000540 (the S&OP plan as a run's demand) and 000541 (an
+// item's rest rejected) revert what their ups added, so that each up
+// applies again after its down (06 §6.4: a down reverts its up, and
 // TestMigrationsRevertCleanly, reverting the whole chain, would not see
 // one that left its columns behind).
 func TestDownsRevert(t *testing.T) {
@@ -139,12 +140,15 @@ func TestDownsRevert(t *testing.T) {
 		{[]string{"000518_count_difference_reasons"}, "inventory", "count_item_recount", "reason_code", ""},
 		{[]string{"000519_material_plant_status"}, "materials", "plant_data", "status", ""},
 		{[]string{"000526_validate_order_budget_change_kinds", "000525_order_budget_change_kinds"}, "controlling", "order_budget_change", "fiscal_year", ""},
-		{names: []string{"000533_count_reason_at_posting"}, schema: "inventory", table: "count_item", column: "reason_code",
-			check: `SELECT prosrc LIKE '%d.status = ''counted''%' FROM pg_proc WHERE oid = 'inventory.count_item_once'::regproc`},
-		{[]string{"000534_material_document_reason"}, "inventory", "material_document", "reason_code", ""},
 		{[]string{"000529_validate_delivery_closed_short", "000528_delivery_closed_short"}, "shipping", "outbound_delivery", "closed_short_date", ""},
 		{[]string{"000531_validate_receipt_stock_type", "000530_receipts_into_quality_inspection"}, "materials", "plant_data", "receipts_to_quality_inspection", ""},
 		{[]string{"000531_validate_receipt_stock_type", "000530_receipts_into_quality_inspection"}, "procurement", "goods_movement_item", "stock_type", ""},
+		{names: []string{"000533_count_reason_at_posting"}, schema: "inventory", table: "count_item", column: "reason_code",
+			check: `SELECT prosrc LIKE '%d.status = ''counted''%' FROM pg_proc WHERE oid = 'inventory.count_item_once'::regproc`},
+		{[]string{"000534_material_document_reason"}, "inventory", "material_document", "reason_code", ""},
+		{[]string{"000536_validate_internal_order_type", "000535_internal_order_type"}, "controlling", "internal_order", "order_type", ""},
+		{[]string{"000537_collector_assignment"}, "collections", "collector_assignment", "collector_id", ""},
+		{[]string{"000539_validate_sales_credit_block_worklist", "000538_sales_credit_block_worklist"}, "sales", "sales_order", "credit_blocked_at", ""},
 		{[]string{"000540_mrp_sop_plan_demand"}, "mrp", "run", "sop_plan_demand", ""},
 		{[]string{"000541_sales_order_item_rejection"}, "sales", "sales_order_item", "rejected_in_change", ""},
 	} {

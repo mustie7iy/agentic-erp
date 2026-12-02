@@ -25,8 +25,13 @@
 // Internal orders (ADR-0064 §1, T60a) are controlling's master data: an
 // order of a company with a code unique in it and a responsible cost
 // center, which the ledger's port names and checks (an active one of the
-// company). An order is created and then released for posting by a person
-// (controlling.order.release, an approval permission), read FOR UPDATE
+// company). An order may name one of its company's configured types
+// (T60q), whose number range, the configuration context's
+// (configuration.Numbers), draws its code or checks the code entered; a
+// code entered is never one an internally numbered type's range draws,
+// and a draw passes over a code already taken. An order is created and
+// then released for posting by a person (controlling.order.release, an
+// approval permission), read FOR UPDATE
 // with the caller's version; both are audited and published. Costs are
 // posted to a released order on journal lines (T60b): the ledger asks
 // this context about the orders through its port ledger.CostObjects
@@ -173,9 +178,10 @@ type Postings interface {
 }
 
 // Calendar reads a company's regular posting periods with their dates
-// (ledger.Calendar).
+// and the fiscal year a date falls in (ledger.Calendar).
 type Calendar interface {
 	Periods(ctx context.Context, legalEntity uuid.UUID, year int16) ([]ledger.FiscalPeriod, error)
+	FiscalYear(ctx context.Context, legalEntity uuid.UUID, date time.Time) (int16, error)
 }
 
 // LegalEntities reads legal entities (tenancy context).
@@ -184,9 +190,10 @@ type LegalEntities interface {
 }
 
 // Settings reads the active configuration (configuration context): the
-// time zone a company's date is judged in (companies[].time_zone) and the
+// time zone a company's date is judged in (companies[].time_zone), the
 // accounts the margin report counts as cost of sales
-// (controlling.margin_report).
+// (controlling.margin_report) and the company's internal order types
+// (companies[].internal_order_types).
 type Settings interface {
 	Document(ctx context.Context) (*config.Config, int32, error)
 }
@@ -203,6 +210,7 @@ type Endpoints struct {
 	Partners      Partners
 	Runs          Runs             // a settlement run's Operation (T60l)
 	Reversals     Runs             // a settlement run's reversal's Operation (T60n)
+	Numbers       Numbers          // an order's code from its type's number range (T60q)
 	Now           func() time.Time // nil: the wall clock
 }
 

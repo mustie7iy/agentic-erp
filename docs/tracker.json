@@ -3311,9 +3311,23 @@
         "c": []
        },
        {
+        "s": "D",
+        "t": "A credit manager reads a company's worklist of the sales orders blocked for credit, the longest blocked first, each with its gross value as its block recorded it in the order's and the company's currency, when it was blocked and its age in days on the company's dates, filtered by customer",
+        "r": "T77e · docs/design/adr/0066-credit-limits.md As built T77e · migrations 000538, 000539 · sales.sales_order.credit_blocked_at, credit_block_gross, credit_block_gross_local · GET /v1/credit-block-worklist · internal/sales/credit_worklist.go · TestCreditBlockWorklist, TestCreditBlockWorklistRecords, TestSalesOrderCreditBlockRecord, TestSalesOrderCreditBlockBackfilled · walkthrough step_credit_block",
+        "src": "split:T77b · adr:ADR-0066",
+        "c": []
+       },
+       {
+        "s": "D",
+        "t": "A credit manager rejects a sales order blocked for credit with a reason: the order is cancelled by the existing cancellation with its credit block rejected, audited and published as SalesOrderChanged; an order blocked again after a delivery is refused as its cancellation is; the exposure is as it was",
+        "r": "T77f · docs/design/adr/0066-credit-limits.md As built T77f · migration 000538 · sales.sales_order.credit_block rejected · POST /v1/sales-orders/{id}:rejectCreditBlock · sales.sales_order.reject_credit_block · TestCreditBlockRejected, TestCreditBlockRejectionRefused · walkthrough step_credit_block",
+        "src": "split:T77b · adr:ADR-0066",
+        "c": []
+       },
+       {
         "s": "T",
-        "t": "later: order credit block variants: checking again at delivery and when an order changes, automatic release when a payment brings the customer within the limit, rejecting a blocked order, a worklist of blocked orders with their ages, approval of a release above an amount (after 1 December 2026: depth phase, not to be picked up before)",
-        "r": "docs/design/plan-breadth-week2.md §T77b, Later",
+        "t": "later: order credit block variants: checking again at delivery and when an order changes, automatic release when a payment brings the customer within the limit, approval of a release above an amount (a security posture and money question for the product owner), rejecting the undelivered rest of an order blocked again after a delivery (with the sales order variants' item rejection) (after 1 December 2026: depth phase, not to be picked up before)",
+        "r": "docs/design/plan-breadth-week2.md §T77b, Later · ADR-0066 As built T77e, T77f",
         "src": "po:2026-11-10 · design:01 §1.2",
         "c": []
        }
@@ -3353,8 +3367,15 @@
         "c": []
        },
        {
+        "s": "D",
+        "t": "A collections lead assigns a company's customer to one collector (an active person who may act in the company and record a collector's work) and removes the assignment, both audited by user id; the worklist is read for the caller's customers (collector=me) or a collector's, and names each customer's collector, flagged once the collector is deactivated or loses the company or the permission",
+        "r": "T76j · docs/design/plan-depth-2.md §coll, Later · db/migrations/000537 · collections.collector_assignment · POST /v1/collector-assignments · GET /v1/collector-assignments · GET /v1/collector-assignments/{id} · POST /v1/collector-assignments/{id}:remove · GET /v1/collection-worklist?collector= · collections.collector.assign · authz.AssignableWith, authz.Holders · walkthrough step_collection_contacts · ADR-0065 As built",
+        "src": "split:T76c · po:2026-11-10",
+        "c": []
+       },
+       {
         "s": "T",
-        "t": "later: collection worklist variants: assigning customers to collectors, strategies and priorities, promises in instalments, changed or withdrawn, contact outcomes from configuration (after 1 December 2026: depth phase, not to be picked up before)",
+        "t": "later: collection worklist variants: strategies and priorities, promises in instalments, changed or withdrawn, contact outcomes from configuration, collection groups and the automatic distribution of customers among collectors (after 1 December 2026: depth phase, not to be picked up before)",
         "r": "docs/design/plan-breadth-week1.md §T76c, Later · docs/design/plan-depth-2.md §coll, Later",
         "src": "po:2026-11-10 · design:01 §1.2",
         "c": []
@@ -4020,8 +4041,15 @@
         "c": []
        },
        {
+        "s": "D",
+        "t": "A controller numbers internal orders by type: a company's order types in the configuration through a governed change (tier 2, the name tier 1), each with a number range of internal orders drawing the next code or checking the code entered within it in the fiscal year of the company's date today; an order names its type or none, keeps it, and the read, the list (filtered by type), the event and the audit record show it",
+        "r": "T60q · docs/design/adr/0064-internal-orders-and-allocations.md As built T60q · migrations 000535-000536 · internal/config/ordertypes.go · internal/controlling/ordertypes.go · configuration.Numbers.Within · scripts/walkthrough.sh step_internal_order (order_types)",
+        "src": "split:T60b · adr:ADR-0064",
+        "c": []
+       },
+       {
         "s": "T",
-        "t": "later: internal order master variants: order types and number ranges, statistical orders, orders on requisition, purchase order and supplier invoice items with commitments, order groups, plan values on orders, changes by approval, reopening, taking orders over from SAP (after 1 December 2026: depth phase, not to be picked up before)",
+        "t": "later: internal order master variants: an order type's defaults (budget profile, settlement profile, statistical), statistical orders, orders on requisition, purchase order and supplier invoice items with commitments, order groups, plan values on orders, changes by approval, reopening, taking orders over from SAP (after 1 December 2026: depth phase, not to be picked up before)",
         "r": "docs/design/plan-breadth-week1.md §T60b, Later",
         "src": "po:2026-11-10 · design:07 §7.6 · adr:ADR-0050",
         "c": []
@@ -4112,7 +4140,7 @@
        },
        {
         "s": "T",
-        "t": "later: order settlement variants: settlement to assets under construction and G/L accounts, settlement through a settlement cost element, starting a settlement run from the close's settlement task, a warning on that task naming an order settled only up to a later period, reversing into a later period when the settled one is closed, a run's selection by order type or code range (once orders carry a type), repeating a run's reversal for the settlements it refused or a failed reversal left, reversing a failed run's settlements as a whole",
+        "t": "later: order settlement variants: settlement to assets under construction and G/L accounts, settlement through a settlement cost element, starting a settlement run from the close's settlement task, a warning on that task naming an order settled only up to a later period, reversing into a later period when the settled one is closed, a run's selection by order type or code range (orders carry a type since T60q), repeating a run's reversal for the settlements it refused or a failed reversal left, reversing a failed run's settlements as a whole",
         "r": "docs/design/plan-breadth-week1.md §T60e, Later · docs/design/plan-depth-1.md §T60i, Later · ADR-0064 As built T60l, decided by default 1 and 5 · ADR-0064 As built T60n, decided by default 1, 2 and 6 · ADR-0064 As built T60p, decided by default 2 and 4",
         "src": "po:2026-11-10 · design:07 §7.6 · adr:ADR-0050 · adr:ADR-0064",
         "c": []
@@ -9677,6 +9705,13 @@
       "t": "Phase 1 completion plan T30-T47 and the quality bar every step is held to (approved 2026-10-15)",
       "r": "docs/design/07-transition.md §7.6-7.7",
       "src": "baseline",
+      "c": []
+     },
+     {
+      "s": "T",
+      "t": "One shared comparator of uuids in internal/platform: about twenty files across the contexts sort or compare uuid.UUID values with the same inline function (bytes.Compare over the sixteen bytes); one helper replaces them, so an order of ids is written once. Pre-existing; a refactoring, no behaviour change.",
+      "r": "internal/platform (a uuid order helper) · the inline comparators in the contexts · CLAUDE.md (a helper is moved to internal/platform, never copied) · collassign's backlog",
+      "src": "review:batch105",
       "c": []
      }
     ]

@@ -201,6 +201,21 @@ func (e *Endpoints) ReleaseSalesOrderCreditBlock(ctx context.Context, params gen
 		ETag: gen.NewOptString(etag.Format(o.Version)), Response: out}, nil
 }
 
+// RejectSalesOrderCreditBlock implements POST
+// /v1/sales-orders/{id}:rejectCreditBlock.
+func (e *Endpoints) RejectSalesOrderCreditBlock(ctx context.Context, req *gen.ReasonInput,
+	params gen.RejectSalesOrderCreditBlockParams) (gen.RejectSalesOrderCreditBlockRes, error) {
+	o, err := e.RejectCreditBlock(ctx, params.ID, etag.IfMatch(params.IfMatch), req.Reason)
+	if err != nil {
+		return nil, err
+	}
+	out, err := e.orderAnswer(ctx, o)
+	if err != nil {
+		return nil, err
+	}
+	return &gen.CancelSalesOrderOKHeaders{ETag: gen.NewOptString(etag.Format(o.Version)), Response: out}, nil
+}
+
 var orderSort = pagination.Sort{Default: "order_date", Fields: []pagination.Field{
 	{Name: "order_date", Column: "o.order_date", Type: "date"}, {Name: "document_number", Column: "o.document_number", Type: "text"},
 }}

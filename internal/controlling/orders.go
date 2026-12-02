@@ -38,6 +38,7 @@ type Order struct {
 	CostCenterID      uuid.UUID
 	CostCenterCode    string
 	Status            string
+	OrderType         *string // the type it was created as (T60q), nil for none
 	Version           int32
 	CreatedAt         time.Time
 	CreatedBy         uuid.UUID
@@ -45,11 +46,13 @@ type Order struct {
 	UpdatedBy         uuid.UUID
 }
 
-const orderColumns = `id, legal_entity_id, code, name, responsible_cost_center_id, status, version, created_at, created_by, updated_at, updated_by`
+const orderColumns = `id, legal_entity_id, code, name, responsible_cost_center_id, status, version, created_at, created_by, updated_at, updated_by,
+	order_type`
 
 func scanOrder(r pgx.Row) (Order, error) {
 	var o Order
-	err := r.Scan(&o.ID, &o.LegalEntityID, &o.Code, &o.Name, &o.CostCenterID, &o.Status, &o.Version, &o.CreatedAt, &o.CreatedBy, &o.UpdatedAt, &o.UpdatedBy)
+	err := r.Scan(&o.ID, &o.LegalEntityID, &o.Code, &o.Name, &o.CostCenterID, &o.Status, &o.Version, &o.CreatedAt, &o.CreatedBy, &o.UpdatedAt, &o.UpdatedBy,
+		&o.OrderType)
 	return o, errs.Wrapf(err, "controlling: scan internal order")
 }
 
@@ -89,20 +92,25 @@ func (e *Endpoints) named(ctx context.Context, orders ...Order) ([]Order, error)
 	return orders, nil
 }
 
-// recordOrder audits an order's change and publishes it.
+// recordOrder audits an order's change and publishes it, each naming the
+// order's type when it has one (T60q).
 func recordOrder(ctx context.Context, o Order, action, change string) error {
 	detail := map[string]any{"legal_entity_id": o.LegalEntityID, "code": o.Code, "name": o.Name, "responsible_cost_center_id": o.CostCenterID,
 		"responsible_cost_center_code": o.CostCenterCode, "status": o.Status}
+	payload := map[string]any{"internal_order_id": o.ID, "legal_entity_id": o.LegalEntityID, "code": o.Code, "name": o.Name,
+		"responsible_cost_center_id": o.CostCenterID, "responsible_cost_center_code": o.CostCenterCode, "status": o.Status, "change": change}
+	if o.OrderType != nil {
+		detail["order_type"], payload["order_type"] = *o.OrderType, *o.OrderType
+	}
 	return audit.Record(ctx, "controlling.internal_order."+action, "controlling.internal_order", o.ID, detail,
 		outbox.Event{Context: "controlling", Name: "internal_order_changed", AggregateType: "controlling.internal_order", AggregateID: o.ID,
-			Payload: map[string]any{"internal_order_id": o.ID, "legal_entity_id": o.LegalEntityID, "code": o.Code, "name": o.Name,
-				"responsible_cost_center_id": o.CostCenterID, "responsible_cost_center_code": o.CostCenterCode, "status": o.Status, "change": change}})
+			Payload: payload})
 }
 
 func orderToAPI(o Order) gen.InternalOrder {
 	return gen.InternalOrder{ID: o.ID, Version: o.Version, CreatedAt: o.CreatedAt, CreatedBy: o.CreatedBy, UpdatedAt: o.UpdatedAt,
 		UpdatedBy: gen.NewOptUUID(o.UpdatedBy), LegalEntityID: o.LegalEntityID, Code: o.Code, Name: o.Name, ResponsibleCostCenterID: o.CostCenterID,
-		ResponsibleCostCenterCode: o.CostCenterCode, Status: o.Status}
+		ResponsibleCostCenterCode: o.CostCenterCode, Status: o.Status, OrderType: apitypes.OptString(o.OrderType)}
 }
 
 // responsible checks the cost center an order names: an active cost
@@ -146,18 +154,22 @@ func (e *Endpoints) CreateInternalOrder(ctx context.Context, req *gen.InternalOr
 	if err != nil {
 		return nil, err
 	}
-	code, err := e.responsible(ctx, le.ID, req.ResponsibleCostCenterID)
+	center, err := e.responsible(ctx, le.ID, req.ResponsibleCostCenterID)
+	if err != nil {
+		return nil, err
+	}
+	code, orderType, err := e.orderCode(ctx, tx, le, req)
 	if err != nil {
 		return nil, err
 	}
 	o, err := scanOrder(tx.QueryRow(ctx, `INSERT INTO controlling.internal_order (tenant_id, id, legal_entity_id, code, name, responsible_cost_center_id,
-			created_by, updated_by)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $7) RETURNING `+orderColumns, p.TenantID, uuid.Must(uuid.NewV7()), le.ID, req.Code, req.Name,
-		req.ResponsibleCostCenterID, p.ID))
+			created_by, updated_by, order_type)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $7, $8) RETURNING `+orderColumns, p.TenantID, uuid.Must(uuid.NewV7()), le.ID, code, req.Name,
+		req.ResponsibleCostCenterID, p.ID, orderType))
 	if err != nil {
-		return nil, fmt.Errorf("controlling: insert internal order %s of %s: %w", req.Code, le.ID, err)
+		return nil, fmt.Errorf("controlling: insert internal order %s of %s: %w", code, le.ID, err)
 	}
-	o.CostCenterCode = code
+	o.CostCenterCode = center
 	if err := recordOrder(ctx, o, "create", "created"); err != nil {
 		return nil, err
 	}
@@ -191,7 +203,7 @@ func (e *Endpoints) ListInternalOrders(ctx context.Context, params gen.ListInter
 		return nil, err
 	}
 	le, cc := apitypes.Ptr[uuid.UUID](params.LegalEntityID), apitypes.Ptr[uuid.UUID](params.ResponsibleCostCenterID)
-	scope := fmt.Sprintf("listInternalOrders|%v|%s|%s|%v", le, params.Code.Value, params.Status.Value, cc)
+	scope := fmt.Sprintf("listInternalOrders|%v|%s|%s|%v|%s", le, params.Code.Value, params.Status.Value, cc, params.OrderType.Value)
 	ks, err := e.Pages.Keyset(orderSort, scope, apitypes.Page(params.OrderBy, params.PageSize, params.PageToken))
 	if err != nil {
 		return nil, err
@@ -202,7 +214,8 @@ func (e *Endpoints) ListInternalOrders(ctx context.Context, params gen.ListInter
 	}
 	q, args := ks.SQL(`SELECT `+orderColumns+` FROM controlling.internal_order WHERE ($1 OR legal_entity_id = ANY($2))
 		AND ($3::uuid IS NULL OR legal_entity_id = $3) AND ($4 = '' OR code = $4) AND ($5 = '' OR status = $5)
-		AND ($6::uuid IS NULL OR responsible_cost_center_id = $6)`, []any{access.All, access.IDs, le, params.Code.Value, params.Status.Value, cc})
+		AND ($6::uuid IS NULL OR responsible_cost_center_id = $6) AND ($7 = '' OR order_type = $7)`,
+		[]any{access.All, access.IDs, le, params.Code.Value, params.Status.Value, cc, params.OrderType.Value})
 	rows, _ := tx.Query(ctx, q, args...)
 	os, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (Order, error) { return scanOrder(r) })
 	if err != nil {

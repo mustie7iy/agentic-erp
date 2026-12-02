@@ -110,7 +110,7 @@ func TestPlanDatabaseFailures(t *testing.T) {
 	allCycles := gen.ListAllocationCyclesParams{PageSize: gen.NewOptInt32(1)}
 	calls := map[string]func(ctx context.Context) error{
 		"create an order": func(ctx context.Context) error {
-			_, err := h.CreateInternalOrder(ctx, &gen.InternalOrderCreate{LegalEntityID: c.DE, Code: "NEW", Name: "N", ResponsibleCostCenterID: c.c.Admin},
+			_, err := h.CreateInternalOrder(ctx, &gen.InternalOrderCreate{LegalEntityID: c.DE, Code: gen.NewOptString("NEW"), Name: "N", ResponsibleCostCenterID: c.c.Admin},
 				gen.CreateInternalOrderParams{})
 			return err
 		},

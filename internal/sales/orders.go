@@ -13,6 +13,7 @@ import (
 	"github.com/mustie7iy/agentic-erp/internal/partner"
 	"github.com/mustie7iy/agentic-erp/internal/platform/audit"
 	"github.com/mustie7iy/agentic-erp/internal/platform/authz"
+	"github.com/mustie7iy/agentic-erp/internal/platform/clock"
 	"github.com/mustie7iy/agentic-erp/internal/platform/errs"
 	"github.com/mustie7iy/agentic-erp/internal/platform/outbox"
 	"github.com/mustie7iy/agentic-erp/internal/platform/problem"
@@ -557,8 +558,10 @@ func (e *Endpoints) ConfirmOrder(ctx context.Context, id uuid.UUID, ifMatch func
 	if err != nil {
 		return Order{}, err
 	}
-	if _, err := tx.Exec(ctx, `UPDATE sales.sales_order SET status = $2, credit_block = $4, version = version + 1, updated_by = $3 WHERE id = $1`,
-		id, Confirmed, p.ID, check.block); err != nil {
+	block := check.record(clock.Now(e.Now)) // a blocked order records its block (As built T77e)
+	if _, err := tx.Exec(ctx, `UPDATE sales.sales_order SET status = $2, credit_block = $4, credit_blocked_at = $5, credit_block_gross = $6,
+			credit_block_gross_local = $7, version = version + 1, updated_by = $3 WHERE id = $1`,
+		id, Confirmed, p.ID, check.block, block.at, block.gross, block.local); err != nil {
 		return Order{}, fmt.Errorf("sales: mark sales order %s confirmed: %w", id, err)
 	}
 	promises, err := e.availability(ctx, tx, o, le, o.Items, func(OrderItem, bool) bool { return true })

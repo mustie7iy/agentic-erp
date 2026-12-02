@@ -200,7 +200,7 @@ func (e *Endpoints) ChangeOrder(ctx context.Context, id uuid.UUID, ifMatch func(
 	if c.check != nil && c.check.block == Blocked {
 		block = Blocked
 	}
-	no, err := writeChange(ctx, tx, p, o, c, block, in.Reason)
+	no, err := writeChange(ctx, tx, p, o, c, block, in.Reason, c.check.record(clock.Now(e.Now)))
 	if err != nil {
 		return Order{}, err
 	}
@@ -466,10 +466,11 @@ func conditionsOf(it Item) []Condition {
 
 // writeChange keeps the change as the order's next and writes the
 // changed, removed and added items and the order's net value, requested
-// delivery date, payment term, change count, credit block and version. The change is written first:
-// the order's change rule finds it (sales_order_confirmed_once). It
-// returns the change's number.
-func writeChange(ctx context.Context, tx pgx.Tx, p reqctx.Principal, o Order, c changed, block string, reason *string) (int32, error) {
+// delivery date, payment term, change count, credit block, the record of
+// a block the change gives (rec; left as it is when it gives none) and
+// version. The change is written first: the order's change rule finds it
+// (sales_order_confirmed_once). It returns the change's number.
+func writeChange(ctx context.Context, tx pgx.Tx, p reqctx.Principal, o Order, c changed, block string, reason *string, rec blockRecord) (int32, error) {
 	no := o.Changes + 1
 	if c.changes == nil {
 		c.changes = []ItemChange{} // stored as an empty array, not null
@@ -499,8 +500,10 @@ func writeChange(ctx context.Context, tx pgx.Tx, p reqctx.Principal, o Order, c 
 			credit_released_by = CASE WHEN $5 = 'released' THEN credit_released_by END,
 			credit_released_by_name = CASE WHEN $5 = 'released' THEN credit_released_by_name END,
 			credit_released_at = CASE WHEN $5 = 'released' THEN credit_released_at END,
+			credit_blocked_at = coalesce($9, credit_blocked_at), credit_block_gross = coalesce($10, credit_block_gross),
+			credit_block_gross_local = coalesce($11, credit_block_gross_local),
 			payment_term_code = $8, version = version + 1, updated_by = $6
-		WHERE id = $1 AND changes = $7`, o.ID, c.net, c.delivery, no, block, p.ID, o.Changes, c.term); err != nil {
+		WHERE id = $1 AND changes = $7`, o.ID, c.net, c.delivery, no, block, p.ID, o.Changes, c.term, rec.at, rec.gross, rec.local); err != nil {
 		return 0, fmt.Errorf("sales: write change %d of sales order %s: %w", no, o.ID, err)
 	}
 	return no, nil
@@ -543,49 +546,79 @@ func updateItems(ctx context.Context, tx pgx.Tx, o Order, c changed) error {
 // is billed, so nothing of it is billed either; an order an outbound
 // delivery holds is refused alike (ADR-0083 §4). Its reason, who cancelled
 // it and when, its audit record and SalesOrderChanged are written in the
-// request's transaction. Nothing is posted.
+// request's transaction. Nothing is posted. An order cancelled while
+// blocked for credit keeps its block.
 func (e *Endpoints) CancelOrder(ctx context.Context, id uuid.UUID, ifMatch func(int32) error, reason string) (Order, error) {
+	tx, p, o, err := toClose(ctx, id, ifMatch, reason, "it is cancelled once.")
+	if err == nil {
+		err = undelivered(o)
+	}
+	if err != nil {
+		return Order{}, err
+	}
+	return e.closeOrder(ctx, tx, p, o, reason, closing{action: "sales.sales_order.cancel", who: "cancelling", block: o.CreditBlock})
+}
+
+// toClose reads the order a cancellation closes, with its reason (not
+// white space), under its row lock at the version the caller read, and
+// refuses a cancelled one, saying what is refused.
+func toClose(ctx context.Context, id uuid.UUID, ifMatch func(int32) error, reason, refused string) (pgx.Tx, reqctx.Principal, Order, error) {
 	tx, p, err := reqctx.Request(ctx)
 	if err != nil {
-		return Order{}, err
+		return nil, reqctx.Principal{}, Order{}, err
 	}
 	if err := problem.RequireText("reason", reason); err != nil {
-		return Order{}, fmt.Errorf("sales: reason of a cancellation: %w", err)
+		return nil, reqctx.Principal{}, Order{}, fmt.Errorf("sales: reason of a cancellation: %w", err)
 	}
-	o, err := changeableOrder(ctx, tx, id, ifMatch, "it is cancelled once.")
-	if err != nil {
-		return Order{}, err
-	}
+	o, err := changeableOrder(ctx, tx, id, ifMatch, refused)
+	return tx, p, o, err
+}
+
+// undelivered refuses an order of which something is delivered or held by
+// an outbound delivery (409 sales.order_delivered).
+func undelivered(o Order) error {
 	for _, it := range o.Items {
 		if taken := it.taken(); taken != "" {
-			return Order{}, problem.Conflict("sales.order_delivered", fmt.Sprintf(
+			return problem.Conflict("sales.order_delivered", fmt.Sprintf(
 				"Item %d of sales order %s has %s; an order is cancelled while nothing of it is delivered or in an outbound delivery.", it.ItemNo,
 				o.DocumentNumber, taken))
 		}
 	}
+	return nil
+}
+
+// closing is one way an order is cancelled: its audit action, who does it,
+// in words, and the credit block it leaves.
+type closing struct {
+	action, who, block string
+}
+
+// closeOrder cancels the order, read by toClose and found closable, as
+// how says (CancelOrder, RejectCreditBlock).
+func (e *Endpoints) closeOrder(ctx context.Context, tx pgx.Tx, p reqctx.Principal, o Order, reason string, how closing) (Order, error) {
 	le, _, err := e.LegalEntities.Entity(ctx, o.LegalEntityID) // a stored order's legal entity exists
 	if err != nil {
-		return Order{}, fmt.Errorf("sales: company of sales order %s: %w", id, err)
+		return Order{}, fmt.Errorf("sales: company of sales order %s: %w", o.ID, err)
 	}
 	names, err := e.Partners.Names(ctx, []uuid.UUID{o.CustomerID})
 	if err != nil {
-		return Order{}, fmt.Errorf("sales: customer of sales order %s: %w", id, err)
+		return Order{}, fmt.Errorf("sales: customer of sales order %s: %w", o.ID, err)
 	}
 	people, err := e.People.PersonNames(ctx, []uuid.UUID{p.ID})
 	if err != nil {
-		return Order{}, fmt.Errorf("sales: name of the person cancelling sales order %s: %w", id, err)
+		return Order{}, fmt.Errorf("sales: name of the person %s sales order %s: %w", how.who, o.ID, err)
 	}
 	if _, err := tx.Exec(ctx, `UPDATE sales.sales_order SET status = $2, cancellation_reason = $3, cancelled_at = $4, cancelled_by = $5,
-			cancelled_by_name = $7, version = version + 1, updated_by = $5 WHERE id = $1 AND status = $6`,
-		id, Cancelled, reason, clock.Now(e.Now), p.ID, o.Status, people[p.ID]); err != nil {
-		return Order{}, fmt.Errorf("sales: cancel sales order %s: %w", id, err)
+			cancelled_by_name = $7, credit_block = $8, version = version + 1, updated_by = $5 WHERE id = $1 AND status = $6`,
+		o.ID, Cancelled, reason, clock.Now(e.Now), p.ID, o.Status, people[p.ID], how.block); err != nil {
+		return Order{}, fmt.Errorf("sales: cancel sales order %s: %w", o.ID, err)
 	}
-	cancelled, err := loadOrder(ctx, tx, id, false)
+	cancelled, err := loadOrder(ctx, tx, o.ID, false)
 	if err != nil {
 		return Order{}, err
 	}
-	return cancelled, recordOrder(ctx, "sales.sales_order.cancel", cancelled, le, names[o.CustomerID].Number, &o.Status, nil,
-		map[string]any{"reason": reason})
+	return cancelled, recordOrder(ctx, how.action, cancelled, le, names[o.CustomerID].Number, &o.Status, nil,
+		map[string]any{"reason": reason, "credit_block_before": o.CreditBlock})
 }
 
 // notBelowDelivered refuses an item's new quantity below what is

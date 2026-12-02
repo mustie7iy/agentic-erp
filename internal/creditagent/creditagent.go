@@ -50,10 +50,10 @@ const (
 )
 
 // Never are the operations the agent never calls (ADR-0072): setting and
-// changing a limit and releasing an order's credit block (T77b), which
-// its tools hold none of: the pattern gives an agent no write but its
-// recommendation.
-var Never = []string{"createCreditLimit", "updateCreditLimit", "releaseSalesOrderCreditBlock"}
+// changing a limit and releasing (T77b) or rejecting (T77f) an order's
+// credit block, which its tools hold none of: the pattern gives an agent
+// no write but its recommendation.
+var Never = []string{"createCreditLimit", "updateCreditLimit", "releaseSalesOrderCreditBlock", "rejectSalesOrderCreditBlock"}
 
 // history are the reads whose answers are the customer's history: its
 // invoices and the payments it made.
