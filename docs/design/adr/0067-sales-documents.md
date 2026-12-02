@@ -2459,7 +2459,23 @@ the reference (from memory, for the specialist).
 - Later (remainder of the leaf): a rejection changed (another reason), a
   partial withdrawal, a rest rejected again after its rejection was
   withdrawn. Checking credit again when a value drops is a product owner
-  question (2 December 2026), not built.
+  question (2 December 2026), not built: its own later slice (tracker
+  leaf, po:2026-12-02).
+- **Integration (batch 110S).** The rejection (`rejected`) and the
+  withdrawal (`withdrawnItem`) build their change entries with T78a2's
+  `changedRecord` (`items.go`), setting only their kind and, for the
+  rejection, its reason, so an order change, a rejection, a withdrawal
+  and a quotation revision keep their items in one shape
+  (`TestWithdrawnRejectionOnARevisedQuotationsOrder`, on an order made
+  from a revised quotation, its items numbered from 1). A withdrawal is
+  allowed while an outbound delivery of the item is open (a goods issue
+  reversed after the rejection, the rest delivered again): it raises the
+  quantity, as a raise is allowed with a delivery open, whereas a
+  rejection lowers it below what a delivery holds and so waits for it
+  (`TestWithdrawalWithAnOpenDelivery`). An order still blocked for
+  credit stays blocked when a withdrawal raises it, with the block it
+  recorded; one whose block was released is checked for the increase and
+  blocked again (`TestWithdrawalOfABlockedOrReleasedOrder`).
 
 ### T78a2 A quotation revised while it is open (migration 000551)
 

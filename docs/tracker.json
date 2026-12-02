@@ -5246,6 +5246,13 @@
        },
        {
         "s": "T",
+        "t": "fix: referencedContract (internal/procurement/common.go) reads the contract a catalog item, a requisition or a purchase order names without a row lock, so a contract terminated by a concurrent transaction can still be taken as active by a catalog item's new price, a requisition or an order committed after it; read it under a lock that a status change waits for (ADR-0008)",
+        "r": "internal/procurement/common.go referencedContract · internal/procurement/catalog.go, requisitions.go, purchase_orders.go · ADR-0008 · ADR-0071 As built T84e",
+        "src": "review:T84e",
+        "c": []
+       },
+       {
+        "s": "T",
         "t": "later: catalog variants: punch-out to a supplier's catalog (cXML PunchOut, OCI) and its connector, loading a catalog file in bulk and by schedule, of an item's prices with validity dates: prices loaded in bulk or by schedule, scale prices by quantity, a future price corrected or withdrawn; categories and their default accounts, images and attachments, a catalog shared by several companies or kept per purchasing organization (prices per purchasing organization with it), search ranking (after 1 December 2026: depth phase, not to be picked up before)",
         "r": "docs/design/plan-breadth-week2.md §T84a, Later · ADR-0071 As built T84e",
         "src": "po:2026-11-10 · design:01 §1.2",
@@ -5454,6 +5461,13 @@
        },
        {
         "s": "T",
+        "t": "fix: a quotation's revision (GET /v1/quotations/{id}/revisions) names who made it by principal id alone (created_by), so a consumer reads GET /v1/principals/{id} once per revision for the person's name; give the name beside the id, as an order item's rejection withdrawal keeps rejection_withdrawn_by_name, and check the other resources that carry created_by alone",
+        "r": "api/openapi.yaml QuotationRevision.created_by · internal/sales/quotation_revision.go · REVIEW.md API-consumer classes (an identifier without the name its consumer needs)",
+        "src": "review:batch110",
+        "c": []
+       },
+       {
+        "s": "T",
         "t": "later: quotation variants: the quotation as a document sent to the customer, the tax shown on it, alternative items, follow-up and win probability, quotations from the CRM and CPQ connectors, approval below a margin, a manual price entered on a revised item, a requested delivery date on the quotation, an order item's reference to the quotation item it was copied from (after 1 December 2026: depth phase, not to be picked up before)",
         "r": "docs/design/plan-breadth-week2.md §T78a, Later",
         "src": "po:2026-11-10 · design:03 §3.16",
@@ -5520,6 +5534,13 @@
         "t": "A sales representative withdraws the rejection of an order item's rest with a reason: the item takes back the quantity and net value the rejecting change kept as before, the rejection stays marked withdrawn with who, when and why, and the returned quantity is checked for credit and availability as a raise is; a second withdrawal, a cancelled order and an item changed since the rejection are refused",
         "r": "T78g · docs/design/adr/0067-sales-documents.md As built T78g · migration 000550 · sales.sales_order_item.rejection_withdrawn_in_change, rejection_withdrawn_at, rejection_withdrawn_by, rejection_withdrawn_by_name, rejection_withdrawal_reason · POST /v1/sales-orders/{id}:withdrawItemRejection · internal/sales/rejection_withdrawal.go · TestOrderItemRejectionWithdrawn, TestOrderItemRejectionWithdrawalRefused, TestRejectionWithdrawalChecksCredit, TestOrderItemRejectionWithdrawalFailures, TestWithdrawnItemChangesAsAnyOther, TestRejectionWithdrawalConstraint, TestSalesOrderItemRejectionWithdrawalRules, TestSalesOrderItemRejectionWithdrawalRevert · TestWithdrawnRejectionChecksTheRestOnly (internal/shipping), TestContractFollowsWithdrawnRejection (internal/revenue) · walkthrough step_sales_order_items (rejection_withdrawn)",
         "src": "split:T78b · po:2026-11-10",
+        "c": []
+       },
+       {
+        "s": "T",
+        "t": "later: a sales order's credit checked again when its value changes downward (an item's rest rejected, a quantity cut, an item removed), so that a blocked order whose value drops within its customer's limit is released by the check; today a lower value leaves the block as it is and a person releases it, and only a raise runs the credit check of the increase (T77e, T77f, T78g)",
+        "r": "ADR-0066 As built T77e, T77f · ADR-0067 As built T78f, T78g · internal/sales/order_change.go valued, increaseCheck · TestRejectedRestOfABlockedOrder, TestWithdrawalOfABlockedOrReleasedOrder",
+        "src": "po:2026-12-02",
         "c": []
        },
        {

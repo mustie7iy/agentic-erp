@@ -478,3 +478,10 @@ digest.
   Maple's day with both periods, the loaded one ending today; a second
   price from tomorrow is refused; Ben's requisition of today takes
   450.00.
+- **Integration (batch 110S).** The replenishment and savings agents'
+  never lists name `addCatalogItemPrice`: both read catalog items' prices
+  for what they recommend, and neither holds a catalog write among its
+  tools. A requisition from a catalog item a contract item prices takes
+  the contract's amount on either side of a later price's first day
+  (`TestCatalogItemPriceOfAContractItem`). `referencedContract` reading
+  the contract without a lock is a tracker leaf (review:T84e).
