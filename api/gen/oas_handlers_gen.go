@@ -2775,6 +2775,233 @@ func (s *Server) handleActivateRevenueContractRequest(args [1]string, argsEscape
 	}
 }
 
+// handleAddCatalogItemPriceRequest handles addCatalogItemPrice operation.
+//
+// Gives an `active` catalog item (409 `procurement.invalid_status` for a retired one) a new price
+// valid from `valid_from` (ADR-0071 As built T84e): the item's prices are periods that follow one
+// another without a gap, each valid from its first day until the day before the next one starts, the
+// last one open-ended, and the price the item was loaded with is the first, valid since it was loaded.
+// `valid_from` is the company's day (its date in its time zone, as `GET /v1/legal-entities/{id}/today`
+// gives it) or a later one: a price already valid on an earlier day is never changed (422
+// `procurement.invalid_validity` on `valid_from`, naming the company's day). The open price, the last
+// one, ends the day before `valid_from`; a price that already starts on `valid_from` or later is
+// refused (409 `procurement.catalog_price_overlap`): a new price follows the last one, and periods
+// never overlap. The price is per the item's `price_unit`, positive, in the item's currency (422
+// `procurement.currency_mismatch` on `unit_price.currency`; no conversion), and an item that names a
+// contract item keeps that contract item's price, checked as on loading: the contract still `active`
+// (422 `procurement.invalid_contract` on `contract_id`, the item's) and the same amount (422
+// `procurement.catalog_item_price` on `unit_price.amount`). A requisition takes the price valid on its
+// date (`requisition_date`): one already raised keeps the price it took. At the version read
+// (`If-Match`); the answer is the item with its prices, its `ETag` the new version. Audited with the
+// price valid on `valid_from` before and after, and `CatalogItemChanged` is published with the item's
+// prices.
+//
+// POST /v1/catalog-items/{id}/prices
+func (s *Server) handleAddCatalogItemPriceRequest(args [1]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("addCatalogItemPrice"),
+		semconv.HTTPRequestMethodKey.String("POST"),
+		semconv.HTTPRouteKey.String("/v1/catalog-items/{id}/prices"),
+	}
+	// Add attributes from config.
+	otelAttrs = append(otelAttrs, s.cfg.Attributes...)
+
+	// Start a span for this request.
+	ctx, span := s.cfg.Tracer.Start(r.Context(), AddCatalogItemPriceOperation,
+		trace.WithAttributes(otelAttrs...),
+		serverSpanKind,
+	)
+	defer span.End()
+
+	// Add Labeler to context.
+	labeler := &Labeler{attrs: otelAttrs}
+	ctx = contextWithLabeler(ctx, labeler)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		elapsedDuration := time.Since(startTime)
+
+		attrSet := labeler.AttributeSet()
+		attrs := attrSet.ToSlice()
+		code := statusWriter.status
+		if code != 0 {
+			codeAttr := semconv.HTTPResponseStatusCode(code)
+			attrs = append(attrs, codeAttr)
+			span.SetAttributes(attrs...)
+		}
+		attrOpt := metric.WithAttributes(attrs...)
+
+		// Increment request counter.
+		s.requests.Add(ctx, 1, attrOpt)
+
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		s.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), attrOpt)
+	}()
+
+	var (
+		recordError = func(stage string, err error) {
+			span.RecordError(err)
+
+			// https://opentelemetry.io/docs/specs/semconv/http/http-spans/#status
+			// Span Status MUST be left unset if HTTP status code was in the 1xx, 2xx or 3xx ranges,
+			// unless there was another error (e.g., network error receiving the response body; or 3xx codes with
+			// max redirects exceeded), in which case status MUST be set to Error.
+			code := statusWriter.status
+			if code < 100 || code >= 500 {
+				span.SetStatus(codes.Error, stage)
+			}
+
+			attrSet := labeler.AttributeSet()
+			attrs := attrSet.ToSlice()
+			if code != 0 {
+				attrs = append(attrs, semconv.HTTPResponseStatusCode(code))
+			}
+
+			s.errors.Add(ctx, 1, metric.WithAttributes(attrs...))
+		}
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: AddCatalogItemPriceOperation,
+			ID:   "addCatalogItemPrice",
+		}
+	)
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			sctx, ok, err := s.securityOidc(ctx, AddCatalogItemPriceOperation, r)
+			if err != nil {
+				err = &ogenerrors.SecurityError{
+					OperationContext: opErrContext,
+					Security:         "Oidc",
+					Err:              err,
+				}
+				defer recordError("Security:Oidc", err)
+				s.cfg.ErrorHandler(ctx, w, r, err)
+				return
+			}
+			if ok {
+				satisfied[0] |= 1 << 0
+				ctx = sctx
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			err = &ogenerrors.SecurityError{
+				OperationContext: opErrContext,
+				Err:              ogenerrors.ErrSecurityRequirementIsNotSatisfied,
+			}
+			defer recordError("Security", err)
+			s.cfg.ErrorHandler(ctx, w, r, err)
+			return
+		}
+	}
+	params, err := decodeAddCatalogItemPriceParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+	request, rawBody, close, err := s.decodeAddCatalogItemPriceRequest(r)
+	if err != nil {
+		err = &ogenerrors.DecodeRequestError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeRequest", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+	defer func() {
+		if err := close(); err != nil {
+			recordError("CloseRequest", err)
+		}
+	}()
+
+	var response AddCatalogItemPriceRes
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    AddCatalogItemPriceOperation,
+			OperationSummary: "Add a price to a catalog item from a day",
+			OperationID:      "addCatalogItemPrice",
+			Body:             request,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "id",
+					In:   "path",
+				}: params.ID,
+				{
+					Name: "If-Match",
+					In:   "header",
+				}: params.IfMatch,
+				{
+					Name: "Idempotency-Key",
+					In:   "header",
+				}: params.IdempotencyKey,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = *CatalogItemPriceCreate
+			Params   = AddCatalogItemPriceParams
+			Response = AddCatalogItemPriceRes
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackAddCatalogItemPriceParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.AddCatalogItemPrice(ctx, request, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.AddCatalogItemPrice(ctx, request, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeAddCatalogItemPriceResponse(response, w, span); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
 // handleAddHierarchyNodeRequest handles addHierarchyNode operation.
 //
 // Adds a node below the node, which may hold centers, at most 12 levels deep; the code is unique in
@@ -17298,7 +17525,8 @@ func (s *Server) handleCreateCashExportRequest(args [1]string, argsEscaped bool,
 // `procurement.catalog_item_price` on `unit_price.amount` or `price_unit`, naming the item, the
 // contract item and both prices; product owner, 2026-11-12), so the price a requisition takes from the
 // catalog is the one an order on the contract item takes. What an item offers is not changed
-// afterwards: a new price is a new item after the old one is retired. `CatalogItemChanged` is
+// afterwards, but for its price: a later price is added with its first day (`addCatalogItemPrice`,
+// T84e), and the price loaded here is its first, valid since it was loaded. `CatalogItemChanged` is
 // published. The catalog is the tenant's own data: nothing is fetched from a supplier's system.
 //
 // POST /v1/catalog-items

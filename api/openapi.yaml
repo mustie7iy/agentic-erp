@@ -11395,6 +11395,7 @@ paths:
       x-permission: procurement.requisition.create
       x-autonomy: propose
       x-problem-codes:
+        - config.not_bootstrapped
         - procurement.account_not_postable
         - procurement.amount_too_large
         - procurement.catalog_item_contract
@@ -12784,6 +12785,7 @@ paths:
       description: "The catalog items of one company (ADR-0071 §3, T84a), each as `getCatalogItem` gives it: with its supplier's number and name, its item key, description, unit and price and, when it names one, the contract item that prices an order of it. `legal_entity_id` is required: a catalog is a company's, and a company the caller may not act in has no items to show. `text` finds the items whose item key or description contains it, whatever the case; `supplier_id` those of one supplier. Without `status` only `active` items are returned; `status=retired` returns the retired ones. Sortable by: `item_key` (default), `created_at`; items with the same key are in the order of their ids, so pages are stable."
       x-permission: procurement.catalog.read
       x-problem-codes:
+        - config.not_bootstrapped
         - request.invalid_order_by
         - request.invalid_page_size
         - request.invalid_page_token
@@ -12830,6 +12832,10 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
         "429":
           $ref: "#/components/responses/TooManyRequests"
     post:
@@ -12837,9 +12843,10 @@ paths:
       tags:
         - procurement
       summary: Load a catalog item
-      description: "Loads one item of a supplier into a company's catalog (ADR-0071 §2, T84a), `active` at once: its item key, description, unit and price per `price_unit`, in the price's currency. The supplier must be one that can be ordered from in the company, as a purchase order's must be (422 `procurement.supplier_not_usable`). An item key is the supplier's once among the company's active items (409 `procurement.catalog_item_exists`); a retired item frees its key. `contract_id` with `contract_item_no` names the contract item that prices an order of the item: an item of an `active` contract of the company and the supplier in the item's currency (422 `procurement.invalid_contract`), in the item's unit (422 `procurement.invalid_contract_item`) and at the item's price: the same amount per the same `price_unit`, compared as written (422 `procurement.catalog_item_price` on `unit_price.amount` or `price_unit`, naming the item, the contract item and both prices; product owner, 2026-11-12), so the price a requisition takes from the catalog is the one an order on the contract item takes. What an item offers is not changed afterwards: a new price is a new item after the old one is retired. `CatalogItemChanged` is published. The catalog is the tenant's own data: nothing is fetched from a supplier's system."
+      description: "Loads one item of a supplier into a company's catalog (ADR-0071 §2, T84a), `active` at once: its item key, description, unit and price per `price_unit`, in the price's currency. The supplier must be one that can be ordered from in the company, as a purchase order's must be (422 `procurement.supplier_not_usable`). An item key is the supplier's once among the company's active items (409 `procurement.catalog_item_exists`); a retired item frees its key. `contract_id` with `contract_item_no` names the contract item that prices an order of the item: an item of an `active` contract of the company and the supplier in the item's currency (422 `procurement.invalid_contract`), in the item's unit (422 `procurement.invalid_contract_item`) and at the item's price: the same amount per the same `price_unit`, compared as written (422 `procurement.catalog_item_price` on `unit_price.amount` or `price_unit`, naming the item, the contract item and both prices; product owner, 2026-11-12), so the price a requisition takes from the catalog is the one an order on the contract item takes. What an item offers is not changed afterwards, but for its price: a later price is added with its first day (`addCatalogItemPrice`, T84e), and the price loaded here is its first, valid since it was loaded. `CatalogItemChanged` is published. The catalog is the tenant's own data: nothing is fetched from a supplier's system."
       x-permission: procurement.catalog.manage
       x-problem-codes:
+        - config.not_bootstrapped
         - procurement.catalog_item_exists
         - procurement.catalog_item_price
         - procurement.currency_mismatch
@@ -12904,6 +12911,7 @@ paths:
       description: "Maps the item keys of a company's catalog onto the material master once (S1f2, ADR-0082 As built S1f): each `active` catalog item of the company that names no material and whose `item_key` is the number of an `active` material of the tenant, in whose base unit or one of whose alternative units it is ordered, is given that material (`material_id`), its key and everything else unchanged; a catalog item's material, once set, never changes. A requisition item taken from it afterwards names the material too; requisitions, RFQs, contracts and orders already made keep their items as they are, and nothing is posted. The answer reports, by item key in order, every key of the company's active catalog items still without a material before the run: `mapped` (its items were given the material), `no_material` (no material has that number: the key stays a free-text key) or `not_mappable` (the material is not active, or an item is ordered in a unit that is none of the material's: `reason` says which, and those items keep no material), with the count of its items. A second run maps nothing twice and reports the keys still unmapped. Each item mapped is audited and published as `CatalogItemChanged`, its version raised. The items are locked in the order of their keys and ids, so two runs of one company wait for each other."
       x-permission: procurement.catalog.manage
       x-problem-codes:
+        - config.not_bootstrapped
         # The database's answers to a second active item of a key (catalog_item_active_key) and to an unknown unit
         # (catalog_item_uom_code_fkey), which TestProblemCodes lists for every operation that writes catalog items; this one
         # cannot reach them, as it sets the material of items already loaded and changes neither their key nor their unit.
@@ -12953,7 +12961,8 @@ paths:
       summary: Get a catalog item
       description: "One catalog item (ADR-0071, T84a), active or retired, with its supplier's number and name. One of a company the caller may not act in is not found (404), as one that does not exist."
       x-permission: procurement.catalog.read
-      x-problem-codes: []
+      x-problem-codes:
+        - config.not_bootstrapped
       parameters:
         - $ref: "#/components/parameters/Id"
       responses:
@@ -12974,8 +12983,80 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
         "429":
           $ref: "#/components/responses/TooManyRequests"
+  "/v1/catalog-items/{id}/prices":
+    post:
+      operationId: addCatalogItemPrice
+      tags:
+        - procurement
+      summary: Add a price to a catalog item from a day
+      description: "Gives an `active` catalog item (409 `procurement.invalid_status` for a retired one) a new price valid from `valid_from` (ADR-0071 As built T84e): the item's prices are periods that follow one another without a gap, each valid from its first day until the day before the next one starts, the last one open-ended, and the price the item was loaded with is the first, valid since it was loaded. `valid_from` is the company's day (its date in its time zone, as `GET /v1/legal-entities/{id}/today` gives it) or a later one: a price already valid on an earlier day is never changed (422 `procurement.invalid_validity` on `valid_from`, naming the company's day). The open price, the last one, ends the day before `valid_from`; a price that already starts on `valid_from` or later is refused (409 `procurement.catalog_price_overlap`): a new price follows the last one, and periods never overlap. The price is per the item's `price_unit`, positive, in the item's currency (422 `procurement.currency_mismatch` on `unit_price.currency`; no conversion), and an item that names a contract item keeps that contract item's price, checked as on loading: the contract still `active` (422 `procurement.invalid_contract` on `contract_id`, the item's) and the same amount (422 `procurement.catalog_item_price` on `unit_price.amount`). A requisition takes the price valid on its date (`requisition_date`): one already raised keeps the price it took. At the version read (`If-Match`); the answer is the item with its prices, its `ETag` the new version. Audited with the price valid on `valid_from` before and after, and `CatalogItemChanged` is published with the item's prices."
+      x-permission: procurement.catalog.manage
+      x-problem-codes:
+        - config.not_bootstrapped
+        # The database's answers to a second active item of a key (catalog_item_active_key) and to an unknown unit
+        # (catalog_item_uom_code_fkey), which TestProblemCodes lists for every operation that writes catalog items; this one
+        # cannot reach them, as it raises the version of an item already loaded and changes neither its key nor its unit.
+        - procurement.catalog_item_exists
+        - procurement.catalog_item_price
+        - procurement.catalog_price_overlap
+        - procurement.currency_mismatch
+        - procurement.invalid_amount
+        - procurement.invalid_contract
+        - procurement.invalid_contract_item
+        - procurement.invalid_status
+        - procurement.invalid_validity
+        - procurement.unknown_unit
+        - request.invalid_amount
+        - request.version_mismatch
+      parameters:
+        - $ref: "#/components/parameters/Id"
+        - $ref: "#/components/parameters/IfMatch"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        description: The price and its first day.
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CatalogItemPriceCreate"
+      responses:
+        "201":
+          description: "The catalog item with its new price among its prices."
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+            Idempotent-Replayed:
+              $ref: "#/components/headers/IdempotentReplayed"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CatalogItem"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "412":
+          $ref: "#/components/responses/PreconditionFailed"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "428":
+          $ref: "#/components/responses/PreconditionRequired"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
   "/v1/catalog-items/{id}:retire":
     post:
       operationId: retireCatalogItem
@@ -12985,6 +13066,7 @@ paths:
       description: "Takes an `active` item out of the catalog (status `retired`), once (409 `procurement.invalid_status` for a retired one), at the version read (`If-Match`). A retired item is still read by its id and found by a search with `status=retired`; its item key is free for a new item of the supplier. `CatalogItemChanged` is published."
       x-permission: procurement.catalog.manage
       x-problem-codes:
+        - config.not_bootstrapped
         - procurement.catalog_item_exists
         - procurement.invalid_status
         - procurement.unknown_unit
@@ -58290,7 +58372,7 @@ components:
         catalog_item_id:
           type: string
           format: uuid
-          description: "The catalog item the item is taken from (`GET /v1/catalog-items`): an `active` one of the requisition's legal entity, priced in the requisition's currency (422 `procurement.invalid_catalog_item` naming the item otherwise). The requisition's supplier is the catalog item's, and its contract the one the catalog item names, if it names one: what the requisition does not name it takes from the catalog item, and another is refused (422 `procurement.catalog_item_supplier`, `procurement.catalog_item_contract`). The requester needs `procurement.catalog.read`."
+          description: "The catalog item the item is taken from (`GET /v1/catalog-items`): an `active` one of the requisition's legal entity, priced in the requisition's currency (422 `procurement.invalid_catalog_item` naming the item otherwise). The item takes the catalog item's price valid on the requisition's date (`requisition_date`, T84e), on creation and on a change alike, so a later price leaves it as it is. The requisition's supplier is the catalog item's, and its contract the one the catalog item names, if it names one: what the requisition does not name it takes from the catalog item, and another is refused (422 `procurement.catalog_item_supplier`, `procurement.catalog_item_contract`). The requester needs `procurement.catalog.read`."
         material_id:
           type: string
           format: uuid
@@ -59396,11 +59478,11 @@ components:
         planned_lead_days: {type: integer, format: int32, description: "The planned lead time averaged over every dated receipt of every row, in whole days rounded half away from zero (not an average of the rows' rounded figures); absent when no receipt is dated.", readOnly: true}
         observed_lead_days: {type: integer, format: int32, description: "The observed lead time averaged over every receipt of every row, rounded the same way; absent when there is no receipt.", readOnly: true}
     CatalogItem:
-      description: "A catalog item (procurement, ADR-0071): a supplier's item in a company's catalog, with one price."
+      description: "A catalog item (procurement, ADR-0071): a supplier's item in a company's catalog, with its prices over time (T84e)."
       allOf:
         - $ref: "#/components/schemas/AuditFields"
         - type: object
-          required: [legal_entity_id, supplier_id, supplier_number, supplier_name, item_key, description, unit, unit_price, price_unit, status]
+          required: [legal_entity_id, supplier_id, supplier_number, supplier_name, item_key, description, unit, unit_price, price_date, prices, price_unit, status]
           properties:
             legal_entity_id: {type: string, format: uuid, description: "The company whose catalog the item is in.", readOnly: true}
             supplier_id: {type: string, format: uuid, description: "The supplier (`GET /v1/business-partners/{id}`).", readOnly: true}
@@ -59410,7 +59492,14 @@ components:
             material_id: {type: string, format: uuid, description: "The material the item is of (S1f2, `GET /v1/materials/{id}`), whose number is `item_key`; absent for an item known by its key alone. Set once, at creation or by a mapping (`mapCatalogItemMaterials`), and never changed.", readOnly: true}
             description: {type: string, description: "What the item is.", readOnly: true}
             unit: {type: string, description: "Unit of measure code the item is ordered in.", readOnly: true}
-            unit_price: {$ref: "#/components/schemas/Money", description: "The price per `price_unit`, in its own currency."}
+            unit_price: {$ref: "#/components/schemas/Money", description: "The price per `price_unit`, in its own currency, valid on `price_date`, the company's day when it was read (T84e): the one of `prices` that covers that day."}
+            price_date: {type: string, format: date, description: "The company's day (its date in its time zone) `unit_price` is valid on (T84e).", readOnly: true}
+            prices:
+              type: array
+              readOnly: true
+              maxItems: 100000
+              description: "The item's prices over time (T84e, `addCatalogItemPrice`), in the order they are valid in: each from its first day until the day before the next one starts, the last open-ended. The first is the price the item was loaded with, valid since it was loaded. A requisition takes the one valid on its date."
+              items: {$ref: "#/components/schemas/CatalogItemPrice"}
             price_unit: {type: integer, format: int32, minimum: 1, description: "Quantity the unit price refers to.", readOnly: true}
             contract_id: {type: string, format: uuid, description: "The contract whose item prices an order of the item (`GET /v1/contracts/{id}`); absent when it names none.", readOnly: true}
             contract_number: {type: string, description: "That contract's document number; absent when the item names no contract.", readOnly: true}
@@ -59435,8 +59524,31 @@ components:
           description: Office chair, ergonomic
           unit: EA
           unit_price: {amount: "450.00", currency: CAD}
+          price_date: "2026-11-18"
+          prices:
+            - {valid_to: "2026-11-30", unit_price: {amount: "450.00", currency: CAD}}
+            - {valid_from: "2026-12-01", unit_price: {amount: "480.00", currency: CAD}}
           price_unit: 1
           status: active
+    CatalogItemPrice:
+      type: object
+      description: "One period of a catalog item's price (T84e)."
+      required: [unit_price]
+      properties:
+        valid_from: {type: string, format: date, description: "The first day the price is valid on, a day of the company; absent for the price the item was loaded with, valid since it was loaded.", readOnly: true}
+        valid_to: {type: string, format: date, description: "The last day it is valid on, the day before the next price starts; absent for the last price, valid until a later one is added.", readOnly: true}
+        unit_price: {$ref: "#/components/schemas/Money", description: "The price per the item's `price_unit`, in the item's currency."}
+    CatalogItemPriceCreate:
+      type: object
+      description: "A catalog item's new price and its first day (`addCatalogItemPrice`)."
+      required: [valid_from, unit_price]
+      additionalProperties: false
+      properties:
+        valid_from: {type: string, format: date, description: "The first day the price is valid on: the company's day or a later one, after the first day of the item's last price."}
+        unit_price: {$ref: "#/components/schemas/Money", description: "The price per the item's `price_unit`, in the item's currency; positive."}
+      examples:
+        - valid_from: "2026-12-01"
+          unit_price: {amount: "480.00", currency: CAD}
     CatalogItemPage:
       type: object
       description: One page of catalog items.

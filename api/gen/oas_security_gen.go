@@ -65,6 +65,7 @@ var operationRolesOidc = map[string][]string{
 	ActivateLegalEntityOperation:                         []string{},
 	ActivateOrgUnitOperation:                             []string{},
 	ActivateRevenueContractOperation:                     []string{},
+	AddCatalogItemPriceOperation:                         []string{},
 	AddHierarchyNodeOperation:                            []string{},
 	ApplyCountryPackOperation:                            []string{},
 	ApplyIncomingPaymentOnAccountOperation:               []string{},

@@ -216,6 +216,29 @@ type Invoker interface {
 	//
 	// POST /v1/revenue-contracts/{id}:activate
 	ActivateRevenueContract(ctx context.Context, params ActivateRevenueContractParams) (ActivateRevenueContractRes, error)
+	// AddCatalogItemPrice invokes addCatalogItemPrice operation.
+	//
+	// Gives an `active` catalog item (409 `procurement.invalid_status` for a retired one) a new price
+	// valid from `valid_from` (ADR-0071 As built T84e): the item's prices are periods that follow one
+	// another without a gap, each valid from its first day until the day before the next one starts, the
+	// last one open-ended, and the price the item was loaded with is the first, valid since it was loaded.
+	// `valid_from` is the company's day (its date in its time zone, as `GET /v1/legal-entities/{id}/today`
+	// gives it) or a later one: a price already valid on an earlier day is never changed (422
+	// `procurement.invalid_validity` on `valid_from`, naming the company's day). The open price, the last
+	// one, ends the day before `valid_from`; a price that already starts on `valid_from` or later is
+	// refused (409 `procurement.catalog_price_overlap`): a new price follows the last one, and periods
+	// never overlap. The price is per the item's `price_unit`, positive, in the item's currency (422
+	// `procurement.currency_mismatch` on `unit_price.currency`; no conversion), and an item that names a
+	// contract item keeps that contract item's price, checked as on loading: the contract still `active`
+	// (422 `procurement.invalid_contract` on `contract_id`, the item's) and the same amount (422
+	// `procurement.catalog_item_price` on `unit_price.amount`). A requisition takes the price valid on its
+	// date (`requisition_date`): one already raised keeps the price it took. At the version read
+	// (`If-Match`); the answer is the item with its prices, its `ETag` the new version. Audited with the
+	// price valid on `valid_from` before and after, and `CatalogItemChanged` is published with the item's
+	// prices.
+	//
+	// POST /v1/catalog-items/{id}/prices
+	AddCatalogItemPrice(ctx context.Context, request *CatalogItemPriceCreate, params AddCatalogItemPriceParams) (AddCatalogItemPriceRes, error)
 	// AddHierarchyNode invokes addHierarchyNode operation.
 	//
 	// Adds a node below the node, which may hold centers, at most 12 levels deep; the code is unique in
@@ -1653,7 +1676,8 @@ type Invoker interface {
 	// `procurement.catalog_item_price` on `unit_price.amount` or `price_unit`, naming the item, the
 	// contract item and both prices; product owner, 2026-11-12), so the price a requisition takes from the
 	// catalog is the one an order on the contract item takes. What an item offers is not changed
-	// afterwards: a new price is a new item after the old one is retired. `CatalogItemChanged` is
+	// afterwards, but for its price: a later price is added with its first day (`addCatalogItemPrice`,
+	// T84e), and the price loaded here is its first, valid since it was loaded. `CatalogItemChanged` is
 	// published. The catalog is the tenant's own data: nothing is fetched from a supplier's system.
 	//
 	// POST /v1/catalog-items
@@ -13893,6 +13917,183 @@ func (c *Client) sendActivateRevenueContract(ctx context.Context, params Activat
 	return result, nil
 }
 
+// AddCatalogItemPrice invokes addCatalogItemPrice operation.
+//
+// Gives an `active` catalog item (409 `procurement.invalid_status` for a retired one) a new price
+// valid from `valid_from` (ADR-0071 As built T84e): the item's prices are periods that follow one
+// another without a gap, each valid from its first day until the day before the next one starts, the
+// last one open-ended, and the price the item was loaded with is the first, valid since it was loaded.
+// `valid_from` is the company's day (its date in its time zone, as `GET /v1/legal-entities/{id}/today`
+// gives it) or a later one: a price already valid on an earlier day is never changed (422
+// `procurement.invalid_validity` on `valid_from`, naming the company's day). The open price, the last
+// one, ends the day before `valid_from`; a price that already starts on `valid_from` or later is
+// refused (409 `procurement.catalog_price_overlap`): a new price follows the last one, and periods
+// never overlap. The price is per the item's `price_unit`, positive, in the item's currency (422
+// `procurement.currency_mismatch` on `unit_price.currency`; no conversion), and an item that names a
+// contract item keeps that contract item's price, checked as on loading: the contract still `active`
+// (422 `procurement.invalid_contract` on `contract_id`, the item's) and the same amount (422
+// `procurement.catalog_item_price` on `unit_price.amount`). A requisition takes the price valid on its
+// date (`requisition_date`): one already raised keeps the price it took. At the version read
+// (`If-Match`); the answer is the item with its prices, its `ETag` the new version. Audited with the
+// price valid on `valid_from` before and after, and `CatalogItemChanged` is published with the item's
+// prices.
+//
+// POST /v1/catalog-items/{id}/prices
+func (c *Client) AddCatalogItemPrice(ctx context.Context, request *CatalogItemPriceCreate, params AddCatalogItemPriceParams) (AddCatalogItemPriceRes, error) {
+	res, err := c.sendAddCatalogItemPrice(ctx, request, params)
+	return res, err
+}
+
+func (c *Client) sendAddCatalogItemPrice(ctx context.Context, request *CatalogItemPriceCreate, params AddCatalogItemPriceParams) (res AddCatalogItemPriceRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("addCatalogItemPrice"),
+		semconv.HTTPRequestMethodKey.String("POST"),
+		semconv.URLTemplateKey.String("/v1/catalog-items/{id}/prices"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, AddCatalogItemPriceOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [3]string
+	pathParts[0] = "/v1/catalog-items/"
+	{
+		// Encode "id" parameter.
+		e := uri.NewPathEncoder(uri.PathEncoderConfig{
+			Param:   "id",
+			Style:   uri.PathStyleSimple,
+			Explode: false,
+		})
+		if err := func() error {
+			return e.EncodeValue(conv.UUIDToString(params.ID))
+		}(); err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		encoded, err := e.Result()
+		if err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		pathParts[1] = encoded
+	}
+	pathParts[2] = "/prices"
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "POST", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+	if err := encodeAddCatalogItemPriceRequest(request, r); err != nil {
+		return res, errors.Wrap(err, "encode request")
+	}
+
+	stage = "EncodeHeaderParams"
+	h := uri.NewHeaderEncoder(r.Header)
+	{
+		cfg := uri.HeaderParameterEncodingConfig{
+			Name:    "If-Match",
+			Explode: false,
+		}
+		if err := h.EncodeParam(cfg, func(e uri.Encoder) error {
+			return e.EncodeValue(conv.StringToString(params.IfMatch))
+		}); err != nil {
+			return res, errors.Wrap(err, "encode header")
+		}
+	}
+	{
+		cfg := uri.HeaderParameterEncodingConfig{
+			Name:    "Idempotency-Key",
+			Explode: false,
+		}
+		if err := h.EncodeParam(cfg, func(e uri.Encoder) error {
+			return e.EncodeValue(conv.StringToString(params.IdempotencyKey))
+		}); err != nil {
+			return res, errors.Wrap(err, "encode header")
+		}
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:Oidc"
+			switch err := c.securityOidc(ctx, AddCatalogItemPriceOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"Oidc\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer func() {
+		// Drain the body to EOF before closing, so the underlying
+		// connection can be reused by the Transport regardless of the
+		// response status code. See https://github.com/ogen-go/ogen/issues/1670.
+		_, _ = io.Copy(io.Discard, body)
+		_ = body.Close()
+	}()
+
+	stage = "DecodeResponse"
+	result, err := decodeAddCatalogItemPriceResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
 // AddHierarchyNode invokes addHierarchyNode operation.
 //
 // Adds a node below the node, which may hold centers, at most 12 levels deep; the code is unique in
@@ -25079,7 +25280,8 @@ func (c *Client) sendCreateCashExport(ctx context.Context, request *CashExportCr
 // `procurement.catalog_item_price` on `unit_price.amount` or `price_unit`, naming the item, the
 // contract item and both prices; product owner, 2026-11-12), so the price a requisition takes from the
 // catalog is the one an order on the contract item takes. What an item offers is not changed
-// afterwards: a new price is a new item after the old one is retired. `CatalogItemChanged` is
+// afterwards, but for its price: a later price is added with its first day (`addCatalogItemPrice`,
+// T84e), and the price loaded here is its first, valid since it was loaded. `CatalogItemChanged` is
 // published. The catalog is the tenant's own data: nothing is fetched from a supplier's system.
 //
 // POST /v1/catalog-items

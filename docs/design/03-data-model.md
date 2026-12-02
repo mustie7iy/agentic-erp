@@ -1732,6 +1732,7 @@ erDiagram
   goods_movement ||--|{ goods_movement_item : contains
   contract_item |o--o{ catalog_item : "prices orders of"
   catalog_item |o--o{ requisition_item : "taken by"
+  catalog_item ||--|{ catalog_item_price : "priced over time by"
   purchase_order_item ||--o{ goods_movement_item : received_by
   rfq ||--|{ rfq_item : "asks for"
   rfq ||--|{ rfq_supplier : invites
@@ -1789,6 +1790,11 @@ erDiagram
     text status "active | retired"
     text search_text "generated"
     int version }
+  catalog_item_price { uuid id PK
+    uuid catalog_item_id FK
+    date valid_from "null: the loaded price, since the item was loaded"
+    date valid_to "last day; null: until a later price (T84e)"
+    bigint unit_price }
   schedule_line { uuid id PK
     uuid contract_id
     int line_no
@@ -2219,8 +2225,8 @@ item that prices an order of it, both or neither
 (`catalog_item_contract_item_fkey`); that the contract is active, of the
 same company and supplier and in the item's currency and unit, and that
 its price is the item's (the same amount per the same price unit, T84c),
-is checked when the item is loaded; neither price changes afterwards, so
-they stay equal. `search_text` is the key and the description in
+is checked when the item is loaded, and again for each later price of
+the item (T84e), so they stay equal. `search_text` is the key and the description in
 lower case, generated, which the search matches a text in;
 `catalog_item_by_key` is the order the search's pages are read in. The
 legal entity is tenancy's and the supplier the partner context's, with no
@@ -2228,6 +2234,24 @@ foreign key across schemas. The application inserts an item and
 afterwards updates its `status`, `version`, `updated_by` and `updated_at`
 alone (column privileges): what an item offers is not changed, and an
 item is never deleted.
+
+A catalog item's price over time is `procurement.catalog_item_price`
+(migration 000542, T84e, ADR-0071 As built T84e): periods of a positive
+`unit_price` in minor units of the item's currency per its `price_unit`
+(`catalog_item_price_unit_price_check`), each valid from `valid_from` to
+`valid_to`, both included (`catalog_item_price_dates`), the periods of one
+item never overlapping (`catalog_item_price_overlap`, an exclusion on the
+item and `daterange(valid_from, valid_to, '[]')`). The price an item is
+loaded with is its first period, with no `valid_from` (valid since the
+item was loaded: the database does not know the company's time zone),
+inserted by the trigger `catalog_item_first_price` for whichever release
+loads the item; 000542 gave every item there was its first. A later price
+starts on the company's day or after it and ends the open period the day
+before; a period is ended once and stays ended (`catalog_item_price_ended`,
+a trigger, for the owner too), and the application updates `valid_to`
+alone (column privileges) and deletes none. `catalog_item.unit_price`
+stays the price the item was loaded with. `catalog_item_price_of` reads an
+item's or a page's periods in order.
 
 A requisition item taken from the catalog names its catalog item
 (`requisition_item.catalog_item_id`, nullable; migrations 000288-000289,

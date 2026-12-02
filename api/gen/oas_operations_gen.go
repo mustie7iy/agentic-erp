@@ -19,6 +19,7 @@ const (
 	ActivateLegalEntityOperation                         OperationName = "ActivateLegalEntity"
 	ActivateOrgUnitOperation                             OperationName = "ActivateOrgUnit"
 	ActivateRevenueContractOperation                     OperationName = "ActivateRevenueContract"
+	AddCatalogItemPriceOperation                         OperationName = "AddCatalogItemPrice"
 	AddHierarchyNodeOperation                            OperationName = "AddHierarchyNode"
 	ApplyCountryPackOperation                            OperationName = "ApplyCountryPack"
 	ApplyIncomingPaymentOnAccountOperation               OperationName = "ApplyIncomingPaymentOnAccount"

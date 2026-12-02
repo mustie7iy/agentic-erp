@@ -8961,7 +8961,7 @@ components:
         supplier_number: {type: string, description: "The supplier's business partner number."}
         item_key: {type: string, description: "The item's key, the supplier's once among the company's active items."}
         unit: {type: string, description: Unit of measure code the item is ordered in.}
-        unit_price: {$ref: '#/components/schemas/Money', description: 'The price per `price_unit`.'}
+        unit_price: {$ref: '#/components/schemas/Money', description: 'The price per `price_unit`, valid on `price_date` (T84e: the one of `prices` that covers that day; the only price before T84e).'}
         price_unit: {type: integer, description: Quantity the unit price refers to.}
         contract_id: {$ref: '#/components/schemas/NullableUuid', description: 'The contract whose item prices an order of the item; null when it names none.'}
         contract_item_no: {type: [integer, 'null'], description: 'The item of that contract; null when it names none.'}
@@ -8969,6 +8969,17 @@ components:
         status_before: {type: [string, 'null'], description: 'Its status before; null when it was loaded.'}
         version: {type: integer, description: "The item's version after the change."}
         material_id: {$ref: '#/components/schemas/NullableUuid', description: "The material the item is of (S1f2), whose number is `item_key`; null for an item known by its key alone. Added within v1 (S1f2); consumers ignore it if absent."}
+        price_date: {$ref: '#/components/schemas/Date', description: "The company's day of the change, which `unit_price` is valid on. Added within v1 (T84e); consumers ignore it if absent."}
+        prices:
+          type: array
+          description: "The item's prices over time (T84e), in the order they are valid in: each from `valid_from` (null for the price the item was loaded with, valid since it was loaded) to `valid_to`, its last day (null for the last, open-ended), per `price_unit`. A change that adds a price is published with `status_before` its unchanged status. Added within v1 (T84e); consumers ignore it if absent."
+          items:
+            type: object
+            required: [valid_from, valid_to, unit_price]
+            properties:
+              valid_from: {$ref: '#/components/schemas/NullableDate'}
+              valid_to: {$ref: '#/components/schemas/NullableDate'}
+              unit_price: {$ref: '#/components/schemas/Money'}
     ContractCancelledV1:
       type: object
       required: ["contract_id", "document_number", "legal_entity_id", "supplier_id", "previous_status", "status"]

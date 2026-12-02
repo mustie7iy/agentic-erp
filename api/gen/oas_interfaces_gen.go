@@ -53,6 +53,10 @@ type ActivateRevenueContractRes interface {
 	activateRevenueContractRes()
 }
 
+type AddCatalogItemPriceRes interface {
+	addCatalogItemPriceRes()
+}
+
 type AddHierarchyNodeRes interface {
 	addHierarchyNodeRes()
 }

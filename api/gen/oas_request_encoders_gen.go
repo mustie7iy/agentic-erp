@@ -123,6 +123,20 @@ func encodeAcceptVarianceCommentRequest(
 	return nil
 }
 
+func encodeAddCatalogItemPriceRequest(
+	req *CatalogItemPriceCreate,
+	r *http.Request,
+) error {
+	const contentType = "application/json"
+	e := new(jx.Encoder)
+	{
+		req.Encode(e)
+	}
+	encoded := e.Bytes()
+	ht.SetBody(r, bytes.NewReader(encoded), contentType)
+	return nil
+}
+
 func encodeAddHierarchyNodeRequest(
 	req *HierarchyNodeAdd,
 	r *http.Request,

@@ -1780,6 +1780,70 @@ type ActivateRevenueContractPreconditionRequired Problem
 
 func (*ActivateRevenueContractPreconditionRequired) activateRevenueContractRes() {}
 
+type AddCatalogItemPriceBadRequest Problem
+
+func (*AddCatalogItemPriceBadRequest) addCatalogItemPriceRes() {}
+
+// AddCatalogItemPriceCreatedHeaders wraps CatalogItem with response headers.
+type AddCatalogItemPriceCreatedHeaders struct {
+	ETag               OptString
+	IdempotentReplayed OptBool
+	Response           CatalogItem
+}
+
+// GetETag returns the value of ETag.
+func (s *AddCatalogItemPriceCreatedHeaders) GetETag() OptString {
+	return s.ETag
+}
+
+// GetIdempotentReplayed returns the value of IdempotentReplayed.
+func (s *AddCatalogItemPriceCreatedHeaders) GetIdempotentReplayed() OptBool {
+	return s.IdempotentReplayed
+}
+
+// GetResponse returns the value of Response.
+func (s *AddCatalogItemPriceCreatedHeaders) GetResponse() CatalogItem {
+	return s.Response
+}
+
+// SetETag sets the value of ETag.
+func (s *AddCatalogItemPriceCreatedHeaders) SetETag(val OptString) {
+	s.ETag = val
+}
+
+// SetIdempotentReplayed sets the value of IdempotentReplayed.
+func (s *AddCatalogItemPriceCreatedHeaders) SetIdempotentReplayed(val OptBool) {
+	s.IdempotentReplayed = val
+}
+
+// SetResponse sets the value of Response.
+func (s *AddCatalogItemPriceCreatedHeaders) SetResponse(val CatalogItem) {
+	s.Response = val
+}
+
+func (*AddCatalogItemPriceCreatedHeaders) addCatalogItemPriceRes() {}
+func (*AddCatalogItemPriceCreatedHeaders) retireCatalogItemRes()   {}
+
+type AddCatalogItemPriceForbidden Problem
+
+func (*AddCatalogItemPriceForbidden) addCatalogItemPriceRes() {}
+
+type AddCatalogItemPriceNotFound Problem
+
+func (*AddCatalogItemPriceNotFound) addCatalogItemPriceRes() {}
+
+type AddCatalogItemPricePreconditionFailed Problem
+
+func (*AddCatalogItemPricePreconditionFailed) addCatalogItemPriceRes() {}
+
+type AddCatalogItemPricePreconditionRequired Problem
+
+func (*AddCatalogItemPricePreconditionRequired) addCatalogItemPriceRes() {}
+
+type AddCatalogItemPriceUnprocessableEntity Problem
+
+func (*AddCatalogItemPriceUnprocessableEntity) addCatalogItemPriceRes() {}
+
 type AddHierarchyNodeBadRequest Problem
 
 func (*AddHierarchyNodeBadRequest) addHierarchyNodeRes() {}
@@ -24021,8 +24085,15 @@ type CatalogItem struct {
 	Description string `json:"description"`
 	// Unit of measure code the item is ordered in.
 	Unit string `json:"unit"`
-	// The price per `price_unit`, in its own currency.
+	// The price per `price_unit`, in its own currency, valid on `price_date`, the company's day when it
+	// was read (T84e): the one of `prices` that covers that day.
 	UnitPrice Money `json:"unit_price"`
+	// The company's day (its date in its time zone) `unit_price` is valid on (T84e).
+	PriceDate time.Time `json:"price_date"`
+	// The item's prices over time (T84e, `addCatalogItemPrice`), in the order they are valid in: each from
+	// its first day until the day before the next one starts, the last open-ended. The first is the price
+	// the item was loaded with, valid since it was loaded. A requisition takes the one valid on its date.
+	Prices []CatalogItemPrice `json:"prices"`
 	// Quantity the unit price refers to.
 	PriceUnit int32 `json:"price_unit"`
 	// The contract whose item prices an order of the item (`GET /v1/contracts/{id}`); absent when it names
@@ -24110,6 +24181,16 @@ func (s *CatalogItem) GetUnit() string {
 // GetUnitPrice returns the value of UnitPrice.
 func (s *CatalogItem) GetUnitPrice() Money {
 	return s.UnitPrice
+}
+
+// GetPriceDate returns the value of PriceDate.
+func (s *CatalogItem) GetPriceDate() time.Time {
+	return s.PriceDate
+}
+
+// GetPrices returns the value of Prices.
+func (s *CatalogItem) GetPrices() []CatalogItemPrice {
+	return s.Prices
 }
 
 // GetPriceUnit returns the value of PriceUnit.
@@ -24210,6 +24291,16 @@ func (s *CatalogItem) SetUnit(val string) {
 // SetUnitPrice sets the value of UnitPrice.
 func (s *CatalogItem) SetUnitPrice(val Money) {
 	s.UnitPrice = val
+}
+
+// SetPriceDate sets the value of PriceDate.
+func (s *CatalogItem) SetPriceDate(val time.Time) {
+	s.PriceDate = val
+}
+
+// SetPrices sets the value of Prices.
+func (s *CatalogItem) SetPrices(val []CatalogItemPrice) {
+	s.Prices = val
 }
 
 // SetPriceUnit sets the value of PriceUnit.
@@ -24452,6 +24543,79 @@ func (s *CatalogItemPage) SetNextPageToken(val OptString) {
 }
 
 func (*CatalogItemPage) listCatalogItemsRes() {}
+
+// One period of a catalog item's price (T84e).
+// Ref: #/components/schemas/CatalogItemPrice
+type CatalogItemPrice struct {
+	// The first day the price is valid on, a day of the company; absent for the price the item was loaded
+	// with, valid since it was loaded.
+	ValidFrom OptDate `json:"valid_from"`
+	// The last day it is valid on, the day before the next price starts; absent for the last price, valid
+	// until a later one is added.
+	ValidTo OptDate `json:"valid_to"`
+	// The price per the item's `price_unit`, in the item's currency.
+	UnitPrice Money `json:"unit_price"`
+}
+
+// GetValidFrom returns the value of ValidFrom.
+func (s *CatalogItemPrice) GetValidFrom() OptDate {
+	return s.ValidFrom
+}
+
+// GetValidTo returns the value of ValidTo.
+func (s *CatalogItemPrice) GetValidTo() OptDate {
+	return s.ValidTo
+}
+
+// GetUnitPrice returns the value of UnitPrice.
+func (s *CatalogItemPrice) GetUnitPrice() Money {
+	return s.UnitPrice
+}
+
+// SetValidFrom sets the value of ValidFrom.
+func (s *CatalogItemPrice) SetValidFrom(val OptDate) {
+	s.ValidFrom = val
+}
+
+// SetValidTo sets the value of ValidTo.
+func (s *CatalogItemPrice) SetValidTo(val OptDate) {
+	s.ValidTo = val
+}
+
+// SetUnitPrice sets the value of UnitPrice.
+func (s *CatalogItemPrice) SetUnitPrice(val Money) {
+	s.UnitPrice = val
+}
+
+// A catalog item's new price and its first day (`addCatalogItemPrice`).
+// Ref: #/components/schemas/CatalogItemPriceCreate
+type CatalogItemPriceCreate struct {
+	// The first day the price is valid on: the company's day or a later one, after the first day of the
+	// item's last price.
+	ValidFrom time.Time `json:"valid_from"`
+	// The price per the item's `price_unit`, in the item's currency; positive.
+	UnitPrice Money `json:"unit_price"`
+}
+
+// GetValidFrom returns the value of ValidFrom.
+func (s *CatalogItemPriceCreate) GetValidFrom() time.Time {
+	return s.ValidFrom
+}
+
+// GetUnitPrice returns the value of UnitPrice.
+func (s *CatalogItemPriceCreate) GetUnitPrice() Money {
+	return s.UnitPrice
+}
+
+// SetValidFrom sets the value of ValidFrom.
+func (s *CatalogItemPriceCreate) SetValidFrom(val time.Time) {
+	s.ValidFrom = val
+}
+
+// SetUnitPrice sets the value of UnitPrice.
+func (s *CatalogItemPriceCreate) SetUnitPrice(val Money) {
+	s.UnitPrice = val
+}
 
 // One item key of a catalog mapping: whether its items were given a material.
 // Ref: #/components/schemas/CatalogKeyMapping
@@ -30035,6 +30199,7 @@ func (*ConflictHeaders) activateLeaseContractRes()                       {}
 func (*ConflictHeaders) activateLegalEntityRes()                         {}
 func (*ConflictHeaders) activateOrgUnitRes()                             {}
 func (*ConflictHeaders) activateRevenueContractRes()                     {}
+func (*ConflictHeaders) addCatalogItemPriceRes()                         {}
 func (*ConflictHeaders) addHierarchyNodeRes()                            {}
 func (*ConflictHeaders) applyCountryPackRes()                            {}
 func (*ConflictHeaders) applyIncomingPaymentOnAccountRes()               {}
@@ -30221,6 +30386,7 @@ func (*ConflictHeaders) getBankFileContentRes()                          {}
 func (*ConflictHeaders) getBankStatementRulesRes()                       {}
 func (*ConflictHeaders) getCashActualsRes()                              {}
 func (*ConflictHeaders) getCashPositionRes()                             {}
+func (*ConflictHeaders) getCatalogItemRes()                              {}
 func (*ConflictHeaders) getCloseCalendarRes()                            {}
 func (*ConflictHeaders) getConsolidatedAssetHistorySheetRes()            {}
 func (*ConflictHeaders) getConsolidatedStatementRes()                    {}
@@ -30269,6 +30435,7 @@ func (*ConflictHeaders) listAssetClassesRes()                            {}
 func (*ConflictHeaders) listAssetClearingItemsRes()                      {}
 func (*ConflictHeaders) listAssetsRes()                                  {}
 func (*ConflictHeaders) listCashActualLinesRes()                         {}
+func (*ConflictHeaders) listCatalogItemsRes()                            {}
 func (*ConflictHeaders) listCloseTasksRes()                              {}
 func (*ConflictHeaders) listConsolidationBalancesRes()                   {}
 func (*ConflictHeaders) listConsolidationGroupsRes()                     {}
@@ -57394,6 +57561,10 @@ func (s *GetCatalogItemOKHeaders) SetResponse(val CatalogItem) {
 
 func (*GetCatalogItemOKHeaders) getCatalogItemRes() {}
 
+type GetCatalogItemUnprocessableEntity Problem
+
+func (*GetCatalogItemUnprocessableEntity) getCatalogItemRes() {}
+
 type GetCenterChangeBadRequest Problem
 
 func (*GetCenterChangeBadRequest) getCenterChangeRes() {}
@@ -76743,6 +76914,10 @@ func (*ListCatalogItemsBadRequest) listCatalogItemsRes() {}
 type ListCatalogItemsForbidden Problem
 
 func (*ListCatalogItemsForbidden) listCatalogItemsRes() {}
+
+type ListCatalogItemsUnprocessableEntity Problem
+
+func (*ListCatalogItemsUnprocessableEntity) listCatalogItemsRes() {}
 
 type ListCenterChangesBadRequest Problem
 
@@ -116429,11 +116604,12 @@ type RequisitionItemInput struct {
 	ItemNo OptInt32 `json:"item_no"`
 	// The catalog item the item is taken from (`GET /v1/catalog-items`): an `active` one of the
 	// requisition's legal entity, priced in the requisition's currency (422
-	// `procurement.invalid_catalog_item` naming the item otherwise). The requisition's supplier is the
-	// catalog item's, and its contract the one the catalog item names, if it names one: what the
-	// requisition does not name it takes from the catalog item, and another is refused (422
-	// `procurement.catalog_item_supplier`, `procurement.catalog_item_contract`). The requester needs
-	// `procurement.catalog.read`.
+	// `procurement.invalid_catalog_item` naming the item otherwise). The item takes the catalog item's
+	// price valid on the requisition's date (`requisition_date`, T84e), on creation and on a change alike,
+	// so a later price leaves it as it is. The requisition's supplier is the catalog item's, and its
+	// contract the one the catalog item names, if it names one: what the requisition does not name it
+	// takes from the catalog item, and another is refused (422 `procurement.catalog_item_supplier`,
+	// `procurement.catalog_item_contract`). The requester needs `procurement.catalog.read`.
 	CatalogItemID OptUUID `json:"catalog_item_id"`
 	// The material needed (S1f2, `GET /v1/materials/{id}`): an `active` material of the tenant (422
 	// `request.reference_not_found`, `procurement.material_not_usable`), the quantity in its base unit or
@@ -117055,45 +117231,6 @@ func (*RetireCatalogItemForbidden) retireCatalogItemRes() {}
 type RetireCatalogItemNotFound Problem
 
 func (*RetireCatalogItemNotFound) retireCatalogItemRes() {}
-
-// RetireCatalogItemOKHeaders wraps CatalogItem with response headers.
-type RetireCatalogItemOKHeaders struct {
-	ETag               OptString
-	IdempotentReplayed OptBool
-	Response           CatalogItem
-}
-
-// GetETag returns the value of ETag.
-func (s *RetireCatalogItemOKHeaders) GetETag() OptString {
-	return s.ETag
-}
-
-// GetIdempotentReplayed returns the value of IdempotentReplayed.
-func (s *RetireCatalogItemOKHeaders) GetIdempotentReplayed() OptBool {
-	return s.IdempotentReplayed
-}
-
-// GetResponse returns the value of Response.
-func (s *RetireCatalogItemOKHeaders) GetResponse() CatalogItem {
-	return s.Response
-}
-
-// SetETag sets the value of ETag.
-func (s *RetireCatalogItemOKHeaders) SetETag(val OptString) {
-	s.ETag = val
-}
-
-// SetIdempotentReplayed sets the value of IdempotentReplayed.
-func (s *RetireCatalogItemOKHeaders) SetIdempotentReplayed(val OptBool) {
-	s.IdempotentReplayed = val
-}
-
-// SetResponse sets the value of Response.
-func (s *RetireCatalogItemOKHeaders) SetResponse(val CatalogItem) {
-	s.Response = val
-}
-
-func (*RetireCatalogItemOKHeaders) retireCatalogItemRes() {}
 
 type RetireCatalogItemPreconditionFailed Problem
 
@@ -129129,6 +129266,7 @@ func (*ServiceUnavailableHeaders) acceptVarianceCommentRes()                 {}
 func (*ServiceUnavailableHeaders) activateChangeRequestRes()                 {}
 func (*ServiceUnavailableHeaders) activateLegalEntityRes()                   {}
 func (*ServiceUnavailableHeaders) activateOrgUnitRes()                       {}
+func (*ServiceUnavailableHeaders) addCatalogItemPriceRes()                   {}
 func (*ServiceUnavailableHeaders) addHierarchyNodeRes()                      {}
 func (*ServiceUnavailableHeaders) applyCountryPackRes()                      {}
 func (*ServiceUnavailableHeaders) applyPlanBatchRes()                        {}
@@ -137580,6 +137718,7 @@ func (*TooManyRequestsHeaders) activateLeaseContractRes()                       
 func (*TooManyRequestsHeaders) activateLegalEntityRes()                         {}
 func (*TooManyRequestsHeaders) activateOrgUnitRes()                             {}
 func (*TooManyRequestsHeaders) activateRevenueContractRes()                     {}
+func (*TooManyRequestsHeaders) addCatalogItemPriceRes()                         {}
 func (*TooManyRequestsHeaders) addHierarchyNodeRes()                            {}
 func (*TooManyRequestsHeaders) applyCountryPackRes()                            {}
 func (*TooManyRequestsHeaders) applyIncomingPaymentOnAccountRes()               {}
@@ -138624,6 +138763,7 @@ func (*UnauthorizedHeaders) activateLeaseContractRes()                       {}
 func (*UnauthorizedHeaders) activateLegalEntityRes()                         {}
 func (*UnauthorizedHeaders) activateOrgUnitRes()                             {}
 func (*UnauthorizedHeaders) activateRevenueContractRes()                     {}
+func (*UnauthorizedHeaders) addCatalogItemPriceRes()                         {}
 func (*UnauthorizedHeaders) addHierarchyNodeRes()                            {}
 func (*UnauthorizedHeaders) applyCountryPackRes()                            {}
 func (*UnauthorizedHeaders) applyIncomingPaymentOnAccountRes()               {}
