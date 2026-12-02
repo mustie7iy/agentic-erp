@@ -9,7 +9,7 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-// TestSalesOrderItemRejectionWithdrawalRules (T78g, migration 000542;
+// TestSalesOrderItemRejectionWithdrawalRules (T78g, migration 000550;
 // ADR-0067, As built T78g): the rejection of an item's rest is withdrawn
 // only with the order's next change kept, which it names, setting the
 // item's quantity and net value to those the rejection's change kept as
@@ -159,7 +159,7 @@ func TestSalesOrderItemRejectionWithdrawalRules(t *testing.T) {
 	}
 }
 
-// TestSalesOrderItemRejectionWithdrawalRevert (T78g, migration 000542's
+// TestSalesOrderItemRejectionWithdrawalRevert (T78g, migration 000550's
 // down): the revert is refused, before it changes anything, while an
 // item's rejection is withdrawn, or a change kept a withdrawal.
 func TestSalesOrderItemRejectionWithdrawalRevert(t *testing.T) {

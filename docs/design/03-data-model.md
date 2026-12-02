@@ -2236,7 +2236,7 @@ alone (column privileges): what an item offers is not changed, and an
 item is never deleted.
 
 A catalog item's price over time is `procurement.catalog_item_price`
-(migration 000542, T84e, ADR-0071 As built T84e): periods of a positive
+(migration 000549, T84e, ADR-0071 As built T84e): periods of a positive
 `unit_price` in minor units of the item's currency per its `price_unit`
 (`catalog_item_price_unit_price_check`), each valid from `valid_from` to
 `valid_to`, both included (`catalog_item_price_dates`), the periods of one
@@ -2245,7 +2245,7 @@ item and `daterange(valid_from, valid_to, '[]')`). The price an item is
 loaded with is its first period, with no `valid_from` (valid since the
 item was loaded: the database does not know the company's time zone),
 inserted by the trigger `catalog_item_first_price` for whichever release
-loads the item; 000542 gave every item there was its first. A later price
+loads the item; 000549 gave every item there was its first. A later price
 starts on a day after the company's day and ends the open period the day
 before; a period is ended once and stays ended (`catalog_item_price_ended`,
 a trigger, for the owner too), and the application updates `valid_to`
@@ -5935,7 +5935,7 @@ erDiagram
   `open`, `accepted` or `rejected` (`quotation_status_check`). It changes
   only while open (`quotation_answered_once`): by the customer's answer,
   once, which leaves its net value, validity and revision as they are, or
-  from T78a2 (migration 000542) by a revision, which keeps it open and
+  from T78a2 (migration 000551) by a revision, which keeps it open and
   moves `revision` (1 as made, `quotation_revision_positive`) by one to a
   revision kept in `sales.quotation_revision`. The application may update
   `status`, `valid_until`, `net_amount`, `revision`, `version` and
@@ -5951,7 +5951,7 @@ erDiagram
   (`quotation_item_price_positive`, `quotation_item_price_unit_positive`)
   and a net value above zero (`quotation_item_net_positive`); never
   deleted (`quotation_item_kept`). Until T78a2 insert-only; from migration
-  000542 an item's quantity and pricing change, and it is removed
+  000551 an item's quantity and pricing change, and it is removed
   (`removed_in_revision`, above 1,
   `quotation_item_removed_in_revision_check`), only in the transaction
   that keeps its open quotation's next revision, which a removal names
@@ -6113,7 +6113,7 @@ erDiagram
   then the item changes no more (`sales_order_item_rejected_fixed`), for
   the tables' owner too. Every reader of an item's quantity and net value
   reads what stays ordered.
-  T78g (migration 000542; ADR-0067 As built T78g) adds
+  T78g (migration 000550; ADR-0067 As built T78g) adds
   `rejection_withdrawn_in_change`, `rejection_withdrawn_at`,
   `rejection_withdrawn_by`, `rejection_withdrawn_by_name` and
   `rejection_withdrawal_reason`: the change that withdrew the rejection,
@@ -6154,7 +6154,7 @@ erDiagram
   after, both or neither (`sales_order_change_payment_term`).
   Insert-only (`platform.forbid_mutation`); the list reads an order's
   changes by number.
-- `sales.quotation_revision` (T78a2, migration 000542): a revision of an
+- `sales.quotation_revision` (T78a2, migration 000551): a revision of an
   open quotation, numbered from 2 within it (`quotation_revision_no_check`,
   `quotation_revision_once`; the quotation as made is revision 1), with the
   quotation's version after it (`quotation_revision_version_check`), an

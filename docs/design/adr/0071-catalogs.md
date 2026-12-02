@@ -396,7 +396,7 @@ without a material and why. A catalog item's material is never changed
 after (`catalog_item_material_fixed`): a new material is a new item, as a
 new price is.
 
-### T84e A catalog item's price with validity dates (migration 000542)
+### T84e A catalog item's price with validity dates (migration 000549)
 
 One item of the "later: catalog variants" leaf ("changing an item's
 price with validity dates"; lane brief batch 110S). Decided by default
@@ -416,7 +416,7 @@ digest.
   database, which does not know the company's time zone, does not date
   it. The trigger `catalog_item_first_price` inserts it for every item
   loaded, so the previous release, which loads items during the rollout
-  and knows nothing of periods, leaves none without a price; 000542 gave
+  and knows nothing of periods, leaves none without a price; 000549 gave
   every item there was its first. `catalog_item.unit_price` stays the
   loaded price, immutable, read only by the trigger, so there is nothing
   to contract. A requisition whose date is before the item was loaded (a

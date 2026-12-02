@@ -37,7 +37,7 @@ func TestSalesPermissions(t *testing.T) {
 // is its one change, once; an item is a positive quantity in a known unit
 // at a positive price per a positive price unit with a positive net
 // value; what was offered changes only by a revision kept (T78a2,
-// migration 000542: TestQuotationRevisionRules) and is never deleted.
+// migration 000551: TestQuotationRevisionRules) and is never deleted.
 func TestQuotationRules(t *testing.T) {
 	need(t)
 	const header = `INSERT INTO sales.quotation (tenant_id, id, document_number, legal_entity_id, customer_id, quotation_date, valid_until,

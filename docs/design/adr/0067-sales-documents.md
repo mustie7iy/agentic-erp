@@ -2351,7 +2351,7 @@ the reference (from memory, for the specialist).
   delivered (409 `sales.order_delivered`)
   (`TestRejectedRestOfABlockedOrder`, internal/sales).
 
-### T78g The rejection of an item's rest withdrawn (migration 000542)
+### T78g The rejection of an item's rest withdrawn (migration 000550)
 
 `docs/design/plan-breadth-week2.md` §T78b, Later ("withdrawing a
 rejection of an item's rest", the remainder of T78f's decision 10),
@@ -2369,7 +2369,7 @@ the reference (from memory, for the specialist).
   quantity changed; `rejectionStands` is what "rejected" means to a
   change, a removal and a rejection (`planItems`, `removeItems`,
   `toReject`).
-- Migration 000542: `sales.sales_order_item.rejection_withdrawn_in_change`,
+- Migration 000550: `sales.sales_order_item.rejection_withdrawn_in_change`,
   `rejection_withdrawn_at`, `rejection_withdrawn_by`,
   `rejection_withdrawn_by_name` and `rejection_withdrawal_reason` with
   their rules (03-data-model §3.29). Schema tests in
@@ -2461,7 +2461,7 @@ the reference (from memory, for the specialist).
   withdrawn. Checking credit again when a value drops is a product owner
   question (2 December 2026), not built.
 
-### T78a2 A quotation revised while it is open (migration 000542)
+### T78a2 A quotation revised while it is open (migration 000551)
 
 `docs/design/plan-breadth-week2.md` §T78a, Later ("changing a quotation
 and its versions"), taken in the depth phase (lane quotechange, batch
@@ -2483,7 +2483,7 @@ once answered.
   `priceAdded` are shared with the order's change in `items.go` too; `quotations.go`'s
   `openQuotation` says what is refused, `validOn` is `stillValid`'s rule
   on a given day, and `recordQuotation` takes the action's audit detail.
-- Migration 000542: `sales.quotation.revision` (1 as made),
+- Migration 000551: `sales.quotation.revision` (1 as made),
   `sales.quotation_revision` and `sales.quotation_item.removed_in_revision`
   with their rules (03-data-model §3.29): the quotation's change rule
   admits a revision with its row kept, the items' rules an item changed,

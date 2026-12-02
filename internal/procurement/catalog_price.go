@@ -26,7 +26,7 @@ func init() {
 // price the item was loaded with has no ValidFrom (valid since the item
 // was loaded); the last period has no ValidTo (valid until a later price
 // starts). The periods of an item follow one another without a gap and
-// never overlap (catalog_item_price_overlap, 000542).
+// never overlap (catalog_item_price_overlap, 000549).
 type CatalogPrice struct {
 	ValidFrom *time.Time
 	ValidTo   *time.Time

@@ -30,7 +30,7 @@ func catalogPricePeriods(tx pgx.Tx, item uuid.UUID) (string, error) {
 	return strings.Join(got, ", "), err
 }
 
-// TestCatalogItemPriceRules (T84e, migration 000542; ADR-0071 As built
+// TestCatalogItemPriceRules (T84e, migration 000549; ADR-0071 As built
 // T84e): an item loaded has its loaded price as its first period, valid
 // since it was loaded; a later period starts on a day, ends on one on or
 // after it, and never overlaps another of the item; a period is ended
@@ -112,7 +112,7 @@ func TestCatalogItemPriceRules(t *testing.T) {
 	}
 }
 
-// TestCatalogItemFirstPrice (T84e, migration 000542): an item loaded, by
+// TestCatalogItemFirstPrice (T84e, migration 000549): an item loaded, by
 // either release, has one period, its loaded price valid since it was
 // loaded, which another tenant does not see.
 func TestCatalogItemFirstPrice(t *testing.T) {
@@ -140,12 +140,12 @@ func TestCatalogItemFirstPrice(t *testing.T) {
 	}
 }
 
-// TestCatalogItemPriceBackfilled (T84e, migration 000542): an item loaded
+// TestCatalogItemPriceBackfilled (T84e, migration 000549): an item loaded
 // before the migration, retired or not, has its loaded price as its first
 // and only period after it, in every tenant.
 func TestCatalogItemPriceBackfilled(t *testing.T) {
 	conn := emptyDatabase(t)
-	migrateBefore(t, conn, "000542_catalog_item_price")
+	migrateBefore(t, conn, "000549_catalog_item_price")
 	tenants, items := []uuid.UUID{id(), id()}, []uuid.UUID{id(), id()}
 	for i, tenant := range tenants {
 		inTenant(t, conn, tenant, func(tx pgx.Tx) error { return exec(tx, catalogPriceItem, tenant, items[i]) })
@@ -169,13 +169,13 @@ func TestCatalogItemPriceBackfilled(t *testing.T) {
 	}
 }
 
-// TestCatalogItemPriceDownRefused (migration 000542): the down refuses,
+// TestCatalogItemPriceDownRefused (migration 000549): the down refuses,
 // rather than drops, an item's later price, which the previous version
 // cannot hold, reading every tenant's rows.
 func TestCatalogItemPriceDownRefused(t *testing.T) {
 	need(t)
 	tenant, item := id(), id()
-	downRefused(t, migrationNamed(t, "000542_catalog_item_price").Down, tenant, []stmt{
+	downRefused(t, migrationNamed(t, "000549_catalog_item_price").Down, tenant, []stmt{
 		step(catalogPriceItem, tenant, item),
 		step(`UPDATE procurement.catalog_item_price SET valid_to = '2026-11-30' WHERE catalog_item_id = $1`, item),
 		step(`INSERT INTO procurement.catalog_item_price (tenant_id, id, catalog_item_id, valid_from, unit_price, created_by)

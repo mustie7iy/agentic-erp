@@ -66,7 +66,7 @@ type CatalogItem struct {
 // catalogSelect reads catalog items under the alias ci; its columns are
 // unqualified in the result, so a list wraps it for the keyset's id. The
 // prices are read beside it (withPrices): ci.unit_price is only the price
-// the item was loaded with, its first period's (000542).
+// the item was loaded with, its first period's (000549).
 const catalogSelect = `SELECT ci.id, ci.legal_entity_id, ci.supplier_id, ci.item_key, ci.material_id, ci.description, ci.uom_code, ci.currency, cu.exponent,
 		ci.price_unit, ci.contract_id,
 		(SELECT c.document_number FROM procurement.contract c WHERE c.tenant_id = ci.tenant_id AND c.id = ci.contract_id) AS contract_number,

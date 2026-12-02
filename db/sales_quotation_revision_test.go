@@ -9,7 +9,7 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-// TestQuotationRevisionRules (T78a2, migration 000542; ADR-0067, As
+// TestQuotationRevisionRules (T78a2, migration 000551; ADR-0067, As
 // built T78a2): an open quotation is revised only with its next revision
 // kept, numbered one above its own, and an answer leaves what was offered,
 // its validity and its revision as they are; an item changes, is removed
@@ -163,7 +163,7 @@ func TestQuotationRevisionRules(t *testing.T) {
 	}
 }
 
-// TestQuotationRevisionRevert (T78a2, migration 000542's down): the
+// TestQuotationRevisionRevert (T78a2, migration 000551's down): the
 // revert is refused, before it changes anything, while a quotation has
 // been revised, a revision is kept or an item is removed.
 func TestQuotationRevisionRevert(t *testing.T) {
