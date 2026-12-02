@@ -310,3 +310,47 @@ func TestIntercompanyBatchDatabaseFailures(t *testing.T) {
 	}
 	apitest.EveryFailure(t, e.Tenant, e.Tenant.Human, "receive", receive)
 }
+
+// TestStockTransportBatchSecondItem (S2f4): of an order of the bracket,
+// not batch-managed, and the sealant, the body names the second item's
+// batch alone; the goods issue's second item is the order's second, so
+// its receipt naming another batch is refused and naming L1 received.
+func TestStockTransportBatchSecondItem(t *testing.T) {
+	e := stoBatchSetup(t, valued)
+	e.post(t, "561", e.item("10", "EA", nil))
+	e.order = e.transport(t, e.transportItem(e.bracket, "1", "EA", nil), e.transportItem(e.sealant, "4", "EA", nil))
+	issued := e.move(t, "postGoodsIssue", 200, named(2, "L1"))
+	if got, want := e.docBatches(t, issued["issue_document_id"].(string)), "S1 <nil> -1 false; S3 <nil> 1 true; S1 L1 -4 false; S3 L1 4 true"; got != want {
+		t.Errorf("the goods issue: got %s, want %s", got, want)
+	}
+	e.refused(t, "postGoodsReceipt", 422, "procurement.batch_not_issued", "items[0].batch_number", named(2, "L2"))
+	e.refused(t, "postGoodsReceipt", 422, "inventory.batch_not_allowed", "items[0].batch_number", named(1, "L1"), named(2, "L1"))
+	e.move(t, "postGoodsReceipt", 200, named(2, "L1"))
+	if got, want := e.inTransitByBatch(t), ""; got != want {
+		t.Errorf("in transit after the receipt: got %q, want none", got)
+	}
+}
+
+// TestIntercompanyBatchSecondItem (S2f4): an intercompany order of the
+// widget and the sealant, issued by entries in the reverse order of its
+// items: a refusal of the widget's storage location names the request's
+// entry for it, items[1]; the sealant's receipt is checked against the
+// batch its own item issued.
+func TestIntercompanyBatchSecondItem(t *testing.T) {
+	e := icBatchSetup(t)
+	o, tag := e.Must(201, "POST", orders, e.icOrder(t, e.sister, e.p3, e.icItem(map[string]any{"quantity": map[string]any{"value": "2", "unit": "EA"}}),
+		e.icItem(map[string]any{"material_id": e.sealant, "description": "Sealant", "quantity": map[string]any{"value": "3", "unit": "EA"}})), "")
+	e.order, _ = e.Must(200, "POST", orders+"/"+o["id"].(string)+":release", "", tag)
+	sealant := map[string]any{"po_item_no": 2, "storage_location_id": e.s4, "batch_number": "LY"}
+	p := e.issue(t, e.order, 422, sealant, map[string]any{"po_item_no": 1, "storage_location_id": e.s1})
+	if field(p) != "items[1].storage_location_id" {
+		t.Errorf("the widget from S1: got %v naming %v, want items[1].storage_location_id", p["code"], field(p))
+	}
+	e.issue(t, e.order, 200, sealant, map[string]any{"po_item_no": 1, "storage_location_id": e.s4})
+	receipt := func(batch string) string {
+		return mustJSON(t, map[string]any{"legal_entity_id": e.DE, "document_date": e.day, "posting_date": e.day, "items": []any{map[string]any{
+			"purchase_order_id": e.order["id"], "po_item_no": 2, "quantity": map[string]any{"value": "3", "unit": "EA"}, "batch": map[string]any{"number": batch}}}})
+	}
+	e.Problem(422, "procurement.batch_not_issued", "POST", "/v1/goods-receipts", receipt("LX"), "")
+	e.Must(201, "POST", "/v1/goods-receipts", receipt("LY"), "")
+}

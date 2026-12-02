@@ -27,8 +27,8 @@ import (
 // names none (422 inventory.batch_not_allowed); the number is one of the
 // material's batches (422 inventory.batch_invalid), all naming
 // items[k].batch_number. An item whose material is not found is left to
-// items to refuse, and of a movement type that carries no batch (643)
-// batchOf refuses a batch-managed material.
+// items to refuse. A stock transport order's goods issue and receipt and
+// an intercompany one's 643 name their batches here too (S2f4).
 func deliveryBatches(ctx context.Context, tx pgx.Tx, mt movementType, in []DeliveryItem, items []ItemInput, r *refs) error {
 	var names []batchName
 	for k, it := range in {

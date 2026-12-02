@@ -135,7 +135,7 @@ func (e *Endpoints) PostIntercompanyIssue(ctx context.Context, id uuid.UUID, ifM
 	}
 	d, err := e.Transports.IssueForIntercompany(ctx, o.DocumentNumber, items)
 	if err != nil {
-		return PurchaseOrder{}, named.asRequest(err)
+		return PurchaseOrder{}, named.asRequest(err, "storage_location_id")
 	}
 	// The order's row lock holds what loadOrder read, so the update
 	// takes the row read.

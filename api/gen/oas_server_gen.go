@@ -3380,10 +3380,10 @@ type Handler interface {
 	// takes it. The order is `open`, dated and numbered from its company's `stock_transport_order` range
 	// of the fiscal year of the company's date today (422 `ledger.no_fiscal_period`,
 	// `config.no_number_range`). Audited. A retry with the same `Idempotency-Key` answers the order
-	// created. Human-only (`x-agent: false`). A batch-managed material is refused (422
-	// `inventory.batch_not_supported`): a stock transport order carries no batch yet (S2f); a
-	// serial-managed material too (422 `inventory.serial_not_supported`): stock in transit holds no serial
-	// numbers yet (S2g).
+	// created. Human-only (`x-agent: false`). A batch-managed material is ordered without a batch: its
+	// goods issue names the batch each item leaves from (ADR-0082 As built S2f4); a serial-managed
+	// material is refused (422 `inventory.serial_not_supported`): stock in transit holds no serial numbers
+	// yet (S2g).
 	//
 	// POST /v1/stock-transport-orders
 	CreateStockTransportOrder(ctx context.Context, req *StockTransportOrderCreate, params CreateStockTransportOrderParams) (CreateStockTransportOrderRes, error)

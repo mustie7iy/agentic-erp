@@ -301,8 +301,10 @@ func (e *Endpoints) postReceipt(ctx context.Context, in ReceiptInput, post bool)
 	if err != nil {
 		return GoodsReceipt{}, err
 	}
-	if err := e.issuedBatches(ctx, current); err != nil {
-		return GoodsReceipt{}, err
+	if mt == Receipt {
+		if err := e.issuedBatches(ctx, current); err != nil {
+			return GoodsReceipt{}, err
+		}
 	}
 	items, left, err := movedItems(in.Items, mt, le.ID, current)
 	if err != nil {

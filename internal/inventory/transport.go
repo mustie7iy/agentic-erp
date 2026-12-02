@@ -45,6 +45,10 @@ func init() {
 	problem.RegisterConstraint("transit_stock_not_negative", func() *problem.Problem {
 		return problem.Conflict("inventory.insufficient_stock", "A goods movement would take a stock in transit below zero.")
 	})
+	// takeBatches refuses a batch's shortage in transit first (S2f4).
+	problem.RegisterConstraint("transit_batch_stock_not_negative", func() *problem.Problem {
+		return problem.Conflict("inventory.insufficient_stock", "A goods movement would take a batch's stock in transit below zero.")
+	})
 }
 
 // transportReceipt is the goods receipt of a stock transport order: a

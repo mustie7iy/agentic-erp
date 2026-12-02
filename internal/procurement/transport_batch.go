@@ -2,6 +2,8 @@ package procurement
 
 import (
 	"fmt"
+	"slices"
+	"strings"
 
 	"github.com/mustie7iy/agentic-erp/internal/inventory"
 	"github.com/mustie7iy/agentic-erp/internal/platform/problem"
@@ -66,16 +68,27 @@ func (n batchEntries) field(k int) string {
 
 // asRequest names a refusal of inventory's, which numbers the order's
 // items as items[k], by the request's fields: an item's batch_number by
-// its entry's or the entries (field); any other field as inventory names
-// it, as before the request named batches.
-func (n batchEntries) asRequest(err error) error {
+// its entry's or the entries (field), and each field of fields by its
+// entry's; any other field of an item is the order's, not the request's,
+// and is left out, as problem.Renamed's contract has it (the detail still
+// names the material and location). A field outside the items is kept.
+func (n batchEntries) asRequest(err error, fields ...string) error {
 	return problem.Renamed(err, func(f string) (string, bool) {
+		if !strings.HasPrefix(f, "items[") {
+			return f, true
+		}
 		for k := range n {
-			if f == fmt.Sprintf("items[%d].batch_number", k) {
+			rest, ok := strings.CutPrefix(f, fmt.Sprintf("items[%d].", k))
+			switch {
+			case !ok:
+				continue
+			case rest == "batch_number":
 				return n.field(k), true
+			case slices.Contains(fields, rest) && n[k] >= 0:
+				return fmt.Sprintf("items[%d].%s", n[k], rest), true
 			}
 		}
-		return f, true
+		return "", false
 	})
 }
 
