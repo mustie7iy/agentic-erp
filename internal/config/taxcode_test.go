@@ -199,6 +199,28 @@ func TestTaxCodeParts(t *testing.T) {
 	}
 }
 
+// TestExemptionReasonTier (batch 112F's integration, V029 × the diff
+// tiers): an exempt code's exemption reason added, changed or removed is
+// posting-relevant, as its category is: both decide what the statutory
+// e-invoice of every later document says (IBT-186), so a change needs the
+// approval a posting setting does, unlike a description.
+func TestExemptionReasonTier(t *testing.T) {
+	for name, reasons := range map[string][2]string{"added": {"", "DL8.46.3"}, "changed": {"DL8.46.3", "DL8.46.4"}, "removed": {"DL8.46.3", ""}} {
+		t.Run(name, func(t *testing.T) {
+			base, changed := fixture(t), fixture(t)
+			withCode(exemptCode(), func(c *TaxCode) { c.ExemptionReason = reasons[0] })(base)
+			withCode(exemptCode(), func(c *TaxCode) { c.ExemptionReason = reasons[1] })(changed)
+			changes, err := Diff(base, changed)
+			if err != nil {
+				t.Fatalf("diff: %v", err)
+			}
+			if len(changes) != 1 || changes[0].Path != "companies[1000].tax_codes[E1].exemption_reason" || changes[0].Tier != TierPostingRelated {
+				t.Errorf("changes: got %v, want companies[1000].tax_codes[E1].exemption_reason posting-related", changes)
+			}
+		})
+	}
+}
+
 // TestTaxCodeTiers: a component's dated rate added or changed is
 // posting-relevant, as rates were; a description is cosmetic. Rates are
 // compared by their start, components by key.

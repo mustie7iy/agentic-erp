@@ -2141,6 +2141,17 @@ settle, stay in the placeholder.
   the existing reversal takes back whole. Locks: `heldCycle` holds every
   cycle naming any of the cycle's senders, in any segment, FOR UPDATE in
   id order; `senderAssessed` looks at every sender. No new money rule.
+  Every sender and receiver is checked valid on the posting date in one
+  read (`ledger.AssignmentBalances.CostCentersValidOn`, batch 112F's
+  integration: a cycle of 20 segments names up to about 3,900 centers,
+  which took one read each before), the first in the cycle's order named.
+- **Beside the period lock and parallel ledgers** (batch 112F's
+  integration): a run into a period closed or locked is refused with
+  409 `ledger.period_not_open` and records nothing
+  (`TestSegmentRunPeriodNotOpen`); a company keeping a parallel ledger
+  gets the run's one posting in each ledger, the same lines, the costs
+  read from the leading ledger as every cycle's are
+  (`TestSegmentRunInParallelLedgers`).
 - **Decided by default:**
   1. The cycle row stays segment 1, so every cycle before reads unchanged
      and the contract change is additive; segments are numbered from 2.

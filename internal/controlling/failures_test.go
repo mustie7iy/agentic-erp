@@ -330,6 +330,10 @@ func TestPlanDatabaseFailures(t *testing.T) {
 			_, err := ledger.AssignmentBalances{}.CostCenterValidOn(ctx, c.c.Admin, time.Date(2026, 6, 1, 0, 0, 0, 0, time.UTC))
 			return err
 		},
+		"the ledger's validity of cost centers": func(ctx context.Context) error {
+			_, err := ledger.AssignmentBalances{}.CostCentersValidOn(ctx, []uuid.UUID{c.c.Admin}, time.Date(2026, 6, 1, 0, 0, 0, 0, time.UTC))
+			return err
+		},
 		"the orders a posting names": func(ctx context.Context) error {
 			_, err := controlling.CostObjects{}.Orders(ctx, []uuid.UUID{charged}, true)
 			return err

@@ -99,8 +99,8 @@ func TestCustomerReconciliationValid(t *testing.T) {
 // company's customer down payment account, the alternative reconciliation
 // account of customers' special G/L A, is a liability that is a customer
 // reconciliation account, the one liability that may be; one not in the
-// chart, an asset or one reconciling no customer is refused, and its
-// special items are not revalued.
+// chart, an asset or one reconciling no customer is refused, it is no
+// cost element, and its special items are not revalued.
 func TestCustomerDownPaymentAccount(t *testing.T) {
 	advances := func(t *testing.T) *Config {
 		t.Helper()
@@ -127,6 +127,16 @@ func TestCustomerDownPaymentAccount(t *testing.T) {
 			c.Companies[0].ChartOfAccounts = append(c.Companies[0].ChartOfAccounts,
 				Account{Number: "261000", Name: "Advances", Type: Liability, CustomerReconciliation: true})
 		}, "companies[1000].chart_of_accounts[261000].customer_reconciliation", "customer down payment account"},
+		// Batch 112F's cross check with allocations by actual values (T60s):
+		// a liability carries no cost element, so the account is never a
+		// primary cost or revenue account, an allocation's cost or basis.
+		{"a cost base", func(c *Config) {
+			for i, a := range c.Companies[0].ChartOfAccounts {
+				if a.Number == "260000" {
+					c.Companies[0].ChartOfAccounts[i].CostElement = CostElementPrimaryCost
+				}
+			}
+		}, "companies[1000].chart_of_accounts[260000].cost_element", "only an expense account carries primary costs"},
 		{"revalued", func(c *Config) {
 			c.Companies[0].FXValuation.Accounts = []FXValuationAccount{{Account: "260000", Adjustment: "169000", UnrealisedGain: "400000", UnrealisedLoss: "610000"}}
 		}, "companies[1000].fx_valuation.accounts[260000]", "special G/L items are not revalued"},

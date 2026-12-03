@@ -408,10 +408,11 @@ func senderAssessed(ctx context.Context, tx pgx.Tx, c cycle, period ledger.Fisca
 }
 
 // centersValid refuses a run whose sender or a receiver, in any segment,
-// is not valid on
-// the posting date, naming it, so that it is refused as the cycle's and
-// not as a line of an entry the caller never wrote; the ledger checks the
-// centers again under its locks.
+// is not valid on the posting date, naming the first in the cycle's
+// order, so that it is refused as the cycle's and not as a line of an
+// entry the caller never wrote; the ledger checks the centers again under
+// its locks. One read for all of them: a cycle of 20 segments names up to
+// about 3,900 centers.
 func (e *Endpoints) centersValid(ctx context.Context, c cycle, day time.Time) error {
 	var centers []cycleReceiver
 	for _, s := range segmentsOf(c) {
@@ -420,12 +421,16 @@ func (e *Endpoints) centersValid(ctx context.Context, c cycle, day time.Time) er
 		}
 		centers = append(centers, s.Receivers...)
 	}
+	ids := make([]uuid.UUID, len(centers))
+	for i, center := range centers {
+		ids[i] = center.CostCenterID
+	}
+	valid, err := e.Ledger.CostCentersValidOn(ctx, ids, day)
+	if err != nil {
+		return fmt.Errorf("controlling: cost centers of allocation cycle %s: %w", c.ID, err)
+	}
 	for _, center := range centers {
-		valid, err := e.Ledger.CostCenterValidOn(ctx, center.CostCenterID, day)
-		if err != nil {
-			return fmt.Errorf("controlling: cost center %s of allocation cycle %s: %w", center.CostCenterID, c.ID, err)
-		}
-		if !valid {
+		if !valid[center.CostCenterID] {
 			return problem.Conflict("controlling.allocation_center_not_valid", "Cost center "+center.Code+" of the cycle is not valid on "+
 				day.Format(time.DateOnly)+", the period's last day.")
 		}

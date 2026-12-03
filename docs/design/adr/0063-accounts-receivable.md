@@ -1805,3 +1805,14 @@ payment (ADR-0037 As built V005 for the postings and the tax rules):
   only debit items, so it never duns an advance; it does not net the
   clearing's credit against the invoice either, as it does not net a
   credit memo (pre-existing, `internal/collections/propose.go`).
+- **Batch 112F's integration checks**: `TestDownPaymentInExposureAndDunning`
+  (the exposure counts the advance as the special item is booked, net of
+  the VAT the receipt charged, 10,000.00 of 10,500.00 received, until a
+  clearing makes it the ordinary credit of the part cleared with its tax;
+  a dunning run duns the invoice and not the advance) and
+  `TestDownPaymentOfZeroRatedAndExemptSupplies` (an advance on Z0 or E0
+  charges no VAT and its clearing takes back its base alone, so the VAT
+  201 counts the supply once, and the invoice's tax, which its e-invoice
+  renders, is unchanged by the clearing). The account must be a
+  liability, which carries no cost element (`TestCustomerDownPaymentAccount`,
+  "a cost base"), so no allocation charges or shares by it.

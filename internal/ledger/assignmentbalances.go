@@ -377,6 +377,23 @@ func (AssignmentBalances) CostCenterValidOn(ctx context.Context, id uuid.UUID, d
 	return valid, errs.Wrapf(err, "ledger: validity of cost center %s on %s", id, day.Format(time.DateOnly))
 }
 
+// CostCentersValidOn are the cost centers among ids that have a period
+// in force on the day, as CostCenterValidOn says of one, in one read (an
+// allocation run checks every sender and receiver of up to 20 segments:
+// batch 112F, T60t). An id not in the result is not valid that day.
+func (AssignmentBalances) CostCentersValidOn(ctx context.Context, ids []uuid.UUID, day time.Time) (map[uuid.UUID]bool, error) {
+	tx, _, err := reqctx.Request(ctx)
+	if err != nil {
+		return nil, err
+	}
+	rows, _ := tx.Query(ctx, `SELECT DISTINCT cost_center_id FROM ledger.cost_center_period WHERE cost_center_id = ANY($1) AND retired_by_change_id IS NULL
+		AND daterange(valid_from, valid_to) @> $2::date`, ids, day)
+	valid := map[uuid.UUID]bool{}
+	var id uuid.UUID
+	_, err = pgx.ForEachRow(rows, []any{&id}, func() error { valid[id] = true; return nil })
+	return valid, errs.Wrapf(err, "ledger: validity of %d cost centers on %s", len(ids), day.Format(time.DateOnly))
+}
+
 // CostAccount is an account as an allocation reads it: its number,
 // whether it is a primary cost account (cost_element primary_cost) or a
 // secondary cost element (secondary), and whether it is active.

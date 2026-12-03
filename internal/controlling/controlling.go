@@ -159,6 +159,7 @@ type Ledger interface {
 	OrderBalance(ctx context.Context, le, order uuid.UUID) (money.Minor, error)
 	OrderYearBalances(ctx context.Context, le, order uuid.UUID) ([]ledger.OrderYearBalance, error)
 	CostCenterValidOn(ctx context.Context, id uuid.UUID, day time.Time) (bool, error)
+	CostCentersValidOn(ctx context.Context, ids []uuid.UUID, day time.Time) (map[uuid.UUID]bool, error)
 	OrderAccountBalances(ctx context.Context, le, order uuid.UUID, upTo *ledger.PeriodKey) ([]ledger.OrderAccountBalance, error)
 	UnsettledOrders(ctx context.Context, le uuid.UUID, orders []uuid.UUID, upTo ledger.PeriodKey) (map[uuid.UUID]ledger.OrderUnsettled, error)
 	CostAccounts(ctx context.Context, le uuid.UUID, ids []uuid.UUID) (map[uuid.UUID]ledger.CostAccount, error)
