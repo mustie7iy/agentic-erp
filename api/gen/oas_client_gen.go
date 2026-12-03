@@ -3860,7 +3860,7 @@ type Invoker interface {
 	EnterPhysicalInventoryCount(ctx context.Context, request *PhysicalInventoryCountEntry, params EnterPhysicalInventoryCountParams) (EnterPhysicalInventoryCountRes, error)
 	// EvaluateMetricWatcher invokes evaluateMetricWatcher operation.
 	//
-	// Evaluates one of the caller's active watchers now, at the version read (`If-Match`), as
+	// Evaluates one of the caller's active or paused watchers now, at the version read (`If-Match`), as
 	// `runAnalyticsQuery` answers the caller (ADR-0077 §2): the metric by company, by currency where the
 	// metric has it, and by fiscal year and month (or year), under the watcher's filters, over its company
 	// or the caller's companies, so it needs the permissions that query needs (403 as it is). Each company
@@ -3872,8 +3872,11 @@ type Invoker interface {
 	// holds, an audit record and MetricAlertRaised; evaluating again in the same period raises none and
 	// answers the alert raised (`raised` false). A metric the model no longer has fails the watcher
 	// (`failed`, `analytics.watcher_metric_removed`, with an audit record), answered 200 with no alert; a
-	// watcher removed or failed is 409 `analytics.watcher_inactive`. An answer of more than 500 rows is
-	// 422 `analytics.watcher_too_many_series`. Human-only (`x-agent: false`).
+	// watcher removed or failed is 409 `analytics.watcher_inactive`. A watcher paused, or snoozed until a
+	// later instant than now (T96c), is judged as above but raises nothing (`held` true, `raised` false;
+	// `alert` is the period's alert raised before, if any): nothing is raised for it later either, the
+	// next evaluation after it is resumed or its snooze ends judging the latest period then. An answer of
+	// more than 500 rows is 422 `analytics.watcher_too_many_series`. Human-only (`x-agent: false`).
 	//
 	// POST /v1/metric-watchers/{id}:evaluate
 	EvaluateMetricWatcher(ctx context.Context, params EvaluateMetricWatcherParams) (EvaluateMetricWatcherRes, error)
@@ -7737,7 +7740,8 @@ type Invoker interface {
 	// ListMetricWatchers invokes listMetricWatchers operation.
 	//
 	// The caller's own metric watchers (ADR-0077 §1, T96a), each as `getMetricWatcher` gives it; another
-	// person's are never listed. Filtered by status and by metric. Sortable by: `name` (default).
+	// person's are never listed. Filtered by status (`paused` since T96c), by metric and by whether a
+	// snooze holds the watcher now (`snoozed`, T96c). Sortable by: `name` (default).
 	//
 	// GET /v1/metric-watchers
 	ListMetricWatchers(ctx context.Context, params ListMetricWatchersParams) (ListMetricWatchersRes, error)
@@ -8686,6 +8690,17 @@ type Invoker interface {
 	//
 	// POST /v1/parked-journal-entries
 	ParkJournalEntry(ctx context.Context, request *JournalEntryCreate, params ParkJournalEntryParams) (ParkJournalEntryRes, error)
+	// PauseMetricWatcher invokes pauseMetricWatcher operation.
+	//
+	// Pauses one of the caller's active watchers (ADR-0077 As built, T96c), at the version read
+	// (`If-Match`): it is `paused` until `resumeMetricWatcher`, ending any snooze. A paused watcher is not
+	// evaluated after a refresh of the analytical store, and an evaluation through `evaluateMetricWatcher`
+	// raises no alert; its open alerts stay as they are. A watcher already paused is 409
+	// `analytics.watcher_paused`; one removed or failed is 409 `analytics.watcher_inactive`. An audit
+	// record is written with it. Human-only (`x-agent: false`).
+	//
+	// POST /v1/metric-watchers/{id}:pause
+	PauseMetricWatcher(ctx context.Context, params PauseMetricWatcherParams) (PauseMetricWatcherRes, error)
 	// PauseWebhookSubscription invokes pauseWebhookSubscription operation.
 	//
 	// Holds the deliveries of an active subscription (how a tenant stops deliveries): events keep being
@@ -9928,10 +9943,10 @@ type Invoker interface {
 	RemoveHierarchyNode(ctx context.Context, request *HierarchyNodeRemove, params RemoveHierarchyNodeParams) (RemoveHierarchyNodeRes, error)
 	// RemoveMetricWatcher invokes removeMetricWatcher operation.
 	//
-	// Removes one of the caller's active watchers for good (status `removed`), at the version read
-	// (`If-Match`). Nothing is deleted (04 §4.3): the watcher and its alerts are kept, and it is
-	// evaluated no more. A watcher already removed, or failed, is 409 `analytics.watcher_inactive`. An
-	// audit record is written with it. Human-only (`x-agent: false`).
+	// Removes one of the caller's active or paused watchers for good (status `removed`, ending any
+	// snooze), at the version read (`If-Match`). Nothing is deleted (04 §4.3): the watcher and its alerts
+	// are kept, and it is evaluated no more. A watcher already removed, or failed, is 409
+	// `analytics.watcher_inactive`. An audit record is written with it. Human-only (`x-agent: false`).
 	//
 	// POST /v1/metric-watchers/{id}:remove
 	RemoveMetricWatcher(ctx context.Context, params RemoveMetricWatcherParams) (RemoveMetricWatcherRes, error)
@@ -10123,6 +10138,17 @@ type Invoker interface {
 	//
 	// POST /v1/dispute-cases/{id}:resolve
 	ResolveDisputeCase(ctx context.Context, request *DisputeCaseResolve, params ResolveDisputeCaseParams) (ResolveDisputeCaseRes, error)
+	// ResumeMetricWatcher invokes resumeMetricWatcher operation.
+	//
+	// Resumes one of the caller's paused or snoozed watchers (ADR-0077 As built, T96c), at the version
+	// read (`If-Match`): it is `active` with no snooze, evaluated again after each refresh of the
+	// analytical store. Nothing is raised for the evaluations it missed: the next evaluation judges the
+	// latest period then. A watcher neither paused nor snoozed now is 409 `analytics.watcher_not_held`;
+	// one removed or failed is 409 `analytics.watcher_inactive`. An audit record is written with it.
+	// Human-only (`x-agent: false`).
+	//
+	// POST /v1/metric-watchers/{id}:resume
+	ResumeMetricWatcher(ctx context.Context, params ResumeMetricWatcherParams) (ResumeMetricWatcherRes, error)
 	// ResumeWebhookSubscription invokes resumeWebhookSubscription operation.
 	//
 	// Makes a paused or disabled subscription active. A paused one's held deliveries are sent, in event
@@ -10937,6 +10963,18 @@ type Invoker interface {
 	//
 	// POST /v1/change-requests/{id}:simulate
 	SimulateChangeRequest(ctx context.Context, params SimulateChangeRequestParams) (SimulateChangeRequestRes, error)
+	// SnoozeMetricWatcher invokes snoozeMetricWatcher operation.
+	//
+	// Snoozes one of the caller's active watchers until an instant (ADR-0077 As built, T96c), at the
+	// version read (`If-Match`), replacing an earlier snooze. Until then it is not evaluated after a
+	// refresh of the analytical store, and an evaluation through `evaluateMetricWatcher` raises no alert;
+	// from then on it is evaluated again with no action, and `snoozed_until` is no longer shown. Its open
+	// alerts stay as they are. An instant not after now is 422 `analytics.invalid_watcher` naming `until`;
+	// a paused watcher is 409 `analytics.watcher_paused` (resume it first); one removed or failed is 409
+	// `analytics.watcher_inactive`. An audit record is written with it. Human-only (`x-agent: false`).
+	//
+	// POST /v1/metric-watchers/{id}:snooze
+	SnoozeMetricWatcher(ctx context.Context, request *MetricWatcherSnooze, params SnoozeMetricWatcherParams) (SnoozeMetricWatcherRes, error)
 	// StartAgentSession invokes startAgentSession operation.
 	//
 	// Opens a session for the calling agent: its tool calls and recommendations are recorded under it.
@@ -41814,7 +41852,7 @@ func (c *Client) sendEnterPhysicalInventoryCount(ctx context.Context, request *P
 
 // EvaluateMetricWatcher invokes evaluateMetricWatcher operation.
 //
-// Evaluates one of the caller's active watchers now, at the version read (`If-Match`), as
+// Evaluates one of the caller's active or paused watchers now, at the version read (`If-Match`), as
 // `runAnalyticsQuery` answers the caller (ADR-0077 §2): the metric by company, by currency where the
 // metric has it, and by fiscal year and month (or year), under the watcher's filters, over its company
 // or the caller's companies, so it needs the permissions that query needs (403 as it is). Each company
@@ -41826,8 +41864,11 @@ func (c *Client) sendEnterPhysicalInventoryCount(ctx context.Context, request *P
 // holds, an audit record and MetricAlertRaised; evaluating again in the same period raises none and
 // answers the alert raised (`raised` false). A metric the model no longer has fails the watcher
 // (`failed`, `analytics.watcher_metric_removed`, with an audit record), answered 200 with no alert; a
-// watcher removed or failed is 409 `analytics.watcher_inactive`. An answer of more than 500 rows is
-// 422 `analytics.watcher_too_many_series`. Human-only (`x-agent: false`).
+// watcher removed or failed is 409 `analytics.watcher_inactive`. A watcher paused, or snoozed until a
+// later instant than now (T96c), is judged as above but raises nothing (`held` true, `raised` false;
+// `alert` is the period's alert raised before, if any): nothing is raised for it later either, the
+// next evaluation after it is resumed or its snooze ends judging the latest period then. An answer of
+// more than 500 rows is 422 `analytics.watcher_too_many_series`. Human-only (`x-agent: false`).
 //
 // POST /v1/metric-watchers/{id}:evaluate
 func (c *Client) EvaluateMetricWatcher(ctx context.Context, params EvaluateMetricWatcherParams) (EvaluateMetricWatcherRes, error) {
@@ -97797,7 +97838,8 @@ func (c *Client) sendListMetricAlerts(ctx context.Context, params ListMetricAler
 // ListMetricWatchers invokes listMetricWatchers operation.
 //
 // The caller's own metric watchers (ADR-0077 §1, T96a), each as `getMetricWatcher` gives it; another
-// person's are never listed. Filtered by status and by metric. Sortable by: `name` (default).
+// person's are never listed. Filtered by status (`paused` since T96c), by metric and by whether a
+// snooze holds the watcher now (`snoozed`, T96c). Sortable by: `name` (default).
 //
 // GET /v1/metric-watchers
 func (c *Client) ListMetricWatchers(ctx context.Context, params ListMetricWatchersParams) (ListMetricWatchersRes, error) {
@@ -97876,6 +97918,23 @@ func (c *Client) sendListMetricWatchers(ctx context.Context, params ListMetricWa
 		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
 			if val, ok := params.Metric.Get(); ok {
 				return e.EncodeValue(conv.StringToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "snoozed" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "snoozed",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.Snoozed.Get(); ok {
+				return e.EncodeValue(conv.BoolToString(val))
 			}
 			return nil
 		}); err != nil {
@@ -117379,6 +117438,168 @@ func (c *Client) sendParkJournalEntry(ctx context.Context, request *JournalEntry
 	return result, nil
 }
 
+// PauseMetricWatcher invokes pauseMetricWatcher operation.
+//
+// Pauses one of the caller's active watchers (ADR-0077 As built, T96c), at the version read
+// (`If-Match`): it is `paused` until `resumeMetricWatcher`, ending any snooze. A paused watcher is not
+// evaluated after a refresh of the analytical store, and an evaluation through `evaluateMetricWatcher`
+// raises no alert; its open alerts stay as they are. A watcher already paused is 409
+// `analytics.watcher_paused`; one removed or failed is 409 `analytics.watcher_inactive`. An audit
+// record is written with it. Human-only (`x-agent: false`).
+//
+// POST /v1/metric-watchers/{id}:pause
+func (c *Client) PauseMetricWatcher(ctx context.Context, params PauseMetricWatcherParams) (PauseMetricWatcherRes, error) {
+	res, err := c.sendPauseMetricWatcher(ctx, params)
+	return res, err
+}
+
+func (c *Client) sendPauseMetricWatcher(ctx context.Context, params PauseMetricWatcherParams) (res PauseMetricWatcherRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("pauseMetricWatcher"),
+		semconv.HTTPRequestMethodKey.String("POST"),
+		semconv.URLTemplateKey.String("/v1/metric-watchers/{id}:pause"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, PauseMetricWatcherOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [3]string
+	pathParts[0] = "/v1/metric-watchers/"
+	{
+		// Encode "id" parameter.
+		e := uri.NewPathEncoder(uri.PathEncoderConfig{
+			Param:   "id",
+			Style:   uri.PathStyleSimple,
+			Explode: false,
+		})
+		if err := func() error {
+			return e.EncodeValue(conv.UUIDToString(params.ID))
+		}(); err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		encoded, err := e.Result()
+		if err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		pathParts[1] = encoded
+	}
+	pathParts[2] = ":pause"
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "POST", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+
+	stage = "EncodeHeaderParams"
+	h := uri.NewHeaderEncoder(r.Header)
+	{
+		cfg := uri.HeaderParameterEncodingConfig{
+			Name:    "If-Match",
+			Explode: false,
+		}
+		if err := h.EncodeParam(cfg, func(e uri.Encoder) error {
+			return e.EncodeValue(conv.StringToString(params.IfMatch))
+		}); err != nil {
+			return res, errors.Wrap(err, "encode header")
+		}
+	}
+	{
+		cfg := uri.HeaderParameterEncodingConfig{
+			Name:    "Idempotency-Key",
+			Explode: false,
+		}
+		if err := h.EncodeParam(cfg, func(e uri.Encoder) error {
+			return e.EncodeValue(conv.StringToString(params.IdempotencyKey))
+		}); err != nil {
+			return res, errors.Wrap(err, "encode header")
+		}
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:Oidc"
+			switch err := c.securityOidc(ctx, PauseMetricWatcherOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"Oidc\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer func() {
+		// Drain the body to EOF before closing, so the underlying
+		// connection can be reused by the Transport regardless of the
+		// response status code. See https://github.com/ogen-go/ogen/issues/1670.
+		_, _ = io.Copy(io.Discard, body)
+		_ = body.Close()
+	}()
+
+	stage = "DecodeResponse"
+	result, err := decodePauseMetricWatcherResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
 // PauseWebhookSubscription invokes pauseWebhookSubscription operation.
 //
 // Holds the deliveries of an active subscription (how a tenant stops deliveries): events keep being
@@ -127497,10 +127718,10 @@ func (c *Client) sendRemoveHierarchyNode(ctx context.Context, request *Hierarchy
 
 // RemoveMetricWatcher invokes removeMetricWatcher operation.
 //
-// Removes one of the caller's active watchers for good (status `removed`), at the version read
-// (`If-Match`). Nothing is deleted (04 §4.3): the watcher and its alerts are kept, and it is
-// evaluated no more. A watcher already removed, or failed, is 409 `analytics.watcher_inactive`. An
-// audit record is written with it. Human-only (`x-agent: false`).
+// Removes one of the caller's active or paused watchers for good (status `removed`, ending any
+// snooze), at the version read (`If-Match`). Nothing is deleted (04 §4.3): the watcher and its alerts
+// are kept, and it is evaluated no more. A watcher already removed, or failed, is 409
+// `analytics.watcher_inactive`. An audit record is written with it. Human-only (`x-agent: false`).
 //
 // POST /v1/metric-watchers/{id}:remove
 func (c *Client) RemoveMetricWatcher(ctx context.Context, params RemoveMetricWatcherParams) (RemoveMetricWatcherRes, error) {
@@ -129765,6 +129986,168 @@ func (c *Client) sendResolveDisputeCase(ctx context.Context, request *DisputeCas
 
 	stage = "DecodeResponse"
 	result, err := decodeResolveDisputeCaseResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
+// ResumeMetricWatcher invokes resumeMetricWatcher operation.
+//
+// Resumes one of the caller's paused or snoozed watchers (ADR-0077 As built, T96c), at the version
+// read (`If-Match`): it is `active` with no snooze, evaluated again after each refresh of the
+// analytical store. Nothing is raised for the evaluations it missed: the next evaluation judges the
+// latest period then. A watcher neither paused nor snoozed now is 409 `analytics.watcher_not_held`;
+// one removed or failed is 409 `analytics.watcher_inactive`. An audit record is written with it.
+// Human-only (`x-agent: false`).
+//
+// POST /v1/metric-watchers/{id}:resume
+func (c *Client) ResumeMetricWatcher(ctx context.Context, params ResumeMetricWatcherParams) (ResumeMetricWatcherRes, error) {
+	res, err := c.sendResumeMetricWatcher(ctx, params)
+	return res, err
+}
+
+func (c *Client) sendResumeMetricWatcher(ctx context.Context, params ResumeMetricWatcherParams) (res ResumeMetricWatcherRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("resumeMetricWatcher"),
+		semconv.HTTPRequestMethodKey.String("POST"),
+		semconv.URLTemplateKey.String("/v1/metric-watchers/{id}:resume"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, ResumeMetricWatcherOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [3]string
+	pathParts[0] = "/v1/metric-watchers/"
+	{
+		// Encode "id" parameter.
+		e := uri.NewPathEncoder(uri.PathEncoderConfig{
+			Param:   "id",
+			Style:   uri.PathStyleSimple,
+			Explode: false,
+		})
+		if err := func() error {
+			return e.EncodeValue(conv.UUIDToString(params.ID))
+		}(); err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		encoded, err := e.Result()
+		if err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		pathParts[1] = encoded
+	}
+	pathParts[2] = ":resume"
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "POST", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+
+	stage = "EncodeHeaderParams"
+	h := uri.NewHeaderEncoder(r.Header)
+	{
+		cfg := uri.HeaderParameterEncodingConfig{
+			Name:    "If-Match",
+			Explode: false,
+		}
+		if err := h.EncodeParam(cfg, func(e uri.Encoder) error {
+			return e.EncodeValue(conv.StringToString(params.IfMatch))
+		}); err != nil {
+			return res, errors.Wrap(err, "encode header")
+		}
+	}
+	{
+		cfg := uri.HeaderParameterEncodingConfig{
+			Name:    "Idempotency-Key",
+			Explode: false,
+		}
+		if err := h.EncodeParam(cfg, func(e uri.Encoder) error {
+			return e.EncodeValue(conv.StringToString(params.IdempotencyKey))
+		}); err != nil {
+			return res, errors.Wrap(err, "encode header")
+		}
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:Oidc"
+			switch err := c.securityOidc(ctx, ResumeMetricWatcherOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"Oidc\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer func() {
+		// Drain the body to EOF before closing, so the underlying
+		// connection can be reused by the Transport regardless of the
+		// response status code. See https://github.com/ogen-go/ogen/issues/1670.
+		_, _ = io.Copy(io.Discard, body)
+		_ = body.Close()
+	}()
+
+	stage = "DecodeResponse"
+	result, err := decodeResumeMetricWatcherResponse(resp)
 	if err != nil {
 		return res, errors.Wrap(err, "decode response")
 	}
@@ -135264,6 +135647,172 @@ func (c *Client) sendSimulateChangeRequest(ctx context.Context, params SimulateC
 
 	stage = "DecodeResponse"
 	result, err := decodeSimulateChangeRequestResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
+// SnoozeMetricWatcher invokes snoozeMetricWatcher operation.
+//
+// Snoozes one of the caller's active watchers until an instant (ADR-0077 As built, T96c), at the
+// version read (`If-Match`), replacing an earlier snooze. Until then it is not evaluated after a
+// refresh of the analytical store, and an evaluation through `evaluateMetricWatcher` raises no alert;
+// from then on it is evaluated again with no action, and `snoozed_until` is no longer shown. Its open
+// alerts stay as they are. An instant not after now is 422 `analytics.invalid_watcher` naming `until`;
+// a paused watcher is 409 `analytics.watcher_paused` (resume it first); one removed or failed is 409
+// `analytics.watcher_inactive`. An audit record is written with it. Human-only (`x-agent: false`).
+//
+// POST /v1/metric-watchers/{id}:snooze
+func (c *Client) SnoozeMetricWatcher(ctx context.Context, request *MetricWatcherSnooze, params SnoozeMetricWatcherParams) (SnoozeMetricWatcherRes, error) {
+	res, err := c.sendSnoozeMetricWatcher(ctx, request, params)
+	return res, err
+}
+
+func (c *Client) sendSnoozeMetricWatcher(ctx context.Context, request *MetricWatcherSnooze, params SnoozeMetricWatcherParams) (res SnoozeMetricWatcherRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("snoozeMetricWatcher"),
+		semconv.HTTPRequestMethodKey.String("POST"),
+		semconv.URLTemplateKey.String("/v1/metric-watchers/{id}:snooze"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, SnoozeMetricWatcherOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [3]string
+	pathParts[0] = "/v1/metric-watchers/"
+	{
+		// Encode "id" parameter.
+		e := uri.NewPathEncoder(uri.PathEncoderConfig{
+			Param:   "id",
+			Style:   uri.PathStyleSimple,
+			Explode: false,
+		})
+		if err := func() error {
+			return e.EncodeValue(conv.UUIDToString(params.ID))
+		}(); err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		encoded, err := e.Result()
+		if err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		pathParts[1] = encoded
+	}
+	pathParts[2] = ":snooze"
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "POST", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+	if err := encodeSnoozeMetricWatcherRequest(request, r); err != nil {
+		return res, errors.Wrap(err, "encode request")
+	}
+
+	stage = "EncodeHeaderParams"
+	h := uri.NewHeaderEncoder(r.Header)
+	{
+		cfg := uri.HeaderParameterEncodingConfig{
+			Name:    "If-Match",
+			Explode: false,
+		}
+		if err := h.EncodeParam(cfg, func(e uri.Encoder) error {
+			return e.EncodeValue(conv.StringToString(params.IfMatch))
+		}); err != nil {
+			return res, errors.Wrap(err, "encode header")
+		}
+	}
+	{
+		cfg := uri.HeaderParameterEncodingConfig{
+			Name:    "Idempotency-Key",
+			Explode: false,
+		}
+		if err := h.EncodeParam(cfg, func(e uri.Encoder) error {
+			return e.EncodeValue(conv.StringToString(params.IdempotencyKey))
+		}); err != nil {
+			return res, errors.Wrap(err, "encode header")
+		}
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:Oidc"
+			switch err := c.securityOidc(ctx, SnoozeMetricWatcherOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"Oidc\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer func() {
+		// Drain the body to EOF before closing, so the underlying
+		// connection can be reused by the Transport regardless of the
+		// response status code. See https://github.com/ogen-go/ogen/issues/1670.
+		_, _ = io.Copy(io.Discard, body)
+		_ = body.Close()
+	}()
+
+	stage = "DecodeResponse"
+	result, err := decodeSnoozeMetricWatcherResponse(resp)
 	if err != nil {
 		return res, errors.Wrap(err, "decode response")
 	}

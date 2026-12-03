@@ -3839,7 +3839,7 @@ type Handler interface {
 	EnterPhysicalInventoryCount(ctx context.Context, req *PhysicalInventoryCountEntry, params EnterPhysicalInventoryCountParams) (EnterPhysicalInventoryCountRes, error)
 	// EvaluateMetricWatcher implements evaluateMetricWatcher operation.
 	//
-	// Evaluates one of the caller's active watchers now, at the version read (`If-Match`), as
+	// Evaluates one of the caller's active or paused watchers now, at the version read (`If-Match`), as
 	// `runAnalyticsQuery` answers the caller (ADR-0077 §2): the metric by company, by currency where the
 	// metric has it, and by fiscal year and month (or year), under the watcher's filters, over its company
 	// or the caller's companies, so it needs the permissions that query needs (403 as it is). Each company
@@ -3851,8 +3851,11 @@ type Handler interface {
 	// holds, an audit record and MetricAlertRaised; evaluating again in the same period raises none and
 	// answers the alert raised (`raised` false). A metric the model no longer has fails the watcher
 	// (`failed`, `analytics.watcher_metric_removed`, with an audit record), answered 200 with no alert; a
-	// watcher removed or failed is 409 `analytics.watcher_inactive`. An answer of more than 500 rows is
-	// 422 `analytics.watcher_too_many_series`. Human-only (`x-agent: false`).
+	// watcher removed or failed is 409 `analytics.watcher_inactive`. A watcher paused, or snoozed until a
+	// later instant than now (T96c), is judged as above but raises nothing (`held` true, `raised` false;
+	// `alert` is the period's alert raised before, if any): nothing is raised for it later either, the
+	// next evaluation after it is resumed or its snooze ends judging the latest period then. An answer of
+	// more than 500 rows is 422 `analytics.watcher_too_many_series`. Human-only (`x-agent: false`).
 	//
 	// POST /v1/metric-watchers/{id}:evaluate
 	EvaluateMetricWatcher(ctx context.Context, params EvaluateMetricWatcherParams) (EvaluateMetricWatcherRes, error)
@@ -7716,7 +7719,8 @@ type Handler interface {
 	// ListMetricWatchers implements listMetricWatchers operation.
 	//
 	// The caller's own metric watchers (ADR-0077 §1, T96a), each as `getMetricWatcher` gives it; another
-	// person's are never listed. Filtered by status and by metric. Sortable by: `name` (default).
+	// person's are never listed. Filtered by status (`paused` since T96c), by metric and by whether a
+	// snooze holds the watcher now (`snoozed`, T96c). Sortable by: `name` (default).
 	//
 	// GET /v1/metric-watchers
 	ListMetricWatchers(ctx context.Context, params ListMetricWatchersParams) (ListMetricWatchersRes, error)
@@ -8665,6 +8669,17 @@ type Handler interface {
 	//
 	// POST /v1/parked-journal-entries
 	ParkJournalEntry(ctx context.Context, req *JournalEntryCreate, params ParkJournalEntryParams) (ParkJournalEntryRes, error)
+	// PauseMetricWatcher implements pauseMetricWatcher operation.
+	//
+	// Pauses one of the caller's active watchers (ADR-0077 As built, T96c), at the version read
+	// (`If-Match`): it is `paused` until `resumeMetricWatcher`, ending any snooze. A paused watcher is not
+	// evaluated after a refresh of the analytical store, and an evaluation through `evaluateMetricWatcher`
+	// raises no alert; its open alerts stay as they are. A watcher already paused is 409
+	// `analytics.watcher_paused`; one removed or failed is 409 `analytics.watcher_inactive`. An audit
+	// record is written with it. Human-only (`x-agent: false`).
+	//
+	// POST /v1/metric-watchers/{id}:pause
+	PauseMetricWatcher(ctx context.Context, params PauseMetricWatcherParams) (PauseMetricWatcherRes, error)
 	// PauseWebhookSubscription implements pauseWebhookSubscription operation.
 	//
 	// Holds the deliveries of an active subscription (how a tenant stops deliveries): events keep being
@@ -9907,10 +9922,10 @@ type Handler interface {
 	RemoveHierarchyNode(ctx context.Context, req *HierarchyNodeRemove, params RemoveHierarchyNodeParams) (RemoveHierarchyNodeRes, error)
 	// RemoveMetricWatcher implements removeMetricWatcher operation.
 	//
-	// Removes one of the caller's active watchers for good (status `removed`), at the version read
-	// (`If-Match`). Nothing is deleted (04 §4.3): the watcher and its alerts are kept, and it is
-	// evaluated no more. A watcher already removed, or failed, is 409 `analytics.watcher_inactive`. An
-	// audit record is written with it. Human-only (`x-agent: false`).
+	// Removes one of the caller's active or paused watchers for good (status `removed`, ending any
+	// snooze), at the version read (`If-Match`). Nothing is deleted (04 §4.3): the watcher and its alerts
+	// are kept, and it is evaluated no more. A watcher already removed, or failed, is 409
+	// `analytics.watcher_inactive`. An audit record is written with it. Human-only (`x-agent: false`).
 	//
 	// POST /v1/metric-watchers/{id}:remove
 	RemoveMetricWatcher(ctx context.Context, params RemoveMetricWatcherParams) (RemoveMetricWatcherRes, error)
@@ -10102,6 +10117,17 @@ type Handler interface {
 	//
 	// POST /v1/dispute-cases/{id}:resolve
 	ResolveDisputeCase(ctx context.Context, req *DisputeCaseResolve, params ResolveDisputeCaseParams) (ResolveDisputeCaseRes, error)
+	// ResumeMetricWatcher implements resumeMetricWatcher operation.
+	//
+	// Resumes one of the caller's paused or snoozed watchers (ADR-0077 As built, T96c), at the version
+	// read (`If-Match`): it is `active` with no snooze, evaluated again after each refresh of the
+	// analytical store. Nothing is raised for the evaluations it missed: the next evaluation judges the
+	// latest period then. A watcher neither paused nor snoozed now is 409 `analytics.watcher_not_held`;
+	// one removed or failed is 409 `analytics.watcher_inactive`. An audit record is written with it.
+	// Human-only (`x-agent: false`).
+	//
+	// POST /v1/metric-watchers/{id}:resume
+	ResumeMetricWatcher(ctx context.Context, params ResumeMetricWatcherParams) (ResumeMetricWatcherRes, error)
 	// ResumeWebhookSubscription implements resumeWebhookSubscription operation.
 	//
 	// Makes a paused or disabled subscription active. A paused one's held deliveries are sent, in event
@@ -10916,6 +10942,18 @@ type Handler interface {
 	//
 	// POST /v1/change-requests/{id}:simulate
 	SimulateChangeRequest(ctx context.Context, params SimulateChangeRequestParams) (SimulateChangeRequestRes, error)
+	// SnoozeMetricWatcher implements snoozeMetricWatcher operation.
+	//
+	// Snoozes one of the caller's active watchers until an instant (ADR-0077 As built, T96c), at the
+	// version read (`If-Match`), replacing an earlier snooze. Until then it is not evaluated after a
+	// refresh of the analytical store, and an evaluation through `evaluateMetricWatcher` raises no alert;
+	// from then on it is evaluated again with no action, and `snoozed_until` is no longer shown. Its open
+	// alerts stay as they are. An instant not after now is 422 `analytics.invalid_watcher` naming `until`;
+	// a paused watcher is 409 `analytics.watcher_paused` (resume it first); one removed or failed is 409
+	// `analytics.watcher_inactive`. An audit record is written with it. Human-only (`x-agent: false`).
+	//
+	// POST /v1/metric-watchers/{id}:snooze
+	SnoozeMetricWatcher(ctx context.Context, req *MetricWatcherSnooze, params SnoozeMetricWatcherParams) (SnoozeMetricWatcherRes, error)
 	// StartAgentSession implements startAgentSession operation.
 	//
 	// Opens a session for the calling agent: its tool calls and recommendations are recorded under it.

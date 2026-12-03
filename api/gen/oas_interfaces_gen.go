@@ -2325,6 +2325,10 @@ type ParkJournalEntryRes interface {
 	parkJournalEntryRes()
 }
 
+type PauseMetricWatcherRes interface {
+	pauseMetricWatcherRes()
+}
+
 type PauseWebhookSubscriptionRes interface {
 	pauseWebhookSubscriptionRes()
 }
@@ -2613,6 +2617,10 @@ type ResolveDisputeCaseRes interface {
 	resolveDisputeCaseRes()
 }
 
+type ResumeMetricWatcherRes interface {
+	resumeMetricWatcherRes()
+}
+
 type ResumeWebhookSubscriptionRes interface {
 	resumeWebhookSubscriptionRes()
 }
@@ -2735,6 +2743,10 @@ type SignOffYearCloseRes interface {
 
 type SimulateChangeRequestRes interface {
 	simulateChangeRequestRes()
+}
+
+type SnoozeMetricWatcherRes interface {
+	snoozeMetricWatcherRes()
 }
 
 type StartAgentSessionRes interface {

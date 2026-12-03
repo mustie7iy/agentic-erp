@@ -138,7 +138,7 @@ func TestMetricWatcherRules(t *testing.T) {
 		{"a failure detail of 2001 characters", func(s watcherScene) []stmt {
 			return []stmt{s.above(), s.end("failed", "analytics.watcher_metric_removed", strings.Repeat("d", 2001))}
 		}, "metric_watcher_failure_detail_check"},
-		{"an unknown status", func(s watcherScene) []stmt { return []stmt{s.above(), s.end("paused", "", "")} }, "metric_watcher_status_check"},
+		{"an unknown status", func(s watcherScene) []stmt { return []stmt{s.above(), s.end("snoozed", "", "")} }, "metric_watcher_status_check"},
 		{"a removed watcher made active", func(s watcherScene) []stmt {
 			return []stmt{s.above(), s.end("removed", "", ""), s.end("active", "", "")}
 		}, "metric_watcher_fixed"},

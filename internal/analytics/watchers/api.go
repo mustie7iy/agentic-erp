@@ -3,6 +3,7 @@ package watchers
 import (
 	"context"
 	"fmt"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -10,6 +11,7 @@ import (
 	"github.com/mustie7iy/agentic-erp/api/gen"
 	"github.com/mustie7iy/agentic-erp/internal/analytics"
 	"github.com/mustie7iy/agentic-erp/internal/platform/apitypes"
+	"github.com/mustie7iy/agentic-erp/internal/platform/clock"
 	"github.com/mustie7iy/agentic-erp/internal/platform/etag"
 	"github.com/mustie7iy/agentic-erp/internal/platform/pagination"
 	"github.com/mustie7iy/agentic-erp/internal/platform/reqctx"
@@ -44,9 +46,10 @@ func conditionToAPI(c Condition) gen.MetricWatcherCondition {
 	return out
 }
 
-// toAPI is a watcher as the API gives it.
-func toAPI(w Watcher) gen.MetricWatcher {
-	return gen.MetricWatcher{ID: w.ID, Version: w.Version, CreatedAt: w.CreatedAt, CreatedBy: w.CreatedBy, UpdatedAt: w.UpdatedAt,
+// toAPI is a watcher as the API gives it at now: its snooze shown while
+// it holds the watcher.
+func toAPI(w Watcher, now time.Time) gen.MetricWatcher {
+	return gen.MetricWatcher{SnoozedUntil: apitypes.OptDateTime(w.snoozedAt(now)), ID: w.ID, Version: w.Version, CreatedAt: w.CreatedAt, CreatedBy: w.CreatedBy, UpdatedAt: w.UpdatedAt,
 		UpdatedBy: gen.NewOptUUID(w.UpdatedBy), Name: w.Name, Metric: w.Metric, Filters: filtersToAPI(w.Filters),
 		Company: apitypes.OptText(w.Company), PlanCategory: apitypes.OptText(w.PlanCategory), Grain: w.Grain, Condition: conditionToAPI(w.Condition), Status: w.Status,
 		FailureCode: apitypes.OptText(w.FailureCode), FailureDetail: apitypes.OptText(w.FailureDetail)}
@@ -73,7 +76,8 @@ func alertToAPI(a Alert, names map[uuid.UUID]string) gen.MetricAlert {
 
 // evaluationToAPI is an evaluation as the API gives it.
 func evaluationToAPI(ev Evaluation, names map[uuid.UUID]string) gen.MetricWatcherEvaluation {
-	out := gen.MetricWatcherEvaluation{Watcher: toAPI(ev.Watcher), Series: make([]gen.MetricWatcherSeries, len(ev.Series)), Raised: ev.Raised}
+	out := gen.MetricWatcherEvaluation{Watcher: toAPI(ev.Watcher, ev.Now), Series: make([]gen.MetricWatcherSeries, len(ev.Series)), Raised: ev.Raised,
+		Held: ev.Held}
 	if at := ev.At; at != nil {
 		out.FiscalYear = gen.NewOptInt32(int32(at.year)) //nolint:gosec // a fiscal year of four digits (metric_alert_fiscal_year_check)
 		if at.month != 0 {
@@ -99,7 +103,7 @@ func (e *Endpoints) CreateMetricWatcher(ctx context.Context, req *gen.MetricWatc
 	if err != nil {
 		return nil, err
 	}
-	return &gen.MetricWatcherHeaders{ETag: tagOf(w), Location: gen.NewOptString("/v1/metric-watchers/" + w.ID.String()), Response: toAPI(w)}, nil
+	return &gen.MetricWatcherHeaders{ETag: tagOf(w), Location: gen.NewOptString("/v1/metric-watchers/" + w.ID.String()), Response: toAPI(w, clock.Now(e.Now))}, nil
 }
 
 // GetMetricWatcher implements GET /v1/metric-watchers/{id}.
@@ -112,16 +116,36 @@ func (e *Endpoints) GetMetricWatcher(ctx context.Context, params gen.GetMetricWa
 	if err != nil {
 		return nil, err
 	}
-	return &gen.GetMetricWatcherOKHeaders{ETag: tagOf(w), Response: toAPI(w)}, nil
+	return &gen.GetMetricWatcherOKHeaders{ETag: tagOf(w), Response: toAPI(w, clock.Now(e.Now))}, nil
+}
+
+// changed answers a watcher after a change with its ETag: removed,
+// paused, snoozed or resumed.
+func (e *Endpoints) changed(w Watcher, err error) (*gen.PauseMetricWatcherOKHeaders, error) {
+	if err != nil {
+		return nil, err
+	}
+	return &gen.PauseMetricWatcherOKHeaders{ETag: tagOf(w), Response: toAPI(w, clock.Now(e.Now))}, nil
 }
 
 // RemoveMetricWatcher implements POST /v1/metric-watchers/{id}:remove.
 func (e *Endpoints) RemoveMetricWatcher(ctx context.Context, params gen.RemoveMetricWatcherParams) (gen.RemoveMetricWatcherRes, error) {
-	w, err := Remove(ctx, params.ID, etag.IfMatch(params.IfMatch))
-	if err != nil {
-		return nil, err
-	}
-	return &gen.RemoveMetricWatcherOKHeaders{ETag: tagOf(w), Response: toAPI(w)}, nil
+	return e.changed(Remove(ctx, params.ID, etag.IfMatch(params.IfMatch)))
+}
+
+// PauseMetricWatcher implements POST /v1/metric-watchers/{id}:pause.
+func (e *Endpoints) PauseMetricWatcher(ctx context.Context, params gen.PauseMetricWatcherParams) (gen.PauseMetricWatcherRes, error) {
+	return e.changed(e.Pause(ctx, params.ID, etag.IfMatch(params.IfMatch)))
+}
+
+// SnoozeMetricWatcher implements POST /v1/metric-watchers/{id}:snooze.
+func (e *Endpoints) SnoozeMetricWatcher(ctx context.Context, req *gen.MetricWatcherSnooze, params gen.SnoozeMetricWatcherParams) (gen.SnoozeMetricWatcherRes, error) {
+	return e.changed(e.Snooze(ctx, params.ID, req.Until, etag.IfMatch(params.IfMatch)))
+}
+
+// ResumeMetricWatcher implements POST /v1/metric-watchers/{id}:resume.
+func (e *Endpoints) ResumeMetricWatcher(ctx context.Context, params gen.ResumeMetricWatcherParams) (gen.ResumeMetricWatcherRes, error) {
+	return e.changed(e.Resume(ctx, params.ID, etag.IfMatch(params.IfMatch)))
 }
 
 // EvaluateMetricWatcher implements POST /v1/metric-watchers/{id}:evaluate.
@@ -144,26 +168,30 @@ func (e *Endpoints) EvaluateMetricWatcher(ctx context.Context, params gen.Evalua
 var watcherSort = pagination.Sort{Default: "name", Fields: []pagination.Field{{Name: "name", Column: "name", Type: "text"}}}
 
 // ListMetricWatchers implements GET /v1/metric-watchers: the caller's
-// watchers by name, filtered by status and metric.
+// watchers by name, filtered by status, metric and whether a snooze holds
+// them now.
 func (e *Endpoints) ListMetricWatchers(ctx context.Context, params gen.ListMetricWatchersParams) (gen.ListMetricWatchersRes, error) {
 	tx, p, err := reqctx.Request(ctx)
 	if err != nil {
 		return nil, err
 	}
-	status, metric := apitypes.Ptr[string](params.Status), apitypes.Ptr[string](params.Metric)
-	ks, err := e.Pages.Keyset(watcherSort, fmt.Sprintf("listMetricWatchers|%s|%q", params.Status.Value, params.Metric.Value),
+	status, metric, snoozed := apitypes.Ptr[string](params.Status), apitypes.Ptr[string](params.Metric), apitypes.Ptr[bool](params.Snoozed)
+	ks, err := e.Pages.Keyset(watcherSort, fmt.Sprintf("listMetricWatchers|%s|%q|%t|%t", params.Status.Value, params.Metric.Value,
+		params.Snoozed.Set, params.Snoozed.Value),
 		apitypes.Page(params.OrderBy, params.PageSize, params.PageToken))
 	if err != nil {
 		return nil, fmt.Errorf("analytics: page of metric watchers: %w", err)
 	}
-	q, args := ks.SQL(watcherSelect+` WHERE created_by = $1 AND ($2::text IS NULL OR status = $2) AND ($3::text IS NULL OR metric = $3)`,
-		[]any{p.ID, status, metric})
+	now := clock.Now(e.Now)
+	q, args := ks.SQL(watcherSelect+` WHERE created_by = $1 AND ($2::text IS NULL OR status = $2) AND ($3::text IS NULL OR metric = $3)
+		AND ($4::boolean IS NULL OR coalesce(snoozed_until > $5, false) = $4)`, []any{p.ID, status, metric, snoozed, now})
 	rows, _ := tx.Query(ctx, q, args...)
 	list, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (Watcher, error) { return scanWatcher(r) })
 	if err != nil {
 		return nil, fmt.Errorf("analytics: list metric watchers: %w", err)
 	}
-	items, next := apitypes.PageOf(ks, list, func(w Watcher) (string, uuid.UUID) { return w.Name, w.ID }, toAPI)
+	items, next := apitypes.PageOf(ks, list, func(w Watcher) (string, uuid.UUID) { return w.Name, w.ID },
+		func(w Watcher) gen.MetricWatcher { return toAPI(w, now) })
 	return &gen.MetricWatcherPage{Items: items, NextPageToken: next}, nil
 }
 

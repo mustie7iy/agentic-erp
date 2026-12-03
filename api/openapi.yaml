@@ -41575,7 +41575,7 @@ paths:
       tags:
         - analytics
       summary: List your metric watchers
-      description: "The caller's own metric watchers (ADR-0077 §1, T96a), each as `getMetricWatcher` gives it; another person's are never listed. Filtered by status and by metric. Sortable by: `name` (default)."
+      description: "The caller's own metric watchers (ADR-0077 §1, T96a), each as `getMetricWatcher` gives it; another person's are never listed. Filtered by status (`paused` since T96c), by metric and by whether a snooze holds the watcher now (`snoozed`, T96c). Sortable by: `name` (default)."
       x-permission: analytics.watcher.read
       x-problem-codes:
         - request.invalid_order_by
@@ -41591,6 +41591,7 @@ paths:
             description: "Watcher status. Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1."
             x-extensible-enum:
               - active
+              - paused
               - removed
               - failed
         - name: metric
@@ -41601,6 +41602,12 @@ paths:
             type: string
             minLength: 1
             maxLength: 100
+        - name: snoozed
+          in: query
+          required: false
+          description: "Only the watchers a snooze holds now (`true`: `snoozed_until` is present) or those none holds (`false`), T96c."
+          schema:
+            type: boolean
         - $ref: "#/components/parameters/PageSize"
         - $ref: "#/components/parameters/PageToken"
         - $ref: "#/components/parameters/OrderBy"
@@ -41707,7 +41714,7 @@ paths:
       tags:
         - analytics
       summary: Remove a metric watcher
-      description: "Removes one of the caller's active watchers for good (status `removed`), at the version read (`If-Match`). Nothing is deleted (04 §4.3): the watcher and its alerts are kept, and it is evaluated no more. A watcher already removed, or failed, is 409 `analytics.watcher_inactive`. An audit record is written with it. Human-only (`x-agent: false`)."
+      description: "Removes one of the caller's active or paused watchers for good (status `removed`, ending any snooze), at the version read (`If-Match`). Nothing is deleted (04 §4.3): the watcher and its alerts are kept, and it is evaluated no more. A watcher already removed, or failed, is 409 `analytics.watcher_inactive`. An audit record is written with it. Human-only (`x-agent: false`)."
       x-permission: analytics.watcher.write
       x-agent: false
       x-problem-codes:
@@ -41751,7 +41758,7 @@ paths:
       tags:
         - analytics
       summary: Evaluate a metric watcher
-      description: "Evaluates one of the caller's active watchers now, at the version read (`If-Match`), as `runAnalyticsQuery` answers the caller (ADR-0077 §2): the metric by company, by currency where the metric has it, and by fiscal year and month (or year), under the watcher's filters, over its company or the caller's companies, so it needs the permissions that query needs (403 as it is). Each company and currency is a series, never added to another. The period judged is the latest with a figure in the answer; a series without a figure in it, a change without the previous period's figure, a deviation without a figure in each of its previous periods, and a base of zero judge nothing. Percentages are compared exactly; the one shown is rounded to two decimals. A condition holding in at least one series raises one alert for the watcher and the period, with a finding per series that holds, an audit record and MetricAlertRaised; evaluating again in the same period raises none and answers the alert raised (`raised` false). A metric the model no longer has fails the watcher (`failed`, `analytics.watcher_metric_removed`, with an audit record), answered 200 with no alert; a watcher removed or failed is 409 `analytics.watcher_inactive`. An answer of more than 500 rows is 422 `analytics.watcher_too_many_series`. Human-only (`x-agent: false`)."
+      description: "Evaluates one of the caller's active or paused watchers now, at the version read (`If-Match`), as `runAnalyticsQuery` answers the caller (ADR-0077 §2): the metric by company, by currency where the metric has it, and by fiscal year and month (or year), under the watcher's filters, over its company or the caller's companies, so it needs the permissions that query needs (403 as it is). Each company and currency is a series, never added to another. The period judged is the latest with a figure in the answer; a series without a figure in it, a change without the previous period's figure, a deviation without a figure in each of its previous periods, and a base of zero judge nothing. Percentages are compared exactly; the one shown is rounded to two decimals. A condition holding in at least one series raises one alert for the watcher and the period, with a finding per series that holds, an audit record and MetricAlertRaised; evaluating again in the same period raises none and answers the alert raised (`raised` false). A metric the model no longer has fails the watcher (`failed`, `analytics.watcher_metric_removed`, with an audit record), answered 200 with no alert; a watcher removed or failed is 409 `analytics.watcher_inactive`. A watcher paused, or snoozed until a later instant than now (T96c), is judged as above but raises nothing (`held` true, `raised` false; `alert` is the period's alert raised before, if any): nothing is raised for it later either, the next evaluation after it is resumed or its snooze ends judging the latest period then. An answer of more than 500 rows is 422 `analytics.watcher_too_many_series`. Human-only (`x-agent: false`)."
       x-permission: analytics.watcher.write
       x-also-permissions:
         - analytics.query.run
@@ -41801,6 +41808,151 @@ paths:
           $ref: "#/components/responses/TooManyRequests"
         "503":
           $ref: "#/components/responses/ServiceUnavailable"
+  "/v1/metric-watchers/{id}:pause":
+    post:
+      operationId: pauseMetricWatcher
+      tags:
+        - analytics
+      summary: Pause a metric watcher
+      description: "Pauses one of the caller's active watchers (ADR-0077 As built, T96c), at the version read (`If-Match`): it is `paused` until `resumeMetricWatcher`, ending any snooze. A paused watcher is not evaluated after a refresh of the analytical store, and an evaluation through `evaluateMetricWatcher` raises no alert; its open alerts stay as they are. A watcher already paused is 409 `analytics.watcher_paused`; one removed or failed is 409 `analytics.watcher_inactive`. An audit record is written with it. Human-only (`x-agent: false`)."
+      x-permission: analytics.watcher.write
+      x-agent: false
+      x-problem-codes:
+        - analytics.watcher_inactive
+        - analytics.watcher_paused
+        - request.version_mismatch
+      parameters:
+        - $ref: "#/components/parameters/Id"
+        - $ref: "#/components/parameters/IfMatch"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      responses:
+        "200":
+          description: The watcher after pauseMetricWatcher.
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+            Idempotent-Replayed:
+              $ref: "#/components/headers/IdempotentReplayed"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MetricWatcher"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "412":
+          $ref: "#/components/responses/PreconditionFailed"
+        "428":
+          $ref: "#/components/responses/PreconditionRequired"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+  "/v1/metric-watchers/{id}:snooze":
+    post:
+      operationId: snoozeMetricWatcher
+      tags:
+        - analytics
+      summary: Snooze a metric watcher
+      description: "Snoozes one of the caller's active watchers until an instant (ADR-0077 As built, T96c), at the version read (`If-Match`), replacing an earlier snooze. Until then it is not evaluated after a refresh of the analytical store, and an evaluation through `evaluateMetricWatcher` raises no alert; from then on it is evaluated again with no action, and `snoozed_until` is no longer shown. Its open alerts stay as they are. An instant not after now is 422 `analytics.invalid_watcher` naming `until`; a paused watcher is 409 `analytics.watcher_paused` (resume it first); one removed or failed is 409 `analytics.watcher_inactive`. An audit record is written with it. Human-only (`x-agent: false`)."
+      x-permission: analytics.watcher.write
+      x-agent: false
+      x-problem-codes:
+        - analytics.invalid_watcher
+        - analytics.watcher_inactive
+        - analytics.watcher_paused
+        - request.version_mismatch
+      parameters:
+        - $ref: "#/components/parameters/Id"
+        - $ref: "#/components/parameters/IfMatch"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        description: Until when the watcher is snoozed.
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MetricWatcherSnooze"
+      responses:
+        "200":
+          description: The watcher after snoozeMetricWatcher.
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+            Idempotent-Replayed:
+              $ref: "#/components/headers/IdempotentReplayed"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MetricWatcher"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "412":
+          $ref: "#/components/responses/PreconditionFailed"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "428":
+          $ref: "#/components/responses/PreconditionRequired"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+  "/v1/metric-watchers/{id}:resume":
+    post:
+      operationId: resumeMetricWatcher
+      tags:
+        - analytics
+      summary: Resume a metric watcher
+      description: "Resumes one of the caller's paused or snoozed watchers (ADR-0077 As built, T96c), at the version read (`If-Match`): it is `active` with no snooze, evaluated again after each refresh of the analytical store. Nothing is raised for the evaluations it missed: the next evaluation judges the latest period then. A watcher neither paused nor snoozed now is 409 `analytics.watcher_not_held`; one removed or failed is 409 `analytics.watcher_inactive`. An audit record is written with it. Human-only (`x-agent: false`)."
+      x-permission: analytics.watcher.write
+      x-agent: false
+      x-problem-codes:
+        - analytics.watcher_inactive
+        - analytics.watcher_not_held
+        - request.version_mismatch
+      parameters:
+        - $ref: "#/components/parameters/Id"
+        - $ref: "#/components/parameters/IfMatch"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      responses:
+        "200":
+          description: The watcher after resumeMetricWatcher.
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+            Idempotent-Replayed:
+              $ref: "#/components/headers/IdempotentReplayed"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MetricWatcher"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "412":
+          $ref: "#/components/responses/PreconditionFailed"
+        "428":
+          $ref: "#/components/responses/PreconditionRequired"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
   /v1/reports:
     get:
       operationId: listReports
@@ -81583,6 +81735,14 @@ components:
         - kind: above
           value: "50000.00"
           currency: CAD
+    MetricWatcherSnooze:
+      type: object
+      description: "Until when a watcher is snoozed (T96c)."
+      required: [until]
+      properties:
+        until: {type: string, format: date-time, description: "The instant the snooze ends, after now; from then on the watcher is evaluated again."}
+      examples:
+        - until: "2026-12-07T08:00:00Z"
     MetricWatcherCreate:
       type: object
       description: "Set a metric watcher. It is created `active`."
@@ -81631,9 +81791,10 @@ components:
             condition: {$ref: "#/components/schemas/MetricWatcherCondition"}
             status:
               type: string
-              description: "`active`; `removed` for good (`removeMetricWatcher`); `failed` when its metric left the model (`failure_code`). Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1."
-              x-extensible-enum: [active, removed, failed]
+              description: "`active`; `paused` until resumed (`pauseMetricWatcher`, `resumeMetricWatcher`, T96c); `removed` for good (`removeMetricWatcher`); `failed` when its metric left the model (`failure_code`). Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1."
+              x-extensible-enum: [active, paused, removed, failed]
               readOnly: true
+            snoozed_until: {type: string, format: date-time, description: "The instant an active watcher is snoozed until (`snoozeMetricWatcher`, T96c): until then it raises no alert. Absent when no snooze holds it now, a snooze that has ended included.", readOnly: true}
             failure_code: {type: string, description: "A failed watcher's reason, a problem code: `analytics.watcher_metric_removed`.", readOnly: true}
             failure_detail: {type: string, description: "A failed watcher's reason in words.", readOnly: true}
       examples:
@@ -81727,7 +81888,7 @@ components:
     MetricWatcherEvaluation:
       type: object
       description: "An evaluation of a watcher (ADR-0077 §2): the watcher after it, the period judged, each series' figure and the alert of the period."
-      required: [watcher, series, raised]
+      required: [watcher, series, raised, held]
       properties:
         watcher: {$ref: "#/components/schemas/MetricWatcher"}
         fiscal_year: {type: integer, format: int32, description: "The fiscal year of the period judged; absent when the answer had no figure or the watcher failed."}
@@ -81737,7 +81898,8 @@ components:
           items: {$ref: "#/components/schemas/MetricWatcherSeries"}
           description: "Each company and currency with a figure in the period judged, by company and currency."
         alert: {$ref: "#/components/schemas/MetricAlert"}
-        raised: {type: boolean, description: "Whether this evaluation raised `alert`; false when it was raised before in the period, or none holds."}
+        raised: {type: boolean, description: "Whether this evaluation raised `alert`; false when it was raised before in the period, none holds, or the watcher is held."}
+        held: {type: boolean, description: "Whether the watcher is paused or snoozed now (T96c): its series are judged, and nothing is raised."}
     AnalyticsModel:
       type: object
       description: A configuration version's governed semantic model.
