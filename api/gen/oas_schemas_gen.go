@@ -27891,6 +27891,10 @@ type CloseOutboundDeliveryShortPreconditionRequired Problem
 
 func (*CloseOutboundDeliveryShortPreconditionRequired) closeOutboundDeliveryShortRes() {}
 
+type CloseOutboundDeliveryShortUnprocessableEntity Problem
+
+func (*CloseOutboundDeliveryShortUnprocessableEntity) closeOutboundDeliveryShortRes() {}
+
 type ClosePurchaseOrderBadRequest Problem
 
 func (*ClosePurchaseOrderBadRequest) closePurchaseOrderRes() {}

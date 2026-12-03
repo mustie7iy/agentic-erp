@@ -65225,6 +65225,44 @@ func (s *CloseOutboundDeliveryShortPreconditionRequired) UnmarshalJSON(data []by
 	return s.Decode(d)
 }
 
+// Encode encodes CloseOutboundDeliveryShortUnprocessableEntity as json.
+func (s *CloseOutboundDeliveryShortUnprocessableEntity) Encode(e *jx.Encoder) {
+	unwrapped := (*Problem)(s)
+
+	unwrapped.Encode(e)
+}
+
+// Decode decodes CloseOutboundDeliveryShortUnprocessableEntity from json.
+func (s *CloseOutboundDeliveryShortUnprocessableEntity) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode CloseOutboundDeliveryShortUnprocessableEntity to nil")
+	}
+	var unwrapped Problem
+	if err := func() error {
+		if err := unwrapped.Decode(d); err != nil {
+			return err
+		}
+		return nil
+	}(); err != nil {
+		return errors.Wrap(err, "alias")
+	}
+	*s = CloseOutboundDeliveryShortUnprocessableEntity(unwrapped)
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s *CloseOutboundDeliveryShortUnprocessableEntity) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *CloseOutboundDeliveryShortUnprocessableEntity) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
 // Encode encodes ClosePurchaseOrderBadRequest as json.
 func (s *ClosePurchaseOrderBadRequest) Encode(e *jx.Encoder) {
 	unwrapped := (*Problem)(s)

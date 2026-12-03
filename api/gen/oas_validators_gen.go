@@ -21910,6 +21910,14 @@ func (s *CloseOutboundDeliveryShortPreconditionRequired) Validate() error {
 	return nil
 }
 
+func (s *CloseOutboundDeliveryShortUnprocessableEntity) Validate() error {
+	alias := (*Problem)(s)
+	if err := alias.Validate(); err != nil {
+		return err
+	}
+	return nil
+}
+
 func (s *ClosePurchaseOrderBadRequest) Validate() error {
 	alias := (*Problem)(s)
 	if err := alias.Validate(); err != nil {
