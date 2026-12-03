@@ -273,6 +273,7 @@ channels:
       SupplierQuotationRecorded: {$ref: '#/components/messages/SupplierQuotationRecorded'}
       RfqAwarded: {$ref: '#/components/messages/RfqAwarded'}
       RfqAwardedToOrder: {$ref: '#/components/messages/RfqAwardedToOrder'}
+      RfqAwardWithdrawn: {$ref: '#/components/messages/RfqAwardWithdrawn'}
       RequisitionReopened: {$ref: '#/components/messages/RequisitionReopened'}
       ScheduleLineChanged: {$ref: '#/components/messages/ScheduleLineChanged'}
       ScheduleLineCalledOff: {$ref: '#/components/messages/ScheduleLineCalledOff'}
@@ -700,6 +701,7 @@ operations:
       - $ref: '#/channels/procurement/messages/SupplierQuotationRecorded'
       - $ref: '#/channels/procurement/messages/RfqAwarded'
       - $ref: '#/channels/procurement/messages/RfqAwardedToOrder'
+      - $ref: '#/channels/procurement/messages/RfqAwardWithdrawn'
       - $ref: '#/channels/procurement/messages/RequisitionReopened'
       - $ref: '#/channels/procurement/messages/ScheduleLineChanged'
       - $ref: '#/channels/procurement/messages/ScheduleLineCalledOff'
@@ -3195,13 +3197,15 @@ components:
     RfqChanged:
       name: RfqChanged
       title: Request for quotation changed
-      summary: "A request for quotation was created, published, awarded, cancelled or closed, or its award's order cancelled."
+      summary: "A request for quotation was created, published, awarded, cancelled or closed, its award's order cancelled or its award withdrawn."
       description: |
         Emitted by `rfqs` (POST, `created`), its `:publish` (`published`),
         its `:award` (`awarded`), its `:cancel` (`cancelled`) and its
         `:close` (`closed`, without an award; T82g), and by
         `purchase-orders/{id}:cancel` of the order an award created
-        (`order_cancelled`, T82h), ADR-0069 §5: the RFQ as it stands after
+        (`order_cancelled`, T82h), and by its `:withdrawAward`
+        (`award_withdrawn`, T82j: the RFQ `published` again), ADR-0069 §5:
+        the RFQ as it stands after
         the change, with the reason given to cancel or close it and the
         order an award created. Subject is the RFQ id.
       traits: [{$ref: '#/components/messageTraits/CloudEvent'}]
@@ -3279,6 +3283,31 @@ components:
         - name: example
           headers: {"specversion": "1.0", "id": "0192a000-0000-7000-8000-e00000000704", "source": "/erp/eu-1/procurement", "type": "com.example.erp.procurement.rfq_awarded.v1", "subject": "0192a000-0000-7000-8000-000000000701", "time": "2026-12-07T11:00:00Z", "datacontenttype": "application/json", "tenantid": "0192a000-0000-7000-8000-000000000001", "actorid": "0192a000-0000-7000-8000-000000000101"}
           payload: {"rfq_id": "0192a000-0000-7000-8000-000000000701", "document_number": "RQ100000", "legal_entity_id": "0192a000-0000-7000-8000-000000000201", "legal_entity_code": "2000", "supplier_quotation_id": "0192a000-0000-7000-8000-000000000711", "supplier_id": "0192a000-0000-7000-8000-000000000301", "supplier_number": "BP90000001", "supplier_reference": "Q-2026-0457", "contract_id": "0192a000-0000-7000-8000-000000000721", "contract_document_number": "4600100000", "valid_from": "2027-01-01", "valid_to": "2027-12-31", "total": {"amount": "20666.67", "currency": "EUR"}}
+    RfqAwardWithdrawn:
+      name: RfqAwardWithdrawn
+      title: Request for quotation's award withdrawn
+      summary: "A request for quotation's award was withdrawn, the document it created cancelled, and the RFQ published again."
+      description: |
+        Emitted by `rfqs/{id}:withdrawAward` (T82j, ADR-0069 As built): the
+        quotation that had won and its supplier, the contract or purchase
+        order the award had created, cancelled in the same transaction
+        (ContractCancelled or PurchaseOrderCancelled tells it), the
+        requisition the RFQ was created from, if any, which is in sourcing
+        again, and the reason. The RFQ is `published` again and its
+        quotations recorded again, awardable anew. The supplier is named by
+        id and number, never by name (a partner may be a person; product
+        owner, 2026-11-05). Subject is the RFQ id.
+      traits: [{$ref: '#/components/messageTraits/CloudEvent'}]
+      headers:
+        allOf:
+          - $ref: '#/components/schemas/CloudEventHeaders'
+          - properties:
+              type: {const: com.example.erp.procurement.rfq_award_withdrawn.v1}
+      payload: {$ref: '#/components/schemas/RfqAwardWithdrawnV1'}
+      examples:
+        - name: example
+          headers: {"specversion": "1.0", "id": "0192a000-0000-7000-8000-e00000000706", "source": "/erp/eu-1/procurement", "type": "com.example.erp.procurement.rfq_award_withdrawn.v1", "subject": "0192a000-0000-7000-8000-000000000701", "time": "2026-12-08T09:30:00Z", "datacontenttype": "application/json", "tenantid": "0192a000-0000-7000-8000-000000000001", "actorid": "0192a000-0000-7000-8000-000000000101"}
+          payload: {"rfq_id": "0192a000-0000-7000-8000-000000000701", "document_number": "RQ100000", "legal_entity_id": "0192a000-0000-7000-8000-000000000201", "legal_entity_code": "2000", "status": "published", "supplier_quotation_id": "0192a000-0000-7000-8000-000000000711", "supplier_id": "0192a000-0000-7000-8000-000000000301", "supplier_number": "BP90000001", "contract_id": "0192a000-0000-7000-8000-000000000721", "contract_document_number": "4600100000", "reason": "The supplier cannot deliver by the need date after all."}
     RfqAwardedToOrder:
       name: RfqAwardedToOrder
       title: Request for quotation awarded to a purchase order
@@ -9383,7 +9412,7 @@ components:
         currency: {"type": "string", "description": "The ISO 4217 currency quotations are given in."}
         due_date: {"$ref": "#/components/schemas/Date", "description": "The date quotations are due."}
         status: {"type": "string", "description": "The status after the change. Open enum: draft, published, awarded, cancelled, closed, order_cancelled."}
-        change: {"type": "string", "description": "Open enum: created, published, awarded, cancelled, closed, order_cancelled."}
+        change: {"type": "string", "description": "Open enum: created, published, awarded, cancelled, closed, order_cancelled, award_withdrawn."}
         item_count: {"type": "integer", "description": "The items asked for."}
         supplier_count: {"type": "integer", "description": "The suppliers invited."}
         requisition_id: {"$ref": "#/components/schemas/Uuid", "description": "`procurement.requisition.id`: the requisition the RFQ was created from (T82e), which is `in_sourcing` from then on; absent for an RFQ created with its own items. Added within v1."}
@@ -9447,6 +9476,25 @@ components:
         valid_to: {"$ref": "#/components/schemas/Date", "description": "The last day the contract is valid."}
         total: {"$ref": "#/components/schemas/Money", "description": "The quotation's total, the contract's target value, in the RFQ's currency."}
         reason: {"type": "string", "description": "The reason recorded with the award (T82f): required when the quotation was not ranked first; absent when none was given. Added within v1."}
+    RfqAwardWithdrawnV1:
+      type: object
+      required: ["rfq_id", "document_number", "legal_entity_id", "legal_entity_code", "status", "supplier_quotation_id", "supplier_id", "supplier_number", "reason"]
+      properties:
+        rfq_id: {"$ref": "#/components/schemas/Uuid", "description": "`procurement.rfq.id`."}
+        document_number: {"type": "string", "description": "The RFQ's document number."}
+        legal_entity_id: {"$ref": "#/components/schemas/Uuid"}
+        legal_entity_code: {"type": "string", "description": "The company code of `legal_entity_id`, as LegalEntityCreated gives it."}
+        status: {"type": "string", "description": "The RFQ's status after the withdrawal, `published`. Open enum."}
+        supplier_quotation_id: {"$ref": "#/components/schemas/Uuid", "description": "`procurement.supplier_quotation.id`: the quotation that had won, recorded again."}
+        supplier_id: {"$ref": "#/components/schemas/Uuid", "description": "`partner.business_partner.id`: the supplier that had been awarded."}
+        supplier_number: {"type": "string", "description": "The business partner's number."}
+        contract_id: {"$ref": "#/components/schemas/Uuid", "description": "`procurement.contract.id`: the draft contract the award had created, cancelled with the withdrawal; absent for an award to a purchase order."}
+        contract_document_number: {"type": "string", "description": "That contract's document number; absent with it."}
+        purchase_order_id: {"$ref": "#/components/schemas/Uuid", "description": "`procurement.purchase_order.id`: the purchase order the award had created, cancelled with the withdrawal; absent for an award to a contract."}
+        purchase_order_document_number: {"type": "string", "description": "That order's document number; absent with it."}
+        requisition_id: {"$ref": "#/components/schemas/Uuid", "description": "`procurement.requisition.id`: the requisition the RFQ was created from, `in_sourcing` again; absent for an RFQ with its own items."}
+        requisition_document_number: {"type": "string", "description": "That requisition's document number; absent with it."}
+        reason: {"type": "string", "description": "Why the award was withdrawn."}
     RfqAwardedToOrderV1:
       type: object
       required: ["rfq_id", "document_number", "legal_entity_id", "legal_entity_code", "supplier_quotation_id", "supplier_id", "supplier_number", "supplier_reference", "purchase_order_id", "purchase_order_document_number", "order_date", "total"]

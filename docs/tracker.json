@@ -5204,9 +5204,16 @@
        },
        {
         "s": "T",
-        "t": "later: award variants: an award of a requisition's RFQ to a contract, splitting an award between suppliers or by item, approval of an award above an amount, notifying the suppliers not awarded, withdrawing an award (after 1 December 2026: depth phase, not to be picked up before)",
-        "r": "docs/design/plan-breadth-week2.md §T82d, Later",
+        "t": "later: award variants: an award of a requisition's RFQ to a contract, splitting an award between suppliers or by item, approval of an award above an amount, notifying the suppliers not awarded (the suppliers of a withdrawn award among them), withdrawing an award whose contract was released (after 1 December 2026: depth phase, not to be picked up before)",
+        "r": "docs/design/plan-breadth-week2.md §T82d, Later · ADR-0069 As built T82j",
         "src": "po:2026-11-10 · design:01 §1.2",
+        "c": []
+       },
+       {
+        "s": "D",
+        "t": "The buyer withdraws an RFQ's award with a reason while what it created can be cancelled: its draft contract or its purchase order (nothing received, invoiced or in transit) is cancelled with it by its own cancellation, the RFQ is published again with its quotations recorded, awardable to the same or another supplier, a requisition it came from is in sourcing again, and the award withdrawn is kept in the RFQ's history; a released contract, a closed order or one received or invoiced against refuses it naming the document; people only (POST /v1/rfqs/{id}:withdrawAward)",
+        "r": "T82j · docs/design/adr/0069-sourcing-rfq-to-award.md As built T82j · migration 000549_rfq_award_withdrawal · internal/procurement/rfq_award_withdraw.go, rfq.go, rfq_api.go, contracts.go (moveContract), purchase_orders.go (cancelLoaded) · RfqAwardWithdrawn · procurement.award_not_withdrawable · TestWithdrawAwardToContract, TestWithdrawAwardToOrder, TestWithdrawAwardRefusals, TestWithdrawAwardAndCancelOrderRace, TestWithdrawAwardChangedMeanwhile, TestWithdrawAwardDatabaseFailures · db/rfq_award_withdraw_test.go · walkthrough step_rfq_award",
+        "src": "split:T82d · po:2026-11-10",
         "c": []
        },
        {

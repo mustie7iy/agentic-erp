@@ -72,11 +72,14 @@ type RFQ struct {
 	// for an RFQ with its own items.
 	RequisitionID     *uuid.UUID
 	RequisitionNumber *string
-	Version           int32
-	CreatedAt         time.Time
-	CreatedBy         uuid.UUID
-	UpdatedAt         time.Time
-	UpdatedBy         uuid.UUID
+	// The RFQ's earlier awards, withdrawn (T82j), in the order they were
+	// withdrawn; empty when none was.
+	WithdrawnAwards []WithdrawnAward
+	Version         int32
+	CreatedAt       time.Time
+	CreatedBy       uuid.UUID
+	UpdatedAt       time.Time
+	UpdatedBy       uuid.UUID
 }
 
 // RFQSupplier is a supplier invited to quote. Number and Name are the
@@ -98,14 +101,16 @@ const rfqSelect = `SELECT r.id, r.document_number, r.legal_entity_id, r.currency
 			'quantity', trim_scale(i.quantity)::text, 'unit', i.uom_code, 'account_id', i.account_id, 'delivery_date', ` + deliveryDate + `,
 			'requisition_item_no', i.requisition_item_no) ORDER BY i.item_no)
 		 FROM procurement.rfq_item i WHERE i.tenant_id = r.tenant_id AND i.rfq_id = r.id), '[]'),
-		ARRAY(SELECT s.supplier_id FROM procurement.rfq_supplier s WHERE s.tenant_id = r.tenant_id AND s.rfq_id = r.id ORDER BY s.invite_no)
+		ARRAY(SELECT s.supplier_id FROM procurement.rfq_supplier s WHERE s.tenant_id = r.tenant_id AND s.rfq_id = r.id ORDER BY s.invite_no),
+		` + withdrawnAwards + `
 	FROM procurement.rfq r JOIN ref.currency cu ON cu.code = r.currency`
 
 func scanRFQ(row pgx.Row) (RFQ, error) {
 	var r RFQ
 	var suppliers []uuid.UUID
 	if err := row.Scan(&r.ID, &r.DocumentNumber, &r.LegalEntityID, &r.Currency, &r.Exponent, &r.DueDate, &r.Status, &r.Version, &r.CreatedAt, &r.CreatedBy,
-		&r.UpdatedAt, &r.UpdatedBy, &r.ContractID, &r.ContractNumber, &r.PurchaseOrderID, &r.PurchaseOrderNumber, &r.AwardReason, &r.ClosingReason, &r.RequisitionID, &r.RequisitionNumber, &r.Items, &suppliers); err != nil {
+		&r.UpdatedAt, &r.UpdatedBy, &r.ContractID, &r.ContractNumber, &r.PurchaseOrderID, &r.PurchaseOrderNumber, &r.AwardReason, &r.ClosingReason, &r.RequisitionID, &r.RequisitionNumber, &r.Items, &suppliers,
+		&r.WithdrawnAwards); err != nil {
 		return RFQ{}, fmt.Errorf("scan RFQ: %w", err)
 	}
 	r.Suppliers = make([]RFQSupplier, len(suppliers))
@@ -201,6 +206,9 @@ func (e *Endpoints) named(ctx context.Context, rfqs ...RFQ) ([]RFQ, error) {
 		rfqs[i].CompanyCode, rfqs[i].CompanyName, rfqs[i].Accounts = le.Code, le.Name, refs
 		for j, s := range r.Suppliers {
 			r.Suppliers[j].Number, r.Suppliers[j].Name = partners[s.ID].Number, partners[s.ID].Name
+		}
+		for j, w := range r.WithdrawnAwards { // an invited supplier's, so named above
+			r.WithdrawnAwards[j].SupplierNumber, r.WithdrawnAwards[j].SupplierName = partners[w.SupplierID].Number, partners[w.SupplierID].Name
 		}
 	}
 	return rfqs, nil
@@ -412,7 +420,7 @@ func (e *Endpoints) recorded(ctx context.Context, tx pgx.Tx, id uuid.UUID, actio
 		changed["purchase_order_id"], changed["purchase_order_document_number"] = *stored.PurchaseOrderID, *stored.PurchaseOrderNumber
 	}
 	events := []outbox.Event{event("rfq_changed", "rfq", stored.ID, changed)}
-	if stored.Status == RFQPublished {
+	if change == "published" { // not an RFQ published again by an award's withdrawal (T82j)
 		published := payload()
 		invited := make([]map[string]any, len(stored.Suppliers))
 		for i, s := range stored.Suppliers {

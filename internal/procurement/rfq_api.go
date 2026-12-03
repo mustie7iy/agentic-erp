@@ -49,7 +49,23 @@ func rfqToAPI(r RFQ) gen.Rfq {
 	for i, s := range r.Suppliers {
 		out.Suppliers[i] = gen.RfqSupplier{SupplierID: s.ID, SupplierNumber: s.Number, SupplierName: s.Name}
 	}
+	out.WithdrawnAwards = make([]gen.RfqWithdrawnAward, len(r.WithdrawnAwards))
+	for i, w := range r.WithdrawnAwards {
+		out.WithdrawnAwards[i] = withdrawnToAPI(w)
+	}
 	return out
+}
+
+// withdrawnToAPI shows a withdrawn award (T82j) with what it had created.
+func withdrawnToAPI(w WithdrawnAward) gen.RfqWithdrawnAward {
+	to := AwardToContract
+	if w.PurchaseOrderID != nil {
+		to = AwardToOrder
+	}
+	return gen.RfqWithdrawnAward{ID: w.ID, SupplierQuotationID: w.QuotationID, SupplierID: w.SupplierID, SupplierNumber: w.SupplierNumber,
+		SupplierName: w.SupplierName, AwardTo: to, ContractID: apitypes.OptUUID(w.ContractID), ContractDocumentNumber: apitypes.OptString(w.ContractNumber),
+		PurchaseOrderID: apitypes.OptUUID(w.PurchaseOrderID), PurchaseOrderDocumentNumber: apitypes.OptString(w.PurchaseOrderNumber),
+		AwardReason: apitypes.OptString(w.AwardReason), Reason: w.Reason, WithdrawnAt: w.WithdrawnAt, WithdrawnBy: w.WithdrawnBy}
 }
 
 // CreateRfq implements POST /v1/rfqs.
@@ -302,6 +318,15 @@ func (e *Endpoints) CancelRfq(ctx context.Context, req *gen.RfqClosing, params g
 // CloseRfq implements POST /v1/rfqs/{id}:close.
 func (e *Endpoints) CloseRfq(ctx context.Context, req *gen.RfqClosing, params gen.CloseRfqParams) (gen.CloseRfqRes, error) {
 	r, err := e.endRFQ(ctx, params.ID, etag.IfMatch(params.IfMatch), rfqClosing, req.Reason)
+	if err != nil {
+		return nil, err
+	}
+	return &gen.AwardRfqOKHeaders{ETag: gen.NewOptString(etag.Format(r.Version)), Response: rfqToAPI(r)}, nil
+}
+
+// WithdrawRfqAward implements POST /v1/rfqs/{id}:withdrawAward.
+func (e *Endpoints) WithdrawRfqAward(ctx context.Context, req *gen.RfqAwardWithdrawal, params gen.WithdrawRfqAwardParams) (gen.WithdrawRfqAwardRes, error) {
+	r, err := e.withdrawAward(ctx, params.ID, etag.IfMatch(params.IfMatch), req.Reason)
 	if err != nil {
 		return nil, err
 	}

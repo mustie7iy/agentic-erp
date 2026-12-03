@@ -2177,6 +2177,20 @@ T82h), the RFQ moves from `awarded` to `order_cancelled`, only once that
 order is cancelled (`rfq_lifecycle`), keeping `purchase_order_id` and its
 award reason (`rfq_awarded_to_one_document` and `rfq_award_reason_check`
 widened to it), and stays so.
+An award is withdrawn (migration 000549, T82j, ADR-0069 As built):
+`rfq_award_withdrawal` keeps each withdrawn award, insert-only
+(`rfq_award_withdrawal_kept`): the RFQ, the quotation that had won,
+exactly one of the contract and the order it created
+(`rfq_award_withdrawal_one_document`), each withdrawn once, the award's
+reason and the withdrawal's (`rfq_award_withdrawal_reason_check`: not
+blank, at most 500 characters), `withdrawn_at` and `withdrawn_by`. Trigger
+`rfq_award_withdrawal_of_award` takes one only naming the RFQ's award as
+it stands, once its document is cancelled. A quotation's outcome is then
+undone, back to `recorded` (`supplier_quotation_outcome`, which now also
+holds the published check `supplier_quotation_outcome_of_published`
+held), and the RFQ moves from `awarded` back to `published`, without its
+document and award reason, only after both (`rfq_lifecycle`,
+`rfq_award_withdrawn`).
 
 A contract has a kind (migration 000301, T83a, ADR-0070 §1): `contract`,
 the default, or `scheduling_agreement`, given when it is created and kept
