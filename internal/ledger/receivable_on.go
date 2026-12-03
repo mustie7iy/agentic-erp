@@ -52,7 +52,9 @@ func (OpenItems) ReceivableOn(ctx context.Context, legalEntity uuid.UUID, custom
 
 // receivableOpenOn keeps the lines open on the date $3: not cleared by a
 // clearing dated on or before it, and not of an entry reversed, or of a
-// reversal posted, on or before it.
+// reversal posted, on or before it. ReceivableLine.OpenOn applies the same
+// rule to a line read with the day it was closed (T75p): a change here is
+// a change there, which TestReceivableHistory holds equal.
 const receivableOpenOn = `NOT EXISTS (SELECT FROM ledger.clearing_item c
 				JOIN ledger.clearing k ON k.tenant_id = c.tenant_id AND k.id = c.clearing_id
 			WHERE c.tenant_id = l.tenant_id AND c.fiscal_year = l.fiscal_year AND c.journal_entry_id = l.journal_entry_id AND c.line_no = l.line_no

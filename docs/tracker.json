@@ -1156,9 +1156,16 @@
         "c": []
        },
        {
+        "s": "D",
+        "t": "An AR accountant reads a customer's account statement in a company over a period: per document currency the balance brought forward (the items open the day before), the period's debits and credits and the closing balance (the items open on its last day), each beside its figure in the company's currency, and the period's lines by posting date, each still open with its net due date and each closed with its clearing's entry",
+        "r": "T75p · docs/design/adr/0063-accounts-receivable.md As built T75p · migration 000554 (ledger.reversal_by_reversal_entry) · GET /v1/customer-account-statement · receivables.invoice.read · internal/receivables/account_statement.go · ledger.OpenItems.ReceivableHistory, ReceivableLine.OpenOn (internal/ledger/receivable_statement.go) · TestAccountStatement, TestAccountStatementAcrossCurrencies, TestAccountStatementReversalBeforeItsOriginal, TestAccountStatementPages, TestReceivableHistory, TestCustomerAccountStatementBudget · walkthrough step_incoming_payment",
+        "src": "split:T75b · adr:ADR-0063",
+        "c": []
+       },
+       {
         "s": "T",
-        "t": "later: customer open item variants: reversal through the document, changing or cancelling a draft, parked invoices and approval, the customer account statement, down payments received, attachments and custom fields, sending e-invoices, taking customer open items over from SAP (after 1 December 2026: depth phase, not to be picked up before)",
-        "r": "docs/design/plan-breadth-week1.md §T75b, Later · invoices created by billing are T79b (docs/design/plan-breadth-week2.md §T79b), as that paragraph says of week 2",
+        "t": "later: customer open item variants: reversal through the document, changing or cancelling a draft, parked invoices and approval, the customer account statement sent to the customer as a document (PDF or e-mail, none for the pilot, PO 2026-11-04), a balance confirmation with the customer's reply, statements for a group of customers or a head office, interest on the statement, down payments received, attachments and custom fields, sending e-invoices, taking customer open items over from SAP (after 1 December 2026: depth phase, not to be picked up before)",
+        "r": "docs/design/plan-breadth-week1.md §T75b, Later · invoices created by billing are T79b (docs/design/plan-breadth-week2.md §T79b), as that paragraph says of week 2 · the statement as a read is T75p (ADR-0063 As built T75p)",
         "src": "po:2026-11-10 · design:03 §3.16",
         "c": []
        }
@@ -5657,6 +5664,13 @@
        },
        {
         "s": "T",
+        "t": "Segregation-of-duties rules on sales.price.read or .write carried over to sales.customer_sales_data.read or .write: migration 000394 copied the grants but not the rules, so a person barred by a rule on sales.price.write could set up customer sales data from the day it shipped; copy the rules in force (as 000555 does for grc.control.sign_off) or record the gap as accepted by the product owner",
+        "r": "db/migrations/000394 · ADR-0067 As built (customer sales data under its own permission) · ADR-0078 As built T98e (rules copied) · internal/platform/authz barredBy",
+        "src": "review:T98e",
+        "c": []
+       },
+       {
+        "s": "T",
         "t": "later: price determination variants: prices per price list type or sales organization, surcharges and freight, minimum prices and manual price approval, currency conversion of a price, repricing a document, mass changes and price uploads, prices taken over from SAP (after 1 December 2026: depth phase, not to be picked up before)",
         "r": "docs/design/plan-breadth-week2.md §T80a, Later",
         "src": "po:2026-11-10 · design:03 §3.16",
@@ -7763,10 +7777,17 @@
         "c": []
        },
        {
-        "s": "T",
-        "t": "Signing off a control and withdrawing a sign-off take a permission of their own (grc.control.sign_off) instead of grc.control.write held by the control's owner: the permission in the catalogue and the role templates, the two operations' x-permission, a migration granting it where grc.control.write is held today, the walkthrough's owner given it (a later slice, approved by the product owner on 1 December 2026; not built in batch 106F)",
-        "r": "ADR-0078 §14 and As built T98d (the owner signs with grc.control.write) · POST /v1/controls/{id}/sign-offs · POST /v1/controls/{id}/sign-offs/{sign_off_id}:withdraw",
+        "s": "D",
+        "t": "Signing off a control and withdrawing a sign-off take a permission of their own (grc.control.sign_off) instead of grc.control.write held by the control's owner: the permission in the catalogue (no role template exists; a new tenant's administrator holds every permission), the two operations' x-permission, a migration granting it where grc.control.write is held today, the walkthrough's owner given it; still only the owner signs, never an agent (a later slice, approved by the product owner on 1 December 2026)",
+        "r": "T98e · ADR-0078 §14 and As built T98e · db/migrations/000555 · grc.control.sign_off · POST /v1/controls/{id}/sign-offs · POST /v1/controls/{id}/sign-offs/{sign_off_id}:withdraw · walkthrough step_controls",
         "src": "po:2026-12-01",
+        "c": []
+       },
+       {
+        "s": "T",
+        "t": "A rollback of migration 000555 (or 000394) deletes the segregation-of-duties rules a tenant made on the new permission after the up, so a person a rule on grc.control.sign_off alone barred can sign off again under the previous release, which checks grc.control.write: the down should refuse while such a rule exists or carry it back onto the old permission",
+        "r": "db/migrations/000555_control_sign_off_permission.down.sql · db/migrations/000394_customer_sales_data_permission.down.sql · ADR-0078 As built T98e · 06 §6.4",
+        "src": "review:batch107",
         "c": []
        },
        {
@@ -7819,8 +7840,15 @@
         "c": []
        },
        {
+        "s": "D",
+        "t": "A risk owner rates a risk before its controls (inherent) and after them (residual) on the register's scale, likelihood and impact from 1 to 5: the rating a risk carried becomes its inherent one, the residual is empty until rated and never above the inherent in likelihood or impact (refused whichever moves); the read, the list (ordered and filtered by either score), the audit record (before and after) and RiskChanged show both, and the risk agent names which rating it proposes",
+        "r": "T98f · docs/design/adr/0078-controls-and-risks.md §15 and As built T98f · migrations 000552, 000553 · grc.risk.residual_likelihood, residual_impact · grc.risk_rating.kind · POST /v1/risks/{id}/ratings kind · GET /v1/risks order_by, score_min, residual_score_min · grc.residual_above_inherent · pagination.Sort.Parse · internal/riskagent · walkthrough step_risks · TestResidualRating, TestResidualAboveInherentRefused, TestRegisterByResidual, TestRiskResidualRules, TestRiskRatingsBecomeInherent, TestRiskResidualDownRefused",
+        "src": "split:T98c · adr:ADR-0078",
+        "c": []
+       },
+       {
         "s": "T",
-        "t": "later: risk register variants: risk assessments on a schedule, inherent and residual ratings, key risk indicators from governed metrics, treatment plans and their tasks, risk appetite and thresholds, a heat map, risks per company (after 1 December 2026: depth phase, not to be picked up before)",
+        "t": "later: risk register variants: risk assessments on a schedule, key risk indicators from governed metrics, treatment plans and their tasks, risk appetite and thresholds, a heat map, risks per company (after 1 December 2026: depth phase, not to be picked up before)",
         "r": "docs/design/plan-breadth-week3.md §T98c, Later",
         "src": "po:2026-11-10 · design:01 §1.2",
         "c": []
@@ -14021,6 +14049,13 @@
       "t": "The weekly shuffle job runs in the race jobs' shards (scripts/ci-shards.sh's plan, checked first; one job per shard with the race jobs' 60-minute limit; the walkthrough once by ONCE): in one job the suite three times shuffled was stopped by its 120 minutes with 42 of 180 packages done and no test failed (manual run 46734386661 on main 1f4438a33). Every tool the workflows download with curl (ci.yml, weekly.yml, release.yml) retries (--retry 3 --retry-all-errors, the Temporal CLI's installer saved to a file before it runs): main's run 46664725912 failed release-scripts once on an HTTP error from git-cliff's download",
       "r": ".github/workflows/weekly.yml · .github/workflows/ci.yml · .github/workflows/release.yml · scripts/test-ci-shards.sh · 06 §6.5",
       "src": "ci:batch107 · review:batch107",
+      "c": []
+     },
+     {
+      "s": "D",
+      "t": "The Temporal CLI CI installs for the workflow tests is pinned (1.10.1, the version the unpinned installer resolved on 2 Dec 2026) and checked by SHA-256 from the release's checksums.txt before it is installed (scripts/install-temporal-cli.sh, linux/amd64 and darwin/arm64), instead of piping https://temporal.download/cli.sh into sh; a download piped into a shell in a workflow, script or the Makefile fails internal/layout's TestNoPipedInstallers",
+      "r": "scripts/install-temporal-cli.sh · .github/workflows/ci.yml · .github/workflows/weekly.yml · internal/layout/installers_test.go · 06 §6.5",
+      "src": "po:2026-12-02",
       "c": []
      }
     ]
