@@ -7,7 +7,7 @@ management context and the slices T99a, T99b and T100a to T100c
 it built under "As built". T99a builds §1 to §4; §5 states the security
 posture the product owner gave, which the later slices build to; T99b
 builds §6 to §8, T100a §9 and §10, T100b §11, T100c §12; V494 (product
-owner, 2026-12-02) adds §13.
+owner, 2026-12-02) adds §13, and V493 the packs' periods of §2.
 
 ## Context
 
@@ -84,10 +84,19 @@ asks for: a rule posts nothing, but it decides which years a later run
 may archive or erase, and an erasure cannot be undone (product owner,
 2026-11-13, security posture; T99a first built tier 2). The
 rules change only through a change request and its approval, as every
-setting does. No rule is shipped or defaulted for any jurisdiction, in
-the product or in a country pack (the product owner's answer to
-question 3, 2026-11-12): a company without a rule for a kind has nothing
-of that kind past retention.
+setting does. No rule was shipped for any jurisdiction in the first
+version (the product owner's answer to question 3, 2026-11-12). V493
+(product owner's list, 2026-12-02) supersedes that for country packs: a
+pack may suggest a period per kind with the law it rests on
+(`retention.yaml`, each rule's `source`), shipped unsigned until a legal
+specialist confirms it, and applying the pack through its change request
+takes the period as the company's rule where the company has none of its
+own for the kind; one it set itself is kept, with a note for the
+reviewers (ADR-0048's three-way merge). The rule then changes as any
+rule does, longer or shorter, at tier 3. Nothing is defaulted outside a
+pack's application: a company without a rule for a kind has nothing of
+that kind past retention. No pack suggests a period for `personal_data`,
+whose deletion runs only under a rule the tenant set (§5).
 
 ### 3. The retention status
 
@@ -556,6 +565,21 @@ a whole tenant at offboarding (ADR-0021) is not held either (Questions).
     and access to all companies, and are human-only; a run needs a
     reason, kept in its audit record.
 
+## Defaults chosen in V493 (for the product owner's digest)
+
+27. The packs suggest a period for journal entries only: Canada six
+    years (Income Tax Act s. 230(4)(b), (4.1); Excise Tax Act s. 286(3)),
+    the UAE seven (Corporate Tax Decree-Law Article 56(1), the longest
+    general period, which applies notwithstanding the Tax Procedures
+    Law's five); none for personal data.
+28. A pack's period becomes a company's rule only when the pack is
+    applied through its change request, where the company has no rule of
+    its own for the kind, and carries its source; nothing is read from a
+    pack at run time.
+29. Canada 2026.14 and UAE 2026.11 ship unsigned (LEGAL-PENDING-V493.md
+    in each pack directory); 2026.13 and 2026.10 stay the latest signed
+    versions.
+
 ## Defaults chosen in V494 (for the product owner's digest)
 
 24. A hold covers a partner or a company's fiscal year, the units the
@@ -574,6 +598,12 @@ None for the product owner from T99a: questions 2 and 3 of the plan were
 answered on 2026-11-12. Which periods Canadian and UAE law require stays a
 question for the legal specialists before any period is shipped (plan,
 "Later").
+
+From V493: the periods wait for a legal specialist (the questions in
+`packs/ca/LEGAL-PENDING-V493.md` and `packs/ae/LEGAL-PENDING-V493.md`),
+among them whether a Canadian corporation's general ledger must be kept
+until two years after its dissolution (Income Tax Regulations
+s. 5800(1)(a)), which a period in whole years cannot state.
 
 From V494: a tenant's erasure at offboarding (ADR-0021) does not wait for
 a legal hold. Making it wait would change what the operator may do with a
@@ -769,3 +799,26 @@ leaving tenant's data, a security posture the product owner decides.
   `TestLegalHoldDatabaseFailures`; walkthrough `step_retention`
   (retention_hold) and `privacy_delete`.
 - Decided by default: 24 to 26 above.
+
+### V493 Retention periods in the country packs (no migration)
+
+- `config.RetentionRule.source` (optional, more than white space, at
+  most 1,000 characters; `config.CheckRetentionRules`, shared with the
+  packs); a change of it is tier 3 as the rule is.
+- `countrypack`: the optional file `retention.yaml` (`Pack.Retention`),
+  each period checked as a rule is and refused without its source;
+  `Apply` merges the periods into `companies[].retention[]` by kind
+  (`merge3`), the merged rules owning their years (`ownYears`).
+- Packs `ca/2026.14` (6 years) and `ae/2026.11` (7 years): the previous
+  version plus `retention.yaml` and the sources, unsigned;
+  `LEGAL-PENDING-V493.md` beside each country's versions.
+- API: `retention` and `contents.retention_rules` on `CountryPack`
+  (`CountryPackRetention`), `source` on `RetentionStatus`; no new
+  operation.
+- Tests: `TestRetentionPacks`, `TestRetentionApplied`,
+  `TestRetentionValidated` (countrypack), `TestCountryPackRetention`
+  (configuration), `TestRetentionStatusSource` (records),
+  `TestRetentionRuleString` and the source cases of
+  `TestRetentionRulesValid` (config); walkthrough `step_retention`
+  (retention_pack) and `step_uae`.
+- Decided by default: 27 to 29 above.

@@ -86119,9 +86119,17 @@ func (s *CountryPack) encodeFields(e *jx.Encoder) {
 		e.FieldStart("contents")
 		s.Contents.Encode(e)
 	}
+	{
+		e.FieldStart("retention")
+		e.ArrStart()
+		for _, elem := range s.Retention {
+			elem.Encode(e)
+		}
+		e.ArrEnd()
+	}
 }
 
-var jsonFieldsNameOfCountryPack = [9]string{
+var jsonFieldsNameOfCountryPack = [10]string{
 	0: "country",
 	1: "version",
 	2: "name",
@@ -86131,6 +86139,7 @@ var jsonFieldsNameOfCountryPack = [9]string{
 	6: "sign_off",
 	7: "sources",
 	8: "contents",
+	9: "retention",
 }
 
 // Decode decodes CountryPack from json.
@@ -86252,6 +86261,24 @@ func (s *CountryPack) Decode(d *jx.Decoder) error {
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"contents\"")
 			}
+		case "retention":
+			requiredBitSet[1] |= 1 << 1
+			if err := func() error {
+				s.Retention = make([]CountryPackRetention, 0)
+				if err := d.Arr(func(d *jx.Decoder) error {
+					var elem CountryPackRetention
+					if err := elem.Decode(d); err != nil {
+						return err
+					}
+					s.Retention = append(s.Retention, elem)
+					return nil
+				}); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"retention\"")
+			}
 		default:
 			return d.Skip()
 		}
@@ -86263,7 +86290,7 @@ func (s *CountryPack) Decode(d *jx.Decoder) error {
 	var failures []validate.FieldError
 	for i, mask := range [2]uint8{
 		0b10111111,
-		0b00000001,
+		0b00000011,
 	} {
 		if result := (requiredBitSet[i] & mask) ^ mask; result != 0 {
 			// Mask only required fields and check equality to mask using XOR.
@@ -86536,14 +86563,19 @@ func (s *CountryPackContents) encodeFields(e *jx.Encoder) {
 		e.FieldStart("payment_terms")
 		e.Int32(s.PaymentTerms)
 	}
+	{
+		e.FieldStart("retention_rules")
+		e.Int32(s.RetentionRules)
+	}
 }
 
-var jsonFieldsNameOfCountryPackContents = [5]string{
+var jsonFieldsNameOfCountryPackContents = [6]string{
 	0: "accounts",
 	1: "tax_codes",
 	2: "holidays",
 	3: "number_ranges",
 	4: "payment_terms",
+	5: "retention_rules",
 }
 
 // Decode decodes CountryPackContents from json.
@@ -86615,6 +86647,18 @@ func (s *CountryPackContents) Decode(d *jx.Decoder) error {
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"payment_terms\"")
 			}
+		case "retention_rules":
+			requiredBitSet[0] |= 1 << 5
+			if err := func() error {
+				v, err := d.Int32()
+				s.RetentionRules = int32(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"retention_rules\"")
+			}
 		default:
 			return d.Skip()
 		}
@@ -86625,7 +86669,7 @@ func (s *CountryPackContents) Decode(d *jx.Decoder) error {
 	// Validate required fields.
 	var failures []validate.FieldError
 	for i, mask := range [1]uint8{
-		0b00011111,
+		0b00111111,
 	} {
 		if result := (requiredBitSet[i] & mask) ^ mask; result != 0 {
 			// Mask only required fields and check equality to mask using XOR.
@@ -86790,6 +86834,136 @@ func (s *CountryPackPage) MarshalJSON() ([]byte, error) {
 
 // UnmarshalJSON implements stdjson.Unmarshaler.
 func (s *CountryPackPage) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode implements json.Marshaler.
+func (s *CountryPackRetention) Encode(e *jx.Encoder) {
+	e.ObjStart()
+	s.encodeFields(e)
+	e.ObjEnd()
+}
+
+// encodeFields encodes fields.
+func (s *CountryPackRetention) encodeFields(e *jx.Encoder) {
+	{
+		e.FieldStart("kind")
+		e.Str(s.Kind)
+	}
+	{
+		e.FieldStart("years")
+		e.Int32(s.Years)
+	}
+	{
+		e.FieldStart("source")
+		e.Str(s.Source)
+	}
+}
+
+var jsonFieldsNameOfCountryPackRetention = [3]string{
+	0: "kind",
+	1: "years",
+	2: "source",
+}
+
+// Decode decodes CountryPackRetention from json.
+func (s *CountryPackRetention) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode CountryPackRetention to nil")
+	}
+	var requiredBitSet [1]uint8
+
+	if err := d.ObjBytes(func(d *jx.Decoder, k []byte) error {
+		switch string(k) {
+		case "kind":
+			requiredBitSet[0] |= 1 << 0
+			if err := func() error {
+				v, err := d.Str()
+				s.Kind = string(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"kind\"")
+			}
+		case "years":
+			requiredBitSet[0] |= 1 << 1
+			if err := func() error {
+				v, err := d.Int32()
+				s.Years = int32(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"years\"")
+			}
+		case "source":
+			requiredBitSet[0] |= 1 << 2
+			if err := func() error {
+				v, err := d.Str()
+				s.Source = string(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"source\"")
+			}
+		default:
+			return d.Skip()
+		}
+		return nil
+	}); err != nil {
+		return errors.Wrap(err, "decode CountryPackRetention")
+	}
+	// Validate required fields.
+	var failures []validate.FieldError
+	for i, mask := range [1]uint8{
+		0b00000111,
+	} {
+		if result := (requiredBitSet[i] & mask) ^ mask; result != 0 {
+			// Mask only required fields and check equality to mask using XOR.
+			//
+			// If XOR result is not zero, result is not equal to expected, so some fields are missed.
+			// Bits of fields which would be set are actually bits of missed fields.
+			missed := bits.OnesCount8(result)
+			for bitN := 0; bitN < missed; bitN++ {
+				bitIdx := bits.TrailingZeros8(result)
+				fieldIdx := i*8 + bitIdx
+				var name string
+				if fieldIdx < len(jsonFieldsNameOfCountryPackRetention) {
+					name = jsonFieldsNameOfCountryPackRetention[fieldIdx]
+				} else {
+					name = strconv.Itoa(fieldIdx)
+				}
+				failures = append(failures, validate.FieldError{
+					Name:  name,
+					Error: validate.ErrFieldRequired,
+				})
+				// Reset bit.
+				result &^= 1 << bitIdx
+			}
+		}
+	}
+	if len(failures) > 0 {
+		return &validate.Error{Fields: failures}
+	}
+
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s *CountryPackRetention) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *CountryPackRetention) UnmarshalJSON(data []byte) error {
 	d := jx.DecodeBytes(data)
 	return s.Decode(d)
 }
@@ -292235,6 +292409,12 @@ func (s *RetentionStatus) encodeFields(e *jx.Encoder) {
 		}
 	}
 	{
+		if s.Source.Set {
+			e.FieldStart("source")
+			s.Source.Encode(e)
+		}
+	}
+	{
 		e.FieldStart("configuration_version")
 		e.Int32(s.ConfigurationVersion)
 	}
@@ -292260,18 +292440,19 @@ func (s *RetentionStatus) encodeFields(e *jx.Encoder) {
 	}
 }
 
-var jsonFieldsNameOfRetentionStatus = [11]string{
+var jsonFieldsNameOfRetentionStatus = [12]string{
 	0:  "legal_entity_id",
 	1:  "company_code",
 	2:  "company_name",
 	3:  "document_kind",
 	4:  "has_rule",
 	5:  "retention_years",
-	6:  "configuration_version",
-	7:  "as_of",
-	8:  "year_count",
-	9:  "past_retention_count",
-	10: "years",
+	6:  "source",
+	7:  "configuration_version",
+	8:  "as_of",
+	9:  "year_count",
+	10: "past_retention_count",
+	11: "years",
 }
 
 // Decode decodes RetentionStatus from json.
@@ -292353,8 +292534,18 @@ func (s *RetentionStatus) Decode(d *jx.Decoder) error {
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"retention_years\"")
 			}
+		case "source":
+			if err := func() error {
+				s.Source.Reset()
+				if err := s.Source.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"source\"")
+			}
 		case "configuration_version":
-			requiredBitSet[0] |= 1 << 6
+			requiredBitSet[0] |= 1 << 7
 			if err := func() error {
 				v, err := d.Int32()
 				s.ConfigurationVersion = int32(v)
@@ -292366,7 +292557,7 @@ func (s *RetentionStatus) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"configuration_version\"")
 			}
 		case "as_of":
-			requiredBitSet[0] |= 1 << 7
+			requiredBitSet[1] |= 1 << 0
 			if err := func() error {
 				v, err := json.DecodeDate(d)
 				s.AsOf = v
@@ -292378,7 +292569,7 @@ func (s *RetentionStatus) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"as_of\"")
 			}
 		case "year_count":
-			requiredBitSet[1] |= 1 << 0
+			requiredBitSet[1] |= 1 << 1
 			if err := func() error {
 				v, err := d.Int32()
 				s.YearCount = int32(v)
@@ -292390,7 +292581,7 @@ func (s *RetentionStatus) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"year_count\"")
 			}
 		case "past_retention_count":
-			requiredBitSet[1] |= 1 << 1
+			requiredBitSet[1] |= 1 << 2
 			if err := func() error {
 				v, err := d.Int32()
 				s.PastRetentionCount = int32(v)
@@ -292402,7 +292593,7 @@ func (s *RetentionStatus) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"past_retention_count\"")
 			}
 		case "years":
-			requiredBitSet[1] |= 1 << 2
+			requiredBitSet[1] |= 1 << 3
 			if err := func() error {
 				s.Years = make([]RetentionYear, 0)
 				if err := d.Arr(func(d *jx.Decoder) error {
@@ -292429,8 +292620,8 @@ func (s *RetentionStatus) Decode(d *jx.Decoder) error {
 	// Validate required fields.
 	var failures []validate.FieldError
 	for i, mask := range [2]uint8{
-		0b11011111,
-		0b00000111,
+		0b10011111,
+		0b00001111,
 	} {
 		if result := (requiredBitSet[i] & mask) ^ mask; result != 0 {
 			// Mask only required fields and check equality to mask using XOR.

@@ -2560,7 +2560,7 @@ paths:
       tags:
         - configuration
       summary: List country packs
-      description: "The released country packs in the image (ADR-0048): each country's versions with the hash they were released with, the tax specialist's sign-off and the legal sources they rest on. The same for every tenant. Ordered by country, then version."
+      description: "The released country packs in the image (ADR-0048): each country's versions with the hash they were released with, the tax specialist's sign-off and the legal sources they rest on, and the retention periods they suggest, each with its own legal source (`retention`, ADR-0079 §2, V493). The same for every tenant. Ordered by country, then version."
       x-permission: config.change.read
       x-problem-codes:
         - request.invalid_page_size
@@ -22135,7 +22135,7 @@ paths:
       tags:
         - records
       summary: Read which fiscal years of a document kind are past retention
-      description: "The retention status of a company's documents of one kind (ADR-0079 §2-§4, T99a): each fiscal year set up for the company, the earliest first, with its first and last day, the date its retention ends and whether it is past retention on the company's date today (`as_of`, in its time zone). The rule is the company's in the active configuration version (`companies[].retention[]`, set and changed only through the configuration's change requests and their approval): its `years`, a whole number from 0 to 99, are kept after the fiscal year's last day, so retention ends that many years later on the same day (the last day of February for a year ending on 29 February when the later year has none), and a year is past retention from the day after. No rule is shipped or defaulted for any jurisdiction: a company without a rule for the kind has nothing past retention (`has_rule` false, `retention_years` and each year's `retention_ends` absent). Document kinds: `journal_entry` (the company's journal entries) and `personal_data` (the personal data it holds); another is refused (422 `request.validation_failed`, naming `document_kind`). Whether a year is past retention says only that its documents may be archived or erased by a later step; nothing is archived, changed or removed here. `archived` says whether a completed archiving run holds the year's documents of the kind (`createArchivingRun`, T99b), `legal_hold` whether an active legal hold covers the year (`createLegalHold`, V494). `year_count` and `past_retention_count` are the totals of the years listed. A tenant without a configuration is answered 409 `config.not_bootstrapped`. A legal entity the caller cannot act in is 404, as one that does not exist."
+      description: "The retention status of a company's documents of one kind (ADR-0079 §2-§4, T99a): each fiscal year set up for the company, the earliest first, with its first and last day, the date its retention ends and whether it is past retention on the company's date today (`as_of`, in its time zone). The rule is the company's in the active configuration version (`companies[].retention[]`, set and changed only through the configuration's change requests and their approval): its `years`, a whole number from 0 to 99, are kept after the fiscal year's last day, so retention ends that many years later on the same day (the last day of February for a year ending on 29 February when the later year has none), and a year is past retention from the day after. A country pack may suggest a period with the law it rests on (`listCountryPacks`, `retention`; V493): applying the pack through its change request takes it as the company's rule where the company has none of its own, and `source` then names that law; nothing is defaulted otherwise, and a company without a rule for the kind has nothing past retention (`has_rule` false, `retention_years`, `source` and each year's `retention_ends` absent). Document kinds: `journal_entry` (the company's journal entries) and `personal_data` (the personal data it holds); another is refused (422 `request.validation_failed`, naming `document_kind`). Whether a year is past retention says only that its documents may be archived or erased by a later step; nothing is archived, changed or removed here. `archived` says whether a completed archiving run holds the year's documents of the kind (`createArchivingRun`, T99b), `legal_hold` whether an active legal hold covers the year (`createLegalHold`, V494). `year_count` and `past_retention_count` are the totals of the years listed. A tenant without a configuration is answered 409 `config.not_bootstrapped`. A legal entity the caller cannot act in is 404, as one that does not exist."
       x-permission: records.retention.read
       x-problem-codes:
         - config.not_bootstrapped
@@ -48542,7 +48542,7 @@ components:
           message: "conflict: changed both here and in the pack; kept as here, the pack has {Date:2026-12-25 Name:Christmas}"
     CountryPack:
       type: object
-      description: "A released country pack version (ADR-0048): a country's chart of accounts, tax codes, holidays, number ranges and payment terms, with the legal sources they rest on. Released versions never change."
+      description: "A released country pack version (ADR-0048): a country's chart of accounts, tax codes, holidays, number ranges, payment terms and retention periods, with the legal sources they rest on. Released versions never change."
       required:
         - country
         - version
@@ -48552,6 +48552,7 @@ components:
         - signed_off
         - sources
         - contents
+        - retention
       properties:
         country:
           type: string
@@ -48595,6 +48596,12 @@ components:
           $ref: "#/components/schemas/CountryPackContents"
           description: How many settings of each kind the pack has.
           readOnly: true
+        retention:
+          type: array
+          items:
+            $ref: "#/components/schemas/CountryPackRetention"
+          description: "The retention periods the pack suggests, by document kind, each with the law it rests on (ADR-0079 §2, V493); empty for a pack without any. Applying the pack takes a period as the company's retention rule for the kind (`companies[].retention[]`) where the company has none of its own; one it set itself is kept, with a note for the reviewers. The rule changes later as any retention rule does, through a change request at tier 3."
+          readOnly: true
       examples:
         - country: CA
           version: "2026.1"
@@ -48615,6 +48622,39 @@ components:
             holidays: 11
             number_ranges: 4
             payment_terms: 3
+            retention_rules: 1
+          retention:
+            - kind: journal_entry
+              years: 6
+              source: "Income Tax Act, R.S.C. 1985, c. 1 (5th Supp.), s. 230(4)(b) and (4.1); Excise Tax Act, R.S.C. 1985, c. E-15, s. 286(3): six years from the end of the year the records relate to"
+    CountryPackRetention:
+      type: object
+      description: "A retention period a country pack suggests (ADR-0079 §2, V493): how many whole years a document of the kind is kept after its fiscal year's last day, and the law that requires it."
+      required:
+        - kind
+        - years
+        - source
+      properties:
+        kind:
+          type: string
+          description: "The kind of document. Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1."
+          x-extensible-enum: [journal_entry, personal_data]
+          readOnly: true
+        years:
+          type: integer
+          format: int32
+          description: The whole years kept after the fiscal year's last day.
+          minimum: 0
+          maximum: 99
+          readOnly: true
+        source:
+          type: string
+          description: The law, regulation or authority publication the period rests on, with its section.
+          readOnly: true
+      examples:
+        - kind: journal_entry
+          years: 7
+          source: "Federal Decree-Law No. 47 of 2022 on the Taxation of Corporations and Businesses, Article 56(1): seven years following the end of the Tax Period the records relate to"
     CountryPackSignOff:
       type: object
       description: The tax specialist who reviewed a country pack, and when.
@@ -48666,6 +48706,7 @@ components:
         - holidays
         - number_ranges
         - payment_terms
+        - retention_rules
       properties:
         accounts:
           type: integer
@@ -48697,12 +48738,19 @@ components:
           description: Payment terms.
           minimum: 0
           readOnly: true
+        retention_rules:
+          type: integer
+          format: int32
+          description: Retention periods, one per document kind.
+          minimum: 0
+          readOnly: true
       examples:
         - accounts: 42
           tax_codes: 6
           holidays: 11
           number_ranges: 4
           payment_terms: 3
+          retention_rules: 1
     CountryPackPage:
       type: object
       description: One page of country packs.
@@ -48736,6 +48784,8 @@ components:
                 holidays: 11
                 number_ranges: 4
                 payment_terms: 3
+                retention_rules: 0
+              retention: []
     CountryPackApplication:
       type: object
       description: "Apply a country pack version to a company: the change request it creates."
@@ -75360,6 +75410,7 @@ components:
           x-extensible-enum: [journal_entry, personal_data]
         has_rule: {type: boolean, description: "Whether the company has a retention rule for the kind in the active configuration version; without one nothing is past retention."}
         retention_years: {type: integer, format: int32, description: "The years the rule keeps a document after its fiscal year's last day, 0 to 99; absent without a rule."}
+        source: {type: string, description: "The law the rule's period rests on, as the country pack that suggested it gives it (`listCountryPacks`, `retention`; V493); absent for a rule without one, such as one the tenant set itself."}
         configuration_version: {type: integer, format: int32, description: "The number of the active configuration version the rule was read from (`GET /v1/config-versions`)."}
         as_of: {type: string, format: date, description: "The company's date today in its time zone, by which a year is past retention."}
         year_count: {type: integer, format: int32, description: "How many fiscal years are listed."}
@@ -75408,6 +75459,11 @@ components:
         legal_entity_id: {type: string, format: uuid, description: "The company whose fiscal year is held (scope `fiscal_year` only)."}
         fiscal_year: {type: integer, format: int32, minimum: 1900, maximum: 9999, description: "The fiscal year held, one set up for the company (scope `fiscal_year` only)."}
         reason: {type: string, minLength: 1, maxLength: 2000, description: "Why the hold is placed: the audit, dispute or litigation."}
+      examples:
+        - scope: fiscal_year
+          legal_entity_id: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d01"
+          fiscal_year: 2025
+          reason: CRA audit of the 2025 returns
     LegalHold:
       description: "A legal hold (records, ADR-0079 §13, V494): a business partner, or a fiscal year of a company, kept from deletion and archiving while it is active."
       allOf:
@@ -75463,6 +75519,25 @@ components:
           items: {$ref: "#/components/schemas/LegalHold"}
           description: The legal holds on this page.
         next_page_token: {type: string, maxLength: 2048, description: "Opaque cursor for the next page; absent on the last page."}
+      examples:
+        - items:
+            - id: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d96"
+              version: 2
+              created_at: "2026-12-01T10:00:00Z"
+              created_by: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d09"
+              updated_at: "2026-12-02T15:30:00Z"
+              updated_by: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d09"
+              scope: business_partner
+              partner_id: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d40"
+              partner_number: BP10000042
+              partner_name: Ivy Moreau
+              reason: Fee dispute raised by the consultant
+              status: released
+              created_by_name: Petra Privacy Officer
+              released_at: "2026-12-02T15:30:00Z"
+              released_by: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d09"
+              released_by_name: Petra Privacy Officer
+              release_reason: Fee dispute settled
     ArchivingRunCreate:
       type: object
       description: "An archiving run to start (ADR-0079 §6): a company, a document kind and a fiscal year past retention."

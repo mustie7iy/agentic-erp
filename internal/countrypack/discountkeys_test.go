@@ -134,22 +134,16 @@ func adoptsDiscountKeys(t *testing.T, lib *Library, prev, next *Pack, currencyCo
 
 // Canada 2026.13 is 2026.12 plus the accounts and keys of cash discounts
 // granted and supplier rebates, under the same sign-off. It is the latest
-// Canada pack, after 2026.12 and 2026.1 by number, not by text.
+// signed-off Canada pack (2026.14, unsigned, follows it: TestRetentionPacks).
 func TestCanadaPack2026_13(t *testing.T) {
 	lib, prev, next := discountKeysOnly(t, "CA", "2026.12", "2026.13")
 	adoptsDiscountKeys(t, lib, prev, next, "CAD")
-	if got := lib.Latest("CA"); got != next {
-		t.Errorf("Latest(CA): got %s, want %s", got.Dir(), next.Dir())
-	}
 }
 
 // UAE 2026.10 is 2026.9 plus the accounts and keys of cash discounts
 // granted and supplier rebates, under the same sign-off. It is the latest
-// UAE pack, after 2026.9 and 2026.1 by number, not by text.
+// signed-off UAE pack (2026.11, unsigned, follows it: TestRetentionPacks).
 func TestUAEPack2026_10(t *testing.T) {
 	lib, prev, next := discountKeysOnly(t, "AE", "2026.9", "2026.10")
 	adoptsDiscountKeys(t, lib, prev, next, "AED")
-	if got := lib.Latest("AE"); got != next {
-		t.Errorf("Latest(AE): got %s, want %s", got.Dir(), next.Dir())
-	}
 }

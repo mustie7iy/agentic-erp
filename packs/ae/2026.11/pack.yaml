@@ -1,0 +1,41 @@
+# United Arab Emirates (ADR-0048, V493). 2026.11 is 2026.10 plus
+# retention.yaml: the period UAE law requires a taxable person to keep its
+# records, as the default of the companies' retention rule for journal
+# entries (ADR-0079 §2, product owner's list of 2026-12-02). Every other
+# file is 2026.10's byte for byte. It carries no sign_off: no legal
+# specialist has confirmed the period (packs/ae/LEGAL-PENDING-V493.md),
+# so production refuses to apply it and 2026.10 stays the latest
+# signed-off version. The source added last was read on 2026-12-03 from
+# the Ministry of Finance's English translation of the Decree-Law as
+# issued in 2022; its later amendments were not read.
+#
+# The sources below are those ADR-0049 records with a link, cited from its
+# proposal of 2026-10-20 and not fetched again in T62f, T61k or the guard.
+# The VAT Law (Federal Decree-Law No. 8 of 2017) and its Executive
+# Regulation (Cabinet Decision No. 52 of 2017), on which the rate, the
+# categories, blocked input and the tax invoice rest, are named by
+# ADR-0049 without a link and are not listed here; the pending files say
+# so for each fact.
+country: AE
+version: "2026.11"
+name: United Arab Emirates
+valid_from: 2026-01-01
+sources:
+  - title: "UAE Ministry of Finance (WAM): the VAT law amendments in force from 2026-01-01 (Federal Decree-Law No. 16 of 2025: no self-invoice for the reverse charge), as ADR-0049 cites it from its proposal of 2026-10-20; not fetched again in T62f"
+    url: https://www.wam.ae/en/article/bn10b09-ministry-finance-implement-vat-law-amendments
+    retrieved: 2026-10-20
+  - title: "Federal Tax Authority: Designated Zones VAT Guide (supplies of goods within or between designated zones outside the UAE for VAT), as ADR-0049 cites it; not fetched again in T62f"
+    url: https://u.ae/-/media/Documents-2023/Designated-Zones-VAT-Guide.ashx
+    retrieved: 2026-10-20
+  - title: "Federal Tax Authority, public clarification on the reverse charge for electronic devices (WAM), as ADR-0049 cites it; not fetched again in T62f"
+    url: https://wam.ae/en/details/1395303213742
+    retrieved: 2026-10-20
+  - title: "VAT 201 box descriptions (boxes 1a-14: the returns.yaml of 2026.2; reverse charge: boxes 3 and 10; goods imported: box 6), the FTA's VAT return user guide (v. 2021, before EmaraTax) as summarised by Zoho: secondary, as ADR-0049 cites it; not fetched again in T62f or T61k"
+    url: https://www.zoho.com/ae/books/vat/guides/vat-return.html
+    retrieved: 2026-10-20
+  - title: "VAT 201 box descriptions, as summarised by ClearTax: secondary, as ADR-0049 cites it; not fetched again in T62f or T61k"
+    url: https://cleartax.com/ae/vat-return-uae
+    retrieved: 2026-10-20
+  - title: "Federal Decree-Law No. 47 of 2022 on the Taxation of Corporations and Businesses, Article 56(1): records and documents kept seven years following the end of the Tax Period they relate to (Ministry of Finance, English translation, 2022 text)"
+    url: https://mof.gov.ae/wp-content/uploads/2022/12/Federal-Decree-Law-No.-47-of-2022-EN.pdf
+    retrieved: 2026-12-03

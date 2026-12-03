@@ -570,6 +570,20 @@ settings cannot simply overwrite their document.
   the revenue of a supplier's subsequent settlement (its rebates) are
   **from memory**, for the SAP specialist; the generated draft is
   validated and reviewed before it is activated.
+- **As built (V493): retention periods.** An optional `retention.yaml`
+  (`Pack.Retention`) holds the periods the country's law requires a
+  company to keep its documents of a kind, each with its `source`
+  (ADR-0079 §2), validated as a company's retention rules are and refused
+  without a source. Applying a pack merges them into
+  `companies[].retention[]` by kind, three-way like every keyed list: a
+  rule the company set itself is kept with a note. Canada 2026.14 and UAE
+  2026.11 are 2026.13 and 2026.10 plus the file and its sources, unsigned
+  (`packs/<cc>/LEGAL-PENDING-V493.md`), so production refuses them until
+  a legal specialist confirms the periods and the signed versions stay
+  2026.13 and 2026.10. `listCountryPacks` lists the periods
+  (`retention`, `contents.retention_rules`). The UAE lane's own 2026.11
+  (uaeadvance) takes the same number: whichever merges second takes the
+  next version.
 
 ## Consequences
 - A pack upgrade never silently overwrites a tenant's decision; reviewers

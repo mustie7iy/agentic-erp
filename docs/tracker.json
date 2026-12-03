@@ -7520,8 +7520,15 @@
         "c": []
        },
        {
+        "s": "D",
+        "t": "The Canada and UAE country packs suggest the period their law requires a company to keep its journal entries, with its legal source (Canada 6 years, Income Tax Act s. 230(4)(b), (4.1) and Excise Tax Act s. 286(3); UAE 7 years, Corporate Tax Decree-Law Article 56(1)), listed by GET /v1/country-packs; applying the pack takes the period as the company's retention rule where it has none of its own, and the retention status shows the rule's source; shipped unsigned until a legal specialist confirms it (Canada 2026.14, UAE 2026.11)",
+        "r": "T99d · V493 · docs/design/adr/0079-retention-archiving-personal-data.md §2 and As built V493 · docs/design/adr/0048-country-packs.md As built V493 · packs/ca/2026.14, packs/ae/2026.11 retention.yaml · packs/ca/LEGAL-PENDING-V493.md, packs/ae/LEGAL-PENDING-V493.md · companies[].retention[].source · CountryPack.retention, contents.retention_rules · RetentionStatus.source · TestRetentionPacks, TestRetentionApplied, TestRetentionValidated, TestCountryPackRetention, TestRetentionStatusSource · walkthrough step_retention (retention_pack), step_uae",
+        "src": "po:2026-12-02 · adr:ADR-0079",
+        "c": []
+       },
+       {
         "s": "T",
-        "t": "later: retention rule variants: rules shipped with a country pack (each period needs the legal source), legal holds on a single document and on the erasure of a tenant at offboarding (V494 holds partners and fiscal years), retention counted from another date than the fiscal year's end, rules per document type and per business partner, retention of object storage evidence and of audit events (after 1 December 2026: depth phase, not to be picked up before)",
+        "t": "later: retention rule variants: a legal specialist's sign-off of the packs' periods (V493 ships them unsigned), periods for personal data and for kinds other than journal entries, legal holds on a single document and on the erasure of a tenant at offboarding (V494 holds partners and fiscal years), retention counted from another date than the fiscal year's end, rules per document type and per business partner, retention of object storage evidence and of audit events (after 1 December 2026: depth phase, not to be picked up before)",
         "r": "docs/design/plan-breadth-week3.md §T99a, Later",
         "src": "po:2026-11-10 · design:01 §1.2",
         "c": []

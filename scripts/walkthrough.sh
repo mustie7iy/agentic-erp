@@ -704,7 +704,7 @@ latest_pack() {
 # The permissions of everyone's day-to-day work: all but administering
 # access and the organisation, activating configuration, the AI policy,
 # releasing payments and deciding approvals, which the approver roles hold.
-STAFF_DENIED=' partner.privacy.block partner.privacy.read_blocked records.privacy.delete identity.access.manage tenancy.org.manage config.change.activate agents.ai_policy.manage agents.model.invoke payments.run.release payments.file.transmit workflow.request.decide sales.order.credit_release sales.customer_sales_data.write shipping.trade_compliance.release '
+STAFF_DENIED=' partner.privacy.block partner.privacy.read_blocked records.privacy.delete records.legal_hold.manage identity.access.manage tenancy.org.manage config.change.activate agents.ai_policy.manage agents.model.invoke payments.run.release payments.file.transmit workflow.request.decide sales.order.credit_release sales.customer_sales_data.write shipping.trade_compliance.release '
 
 # grant ROLE_ID PERMISSION... grants a role the permissions.
 grant() {
@@ -5153,7 +5153,7 @@ step_uae() {
   say "SAP SKT, step 156) and 4830 for supplier rebates (supplier_rebate, step 144), under the same sign-off (batch 92, by"
   say "default)."
   api 200 '.items[] | select(.country == "AE") | "pack \(.country) \(.version): \(.contents.accounts) accounts, \(.contents.tax_codes) tax codes, \(.contents.holidays) holidays, \(.contents.number_ranges) number ranges; signed off: \(.signed_off)"' listCountryPacks
-  expect "the UAE packs" "$(field '[.items[] | select(.country == "AE") | "\(.version) \(.contents.tax_codes) \(.signed_off)"] | join(", ")')" "2026.1 9 false, 2026.2 9 false, 2026.3 9 false, 2026.4 9 true, 2026.5 9 true, 2026.6 9 true, 2026.7 9 true, 2026.8 9 true, 2026.9 9 true, 2026.10 9 true"
+  expect "the UAE packs" "$(field '[.items[] | select(.country == "AE") | "\(.version) \(.contents.tax_codes) \(.signed_off)"] | join(", ")')" "2026.1 9 false, 2026.2 9 false, 2026.3 9 false, 2026.4 9 true, 2026.5 9 true, 2026.6 9 true, 2026.7 9 true, 2026.8 9 true, 2026.9 9 true, 2026.10 9 true, 2026.11 9 false"
   expect "UAE 2026.10's sign-off" "$(field '.items[] | select(.country == "AE" and .version == "2026.10") | "\(.sign_off.tax_specialist) \(.sign_off.date)"')" \
     "Musto Ibrahim 2026-11-09"
   say "Ada creates the UAE company's legal entity, Maple Gulf Trading ($AE, in AED), and activates it."
@@ -9669,7 +9669,7 @@ step_risks() {
 # 2026-11-13): replayed, approved by the process owner and the
 # controller, then activated.
 retention_rule() {
-  local years=$1 title=$2 kind=${3:-journal_entry} base cr request
+  local years=$1 title=$2 kind=${3:-journal_entry} base
   as ada
   QUIET=1 api 200 '' listConfigVersions -p is_active=true
   base=$(field '.items[0].number')
@@ -9678,7 +9678,16 @@ retention_rule() {
     proposed: (.items[0].document | .companies |= map(if .code == $cc then .retention = ([(.retention // [])[] | select(.kind != $kind)] + [{kind: $kind, years: $years}]) else . end))}' \
     "$WORK/last.json" >"$WORK/retention.json"
   api 201 '"change request \(.number), \(.status): \(.title)"' createChangeRequest -body @retention.json
-  cr=$(field .id)
+  retention_govern "$(field .id)" "$title" "$kind"
+}
+
+# retention_govern CR TITLE KIND has Ada submit the change request CR of
+# a retention rule (tier 3), evidence it, have the process owner and the
+# controller approve it, and activate it.
+retention_govern() {
+  local cr=$1 title=$2 kind=$3 request
+  as ada
+  QUIET=1 api 200 '' getChangeRequest -p "id=$cr"
   api 200 '"\(.status), tier \(.tier): \([.items[].path] | join(", "))"' submitChangeRequest -p "id=$cr" -if-match "$ETAG"
   expect "the change's tier" "$(field .tier)" 3
   QUIET=1 api 201 '' createRegressionSuite -body "{\"name\": \"Before $title\", \"window_days\": 366}"
@@ -9753,6 +9762,33 @@ retention_archive() {
   refused 422 records.year_not_past_retention createArchivingRun -body "{\"legal_entity_id\": \"$LE\", \"document_kind\": \"journal_entry\", \"fiscal_year\": $YEAR}"
 }
 
+# retention_pack is V493 (ADR-0079 §2): Canada 2026.14 suggests the
+# period Canadian law requires for journal entries, six years, with the
+# sections it rests on, unsigned until a legal specialist confirms it.
+# Ada applies it to Maple, which has no rule of its own, through its
+# change request (tier 3); the status shows the period and its source.
+# The rules Ada sets next replace it (retention_rule).
+retention_pack() {
+  local cr
+  say "Canada 2026.14 suggests the period Canadian law requires for journal entries, with the law it rests on; no"
+  say "legal specialist has confirmed it yet (packs/ca/LEGAL-PENDING-V493.md), so it is not signed off:"
+  api 200 '.items[] | select((.retention | length) > 0) | "pack \(.country) \(.version), signed off \(.signed_off):", (.retention[] | "  \(.kind): \(.years) years, \(.source)")' \
+    listCountryPacks -p country=CA
+  expect "Canada 2026.14's period" "$(field '.items[] | select(.version == "2026.14") | "\(.retention[0].kind) \(.retention[0].years) \(.contents.retention_rules) \(.signed_off)"')" \
+    "journal_entry 6 1 false"
+  as ada
+  say "Ada applies 2026.14 to $CC, which has no rule of its own, so the merge takes the pack's period. Outside production an"
+  say "unsigned pack is applied with a note; a retention rule is tier 3, so the change is governed as every rule is:"
+  api 201 '"change request \(.number), \(.status): \(.title)", (.notes[] | select(.path | startswith("packs")) | "  note: \(.message)")' applyCountryPack \
+    -body "{\"country\": \"CA\", \"version\": \"2026.14\", \"company\": \"$CC\", \"applied_on\": \"$TODAY\", \"fiscal_year\": $YEAR}"
+  cr=$(field .id)
+  expect "the note that 2026.14 is not signed off" "$(field '[.notes[] | select(.message | contains("signed"))] | length')" 1
+  retention_govern "$cr" "Canada pack 2026.14: retention of journal entries" journal_entry
+  as rhea
+  api 200 '"retention of \(.document_kind): \(.retention_years) years, under \(.source)"' getRetentionStatus -p "legal_entity_id=$LE" -p document_kind=journal_entry
+  expect "the pack's period, with its source" "$(field '"\(.retention_years) \(.source | startswith("Income Tax Act"))"')" "6 true"
+}
+
 # retention_hold is V494 (ADR-0079 §13): Ada gives Rhea the records
 # administrator's role, which places and releases legal holds. Rhea holds
 # the prior year for a tax audit: its archiving run is refused and the
@@ -9787,8 +9823,9 @@ retention_hold() {
 }
 
 # step_retention is T99a (ADR-0079 §2-§4): Maple keeps no retention
-# rule, since none is shipped or defaulted for any jurisdiction, so
-# nothing of it is past retention. Ada sets a rule of ten years for
+# rule, so nothing of it is past retention. V493: Canada 2026.14's period
+# of six years, with its legal source, is applied to Maple
+# (retention_pack). Ada sets a rule of ten years for
 # journal entries through a governed change; Rhea, the records
 # administrator, reads that the migrated prior year is kept until ten
 # years after its last day. A rule of zero years, activated the same
@@ -9801,27 +9838,28 @@ retention_hold() {
 # deleted. V494 (ADR-0079 §13): before it is archived, a legal hold on
 # the year stops its archiving until Rhea releases it (retention_hold).
 step_retention() {
-  heading "Step 90 — Retention rules and archiving: a retention rule for journal entries set through a governed change; the retention status shows the migrated prior year within retention, and past it under a rule of zero years; a legal hold on the year refuses its archiving until released; the prior year archived to object storage with its manifest"
+  heading "Step 90 — Retention rules and archiving: the Canada pack's period for journal entries with its legal source, applied through a governed change; a retention rule of the tenant's own; the retention status shows the migrated prior year within retention, and past it under a rule of zero years; a legal hold on the year refuses its archiving until released; the prior year archived to object storage with its manifest"
   local prev_end
   as ada
   say "Ada adds Rhea, the records administrator, to the team:"
   person rhea "Rhea Records Administrator" finance_staff
   as rhea
-  say "No retention period of any jurisdiction is shipped (ADR-0079 §2): without a rule, nothing is past retention."
+  say "Maple has no retention rule yet (ADR-0079 §2): without a rule, nothing is past retention."
   api 200 '"retention of \(.document_kind) in \(.company_code) \(.company_name): rule \(.has_rule), \(.past_retention_count) of \(.year_count) year(s) past retention"' \
     getRetentionStatus -p "legal_entity_id=$LE" -p document_kind=journal_entry
   expect "the status without a rule" "$(field '"\(.has_rule) \(.past_retention_count) \(has("retention_years"))"')" "false 0 false"
   prev_end=$(field "[.years[] | select(.fiscal_year == $PREV) | .end_date] | first // \"\"")
   [ -n "$prev_end" ] || fail "$PREV is not set up for $CC (step_year_end)"
-  say "Rhea asks Ada for Maple's rule: journal entries are kept ten years after their fiscal year ends. Retention"
-  say "rules are the tenant's configuration and change only through a change request and its approval:"
+  retention_pack
+  say "Rhea asks Ada for a longer rule of Maple's own: journal entries are kept ten years after their fiscal year"
+  say "ends. Retention rules are the tenant's configuration and change only through a change request and its approval:"
   retention_rule 10 "Retention of journal entries: ten years"
   as rhea
   api 200 '"retention of \(.document_kind), \(.retention_years) years, as of \(.as_of) (configuration version \(.configuration_version)):", (.years[] | "  \(.fiscal_year): \(.start_date) to \(.end_date), kept until \(.retention_ends), past retention \(.past_retention)")' \
     getRetentionStatus -p "legal_entity_id=$LE" -p document_kind=journal_entry
   expect "the migrated prior year under ten years" "$(field "[.years[] | select(.fiscal_year == $PREV) | \"\(.end_date) \(.retention_ends) \(.past_retention)\"] | first")" \
     "$prev_end $((PREV + 10))${prev_end:4} false"
-  expect "nothing past retention" "$(field '"\(.retention_years) \(.past_retention_count)"')" "10 0"
+  expect "nothing past retention, the rule Maple's own" "$(field '"\(.retention_years) \(.past_retention_count) \(has("source"))"')" "10 0 false"
   say "A rule of zero years keeps a document only until its fiscal year ends. Activated the same way, it puts the"
   say "ended prior year past retention; the current year is within it until its last day:"
   retention_rule 0 "Retention of journal entries: until the fiscal year ends"

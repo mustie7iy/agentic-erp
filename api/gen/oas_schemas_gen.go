@@ -37853,8 +37853,8 @@ func (s *CostCenterPlanActualPage) SetNextPageToken(val OptString) {
 func (*CostCenterPlanActualPage) listCostCenterPlanActualRes() {}
 
 // A released country pack version (ADR-0048): a country's chart of accounts, tax codes, holidays,
-// number ranges and payment terms, with the legal sources they rest on. Released versions never
-// change.
+// number ranges, payment terms and retention periods, with the legal sources they rest on. Released
+// versions never change.
 // Ref: #/components/schemas/CountryPack
 type CountryPack struct {
 	// Country (ISO 3166-1 alpha-2).
@@ -37876,6 +37876,12 @@ type CountryPack struct {
 	Sources []CountryPackSource `json:"sources"`
 	// How many settings of each kind the pack has.
 	Contents CountryPackContents `json:"contents"`
+	// The retention periods the pack suggests, by document kind, each with the law it rests on (ADR-0079
+	// §2, V493); empty for a pack without any. Applying the pack takes a period as the company's
+	// retention rule for the kind (`companies[].retention[]`) where the company has none of its own; one
+	// it set itself is kept, with a note for the reviewers. The rule changes later as any retention rule
+	// does, through a change request at tier 3.
+	Retention []CountryPackRetention `json:"retention"`
 }
 
 // GetCountry returns the value of Country.
@@ -37923,6 +37929,11 @@ func (s *CountryPack) GetContents() CountryPackContents {
 	return s.Contents
 }
 
+// GetRetention returns the value of Retention.
+func (s *CountryPack) GetRetention() []CountryPackRetention {
+	return s.Retention
+}
+
 // SetCountry sets the value of Country.
 func (s *CountryPack) SetCountry(val string) {
 	s.Country = val
@@ -37966,6 +37977,11 @@ func (s *CountryPack) SetSources(val []CountryPackSource) {
 // SetContents sets the value of Contents.
 func (s *CountryPack) SetContents(val CountryPackContents) {
 	s.Contents = val
+}
+
+// SetRetention sets the value of Retention.
+func (s *CountryPack) SetRetention(val []CountryPackRetention) {
+	s.Retention = val
 }
 
 // Apply a country pack version to a company: the change request it creates.
@@ -38072,6 +38088,8 @@ type CountryPackContents struct {
 	NumberRanges int32 `json:"number_ranges"`
 	// Payment terms.
 	PaymentTerms int32 `json:"payment_terms"`
+	// Retention periods, one per document kind.
+	RetentionRules int32 `json:"retention_rules"`
 }
 
 // GetAccounts returns the value of Accounts.
@@ -38099,6 +38117,11 @@ func (s *CountryPackContents) GetPaymentTerms() int32 {
 	return s.PaymentTerms
 }
 
+// GetRetentionRules returns the value of RetentionRules.
+func (s *CountryPackContents) GetRetentionRules() int32 {
+	return s.RetentionRules
+}
+
 // SetAccounts sets the value of Accounts.
 func (s *CountryPackContents) SetAccounts(val int32) {
 	s.Accounts = val
@@ -38122,6 +38145,11 @@ func (s *CountryPackContents) SetNumberRanges(val int32) {
 // SetPaymentTerms sets the value of PaymentTerms.
 func (s *CountryPackContents) SetPaymentTerms(val int32) {
 	s.PaymentTerms = val
+}
+
+// SetRetentionRules sets the value of RetentionRules.
+func (s *CountryPackContents) SetRetentionRules(val int32) {
+	s.RetentionRules = val
 }
 
 // One page of country packs.
@@ -38154,6 +38182,49 @@ func (s *CountryPackPage) SetNextPageToken(val OptString) {
 }
 
 func (*CountryPackPage) listCountryPacksRes() {}
+
+// A retention period a country pack suggests (ADR-0079 §2, V493): how many whole years a document of
+// the kind is kept after its fiscal year's last day, and the law that requires it.
+// Ref: #/components/schemas/CountryPackRetention
+type CountryPackRetention struct {
+	// The kind of document. Open enumeration: clients must accept and preserve values not listed here;
+	// values may be added within /v1.
+	Kind string `json:"kind"`
+	// The whole years kept after the fiscal year's last day.
+	Years int32 `json:"years"`
+	// The law, regulation or authority publication the period rests on, with its section.
+	Source string `json:"source"`
+}
+
+// GetKind returns the value of Kind.
+func (s *CountryPackRetention) GetKind() string {
+	return s.Kind
+}
+
+// GetYears returns the value of Years.
+func (s *CountryPackRetention) GetYears() int32 {
+	return s.Years
+}
+
+// GetSource returns the value of Source.
+func (s *CountryPackRetention) GetSource() string {
+	return s.Source
+}
+
+// SetKind sets the value of Kind.
+func (s *CountryPackRetention) SetKind(val string) {
+	s.Kind = val
+}
+
+// SetYears sets the value of Years.
+func (s *CountryPackRetention) SetYears(val int32) {
+	s.Years = val
+}
+
+// SetSource sets the value of Source.
+func (s *CountryPackRetention) SetSource(val string) {
+	s.Source = val
+}
 
 // The tax specialist who reviewed a country pack, and when.
 // Ref: #/components/schemas/CountryPackSignOff
@@ -119040,6 +119111,10 @@ type RetentionStatus struct {
 	// The years the rule keeps a document after its fiscal year's last day, 0 to 99; absent without a
 	// rule.
 	RetentionYears OptInt32 `json:"retention_years"`
+	// The law the rule's period rests on, as the country pack that suggested it gives it
+	// (`listCountryPacks`, `retention`; V493); absent for a rule without one, such as one the tenant set
+	// itself.
+	Source OptString `json:"source"`
 	// The number of the active configuration version the rule was read from (`GET /v1/config-versions`).
 	ConfigurationVersion int32 `json:"configuration_version"`
 	// The company's date today in its time zone, by which a year is past retention.
@@ -119080,6 +119155,11 @@ func (s *RetentionStatus) GetHasRule() bool {
 // GetRetentionYears returns the value of RetentionYears.
 func (s *RetentionStatus) GetRetentionYears() OptInt32 {
 	return s.RetentionYears
+}
+
+// GetSource returns the value of Source.
+func (s *RetentionStatus) GetSource() OptString {
+	return s.Source
 }
 
 // GetConfigurationVersion returns the value of ConfigurationVersion.
@@ -119135,6 +119215,11 @@ func (s *RetentionStatus) SetHasRule(val bool) {
 // SetRetentionYears sets the value of RetentionYears.
 func (s *RetentionStatus) SetRetentionYears(val OptInt32) {
 	s.RetentionYears = val
+}
+
+// SetSource sets the value of Source.
+func (s *RetentionStatus) SetSource(val OptString) {
+	s.Source = val
 }
 
 // SetConfigurationVersion sets the value of ConfigurationVersion.

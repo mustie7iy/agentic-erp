@@ -38,6 +38,7 @@ type Status struct {
 	Company tenancy.Entity
 	Kind    string
 	Years   *int
+	Source  string // the law the rule's period rests on, as a country pack gave it; "" for none (V493)
 	Version int32
 	AsOf    time.Time
 	Fiscal  []Year
@@ -111,7 +112,7 @@ func (e *Endpoints) StatusOf(ctx context.Context, legalEntity uuid.UUID, k strin
 	s := Status{Company: le, Kind: k, Version: version, AsOf: today.Date, Fiscal: make([]Year, len(years))}
 	if co := doc.Company(le.Code); co != nil {
 		if r := co.RetentionFor(k); r != nil {
-			s.Years = r.Years
+			s.Years, s.Source = r.Years, r.Source
 		}
 	}
 	for i, y := range years {
@@ -147,6 +148,9 @@ func (e *Endpoints) GetRetentionStatus(ctx context.Context, params gen.GetRetent
 		Years: make([]gen.RetentionYear, len(s.Fiscal))}
 	if s.Years != nil {
 		out.RetentionYears.SetTo(int32(*s.Years))
+	}
+	if s.Source != "" {
+		out.Source.SetTo(s.Source)
 	}
 	for i, y := range s.Fiscal {
 		out.Years[i] = gen.RetentionYear{FiscalYear: int32(y.FiscalYear), StartDate: y.Start, EndDate: y.End, RetentionEnds: apitypes.OptDate(y.RetentionEnds),

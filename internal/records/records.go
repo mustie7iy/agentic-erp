@@ -6,8 +6,9 @@
 // deletion of a partner's personal data and the archiving of a fiscal year
 // while they stand (V494, ADR-0079 §13). The rules themselves are a
 // section of the configuration document (companies[].retention[]),
-// changed only through its change requests and approval; none is shipped
-// or defaulted for any jurisdiction.
+// changed only through its change requests and approval; a country pack
+// may suggest a period with its legal source, which applying the pack
+// takes where a company has no rule of its own (V493, ADR-0079 §2).
 //
 // The context is a leaf (ADR-0079 §1): it reads tenancy's legal
 // entities, the active configuration and the ledger's fiscal calendar
