@@ -4476,7 +4476,7 @@ components:
       examples:
         - name: valid
           headers: {specversion: '1.0', id: 0192a000-0000-7000-8000-e00000000f01, source: /erp/eu-1/einvoicing, type: com.example.erp.einvoicing.outgoing_einvoice_rendered.v1, subject: 0192a000-0000-7000-8000-000000000f11, time: '2026-11-19T10:00:00Z', datacontenttype: application/json, tenantid: 0192a000-0000-7000-8000-000000000001, actorid: 0192a000-0000-7000-8000-000000000101}
-          payload: {outgoing_einvoice_id: 0192a000-0000-7000-8000-000000000f11, customer_invoice_id: 0192a000-0000-7000-8000-000000000f01, customer_invoice_number: '1800000007', legal_entity_id: 0192a000-0000-7000-8000-000000000201, legal_entity_code: '5000', customer_id: 0192a000-0000-7000-8000-000000000301, customer_number: '100045', kind: invoice, type_code: '380', status: valid, status_before: null, problem_rules: [], sha256: 9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08, version: 1}
+          payload: {outgoing_einvoice_id: 0192a000-0000-7000-8000-000000000f11, customer_invoice_id: 0192a000-0000-7000-8000-000000000f01, customer_invoice_number: '1800000007', legal_entity_id: 0192a000-0000-7000-8000-000000000201, legal_entity_code: '5000', customer_id: 0192a000-0000-7000-8000-000000000301, customer_number: '100045', kind: invoice, type_code: '380', transaction_type: '00000000', status: valid, status_before: null, problem_rules: [], sha256: 9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08, version: 1}
     OutgoingEInvoiceTransmissionChanged:
       name: OutgoingEInvoiceTransmissionChanged
       x-webhook: true
@@ -6406,6 +6406,7 @@ components:
         customer_number: {type: string, description: "The customer's number."}
         kind: {type: string, description: "Open enum: invoice, credit_note."}
         type_code: {type: string, description: "Its PINT AE type code: 380 or 381 for a tax invoice or credit note, 480 or 81 for a commercial one, of exempt and out-of-scope lines only (ADR-0061 As built V022). Other codes may be added: consumers accept and preserve values not listed."}
+        transaction_type: {type: string, pattern: "^[01]{8}$", description: "Its transaction type flags (BTAE-02), eight 0 or 1 in PINT AE's order, the last the exports flag, as `getOutgoingEInvoice` gives them (ADR-0061 As built V022). Added within v1, so not required (ADR-0041); every event carries it."}
         status: {type: string, description: "Its status after the render. Open enum: valid, invalid."}
         status_before: {type: [string, 'null'], description: "Its status before; null when first rendered."}
         problem_rules:

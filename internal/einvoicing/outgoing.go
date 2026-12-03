@@ -177,7 +177,7 @@ func (o OutgoingEInvoice) event(company Company, customerNumber string, before *
 	}
 	return map[string]any{"outgoing_einvoice_id": o.ID, "customer_invoice_id": o.CustomerInvoiceID, "customer_invoice_number": o.CustomerInvoiceNumber,
 		"legal_entity_id": o.LegalEntityID, "legal_entity_code": company.Code, "customer_id": o.CustomerID, "customer_number": customerNumber,
-		"kind": o.Kind, "type_code": o.TypeCode, "status": o.Status, "status_before": before, "problem_rules": rules, "sha256": sum,
+		"kind": o.Kind, "type_code": o.TypeCode, "transaction_type": o.TransactionType, "status": o.Status, "status_before": before, "problem_rules": rules, "sha256": sum,
 		"version": o.Version}
 }
 

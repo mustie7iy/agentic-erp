@@ -39,6 +39,12 @@ func TestRenderExport(t *testing.T) {
 		t.Fatal("the deliver-to address: got none, want the buyer's")
 	}
 	check(t, "the deliver-to address", words(d.Delivery.Line1, d.Delivery.City, d.Delivery.Subentity, d.Delivery.Country), "12 Marine Drive Mumbai MH IN")
+	var event, audit string
+	pgtest.Scan(t, `SELECT (SELECT payload->>'transaction_type' FROM einvoicing.outbox WHERE tenant_id = $1 AND aggregate_id = $2
+			AND event_type = 'com.example.erp.einvoicing.outgoing_einvoice_rendered.v1'),
+		(SELECT detail->>'transaction_type' FROM audit.audit_event WHERE tenant_id = $1 AND object_id = $2 AND action = 'einvoicing.outgoing.rendered')`,
+		[]any{s.f.Tenant.ID, got["id"]}, &event, &audit)
+	check(t, "the flags OutgoingEInvoiceRendered and its audit record carry", words(event, audit), "00000001 00000001")
 }
 
 // TestRenderCommercial (V022): an invoice of out-of-scope items only is a

@@ -2493,7 +2493,8 @@ BIS §1.5.1-§1.5.3, UNCL1001 subset, the AE rules; the Decree-Law, Art.
 - The e-invoice records its type code (480, 81 allowed by
   `outgoing_einvoice_type`) and its transaction type
   (`transaction_type`, migrations 000570 and 000571), which the API
-  returns. A correcting credit note is one of kind `credit_note`, 381 or
+  returns, and which OutgoingEInvoiceRendered and its audit record carry
+  (added within v1, not required; batch 112F's integration). A correcting credit note is one of kind `credit_note`, 381 or
   81.
 - **Received documents**: 480 and 81 are read as an invoice and a credit
   note, and the deliver-to address is read. A received document still
