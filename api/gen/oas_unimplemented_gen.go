@@ -606,6 +606,17 @@ func (UnimplementedHandler) CancelContract(ctx context.Context, params CancelCon
 	return r, ht.ErrNotImplemented
 }
 
+// CancelCustomerDownPayment implements cancelCustomerDownPayment operation.
+//
+// Cancels a requested down payment, with the reason (status `cancelled`). Requires status `requested`
+// (409 `receivables.invalid_status`); `If-Match` is the down payment's version. Audited and published
+// as CustomerDownPaymentChanged. Human-only (`x-agent: false`).
+//
+// POST /v1/customer-down-payments/{id}:cancel
+func (UnimplementedHandler) CancelCustomerDownPayment(ctx context.Context, req *ReasonInput, params CancelCustomerDownPaymentParams) (r CancelCustomerDownPaymentRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
 // CancelDownPaymentRequest implements cancelDownPaymentRequest operation.
 //
 // Cancels an open down payment request (status `cancelled`), which a payment run then no longer pays.
@@ -1078,6 +1089,34 @@ func (UnimplementedHandler) CheckCloseTask(ctx context.Context, params CheckClos
 //
 // POST /v1/year-closes/{id}/tasks/{code}:check
 func (UnimplementedHandler) CheckYearCloseTask(ctx context.Context, params CheckYearCloseTaskParams) (r CheckYearCloseTaskRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// ClearCustomerDownPayment implements clearCustomerDownPayment operation.
+//
+// Clears the received down payment, whole or in part, against a posted invoice of its company and
+// customer in its currency (422 `receivables.not_the_customers_invoice`) (V005; SAP F-39, from memory;
+// ADR-0037 As built V005). One entry, document type `AB`, `source_context` `receivables`, debits the
+// open special G/L item A at its booked amounts and clears it, credits what stays open of it as a new
+// special item (its line 2), debits back the output tax the cleared part bore, on the down payment's
+// tax code and emirate, and credits the customer's ordinary account with the part cleared, tax
+// included, under the invoice's payment terms: an open item that nets against the invoice when the
+// customer pays the rest. The tax taken back is the tax left in proportion to what is left, rounded
+// half away from zero, and all the tax left when the clearing takes the rest, so the parts add up to
+// the down payment's tax; the invoice charges the whole supply's tax, so the tax return reports it
+// once. Every amount is at the down payment's booked rate: the entry has no exchange difference, and
+// it posts in every ledger the down payment posted in. `amount`, tax included, defaults to what is
+// left of the down payment or what the invoice can still take, whichever is less (422
+// `receivables.clearing_exceeds_down_payment`, `receivables.clearing_exceeds_invoice`). The posting
+// date is the request's, else the company's today, on or after the invoice's (422
+// `receivables.clearing_before_invoice`) and the open item's, in an open period. The down payment
+// becomes `cleared` when nothing of it is left. Requires status `received` (409
+// `receivables.invalid_status`); `If-Match` is the down payment's version. Audited and published as
+// CustomerDownPaymentChanged (`change` `clear`) and the ledger's events. Human-only
+// (`x-agent: false`).
+//
+// POST /v1/customer-down-payments/{id}:clear
+func (UnimplementedHandler) ClearCustomerDownPayment(ctx context.Context, req *CustomerDownPaymentClear, params ClearCustomerDownPaymentParams) (r ClearCustomerDownPaymentRes, _ error) {
 	return r, ht.ErrNotImplemented
 }
 
@@ -2298,6 +2337,29 @@ func (UnimplementedHandler) CreateCreditMemoRequest(ctx context.Context, req *Cr
 //
 // POST /v1/customer-contacts
 func (UnimplementedHandler) CreateCustomerContact(ctx context.Context, req *CustomerContactCreate, params CreateCustomerContactParams) (r CreateCustomerContactRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// CreateCustomerDownPayment implements createCustomerDownPayment operation.
+//
+// Requests a down payment from a customer (V005; SAP F-37, from memory): an advance the customer is to
+// pay before the final invoice, a receivables document that posts nothing (status `requested`) until a
+// receipt is applied as it (`receiveCustomerDownPayment`). The customer is one that may be posted in
+// the company (422 `receivables.customer_not_usable`). The amount, tax included, is more than zero in
+// its currency's digits. Its tax follows the company's rule for down payments, which its country pack
+// brings (`companies[].tax_settings.down_payments`): where the country taxes an advance when it is
+// received (`tax_at_receipt` true: the UAE, Decree-Law Art. 25(7) and Executive Regulation Art. 19),
+// an output tax code is required (422 `receivables.down_payment_tax_required`); where it taxes it with
+// the final invoice, none is named (422 `receivables.down_payment_tax_not_charged`); without a rule
+// the code is optional. The code is an output tax code of the company on the due date with one fully
+// recoverable component (422 `receivables.unknown_tax_code`, `receivables.tax_code_components`), with
+// the emirate its component levies (`tax_jurisdiction`, as an invoice item's); the tax the amount
+// includes is amount × rate / (100 + rate), rounded half away from zero, shown as `tax_amount`. The
+// number is from the company's `customer_down_payment` number range of the due date's fiscal year.
+// Audited and published as CustomerDownPaymentChanged. Human-only (`x-agent: false`).
+//
+// POST /v1/customer-down-payments
+func (UnimplementedHandler) CreateCustomerDownPayment(ctx context.Context, req *CustomerDownPaymentCreate, params CreateCustomerDownPaymentParams) (r CreateCustomerDownPaymentRes, _ error) {
 	return r, ht.ErrNotImplemented
 }
 
@@ -5770,6 +5832,15 @@ func (UnimplementedHandler) GetCustomerContact(ctx context.Context, params GetCu
 	return r, ht.ErrNotImplemented
 }
 
+// GetCustomerDownPayment implements getCustomerDownPayment operation.
+//
+// Returns one customer down payment. One of a company the caller may not act in is not found.
+//
+// GET /v1/customer-down-payments/{id}
+func (UnimplementedHandler) GetCustomerDownPayment(ctx context.Context, params GetCustomerDownPaymentParams) (r GetCustomerDownPaymentRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
 // GetCustomerInvoice implements getCustomerInvoice operation.
 //
 // One customer invoice (ADR-0063 §2, T75a) with its company's code and name, its customer's number
@@ -8481,6 +8552,17 @@ func (UnimplementedHandler) ListCustomerContacts(ctx context.Context, params Lis
 	return r, ht.ErrNotImplemented
 }
 
+// ListCustomerDownPayments implements listCustomerDownPayments operation.
+//
+// The down payments requested of and received from customers in the companies the caller may act in
+// (V005; ADR-0063 As built V005), each as `getCustomerDownPayment` gives it. Filtered by company,
+// customer and status. Sortable by: `due_date`.
+//
+// GET /v1/customer-down-payments
+func (UnimplementedHandler) ListCustomerDownPayments(ctx context.Context, params ListCustomerDownPaymentsParams) (r ListCustomerDownPaymentsRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
 // ListCustomerInvoices implements listCustomerInvoices operation.
 //
 // The customer invoices of the companies the caller may act in (ADR-0063 §2, T75a), the credit memos
@@ -10726,18 +10808,20 @@ func (UnimplementedHandler) PostCreditMemoRequest(ctx context.Context, req OptCr
 // from the memo's date; without one, a memo naming an invoice keeps that invoice's term from that
 // invoice's date, so it is due when its invoice is, and a memo naming none the customer's term from
 // its own date. A credit memo naming an invoice (`reference_invoice_id`) posts only while the gross
-// amounts of the posted credit memos naming that invoice, with its own `gross_amount`, do not exceed
+// amounts of the posted credit memos naming that invoice and of the customer down payments cleared
+// against it in force (`clearCustomerDownPayment`, V005), with its own `gross_amount`, do not exceed
 // that invoice's `gross_amount`: 422 `receivables.credit_exceeds_invoice` otherwise, the problem's
-// `credit_limit` giving the invoice, its gross amount, the amount already credited and the amount
-// refused. The limit is the invoice's gross amount, not what is still open of it, so a paid invoice is
-// credited too; a reversed credit memo (`reverseCustomerInvoice`, T75k) frees its amount; a credit
-// memo naming no invoice has no such limit. It is checked under a lock on the named invoice, so of two
-// credit memos posted at once that together exceed it one is refused. A debit memo (`kind`
-// `debit_memo`, T75j) posts as an invoice does, debiting the customer and crediting its items'
-// accounts and output tax at its own date's rates, with the entry's document type `DD` (number range
-// `journal_dd`; 422 `config.no_number_range` in a company without it): its debit line is the
-// customer's open item, with the term entered with it, else the customer's in the company, counted
-// from its own date. Human-only (`x-agent: false`).
+// `credit_limit` giving the invoice, its gross amount, the amount already credited (the clearings
+// included) and the amount refused; reversing a clearing (`:reverseClearing`) frees its amount. The
+// limit is the invoice's gross amount, not what is still open of it, so a paid invoice is credited
+// too; a reversed credit memo (`reverseCustomerInvoice`, T75k) frees its amount; a credit memo naming
+// no invoice has no such limit. It is checked under a lock on the named invoice, so of two credit
+// memos posted at once that together exceed it one is refused. A debit memo (`kind` `debit_memo`,
+// T75j) posts as an invoice does, debiting the customer and crediting its items' accounts and output
+// tax at its own date's rates, with the entry's document type `DD` (number range `journal_dd`; 422
+// `config.no_number_range` in a company without it): its debit line is the customer's open item, with
+// the term entered with it, else the customer's in the company, counted from its own date. Human-only
+// (`x-agent: false`).
 //
 // POST /v1/customer-invoices/{id}:post
 func (UnimplementedHandler) PostCustomerInvoice(ctx context.Context, req OptCustomerInvoicePost, params PostCustomerInvoiceParams) (r PostCustomerInvoiceRes, _ error) {
@@ -11448,6 +11532,34 @@ func (UnimplementedHandler) PublishRfq(ctx context.Context, params PublishRfqPar
 //
 // POST /v1/memo-records/{id}:realise
 func (UnimplementedHandler) RealiseMemoRecord(ctx context.Context, req OptMemoRecordRealise, params RealiseMemoRecordParams) (r RealiseMemoRecordRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// ReceiveCustomerDownPayment implements receiveCustomerDownPayment operation.
+//
+// Applies a receipt as the requested down payment (V005; SAP F-29, from memory; ADR-0037 As built
+// V005). The receipt is the journal entry a bank statement line matched as incoming posted, waiting on
+// an incoming payments clearing account of the company's house banks (`listUnappliedReceipts`; 422
+// `receivables.receipt_not_open`, 409 `receivables.receipt_already_applied`), in the down payment's
+// currency (422 `receivables.currency_mismatch`) and of its amount: one receipt pays one down payment
+// whole (422 `receivables.receipt_amount_mismatch`). One entry, document type `DZ`, `source_context`
+// `receivables`, offsets the receipt and clears it, and credits the customer's special G/L item A on
+// the company's `customer_down_payment` account (an alternative customer reconciliation account, a
+// liability; 422 `ledger.no_customer_down_payment_account` without it) net of tax, with the tax code
+// and emirate, and the output tax the amount includes on the code's account: tax charged when the
+// advance is received, which the tax return reports in the entry's period (the UAE's VAT 201 in Box 1
+// by emirate). Every line is at the receipt's booked rate, so the entry has no exchange difference,
+// and it posts in every ledger the receipt posted in. The down payment is never an ordinary payment on
+// account: it is shown among the customer's open items as a special G/L item and in the aging, but
+// incoming payments and manual clearings refuse it (409 `ledger.special_gl_item`), dunning and the
+// liquidity forecast leave it out. The posting date is the request's, else the company's today, in an
+// open period (409 `ledger.period_not_open`) and on or after the receipt's (422
+// `ledger.clearing_before_item`). Requires status `requested` (409 `receivables.invalid_status`);
+// `If-Match` is the down payment's version. Audited and published as CustomerDownPaymentChanged and
+// the ledger's events. Human-only (`x-agent: false`).
+//
+// POST /v1/customer-down-payments/{id}:receive
+func (UnimplementedHandler) ReceiveCustomerDownPayment(ctx context.Context, req *CustomerDownPaymentReceive, params ReceiveCustomerDownPaymentParams) (r ReceiveCustomerDownPaymentRes, _ error) {
 	return r, ht.ErrNotImplemented
 }
 
@@ -12335,6 +12447,39 @@ func (UnimplementedHandler) ReverseAssetRetirement(ctx context.Context, req *Ass
 //
 // POST /v1/asset-transfers/{id}:reverse
 func (UnimplementedHandler) ReverseAssetTransfer(ctx context.Context, req *AssetTransferReverse, params ReverseAssetTransferParams) (r ReverseAssetTransferRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// ReverseCustomerDownPayment implements reverseCustomerDownPayment operation.
+//
+// Undoes the receipt of a down payment not cleared against an invoice (status `reversed`, final): the
+// clearing of its receipt is reset, so the receipt waits on the house bank's incoming payments
+// clearing account again (`listUnappliedReceipts`), and its entry is reversed in every ledger dated
+// the entry's own posting date, its output tax with it, so that period must still be open (409
+// `ledger.period_not_open`). Nothing the entry posted may have been cleared since (409
+// `ledger.clearing_lines_cleared`). Requires status `received` (409 `receivables.invalid_status`) and
+// no clearing against an invoice in force (409 `receivables.down_payment_cleared`: reverse them first,
+// `:reverseClearing`); `If-Match` is the down payment's version. Audited and published as
+// CustomerDownPaymentChanged and the ledger's ClearingReset. Human-only (`x-agent: false`).
+//
+// POST /v1/customer-down-payments/{id}:reverse
+func (UnimplementedHandler) ReverseCustomerDownPayment(ctx context.Context, req *ReasonInput, params ReverseCustomerDownPaymentParams) (r ReverseCustomerDownPaymentRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// ReverseCustomerDownPaymentClearing implements reverseCustomerDownPaymentClearing operation.
+//
+// Reverses the down payment's latest clearing in force (409 `receivables.no_clearing` without one)
+// (V005; ADR-0037 As built V005): the clearing's entry is reversed on its own posting date, its tax
+// with it, and the special item it cleared is open again; the down payment is `received`. Refused
+// while what the clearing posted was cleared since, such as its credit by the customer's payment (409
+// `ledger.clearing_lines_cleared`): that is undone first. Requires status `received` or `cleared` (409
+// `receivables.invalid_status`); `If-Match` is the down payment's version. Audited and published as
+// CustomerDownPaymentChanged (`change` `reverse_clearing`) and the ledger's events. Human-only
+// (`x-agent: false`).
+//
+// POST /v1/customer-down-payments/{id}:reverseClearing
+func (UnimplementedHandler) ReverseCustomerDownPaymentClearing(ctx context.Context, params ReverseCustomerDownPaymentClearingParams) (r ReverseCustomerDownPaymentClearingRes, _ error) {
 	return r, ht.ErrNotImplemented
 }
 

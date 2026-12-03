@@ -94,10 +94,13 @@ type Terms interface {
 // entry, the entry that applies a receipt to a customer's open items, the
 // reset of that entry's clearing with its reversal (T75i), and the
 // reversal of a credit memo's or debit memo's entry, once its open item is
-// not cleared (T75k).
+// not cleared (T75k), and a receipt applied as a customer's down payment
+// and its clearing against the final invoice (V005).
 type Postings interface {
 	Post(ctx context.Context, in ledger.Posting) (ledger.Entry, error)
 	ApplyReceipt(ctx context.Context, in ledger.ReceiptApplication) (ledger.AppliedReceipt, error)
+	ReceiveDownPayment(ctx context.Context, in ledger.CustomerDownPayment) (ledger.Entry, error)
+	ClearCustomerDownPayment(ctx context.Context, in ledger.CustomerDownPaymentClearing) (ledger.ClearedDownPayment, error)
 	ResetClearing(ctx context.Context, in ledger.ClearingReset) (ledger.Entry, error)
 	Reverse(ctx context.Context, entryID uuid.UUID, postingDate *time.Time, headerText *string) (ledger.Entry, error)
 	IsCleared(ctx context.Context, fiscalYear int16, entryID uuid.UUID) (bool, error)

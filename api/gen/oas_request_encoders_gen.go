@@ -339,6 +339,20 @@ func encodeCancelBillingDocumentRequest(
 	return nil
 }
 
+func encodeCancelCustomerDownPaymentRequest(
+	req *ReasonInput,
+	r *http.Request,
+) error {
+	const contentType = "application/json"
+	e := new(jx.Encoder)
+	{
+		req.Encode(e)
+	}
+	encoded := e.Bytes()
+	ht.SetBody(r, bytes.NewReader(encoded), contentType)
+	return nil
+}
+
 func encodeCancelDownPaymentRequestRequest(
 	req *ReasonInput,
 	r *http.Request,
@@ -578,6 +592,20 @@ func encodeChangeQuotationRequest(
 
 func encodeChangeSalesOrderRequest(
 	req *SalesOrderChangeRequest,
+	r *http.Request,
+) error {
+	const contentType = "application/json"
+	e := new(jx.Encoder)
+	{
+		req.Encode(e)
+	}
+	encoded := e.Bytes()
+	ht.SetBody(r, bytes.NewReader(encoded), contentType)
+	return nil
+}
+
+func encodeClearCustomerDownPaymentRequest(
+	req *CustomerDownPaymentClear,
 	r *http.Request,
 ) error {
 	const contentType = "application/json"
@@ -1122,6 +1150,20 @@ func encodeCreateCreditMemoRequestRequest(
 
 func encodeCreateCustomerContactRequest(
 	req *CustomerContactCreate,
+	r *http.Request,
+) error {
+	const contentType = "application/json"
+	e := new(jx.Encoder)
+	{
+		req.Encode(e)
+	}
+	encoded := e.Bytes()
+	ht.SetBody(r, bytes.NewReader(encoded), contentType)
+	return nil
+}
+
+func encodeCreateCustomerDownPaymentRequest(
+	req *CustomerDownPaymentCreate,
 	r *http.Request,
 ) error {
 	const contentType = "application/json"
@@ -3077,6 +3119,20 @@ func encodeRealiseMemoRecordRequest(
 	return nil
 }
 
+func encodeReceiveCustomerDownPaymentRequest(
+	req *CustomerDownPaymentReceive,
+	r *http.Request,
+) error {
+	const contentType = "application/json"
+	e := new(jx.Encoder)
+	{
+		req.Encode(e)
+	}
+	encoded := e.Bytes()
+	ht.SetBody(r, bytes.NewReader(encoded), contentType)
+	return nil
+}
+
 func encodeRecordAgentToolCallRequest(
 	req *AgentToolCallCreate,
 	r *http.Request,
@@ -3483,6 +3539,20 @@ func encodeReverseAssetRetirementRequest(
 
 func encodeReverseAssetTransferRequest(
 	req *AssetTransferReverse,
+	r *http.Request,
+) error {
+	const contentType = "application/json"
+	e := new(jx.Encoder)
+	{
+		req.Encode(e)
+	}
+	encoded := e.Bytes()
+	ht.SetBody(r, bytes.NewReader(encoded), contentType)
+	return nil
+}
+
+func encodeReverseCustomerDownPaymentRequest(
+	req *ReasonInput,
 	r *http.Request,
 ) error {
 	const contentType = "application/json"

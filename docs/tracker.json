@@ -1156,8 +1156,15 @@
         "c": []
        },
        {
+        "s": "D",
+        "t": "An AR accountant requests a customer's down payment, receives it from a bank receipt as the customer's special G/L item A with its output tax (the UAE: VAT when received), and clears it against the final invoice whole or in part, the tax taken back so the return reports it once; each step reversed",
+        "r": "V005 · db/migrations/000562-000564 · POST /v1/customer-down-payments, GET /v1/customer-down-payments, GET /v1/customer-down-payments/{id}, :receive, :cancel, :reverse, :clear, :reverseClearing · CustomerDownPaymentChanged · ledger.Postings.ReceiveDownPayment, ClearCustomerDownPayment · UAE pack 2026.11 (unsigned, packs/ae/TAX-PENDING-V005.md) · walkthrough step 156 · ADR-0037, ADR-0063 and ADR-0048 As built V005",
+        "src": "po:2026-12-02 · adr:ADR-0037",
+        "c": []
+       },
+       {
         "s": "T",
-        "t": "later: customer open item variants: reversal through the document, changing or cancelling a draft, parked invoices and approval, the customer account statement, down payments received, attachments and custom fields, sending e-invoices, taking customer open items over from SAP (after 1 December 2026: depth phase, not to be picked up before)",
+        "t": "later: customer open item variants: reversal through the document, changing or cancelling a draft, parked invoices and approval, the customer account statement, attachments and custom fields, sending e-invoices, taking customer open items over from SAP (after 1 December 2026: depth phase, not to be picked up before)",
         "r": "docs/design/plan-breadth-week1.md §T75b, Later · invoices created by billing are T79b (docs/design/plan-breadth-week2.md §T79b), as that paragraph says of week 2",
         "src": "po:2026-11-10 · design:03 §3.16",
         "c": []

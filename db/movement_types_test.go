@@ -52,7 +52,7 @@ func TestMovementTypesOfCountAndShipping(t *testing.T) {
 				step("DELETE FROM procurement.stock_transport_order_item"), step("DELETE FROM procurement.stock_transport_order")}
 		}
 		if err := all(tx, append(steps, step("DELETE FROM inventory.material_document WHERE movement_type IN ('601', '602')"),
-			step("DELETE FROM ledger.account_determination WHERE key LIKE 'inventory_cost_of_goods_sold:%'"))...); err != nil {
+			step("DELETE FROM ledger.account_determination WHERE key LIKE 'inventory_cost_of_goods_sold:%' OR key = 'customer_down_payment'"))...); err != nil {
 			t.Fatal(err)
 		}
 	}
