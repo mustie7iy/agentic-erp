@@ -122,7 +122,7 @@ func (l *loader) customerGaps(ctx context.Context, c sapCustomer, id uuid.UUID) 
 		if _, planned := c.sales[code]; !planned {
 			continue
 		}
-		if cu.Status != "" && cu.Status != "active" {
+		if cu.Status != "" && cu.Status != partner.Active {
 			// Sales refuses sales data for a partner that is not active: a
 			// supplier an earlier run blocked, which this extract does not
 			// carry to say so (customersOf plans none for one it does).

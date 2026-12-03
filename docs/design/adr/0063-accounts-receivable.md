@@ -1776,7 +1776,9 @@ shows all of it. docs/migration.md §Customers has the mapping.
   customer's differing values are warnings. Decided by default: one
   supplier takes one customer's data (a second customer naming the
   vendor is held back); a customer an earlier run loaded as a partner of
-  its own stays so when its vendor arrives later (no merge of partners);
+  its own stays so when its vendor arrives later (no merge of partners),
+  and one an earlier run joined to a supplier stays joined to it even
+  when SAP's KNA1-LIFNR has changed since;
   a customer of a supplier SAP or an earlier run blocks gets no sales
   data, which sales refuses for a partner that is not active.
 - **Held back, not refused** (as the material master, S2o): validation

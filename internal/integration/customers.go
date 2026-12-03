@@ -276,7 +276,7 @@ func (cp *customerPlan) salesData(r sap.KNA1, companies []sap.KNB1, c *sapCustom
 			cp.add(SevWarning, "KNVV", key, "sales area data flagged for deletion in SAP (KNVV-LOEVM); not migrated")
 		case i < 0:
 			cp.add(SevWarning, "KNVV", key, "sales area of company %s, where the customer has no company data (KNB1); not migrated", cc)
-		case cp.vendors[c.vendor].SPERR == sap.Yes && c.vendor != "":
+		case c.vendor != "" && cp.vendors[c.vendor].SPERR == sap.Yes:
 			cp.add(SevWarning, "KNVV", key, "sales area of company %s: the customer joins the supplier of vendor %s, which SAP blocks (LFA1-SPERR), "+
 				"so it gets no sales data, which sales sets up for a customer it may sell to; set them up once the block is lifted", cc, c.vendor)
 		case c.companies[i].IsPostingBlocked:
@@ -315,7 +315,7 @@ func (cp *customerPlan) partnerOf(r sap.KNA1, c *sapCustomer) {
 	if c.vendor != "" {
 		cp.joinedBy[c.vendor] = r.KUNNR
 		_, inExtract := cp.vendors[c.vendor]
-		cp.joinsSupplier(r, inExtract)
+		cp.joinsSupplier(r, c.vendor, inExtract)
 		return
 	}
 	if lifnr := strings.TrimSpace(r.LIFNR); lifnr != "" {
@@ -331,13 +331,14 @@ func (cp *customerPlan) partnerOf(r sap.KNA1, c *sapCustomer) {
 	c.np = cp.newCustomer(r, c.codes)
 }
 
-// joinsSupplier warns of what a customer joining a supplier does not
+// joinsSupplier warns of what a customer joining the supplier of vendor
+// lifnr (the one supplierOf decided) does not
 // bring to the partner, which keeps the supplier's general data: its
 // name and tax numbers where they differ from the vendor's, and its
 // address, bank details, language and trading partner where it has them.
-func (cp *customerPlan) joinsSupplier(r sap.KNA1, inExtract bool) {
+func (cp *customerPlan) joinsSupplier(r sap.KNA1, lifnr string, inExtract bool) {
 	var kept []string
-	if v := cp.vendors[r.LIFNR]; inExtract && (strings.TrimSpace(r.NAME1) != strings.TrimSpace(v.NAME1) || strings.TrimSpace(r.STCD1) != strings.TrimSpace(v.STCD1)) {
+	if v := cp.vendors[lifnr]; inExtract && (strings.TrimSpace(r.NAME1) != strings.TrimSpace(v.NAME1) || strings.TrimSpace(r.STCD1) != strings.TrimSpace(v.STCD1)) {
 		kept = append(kept, "its name and tax number 1 differ from the vendor's")
 	}
 	for _, f := range []struct {
@@ -352,7 +353,7 @@ func (cp *customerPlan) joinsSupplier(r sap.KNA1, inExtract bool) {
 	}
 	if len(kept) > 0 {
 		cp.add(SevWarning, "KNA1", r.KUNNR, "joins the supplier of vendor %s, whose general data the partner keeps: %s are not taken over",
-			r.LIFNR, strings.Join(kept, "; "))
+			lifnr, strings.Join(kept, "; "))
 	}
 }
 
