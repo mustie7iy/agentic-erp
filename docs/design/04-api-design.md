@@ -630,6 +630,19 @@ the amounts (`account_count` 0). `POST /v1/allocation-runs/{id}:reverse`
 reversal, `GET /v1/allocation-runs` filters `reversed`, and the cycle may
 run for the period again. Published as `AllocationRunReversed`.
 
+Since T60s the receivers' shares may be their actual values of the
+period run (`share_basis` `actual_values`, with `basis_account_ids`, 1
+to 20 accounts of the company, each once, all primary cost or all
+revenue accounts: `basis_account_ids` `required`, `not_allowed`,
+`mixed`; `basis_account_ids[i]` `unknown`, `not_cost_or_revenue`,
+`duplicate`). A run reads each receiver's value on the accounts in the
+leading ledger (a cost's debit, a revenue's credit, counted positive)
+before it posts and splits each amount by value over total; a negative
+value refuses it (409 `controlling.allocation_actual_base_negative`),
+values adding up to nothing too (409
+`controlling.allocation_actual_base_zero`); the result's `base_values`
+show the values used.
+
 The margin report (ADR-0075, T92b) is computed on read: `GET
 /v1/margin-report` (`controlling.margin.read` and `ledger.entry.read`,
 `x-slo-class: report`) takes a `legal_entity_id`, a `fiscal_year` and a

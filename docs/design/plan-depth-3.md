@@ -333,7 +333,31 @@ again.
   every reversal audited and published; schema tests.
 - **Depends on:** T60j.
 
-**Later (still in the placeholder):** shares from actual or plan values;
+### T60s Receiver shares from actual values
+
+Approved by the product owner on 2026-12-02 (V141, the list's
+"allocation shares from actual values"), split from the placeholder.
+
+**Capability.** A controller defines a cycle whose receivers' shares are
+their actual costs or revenue of the period run on accounts the cycle
+names, and runs it: the sender's costs are split in proportion to them.
+
+- **Reuses:** T60j's run by weights (`split`, `money.Allocate`), the
+  ledger's port for the actuals (`CostCenterActuals`) and accounts
+  (`CostAccounts`), the cycle's deferred receiver rule.
+- **Adds:** `share_basis` `actual_values` with `basis_account_ids`;
+  `base_values` on the run's result; 409
+  `controlling.allocation_actual_base_negative` and
+  `controlling.allocation_actual_base_zero`; migrations 000549-000550.
+- **Walkthrough:** `step_distribution` extended: Carla defines
+  `SHARED-ACT` from the shared services by the offices' costs on 510000,
+  a run before any receiver has costs is refused, and the run then
+  splits the sender's cost by the offices' costs.
+- **Acceptance:** as ADR-0064 As built T60s; schema tests for every new
+  rule.
+- **Depends on:** T60j.
+
+**Later (still in the placeholder):** shares from plan values;
 fixed portions; fixed values of a key figure carried to later periods;
 several senders and segments in a cycle; iterative cycles; simulating a
 run; plan allocations; overhead rates and activity allocation; receivers

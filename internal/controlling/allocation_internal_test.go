@@ -284,3 +284,27 @@ func TestFixedAmountLines(t *testing.T) {
 		t.Errorf("a run beyond an amount: got %v and posted %v, want an overflow and nothing posted", err, posted)
 	}
 }
+
+// TestActualWeightsBeyondAnAmount: actual values beyond what an amount
+// holds, a receiver's or the receivers' together, are an error, not a
+// share (T60s).
+func TestActualWeightsBeyondAnAmount(t *testing.T) {
+	first, second, account := uuid.New(), uuid.New(), uuid.New()
+	c := cycle{ID: uuid.New(), BasisAccounts: []basisAccount{{ID: account}},
+		Receivers: []cycleReceiver{{CostCenterID: first, Code: "A"}, {CostCenterID: second, Code: "B"}}}
+	period := ledger.FiscalPeriod{FiscalYear: 2026, Number: 5}
+	row := func(center uuid.UUID) ledger.AssignmentActual {
+		return ledger.AssignmentActual{CenterAccount: ledger.CenterAccount{CenterID: center, AccountID: account}, Amount: math.MaxInt64}
+	}
+	for name, rows := range map[string][]ledger.AssignmentActual{
+		"a receiver's value": {row(first), row(first)},
+		"the values' total":  {row(first), row(second)},
+	} {
+		t.Run(name, func(t *testing.T) {
+			e := &Endpoints{Ledger: &pagedLedger{rows: rows}}
+			if _, _, err := e.actualWeights(context.Background(), c, period); !errors.Is(err, money.ErrOverflow) {
+				t.Errorf("got %v, want an overflow", err)
+			}
+		})
+	}
+}

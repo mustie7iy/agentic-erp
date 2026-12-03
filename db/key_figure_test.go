@@ -146,7 +146,7 @@ func TestKeyFigureCycleRules(t *testing.T) {
 		shares []*int
 		want   string
 	}{
-		"a basis that is none":                   {"actual_values", nil, []*int{&whole}, "allocation_cycle_share_basis"},
+		"a basis that is none":                   {"plan_values", nil, []*int{&whole}, "allocation_cycle_share_basis"},
 		"a key figure basis without a figure":    {"statistical_key_figure", nil, []*int{nil}, "allocation_cycle_key_figure"},
 		"fixed percentages with a figure":        {"fixed_percentages", &figure, []*int{&whole}, "allocation_cycle_key_figure"},
 		"a key figure that is none":              {"statistical_key_figure", new(uuid.UUID), []*int{nil}, "allocation_cycle_key_figure_company"},
@@ -167,7 +167,7 @@ func TestKeyFigureCycleRules(t *testing.T) {
 			t.Run(name, func(t *testing.T) {
 				failsWith(t, asApp(t, f.tenant, asOwner(func(tx pgx.Tx) error {
 					return exec(tx, `UPDATE controlling.allocation_cycle SET `+set+` WHERE statistical_key_figure_id = $1`, figure)
-				})), "share basis and key figure")
+				})), "share basis, key figure")
 			})
 		}
 	})

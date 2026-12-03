@@ -4202,9 +4202,16 @@
         "c": []
        },
        {
+        "s": "D",
+        "t": "A controller runs a cycle whose receivers' shares are their actual costs or revenue of the period on accounts the cycle names; a receiver's negative value or values adding up to nothing refuse the run",
+        "r": "T60s · docs/design/plan-depth-3.md §T60s · migrations 000549-000550 · internal/controlling/allocation.go, allocationrun.go · ledger.CostAccount.Revenue · AllocationRunResult.base_values · ADR-0064 As built T60s · scripts/walkthrough.sh step_distribution (actual_value_shares)",
+        "src": "po:2026-12-02 · adr:ADR-0064",
+        "c": []
+       },
+       {
         "s": "T",
-        "t": "later: allocation cycle variants: shares from actual or plan values, fixed portions, fixed key figure values carried forward, several senders and segments, iterative cycles, simulating a run, plan allocations, overhead rates and activity allocation, receivers other than cost centers, fixed amounts on a distribution, reversing into a later period (after 1 December 2026: depth phase, not to be picked up before)",
-        "r": "docs/design/plan-breadth-week1.md §T60g, Later · docs/design/plan-depth-3.md §alloc, Later",
+        "t": "later: allocation cycle variants: shares from plan values, fixed portions, fixed key figure values carried forward, several senders and segments, iterative cycles, simulating a run, plan allocations, overhead rates and activity allocation, receivers other than cost centers, fixed amounts on a distribution, reversing into a later period (after 1 December 2026: depth phase, not to be picked up before)",
+        "r": "docs/design/plan-breadth-week1.md §T60g, Later · docs/design/plan-depth-3.md §alloc, Later, §T60s",
         "src": "po:2026-11-10 · design:07 §7.6 · adr:ADR-0050",
         "c": []
        }

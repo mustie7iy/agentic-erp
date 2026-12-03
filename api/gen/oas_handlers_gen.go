@@ -14807,10 +14807,17 @@ func (s *Server) handleCopyPlanCategoryRequest(args [1]string, argsEscaped bool,
 // zero (`receivers[i].amount`, `required`; `receivers[i].amount.currency` or `.amount`, `invalid`) and
 // no percentage, another basis names no amount (`not_allowed`), amounts whose total no amount can hold
 // are refused (`receivers`, `too_large`), and a distribution by fixed amounts is refused
-// (`share_basis`, `not_allowed`). A legal entity the caller cannot act in is answered as missing (422
-// `request.reference_not_found`). A cycle is not changed in this version. Created directly by
-// permission, with no approval request. Audited, and published as AllocationCycleChanged. Agents may
-// not create one.
+// (`share_basis`, `not_allowed`). The shares may come from actual values (`share_basis`
+// `actual_values`, T60s): the receivers' postings of the period run on the accounts the cycle names,
+// `basis_account_ids` (1 to 20 accounts of the legal entity, each once, all primary cost accounts or
+// all revenue accounts), the receivers naming no percentage and no amount; refused besides: the
+// accounts missing with `actual_values` (`basis_account_ids`, `required`) or named with another basis
+// (`not_allowed`), an account that is no account of the legal entity (`basis_account_ids[i]`,
+// `unknown`), one that is neither a primary cost nor a revenue account (`not_cost_or_revenue`) or
+// named twice (`duplicate`), and cost and revenue accounts together (`basis_account_ids`, `mixed`). A
+// legal entity the caller cannot act in is answered as missing (422 `request.reference_not_found`). A
+// cycle is not changed in this version. Created directly by permission, with no approval request.
+// Audited, and published as AllocationCycleChanged. Agents may not create one.
 //
 // POST /v1/allocation-cycles
 func (s *Server) handleCreateAllocationCycleRequest(args [0]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
@@ -142309,6 +142316,14 @@ func (s *Server) handleRotateWebhookSubscriptionSecretRequest(args [1]string, ar
 // receiver whose value is negative refuses the run (409 `controlling.allocation_key_figure_negative`,
 // naming it) and receivers whose values add up to nothing refuse it (409
 // `controlling.allocation_key_figure_missing`), each before anything is posted; the values used are in
+// the run's audit record. With `share_basis` `actual_values` (T60s) the shares are the receivers'
+// actual values of the period run on the cycle's `basis_account_ids`, as the cost center report shows
+// them in the leading ledger (a cost account's debit, a revenue account's credit, counted positive),
+// over their total, split and rounded the same way; read before anything is posted, they are the
+// values before the run's own entry; a receiver without postings on the accounts takes nothing, a
+// receiver whose value is negative refuses the run (409 `controlling.allocation_actual_base_negative`,
+// naming it) and values that add up to nothing refuse it (409
+// `controlling.allocation_actual_base_zero`); the values used are on the result (`base_values`) and in
 // the run's audit record. With `share_basis` `fixed_amounts` (an assessment) the run reads no costs:
 // its entry credits the sender with the receivers' amounts' total and debits each receiver with its
 // amount on the assessment account, whatever the sender's costs, even when it has none

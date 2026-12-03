@@ -1996,6 +1996,70 @@ types beside supplements and returns.
   the fair. STAND is created, not released, and has no costs, so the
   settlement steps and `step_close` pass it over.
 
+### T60s: receiver shares from actual values (migrations 000549, 000550)
+An item of the leaf "later: allocation cycle variants" ("shares from
+actual or plan values": the actual half, product owner's approved list
+2026-12-02, V141; plan-depth-3 §T60s). SAP S/4HANA is the reference: a
+cycle segment's receiver tracing factor may be "variable portions",
+the receivers' own values (for example their posted costs on cost
+elements the segment selects), and the sender's amount is shared in
+proportion to them; a segment says whether actual or plan values are
+read (SAP Help, "Allocation Segment" and "Creating a Receiver Tracing
+Factor for a Segment", S/4HANA on-premise,
+https://help.sap.com/docs/SAP_S4HANA_ON-PREMISE/b6995ca88c524372b0609345b693f8d5/6cbbd953189a424de10000000a174cb4.html
+and .../8abbd953189a424de10000000a174cb4.html; the pages were read
+through a search index, their body did not render: the selection of
+cost elements by a cost element group and the scaling of negative
+tracing factors are stated from memory, for the specialist).
+- **Table** (000549, validated by 000550): `share_basis`
+  `actual_values`, and `controlling.allocation_cycle.basis_account_ids`,
+  1 to 20 ledger accounts without a null, exactly on that basis
+  (`allocation_cycle_basis_accounts`), kept by the identity trigger. The
+  receivers hold no share (000385's `allocation_receiver_shares_by_basis`
+  covers the new basis unchanged). Schema tests:
+  `db/allocation_actual_test.go`.
+- **API** (additive): `POST /v1/allocation-cycles` takes `share_basis`
+  `actual_values` and `basis_account_ids`; 422
+  `controlling.allocation_cycle_invalid` on `basis_account_ids`
+  (`required`, `not_allowed`, `mixed`) and `basis_account_ids[i]`
+  (`unknown`, `not_cost_or_revenue`, `duplicate`). The cycle,
+  its audit record and `AllocationCycleChanged` .v2 show `basis_accounts`
+  with their numbers (.v1 stays for cycles by fixed percentages).
+  `AllocationRunResult.base_values` gives each receiver's value, in the
+  cycle's order, with the company's currency. New problems on `:run`:
+  409 `controlling.allocation_actual_base_negative` and
+  `controlling.allocation_actual_base_zero`.
+- **A run** reads, after the sender's costs and only when there is
+  something to charge (as by key figure), the receivers' actuals of the
+  period from the ledger's port (`CostCenterActuals`, the cost center
+  report's figures, paged by the same `centerActuals` the sender's costs
+  now use) and adds up each receiver's amounts on the basis accounts
+  with `money.Sum`; on revenue accounts the credit counts positive. The
+  weights are value over total, exact, split by the existing `split`
+  (`money.Allocate`), so the shares add up to each amount to the minor
+  unit. The values are read before the run posts: the run's own lines
+  are not part of them. No new money rule.
+- **Decided by default:**
+  1. The basis is a list of accounts, not a group: the product has no
+     account or cost element group; up to 20 cover a cost or revenue
+     range in practice (SAP's cost element group, from memory).
+  2. Primary cost accounts or revenue accounts, not both in one cycle:
+     a debit and a credit do not add up to one meaningful value.
+     Secondary cost elements are not a basis (they hold allocations,
+     whose base would then depend on the order of runs).
+  3. A receiver's negative value refuses the run (as key figures do,
+     T60j default 3) rather than being scaled (SAP offers scaling of
+     negative tracing factors, from memory; listed for the specialist);
+     values adding up to zero refuse it with their own code.
+  4. The values are shown on the run's result and audit record, not
+     kept on the run (as key figure values, T60j).
+  5. An account's activity is not checked: an inactive account still
+     holds the period's postings.
+  6. `ledger.CostAccount` gains `Revenue` (internal/ledger/
+     assignmentbalances.go), which the cycle reads its accounts' kind
+     from.
+- **Walkthrough**: `step_distribution` extended (`actual_value_shares`).
+
 ### T56k2: an order named by a cost object custom field (ADR-0046, no migration)
 - A purchase order's or supplier invoice's custom field of `x-cost-object:
   internal_order` names an order (PO 2026-11-30, question 9). The ledger

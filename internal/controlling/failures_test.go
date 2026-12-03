@@ -104,6 +104,9 @@ func TestPlanDatabaseFailures(t *testing.T) {
 	c.Must(200, "POST", "/v1/allocation-cycles/"+otherCycle+":run", settleBody(2026, 5), `"1"`)
 	// An assessment cycle, the first by code, so the cycles' first page names its account.
 	assessed := uuid.MustParse(c.assessment(t, "ASSESS", share{c.c.Sales, "100"}))
+	// A cycle by actual values whose receiver has June costs to share by (T60s).
+	byCost, _ := c.Must(201, "POST", "/v1/allocation-cycles", actualCycleBody(c.DE, "BYCOST", "distribution", c.c.Admin, []uuid.UUID{c.office}, c.c.Sales), "")
+	c.post(t, "2026-06-14", on(c.office, 500, &c.c.Sales), on(c.bank, -500, nil))
 	var aRun uuid.UUID
 	pgtest.Scan(t, `SELECT id FROM controlling.allocation_run WHERE tenant_id = $1 AND cycle_id = $2`, []any{c.Tenant.ID, ranCycle}, &aRun)
 	allRuns := gen.ListAllocationRunsParams{PageSize: gen.NewOptInt32(1)}
@@ -253,6 +256,17 @@ func TestPlanDatabaseFailures(t *testing.T) {
 			_, err := h.CreateAllocationCycle(ctx, &gen.AllocationCycleCreate{LegalEntityID: c.DE, Code: "MADE", Name: "M", Kind: "assessment",
 				SenderCostCenterID: c.c.Admin, AssessmentAccountID: gen.NewOptUUID(c.assessed),
 				Receivers: []gen.AllocationCycleCreateReceiversItem{{CostCenterID: c.c.Sales, Percentage: gen.NewOptString("100")}}}, gen.CreateAllocationCycleParams{})
+			return err
+		},
+		"create a cycle by actual values": func(ctx context.Context) error {
+			_, err := h.CreateAllocationCycle(ctx, &gen.AllocationCycleCreate{LegalEntityID: c.DE, Code: "MADE", Name: "M", Kind: "distribution",
+				SenderCostCenterID: c.c.Admin, ShareBasis: gen.NewOptString(controlling.SharesActualValues), BasisAccountIds: []uuid.UUID{c.office},
+				Receivers: []gen.AllocationCycleCreateReceiversItem{{CostCenterID: c.c.Sales}}}, gen.CreateAllocationCycleParams{})
+			return err
+		},
+		"run a cycle by actual values": func(ctx context.Context) error {
+			_, err := h.RunAllocationCycle(ctx, &gen.AllocationCycleRun{FiscalYear: 2026, FiscalPeriod: 6},
+				gen.RunAllocationCycleParams{ID: uuid.MustParse(byCost["id"].(string)), IfMatch: `"1"`})
 			return err
 		},
 		"get an assessment cycle": func(ctx context.Context) error {

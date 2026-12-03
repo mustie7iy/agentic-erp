@@ -3043,6 +3043,78 @@ func (s *AiUsagePrincipal) SetCost(val Money) {
 	s.Cost = val
 }
 
+// A receiver's actual value of a period on an allocation cycle's basis accounts, which its share of a
+// run was taken from: a cost account's debit, a revenue account's credit, counted positive.
+// Ref: #/components/schemas/AllocationBaseValue
+type AllocationBaseValue struct {
+	// The receiver (`GET /v1/cost-centers/{id}`).
+	CostCenterID uuid.UUID `json:"cost_center_id"`
+	// The receiver's code.
+	CostCenterCode string `json:"cost_center_code"`
+	// The receiver's actual value, in the legal entity's local currency; zero when it has no postings on
+	// the accounts in the period.
+	Value Money `json:"value"`
+}
+
+// GetCostCenterID returns the value of CostCenterID.
+func (s *AllocationBaseValue) GetCostCenterID() uuid.UUID {
+	return s.CostCenterID
+}
+
+// GetCostCenterCode returns the value of CostCenterCode.
+func (s *AllocationBaseValue) GetCostCenterCode() string {
+	return s.CostCenterCode
+}
+
+// GetValue returns the value of Value.
+func (s *AllocationBaseValue) GetValue() Money {
+	return s.Value
+}
+
+// SetCostCenterID sets the value of CostCenterID.
+func (s *AllocationBaseValue) SetCostCenterID(val uuid.UUID) {
+	s.CostCenterID = val
+}
+
+// SetCostCenterCode sets the value of CostCenterCode.
+func (s *AllocationBaseValue) SetCostCenterCode(val string) {
+	s.CostCenterCode = val
+}
+
+// SetValue sets the value of Value.
+func (s *AllocationBaseValue) SetValue(val Money) {
+	s.Value = val
+}
+
+// An account whose actual values are the shares of an allocation cycle's receivers.
+// Ref: #/components/schemas/AllocationBasisAccount
+type AllocationBasisAccount struct {
+	// The account (`GET /v1/accounts/{id}`).
+	AccountID uuid.UUID `json:"account_id"`
+	// The account's number.
+	AccountNumber string `json:"account_number"`
+}
+
+// GetAccountID returns the value of AccountID.
+func (s *AllocationBasisAccount) GetAccountID() uuid.UUID {
+	return s.AccountID
+}
+
+// GetAccountNumber returns the value of AccountNumber.
+func (s *AllocationBasisAccount) GetAccountNumber() string {
+	return s.AccountNumber
+}
+
+// SetAccountID sets the value of AccountID.
+func (s *AllocationBasisAccount) SetAccountID(val uuid.UUID) {
+	s.AccountID = val
+}
+
+// SetAccountNumber sets the value of AccountNumber.
+func (s *AllocationBasisAccount) SetAccountNumber(val string) {
+	s.AccountNumber = val
+}
+
 // Merged schema.
 // Ref: #/components/schemas/AllocationCycle
 type AllocationCycle struct {
@@ -3077,9 +3149,14 @@ type AllocationCycle struct {
 	// What the receivers' shares are: `fixed_percentages`, each receiver's `percentage`, adding up to 100;
 	// `statistical_key_figure`, each receiver's value of the cycle's statistical key figure in the period
 	// run, over the receivers' total (ADR-0064 As built T60j); `fixed_amounts`, an assessment's alone,
-	// each receiver's `amount` (T60k). Open enumeration: clients must accept and preserve values not
-	// listed here; values may be added within /v1. Immutable.
+	// each receiver's `amount` (T60k); `actual_values`, each receiver's actual value of the period run on
+	// `basis_accounts` over the receivers' total (T60s). Open enumeration: clients must accept and
+	// preserve values not listed here; values may be added within /v1. Immutable.
 	ShareBasis string `json:"share_basis"`
+	// The accounts whose actual values of the period run are the receivers' shares, in the order given:
+	// all primary cost accounts or all revenue accounts; present exactly with `share_basis`
+	// `actual_values`. Immutable.
+	BasisAccounts []AllocationBasisAccount `json:"basis_accounts"`
 	// The statistical key figure the shares come from (`GET /v1/statistical-key-figures/{id}`); present
 	// exactly with `share_basis` `statistical_key_figure`. Immutable.
 	StatisticalKeyFigureID OptUUID `json:"statistical_key_figure_id"`
@@ -3157,6 +3234,11 @@ func (s *AllocationCycle) GetAssessmentAccountNumber() OptString {
 // GetShareBasis returns the value of ShareBasis.
 func (s *AllocationCycle) GetShareBasis() string {
 	return s.ShareBasis
+}
+
+// GetBasisAccounts returns the value of BasisAccounts.
+func (s *AllocationCycle) GetBasisAccounts() []AllocationBasisAccount {
+	return s.BasisAccounts
 }
 
 // GetStatisticalKeyFigureID returns the value of StatisticalKeyFigureID.
@@ -3249,6 +3331,11 @@ func (s *AllocationCycle) SetShareBasis(val string) {
 	s.ShareBasis = val
 }
 
+// SetBasisAccounts sets the value of BasisAccounts.
+func (s *AllocationCycle) SetBasisAccounts(val []AllocationBasisAccount) {
+	s.BasisAccounts = val
+}
+
 // SetStatisticalKeyFigureID sets the value of StatisticalKeyFigureID.
 func (s *AllocationCycle) SetStatisticalKeyFigureID(val OptUUID) {
 	s.StatisticalKeyFigureID = val
@@ -3292,11 +3379,17 @@ type AllocationCycleCreate struct {
 	// What the receivers' shares are: `fixed_percentages` (the default), each receiver's `percentage`;
 	// `statistical_key_figure`, each receiver's value of `statistical_key_figure_id` in the period run,
 	// the receivers naming no percentage; or, on an assessment alone, `fixed_amounts`, each receiver's
-	// `amount`, charged as it is every period. Open enumeration; a basis not listed is refused (422).
+	// `amount`, charged as it is every period; or `actual_values`, each receiver's actual value of the
+	// period run on `basis_account_ids`, the receivers naming no percentage. Open enumeration; a basis not
+	// listed is refused (422).
 	ShareBasis OptString `json:"share_basis"`
 	// Required with `share_basis` `statistical_key_figure`, refused otherwise: a statistical key figure of
 	// the legal entity.
 	StatisticalKeyFigureID OptUUID `json:"statistical_key_figure_id"`
+	// Required with `share_basis` `actual_values`, refused otherwise: the accounts of the legal entity
+	// whose actual values of the period run are the receivers' shares, each once, all primary cost
+	// accounts or all revenue accounts.
+	BasisAccountIds []uuid.UUID `json:"basis_account_ids"`
 	// An active cost center of the legal entity whose costs the cycle's runs charge to the receivers.
 	SenderCostCenterID uuid.UUID `json:"sender_cost_center_id"`
 	// The receivers: active cost centers of the legal entity other than the sender, each once, with
@@ -3337,6 +3430,11 @@ func (s *AllocationCycleCreate) GetShareBasis() OptString {
 // GetStatisticalKeyFigureID returns the value of StatisticalKeyFigureID.
 func (s *AllocationCycleCreate) GetStatisticalKeyFigureID() OptUUID {
 	return s.StatisticalKeyFigureID
+}
+
+// GetBasisAccountIds returns the value of BasisAccountIds.
+func (s *AllocationCycleCreate) GetBasisAccountIds() []uuid.UUID {
+	return s.BasisAccountIds
 }
 
 // GetSenderCostCenterID returns the value of SenderCostCenterID.
@@ -3382,6 +3480,11 @@ func (s *AllocationCycleCreate) SetShareBasis(val OptString) {
 // SetStatisticalKeyFigureID sets the value of StatisticalKeyFigureID.
 func (s *AllocationCycleCreate) SetStatisticalKeyFigureID(val OptUUID) {
 	s.StatisticalKeyFigureID = val
+}
+
+// SetBasisAccountIds sets the value of BasisAccountIds.
+func (s *AllocationCycleCreate) SetBasisAccountIds(val []uuid.UUID) {
+	s.BasisAccountIds = val
 }
 
 // SetSenderCostCenterID sets the value of SenderCostCenterID.
@@ -3974,6 +4077,10 @@ type AllocationRunResult struct {
 	Posted bool `json:"posted"`
 	// The run posted. Absent when `posted` is false.
 	Run OptAllocationRun `json:"run"`
+	// With `share_basis` `actual_values`, when the run posted: each receiver's actual value of the period
+	// on the cycle's `basis_accounts`, in the cycle's order, which its share was taken from (T60s). Absent
+	// otherwise.
+	BaseValues []AllocationBaseValue `json:"base_values"`
 }
 
 // GetAllocationCycleID returns the value of AllocationCycleID.
@@ -4016,6 +4123,11 @@ func (s *AllocationRunResult) GetRun() OptAllocationRun {
 	return s.Run
 }
 
+// GetBaseValues returns the value of BaseValues.
+func (s *AllocationRunResult) GetBaseValues() []AllocationBaseValue {
+	return s.BaseValues
+}
+
 // SetAllocationCycleID sets the value of AllocationCycleID.
 func (s *AllocationRunResult) SetAllocationCycleID(val uuid.UUID) {
 	s.AllocationCycleID = val
@@ -4054,6 +4166,11 @@ func (s *AllocationRunResult) SetPosted(val bool) {
 // SetRun sets the value of Run.
 func (s *AllocationRunResult) SetRun(val OptAllocationRun) {
 	s.Run = val
+}
+
+// SetBaseValues sets the value of BaseValues.
+func (s *AllocationRunResult) SetBaseValues(val []AllocationBaseValue) {
+	s.BaseValues = val
 }
 
 // AllocationRunResultHeaders wraps AllocationRunResult with response headers.

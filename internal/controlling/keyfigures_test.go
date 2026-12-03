@@ -252,7 +252,7 @@ func TestKeyFigureCycles(t *testing.T) {
 			body string
 			want []string
 		}{
-			"a basis that is none":                {body("actual_values", "", hundred), []string{"share_basis unsupported"}},
+			"a basis that is none":                {body("iterative", "", hundred), []string{"share_basis unsupported"}},
 			"a key figure basis without a figure": {body("statistical_key_figure", "", ""), []string{"statistical_key_figure_id required"}},
 			"a key figure that is none":           {body("statistical_key_figure", uuid.NewString(), ""), []string{"statistical_key_figure_id unknown"}},
 			"another company's key figure":        {body("statistical_key_figure", other["id"].(string), ""), []string{"statistical_key_figure_id unknown"}},

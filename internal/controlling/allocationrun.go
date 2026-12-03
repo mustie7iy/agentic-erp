@@ -83,8 +83,11 @@ type allocationRun struct {
 	Attempt  int16
 	Reversal *runReversal
 	// Values are the key figure's values a run by key figure took its
-	// shares from, for its audit record; not kept on the run.
+	// shares from, for its audit record; Bases the actual values a run by
+	// actual values took them from, for its result and audit record (T60s).
+	// Neither is kept on the run.
 	Values []shareValue
+	Bases  []baseValue
 }
 
 // runReversal is a run's reversal (controlling.allocation_run_reversal).
@@ -146,25 +149,34 @@ type accountCost struct {
 // costsPage is how many rows of the sender's actuals one read takes.
 const costsPage = 500
 
-// senderCosts are the sender's costs of the period per primary cost
-// account, the accounts whose cost is not zero, by account number: what
-// the cost center report shows for the center in the period (the ledger's
-// actuals, exact at the read), less the accounts that are no primary cost
-// accounts (revenue).
-func (e *Endpoints) senderCosts(ctx context.Context, le, sender uuid.UUID, period ledger.FiscalPeriod) ([]accountCost, error) {
+// centerActuals are the centers' actuals of the period per account: what
+// the cost center report shows for them in the period (the ledger's
+// actuals, exact at the read), read page by page.
+func (e *Endpoints) centerActuals(ctx context.Context, le uuid.UUID, centers []uuid.UUID, period ledger.FiscalPeriod) ([]ledger.AssignmentActual, error) {
 	q := ledger.ActualsQuery{LegalEntityID: le, FiscalYear: period.FiscalYear, PeriodFrom: period.Number, PeriodTo: period.Number,
-		Centers: []uuid.UUID{sender}, Limit: costsPage}
+		Centers: centers, Limit: costsPage}
 	var actuals []ledger.AssignmentActual
 	for {
 		page, err := e.Ledger.CostCenterActuals(ctx, q)
 		if err != nil {
-			return nil, fmt.Errorf("controlling: costs of cost center %s in %d/%d: %w", sender, period.FiscalYear, period.Number, err)
+			return nil, fmt.Errorf("controlling: actuals of cost centers %v in %d/%d: %w", centers, period.FiscalYear, period.Number, err)
 		}
 		actuals = append(actuals, page...)
 		if len(page) < costsPage {
-			break
+			return actuals, nil
 		}
 		q.After = &page[len(page)-1].CenterAccount
+	}
+}
+
+// senderCosts are the sender's costs of the period per primary cost
+// account, the accounts whose cost is not zero, by account number: its
+// actuals (centerActuals) less the accounts that are no primary cost
+// accounts (revenue).
+func (e *Endpoints) senderCosts(ctx context.Context, le, sender uuid.UUID, period ledger.FiscalPeriod) ([]accountCost, error) {
+	actuals, err := e.centerActuals(ctx, le, []uuid.UUID{sender}, period)
+	if err != nil {
+		return nil, err
 	}
 	ids := make([]uuid.UUID, len(actuals))
 	for i, a := range actuals {
@@ -341,6 +353,81 @@ func keyFigureWeights(ctx context.Context, tx pgx.Tx, c cycle, period ledger.Fis
 	return weights, used, nil
 }
 
+// baseValue is a receiver's actual value of the period on a cycle's basis
+// accounts, which a run by actual values took its share from (T60s).
+type baseValue struct {
+	CostCenterID uuid.UUID
+	Code         string
+	Value        money.Minor
+}
+
+// actualWeights are the receivers' parts of the whole by their actual
+// values of the period on the cycle's basis accounts (T60s): each value
+// over their total, exact. A value is what the cost center report shows
+// for the receiver on the accounts, a cost account's debit and a revenue
+// account's credit counted positive (the accounts are all of one kind); a
+// receiver without postings on them takes nothing. A negative value, or
+// values that add up to nothing, refuse the run (409) before anything is
+// posted: no share can be taken from them. Read before the run's own
+// entry, so they are the values the period held when it was run. It
+// returns the values used, in the cycle's order.
+func (e *Endpoints) actualWeights(ctx context.Context, c cycle, period ledger.FiscalPeriod) ([]*big.Rat, []baseValue, error) {
+	centers, onBasis := make([]uuid.UUID, len(c.Receivers)), map[uuid.UUID]bool{}
+	for j, r := range c.Receivers {
+		centers[j] = r.CostCenterID
+	}
+	for _, a := range c.BasisAccounts {
+		onBasis[a.ID] = true
+	}
+	actuals, err := e.centerActuals(ctx, c.LegalEntityID, centers, period)
+	if err != nil {
+		return nil, nil, err
+	}
+	byCenter := map[uuid.UUID][]money.Minor{}
+	for _, a := range actuals {
+		if onBasis[a.AccountID] {
+			byCenter[a.CenterID] = append(byCenter[a.CenterID], a.Amount)
+		}
+	}
+	bases, values := make([]baseValue, len(c.Receivers)), make([]money.Minor, len(c.Receivers))
+	for j, r := range c.Receivers {
+		value, err := money.Sum(byCenter[r.CostCenterID]...)
+		if err != nil {
+			return nil, nil, fmt.Errorf("controlling: actual value of receiver %s of allocation cycle %s: %w", r.Code, c.ID, err)
+		}
+		if c.BasisAccounts[0].Revenue { // a revenue is a credit: counted positive
+			value = -value
+		}
+		bases[j], values[j] = baseValue{CostCenterID: r.CostCenterID, Code: r.Code, Value: value}, value
+	}
+	weights, err := baseWeights(c, period, bases, values)
+	return weights, bases, err
+}
+
+// baseWeights are the receivers' actual values over their total, or the
+// run's refusal when a value is negative or they add up to nothing.
+func baseWeights(c cycle, period ledger.FiscalPeriod, bases []baseValue, values []money.Minor) ([]*big.Rat, error) {
+	for _, b := range bases {
+		if b.Value < 0 {
+			return nil, problem.Conflict("controlling.allocation_actual_base_negative", fmt.Sprintf("Receiver %s's actual value on the cycle's accounts in %d/%d "+
+				"is negative: no share is taken from a negative value.", b.Code, period.FiscalYear, period.Number))
+		}
+	}
+	total, err := money.Sum(values...)
+	if err != nil {
+		return nil, fmt.Errorf("controlling: actual values of allocation cycle %s: %w", c.ID, err)
+	}
+	if total == 0 {
+		return nil, problem.Conflict("controlling.allocation_actual_base_zero", fmt.Sprintf("The receivers have no actual values on the cycle's accounts "+
+			"in %d/%d, so the costs have nothing to be shared by.", period.FiscalYear, period.Number))
+	}
+	weights := make([]*big.Rat, len(values))
+	for j, v := range values {
+		weights[j] = big.NewRat(int64(v), int64(total))
+	}
+	return weights, nil
+}
+
 // senderAssessed refuses a run for a period in which a cycle of the
 // sender was already run as an assessment: an assessment leaves the
 // sender's primary costs on their accounts, so another run of the period,
@@ -472,6 +559,10 @@ func (e *Endpoints) RunAllocationCycle(ctx context.Context, req *gen.AllocationC
 	}
 	res.Posted = true
 	res.Run.SetTo(runToAPI(run, le.LocalCurrency, exp))
+	for _, b := range run.Bases {
+		res.BaseValues = append(res.BaseValues, gen.AllocationBaseValue{CostCenterID: b.CostCenterID, CostCenterCode: b.Code,
+			Value: apitypes.Money(b.Value, le.LocalCurrency, exp)})
+	}
 	return &gen.AllocationRunResultHeaders{Response: res}, recordRun(ctx, run, le.LocalCurrency, exp)
 }
 
@@ -488,13 +579,18 @@ func nothingToCharge(c cycle, costs []accountCost) bool {
 }
 
 // weights are the receivers' parts of the whole by the cycle's share
-// basis, with the key figure's values they come from (none on fixed
-// percentages).
-func weights(ctx context.Context, tx pgx.Tx, c cycle, period ledger.FiscalPeriod) ([]*big.Rat, []shareValue, error) {
-	if c.ShareBasis == SharesKeyFigure {
-		return keyFigureWeights(ctx, tx, c, period)
+// basis, with the key figure's values or the actual values they come
+// from (none on fixed percentages).
+func (e *Endpoints) weights(ctx context.Context, tx pgx.Tx, c cycle, period ledger.FiscalPeriod) ([]*big.Rat, []shareValue, []baseValue, error) {
+	switch c.ShareBasis {
+	case SharesKeyFigure:
+		parts, values, err := keyFigureWeights(ctx, tx, c, period)
+		return parts, values, nil, err
+	case SharesActualValues:
+		parts, bases, err := e.actualWeights(ctx, c, period)
+		return parts, nil, bases, err
 	}
-	return fixedWeights(c), nil, nil
+	return fixedWeights(c), nil, nil, nil
 }
 
 // charge posts the sender's costs to the receivers by the cycle's kind and
@@ -516,7 +612,7 @@ func (e *Endpoints) charge(ctx context.Context, tx pgx.Tx, p reqctx.Principal, c
 	if nothingToCharge(c, costs) {
 		return allocationRun{}, false, nil
 	}
-	parts, values, err := weights(ctx, tx, c, period)
+	parts, values, bases, err := e.weights(ctx, tx, c, period)
 	if err != nil {
 		return allocationRun{}, false, err
 	}
@@ -525,7 +621,7 @@ func (e *Endpoints) charge(ctx context.Context, tx pgx.Tx, p reqctx.Principal, c
 		return allocationRun{}, false, err
 	}
 	run, err := e.post(ctx, tx, p, c, le, period, attempt, lines, total, len(costs))
-	run.Values = values
+	run.Values, run.Bases = values, bases
 	return run, err == nil, err
 }
 
@@ -572,6 +668,13 @@ func recordRun(ctx context.Context, r allocationRun, currency string, exp int) e
 			values[i] = map[string]any{"cost_center_id": v.CostCenterID, "cost_center_code": v.Code, "value": v.Value}
 		}
 		detail["key_figure_values"] = values
+	}
+	if r.Bases != nil {
+		bases := make([]map[string]any, len(r.Bases))
+		for i, b := range r.Bases {
+			bases[i] = map[string]any{"cost_center_id": b.CostCenterID, "cost_center_code": b.Code, "value": b.Value.Plain(exp)}
+		}
+		detail["base_values"] = bases
 	}
 	return audit.Record(ctx, "controlling.allocation_cycle.run", "controlling.allocation_cycle", r.CycleID, detail,
 		outbox.Event{Context: "controlling", Name: "allocation_run_posted", AggregateType: "controlling.allocation_cycle", AggregateID: r.CycleID,

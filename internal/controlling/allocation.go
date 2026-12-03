@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"maps"
 	"math/big"
+	"slices"
 	"time"
 
 	"github.com/google/uuid"
@@ -41,13 +42,23 @@ const (
 	CycleAssessment   = "assessment"
 )
 
-// The share bases of a cycle (ADR-0064 As built T60j): what its
-// receivers' shares are.
+// The share bases of a cycle (ADR-0064 As built T60j, T60k, T60s): what
+// its receivers' shares are.
 const (
 	SharesFixedPercentages = "fixed_percentages"
 	SharesKeyFigure        = "statistical_key_figure"
 	SharesFixedAmounts     = "fixed_amounts"
+	SharesActualValues     = "actual_values"
 )
+
+// knownBasis reports whether a share basis is one of a cycle's.
+func knownBasis(basis string) bool {
+	return basis == SharesFixedPercentages || basis == SharesKeyFigure || basis == SharesFixedAmounts || basis == SharesActualValues
+}
+
+// maxBasisAccounts is how many accounts a cycle by actual values names at
+// most (allocation_cycle_basis_accounts).
+const maxBasisAccounts = 20
 
 // wholeBP is the whole in basis points: the receivers' shares add up to it.
 const wholeBP = 10000
@@ -64,10 +75,20 @@ type cycleReceiver struct {
 	Amount       money.Minor
 }
 
+// basisAccount is an account a cycle by actual values names (T60s), with
+// its number and whether it is a revenue element, named by the ledger's
+// port when the cycle is read.
+type basisAccount struct {
+	ID      uuid.UUID
+	Number  string
+	Revenue bool
+}
+
 // cycle is an allocation cycle with its receivers in their order.
 // SenderCode and AssessmentNumber are named by the ledger's port when the
 // cycle is shown; an assessment cycle alone has an assessment account, a
-// cycle whose shares come from a key figure alone its key figure.
+// cycle whose shares come from a key figure alone its key figure, and a
+// cycle by actual values alone its basis accounts.
 type cycle struct {
 	ID, LegalEntityID uuid.UUID
 	Code, Name, Kind  string
@@ -78,6 +99,7 @@ type cycle struct {
 	ShareBasis        string
 	KeyFigureID       *uuid.UUID
 	KeyFigureCode     string
+	BasisAccounts     []basisAccount
 	Receivers         []cycleReceiver
 	// Currency and Exp are the company's, which a cycle by fixed amounts
 	// shows its receivers' amounts in.
@@ -93,13 +115,27 @@ type cycle struct {
 // cycleColumns are a cycle's columns, its key figure's code beside them.
 const cycleColumns = `c.id, c.legal_entity_id, c.code, c.name, c.kind, c.sender_cost_center_id, c.assessment_account_id, c.share_basis,
 	c.statistical_key_figure_id, coalesce((SELECT k.code FROM controlling.statistical_key_figure k WHERE k.tenant_id = c.tenant_id
-		AND k.id = c.statistical_key_figure_id), ''), c.version, c.created_at, c.created_by, c.updated_at, c.updated_by`
+		AND k.id = c.statistical_key_figure_id), ''), c.basis_account_ids, c.version, c.created_at, c.created_by, c.updated_at, c.updated_by`
 
 func scanCycle(r pgx.Row) (cycle, error) {
 	var c cycle
+	var accounts []uuid.UUID
 	err := r.Scan(&c.ID, &c.LegalEntityID, &c.Code, &c.Name, &c.Kind, &c.SenderID, &c.AssessmentID, &c.ShareBasis, &c.KeyFigureID, &c.KeyFigureCode,
-		&c.Version, &c.CreatedAt, &c.CreatedBy, &c.UpdatedAt, &c.UpdatedBy)
+		&accounts, &c.Version, &c.CreatedAt, &c.CreatedBy, &c.UpdatedAt, &c.UpdatedBy)
+	for _, id := range accounts {
+		c.BasisAccounts = append(c.BasisAccounts, basisAccount{ID: id})
+	}
 	return c, errs.Wrapf(err, "controlling: scan allocation cycle")
+}
+
+// basisAccountIDs are the ids of a cycle's basis accounts, in its order;
+// nil on a cycle that names none, as the column keeps it.
+func basisAccountIDs(c cycle) []uuid.UUID {
+	var ids []uuid.UUID
+	for _, a := range c.BasisAccounts {
+		ids = append(ids, a.ID)
+	}
+	return ids
 }
 
 // percent is a share in basis points as a percentage with two decimals.
@@ -151,7 +187,7 @@ func (e *Endpoints) withReceivers(ctx context.Context, tx pgx.Tx, cycles ...cycl
 	if err := e.withCurrencies(ctx, tx, cycles); err != nil {
 		return nil, err
 	}
-	return cycles, e.withAssessmentAccounts(ctx, cycles)
+	return cycles, e.withAccounts(ctx, cycles)
 }
 
 // withCurrencies gives the cycles by fixed amounts their companies'
@@ -174,32 +210,48 @@ func (e *Endpoints) withCurrencies(ctx context.Context, tx pgx.Tx, cycles []cycl
 	return nil
 }
 
-// withAssessmentAccounts names the assessment cycles' accounts, read from
-// the ledger once per company.
-func (e *Endpoints) withAssessmentAccounts(ctx context.Context, cycles []cycle) error {
+// withAccounts names the cycles' assessment accounts and basis accounts,
+// read from the ledger once per company.
+func (e *Endpoints) withAccounts(ctx context.Context, cycles []cycle) error {
 	byCompany := map[uuid.UUID][]uuid.UUID{}
 	var companies []uuid.UUID
 	for _, c := range cycles {
-		if c.AssessmentID == nil {
+		ids := basisAccountIDs(c)
+		if c.AssessmentID != nil {
+			ids = append(ids, *c.AssessmentID)
+		}
+		if len(ids) == 0 {
 			continue
 		}
 		if _, seen := byCompany[c.LegalEntityID]; !seen {
 			companies = append(companies, c.LegalEntityID)
 		}
-		byCompany[c.LegalEntityID] = append(byCompany[c.LegalEntityID], *c.AssessmentID)
+		byCompany[c.LegalEntityID] = append(byCompany[c.LegalEntityID], ids...)
 	}
 	for _, le := range companies {
 		accounts, err := e.Ledger.CostAccounts(ctx, le, byCompany[le])
 		if err != nil {
-			return fmt.Errorf("controlling: assessment accounts of allocation cycles of %s: %w", le, err)
+			return fmt.Errorf("controlling: accounts of allocation cycles of %s: %w", le, err)
 		}
 		for i := range cycles {
-			if c := &cycles[i]; c.AssessmentID != nil && c.LegalEntityID == le {
-				c.AssessmentNumber = accounts[*c.AssessmentID].Number
+			if cycles[i].LegalEntityID == le {
+				nameAccounts(&cycles[i], accounts)
 			}
 		}
 	}
 	return nil
+}
+
+// nameAccounts names a cycle's assessment account and basis accounts, read
+// from the ledger.
+func nameAccounts(c *cycle, accounts map[uuid.UUID]ledger.CostAccount) {
+	if c.AssessmentID != nil {
+		c.AssessmentNumber = accounts[*c.AssessmentID].Number
+	}
+	for j := range c.BasisAccounts {
+		a := accounts[c.BasisAccounts[j].ID]
+		c.BasisAccounts[j].Number, c.BasisAccounts[j].Revenue = a.Number, a.Revenue
+	}
 }
 
 // cycleInCompany reads a cycle with its receivers and its company with
@@ -247,6 +299,19 @@ func cycleToAPI(c cycle) gen.AllocationCycle {
 	if c.KeyFigureID != nil {
 		out.StatisticalKeyFigureID, out.StatisticalKeyFigureCode = gen.NewOptUUID(*c.KeyFigureID), gen.NewOptString(c.KeyFigureCode)
 	}
+	for _, a := range c.BasisAccounts {
+		out.BasisAccounts = append(out.BasisAccounts, gen.AllocationBasisAccount{AccountID: a.ID, AccountNumber: a.Number})
+	}
+	return out
+}
+
+// basisAccountsDetail are a cycle's basis accounts as its audit record and
+// events carry them, in its order.
+func basisAccountsDetail(c cycle) []map[string]any {
+	out := make([]map[string]any, len(c.BasisAccounts))
+	for i, a := range c.BasisAccounts {
+		out[i] = map[string]any{"account_id": a.ID, "account_number": a.Number}
+	}
 	return out
 }
 
@@ -275,7 +340,7 @@ func receiversDetail(c cycle, event bool) []map[string]any {
 // percentages, whose receivers have the percentages .v1 requires (ADR-0041;
 // .v1 carries none of the fields T60j added). An assessment cycle's record
 // and events name its assessment account, a cycle by key figure its key
-// figure.
+// figure, a cycle by actual values its basis accounts (T60s).
 func recordCycle(ctx context.Context, c cycle, action, change string) error {
 	detail := map[string]any{"legal_entity_id": c.LegalEntityID, "code": c.Code, "name": c.Name, "kind": c.Kind, "sender_cost_center_id": c.SenderID,
 		"sender_cost_center_code": c.SenderCode, "receivers": receiversDetail(c, false)}
@@ -291,6 +356,9 @@ func recordCycle(ctx context.Context, c cycle, action, change string) error {
 		m["share_basis"] = c.ShareBasis
 		if c.KeyFigureID != nil {
 			m["statistical_key_figure_id"], m["statistical_key_figure_code"] = *c.KeyFigureID, c.KeyFigureCode
+		}
+		if c.BasisAccounts != nil {
+			m["basis_accounts"] = basisAccountsDetail(c)
 		}
 	}
 	event := func(version int, payload map[string]any) outbox.Event {
@@ -359,7 +427,7 @@ func (e *Endpoints) cycleCenters(ctx context.Context, le uuid.UUID, req *gen.All
 // that is none is cycleBasis's refusal alone.
 func cycleShares(basis string, req *gen.AllocationCycleCreate) ([]int32, []problem.FieldError) {
 	shares := make([]int32, len(req.Receivers))
-	if basis != SharesFixedPercentages && basis != SharesKeyFigure && basis != SharesFixedAmounts {
+	if !knownBasis(basis) {
 		return shares, nil
 	}
 	var bad []problem.FieldError
@@ -439,8 +507,8 @@ func (e *Endpoints) cycleBasis(ctx context.Context, tx pgx.Tx, le uuid.UUID, req
 	const field, want = "statistical_key_figure_id", "a statistical key figure of the legal entity"
 	id, given := req.StatisticalKeyFigureID.Get()
 	switch {
-	case basis != SharesFixedPercentages && basis != SharesKeyFigure && basis != SharesFixedAmounts:
-		return refuse("share_basis", "unsupported", SharesFixedPercentages+", "+SharesKeyFigure+" or "+SharesFixedAmounts)
+	case !knownBasis(basis):
+		return refuse("share_basis", "unsupported", SharesFixedPercentages+", "+SharesKeyFigure+", "+SharesFixedAmounts+" or "+SharesActualValues)
 	case basis == SharesFixedAmounts && req.Kind == CycleDistribution:
 		return refuse("share_basis", "not_allowed", "fixed amounts on an assessment alone: a distribution moves the costs posted, account by account")
 	case basis != SharesKeyFigure && given:
@@ -459,6 +527,52 @@ func (e *Endpoints) cycleBasis(ctx context.Context, tx pgx.Tx, le uuid.UUID, req
 		return "", nil, "", fmt.Errorf("controlling: statistical key figure %s of a new allocation cycle: %w", id, err)
 	}
 	return basis, nil, code, nil
+}
+
+// cycleBasisAccounts checks a new cycle's basis accounts: by actual values
+// up to 20 accounts of the company, each once, all primary cost accounts
+// or all revenue accounts, since a cost is a debit and a revenue a credit
+// and the two do not add up to one value; on another basis none. It
+// returns the field errors and the accounts named.
+func (e *Endpoints) cycleBasisAccounts(ctx context.Context, le uuid.UUID, basis string, req *gen.AllocationCycleCreate) ([]problem.FieldError,
+	[]basisAccount, error) {
+	const field, want = "basis_account_ids", "primary cost accounts or revenue accounts of the legal entity"
+	refuse := func(field, code, message string) problem.FieldError {
+		return problem.FieldError{Field: field, Code: code, Message: message}
+	}
+	ids := req.BasisAccountIds
+	switch {
+	case basis != SharesActualValues && ids != nil:
+		return []problem.FieldError{refuse(field, "not_allowed", "no accounts: the shares are not actual values")}, nil, nil
+	case basis != SharesActualValues:
+		return nil, nil, nil
+	case ids == nil:
+		return []problem.FieldError{refuse(field, "required", fmt.Sprintf("1 to %d %s", maxBasisAccounts, want))}, nil, nil
+	}
+	accounts, err := e.Ledger.CostAccounts(ctx, le, ids)
+	if err != nil {
+		return nil, nil, fmt.Errorf("controlling: basis accounts of a new allocation cycle: %w", err)
+	}
+	var bad []problem.FieldError
+	out, seen, kinds := make([]basisAccount, len(ids)), map[uuid.UUID]bool{}, map[bool]bool{}
+	for i, id := range ids {
+		a, known := accounts[id]
+		switch at := fmt.Sprintf("%s[%d]", field, i); {
+		case !known:
+			bad = append(bad, refuse(at, "unknown", "an account of the legal entity"))
+		case !a.PrimaryCost && !a.Revenue:
+			bad = append(bad, refuse(at, "not_cost_or_revenue", "a primary cost account or a revenue account"))
+		case seen[id]:
+			bad = append(bad, refuse(at, "duplicate", "an account named once"))
+		default:
+			kinds[a.Revenue] = true
+		}
+		seen[id], out[i] = true, basisAccount{ID: id, Number: a.Number, Revenue: a.Revenue}
+	}
+	if len(kinds) > 1 {
+		bad = append(bad, refuse(field, "mixed", want+": costs or revenue, not both"))
+	}
+	return bad, out, nil
 }
 
 // cycleAmounts reads the receivers' fixed amounts: by fixed amounts each
@@ -507,18 +621,22 @@ func (e *Endpoints) newCycle(ctx context.Context, tx pgx.Tx, le uuid.UUID, curre
 	if err != nil {
 		return cycle{}, err
 	}
+	accountsBad, accounts, err := e.cycleBasisAccounts(ctx, le, basis, req)
+	if err != nil {
+		return cycle{}, err
+	}
 	centers, refs, err := e.cycleCenters(ctx, le, req)
 	if err != nil {
 		return cycle{}, err
 	}
 	shares, sharesBad := cycleShares(basis, req)
 	amounts, amountsBad := cycleAmounts(basis, req, currency, exp)
-	if bad = append(append(append(append(bad, basisBad...), centers...), sharesBad...), amountsBad...); len(bad) > 0 {
+	if bad = slices.Concat(bad, basisBad, accountsBad, centers, sharesBad, amountsBad); len(bad) > 0 {
 		return cycle{}, problem.Unprocessable("controlling.allocation_cycle_invalid", "The allocation cycle cannot be defined as given.", bad...)
 	}
 	c := cycle{LegalEntityID: le, Code: req.Code, Name: req.Name, Kind: req.Kind, SenderID: req.SenderCostCenterID,
 		SenderCode: refs[req.SenderCostCenterID].Code, AssessmentID: apitypes.Ptr[uuid.UUID](req.AssessmentAccountID), AssessmentNumber: number,
-		ShareBasis: basis, KeyFigureID: apitypes.Ptr[uuid.UUID](req.StatisticalKeyFigureID), KeyFigureCode: figure,
+		ShareBasis: basis, KeyFigureID: apitypes.Ptr[uuid.UUID](req.StatisticalKeyFigureID), KeyFigureCode: figure, BasisAccounts: accounts,
 		Receivers: make([]cycleReceiver, len(req.Receivers)), Currency: currency, Exp: exp}
 	for i, r := range req.Receivers {
 		c.Receivers[i] = cycleReceiver{CostCenterID: r.CostCenterID, Code: refs[r.CostCenterID].Code, ShareBP: shares[i], Amount: amounts[i]}
@@ -552,13 +670,14 @@ func (e *Endpoints) CreateAllocationCycle(ctx context.Context, req *gen.Allocati
 		return nil, err
 	}
 	row, err := scanCycle(tx.QueryRow(ctx, `INSERT INTO controlling.allocation_cycle AS c (tenant_id, id, legal_entity_id, code, name, kind,
-			sender_cost_center_id, assessment_account_id, share_basis, statistical_key_figure_id, created_by, updated_by)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $11) RETURNING `+cycleColumns, p.TenantID, uuid.Must(uuid.NewV7()), le.ID, c.Code, c.Name, c.Kind,
-		c.SenderID, c.AssessmentID, c.ShareBasis, c.KeyFigureID, p.ID))
+			sender_cost_center_id, assessment_account_id, share_basis, statistical_key_figure_id, basis_account_ids, created_by, updated_by)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $12) RETURNING `+cycleColumns, p.TenantID, uuid.Must(uuid.NewV7()), le.ID, c.Code, c.Name,
+		c.Kind, c.SenderID, c.AssessmentID, c.ShareBasis, c.KeyFigureID, basisAccountIDs(c), p.ID))
 	if err != nil {
 		return nil, fmt.Errorf("controlling: insert allocation cycle %s of %s: %w", req.Code, le.ID, err)
 	}
 	row.SenderCode, row.AssessmentNumber, row.Receivers, row.Currency, row.Exp = c.SenderCode, c.AssessmentNumber, c.Receivers, c.Currency, c.Exp
+	row.BasisAccounts = c.BasisAccounts
 	centers, shares, amounts := make([]uuid.UUID, len(c.Receivers)), make([]int32, len(c.Receivers)), make([]money.Minor, len(c.Receivers))
 	for i, r := range c.Receivers {
 		centers[i], shares[i], amounts[i] = r.CostCenterID, r.ShareBP, r.Amount

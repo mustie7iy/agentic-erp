@@ -4002,7 +4002,8 @@ components:
         AllocationCycleChanged (.v1) when that one is published: a cycle's
         sender, its receivers, what their shares are (`share_basis`) and,
         by fixed percentages, each receiver's percentage; by a statistical
-        key figure, the key figure; for an assessment cycle the account
+        key figure, the key figure; by actual values, the accounts whose
+        values share the costs (T60s); for an assessment cycle the account
         its runs post on. Subject is the allocation cycle id.
       traits: [{$ref: '#/components/messageTraits/CloudEvent'}]
       headers:
@@ -8100,9 +8101,18 @@ components:
         code: {type: string, description: The cycle's code, unique in its legal entity.}
         name: {type: string}
         kind: {type: string, description: 'Open enum: distribution, assessment.'}
-        share_basis: {type: string, description: 'Open enum: fixed_percentages, statistical_key_figure, fixed_amounts. What the receivers'' shares are.'}
+        share_basis: {type: string, description: 'Open enum: fixed_percentages, statistical_key_figure, fixed_amounts, actual_values. What the receivers'' shares are.'}
         statistical_key_figure_id: {$ref: '#/components/schemas/Uuid', description: 'The statistical key figure the shares come from, `controlling.statistical_key_figure.id`; present exactly with share_basis statistical_key_figure.'}
         statistical_key_figure_code: {type: string, description: 'The key figure''s code; present with `statistical_key_figure_id`.'}
+        basis_accounts:
+          type: array
+          description: 'The accounts whose actual values of the period run are the receivers'' shares (T60s); present exactly with share_basis actual_values.'
+          items:
+            type: object
+            required: [account_id, account_number]
+            properties:
+              account_id: {$ref: '#/components/schemas/Uuid', description: '`ledger.gl_account.id`.'}
+              account_number: {type: string}
         sender_cost_center_id: {$ref: '#/components/schemas/Uuid', description: 'The sender, `ledger.cost_center.id`.'}
         sender_cost_center_code: {type: string}
         assessment_account_id: {$ref: '#/components/schemas/Uuid', description: 'The account an assessment''s runs post on, `ledger.gl_account.id`; present exactly on a cycle of kind assessment.'}
