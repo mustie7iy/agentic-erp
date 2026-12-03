@@ -2,6 +2,7 @@ package integration
 
 import (
 	"context"
+	"fmt"
 	"slices"
 	"strings"
 
@@ -41,7 +42,7 @@ func (rc *reconciler) readCustomers(ctx context.Context) error {
 	}
 	var err error
 	if st.accounts, err = rc.e.Suppliers.CollectionAccounts(ctx, ids); err != nil {
-		return err
+		return fmt.Errorf("integration: reconcile the customers' collections accounts: %w", err)
 	}
 	rc.customers = st
 	return nil
@@ -68,7 +69,7 @@ func (rc *reconciler) customerMaster(ctx context.Context, s companyScope) error 
 	}
 	groups, err := rc.e.Sales.Groups(ctx, s.le, ids)
 	if err != nil {
-		return err
+		return fmt.Errorf("integration: reconcile the customers' sales data in company %s: %w", s.cc, err)
 	}
 	for _, kunnr := range sortedKeys(st.loaded) {
 		id := st.loaded[kunnr]
@@ -76,7 +77,7 @@ func (rc *reconciler) customerMaster(ctx context.Context, s companyScope) error 
 		// compares as absent, which the comparison then reports.
 		cu, _, err := rc.e.Customers.Customer(ctx, id, s.le)
 		if err != nil {
-			return err
+			return fmt.Errorf("integration: reconcile customer %s in company %s: %w", kunnr, s.cc, err)
 		}
 		if cu.SetUp {
 			platform[kunnr] = rc.platformCustomer(cu, s, groups)

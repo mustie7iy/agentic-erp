@@ -581,8 +581,10 @@ file extract carries them; the OData source has no mapping for them yet.
   vendor is held back. A customer an earlier run loaded as a partner of
   its own stays so when a later run brings its vendor (a warning). Sales
   data are not set up for a customer whose supplier SAP blocks
-  (LFA1-SPERR) or an earlier run blocked, since sales refuses them for a
-  partner that is not active; each is a warning.
+  (LFA1-SPERR) or an earlier run blocked (the run reads the status of the
+  suppliers earlier runs loaded), since sales refuses them for a partner
+  that is not active; each is a warning, and the reconciliation expects
+  none.
 - **Refused, held back, left out.** A customer or row listed twice, a row
   of a customer not in KNA1 and sales area data of a sales organization
   TVKO does not assign refuse the run. A customer the platform cannot hold

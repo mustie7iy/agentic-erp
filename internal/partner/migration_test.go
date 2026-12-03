@@ -225,6 +225,16 @@ func TestMigrationAddCustomerCompanies(t *testing.T) {
 		return partner.Migration{Ports: ports}.AddCustomerCompanies(ctx, fresh, []partner.CustomerCompanyInput{{LegalEntityID: e.le,
 			ReconciliationAccountID: ar, PaymentTermCode: "NT30"}}, "Migration run")
 	})
+	apitest.EveryFailure(t, e.ten, e.ten.Human, "statuses", func(ctx context.Context) error {
+		statuses, err := partner.Suppliers{}.Statuses(ctx, []uuid.UUID{id, uuid.New()})
+		if err == nil && (len(statuses) != 1 || statuses[id] != partner.Active) {
+			t.Errorf("statuses: got %v, want %s active alone", statuses, id)
+		}
+		return err
+	})
+	if _, err := (partner.Suppliers{}).Statuses(context.Background(), nil); err == nil {
+		t.Error("statuses outside a unit of work: got nil error, want an error")
+	}
 	apitest.EveryFailure(t, e.ten, e.ten.Human, "collection accounts", func(ctx context.Context) error {
 		_, err := partner.Suppliers{Settings: configuration.Settings{}}.CollectionAccounts(ctx, []uuid.UUID{id})
 		return err

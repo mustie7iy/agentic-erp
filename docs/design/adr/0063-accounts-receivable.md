@@ -1780,7 +1780,9 @@ shows all of it. docs/migration.md §Customers has the mapping.
   and one an earlier run joined to a supplier stays joined to it even
   when SAP's KNA1-LIFNR has changed since;
   a customer of a supplier SAP or an earlier run blocks gets no sales
-  data, which sales refuses for a partner that is not active.
+  data, which sales refuses for a partner that is not active: the run
+  reads the status of the suppliers earlier runs loaded
+  (`partner.Suppliers.Statuses`), so plan, load and reconciliation agree.
 - **Held back, not refused** (as the material master, S2o): validation
   failures of one customer are warnings and the rest load; malformed
   extracts (duplicates, orphan rows) refuse the run as for vendors; a

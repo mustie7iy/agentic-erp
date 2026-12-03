@@ -276,9 +276,10 @@ func (cp *customerPlan) salesData(r sap.KNA1, companies []sap.KNB1, c *sapCustom
 			cp.add(SevWarning, "KNVV", key, "sales area data flagged for deletion in SAP (KNVV-LOEVM); not migrated")
 		case i < 0:
 			cp.add(SevWarning, "KNVV", key, "sales area of company %s, where the customer has no company data (KNB1); not migrated", cc)
-		case c.vendor != "" && cp.vendors[c.vendor].SPERR == sap.Yes:
-			cp.add(SevWarning, "KNVV", key, "sales area of company %s: the customer joins the supplier of vendor %s, which SAP blocks (LFA1-SPERR), "+
-				"so it gets no sales data, which sales sets up for a customer it may sell to; set them up once the block is lifted", cc, c.vendor)
+		case c.vendor != "" && (cp.vendors[c.vendor].SPERR == sap.Yes || cp.t.inactive[c.vendor]):
+			cp.add(SevWarning, "KNVV", key, "sales area of company %s: the customer joins the supplier of vendor %s, which is blocked (LFA1-SPERR, "+
+				"or on the platform), so it gets no sales data, which sales sets up for a customer it may sell to; set them up once the block is lifted",
+				cc, c.vendor)
 		case c.companies[i].IsPostingBlocked:
 			cp.add(SevWarning, "KNVV", key, "sales area of company %s, where the customer is blocked for posting: it gets no sales data there, "+
 				"which sales sets up for a customer it may sell to; set them up once the block is lifted", cc)

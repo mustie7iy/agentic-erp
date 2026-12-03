@@ -322,6 +322,24 @@ func (s Suppliers) CollectionAccounts(ctx context.Context, partners []uuid.UUID)
 	return s.accounts(ctx, partners, "collections")
 }
 
+// Statuses returns the status of each partner found, keyed by partner
+// id: what a migration reads to plan no sales data for a customer
+// joining a supplier that is not active (V235).
+func (Suppliers) Statuses(ctx context.Context, partners []uuid.UUID) (map[uuid.UUID]string, error) {
+	tx, _, err := reqctx.Request(ctx)
+	if err != nil {
+		return nil, err
+	}
+	rows, _ := tx.Query(ctx, `SELECT id, status FROM partner.business_partner WHERE id = ANY($1)`, partners)
+	out := map[uuid.UUID]string{}
+	var id uuid.UUID
+	var status string
+	if _, err := pgx.ForEachRow(rows, []any{&id, &status}, func() error { out[id] = status; return nil }); err != nil {
+		return out, fmt.Errorf("partner: read the statuses of %d partners: %w", len(partners), err)
+	}
+	return out, nil
+}
+
 // accounts returns the bank account of the purpose valid on partner's day
 // of each partner that has one.
 func (s Suppliers) accounts(ctx context.Context, partners []uuid.UUID, purpose string) (map[uuid.UUID]PaymentAccount, error) {

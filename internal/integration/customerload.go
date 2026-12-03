@@ -114,7 +114,7 @@ func (l *loader) customerGaps(ctx context.Context, c sapCustomer, id uuid.UUID) 
 		le := c.companies[i].LegalEntityID
 		cu, _, err := l.e.Customers.Customer(ctx, id, le)
 		if err != nil {
-			return nil, nil, err
+			return nil, nil, fmt.Errorf("integration: read customer %s in company %s: %w", c.kunnr, code, err)
 		}
 		if !cu.SetUp {
 			missing = append(missing, c.companies[i])
@@ -122,17 +122,9 @@ func (l *loader) customerGaps(ctx context.Context, c sapCustomer, id uuid.UUID) 
 		if _, planned := c.sales[code]; !planned {
 			continue
 		}
-		if cu.Status != "" && cu.Status != partner.Active {
-			// Sales refuses sales data for a partner that is not active: a
-			// supplier an earlier run blocked, which this extract does not
-			// carry to say so (customersOf plans none for one it does).
-			l.issues = append(l.issues, Issue{Severity: SevWarning, Table: "KNVV", Key: c.kunnr + "/" + code, Message: fmt.Sprintf(
-				"no sales data in company %s: the customer's partner is %s, and sales sets up sales data for a customer it may sell to", code, cu.Status)})
-			continue
-		}
 		groups, err := l.e.Sales.Groups(ctx, le, []uuid.UUID{id})
 		if err != nil {
-			return nil, nil, err
+			return nil, nil, fmt.Errorf("integration: read the sales data of customer %s in company %s: %w", c.kunnr, code, err)
 		}
 		if _, ok := groups[id]; !ok {
 			sales = append(sales, code)

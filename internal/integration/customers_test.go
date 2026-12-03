@@ -520,8 +520,9 @@ func blockedVendor() *sap.Extract {
 // TestMigratedCustomerOfABlockedSupplier: a customer joining a supplier
 // SAP blocks gets its company data and no sales data, a warning saying
 // why, whether the extract carries the vendor's block or an earlier run
-// blocked the supplier and the extract no longer has the vendor; a second
-// customer naming the vendor is held back (V235).
+// blocked the supplier and the extract no longer has the vendor, and the
+// run reconciles; a second customer naming the vendor is held back
+// (V235).
 func TestMigratedCustomerOfABlockedSupplier(t *testing.T) {
 	for name, vendorInExtract := range map[string]bool{"in the extract": true, "blocked by an earlier run": false} {
 		t.Run(name, func(t *testing.T) {
@@ -546,8 +547,7 @@ func TestMigratedCustomerOfABlockedSupplier(t *testing.T) {
 			expectFields(t, "loaded", report(got)["loaded"].(map[string]any), map[string]any{"customers_of_suppliers": 1.0})
 			found := quality(got) + "\n" + strings.Join(loadIssues(got), "\n")
 			for _, want := range []string{"KNA1 0000900002: held back: vendor 0000000001 (KNA1-LIFNR) is customer 0000900001's too",
-				map[bool]string{true: "KNVV 0000900001/2000/10/00: sales area of company 2000: the customer joins the supplier of vendor 0000000001, which SAP blocks",
-					false: "KNVV 0000900001/2000: no sales data in company 2000: the customer's partner is blocked"}[vendorInExtract]} {
+				"KNVV 0000900001/2000/10/00: sales area of company 2000: the customer joins the supplier of vendor 0000000001, which is blocked"} {
 				if !strings.Contains(found, want) {
 					t.Errorf("findings: got\n%s\nwant them to hold %s", found, want)
 				}
@@ -555,6 +555,10 @@ func TestMigratedCustomerOfABlockedSupplier(t *testing.T) {
 			tinyGmbH := e.partnerByName(t, "Tiny GmbH")
 			if got := e.salesData(t, tinyGmbH["id"].(string)); got != "" {
 				t.Errorf("sales data: got %q, want none", got)
+			}
+			_, got = e.act(t, got, "reconcile")
+			if got["status"] != "reconciled" {
+				t.Errorf("reconciled: got %v (%v %v)", got["status"], report(got)["diffs"], report(got)["issues"])
 			}
 		})
 	}

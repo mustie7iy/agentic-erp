@@ -78,11 +78,14 @@ type Partners interface {
 }
 
 // Suppliers reads suppliers and, for the reconciliation, their payments
-// bank accounts and customers' collections accounts (partner).
+// bank accounts and customers' collections accounts, and partners'
+// statuses (partner).
 type Suppliers interface {
 	Supplier(ctx context.Context, partnerID, legalEntity uuid.UUID) (partner.Supplier, bool, error)
 	PaymentAccounts(ctx context.Context, partners []uuid.UUID) (map[uuid.UUID]partner.PaymentAccount, error)
 	CollectionAccounts(ctx context.Context, partners []uuid.UUID) (map[uuid.UUID]partner.PaymentAccount, error)
+	// Statuses are partners' statuses by id (V235).
+	Statuses(ctx context.Context, partners []uuid.UUID) (map[uuid.UUID]string, error)
 }
 
 // Customers reads a business partner as a customer of a legal entity

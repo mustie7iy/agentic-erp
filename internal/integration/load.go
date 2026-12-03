@@ -83,6 +83,29 @@ func (r refs) customers() map[string]string {
 	return out
 }
 
+// earlier gives the target what earlier runs loaded: their materials,
+// vendors and customers, and the vendors whose supplier is not active, so
+// a customer joining one is planned without sales data, which sales
+// refuses for it (V235).
+func (e *Endpoints) earlier(ctx context.Context, existing refs, t *target) error {
+	t.migrated, t.vendors, t.customers, t.inactive = existing.materials(), existing.vendors(), existing.customers(), map[string]bool{}
+	byID, ids := map[uuid.UUID]string{}, []uuid.UUID{}
+	for _, lifnr := range sortedKeys(t.vendors) {
+		byID[existing["LFA1/"+lifnr]], ids = lifnr, append(ids, existing["LFA1/"+lifnr])
+	}
+	if len(ids) == 0 {
+		return nil
+	}
+	statuses, err := e.Suppliers.Statuses(ctx, ids)
+	if err != nil {
+		return err
+	}
+	for id, status := range statuses {
+		t.inactive[byID[id]] = status != partner.Active
+	}
+	return nil
+}
+
 // loader loads one run's extract through the application services.
 type loader struct {
 	e       *Endpoints

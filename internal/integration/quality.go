@@ -96,6 +96,9 @@ type target struct {
 	// vendor whose supplier it joined, "" for a partner of its own
 	// (refs.customers, V235).
 	customers map[string]string
+	// inactive are the vendors earlier runs loaded whose supplier is not
+	// active, true by LIFNR (V235).
+	inactive map[string]bool
 	// classes are each company code's valuation classes with their
 	// accounts (companies[].account_determination.inventory), which a
 	// migrated valuation's BKLAS must name (stock.go).
