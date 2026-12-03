@@ -6448,8 +6448,8 @@
      },
      {
       "s": "T",
-      "t": "later: goods issue variants: picking by wave or bin, a warehouse system's partial goods issue and its closing a delivery short or cancelling it, closing short with a reason for the shortfall, a delivery nothing was issued of deleted, a delivery cancelled with its order, a configured list of cancellation reasons (after the plan's slices; product owner 2026-11-17; the goods issue reversal split off as S2b3, the partial goods issue as S2b5, closing a delivery short as S2b6, cancelling a delivery nothing stands issued of as S2b7)",
-      "r": "docs/design/plan-supply-chain.md §S2b, Later; §S2b5; §S2b6, Later; §S2b7, Later",
+      "t": "later: goods issue variants: picking by wave or bin, a warehouse system's partial goods issue and its closing a delivery short or cancelling it, a delivery nothing was issued of deleted, a delivery cancelled with its order, a configured list of cancellation reasons (after the plan's slices; product owner 2026-11-17; the goods issue reversal split off as S2b3, the partial goods issue as S2b5, closing a delivery short as S2b6, cancelling a delivery nothing stands issued of as S2b7, closing short with a reason for the shortfall as S2b8)",
+      "r": "docs/design/plan-supply-chain.md §S2b, Later; §S2b5; §S2b6, Later; §S2b7, Later; §S2b8, Later",
       "src": "baseline",
       "c": []
      },
@@ -6464,6 +6464,13 @@
       "s": "D",
       "t": "A warehouse clerk cancels an outbound delivery of which nothing stands issued (no goods issue, every partial goods issue reversed), with a reason: it is kept, cancelled on the company's date with the reason, nothing posted and no stock moved, and what it held is open on the sales order again as closing short gives it back, its confirmation and schedule lines unchanged; refused when something stands issued, when goods-issued, reversed, closed short or cancelled; cancelled, it changes no more but for its shipment, and the open deliveries' list leaves it out",
       "r": "S2b7 · docs/design/plan-supply-chain.md §S2b7 · ADR-0083 As built S2b7 · db/migrations/000547, 000548 · shipping.outbound_delivery.cancelled_date, cancellation_reason, status cancelled · outbound_delivery_cancelled, outbound_delivery_cancellation_reason_check, outbound_delivery_cancelled_unissued · cancelOutboundDelivery · OutboundDelivery.cancelled_date, cancellation_reason · OutboundDeliveryChanged.cancelled_date, cancellation_reason · shipping.cancelled, shipping.partly_issued · sales.Endpoints.CancelDelivery, sales.DeliveryCancellation · demandagent never list · TestCancel, TestCancelAfterPartialGoodsIssues, TestCancelRefusals, TestCancelRacesGoodsIssue, TestCancelDatabaseFailures, TestDeliveryCancellationRules, TestDeliveryCancellationDownRefused · walkthrough step_goods_issue (goods_issue_cancel, step 143)",
+      "src": "po:2026-11-17 · adr:ADR-0083",
+      "c": []
+     },
+     {
+      "s": "D",
+      "t": "A warehouse clerk closes an outbound delivery short for a reason of the tenant's configured shortfall reasons (code, description, active), with an optional note: the delivery keeps the reason, its description then and the note, its read and list show them and the list filters by the reason; the audit records name them, the order's naming why its rest came back, and the event carries the code alone; refused without a reason once any is configured, and for an unknown or retired one; a tenant that configures none closes short as before",
+      "r": "S2b8 · docs/design/plan-supply-chain.md §S2b8 · ADR-0083 As built S2b8 · db/migrations/000549 · shipping.outbound_delivery.shortfall_reason_code, shortfall_reason, shortfall_note · outbound_delivery_shortfall_reason · config shipping.shortfall_reasons (config.Shipping, ShippingTransitions) · closeOutboundDeliveryShort's body OutboundDeliveryShortClosureInput · OutboundDelivery.shortfall_reason_code, shortfall_reason, shortfall_note · listOutboundDeliveries shortfall_reason_code · OutboundDeliveryChanged.shortfall_reason_code · shipping.shortfall_reason_required, shipping.unknown_shortfall_reason, shipping.shortfall_reason_retired · sales.ShortClosure.ShortfallReasonCode, ShortfallReason · TestCloseShortWithAReason, TestCloseShortWithReasonAlone, TestCloseShortWithoutReasons, TestCloseShortWithAReasonDatabaseFailures, TestShortfallReasonsValid, TestShortfallReasonTransitions, TestShortfallReasonTier, TestDeliveryShortfallReasonRules, TestDeliveryShortfallReasonDownRefused · walkthrough step_goods_issue (goods_issue_short, shortfall_reasons, step 143)",
       "src": "po:2026-11-17 · adr:ADR-0083",
       "c": []
      },

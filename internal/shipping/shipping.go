@@ -210,6 +210,10 @@ type Delivery struct {
 	// cancelled on and why (S2b7); nil while it is not.
 	CancelledDate      *time.Time
 	CancellationReason *string
+	// Shortfall is why it was closed short (S2b8): the reason and the
+	// note it was closed short with; zero while it is not, and for one
+	// closed short without either.
+	Shortfall Shortfall
 	// PartialIssues are its partial goods issues by number (S2b5), each a
 	// 601 of its own; the fields above are its goods issue's, which
 	// issues the rest and closes it.

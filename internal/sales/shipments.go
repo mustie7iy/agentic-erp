@@ -283,12 +283,19 @@ func (e *Endpoints) Issue(ctx context.Context, in GoodsIssue) (Delivery, error) 
 // (S2b6; ADR-0083 As built S2b6): the order, the delivery by id and
 // number, the plant it ships from and what it still held of each order
 // item, in the item's unit, which goes back to the order.
+// ShortfallReasonCode and ShortfallReason are the configured reason the
+// delivery was closed short for, its code and description (S2b8; ADR-0083
+// As built S2b8), which the order's audit record names as why the rest
+// came back; nil when it names none, and for a cancellation, whose reason
+// stays on the delivery.
 type ShortClosure struct {
-	OrderID        uuid.UUID
-	DeliveryID     uuid.UUID
-	DeliveryNumber string
-	PlantID        uuid.UUID
-	Items          []ItemQuantity
+	OrderID             uuid.UUID
+	DeliveryID          uuid.UUID
+	DeliveryNumber      string
+	PlantID             uuid.UUID
+	Items               []ItemQuantity
+	ShortfallReasonCode *string
+	ShortfallReason     *string
 }
 
 // CloseShort gives back to the order what an outbound delivery closed
@@ -299,7 +306,7 @@ type ShortClosure struct {
 // delivery, so it is open again for another delivery, moving the order's
 // version. Nothing is delivered, so billing bills nothing more; a credit
 // block does not stop it, as it ships nothing. Its audit record names the
-// delivery, as Ship's does. Shipping closes a delivery short once, under
+// delivery, as Ship's does, and the shortfall's reason when it has one. Shipping closes a delivery short once, under
 // the delivery's row lock taken before the order's, as the goods issue
 // takes them.
 func (e *Endpoints) CloseShort(ctx context.Context, in ShortClosure) error {
@@ -337,6 +344,9 @@ func giveBack(ctx context.Context, in ShortClosure, action, how string) error {
 	}
 	detail := map[string]any{"document_number": o.DocumentNumber, "outbound_delivery_id": in.DeliveryID, "outbound_delivery_number": in.DeliveryNumber,
 		"items": shippedDetail(o, in.Items)}
+	if in.ShortfallReasonCode != nil { // closed short for a reason (S2b8)
+		detail["shortfall_reason_code"], detail["shortfall_reason"] = *in.ShortfallReasonCode, in.ShortfallReason
+	}
 	if err := audit.Record(ctx, action, "sales.sales_order", o.ID, detail); err != nil {
 		return fmt.Errorf("sales: record outbound delivery %s of sales order %s %s: %w", in.DeliveryNumber, o.ID, how, err)
 	}

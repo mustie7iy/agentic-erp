@@ -955,12 +955,25 @@ type Invoker interface {
 	// `open_quantity` zero; it changes no more but for its shipment, its partial goods issues' reversals
 	// (`reverseOutboundDeliveryPartialGoodsIssue`, each quantity open on the order again) and its proof of
 	// delivery (`confirmOutboundDeliveryProofOfDelivery`, received on or after its last partial goods
-	// issue's day not reversed; 409 `shipping.nothing_issued` once every one is reversed). Audited, and
-	// published as OutboundDeliveryChanged. A retry with the same `Idempotency-Key` answers the delivery
-	// as it left it. Human-only (`x-agent: false`); the goods issue's permission.
+	// issue's day not reversed; 409 `shipping.nothing_issued` once every one is reversed). From S2b8 it
+	// names why (ADR-0083 As built S2b8): a reason of the tenant's shortfall reasons (`reason_code`),
+	// those of the active configuration's `shipping.shortfall_reasons` (`GET /v1/config-versions`),
+	// changed by a governed change request, and optionally a `note`. While the tenant configures none, the
+	// delivery is closed short without a reason, as before, and a `reason_code` names none of them; once
+	// it configures any, a reason is required (422 `shipping.shortfall_reason_required`). A code that is
+	// not one of them is 422 `shipping.unknown_shortfall_reason` and a reason retired (`active: false`)
+	// 422 `shipping.shortfall_reason_retired`, each naming `reason_code`; a note of white space alone is
+	// 422 `request.validation_failed` naming `note`. The delivery keeps the reason's code and its
+	// description as they are then (`shortfall_reason_code`, `shortfall_reason`) and the note
+	// (`shortfall_note`), so a later change of the configuration changes no delivery closed before;
+	// `listOutboundDeliveries` finds the deliveries closed short for a reason (`shortfall_reason_code`).
+	// Audited, the reason and the note on the delivery's audit record and the reason on the order's, and
+	// published as OutboundDeliveryChanged, which carries the reason's code alone
+	// (`shortfall_reason_code`). A retry with the same `Idempotency-Key` answers the delivery as it left
+	// it. Human-only (`x-agent: false`); the goods issue's permission.
 	//
 	// POST /v1/outbound-deliveries/{id}:closeShort
-	CloseOutboundDeliveryShort(ctx context.Context, params CloseOutboundDeliveryShortParams) (CloseOutboundDeliveryShortRes, error)
+	CloseOutboundDeliveryShort(ctx context.Context, request OptOutboundDeliveryShortClosureInput, params CloseOutboundDeliveryShortParams) (CloseOutboundDeliveryShortRes, error)
 	// ClosePurchaseOrder invokes closePurchaseOrder operation.
 	//
 	// Closes a released order: no further goods receipts or invoices are expected and both are refused
@@ -7790,8 +7803,9 @@ type Invoker interface {
 	// ListOutboundDeliveries invokes listOutboundDeliveries operation.
 	//
 	// The outbound deliveries of the companies the caller may act in (ADR-0083, S2a), each as
-	// `getOutboundDelivery` gives it, the latest first. Filtered by company, number, sales order, status
-	// and trade compliance status. Sortable by: `created_at`.
+	// `getOutboundDelivery` gives it, the latest first. Filtered by company, number, sales order, status,
+	// trade compliance status and the reason a delivery was closed short for (S2b8). Sortable by:
+	// `created_at`.
 	//
 	// GET /v1/outbound-deliveries
 	ListOutboundDeliveries(ctx context.Context, params ListOutboundDeliveriesParams) (ListOutboundDeliveriesRes, error)
@@ -21052,17 +21066,30 @@ func (c *Client) sendCloseInternalOrder(ctx context.Context, params CloseInterna
 // `open_quantity` zero; it changes no more but for its shipment, its partial goods issues' reversals
 // (`reverseOutboundDeliveryPartialGoodsIssue`, each quantity open on the order again) and its proof of
 // delivery (`confirmOutboundDeliveryProofOfDelivery`, received on or after its last partial goods
-// issue's day not reversed; 409 `shipping.nothing_issued` once every one is reversed). Audited, and
-// published as OutboundDeliveryChanged. A retry with the same `Idempotency-Key` answers the delivery
-// as it left it. Human-only (`x-agent: false`); the goods issue's permission.
+// issue's day not reversed; 409 `shipping.nothing_issued` once every one is reversed). From S2b8 it
+// names why (ADR-0083 As built S2b8): a reason of the tenant's shortfall reasons (`reason_code`),
+// those of the active configuration's `shipping.shortfall_reasons` (`GET /v1/config-versions`),
+// changed by a governed change request, and optionally a `note`. While the tenant configures none, the
+// delivery is closed short without a reason, as before, and a `reason_code` names none of them; once
+// it configures any, a reason is required (422 `shipping.shortfall_reason_required`). A code that is
+// not one of them is 422 `shipping.unknown_shortfall_reason` and a reason retired (`active: false`)
+// 422 `shipping.shortfall_reason_retired`, each naming `reason_code`; a note of white space alone is
+// 422 `request.validation_failed` naming `note`. The delivery keeps the reason's code and its
+// description as they are then (`shortfall_reason_code`, `shortfall_reason`) and the note
+// (`shortfall_note`), so a later change of the configuration changes no delivery closed before;
+// `listOutboundDeliveries` finds the deliveries closed short for a reason (`shortfall_reason_code`).
+// Audited, the reason and the note on the delivery's audit record and the reason on the order's, and
+// published as OutboundDeliveryChanged, which carries the reason's code alone
+// (`shortfall_reason_code`). A retry with the same `Idempotency-Key` answers the delivery as it left
+// it. Human-only (`x-agent: false`); the goods issue's permission.
 //
 // POST /v1/outbound-deliveries/{id}:closeShort
-func (c *Client) CloseOutboundDeliveryShort(ctx context.Context, params CloseOutboundDeliveryShortParams) (CloseOutboundDeliveryShortRes, error) {
-	res, err := c.sendCloseOutboundDeliveryShort(ctx, params)
+func (c *Client) CloseOutboundDeliveryShort(ctx context.Context, request OptOutboundDeliveryShortClosureInput, params CloseOutboundDeliveryShortParams) (CloseOutboundDeliveryShortRes, error) {
+	res, err := c.sendCloseOutboundDeliveryShort(ctx, request, params)
 	return res, err
 }
 
-func (c *Client) sendCloseOutboundDeliveryShort(ctx context.Context, params CloseOutboundDeliveryShortParams) (res CloseOutboundDeliveryShortRes, err error) {
+func (c *Client) sendCloseOutboundDeliveryShort(ctx context.Context, request OptOutboundDeliveryShortClosureInput, params CloseOutboundDeliveryShortParams) (res CloseOutboundDeliveryShortRes, err error) {
 	otelAttrs := []attribute.KeyValue{
 		otelogen.OperationID("closeOutboundDeliveryShort"),
 		semconv.HTTPRequestMethodKey.String("POST"),
@@ -21126,6 +21153,9 @@ func (c *Client) sendCloseOutboundDeliveryShort(ctx context.Context, params Clos
 	r, err := ht.NewRequest(ctx, "POST", u)
 	if err != nil {
 		return res, errors.Wrap(err, "create request")
+	}
+	if err := encodeCloseOutboundDeliveryShortRequest(request, r); err != nil {
+		return res, errors.Wrap(err, "encode request")
 	}
 
 	stage = "EncodeHeaderParams"
@@ -99435,8 +99465,9 @@ func (c *Client) sendListOrgUnits(ctx context.Context, params ListOrgUnitsParams
 // ListOutboundDeliveries invokes listOutboundDeliveries operation.
 //
 // The outbound deliveries of the companies the caller may act in (ADR-0083, S2a), each as
-// `getOutboundDelivery` gives it, the latest first. Filtered by company, number, sales order, status
-// and trade compliance status. Sortable by: `created_at`.
+// `getOutboundDelivery` gives it, the latest first. Filtered by company, number, sales order, status,
+// trade compliance status and the reason a delivery was closed short for (S2b8). Sortable by:
+// `created_at`.
 //
 // GET /v1/outbound-deliveries
 func (c *Client) ListOutboundDeliveries(ctx context.Context, params ListOutboundDeliveriesParams) (ListOutboundDeliveriesRes, error) {
@@ -99548,6 +99579,23 @@ func (c *Client) sendListOutboundDeliveries(ctx context.Context, params ListOutb
 
 		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
 			if val, ok := params.Status.Get(); ok {
+				return e.EncodeValue(conv.StringToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "shortfall_reason_code" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "shortfall_reason_code",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.ShortfallReasonCode.Get(); ok {
 				return e.EncodeValue(conv.StringToString(val))
 			}
 			return nil

@@ -89,6 +89,10 @@ type Config struct {
 	// (ADR-0067 As built T78f): the reasons for rejecting an item's
 	// undelivered rest. None: no item's rest is rejected.
 	Sales Sales `yaml:"sales,omitempty" json:"sales,omitzero"`
+	// Shipping is how the tenant's outbound deliveries are kept beyond
+	// their goods issue (ADR-0083 As built S2b8): the reasons for closing
+	// a delivery short. None: a delivery is closed short without one.
+	Shipping Shipping `yaml:"shipping,omitempty" json:"shipping,omitzero"`
 }
 
 // Calendar is a company's weekend and holidays, each date once.

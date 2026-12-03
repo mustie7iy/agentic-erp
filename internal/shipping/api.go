@@ -52,6 +52,8 @@ func deliveryAPI(d Delivery, r refs) gen.OutboundDelivery {
 	}
 	out.ClosedShortDate = apitypes.OptDate(d.ClosedShortDate)
 	out.CancelledDate, out.CancellationReason = apitypes.OptDate(d.CancelledDate), apitypes.OptString(d.CancellationReason)
+	out.ShortfallReasonCode, out.ShortfallReason = apitypes.OptString(d.Shortfall.ReasonCode), apitypes.OptString(d.Shortfall.Reason)
+	out.ShortfallNote = apitypes.OptString(d.Shortfall.Note)
 	out.PartialGoodsIssues = partialAPI(d)
 	out.ProofOfDelivery = proofAPI(d)
 	if s := d.Shipment; s != nil {
@@ -243,9 +245,10 @@ func (e *Endpoints) ReverseOutboundDeliveryPartialGoodsIssue(ctx context.Context
 
 // CloseOutboundDeliveryShort implements POST
 // /v1/outbound-deliveries/{id}:closeShort (S2b6).
-func (e *Endpoints) CloseOutboundDeliveryShort(ctx context.Context, params gen.CloseOutboundDeliveryShortParams) (gen.CloseOutboundDeliveryShortRes,
-	error) {
-	d, err := e.CloseShort(ctx, params.ID, etag.IfMatch(params.IfMatch))
+func (e *Endpoints) CloseOutboundDeliveryShort(ctx context.Context, req gen.OptOutboundDeliveryShortClosureInput,
+	params gen.CloseOutboundDeliveryShortParams) (gen.CloseOutboundDeliveryShortRes, error) {
+	in := ShortfallInput{ReasonCode: req.Value.ReasonCode.Value, Note: apitypes.Ptr[string](req.Value.Note)} // an absent body names neither
+	d, err := e.CloseShort(ctx, params.ID, etag.IfMatch(params.IfMatch), in)
 	out, tag, err := e.one(ctx, d, err)
 	if err != nil {
 		return nil, err
@@ -298,8 +301,8 @@ var deliverySort = pagination.Sort{Default: "created_at", DefaultDesc: true,
 
 // ListOutboundDeliveries implements GET /v1/outbound-deliveries: the
 // deliveries of the companies the caller may act in, the latest first,
-// filtered by company, number, sales order, status and trade compliance
-// status: a number finds the delivery a document's reference names, as a
+// filtered by company, number, sales order, status, trade compliance
+// status and the reason a delivery was closed short for (S2b8): a number finds the delivery a document's reference names, as a
 // stock transport order's does (each company numbers its own per fiscal
 // year).
 func (e *Endpoints) ListOutboundDeliveries(ctx context.Context, params gen.ListOutboundDeliveriesParams) (gen.ListOutboundDeliveriesRes, error) {
@@ -308,7 +311,8 @@ func (e *Endpoints) ListOutboundDeliveries(ctx context.Context, params gen.ListO
 		return nil, err
 	}
 	le, order := apitypes.Ptr[uuid.UUID](params.LegalEntityID), apitypes.Ptr[uuid.UUID](params.SalesOrderID)
-	scope := fmt.Sprintf("listOutboundDeliveries|%s|%s|%s|%s|%s", le, order, params.Status.Value, params.Number.Value, params.TradeComplianceStatus.Value)
+	scope := fmt.Sprintf("listOutboundDeliveries|%s|%s|%s|%s|%s|%s", le, order, params.Status.Value, params.Number.Value,
+		params.TradeComplianceStatus.Value, params.ShortfallReasonCode.Value)
 	ks, err := e.Pages.Keyset(deliverySort, scope, apitypes.Page(params.OrderBy, params.PageSize, params.PageToken))
 	if err != nil {
 		return nil, fmt.Errorf("shipping: page of outbound deliveries: %w", err)
@@ -321,8 +325,8 @@ func (e *Endpoints) ListOutboundDeliveries(ctx context.Context, params gen.ListO
 	// condition and order name them.
 	query, args := ks.SQL(`SELECT * FROM (`+deliverySelect+` WHERE ($1 OR d.legal_entity_id = ANY($2)) AND ($3::uuid IS NULL OR d.legal_entity_id = $3)
 			AND ($4::uuid IS NULL OR d.sales_order_id = $4) AND ($5 = '' OR d.status = $5) AND ($6 = '' OR d.number = $6)
-			AND ($7 = '' OR d.trade_compliance_status = $7)) x WHERE true`,
-		[]any{a.All, a.IDs, le, order, params.Status.Value, params.Number.Value, params.TradeComplianceStatus.Value})
+			AND ($7 = '' OR d.trade_compliance_status = $7) AND ($8 = '' OR d.shortfall_reason_code = $8)) x WHERE true`,
+		[]any{a.All, a.IDs, le, order, params.Status.Value, params.Number.Value, params.TradeComplianceStatus.Value, params.ShortfallReasonCode.Value})
 	rows, _ := tx.Query(ctx, query, args...)
 	ds, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (Delivery, error) { return scanDelivery(r) })
 	if err != nil {

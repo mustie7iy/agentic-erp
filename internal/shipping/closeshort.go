@@ -21,6 +21,28 @@ import (
 // what it still holds goes back to the order, as its goods issue gives
 // back what is not picked (S2b1), so the order's items are open for
 // another delivery. A delivery nothing was issued of is not closed short.
+//
+// From S2b8 (ADR-0083 As built S2b8) closing short names why: a reason of
+// the tenant's configuration (shipping.shortfall_reasons, kept as sales'
+// rejection reasons are) and an optional note, kept as a cancellation's
+// reason is (S2b7). A tenant that configures none closes short as before.
+
+// ShortfallInput is why a delivery is closed short, as a client sends it
+// (S2b8): the code of a configured reason, "" for none, and a note, nil
+// for none.
+type ShortfallInput struct {
+	ReasonCode string
+	Note       *string
+}
+
+// Shortfall is why a delivery was closed short (S2b8): the reason's code
+// and its description as the configuration gave them then, and the note;
+// each nil when not given.
+type Shortfall struct {
+	ReasonCode *string
+	Reason     *string
+	Note       *string
+}
 
 // CloseShort closes a delivery short, once: the delivery read under its
 // row lock (ADR-0008) at the version the caller read, while it is created
@@ -32,9 +54,16 @@ import (
 // order again. The delivery is closed_short on the company's date today;
 // its version moves, and its audit record and OutboundDeliveryChanged are
 // written in the request's transaction. Locks are taken delivery, then
-// order, as the goods issue takes them.
-func (e *Endpoints) CloseShort(ctx context.Context, id uuid.UUID, ifMatch func(int32) error) (Delivery, error) {
+// order, as the goods issue takes them. The shortfall's reason and note
+// (shortfall, S2b8) are checked first; the delivery keeps them, its audit
+// record names them and the order's names the reason, and its event
+// carries the reason's code alone.
+func (e *Endpoints) CloseShort(ctx context.Context, id uuid.UUID, ifMatch func(int32) error, in ShortfallInput) (Delivery, error) {
 	tx, p, err := reqctx.Request(ctx)
+	if err != nil {
+		return Delivery{}, err
+	}
+	why, err := e.shortfall(ctx, in)
 	if err != nil {
 		return Delivery{}, err
 	}
@@ -51,18 +80,60 @@ func (e *Endpoints) CloseShort(ctx context.Context, id uuid.UUID, ifMatch func(i
 	}
 	back := heldBack(d)
 	if err := e.Shipments.CloseShort(ctx, sales.ShortClosure{OrderID: d.OrderID, DeliveryID: d.ID, DeliveryNumber: d.Number, PlantID: d.PlantID,
-		Items: back}); err != nil {
+		Items: back, ShortfallReasonCode: why.ReasonCode, ShortfallReason: why.Reason}); err != nil {
 		return Delivery{}, err
 	}
-	if _, err := tx.Exec(ctx, `UPDATE shipping.outbound_delivery SET status = $2, closed_short_date = $3, version = version + 1, updated_by = $4
-		WHERE id = $1`, d.ID, ClosedShort, today.Format(time.DateOnly), p.ID); err != nil {
+	if _, err := tx.Exec(ctx, `UPDATE shipping.outbound_delivery SET status = $2, closed_short_date = $3, shortfall_reason_code = $4,
+			shortfall_reason = $5, shortfall_note = $6, version = version + 1, updated_by = $7
+		WHERE id = $1`, d.ID, ClosedShort, today.Format(time.DateOnly), why.ReasonCode, why.Reason, why.Note, p.ID); err != nil {
 		return Delivery{}, fmt.Errorf("shipping: close outbound delivery %s short: %w", d.Number, err)
 	}
 	after, err := load(ctx, tx, d.ID, false)
 	if err != nil {
 		return Delivery{}, err
 	}
-	return after, e.record(ctx, "shipping.outbound_delivery.close_short", after, map[string]any{"returned_to_order": returned(back)})
+	return after, e.record(ctx, "shipping.outbound_delivery.close_short", after, map[string]any{"returned_to_order": returned(back),
+		"shortfall_reason_code": why.ReasonCode, "shortfall_reason": why.Reason, "shortfall_note": why.Note})
+}
+
+// shortfall is why a delivery is closed short, from what the client
+// named (S2b8): the reason of the active configuration's
+// shipping.shortfall_reasons with its description as it is now, and the
+// note. A tenant that configures none closes short without a reason, as
+// before S2b8, so any code names none of them; once it configures any, a
+// reason is required. Refused: no reason where one is required (422
+// shipping.shortfall_reason_required), a code that is none of them
+// (shipping.unknown_shortfall_reason) or a retired one
+// (shipping.shortfall_reason_retired), each naming reason_code, and a note
+// of white space alone (request.validation_failed naming note).
+func (e *Endpoints) shortfall(ctx context.Context, in ShortfallInput) (Shortfall, error) {
+	if in.Note != nil {
+		if err := problem.RequireText("note", *in.Note); err != nil {
+			return Shortfall{}, fmt.Errorf("shipping: note of a shortfall: %w", err)
+		}
+	}
+	cfg, _, err := e.Settings.Document(ctx)
+	if err != nil {
+		return Shortfall{}, fmt.Errorf("shipping: shortfall reasons: %w", err)
+	}
+	reasons := cfg.Shipping
+	if in.ReasonCode == "" {
+		if len(reasons.ShortfallReasons) > 0 {
+			return Shortfall{}, problem.Invalid("shipping.shortfall_reason_required", "reason_code",
+				"A delivery is closed short with a reason of the configuration's shipping.shortfall_reasons.")
+		}
+		return Shortfall{Note: in.Note}, nil
+	}
+	r, ok := reasons.ShortfallReason(in.ReasonCode)
+	switch {
+	case !ok:
+		return Shortfall{}, problem.Invalid("shipping.unknown_shortfall_reason", "reason_code", in.ReasonCode+
+			" is not a shortfall reason (shipping.shortfall_reasons of the configuration).")
+	case r.Retired():
+		return Shortfall{}, problem.Invalid("shipping.shortfall_reason_retired", "reason_code", in.ReasonCode+
+			" is a retired shortfall reason (active: false in shipping.shortfall_reasons); a delivery is closed short with an active one.")
+	}
+	return Shortfall{ReasonCode: &r.Code, Reason: &r.Description, Note: in.Note}, nil
 }
 
 // shortClosable refuses closing short a delivery nothing is issued of by

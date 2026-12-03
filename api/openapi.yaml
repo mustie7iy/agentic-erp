@@ -29693,7 +29693,7 @@ paths:
       tags:
         - shipping
       summary: List outbound deliveries
-      description: "The outbound deliveries of the companies the caller may act in (ADR-0083, S2a), each as `getOutboundDelivery` gives it, the latest first. Filtered by company, number, sales order, status and trade compliance status. Sortable by: `created_at`."
+      description: "The outbound deliveries of the companies the caller may act in (ADR-0083, S2a), each as `getOutboundDelivery` gives it, the latest first. Filtered by company, number, sales order, status, trade compliance status and the reason a delivery was closed short for (S2b8). Sortable by: `created_at`."
       x-permission: shipping.delivery.read
       x-problem-codes:
         - request.invalid_order_by
@@ -29724,6 +29724,13 @@ paths:
             maxLength: 20
             description: "Status. Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1."
             x-extensible-enum: [created, goods_issued, goods_issue_reversed, closed_short, cancelled]
+        - name: shortfall_reason_code
+          in: query
+          required: false
+          description: "Only the deliveries closed short for this reason (S2b8, `shortfall_reason_code`), a code of the configuration's `shipping.shortfall_reasons`, retired ones included. A code that is none matches none."
+          schema:
+            type: string
+            maxLength: 10
         - name: trade_compliance_status
           in: query
           required: false
@@ -30482,11 +30489,12 @@ paths:
       tags:
         - shipping
       summary: Close an outbound delivery short
-      description: "Closes an outbound delivery at what its partial goods issues issued (S2b6; ADR-0083 As built S2b6; SAP's delivery quantity reduced to what was picked and issued, VL02N, from memory), once, at the version read (`If-Match`; 412 `request.version_mismatch`), while it is `created` (409 `shipping.goods_issued`, `shipping.goods_issue_reversed`, `shipping.closed_short`). It is for a delivery issued in part whose rest will not be picked: a partial goods issue not reversed issued something of it (409 `shipping.nothing_issued` otherwise: nothing is closed short), and nothing is picked that its partial goods issues did not take (409 `shipping.picked_not_issued`, naming the first such item: its goods issue (`postOutboundDeliveryGoodsIssue`) issues that, or it is picked down to what was issued (`pickOutboundDelivery`) first). Nothing is posted and no stock moves. What the delivery still holds of each order item goes back to the order, as its goods issue gives back what is not picked: the order item's `in_delivery_quantity` falls by it and it is open again for another delivery, under the order's lock, whatever its credit block; its confirmation, schedule lines and billing are unchanged, billing billing what was issued (`createBillingDocument`). The delivery is `closed_short` on the company's date today (`closed_short_date`), every item's `open_quantity` zero; it changes no more but for its shipment, its partial goods issues' reversals (`reverseOutboundDeliveryPartialGoodsIssue`, each quantity open on the order again) and its proof of delivery (`confirmOutboundDeliveryProofOfDelivery`, received on or after its last partial goods issue's day not reversed; 409 `shipping.nothing_issued` once every one is reversed). Audited, and published as OutboundDeliveryChanged. A retry with the same `Idempotency-Key` answers the delivery as it left it. Human-only (`x-agent: false`); the goods issue's permission."
+      description: "Closes an outbound delivery at what its partial goods issues issued (S2b6; ADR-0083 As built S2b6; SAP's delivery quantity reduced to what was picked and issued, VL02N, from memory), once, at the version read (`If-Match`; 412 `request.version_mismatch`), while it is `created` (409 `shipping.goods_issued`, `shipping.goods_issue_reversed`, `shipping.closed_short`). It is for a delivery issued in part whose rest will not be picked: a partial goods issue not reversed issued something of it (409 `shipping.nothing_issued` otherwise: nothing is closed short), and nothing is picked that its partial goods issues did not take (409 `shipping.picked_not_issued`, naming the first such item: its goods issue (`postOutboundDeliveryGoodsIssue`) issues that, or it is picked down to what was issued (`pickOutboundDelivery`) first). Nothing is posted and no stock moves. What the delivery still holds of each order item goes back to the order, as its goods issue gives back what is not picked: the order item's `in_delivery_quantity` falls by it and it is open again for another delivery, under the order's lock, whatever its credit block; its confirmation, schedule lines and billing are unchanged, billing billing what was issued (`createBillingDocument`). The delivery is `closed_short` on the company's date today (`closed_short_date`), every item's `open_quantity` zero; it changes no more but for its shipment, its partial goods issues' reversals (`reverseOutboundDeliveryPartialGoodsIssue`, each quantity open on the order again) and its proof of delivery (`confirmOutboundDeliveryProofOfDelivery`, received on or after its last partial goods issue's day not reversed; 409 `shipping.nothing_issued` once every one is reversed). From S2b8 it names why (ADR-0083 As built S2b8): a reason of the tenant's shortfall reasons (`reason_code`), those of the active configuration's `shipping.shortfall_reasons` (`GET /v1/config-versions`), changed by a governed change request, and optionally a `note`. While the tenant configures none, the delivery is closed short without a reason, as before, and a `reason_code` names none of them; once it configures any, a reason is required (422 `shipping.shortfall_reason_required`). A code that is not one of them is 422 `shipping.unknown_shortfall_reason` and a reason retired (`active: false`) 422 `shipping.shortfall_reason_retired`, each naming `reason_code`; a note of white space alone is 422 `request.validation_failed` naming `note`. The delivery keeps the reason's code and its description as they are then (`shortfall_reason_code`, `shortfall_reason`) and the note (`shortfall_note`), so a later change of the configuration changes no delivery closed before; `listOutboundDeliveries` finds the deliveries closed short for a reason (`shortfall_reason_code`). Audited, the reason and the note on the delivery's audit record and the reason on the order's, and published as OutboundDeliveryChanged, which carries the reason's code alone (`shortfall_reason_code`). A retry with the same `Idempotency-Key` answers the delivery as it left it. Human-only (`x-agent: false`); the goods issue's permission."
       x-permission: shipping.goods_issue.post
       x-agent: false
       x-problem-codes:
         - config.not_bootstrapped
+        - request.validation_failed
         - request.version_mismatch
         - shipping.cancelled
         - shipping.closed_short
@@ -30494,10 +30502,20 @@ paths:
         - shipping.goods_issued
         - shipping.nothing_issued
         - shipping.picked_not_issued
+        - shipping.shortfall_reason_required
+        - shipping.shortfall_reason_retired
+        - shipping.unknown_shortfall_reason
       parameters:
         - $ref: "#/components/parameters/Id"
         - $ref: "#/components/parameters/IfMatch"
         - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        description: "Why the delivery is closed short (S2b8); none, as before, while the tenant configures no shortfall reasons."
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/OutboundDeliveryShortClosureInput"
       responses:
         "200":
           description: The outbound delivery closed short.
@@ -73039,6 +73057,16 @@ components:
         item_no: {type: integer, format: int32, minimum: 1, description: "The delivery's item."}
         received_quantity: {$ref: "#/components/schemas/Quantity", description: "What the customer received of it, zero or more, in the item's unit, at most what its goods issues issued and were not reversed."}
         difference_reason: {type: string, x-extensible-enum: [short, damaged], description: "Why less was received than issued: `short` (it did not arrive) or `damaged` (it arrived unusable). Required when less is received, refused when all is (422 `shipping.difference_reason_required`, `shipping.unexpected_difference_reason`). Another value is refused (422 `shipping.unknown_difference_reason`). Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1."}
+    OutboundDeliveryShortClosureInput:
+      type: object
+      description: "Why an outbound delivery is closed short (S2b8): a reason of the tenant's shortfall reasons and an optional note."
+      additionalProperties: false
+      properties:
+        reason_code: {type: string, pattern: "^[A-Z0-9_]{1,10}$", description: "Why: the code of one of the active configuration's shortfall reasons (`shipping.shortfall_reasons`, `GET /v1/config-versions`), not retired; required once the tenant configures any (422 `shipping.shortfall_reason_required`, `shipping.unknown_shortfall_reason`, `shipping.shortfall_reason_retired`)."}
+        note: {type: string, minLength: 1, maxLength: 2000, description: "More about the shortfall, as the person closing it short gives it; not white space alone (422 `request.validation_failed`)."}
+      examples:
+        - reason_code: DAMAGED
+          note: Two brackets cracked on the pallet.
     OutboundDeliveryProofOfDeliveryInput:
       type: object
       description: "The customer's receipt of a goods-issued outbound delivery (S2a2): the day it was received, who signed for it if given, and the items received other than as issued."
@@ -73119,6 +73147,9 @@ components:
         closed_short_date: {type: string, format: date, description: "The company's date it was closed short on (S2b6, `closeOutboundDeliveryShort`): its partial goods issues issued part of it, it issues nothing more and what it held is open on the order again; absent while it is not.", readOnly: true}
         cancelled_date: {type: string, format: date, description: "The company's date it was cancelled on (S2b7, `cancelOutboundDelivery`): nothing of it stood issued, what it held is open on the order again and nothing was posted; absent while it is not.", readOnly: true}
         cancellation_reason: {type: string, description: "Why it was cancelled, as the person who cancelled it gave it (S2b7); absent with `cancelled_date`.", readOnly: true}
+        shortfall_reason_code: {type: string, description: "The reason it was closed short for (S2b8, `closeOutboundDeliveryShort`), a code of the configuration's `shipping.shortfall_reasons`; absent while it is not closed short, and for one closed short without a reason, as a tenant that configures none closes it.", readOnly: true}
+        shortfall_reason: {type: string, description: "That reason's description as the configuration gave it when the delivery was closed short (S2b8); absent with `shortfall_reason_code`.", readOnly: true}
+        shortfall_note: {type: string, description: "The note the person who closed it short added (S2b8); absent when none was given.", readOnly: true}
         partial_goods_issues:
           type: array
           items: {$ref: "#/components/schemas/OutboundDeliveryPartialIssue"}

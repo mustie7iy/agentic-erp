@@ -89,7 +89,8 @@ func downRefused(t *testing.T, down string, tenant uuid.UUID, rows []stmt, want 
 // item's rest rejected), batch 106F's of 000542 (control sign-offs)
 // and of 000544 and 000543 (budget transfers between internal orders)
 // and batch 109S's of 000545 (batches in transit), 000546 (recount
-// documents) and 000548 and 000547 (a delivery cancelled) revert what
+// documents) and 000548 and 000547 (a delivery cancelled) and batch
+// 111S's of 000549 (a shortfall's reason) revert what
 // their ups added, so that each up applies again after its down (06
 // §6.4: a down reverts its up, and TestMigrationsRevertCleanly,
 // reverting the whole chain, would not see one that left its columns
@@ -160,6 +161,7 @@ func TestDownsRevert(t *testing.T) {
 		{[]string{"000541_sales_order_item_rejection"}, "sales", "sales_order_item", "rejected_in_change", ""},
 		{[]string{"000545_transport_batches"}, "inventory", "transit_batch_stock", "quantity", ""},
 		{[]string{"000548_validate_delivery_cancellation", "000547_delivery_cancellation"}, "shipping", "outbound_delivery", "cancelled_date", ""},
+		{[]string{"000549_delivery_shortfall_reason"}, "shipping", "outbound_delivery", "shortfall_reason_code", ""},
 	} {
 		t.Run(c.names[len(c.names)-1], func(t *testing.T) {
 			tx, err := conn.Begin(ctx)
