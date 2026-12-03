@@ -6307,8 +6307,15 @@
       "c": []
      },
      {
+      "s": "D",
+      "t": "S2c5 A batch-managed material is counted by batch: the count document has an item per batch with unrestricted stock at the storage location, frozen at its quantity (none in stock refused, at most 100 items); a batch found on the shelf is entered by material and batch number and added as an item of book zero, an unknown batch refused (a count creates none); the differences post per batch (701/702 naming it), valued at the material's price at the plant; one open count per batch; a recount document takes a material's batches together and keeps them",
+      "r": "S2c5 · V397 · docs/design/plan-supply-chain.md §S2c5 · ADR-0082 As built S2c5 · db/migrations/000549 · inventory.count_item.batch_id, .added · PhysicalInventoryItem batch_id, batch_number, added · PhysicalInventoryCountInput material_id, batch_number · internal/inventory count_batch.go · TestCountByBatch, TestCountByBatchRefused, TestBatchRecountDocument, TestCountByBatchFailures, TestCountBatchRules, TestCountBatchPairedAsOwner, TestCountBatchDownRefused · walkthrough step_batches (batch_count, step 149)",
+      "src": "po:2026-12-02 · adr:ADR-0082",
+      "c": []
+     },
+     {
       "s": "T",
-      "t": "later: batch variants: a batch split in a stock transport order's item (one batch per item until then), counts, the SAP stock take-over and a WMS-reported goods receipt or goods issue (refused for a batch-managed material until then), batches named at picking, internal batch numbers, batch dates changed, batch status, a minimum remaining shelf life per customer, a shelf life check at goods receipt, stock by batch as at a date, transfer to another batch (309), classification, batch determination (FEFO), where-used lists and recall (after the plan's slices; product owner 2026-11-17; an expired batch's check at goods issue split off as S2f3, batches in stock transport orders as S2f4)",
+      "t": "later: batch variants: a batch split in a stock transport order's item (one batch per item until then), the SAP stock take-over and a WMS-reported goods receipt or goods issue (refused for a batch-managed material until then), batches named at picking, internal batch numbers, batch dates changed, batch status, a minimum remaining shelf life per customer, a shelf life check at goods receipt, stock by batch as at a date, transfer to another batch (309), classification, batch determination (FEFO), where-used lists and recall (after the plan's slices; product owner 2026-11-17; an expired batch's check at goods issue split off as S2f3, batches in stock transport orders as S2f4, counts as S2c5)",
       "r": "docs/design/plan-supply-chain.md §S2f, Later",
       "src": "baseline",
       "c": []

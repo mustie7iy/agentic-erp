@@ -3633,6 +3633,72 @@ count date, from memory, for the specialist):
 time and counts per period, the count planning agent reading the
 calendar; the tracker's "later: count variants".
 
+### S2c5 Physical count of batch-managed materials (2026-12-03)
+
+A count document counts a batch-managed material by batch, an item of
+the tracker's "later: batch variants" leaf taken by the product owner's
+must-have list (V397, 2026-12-02: the pilot uses batches). Decided by
+default from SAP's physical inventory of batches (a document item per
+batch, MI01/MI04; a batch found added at count entry, MI04/MI09's new
+item; differences posted per batch, MI07; all from memory, for the
+specialist; no primary source was read for this slice):
+
+- **An item per batch.** Creating a document for a batch-managed material
+  takes one item per batch with unrestricted stock above zero at the
+  storage location (`inventory.batch_stock.quantity`), in batch-number
+  order, each frozen at that batch's quantity, as a material's item is at
+  its stock's; the stock rows are locked as before, and the batch rows
+  are read under those locks (no movement of the material at the location
+  passes them). A batch-managed material with no batch in stock there is
+  refused (422 `inventory.no_batch_stock`, naming the material's entry)
+  rather than given an empty item: a count of what the book does not
+  hold is a batch found. A document holds at most 100 items (422
+  `inventory.too_many_items`), the bound a material's batches could pass.
+- **A batch found** is entered on `:enterCount` beside the items, by
+  `material_id` and `batch_number` instead of `item_no` (422
+  `inventory.item_required` for both or neither): of a material the
+  document counts and has not handed to a recount document (422
+  `inventory.material_not_counted`), batch-managed (422
+  `inventory.batch_not_allowed`), one of the material's batches (422
+  `inventory.batch_invalid`; a count creates no batch, it is created with
+  `POST /v1/batches` first), not an item already (422
+  `inventory.batch_counted`) and named once (`inventory.duplicate_item`).
+  It becomes an item numbered after the last, of book zero, `added`
+  true, counted in the same entry; the entry's audit names it. Its gain
+  posts as a 701 into that batch.
+- **Posting** is by item as before: each item's 701 or 702 carries its
+  batch, so the batch's stock moves with the material's. A batch has no
+  value of its own (valuation is the material's at the plant, S2f1):
+  each difference is valued at the material's price there, so no new
+  money rule.
+- **One open count per batch** in the database (`count_item_one_open`
+  now on the batch as well, `count_item_material_once` per batch, NULLS
+  NOT DISTINCT so a material without batches keeps its rule); the batch
+  and `added` are not updatable (no column grant). The application still
+  refuses a second open document for a material at the location (409
+  `inventory.count_open`), as the posting block is the material's.
+- **Recount documents** (S2d5) take all of a batch-managed material's
+  items together (422 `inventory.batches_together`, naming an item
+  left): with the block the material's, one document at a time holds it.
+  The recount document's items keep their batches and whether the count
+  added them; `count_recount_paired` pairs items by batch too and lets a
+  batch the recount document adds pair with none. The recount event's
+  items name their batch (`batch_id`, `batch_number`, optional).
+- **Left as they were:** cycle counting by indicator refuses a
+  batch-managed material (422 `inventory.batch_not_supported`, "cycle
+  counting by batch is not built yet"), and the ABC analysis leaves it
+  out, as cycle counting plans are not this slice's; the count planning
+  agent proposes it, as the document now counts it. A material both
+  batch- and serial-managed is still refused (serial counts are S2c6).
+- **Migration 000549**: `count_item.batch_id` (to `inventory.batch`,
+  of the item's material) and `added`; its down refuses while a count
+  item names a batch.
+
+**Later:** cycle counting and the ABC analysis of batch-managed
+materials, a count of a batch with no stock at the location by item
+rather than as found, batch stock as at a past date; the tracker's
+"later: batch variants" and "later: count variants".
+
 ### S2m (2026-11-22)
 
 The demand forecasting agent (ADR-0072 As built S2m,

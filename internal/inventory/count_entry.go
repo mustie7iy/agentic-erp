@@ -15,9 +15,14 @@ import (
 )
 
 // CountEntry is the quantity counted of an item, as a request enters it,
-// and the reason it names for its difference from the book (S2d3).
+// and the reason it names for its difference from the book (S2d3). An
+// entry of a batch found that the document has no item of names its
+// material and batch number instead of an item (ItemNo 0; S2c5), and the
+// item the count adds for it is then its item.
 type CountEntry struct {
 	ItemNo         int
+	MaterialID     *uuid.UUID
+	BatchNumber    *string
 	Quantity, Unit string
 	ReasonCode     *string
 }
@@ -59,6 +64,9 @@ func (e *Endpoints) EnterCount(ctx context.Context, id uuid.UUID, ifMatch func(C
 	if err != nil {
 		return CountDocument{}, err
 	}
+	if d, err = addFound(ctx, tx, p, d, entries, r); err != nil {
+		return CountDocument{}, err
+	}
 	counts, err := checkCounts(d, entries, r)
 	if err != nil {
 		return CountDocument{}, err
@@ -71,6 +79,17 @@ func (e *Endpoints) EnterCount(ctx context.Context, id uuid.UUID, ifMatch func(C
 		return CountDocument{}, err
 	}
 	return d, recordCount(ctx, "inventory.count_document.count", d, r)
+}
+
+// addFound adds the batches the entries found (foundBatches) as the
+// document's items (addBatchItems), each such entry then naming its item,
+// and answers the document as it is then.
+func addFound(ctx context.Context, tx pgx.Tx, p reqctx.Principal, d CountDocument, entries []CountEntry, r refs) (CountDocument, error) {
+	found, err := foundBatches(ctx, tx, d, entries, r)
+	if err != nil || len(found) == 0 {
+		return d, err
+	}
+	return addBatchItems(ctx, tx, p, d, found, entries)
 }
 
 // checkCounts checks the entries against the document's items: each an

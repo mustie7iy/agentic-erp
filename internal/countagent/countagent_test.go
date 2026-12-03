@@ -32,7 +32,7 @@ const (
 	matB    = "01a1aa00-0000-7000-8000-000000000d02" // the next 15 percent, never counted
 	matC    = "01a1aa00-0000-7000-8000-000000000d03" // the rest, two movements, counted a year and a day ago
 	matN    = "01a1aa00-0000-7000-8000-000000000d04" // no consumption, never counted
-	batch   = "01a1aa00-0000-7000-8000-000000000d05" // batch-managed: counts refuse it
+	batch   = "01a1aa00-0000-7000-8000-000000000d05" // batch-managed: counted by batch (S2c5)
 	serial  = "01a1aa00-0000-7000-8000-000000000d06" // serial-managed: counts refuse it
 	pending = "01a1aa00-0000-7000-8000-000000000d07" // pending its approval
 	opened  = "01a1aa00-0000-7000-8000-000000000d08" // an open count holds it
@@ -121,6 +121,9 @@ const (
 	lineB = "Count MA2 at P100/SL01 (material " + matB + ", storage location " + main + "): class B, 2 movements since 2025-11-22, never counted"
 	lineC = "Count MA3 at P100/SL02 (material " + matC + ", storage location " + spares + "): class C, 2 movements since 2025-11-22, last counted on 2025-11-20 (PI1)"
 	lineN = "Count MA4 at P100/SL01 (material " + matN + ", storage location " + main + "): class C, 0 movements since 2025-11-22, never counted"
+	// lineM is the batch-managed material's line: a count takes it by batch
+	// (S2c5).
+	lineM = "Count MA5 at P100/SL01 (material " + batch + ", storage location " + main + "): class C, 0 movements since 2025-11-22, never counted"
 )
 
 // fakeAPI is a stand-in for the cell's API: company 3000 with plants
@@ -247,8 +250,8 @@ func agentOn(t *testing.T, a *fakeAPI, model *llmtest.Server) *countagent.Agent 
 // and none), counts their movements at each storage location (not in
 // transit, not at another plant) and finds them due: A last counted 100
 // days ago, past its 90; B never (a rejected count is none); C a year and
-// a day ago; the one without consumption never. The batch- and
-// serial-managed, the pending, the one an open count holds, the one
+// a day ago; the one without consumption and the batch-managed one (a
+// count takes it by batch, S2c5) never. The serial-managed, the pending, the one an open count holds, the one
 // counted ten days ago and one that is no material of the plant are
 // left out, and so are documents dated outside the year, wherever the list has them. Its check
 // refuses a line not given, lines out of their order or twice, a content
@@ -281,11 +284,11 @@ func TestPlan(t *testing.T) {
 	}
 	want := "Classes are by the plant's ABC shares, the defaults, as the company names none: A the first 80 percent of its consumption " +
 		"value over the year, B the next 15, C the rest and those with no consumption.\\nDue for a count, ranked, each with its line:\\n" +
-		lineA + "\\n" + lineB + "\\n" + lineC + "\\n" + lineN + "\\nYou may"
+		lineA + "\\n" + lineB + "\\n" + lineC + "\\n" + lineN + "\\n" + lineM + "\\nYou may"
 	if !strings.Contains(model.Requests[0], want) {
 		t.Errorf("prompt: got %s, want %q", model.Requests[0], want)
 	}
-	for _, not := range []string{"MA5", "MA6", "MA7", "MA8", "MA9", "MA0", "more are due"} {
+	for _, not := range []string{"MA6", "MA7", "MA8", "MA9", "MA0", "more are due"} {
 		if strings.Contains(model.Requests[0], not) {
 			t.Errorf("prompt: got %s, want no %s", model.Requests[0], not)
 		}
@@ -316,7 +319,7 @@ func TestPlanShares(t *testing.T) {
 	lineB := strings.Replace(lineB, "class B", "class A", 1)
 	want := "Classes are by the plant's ABC shares, the company's own: A the first 85 percent of its consumption value over the year, B the " +
 		"next 10, C the rest and those with no consumption.\\nDue for a count, ranked, each with its line:\\n" + lineB + "\\n" + lineA + "\\n" +
-		lineC + "\\n" + lineN + "\\nYou may"
+		lineC + "\\n" + lineN + "\\n" + lineM + "\\nYou may"
 	if !strings.Contains(model.Requests[0], want) {
 		t.Errorf("prompt: got %s, want %q", model.Requests[0], want)
 	}
@@ -339,7 +342,7 @@ func TestPlanIndicators(t *testing.T) {
 	}
 	fresh := "Count MA9 at P100/SL01 (material " + fresh + ", storage location " + main + "): class C, cycle counting indicator W every 7 days, " +
 		"0 movements since 2025-11-22, last counted on 2026-11-11 (PI5)"
-	want := "Due for a count, ranked, each with its line:\\n" + lineB + "\\n" + lineC + "\\n" + lineN + "\\n" + fresh + "\\nYou may"
+	want := "Due for a count, ranked, each with its line:\\n" + lineB + "\\n" + lineC + "\\n" + lineN + "\\n" + lineM + "\\n" + fresh + "\\nYou may"
 	if !strings.Contains(model.Requests[0], want) {
 		t.Errorf("prompt: got %s, want %q", model.Requests[0], want)
 	}

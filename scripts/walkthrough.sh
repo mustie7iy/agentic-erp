@@ -18244,7 +18244,7 @@ step_einvoice_billing() {
 # S2f3). The sealant is kept in step 147's Montreal store too, and goes
 # there by a stock transport order under its lot (batch_transport, S2f4).
 step_batches() {
-  heading "Step 149 — Batches: a sealant managed in batches, two supplier lots created with their manufacture and expiry dates and received each in its batch; an item without a batch refused, an issue beyond a batch refused though the store holds more, a transfer keeping its batch; the stock by batch adds up to each store's; once Maple checks batch expiry, an issue from an expired lot refused and the same quantity issued from a good one; a stock transport order's goods issue naming its lot, the tubes in transit under it, a receipt naming another lot refused and the one naming it taking them into Montreal under the same lot"
+  heading "Step 149 — Batches: a sealant managed in batches, two supplier lots created with their manufacture and expiry dates and received each in its batch; an item without a batch refused, an issue beyond a batch refused though the store holds more, a transfer keeping its batch; the stock by batch adds up to each store's; once Maple checks batch expiry, an issue from an expired lot refused and the same quantity issued from a good one; a stock transport order's goods issue naming its lot, the tubes in transit under it, a receipt naming another lot refused and the one naming it taking them into Montreal under the same lot; the spares store counted by lot, a lot found there added to the count, an unknown lot refused, the differences posted by lot (S2c5)"
   local sealant early late cc
   [ -n "$PLANT" ] || fail "step 122's plant is not there"
   [ -n "${MONTREAL:-}" ] && [ -n "${MONTREAL_STORE:-}" ] || fail "step 147's Montreal store is not there"
@@ -18303,12 +18303,53 @@ step_batches() {
     "SL01 L2611A 20, SL01 L2611B 20, SL02 L2611A 10"
   QUIET=1 api 200 '' listStock -p "material_id=$sealant"
   expect "the stock by store" "$(field '[.items[] | "\(.storage_location_code) \(.quantity.value)"] | sort | join(", ")')" "SL01 40, SL02 10"
-  say "A count of the sealant is refused: counts by batch are not built yet:"
-  refused 422 inventory.batch_not_supported createPhysicalInventoryDocument -body "{\"plant_id\": \"$PLANT\", \"storage_location_id\": \"$SPARES_STORE\",
-      \"items\": [{\"material_id\": \"$sealant\"}]}"
+  batch_count "$sealant"
   batch_expiry "$sealant" "$cc"
   batch_transport "$sealant"
   passed
+}
+
+# batch_count is S2c5 (ADR-0082 As built S2c5), part of step 149: Wade
+# counts the sealant in the spares store (SAP MI01 with batches, from
+# memory). The count document has an item per lot in stock there, L2611A's
+# 10. He finds 8 of L2611A and one tube of L2611B, which the book has not
+# there: he enters it by material and lot number on the same entry, and
+# the document adds it as a third item of book zero; a lot the sealant has
+# not is refused. Ines posts the differences by lot (702 of L2611A's 2,
+# 701 of L2611B's 1), and the spares store's stock by lot is the count.
+batch_count() {
+  local sealant=$1 doc
+  as wade
+  say "Wade counts the sealant in the spares store: the count document has an item per lot in stock there (S2c5):"
+  api 201 '"count document \(.number): \(.status)", (.items[] | "  item \(.item_no): \(.material_number) batch \(.batch_number), book \(.book_quantity.value) \(.book_quantity.unit)")' \
+    createPhysicalInventoryDocument -body "{\"plant_id\": \"$PLANT\", \"storage_location_id\": \"$SPARES_STORE\", \"items\": [{\"material_id\": \"$sealant\"}]}"
+  doc=$(field .id)
+  expect "the items by lot" "$(field '[.items[] | "\(.batch_number) \(.book_quantity.value)"] | join(", ")')" "L2611A 10"
+  say "He also finds a tube of L2611B on the shelf. A lot the sealant does not have is refused:"
+  refused 422 inventory.batch_invalid enterPhysicalInventoryCount -p "id=$doc" -if-match "$ETAG" -body "{\"items\": [
+      {\"material_id\": \"$sealant\", \"batch_number\": \"L9999\", \"quantity\": {\"value\": \"1\", \"unit\": \"EA\"}}]}"
+  expect "the field refused" "$(field '.errors[0].field')" "items[0].batch_number"
+  say "He enters 8 of L2611A, 2 missing, and the tube of L2611B by its lot number; the document adds it as an item of book zero:"
+  QUIET=1 api 200 '' getPhysicalInventoryDocument -p "id=$doc"
+  api 200 '"\(.status)", (.items[] | "  item \(.item_no): batch \(.batch_number), book \(.book_quantity.value), counted \(.counted_quantity.value), added \(.added)")' \
+    enterPhysicalInventoryCount -p "id=$doc" -if-match "$ETAG" -body "{\"items\": [
+      {\"item_no\": 1, \"quantity\": {\"value\": \"8\", \"unit\": \"EA\"}, \"reason_code\": \"MISS\"},
+      {\"material_id\": \"$sealant\", \"batch_number\": \"L2611B\", \"quantity\": {\"value\": \"1\", \"unit\": \"EA\"}}]}"
+  expect "the items counted" "$(field '"\(.status) " + ([.items[] | "\(.batch_number):\(.book_quantity.value):\(.counted_quantity.value):\(.added)"] | join(" "))')" \
+    "counted L2611A:10:8:false L2611B:0:1:true"
+  as ines
+  say "Ines posts the differences by lot, within the tolerance: a 702 of L2611A's 2 and a 701 of L2611B's 1:"
+  QUIET=1 api 200 '' getPhysicalInventoryDocument -p "id=$doc"
+  api 200 '"count document \(.number): \(.status)", (.items[] | "  item \(.item_no) batch \(.batch_number): \(.difference.value) \(.difference.unit) worth \(.difference_value.amount), material document \(.material_document_number)")' \
+    postPhysicalInventoryDifferences -p "id=$doc" -if-match "$ETAG"
+  expect "the differences" "$(field '"\(.status) " + ([.items[] | "\(.batch_number):\(.difference.value):\(.difference_value.amount)"] | join(" "))')" \
+    "posted L2611A:-2:-8.00 L2611B:1:4.00"
+  QUIET=1 api 200 '' getMaterialDocument -p "id=$(field '.items[0].material_document_id')"
+  expect "the loss's lot" "$(field '"\(.movement_type) " + ([.lines[] | "\(.batch_number):\(.quantity.value)"] | join(" "))')" "702 L2611A:-2"
+  say "The spares store's stock by lot is the count:"
+  QUIET=1 api 200 '' listBatchStock -p "material_id=$sealant"
+  expect "the spares store's lots" "$(field '[.items[] | select(.storage_location_code == "SL02") | "\(.batch_number) \(.quantity.value)"] | sort | join(", ")')" \
+    "L2611A 8, L2611B 1"
 }
 
 # batch_transport is S2f4 (ADR-0082 As built S2f4), part of step 149:

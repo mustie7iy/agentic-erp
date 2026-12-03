@@ -1688,6 +1688,29 @@ count on each day, by the rule of the counts due.
   per period), the count planning agent reading the calendar (its
   variants leaf, "scheduling counts on a calendar").
 
+### S2c5 Physical count of batch-managed materials (count variants)
+
+**Capability.** An inventory controller counts a batch-managed material
+by batch: the count document has an item per batch in stock at the
+storage location, a batch found on the shelf is added at count entry,
+and the differences post per batch.
+
+- **Adds** (lane lotcount, 2026-12-03; V397 of the product owner's
+  must-have list, 2026-12-02; an item of the tracker's "later: batch
+  variants"; decided by default, ADR-0082 As built S2c5): migration
+  000549 (`count_item.batch_id`, `added`); `batch_id`, `batch_number` and
+  `added` on a count item; `material_id` and `batch_number` on a count
+  entry for a batch found; problems `inventory.no_batch_stock`,
+  `inventory.too_many_items`, `inventory.item_required`,
+  `inventory.material_not_counted`, `inventory.batch_counted`,
+  `inventory.batches_together`. No new operation.
+- **Walkthrough:** extends `step_batches` (batch_count). **Acceptance:**
+  the spares store's sealant is counted by lot, a lot found is added as
+  an item of book zero, an unknown lot is refused, and the differences
+  post per lot, the stock by lot then the count.
+- **Later:** cycle counting and the ABC analysis of batch-managed
+  materials; batch stock as at a past date.
+
 **Later for Physical inventory and cycle counting:** cycle counting
 indicators on the plant data (first slice S2c2), sampling inventory, counts on handling units
 or bins (EWM), freeze of the book quantity at a past date.

@@ -113,8 +113,9 @@ func (e *Endpoints) countPosting(ctx context.Context, d CountDocument) (countPos
 }
 
 // postingOf makes a document's lines from what it names (r): each item's
-// difference, counted less book, in the material's base unit, with the
-// reason its count names (S2d3) or its posting named (S2d4); an item
+// difference, counted less book, in the material's base unit, of its
+// batch (S2c5), with the reason its count names (S2d3) or its posting
+// named (S2d4); an item
 // without one moves nothing, and nor does an item handed to a recount
 // document (S2d5), whose difference that document posts.
 func (e *Endpoints) postingOf(ctx context.Context, d CountDocument, r refs) (countPost, error) {
@@ -130,7 +131,7 @@ func (e *Endpoints) postingOf(ctx context.Context, d CountDocument, r refs) (cou
 		diff := new(big.Rat).Sub(money.ParseRat(*it.Counted), money.ParseRat(it.Book))
 		l := Line{ItemNo: it.ItemNo, MaterialID: it.MaterialID, PlantID: d.PlantID, StorageLocationID: d.StorageLocationID,
 			Quantity: money.PlainQuantity(diff), EntryQuantity: money.PlainQuantity(new(big.Rat).Abs(diff)), EntryUnit: r.materials[it.MaterialID].BaseUnit,
-			ReasonCode: it.ReasonCode}
+			ReasonCode: it.ReasonCode, BatchID: it.BatchID}
 		switch diff.Sign() {
 		case 1:
 			l.LineNo = int16(len(in.gains) + 1) // at most 100 items (the contract's)

@@ -7594,6 +7594,17 @@ erDiagram
   the same material and book. The posting block passes from the first's
   item, closed, to the recount's, open, in the same transaction. The down
   refuses while a recount document exists.
+- S2c5 (migration 000549): `inventory.count_item.batch_id`, the batch an
+  item counts, of the item's material (`count_item_batch_fkey`, to
+  `batch_of_material`), and `added`, true for a batch found at count
+  entry: such an item names a batch and has a book quantity of zero
+  (`count_item_added_check`); neither is updatable (no grant). A material
+  is an item of a document once per batch (`count_item_material_once`,
+  NULLS NOT DISTINCT), and a batch is counted by one open item at a
+  storage location (`count_item_one_open`, likewise). A recount
+  document's item pairs with the first's of the same batch, and an added
+  one with none (`count_recount_paired`). The down refuses while an item
+  names a batch.
 - `inventory.outbox`, `inventory.inbox`: the context's events
   (`MaterialDocumentPosted`, `MaterialPriceChanged`,
   `PhysicalInventoryRecountRequested`, S2d2).

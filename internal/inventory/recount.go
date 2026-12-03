@@ -180,7 +180,7 @@ func recountEvent(d CountDocument, payload map[string]any) outbox.Event {
 // recountPayload is PhysicalInventoryRecountRequested's payload of a
 // document's items recounted (set, in the request's order), and those
 // items as the audit records name them: each by number, with its material
-// and the count it names, by number among the item's counts, as counted
+// and its batch when it counts one (S2c5), and the count it names, by number among the item's counts, as counted
 // and by whom, with the reason it named if any.
 func recountPayload(d CountDocument, set []CountItem, r refs) (map[string]any, []map[string]any) {
 	items := make([]map[string]any, len(set))
@@ -188,6 +188,9 @@ func recountPayload(d CountDocument, set []CountItem, r refs) (map[string]any, [
 		m := r.materials[it.MaterialID]
 		items[i] = map[string]any{"item_no": it.ItemNo, "material_id": it.MaterialID, "material_number": m.Number, "count_no": it.CountNo(),
 			"counted_quantity": map[string]any{"value": *it.Counted, "unit": m.BaseUnit}, "counted_at": it.CountedAt, "counted_by": it.CountedBy}
+		if it.BatchID != nil {
+			items[i]["batch_id"], items[i]["batch_number"] = *it.BatchID, *it.BatchNumber
+		}
 		if it.ReasonCode != nil {
 			items[i]["reason_code"] = *it.ReasonCode
 		}

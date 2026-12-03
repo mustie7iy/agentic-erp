@@ -29,7 +29,8 @@ func countAPI(d CountDocument, r refs) gen.PhysicalInventoryDocument {
 		m := r.materials[it.MaterialID]
 		item := gen.PhysicalInventoryItem{ItemNo: int32(it.ItemNo), MaterialID: it.MaterialID, MaterialNumber: m.Number, MaterialDescription: m.Description,
 			BookQuantity: gen.Quantity{Value: it.Book, Unit: m.BaseUnit}, CountedAt: apitypes.OptDateTime(it.CountedAt), CountedBy: apitypes.OptUUID(it.CountedBy),
-			CountedByName: apitypes.OptString(it.CountedByName)}
+			CountedByName: apitypes.OptString(it.CountedByName), BatchID: apitypes.OptUUID(it.BatchID), BatchNumber: apitypes.OptString(it.BatchNumber),
+			Added: it.Added}
 		if it.Counted != nil {
 			item.CountedQuantity = gen.NewOptQuantity(gen.Quantity{Value: *it.Counted, Unit: m.BaseUnit})
 			item.EntryQuantity = gen.NewOptQuantity(gen.Quantity{Value: *it.Entry, Unit: *it.EntryUnit})
@@ -170,7 +171,8 @@ func (e *Endpoints) EnterPhysicalInventoryCount(ctx context.Context, req *gen.Ph
 	params gen.EnterPhysicalInventoryCountParams) (gen.EnterPhysicalInventoryCountRes, error) {
 	entries := make([]CountEntry, len(req.Items))
 	for i, it := range req.Items {
-		entries[i] = CountEntry{ItemNo: int(it.ItemNo), Quantity: it.Quantity.Value, Unit: it.Quantity.Unit, ReasonCode: apitypes.Ptr[string](it.ReasonCode)}
+		entries[i] = CountEntry{ItemNo: int(it.ItemNo.Value), MaterialID: apitypes.Ptr[uuid.UUID](it.MaterialID), BatchNumber: apitypes.Ptr[string](it.BatchNumber),
+			Quantity: it.Quantity.Value, Unit: it.Quantity.Unit, ReasonCode: apitypes.Ptr[string](it.ReasonCode)}
 	}
 	d, err := e.EnterCount(ctx, params.ID, versionOf(params.IfMatch), entries)
 	out, tag, err := e.oneCount(ctx, d, err)

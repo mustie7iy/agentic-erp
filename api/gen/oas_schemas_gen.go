@@ -104756,8 +104756,9 @@ func (s *PhysicalInventoryCountEntry) SetItems(val []PhysicalInventoryCountInput
 // The quantity counted of an item.
 // Ref: #/components/schemas/PhysicalInventoryCountInput
 type PhysicalInventoryCountInput struct {
-	// The item's number in the document.
-	ItemNo int32 `json:"item_no"`
+	// The item's number in the document; absent for a batch found that the document has no item of, which
+	// `material_id` and `batch_number` name instead (S2c5).
+	ItemNo OptInt32 `json:"item_no"`
 	// The quantity counted, zero or more, in the material's base unit or one of its alternative units.
 	Quantity Quantity `json:"quantity"`
 	// Why the count differs from the book (S2d3; SAP's reason for an inventory difference, from memory):
@@ -104767,10 +104768,23 @@ type PhysicalInventoryCountInput struct {
 	// reason (`reason_required`; 422 `inventory.movement_reason_required`), optional otherwise; none on a
 	// count equal to the book (422 `inventory.reason_without_difference`).
 	ReasonCode OptString `json:"reason_code"`
+	// With `batch_number`, instead of `item_no` (422 `inventory.item_required` for both or neither): the
+	// material of a batch found at the storage location that the document has no item of (S2c5), one the
+	// document counts (422 `inventory.material_not_counted`) and managed in batches (422
+	// `inventory.batch_not_allowed`). The count adds an item of it, of book quantity zero (`added`),
+	// numbered after the document's last, and enters this count on it.
+	MaterialID OptUUID `json:"material_id"`
+	// With `material_id`: the number of the batch found, one of the material's
+	// (`GET /v1/batch-stock?material_id=`; 422 `inventory.batch_invalid`: a count creates no batch), not
+	// an item of the document already (422 `inventory.batch_counted`: its count is entered on that item),
+	// named once in the request (422 `inventory.duplicate_item`) and counted at the storage location by no
+	// other open document (409 `inventory.count_open`); the document has at most 100 items (422
+	// `inventory.too_many_items`).
+	BatchNumber OptString `json:"batch_number"`
 }
 
 // GetItemNo returns the value of ItemNo.
-func (s *PhysicalInventoryCountInput) GetItemNo() int32 {
+func (s *PhysicalInventoryCountInput) GetItemNo() OptInt32 {
 	return s.ItemNo
 }
 
@@ -104784,8 +104798,18 @@ func (s *PhysicalInventoryCountInput) GetReasonCode() OptString {
 	return s.ReasonCode
 }
 
+// GetMaterialID returns the value of MaterialID.
+func (s *PhysicalInventoryCountInput) GetMaterialID() OptUUID {
+	return s.MaterialID
+}
+
+// GetBatchNumber returns the value of BatchNumber.
+func (s *PhysicalInventoryCountInput) GetBatchNumber() OptString {
+	return s.BatchNumber
+}
+
 // SetItemNo sets the value of ItemNo.
-func (s *PhysicalInventoryCountInput) SetItemNo(val int32) {
+func (s *PhysicalInventoryCountInput) SetItemNo(val OptInt32) {
 	s.ItemNo = val
 }
 
@@ -104797,6 +104821,16 @@ func (s *PhysicalInventoryCountInput) SetQuantity(val Quantity) {
 // SetReasonCode sets the value of ReasonCode.
 func (s *PhysicalInventoryCountInput) SetReasonCode(val OptString) {
 	s.ReasonCode = val
+}
+
+// SetMaterialID sets the value of MaterialID.
+func (s *PhysicalInventoryCountInput) SetMaterialID(val OptUUID) {
+	s.MaterialID = val
+}
+
+// SetBatchNumber sets the value of BatchNumber.
+func (s *PhysicalInventoryCountInput) SetBatchNumber(val OptString) {
+	s.BatchNumber = val
 }
 
 // The reasons of a count document's differences named or changed as they are posted (S2d4).
@@ -105403,8 +105437,8 @@ func (s *PhysicalInventoryEarlierCount) SetRecountedByName(val string) {
 	s.RecountedByName = val
 }
 
-// An item of a count document (SAP ISEG): a material, its book quantity frozen as the document was
-// created and, once counted, the quantity counted.
+// An item of a count document (SAP ISEG): a material, of a batch-managed material one of its batches,
+// its book quantity frozen as the document was created and, once counted, the quantity counted.
 // Ref: #/components/schemas/PhysicalInventoryItem
 type PhysicalInventoryItem struct {
 	// The item's number in the document, from 1.
@@ -105415,6 +105449,16 @@ type PhysicalInventoryItem struct {
 	MaterialNumber string `json:"material_number"`
 	// The material's description, as it is now.
 	MaterialDescription string `json:"material_description"`
+	// The batch the item counts, of a material managed in batches (`GET /v1/batches/{id}`; S2c5): its book
+	// quantity is the batch's at the storage location, and its difference posts out of or into the batch's
+	// stock there. Absent for another material's item.
+	BatchID OptUUID `json:"batch_id"`
+	// That batch's number; absent with it.
+	BatchNumber OptString `json:"batch_number"`
+	// Whether the count added the item: a batch found at the storage location that the book did not hold
+	// there (S2c5), its book quantity zero. False for an item the document was created with, or that a
+	// recount document took over from one.
+	Added bool `json:"added"`
 	// The stock at the storage location as the document was created, in the material's base unit: frozen,
 	// as the posting block keeps it.
 	BookQuantity Quantity `json:"book_quantity"`
@@ -105485,6 +105529,21 @@ func (s *PhysicalInventoryItem) GetMaterialNumber() string {
 // GetMaterialDescription returns the value of MaterialDescription.
 func (s *PhysicalInventoryItem) GetMaterialDescription() string {
 	return s.MaterialDescription
+}
+
+// GetBatchID returns the value of BatchID.
+func (s *PhysicalInventoryItem) GetBatchID() OptUUID {
+	return s.BatchID
+}
+
+// GetBatchNumber returns the value of BatchNumber.
+func (s *PhysicalInventoryItem) GetBatchNumber() OptString {
+	return s.BatchNumber
+}
+
+// GetAdded returns the value of Added.
+func (s *PhysicalInventoryItem) GetAdded() bool {
+	return s.Added
 }
 
 // GetBookQuantity returns the value of BookQuantity.
@@ -105590,6 +105649,21 @@ func (s *PhysicalInventoryItem) SetMaterialNumber(val string) {
 // SetMaterialDescription sets the value of MaterialDescription.
 func (s *PhysicalInventoryItem) SetMaterialDescription(val string) {
 	s.MaterialDescription = val
+}
+
+// SetBatchID sets the value of BatchID.
+func (s *PhysicalInventoryItem) SetBatchID(val OptUUID) {
+	s.BatchID = val
+}
+
+// SetBatchNumber sets the value of BatchNumber.
+func (s *PhysicalInventoryItem) SetBatchNumber(val OptString) {
+	s.BatchNumber = val
+}
+
+// SetAdded sets the value of Added.
+func (s *PhysicalInventoryItem) SetAdded(val bool) {
+	s.Added = val
 }
 
 // SetBookQuantity sets the value of BookQuantity.
