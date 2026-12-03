@@ -156,6 +156,16 @@ func TestCategories(t *testing.T) {
 	}
 }
 
+// exported makes valid's document an export (V022): its buyer in Oman,
+// named by the predefined address and no TRN, the goods delivered there.
+func exported(d *Document) {
+	d.TransactionType = exportFlags
+	d.Buyer.EndpointScheme, d.Buyer.Endpoint, d.Buyer.TRN = EndpointScheme, exportEndpoint, ""
+	d.Buyer.Address = Address{Line1: "Way 3109", City: "Muscat", Subentity: "MA", Country: "OM"}
+	delivery := d.Buyer.Address
+	d.Delivery = &delivery
+}
+
 // TestRules: each mandatory field missing or malformed is named by its
 // rule and business term.
 func TestRules(t *testing.T) {
@@ -208,6 +218,18 @@ func TestRules(t *testing.T) {
 				d.Lines[i].Category, d.Lines[i].Percent = "O", ""
 			}
 		}},
+		{"a line's rate not a number", "IBG-25", func(d *Document) { d.Lines[0].Percent = "five" }},
+		{"a commercial credit note's type code on an invoice", "IBT-003", func(d *Document) { d.TypeCode = TypeCommercialCreditNote }},
+		{"a commercial invoice with a standard-rated line", "IBT-151", func(d *Document) { d.TypeCode = TypeCommercialInvoice }},
+		{"a commercial invoice that is a summary invoice", "BTAE-02", func(d *Document) {
+			d.TypeCode, d.TransactionType = TypeCommercialInvoice, "00010000"
+		}},
+		{"an export's buyer in the UAE", "IBG-07", func(d *Document) { exported(d); d.Buyer.Address.Country = "AE" }},
+		{"an export's buyer without its subdivision", "IBG-07", func(d *Document) { exported(d); d.Buyer.Address.Subentity = "" }},
+		{"an export's buyer without its electronic address", "IBG-07", func(d *Document) { exported(d); d.Buyer.Endpoint = "" }},
+		{"an export without its deliver-to address", "IBG-13", func(d *Document) { exported(d); d.Delivery = nil }},
+		{"an export delivered abroad without a city", "IBG-13", func(d *Document) { exported(d); d.Delivery.City = "" }},
+		{"an export delivered abroad without its subdivision", "IBG-13", func(d *Document) { exported(d); d.Delivery.Subentity = "" }},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -359,7 +381,7 @@ func TestWriteFindsItValid(t *testing.T) {
 	defer func() { _ = tx.Rollback(ctx) }() // the test's transaction is never committed; rolling it back cannot lose anything
 	d := valid(t)
 	o := OutgoingEInvoice{ID: uuid.Must(uuid.NewV7()), LegalEntityID: uuid.New(), CustomerInvoiceID: uuid.New(), CustomerInvoiceNumber: "CI1",
-		CustomerID: uuid.New(), Kind: d.Kind, TypeCode: d.TypeCode, IssueDate: d.IssueDate, Currency: "AED", Exponent: 2,
+		CustomerID: uuid.New(), Kind: d.Kind, TypeCode: d.TypeCode, TransactionType: d.TransactionType, IssueDate: d.IssueDate, Currency: "AED", Exponent: 2,
 		Specification: PINTAECustomization, Status: StatusValid, SHA256: make([]byte, 32), Size: ptr(int64(10)), ContentRef: ptr("k")}
 	p := reqctx.Principal{ID: actor, TenantID: tenant}
 	if _, err := tx.Exec(ctx, `INSERT INTO einvoicing.outgoing_einvoice (tenant_id, id, legal_entity_id, customer_invoice_id, customer_invoice_number,

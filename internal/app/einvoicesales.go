@@ -106,7 +106,10 @@ func saleLines(ctx context.Context, v receivables.Invoice, company string) ([]ei
 }
 
 // exemptionReasons are the exemption reason codes the active
-// configuration names for the company's tax codes, by code.
+// configuration names for the company's tax codes, by code. Seller reads
+// the active configuration too: a second read of one row in the request's
+// transaction per render, accepted rather than widen einvoicing's Sales
+// interface to carry the document between them.
 func exemptionReasons(ctx context.Context, company string) (map[string]string, error) {
 	doc, _, err := configuration.Settings{}.Document(ctx)
 	if err != nil {

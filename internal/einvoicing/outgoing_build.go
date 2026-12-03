@@ -2,6 +2,7 @@ package einvoicing
 
 import (
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -16,6 +17,15 @@ const (
 	// or continuous supply, agent billing, e-commerce, exports) is
 	// rendered by E2.
 	noTransactionFlags = "00000000"
+	// exportFlags is BTAE-02 with its eighth flag, exports, set (PINT AE
+	// Billing 1.0.4, its syntax binding; As built V022): a buyer whose address is
+	// outside the UAE.
+	exportFlags = "00000001"
+	// exportEndpoint is the electronic address of a buyer abroad who is not
+	// on Peppol (scheme 0235, BIS §1.5.3's predefined 9900000099, which
+	// IBR-149-AE lets pass; As built V022): the ERP holds no buyer's
+	// Peppol address, so every export names it.
+	exportEndpoint = "9900000099"
 	// creditTransfer is the payment means (IBT-081, UNCL 4461 code 30,
 	// credit transfer, from memory): customers pay the company's house
 	// bank accounts.
@@ -67,13 +77,32 @@ func buildDocument(s Sale, seller Seller, buyer Buyer, reason *Reason) (Document
 	} else {
 		d.Seller.EndpointScheme, d.Seller.Endpoint = EndpointScheme, tin(seller.TRN)
 	}
-	d.Buyer.EndpointScheme, d.Buyer.Endpoint = EndpointScheme, tin(buyer.TRN)
+	addressed(&d)
 	if buyer.Blocked {
 		found = append(found, Finding{Rule: "einvoicing.pint_ae.buyer", Term: "IBG-07", Message: "the customer's personal data is blocked"})
 	}
 	d.Lines, d.Subtotals = linesOf(s)
+	if !slices.ContainsFunc(d.Lines, func(l Line) bool { return !rateless(l.Category) }) {
+		d.TypeCode = typeCodes[d.Kind][1] // IBR-151-AE: exempt and out-of-scope lines only make a commercial document, 480 or 81
+	}
 	inAED(d.Lines, s)
 	return d, append(found, unrendered(d)...)
+}
+
+// addressed gives the buyer its electronic address: in the UAE, scheme
+// 0235 and its TIN (C6); abroad, an export (As built V022), the
+// predefined address of a buyer not on Peppol, no TRN (IBR-135-AE: an
+// export's buyer names none; a foreign VAT number is no UAE TRN), the
+// exports flag, and the goods delivered to the buyer's address (IBG-13,
+// IBR-152-AE: a customer's address is its only one the ERP holds for it).
+func addressed(d *Document) {
+	if a := d.Buyer.Address; a.Country == "" || a.Country == "AE" {
+		d.Buyer.EndpointScheme, d.Buyer.Endpoint = EndpointScheme, tin(d.Buyer.TRN)
+		return
+	}
+	delivery := d.Buyer.Address
+	d.TransactionType, d.Delivery = exportFlags, &delivery
+	d.Buyer.EndpointScheme, d.Buyer.Endpoint, d.Buyer.TRN = EndpointScheme, exportEndpoint, ""
 }
 
 // unrendered names the mandatory terms a document needs that the format
@@ -84,7 +113,9 @@ func buildDocument(s Sale, seller Seller, buyer Buyer, reason *Reason) (Document
 // or its amount in AED (BTAE-10, every line, IBR-194-AE; the Ministry's
 // field list #48 and #49, C5), which a document not in AED lacks when its
 // entry's local amounts of the line's code are not known, one finding per
-// term; and a reverse-charge line (AE) its type of goods or services
+// term; a commercial invoice or credit note (480, 81; As built V022) its
+// buyer's legal registration identifier (IBT-047) and its type (BTAE-16),
+// which a business partner does not hold; and a reverse-charge line (AE) its type of goods or services
 // subject to the reverse charge (BTAE-09, IBR-166-AE, from the AE-GoodsType
 // list) and its item's standard identifier (IBT-157 of scheme 0160,
 // IBR-174-AE), which a customer document's item does not hold (As built
@@ -103,6 +134,11 @@ func unrendered(d Document) []Finding {
 	if noAmount {
 		out = append(out, Finding{Rule: "einvoicing.pint_ae.not_rendered", Term: "BTAE-10",
 			Message: "a line's amount in AED (BTAE-10) is not known: its tax code has no posted local amounts"})
+	}
+	if d.commercial() {
+		out = append(out, Finding{Rule: "einvoicing.pint_ae.not_rendered", Term: "IBT-047",
+			Message: "a commercial invoice or credit note (480, 81) names the buyer's legal registration identifier (IBT-047, IBR-136-AE) and its " +
+				"type (BTAE-16, IBR-180-AE; a trade licence's authority, BTAE-11, IBR-101-AE), which the ERP does not hold"})
 	}
 	for i, l := range d.Lines {
 		if l.Category == "AE" {

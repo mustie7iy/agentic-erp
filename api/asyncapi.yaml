@@ -6368,7 +6368,7 @@ components:
         customer_id: {$ref: '#/components/schemas/Uuid', description: The customer it is issued to.}
         customer_number: {type: string, description: "The customer's number."}
         kind: {type: string, description: "Open enum: invoice, credit_note."}
-        type_code: {type: string, description: "Its PINT AE type code: 380 or 381."}
+        type_code: {type: string, description: "Its PINT AE type code: 380 or 381 for a tax invoice or credit note, 480 or 81 for a commercial one, of exempt and out-of-scope lines only (ADR-0061 As built V022). Other codes may be added: consumers accept and preserve values not listed."}
         status: {type: string, description: "Its status after the render. Open enum: valid, invalid."}
         status_before: {type: [string, 'null'], description: "Its status before; null when first rendered."}
         problem_rules:

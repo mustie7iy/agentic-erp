@@ -34,6 +34,7 @@ type ublDocument struct {
 	OrderRef        string          `xml:"OrderReference>ID"`
 	Seller          ublParty        `xml:"AccountingSupplierParty>Party"`
 	Buyer           ublParty        `xml:"AccountingCustomerParty>Party"`
+	Delivery        *ublAddr        `xml:"Delivery>DeliveryLocation>Address"`
 	PaymentMeans    string          `xml:"PaymentMeans>PaymentMeansCode"`
 	TaxTotals       []ublTaxTot     `xml:"TaxTotal"`
 	Totals          ublTotals       `xml:"LegalMonetaryTotal"`
@@ -220,6 +221,10 @@ func (u ublDocument) document(exponent func(string) (int, bool)) (Document, erro
 	d := Document{Number: u.ID, Currency: u.Currency, TaxCurrency: u.TaxCurrency, Customization: u.Customization, Profile: u.Profile,
 		TransactionType: u.ProfileExec, OrderReference: u.OrderRef, Seller: u.Seller.party(), Buyer: u.Buyer.party(),
 		PaymentMeans: u.PaymentMeans, Exponent: exp}
+	if u.Delivery != nil {
+		a := u.Delivery.address()
+		d.Delivery = &a
+	}
 	var err error
 	if d.Cited, err = distinctRefs(u.BillingRefs); err != nil {
 		return Document{}, err
@@ -299,9 +304,11 @@ func (u ublDocument) taxes(d *Document, a *amounts, exponent func(string) (int, 
 }
 
 func (p ublParty) party() Party {
-	return Party{EndpointScheme: p.Endpoint.Scheme, Endpoint: p.Endpoint.Value, Name: p.Name, TRN: p.TRN,
-		Address: Address{Line1: p.Address.Line1, Line2: p.Address.Line2, City: p.Address.City, PostalCode: p.Address.PostalCode,
-			Subentity: p.Address.Subentity, Country: p.Address.Country}}
+	return Party{EndpointScheme: p.Endpoint.Scheme, Endpoint: p.Endpoint.Value, Name: p.Name, TRN: p.TRN, Address: p.Address.address()}
+}
+
+func (a ublAddr) address() Address {
+	return Address(a)
 }
 
 // line reads a line, its amounts in the document's currency (a) and its

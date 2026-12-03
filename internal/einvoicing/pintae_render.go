@@ -47,24 +47,10 @@ func RenderPINTAE(d Document) []byte {
 	w.text(typeTag, d.TypeCode)
 	w.text("cbc:DocumentCurrencyCode", d.Currency)
 	w.optional("cbc:TaxCurrencyCode", d.TaxCurrency)
-	if d.Reason != nil {
-		w.open("cac:DiscrepancyResponse")
-		w.text("cbc:ResponseCode", d.Reason.Code)
-		w.text("cbc:Description", d.Reason.Text)
-		w.close("cac:DiscrepancyResponse")
-	}
-	for _, c := range citedOf(d) {
-		w.open("cac:BillingReference")
-		w.open("cac:InvoiceDocumentReference")
-		w.text("cbc:ID", c.Number)
-		if c.Date != nil {
-			w.text("cbc:IssueDate", c.Date.Format(time.DateOnly))
-		}
-		w.close("cac:InvoiceDocumentReference")
-		w.close("cac:BillingReference")
-	}
+	w.references(d)
 	w.party("cac:AccountingSupplierParty", d.Seller)
 	w.party("cac:AccountingCustomerParty", d.Buyer)
+	w.delivery(d.Delivery)
 	w.open("cac:PaymentMeans")
 	w.text("cbc:PaymentMeansCode", d.PaymentMeans)
 	w.close("cac:PaymentMeans")
@@ -136,16 +122,7 @@ func (w *ublWriter) party(tag string, p Party) {
 	w.open(tag)
 	w.open("cac:Party")
 	w.text("cbc:EndpointID", p.Endpoint, "schemeID", p.EndpointScheme)
-	w.open("cac:PostalAddress")
-	w.optional("cbc:StreetName", p.Address.Line1)
-	w.optional("cbc:AdditionalStreetName", p.Address.Line2)
-	w.optional("cbc:CityName", p.Address.City)
-	w.optional("cbc:PostalZone", p.Address.PostalCode)
-	w.optional("cbc:CountrySubentity", p.Address.Subentity)
-	w.open("cac:Country")
-	w.text("cbc:IdentificationCode", p.Address.Country)
-	w.close("cac:Country")
-	w.close("cac:PostalAddress")
+	w.address("cac:PostalAddress", p.Address)
 	if p.TRN != "" {
 		w.open("cac:PartyTaxScheme")
 		w.text("cbc:CompanyID", p.TRN)
@@ -156,6 +133,54 @@ func (w *ublWriter) party(tag string, p Party) {
 	w.text("cbc:RegistrationName", p.Name)
 	w.close("cac:PartyLegalEntity")
 	w.close("cac:Party")
+	w.close(tag)
+}
+
+// references writes a credit note's reason (BTAE-03) and the preceding
+// invoices the document cites (IBG-03).
+func (w *ublWriter) references(d Document) {
+	if d.Reason != nil {
+		w.open("cac:DiscrepancyResponse")
+		w.text("cbc:ResponseCode", d.Reason.Code)
+		w.text("cbc:Description", d.Reason.Text)
+		w.close("cac:DiscrepancyResponse")
+	}
+	for _, c := range citedOf(d) {
+		w.open("cac:BillingReference")
+		w.open("cac:InvoiceDocumentReference")
+		w.text("cbc:ID", c.Number)
+		if c.Date != nil {
+			w.text("cbc:IssueDate", c.Date.Format(time.DateOnly))
+		}
+		w.close("cac:InvoiceDocumentReference")
+		w.close("cac:BillingReference")
+	}
+}
+
+// delivery writes the deliver-to address (IBG-13, IBG-15), if any.
+func (w *ublWriter) delivery(a *Address) {
+	if a == nil {
+		return
+	}
+	w.open("cac:Delivery")
+	w.open("cac:DeliveryLocation")
+	w.address("cac:Address", *a)
+	w.close("cac:DeliveryLocation")
+	w.close("cac:Delivery")
+}
+
+// address writes a postal address (IBG-05, IBG-08) or a deliver-to one
+// (IBG-15): UBL names their parts alike.
+func (w *ublWriter) address(tag string, a Address) {
+	w.open(tag)
+	w.optional("cbc:StreetName", a.Line1)
+	w.optional("cbc:AdditionalStreetName", a.Line2)
+	w.optional("cbc:CityName", a.City)
+	w.optional("cbc:PostalZone", a.PostalCode)
+	w.optional("cbc:CountrySubentity", a.Subentity)
+	w.open("cac:Country")
+	w.text("cbc:IdentificationCode", a.Country)
+	w.close("cac:Country")
 	w.close(tag)
 }
 

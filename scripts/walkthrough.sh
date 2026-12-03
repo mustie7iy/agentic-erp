@@ -17854,10 +17854,12 @@ step_einvoice_render() {
 # the invoice and is named on its transmission (einvoice_corrected,
 # review:batch86).
 # V029 (einvoice_categories): an invoice with an exempt line, valid once
-# the exempt code names its exemption reason.
+# the exempt code names its exemption reason. V022
+# (einvoice_export): an export sent and accepted, a commercial invoice
+# 480 refused.
 # People only: agents never send, retry or withdraw (x-agent: false).
 step_einvoice_send() {
-  heading "Step 146 — PINT AE e-invoices sent through Evatra: the tax invoice submitted and COMPLETED, the credit note sent again after SENDING_FAILED and PERMANENT_FAILED on the worklist; the documents not transmitted within 14 business days; the invoice rejected on a fatal rule, its tax data document failed, sent again and withdrawn; the credit note sent again corrects the invoice, which names it; exempt lines (V029): invalid without the exemption reason, valid with it, sent and accepted"
+  heading "Step 146 — PINT AE e-invoices sent through Evatra: the tax invoice submitted and COMPLETED, the credit note sent again after SENDING_FAILED and PERMANENT_FAILED on the worklist; the documents not transmitted within 14 business days; the invoice rejected on a fatal rule, its tax data document failed, sent again and withdrawn; the credit note sent again corrects the invoice, which names it; exempt lines (V029): invalid without the exemption reason, valid with it, sent and accepted; an export (V022) sent and accepted, a commercial invoice 480 refused"
   local ae connector invoice note number notenum sent sum op
   as ruth
   QUIET=1 api 200 '' listLegalEntities -p page_size=100
@@ -17942,6 +17944,7 @@ step_einvoice_send() {
   einvoice_corrected "$invoice" "$note" "$notenum" "$connector"
   einvoice_render_usd "$ae"
   einvoice_categories "$ae" "$connector"
+  einvoice_export "$ae" "$connector"
   passed
 }
 
@@ -18018,6 +18021,68 @@ einvoice_categories() {
   api 202 '"operation \(.kind): \(.status)"' sendOutgoingEInvoice -p "id=$rendered" -if-match "$ETAG" -body "{\"connector_id\": \"$connector\", \"business_type\": \"B2B\"}"
   wait_einvoice "$rendered" '.transmission.delivery_outcome' accepted
   api 200 '"e-invoice \(.customer_invoice_number): \(.transmission.status), delivery \(.transmission.delivery_status) (\(.transmission.delivery_outcome))"' getOutgoingEInvoice -p "id=$rendered"
+}
+
+# einvoice_export is V022 (ADR-0061 As built V022; po:2026-12-02): Ruth
+# creates Mumbai Traders, a customer in India, and invoices it goods
+# exported, zero-rated (Z0). Its e-invoice is an export: the exports flag
+# of BTAE-02 (00000001), the predefined electronic address of a buyer not
+# on Peppol (0235:9900000099), no buyer TRN, the goods delivered to the
+# buyer's address; it is valid, sent and accepted. An invoice of
+# exempt items only to Desert Rose Retail is a commercial invoice 480, which names the buyer's legal registration (IBT-047, IBR-136-AE)
+# the ERP does not hold: it stays invalid, and sending it is refused.
+einvoice_export() {
+  local ae=$1 connector=$2 recon sales customer invoice number rendered xml commercial
+  as ruth
+  QUIET=1 api 200 '' listAccounts -p "legal_entity_id=$ae" -p page_size=200
+  recon=$(field '.items[] | select(.number == "1200") | .id')
+  sales=$(field '.items[] | select(.number == "4000") | .id')
+  say "Ruth creates Mumbai Traders, a customer of $AE in India, its legal address in Mumbai (Maharashtra); Carla approves it:"
+  api 201 '"business partner \(.number) \(.name): \(.status)"' createBusinessPartner -body "{\"kind\": \"organization\", \"name\": \"Mumbai Traders Pvt Ltd\", \"country_code\": \"IN\", \"roles\": [\"customer\"], \"customer_companies\": [{\"legal_entity_id\": \"$ae\", \"reconciliation_account_id\": \"$recon\", \"payment_term_code\": \"NT30\"}], \"addresses\": [{\"purpose\": \"legal\", \"line1\": \"12 Marine Drive\", \"city\": \"Mumbai\", \"region\": \"MH\", \"country_code\": \"IN\", \"valid_from\": \"$YEAR-01-01\"}], \"reason\": \"Imports office furniture from Maple Gulf\"}"
+  customer=$(field .id)
+  QUIET=1 api 200 '' listPartnerChanges -p "partner_id=$customer" -p kind=create
+  approve carla "$(field '.items[0].workflow_request_id')" "Customer confirmed against its registration"
+  as ruth
+  say "She invoices it office chairs shipped to Mumbai, an export of goods, zero-rated (Z0, Art. 45(1) of the VAT Decree-Law):"
+  api 201 '"customer invoice \(.document_number): net \(.net_amount.amount), tax \(.tax_amount.amount) \(.currency)"' createCustomerInvoice \
+    -body "{\"legal_entity_id\": \"$ae\", \"customer_id\": \"$customer\", \"invoice_date\": \"$TODAY\", \"currency\": \"AED\", \"items\": [{\"description\": \"Office chairs, shipped to Mumbai\", \"account_id\": \"$sales\", \"net_amount\": {\"amount\": \"8000.00\", \"currency\": \"AED\"}, \"tax_code\": \"Z0\"}]}"
+  invoice=$(field .id)
+  number=$(field .document_number)
+  api 200 '"customer invoice \(.document_number): \(.status)"' postCustomerInvoice -p "id=$invoice" -if-match "$ETAG" -body "{\"posting_date\": \"$TODAY\"}"
+  say "Its e-invoice is an export (BTAE-02's last flag), addressed to a buyer not on Peppol (0235:9900000099), naming"
+  say "no buyer TRN, and the goods delivered to the buyer's address:"
+  api 201 '"e-invoice \(.type_code) of \(.customer_invoice_number): \(.status), transaction type \(.transaction_type)"' \
+    createOutgoingEInvoice -body "{\"customer_invoice_id\": \"$invoice\"}"
+  expect "the export's e-invoice" "$(field '"\(.status) \(.type_code) \(.transaction_type)"')" "valid 380 00000001"
+  rendered=$(field .id)
+  api 200 '' getOutgoingEInvoiceContent -p "id=$rendered" -out "$WORK/einvoice-export.xml"
+  xml=$(cat "$WORK/einvoice-export.xml")
+  for want in '<cbc:ProfileExecutionID>00000001</cbc:ProfileExecutionID>' '<cbc:EndpointID schemeID="0235">9900000099</cbc:EndpointID>' \
+    '<cac:Delivery><cac:DeliveryLocation><cac:Address><cbc:StreetName>12 Marine Drive</cbc:StreetName><cbc:CityName>Mumbai</cbc:CityName><cbc:CountrySubentity>MH</cbc:CountrySubentity><cac:Country><cbc:IdentificationCode>IN</cbc:IdentificationCode></cac:Country></cac:Address></cac:DeliveryLocation></cac:Delivery>'; do
+    case "$xml" in *"$want"*) say "  $want" ;; *) fail "the export's XML lacks $want" ;; esac
+  done
+  say "Ruth sends it; the buyer's access point accepts it (the stand-in's script):"
+  jq -n '{responses: [{status: "ACCEPTANCE"}]}' >"$WORK/provider/evatra-sent/$number.delivery"
+  QUIET=1 api 200 '' getOutgoingEInvoice -p "id=$rendered"
+  api 202 '"operation \(.kind): \(.status)"' sendOutgoingEInvoice -p "id=$rendered" -if-match "$ETAG" -body "{\"connector_id\": \"$connector\", \"business_type\": \"B2B\"}"
+  wait_einvoice "$rendered" '.transmission.delivery_outcome' accepted
+  api 200 '"e-invoice \(.customer_invoice_number): \(.transmission.status), delivery \(.transmission.delivery_status) (\(.transmission.delivery_outcome))"' getOutgoingEInvoice -p "id=$rendered"
+  QUIET=1 api 200 '' listBusinessPartners -p "name_prefix=Desert Rose Retail" -p role=customer
+  customer=$(field '.items[0].id')
+  say "An invoice to Desert Rose Retail of exempt items only (E0, a second plot of bare land) is no tax invoice but a"
+  say "commercial invoice 480 (PINT AE IBR-151-AE), which names the buyer's legal registration (IBT-047), not held:"
+  api 201 '"customer invoice \(.document_number): net \(.net_amount.amount), tax \(.tax_amount.amount) \(.currency)"' createCustomerInvoice \
+    -body "{\"legal_entity_id\": \"$ae\", \"customer_id\": \"$customer\", \"invoice_date\": \"$TODAY\", \"currency\": \"AED\", \"items\": [{\"description\": \"Plot 9, bare land\", \"account_id\": \"$sales\", \"net_amount\": {\"amount\": \"700.00\", \"currency\": \"AED\"}, \"tax_code\": \"E0\"}]}"
+  invoice=$(field .id)
+  api 200 '"customer invoice \(.document_number): \(.status)"' postCustomerInvoice -p "id=$invoice" -if-match "$ETAG" -body "{\"posting_date\": \"$TODAY\"}"
+  api 201 '"e-invoice \(.type_code) of \(.customer_invoice_number): \(.status)", (.problems[] | "  \(.rule) \(.term): \(.message)")' \
+    createOutgoingEInvoice -body "{\"customer_invoice_id\": \"$invoice\"}"
+  expect "the commercial invoice" "$(field '"\(.status) \(.type_code) \([.problems[] | "\(.rule) \(.term)"] | join(", "))"')" \
+    "invalid 480 einvoicing.pint_ae.not_rendered IBT-047"
+  commercial=$(field .id)
+  say "Sending it is refused until it is valid:"
+  QUIET=1 api 200 '' getOutgoingEInvoice -p "id=$commercial"
+  refused 409 einvoicing.document_invalid sendOutgoingEInvoice -p "id=$commercial" -if-match "$ETAG" -body "{\"connector_id\": \"$connector\", \"business_type\": \"B2B\"}"
 }
 
 # einvoice_corrected is review:batch86's part of step_einvoice_send (ADR-0061

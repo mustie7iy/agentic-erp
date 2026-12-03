@@ -30,13 +30,22 @@ const (
 
 // Kinds of an outgoing e-invoice and their PINT AE type codes (IBT-003;
 // ADR-0061 §5 C4: 380 an invoice, 381 a credit note sent as a UBL
-// CreditNote).
+// CreditNote; As built V022: a commercial invoice 480 and credit note 81,
+// of exempt and out-of-scope lines only, UNCL1001's subset of PINT AE
+// Billing 1.0.4 and its BIS §1.5.1).
 const (
-	KindTaxInvoice    = "invoice"
-	KindTaxCreditNote = "credit_note"
-	TypeTaxInvoice    = "380"
-	TypeTaxCreditNote = "381"
+	KindTaxInvoice           = "invoice"
+	KindTaxCreditNote        = "credit_note"
+	TypeTaxInvoice           = "380"
+	TypeTaxCreditNote        = "381"
+	TypeCommercialInvoice    = "480"
+	TypeCommercialCreditNote = "81"
 )
+
+// typeCodes are the type codes of each kind: the tax document's first,
+// then the commercial one's.
+var typeCodes = map[string][]string{KindTaxInvoice: {TypeTaxInvoice, TypeCommercialInvoice},
+	KindTaxCreditNote: {TypeTaxCreditNote, TypeCommercialCreditNote}}
 
 // Document is an e-invoice as PINT AE's semantic model names it: the
 // fields the ERP renders and the fields §5 reads of a received one, each
@@ -53,13 +62,14 @@ type Document struct {
 	TaxCurrency     string     // IBT-006, "" when Currency is AED
 	Customization   string     // IBT-024
 	Profile         string     // IBT-023
-	TransactionType string     // BTAE-02, eight flags
+	TransactionType string     // BTAE-02, eight flags (Exports the last)
 	Reference       string     // IBT-025, the invoice a credit note corrects (the first it cites)
 	Cited           []Cited    // each IBG-03 a document states, by number once, Reference first; nil: Reference alone
 	OrderReference  string     // IBT-013, a received document's purchase order
 	Reason          *Reason    // BTAE-03, a credit note's
 	Seller, Buyer   Party
-	PaymentMeans    string // IBT-081
+	Delivery        *Address // IBG-15, the deliver-to address (IBT-075 to IBT-080); nil for none
+	PaymentMeans    string   // IBT-081
 	Lines           []Line
 	Subtotals       []Subtotal   // IBG-23
 	Tax             money.Minor  // IBT-110
@@ -91,6 +101,15 @@ type Cited struct {
 	Number string
 	Date   *time.Time
 }
+
+// commercial is whether the document is a commercial invoice or credit
+// note (480, 81; As built V022).
+func (d Document) commercial() bool {
+	return d.TypeCode == TypeCommercialInvoice || d.TypeCode == TypeCommercialCreditNote
+}
+
+// exports is whether BTAE-02's eighth flag, exports, is set.
+func (d Document) exports() bool { return len(d.TransactionType) == 8 && d.TransactionType[7] == '1' }
 
 // volumeDiscount is whether the document is a credit note for a volume
 // discount (BTAE-03 VD).

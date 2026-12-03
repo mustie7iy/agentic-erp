@@ -130,7 +130,8 @@ func (e *Endpoints) render(ctx context.Context, tx pgx.Tx, p reqctx.Principal, s
 	d, found := buildDocument(s, seller, buyer, reason)
 	o := OutgoingEInvoice{ID: uuid.Must(uuid.NewV7()), LegalEntityID: s.CompanyID, CustomerInvoiceID: s.ID, CustomerInvoiceNumber: s.Number,
 		SourceDocumentID: s.SourceID, SourceDocumentNumber: s.SourceNumber, CustomerID: s.CustomerID, Kind: d.Kind, TypeCode: d.TypeCode,
-		IssueDate: s.IssueDate, Currency: s.Currency, Exponent: s.Exponent, Net: s.Net, Tax: s.Tax, Gross: s.Gross,
+		TransactionType: d.TransactionType,
+		IssueDate:       s.IssueDate, Currency: s.Currency, Exponent: s.Exponent, Net: s.Net, Tax: s.Tax, Gross: s.Gross,
 		ReferenceNumber: s.ReferenceNumber, Specification: PINTAECustomization, Status: StatusInvalid, Problems: append(found, Check(d)...)}
 	if reason != nil {
 		o.ReasonCode, o.ReasonText = &reason.Code, &reason.Text
@@ -175,10 +176,11 @@ func (e *Endpoints) write(ctx context.Context, tx pgx.Tx, p reqctx.Principal, o 
 	err := tx.QueryRow(ctx, `INSERT INTO einvoicing.outgoing_einvoice AS o (tenant_id, id, legal_entity_id, customer_invoice_id,
 			customer_invoice_number, source_document_id, source_document_number, customer_id, kind, type_code, issue_date, currency,
 			net_amount, tax_amount, gross_amount, reference_invoice_number, credit_reason_code, credit_reason_text, specification, status,
-			problems, sha256, size, content_ref, created_by, updated_by)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $25)
+			problems, sha256, size, content_ref, created_by, updated_by, transaction_type)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $25, $26)
 		ON CONFLICT ON CONSTRAINT outgoing_einvoice_once DO UPDATE SET source_document_id = EXCLUDED.source_document_id,
-			source_document_number = EXCLUDED.source_document_number, type_code = EXCLUDED.type_code, issue_date = EXCLUDED.issue_date,
+			source_document_number = EXCLUDED.source_document_number, type_code = EXCLUDED.type_code, transaction_type = EXCLUDED.transaction_type,
+			issue_date = EXCLUDED.issue_date,
 			currency = EXCLUDED.currency, net_amount = EXCLUDED.net_amount, tax_amount = EXCLUDED.tax_amount, gross_amount = EXCLUDED.gross_amount,
 			reference_invoice_number = EXCLUDED.reference_invoice_number, credit_reason_code = EXCLUDED.credit_reason_code,
 			credit_reason_text = EXCLUDED.credit_reason_text, specification = EXCLUDED.specification, status = EXCLUDED.status,
@@ -187,7 +189,7 @@ func (e *Endpoints) write(ctx context.Context, tx pgx.Tx, p reqctx.Principal, o 
 		WHERE o.status = 'invalid' RETURNING o.id, o.rendered_at, o.version, o.xmax = 0`,
 		p.TenantID, o.ID, o.LegalEntityID, o.CustomerInvoiceID, o.CustomerInvoiceNumber, o.SourceDocumentID, o.SourceDocumentNumber, o.CustomerID,
 		o.Kind, o.TypeCode, o.IssueDate, o.Currency, o.Net, o.Tax, o.Gross, o.ReferenceNumber, o.ReasonCode, o.ReasonText, o.Specification,
-		o.Status, problemsJSON(o.Problems), o.SHA256, o.Size, o.ContentRef, p.ID).Scan(&o.ID, &o.RenderedAt, &o.Version, &inserted)
+		o.Status, problemsJSON(o.Problems), o.SHA256, o.Size, o.ContentRef, p.ID, o.TransactionType).Scan(&o.ID, &o.RenderedAt, &o.Version, &inserted)
 	if errors.Is(err, pgx.ErrNoRows) {
 		kept, _, err := outgoingOf(ctx, tx, o.CustomerInvoiceID) // valid meanwhile: the row exists
 		return kept, false, err
@@ -379,10 +381,11 @@ const deliveryCorrected = `EXISTS (SELECT FROM ` + correctingNotes + `)`
 
 // correctingNotes are the credit notes c that correct the e-invoice x:
 // those of x's company naming x's invoice (IBT-025; a credit note's own
-// reference for a credit note), rendered after x and transmitted.
+// reference for a credit note), a tax credit note 381 or a commercial one
+// 81 (As built V022), rendered after x and transmitted.
 const correctingNotes = `einvoicing.outgoing_einvoice c
 	JOIN einvoicing.outgoing_submission cs ON cs.tenant_id = c.tenant_id AND cs.outgoing_einvoice_id = c.id AND cs.status = 'completed'
-	WHERE c.tenant_id = x.tenant_id AND c.legal_entity_id = x.legal_entity_id AND c.type_code = '381' AND c.id <> x.id
+	WHERE c.tenant_id = x.tenant_id AND c.legal_entity_id = x.legal_entity_id AND c.kind = 'credit_note' AND c.id <> x.id
 	  AND c.reference_invoice_number = coalesce(x.reference_invoice_number, x.customer_invoice_number) AND c.rendered_at > x.rendered_at`
 
 // correction is the credit note that corrected a rejected e-invoice
@@ -437,7 +440,7 @@ func (n outgoingNames) toAPI(o OutgoingEInvoice) gen.OutgoingEInvoice {
 	co, cu := n.companies[o.LegalEntityID], n.customers[o.CustomerID]
 	out := gen.OutgoingEInvoice{ID: o.ID, CustomerInvoiceID: o.CustomerInvoiceID, CustomerInvoiceNumber: o.CustomerInvoiceNumber,
 		LegalEntityID: o.LegalEntityID, CompanyCode: co.Code, CompanyName: co.Name, CustomerID: o.CustomerID, CustomerNumber: cu.Number,
-		CustomerName: cu.Name, Kind: o.Kind, TypeCode: o.TypeCode, IssueDate: o.IssueDate, Currency: o.Currency,
+		CustomerName: cu.Name, Kind: o.Kind, TypeCode: o.TypeCode, TransactionType: o.TransactionType, IssueDate: o.IssueDate, Currency: o.Currency,
 		NetAmount: apitypes.Money(o.Net, o.Currency, o.Exponent), TaxAmount: apitypes.Money(o.Tax, o.Currency, o.Exponent),
 		GrossAmount: apitypes.Money(o.Gross, o.Currency, o.Exponent), Specification: o.Specification, Status: o.Status,
 		Problems: make([]gen.OutgoingEInvoiceProblem, len(o.Problems)), RenderedAt: o.RenderedAt, Version: o.Version}
