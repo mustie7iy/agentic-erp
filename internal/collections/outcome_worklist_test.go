@@ -22,27 +22,26 @@ func TestOutcomeOnTheWorklistOfABlockedCustomer(t *testing.T) {
 	e.assign(t, e.south, alex.ID)
 	e.Must(201, "POST", "/v1/customer-contacts", contactOf(e.DE, e.north, "2026-06-29T09:00:00Z", "callback", ""), "")
 	pgtest.Exec(t, `UPDATE partner.business_partner SET personal_data_blocked_at = now(), status = 'blocked', version = version + 1 WHERE id = $1`, e.north)
-	row := func(c caller, query string) string {
-		t.Helper()
-		got, _ := c.Must(200, "GET", "/v1/collection-worklist?legal_entity_id="+e.DE.String()+"&key_date="+keyDate+query, "", "")
-		var rows []string
-		for _, r := range objects(t, got, "items") {
-			rows = append(rows, fmt.Sprintf("%v %v %v %v", r["customer_number"], r["customer_name"], r["collector_name"], r["last_contact_outcome_name"]))
-		}
-		return strings.Join(rows, ", ")
-	}
-	north := "BP70000002 [blocked] Ruth Receivables Call back requested"
+	const north, northNames = "BP70000002 Ruth Receivables true", "[blocked] Call back requested"
 	for _, c := range []struct {
-		name, query, want string
-		as                caller
+		name, query, want, names string
+		as                       pgtest.Actor
 	}{
-		{"Ruth's own", "&collector=me", north, e.In(t).As(ruth)},
-		{"Ruth's by id", "&collector=" + ruth.ID.String(), north, e.In(t)},
-		{"Alex's by id", "&collector=" + alex.ID.String(), "BP70000001 Southwind Ltd Alex Payables <nil>", e.In(t)},
+		{"Ruth's own", "&collector=me", north, northNames, ruth},
+		{"Ruth's by id", "&collector=" + ruth.ID.String(), north, northNames, e.Tenant.Human},
+		{"Alex's by id", "&collector=" + alex.ID.String(), "BP70000001 Alex Payables true", "Southwind Ltd <nil>", e.Tenant.Human},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			if got := row(c.as, c.query); got != c.want {
-				t.Errorf("got %q, want %q", got, c.want)
+			got, page := e.collectorsListed(t, e.In(t).As(c.as), c.query)
+			if got != c.want {
+				t.Errorf("customers and collectors: got %q, want %q", got, c.want)
+			}
+			var names []string
+			for _, r := range objects(t, page, "items") {
+				names = append(names, fmt.Sprintf("%v %v", r["customer_name"], r["last_contact_outcome_name"]))
+			}
+			if got := strings.Join(names, ", "); got != c.names {
+				t.Errorf("customer names and last outcomes: got %q, want %q", got, c.names)
 			}
 		})
 	}
