@@ -34,6 +34,7 @@ type LoadedCounts struct {
 	Customers              int `json:"customers,omitempty"`
 	CustomersExtended      int `json:"customers_extended,omitempty"`
 	CustomersOfSuppliers   int `json:"customers_of_suppliers,omitempty"`
+	CustomersBlocked       int `json:"customers_blocked,omitempty"`
 	PurchaseOrders         int `json:"purchase_orders,omitempty"`
 	GoodsReceipts          int `json:"goods_receipts,omitempty"`
 	SupplierInvoices       int `json:"supplier_invoices,omitempty"`
@@ -107,6 +108,7 @@ func extractToAPI(c map[string]int) gen.MigrationExtractCounts {
 func loadedToAPI(l LoadedCounts) gen.MigrationLoadedCounts {
 	return gen.MigrationLoadedCounts{Suppliers: count(l.Suppliers), SuppliersExtended: count(l.SuppliersExtended),
 		SuppliersBlocked: count(l.SuppliersBlocked), Customers: count(l.Customers), CustomersExtended: count(l.CustomersExtended),
+		CustomersBlocked: count(l.CustomersBlocked),
 		CustomersOfSuppliers: count(l.CustomersOfSuppliers), PurchaseOrders: count(l.PurchaseOrders), GoodsReceipts: count(l.GoodsReceipts),
 		SupplierInvoices: count(l.SupplierInvoices), PostedInvoicesInvoiced: count(l.PostedInvoicesInvoiced),
 		JournalEntries: count(l.JournalEntries), DownPayments: count(l.DownPayments), Clearings: count(l.Clearings),

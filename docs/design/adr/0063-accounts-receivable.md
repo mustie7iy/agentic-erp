@@ -1861,7 +1861,10 @@ shows it. docs/migration.md §Customers' open items has the mapping.
   `keepLineTerms` as `keepLineMethods` keeps a line's payment method —
   a write path the ledger lacked, `internal/ledger/lineterms.go`): SAP's
   terms key (ZTERM), its baseline date (ZFBDT) and the net period that
-  makes SAP's net due date, the last of ZBD3T, ZBD2T and ZBD1T; a credit
+  makes SAP's net due date, the last of ZBD3T, ZBD2T and ZBD1T (that
+  order is from memory, not checked against a source: to check on the
+  pilot's SAP system, which item of ZBD1T to ZBD3T its terms fill for a
+  net-only key and for a key with two discount periods); a credit
   naming no invoice (REBZG blank) is due on its baseline date (SAP KBA
   3683110). No cash discount is kept with a migrated item and a line's
   terms refuse one: the discount SAP's terms grant (ZBD1P, ZBD2P) is
@@ -1879,13 +1882,20 @@ shows it. docs/migration.md §Customers' open items has the mapping.
   dunning level are reported per record; terms that do not parse refuse
   the run; walkthrough step 3 shows Fundy Retail's due dates and the two
   reports.
-- **Refused, not held back** (open point for the product owner): an item
-  of a customer V235 holds back or leaves out refuses the run, naming the
-  line. Holding the item back alone would leave the receivables account
-  short of SAP's balance by it; the supplier side has no such case (a
-  vendor's items always load on it) and no suspense rule to hold the
-  amount, so none is invented here. The fix is in SAP: correct the
-  customer, or clear the item.
+- **Refused, not held back** (the brief asked for holding them back; the
+  coordinator decided on 3 Dec 2026 to keep the refusal, logged for the
+  product owner): the items of customers V235 holds back or leaves out
+  refuse the run in one quality finding (keyed by the company codes) that
+  names every such customer with its company and number of lines, cleared
+  ones counted, and the run loads nothing. Holding the items back alone
+  would leave the receivables reconciliation account different from SAP's
+  balance without a person deciding; the supplier side has no such case
+  (a vendor's items always load on it) and no suspense rule to hold the
+  amount, so none is invented here. The person running the cutover reads
+  each named customer's own findings, corrects the customer in SAP or the
+  configuration they name (payment terms, a price group), or clears or
+  unflags a customer flagged for deletion in SAP, and runs again
+  (docs/migration.md §Customers' open items).
 - **Special G/L items refused per record**, as the supplier side refuses
   any indicator but down payments (A): a customer's down payments
   received, bills of exchange and guarantees are not migrated (customer
@@ -1896,7 +1906,9 @@ shows it. docs/migration.md §Customers' open items has the mapping.
   the load's last step): the ledger refuses a posting on a customer
   blocked for posting, so a customer SAP blocks is set up unblocked, its
   items post, and the block is set through `partner.Migration`'s
-  `AddCustomerCompanies` once the journal is loaded.
+  `AddCustomerCompanies` once the journal is loaded, counted in the
+  report's and the event's `loaded` as `customers_blocked` (integration of
+  batch 112 S, additive, as `suppliers_blocked`).
 - **Reported, not held**: the payment method an open customer item fixes
   (ZLSCH).
 - **Reconciliation**: `Open receivables`, `Open receivable items` and

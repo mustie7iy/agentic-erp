@@ -200,10 +200,14 @@ func (l *loader) blockLater(kunnr string, id uuid.UUID, blocked []partner.Custom
 // context's migration, which applies the change at once.
 func (l *loader) blockCustomers(ctx context.Context) error {
 	for _, b := range l.customerBlocks {
-		if _, err := l.step(ctx, "KNB1", b.kunnr, func() error {
+		done, err := l.step(ctx, "KNB1", b.kunnr, func() error {
 			return l.e.Partners.AddCustomerCompanies(ctx, b.partner, b.companies, "Posting-blocked in SAP")
-		}); err != nil {
+		})
+		if err != nil {
 			return err
+		}
+		if done {
+			l.counts.CustomersBlocked++
 		}
 	}
 	return nil

@@ -72674,6 +72674,34 @@ func (s *MigrationLoadedCounts) Validate() error {
 		})
 	}
 	if err := func() error {
+		if value, ok := s.CustomersBlocked.Get(); ok {
+			if err := func() error {
+				if err := (validate.Int{
+					MinSet:        true,
+					Min:           1,
+					MaxSet:        false,
+					Max:           0,
+					MinExclusive:  false,
+					MaxExclusive:  false,
+					MultipleOfSet: false,
+					MultipleOf:    0,
+					Pattern:       nil,
+				}).Validate(int64(value)); err != nil {
+					return errors.Wrap(err, "int")
+				}
+				return nil
+			}(); err != nil {
+				return err
+			}
+		}
+		return nil
+	}(); err != nil {
+		failures = append(failures, validate.FieldError{
+			Name:  "customers_blocked",
+			Error: err,
+		})
+	}
+	if err := func() error {
 		if value, ok := s.PurchaseOrders.Get(); ok {
 			if err := func() error {
 				if err := (validate.Int{

@@ -225420,6 +225420,12 @@ func (s *MigrationLoadedCounts) encodeFields(e *jx.Encoder) {
 		}
 	}
 	{
+		if s.CustomersBlocked.Set {
+			e.FieldStart("customers_blocked")
+			s.CustomersBlocked.Encode(e)
+		}
+	}
+	{
 		if s.PurchaseOrders.Set {
 			e.FieldStart("purchase_orders")
 			s.PurchaseOrders.Encode(e)
@@ -225565,37 +225571,38 @@ func (s *MigrationLoadedCounts) encodeFields(e *jx.Encoder) {
 	}
 }
 
-var jsonFieldsNameOfMigrationLoadedCounts = [30]string{
+var jsonFieldsNameOfMigrationLoadedCounts = [31]string{
 	0:  "suppliers",
 	1:  "suppliers_extended",
 	2:  "suppliers_blocked",
 	3:  "customers",
 	4:  "customers_extended",
 	5:  "customers_of_suppliers",
-	6:  "purchase_orders",
-	7:  "goods_receipts",
-	8:  "supplier_invoices",
-	9:  "posted_invoices_invoiced",
-	10: "journal_entries",
-	11: "down_payments",
-	12: "clearings",
-	13: "gr_ir_positions",
-	14: "gr_ir_top_ups",
-	15: "segments",
-	16: "profit_centers",
-	17: "profit_centers_extended",
-	18: "cost_centers",
-	19: "hierarchies",
-	20: "hierarchy_nodes",
-	21: "hierarchy_places",
-	22: "plants",
-	23: "storage_locations",
-	24: "materials",
-	25: "materials_extended",
-	26: "material_valuations",
-	27: "initial_entries",
-	28: "batch_stocks",
-	29: "serial_numbers",
+	6:  "customers_blocked",
+	7:  "purchase_orders",
+	8:  "goods_receipts",
+	9:  "supplier_invoices",
+	10: "posted_invoices_invoiced",
+	11: "journal_entries",
+	12: "down_payments",
+	13: "clearings",
+	14: "gr_ir_positions",
+	15: "gr_ir_top_ups",
+	16: "segments",
+	17: "profit_centers",
+	18: "profit_centers_extended",
+	19: "cost_centers",
+	20: "hierarchies",
+	21: "hierarchy_nodes",
+	22: "hierarchy_places",
+	23: "plants",
+	24: "storage_locations",
+	25: "materials",
+	26: "materials_extended",
+	27: "material_valuations",
+	28: "initial_entries",
+	29: "batch_stocks",
+	30: "serial_numbers",
 }
 
 // Decode decodes MigrationLoadedCounts from json.
@@ -225665,6 +225672,16 @@ func (s *MigrationLoadedCounts) Decode(d *jx.Decoder) error {
 				return nil
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"customers_of_suppliers\"")
+			}
+		case "customers_blocked":
+			if err := func() error {
+				s.CustomersBlocked.Reset()
+				if err := s.CustomersBlocked.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"customers_blocked\"")
 			}
 		case "purchase_orders":
 			if err := func() error {

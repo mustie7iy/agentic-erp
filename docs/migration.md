@@ -637,7 +637,8 @@ statements and incoming payments read it.
 
 - **Due date.** An open item is due when SAP's terms make it due: its
   baseline date (BSEG-ZFBDT) plus the last net period its terms give
-  (ZBD3T, else ZBD2T, else ZBD1T), kept as the item's terms with its terms
+  (ZBD3T, else ZBD2T, else ZBD1T: that order is from memory, to check on
+  the pilot's SAP system), kept as the item's terms with its terms
   key (ZTERM); a credit memo or payment naming no invoice (REBZG blank) is
   due on its baseline date, one naming an invoice as an invoice. An item
   without a baseline date, or whose period is longer than an item's terms
@@ -647,11 +648,19 @@ statements and incoming payments read it.
   dunning level and date (MANST, MADAT) are not taken over: warnings
   naming the line, the item due net and dunned by the platform's runs.
 
-- **Refused.** A customer line without a customer, of a customer not in
-  KNA1, or of a customer the run does not take over in the line's company
-  (held back or left out, `Customers`) refuses the run, naming the line:
-  holding the item back alone would leave the receivables account short
-  of SAP's balance. So does a special G/L item of a customer (a down
+- **Refused.** A customer line without a customer, or of a customer not
+  in KNA1, refuses the run, naming the line. So do the lines of customers
+  the run does not take over in the line's company (held back or left
+  out, `Customers`), in one finding that names every such customer with
+  its company and number of lines: holding their items back alone would
+  leave the receivables reconciliation account different from SAP's
+  balance without a person deciding, so the run loads nothing (its status
+  `failed`, no partner, item or entry created). The person running the
+  cutover then reads each named customer's own findings, which say why it
+  was held back or left out, corrects the customer in SAP (or the
+  configuration the finding names: payment terms, a price group) and
+  extracts and runs again; a customer flagged for deletion whose items are
+  still open is cleared or unflagged in SAP first. So does a special G/L item of a customer (a down
   payment received, a bill of exchange, a guarantee: SAP's UMSKZ), which
   is not migrated, and a line without one on an account T074 names as a
   customer special G/L account or no customer's company data
@@ -972,7 +981,9 @@ grows with the run:
   loads, `warning` needs a business sign-off).
 - Once the gate passed and the load ran: `load`, the rows it refused or
   noted, and `loaded`, what it created by kind: `suppliers`,
-  `suppliers_extended`, `suppliers_blocked`, `purchase_orders`,
+  `suppliers_extended`, `suppliers_blocked`, `customers`,
+  `customers_extended`, `customers_of_suppliers`, `customers_blocked`,
+  `purchase_orders`,
   `goods_receipts`, `supplier_invoices`, `posted_invoices_invoiced`,
   `journal_entries`, `down_payments`, `clearings`, `gr_ir_positions`,
   `gr_ir_top_ups`, `segments`, `profit_centers`, `profit_centers_extended`,

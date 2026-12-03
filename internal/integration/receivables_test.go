@@ -177,13 +177,15 @@ func TestMigratedCustomerItemsInBalances(t *testing.T) {
 }
 
 // TestCustomerItemQualityGate: a customer line without a customer, of a
-// customer not in KNA1, of one held back or left out, with a special G/L
-// indicator, without one on an account no customer names or T074 names,
-// or in a foreign currency without its amount there refuses the run
+// customer not in KNA1, with a special G/L indicator, without one on an
+// account no customer names or T074 names, or in a foreign currency without its amount there refuses the run
 // naming the line, and so does a customer reconciliation account the
 // chart does not hold as one, and so do payment terms that do not parse;
 // a payment method an open item fixes, a customer's noted item and a net
-// period longer than an item's terms hold are warnings (V007).
+// period longer than an item's terms hold are warnings (V007). The lines
+// of customers held back or left out refuse it in one finding naming each
+// customer with its company and number of lines, cleared ones counted,
+// and the run loads nothing (coordinator, 3 Dec 2026).
 func TestCustomerItemQualityGate(t *testing.T) {
 	e := customerSetup(t)
 	x := withCustomerItems()
@@ -196,6 +198,9 @@ func TestCustomerItemQualityGate(t *testing.T) {
 	line("0100000021", "0000120000", "0000509999")
 	line("0100000022", "0000120000", heldBack)
 	line("0100000023", "0000120000", geloescht)
+	line("0100000033", "0000120000", heldBack)
+	line("0100000034", "0000120000", heldBack)
+	x.ACDOCA[len(x.ACDOCA)-2].AUGBL = "0100000033" // a cleared line of it counts too
 	line("0100000024", "0000120000", kundeEins)
 	x.ACDOCA[len(x.ACDOCA)-2].UMSKZ = "W"
 	line("0100000025", "0000121000", kundeEins)
@@ -220,12 +225,16 @@ func TestCustomerItemQualityGate(t *testing.T) {
 	if got["status"] != "failed" {
 		t.Fatalf("status: got %v, want failed", got["status"])
 	}
+	if loaded, ok := report(got)["loaded"]; ok { // the gate refused the run before its load: nothing changed
+		t.Errorf("loaded: got %v, want none", loaded)
+	}
 	q := quality(got)
 	for _, want := range []string{
 		"error ACDOCA 2000/2026/0100000020/000001: posting to customer reconciliation account 0000120000 without customer",
 		"error ACDOCA 2000/2026/0100000021/000001: customer 0000509999 not in extract",
-		"error ACDOCA 2000/2026/0100000022/000001: customer " + heldBack + ` "Held Back AG" is not taken over in company 2000`,
-		"error ACDOCA 2000/2026/0100000023/000001: customer " + geloescht + ` "Gelöscht GmbH" is not taken over in company 2000`,
+		"error ACDOCA 2000: the items of customers the run does not take over (the customer master's findings say why) load only on their " +
+			"customer, so the run loads nothing: customer " + heldBack + ` "Held Back AG" in company 2000, 3 lines; customer ` + geloescht +
+			` "Gelöscht GmbH" in company 2000, 1 line. Correct each customer in SAP`,
 		`error ACDOCA 2000/2026/0100000024/000001: special G/L indicator "W" on a customer line is not migrated`,
 		"error ACDOCA 2000/2026/0100000025/000001: customer line without a special G/L indicator (UMSKZ) on account 121000, which no customer " +
 			"of the company has as its reconciliation account (KNB1-AKONT)",

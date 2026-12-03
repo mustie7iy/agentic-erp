@@ -83481,6 +83481,10 @@ components:
           type: integer
           minimum: 1
           description: "Customers that are vendors too in SAP (KNA1-LIFNR): the supplier the vendor became was given the customer role and the customer's company and sales data, one partner with both roles (V235)."
+        customers_blocked:
+          type: integer
+          minimum: 1
+          description: "Customers this run set up that it blocked for posting, in the company codes SAP blocks them in (KNB1-SPERR or KNA1-SPERR), once their open items were posted (V007)."
         purchase_orders:
           type: integer
           minimum: 1

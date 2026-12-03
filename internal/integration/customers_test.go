@@ -141,7 +141,7 @@ func TestMigratedCustomers(t *testing.T) {
 	}
 	e.customerFindings(t, quality(got))
 	expectFields(t, "loaded", report(got)["loaded"].(map[string]any), map[string]any{"customers": 3.0, "customers_of_suppliers": 1.0,
-		"customers_extended": nil, "suppliers": 1.0})
+		"customers_extended": nil, "suppliers": 1.0, "customers_blocked": 1.0})
 	expectFields(t, "extract", report(got)["extract"].(map[string]any), map[string]any{"kna1": 8.0, "knb1": 8.0, "knvv": 7.0, "knvp": 2.0,
 		"knvk": 1.0, "knbk": 2.0, "knb5": 1.0, "tvko": 1.0, "adr6": 1.0})
 	e.customerMasters(t)
@@ -155,7 +155,7 @@ func TestMigratedCustomers(t *testing.T) {
 	}
 	_, again := e.act(t, e.run(t, conn, "documents", false, e.DE.String()), "start")
 	expectFields(t, "loaded again", report(again)["loaded"].(map[string]any), map[string]any{"customers": nil, "customers_of_suppliers": nil,
-		"customers_extended": nil})
+		"customers_extended": nil, "customers_blocked": nil})
 	_, got = e.act(t, again, "reconcile")
 	if got["status"] != "reconciled" {
 		t.Errorf("reconciled again: got %v (%v)", got["status"], report(got)["diffs"])

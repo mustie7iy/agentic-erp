@@ -87454,6 +87454,9 @@ type MigrationLoadedCounts struct {
 	// Customers that are vendors too in SAP (KNA1-LIFNR): the supplier the vendor became was given the
 	// customer role and the customer's company and sales data, one partner with both roles (V235).
 	CustomersOfSuppliers OptInt `json:"customers_of_suppliers"`
+	// Customers this run set up that it blocked for posting, in the company codes SAP blocks them in
+	// (KNB1-SPERR or KNA1-SPERR), once their open items were posted (V007).
+	CustomersBlocked OptInt `json:"customers_blocked"`
 	// Purchase orders (EKKO, EKPO).
 	PurchaseOrders OptInt `json:"purchase_orders"`
 	// Goods receipts (MSEG).
@@ -87565,6 +87568,11 @@ func (s *MigrationLoadedCounts) GetCustomersExtended() OptInt {
 // GetCustomersOfSuppliers returns the value of CustomersOfSuppliers.
 func (s *MigrationLoadedCounts) GetCustomersOfSuppliers() OptInt {
 	return s.CustomersOfSuppliers
+}
+
+// GetCustomersBlocked returns the value of CustomersBlocked.
+func (s *MigrationLoadedCounts) GetCustomersBlocked() OptInt {
+	return s.CustomersBlocked
 }
 
 // GetPurchaseOrders returns the value of PurchaseOrders.
@@ -87715,6 +87723,11 @@ func (s *MigrationLoadedCounts) SetCustomersExtended(val OptInt) {
 // SetCustomersOfSuppliers sets the value of CustomersOfSuppliers.
 func (s *MigrationLoadedCounts) SetCustomersOfSuppliers(val OptInt) {
 	s.CustomersOfSuppliers = val
+}
+
+// SetCustomersBlocked sets the value of CustomersBlocked.
+func (s *MigrationLoadedCounts) SetCustomersBlocked(val OptInt) {
+	s.CustomersBlocked = val
 }
 
 // SetPurchaseOrders sets the value of PurchaseOrders.

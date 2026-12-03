@@ -2,6 +2,9 @@ package integration
 
 import (
 	"context"
+	"fmt"
+	"maps"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -83,12 +86,17 @@ func (q *qualityCheck) customerItems(taken map[string]bool) {
 	for _, c := range q.e.KNA1 {
 		known[c.KUNNR] = c
 	}
+	held := heldCustomerItems{}
 	for _, l := range q.e.ACDOCA {
 		if q.account[l.RBUKRS+"/"+l.RACCT].MITKZ != "D" {
 			continue
 		}
 		key := documentKey(l) + "/" + l.DOCLN
-		if why := customerItemRefusal(l, known, taken, accounts, special); why != "" {
+		if c, ok := known[l.KUNNR]; ok && !taken[l.KUNNR+"/"+l.RBUKRS] {
+			held.add(l.RBUKRS, c)
+			continue
+		}
+		if why := customerItemRefusal(l, known, accounts, special); why != "" {
 			q.add(SevError, "ACDOCA", key, "%s", why)
 		} else if l.AUGBL == "" {
 			q.customerItemTerms(l, key)
@@ -98,21 +106,67 @@ func (q *qualityCheck) customerItems(taken map[string]bool) {
 				"holds none", m, l.KUNNR)
 		}
 	}
+	if len(held) > 0 {
+		q.add(SevError, "ACDOCA", strings.Join(slices.Sorted(maps.Keys(held)), ","), "%s", held)
+	}
+}
+
+// heldCustomerItems counts the lines of customers the run does not take
+// over (held back or left out of the customer master), by company code
+// and customer, so that one finding, keyed by the company codes, names
+// them all: the run loads none
+// of them, since holding their items back alone would leave the
+// receivables reconciliation account short of SAP's balance without a
+// person deciding (coordinator, 3 Dec 2026; ADR-0063 As built V007).
+type heldCustomerItems map[string]map[string]*heldCustomer
+
+type heldCustomer struct {
+	name  string
+	lines int
+}
+
+func (h heldCustomerItems) add(company string, c sap.KNA1) {
+	if h[company] == nil {
+		h[company] = map[string]*heldCustomer{}
+	}
+	if h[company][c.KUNNR] == nil {
+		h[company][c.KUNNR] = &heldCustomer{name: c.NAME1}
+	}
+	h[company][c.KUNNR].lines++
+}
+
+// String is the finding: every customer with its number of lines, by
+// company code and customer number, and what the person does next.
+func (h heldCustomerItems) String() string {
+	var b strings.Builder
+	b.WriteString("the items of customers the run does not take over (the customer master's findings say why) load only on " +
+		"their customer, so the run loads nothing: ")
+	for i, cc := range slices.Sorted(maps.Keys(h)) {
+		for j, kunnr := range slices.Sorted(maps.Keys(h[cc])) {
+			if i+j > 0 {
+				b.WriteString("; ")
+			}
+			c := h[cc][kunnr]
+			fmt.Fprintf(&b, "customer %s %s in company %s, %d line", kunnr, strconv.Quote(c.name), cc, c.lines)
+			if c.lines != 1 {
+				b.WriteString("s")
+			}
+		}
+	}
+	b.WriteString(". Correct each customer in SAP, or the configuration its findings name (its payment terms, price group), and run again")
+	return b.String()
 }
 
 // customerItemRefusal is why a line on a customer reconciliation account
-// cannot load, or "".
-func customerItemRefusal(l sap.ACDOCA, known map[string]sap.KNA1, taken, accounts, special map[string]bool) string {
+// of a customer the run takes over, or of none, cannot load, or "".
+func customerItemRefusal(l sap.ACDOCA, known map[string]sap.KNA1, accounts, special map[string]bool) string {
 	account := l.RBUKRS + "/" + sap.Alpha(l.RACCT)
-	c, ok := known[l.KUNNR]
+	_, ok := known[l.KUNNR]
 	switch {
 	case l.KUNNR == "":
 		return "posting to customer reconciliation account " + l.RACCT + " without customer"
 	case !ok:
 		return "customer " + l.KUNNR + " not in extract"
-	case !taken[l.KUNNR+"/"+l.RBUKRS]:
-		return "customer " + l.KUNNR + " " + strconv.Quote(c.NAME1) + " is not taken over in company " + l.RBUKRS + " (the customer master's " +
-			"findings say why): its items load only on it; correct the customer in SAP, or clear the item there"
 	case l.UMSKZ != "":
 		return "special G/L indicator " + strconv.Quote(l.UMSKZ) + " on a customer line is not migrated: down payments received, bills of exchange " +
 			"and guarantees are not taken over, only a customer's ordinary items (invoices, credit memos, payments)"
