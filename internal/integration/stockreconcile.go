@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -130,6 +131,7 @@ func (rc *reconciler) stockControls(ctx context.Context, s companyScope) error {
 		return nil
 	}
 	rc.compareKeyed(s.cc, "Stock", "valuations", "stock ", sapSide, platform)
+	rc.batchStock(s)
 	sapTotal := rc.total("MBEW", s.cc, "the stock values of company "+s.cc, sapValues)
 	platformTotal := rc.total("MBEW", s.cc, "the platform's stock values of company "+s.cc, platformValues)
 	rc.add(s.cc, "Stock value total", s.format(sapTotal), s.format(platformTotal), sapTotal == platformTotal)
@@ -154,6 +156,50 @@ func (rc *reconciler) stockAccounts(ctx context.Context, s companyScope, sapAcco
 	rc.rec.Diffs = append(rc.rec.Diffs, d...)
 	rc.add(s.cc, "Stock accounts: accounts with differences", "0", strconv.Itoa(len(d)), len(d) == 0)
 	return nil
+}
+
+// batchStock compares the company's batch stock (S2f5) where either side
+// has any: each batch's stock at a storage location of a valuation's
+// plant, by <BWKEY>/<MATNR>/<LGORT>/<CHARG>, with the batch's dates.
+func (rc *reconciler) batchStock(s companyScope) {
+	st, ms := rc.stock, rc.materials
+	sapSide, platform := map[string]string{}, map[string]string{}
+	for _, v := range st.stocks {
+		if v.company != s.cc {
+			continue
+		}
+		for _, at := range v.locations {
+			for _, l := range at.lots {
+				b := v.batches[l.batch]
+				sapSide[v.key()+"/"+at.lgort+"/"+l.batch] = batchText(l.quantity, b.made, b.expires)
+			}
+		}
+	}
+	for key, h := range st.held {
+		if h.Valuation.LegalEntityID != s.le {
+			continue
+		}
+		for id, bs := range h.Batches {
+			code := id.String()
+			if u, ok := ms.units[id]; ok {
+				code = u.Code
+			}
+			for _, b := range bs {
+				platform[key+"/"+code+"/"+b.Number] = batchText(b.Quantity, b.ManufactureDate, b.ExpiryDate)
+			}
+		}
+	}
+	rc.compareKeyed(s.cc, "Batch stock", "batches", "batch ", sapSide, platform)
+}
+
+// batchText is a batch's stock at a storage location as a difference
+// shows it: its quantity and the batch's dates.
+func batchText(quantity string, made time.Time, expires *time.Time) string {
+	until := "none"
+	if expires != nil {
+		until = expires.Format(time.DateOnly)
+	}
+	return fmt.Sprintf("%s, made %s, expires %s", quantity, made.Format(time.DateOnly), until)
 }
 
 // sapStockText is a valuation as a difference shows it: its class, price

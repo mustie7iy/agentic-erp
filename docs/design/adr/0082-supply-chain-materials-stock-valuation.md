@@ -1484,7 +1484,7 @@ references are `integration.external_ref`'s.
 - **Not built** (Later, plan §S2p): split valuation, valuation at company
   code level, SAP's other stock types (quality inspection, blocked,
   returns, in transfer), special stocks (consignment, sales order and
-  project stock), batches and serial numbers, the stock over OData, and
+  project stock), serial numbers, the stock over OData (batches: S2f5), and
   topping a taken-over stock up to SAP's in a later run.
 
 ### S2c (2026-11-19)
@@ -2612,6 +2612,103 @@ memory, for the SAP specialist):
 - **Later**: a batch split in an item, the reversals of either side with
   their batches (with the reversals themselves, S2h/S2i Later), serial
   numbers in stock transport orders, batch determination (FEFO).
+
+### S2f5: batch stock taken over from SAP (2026-12-03)
+
+One item of the tracker's "later: batch variants" (the SAP stock
+take-over; product owner's approved list, V398, po:2026-12-02). No
+migration; additive contract change only where the stock take-over has
+its counterpart (no new operation). Decided by default, for the product
+owner's review:
+
+- **Found first**: the stock take-over (S2p) loaded a material's
+  unrestricted stock at its storage locations (MARD LABST) as one 561
+  without a batch, so `inventory.TakeOver` refused a batch-managed
+  material (422 `inventory.batch_required`), and the material master's
+  migration (S2o) never set `batch_managed`: a material SAP manages in
+  batches loaded as an ordinary one. A 561 carries batches already
+  (`tracked`, S2f); a purchase order's goods receipt names its batch by
+  number and creates a new one with its dates (S2f1, `receiptBatches`).
+- **The material**: batch-managed when SAP's batch management
+  requirement is set at client level (MARA XCHPF) or at one of the
+  material's plants of the scope (MARC XCHPF); the platform's flag is
+  the material's (S2f), so plants that differ hold the material back
+  unless MARA's is set. A type that keeps no stock is held back too.
+- **The batches**: one item of the initial entry per batch and storage
+  location (MCHB CLABS), naming the batch by number; `TakeOver` finds
+  or creates it as a goods receipt does (`receiptBatches`), with SAP's
+  date of manufacture (HSDAT) and expiry date (VFDAT; empty or 00000000
+  none): from MCHA at the plant (SAP's standard batch level, plant),
+  else from MCH1 (batch level material or client). At a moving price
+  each batch at each location is worth its share of SALK3 by quantity
+  (`money.Allocate` over the items, so the shares add up to SAP's
+  value); at a standard price the quantity at the price, as S2p. **No new
+  money rule**: the platform values a material per plant, never a batch
+  (split valuation by batch, MBEW BWTAR, stays refused, an error, as
+  S2p refuses every split valuation).
+- **Held back, a warning, the rest loading** (the brief's rule for a
+  count that does not match: that material refused with its reason, the
+  others loaded; a material held back is S2o's way of refusing one
+  material): the batches at a storage location not adding up to its
+  unrestricted stock (MARD LABST), batch stock of a batch with no
+  master, a batch number that is not the platform's (1 to 10 capitals,
+  digits, - or _), no date of manufacture (the platform's batch has
+  one), an expiry before it or no date, a restricted batch (ZUSTD: the
+  platform holds no batch status, so its stock would become
+  unrestricted), the same batch with other dates at another plant, batch
+  stock of a material SAP does not manage in batches, a stock quantity
+  that is no plain quantity. A batch master or batch stock row listed
+  twice, and batch stock of a material without plant data at its plant,
+  refuse the run (errors), as MARD's rows do. The material's stock is
+  then the S2p warning "not taken over". The batches' other stock types
+  (CINSM, CEINM, CSPEM, CUMLM, CRETM) are not extracted, as MARD's are
+  not: a batch's stock in them leaves the location's LBKUM short of its
+  LABST, which S2p refuses.
+- **Re-run**: the valuation is kept as `MBEW/<BWKEY>/<MATNR>`, so a later
+  run takes nothing over again and creates no batch; the batches are
+  created inside the take-over's step, so a refused take-over leaves
+  none.
+- **Reconciliation** per company code: `Batch stock` and `Batch stock:
+  batches with differences` (each batch's stock at a storage location by
+  `batch <BWKEY>/<MATNR>/<LGORT>/<CHARG>`: quantity, date of
+  manufacture, expiry date), beside S2p's controls; a material's text in
+  `Materials` says "in batches". `inventory.TakenOver` reads each
+  valuation's batches at its storage locations (`HeldStock.Batches`).
+- **Contract**: report counts `batch_stocks` (OpenAPI
+  `MigrationLoadedCounts`, AsyncAPI's run summary), extract counts
+  `mch1`, `mcha`, `mchb`. Locks: none new; the batches are written under
+  the take-over's locks, in the order a goods receipt writes them
+  (`createBatches`: by material and number).
+- **SAP facts and their sources** (third-party where SAP's own help has
+  no table reference; the SAP specialist confirms on the pilot's
+  release): MARA-XCHPF and MARC-XCHPF, the batch management requirement
+  indicator (leanx.eu, tables MARA and MARC, third-party); setting
+  MARA's sets the plant's (SAP KBA 2784550, "S/4HANA: Batch Management
+  Indicator (Plant) set by default", preview); batch levels plant,
+  material and client, plant SAP's standard (SAP Help R/3 4.6C, "Specify
+  Batch Level and Activate Status Management"; TCUCH-KZDCH per leanx.eu,
+  third-party); MCH1 "Batches (if Batch Management Cross-Plant)" and MCHA
+  (plant level) with HSDAT date of manufacture, VFDAT shelf life
+  expiration or best-before date, ZUSTD batch in restricted-use stock
+  (leanx.eu, tables MCH1 and MCHA, third-party; their keys inferred from
+  field order); MCHB "Batch Stocks" with CLABS valuated unrestricted-use
+  stock beside CINSM, CEINM, CSPEM, CUMLM and CRETM (leanx.eu, table
+  MCHB, third-party); a restricted batch's stock is restricted-use stock,
+  moved only by a status change (SAP Help R/3 4.70, "Batch Status
+  Management"); SAP's own stock migration posts movement type 561 by
+  default (SAP KBA 3688181, preview) and carries batches (KBA 3752726,
+  preview); 561 is the initial entry of stock balances (SAP Help ERP 6.0,
+  "Initial Entry of Stock Balances", read through a search engine's
+  extract). **From memory**: that the batches at a storage location add
+  up to MARD's stock of the same type; that VFDAT 00000000 is "none".
+- **Mock and walkthrough**: company 3000's threadlocker (HAWA, PC,
+  XCHPF), batches L25091 (40 at 3200/0001, 120 at 3200/0003) and L25110
+  (80 at 3200/0003), 240 pieces worth 1,080.00 at a moving 4.50; step 3,
+  `migrated_batches` and the delta run (`delta_migration`).
+- **Not built**: batch stock over OData, the batches' other stock types,
+  a restricted batch status, batch classification and characteristics,
+  vendor batch numbers (LICHA), and a batch's dates changed by a later
+  run.
 
 ### S2g (2026-11-21)
 

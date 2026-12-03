@@ -1019,7 +1019,7 @@ step_migrate() {
     'Cost center totals: centers with differences' 'Profit center totals: centers with differences' 'Segment totals: segments with differences' \
     'Plants' 'Plants: plants with differences' 'Storage locations' 'Storage locations: storage locations with differences' \
     'Materials' 'Materials: materials with differences' 'Stock' 'Stock: valuations with differences' 'Stock value total' \
-    'Stock accounts: accounts with differences'; do
+    'Stock accounts: accounts with differences' 'Batch stock' 'Batch stock: batches with differences'; do
     grep "$check" "$WORK/migrate.out" | grep -q 'PASS$' || fail "the reconciliation check '$check' did not pass"
   done
   delta_migration "$connector"
@@ -1311,7 +1311,7 @@ migrated_materials() {
     listMaterials -p page_size=50
   expect "the migrated materials" \
     "$(field '[.items[] | "\(.description): \(.material_type) \(.base_unit) \(.status) \([.plants[] | "\(.plant_code)/\([.storage_locations[].code] | join("+"))"] | join(" ")) \([.alternative_units[] | "\(.unit)=\(.numerator)/\(.denominator)"] | join(" "))"] | sort | join("; ")')" \
-    "Hex bolt M8: trading_good PC active 3200/0001+0003 ; Shelving unit, 5 tiers: finished_good EA active 3100/0002 3200/0003 BOX=4/1; Steel sheet 2 mm: raw_material KG active 3100/0001 T=1000/1"
+    "Hex bolt M8: trading_good PC active 3200/0001+0003 ; Shelving unit, 5 tiers: finished_good EA active 3100/0002 3200/0003 BOX=4/1; Steel sheet 2 mm: raw_material KG active 3100/0001 T=1000/1; Threadlocker 50 ml: trading_good PC active 3200/0001+0003 "
   local steel
   steel=$(field '.items[] | select(.description == "Steel sheet 2 mm") | .id')
   say "Each of a material's MAKT texts came over in its language (S1a2): the steel sheet's English one is its default,"
@@ -1374,6 +1374,37 @@ migrated_stock() {
   grep -E '\[warning\] MBEW ' "$WORK/migrate.out" | sed 's/^/     /'
   expect "the stock not taken over" "$(grep -c '\[warning\] MBEW .*: the stock of .* is not taken over' "$WORK/migrate.out" || true)" 1
   grep -E 'Stock' "$WORK/migrate.out" | sed 's/^/     /'
+  migrated_batches
+}
+
+# migrated_batches is S2f5 (ADR-0082 As built S2f5): the threadlocker,
+# which SAP manages in batches (MARA and MARC XCHPF), came over
+# batch-managed, its stock at Laval's two stores taken over by batch
+# (MCHB CLABS) in its initial entry, one item per batch and store, each
+# batch created with SAP's date of manufacture and expiry date (MCH1).
+# The reconciliation compares each batch's stock with SAP's.
+migrated_batches() {
+  say "The threadlocker is managed in batches in SAP (MARA, MARC XCHPF; S2f5), so it came over batch-managed and its stock"
+  say "by batch (MCHB), each batch created with SAP's date of manufacture and expiry date (MCH1):"
+  jq -r '.MCH1[] | "     MCH1 \(.MATNR) batch \(.CHARG): made \(.HSDAT), to be used by \(.VFDAT)"' "$WORK/data/extract.json"
+  jq -r '.MCHB[] | "     MCHB \(.MATNR) \(.WERKS)/\(.LGORT) batch \(.CHARG): \(.CLABS)"' "$WORK/data/extract.json"
+  as ada
+  local lock
+  QUIET=1 api 200 '' listMaterials -p page_size=50
+  lock=$(field '.items[] | select(.description == "Threadlocker 50 ml") | .id')
+  api 200 '"material \(.number) \(.description): batch-managed \(.batch_managed)"' getMaterial -p "id=$lock"
+  expect "the threadlocker's batch management" "$(field .batch_managed)" true
+  api 200 '.items[] | "batch \(.batch_number) at \(.plant_code)/\(.storage_location_code): \(.quantity.value) \(.quantity.unit), made \(.manufacture_date), to be used by \(.expiry_date)"' \
+    listBatchStock -p "material_id=$lock"
+  expect "the threadlocker's stock by batch" "$(field '[.items[] | "\(.storage_location_code) \(.batch_number) \(.quantity.value) \(.manufacture_date) \(.expiry_date)"] | sort | join(", ")')" \
+    "0001 L25091 40 2025-09-15 2027-09-14, 0003 L25091 120 2025-09-15 2027-09-14, 0003 L25110 80 2025-11-01 2027-10-31"
+  say "Its initial entry names each batch on its own item, each worth its share of SAP's value (240 pieces worth 1,080.00):"
+  api 200 '.items[0].lines[] | "line \(.line_no): \(.quantity.value) \(.quantity.unit) at \(.storage_location_code), batch \(.batch_number), \(.amount.amount) \(.amount.currency)"' \
+    listMaterialDocuments -p "material_id=$lock"
+  expect "the threadlocker's initial entry by batch" "$(field '[.items[0].lines[] | "\(.batch_number) \(.quantity.value) \(.amount.amount)"] | sort | join(", ")')" \
+    "L25091 120 540.00, L25091 40 180.00, L25110 80 360.00"
+  say "The reconciliation compared each batch's stock at each storage location with SAP's:"
+  grep -E 'Batch stock' "$WORK/migrate.out" | sed 's/^/     /'
 }
 
 # migrated_line_centers shows SAP's account assignment on the migrated
@@ -1735,6 +1766,10 @@ delta_migration() {
     grep "$check" "$WORK/delta.out" | grep -q 'PASS$' || fail "the delta run's check '$check' did not pass"
   done
   if grep -q "order $CLOSED" "$WORK/delta.out"; then fail "the delta run warned about order $CLOSED instead of topping it up"; fi
+  say "The delta run takes no stock over again: the threadlocker's batches stay as the first run created them (S2f5):"
+  grep -E 'Batch stock' "$WORK/delta.out" | sed 's/^/     /'
+  if grep -q '"batch_stocks"' "$WORK/delta.out"; then fail "the delta run took batch stock over again"; fi
+  grep 'Batch stock: batches with differences' "$WORK/delta.out" | grep -q 'PASS$' || fail "the delta run's batch stock check did not pass"
   say "Order $CLOSED's position, topped up by the delta run to SAP's, one unit received and not invoiced:"
   QUIET=1 api 200 '' listGrIrBalances -p "legal_entity_id=$LE"
   jq -r '.items[] | select(.migrated_quantity.value == "-1")

@@ -223451,9 +223451,21 @@ func (s *MigrationExtractCounts) encodeFields(e *jx.Encoder) {
 		e.FieldStart("t001l")
 		e.Int(s.T001l)
 	}
+	{
+		e.FieldStart("mch1")
+		e.Int(s.Mch1)
+	}
+	{
+		e.FieldStart("mcha")
+		e.Int(s.Mcha)
+	}
+	{
+		e.FieldStart("mchb")
+		e.Int(s.Mchb)
+	}
 }
 
-var jsonFieldsNameOfMigrationExtractCounts = [41]string{
+var jsonFieldsNameOfMigrationExtractCounts = [44]string{
 	0:  "t001",
 	1:  "skb1",
 	2:  "lfa1",
@@ -223495,6 +223507,9 @@ var jsonFieldsNameOfMigrationExtractCounts = [41]string{
 	38: "mbew",
 	39: "t001w",
 	40: "t001l",
+	41: "mch1",
+	42: "mcha",
+	43: "mchb",
 }
 
 // Decode decodes MigrationExtractCounts from json.
@@ -223998,6 +224013,42 @@ func (s *MigrationExtractCounts) Decode(d *jx.Decoder) error {
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"t001l\"")
 			}
+		case "mch1":
+			requiredBitSet[5] |= 1 << 1
+			if err := func() error {
+				v, err := d.Int()
+				s.Mch1 = int(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"mch1\"")
+			}
+		case "mcha":
+			requiredBitSet[5] |= 1 << 2
+			if err := func() error {
+				v, err := d.Int()
+				s.Mcha = int(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"mcha\"")
+			}
+		case "mchb":
+			requiredBitSet[5] |= 1 << 3
+			if err := func() error {
+				v, err := d.Int()
+				s.Mchb = int(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"mchb\"")
+			}
 		default:
 			return d.Skip()
 		}
@@ -224013,7 +224064,7 @@ func (s *MigrationExtractCounts) Decode(d *jx.Decoder) error {
 		0b11111111,
 		0b11111111,
 		0b11111111,
-		0b00000001,
+		0b00001111,
 	} {
 		if result := (requiredBitSet[i] & mask) ^ mask; result != 0 {
 			// Mask only required fields and check equality to mask using XOR.
@@ -224365,9 +224416,15 @@ func (s *MigrationLoadedCounts) encodeFields(e *jx.Encoder) {
 			s.InitialEntries.Encode(e)
 		}
 	}
+	{
+		if s.BatchStocks.Set {
+			e.FieldStart("batch_stocks")
+			s.BatchStocks.Encode(e)
+		}
+	}
 }
 
-var jsonFieldsNameOfMigrationLoadedCounts = [25]string{
+var jsonFieldsNameOfMigrationLoadedCounts = [26]string{
 	0:  "suppliers",
 	1:  "suppliers_extended",
 	2:  "suppliers_blocked",
@@ -224393,6 +224450,7 @@ var jsonFieldsNameOfMigrationLoadedCounts = [25]string{
 	22: "materials_extended",
 	23: "material_valuations",
 	24: "initial_entries",
+	25: "batch_stocks",
 }
 
 // Decode decodes MigrationLoadedCounts from json.
@@ -224652,6 +224710,16 @@ func (s *MigrationLoadedCounts) Decode(d *jx.Decoder) error {
 				return nil
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"initial_entries\"")
+			}
+		case "batch_stocks":
+			if err := func() error {
+				s.BatchStocks.Reset()
+				if err := s.BatchStocks.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"batch_stocks\"")
 			}
 		default:
 			return d.Skip()

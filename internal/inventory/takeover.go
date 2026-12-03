@@ -18,15 +18,22 @@ import (
 // storage locations (MARD) as one initial entry (561) through TakeOver,
 // each checked, audited and published as the API's valuations and goods
 // movements are, and reads back what it took over for the reconciliation
-// (TakenOver).
+// (TakenOver). A batch-managed material's stock is taken over by batch,
+// each item naming its batch by number, created with SAP's dates when
+// the material has none of that number, as a purchase order's goods
+// receipt creates it (receiptBatches; ADR-0082 As built S2f5).
 
 // TakeOverItem is the stock at a storage location of the plant: a
 // positive quantity in the material's base unit and, for a moving price,
-// what it is worth (nil: valued at the standard price).
+// what it is worth (nil: valued at the standard price). Batch names the
+// batch of a batch-managed material the stock is of, with the dates a
+// new one is created with (S2f5); a storage location holding two
+// batches is two items.
 type TakeOverItem struct {
 	StorageLocationID uuid.UUID
 	Quantity          string
 	Amount            *Amount
+	Batch             *ReceiptBatch
 }
 
 // StockTakeOver is a material's valuation in a plant and its stock there,
@@ -54,7 +61,10 @@ type TakenOverStock struct {
 // dated in.Day (the company's date today when zero) and numbered from
 // its material_document range, each item checked as an initial entry's
 // is (an active material kept at an active storage location of the
-// plant), valued at what it is worth or at the standard price, its value
+// plant), its batch found or created as a goods receipt's is
+// (receiptBatches: refused when the material is batch-managed and it
+// names none, when it names one of a material that is not, or when an
+// existing batch's dates differ), valued at what it is worth or at the standard price, its value
 // posted on the class's stock account against its initial entry account
 // (the migration clearing account at a cutover, ADR-0082 §8), audited and
 // published (MaterialDocumentPosted). The valuation is created first and has no
@@ -69,13 +79,17 @@ func (e *Endpoints) TakeOver(ctx context.Context, in StockTakeOver) (TakenOverSt
 	if err != nil || len(in.Items) == 0 {
 		return TakenOverStock{Valuation: v}, err
 	}
-	items := make([]ItemInput, len(in.Items))
+	items, batches := make([]ItemInput, len(in.Items)), make([]OrderItem, len(in.Items))
 	for i, it := range in.Items {
 		items[i] = ItemInput{MaterialID: in.Valuation.MaterialID, PlantID: in.Valuation.PlantID, StorageLocationID: it.StorageLocationID,
 			Quantity: it.Quantity, Amount: it.Amount}
+		batches[i] = OrderItem{MaterialID: in.Valuation.MaterialID, Batch: it.Batch}
 	}
 	r, err := e.inputRefs(ctx, items)
 	if err != nil {
+		return TakenOverStock{}, err
+	}
+	if err := e.receiptBatches(ctx, tx, p, batches, items, &r); err != nil {
 		return TakenOverStock{}, err
 	}
 	for i := range items {
@@ -131,10 +145,21 @@ func (e *Endpoints) LockNumbers(ctx context.Context, company uuid.UUID) (time.Ti
 
 // HeldStock is a valuation as it is now with the stock of its material
 // at each storage location of its plant (by id, in its base unit as a
-// plain decimal), every location the material was ever moved at.
+// plain decimal), every location the material was ever moved at, and
+// of a batch-managed material the batches holding stock at each (S2f5).
 type HeldStock struct {
 	Valuation Valuation
 	Locations map[uuid.UUID]string
+	Batches   map[uuid.UUID][]HeldBatch
+}
+
+// HeldBatch is a batch's stock at a storage location, in the base unit
+// as a plain decimal, with the batch's number and dates.
+type HeldBatch struct {
+	Number          string
+	Quantity        string
+	ManufactureDate time.Time
+	ExpiryDate      *time.Time
 }
 
 // TakenOver reads the valuations with the ids, of companies the caller
@@ -160,7 +185,7 @@ func (e *Endpoints) TakenOver(ctx context.Context, valuations, documents []uuid.
 	var ms, plants []uuid.UUID
 	for _, v := range vs {
 		if a.Allows(v.LegalEntityID) {
-			held[v.ID] = HeldStock{Valuation: v, Locations: map[uuid.UUID]string{}}
+			held[v.ID] = HeldStock{Valuation: v, Locations: map[uuid.UUID]string{}, Batches: map[uuid.UUID][]HeldBatch{}}
 			ms, plants = append(ms, v.MaterialID), append(plants, v.PlantID)
 		}
 	}
@@ -179,8 +204,34 @@ func (e *Endpoints) TakenOver(ctx context.Context, valuations, documents []uuid.
 	}); err != nil {
 		return nil, nil, fmt.Errorf("inventory: read the stock of %d valuations: %w", len(held), err)
 	}
+	if err := heldBatches(ctx, tx, held, byKey, ms, plants); err != nil {
+		return nil, nil, err
+	}
 	entries, err := documentEntries(ctx, tx, a, documents)
 	return held, entries, err
+}
+
+// heldBatches reads the batches holding stock of the valuations' materials
+// at their plants' storage locations into held, in number order.
+func heldBatches(ctx context.Context, tx pgx.Tx, held map[uuid.UUID]HeldStock, byKey map[valuationKey]uuid.UUID, ms, plants []uuid.UUID) error {
+	rows, _ := tx.Query(ctx, `SELECT s.material_id, s.plant_id, s.storage_location_id, b.number, trim_scale(s.quantity)::text, b.manufacture_date,
+		b.expiry_date FROM inventory.batch_stock s JOIN inventory.batch b ON b.tenant_id = s.tenant_id AND b.id = s.batch_id
+		JOIN unnest($1::uuid[], $2::uuid[]) AS k (material_id, plant_id) ON k.material_id = s.material_id AND k.plant_id = s.plant_id
+		WHERE s.quantity <> 0 ORDER BY s.material_id, s.plant_id, s.storage_location_id, b.number COLLATE "C"`, ms, plants)
+	var material, plant, location uuid.UUID
+	var b HeldBatch
+	if _, err := pgx.ForEachRow(rows, []any{&material, &plant, &location, &b.Number, &b.Quantity, &b.ManufactureDate, &b.ExpiryDate}, func() error {
+		h, kept := held[byKey[valuationKey{material, plant}]], b
+		if b.ExpiryDate != nil { // its own copy: the next row scans into b
+			day := *b.ExpiryDate
+			kept.ExpiryDate = &day
+		}
+		h.Batches[location] = append(h.Batches[location], kept)
+		return nil
+	}); err != nil {
+		return fmt.Errorf("inventory: read the batch stock of %d valuations: %w", len(held), err)
+	}
+	return nil
 }
 
 // documentEntries are the journal entries the material documents with

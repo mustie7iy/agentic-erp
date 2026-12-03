@@ -86563,6 +86563,15 @@ type MigrationExtractCounts struct {
 	T001w int `json:"t001w"`
 	// Rows of SAP table T001L (the storage locations of those plants; S2o).
 	T001l int `json:"t001l"`
+	// Rows of SAP table MCH1 (the batches of the scope's materials where a batch number is unique for the
+	// material: date of manufacture, expiry date, restricted status; S2f5).
+	Mch1 int `json:"mch1"`
+	// Rows of SAP table MCHA (the batches of the scope's materials at the scope's plants, SAP's batch
+	// level plant: MCH1's fields per plant; S2f5).
+	Mcha int `json:"mcha"`
+	// Rows of SAP table MCHB (the batch stock at the scope's plants' storage locations: the unrestricted
+	// stock of each batch; S2f5).
+	Mchb int `json:"mchb"`
 }
 
 // GetT001 returns the value of T001.
@@ -86770,6 +86779,21 @@ func (s *MigrationExtractCounts) GetT001l() int {
 	return s.T001l
 }
 
+// GetMch1 returns the value of Mch1.
+func (s *MigrationExtractCounts) GetMch1() int {
+	return s.Mch1
+}
+
+// GetMcha returns the value of Mcha.
+func (s *MigrationExtractCounts) GetMcha() int {
+	return s.Mcha
+}
+
+// GetMchb returns the value of Mchb.
+func (s *MigrationExtractCounts) GetMchb() int {
+	return s.Mchb
+}
+
 // SetT001 sets the value of T001.
 func (s *MigrationExtractCounts) SetT001(val int) {
 	s.T001 = val
@@ -86975,6 +86999,21 @@ func (s *MigrationExtractCounts) SetT001l(val int) {
 	s.T001l = val
 }
 
+// SetMch1 sets the value of Mch1.
+func (s *MigrationExtractCounts) SetMch1(val int) {
+	s.Mch1 = val
+}
+
+// SetMcha sets the value of Mcha.
+func (s *MigrationExtractCounts) SetMcha(val int) {
+	s.Mcha = val
+}
+
+// SetMchb sets the value of Mchb.
+func (s *MigrationExtractCounts) SetMchb(val int) {
+	s.Mchb = val
+}
+
 // A finding of the quality gate, the load or the reconciliation on a row of the extract.
 // Ref: #/components/schemas/MigrationIssue
 type MigrationIssue struct {
@@ -87112,6 +87151,13 @@ type MigrationLoadedCounts struct {
 	// plant's storage locations (MARD) at SAP's value, on the valuation class's stock account against its
 	// initial entry account, the migration clearing account (S2p).
 	InitialEntries OptInt `json:"initial_entries"`
+	// Items of those initial entries taking over a batch's unrestricted stock at a storage location
+	// (MCHB), naming the batch, created with SAP's date of manufacture and expiry date (MCHA at the plant,
+	// else MCH1) when the material has no batch of that number (S2f5). A material SAP manages in batches
+	// (MARA or MARC XCHPF) loads batch-managed; what the platform cannot hold of its batches (batches not
+	// adding up to the storage location's stock, a batch with no master, no date of manufacture or a
+	// restricted status) holds the material back, a quality warning saying why.
+	BatchStocks OptInt `json:"batch_stocks"`
 }
 
 // GetSuppliers returns the value of Suppliers.
@@ -87239,6 +87285,11 @@ func (s *MigrationLoadedCounts) GetInitialEntries() OptInt {
 	return s.InitialEntries
 }
 
+// GetBatchStocks returns the value of BatchStocks.
+func (s *MigrationLoadedCounts) GetBatchStocks() OptInt {
+	return s.BatchStocks
+}
+
 // SetSuppliers sets the value of Suppliers.
 func (s *MigrationLoadedCounts) SetSuppliers(val OptInt) {
 	s.Suppliers = val
@@ -87362,6 +87413,11 @@ func (s *MigrationLoadedCounts) SetMaterialValuations(val OptInt) {
 // SetInitialEntries sets the value of InitialEntries.
 func (s *MigrationLoadedCounts) SetInitialEntries(val OptInt) {
 	s.InitialEntries = val
+}
+
+// SetBatchStocks sets the value of BatchStocks.
+func (s *MigrationLoadedCounts) SetBatchStocks(val OptInt) {
+	s.BatchStocks = val
 }
 
 // Merged schema.

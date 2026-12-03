@@ -82723,6 +82723,9 @@ components:
         - mbew
         - t001w
         - t001l
+        - mch1
+        - mcha
+        - mchb
       properties:
         t001:
           type: integer
@@ -82888,6 +82891,18 @@ components:
           type: integer
           minimum: 0
           description: "Rows of SAP table T001L (the storage locations of those plants; S2o)."
+        mch1:
+          type: integer
+          minimum: 0
+          description: "Rows of SAP table MCH1 (the batches of the scope's materials where a batch number is unique for the material: date of manufacture, expiry date, restricted status; S2f5)."
+        mcha:
+          type: integer
+          minimum: 0
+          description: "Rows of SAP table MCHA (the batches of the scope's materials at the scope's plants, SAP's batch level plant: MCH1's fields per plant; S2f5)."
+        mchb:
+          type: integer
+          minimum: 0
+          description: "Rows of SAP table MCHB (the batch stock at the scope's plants' storage locations: the unrestricted stock of each batch; S2f5)."
     MigrationLoadedCounts:
       type: object
       description: "What a migration run's load created, by kind; a kind it created none of is absent. A rehearsal, and a load with an `error` refusal, are rolled back: their counts are what the load created before the rollback, and nothing of it stays. A kept load counts only what no earlier kept run loaded, so a run of the same extract again counts nothing."
@@ -82992,6 +83007,10 @@ components:
           type: integer
           minimum: 1
           description: "Initial entries of stock (movement type 561) posting SAP's unrestricted stock of a material at its plant's storage locations (MARD) at SAP's value, on the valuation class's stock account against its initial entry account, the migration clearing account (S2p)."
+        batch_stocks:
+          type: integer
+          minimum: 1
+          description: "Items of those initial entries taking over a batch's unrestricted stock at a storage location (MCHB), naming the batch, created with SAP's date of manufacture and expiry date (MCHA at the plant, else MCH1) when the material has no batch of that number (S2f5). A material SAP manages in batches (MARA or MARC XCHPF) loads batch-managed; what the platform cannot hold of its batches (batches not adding up to the storage location's stock, a batch with no master, no date of manufacture or a restricted status) holds the material back, a quality warning saying why."
     MigrationIssue:
       type: object
       description: A finding of the quality gate, the load or the reconciliation on a row of the extract.

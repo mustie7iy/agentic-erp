@@ -1806,6 +1806,19 @@ storage location's.
   split in a stock transport order's item, counts, the SAP take-over,
   WMS-reported movements, batch determination (FEFO), 309 and the others
   listed above), the reversals of either side (S2h, S2i Later).
+- **S2f5 Batch stock taken over from SAP** (lane lotsap, 2026-12-03; the
+  product owner's approved list, V398, po:2026-12-02; ADR-0082 As built
+  S2f5). **Adds:** MARA/MARC XCHPF, MCH1, MCHA and MCHB in the file
+  extract; a material SAP manages in batches loads batch-managed and its
+  stock's initial entry (561) names each batch per storage location,
+  creating it with SAP's dates; the controls `Batch stock` and `Batch
+  stock: batches with differences`; report count `batch_stocks`.
+  **Acceptance:** the batches at each storage location equal SAP's
+  (quantity and dates) and add up to the location's stock and the
+  valuation's; a material whose batches the platform cannot hold is held
+  back with its reason and the rest loads; a second run takes nothing
+  over again. **Later:** batch stock over OData, the batches' other
+  stock types and status, classification, vendor batch numbers.
 
 ### S2g Serial numbers
 

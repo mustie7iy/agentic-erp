@@ -1,5 +1,7 @@
 package sap
 
+import "slices"
+
 // mockMaterial is a material of the mock: its MARA row, its descriptions
 // by language, its alternative units (MEINH, UMREZ, UMREN) beside the
 // base unit's own 1/1 row, its storage locations by plant, its
@@ -65,7 +67,7 @@ func (g *mockGen) materials(cc string) {
 	g.e.T001L = append(g.e.T001L, T001L{WERKS: "3100", LGORT: "0001", LGOBE: "Raw materials"},
 		T001L{WERKS: "3100", LGORT: "0002", LGOBE: "Finished goods"}, T001L{WERKS: "3200", LGORT: "0001", LGOBE: "Raw materials"},
 		T001L{WERKS: "3200", LGORT: "0003", LGOBE: "Main store"})
-	for _, m := range mockMaterials {
+	for _, m := range append(slices.Clone(mockMaterials), mockBatchMaterial.mockMaterial) {
 		g.e.MARA = append(g.e.MARA, m.mara)
 		for _, t := range m.texts {
 			g.e.MAKT = append(g.e.MAKT, MAKT{MATNR: m.mara.MATNR, SPRAS: t[0], MAKTX: t[1]})
@@ -79,7 +81,7 @@ func (g *mockGen) materials(cc string) {
 			if !ok {
 				continue
 			}
-			g.e.MARC = append(g.e.MARC, MARC{MATNR: m.mara.MATNR, WERKS: plant, LVORM: m.mara.LVORM})
+			g.e.MARC = append(g.e.MARC, MARC{MATNR: m.mara.MATNR, WERKS: plant, LVORM: m.mara.LVORM, XCHPF: m.mara.XCHPF})
 			for _, l := range locations {
 				g.e.MARD = append(g.e.MARD, MARD{MATNR: m.mara.MATNR, WERKS: plant, LGORT: l, LVORM: m.mara.LVORM, LABST: m.stock[plant+"/"+l]})
 			}
@@ -88,5 +90,45 @@ func (g *mockGen) materials(cc string) {
 			v.MATNR = m.mara.MATNR
 			g.e.MBEW = append(g.e.MBEW, v)
 		}
+	}
+	g.batches()
+}
+
+// mockBatches is a material of the mock managed in batches (S2f5): its
+// material, its batches (MCH1, batch level material) and their
+// unrestricted stock by storage location (MCHB).
+type mockBatches struct {
+	mockMaterial
+	batches []MCH1
+	stock   []MCHB
+}
+
+// mockBatchMaterial is company 3000's threadlocker, a trading good
+// managed in batches (MARA and MARC XCHPF) and kept in Laval's two
+// stores: batch L25091 (made 15 September 2025, to be used by 14
+// September 2027) 120 pieces in the main store and 40 in the raw
+// materials store, batch L25110 (made 1 November 2025, to be used by 31
+// October 2027) 80 in the main store; 240 pieces at a moving price of
+// 4.50, worth 1,080.00.
+var mockBatchMaterial = mockBatches{
+	mockMaterial{MARA{MATNR: "000000000000400001", MTART: MaterialTypeTrading, MATKL: "FASTENERS", MEINS: "PC", XCHPF: "X"},
+		[][2]string{{"E", "Threadlocker 50 ml"}}, nil, map[string][]string{"3200": {"0001", "0003"}},
+		map[string]string{"3200/0001": "40.000", "3200/0003": "200.000"},
+		[]MBEW{{BWKEY: "3200", VPRSV: PriceControlMoving, VERPR: "4.50", STPRS: "0.00", PEINH: "1", BKLAS: "3100", LBKUM: "240.000", SALK3: "1080.00"}}},
+	[]MCH1{{CHARG: "L25091", HSDAT: "20250915", VFDAT: "20270914"}, {CHARG: "L25110", HSDAT: "20251101", VFDAT: "20271031"}},
+	[]MCHB{{WERKS: "3200", LGORT: "0001", CHARG: "L25091", CLABS: "40.000"}, {WERKS: "3200", LGORT: "0003", CHARG: "L25091", CLABS: "120.000"},
+		{WERKS: "3200", LGORT: "0003", CHARG: "L25110", CLABS: "80.000"}},
+}
+
+// batches adds the batch master and stock of mockBatchMaterial.
+func (g *mockGen) batches() {
+	m := mockBatchMaterial
+	for _, b := range m.batches {
+		b.MATNR = m.mara.MATNR
+		g.e.MCH1 = append(g.e.MCH1, b)
+	}
+	for _, s := range m.stock {
+		s.MATNR = m.mara.MATNR
+		g.e.MCHB = append(g.e.MCHB, s)
 	}
 }

@@ -8,6 +8,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/mustie7iy/agentic-erp/internal/inventory"
+	"github.com/mustie7iy/agentic-erp/internal/money"
 	"github.com/mustie7iy/agentic-erp/internal/platform/problem"
 )
 
@@ -90,13 +91,32 @@ func (l *loader) takeOverInput(s sapStock) (inventory.StockTakeOver, bool) {
 			l.issue("MARD", s.matnr+"/"+s.werks+"/"+at.lgort, "storage location "+at.lgort+" of plant "+s.werks+" was not loaded")
 			return inventory.StockTakeOver{}, false
 		}
-		it := inventory.TakeOverItem{StorageLocationID: id, Quantity: at.quantity}
-		if s.control == inventory.MovingAverage {
-			it.Amount = &inventory.Amount{Value: l.plain(at.amount, cur), Currency: cur}
-		}
-		in.Items = append(in.Items, it)
+		in.Items = append(in.Items, l.takeOverItems(s, at, id, cur)...)
 	}
 	return in, true
+}
+
+// takeOverItems are a storage location's items of the initial entry: its
+// stock, or a batch-managed material's stock of each batch there naming
+// the batch with SAP's dates (S2f5); at a moving price each worth its
+// share of SAP's value.
+func (l *loader) takeOverItems(s sapStock, at sapStockAt, location uuid.UUID, cur string) []inventory.TakeOverItem {
+	worth := func(m money.Minor) *inventory.Amount {
+		if s.control != inventory.MovingAverage {
+			return nil
+		}
+		return &inventory.Amount{Value: l.plain(m, cur), Currency: cur}
+	}
+	if len(at.lots) == 0 {
+		return []inventory.TakeOverItem{{StorageLocationID: location, Quantity: at.quantity, Amount: worth(at.amount)}}
+	}
+	out := make([]inventory.TakeOverItem, len(at.lots))
+	for i, lot := range at.lots {
+		b := s.batches[lot.batch]
+		out[i] = inventory.TakeOverItem{StorageLocationID: location, Quantity: lot.quantity, Amount: worth(lot.amount),
+			Batch: &inventory.ReceiptBatch{Number: lot.batch, ManufactureDate: &b.made, ExpiryDate: b.expires}}
+	}
+	return out
 }
 
 // takeOver values a material at a plant and posts its stock as one
@@ -131,6 +151,11 @@ func (l *loader) takeOver(ctx context.Context, s sapStock) error {
 	l.counts.MaterialValuations++
 	if d := taken.Document; d != nil {
 		l.counts.InitialEntries++
+		for _, it := range in.Items {
+			if it.Batch != nil {
+				l.counts.BatchStocks++
+			}
+		}
 		if d.EntryYear != nil && int32(*d.EntryYear) != l.t.year {
 			l.issue("MBEW", s.key(), "the stock is taken over on the day the run locked the company's range (its date today then), in fiscal year "+strconv.Itoa(int(*d.EntryYear))+
 				"; take it over in a run of that fiscal year")
