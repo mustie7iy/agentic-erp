@@ -18741,21 +18741,28 @@ quantity_kept() {
 # serial numbers do not match its quantity. Maintenance takes one gauge
 # (201): it leaves stock, the other stays; issuing the issued one again is
 # refused. The issued gauge's history names its receipt and its issue.
+# The gauge is kept in step 147's Montreal store too, and PG-1001 goes
+# there by a stock transport order (serial_transport, S2g3).
 step_serial_numbers() {
-  heading "Step 151 — Serial numbers: a pressure gauge with a serial number profile, two gauges received each by its serial number, one issued to maintenance; a serial number in stock received again refused, an issued one issued again refused; each gauge where it is, with its history"
+  heading "Step 151 — Serial numbers: a pressure gauge with a serial number profile, two gauges received each by its serial number, one issued to maintenance; a serial number in stock received again refused, an issued one issued again refused; each gauge where it is, with its history; a stock transport order's goods issue naming the gauge's serial number, the gauge in transit and in no store, a receipt naming another serial number refused and the one naming it taking the gauge into Montreal, its history showing the transfer and who posted it"
   local gauge cc issued
   [ -n "$PLANT" ] && [ -n "$MAIN_STORE" ] || fail "step 122's plant and storage locations are not there"
+  [ -n "${MONTREAL:-}" ] && [ -n "${MONTREAL_STORE:-}" ] || fail "step 147's Montreal store is not there"
   as mira
-  say "Mira creates the pressure gauge, a trading good with a serial number profile, kept in Toronto's main store; Priya approves it:"
+  say "Mira creates the pressure gauge, a trading good with a serial number profile, kept in Toronto's main store and the"
+  say "Montreal store; Priya approves it:"
   api 201 '"material \(.number) \(.description): serial-managed \(.serial_managed)"' createMaterial -body "{\"legal_entity_id\": \"$LE\",
       \"description\": \"Pressure gauge 0-16 bar\", \"base_unit\": \"EA\", \"material_type\": \"trading_good\", \"material_group\": \"GAUGES\",
-      \"serial_managed\": true, \"plants\": [{\"plant_id\": \"$PLANT\", \"storage_location_ids\": [\"$MAIN_STORE\"]}]}"
+      \"serial_managed\": true, \"plants\": [{\"plant_id\": \"$PLANT\", \"storage_location_ids\": [\"$MAIN_STORE\"]},
+      {\"plant_id\": \"$MONTREAL\", \"storage_location_ids\": [\"$MONTREAL_STORE\"]}]}"
   gauge=$(field .id)
   approve priya "$(material_request "$gauge")" "Gauges for the test bench."
   as ines
-  say "Ines values it in Toronto at a moving price of 85.00 CAD:"
-  QUIET=1 api 201 '' createMaterialValuation -body "{\"material_id\": \"$gauge\", \"plant_id\": \"$PLANT\", \"valuation_class\": \"3100\",
-      \"price_control\": \"moving_average\", \"price\": {\"amount\": \"85.00\", \"currency\": \"CAD\"}}"
+  say "Ines values it in Toronto and Montreal at a moving price of 85.00 CAD:"
+  for plant in "$PLANT" "$MONTREAL"; do
+    QUIET=1 api 201 '' createMaterialValuation -body "{\"material_id\": \"$gauge\", \"plant_id\": \"$plant\", \"valuation_class\": \"3100\",
+        \"price_control\": \"moving_average\", \"price\": {\"amount\": \"85.00\", \"currency\": \"CAD\"}}"
+  done
   as wade
   say "Two gauges arrive without an order (501), worth 170.00 CAD; the item names both serial numbers:"
   api 201 '"material document \(.number) (\(.movement_type))", (.lines[] | "  line \(.line_no): \(.storage_location_code) \(.quantity.value) \(.quantity.unit), serial numbers \(.serial_numbers | join(", "))")' \
@@ -18786,7 +18793,59 @@ step_serial_numbers() {
   say "PG-1002's history:"
   api 200 '.history[] | "  \(.posting_date) \(.material_document_number) (\(.movement_type)): \(.direction) at \(.storage_location_code)"' getSerialNumber -p "id=$issued"
   expect "PG-1002's history" "$(field '[.history[] | "\(.movement_type):\(.direction)"] | join(" ")')" "501:received 201:issued"
+  serial_transport "$gauge"
   passed
+}
+
+# serial_transport is S2g3 (ADR-0082 As built S2g3), part of step 151:
+# Pablo orders the gauge in the main store from Toronto to step 147's
+# Montreal store. Wade's goods issue (351) names its serial number (one
+# naming PG-1002, issued to maintenance, is refused): PG-1001 leaves the
+# main store and is in transit, in no store, and a receipt of it in
+# Toronto is refused while it is. His goods receipt naming PG-1002 is
+# refused, as the issue issued PG-1001; naming PG-1001 it takes the gauge
+# into the Montreal store. PG-1001's history shows its receipt, the
+# issue, the transit and the receipt, each posted by Wade.
+serial_transport() {
+  local gauge=$1 order tag pg1001
+  as pablo
+  say "Pablo orders the gauge from Toronto's main store to the Montreal store; the order names no serial number:"
+  api 201 '"stock transport order \(.number): \(.supplying_plant_code) to \(.receiving_plant_code), \(.status)"' \
+    createStockTransportOrder -body "{\"supplying_plant_id\": \"$PLANT\", \"receiving_plant_id\": \"$MONTREAL\", \"items\": [{\"material_id\": \"$gauge\",
+      \"quantity\": {\"value\": \"1\", \"unit\": \"EA\"}, \"supplying_storage_location_id\": \"$MAIN_STORE\", \"receiving_storage_location_id\": \"$MONTREAL_STORE\"}]}"
+  order=$(field .id)
+  tag=$ETAG
+  as wade
+  say "Wade's goods issue names the gauge's serial number; PG-1002, issued to maintenance, is refused:"
+  refused 409 inventory.serial_not_in_stock postStockTransportGoodsIssue -p "id=$order" -if-match "$tag" \
+    -body '{"items": [{"item_no": 1, "serial_numbers": ["PG-1002"]}]}'
+  api 200 '"order \(.number): \(.status), goods issue \(.issue_document_number)"' postStockTransportGoodsIssue -p "id=$order" -if-match "$tag" \
+    -body '{"items": [{"item_no": 1, "serial_numbers": ["PG-1001"]}]}'
+  tag=$ETAG
+  api 200 '"material document \(.number) (\(.movement_type))", (.lines[] | "  line \(.line_no): \(.plant_code)/\(.storage_location_code) \(.quantity.value) \(.quantity.unit), serial numbers \(.serial_numbers | join(", "))\(if .in_transit then " in transit" else "" end)")' \
+    getMaterialDocument -p "id=$(field .issue_document_id)"
+  expect "the issue's serial numbers" "$(field '[.lines[] | "\(.serial_numbers | join(",")):\(.quantity.value):\(.in_transit)"] | join(" ")')" "PG-1001:-1:false PG-1001:1:true"
+  say "PG-1001 is in transit, in no store:"
+  api 200 '.items[] | "  \(.number): in transit \(.in_transit), in stock \(.in_stock)"' listSerialNumbers -p "material_id=$gauge" -p in_transit=true
+  expect "the gauges in transit" "$(field '[.items[] | "\(.number):\(.in_stock)"] | join(" ")')" "PG-1001:false"
+  say "While it is, a receipt of PG-1001 into the main store is refused:"
+  refused 409 inventory.serial_in_transit createMaterialDocument -body "{\"movement_type\": \"501\", \"items\": [{\"material_id\": \"$gauge\",
+      \"plant_id\": \"$PLANT\", \"storage_location_id\": \"$MAIN_STORE\", \"quantity\": {\"value\": \"1\", \"unit\": \"EA\"}, \"serial_numbers\": [\"PG-1001\"]}]}"
+  say "The gauge arrives; a goods receipt naming PG-1002 is refused, as the issue issued PG-1001:"
+  refused 422 procurement.serial_not_issued postStockTransportGoodsReceipt -p "id=$order" -if-match "$tag" \
+    -body '{"items": [{"item_no": 1, "serial_numbers": ["PG-1002"]}]}'
+  api 200 '"order \(.number): \(.status), goods receipt \(.receipt_document_number)"' postStockTransportGoodsReceipt -p "id=$order" -if-match "$tag" \
+    -body '{"items": [{"item_no": 1, "serial_numbers": ["PG-1001"]}]}'
+  expect "the received order" "$(field .status)" received
+  QUIET=1 api 200 '' listSerialNumbers -p "material_id=$gauge" -p number=PG-1001
+  expect "PG-1001's place" "$(field '.items[0] | "\(.plant_code)/\(.storage_location_code) \(.in_stock) \(.in_transit)"')" "P200/SL03 true false"
+  pg1001=$(field '.items[0].id')
+  say "PG-1001's history: received in Toronto, issued, in transit to Montreal, out of transit and received there:"
+  api 200 '.history[] | "  \(.posting_date) \(.material_document_number) (\(.movement_type)): \(.direction) at \(.storage_location_code)\(if .in_transit then " in transit" else "" end), by \(.posted_by_name)"' \
+    getSerialNumber -p "id=$pg1001"
+  expect "PG-1001's history" "$(field '[.history[] | "\(.movement_type):\(.direction):\(.in_transit)"] | join(" ")')" \
+    "501:received:false 351:issued:false 351:received:true 101:issued:true 101:received:false"
+  expect "who posted PG-1001's movements" "$(field '[.history[] | .posted_by_name] | unique | length')" 1
 }
 
 # step_mrp is S2k (ADR-0084, plan-supply-chain.md §S2k): Mira creates the

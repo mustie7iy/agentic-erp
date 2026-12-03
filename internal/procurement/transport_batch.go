@@ -21,22 +21,26 @@ import (
 // it in as any receipt names an existing batch (S2f1). One batch per
 // item: a batch split is Later.
 
-// TransportBatch names the batch an item of a stock transport order
-// moves, by its number.
-type TransportBatch struct {
-	ItemNo int16
-	Batch  string
+// TransportTracking names the batch an item of a stock transport order
+// moves, by its number, and the serial number of each unit it moves
+// (S2g3, transport_serial.go).
+type TransportTracking struct {
+	ItemNo        int16
+	Batch         string
+	SerialNumbers []string
 }
 
 // batchEntries are, by the index of an order's item, the index of the
-// request's entry naming its batch, -1 for an item the request does not
-// name.
+// request's entry naming its batch or serial numbers, -1 for an item the
+// request does not name.
 type batchEntries []int
 
 // batched is the order's items as inventory moves them with the batches
-// the request's entries name: each entry an item of the order, once (422
-// procurement.stock_transport_batch_item naming items[j].item_no).
-func (o TransportOrder) batched(batches []TransportBatch) ([]inventory.TransportItem, batchEntries, error) {
+// and serial numbers the request's entries name: each entry an item of
+// the order, once (422 procurement.stock_transport_batch_item naming
+// items[j].item_no; the entries name serial numbers too since S2g3, under
+// the same rule and code).
+func (o TransportOrder) batched(batches []TransportTracking) ([]inventory.TransportItem, batchEntries, error) {
 	items, named := o.movement(), make(batchEntries, len(o.Items))
 	for k := range named {
 		named[k] = -1
@@ -52,23 +56,24 @@ func (o TransportOrder) batched(batches []TransportBatch) ([]inventory.Transport
 			return nil, nil, problem.Invalid("procurement.stock_transport_batch_item", fmt.Sprintf("items[%d].item_no", j), fmt.Sprintf(
 				"Stock transport order %s has items 1 to %d; the request names each item's batch once.", o.Number, len(o.Items)))
 		}
-		named[k], items[k].Batch = j, b.Batch
+		named[k], items[k].Batch, items[k].SerialNumbers = j, b.Batch, b.SerialNumbers
 	}
 	return items, named, nil
 }
 
-// field is the request's field naming the batch of the order's item k:
-// its entry's, or the entries when none names it.
-func (n batchEntries) field(k int) string {
+// field is the request's field of the order's item k that names its batch
+// or serial numbers (name: batch_number, serial_numbers or one of them,
+// serial_numbers[i]): its entry's, or the entries when none names it.
+func (n batchEntries) field(k int, name string) string {
 	if n[k] < 0 {
 		return "items"
 	}
-	return fmt.Sprintf("items[%d].batch_number", n[k])
+	return fmt.Sprintf("items[%d].%s", n[k], name)
 }
 
 // asRequest names a refusal of inventory's, which numbers the order's
-// items as items[k], by the request's fields: an item's batch_number by
-// its entry's or the entries (field), and each field of fields by its
+// items as items[k], by the request's fields: an item's batch_number and
+// serial_numbers by its entry's or the entries (field), and each field of fields by its
 // entry's; any other field of an item is the order's, not the request's,
 // and is left out, as problem.Renamed's contract has it (the detail still
 // names the material and location). A field outside the items is kept.
@@ -82,8 +87,8 @@ func (n batchEntries) asRequest(err error, fields ...string) error {
 			switch {
 			case !ok:
 				continue
-			case rest == "batch_number":
-				return n.field(k), true
+			case rest == "batch_number" || strings.HasPrefix(rest, "serial_numbers"):
+				return n.field(k, rest), true
 			case slices.Contains(fields, rest) && n[k] >= 0:
 				return fmt.Sprintf("items[%d].%s", n[k], rest), true
 			}

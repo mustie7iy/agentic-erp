@@ -158,10 +158,12 @@ type orderItem struct {
 	// its position among the order's items, as the goods issue listed
 	// them (issueItems), which do not change once it is released
 	// (intercompany_order_change). issuedBatch is the batch that item
-	// issued, "" for none (S2f4; issuedBatches).
+	// issued, "" for none (S2f4), and issuedSerials its serial numbers,
+	// none for a material not serial-managed (S2g3; issuedTracking).
 	issueDocument *uuid.UUID
 	issueItem     int16
 	issuedBatch   string
+	issuedSerials []string
 }
 
 // lockItems locks the purchase order items a movement touches, in a fixed
@@ -302,7 +304,7 @@ func (e *Endpoints) postReceipt(ctx context.Context, in ReceiptInput, post bool)
 		return GoodsReceipt{}, err
 	}
 	if mt == Receipt {
-		if err := e.issuedBatches(ctx, current); err != nil {
+		if err := e.issuedTracking(ctx, current); err != nil {
 			return GoodsReceipt{}, err
 		}
 	}
@@ -371,7 +373,8 @@ func movedItems(in []ReceiptItem, mt string, le uuid.UUID, current []orderItem) 
 // itemRefused checks one item of a receipt or return (field) against the
 // order item it moves: of the legal entity, the order's status, the unit,
 // a stock item's batch, serial numbers and stock type, and, on a receipt
-// of an intercompany order, the batch its goods issue issued (S2f4).
+// of an intercompany order, the batch and serial numbers its goods issue
+// issued (S2f4, S2g3; asIssuedItem).
 func itemRefused(field string, it ReceiptItem, oi orderItem, mt string, le uuid.UUID) error {
 	switch {
 	case !oi.found || oi.legalEntity != le:
@@ -393,10 +396,22 @@ func itemRefused(field string, it ReceiptItem, oi orderItem, mt string, le uuid.
 	case mt == Return && it.Batch != nil && (it.Batch.ManufactureDate != nil || it.Batch.ExpiryDate != nil):
 		return problem.Invalid("procurement.return_batch_dates", field+".batch", "A return names the batch it gives back by its number alone; "+
 			"the batch's dates are its own.")
-	case mt == Receipt && it.Batch != nil:
-		return batchIssued(field+".batch.number", oi.documentNumber, it.POItemNo, it.Batch.Number, oi.issuedBatch)
+	case mt == Receipt:
+		return asIssuedItem(field, it, oi)
 	}
 	return nil
+}
+
+// asIssuedItem refuses a receipt's item of an intercompany order naming
+// another batch, or a serial number, than its goods issue issued.
+func asIssuedItem(field string, it ReceiptItem, oi orderItem) error {
+	if it.Batch != nil {
+		if err := batchIssued(field+".batch.number", oi.documentNumber, it.POItemNo, it.Batch.Number, oi.issuedBatch); err != nil {
+			return err
+		}
+	}
+	return serialsIssued(func(i int) string { return fmt.Sprintf("%s.serial_numbers[%d]", field, i) }, oi.documentNumber, it.POItemNo, it.SerialNumbers,
+		oi.issuedSerials)
 }
 
 // receivedWithin refuses a movement of type mt that would leave an order

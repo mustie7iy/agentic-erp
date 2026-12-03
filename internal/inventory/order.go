@@ -34,13 +34,16 @@ import (
 // storage location of a plant; the batch of a batch-managed material, and
 // the serial number of each unit of a serial-managed one (S2f1, S2g1);
 // the stock type it goes into, "" for the one its material's plant says
-// (S1c4, receiptTypes).
+// (S1c4, receiptTypes). FromTransit: the item is of an intercompany stock
+// transport order, whose goods issue (643) put its serial numbers in
+// transit, and receives them from there (S2g3).
 type OrderItem struct {
 	MaterialID, PlantID, StorageLocationID uuid.UUID
 	Quantity, Unit                         string
 	Batch                                  *ReceiptBatch
 	SerialNumbers                          []string
 	StockType                              string
+	FromTransit                            bool
 }
 
 // OrderReceipt is a purchase order goods receipt's stock items, in the
@@ -78,7 +81,7 @@ func (e *Endpoints) ReceiveForOrder(ctx context.Context, in OrderReceipt, post P
 	items := make([]ItemInput, len(in.Items))
 	for i, it := range in.Items {
 		items[i] = ItemInput{MaterialID: it.MaterialID, PlantID: it.PlantID, StorageLocationID: it.StorageLocationID, Quantity: it.Quantity, Unit: it.Unit,
-			SerialNumbers: it.SerialNumbers}
+			SerialNumbers: it.SerialNumbers, ViaTransit: it.FromTransit}
 	}
 	r, err := e.inputRefs(ctx, items)
 	if err != nil {

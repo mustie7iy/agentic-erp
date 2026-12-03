@@ -38,6 +38,14 @@ import (
 // batch the issue put in transit is procurement's check (IssuedBatches),
 // which knows the order; the stock in transit of the batch refuses
 // taking more than it holds whatever the order.
+//
+// Serial numbers (S2g3; ADR-0082 As built S2g3): the goods issue names the
+// serial number of each unit of a serial-managed material's item, each in
+// stock at the supplying location, and its line in transit carries them:
+// the units are then in transit, at neither plant, and no other movement
+// moves them. The goods receipt names them too, and takes them out of
+// transit into the receiving location; that they are the units the issue
+// issued is procurement's check (IssuedSerials).
 
 func init() {
 	// takeStock refuses taking more out of transit than is in it first,
@@ -62,7 +70,7 @@ var transportReceipt = movementType{name: "Goods receipt for a stock transport o
 // which the goods issue names.
 var transportOrdering = func() movementType {
 	mt := movementTypes["351"]
-	mt.batchLater = true
+	mt.trackedLater = true
 	return mt
 }()
 
@@ -70,7 +78,9 @@ var transportOrdering = func() movementType {
 // receipt: a positive quantity of a material in one of its units, from a
 // storage location of the supplying plant to one of the receiving plant.
 // Batch is the number of the batch of a batch-managed material the item
-// moves, "" for another material or when the order is created (S2f4).
+// moves, "" for another material or when the order is created (S2f4), and
+// SerialNumbers the serial number of each unit of a serial-managed one,
+// none then (S2g3).
 // BaseQuantity is the order's quantity in the material's base unit, as it
 // was converted when the order was created: the goods issue and receipt
 // move exactly that, whatever an alternative unit's factor is since (a
@@ -84,6 +94,7 @@ type TransportItem struct {
 	ReceivingPlantID, ReceivingStorageLocation uuid.UUID
 	Quantity, Unit, BaseQuantity               string
 	Batch                                      string
+	SerialNumbers                              []string
 }
 
 // IssueForTransport posts a stock transport order's goods issue (351) as
@@ -150,12 +161,12 @@ func (e *Endpoints) TransportQuantities(ctx context.Context, in []TransportItem)
 // unit, and its lines show the quantity and unit it was ordered in. Of a
 // movement type that carries batches, each item names its batch by number
 // as a delivery's goods issue does (deliveryBatches), and both its lines
-// carry it.
+// carry it, as they carry its serial numbers (S2g3).
 func (e *Endpoints) issueLines(ctx context.Context, tx pgx.Tx, in []TransportItem, mt movementType) (uuid.UUID, []Line, []ItemInput, refs, error) {
 	items := make([]ItemInput, len(in))
 	for i, it := range in {
 		items[i] = ItemInput{MaterialID: it.MaterialID, PlantID: it.SupplyingPlantID, StorageLocationID: it.SupplyingStorageLocation, Quantity: it.Quantity,
-			Unit: it.Unit, ToPlantID: &in[i].ReceivingPlantID, ToStorageLocationID: &in[i].ReceivingStorageLocation}
+			Unit: it.Unit, ToPlantID: &in[i].ReceivingPlantID, ToStorageLocationID: &in[i].ReceivingStorageLocation, SerialNumbers: it.SerialNumbers}
 	}
 	r, err := e.inputRefs(ctx, items)
 	if err != nil {
@@ -166,7 +177,7 @@ func (e *Endpoints) issueLines(ctx context.Context, tx pgx.Tx, in []TransportIte
 			items[i].Quantity, items[i].Unit = it.BaseQuantity, m.BaseUnit
 		}
 	}
-	if !mt.batchLater {
+	if !mt.trackedLater {
 		if err := deliveryBatches(ctx, tx, mt, batchesOf(in), items, &r); err != nil {
 			return uuid.Nil, nil, nil, refs{}, err
 		}
@@ -193,7 +204,9 @@ func (e *Endpoints) issueLines(ctx context.Context, tx pgx.Tx, in []TransportIte
 // stock is the company's already. Within the receiving plant's valuation
 // it moves no value and posts nothing. An item of a batch-managed
 // material names its batch by number, which leaves the stock in transit
-// and enters the location's under the same batch (S2f4).
+// and enters the location's under the same batch (S2f4), and one of a
+// serial-managed material the serial number of each unit, which leaves
+// transit and enters the location's stock (S2g3).
 func (e *Endpoints) ReceiveForTransport(ctx context.Context, reference string, in []TransportItem) (Document, error) {
 	tx, p, err := reqctx.Request(ctx)
 	if err != nil {
@@ -202,7 +215,7 @@ func (e *Endpoints) ReceiveForTransport(ctx context.Context, reference string, i
 	items := make([]ItemInput, len(in))
 	for i, it := range in {
 		items[i] = ItemInput{MaterialID: it.MaterialID, PlantID: it.ReceivingPlantID, StorageLocationID: it.ReceivingStorageLocation, Quantity: it.Quantity,
-			Unit: it.Unit}
+			Unit: it.Unit, SerialNumbers: it.SerialNumbers}
 	}
 	r, err := e.inputRefs(ctx, items)
 	if err != nil {
@@ -245,7 +258,8 @@ func (e *Endpoints) postTransport(ctx context.Context, tx pgx.Tx, p reqctx.Princ
 
 // receiptLines are the lines of a stock transport order's goods receipt:
 // for each item, its base quantity in transit to its storage location
-// taken out and then put into the location, both at the receiving plant.
+// taken out and then put into the location, both at the receiving plant,
+// both naming the item's serial numbers (one per unit, each once; S2g3).
 func receiptLines(in []TransportItem, items []ItemInput, r refs) (uuid.UUID, []Line, error) {
 	var company uuid.UUID
 	var lines []Line
@@ -268,14 +282,17 @@ func receiptLines(in []TransportItem, items []ItemInput, r refs) (uuid.UUID, []L
 		if err != nil {
 			return uuid.Nil, nil, err
 		}
+		if err := serialsOf(at, it, transportReceipt, m, base); err != nil {
+			return uuid.Nil, nil, err
+		}
 		in := Line{ItemNo: int16(i + 1), MaterialID: m.ID, PlantID: it.PlantID, StorageLocationID: it.StorageLocationID, EntryQuantity: it.Quantity,
-			EntryUnit: it.Unit, Quantity: money.PlainQuantity(base), BatchID: it.BatchID} // at most 100 items (the contract's)
+			EntryUnit: it.Unit, Quantity: money.PlainQuantity(base), BatchID: it.BatchID, SerialNumbers: it.SerialNumbers} // at most 100 items (the contract's)
 		out := in
 		out.InTransit, out.Quantity = true, money.PlainQuantity(new(big.Rat).Neg(base))
 		out.LineNo, in.LineNo = int16(len(lines)+1), int16(len(lines)+2)
 		lines = append(lines, out, in)
 	}
-	return company, lines, nil
+	return company, lines, repeatedSerials(items)
 }
 
 // transport says the document moves stock in transit: a stock transport
@@ -290,10 +307,17 @@ func (d Document) transport() bool {
 // typeName is the name of the document's movement type: a stock
 // transport order's goods receipt is a 101 of its own.
 func (d Document) typeName() string {
-	if d.MovementType == "101" && d.transport() {
+	return typeNameOf(d.MovementType, d.transport())
+}
+
+// typeNameOf is the name of a movement type of a document that moves
+// stock in transit (transport) or not; a serial number's history names
+// its documents' types by it too (S2g3).
+func typeNameOf(movementType string, transport bool) string {
+	if movementType == "101" && transport {
 		return transportReceipt.name
 	}
-	return movementTypes[d.MovementType].name
+	return movementTypes[movementType].name
 }
 
 // IssuedBatches answers, by item number, the batch each item of a stock
@@ -321,6 +345,33 @@ func (e *Endpoints) IssuedBatches(ctx context.Context, document uuid.UUID) (map[
 		return nil
 	}); err != nil {
 		return nil, fmt.Errorf("inventory: batches issued by material document %s: %w", document, err)
+	}
+	return out, nil
+}
+
+// IssuedSerials answers, by item number, the serial numbers each item of
+// a stock transport order's goods issue (351) or an intercompany one's
+// (643) took out of the supplying storage location, sorted; an item of a
+// material not serial-managed is not in it (S2g3). Procurement checks a
+// goods receipt against it, as against IssuedBatches, which says why the
+// document is read by id within the tenant and without a lock.
+func (e *Endpoints) IssuedSerials(ctx context.Context, document uuid.UUID) (map[int16][]string, error) {
+	tx, _, err := reqctx.Request(ctx)
+	if err != nil {
+		return nil, err
+	}
+	rows, _ := tx.Query(ctx, `SELECT m.item_no, s.number FROM inventory.movement m
+		JOIN inventory.movement_serial ms ON ms.tenant_id = m.tenant_id AND ms.material_document_id = m.material_document_id AND ms.line_no = m.line_no
+		JOIN inventory.serial s ON s.tenant_id = ms.tenant_id AND s.id = ms.serial_id
+		WHERE m.material_document_id = $1 AND m.quantity < 0 AND NOT m.in_transit ORDER BY m.item_no, s.number COLLATE "C"`, document)
+	out := map[int16][]string{}
+	var item int16
+	var number string
+	if _, err := pgx.ForEachRow(rows, []any{&item, &number}, func() error {
+		out[item] = append(out[item], number)
+		return nil
+	}); err != nil {
+		return nil, fmt.Errorf("inventory: serial numbers issued by material document %s: %w", document, err)
 	}
 	return out, nil
 }

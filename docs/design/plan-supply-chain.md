@@ -1857,6 +1857,26 @@ and its history. **Acceptance:** a serial number is in stock at most once.
   or goods issue naming serial numbers, serial numbers named at
   picking, profiles per plant, other usages, maintenance and service,
   serialization at delivery only).
+- **S2g3 Serial numbers in stock transport orders** (lane serialsto,
+  2026-12-02; split from the serial number variants, decided by default,
+  ADR-0082 As built S2g3). **Adds:** a stock transport order and an
+  intercompany one of a serial-managed material (refused until now);
+  `serial_numbers` on the entries of the optional body of `POST
+  /v1/stock-transport-orders/{id}:postGoodsIssue` and `:postGoodsReceipt`
+  and on `:postIntercompanyGoodsIssue`'s items; a serial number in
+  transit (`in_transit` on `GET /v1/serial-numbers`, its filter), moved by
+  no other movement; the receipt takes in units the issue issued (422
+  `procurement.serial_not_issued`), an intercompany one partially, naming
+  which; the history's `in_transit` and who posted each movement.
+  **Acceptance:** a serial-managed item's goods issue naming too few
+  units, or one not in stock there, is refused; the units are in transit,
+  in no stock, and a receipt of one elsewhere is refused; a receipt
+  naming another unit moves nothing; the intercompany receipt's reversal
+  puts its units back in transit. **Later:** the serial number variants
+  left (counts, the SAP take-over, a WMS-reported receipt or issue,
+  profiles per plant and other usages, maintenance and service,
+  serialization at delivery only), the reversals of either side (S2h,
+  S2i Later).
 
 **Later for Batch and serial number management:** batch classification
 and determination (FEFO), where-used lists, recall, serial numbers in

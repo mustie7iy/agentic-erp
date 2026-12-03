@@ -14,7 +14,8 @@ import (
 )
 
 // documentSelect reads material documents with their movements in line
-// order and the documents they reverse and that reverse them.
+// order and the documents they reverse and that reverse them; a line
+// moves its serial numbers via transit or not, all alike (S2g3).
 const documentSelect = `SELECT d.id, d.legal_entity_id, d.fiscal_year, d.number, d.movement_type, d.posting_date, d.header_text, d.reversal_of_id,
 		o.number AS reversal_of_number, r.id AS reversed_by_id, r.number AS reversed_by_number, d.created_at, d.created_by,
 		coalesce(d.currency, '') AS currency, coalesce(c.exponent, 0) AS exponent, d.journal_entry_id, d.journal_entry_year, d.journal_entry_number,
@@ -26,7 +27,9 @@ const documentSelect = `SELECT d.id, d.legal_entity_id, d.fiscal_year, d.number,
 				'batch_number', (SELECT b.number FROM inventory.batch b WHERE b.tenant_id = m.tenant_id AND b.id = m.batch_id),
 				'serial_numbers', (SELECT json_agg(s.number ORDER BY s.number COLLATE "C") FROM inventory.movement_serial ms
 					JOIN inventory.serial s ON s.tenant_id = ms.tenant_id AND s.id = ms.serial_id
-					WHERE ms.tenant_id = m.tenant_id AND ms.material_document_id = m.material_document_id AND ms.line_no = m.line_no)) ORDER BY m.line_no)
+					WHERE ms.tenant_id = m.tenant_id AND ms.material_document_id = m.material_document_id AND ms.line_no = m.line_no),
+				'via_transit', EXISTS (SELECT FROM inventory.movement_serial ms WHERE ms.tenant_id = m.tenant_id
+					AND ms.material_document_id = m.material_document_id AND ms.line_no = m.line_no AND ms.via_transit)) ORDER BY m.line_no)
 			FROM inventory.movement m WHERE m.tenant_id = d.tenant_id AND m.material_document_id = d.id) AS lines
 	FROM inventory.material_document d
 	LEFT JOIN inventory.material_document o ON o.tenant_id = d.tenant_id AND o.id = d.reversal_of_id

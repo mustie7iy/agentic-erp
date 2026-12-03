@@ -97,10 +97,8 @@ func (e *Endpoints) stockItem(ctx context.Context, h orderHeader, field string, 
 // company, and that its material is active, kept in stock, kept at its
 // storage location there and in no status there that refuses purchasing
 // (plantStatus). A batch-managed or serial-managed material's
-// goods receipt names its batch or serial numbers (S2f1, S2g1), and an
-// intercompany stock transport order's goods issue names its batches
-// (S2f4), but no serial numbers yet (ADR-0082 As built S2g), so such an
-// order refuses a serial-managed material.
+// goods receipt names its batch or serial numbers (S2f1, S2g1), as an
+// intercompany stock transport order's goods issue does (S2f4, S2g3).
 func (e *Endpoints) usableAt(ctx context.Context, h orderHeader, field string, it Item, m materials.Material) error {
 	if err := e.orgUnit(ctx, it.PlantID, h.le.ID, "plant", field+".plant_id"); err != nil {
 		return err
@@ -109,9 +107,6 @@ func (e *Endpoints) usableAt(ctx context.Context, h orderHeader, field string, i
 	case m.Status != materials.Active || !m.Stocked():
 		return problem.Invalid("procurement.invalid_stock_item", field+".material_id", "Material "+m.Number+" is "+m.Status+" and of type "+m.Type+
 			"; a stock item is of an active material kept in stock.")
-	case h.intercompany != nil && m.SerialManaged:
-		return problem.Invalid("procurement.invalid_stock_item", field+".material_id", "Material "+m.Number+
-			" has a serial number profile; an intercompany stock transport order's goods issue carries no serial numbers yet.")
 	case !m.KeptAt(*it.PlantID, *it.StorageLocationID):
 		return problem.Invalid("procurement.invalid_stock_item", field+".storage_location_id", "Material "+m.Number+
 			" is not kept at this storage location of the plant.")
@@ -271,13 +266,15 @@ func returnItems(g GoodsReceipt, current []orderItem, stock []int) []inventory.D
 
 // orderItems are the stock items of a receipt (stock, the goods items'
 // indexes) as inventory receives them, with the batch, serial numbers and
-// stock type each names (S2f1, S2g1, S1c4).
+// stock type each names (S2f1, S2g1, S1c4); an intercompany order's take
+// their serial numbers out of transit, where its goods issue put them
+// (S2g3).
 func orderItems(g GoodsReceipt, current []orderItem, stock []int) []inventory.OrderItem {
 	items := make([]inventory.OrderItem, len(stock))
 	for k, i := range stock {
 		oi, it := current[i], g.Items[i]
 		items[k] = inventory.OrderItem{MaterialID: *oi.material, PlantID: *oi.plant, StorageLocationID: *oi.storageLocation, Quantity: it.Quantity, Unit: it.Unit,
-			Batch: it.Batch, SerialNumbers: it.SerialNumbers, StockType: it.StockType}
+			Batch: it.Batch, SerialNumbers: it.SerialNumbers, StockType: it.StockType, FromTransit: oi.intercompany}
 	}
 	return items
 }
