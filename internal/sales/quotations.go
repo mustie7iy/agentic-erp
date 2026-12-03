@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"time"
 
 	"github.com/google/uuid"
@@ -33,9 +34,10 @@ const (
 // (configuration number_ranges).
 const QuotationRange = "quotation"
 
-// Quotation is a row of sales.quotation with its items. Amounts are minor
-// units of Currency, whose minor-unit digits are Exponent; Net is the sum
-// of the items' net values.
+// Quotation is a row of sales.quotation with its items as they stand:
+// those no revision removed (T78a2). Amounts are minor units of Currency,
+// whose minor-unit digits are Exponent; Net is the sum of the items' net
+// values. Revision is 1 as made, then the number of its latest revision.
 type Quotation struct {
 	ID             uuid.UUID
 	DocumentNumber string
@@ -47,6 +49,7 @@ type Quotation struct {
 	Exponent       int
 	Net            money.Minor
 	Status         string
+	Revision       int32
 	Items          []Item
 	Version        int32
 	CreatedAt      time.Time
@@ -65,25 +68,31 @@ type QuotationInput struct {
 }
 
 var quotationSelect = `SELECT q.id, q.document_number, q.legal_entity_id, q.customer_id, q.quotation_date, q.valid_until, q.currency, c.exponent,
-		q.net_amount, q.status, ` + itemsJSON("quotation_item", "quotation_id", "q", "") + `,
+		q.net_amount, q.status, q.revision, ` + itemsJSONWhere("quotation_item", "quotation_id", "q", "", standingQuotationItems) + `,
 		q.version, q.created_at, q.created_by, q.updated_at, q.updated_by
 	FROM sales.quotation q JOIN ref.currency c ON c.code = q.currency`
 
 func scanQuotation(row pgx.Row) (Quotation, error) {
 	var q Quotation
 	err := row.Scan(&q.ID, &q.DocumentNumber, &q.LegalEntityID, &q.CustomerID, &q.QuotationDate, &q.ValidUntil, &q.Currency, &q.Exponent,
-		&q.Net, &q.Status, &q.Items, &q.Version, &q.CreatedAt, &q.CreatedBy, &q.UpdatedAt, &q.UpdatedBy)
+		&q.Net, &q.Status, &q.Revision, &q.Items, &q.Version, &q.CreatedAt, &q.CreatedBy, &q.UpdatedAt, &q.UpdatedBy)
 	return q, errs.Wrapf(err, "scan quotation")
 }
 
 // loadQuotation reads a quotation whatever its company, forUpdate under
-// its row lock (ADR-0008); quotation applies company access.
+// its row lock (ADR-0008); quotation applies company access. The lock is
+// taken by a statement of its own and the quotation read by the next, as
+// loadOrder does: a statement that waits for the lock sees the
+// quotation's row as the other transaction left it, but its items as they
+// were when it began (read committed), and a revision (T78a2) changes
+// them.
 func loadQuotation(ctx context.Context, tx pgx.Tx, id uuid.UUID, forUpdate bool) (Quotation, error) {
-	lock := ""
 	if forUpdate {
-		lock = " FOR UPDATE OF q"
+		if _, err := tx.Exec(ctx, `SELECT FROM sales.quotation WHERE id = $1 FOR UPDATE`, id); err != nil {
+			return Quotation{}, fmt.Errorf("sales: lock quotation %s: %w", id, err)
+		}
 	}
-	q, err := scanQuotation(tx.QueryRow(ctx, quotationSelect+` WHERE q.id = $1`+lock, id))
+	q, err := scanQuotation(tx.QueryRow(ctx, quotationSelect+` WHERE q.id = $1`, id))
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Quotation{}, problem.NotFoundOf("quotation")
 	}
@@ -162,7 +171,11 @@ func (e *Endpoints) MakeQuotation(ctx context.Context, in QuotationInput) (Quota
 	if err != nil {
 		return Quotation{}, err
 	}
-	return q, recordQuotation(ctx, "sales.quotation.create", q, le, customer, nil, jurisdictionDefaults(items))
+	var extra map[string]any
+	if defaults := jurisdictionDefaults(items); defaults != nil {
+		extra = map[string]any{"tax_jurisdiction_defaults": defaults}
+	}
+	return q, recordQuotation(ctx, "sales.quotation.create", q, le, customer, nil, extra)
 }
 
 // parties resolves the legal entity, which the caller must be allowed to
@@ -261,7 +274,7 @@ func (e *Endpoints) MarkAccepted(ctx context.Context, id uuid.UUID, ifMatch func
 	if err != nil {
 		return Quotation{}, err
 	}
-	q, le, err := e.openQuotation(ctx, tx, id, ifMatch)
+	q, le, err := e.openQuotation(ctx, tx, id, ifMatch, "accepted or declined")
 	if err != nil {
 		return Quotation{}, err
 	}
@@ -279,18 +292,20 @@ func (e *Endpoints) MarkRejected(ctx context.Context, id uuid.UUID, ifMatch func
 	if err != nil {
 		return Quotation{}, err
 	}
-	q, le, err := e.openQuotation(ctx, tx, id, ifMatch)
+	q, le, err := e.openQuotation(ctx, tx, id, ifMatch, "accepted or declined")
 	if err != nil {
 		return Quotation{}, err
 	}
 	return e.answer(ctx, tx, p, q, le, Rejected, "sales.quotation.decline")
 }
 
-// openQuotation reads the quotation to answer FOR UPDATE, at the version
-// the caller read, with its company: only an open one is answered
-// (ADR-0008), so a second answer waits for the first and is then refused,
-// 409 sales.invalid_status.
-func (e *Endpoints) openQuotation(ctx context.Context, tx pgx.Tx, id uuid.UUID, ifMatch func(int32) error) (Quotation, tenancy.Entity, error) {
+// openQuotation reads the quotation to answer or revise FOR UPDATE, at
+// the version the caller read, with its company: only an open one is
+// answered or revised (ADR-0008; what names the refused action in the
+// 409's message), so a second
+// answer waits for the first and is then refused, 409 sales.invalid_status,
+// as is a revision that waits for an answer.
+func (e *Endpoints) openQuotation(ctx context.Context, tx pgx.Tx, id uuid.UUID, ifMatch func(int32) error, what string) (Quotation, tenancy.Entity, error) {
 	q, err := quotation(ctx, tx, id, true)
 	if err != nil {
 		return Quotation{}, tenancy.Entity{}, err
@@ -300,7 +315,7 @@ func (e *Endpoints) openQuotation(ctx context.Context, tx pgx.Tx, id uuid.UUID, 
 	}
 	if q.Status != Open {
 		return Quotation{}, tenancy.Entity{}, problem.Conflict("sales.invalid_status",
-			"Quotation "+q.DocumentNumber+" is "+q.Status+"; only an open quotation is accepted or declined.")
+			"Quotation "+q.DocumentNumber+" is "+q.Status+"; only an open quotation is "+what+".")
 	}
 	le, _, err := e.LegalEntities.Entity(ctx, q.LegalEntityID) // a stored quotation's legal entity exists
 	if err != nil {
@@ -338,9 +353,15 @@ func (e *Endpoints) stillValid(ctx context.Context, q Quotation) error {
 	if err != nil {
 		return fmt.Errorf("sales: today for quotation %s: %w", q.DocumentNumber, err)
 	}
-	if q.ValidUntil.Before(today.Date) {
+	return validOn(q, today.Date, today.Zone)
+}
+
+// validOn refuses a quotation whose validity ended before today, the
+// company's date in zone (409 sales.quotation_expired).
+func validOn(q Quotation, today time.Time, zone *time.Location) error {
+	if q.ValidUntil.Before(today) {
 		return problem.Conflict("sales.quotation_expired", "Quotation "+q.DocumentNumber+" was valid until "+q.ValidUntil.Format(time.DateOnly)+
-			"; today is "+today.Date.Format(time.DateOnly)+", the company's date in "+today.Zone.String()+". It is made again.")
+			"; today is "+today.Format(time.DateOnly)+", the company's date in "+zone.String()+". It is made again.")
 	}
 	return nil
 }
@@ -349,19 +370,17 @@ func (e *Endpoints) stillValid(ctx context.Context, q Quotation) error {
 // publishes QuotationChanged in the same transaction (ADR-0007,
 // ADR-0011); before is its status before, nil when it had none. The event
 // names the customer by id and number, never by name (product owner,
-// 2026-11-05), and carries the net value, not the items. defaults are the
-// items' default jurisdictions (jurisdictionDefaults), nil for none.
+// 2026-11-05), and carries the net value and the revision, not the items.
+// extra is what the action adds to the audit detail, nil for nothing.
 func recordQuotation(ctx context.Context, action string, q Quotation, le tenancy.Entity, customer partner.Named, before *string,
-	defaults []map[string]any) error {
+	extra map[string]any) error {
 	net := money.EventAmount(q.Net, q.Currency, q.Exponent)
 	payload := map[string]any{"quotation_id": q.ID, "document_number": q.DocumentNumber, "legal_entity_id": q.LegalEntityID,
 		"legal_entity_code": le.Code, "customer_id": q.CustomerID, "customer_number": customer.Number,
 		"quotation_date": q.QuotationDate.Format(time.DateOnly), "valid_until": q.ValidUntil.Format(time.DateOnly), "net_amount": net,
-		"status": q.Status, "status_before": before, "version": q.Version}
+		"status": q.Status, "status_before": before, "version": q.Version, "revision": q.Revision}
 	detail := map[string]any{"document_number": q.DocumentNumber, "customer_id": q.CustomerID, "status": q.Status, "status_before": before,
 		"valid_until": q.ValidUntil.Format(time.DateOnly), "net_amount": net, "items": len(q.Items)}
-	if defaults != nil {
-		detail["tax_jurisdiction_defaults"] = defaults
-	}
+	maps.Copy(detail, extra)
 	return record(ctx, action, "quotation", "quotation_changed", q.ID, detail, payload)
 }

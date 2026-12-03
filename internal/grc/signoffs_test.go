@@ -214,6 +214,61 @@ func TestSignOffRefusals(t *testing.T) {
 	})
 }
 
+// TestSignOffPermission: signing a control off and withdrawing a
+// sign-off take grc.control.sign_off (T98e acceptance; product owner,
+// 2026-12-01). The owner holding the library's write without it is
+// refused both, naming the permission, and nothing changes; the owner
+// holding it without the write signs and withdraws; it is necessary, not
+// sufficient: another person holding it is refused as before, and so is
+// an agent, since a sign-off is a person's statement; a
+// segregation-of-duties rule on it bars the owner.
+func TestSignOffPermission(t *testing.T) {
+	e := setup(t)
+	id, tag := e.record(t, "PAY-01", "Payments")
+	path := "/v1/controls/" + id + "/sign-offs"
+	s, sTag := e.Must(201, "POST", path, signOffOf(month(t, -1), "effective", "Seen."), "")
+	withdraw := path + "/" + apitest.String(t, s, "id") + ":withdraw"
+	e.Tenant.Revoke(t, "grc.control.sign_off", e.Tenant.Human)
+	for _, c := range []struct{ name, path, body, ifMatch string }{
+		{"to sign", path, signOffOf(month(t, 0), "effective", "Seen."), ""},
+		{"to withdraw", withdraw, withdrawalOf("Too early."), sTag},
+	} {
+		t.Run("the owner with the write alone, "+c.name, func(t *testing.T) {
+			m := e.in(t).Problem(403, "identity.permission_missing", "POST", c.path, c.body, c.ifMatch)
+			if detail, _ := m["detail"].(string); !strings.Contains(detail, "grc.control.sign_off") {
+				t.Errorf("detail: got %q, want it to name grc.control.sign_off", detail)
+			}
+		})
+	}
+	page, _ := e.Must(200, "GET", path, "", "")
+	if got := column(objects(t, page, "items"), "status"); got != "signed" {
+		t.Errorf("the sign-offs after the refusals: got %q, want the one signed alone", got)
+	}
+	e.Tenant.Grant(t, "grc.control.sign_off", e.Tenant.Human)
+	e.Tenant.Revoke(t, "grc.control.write", e.Tenant.Human)
+	e.Problem(403, "identity.permission_missing", "POST", "/v1/controls/"+id+":retire", "", tag)
+	e.Must(201, "POST", path, signOffOf(month(t, 0), "effective", "Seen."), "")
+	e.Must(200, "POST", withdraw, withdrawalOf("Too early."), sTag)
+	t.Run("another person holding it", func(t *testing.T) {
+		e.As(e.carla).In(t).Problem(403, "grc.not_control_owner", "POST", path, signOffOf(month(t, -2), "effective", "Seen."), "")
+	})
+	t.Run("an agent holding it", func(t *testing.T) {
+		// The agent rule is judged before any permission (authz), so the
+		// grant changes nothing: it shows that holding the permission
+		// never opens the operation to an agent.
+		e.Tenant.Grant(t, "grc.control.sign_off", e.Tenant.Agent)
+		e.As(e.Tenant.Agent).In(t).Problem(403, "identity.agent_not_allowed", "POST", path, signOffOf(month(t, -2), "effective", "Seen."), "")
+	})
+	t.Run("the owner barred by a rule on it", func(t *testing.T) {
+		// As 000555's copy of a rule on the write bars the owner holding
+		// both permissions of the pair.
+		pgtest.Exec(t, `INSERT INTO identity.sod_rule (tenant_id, id, permission_a, permission_b, description, valid_from, created_by)
+			VALUES ($1, gen_random_uuid(), 'grc.control.sign_off', 'grc.control.test', 'Owners apart from testers', current_date, $2)`,
+			e.Tenant.ID, e.Tenant.Human.ID)
+		e.in(t).Problem(403, "identity.sod_conflict", "POST", path, signOffOf(month(t, -2), "effective", "Seen."), "")
+	})
+}
+
 // TestWithdrawSignOff: the owner withdraws a sign-off at its version
 // with a reason; it is kept as withdrawn with who and when, the period
 // is unsigned and is signed off again; the list shows both, the latest

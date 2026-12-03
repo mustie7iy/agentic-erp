@@ -345,9 +345,105 @@ func insertItems(ctx context.Context, tx pgx.Tx, table, column string, tenant, d
 // the document's row and extra further key and value pairs of the item
 // (an order item's delivered and billed quantities), led by a comma.
 func itemsJSON(table, column, doc, extra string) string {
+	return itemsJSONWhere(table, column, doc, extra, "")
+}
+
+// itemsJSONWhere is itemsJSON of the items that also meet where, a
+// condition on the item's row t led by AND, "" for every item (a
+// quotation's items as they stand, standingQuotationItems).
+func itemsJSONWhere(table, column, doc, extra, where string) string {
 	return `coalesce((SELECT json_agg(json_build_object('item_no', t.item_no, 'item_key', t.item_key, 'material_id', t.material_id, 'description', t.description,
 			'quantity', trim_scale(t.quantity)::text, 'unit', t.uom_code, 'unit_price', t.unit_price, 'price_unit', t.price_unit,
 			'price_source', t.price_source, 'conditions', t.conditions, 'net_amount', t.net_amount, 'account_id', t.account_id, 'tax_code', t.tax_code,
 			'tax_jurisdiction', t.tax_jurisdiction` + extra + `) ORDER BY t.item_no)
-		 FROM ` + pgx.Identifier{"sales", table}.Sanitize() + ` t WHERE t.tenant_id = ` + doc + `.tenant_id AND t.` + pgx.Identifier{column}.Sanitize() + ` = ` + doc + `.id), '[]')`
+		 FROM ` + pgx.Identifier{"sales", table}.Sanitize() + ` t WHERE t.tenant_id = ` + doc + `.tenant_id AND t.` + pgx.Identifier{column}.Sanitize() + ` = ` + doc + `.id` + where + `), '[]')`
+}
+
+// keptCheck is the item check a change of a document prices its items
+// with, against doc: the units and materials of the items it keeps
+// (kept) and of the items it adds (added) known.
+func (e *Endpoints) keptCheck(ctx context.Context, tx pgx.Tx, doc document, kept []Item, added []ItemInput) (itemCheck, error) {
+	units := map[string]bool{}
+	if len(added) > 0 {
+		named := make([]string, len(added))
+		for i, it := range added {
+			named[i] = it.Unit
+		}
+		var err error
+		if units, err = knownUnits(ctx, tx, named); err != nil {
+			return itemCheck{}, err
+		}
+	}
+	named := append([]ItemInput(nil), added...)
+	for _, it := range kept {
+		units[it.Unit] = true
+		named = append(named, ItemInput{MaterialID: it.MaterialID})
+	}
+	ms, err := e.itemMaterials(ctx, named)
+	if err != nil {
+		return itemCheck{}, err
+	}
+	return itemCheck{e: e, tx: tx, doc: doc, units: units, materials: ms, accounts: map[uuid.UUID]bool{}, codes: map[string]ledger.TaxCode{}}, nil
+}
+
+// repriceItems writes the quantity and pricing of a document's items a
+// change priced again; table is an item table of the sales schema and
+// column its document's id.
+func repriceItems(ctx context.Context, tx pgx.Tx, table, column string, doc uuid.UUID, items []Item) error {
+	if len(items) == 0 {
+		return nil
+	}
+	n := len(items)
+	nos, quantities, prices, units, nets := make([]int32, n), make([]string, n), make([]money.Minor, n), make([]int32, n), make([]money.Minor, n)
+	sources, conditions := make([]string, n), make([][]Condition, n)
+	for i, it := range items {
+		nos[i], quantities[i], prices[i], units[i], nets[i], sources[i], conditions[i] = it.ItemNo, it.Quantity, it.UnitPrice, it.PriceUnit, it.Net,
+			it.PriceSource, conditionsOf(it)
+	}
+	if _, err := tx.Exec(ctx, `UPDATE `+pgx.Identifier{"sales", table}.Sanitize()+` t SET quantity = x.q::numeric, unit_price = x.p, price_unit = x.pu,
+			net_amount = x.na, price_source = x.ps, conditions = $8::jsonb -> (x.ord::int - 1)
+		FROM unnest($2::int[], $3::text[], $4::bigint[], $5::int[], $6::bigint[], $7::text[]) WITH ORDINALITY AS x(n, q, p, pu, na, ps, ord)
+		WHERE t.`+pgx.Identifier{column}.Sanitize()+` = $1 AND t.item_no = x.n`,
+		doc, nos, quantities, prices, units, nets, sources, conditions); err != nil {
+		return fmt.Errorf("sales: write the changed items of sales.%s %s: %w", table, doc, err)
+	}
+	return nil
+}
+
+// changedRecord is what a change that priced an item again did to it.
+func changedRecord(before, after Item) ItemChange {
+	return ItemChange{ItemNo: after.ItemNo, Kind: ItemChanged, Unit: after.Unit, QuantityBefore: before.Quantity, QuantityAfter: after.Quantity,
+		UnitPriceBefore: before.UnitPrice, UnitPriceAfter: after.UnitPrice, PriceUnitBefore: before.PriceUnit, PriceUnitAfter: after.PriceUnit,
+		NetBefore: before.Net, NetAfter: after.Net}
+}
+
+// removedRecord is what a change that removed an item did to it: nothing
+// is left after it.
+func removedRecord(it Item) ItemChange {
+	return ItemChange{ItemNo: it.ItemNo, Kind: ItemRemoved, Unit: it.Unit, QuantityBefore: it.Quantity, QuantityAfter: "0",
+		UnitPriceBefore: it.UnitPrice, UnitPriceAfter: it.UnitPrice, PriceUnitBefore: it.PriceUnit, PriceUnitAfter: it.PriceUnit, NetBefore: it.Net}
+}
+
+// addedRecord is what a change that added an item did: nothing was there
+// before it.
+func addedRecord(it Item) ItemChange {
+	return ItemChange{ItemNo: it.ItemNo, Kind: ItemAdded, Unit: it.Unit, QuantityBefore: "0", QuantityAfter: it.Quantity,
+		UnitPriceAfter: it.UnitPrice, PriceUnitBefore: it.PriceUnit, PriceUnitAfter: it.PriceUnit, NetAfter: it.Net}
+}
+
+// priceAdded checks and prices the items a change adds to a document as
+// a new document's items are, numbered after highest, the document's
+// highest item number; a refusal names the request's new_items[i]
+// (asNewItem).
+func priceAdded(ctx context.Context, check itemCheck, highest int32, in []ItemInput) ([]Item, error) {
+	added := make([]Item, len(in))
+	for i, input := range in {
+		it, err := check.item(ctx, i, input)
+		if err != nil {
+			return nil, asNewItem(err)
+		}
+		it.ItemNo = highest + int32(i) + 1
+		added[i] = it
+	}
+	return added, nil
 }

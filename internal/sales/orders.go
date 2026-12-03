@@ -74,14 +74,19 @@ type OrderItem struct {
 	// rest (T78f), RejectedQuantity that rest in its unit, RejectionReasonCode
 	// its reason's code and RejectionReason the reason's description then,
 	// all nil while nothing of it is rejected: its Quantity is then what
-	// was delivered of it, and its Net the value of that.
-	RejectedInChange    *int32         `json:"rejected_in_change"`
-	RejectedQuantity    *string        `json:"rejected_quantity"`
-	RejectionReasonCode *string        `json:"rejection_reason_code"`
-	RejectionReason     *string        `json:"rejection_reason"`
-	Deliveries          []ItemDelivery `json:"deliveries"`
-	Billings            []ItemBilling  `json:"billings"`
-	Credits             []ItemCredit   `json:"credits"`
+	// was delivered of it, and its Net the value of that, while the
+	// rejection stands.
+	RejectedInChange    *int32  `json:"rejected_in_change"`
+	RejectedQuantity    *string `json:"rejected_quantity"`
+	RejectionReasonCode *string `json:"rejection_reason_code"`
+	RejectionReason     *string `json:"rejection_reason"`
+	// RejectionWithdrawal is the withdrawal of that rejection (T78g), nil
+	// while none: the item has its quantity and net value of before the
+	// rejection again, and the rejection's fields stay as it made them.
+	RejectionWithdrawal *RejectionWithdrawal `json:"rejection_withdrawal"`
+	Deliveries          []ItemDelivery       `json:"deliveries"`
+	Billings            []ItemBilling        `json:"billings"`
+	Credits             []ItemCredit         `json:"credits"`
 }
 
 // Standing are the order's items that are not removed (T78e): those its
@@ -179,7 +184,10 @@ func orderQuery(extra string) string {
 				'billed_quantity', trim_scale(t.billed_quantity)::text,
 				'returned_quantity', trim_scale(t.returned_quantity)::text, 'removed_in_change', t.removed_in_change,
 				'rejected_in_change', t.rejected_in_change, 'rejected_quantity', trim_scale(t.rejected_quantity)::text,
-				'rejection_reason_code', t.rejection_reason_code, 'rejection_reason', t.rejection_reason`+extra) + `,
+				'rejection_reason_code', t.rejection_reason_code, 'rejection_reason', t.rejection_reason,
+				'rejection_withdrawal', CASE WHEN t.rejection_withdrawn_in_change IS NOT NULL THEN json_build_object('in_change', t.rejection_withdrawn_in_change,
+					'at', t.rejection_withdrawn_at, 'by', t.rejection_withdrawn_by, 'by_name', t.rejection_withdrawn_by_name,
+					'reason', t.rejection_withdrawal_reason) END`+extra) + `,
 		o.capture, o.version, o.created_at, o.created_by, o.updated_at, o.updated_by
 	FROM sales.sales_order o JOIN ref.currency c ON c.code = o.currency`
 }
@@ -418,7 +426,8 @@ func (e *Endpoints) source(ctx context.Context, tx pgx.Tx, in OrderInput) (order
 }
 
 // fromQuotation is the order an accepted quotation gives: its company,
-// customer, currency and items as they were offered, dated the company's
+// customer, currency and items as they were offered and stand after its
+// last revision, numbered from 1 (renumbered; T78a2), dated the company's
 // date today, each item checked again on that date (orderableOn). The
 // quotation is read under its row lock, so two requests for the same
 // quotation's order wait for one another and the second finds the
@@ -453,7 +462,7 @@ func (e *Endpoints) fromQuotation(ctx context.Context, tx pgx.Tx, id uuid.UUID) 
 		return ordered{}, err
 	}
 	return ordered{doc: document{le: le, customer: q.CustomerID, currency: q.Currency, exp: q.Exponent, date: day.Date, zone: day.Zone}, customer: q.CustomerID, customerField: "quotation_id",
-		quotation: &q.ID, items: q.Items, net: q.Net}, nil
+		quotation: &q.ID, items: renumbered(q.Items), net: q.Net}, nil
 }
 
 // orderableOn refuses an order from the quotation dated date one of

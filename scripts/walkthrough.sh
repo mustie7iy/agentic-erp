@@ -703,8 +703,10 @@ latest_pack() {
 
 # The permissions of everyone's day-to-day work: all but administering
 # access and the organisation, activating configuration, the AI policy,
-# releasing payments and deciding approvals, which the approver roles hold.
-STAFF_DENIED=' partner.privacy.block partner.privacy.read_blocked records.privacy.delete identity.access.manage tenancy.org.manage config.change.activate agents.ai_policy.manage agents.model.invoke payments.run.release payments.file.transmit workflow.request.decide sales.order.credit_release sales.customer_sales_data.write shipping.trade_compliance.release '
+# releasing payments and deciding approvals, which the approver roles hold,
+# and the few duties later steps give to roles of their own (signing a
+# control off is a control owner's, step 76).
+STAFF_DENIED=' partner.privacy.block partner.privacy.read_blocked records.privacy.delete identity.access.manage tenancy.org.manage config.change.activate agents.ai_policy.manage agents.model.invoke payments.run.release payments.file.transmit workflow.request.decide sales.order.credit_release sales.customer_sales_data.write shipping.trade_compliance.release grc.control.sign_off '
 
 # grant ROLE_ID PERMISSION... grants a role the permissions.
 grant() {
@@ -7742,6 +7744,9 @@ run_reversed_and_fixed() {
 # finds it among the receipts not yet applied and applies it to the
 # invoice, in full and exactly: one entry clears the receipt and the
 # invoice, the customer has no open item left and nothing waits on 1015.
+# Northwind's account statement for the month (T75p) then shows nothing
+# brought forward, the invoice and the payment's line, both cleared by the
+# payment's entry, and nothing owed at the month's end.
 step_incoming_payment() {
   heading "Step 54 — Incoming payments: a statement credit matched as incoming waits on the bank's incoming account; applied in full to the customer's invoice, one entry clears both"
   local customer=$CUSTOMER invoice=$CUSTOMER_INVOICE item st receipt payment clearing body number reference
@@ -7808,6 +7813,15 @@ step_incoming_payment() {
   say "Northwind has no open item left, and nothing waits on the incoming account:"
   QUIET=1 api 200 '' listOpenItems -p "legal_entity_id=$LE" -p "partner_id=$customer"
   expect "the customer's open items" "$(field '.items | length')" 0
+  say "Ruth reads Northwind's account statement for the month (T75p): nothing brought forward from before the"
+  say "month, the invoice and the payment that cleared it, each naming the payment's entry as its clearing, and"
+  say "nothing owed at its end. The opening balance and the lines add up to the closing balance, in CAD:"
+  api 200 '"statement of \(.customer_number) \(.customer_name), \(.company_code), \(.from) to \(.to)", (.balances[] | "  \(.currency): opening \(.opening.amount), debits \(.debits.amount), credits \(.credits.amount), closing \(.closing.amount), \(.line_count) lines"), (.items[] | "  \(.posting_date) \(.document_type) \(.journal_entry_number): \(.amount.amount) \(.amount.currency), cleared \(.cleared_on // "-") by \(.clearing_journal_entry_number // "-")")' \
+    getCustomerAccountStatement -p "legal_entity_id=$LE" -p "customer_id=$customer" -p "from=${TODAY:0:8}01" -p "to=$TODAY"
+  expect "the statement's balances" "$(field '[.balances[] | "\(.currency) \(.opening.amount) \(.debits.amount) \(.credits.amount) \(.closing.amount) \(.line_count)"] | join(", ")')" \
+    "CAD 0.00 1595.05 -1595.05 0.00 2"
+  expect "the statement's lines" "$(field '[.items[] | "\(.kind) \(.journal_entry_id) \(.amount.amount) \(.open) \(.clearing_journal_entry_id)"] | join(", ")')" \
+    "item $CUSTOMER_INVOICE_ENTRY 1595.05 false $clearing, item $clearing -1595.05 false $clearing"
   QUIET=1 api 200 '' listUnappliedReceipts -p "legal_entity_id=$LE"
   expect "the receipts not yet applied" "$(field '.items | length')" 0
   say "Applying the same receipt again changes nothing: it is no longer open."
@@ -8458,11 +8472,14 @@ step_rfq_award() {
 # raises a requisition from the chair with a quantity: its description,
 # unit, price and supplier are the catalog's, and it is submitted and
 # approved as any other. Read back, its item is sent again as it was
-# read, at the catalog's price; another price is refused (T84d).
+# read, at the catalog's price; another price is refused (T84d). Priya
+# adds the chair's price from tomorrow (T84e): today's price stays, the
+# item shows both periods, a second price from the same day is refused,
+# and Ben's requisition of today takes today's price.
 step_catalog() {
-  heading "Step 61 — Catalog items: two items of a supplier loaded into the company's catalog and found by a search on a word of their description; a retired item is no longer found; a requisition from a catalog item takes its price and supplier"
+  heading "Step 61 — Catalog items: two items of a supplier loaded into the company's catalog and found by a search on a word of their description; a retired item is no longer found; a later price added from tomorrow; a requisition from a catalog item takes its price of the day and supplier"
   as priya
-  local chair desk arm req request expense read tag
+  local chair desk arm req request expense read tag today tomorrow
   say "Priya loads Tyrell's items into Maple's catalog, one at a time: an item key, a description, a unit and one"
   say "price each (ADR-0071). The supplier must be one Maple can order from, as a purchase order's must be."
   api 201 '"catalog item \(.item_key) of \(.supplier_number) \(.supplier_name): \(.description), \(.unit_price.amount) \(.unit_price.currency) per \(.price_unit) \(.unit), \(.status)"' createCatalogItem \
@@ -8483,6 +8500,21 @@ step_catalog() {
   api 200 '"catalog item \(.item_key): \(.status), version \(.version)"' retireCatalogItem -p "id=$arm" -if-match "$ETAG"
   expect "the arm's status" "$(field .status)" retired
   refused 409 procurement.invalid_status retireCatalogItem -p "id=$arm" -if-match "$ETAG"
+  today=$(company_day)
+  tomorrow=$(date_add "$today" 1)
+  say "Tyrell raises the chair's price from tomorrow, $tomorrow. Priya adds the new price with its first day, at the"
+  say "version she read (T84e). Today's price, the one a requisition raised today takes, stays as it was; the item"
+  say "shows its prices over time, the price it was loaded with ending today:"
+  QUIET=1 api 200 '' getCatalogItem -p "id=$chair"
+  api 201 '"catalog item \(.item_key): \(.unit_price.amount) \(.unit_price.currency) on \(.price_date), version \(.version)", (.prices[] | "  from \(.valid_from // "its loading") to \(.valid_to // "further notice"): \(.unit_price.amount) \(.unit_price.currency)")' \
+    addCatalogItemPrice -p "id=$chair" -if-match "$ETAG" -body "{\"valid_from\": \"$tomorrow\", \"unit_price\": {\"amount\": \"480.00\", \"currency\": \"CAD\"}}"
+  expect "the chair's price today" "$(field '"\(.unit_price.amount) \(.unit_price.currency)"')" "450.00 CAD"
+  expect_today "the day it is valid on, Maple's today" "$(field .price_date)" "$today"
+  expect "the chair's prices" "$(field '[.prices[] | "\(.valid_from // "-")..\(.valid_to // "-") \(.unit_price.amount)"] | join(", ")')" \
+    "-..$today 450.00, $tomorrow..- 480.00"
+  say "A second price from the same day is refused: a new price follows the last one, and prices never overlap."
+  refused 409 procurement.catalog_price_overlap addCatalogItemPrice -p "id=$chair" -if-match "$ETAG" \
+    -body "{\"valid_from\": \"$tomorrow\", \"unit_price\": {\"amount\": \"470.00\", \"currency\": \"CAD\"}}"
   as ben
   say "Ben needs furniture for a new colleague. He searches Maple's catalog for a word, whatever its case; the"
   say "search reads item keys and descriptions and returns active items, each with its supplier's number and name:"
@@ -8498,7 +8530,8 @@ step_catalog() {
   accounts
   expense=$(account 6000)
   say "Ben asks for two of the chairs. He names the catalog item, a quantity and the account to charge; the"
-  say "description, the unit, the price and the supplier are the catalog's (ADR-0071 §6, T84b):"
+  say "description, the unit, the price and the supplier are the catalog's (ADR-0071 §6, T84b), the price the one"
+  say "valid on the requisition's date, today's 450.00 and not tomorrow's 480.00 (T84e):"
   api 201 '"requisition \(.document_number): \(.status), \(.total_amount.amount) \(.total_amount.currency)", (.items[] | "  item \(.item_no): \(.quantity.value) \(.quantity.unit) of \(.item_key) \(.description) at \(.unit_price.amount) \(.unit_price.currency)")' createRequisition \
     -body "{\"legal_entity_id\": \"$LE\", \"currency\": \"CAD\", \"items\": [{\"catalog_item_id\": \"$chair\", \"quantity\": {\"value\": \"2\", \"unit\": \"EA\"}, \"account_id\": \"$expense\"}]}"
   req=$(field .id)
@@ -8543,11 +8576,14 @@ step_catalog() {
 # representative, makes a quotation to the customer of step_customer,
 # valid for thirty days, and reads it back with each item's value and its
 # net value; an input tax code and an unknown unit are refused naming the
-# item's own field; she records that Northwind accepted it, once. Nothing
-# is posted. QUOTATION is the accepted quotation for later steps.
+# item's own field; she records that Northwind accepted it, once. T78a2
+# (ADR-0067, As built T78a2): she revises a second, open quotation, an
+# item's quantity and its validity, kept as revision 2 with its values
+# before and after; the accepted quotation is not revised. Nothing is
+# posted. QUOTATION is the accepted quotation for later steps.
 step_quotation() {
-  heading "Step 62 — Quotations: a quotation to a customer created with its items priced net of tax, read back with its net value; the customer's acceptance recorded once; nothing posted"
-  local customer=$CUSTOMER sales until before item1 item2 quotation number open
+  heading "Step 62 — Quotations: a quotation to a customer created with its items priced net of tax, read back with its net value; the customer's acceptance recorded once; an open quotation revised, revision 2 kept with before and after; nothing posted"
+  local customer=$CUSTOMER sales until before item1 item2 quotation number open second later
   as ada
   say "Ada adds Sally, the sales representative, to the team:"
   person sally "Sally Sales" finance_staff
@@ -8595,6 +8631,29 @@ step_quotation() {
   refused 409 sales.invalid_status declineQuotation -p "id=$quotation" -if-match "$ETAG"
   QUIET=1 api 200 '' listQuotations -p "customer_id=$customer" -p status=accepted
   expect "the customer's accepted quotations" "$(field '[.items[].document_number] | join(" ")')" "$number"
+  say "Northwind asks for a second price, for 40 brackets more, and before answering asks for 60 and a week more"
+  say "to decide. Sally revises the open quotation at the version she read (T78a2): the item is priced again on the"
+  say "quotation's own date, and the revision is kept as revision 2 with what it changed, before and after."
+  api 201 '"quotation \(.document_number): \(.status), revision \(.revision), valid until \(.valid_until), net \(.net_amount.amount) \(.net_amount.currency)"' \
+    createQuotation -body "{\"legal_entity_id\": \"$LE\", \"customer_id\": \"$customer\", \"valid_until\": \"$until\", \"currency\": \"CAD\", \"items\": [${item1/\"120\"/\"40\"}]}"
+  second=$(field .id)
+  later=$(jq -rn --arg d "$until" '$d | strptime("%Y-%m-%d") | mktime + 7 * 86400 | strftime("%Y-%m-%d")')
+  api 200 '"quotation \(.document_number): \(.status), revision \(.revision), version \(.version), valid until \(.valid_until), net \(.net_amount.amount) \(.net_amount.currency)"' \
+    changeQuotation -p "id=$second" -if-match "$ETAG" \
+    -body "{\"reason\": \"Northwind asks for 60 brackets and a week more.\", \"valid_until\": \"$later\", \"items\": [{\"item_no\": 1, \"quantity\": {\"value\": \"60\", \"unit\": \"EA\"}}]}"
+  expect "the revised quotation" "$(field '"\(.status) \(.revision) \(.version) \(.valid_until) \(.net_amount.amount)"')" "open 2 2 $later 750.00"
+  api 200 '.items[] | "  revision \(.revision) by \(.created_by_name), \(.reason): net \(.net_amount_before.amount) to \(.net_amount_after.amount), valid until \(.valid_until_before) to \(.valid_until_after)", (.items[] | "    item \(.item_no) \(.change): \(.quantity_before.value) to \(.quantity_after.value) \(.quantity_after.unit), \(.net_amount_before.amount) to \(.net_amount_after.amount)")' \
+    listQuotationRevisions -p "id=$second"
+  expect "revision 2, before and after" \
+    "$(field '.items[] | "\(.revision) \(.valid_until_before) \(.valid_until_after); " + (.items[] | "\(.item_no) \(.change) \(.quantity_before.value) \(.quantity_after.value) \(.net_amount_before.amount) \(.net_amount_after.amount)")')" \
+    "2 $until $later; 1 changed 40 60 500.00 750.00"
+  expect "the revision names who made it" "$(field '.items[0] | .created_by_name != null and .created_by_name != ""')" "true"
+  say "The quotation Northwind accepted is not revised any more:"
+  QUIET=1 api 200 '' getQuotation -p "id=$quotation"
+  refused 409 sales.invalid_status changeQuotation -p "id=$quotation" -if-match "$ETAG" \
+    -body "{\"items\": [{\"item_no\": 1, \"quantity\": {\"value\": \"150\", \"unit\": \"EA\"}}]}"
+  QUIET=1 api 200 '' getQuotation -p "id=$quotation"
+  expect "the accepted quotation, as it was" "$(field '"\(.status) \(.revision) \(.version) \(.net_amount.amount)"')" "accepted 1 2 1737.53"
   QUOTATION=$quotation
   say "A quotation posts nothing: Northwind's open items are as they were."
   QUIET=1 api 200 '' listOpenItems -p "legal_entity_id=$LE" -p "partner_id=$customer"
@@ -9352,15 +9411,18 @@ step_scheduling_agreement() {
 # refused. She tests it on step 6's payment run, records the test as
 # passed with a note of the evidence and reads the library with the
 # control's last test; a test dated after today is refused, and a test is
-# never changed. Tara, its owner, signs the control off for its current
-# month (T98d, ADR-0078 §14); Olive's sign-off is refused, as is a second
-# one of the month; Tara withdraws hers with a reason and signs the month
-# off again, with exceptions, and the library shows the control signed
-# off with its latest sign-off. CONTROL is the control, for
-# step_control_matrix.
+# never changed. Signing off takes grc.control.sign_off (T98e, product
+# owner 2026-12-01), which finance_staff does not hold: Tara, PAY-01's
+# owner, is refused with the library's write alone; Ada creates the
+# control owner's role and gives it to Tara and Tom. Tom, who is not the
+# owner, is refused; Tara signs the control off for its current month
+# (T98d, ADR-0078 §14); a second sign-off of the month is refused; Tara
+# withdraws hers with a reason and signs the month off again, with
+# exceptions, and the library shows the control signed off with its
+# latest sign-off. CONTROL is the control, for step_control_matrix.
 step_controls() {
-  heading "Step 76 — Controls: a control on payment release recorded in the control library, tested as passed with a note of the evidence, signed off by its owner for the month, and the library read with its last test and sign-off"
-  local owner tag test later note period first stag second
+  heading "Step 76 — Controls: a control on payment release recorded in the control library, tested as passed with a note of the evidence, signed off by its owner for the month under the sign-off's own permission, and the library read with its last test and sign-off"
+  local owner tag test later note period first stag second role tom
   as ada
   say "Ada adds Olive, the compliance officer, to the team:"
   person olive "Olive Compliance Officer" finance_staff
@@ -9410,7 +9472,22 @@ step_controls() {
   api 200 '"control \(.code), performed \(.frequency): current period \(.current_period), signed off \(.current_period_signed_off)"' getControl -p "id=$CONTROL"
   period=$(field .current_period)
   expect "the control's current period, unsigned" "$(field '"\(.current_period_signed_off) \(has("last_sign_off"))"')" "false false"
-  say "Only the owner signs a control off. Olive, who is not the owner, is refused:"
+  say "Signing off takes its own permission, grc.control.sign_off (product owner, 2026-12-01), which finance_staff"
+  say "does not hold: the library's write does not sign. Tara, the owner, holds the write through finance_staff and is refused:"
+  as tara
+  refused 403 identity.permission_missing createControlSignOff -p "id=$CONTROL" \
+    -body "{\"period\": \"$period\", \"conclusion\": \"effective\", \"comment\": \"Every run released by another person.\"}"
+  as ada
+  say "Ada creates the control owner's role and gives it to Tara and Tom, who own Maple's treasury controls:"
+  api 201 '"role \(.code), \(.name)"' createRole -body '{"code": "control_owner", "name": "Control owner"}'
+  role=$(field .id)
+  grant "$role" grc.control.sign_off
+  tom=$(awk -F'\t' '$2 == "Tom Treasurer" { print $1 }' "$WORK/names")
+  [ -n "$tom" ] || fail "step 1's Tom is not there"
+  QUIET=1 api 201 '' createRoleAssignment -body "{\"principal_id\": \"$tom\", \"role_id\": \"$role\"}"
+  QUIET=1 api 201 '' createRoleAssignment -body "{\"principal_id\": \"$owner\", \"role_id\": \"$role\"}"
+  as tom
+  say "The permission is not enough: only the control's owner signs it off. Tom, who is not PAY-01's owner, is refused:"
   refused 403 grc.not_control_owner createControlSignOff -p "id=$CONTROL" \
     -body "{\"period\": \"$period\", \"conclusion\": \"effective\", \"comment\": \"Not mine to sign.\"}"
   as tara
@@ -9564,9 +9641,13 @@ step_control_matrix() {
 # kept with who rated and when, and the risk's score is the latest
 # rating's. A second risk, scored higher, lists first; it is closed with
 # a reason, and the register of open risks shows the first with its
-# score.
+# score. T98f (ADR-0078 §15): the ratings so far are inherent, before the
+# controls; Tara rates each risk after its controls too (residual), a
+# residual rating above the inherent one is refused, and the register
+# ordered by residual score lists the first risk first, the second's
+# residual being lower though its inherent score is higher.
 step_risks() {
-  heading "Step 89 — The risk register: a risk of duplicate payments recorded with the control that mitigates it, rated 2 by 4, rated again 1 by 4, and listed by its score"
+  heading "Step 89 — The risk register: a risk of duplicate payments recorded with the control that mitigates it, rated 2 by 4, rated again 1 by 4, rated after its control, and listed by its inherent and residual scores"
   local owner risk other tag
   [ -n "${CONTROL:-}" ] || fail "step 76's control is not there"
   owner=$(awk -F'\t' '$2 == "Tara Treasury Manager" { print $1 }' "$WORK/names")
@@ -9600,13 +9681,32 @@ step_risks() {
   say "She records a second risk, a supplier's bank details changed by a fraudster, rated higher, 3 by 5. The register"
   say "lists the risks by score, the highest first:"
   QUIET=1 api 201 '' createRisk -body "{\"title\": \"Supplier bank details changed by fraud\", \"category\": \"Payments\", \"owner_id\": \"$owner\", \"likelihood\": 3, \"impact\": 5}"
-  other=$(field .id) tag=$ETAG
+  other=$(field .id)
   api 200 '.items[] | "  \(.score) \(.title) (\(.category)), owned by \(.owner_name), \(.status)"' listRisks
   expect "the register by score" "$(field '[.items[] | "\(.id) \(.score)"] | join(", ")')" "$other 15, $risk 4"
+  say "Each rating so far is inherent: the risk before its controls. Tara rates each risk after them too, its residual"
+  say "rating, on the same scale. With PAY-01 in place, a duplicate payment would still be found before it is paid:"
+  say "likelihood 1, impact 3. The bank details change is covered by the vendor master's approval: likelihood 1, impact 2."
+  api 201 '"residual rating of the risk: likelihood \(.likelihood), impact \(.impact), score \(.score), \(.kind)"' \
+    createRiskRating -p "id=$risk" -body '{"kind": "residual", "likelihood": 1, "impact": 3}'
+  expect "the residual rating" "$(field '"\(.kind) \(.score) \(.rated_by)"')" "residual 3 $owner"
+  QUIET=1 api 201 '' createRiskRating -p "id=$other" -body '{"kind": "residual", "likelihood": 1, "impact": 2}'
+  say "Controls lower a risk and never raise it: a residual rating above the inherent one is refused."
+  refused 422 grc.residual_above_inherent createRiskRating -p "id=$risk" -body '{"kind": "residual", "likelihood": 2, "impact": 3}'
+  api 200 '"risk \(.title): inherent \(.likelihood) by \(.impact), score \(.score); residual \(.residual_likelihood) by \(.residual_impact), score \(.residual_score), version \(.version)"' \
+    getRisk -p "id=$risk"
+  expect "the risk with both ratings" "$(field '"\(.score) \(.residual_score) \(.residual_rated_by_name) \(.version)"')" "4 3 Tara Treasury Manager 3"
+  say "Ordered by residual score, the risk of duplicate payments comes first: what is left after the controls."
+  api 200 '.items[] | "  residual \(.residual_score), inherent \(.score): \(.title)"' listRisks -p "order_by=residual_score desc"
+  expect "the register by residual score" "$(field '[.items[] | "\(.id) \(.residual_score) \(.score)"] | join(", ")')" "$risk 3 4, $other 2 15"
+  QUIET=1 api 200 '' listRisks -p residual_score_min=3
+  expect "the risks of a residual score of 3 or more" "$(field '[.items[].id] | join(" ")')" "$risk"
+  QUIET=1 api 200 '' getRisk -p "id=$other"
+  tag=$ETAG
   say "The bank details change is covered by the vendor master's approval, so she closes that risk with the reason:"
   api 200 '"risk \(.title): \(.status), \(.close_reason)"' closeRisk -p "id=$other" -if-match "$tag" \
     -body '{"reason": "Bank details changes need the vendor master approver; no fraud in four quarters."}'
-  expect "the closed risk" "$(field '"\(.status) \(.closed_by_name) \(.version)"')" "closed Tara Treasury Manager 2"
+  expect "the closed risk" "$(field '"\(.status) \(.closed_by_name) \(.version)"')" "closed Tara Treasury Manager 3"
   refused 409 grc.risk_closed createRiskRating -p "id=$other" -body '{"likelihood": 1, "impact": 1}'
   say "The open risks of the register, with their scores:"
   api 200 '.items[] | "  \(.score) \(.title), mitigated by \([.controls[].code] | join(", "))"' listRisks -p status=open -p category=Payments
@@ -9614,7 +9714,7 @@ step_risks() {
   QUIET=1 api 200 '' listRisks -p "control_id=$CONTROL"
   expect "the risks the control mitigates" "$(field '[.items[].id] | join(" ")')" "$risk"
   QUIET=1 api 200 '' listAuditEvents -p object_type=grc.risk -p "object_id=$risk"
-  expect "the risk's audit trail" "$(field '[.items[].action] | sort | join(" ")')" "grc.risk.create grc.risk.rate"
+  expect "the risk's audit trail" "$(field '[.items[].action] | sort | join(" ")')" "grc.risk.create grc.risk.rate grc.risk.rate"
   passed
 }
 
@@ -13427,8 +13527,8 @@ step_risk_agent() {
      turns: [
       {tool: "listControlTests", input: {id: $control}},
       {tool: "listRecommendations", input: {object_type: "control"}},
-      {tool: "createRecommendation", input: {body: ($on + {content: "Rate: likelihood 1, impact 4\nAs rated."})}},
-      {tool: "createRecommendation", input: {body: ($on + {content: "Rate: likelihood 2, impact 4\nPAY-01, the one control that mitigates the risk, failed its last test (control test \($test)): the rule that is to enforce it is not in force, so a duplicate payment is more likely than rated. The impact is as rated."})}},
+      {tool: "createRecommendation", input: {body: ($on + {content: "Rate inherent: likelihood 1, impact 4\nAs rated."})}},
+      {tool: "createRecommendation", input: {body: ($on + {content: "Rate inherent: likelihood 2, impact 4\nPAY-01, the one control that mitigates the risk, failed its last test (control test \($test)): the rule that is to enforce it is not in force, so a duplicate payment is more likely than rated. The impact is as rated."})}},
       {tool: "createRecommendation", input: {body: {session_id: "{{session}}", object_type: "tenant", object_id: $tenant, kind: "new_risk",
         content: "New risk: Payment runs released by whoever manages the organisation\nCategory: Payments\nThe control monitoring agent found that the rule keeping whoever manages the organisation from releasing payment runs is not in force (recommendation \($exception)), and no risk of the register covers it."}}},
       {final: "Recommended rating the risk of duplicate payments again and a new risk; the risk owner decides."}]}' >"$WORK/model-script.json"
@@ -13444,7 +13544,7 @@ step_risk_agent() {
   printf '%s\n' "$got" | sed 's/^/     /'
   session=$(printf '%s\n' "$got" | sed -nE '1s/^Session ([0-9a-f-]{36}): .*/\1/p')
   expect "what the agent made" "$(printf '%s\n' "$got" | sed -nE '1s/^Session [0-9a-f-]{36}: //p')" "recommendations made 2, refused 1."
-  rec=$(printf '%s\n' "$got" | sed -nE "s/^  recommendation ([0-9a-f-]{36}): rate_again on risk $risk \\(Duplicate payments to suppliers\\): Rate: likelihood 2, impact 4\$/\\1/p")
+  rec=$(printf '%s\n' "$got" | sed -nE "s/^  recommendation ([0-9a-f-]{36}): rate_again on risk $risk \\(Duplicate payments to suppliers\\): Rate inherent: likelihood 2, impact 4\$/\\1/p")
   [ -n "$rec" ] || fail "erp agent risk printed no rate_again on the risk of duplicate payments"
   newrisk=$(printf '%s\n' "$got" | sed -nE "s/^  recommendation ([0-9a-f-]{36}): new_risk on tenant $tenant \\(the tenant\\): New risk: Payment runs released by whoever manages the organisation\$/\\1/p")
   [ -n "$newrisk" ] || fail "erp agent risk printed no new_risk on the tenant"
@@ -13465,7 +13565,7 @@ step_risk_agent() {
   api 200 '"  recommendation \(.outcome) by a person"' decideRecommendation -p "id=$rec" -if-match "$ETAG" \
     -body '{"outcome": "accepted", "comment": "Until the rule is in force, duplicates are more likely."}'
   QUIET=1 api 200 '' getRisk -p "id=$risk"
-  expect "the risk after the acceptance, as it was" "$(field '"\(.likelihood) \(.impact) \(.version)"')" "1 4 2"
+  expect "the risk after the acceptance, as it was" "$(field '"\(.likelihood) \(.impact) \(.version)"')" "1 4 3"
   api 201 '"  rating of the risk: likelihood \(.likelihood), impact \(.impact), score \(.score), by \(.rated_by_name)"' \
     createRiskRating -p "id=$risk" -body '{"likelihood": 2, "impact": 4}'
   expect "her rating" "$(field '"\(.likelihood) \(.impact) \(.score)"')" "2 4 8"
@@ -14677,9 +14777,11 @@ step_revenue_follows_order() {
 # the anchors' rest for one of them: the item keeps the 80 at 40.00, the
 # order is complete at 1360.00 and takes no more anchors; the contract
 # follows; Ruth's billing document bills what was delivered, and nothing
-# is left to bill.
+# is left to bill. T78g (ADR-0067, As built T78g): Sally withdraws the
+# rejection; the anchors' 120 at 60.00 are back, the order is open again,
+# and a second withdrawal is refused.
 step_sales_order_items() {
-  heading "Step 121 — Sales order items added and removed, the payment term changed: one change adds an item, removes one with nothing delivered and changes the term; the removed item kept, out of the order's value, and not delivered; the revenue contract following; an item delivered in part has its rest rejected with a reason, the order complete and nothing left to bill beyond what was delivered"
+  heading "Step 121 — Sales order items added and removed, the payment term changed: one change adds an item, removes one with nothing delivered and changes the term; the removed item kept, out of the order's value, and not delivered; the revenue contract following; an item delivered in part has its rest rejected with a reason, the order complete and nothing left to bill beyond what was delivered; the rejection withdrawn, the item's quantity and value back, a second withdrawal refused"
   local order=$REVENUE_FOLLOWED_ORDER contract=$REVENUE_FOLLOWED_CONTRACT sales item day i
   [ -n "$order" ] || fail "step 120's order is not there"
   as sally
@@ -14786,6 +14888,36 @@ rejected_rest() {
     createBillingDocument -body "{\"sales_order_id\": \"$order\"}"
   expect "the billing document" "$(field '"\(.net_amount.amount) " + ([.items[] | "\(.quantity.value)=\(.net_amount.amount)"] | join(" "))')" "1360.00 120=1320.00 80=40.00"
   refused 422 sales.nothing_to_bill createBillingDocument -body "{\"sales_order_id\": \"$order\"}"
+  rejection_withdrawn "$order"
+}
+
+# rejection_withdrawn ORDER is T78g, part of step 121: Northwind wants the
+# last 40 anchors after all; Sally withdraws the rejection of their rest
+# with a reason: the item has its 120 at 60.00 again, from the change that
+# rejected the rest, the order 1380.00 and no longer complete; the
+# rejection stays on the item, marked withdrawn; the change is kept as
+# the rejection withdrawn; a second withdrawal is refused.
+rejection_withdrawn() {
+  local order=$1
+  as sally
+  say "Northwind wants the last 40 anchors after all. Sally withdraws the rejection with a reason (SAP's VA02, the reason"
+  say "for rejection cleared, from memory): the item has its 120 at 60.00 again, the figures the rejecting change kept as"
+  say "before, and the order is open again at 1380.00; the rejection stays on the item, marked withdrawn:"
+  QUIET=1 api 200 '' getSalesOrder -p "id=$order"
+  api 200 '"sales order \(.document_number): change \(.changes), net \(.net_amount.amount), complete \(.complete)", (.items[] | select(.item_no == 3) | "  item \(.item_no) \(.description): \(.quantity.value) \(.quantity.unit) = \(.net_amount.amount); \(.rejected_quantity.value) rejected in change \(.rejected_in_change), withdrawn in change \(.rejection_withdrawn_in_change) by \(.rejection_withdrawn_by_name): \(.rejection_withdrawal_reason)")' \
+    withdrawSalesOrderItemRejection -p "id=$order" -if-match "$ETAG" -body '{"item_no": 3, "reason": "Northwind takes the last 40 anchors after all"}'
+  expect "the order with the anchors' rejection withdrawn" \
+    "$(field '"\(.changes) \(.net_amount.amount) \(.complete) " + ([.items[] | select(.item_no == 3) | "\(.quantity.value) \(.net_amount.amount) \(.rejected_quantity.value)/\(.rejected_in_change)/\(.rejection_withdrawn_in_change)"] | join(" "))')" \
+    "5 1380.00 false 120 60.00 40/4/5"
+  say "The change is kept as the rejection withdrawn, with the anchors' quantity and value before and after:"
+  api 200 '.items[-1] | "  change \(.change_no): \(.reason)", (.items[] | "    item \(.item_no) \(.change): \(.quantity_before.value) > \(.quantity_after.value), \(.net_amount_before.amount) > \(.net_amount_after.amount)")' \
+    listSalesOrderChanges -p "id=$order"
+  expect "the change's item" "$(field '[.items[-1].items[] | "\(.item_no) \(.change) \(.quantity_before.value)>\(.quantity_after.value) \(.net_amount_before.amount)>\(.net_amount_after.amount)"] | join(", ")')" \
+    "3 rejection_withdrawn 80>120 40.00>60.00"
+  say "A rejection is withdrawn once:"
+  QUIET=1 api 200 '' getSalesOrder -p "id=$order"
+  refused 422 sales.order_item_rejection_withdrawn withdrawSalesOrderItemRejection -p "id=$order" -if-match "$ETAG" \
+    -body '{"item_no": 3, "reason": "Northwind takes them again"}'
 }
 
 # material_request MATERIAL is the approval request of the material's

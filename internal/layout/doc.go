@@ -8,5 +8,6 @@
 // must run in every lane: TestPageScopes, that a page token's scope is
 // built from values and not pointers (04 §4.5), and TestNoSharedProblems,
 // which refuses a package-level variable holding a *problem.Problem
-// (review:T53f4).
+// (review:T53f4), and TestNoPipedInstallers, which refuses a download
+// piped into a shell in the workflows, scripts and Makefile (PO 2026-12-02).
 package layout
