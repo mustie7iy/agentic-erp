@@ -24,6 +24,13 @@ import (
 // its own.
 func customerSetup(t *testing.T) env {
 	t.Helper()
+	return customerSetupWith(t, func(*config.Config) {})
+}
+
+// customerSetupWith is customerSetup with the configuration as configure
+// leaves it and the further permissions.
+func customerSetupWith(t *testing.T, configure func(*config.Config), more ...string) env {
+	t.Helper()
 	f := fixture.NewWith(t, nil, func(doc *config.Config) {
 		for _, code := range []string{"1000", "2000"} {
 			co := doc.Company(code)
@@ -31,7 +38,8 @@ func customerSetup(t *testing.T) env {
 				CustomerReconciliation: true})
 		}
 		doc.Pricing.PriceGroups = []config.PriceGroup{{Code: "01", Name: "Wholesale"}, {Code: "02", Name: "Retail"}}
-	}, append(slices.Clone(perms), "partner.supplier.read", "sales.customer_sales_data.read")...)
+		configure(doc)
+	}, append(append(slices.Clone(perms), "partner.supplier.read", "sales.customer_sales_data.read"), more...)...)
 	dir := t.TempDir()
 	f.API = apitest.NewWith(t, func(c *app.Config) { c.ExtractDir = dir })
 	return env{Env: f, dir: dir}
