@@ -44,7 +44,11 @@ SELECT platform.secure_table('procurement.rfq_award_withdrawal'::regclass);
 -- this document with this reason, the quotation is its awarded one, and
 -- the document is already cancelled (the application cancels it first,
 -- in the same transaction). The RFQ is read FOR SHARE, so the award does
--- not change beside it.
+-- not change beside it. It does not check that the RFQ is published again
+-- in the same transaction: a withdrawal without that leaves the RFQ
+-- awarded to a cancelled document, a state the previous version already
+-- reaches (a draft contract the buyer cancelled under its award), and a
+-- second withdrawal of that award is refused (rfq_award_withdrawal_*_once).
 CREATE FUNCTION procurement.check_rfq_award_withdrawal() RETURNS trigger
 LANGUAGE plpgsql AS $$
 BEGIN

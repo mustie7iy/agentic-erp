@@ -7508,8 +7508,9 @@ erDiagram
   line at a location moves the unit between stock and transit, only a
   643, 101 or 102; `inventory.movement_serial.transit_document_id`: the
   goods issue whose transit a line takes the unit out of, or a 102 via
-  transit puts it back into, named there and nowhere else
-  (`movement_serial_of_movement`, which no longer refuses a line in
+  transit puts it back into (the one the 101 it reverses named), named
+  there and nowhere else (`movement_serial_of_movement`, which no longer
+  refuses a line in
   transit). `movement_serial_moves`: a line in transit puts the unit in
   transit by its own document (a receipt, refused in stock,
   `serial_in_stock_once`, or in transit, `serial_held_in_transit`, 409

@@ -211,7 +211,13 @@ func (e *Endpoints) withdrawAward(ctx context.Context, id uuid.UUID, ifMatch fun
 // ordered (by the award's order, now cancelled) back to in sourcing,
 // read under its row lock: the RFQ sources it again. Audited as
 // procurement.requisition.in_sourcing, without a requisition event, as
-// when the RFQ was created from it (T82e): RfqChanged names it.
+// when the RFQ was created from it (T82e): RfqChanged names it. It does
+// not check that the requisition is ordered, because it cannot be
+// otherwise: an RFQ from a requisition is awarded only to an order naming
+// it (rfq_award_of_quotation), whose creation moved it from in sourcing
+// to ordered (createOrder), and only that order's cancellation outside a
+// withdrawal (unsourced) moves it on, which leaves the RFQ
+// order_cancelled, an award lockAwardDocument refuses to withdraw.
 func (e *Endpoints) resourced(ctx context.Context, tx pgx.Tx, p reqctx.Principal, r RFQ) error {
 	if r.RequisitionID == nil {
 		return nil

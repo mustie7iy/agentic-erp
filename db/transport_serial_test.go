@@ -79,7 +79,8 @@ func (s transitScene) issued643() []stmt {
 // transit issues a unit from its location into transit; a unit in transit
 // is received by no other movement, issued by none, and taken out of
 // transit only once, by a line naming the goods issue it is in transit by
-// (a 102 via transit names the one it puts it back in transit by), and a
+// (a 102 via transit names the one it puts it back in transit by: the
+// one the 101 it reverses took the unit out of), and a
 // goods issue is named nowhere else; via transit is refused on a line in
 // transit and on another movement type; a serial number is written out of
 // transit, and the application does not move it there.
@@ -146,6 +147,11 @@ func TestTransitSerialRules(t *testing.T) {
 			return append(s.issued643(), s.ordered(third, "MD3", "101", nil), s.line(third, 1, "1", s.other, false), s.movedFrom(third, 1, s.a1, true, s.second),
 				s.ordered(fourth, "MD4", "102", &third), s.line(fourth, 1, "-1", s.other, false), s.movedFrom(fourth, 1, s.a1, true, s.second))
 		}, ""},
+		{"a 102 naming another goods issue than the reversed 101's", func(s transitScene) []stmt {
+			fourth := id()
+			return append(s.issued643(), s.ordered(third, "MD3", "101", nil), s.line(third, 1, "1", s.other, false), s.movedFrom(third, 1, s.a1, true, s.second),
+				s.ordered(fourth, "MD4", "102", &third), s.line(fourth, 1, "-1", s.other, false), s.movedFrom(fourth, 1, s.a1, true, id()))
+		}, "movement_serial_of_movement"},
 		{"a 102 via transit naming no goods issue", func(s transitScene) []stmt {
 			fourth := id()
 			return append(s.issued643(), s.ordered(third, "MD3", "101", nil), s.line(third, 1, "1", s.other, false), s.movedFrom(third, 1, s.a1, true, s.second),

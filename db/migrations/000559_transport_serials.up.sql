@@ -59,7 +59,10 @@ ALTER TABLE inventory.movement_serial ADD COLUMN via_transit boolean NOT NULL DE
 -- likewise, or issues it into transit, by its own document (643) or by
 -- the goods issue it names (102). The movement is of its material, via
 -- transit only a 643, 101 or 102 at a storage location, and a goods
--- issue is named exactly where it is used.
+-- issue is named exactly where it is used; a 102 names the one whose
+-- transit the receipt it reverses took the unit out of, so the unit goes
+-- back in transit by its own goods issue (and a receipt naming that one
+-- alone takes it out again).
 CREATE OR REPLACE FUNCTION inventory.movement_serial_moves() RETURNS trigger
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
 DECLARE
@@ -67,12 +70,16 @@ DECLARE
   refused text;
   outof boolean;
 BEGIN
-  SELECT m.material_id, m.plant_id, m.storage_location_id, m.quantity, m.in_transit, d.legal_entity_id, d.movement_type INTO mv
+  SELECT m.material_id, m.plant_id, m.storage_location_id, m.quantity, m.in_transit, d.legal_entity_id, d.movement_type, d.reversal_of_id INTO mv
   FROM inventory.movement m JOIN inventory.material_document d ON d.tenant_id = m.tenant_id AND d.id = m.material_document_id
   WHERE m.tenant_id = NEW.tenant_id AND m.material_document_id = NEW.material_document_id AND m.line_no = NEW.line_no;
   outof := (mv.quantity < 0 AND mv.in_transit) OR (mv.quantity > 0 AND NEW.via_transit);
   IF mv.material_id <> NEW.material_id OR (NEW.via_transit AND (mv.in_transit OR mv.movement_type NOT IN ('643', '101', '102')))
-     OR (NEW.transit_document_id IS NOT NULL) <> (outof OR (NEW.via_transit AND mv.quantity < 0 AND mv.movement_type = '102')) THEN
+     OR (NEW.transit_document_id IS NOT NULL) <> (outof OR (NEW.via_transit AND mv.quantity < 0 AND mv.movement_type = '102'))
+     OR (NEW.via_transit AND mv.quantity < 0 AND mv.movement_type = '102' AND NOT EXISTS (
+       SELECT FROM inventory.movement_serial r
+       WHERE r.tenant_id = NEW.tenant_id AND r.material_document_id = mv.reversal_of_id AND r.serial_id = NEW.serial_id AND r.via_transit
+         AND r.transit_document_id = NEW.transit_document_id)) THEN
     RAISE EXCEPTION 'a serial number is moved by a movement of its material, via transit only by a 643, 101 or 102 at a storage location, naming the goods issue whose transit it leaves or, reversed, reenters'
       USING ERRCODE = 'check_violation', CONSTRAINT = 'movement_serial_of_movement';
   END IF;
