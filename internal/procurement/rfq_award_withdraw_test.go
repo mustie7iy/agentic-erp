@@ -168,6 +168,14 @@ func TestWithdrawAwardToOrder(t *testing.T) {
 	if got := mustGet(t, e.env, "/v1/requisitions/"+req); got["status"] != "ordered" {
 		t.Errorf("requisition awarded again: got %v, want ordered", got["status"])
 	}
+	twice, _ := e.Must(200, "POST", path+":withdrawAward", withdrawal("The budget moved"), "*")
+	var orders []string
+	for _, it := range apitest.List(t, twice, "withdrawn_awards") {
+		orders = append(orders, fmt.Sprint(it.(map[string]any)["purchase_order_id"]))
+	}
+	if got, want := strings.Join(orders, " "), fmt.Sprintf("%v %v", awarded["purchase_order_id"], again["purchase_order_id"]); got != want {
+		t.Errorf("withdrawn twice, the awards' orders: got %s, want %s, both in the order withdrawn", got, want)
+	}
 }
 
 // awardedToOrderIn awards sourcedQuoted's RFQ at path to Tyrell's
