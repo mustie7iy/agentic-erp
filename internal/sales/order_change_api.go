@@ -52,6 +52,21 @@ func (e *Endpoints) ChangeSalesOrder(ctx context.Context, req *gen.SalesOrderCha
 	return &gen.CancelSalesOrderOKHeaders{ETag: gen.NewOptString(etag.Format(o.Version)), Response: out}, nil
 }
 
+// WithdrawSalesOrderItemRejection implements POST
+// /v1/sales-orders/{id}:withdrawItemRejection (T78g).
+func (e *Endpoints) WithdrawSalesOrderItemRejection(ctx context.Context, req *gen.SalesOrderRejectionWithdrawal,
+	params gen.WithdrawSalesOrderItemRejectionParams) (gen.WithdrawSalesOrderItemRejectionRes, error) {
+	o, err := e.WithdrawRejection(ctx, params.ID, etag.IfMatch(params.IfMatch), req.ItemNo, req.Reason)
+	if err != nil {
+		return nil, err
+	}
+	out, err := e.orderAnswer(ctx, o)
+	if err != nil {
+		return nil, err
+	}
+	return &gen.CancelSalesOrderOKHeaders{ETag: gen.NewOptString(etag.Format(o.Version)), Response: out}, nil
+}
+
 // CancelSalesOrder implements POST /v1/sales-orders/{id}:cancel.
 func (e *Endpoints) CancelSalesOrder(ctx context.Context, req *gen.ReasonInput, params gen.CancelSalesOrderParams) (gen.CancelSalesOrderRes, error) {
 	o, err := e.CancelOrder(ctx, params.ID, etag.IfMatch(params.IfMatch), req.Reason)

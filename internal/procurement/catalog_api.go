@@ -18,12 +18,18 @@ import (
 )
 
 // catalogItemToAPI is a catalog item with its supplier's number and name
-// beside the id (ADR-0071 §3), as a payment shows its supplier's.
+// beside the id (ADR-0071 §3), as a payment shows its supplier's, and its
+// prices with the one valid on the day it was priced on (T84e).
 func catalogItemToAPI(c CatalogItem, names map[uuid.UUID]partner.Named) gen.CatalogItem {
+	prices := make([]gen.CatalogItemPrice, len(c.Prices))
+	for i, p := range c.Prices {
+		prices[i] = gen.CatalogItemPrice{ValidFrom: apitypes.OptDate(p.ValidFrom), ValidTo: apitypes.OptDate(p.ValidTo),
+			UnitPrice: apitypes.Money(p.UnitPrice, c.Currency, c.Exponent)}
+	}
 	return gen.CatalogItem{ID: c.ID, Version: c.Version, CreatedAt: c.CreatedAt, CreatedBy: c.CreatedBy, UpdatedAt: c.UpdatedAt,
 		UpdatedBy: gen.NewOptUUID(c.UpdatedBy), LegalEntityID: c.LegalEntityID, SupplierID: c.SupplierID,
 		SupplierNumber: names[c.SupplierID].Number, SupplierName: names[c.SupplierID].Name, ItemKey: c.ItemKey, MaterialID: apitypes.OptUUID(c.MaterialID), Description: c.Description,
-		Unit: c.Unit, UnitPrice: apitypes.Money(c.UnitPrice, c.Currency, c.Exponent), PriceUnit: c.PriceUnit,
+		Unit: c.Unit, UnitPrice: apitypes.Money(c.UnitPrice, c.Currency, c.Exponent), PriceDate: c.PricedOn, Prices: prices, PriceUnit: c.PriceUnit,
 		ContractID: apitypes.OptUUID(c.ContractID), ContractNumber: apitypes.OptString(c.ContractNumber),
 		ContractItemNo: apitypes.OptInt32(c.ContractItemNo), Status: c.Status}
 }
@@ -65,7 +71,11 @@ func (e *Endpoints) CreateCatalogItem(ctx context.Context, req *gen.CatalogItemC
 
 // GetCatalogItem implements GET /v1/catalog-items/{id}.
 func (e *Endpoints) GetCatalogItem(ctx context.Context, params gen.GetCatalogItemParams) (gen.GetCatalogItemRes, error) {
-	c, err := GetCatalogItem(ctx, params.ID)
+	tx, _, err := reqctx.Request(ctx)
+	if err != nil {
+		return nil, err
+	}
+	c, err := e.getCatalogItem(ctx, tx, params.ID, false)
 	if err != nil {
 		return nil, err
 	}
@@ -110,6 +120,9 @@ func (e *Endpoints) ListCatalogItems(ctx context.Context, params gen.ListCatalog
 	if err != nil {
 		return nil, fmt.Errorf("procurement: search the catalog of legal entity %s: %w", params.LegalEntityID, err)
 	}
+	if list, err = e.withPrices(ctx, tx, list); err != nil {
+		return nil, err
+	}
 	items, next, err := apitypes.PageWith(ks, list, func(c CatalogItem) (string, uuid.UUID) {
 		if ks.Field() == "created_at" {
 			return pagination.Instant(c.CreatedAt), c.ID
@@ -132,5 +145,20 @@ func (e *Endpoints) RetireCatalogItem(ctx context.Context, params gen.RetireCata
 	if err != nil {
 		return nil, err
 	}
-	return &gen.RetireCatalogItemOKHeaders{ETag: gen.NewOptString(etag.Format(c.Version)), Response: out}, nil
+	// ogen names the answer retiring and adding a price share after the first.
+	return &gen.AddCatalogItemPriceCreatedHeaders{ETag: gen.NewOptString(etag.Format(c.Version)), Response: out}, nil
+}
+
+// AddCatalogItemPrice implements POST /v1/catalog-items/{id}/prices.
+func (e *Endpoints) AddCatalogItemPrice(ctx context.Context, req *gen.CatalogItemPriceCreate, params gen.AddCatalogItemPriceParams) (gen.AddCatalogItemPriceRes, error) {
+	c, err := e.addCatalogPrice(ctx, params.ID, etag.IfMatch(params.IfMatch),
+		NewCatalogPrice{ValidFrom: req.ValidFrom, Price: req.UnitPrice.Amount, Currency: req.UnitPrice.Currency})
+	if err != nil {
+		return nil, err
+	}
+	out, err := e.catalogItemOut(ctx, c)
+	if err != nil {
+		return nil, err
+	}
+	return &gen.AddCatalogItemPriceCreatedHeaders{ETag: gen.NewOptString(etag.Format(c.Version)), Response: out}, nil
 }

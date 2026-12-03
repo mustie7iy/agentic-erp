@@ -311,15 +311,15 @@ func (e *Endpoints) createRequisition(ctx context.Context, in NewRequisition) (R
 	if err != nil {
 		return Requisition{}, err
 	}
-	supplier, contract, inputs, err := e.requisitionParties(ctx, tx, le.ID, in.Currency, in.SupplierID, in.ContractID, in.Items, nil)
+	day, _, err := e.today(ctx, le.Code)
+	if err != nil {
+		return Requisition{}, err
+	}
+	supplier, contract, inputs, err := e.requisitionParties(ctx, tx, le.ID, in.Currency, day, in.SupplierID, in.ContractID, in.Items, nil)
 	if err != nil {
 		return Requisition{}, err
 	}
 	items, err := e.requisitionItems(ctx, le.ID, in.Currency, exp, inputs)
-	if err != nil {
-		return Requisition{}, err
-	}
-	day, _, err := e.today(ctx, le.Code)
 	if err != nil {
 		return Requisition{}, err
 	}
@@ -392,7 +392,7 @@ func (e *Endpoints) updateRequisition(ctx context.Context, id uuid.UUID, ifMatch
 	if err != nil {
 		return Requisition{}, err
 	}
-	supplier, contract, inputs, err := e.requisitionParties(ctx, tx, r.LegalEntityID, currency, supplier, contract, ch.Items, r.Items)
+	supplier, contract, inputs, err := e.requisitionParties(ctx, tx, r.LegalEntityID, currency, r.RequisitionDate, supplier, contract, ch.Items, r.Items)
 	if err != nil {
 		return Requisition{}, err
 	}

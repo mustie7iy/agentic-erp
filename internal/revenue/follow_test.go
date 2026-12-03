@@ -567,3 +567,30 @@ func TestContractFollowsRejectedRest(t *testing.T) {
 		t.Errorf("allocated amounts: got %v, want 1700.00 EUR over 1500.00 and 1200.00", a)
 	}
 }
+
+// TestContractFollowsWithdrawnRejection (T78g × T81e): an active contract
+// follows an item whose rejection is withdrawn as it follows a raise: the
+// rest rejected and then withdrawn, the brackets' obligation is valued at
+// its 1500.00 again and the transaction price and the allocation are
+// those before the rejection.
+func TestContractFollowsWithdrawnRejection(t *testing.T) {
+	e := setup(t)
+	_, order := e.active(t, e.goods(), e.support())
+	var log pgtest.SyncBuffer
+	c := consumer(t, &log)
+	e.delivered(t, order, 1, "40", "2026-01-15")
+	e.changeOrder(t, order, `{"rejected_items": [{"item_no": 1, "reason_code": "LATE"}]}`)
+	e.handled(t, c, order)
+	e.Must(200, "POST", "/v1/sales-orders/"+order+":withdrawItemRejection", `{"item_no": 1, "reason": "The customer takes the rest"}`, e.versionOf(t, order))
+	e.handled(t, c, order)
+	got := e.contractOf(t, order)
+	if a := amount(t, got, "transaction_price"); a != "2700.00 EUR" {
+		t.Errorf("transaction price: got %s, want 2700.00 EUR, the brackets' rest back", a)
+	}
+	if n := netAmounts(t, got); !slices.Equal(n, []string{"1500.00 EUR", "1200.00 EUR"}) {
+		t.Errorf("order values: got %v, want 1500.00 EUR, the brackets' again, and 1200.00 EUR", n)
+	}
+	if a := allocated(t, got); !slices.Equal(a, []string{"1500.00 EUR", "1200.00 EUR"}) {
+		t.Errorf("allocated amounts: got %v, want 2700.00 EUR over 1500.00 and 1200.00", a)
+	}
+}

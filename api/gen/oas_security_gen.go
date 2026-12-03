@@ -65,6 +65,7 @@ var operationRolesOidc = map[string][]string{
 	ActivateLegalEntityOperation:                         []string{},
 	ActivateOrgUnitOperation:                             []string{},
 	ActivateRevenueContractOperation:                     []string{},
+	AddCatalogItemPriceOperation:                         []string{},
 	AddHierarchyNodeOperation:                            []string{},
 	ApplyCountryPackOperation:                            []string{},
 	ApplyIncomingPaymentOnAccountOperation:               []string{},
@@ -99,6 +100,7 @@ var operationRolesOidc = map[string][]string{
 	CaptureSalesOrderOperation:                           []string{},
 	CaptureSupplierInvoiceOperation:                      []string{},
 	ChangeMaterialPriceOperation:                         []string{},
+	ChangeQuotationOperation:                             []string{},
 	ChangeSalesOrderOperation:                            []string{},
 	CheckCloseTaskOperation:                              []string{},
 	CheckYearCloseTaskOperation:                          []string{},
@@ -574,6 +576,7 @@ var operationRolesOidc = map[string][]string{
 	ListPromisesToPayOperation:                           []string{},
 	ListPurchaseOrderChangesOperation:                    []string{},
 	ListPurchaseOrdersOperation:                          []string{},
+	ListQuotationRevisionsOperation:                      []string{},
 	ListQuotationsOperation:                              []string{},
 	ListRecommendationsOperation:                         []string{},
 	ListRegressionSuitesOperation:                        []string{},
@@ -797,6 +800,7 @@ var operationRolesOidc = map[string][]string{
 	WithdrawChangeRequestOperation:                       []string{},
 	WithdrawControlSignOffOperation:                      []string{},
 	WithdrawOutgoingEInvoiceTaxDataOperation:             []string{},
+	WithdrawSalesOrderItemRejectionOperation:             []string{},
 	WithdrawTaxReturnOperation:                           []string{},
 }
 

@@ -49,8 +49,8 @@ which would make a cell's series grow with its customers. T54 closes this.
   `telemetry.Metrics`, which records it. `Metrics.Check` holds them to the
   catalog: names and help pass promlint, every label name is in
   `telemetry.Labels`, and the worst case (every label at its ceiling,
-  histograms with every bucket) stays under `telemetry.MaxSeries` (65,000
-  series per process). The cell's test runs it over every metric the
+  histograms with every bucket) stays under `telemetry.MaxSeries` (70,000
+  series per process since batch 110S). The cell's test runs it over every metric the
   server registers and checks that the operation, class and context
   enumerations fit their ceilings. It runs in the existing test suite, not
   as a CI job of its own.
@@ -302,3 +302,17 @@ traces, and CPU and memory saturation.
   brings `autonomy.Kinds` to 27 (25 types, "untyped" and "none"); the
   ceiling is the real count, 27. The worst case `Check` computes stays
   under `MaxSeries` (65,000).
+
+## As built: the operation label's ceiling and MaxSeries (batch 110S)
+
+- Decided by the product owner (2026-12-02), the cost question batch 72
+  left to him: the `operation` label's ceiling is 832 and `MaxSeries`
+  70,000. Main held 768 operation values, the whole ceiling; batch 110S
+  (T84e, T78g, T78a2) brings the contracts to 772 (the operations of
+  the API and the control plane, and "unmatched"), and with the batches
+  in flight at least 778 by the coordinator's count. The catalog's worst
+  case at 832, computed by `TestMetricsCatalog`'s `Check` and not
+  estimated, is 67,415 series, which 70,000 (the smallest multiple of
+  5,000 that holds it) keeps, under the 75,000 above which the labels
+  are a cost question for the product owner. Beyond 832 values, or past
+  70,000 series, this ADR is to be revisited again.

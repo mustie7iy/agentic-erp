@@ -8458,11 +8458,14 @@ step_rfq_award() {
 # raises a requisition from the chair with a quantity: its description,
 # unit, price and supplier are the catalog's, and it is submitted and
 # approved as any other. Read back, its item is sent again as it was
-# read, at the catalog's price; another price is refused (T84d).
+# read, at the catalog's price; another price is refused (T84d). Priya
+# adds the chair's price from tomorrow (T84e): today's price stays, the
+# item shows both periods, a second price from the same day is refused,
+# and Ben's requisition of today takes today's price.
 step_catalog() {
-  heading "Step 61 — Catalog items: two items of a supplier loaded into the company's catalog and found by a search on a word of their description; a retired item is no longer found; a requisition from a catalog item takes its price and supplier"
+  heading "Step 61 — Catalog items: two items of a supplier loaded into the company's catalog and found by a search on a word of their description; a retired item is no longer found; a later price added from tomorrow; a requisition from a catalog item takes its price of the day and supplier"
   as priya
-  local chair desk arm req request expense read tag
+  local chair desk arm req request expense read tag today tomorrow
   say "Priya loads Tyrell's items into Maple's catalog, one at a time: an item key, a description, a unit and one"
   say "price each (ADR-0071). The supplier must be one Maple can order from, as a purchase order's must be."
   api 201 '"catalog item \(.item_key) of \(.supplier_number) \(.supplier_name): \(.description), \(.unit_price.amount) \(.unit_price.currency) per \(.price_unit) \(.unit), \(.status)"' createCatalogItem \
@@ -8483,6 +8486,21 @@ step_catalog() {
   api 200 '"catalog item \(.item_key): \(.status), version \(.version)"' retireCatalogItem -p "id=$arm" -if-match "$ETAG"
   expect "the arm's status" "$(field .status)" retired
   refused 409 procurement.invalid_status retireCatalogItem -p "id=$arm" -if-match "$ETAG"
+  today=$(company_day)
+  tomorrow=$(date_add "$today" 1)
+  say "Tyrell raises the chair's price from tomorrow, $tomorrow. Priya adds the new price with its first day, at the"
+  say "version she read (T84e). Today's price, the one a requisition raised today takes, stays as it was; the item"
+  say "shows its prices over time, the price it was loaded with ending today:"
+  QUIET=1 api 200 '' getCatalogItem -p "id=$chair"
+  api 201 '"catalog item \(.item_key): \(.unit_price.amount) \(.unit_price.currency) on \(.price_date), version \(.version)", (.prices[] | "  from \(.valid_from // "its loading") to \(.valid_to // "further notice"): \(.unit_price.amount) \(.unit_price.currency)")' \
+    addCatalogItemPrice -p "id=$chair" -if-match "$ETAG" -body "{\"valid_from\": \"$tomorrow\", \"unit_price\": {\"amount\": \"480.00\", \"currency\": \"CAD\"}}"
+  expect "the chair's price today" "$(field '"\(.unit_price.amount) \(.unit_price.currency)"')" "450.00 CAD"
+  expect_today "the day it is valid on, Maple's today" "$(field .price_date)" "$today"
+  expect "the chair's prices" "$(field '[.prices[] | "\(.valid_from // "-")..\(.valid_to // "-") \(.unit_price.amount)"] | join(", ")')" \
+    "-..$today 450.00, $tomorrow..- 480.00"
+  say "A second price from the same day is refused: a new price follows the last one, and prices never overlap."
+  refused 409 procurement.catalog_price_overlap addCatalogItemPrice -p "id=$chair" -if-match "$ETAG" \
+    -body "{\"valid_from\": \"$tomorrow\", \"unit_price\": {\"amount\": \"470.00\", \"currency\": \"CAD\"}}"
   as ben
   say "Ben needs furniture for a new colleague. He searches Maple's catalog for a word, whatever its case; the"
   say "search reads item keys and descriptions and returns active items, each with its supplier's number and name:"
@@ -8498,7 +8516,8 @@ step_catalog() {
   accounts
   expense=$(account 6000)
   say "Ben asks for two of the chairs. He names the catalog item, a quantity and the account to charge; the"
-  say "description, the unit, the price and the supplier are the catalog's (ADR-0071 §6, T84b):"
+  say "description, the unit, the price and the supplier are the catalog's (ADR-0071 §6, T84b), the price the one"
+  say "valid on the requisition's date, today's 450.00 and not tomorrow's 480.00 (T84e):"
   api 201 '"requisition \(.document_number): \(.status), \(.total_amount.amount) \(.total_amount.currency)", (.items[] | "  item \(.item_no): \(.quantity.value) \(.quantity.unit) of \(.item_key) \(.description) at \(.unit_price.amount) \(.unit_price.currency)")' createRequisition \
     -body "{\"legal_entity_id\": \"$LE\", \"currency\": \"CAD\", \"items\": [{\"catalog_item_id\": \"$chair\", \"quantity\": {\"value\": \"2\", \"unit\": \"EA\"}, \"account_id\": \"$expense\"}]}"
   req=$(field .id)
@@ -8543,11 +8562,14 @@ step_catalog() {
 # representative, makes a quotation to the customer of step_customer,
 # valid for thirty days, and reads it back with each item's value and its
 # net value; an input tax code and an unknown unit are refused naming the
-# item's own field; she records that Northwind accepted it, once. Nothing
-# is posted. QUOTATION is the accepted quotation for later steps.
+# item's own field; she records that Northwind accepted it, once. T78a2
+# (ADR-0067, As built T78a2): she revises a second, open quotation, an
+# item's quantity and its validity, kept as revision 2 with its values
+# before and after; the accepted quotation is not revised. Nothing is
+# posted. QUOTATION is the accepted quotation for later steps.
 step_quotation() {
-  heading "Step 62 — Quotations: a quotation to a customer created with its items priced net of tax, read back with its net value; the customer's acceptance recorded once; nothing posted"
-  local customer=$CUSTOMER sales until before item1 item2 quotation number open
+  heading "Step 62 — Quotations: a quotation to a customer created with its items priced net of tax, read back with its net value; the customer's acceptance recorded once; an open quotation revised, revision 2 kept with before and after; nothing posted"
+  local customer=$CUSTOMER sales until before item1 item2 quotation number open second later
   as ada
   say "Ada adds Sally, the sales representative, to the team:"
   person sally "Sally Sales" finance_staff
@@ -8595,6 +8617,29 @@ step_quotation() {
   refused 409 sales.invalid_status declineQuotation -p "id=$quotation" -if-match "$ETAG"
   QUIET=1 api 200 '' listQuotations -p "customer_id=$customer" -p status=accepted
   expect "the customer's accepted quotations" "$(field '[.items[].document_number] | join(" ")')" "$number"
+  say "Northwind asks for a second price, for 40 brackets more, and before answering asks for 60 and a week more"
+  say "to decide. Sally revises the open quotation at the version she read (T78a2): the item is priced again on the"
+  say "quotation's own date, and the revision is kept as revision 2 with what it changed, before and after."
+  api 201 '"quotation \(.document_number): \(.status), revision \(.revision), valid until \(.valid_until), net \(.net_amount.amount) \(.net_amount.currency)"' \
+    createQuotation -body "{\"legal_entity_id\": \"$LE\", \"customer_id\": \"$customer\", \"valid_until\": \"$until\", \"currency\": \"CAD\", \"items\": [${item1/\"120\"/\"40\"}]}"
+  second=$(field .id)
+  later=$(jq -rn --arg d "$until" '$d | strptime("%Y-%m-%d") | mktime + 7 * 86400 | strftime("%Y-%m-%d")')
+  api 200 '"quotation \(.document_number): \(.status), revision \(.revision), version \(.version), valid until \(.valid_until), net \(.net_amount.amount) \(.net_amount.currency)"' \
+    changeQuotation -p "id=$second" -if-match "$ETAG" \
+    -body "{\"reason\": \"Northwind asks for 60 brackets and a week more.\", \"valid_until\": \"$later\", \"items\": [{\"item_no\": 1, \"quantity\": {\"value\": \"60\", \"unit\": \"EA\"}}]}"
+  expect "the revised quotation" "$(field '"\(.status) \(.revision) \(.version) \(.valid_until) \(.net_amount.amount)"')" "open 2 2 $later 750.00"
+  api 200 '.items[] | "  revision \(.revision) by \(.created_by_name), \(.reason): net \(.net_amount_before.amount) to \(.net_amount_after.amount), valid until \(.valid_until_before) to \(.valid_until_after)", (.items[] | "    item \(.item_no) \(.change): \(.quantity_before.value) to \(.quantity_after.value) \(.quantity_after.unit), \(.net_amount_before.amount) to \(.net_amount_after.amount)")' \
+    listQuotationRevisions -p "id=$second"
+  expect "revision 2, before and after" \
+    "$(field '.items[] | "\(.revision) \(.valid_until_before) \(.valid_until_after); " + (.items[] | "\(.item_no) \(.change) \(.quantity_before.value) \(.quantity_after.value) \(.net_amount_before.amount) \(.net_amount_after.amount)")')" \
+    "2 $until $later; 1 changed 40 60 500.00 750.00"
+  expect "the revision names who made it" "$(field '.items[0] | .created_by_name != null and .created_by_name != ""')" "true"
+  say "The quotation Northwind accepted is not revised any more:"
+  QUIET=1 api 200 '' getQuotation -p "id=$quotation"
+  refused 409 sales.invalid_status changeQuotation -p "id=$quotation" -if-match "$ETAG" \
+    -body "{\"items\": [{\"item_no\": 1, \"quantity\": {\"value\": \"150\", \"unit\": \"EA\"}}]}"
+  QUIET=1 api 200 '' getQuotation -p "id=$quotation"
+  expect "the accepted quotation, as it was" "$(field '"\(.status) \(.revision) \(.version) \(.net_amount.amount)"')" "accepted 1 2 1737.53"
   QUOTATION=$quotation
   say "A quotation posts nothing: Northwind's open items are as they were."
   QUIET=1 api 200 '' listOpenItems -p "legal_entity_id=$LE" -p "partner_id=$customer"
@@ -14567,9 +14612,11 @@ step_revenue_follows_order() {
 # the anchors' rest for one of them: the item keeps the 80 at 40.00, the
 # order is complete at 1360.00 and takes no more anchors; the contract
 # follows; Ruth's billing document bills what was delivered, and nothing
-# is left to bill.
+# is left to bill. T78g (ADR-0067, As built T78g): Sally withdraws the
+# rejection; the anchors' 120 at 60.00 are back, the order is open again,
+# and a second withdrawal is refused.
 step_sales_order_items() {
-  heading "Step 121 — Sales order items added and removed, the payment term changed: one change adds an item, removes one with nothing delivered and changes the term; the removed item kept, out of the order's value, and not delivered; the revenue contract following; an item delivered in part has its rest rejected with a reason, the order complete and nothing left to bill beyond what was delivered"
+  heading "Step 121 — Sales order items added and removed, the payment term changed: one change adds an item, removes one with nothing delivered and changes the term; the removed item kept, out of the order's value, and not delivered; the revenue contract following; an item delivered in part has its rest rejected with a reason, the order complete and nothing left to bill beyond what was delivered; the rejection withdrawn, the item's quantity and value back, a second withdrawal refused"
   local order=$REVENUE_FOLLOWED_ORDER contract=$REVENUE_FOLLOWED_CONTRACT sales item day i
   [ -n "$order" ] || fail "step 120's order is not there"
   as sally
@@ -14676,6 +14723,36 @@ rejected_rest() {
     createBillingDocument -body "{\"sales_order_id\": \"$order\"}"
   expect "the billing document" "$(field '"\(.net_amount.amount) " + ([.items[] | "\(.quantity.value)=\(.net_amount.amount)"] | join(" "))')" "1360.00 120=1320.00 80=40.00"
   refused 422 sales.nothing_to_bill createBillingDocument -body "{\"sales_order_id\": \"$order\"}"
+  rejection_withdrawn "$order"
+}
+
+# rejection_withdrawn ORDER is T78g, part of step 121: Northwind wants the
+# last 40 anchors after all; Sally withdraws the rejection of their rest
+# with a reason: the item has its 120 at 60.00 again, from the change that
+# rejected the rest, the order 1380.00 and no longer complete; the
+# rejection stays on the item, marked withdrawn; the change is kept as
+# the rejection withdrawn; a second withdrawal is refused.
+rejection_withdrawn() {
+  local order=$1
+  as sally
+  say "Northwind wants the last 40 anchors after all. Sally withdraws the rejection with a reason (SAP's VA02, the reason"
+  say "for rejection cleared, from memory): the item has its 120 at 60.00 again, the figures the rejecting change kept as"
+  say "before, and the order is open again at 1380.00; the rejection stays on the item, marked withdrawn:"
+  QUIET=1 api 200 '' getSalesOrder -p "id=$order"
+  api 200 '"sales order \(.document_number): change \(.changes), net \(.net_amount.amount), complete \(.complete)", (.items[] | select(.item_no == 3) | "  item \(.item_no) \(.description): \(.quantity.value) \(.quantity.unit) = \(.net_amount.amount); \(.rejected_quantity.value) rejected in change \(.rejected_in_change), withdrawn in change \(.rejection_withdrawn_in_change) by \(.rejection_withdrawn_by_name): \(.rejection_withdrawal_reason)")' \
+    withdrawSalesOrderItemRejection -p "id=$order" -if-match "$ETAG" -body '{"item_no": 3, "reason": "Northwind takes the last 40 anchors after all"}'
+  expect "the order with the anchors' rejection withdrawn" \
+    "$(field '"\(.changes) \(.net_amount.amount) \(.complete) " + ([.items[] | select(.item_no == 3) | "\(.quantity.value) \(.net_amount.amount) \(.rejected_quantity.value)/\(.rejected_in_change)/\(.rejection_withdrawn_in_change)"] | join(" "))')" \
+    "5 1380.00 false 120 60.00 40/4/5"
+  say "The change is kept as the rejection withdrawn, with the anchors' quantity and value before and after:"
+  api 200 '.items[-1] | "  change \(.change_no): \(.reason)", (.items[] | "    item \(.item_no) \(.change): \(.quantity_before.value) > \(.quantity_after.value), \(.net_amount_before.amount) > \(.net_amount_after.amount)")' \
+    listSalesOrderChanges -p "id=$order"
+  expect "the change's item" "$(field '[.items[-1].items[] | "\(.item_no) \(.change) \(.quantity_before.value)>\(.quantity_after.value) \(.net_amount_before.amount)>\(.net_amount_after.amount)"] | join(", ")')" \
+    "3 rejection_withdrawn 80>120 40.00>60.00"
+  say "A rejection is withdrawn once:"
+  QUIET=1 api 200 '' getSalesOrder -p "id=$order"
+  refused 422 sales.order_item_rejection_withdrawn withdrawSalesOrderItemRejection -p "id=$order" -if-match "$ETAG" \
+    -body '{"item_no": 3, "reason": "Northwind takes them again"}'
 }
 
 # material_request MATERIAL is the approval request of the material's

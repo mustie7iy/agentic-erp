@@ -5245,9 +5245,23 @@
         "c": []
        },
        {
+        "s": "D",
+        "t": "A catalog manager adds a catalog item's later price from a day (after the company's day): the open price ends the day before, a price starting on that day or later is refused, the price the item was loaded with is its first period; the item reads the price valid on the company's day with every period, and a requisition takes the price valid on its date, so one already raised keeps its price",
+        "r": "T84e · docs/design/adr/0071-catalogs.md As built T84e · migration 000549 · procurement.catalog_item_price, catalog_item_price_overlap, catalog_item_price_ended, catalog_item_first_price · POST /v1/catalog-items/{id}/prices · CatalogItem.price_date, prices · CatalogItemChanged.price_date, prices · procurement.catalog_price_overlap · internal/procurement/catalog_price.go · TestCatalogItemPrices, TestCatalogItemPriceRefused, TestCatalogItemPriceOfAContractItem, TestRequisitionAtTheCatalogPriceOfItsDate, TestCatalogItemPriceRules, TestCatalogItemPriceBackfilled · walkthrough step_catalog",
+        "src": "split:T84a · po:2026-11-10",
+        "c": []
+       },
+       {
         "s": "T",
-        "t": "later: catalog variants: punch-out to a supplier's catalog (cXML PunchOut, OCI) and its connector, loading a catalog file in bulk and by schedule, changing an item's price with validity dates, categories and their default accounts, images and attachments, a catalog shared by several companies or kept per purchasing organization, search ranking (after 1 December 2026: depth phase, not to be picked up before)",
-        "r": "docs/design/plan-breadth-week2.md §T84a, Later",
+        "t": "fix: referencedContract (internal/procurement/common.go) reads the contract a catalog item, a requisition or a purchase order names without a row lock, so a contract terminated by a concurrent transaction can still be taken as active by a catalog item's new price, a requisition or an order committed after it; read it under a lock that a status change waits for (ADR-0008)",
+        "r": "internal/procurement/common.go referencedContract · internal/procurement/catalog.go, requisitions.go, purchase_orders.go · ADR-0008 · ADR-0071 As built T84e",
+        "src": "review:T84e",
+        "c": []
+       },
+       {
+        "s": "T",
+        "t": "later: catalog variants: punch-out to a supplier's catalog (cXML PunchOut, OCI) and its connector, loading a catalog file in bulk and by schedule, of an item's prices with validity dates: prices loaded in bulk or by schedule, scale prices by quantity, a future price corrected or withdrawn; categories and their default accounts, images and attachments, a catalog shared by several companies or kept per purchasing organization (prices per purchasing organization with it), search ranking (after 1 December 2026: depth phase, not to be picked up before)",
+        "r": "docs/design/plan-breadth-week2.md §T84a, Later · ADR-0071 As built T84e",
         "src": "po:2026-11-10 · design:01 §1.2",
         "c": []
        }
@@ -5446,8 +5460,22 @@
         "c": []
        },
        {
+        "s": "D",
+        "t": "A sales representative revises an open quotation that is still valid, at the version read: items' quantities, items added and removed and its validity in one revision, the changed items priced again on the quotation's own date; each revision is kept, numbered from 2, with who, when, its reason and its values before and after, the quotation shows its revision number, and an accepted, rejected or expired quotation is not revised; an order from the accepted quotation copies its items as they stand",
+        "r": "T78a2 · docs/design/adr/0067-sales-documents.md As built T78a2 · migration 000551 · sales.quotation.revision, sales.quotation_revision, sales.quotation_item.removed_in_revision · POST /v1/quotations/{id}:change · GET /v1/quotations/{id}/revisions · Quotation.revision · QuotationChanged.revision · internal/sales/quotation_revision.go · TestQuotationRevised, TestQuotationRevisionPriced, TestQuotationRevisionRefused, TestQuotationRevisionDates, TestQuotationRevisionsAtOnce, TestQuotationRevisionsListed, TestQuotationRevisionDatabaseFailures, TestQuotationRevisionRules, TestQuotationRevisionRevert · walkthrough step_quotation",
+        "src": "split:T78a · po:2026-11-10",
+        "c": []
+       },
+       {
         "s": "T",
-        "t": "later: quotation variants: changing a quotation and its versions, the quotation as a document sent to the customer, the tax shown on it, alternative items, follow-up and win probability, quotations from the CRM and CPQ connectors, approval below a margin (after 1 December 2026: depth phase, not to be picked up before)",
+        "t": "fix: resources that name who made them by principal id alone (created_by), such as a sales order's changes (GET /v1/sales-orders/{id}/changes), so a consumer reads GET /v1/principals/{id} once per row for the person's name: give the name beside the id, as a quotation's revision (created_by_name, batch 110S) and an order item's rejection withdrawal (rejection_withdrawn_by_name) do, after a sweep of the contract for every such resource",
+        "r": "api/openapi.yaml SalesOrderChange.created_by and every resource with created_by alone · REVIEW.md API-consumer classes (an identifier without the name its consumer needs)",
+        "src": "review:batch110",
+        "c": []
+       },
+       {
+        "s": "T",
+        "t": "later: quotation variants: the quotation as a document sent to the customer, the tax shown on it, alternative items, follow-up and win probability, quotations from the CRM and CPQ connectors, approval below a margin, a manual price entered on a revised item, a requested delivery date on the quotation, an order item's reference to the quotation item it was copied from (after 1 December 2026: depth phase, not to be picked up before)",
         "r": "docs/design/plan-breadth-week2.md §T78a, Later",
         "src": "po:2026-11-10 · design:03 §3.16",
         "c": []
@@ -5509,9 +5537,23 @@
         "c": []
        },
        {
+        "s": "D",
+        "t": "A sales representative withdraws the rejection of an order item's rest with a reason: the item takes back the quantity and net value the rejecting change kept as before, the rejection stays marked withdrawn with who, when and why, and the returned quantity is checked for credit and availability as a raise is; a second withdrawal, a cancelled order and an item changed since the rejection are refused",
+        "r": "T78g · docs/design/adr/0067-sales-documents.md As built T78g · migration 000550 · sales.sales_order_item.rejection_withdrawn_in_change, rejection_withdrawn_at, rejection_withdrawn_by, rejection_withdrawn_by_name, rejection_withdrawal_reason · POST /v1/sales-orders/{id}:withdrawItemRejection · internal/sales/rejection_withdrawal.go · TestOrderItemRejectionWithdrawn, TestOrderItemRejectionWithdrawalRefused, TestRejectionWithdrawalChecksCredit, TestOrderItemRejectionWithdrawalFailures, TestWithdrawnItemChangesAsAnyOther, TestRejectionWithdrawalConstraint, TestSalesOrderItemRejectionWithdrawalRules, TestSalesOrderItemRejectionWithdrawalRevert · TestWithdrawnRejectionChecksTheRestOnly (internal/shipping), TestContractFollowsWithdrawnRejection (internal/revenue) · walkthrough step_sales_order_items (rejection_withdrawn)",
+        "src": "split:T78b · po:2026-11-10",
+        "c": []
+       },
+       {
         "s": "T",
-        "t": "later: sales order variants: withdrawing a rejection of an item's rest, sales organizations and sales areas, partner functions, order types, schedule lines and requested delivery dates per item, incompletion checks, approval, the order confirmation as a document, custom fields, taking open orders over from SAP (after 1 December 2026: depth phase, not to be picked up before)",
-        "r": "docs/design/plan-breadth-week2.md §T78b, Later · ADR-0067 As built T78f",
+        "t": "later: a sales order's credit checked again when its value changes downward (an item's rest rejected, a quantity cut, an item removed), so that a blocked order whose value drops within its customer's limit is released by the check; today a lower value leaves the block as it is and a person releases it, and only a raise runs the credit check of the increase (T77e, T77f, T78g)",
+        "r": "ADR-0066 As built T77e, T77f · ADR-0067 As built T78f, T78g · internal/sales/order_change.go valued, increaseCheck · TestRejectedRestOfABlockedOrder, TestWithdrawalOfABlockedOrReleasedOrder",
+        "src": "po:2026-12-02",
+        "c": []
+       },
+       {
+        "s": "T",
+        "t": "later: sales order variants: a rejection of an item's rest changed (another reason), a partial withdrawal of a rejection, a rest rejected again after its rejection was withdrawn, sales organizations and sales areas, partner functions, order types, schedule lines and requested delivery dates per item, incompletion checks, approval, the order confirmation as a document, custom fields, taking open orders over from SAP (after 1 December 2026: depth phase, not to be picked up before)",
+        "r": "docs/design/plan-breadth-week2.md §T78b, Later · ADR-0067 As built T78f, T78g",
         "src": "po:2026-11-10 · design:03 §3.16",
         "c": []
        }
