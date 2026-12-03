@@ -3689,7 +3689,8 @@ specialist; no primary source was read for this slice):
   counting by batch is not built yet"), and the ABC analysis leaves it
   out, as cycle counting plans are not this slice's; the count planning
   agent proposes it, as the document now counts it. A material both
-  batch- and serial-managed is still refused (serial counts are S2c6).
+  batch- and serial-managed is refused (S2c6 counts serial numbers, but
+  no serial number names its batch).
 - **Migration 000549**: `count_item.batch_id` (to `inventory.batch`,
   of the item's material) and `added`; its down refuses while a count
   item names a batch.
@@ -3698,6 +3699,80 @@ specialist; no primary source was read for this slice):
 materials, a count of a batch with no stock at the location by item
 rather than as found, batch stock as at a past date; the tracker's
 "later: batch variants" and "later: count variants".
+
+### S2c6 Physical count of serial-numbered materials (2026-12-03)
+
+A count document counts a serial-managed material by serial number, an
+item of the tracker's "later: serial number variants" leaf taken by the
+product owner's must-have list (V412, 2026-12-02: the pilot uses serial
+numbers). Decided by default from SAP's physical inventory of serialized
+material (the serial numbers of the units counted entered with the count,
+MI04; the units the book lists against those found; differences posted
+per unit, MI07; all from memory, for the specialist; no primary source
+was read for this slice):
+
+- **The book's units.** A serial-managed material's item lists the units
+  in stock at the storage location as the document is created, by serial
+  number (`inventory.count_serial`, `book`); its book quantity is still
+  the unrestricted stock, their number (serial-managed stock is only
+  unrestricted, S1c4). The units are read under the stock rows' locks.
+- **The count** names the serial number of each unit found
+  (`serial_numbers` on the entry): one per whole unit counted (422
+  `inventory.serial_required`, `inventory.serial_quantity`), each once
+  (422 `inventory.serial_repeated`), one of the material's (422
+  `inventory.serial_unknown`, new: a count creates no serial number, a
+  receipt does), in stock at the document's location or in none (409
+  `inventory.serial_elsewhere`, new: a unit the book has at another
+  location is counted there; moving it is a transfer once both counts are
+  posted, as SAP's count does not move stock between locations); none for
+  another material (`inventory.serial_not_allowed`). A unit of the book
+  not named is not found; one named that the book does not hold is listed
+  as found besides it (typically one issued and brought back without a
+  document).
+- **Posting** takes each unit of the book not found out of stock (702)
+  and puts each found besides the book into it (701), each line naming
+  its units, so an item whose units differ from its book posts both even
+  though its quantity matches. The item keeps its difference (counted
+  less book), the sum of its lines' values and the material document of
+  the line moving its difference's way (none when it is zero); each unit
+  moved names its own document. Values are the material's price at the
+  plant, as before. The tolerance counts both lines' values, gains and
+  losses alike, as it does across items.
+- **Reasons** (S2d3) are checked against the movement types the item
+  posts, both for an exchange: a reason is required where either type
+  requires one (so an exchange of units at Maple, whose 702 requires a
+  reason, names one though the quantity matches), it must be a reason of
+  a type the item posts and of each that requires one, and each line
+  carries it where it is a reason of the line's type. A count matching
+  the book unit by unit names none. The database's rule that a count
+  equal to its book names no reason (`count_item_reason_check`, 000518)
+  is widened for an item whose units moved, checked at commit by
+  `count_item_reason_exchange`. The item still has one reason: where both
+  types required one and no reason is in both lists, the exchange cannot
+  be entered; a second reason per item is Later.
+- **Recounts.** Sending an item for a recount (S2d2) clears what its
+  count found (the book's units not counted yet, a unit found besides
+  them no longer found); its earlier count keeps its quantity but not its
+  units, and the recount event names the units it had found. A recount
+  document (S2d5) lists the book's units again.
+- **Not changed:** cycle counting by indicator refuses a serial-managed
+  material (422 `inventory.serial_not_supported`) and the ABC analysis
+  leaves it out; the count planning agent proposes it. A material managed
+  both in batches and by serial number is refused by counts.
+- **Migration 000550**: `inventory.count_serial` (the item's material,
+  once per document, `found` and the document the only changes, nothing
+  deleted) and the widened reason rule; its down refuses while a row
+  exists.
+- **Integration note:** this slice knows a unit as in stock at a
+  storage location or in none. Should serial numbers in stock transport
+  orders (built beside it) leave a unit in transit in none, a count would
+  take it as found and its 701 put it into stock; `countedSerials` is
+  where such a unit is refused.
+
+**Later:** cycle counting and the ABC analysis of serial-managed
+materials, a material managed both ways, the units of earlier counts, a
+unit found that was never received; the tracker's "later: serial number
+variants" and "later: count variants".
 
 ### S2m (2026-11-22)
 

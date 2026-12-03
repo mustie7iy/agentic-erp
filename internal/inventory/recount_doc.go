@@ -60,8 +60,8 @@ func (e *Endpoints) RecountByDocument(ctx context.Context, id uuid.UUID, ifMatch
 // writeRecountDocument writes the recount document naming the first, hands
 // the set's items over on the first (closed, naming it), then writes the
 // recount's items, open, of the same materials, batches (S2c5; an item the
-// count added stays one) and book quantities in the
-// first's item order, numbered from 1, and moves the first to a new
+// count added stays one), book quantities and units the book held (S2c6)
+// in the first's item order, numbered from 1, and moves the first to a new
 // version. The first's items close before the recount's open, as one open
 // count of a material at a location asks (count_item_one_open); the pair
 // is checked at commit (count_recount_paired). It reads both back. The
@@ -86,6 +86,13 @@ func writeRecountDocument(ctx context.Context, tx pgx.Tx, p reqctx.Principal, d 
 		SELECT tenant_id, $2, row_number() OVER (ORDER BY item_no), material_id, plant_id, storage_location_id, book_quantity, batch_id, added
 		FROM inventory.count_item WHERE count_document_id = $1 AND item_no = ANY($3) ORDER BY item_no`, d.ID, n.id, nos); err != nil {
 		return CountDocument{}, CountDocument{}, fmt.Errorf("inventory: items of recount document %s: %w", n.number, err)
+	}
+	if _, err := tx.Exec(ctx, `INSERT INTO inventory.count_serial (tenant_id, count_document_id, item_no, serial_id, material_id, book)
+		SELECT s.tenant_id, $2, x.no, s.serial_id, s.material_id, true FROM inventory.count_serial s
+		JOIN (SELECT item_no, row_number() OVER (ORDER BY item_no) AS no FROM inventory.count_item WHERE count_document_id = $1 AND item_no = ANY($3)) x
+			ON x.item_no = s.item_no
+		WHERE s.count_document_id = $1 AND s.book ORDER BY x.no, s.serial_id`, d.ID, n.id, nos); err != nil {
+		return CountDocument{}, CountDocument{}, fmt.Errorf("inventory: units of recount document %s: %w", n.number, err)
 	}
 	if _, err := tx.Exec(ctx, `UPDATE inventory.count_document SET version = version + 1, updated_by = $2 WHERE id = $1`, d.ID, p.ID); err != nil {
 		return CountDocument{}, CountDocument{}, fmt.Errorf("inventory: count document %s recounted by %s: %w", d.Number, n.number, err)

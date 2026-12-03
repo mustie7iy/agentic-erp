@@ -7400,6 +7400,10 @@ components:
               material_number: {type: string, description: "The material's number."}
               batch_id: {$ref: '#/components/schemas/Uuid', description: "The batch the item counts, of a material managed in batches (`inventory.batch.id`; ADR-0082 As built S2c5); absent for another material's item. Not among the required fields (ADR-0041)."}
               batch_number: {type: string, description: "That batch's number; absent with it."}
+              serial_numbers:
+                type: array
+                items: {type: string}
+                description: "Of a serial-managed material's item (S2c6), the serial numbers of the units the count set aside found, sorted; absent on another item."
               count_no: {type: integer, description: "The number of the count set aside among the item's counts, from 1."}
               counted_quantity: {$ref: '#/components/schemas/Quantity', description: "What it counted, in the material's base unit."}
               counted_at: {type: string, format: date-time, description: 'When it was entered.'}

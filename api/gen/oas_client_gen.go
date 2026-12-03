@@ -2964,8 +2964,11 @@ type Invoker interface {
 	// with unrestricted stock at the storage location, in batch number order, its book quantity the
 	// batch's, its `batch_id` and `batch_number` given; one holding no batch's stock there is refused (422
 	// `inventory.no_batch_stock`), and so is a document of more than 100 items (422
-	// `inventory.too_many_items`). A serial-managed material is refused (422
-	// `inventory.serial_not_supported`): a count by serial number is not built yet (S2g).
+	// `inventory.too_many_items`). A serial-managed material is counted by serial number (S2c6; SAP MI04's
+	// serial numbers of a count item, from memory): its item lists the units in stock at the storage
+	// location, by serial number (`serial_numbers`, `book` true), its book quantity their number; one
+	// managed both in batches and by serial number is refused (422 `inventory.serial_not_supported`), as
+	// no serial number names its batch.
 	//
 	// POST /v1/physical-inventory-documents
 	CreatePhysicalInventoryDocument(ctx context.Context, request *PhysicalInventoryDocumentCreate, params CreatePhysicalInventoryDocumentParams) (CreatePhysicalInventoryDocumentRes, error)
@@ -33318,8 +33321,11 @@ func (c *Client) sendCreatePersonalDataDeletionRun(ctx context.Context, request 
 // with unrestricted stock at the storage location, in batch number order, its book quantity the
 // batch's, its `batch_id` and `batch_number` given; one holding no batch's stock there is refused (422
 // `inventory.no_batch_stock`), and so is a document of more than 100 items (422
-// `inventory.too_many_items`). A serial-managed material is refused (422
-// `inventory.serial_not_supported`): a count by serial number is not built yet (S2g).
+// `inventory.too_many_items`). A serial-managed material is counted by serial number (S2c6; SAP MI04's
+// serial numbers of a count item, from memory): its item lists the units in stock at the storage
+// location, by serial number (`serial_numbers`, `book` true), its book quantity their number; one
+// managed both in batches and by serial number is refused (422 `inventory.serial_not_supported`), as
+// no serial number names its batch.
 //
 // POST /v1/physical-inventory-documents
 func (c *Client) CreatePhysicalInventoryDocument(ctx context.Context, request *PhysicalInventoryDocumentCreate, params CreatePhysicalInventoryDocumentParams) (CreatePhysicalInventoryDocumentRes, error) {

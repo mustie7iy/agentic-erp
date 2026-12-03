@@ -33,7 +33,7 @@ const (
 	matC    = "01a1aa00-0000-7000-8000-000000000d03" // the rest, two movements, counted a year and a day ago
 	matN    = "01a1aa00-0000-7000-8000-000000000d04" // no consumption, never counted
 	batch   = "01a1aa00-0000-7000-8000-000000000d05" // batch-managed: counted by batch (S2c5)
-	serial  = "01a1aa00-0000-7000-8000-000000000d06" // serial-managed: counts refuse it
+	serial  = "01a1aa00-0000-7000-8000-000000000d06" // managed in batches and by serial number: counts refuse it (S2c6)
 	pending = "01a1aa00-0000-7000-8000-000000000d07" // pending its approval
 	opened  = "01a1aa00-0000-7000-8000-000000000d08" // an open count holds it
 	fresh   = "01a1aa00-0000-7000-8000-000000000d09" // class C, counted ten days ago
@@ -57,7 +57,7 @@ const stock = `{"items": [
 
 const materials = `{"items": [{"id": "` + matA + `", "status": "active"}, {"id": "` + matB + `", "status": "blocked"}, {"id": "` + matC + `", "status": "active"},
 	{"id": "` + matN + `", "status": "active"}, {"id": "` + batch + `", "status": "active", "batch_managed": true},
-	{"id": "` + serial + `", "status": "active", "serial_managed": true}, {"id": "` + pending + `", "status": "pending"},
+	{"id": "` + serial + `", "status": "active", "serial_managed": true, "batch_managed": true}, {"id": "` + pending + `", "status": "pending"},
 	{"id": "` + opened + `", "status": "active"}, {"id": "` + fresh + `", "status": "active"}]}`
 
 // line is a document line of the material at the location, worth amount
@@ -251,7 +251,8 @@ func agentOn(t *testing.T, a *fakeAPI, model *llmtest.Server) *countagent.Agent 
 // transit, not at another plant) and finds them due: A last counted 100
 // days ago, past its 90; B never (a rejected count is none); C a year and
 // a day ago; the one without consumption and the batch-managed one (a
-// count takes it by batch, S2c5) never. The serial-managed, the pending, the one an open count holds, the one
+// count takes it by batch, S2c5) never. The one managed both in batches
+// and by serial number (a count takes neither alone, S2c6), the pending, the one an open count holds, the one
 // counted ten days ago and one that is no material of the plant are
 // left out, and so are documents dated outside the year, wherever the list has them. Its check
 // refuses a line not given, lines out of their order or twice, a content

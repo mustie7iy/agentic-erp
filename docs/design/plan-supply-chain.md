@@ -1711,6 +1711,28 @@ and the differences post per batch.
 - **Later:** cycle counting and the ABC analysis of batch-managed
   materials; batch stock as at a past date.
 
+### S2c6 Physical count of serial-numbered materials (count variants)
+
+**Capability.** An inventory controller counts a serial-managed material
+by serial number: the count document lists the units in stock at the
+storage location, the count names the units found, and posting moves the
+units not found out and those found besides the book in.
+
+- **Adds** (lane lotcount, 2026-12-03; V412 of the product owner's
+  must-have list, 2026-12-02; an item of the tracker's "later: serial
+  number variants"; decided by default, ADR-0082 As built S2c6):
+  migration 000550 (`inventory.count_serial`); `serial_numbers` on a
+  count item (PhysicalInventorySerialNumber) and on a count entry, and on
+  the recount event's items; problems `inventory.serial_unknown`,
+  `inventory.serial_elsewhere`. No new operation.
+- **Walkthrough:** extends `step_serial_numbers` (serial_count).
+  **Acceptance:** the main store's gauges are counted by serial number,
+  an unknown one refused; the missing gauge is posted out (702) and the
+  one brought back in (701) though the quantity matches, after approval
+  above the tolerance; each serial number's place and history follow.
+- **Later:** cycle counting and the ABC analysis of serial-managed
+  materials; a material managed both in batches and by serial number.
+
 **Later for Physical inventory and cycle counting:** cycle counting
 indicators on the plant data (first slice S2c2), sampling inventory, counts on handling units
 or bins (EWM), freeze of the book quantity at a past date.
