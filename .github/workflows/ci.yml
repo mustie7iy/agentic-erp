@@ -178,7 +178,17 @@ jobs:
     needs: changes
     if: github.event_name == 'pull_request' && needs.changes.outputs.run != 'false'
     runs-on: ubuntu-latest
-    timeout-minutes: 60 # about 10 warm; a cold run (tools rebuilt after ci-tools.sh changes, cold build cache) took over 30 on #49; the tools are saved to the cache as soon as they are built, so a job that fails or times out later still leaves them for the retry
+    # 90, raised from 60 (coordinator 2026-12-03, logged for the product
+    # owner): the job grows with the suite; it took 52 minutes on #175 and
+    # was cancelled at 60 on #176 with every package that had finished
+    # passing, so the limit, not a test, failed it. No test is skipped to
+    # save time; a hung package is still named by go test's own
+    # -timeout 20m (the last step) before this limit stops the runner. A
+    # cold run (tools rebuilt after ci-tools.sh changes, cold build cache)
+    # took over 30 on #49; the tools are saved to the cache as soon as they
+    # are built, so a job that fails or times out later still leaves them
+    # for the retry.
+    timeout-minutes: 90
     services:
       postgres:
         image: postgres:17
