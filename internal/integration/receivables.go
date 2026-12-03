@@ -114,10 +114,10 @@ func (q *qualityCheck) customerItems(taken map[string]bool) {
 // heldCustomerItems counts the lines of customers the run does not take
 // over (held back or left out of the customer master), by company code
 // and customer, so that one finding, keyed by the company codes, names
-// them all: the run loads none
-// of them, since holding their items back alone would leave the
-// receivables reconciliation account short of SAP's balance without a
-// person deciding (coordinator, 3 Dec 2026; ADR-0063 As built V007).
+// them all. The run loads none of them: holding their items back alone
+// would leave the receivables reconciliation account short of SAP's
+// balance without a person deciding (coordinator, 3 Dec 2026; ADR-0063
+// As built V007).
 type heldCustomerItems map[string]map[string]*heldCustomer
 
 type heldCustomer struct {

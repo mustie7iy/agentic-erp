@@ -140,9 +140,14 @@ func TestTakenOverStockCounted(t *testing.T) {
 	for _, h := range sh04["history"].([]any) {
 		moves = append(moves, fmt.Sprint(h.(map[string]any)["movement_type"]))
 	}
-	if sh04["in_stock"] != true || sh04["storage_location_id"] != sh01["storage_location_id"] || strings.Join(moves, " ") != "561 702 701" {
-		t.Errorf("SH04 found again: got in stock %v at %v, history %v; want in stock at SH01's location, history 561 702 701",
-			sh04["in_stock"], sh04["storage_location_id"], moves)
+	if sh04["in_stock"] != true {
+		t.Errorf("SH04 found again: got in stock %v, want true", sh04["in_stock"])
+	}
+	if sh04["storage_location_id"] != sh01["storage_location_id"] {
+		t.Errorf("SH04's storage location: got %v, want SH01's %v", sh04["storage_location_id"], sh01["storage_location_id"])
+	}
+	if got := strings.Join(moves, " "); got != "561 702 701" {
+		t.Errorf("SH04's history: got %s, want 561 702 701", got)
 	}
 }
 
@@ -186,8 +191,11 @@ func TestCustomersAndTrackedStockInOneRun(t *testing.T) {
 	}
 	expectFields(t, "loaded", report(got)["loaded"].(map[string]any), map[string]any{"customers": 3.0, "customers_of_suppliers": 1.0,
 		"customers_blocked": 1.0, "batch_stocks": 3.0, "serial_numbers": 10.0})
-	if _, got = e.act(t, got, "reconcile"); got["status"] != "reconciled" || len(allPass(got)) > 0 {
-		t.Fatalf("the first run reconciled: got %v, failing %v", got["status"], allPass(got))
+	if _, got = e.act(t, got, "reconcile"); got["status"] != "reconciled" {
+		t.Fatalf("the first run reconciled: got %v, want reconciled (failing %v)", got["status"], allPass(got))
+	}
+	if failed := allPass(got); len(failed) > 0 {
+		t.Errorf("the first run's checks: got %v failing, want none", failed)
 	}
 	delta := withCustomersAndTrackedStock()
 	for i, l := range delta.ACDOCA {
@@ -209,8 +217,11 @@ func TestCustomersAndTrackedStockInOneRun(t *testing.T) {
 	if len(loaded) != 2 {
 		t.Errorf("the delta run's loaded: got %v, want the payment's entry and its clearing alone", loaded)
 	}
-	if _, got = e.act(t, got, "reconcile"); got["status"] != "reconciled" || len(allPass(got)) > 0 {
-		t.Fatalf("the delta run reconciled: got %v, failing %v", got["status"], allPass(got))
+	if _, got = e.act(t, got, "reconcile"); got["status"] != "reconciled" {
+		t.Fatalf("the delta run reconciled: got %v, want reconciled (failing %v)", got["status"], allPass(got))
+	}
+	if failed := allPass(got); len(failed) > 0 {
+		t.Errorf("the delta run's checks: got %v failing, want none", failed)
 	}
 	expectFields(t, "check Open receivable items", checkOf(t, got, "2000", "Open receivable items"), map[string]any{"sap": "3", "platform": "3", "pass": true})
 }

@@ -660,7 +660,8 @@ statements and incoming payments read it.
   was held back or left out, corrects the customer in SAP (or the
   configuration the finding names: payment terms, a price group) and
   extracts and runs again; a customer flagged for deletion whose items are
-  still open is cleared or unflagged in SAP first. So does a special G/L item of a customer (a down
+  still open is cleared or unflagged in SAP first. A special G/L item of a
+  customer refuses the run too (a down
   payment received, a bill of exchange, a guarantee: SAP's UMSKZ), which
   is not migrated, and a line without one on an account T074 names as a
   customer special G/L account or no customer's company data
