@@ -22,7 +22,8 @@ type PickInput struct {
 
 // Pick records what is picked of a delivery's items (ADR-0083 §5): the
 // delivery read under its row lock (ADR-0008) at the version the caller
-// read, while its goods issue is not posted (409 shipping.goods_issued);
+// read, while it is created (409 shipping.goods_issued,
+// shipping.goods_issue_reversed, shipping.closed_short, shipping.cancelled);
 // each item named once, in its unit, at most its delivery quantity, its
 // picked quantity replaced, at least what its partial goods issues took
 // (422 shipping.below_issued_quantity, S2b5). With the delivery's other
@@ -61,8 +62,9 @@ func (e *Endpoints) Pick(ctx context.Context, id uuid.UUID, ifMatch func(int32) 
 // open reads a delivery of a company the caller may act in under its row
 // lock at the version the caller read, refusing one whose goods issue is
 // posted (409 shipping.goods_issued) or reversed
-// (shipping.goods_issue_reversed), and one closed short
-// (shipping.closed_short, S2b6).
+// (shipping.goods_issue_reversed), one closed short
+// (shipping.closed_short, S2b6) and one cancelled (shipping.cancelled,
+// S2b7).
 func open(ctx context.Context, tx pgx.Tx, id uuid.UUID, ifMatch func(int32) error) (Delivery, error) {
 	d, err := accessible(ctx, tx, id, true)
 	if err != nil {
@@ -79,6 +81,8 @@ func open(ctx context.Context, tx pgx.Tx, id uuid.UUID, ifMatch func(int32) erro
 		return Delivery{}, reversedAlready(d)
 	case ClosedShort:
 		return Delivery{}, closedShort(d)
+	case Cancelled:
+		return Delivery{}, cancelled(d)
 	}
 	return d, nil
 }

@@ -58,7 +58,8 @@ var Reads = []string{"listStock", "listMaterials", "getMaterial", "listMaterialD
 	"getPhysicalInventoryDocument", "listCycleCountMaterials", "getCycleCountAbcShares"}
 
 // Never are the operations the agent never calls (ADR-0072, S2e): a count
-// document created, counted, recounted (S2d2) or its differences posted,
+// document created, counted, recounted (S2d2) or recounted by a new
+// document (S2d5), or its differences posted,
 // and every goods movement: a material document posted or reversed, and
 // the postings of other contexts that post one (a purchase order's goods
 // receipt and its reversal, an outbound delivery's goods issue and its
@@ -69,9 +70,9 @@ var Reads = []string{"listStock", "listMaterials", "getMaterial", "listMaterialD
 // indicators of plants and materials (S2c2), taken off or set from the
 // ABC analysis (S2c3), which the controller keeps. Its tools hold none of
 // them: they are reads and createRecommendation.
-var Never = []string{"createPhysicalInventoryDocument", "enterPhysicalInventoryCount", "recountPhysicalInventoryItems", "postPhysicalInventoryDifferences",
-	"createMaterialDocument", "reverseMaterialDocument", "postGoodsReceipt", "postOutboundDeliveryGoodsIssue", "postStockTransportGoodsIssue",
-	"postStockTransportGoodsReceipt", "postIntercompanyGoodsIssue", "reverseGoodsReceipt", "reverseOutboundDeliveryGoodsIssue",
+var Never = []string{"createPhysicalInventoryDocument", "enterPhysicalInventoryCount", "recountPhysicalInventoryItems",
+	"createPhysicalInventoryRecountDocument", "postPhysicalInventoryDifferences", "createMaterialDocument", "reverseMaterialDocument",
+	"postGoodsReceipt", "postOutboundDeliveryGoodsIssue", "postStockTransportGoodsIssue", "postStockTransportGoodsReceipt", "postIntercompanyGoodsIssue", "reverseGoodsReceipt", "reverseOutboundDeliveryGoodsIssue",
 	"postOutboundDeliveryPartialGoodsIssue", "reverseOutboundDeliveryPartialGoodsIssue",
 	"confirmReturnReceipt", "createCycleCountIndicator", "updateCycleCountIndicator", "createCycleCountMaterial", "updateCycleCountMaterial",
 	"removeCycleCountMaterial", "createCycleCountAbcApplication"}

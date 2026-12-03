@@ -1222,6 +1222,47 @@ not picked (S2b1). Billing bills what the partial goods issues issued.
   and 000529, walkthrough step 143 (`goods_issue_short`); batch 106S's
   cross-lane tests in its integration bullet.
 
+#### S2b7 Cancelling a delivery nothing was issued of
+
+One item of the leaf "later: goods issue variants" left by S2b6 (lane
+delcancel, 2026-12-01); what is left of it stays a leaf: picking by wave
+or bin, a warehouse system's partial goods issue and its closing short or
+cancellation, a reason for the shortfall, a delivery deleted, a delivery
+cancelled with its order.
+
+**Capability.** A warehouse clerk cancels a delivery of which nothing
+stands issued (created by mistake, or the customer wants it later), with
+a reason: it is kept, cancelled, and what it held is open on the order
+again for another delivery. Nothing is posted and no stock moves.
+
+- **Adds:** `POST /v1/outbound-deliveries/{id}:cancel` (`If-Match`, a
+  reason, the goods issue's permission, human-only); the delivery's
+  status `cancelled`, `cancelled_date` and `cancellation_reason`, also on
+  OutboundDeliveryChanged; the columns and the trigger
+  `outbound_delivery_cancelled_unissued` (migrations 000547, 000548);
+  sales' `Endpoints.CancelDelivery`, giving back what the delivery held
+  under the order's lock; the problem codes `shipping.cancelled` and
+  `shipping.partly_issued`.
+- **Decided by default (ADR-0083 As built S2b7):** "nothing issued" is a
+  created delivery with no partial goods issue not reversed; one whose
+  goods issue is reversed gave its quantities back then and is not
+  cancelled; a free-text reason (deliveries have no reason list); the
+  delivery kept, never deleted; picked quantities kept as recorded
+  (picking reserves nothing); the confirmation and schedule lines
+  unchanged; once cancelled it changes no more but for its shipment.
+- **Walkthrough:** `step_goods_issue` (`goods_issue_cancel`): a delivery
+  of 2 brackets picked and cancelled with a reason, nothing posted, the 2
+  open on the order again; a new delivery takes and issues them, and its
+  cancellation is refused.
+- **Acceptance:** the delivery cancels once, with its reason; no stock or
+  posting changes; the order item's quantity in delivery falls by what
+  the delivery held and is open again; every later operation of it is
+  refused; a delivery with something issued is refused.
+- **Later:** deleting a delivery; a warehouse system's cancellation;
+  cancelling a delivery with its order; a configured list of reasons.
+- **As built** (2026-12-01): ADR-0083 As built S2b7, migrations 000547
+  and 000548, walkthrough step 143 (`goods_issue_cancel`).
+
 #### S2a2 Proof of delivery confirmed by a person
 
 One item of the leaf "later: delivery variants" (lane podproof,
@@ -1440,6 +1481,46 @@ reason it replaced.
   changed while the differences wait for approval, a reason that decides
   the account, approval tiers by value, a recount by a new document
   linked to the first, a recount while differences wait for approval.
+
+### S2d5 A recount by a new document linked to the first (difference posting variants, fourth slice)
+
+**Capability.** An inventory controller has counted items of a count
+document whose differences are not posted recounted by a new count
+document linked to the first (SAP MI11's, from memory): each document
+shows the other, the first's items under recount are neither posted nor
+recounted there, the recount document is counted and posted as any, and
+its posting settles the first's items; the posting block passes on with
+no gap.
+
+- **Adds** (lane recountdoc, 2026-12-01; the tracker's "later:
+  difference posting variants" split, its recount by a new document;
+  decided by default, ADR-0082 As built S2d5):
+  `POST /v1/physical-inventory-documents/{id}:createRecountDocument`
+  (`createPhysicalInventoryRecountDocument`, `If-Match` on the first,
+  permission `inventory.count.write` as `:recount`, human-only) by item
+  number on a `counting` or `counted` document's counted items: a new
+  document of the same location, `counting`, numbered and dated as any,
+  counting the items' materials from the same book quantities, naming the
+  first (`recount_of_id`, `recount_of_number`); on the first each item
+  handed over keeps its count, is closed and names the recount document
+  (`recount_document_id`, `_number`, `_status`). 409
+  `inventory.item_under_recount` for an item handed over (from this
+  operation, `:recount`, `:enterCount` and a reason named at
+  `:postDifferences`); the
+  first's posting posts its other items only. Migration 000546
+  (`count_document.recount_of`, `count_item.recount_document_id`,
+  `count_item_once` widened, `count_recount_paired`). Audited on both
+  documents and published as PhysicalInventoryRecountRequested naming the
+  recount document. The counts due and the count planning agent read an
+  item handed over as no count of its document. On the count planning and
+  demand forecasting agents' never lists.
+- **Walkthrough:** extends `step_count` (step 141). **Acceptance:** an
+  item recounted by a linked document, the first document showing the
+  link and posting nothing of it, the difference posted from the recount.
+- **Later:** a recount while differences wait for approval, approval
+  tiers by value, a posted difference's reason changed afterwards, a
+  reason changed while the differences wait for approval, a reason that
+  decides the account, a deletion flag on a count document (S2c's Later).
 
 ### S2e Count planning agent
 
@@ -1704,6 +1785,27 @@ storage location's.
   `inventory.batch_expired` whichever stock type holds it; expired stock
   moves between stock types and goes back to the supplier; step 149
   switches the check off again after it (ADR-0082 As built S2f3).
+- **S2f4 Batches in stock transport orders** (lane stobatch, 2026-12-01;
+  split from the batch variants, decided by default, ADR-0082 As built
+  S2f4). **Adds:** a stock transport order and an intercompany one of a
+  batch-managed material (refused until now); an optional body on
+  `POST /v1/stock-transport-orders/{id}:postGoodsIssue` and
+  `:postGoodsReceipt` naming each item's batch by number, and
+  `batch_number` on `:postIntercompanyGoodsIssue`'s items, checked as a
+  delivery's goods issue is (an expired batch refused where the company
+  checks expiry); the stock in transit keeps the batch
+  (`inventory.transit_batch_stock`, `GET /v1/batch-stock?in_transit=true`);
+  the receipt takes in the batch issued, under the same batch with its
+  dates, and is refused naming another (422
+  `procurement.batch_not_issued`). **Acceptance:** a batch-managed item's
+  goods issue naming no batch is refused; the batch leaves the supplying
+  store, is in transit under it and is received under it, the batches
+  adding up to the stock at each store and in transit; a receipt naming
+  another batch moves nothing; an intercompany receipt's reversal (102)
+  takes the batch out again. **Later:** the batch variants left (a batch
+  split in a stock transport order's item, counts, the SAP take-over,
+  WMS-reported movements, batch determination (FEFO), 309 and the others
+  listed above), the reversals of either side (S2h, S2i Later).
 
 ### S2g Serial numbers
 

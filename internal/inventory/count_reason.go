@@ -137,7 +137,8 @@ type reasonChange struct {
 
 // postingReasons checks the reasons a posting names (S2d4): each of an
 // item of the document (422 inventory.unknown_item), once (422
-// inventory.duplicate_item), as a count's reason is checked against the
+// inventory.duplicate_item), not handed to a recount document (409
+// inventory.item_under_recount, S2d5), as a count's reason is checked against the
 // difference of the item's latest count (countReason). It sets each on
 // its item of the document and returns those that differ from the
 // count's, in the request's order. Every item of a counted document is
@@ -155,6 +156,9 @@ func postingReasons(d *CountDocument, reasons []DifferenceReason, r refs) ([]rea
 			return nil, problem.Invalid("inventory.unknown_item", at+"item_no", fmt.Sprintf("Count document %s has no item %d.", d.Number, rs.ItemNo))
 		case seen[rs.ItemNo]:
 			return nil, problem.Invalid("inventory.duplicate_item", at+"item_no", fmt.Sprintf("Item %d is named once in a request.", rs.ItemNo))
+		case d.Items[k].handed():
+			return nil, problem.Conflict("inventory.item_under_recount", fmt.Sprintf("Item %d of count document %s is recounted by count document "+
+				"%s, which posts its difference; its reason is named there.", rs.ItemNo, d.Number, *d.Items[k].RecountDocumentNumber))
 		}
 		seen[rs.ItemNo] = true
 		it, code := &d.Items[k], rs.ReasonCode

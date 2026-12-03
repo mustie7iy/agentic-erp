@@ -87,12 +87,14 @@ func downRefused(t *testing.T, down string, tenant uuid.UUID, rows []stmt, want 
 // assignments) and 000539 and 000538 (a credit block's record), batch
 // 108S's of 000540 (the S&OP plan as a run's demand) and 000541 (an
 // item's rest rejected), batch 106F's of 000542 (control sign-offs) and
-// of 000544 and 000543 (budget transfers between internal orders) and
-// batch 110S's of 000549 (a catalog item's prices), 000550 (a rejection
-// withdrawn) and 000551 (a quotation revised) revert what their ups
-// added, so that each up applies again after its down (06 §6.4: a down
-// reverts its up, and TestMigrationsRevertCleanly, reverting the whole
-// chain, would not see one that left its columns behind).
+// of 000544 and 000543 (budget transfers between internal orders), batch
+// 109S's of 000545 (batches in transit), 000546 (recount documents) and
+// 000548 and 000547 (a delivery cancelled) and batch 110S's of 000549 (a
+// catalog item's prices), 000550 (a rejection withdrawn) and 000551 (a
+// quotation revised) revert what their ups added, so that each up applies
+// again after its down (06 §6.4: a down reverts its up, and
+// TestMigrationsRevertCleanly, reverting the whole chain, would not see
+// one that left its columns behind).
 func TestDownsRevert(t *testing.T) {
 	conn := emptyDatabase(t)
 	ctx := context.Background()
@@ -107,6 +109,7 @@ func TestDownsRevert(t *testing.T) {
 		// the case in a failure.
 		check string
 	}{
+		{[]string{"000546_count_recount_documents"}, "inventory", "count_item", "recount_document_id", ""},
 		{[]string{"000521_mrp_period_lot_date"}, "mrp", "material_plan", "period_lot_date", ""},
 		{[]string{"000527_planned_delivery_time"}, "materials", "plant_data", "planned_delivery_days", ""},
 		{[]string{"000522_material_similar_duplicates"}, "materials", "material_change", "duplicate_confirmation_required", ""},
@@ -155,6 +158,8 @@ func TestDownsRevert(t *testing.T) {
 		{[]string{"000537_collector_assignment"}, "collections", "collector_assignment", "collector_id", ""},
 		{[]string{"000539_validate_sales_credit_block_worklist", "000538_sales_credit_block_worklist"}, "sales", "sales_order", "credit_blocked_at", ""},
 		{[]string{"000540_mrp_sop_plan_demand"}, "mrp", "run", "sop_plan_demand", ""},
+		{[]string{"000545_transport_batches"}, "inventory", "transit_batch_stock", "quantity", ""},
+		{[]string{"000548_validate_delivery_cancellation", "000547_delivery_cancellation"}, "shipping", "outbound_delivery", "cancelled_date", ""},
 		{[]string{"000549_catalog_item_price"}, "procurement", "catalog_item_price", "valid_from", ""},
 		{[]string{"000550_sales_order_item_rejection_withdrawal", "000541_sales_order_item_rejection"}, "sales", "sales_order_item", "rejected_in_change", ""},
 		{[]string{"000550_sales_order_item_rejection_withdrawal"}, "sales", "sales_order_item", "rejection_withdrawn_in_change", ""},

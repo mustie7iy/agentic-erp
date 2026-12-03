@@ -18018,6 +18018,9 @@ type BatchStock struct {
 	QualityInspectionQuantity Quantity `json:"quality_inspection_quantity"`
 	// The batch's blocked stock there (S1c3), in the material's base unit; `0` when none.
 	BlockedQuantity Quantity `json:"blocked_quantity"`
+	// Whether it is the batch's stock in transit to the plant and storage location by a stock transport
+	// order (ADR-0082 As built S2f4), unrestricted alone, rather than held there.
+	InTransit bool `json:"in_transit"`
 }
 
 // GetMaterialID returns the value of MaterialID.
@@ -18110,6 +18113,11 @@ func (s *BatchStock) GetBlockedQuantity() Quantity {
 	return s.BlockedQuantity
 }
 
+// GetInTransit returns the value of InTransit.
+func (s *BatchStock) GetInTransit() bool {
+	return s.InTransit
+}
+
 // SetMaterialID sets the value of MaterialID.
 func (s *BatchStock) SetMaterialID(val uuid.UUID) {
 	s.MaterialID = val
@@ -18198,6 +18206,11 @@ func (s *BatchStock) SetQualityInspectionQuantity(val Quantity) {
 // SetBlockedQuantity sets the value of BlockedQuantity.
 func (s *BatchStock) SetBlockedQuantity(val Quantity) {
 	s.BlockedQuantity = val
+}
+
+// SetInTransit sets the value of InTransit.
+func (s *BatchStock) SetInTransit(val bool) {
+	s.InTransit = val
 }
 
 // One page of stock by batch.
@@ -20427,6 +20440,77 @@ func (*CancelOperationPreconditionRequired) cancelOperationRes() {}
 type CancelOperationUnprocessableEntity Problem
 
 func (*CancelOperationUnprocessableEntity) cancelOperationRes() {}
+
+type CancelOutboundDeliveryBadRequest Problem
+
+func (*CancelOutboundDeliveryBadRequest) cancelOutboundDeliveryRes() {}
+
+type CancelOutboundDeliveryForbidden Problem
+
+func (*CancelOutboundDeliveryForbidden) cancelOutboundDeliveryRes() {}
+
+type CancelOutboundDeliveryNotFound Problem
+
+func (*CancelOutboundDeliveryNotFound) cancelOutboundDeliveryRes() {}
+
+// CancelOutboundDeliveryOKHeaders wraps OutboundDelivery with response headers.
+type CancelOutboundDeliveryOKHeaders struct {
+	ETag               OptString
+	IdempotentReplayed OptBool
+	Response           OutboundDelivery
+}
+
+// GetETag returns the value of ETag.
+func (s *CancelOutboundDeliveryOKHeaders) GetETag() OptString {
+	return s.ETag
+}
+
+// GetIdempotentReplayed returns the value of IdempotentReplayed.
+func (s *CancelOutboundDeliveryOKHeaders) GetIdempotentReplayed() OptBool {
+	return s.IdempotentReplayed
+}
+
+// GetResponse returns the value of Response.
+func (s *CancelOutboundDeliveryOKHeaders) GetResponse() OutboundDelivery {
+	return s.Response
+}
+
+// SetETag sets the value of ETag.
+func (s *CancelOutboundDeliveryOKHeaders) SetETag(val OptString) {
+	s.ETag = val
+}
+
+// SetIdempotentReplayed sets the value of IdempotentReplayed.
+func (s *CancelOutboundDeliveryOKHeaders) SetIdempotentReplayed(val OptBool) {
+	s.IdempotentReplayed = val
+}
+
+// SetResponse sets the value of Response.
+func (s *CancelOutboundDeliveryOKHeaders) SetResponse(val OutboundDelivery) {
+	s.Response = val
+}
+
+func (*CancelOutboundDeliveryOKHeaders) cancelOutboundDeliveryRes()                      {}
+func (*CancelOutboundDeliveryOKHeaders) closeOutboundDeliveryShortRes()                  {}
+func (*CancelOutboundDeliveryOKHeaders) confirmOutboundDeliveryProofOfDeliveryRes()      {}
+func (*CancelOutboundDeliveryOKHeaders) pickOutboundDeliveryRes()                        {}
+func (*CancelOutboundDeliveryOKHeaders) postOutboundDeliveryGoodsIssueRes()              {}
+func (*CancelOutboundDeliveryOKHeaders) postOutboundDeliveryPartialGoodsIssueRes()       {}
+func (*CancelOutboundDeliveryOKHeaders) releaseOutboundDeliveryTradeComplianceBlockRes() {}
+func (*CancelOutboundDeliveryOKHeaders) reverseOutboundDeliveryGoodsIssueRes()           {}
+func (*CancelOutboundDeliveryOKHeaders) reverseOutboundDeliveryPartialGoodsIssueRes()    {}
+
+type CancelOutboundDeliveryPreconditionFailed Problem
+
+func (*CancelOutboundDeliveryPreconditionFailed) cancelOutboundDeliveryRes() {}
+
+type CancelOutboundDeliveryPreconditionRequired Problem
+
+func (*CancelOutboundDeliveryPreconditionRequired) cancelOutboundDeliveryRes() {}
+
+type CancelOutboundDeliveryUnprocessableEntity Problem
+
+func (*CancelOutboundDeliveryUnprocessableEntity) cancelOutboundDeliveryRes() {}
 
 type CancelParkedJournalEntryBadRequest Problem
 
@@ -27989,52 +28073,6 @@ type CloseOutboundDeliveryShortNotFound Problem
 
 func (*CloseOutboundDeliveryShortNotFound) closeOutboundDeliveryShortRes() {}
 
-// CloseOutboundDeliveryShortOKHeaders wraps OutboundDelivery with response headers.
-type CloseOutboundDeliveryShortOKHeaders struct {
-	ETag               OptString
-	IdempotentReplayed OptBool
-	Response           OutboundDelivery
-}
-
-// GetETag returns the value of ETag.
-func (s *CloseOutboundDeliveryShortOKHeaders) GetETag() OptString {
-	return s.ETag
-}
-
-// GetIdempotentReplayed returns the value of IdempotentReplayed.
-func (s *CloseOutboundDeliveryShortOKHeaders) GetIdempotentReplayed() OptBool {
-	return s.IdempotentReplayed
-}
-
-// GetResponse returns the value of Response.
-func (s *CloseOutboundDeliveryShortOKHeaders) GetResponse() OutboundDelivery {
-	return s.Response
-}
-
-// SetETag sets the value of ETag.
-func (s *CloseOutboundDeliveryShortOKHeaders) SetETag(val OptString) {
-	s.ETag = val
-}
-
-// SetIdempotentReplayed sets the value of IdempotentReplayed.
-func (s *CloseOutboundDeliveryShortOKHeaders) SetIdempotentReplayed(val OptBool) {
-	s.IdempotentReplayed = val
-}
-
-// SetResponse sets the value of Response.
-func (s *CloseOutboundDeliveryShortOKHeaders) SetResponse(val OutboundDelivery) {
-	s.Response = val
-}
-
-func (*CloseOutboundDeliveryShortOKHeaders) closeOutboundDeliveryShortRes()                  {}
-func (*CloseOutboundDeliveryShortOKHeaders) confirmOutboundDeliveryProofOfDeliveryRes()      {}
-func (*CloseOutboundDeliveryShortOKHeaders) pickOutboundDeliveryRes()                        {}
-func (*CloseOutboundDeliveryShortOKHeaders) postOutboundDeliveryGoodsIssueRes()              {}
-func (*CloseOutboundDeliveryShortOKHeaders) postOutboundDeliveryPartialGoodsIssueRes()       {}
-func (*CloseOutboundDeliveryShortOKHeaders) releaseOutboundDeliveryTradeComplianceBlockRes() {}
-func (*CloseOutboundDeliveryShortOKHeaders) reverseOutboundDeliveryGoodsIssueRes()           {}
-func (*CloseOutboundDeliveryShortOKHeaders) reverseOutboundDeliveryPartialGoodsIssueRes()    {}
-
 type CloseOutboundDeliveryShortPreconditionFailed Problem
 
 func (*CloseOutboundDeliveryShortPreconditionFailed) closeOutboundDeliveryShortRes() {}
@@ -30247,6 +30285,7 @@ func (*ConflictHeaders) cancelDownPaymentRequestRes()                    {}
 func (*ConflictHeaders) cancelDunningRunRes()                            {}
 func (*ConflictHeaders) cancelMemoRecordRes()                            {}
 func (*ConflictHeaders) cancelOperationRes()                             {}
+func (*ConflictHeaders) cancelOutboundDeliveryRes()                      {}
 func (*ConflictHeaders) cancelParkedJournalEntryRes()                    {}
 func (*ConflictHeaders) cancelPurchaseOrderChangeRes()                   {}
 func (*ConflictHeaders) cancelPurchaseOrderRes()                         {}
@@ -30346,6 +30385,7 @@ func (*ConflictHeaders) createPartnerChangeRes()                         {}
 func (*ConflictHeaders) createPeriodCloseRes()                           {}
 func (*ConflictHeaders) createPersonalDataDeletionRunRes()               {}
 func (*ConflictHeaders) createPhysicalInventoryDocumentRes()             {}
+func (*ConflictHeaders) createPhysicalInventoryRecountDocumentRes()      {}
 func (*ConflictHeaders) createPlanCategoryRes()                          {}
 func (*ConflictHeaders) createPrincipalRes()                             {}
 func (*ConflictHeaders) createProfitCenterRes()                          {}
@@ -39409,6 +39449,34 @@ func (*CreatePhysicalInventoryDocumentForbidden) createPhysicalInventoryDocument
 type CreatePhysicalInventoryDocumentUnprocessableEntity Problem
 
 func (*CreatePhysicalInventoryDocumentUnprocessableEntity) createPhysicalInventoryDocumentRes() {}
+
+type CreatePhysicalInventoryRecountDocumentBadRequest Problem
+
+func (*CreatePhysicalInventoryRecountDocumentBadRequest) createPhysicalInventoryRecountDocumentRes() {
+}
+
+type CreatePhysicalInventoryRecountDocumentForbidden Problem
+
+func (*CreatePhysicalInventoryRecountDocumentForbidden) createPhysicalInventoryRecountDocumentRes() {}
+
+type CreatePhysicalInventoryRecountDocumentNotFound Problem
+
+func (*CreatePhysicalInventoryRecountDocumentNotFound) createPhysicalInventoryRecountDocumentRes() {}
+
+type CreatePhysicalInventoryRecountDocumentPreconditionFailed Problem
+
+func (*CreatePhysicalInventoryRecountDocumentPreconditionFailed) createPhysicalInventoryRecountDocumentRes() {
+}
+
+type CreatePhysicalInventoryRecountDocumentPreconditionRequired Problem
+
+func (*CreatePhysicalInventoryRecountDocumentPreconditionRequired) createPhysicalInventoryRecountDocumentRes() {
+}
+
+type CreatePhysicalInventoryRecountDocumentUnprocessableEntity Problem
+
+func (*CreatePhysicalInventoryRecountDocumentUnprocessableEntity) createPhysicalInventoryRecountDocumentRes() {
+}
 
 type CreatePlanCategoryBadRequest Problem
 
@@ -68138,6 +68206,9 @@ type IntercompanyGoodsIssueItemsItem struct {
 	PoItemNo int32 `json:"po_item_no"`
 	// The storage location of the supplying plant it is issued from.
 	StorageLocationID uuid.UUID `json:"storage_location_id"`
+	// The batch of a batch-managed material it issues from, by its number
+	// (`GET /v1/batch-stock?material_id=`; ADR-0082 As built S2f4); absent for another material.
+	BatchNumber OptString `json:"batch_number"`
 }
 
 // GetPoItemNo returns the value of PoItemNo.
@@ -68150,6 +68221,11 @@ func (s *IntercompanyGoodsIssueItemsItem) GetStorageLocationID() uuid.UUID {
 	return s.StorageLocationID
 }
 
+// GetBatchNumber returns the value of BatchNumber.
+func (s *IntercompanyGoodsIssueItemsItem) GetBatchNumber() OptString {
+	return s.BatchNumber
+}
+
 // SetPoItemNo sets the value of PoItemNo.
 func (s *IntercompanyGoodsIssueItemsItem) SetPoItemNo(val int32) {
 	s.PoItemNo = val
@@ -68158,6 +68234,11 @@ func (s *IntercompanyGoodsIssueItemsItem) SetPoItemNo(val int32) {
 // SetStorageLocationID sets the value of StorageLocationID.
 func (s *IntercompanyGoodsIssueItemsItem) SetStorageLocationID(val uuid.UUID) {
 	s.StorageLocationID = val
+}
+
+// SetBatchNumber sets the value of BatchNumber.
+func (s *IntercompanyGoodsIssueItemsItem) SetBatchNumber(val OptString) {
+	s.BatchNumber = val
 }
 
 // Merged schema.
@@ -96431,6 +96512,52 @@ func (o OptStatementLineRef) Or(d StatementLineRef) StatementLineRef {
 	return d
 }
 
+// NewOptStockTransportGoodsMovement returns new OptStockTransportGoodsMovement with value set to v.
+func NewOptStockTransportGoodsMovement(v StockTransportGoodsMovement) OptStockTransportGoodsMovement {
+	return OptStockTransportGoodsMovement{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptStockTransportGoodsMovement is optional StockTransportGoodsMovement.
+type OptStockTransportGoodsMovement struct {
+	Value StockTransportGoodsMovement
+	Set   bool
+}
+
+// IsSet returns true if OptStockTransportGoodsMovement was set.
+func (o OptStockTransportGoodsMovement) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptStockTransportGoodsMovement) Reset() {
+	var v StockTransportGoodsMovement
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptStockTransportGoodsMovement) SetTo(v StockTransportGoodsMovement) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptStockTransportGoodsMovement) Get() (v StockTransportGoodsMovement, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptStockTransportGoodsMovement) Or(d StockTransportGoodsMovement) StockTransportGoodsMovement {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
 // NewOptString returns new OptString with value set to v.
 func NewOptString(v string) OptString {
 	return OptString{
@@ -97276,10 +97403,10 @@ func (s *OrgUnitUpdate) SetRegion(val OptNilString) {
 
 // An outbound delivery (SAP LIKP with its LIPS items): what of a sales order ships from a plant's
 // storage location, its picking and its goods issue. Never deleted; it changes only until its goods
-// issue is posted or it is closed short (S2b6), but for its shipment (S2r), recorded once, also after
-// the goods issue, and for the goods issue's reversal (S2b3), once, and for its partial goods issues'
-// reversals (S2b5), and for its proof of delivery (S2a2), confirmed and corrected after the goods
-// issue, which then reverses no more.
+// issue is posted, it is closed short (S2b6) or it is cancelled (S2b7), but for its shipment (S2r),
+// recorded once, also after the goods issue, and for the goods issue's reversal (S2b3), once, and for
+// its partial goods issues' reversals (S2b5), and for its proof of delivery (S2a2), confirmed and
+// corrected after the goods issue, which then reverses no more.
 // Ref: #/components/schemas/OutboundDelivery
 type OutboundDelivery struct {
 	// The delivery's id.
@@ -97336,6 +97463,11 @@ type OutboundDelivery struct {
 	// issues issued part of it, it issues nothing more and what it held is open on the order again; absent
 	// while it is not.
 	ClosedShortDate OptDate `json:"closed_short_date"`
+	// The company's date it was cancelled on (S2b7, `cancelOutboundDelivery`): nothing of it stood issued,
+	// what it held is open on the order again and nothing was posted; absent while it is not.
+	CancelledDate OptDate `json:"cancelled_date"`
+	// Why it was cancelled, as the person who cancelled it gave it (S2b7); absent with `cancelled_date`.
+	CancellationReason OptString `json:"cancellation_reason"`
 	// Its partial goods issues (S2b5, `postOutboundDeliveryPartialGoodsIssue`), by number, reversed ones
 	// included; absent while it has none. `material_document_id`, `goods_issue_date`, `cost_of_goods_sold`
 	// and the items' `cost` are its goods issue's, which issues the rest and closes it.
@@ -97352,8 +97484,9 @@ type OutboundDelivery struct {
 	ProofOfDelivery OptOutboundDeliveryProofOfDelivery `json:"proof_of_delivery"`
 	// `created` until its goods issue is posted, then `goods_issued`, and `goods_issue_reversed` once its
 	// goods issue is reversed (S2b3); `closed_short` once it is closed at what its partial goods issues
-	// issued (S2b6, `closeOutboundDeliveryShort`). Open enumeration: clients must accept and preserve
-	// values not listed here; values may be added within /v1.
+	// issued (S2b6, `closeOutboundDeliveryShort`); `cancelled` once it is cancelled with nothing of it
+	// issued (S2b7, `cancelOutboundDelivery`). Open enumeration: clients must accept and preserve values
+	// not listed here; values may be added within /v1.
 	Status string `json:"status"`
 	// `not_picked` while nothing is picked, `picked` when every item is picked in full, `partly_picked`
 	// between (SAP's A, C and B). Open enumeration: clients must accept and preserve values not listed
@@ -97491,6 +97624,16 @@ func (s *OutboundDelivery) GetReversalMaterialDocumentNumber() OptString {
 // GetClosedShortDate returns the value of ClosedShortDate.
 func (s *OutboundDelivery) GetClosedShortDate() OptDate {
 	return s.ClosedShortDate
+}
+
+// GetCancelledDate returns the value of CancelledDate.
+func (s *OutboundDelivery) GetCancelledDate() OptDate {
+	return s.CancelledDate
+}
+
+// GetCancellationReason returns the value of CancellationReason.
+func (s *OutboundDelivery) GetCancellationReason() OptString {
+	return s.CancellationReason
 }
 
 // GetPartialGoodsIssues returns the value of PartialGoodsIssues.
@@ -97671,6 +97814,16 @@ func (s *OutboundDelivery) SetReversalMaterialDocumentNumber(val OptString) {
 // SetClosedShortDate sets the value of ClosedShortDate.
 func (s *OutboundDelivery) SetClosedShortDate(val OptDate) {
 	s.ClosedShortDate = val
+}
+
+// SetCancelledDate sets the value of CancelledDate.
+func (s *OutboundDelivery) SetCancelledDate(val OptDate) {
+	s.CancelledDate = val
+}
+
+// SetCancellationReason sets the value of CancellationReason.
+func (s *OutboundDelivery) SetCancellationReason(val OptString) {
+	s.CancellationReason = val
 }
 
 // SetPartialGoodsIssues sets the value of PartialGoodsIssues.
@@ -104962,6 +105115,12 @@ type PhysicalInventoryDocument struct {
 	WorkflowRequestID OptUUID `json:"workflow_request_id"`
 	// The value of the differences, gains and losses alike, the approval was asked for; absent with it.
 	DifferenceValue OptMoney `json:"difference_value"`
+	// The count document whose items this one recounts (S2d5, `createPhysicalInventoryRecountDocument`;
+	// `GET /v1/physical-inventory-documents/{id}`), which names this one on each item handed to it; absent
+	// for a document that recounts none.
+	RecountOfID OptUUID `json:"recount_of_id"`
+	// That document's number; absent with it.
+	RecountOfNumber OptString `json:"recount_of_number"`
 	// Its items, in item order.
 	Items []PhysicalInventoryItem `json:"items"`
 }
@@ -105064,6 +105223,16 @@ func (s *PhysicalInventoryDocument) GetWorkflowRequestID() OptUUID {
 // GetDifferenceValue returns the value of DifferenceValue.
 func (s *PhysicalInventoryDocument) GetDifferenceValue() OptMoney {
 	return s.DifferenceValue
+}
+
+// GetRecountOfID returns the value of RecountOfID.
+func (s *PhysicalInventoryDocument) GetRecountOfID() OptUUID {
+	return s.RecountOfID
+}
+
+// GetRecountOfNumber returns the value of RecountOfNumber.
+func (s *PhysicalInventoryDocument) GetRecountOfNumber() OptString {
+	return s.RecountOfNumber
 }
 
 // GetItems returns the value of Items.
@@ -105171,6 +105340,16 @@ func (s *PhysicalInventoryDocument) SetDifferenceValue(val OptMoney) {
 	s.DifferenceValue = val
 }
 
+// SetRecountOfID sets the value of RecountOfID.
+func (s *PhysicalInventoryDocument) SetRecountOfID(val OptUUID) {
+	s.RecountOfID = val
+}
+
+// SetRecountOfNumber sets the value of RecountOfNumber.
+func (s *PhysicalInventoryDocument) SetRecountOfNumber(val OptString) {
+	s.RecountOfNumber = val
+}
+
 // SetItems sets the value of Items.
 func (s *PhysicalInventoryDocument) SetItems(val []PhysicalInventoryItem) {
 	s.Items = val
@@ -105265,7 +105444,8 @@ func (s *PhysicalInventoryDocumentHeaders) SetResponse(val PhysicalInventoryDocu
 	s.Response = val
 }
 
-func (*PhysicalInventoryDocumentHeaders) createPhysicalInventoryDocumentRes() {}
+func (*PhysicalInventoryDocumentHeaders) createPhysicalInventoryDocumentRes()        {}
+func (*PhysicalInventoryDocumentHeaders) createPhysicalInventoryRecountDocumentRes() {}
 
 // One page of count documents.
 // Ref: #/components/schemas/PhysicalInventoryDocumentPage
@@ -105489,6 +105669,17 @@ type PhysicalInventoryItem struct {
 	// The item's earlier counts, each sent for a recount, in the order they were counted (by `count_no`),
 	// before its latest; empty when it was never recounted (S2d2).
 	EarlierCounts []PhysicalInventoryEarlierCount `json:"earlier_counts"`
+	// The count document the item was handed to for a recount (S2d5,
+	// `createPhysicalInventoryRecountDocument`; `GET /v1/physical-inventory-documents/{id}`): the item
+	// keeps its count here, is closed here and posts nothing here; its outcome is that document's. Absent
+	// when it was not handed over.
+	RecountDocumentID OptUUID `json:"recount_document_id"`
+	// That document's number; absent with it.
+	RecountDocumentNumber OptString `json:"recount_document_number"`
+	// That document's status as it is now: `posted` when it posted the item's difference, `rejected` or
+	// `withdrawn` when it posted nothing; absent with it. Open enumeration: clients must accept and
+	// preserve values not listed here; values may be added within /v1.
+	RecountDocumentStatus OptString `json:"recount_document_status"`
 }
 
 // GetItemNo returns the value of ItemNo.
@@ -105581,6 +105772,21 @@ func (s *PhysicalInventoryItem) GetEarlierCounts() []PhysicalInventoryEarlierCou
 	return s.EarlierCounts
 }
 
+// GetRecountDocumentID returns the value of RecountDocumentID.
+func (s *PhysicalInventoryItem) GetRecountDocumentID() OptUUID {
+	return s.RecountDocumentID
+}
+
+// GetRecountDocumentNumber returns the value of RecountDocumentNumber.
+func (s *PhysicalInventoryItem) GetRecountDocumentNumber() OptString {
+	return s.RecountDocumentNumber
+}
+
+// GetRecountDocumentStatus returns the value of RecountDocumentStatus.
+func (s *PhysicalInventoryItem) GetRecountDocumentStatus() OptString {
+	return s.RecountDocumentStatus
+}
+
 // SetItemNo sets the value of ItemNo.
 func (s *PhysicalInventoryItem) SetItemNo(val int32) {
 	s.ItemNo = val
@@ -105669,6 +105875,21 @@ func (s *PhysicalInventoryItem) SetCountNo(val int32) {
 // SetEarlierCounts sets the value of EarlierCounts.
 func (s *PhysicalInventoryItem) SetEarlierCounts(val []PhysicalInventoryEarlierCount) {
 	s.EarlierCounts = val
+}
+
+// SetRecountDocumentID sets the value of RecountDocumentID.
+func (s *PhysicalInventoryItem) SetRecountDocumentID(val OptUUID) {
+	s.RecountDocumentID = val
+}
+
+// SetRecountDocumentNumber sets the value of RecountDocumentNumber.
+func (s *PhysicalInventoryItem) SetRecountDocumentNumber(val OptString) {
+	s.RecountDocumentNumber = val
+}
+
+// SetRecountDocumentStatus sets the value of RecountDocumentStatus.
+func (s *PhysicalInventoryItem) SetRecountDocumentStatus(val OptString) {
+	s.RecountDocumentStatus = val
 }
 
 // A material to count.
@@ -133456,6 +133677,53 @@ func (s *StockPage) SetNextPageToken(val OptString) {
 
 func (*StockPage) listStockRes() {}
 
+// The batches a stock transport order's goods issue or goods receipt moves (ADR-0082 As built S2f4):
+// for each item of a batch-managed material, its batch by number, each item once; an order without
+// such an item needs no body.
+// Ref: #/components/schemas/StockTransportGoodsMovement
+type StockTransportGoodsMovement struct {
+	// The order's items of batch-managed materials, each once.
+	Items []StockTransportGoodsMovementItemsItem `json:"items"`
+}
+
+// GetItems returns the value of Items.
+func (s *StockTransportGoodsMovement) GetItems() []StockTransportGoodsMovementItemsItem {
+	return s.Items
+}
+
+// SetItems sets the value of Items.
+func (s *StockTransportGoodsMovement) SetItems(val []StockTransportGoodsMovementItemsItem) {
+	s.Items = val
+}
+
+type StockTransportGoodsMovementItemsItem struct {
+	// The order's item.
+	ItemNo int32 `json:"item_no"`
+	// The batch it moves, by its number (`GET /v1/batch-stock?material_id=`): at the goods issue one at
+	// the supplying storage location, at the goods receipt the one its goods issue put in transit.
+	BatchNumber string `json:"batch_number"`
+}
+
+// GetItemNo returns the value of ItemNo.
+func (s *StockTransportGoodsMovementItemsItem) GetItemNo() int32 {
+	return s.ItemNo
+}
+
+// GetBatchNumber returns the value of BatchNumber.
+func (s *StockTransportGoodsMovementItemsItem) GetBatchNumber() string {
+	return s.BatchNumber
+}
+
+// SetItemNo sets the value of ItemNo.
+func (s *StockTransportGoodsMovementItemsItem) SetItemNo(val int32) {
+	s.ItemNo = val
+}
+
+// SetBatchNumber sets the value of BatchNumber.
+func (s *StockTransportGoodsMovementItemsItem) SetBatchNumber(val string) {
+	s.BatchNumber = val
+}
+
 // A stock transport order within a company (SAP's purchasing document type UB, from memory): materials
 // ordered from one plant to another of the same company, issued into stock in transit and received out
 // of it. Never deleted; it changes only by its goods issue and receipt, or by its cancellation before
@@ -139073,6 +139341,7 @@ func (*TooManyRequestsHeaders) cancelDownPaymentRequestRes()                    
 func (*TooManyRequestsHeaders) cancelDunningRunRes()                            {}
 func (*TooManyRequestsHeaders) cancelMemoRecordRes()                            {}
 func (*TooManyRequestsHeaders) cancelOperationRes()                             {}
+func (*TooManyRequestsHeaders) cancelOutboundDeliveryRes()                      {}
 func (*TooManyRequestsHeaders) cancelParkedJournalEntryRes()                    {}
 func (*TooManyRequestsHeaders) cancelPurchaseOrderChangeRes()                   {}
 func (*TooManyRequestsHeaders) cancelPurchaseOrderRes()                         {}
@@ -139172,6 +139441,7 @@ func (*TooManyRequestsHeaders) createPartnerChangeRes()                         
 func (*TooManyRequestsHeaders) createPeriodCloseRes()                           {}
 func (*TooManyRequestsHeaders) createPersonalDataDeletionRunRes()               {}
 func (*TooManyRequestsHeaders) createPhysicalInventoryDocumentRes()             {}
+func (*TooManyRequestsHeaders) createPhysicalInventoryRecountDocumentRes()      {}
 func (*TooManyRequestsHeaders) createPlanCategoryRes()                          {}
 func (*TooManyRequestsHeaders) createPrincipalRes()                             {}
 func (*TooManyRequestsHeaders) createProfitCenterRes()                          {}
@@ -140125,6 +140395,7 @@ func (*UnauthorizedHeaders) cancelDownPaymentRequestRes()                    {}
 func (*UnauthorizedHeaders) cancelDunningRunRes()                            {}
 func (*UnauthorizedHeaders) cancelMemoRecordRes()                            {}
 func (*UnauthorizedHeaders) cancelOperationRes()                             {}
+func (*UnauthorizedHeaders) cancelOutboundDeliveryRes()                      {}
 func (*UnauthorizedHeaders) cancelParkedJournalEntryRes()                    {}
 func (*UnauthorizedHeaders) cancelPurchaseOrderChangeRes()                   {}
 func (*UnauthorizedHeaders) cancelPurchaseOrderRes()                         {}
@@ -140224,6 +140495,7 @@ func (*UnauthorizedHeaders) createPartnerChangeRes()                         {}
 func (*UnauthorizedHeaders) createPeriodCloseRes()                           {}
 func (*UnauthorizedHeaders) createPersonalDataDeletionRunRes()               {}
 func (*UnauthorizedHeaders) createPhysicalInventoryDocumentRes()             {}
+func (*UnauthorizedHeaders) createPhysicalInventoryRecountDocumentRes()      {}
 func (*UnauthorizedHeaders) createPlanCategoryRes()                          {}
 func (*UnauthorizedHeaders) createPrincipalRes()                             {}
 func (*UnauthorizedHeaders) createProfitCenterRes()                          {}

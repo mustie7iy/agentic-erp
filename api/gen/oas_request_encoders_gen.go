@@ -387,6 +387,20 @@ func encodeCancelMemoRecordRequest(
 	return nil
 }
 
+func encodeCancelOutboundDeliveryRequest(
+	req *ReasonInput,
+	r *http.Request,
+) error {
+	const contentType = "application/json"
+	e := new(jx.Encoder)
+	{
+		req.Encode(e)
+	}
+	encoded := e.Bytes()
+	ht.SetBody(r, bytes.NewReader(encoded), contentType)
+	return nil
+}
+
 func encodeCancelParkedJournalEntryRequest(
 	req *ReasonInput,
 	r *http.Request,
@@ -1638,6 +1652,20 @@ func encodeCreatePhysicalInventoryDocumentRequest(
 	return nil
 }
 
+func encodeCreatePhysicalInventoryRecountDocumentRequest(
+	req *PhysicalInventoryRecount,
+	r *http.Request,
+) error {
+	const contentType = "application/json"
+	e := new(jx.Encoder)
+	{
+		req.Encode(e)
+	}
+	encoded := e.Bytes()
+	ht.SetBody(r, bytes.NewReader(encoded), contentType)
+	return nil
+}
+
 func encodeCreatePlanCategoryRequest(
 	req *PlanCategoryCreate,
 	r *http.Request,
@@ -2823,6 +2851,46 @@ func encodePostRevaluationRunRequest(
 	e := new(jx.Encoder)
 	{
 		req.Encode(e)
+	}
+	encoded := e.Bytes()
+	ht.SetBody(r, bytes.NewReader(encoded), contentType)
+	return nil
+}
+
+func encodePostStockTransportGoodsIssueRequest(
+	req OptStockTransportGoodsMovement,
+	r *http.Request,
+) error {
+	const contentType = "application/json"
+	if !req.Set {
+		// Keep request with empty body if value is not set.
+		return nil
+	}
+	e := new(jx.Encoder)
+	{
+		if req.Set {
+			req.Encode(e)
+		}
+	}
+	encoded := e.Bytes()
+	ht.SetBody(r, bytes.NewReader(encoded), contentType)
+	return nil
+}
+
+func encodePostStockTransportGoodsReceiptRequest(
+	req OptStockTransportGoodsMovement,
+	r *http.Request,
+) error {
+	const contentType = "application/json"
+	if !req.Set {
+		// Keep request with empty body if value is not set.
+		return nil
+	}
+	e := new(jx.Encoder)
+	{
+		if req.Set {
+			req.Encode(e)
+		}
 	}
 	encoded := e.Bytes()
 	ht.SetBody(r, bytes.NewReader(encoded), contentType)

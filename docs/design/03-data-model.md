@@ -7521,7 +7521,7 @@ erDiagram
   (`batch_dates`); insert-only. `inventory.movement.batch_id`: the batch a
   line moves, one of its material (`movement_batch_fkey`, NOT VALID and
   validated by 000429), never on a line in transit
-  (`movement_batch_not_in_transit`). `inventory.stock.batch_managed` and
+  (`movement_batch_not_in_transit`, until S2f4). `inventory.stock.batch_managed` and
   `inventory.transit_stock.batch_managed`: whether the row's material is
   batch-managed, written with the row and not updated by the application.
   `inventory.batch_stock` (SAP MCHB): a batch's stock at a storage
@@ -7531,9 +7531,24 @@ erDiagram
   (`batch_stock_not_negative`, 409 `inventory.insufficient_stock`).
   `movement_stock` refuses a movement at a location that names a batch
   where its stock row is not batch-managed, or none where it is, and one
-  in transit of a batch-managed material (`movement_batch`), and adds a
+  in transit of a batch-managed material (`movement_batch`; S2f4 lets it
+  name its batch), and adds a
   batch's line to its batch stock row, which must exist
   (`movement_batch_stock`): the batches at a location add up to its stock.
+- S2f4 (migration 000545): a line in transit names the batch it carries
+  (`movement_batch_not_in_transit` dropped). `inventory.transit_batch_stock`:
+  a batch's stock in transit to a storage location of a plant by a stock
+  transport order's goods issue (351), written empty
+  (`transit_batch_stock_from_movements`), once per material, plant,
+  storage location and batch (`transit_batch_stock_once`), of a batch of
+  its material (`transit_batch_stock_batch_fkey`), never below zero
+  (`transit_batch_stock_not_negative`, 409 `inventory.insufficient_stock`),
+  unrestricted alone. `movement_stock` refuses a line, at a location or
+  in transit, that names a batch where its row is not batch-managed, or
+  none where it is (`movement_batch`), and adds a batch's line in transit
+  to its transit batch stock row, which must exist
+  (`movement_batch_stock`): the batches in transit add up to the stock in
+  transit.
 - S2g (migration 000435): `materials.material.serial_managed` (a serial
   number profile, SAP MARC's SERNP kept on the material, from memory),
   fixed once created (`material_fixed`). `inventory.stock.serial_managed`
@@ -7649,6 +7664,25 @@ erDiagram
   (`inventory.count_document.reason`, with the reason replaced), not kept
   in a column. The down restores 000518's rule and refuses nothing: a
   reason named at posting has the shape 000518 holds.
+- S2d5 (migration 000546; ADR-0082 As built S2d5): a recount by a new
+  document linked to the first. `inventory.count_document.recount_of`:
+  the document whose items it recounts, of its own plant and storage
+  location (`count_document_recount_of_fkey`, to `count_document_location`),
+  never itself (`count_document_recount_of_check`), set at its insert and
+  never updated (no grant). `inventory.count_item.recount_document_id`: on
+  the first, the recount document an item was handed to
+  (`count_item_recount_document_fkey`), only on a counted item that is
+  closed and posts nothing (`count_item_recount_document_check`); set once,
+  never back or on, while the item is open, counted and not posted on a
+  `counting` or `counted` document, closing it, to a `counting` document
+  whose `recount_of` is the item's document (`count_item_once`, widened).
+  The two documents pair item by item (`count_recount_paired`, a
+  constraint trigger deferred to commit): an item handed over is counted
+  by the recount document, its material from the same book quantity, and
+  an item of a recount document is an item of the first handed to it, of
+  the same material and book. The posting block passes from the first's
+  item, closed, to the recount's, open, in the same transaction. The down
+  refuses while a recount document exists.
 - `inventory.outbox`, `inventory.inbox`: the context's events
   (`MaterialDocumentPosted`, `MaterialPriceChanged`,
   `PhysicalInventoryRecountRequested`, S2d2).
@@ -7682,13 +7716,15 @@ erDiagram
     text customer_number
     uuid plant_id "tenancy"
     uuid storage_location_id "tenancy"
-    text status "created, goods_issued, goods_issue_reversed, closed_short"
+    text status "created, goods_issued, goods_issue_reversed, closed_short, cancelled"
     date goods_issue_date "once issued"
     uuid material_document_id "inventory: the 601, once issued"
     text currency "the costs', once issued"
     date goods_issue_reversal_date "once reversed (S2b3)"
     uuid reversal_material_document_id "inventory: the 602, once reversed"
     date closed_short_date "once closed short (S2b6)"
+    date cancelled_date "once cancelled (S2b7)"
+    text cancellation_reason "once cancelled (S2b7)"
     integer version }
   outbound_delivery_item { uuid outbound_delivery_id PK
     integer item_no PK
@@ -7925,6 +7961,23 @@ erDiagram
   the order goes back as a goods issue gives it back, by negated
   `sales.delivery_assignment` rows. The down refuses while a delivery is
   closed short.
+- S2b7 (migrations 000547, 000548; ADR-0083 As built S2b7): a delivery
+  cancelled. `shipping.outbound_delivery.status` takes `cancelled`
+  (`outbound_delivery_status_check`), with `cancelled_date`, the
+  company's date it was cancelled, and `cancellation_reason`, not white
+  space and at most 2000 characters
+  (`outbound_delivery_cancellation_reason_check`), exactly then
+  (`outbound_delivery_cancelled`); the application sets them once, while
+  the delivery is created (`outbound_delivery_issued_fixed`) and no
+  partial goods issue of it stands not reversed (the trigger
+  `outbound_delivery_cancelled_unissued`, which holds for the owner too).
+  Cancelled, it changes by its shipment alone, its items no more
+  (`outbound_delivery_item_issued_fixed`), and it takes no partial goods
+  issue (`outbound_delivery_partial_issue_open`) or proof of delivery
+  (`outbound_delivery_proof_issued`). It is never deleted. What it held
+  of the order goes back by negated `sales.delivery_assignment` rows, as
+  closing short gives it back. The down refuses while a delivery is
+  cancelled.
 - S1e3 (migration 000517; ADR-0082 As built S1e3): delivery tolerances.
   `procurement.purchase_order_item.under_delivery_pct`, a percentage from
   0 to 100 (`purchase_order_item_under_delivery_pct_check`), 0 for the

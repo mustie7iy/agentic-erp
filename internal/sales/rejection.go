@@ -145,7 +145,7 @@ func (it OrderItem) rejectable() string {
 	case delivered.Sign() == 0:
 		return "has nothing delivered; remove it instead (removed_items)"
 	case money.ParseRat(it.InDelivery).Sign() != 0:
-		return fmt.Sprintf("has %s %s in outbound deliveries; post their goods issue or close them short first", it.InDelivery, it.Unit)
+		return fmt.Sprintf("has %s %s in outbound deliveries; post their goods issue, close them short or cancel them first", it.InDelivery, it.Unit)
 	case delivered.Cmp(money.ParseRat(it.Quantity)) >= 0:
 		return "is delivered in full; nothing of it is open"
 	case it.valueOf(delivered) == 0:

@@ -19,7 +19,8 @@ import (
 // delivery read under its row lock (ADR-0008) at the version the caller
 // read, while it is created (409 shipping.goods_issued, or
 // shipping.goods_issue_reversed once reversed, S2b3, or
-// shipping.closed_short once closed short, S2b6), its trade
+// shipping.closed_short once closed short, S2b6, or shipping.cancelled
+// once cancelled, S2b7), its trade
 // compliance released when it is screened (409
 // shipping.trade_compliance_block: pending or blocked, S2s), with
 // something picked (409 shipping.nothing_picked). Inventory posts each item's

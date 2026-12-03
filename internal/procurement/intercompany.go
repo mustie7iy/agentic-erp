@@ -97,10 +97,12 @@ func intercompanyItem(i int, it Item) error {
 }
 
 // IntercompanyIssueItem names the storage location of the supplying plant
-// an item of an intercompany order is issued from.
+// an item of an intercompany order is issued from and, of a batch-managed
+// material, the batch by its number (S2f4).
 type IntercompanyIssueItem struct {
 	POItemNo          int32
 	StorageLocationID uuid.UUID
+	Batch             string
 }
 
 // PostIntercompanyIssue posts a released intercompany order's goods issue
@@ -127,13 +129,13 @@ func (e *Endpoints) PostIntercompanyIssue(ctx context.Context, id uuid.UUID, ifM
 		return PurchaseOrder{}, problem.Conflict("procurement.intercompany_issued", "The goods issue of purchase order "+o.DocumentNumber+
 			" is posted already, as material document "+*o.IssueDocumentNumber+".")
 	}
-	items, err := issueItems(o, from)
+	items, named, err := issueItems(o, from)
 	if err != nil {
 		return PurchaseOrder{}, err
 	}
 	d, err := e.Transports.IssueForIntercompany(ctx, o.DocumentNumber, items)
 	if err != nil {
-		return PurchaseOrder{}, err
+		return PurchaseOrder{}, named.asRequest(err, "storage_location_id")
 	}
 	// The order's row lock holds what loadOrder read, so the update
 	// takes the row read.
@@ -153,25 +155,28 @@ func (e *Endpoints) PostIntercompanyIssue(ctx context.Context, id uuid.UUID, ifM
 // issueItems are an order's items as its goods issue moves them: every
 // item once, from the storage location the caller names for it (422
 // procurement.issue_items naming items otherwise), its ordered quantity
-// in its unit, out of the supplying plant.
-func issueItems(o PurchaseOrder, from []IntercompanyIssueItem) ([]inventory.DeliveryItem, error) {
-	at := make(map[int32]uuid.UUID, len(from))
-	for _, f := range from {
-		at[f.POItemNo] = f.StorageLocationID
+// in its unit, out of the supplying plant, from the batch it names (S2f4);
+// and, by the order's item, the index of the caller's entry naming it.
+func issueItems(o PurchaseOrder, from []IntercompanyIssueItem) ([]inventory.DeliveryItem, batchEntries, error) {
+	at := make(map[int32]int, len(from))
+	for j, f := range from {
+		at[f.POItemNo] = j
 	}
 	if len(at) != len(from) || len(at) != len(o.Items) {
-		return nil, problem.Invalid("procurement.issue_items", "items", fmt.Sprintf("each of the order's %d items once", len(o.Items)))
+		return nil, nil, problem.Invalid("procurement.issue_items", "items", fmt.Sprintf("each of the order's %d items once", len(o.Items)))
 	}
-	out := make([]inventory.DeliveryItem, len(o.Items))
+	out, named := make([]inventory.DeliveryItem, len(o.Items)), make(batchEntries, len(o.Items))
 	for i, it := range o.Items {
-		sl, ok := at[it.No]
+		j, ok := at[it.No]
 		if !ok {
-			return nil, problem.Invalid("procurement.issue_items", "items", fmt.Sprintf("each of the order's %d items once; item %d is missing",
+			return nil, nil, problem.Invalid("procurement.issue_items", "items", fmt.Sprintf("each of the order's %d items once; item %d is missing",
 				len(o.Items), it.No))
 		}
-		out[i] = inventory.DeliveryItem{MaterialID: *it.MaterialID, PlantID: *o.SupplyingPlantID, StorageLocationID: sl, Quantity: it.Quantity, Unit: it.Unit}
+		f := from[j]
+		out[i], named[i] = inventory.DeliveryItem{MaterialID: *it.MaterialID, PlantID: *o.SupplyingPlantID, StorageLocationID: f.StorageLocationID,
+			Quantity: it.Quantity, Unit: it.Unit, Batch: f.Batch}, j
 	}
-	return out, nil
+	return out, named, nil
 }
 
 // inTransit refuses cancelling or closing an intercompany order whose
@@ -283,4 +288,26 @@ func (Orders) Issued(ctx context.Context, id uuid.UUID) (IssuedOrder, error) {
 		}
 	}
 	return out, nil
+}
+
+// issuedBatches gives each item of an issued intercompany order the batch
+// its goods issue issued (IssuedBatches, S2f4), reading each goods issue
+// once; a receipt names that batch (batchIssued).
+func (e *Endpoints) issuedBatches(ctx context.Context, items []orderItem) error {
+	read := map[uuid.UUID]map[int16]string{}
+	for i, oi := range items {
+		if oi.issueDocument == nil {
+			continue
+		}
+		issued, ok := read[*oi.issueDocument]
+		if !ok {
+			var err error
+			if issued, err = e.Transports.IssuedBatches(ctx, *oi.issueDocument); err != nil {
+				return fmt.Errorf("procurement: batches of purchase order %s's goods issue: %w", oi.documentNumber, err)
+			}
+			read[*oi.issueDocument] = issued
+		}
+		items[i].issuedBatch = issued[oi.issueItem]
+	}
+	return nil
 }
