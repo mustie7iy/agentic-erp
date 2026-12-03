@@ -98,7 +98,7 @@ func (e *Endpoints) earlier(ctx context.Context, existing refs, t *target) error
 	}
 	statuses, err := e.Suppliers.Statuses(ctx, ids)
 	if err != nil {
-		return err
+		return fmt.Errorf("integration: read the status of %d earlier-loaded suppliers: %w", len(ids), err)
 	}
 	for id, status := range statuses {
 		t.inactive[byID[id]] = status != partner.Active
