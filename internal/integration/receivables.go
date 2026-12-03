@@ -154,7 +154,8 @@ type receivableLines struct {
 }
 
 // add adds a journal line of the company of amount amt in its currency
-// when it is an open ordinary item on a customer reconciliation account.
+// when it is an open ordinary item on a customer reconciliation account,
+// and marks any for every ordinary customer item, open or cleared.
 // A document amount that does not parse is left out: the quality gate
 // refused it, and its company code amount shows the difference.
 func (r *receivableLines) add(rc *reconciler, s companyScope, l sap.ACDOCA, amt money.Minor) {
