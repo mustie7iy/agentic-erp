@@ -258,6 +258,15 @@ func TestWithdrawAwardRefusals(t *testing.T) {
 		e, _, path, _, _ := sourcedQuoted(t)
 		refused(t, e, path, 409, "procurement.invalid_status", "published")
 	})
+	t.Run("stale If-Match", func(t *testing.T) {
+		e, _, path, _, _ := sourcedQuoted(t)
+		_, stale := e.Must(200, "GET", path, "", "")
+		awardedToOrderIn(t, e, path)
+		e.Problem(412, "request.version_mismatch", "POST", path+":withdrawAward", withdrawal("Not needed"), stale)
+		if got := mustGet(t, e.env, path)["status"]; got != "awarded" {
+			t.Errorf("RFQ after the refusal: got %v, want awarded", got)
+		}
+	})
 	t.Run("no reason", func(t *testing.T) {
 		e, _, path, _, _ := sourcedQuoted(t)
 		awardedToOrderIn(t, e, path)
@@ -352,6 +361,9 @@ func TestWithdrawAwardDatabaseFailures(t *testing.T) {
 		e := setupIn2026(t)
 		path, tyrells, _ := e.quoted(t)
 		e.Must(200, "POST", path+":award", awardBody(tyrells), "*")
+		if err := call(path)(context.Background()); err == nil {
+			t.Error("outside a unit of work: got nil error, want an error")
+		}
 		apitest.EveryFailure(t, e.Tenant, e.Tenant.Human, "withdraw an award to a contract", call(path))
 	})
 	t.Run("order", func(t *testing.T) {
