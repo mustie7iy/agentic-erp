@@ -1594,12 +1594,14 @@ func (UnimplementedHandler) CreateAllocationCycle(ctx context.Context, req *Allo
 // with the problem code that stopped it (`identity.principal_blocked` when the requester was blocked
 // or deprovisioned since, `records.year_not_closed` when a period of the year was opened since,
 // `records.archive_changed` when the file store holds another file under the run's key,
-// `records.amount_too_large` when the year's debits add up to more than an amount holds). A company,
-// kind and year has one run that is queued or completed: asking again answers that run (200), whoever
-// asked, before any of the checks above; after a failed run another may be started (201). Nothing is
-// changed or removed in the ledger or anywhere else: archiving only writes the file. 503 while the
-// server has no object storage to write the file to. A tenant without a configuration is 409
-// `config.not_bootstrapped`; a legal entity the caller cannot act in is 404, as one that does not
+// `records.amount_too_large` when the year's debits add up to more than an amount holds,
+// `records.legal_hold` when a legal hold of the year was placed since). A year under an active legal
+// hold (`createLegalHold`, scope `fiscal_year`) is refused (409 `records.legal_hold`, naming the
+// hold). A company, kind and year has one run that is queued or completed: asking again answers that
+// run (200), whoever asked, before any of the checks above; after a failed run another may be started
+// (201). Nothing is changed or removed in the ledger or anywhere else: archiving only writes the file.
+// 503 while the server has no object storage to write the file to. A tenant without a configuration is
+// 409 `config.not_bootstrapped`; a legal entity the caller cannot act in is 404, as one that does not
 // exist. Audited (`records.archiving_run.request`); the completion is audited and published as
 // ArchivingRunCompleted. Human-only (`x-agent: false`).
 //
@@ -2984,6 +2986,31 @@ func (UnimplementedHandler) CreateLegalEntity(ctx context.Context, req *LegalEnt
 	return r, ht.ErrNotImplemented
 }
 
+// CreateLegalHold implements createLegalHold operation.
+//
+// Places a legal hold (ADR-0079 §13, V494) while an audit, a dispute or litigation needs what it
+// covers kept as it is, with a reason (more than white space, 422 `request.validation_failed`). Scope
+// `business_partner` covers a business partner of the tenant (`partner_id`; 422
+// `request.reference_not_found` naming it for another id): a personal data deletion run skips it,
+// reporting it `skipped` with `skip_reason` `legal_hold`, and never blanks it while the hold is
+// active; partners are the whole tenant's, so the caller needs access to all companies (403
+// `records.all_companies_required`). Scope `fiscal_year` covers one fiscal year of a company the
+// caller may act in (`legal_entity_id`, `fiscal_year`; 422 `request.reference_not_found` naming
+// `legal_entity_id` for another company, 422 `request.validation_failed` naming `fiscal_year` for a
+// year not set up for it): an archiving run of the year is refused (409 `records.legal_hold`), one
+// queued before fails with that code, and the retention status shows the year under `legal_hold`. A
+// hold names the fields of its scope and no others (422 `request.validation_failed`). Several holds
+// may cover the same partner or year; each holds until its own release. Placing a hold waits for a
+// deletion run's step or an archiving run that is settling what it covers, so nothing is blanked or
+// archived after the hold is placed. It changes nothing else: audit records are never deleted, so no
+// hold is needed for them. Audited (`records.legal_hold.place`). A retry with the same
+// `Idempotency-Key` answers the hold placed. Human-only (`x-agent: false`).
+//
+// POST /v1/legal-holds
+func (UnimplementedHandler) CreateLegalHold(ctx context.Context, req *LegalHoldCreate, params CreateLegalHoldParams) (r CreateLegalHoldRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
 // CreateMaterial implements createMaterial operation.
 //
 // Creates a material (ADR-0082 §4-§6, S1a): tenant-wide master data with its description, base unit
@@ -3369,13 +3396,14 @@ func (UnimplementedHandler) CreatePeriodClose(ctx context.Context, req *PeriodCl
 // active configuration version, and the deleter blanks them in the background, each in a transaction
 // of its own, as `getPersonalDataDeletionRun` then shows: a subject `blanked`, or `skipped` when its
 // block was lifted, or lifted and set again, since, or an item of it is open (a later run lists it
-// again once the item is cleared); the run `completed` once none is pending, or `failed` with the
-// problem code that stopped it (`identity.principal_blocked` when the requester was blocked or
-// deprovisioned since). Blanking replaces each field of the personal data inventory of the partner
-// (its name and legal name, addresses, bank accounts, tax identifiers, its changes' payloads and its
-// name where another change lists it as a possible duplicate) by a fixed marker (`[deleted]`; `XXXX`
-// for the last four characters of an account or a tax identifier) and ends its bank accounts, and
-// cannot be undone: the partner then reads `personal_data_deleted_at`, its block can no longer be
+// again once the item is cleared), or an active legal hold covers it (`skip_reason` `legal_hold`; a
+// later run lists it again once the hold is released); the run `completed` once none is pending, or
+// `failed` with the problem code that stopped it (`identity.principal_blocked` when the requester was
+// blocked or deprovisioned since). Blanking replaces each field of the personal data inventory of the
+// partner (its name and legal name, addresses, bank accounts, tax identifiers, its changes' payloads
+// and its name where another change lists it as a possible duplicate) by a fixed marker (`[deleted]`;
+// `XXXX` for the last four characters of an account or a tax identifier) and ends its bank accounts,
+// and cannot be undone: the partner then reads `personal_data_deleted_at`, its block can no longer be
 // lifted, and its documents name it by number. Journal entries, invoices and audit events are neither
 // removed nor changed. One run is queued at a time: asking again while one is queued answers that run
 // (200). The subjects are the whole tenant's, so the caller needs access to all companies (403
@@ -6272,6 +6300,19 @@ func (UnimplementedHandler) GetLegalEntityToday(ctx context.Context, params GetL
 	return r, ht.ErrNotImplemented
 }
 
+// GetLegalHold implements getLegalHold operation.
+//
+// One legal hold (ADR-0079 §13, V494) with what it covers (a business partner by number and name, or
+// a company by code and name and a fiscal year), its reason, who placed it when and, once released,
+// who released it, when and why. A hold of a business partner, to a caller without access to all
+// companies, or of a fiscal year of a company the caller may not act in, is not found (404), as one
+// that does not exist. Human-only (`x-agent: false`).
+//
+// GET /v1/legal-holds/{id}
+func (UnimplementedHandler) GetLegalHold(ctx context.Context, params GetLegalHoldParams) (r GetLegalHoldRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
 // GetLiquidityForecast implements getLiquidityForecast operation.
 //
 // The liquidity forecast of a legal entity (ADR-0051 §9, T53e), computed at the read from one
@@ -7076,9 +7117,10 @@ func (UnimplementedHandler) GetRequisition(ctx context.Context, params GetRequis
 // `request.validation_failed`, naming `document_kind`). Whether a year is past retention says only
 // that its documents may be archived or erased by a later step; nothing is archived, changed or
 // removed here. `archived` says whether a completed archiving run holds the year's documents of the
-// kind (`createArchivingRun`, T99b). `year_count` and `past_retention_count` are the totals of the
-// years listed. A tenant without a configuration is answered 409 `config.not_bootstrapped`. A legal
-// entity the caller cannot act in is 404, as one that does not exist.
+// kind (`createArchivingRun`, T99b), `legal_hold` whether an active legal hold covers the year
+// (`createLegalHold`, V494). `year_count` and `past_retention_count` are the totals of the years
+// listed. A tenant without a configuration is answered 409 `config.not_bootstrapped`. A legal entity
+// the caller cannot act in is 404, as one that does not exist.
 //
 // GET /v1/retention-status
 func (UnimplementedHandler) GetRetentionStatus(ctx context.Context, params GetRetentionStatusParams) (r GetRetentionStatusRes, _ error) {
@@ -9145,6 +9187,19 @@ func (UnimplementedHandler) ListLedgers(ctx context.Context, params ListLedgersP
 //
 // GET /v1/legal-entities
 func (UnimplementedHandler) ListLegalEntities(ctx context.Context, params ListLegalEntitiesParams) (r ListLegalEntitiesRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// ListLegalHolds implements listLegalHolds operation.
+//
+// The legal holds the caller may see (ADR-0079 §13, V494), each as `getLegalHold` gives it: a hold of
+// a business partner to a caller with access to all companies, a hold of a fiscal year to one who may
+// act in its company. Filtered by scope, status, business partner, company and fiscal year. Sortable
+// by: `created_at` (default, the latest first). Human-only (`x-agent: false`): a hold's reason is
+// about an audit, a dispute or litigation.
+//
+// GET /v1/legal-holds
+func (UnimplementedHandler) ListLegalHolds(ctx context.Context, params ListLegalHoldsParams) (r ListLegalHoldsRes, _ error) {
 	return r, ht.ErrNotImplemented
 }
 
@@ -11735,6 +11790,21 @@ func (UnimplementedHandler) ReleaseDunningBlock(ctx context.Context, params Rele
 //
 // POST /v1/internal-orders/{id}:release
 func (UnimplementedHandler) ReleaseInternalOrder(ctx context.Context, params ReleaseInternalOrderParams) (r ReleaseInternalOrderRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// ReleaseLegalHold implements releaseLegalHold operation.
+//
+// Releases an `active` legal hold once (ADR-0079 §13, V494), with a reason, at the version the caller
+// read (`If-Match`; 412 when another change came first): the hold is read under a row lock and becomes
+// `released`; deletion and archiving runs asked for from then on treat what it covered as any other,
+// unless another active hold covers it. A released hold is refused (409
+// `records.legal_hold_released`). Audited (`records.legal_hold.release`). A retry with the same
+// `Idempotency-Key` answers the released hold. A hold the caller may not see is not found (404).
+// Human-only (`x-agent: false`).
+//
+// POST /v1/legal-holds/{id}:release
+func (UnimplementedHandler) ReleaseLegalHold(ctx context.Context, req *ReasonInput, params ReleaseLegalHoldParams) (r ReleaseLegalHoldRes, _ error) {
 	return r, ht.ErrNotImplemented
 }
 

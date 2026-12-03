@@ -7513,8 +7513,15 @@
         "c": []
        },
        {
+        "s": "D",
+        "t": "A records administrator places a legal hold on a business partner or on a company's fiscal year, with a reason: while it stands the deletion run takes the partner and skips it as held (legal_hold, shown in the preview) and an archiving run of the year is refused or, queued before, fails; it is released once, by a person, with a reason (GET/POST /v1/legal-holds, POST /v1/legal-holds/{id}:release; records.legal_hold.manage, human-only)",
+        "r": "T99c · V494 · docs/design/adr/0079-retention-archiving-personal-data.md §13 and As built V494 · db/migrations/000552 · records.legal_hold · records.deletion_run_subject.skip_reason legal_hold · legal_hold in GET /v1/retention-status and the deletion preview (held_count) · internal/records/legalhold.go, legalhold_api.go · TestLegalHolds, TestLegalHoldRefusals, TestLegalHoldStopsArchiving, TestLegalHoldStopsDeletion, TestLegalHoldBeforeTheDeleter, TestLegalHoldBeforeTheArchiver, TestLegalHoldDatabaseFailures, TestLegalHoldRules, TestLegalHoldDownRefused · walkthrough step_retention (retention_hold), privacy_delete",
+        "src": "po:2026-12-02 · adr:ADR-0079",
+        "c": []
+       },
+       {
         "s": "T",
-        "t": "later: retention rule variants: rules shipped with a country pack (each period needs the legal source), legal holds, retention counted from another date than the fiscal year's end, rules per document type and per business partner, retention of object storage evidence and of audit events (after 1 December 2026: depth phase, not to be picked up before)",
+        "t": "later: retention rule variants: rules shipped with a country pack (each period needs the legal source), legal holds on a single document and on the erasure of a tenant at offboarding (V494 holds partners and fiscal years), retention counted from another date than the fiscal year's end, rules per document type and per business partner, retention of object storage evidence and of audit events (after 1 December 2026: depth phase, not to be picked up before)",
         "r": "docs/design/plan-breadth-week3.md §T99a, Later",
         "src": "po:2026-11-10 · design:01 §1.2",
         "c": []

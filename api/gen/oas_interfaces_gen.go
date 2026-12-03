@@ -485,6 +485,10 @@ type CreateLegalEntityRes interface {
 	createLegalEntityRes()
 }
 
+type CreateLegalHoldRes interface {
+	createLegalHoldRes()
+}
+
 type CreateMaterialDocumentRes interface {
 	createMaterialDocumentRes()
 }
@@ -1179,6 +1183,10 @@ type GetLegalEntityRes interface {
 
 type GetLegalEntityTodayRes interface {
 	getLegalEntityTodayRes()
+}
+
+type GetLegalHoldRes interface {
+	getLegalHoldRes()
 }
 
 type GetLiquidityForecastRes interface {
@@ -1945,6 +1953,10 @@ type ListLegalEntitiesRes interface {
 	listLegalEntitiesRes()
 }
 
+type ListLegalHoldsRes interface {
+	listLegalHoldsRes()
+}
+
 type ListLiquidityForecastFlowsRes interface {
 	listLiquidityForecastFlowsRes()
 }
@@ -2535,6 +2547,10 @@ type ReleaseDunningBlockRes interface {
 
 type ReleaseInternalOrderRes interface {
 	releaseInternalOrderRes()
+}
+
+type ReleaseLegalHoldRes interface {
+	releaseLegalHoldRes()
 }
 
 type ReleaseOutboundDeliveryTradeComplianceBlockRes interface {

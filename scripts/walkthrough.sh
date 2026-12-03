@@ -9753,6 +9753,39 @@ retention_archive() {
   refused 422 records.year_not_past_retention createArchivingRun -body "{\"legal_entity_id\": \"$LE\", \"document_kind\": \"journal_entry\", \"fiscal_year\": $YEAR}"
 }
 
+# retention_hold is V494 (ADR-0079 §13): Ada gives Rhea the records
+# administrator's role, which places and releases legal holds. Rhea holds
+# the prior year for a tax audit: its archiving run is refused and the
+# retention status shows the hold; she releases it with a reason, and the
+# year is archived (retention_archive).
+retention_hold() {
+  local role rhea hold tag
+  as ada
+  say "Ada gives Rhea the records administrator's role: placing and releasing legal holds (ADR-0079 §13)."
+  QUIET=1 api 201 '' createRole -body '{"code": "records_administrator", "name": "Records administrator"}'
+  role=$(field .id)
+  grant "$role" records.legal_hold.manage
+  rhea=$(awk -F'\t' '$2 == "Rhea Records Administrator" { print $1 }' "$WORK/names")
+  QUIET=1 api 201 '' createRoleAssignment -body "{\"principal_id\": \"$rhea\", \"role_id\": \"$role\"}"
+  as rhea
+  say "The tax authority audits $PREV. Rhea places a legal hold on the year: while it stands, nothing of it is archived:"
+  api 201 '"legal hold on \(.scope) \(.fiscal_year) of \(.company_code): \(.status), \(.reason)"' createLegalHold \
+    -body "{\"scope\": \"fiscal_year\", \"legal_entity_id\": \"$LE\", \"fiscal_year\": $PREV, \"reason\": \"Tax audit of $PREV opened by the authority\"}"
+  hold=$(field .id) tag=$ETAG
+  expect "the hold, by whom" "$(field '"\(.status) \(.created_by_name)"')" "active Rhea Records Administrator"
+  refused 409 records.legal_hold createArchivingRun -body "{\"legal_entity_id\": \"$LE\", \"document_kind\": \"journal_entry\", \"fiscal_year\": $PREV}"
+  api 200 '(.years[] | select(.fiscal_year == '"$PREV"') | "  \(.fiscal_year): past retention \(.past_retention), legal hold \(.legal_hold)")' \
+    getRetentionStatus -p "legal_entity_id=$LE" -p document_kind=journal_entry
+  expect "the prior year held" "$(field "[.years[] | select(.fiscal_year == $PREV) | .legal_hold] | first")" true
+  QUIET=1 api 200 '' listLegalHolds -p status=active -p "fiscal_year=$PREV"
+  expect "the active holds of the year" "$(field '[.items[].id] | join(" ")')" "$hold"
+  say "The audit closes. Releasing the hold is its own action, with a reason, at the version read:"
+  api 200 '"legal hold: \(.status) by \(.released_by_name), \(.release_reason)"' releaseLegalHold -p "id=$hold" -if-match "$tag" \
+    -body '{"reason": "Tax audit closed without findings"}'
+  expect "the hold released" "$(field '"\(.status) \(.version)"')" "released 2"
+  refused 409 records.legal_hold_released releaseLegalHold -p "id=$hold" -if-match "$ETAG" -body '{"reason": "Again"}'
+}
+
 # step_retention is T99a (ADR-0079 §2-§4): Maple keeps no retention
 # rule, since none is shipped or defaulted for any jurisdiction, so
 # nothing of it is past retention. Ada sets a rule of ten years for
@@ -9765,9 +9798,10 @@ retention_archive() {
 # its journal entries to an archive file in object storage with a
 # manifest, and the file she downloads has one line per entry of the
 # year, as the ledger lists them, and the run's SHA-256. Nothing is
-# deleted.
+# deleted. V494 (ADR-0079 §13): before it is archived, a legal hold on
+# the year stops its archiving until Rhea releases it (retention_hold).
 step_retention() {
-  heading "Step 90 — Retention rules and archiving: a retention rule for journal entries set through a governed change; the retention status shows the migrated prior year within retention, and past it under a rule of zero years; the prior year archived to object storage with its manifest"
+  heading "Step 90 — Retention rules and archiving: a retention rule for journal entries set through a governed change; the retention status shows the migrated prior year within retention, and past it under a rule of zero years; a legal hold on the year refuses its archiving until released; the prior year archived to object storage with its manifest"
   local prev_end
   as ada
   say "Ada adds Rhea, the records administrator, to the team:"
@@ -9798,6 +9832,7 @@ step_retention() {
     "$(field "[.years[] | select(.fiscal_year == $PREV or .fiscal_year == $YEAR) | \"\(.fiscal_year) \(.retention_ends == .end_date) \(.past_retention)\"] | join(\", \")")" \
     "$PREV true true, $YEAR true false"
   expect "the totals" "$(field '"\(.past_retention_count) \(.year_count == (.years | length))"')" "$(field '[.years[] | select(.past_retention)] | length') true"
+  retention_hold
   retention_archive
   say "Personal data has no rule, so none of it is past retention, and a kind of the first version's list only is read:"
   QUIET=1 api 200 '' getRetentionStatus -p "legal_entity_id=$LE" -p document_kind=personal_data
@@ -9814,9 +9849,9 @@ step_retention() {
 # read counts rows and returns no name, address or account. Closed to
 # agents. T100b and T100c (ADR-0079 §11-§12): a consultant's personal
 # data is blocked and read masked (privacy_block), then blanked by a
-# deletion run (privacy_delete).
+# deletion run (privacy_delete), once a legal hold on her is released.
 step_privacy() {
-  heading "Step 91 — The personal data inventory: the columns holding personal data with their purpose, and where the supplier Tyrell's data is held, counted without being shown; a consultant's personal data blocked, read masked, then blanked by a deletion run"
+  heading "Step 91 — The personal data inventory: the columns holding personal data with their purpose, and where the supplier Tyrell's data is held, counted without being shown; a consultant's personal data blocked, read masked, held from deletion by a legal hold, then blanked by a deletion run once it is released"
   local want got
   as ada
   say "Ada adds Petra, the privacy officer, to the team:"
@@ -9862,7 +9897,10 @@ wait_deletion() {
 # privacy_delete is T100c (ADR-0079 §12): without a retention rule for
 # personal data nothing is eligible; Ada sets Maple's rule of zero years
 # through a governed change, and Petra's preview lists Ivy, blocked since
-# privacy_block. Her deletion run is blanked by the server's deleter: Ivy's
+# privacy_block. V494 (ADR-0079 §13): Petra places a legal hold on Ivy
+# for a fee dispute; the preview marks her held, and a run skips her as
+# held. Once the hold is released, a second run is blanked by the server's
+# deleter: Ivy's
 # name, address and bank account read [deleted], the account is ended, her
 # reversed invoice still reads and the ledger names her by number; the
 # block can no longer be lifted.
@@ -9871,7 +9909,7 @@ privacy_delete() {
   as ada
   QUIET=1 api 200 '' listRoles -p page_size=100
   role=$(field '.items[] | select(.code == "privacy_officer") | .id')
-  grant "$role" records.privacy.delete
+  grant "$role" records.privacy.delete records.legal_hold.manage
   as petra
   say "Petra previews a deletion run. Maple keeps no retention rule for personal data, so nothing is eligible:"
   api 200 '"\(.count) subject(s) eligible"' getPersonalDataDeletionPreview
@@ -9883,7 +9921,8 @@ privacy_delete() {
   api 200 '"\(.count) subject(s) eligible under configuration version \(.configuration_version)", (.items[] | "  \(.partner_number), blocked \(.personal_data_blocked_at), rule of \(.retention_years) years, ended \(.retention_ends)")' \
     getPersonalDataDeletionPreview
   expect "Ivy eligible, by number" "$(field "[.items[] | select(.partner_id == \"$IVY\") | has(\"name\")] | join(\" \")")" false
-  say "She starts the run; the server's deleter blanks each subject in a transaction of its own (ADR-0079 §12):"
+  privacy_hold
+  say "She starts the run again; the server's deleter blanks each subject in a transaction of its own (ADR-0079 §12):"
   api 201 '"deletion run: \(.status), \(.subject_count) subject(s)"' createPersonalDataDeletionRun -body '{"reason": "Retention of personal data ended"}'
   run=$(field .id)
   wait_deletion "$run"
@@ -9905,6 +9944,31 @@ privacy_delete() {
   say "Deletion cannot be undone: the block of her personal data can no longer be lifted."
   QUIET=1 api 200 '' getBusinessPartner -p "id=$IVY"
   refused 409 partner.personal_data_deleted unblockPersonalData -p "id=$IVY" -if-match "$ETAG" -body '{"reason": "Lift the block"}'
+}
+
+# privacy_hold is V494 (ADR-0079 §13): Ivy disputes her consultancy fee,
+# so Petra places a legal hold on her: the preview marks her held, and a
+# deletion run takes her and skips her as held, never silently. Petra
+# releases the hold when the dispute is settled.
+privacy_hold() {
+  local hold tag run
+  say "Ivy disputes her fee. Petra places a legal hold on her: while it stands, her personal data is not deleted:"
+  api 201 '"legal hold on \(.scope) \(.partner_number): \(.status), \(.reason)"' createLegalHold \
+    -body "{\"scope\": \"business_partner\", \"partner_id\": \"$IVY\", \"reason\": \"Fee dispute raised by the consultant\"}"
+  hold=$(field .id) tag=$ETAG
+  api 200 '"\(.count) subject(s) eligible, \(.held_count) under legal hold", (.items[] | "  \(.partner_number): legal hold \(.legal_hold)")' getPersonalDataDeletionPreview
+  expect "Ivy held" "$(field "[.items[] | select(.partner_id == \"$IVY\") | .legal_hold] | first") $(field '.held_count >= 1')" "true true"
+  say "A run takes her and skips her as held, reporting why:"
+  api 201 '"deletion run: \(.status), \(.subject_count) subject(s)"' createPersonalDataDeletionRun -body '{"reason": "Retention of personal data ended"}'
+  run=$(field .id)
+  wait_deletion "$run"
+  api 200 '.items[] | "  \(.partner_number) \(.status)\(if .skip_reason then " (\(.skip_reason))" else "" end)"' listPersonalDataDeletionSubjects -p "id=$run"
+  expect "Ivy skipped as held" "$(field "[.items[] | select(.partner_id == \"$IVY\") | \"\(.status) \(.skip_reason)\"] | first")" "skipped legal_hold"
+  QUIET=1 api 200 '' getBusinessPartner -p "id=$IVY"
+  expect "her name kept" "$(field .name)" "Ivy Moreau"
+  say "The dispute is settled. Petra releases the hold, with a reason:"
+  api 200 '"legal hold: \(.status), \(.release_reason)"' releaseLegalHold -p "id=$hold" -if-match "$tag" -body '{"reason": "Fee dispute settled"}'
+  expect "the hold released" "$(field .status)" released
 }
 
 # privacy_block is T100b (ADR-0079 §11): Ada gives Petra the privacy

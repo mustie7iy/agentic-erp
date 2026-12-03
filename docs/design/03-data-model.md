@@ -6854,14 +6854,15 @@ erDiagram
 ## 3.32 Records management (`records`)
 
 ADR-0079, T99a (migration 000316), T99b (migration 000317), T100c
-(migration 000337). A leaf: it reads tenancy's legal entities, the
+(migration 000337), V494 (migration 000552). A leaf: it reads tenancy's legal entities, the
 configuration's retention rules (`companies[].retention[]`, described with
 the configuration document above), the ledger's fiscal years and journal
 and the partner context's blocked personal data through its ports. The retention
 status is computed on read from the fiscal periods' dates
 (`ledger.fiscal_period`, through `ledger.Calendar.Years`), the rule's years
 and the completed archiving runs (`archived`). The schema `records` holds
-the archiving runs and the context's outbox and inbox.
+the archiving runs, the deletion runs, the legal holds and the context's
+outbox and inbox.
 
 ```
 records.archiving_run  (tenant_id, id, legal_entity_id, document_kind, fiscal_year, retention_years, config_version,
@@ -6869,6 +6870,8 @@ records.archiving_run  (tenant_id, id, legal_entity_id, document_kind, fiscal_ye
                         debit_total, currency, failure_code, completed_at, requested_by, created_at, updated_at, version, parts)
 records.deletion_run   (tenant_id, id, config_version, status, subject_count, failure_code, completed_at, requested_by,
                         created_at, updated_at, version)
+records.legal_hold     (tenant_id, id, scope, partner_id, partner_number, legal_entity_id, fiscal_year, reason,
+                        released_at, released_by, release_reason, version, created_at, created_by, updated_at, updated_by)
 ```
 
 - An archiving run (ADR-0079 §6, T99b) archives one company's documents of
@@ -6925,10 +6928,22 @@ records.deletion_run   (tenant_id, id, config_version, status, subject_count, fa
   skipped before), either its last change
   (`deletion_run_subject_settled_fixed`); the application writes only the
   settling columns and deletes nothing. The deleter reads the pending
-  subjects by `deletion_run_subject_pending`.
+  subjects by `deletion_run_subject_pending`. A subject skipped for a
+  legal hold has the reason `legal_hold` (000552).
+- A legal hold (ADR-0079 §13, V494, migration 000552) covers a partner
+  (`business_partner`, its id and number, 1 to 40 characters) or a
+  company's fiscal year (`fiscal_year`, 1900 to 9999), never both
+  (`legal_hold_target_check`), with a reason (not blank, at most 2,000
+  characters). It is released once: when, by whom and why (not blank, at
+  most 2,000 characters) are set together (`legal_hold_released_check`)
+  and never changed again, for the owner too (trigger
+  `legal_hold_released_once`); the application may update only the
+  release columns and deletes none. The runs read the active holds by
+  `legal_hold_partner_active` and `legal_hold_year_active`; the list by
+  `legal_hold_by_created_at`.
 - Permissions `records.retention.read`, `records.archive.run`,
   `records.privacy.read` (migration 000318), `records.privacy.delete`
-  (migration 000337).
+  (migration 000337), `records.legal_hold.manage` (migration 000552).
 
 ## 3.33 Lease accounting (`leases`)
 

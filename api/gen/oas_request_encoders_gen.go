@@ -1456,6 +1456,20 @@ func encodeCreateLegalEntityRequest(
 	return nil
 }
 
+func encodeCreateLegalHoldRequest(
+	req *LegalHoldCreate,
+	r *http.Request,
+) error {
+	const contentType = "application/json"
+	e := new(jx.Encoder)
+	{
+		req.Encode(e)
+	}
+	encoded := e.Bytes()
+	ht.SetBody(r, bytes.NewReader(encoded), contentType)
+	return nil
+}
+
 func encodeCreateMaterialRequest(
 	req *MaterialCreate,
 	r *http.Request,
@@ -3232,6 +3246,20 @@ func encodeRejectSalesOrderCreditBlockRequest(
 }
 
 func encodeRejectVarianceCommentRequest(
+	req *ReasonInput,
+	r *http.Request,
+) error {
+	const contentType = "application/json"
+	e := new(jx.Encoder)
+	{
+		req.Encode(e)
+	}
+	encoded := e.Bytes()
+	ht.SetBody(r, bytes.NewReader(encoded), contentType)
+	return nil
+}
+
+func encodeReleaseLegalHoldRequest(
 	req *ReasonInput,
 	r *http.Request,
 ) error {

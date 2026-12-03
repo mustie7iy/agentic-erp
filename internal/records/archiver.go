@@ -122,8 +122,10 @@ func (w *Archiver) settle(ctx context.Context, tx pgx.Tx, r Run, err error) erro
 }
 
 // archive writes the run's file, a part at a time, and its manifest and
-// completes it: once its requester may still act and its year is still
-// closed.
+// completes it: once its requester may still act, its year is still
+// closed and no legal hold of the year was placed since (the hold waits
+// for the run's lock, taken by the claim, so it is seen here or comes
+// after the run completes).
 func (w *Archiver) archive(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, r Run) error {
 	e := w.Endpoints
 	if err := w.Requesters.MayAct(ctx, tx, r.RequestedBy); err != nil {
@@ -142,6 +144,9 @@ func (w *Archiver) archive(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, r R
 	}
 	if !closed {
 		return yearNotClosed(le.Code, r.FiscalYear)
+	}
+	if err := yearHeld(ctx, tx, le.Code, r.LegalEntity, r.FiscalYear); err != nil {
+		return err
 	}
 	a, err := e.build(ctx, tx, tenant, r, le)
 	if err != nil {

@@ -6,7 +6,8 @@ management context and the slices T99a, T99b and T100a to T100c
 (`docs/design/plan-breadth-week3.md`, Lane C), each of which records what
 it built under "As built". T99a builds §1 to §4; §5 states the security
 posture the product owner gave, which the later slices build to; T99b
-builds §6 to §8, T100a §9 and §10, T100b §11, T100c §12.
+builds §6 to §8, T100a §9 and §10, T100b §11, T100c §12; V494 (product
+owner, 2026-12-02) adds §13.
 
 ## Context
 
@@ -407,6 +408,40 @@ invoices and other documents keep the partner's id and read it by number
 (the ledger's `expand=partners` gives `[deleted]`); no audit event is
 touched, so the audit schema and `audit.event_immutable` do not change.
 
+### 13. Legal holds (V494)
+
+A legal hold stops the deletion and the archiving of what it covers while
+it stands (product owner's list of good-to-have items, 2026-12-02, V494).
+It covers the narrowest set a run already selects, so that a run can
+tell what it may not touch without a new kind of selection:
+
+- `business_partner`: a partner, the unit a deletion run selects (§12).
+  The deletion run takes a held partner and skips it with the skip reason
+  `legal_hold`, audited as every skip is, so a hold is never silent: the
+  preview marks the partner (`legal_hold`) and counts it (`held_count`).
+  Placing one needs access to all companies, as a deletion run does.
+- `fiscal_year`: a company's fiscal year, the unit an archiving run
+  selects (§6). Requesting a run for a held year is refused (409
+  `records.legal_hold`); a run queued before the hold fails at the
+  archiver with that code, and another may be asked for once the hold is
+  released. The retention status marks the year (`legal_hold`). Placing
+  one needs access to the company; the year must be set up in its
+  calendar.
+
+A hold has a reason, who placed it and when; it is released once, by a
+person, with a reason, at the version read (`If-Match`), and its scope,
+target and reason never change (`legal_hold_released_once`, column
+grants). Placing and releasing need `records.legal_hold.manage`, the one
+new permission, and are human-only, as are reading holds
+(`records.retention.read`), since a reason may name a dispute. Placing a
+hold locks the pending deletion subjects or the queued archiving runs it
+covers, and the workers read holds after taking their own locks, so a run
+never acts on something a committed hold covers. A partner's hold does
+not stop archiving, which deletes nothing; a document-level hold is not
+built, since no run selects documents one by one. Audit events are never
+deleted (`audit.event_immutable`), so no hold covers them; the erasure of
+a whole tenant at offboarding (ADR-0021) is not held either (Questions).
+
 ## Alternatives
 
 - **Retention per document type or per account.** SAP's retention is per
@@ -521,12 +556,28 @@ touched, so the audit schema and `audit.event_immutable` do not change.
     and access to all companies, and are human-only; a run needs a
     reason, kept in its audit record.
 
+## Defaults chosen in V494 (for the product owner's digest)
+
+24. A hold covers a partner or a company's fiscal year, the units the
+    deletion and the archiving runs select; a partner's hold does not stop
+    archiving, and no hold covers a single document.
+25. A held partner is taken by a deletion run and skipped as
+    `legal_hold`; a held year is refused archiving (409), and a run
+    queued before the hold fails at the archiver.
+26. Reading holds needs `records.retention.read`; placing and releasing
+    need `records.legal_hold.manage`; all three are human-only, and a
+    partner's hold needs access to all companies.
+
 ## Questions
 
 None for the product owner from T99a: questions 2 and 3 of the plan were
 answered on 2026-11-12. Which periods Canadian and UAE law require stays a
 question for the legal specialists before any period is shipped (plan,
 "Later").
+
+From V494: a tenant's erasure at offboarding (ADR-0021) does not wait for
+a legal hold. Making it wait would change what the operator may do with a
+leaving tenant's data, a security posture the product owner decides.
 
 ## As built
 
@@ -692,3 +743,29 @@ question for the legal specialists before any period is shipped (plan,
   manifest names them, so an auditor checks each part and the whole);
   the format stays `agentic-erp.records.journal_entry.v1`, a manifest of a
   file in parts adding `parts`.
+
+### V494 Legal holds (migration 000552)
+
+- Migration 000552: `records.legal_hold` (scope `business_partner` with
+  partner id and number, or `fiscal_year` with company and year,
+  `legal_hold_target_check`; reason; release with when, by whom and why
+  together, `legal_hold_released_check`; released once,
+  `legal_hold_released_once`; the application updates only the release
+  columns, and deletes none); `legal_hold` added to
+  `deletion_run_subject_skip_reason_check`; the permission
+  `records.legal_hold.manage`. The down refuses a subject skipped for a
+  hold (`legal_hold_skips_kept`) (`db/legal_hold_test.go`).
+- API: `GET/POST /v1/legal-holds`, `GET /v1/legal-holds/{id}`,
+  `POST /v1/legal-holds/{id}:release` (four operations, human-only);
+  `legal_hold` on `RetentionYear` and `PersonalDataDeletionSubject`,
+  `held_count` on `PersonalDataDeletionPreview`, `records.legal_hold` on
+  `createArchivingRun` and as an archiving run's `failure_code`.
+- Code: `internal/records/legalhold.go`, `legalhold_api.go`; the
+  deleter's `blank`, the archiver's and `archivable`'s `yearHeld`; the
+  port `Partners` (`partner.Payees`) names a held partner.
+- Tests: `TestLegalHolds`, `TestLegalHoldRefusals`,
+  `TestLegalHoldStopsArchiving`, `TestLegalHoldStopsDeletion`,
+  `TestLegalHoldBeforeTheDeleter`, `TestLegalHoldBeforeTheArchiver`,
+  `TestLegalHoldDatabaseFailures`; walkthrough `step_retention`
+  (retention_hold) and `privacy_delete`.
+- Decided by default: 24 to 26 above.
