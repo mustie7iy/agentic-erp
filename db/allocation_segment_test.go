@@ -179,6 +179,29 @@ func TestAllocationSegmentRules(t *testing.T) {
 			return nil
 		}), "add up to 9999 basis points")
 	})
+	t.Run("a cycle checked early and written to after", func(t *testing.T) {
+		// A check fired by SET CONSTRAINTS IMMEDIATE marks the cycle for its
+		// statement alone: a receiver written after it is checked at commit.
+		cycle := id()
+		failsWith(t, asApp(t, f.tenant, func(tx pgx.Tx) error {
+			for _, step := range []struct {
+				sql  string
+				args []any
+			}{
+				{`INSERT INTO controlling.allocation_cycle (tenant_id, id, legal_entity_id, code, name, kind, sender_cost_center_id, created_by, updated_by)
+					VALUES ($1, $2, $3, $4, 'Cycle', 'distribution', $5, $6, $6)`, []any{f.tenant, cycle, f.entity, strings.ToUpper("E" + cycle.String()[30:]), a, f.actor}},
+				{segmentReceiverSQL, []any{f.tenant, cycle, 1, 1, c, 10000, nil}},
+				{"SET CONSTRAINTS ALL IMMEDIATE", nil},
+				{"SET CONSTRAINTS ALL DEFERRED", nil},
+				{segmentReceiverSQL, []any{f.tenant, cycle, 2, 1, d, 1, nil}},
+			} {
+				if err := exec(tx, step.sql, step.args...); err != nil {
+					return err
+				}
+			}
+			return nil
+		}), "add up to 10001 basis points")
+	})
 	t.Run("a further sender at the first segment's first place", func(t *testing.T) {
 		failsWith(t, asApp(t, f.tenant, func(tx pgx.Tx) error {
 			return exec(tx, segmentSenderSQL, f.tenant, id(), 1, 1, b)
@@ -270,8 +293,9 @@ func TestAllocationRunSendersKnown(t *testing.T) {
 // once 000568 has built the key of a receiver once per segment, so a
 // receiver is held unique at every step (expand, contract; 06 §6.4).
 // 000569's down removes the cycles of several senders or segments, one
-// whose center receives in two segments among them, before it puts the
-// key back, and 000567's down then reverts the rest.
+// whose center receives in two segments among them, with their runs and
+// the runs' reversals, before it puts the key back, and 000567's down
+// then reverts the rest.
 func TestAllocationSegmentsRevert(t *testing.T) {
 	need(t)
 	f := newFixture(t)
@@ -283,6 +307,16 @@ func TestAllocationSegmentsRevert(t *testing.T) {
 	}
 	if err := f.cycleNamed(t, plain, "distribution", a, nil, nil, placed{1, c, 10000, nil}); err != nil {
 		t.Fatalf("a cycle of one segment: %v", err)
+	}
+	run := id()
+	if err := asApp(t, f.tenant, func(tx pgx.Tx) error {
+		if err := exec(tx, senderRunSQL, f.tenant, run, segmented, f.entity, id(), f.actor, 2); err != nil {
+			return err
+		}
+		return exec(tx, `INSERT INTO controlling.allocation_run_reversal (tenant_id, run_id, journal_entry_id, document_number, created_by)
+			VALUES ($1, $2, $3, '2', $4)`, f.tenant, run, id(), f.actor)
+	}); err != nil {
+		t.Fatalf("a run of the segmented cycle and its reversal: %v", err)
 	}
 	ctx := context.Background()
 	tx, err := testDB.Begin(ctx)
@@ -300,6 +334,14 @@ func TestAllocationSegmentsRevert(t *testing.T) {
 	}
 	if len(cycles) != 1 || cycles[0] != plain {
 		t.Errorf("the tenant's cycles after 000569's down: got %v, want the one-segment cycle %s alone", cycles, plain)
+	}
+	var runs int
+	if err := tx.QueryRow(ctx, `SELECT (SELECT count(*) FROM controlling.allocation_run WHERE tenant_id = $1)
+		+ (SELECT count(*) FROM controlling.allocation_run_reversal WHERE tenant_id = $1)`, f.tenant).Scan(&runs); err != nil {
+		t.Fatal(err)
+	}
+	if runs != 0 {
+		t.Errorf("the segmented cycle's run and reversal after 000569's down: got %d rows, want none", runs)
 	}
 	if err := savepoint(tx, segmentReceiverSQL, f.tenant, plain, 2, 2, c, 10000, nil); err == nil {
 		t.Error("a center received in a second segment after 000569's down: got it written, want allocation_receiver_once to refuse it")

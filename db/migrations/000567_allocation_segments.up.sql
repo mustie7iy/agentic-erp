@@ -113,9 +113,12 @@ CREATE TRIGGER allocation_run_senders_known BEFORE INSERT ON controlling.allocat
 -- is not named again as a sender. Every row a transaction writes of a
 -- cycle fires the check at commit, when the cycle is whole: it runs once
 -- per cycle and transaction (a mark in a transaction-local setting that
--- names the transaction and the statement, so a session's setting cannot
--- stand in for it, and a check fired early by SET CONSTRAINTS IMMEDIATE
--- does not stand in for the one at commit),
+-- names the transaction and the statement's start, so a session's
+-- setting cannot stand in for it, and a check fired early by SET
+-- CONSTRAINTS IMMEDIATE does not stand in for the one at commit; the
+-- statements of one simple-query message share a start, so raw SQL that
+-- sends the early check and the commit in one message is not held by it:
+-- the application sends neither),
 -- which keeps a cycle of 20 segments, 2,000 receivers and their senders
 -- from checking it whole thousands of times at commit.
 CREATE OR REPLACE FUNCTION controlling.allocation_shares_whole(tenant uuid, cycle uuid) RETURNS void
