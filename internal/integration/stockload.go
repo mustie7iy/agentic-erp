@@ -4,6 +4,7 @@ import (
 	"context"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -73,24 +74,28 @@ func (l *loader) lockStock(ctx context.Context) error {
 // the order a goods receipt writes them (ADR-0082 As built S2g4, Locks).
 // A take-over whose input is refused is reported here, once, and left
 // out of the plan; a refused preparation leaves every tracked take-over
-// out, the refusal rolling the load back.
+// out, the refusal rolling the load back, and is reported under the
+// valuations it names (MBEW <BWKEY>/<MATNR>, in plan order), as a
+// take-over's own refusal is: the problem's detail names the batch or
+// serial number.
 func (l *loader) prepareTracked(ctx context.Context) error {
 	planned := l.stocks[:0]
 	var ins []inventory.StockTakeOver
+	var keys []string
 	for _, s := range l.stocks {
 		if !tracked(s) {
 			planned = append(planned, s)
 			continue
 		}
 		if in, ok := l.takeOverInput(s); ok {
-			ins, planned = append(ins, in), append(planned, s)
+			ins, planned, keys = append(ins, in), append(planned, s), append(keys, s.key())
 		}
 	}
 	l.stocks = planned
 	if len(ins) == 0 {
 		return nil
 	}
-	done, err := l.step(ctx, "MBEW", "batches and serial numbers", func() error { return l.e.Stock.PrepareTakeOver(ctx, ins) })
+	done, err := l.step(ctx, "MBEW", strings.Join(keys, ", "), func() error { return l.e.Stock.PrepareTakeOver(ctx, ins) })
 	if !done {
 		l.stocks = slices.DeleteFunc(l.stocks, tracked)
 	}

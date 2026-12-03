@@ -164,6 +164,12 @@ func (e *Endpoints) PrepareTakeOver(ctx context.Context, ins []StockTakeOver) er
 	}
 	var lines []Line
 	companies := map[serialKey]uuid.UUID{}
+	// takeOverItems keeps the take-overs' order, and each take-over is one
+	// material at one plant (one valuation, which a run plans once), so a
+	// run of items of the same plant and material is one take-over's:
+	// e.items checks and values them together as TakeOver does. Two
+	// take-overs of one valuation side by side would be checked as one,
+	// which a migration run never asks for.
 	for from := 0; from < len(items); {
 		to := from + 1
 		for to < len(items) && items[to].PlantID == items[from].PlantID && items[to].MaterialID == items[from].MaterialID {

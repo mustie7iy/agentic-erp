@@ -158,7 +158,7 @@ func TestTrackedTakeOverRefused(t *testing.T) {
 	second.MCHB = append(second.MCHB, sap.MCHB{MATNR: "M-2", WERKS: "P2", LGORT: "S3", CHARG: "B9", CLABS: "6.000"})
 	write(t, e.dir, "tracked.json", second)
 	_, got := e.act(t, e.run(t, conn, "documents", false, e.DE.String()), "start")
-	if n := countPrefixed(loadIssues(got), "MBEW batches and serial numbers: inventory.batch_dates_differ"); n != 1 {
+	if n := countPrefixed(loadIssues(got), "MBEW P2/M-2: inventory.batch_dates_differ"); n != 1 {
 		t.Errorf("the preparation refused for M-2's batch B9's dates: got %d issues (%v), want 1", n, loadIssues(got))
 	}
 	other := stockSetup(t)

@@ -108,7 +108,7 @@ func extractToAPI(c map[string]int) gen.MigrationExtractCounts {
 func loadedToAPI(l LoadedCounts) gen.MigrationLoadedCounts {
 	return gen.MigrationLoadedCounts{Suppliers: count(l.Suppliers), SuppliersExtended: count(l.SuppliersExtended),
 		SuppliersBlocked: count(l.SuppliersBlocked), Customers: count(l.Customers), CustomersExtended: count(l.CustomersExtended),
-		CustomersBlocked: count(l.CustomersBlocked),
+		CustomersBlocked:     count(l.CustomersBlocked),
 		CustomersOfSuppliers: count(l.CustomersOfSuppliers), PurchaseOrders: count(l.PurchaseOrders), GoodsReceipts: count(l.GoodsReceipts),
 		SupplierInvoices: count(l.SupplierInvoices), PostedInvoicesInvoiced: count(l.PostedInvoicesInvoiced),
 		JournalEntries: count(l.JournalEntries), DownPayments: count(l.DownPayments), Clearings: count(l.Clearings),
