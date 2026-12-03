@@ -60795,6 +60795,7 @@ components:
             - supplier_id: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d57"
               supplier_number: BP90000001
               supplier_name: Tyrell Office Products
+          withdrawn_awards: []
     RfqCreate:
       type: object
       description: "Create a draft request for quotation, with its own items or from a requisition (`requisition_id`)."

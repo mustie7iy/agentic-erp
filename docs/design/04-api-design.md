@@ -368,6 +368,16 @@ RFQ, `awarded`, with `contract_id` and `contract_document_number`; the
 contract shows `rfq_id` and `rfq_document_number`, the winning quotation
 reads `awarded` and the RFQ's others `not_awarded`. The contract is
 released with `contracts/{id}:release` as any other.
+`POST /v1/rfqs/{id}:withdrawAward` (`procurement.rfq.award`, `x-agent:
+false`, `If-Match`, a required `reason`; T82j) withdraws an awarded RFQ's
+award while its document can be cancelled: a draft contract, or a
+purchase order its own cancellation allows (nothing received, invoiced or
+in transit; `procurement.order.create` too), is cancelled with it; a
+contract no longer a draft or a closed order is 409
+`procurement.award_not_withdrawable` naming it. The RFQ is `published`
+again with its quotations `recorded`, awardable anew, a requisition it
+came from `in_sourcing` again, and the award kept in its
+`withdrawn_awards`.
 
 Scheduling agreements (ADR-0070, T83a) are contracts of their own kind.
 `POST /v1/contracts` takes a `kind`, `contract` (the default) or
