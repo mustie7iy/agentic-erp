@@ -9,7 +9,7 @@ import (
 	"github.com/mustie7iy/agentic-erp/internal/platform/outbox"
 )
 
-// TestWithdrawalWithAnOpenDelivery (batch 110S: T78g × S2b3): an order
+// TestWithdrawalWithAnOpenDelivery (batch 110S: T78g × S2b3, S2b7): an order
 // of 8 boxes of the bracket ships 5 and has its rest rejected, keeping
 // the 5; the goods issue reversed, the 5 are open again and a new
 // outbound delivery holds them. The rejection is withdrawn while that
@@ -17,7 +17,9 @@ import (
 // does with a delivery open, whereas a rejection lowers it below what a
 // delivery holds and so waits for it (rejectable); the item has its 8
 // boxes again with the 5 still in delivery, and a delivery takes the 3
-// beyond them.
+// beyond them. That open delivery cancelled (batch 109S's S2b7) gives its
+// 5 back to the order (giveBack): a cancelled delivery is not open, and a
+// new delivery takes the 5 again.
 func TestWithdrawalWithAnOpenDelivery(t *testing.T) {
 	e := setupWith(t, func(c *config.Config) {
 		valued(c)
@@ -28,7 +30,7 @@ func TestWithdrawalWithAnOpenDelivery(t *testing.T) {
 	_, order := e.confirmedNow(t, a)
 	e.Must(200, "POST", "/v1/sales-orders/"+a+":change", `{"rejected_items": [{"item_no": 1, "reason_code": "LATE"}]}`, order)
 	e.reverse(t, d["id"].(string), tag)
-	e.Must(201, "POST", deliveries, e.create(a, "1 5 BOX"), "")
+	open, openTag := e.Must(201, "POST", deliveries, e.create(a, "1 5 BOX"), "")
 	if h := e.inDelivery(t, a); h != "5 BOX" {
 		t.Fatalf("in delivery before the withdrawal: got %s, want the 5 BOX the new delivery holds", h)
 	}
@@ -41,6 +43,14 @@ func TestWithdrawalWithAnOpenDelivery(t *testing.T) {
 	more, _ := e.Must(201, "POST", deliveries, e.create(a), "")
 	if s := items(t, more); s != "1: 3 BOX, picked 0" {
 		t.Errorf("a delivery after the withdrawal: got %s, want the 3 BOX beyond the open delivery's 5", s)
+	}
+	e.cancel(t, open["id"].(string), openTag, "Shipped together later")
+	if h := e.inDelivery(t, a); h != "3 BOX" {
+		t.Errorf("in delivery after the cancellation: got %s, want 3 BOX, the cancelled delivery's 5 given back", h)
+	}
+	again, _ := e.Must(201, "POST", deliveries, e.create(a), "")
+	if s := items(t, again); s != "1: 5 BOX, picked 0" {
+		t.Errorf("a delivery after the cancellation: got %s, want the 5 BOX the cancelled delivery held, open again", s)
 	}
 }
 

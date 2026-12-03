@@ -2475,7 +2475,9 @@ the reference (from memory, for the specialist).
   reversed after the rejection, the rest delivered again): it raises the
   quantity, as a raise is allowed with a delivery open, whereas a
   rejection lowers it below what a delivery holds and so waits for it
-  (`TestWithdrawalWithAnOpenDelivery`). An order still blocked for
+  (`TestWithdrawalWithAnOpenDelivery`); that delivery cancelled (S2b7)
+  gives its quantity back to the order through `giveBack`, and a
+  cancelled delivery is not open. An order still blocked for
   credit stays blocked when a withdrawal raises it, with the block it
   recorded; one whose block was released is checked for the increase and
   blocked again (`TestWithdrawalOfABlockedOrReleasedOrder`).
