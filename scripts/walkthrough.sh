@@ -8408,11 +8408,14 @@ rfq_agent() {
 # (RFQ) to the quotation its comparison ranks first, the cheaper one of
 # step 3's DP_SUPPLIER. The award creates a draft contract with that
 # supplier at the quoted prices, valid for a year from the company's date
-# today, which Ben releases as any contract.
+# today, which Ben releases as any contract. Before that (T82j) he awards
+# it to Tyrell's dearer quotation with a reason and withdraws that award:
+# its draft contract is cancelled and the RFQ published again; once the
+# second award's contract is released, the award is no longer withdrawn.
 step_rfq_award() {
-  heading "Step 66 — Award: the RFQ is awarded to the cheaper quotation; the draft contract carries its prices and supplier and is released"
+  heading "Step 66 — Award: the RFQ is awarded to Tyrell's dearer quotation and the award withdrawn, its draft contract cancelled; then to the cheaper quotation, whose draft contract carries its prices and supplier and is released, after which its award is not withdrawn"
   as ben
-  local today until winner body contract tag
+  local today until winner dearer body contract withdrawn tag
   today=$(company_day)
   until=$(date_add "$today" 364)
   say "Ben decides for the quotation the comparison ranks first, $DP_NAME's. An award goes to one quotation as a"
@@ -8420,6 +8423,7 @@ step_rfq_award() {
   say "agent; the RFQ is awarded once, at the version Ben read:"
   QUIET=1 api 200 '' getRfqComparison -p "id=$RFQ"
   winner=$(field '.suppliers[] | select(.rank == 1) | .supplier_quotation_id')
+  dearer=$(field '.suppliers[] | select(.rank == 2) | .supplier_quotation_id')
   expect "the quotation ranked first is $DP_NAME's" "$(field '.suppliers[] | select(.rank == 1) | .supplier_id')" "$DP_SUPPLIER"
   expect "the quotation the bid comparison agent recommended and Ben accepted (step 60)" "$winner" "$WINNER"
   QUIET=1 api 200 '' getRfq -p "id=$RFQ"
@@ -8427,10 +8431,32 @@ step_rfq_award() {
   body="{\"quotation_id\": \"$winner\", \"valid_from\": \"$today\", \"valid_to\": \"$until\"}"
   say "The contract's validity must be a period:"
   refused 422 procurement.invalid_validity awardRfq -p "id=$RFQ" -if-match "$tag" -body "${body/$until/$(date_add "$today" -1)}"
+  say "Ben first awards it to Tyrell's dearer quotation, which promises delivery within the week; an award to a quotation"
+  say "not ranked first records why (T82f):"
+  api 200 '"RFQ \(.document_number): \(.status) to draft contract \(.contract_document_number), because: \(.award_reason)"' \
+    awardRfq -p "id=$RFQ" -if-match "$tag" -body "{\"quotation_id\": \"$dearer\", \"valid_from\": \"$today\", \"valid_to\": \"$until\", \"reason\": \"Tyrell delivers within the week\"}"
+  withdrawn=$(field .contract_id) tag=$ETAG
+  expect "the RFQ awarded to Tyrell" "$(field '"\(.status) \(.version)"')" "awarded 3"
+  say "Tyrell then says it cannot deliver within the week after all. Ben withdraws the award with his reason (T82j), by the"
+  say "permission that awards, never an agent's: the draft contract it created is cancelled with it by the contract's own"
+  say "cancellation, and the RFQ is published again, its quotations recorded, to be awarded anew. The award withdrawn"
+  say "stays in the RFQ's history:"
+  api 200 '"RFQ \(.document_number): \(.status), version \(.version)", (.withdrawn_awards[] | "  withdrawn: \(.supplier_number) \(.supplier_name) to \(.award_to) \(.contract_document_number) (\(.award_reason)), because: \(.reason)")' \
+    withdrawRfqAward -p "id=$RFQ" -if-match "$tag" -body '{"reason": "Tyrell cannot deliver within the week after all"}'
+  tag=$ETAG
+  expect "the RFQ published again, without the award" "$(field '"\(.status) \(.version) \(.contract_id)"')" "published 4 null"
+  expect "the award withdrawn, in its history" "$(field '[.withdrawn_awards[] | "\(.supplier_id) \(.contract_id)"] | join(", ")')" "$SUPPLIER $withdrawn"
+  api 200 '"contract \(.document_number): \(.status)"' getContract -p "id=$withdrawn"
+  expect "the withdrawn award's contract" "$(field .status)" cancelled
+  QUIET=1 api 200 '' listSupplierQuotations -p "id=$RFQ"
+  expect "the quotations recorded again" "$(field '[.items[].status] | unique | join(",")')" recorded
+  say "A second withdrawal finds no award:"
+  refused 409 procurement.invalid_status withdrawRfqAward -p "id=$RFQ" -if-match "$tag" -body '{"reason": "Again"}'
+  say "Ben awards the RFQ to $DP_NAME's quotation, ranked first:"
   api 200 '"RFQ \(.document_number): \(.status), version \(.version), awarded to draft contract \(.contract_document_number)"' \
     awardRfq -p "id=$RFQ" -if-match "$tag" -body "$body"
   contract=$(field .contract_id) tag=$ETAG
-  expect "the awarded RFQ" "$(field '"\(.status) \(.version) \(.contract_document_number | startswith("CT"))"')" "awarded 3 true"
+  expect "the awarded RFQ" "$(field '"\(.status) \(.version) \(.contract_document_number | startswith("CT")) \(.withdrawn_awards | length)"')" "awarded 5 true 1"
   say "A second award finds the RFQ awarded, and no further quotation is recorded for it:"
   refused 409 procurement.invalid_status awardRfq -p "id=$RFQ" -if-match "$tag" -body "$body"
   say "The quotations show the outcome: $DP_NAME's is awarded, Tyrell's is not:"
@@ -8448,6 +8474,10 @@ step_rfq_award() {
   say "Ben releases the contract as any other; orders can now be placed against it:"
   api 200 '"contract \(.document_number): \(.status)"' releaseContract -p "id=$contract" -if-match "$ETAG"
   expect "the released contract" "$(field '"\(.status) \(.rfq_id)"')" "active $RFQ"
+  say "Released, the contract is no longer cancelled with a withdrawal, so the award stands:"
+  refused 409 procurement.award_not_withdrawable withdrawRfqAward -p "id=$RFQ" -if-match "$tag" -body '{"reason": "Too late"}'
+  QUIET=1 api 200 '' getRfq -p "id=$RFQ"
+  expect "the RFQ still awarded" "$(field '"\(.status) \(.version)"')" "awarded 5"
   passed
 }
 

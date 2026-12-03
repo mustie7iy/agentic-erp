@@ -14531,6 +14531,73 @@ paths:
           $ref: "#/components/responses/TooManyRequests"
         "503":
           $ref: "#/components/responses/ServiceUnavailable"
+  "/v1/rfqs/{id}:withdrawAward":
+    post:
+      operationId: withdrawRfqAward
+      tags:
+        - procurement
+      summary: Withdraw the award of a request for quotation
+      description: "Withdraws an `awarded` RFQ's award, with a reason, at the version the caller read (`If-Match`), once (T82j, ADR-0069 As built), while what the award created can still be cancelled; that document is cancelled in the same transaction by its own cancellation, with its audit record and event: a draft contract as `contracts/{id}:cancel` cancels it, a purchase order as `purchase-orders/{id}:cancel` does, which also needs `procurement.order.create` (403 `identity.permission_missing`), withdraws an approval request and gives a released contract order's consumption back. A contract no longer a draft, or an order closed, is refused naming it (409 `procurement.award_not_withdrawable`); an order with goods received or invoiced against it or in transit is refused as its cancellation refuses it, naming it (409 `procurement.order_received`, `procurement.order_invoiced`, `procurement.order_in_transit`). The document is read under its row lock, then the RFQ under its own, so a withdrawal and a cancellation of the award's order run one after the other; an RFQ not `awarded` (published, cancelled, closed, or `order_cancelled` once its award's order was cancelled) is refused (409 `procurement.invalid_status`), and of two requests one withdraws it and the other meets another version (412). The RFQ is `published` again without `contract_id`, `purchase_order_id` and `award_reason`, its quotations are `recorded` again, compared as before and awardable again to the same or another supplier (`rfqs/{id}:award`), and a requisition it was created from is `in_sourcing` again. The award withdrawn is kept in the RFQ's `withdrawn_awards`, with the reason. Nothing is posted. No approval is asked for and no supplier is told. Human-only, as the award is. A retry with the same `Idempotency-Key` answers the RFQ as the withdrawal left it. Audited, and published as RfqAwardWithdrawn and RfqChanged (`award_withdrawn`)."
+      x-permission: procurement.rfq.award
+      x-agent: false
+      x-problem-codes:
+        - procurement.amount_too_large
+        - procurement.award_not_withdrawable
+        - procurement.change_open
+        - procurement.contract_renewed
+        - procurement.invalid_renewal
+        - procurement.invalid_status
+        - procurement.order_in_transit
+        - procurement.order_invoiced
+        - procurement.order_received
+        # The database's answer to a second quotation of a supplier (supplier_quotation_once), which TestProblemCodes lists for every
+        # operation that writes quotations; this one cannot reach it, as it undoes the outcome of quotations without recording one.
+        - procurement.quotation_exists
+        - procurement.requisition_ordered
+        - request.validation_failed
+        - request.version_mismatch
+        - workflow.request_pending
+      parameters:
+        - $ref: "#/components/parameters/Id"
+        - $ref: "#/components/parameters/IfMatch"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        description: Why the award is withdrawn.
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RfqAwardWithdrawal"
+      responses:
+        "200":
+          description: "The RFQ, published again without the award."
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+            Idempotent-Replayed:
+              $ref: "#/components/headers/IdempotentReplayed"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Rfq"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "412":
+          $ref: "#/components/responses/PreconditionFailed"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "428":
+          $ref: "#/components/responses/PreconditionRequired"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
   "/v1/goods-receipts/{id}":
     get:
       operationId: getGoodsReceipt
@@ -60607,6 +60674,7 @@ components:
             - status
             - items
             - suppliers
+            - withdrawn_awards
           properties:
             document_number:
               type: string
@@ -60681,6 +60749,12 @@ components:
             requisition_document_number:
               type: string
               description: "That requisition's document number; absent with it."
+              readOnly: true
+            withdrawn_awards:
+              type: array
+              items:
+                $ref: "#/components/schemas/RfqWithdrawnAward"
+              description: "The RFQ's earlier awards, withdrawn (`rfqs/{id}:withdrawAward`, T82j), in the order they were withdrawn; empty when none was. The current award, if any, is the RFQ's own `contract_id` or `purchase_order_id`."
               readOnly: true
             items:
               type: array
@@ -60810,6 +60884,87 @@ components:
         - quotation_id: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d43"
           valid_from: "2027-01-01"
           valid_to: "2027-12-31"
+    RfqAwardWithdrawal:
+      type: object
+      description: "Withdraw an RFQ's award (`withdrawRfqAward`): why."
+      required:
+        - reason
+      properties:
+        reason:
+          type: string
+          description: "Why the award is withdrawn; kept with the award in the RFQ's `withdrawn_awards`."
+          minLength: 1
+          maxLength: 500
+      additionalProperties: false
+      examples:
+        - reason: "The supplier cannot deliver by the need date after all; the RFQ is awarded to the next quotation."
+    RfqWithdrawnAward:
+      type: object
+      description: "An RFQ's award as it stood when it was withdrawn (T82j): the quotation that had won and its supplier, the document the award created, cancelled with the withdrawal, the reason recorded with the award, and why, when and by whom it was withdrawn."
+      required:
+        - id
+        - supplier_quotation_id
+        - supplier_id
+        - supplier_number
+        - supplier_name
+        - award_to
+        - reason
+        - withdrawn_at
+        - withdrawn_by
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: The withdrawal's id.
+        supplier_quotation_id:
+          type: string
+          format: uuid
+          description: "The quotation that had won, at `/v1/rfqs/{id}/quotations`; `recorded` again since."
+        supplier_id:
+          type: string
+          format: uuid
+          description: The quotation's supplier, one of the RFQ's `suppliers`.
+        supplier_number:
+          type: string
+          description: The supplier's business partner number.
+        supplier_name:
+          type: string
+          description: The supplier's name.
+        award_to:
+          type: string
+          description: "What the award had created. Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1."
+          x-extensible-enum:
+            - contract
+            - purchase_order
+        contract_id:
+          type: string
+          format: uuid
+          description: "The contract the award had created, cancelled with the withdrawal, at `/v1/contracts/{contract_id}`; absent for an award to a purchase order."
+        contract_document_number:
+          type: string
+          description: "That contract's document number; absent with it."
+        purchase_order_id:
+          type: string
+          format: uuid
+          description: "The purchase order the award had created, cancelled with the withdrawal, at `/v1/purchase-orders/{purchase_order_id}`; absent for an award to a contract."
+        purchase_order_document_number:
+          type: string
+          description: "That order's document number; absent with it."
+        award_reason:
+          type: string
+          description: "The reason recorded with the award; absent when none was given."
+        reason:
+          type: string
+          description: Why the award was withdrawn.
+        withdrawn_at:
+          type: string
+          format: date-time
+          description: When the award was withdrawn.
+        withdrawn_by:
+          type: string
+          format: uuid
+          description: The user who withdrew it.
+      additionalProperties: false
     RfqClosing:
       type: object
       description: "Cancel an RFQ (`cancelRfq`) or close it without an award (`closeRfq`): why."

@@ -157980,6 +157980,235 @@ func (s *Server) handleWithdrawOutgoingEInvoiceTaxDataRequest(args [1]string, ar
 	}
 }
 
+// handleWithdrawRfqAwardRequest handles withdrawRfqAward operation.
+//
+// Withdraws an `awarded` RFQ's award, with a reason, at the version the caller read (`If-Match`), once
+// (T82j, ADR-0069 As built), while what the award created can still be cancelled; that document is
+// cancelled in the same transaction by its own cancellation, with its audit record and event: a draft
+// contract as `contracts/{id}:cancel` cancels it, a purchase order as `purchase-orders/{id}:cancel`
+// does, which also needs `procurement.order.create` (403 `identity.permission_missing`), withdraws an
+// approval request and gives a released contract order's consumption back. A contract no longer a
+// draft, or an order closed, is refused naming it (409 `procurement.award_not_withdrawable`); an order
+// with goods received or invoiced against it or in transit is refused as its cancellation refuses it,
+// naming it (409 `procurement.order_received`, `procurement.order_invoiced`,
+// `procurement.order_in_transit`). The document is read under its row lock, then the RFQ under its
+// own, so a withdrawal and a cancellation of the award's order run one after the other; an RFQ not
+// `awarded` (published, cancelled, closed, or `order_cancelled` once its award's order was cancelled)
+// is refused (409 `procurement.invalid_status`), and of two requests one withdraws it and the other
+// meets another version (412). The RFQ is `published` again without `contract_id`, `purchase_order_id`
+// and `award_reason`, its quotations are `recorded` again, compared as before and awardable again to
+// the same or another supplier (`rfqs/{id}:award`), and a requisition it was created from is
+// `in_sourcing` again. The award withdrawn is kept in the RFQ's `withdrawn_awards`, with the reason.
+// Nothing is posted. No approval is asked for and no supplier is told. Human-only, as the award is. A
+// retry with the same `Idempotency-Key` answers the RFQ as the withdrawal left it. Audited, and
+// published as RfqAwardWithdrawn and RfqChanged (`award_withdrawn`).
+//
+// POST /v1/rfqs/{id}:withdrawAward
+func (s *Server) handleWithdrawRfqAwardRequest(args [1]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("withdrawRfqAward"),
+		semconv.HTTPRequestMethodKey.String("POST"),
+		semconv.HTTPRouteKey.String("/v1/rfqs/{id}:withdrawAward"),
+	}
+	// Add attributes from config.
+	otelAttrs = append(otelAttrs, s.cfg.Attributes...)
+
+	// Start a span for this request.
+	ctx, span := s.cfg.Tracer.Start(r.Context(), WithdrawRfqAwardOperation,
+		trace.WithAttributes(otelAttrs...),
+		serverSpanKind,
+	)
+	defer span.End()
+
+	// Add Labeler to context.
+	labeler := &Labeler{attrs: otelAttrs}
+	ctx = contextWithLabeler(ctx, labeler)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		elapsedDuration := time.Since(startTime)
+
+		attrSet := labeler.AttributeSet()
+		attrs := attrSet.ToSlice()
+		code := statusWriter.status
+		if code != 0 {
+			codeAttr := semconv.HTTPResponseStatusCode(code)
+			attrs = append(attrs, codeAttr)
+			span.SetAttributes(attrs...)
+		}
+		attrOpt := metric.WithAttributes(attrs...)
+
+		// Increment request counter.
+		s.requests.Add(ctx, 1, attrOpt)
+
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		s.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), attrOpt)
+	}()
+
+	var (
+		recordError = func(stage string, err error) {
+			span.RecordError(err)
+
+			// https://opentelemetry.io/docs/specs/semconv/http/http-spans/#status
+			// Span Status MUST be left unset if HTTP status code was in the 1xx, 2xx or 3xx ranges,
+			// unless there was another error (e.g., network error receiving the response body; or 3xx codes with
+			// max redirects exceeded), in which case status MUST be set to Error.
+			code := statusWriter.status
+			if code < 100 || code >= 500 {
+				span.SetStatus(codes.Error, stage)
+			}
+
+			attrSet := labeler.AttributeSet()
+			attrs := attrSet.ToSlice()
+			if code != 0 {
+				attrs = append(attrs, semconv.HTTPResponseStatusCode(code))
+			}
+
+			s.errors.Add(ctx, 1, metric.WithAttributes(attrs...))
+		}
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: WithdrawRfqAwardOperation,
+			ID:   "withdrawRfqAward",
+		}
+	)
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			sctx, ok, err := s.securityOidc(ctx, WithdrawRfqAwardOperation, r)
+			if err != nil {
+				err = &ogenerrors.SecurityError{
+					OperationContext: opErrContext,
+					Security:         "Oidc",
+					Err:              err,
+				}
+				defer recordError("Security:Oidc", err)
+				s.cfg.ErrorHandler(ctx, w, r, err)
+				return
+			}
+			if ok {
+				satisfied[0] |= 1 << 0
+				ctx = sctx
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			err = &ogenerrors.SecurityError{
+				OperationContext: opErrContext,
+				Err:              ogenerrors.ErrSecurityRequirementIsNotSatisfied,
+			}
+			defer recordError("Security", err)
+			s.cfg.ErrorHandler(ctx, w, r, err)
+			return
+		}
+	}
+	params, err := decodeWithdrawRfqAwardParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+	request, rawBody, close, err := s.decodeWithdrawRfqAwardRequest(r)
+	if err != nil {
+		err = &ogenerrors.DecodeRequestError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeRequest", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+	defer func() {
+		if err := close(); err != nil {
+			recordError("CloseRequest", err)
+		}
+	}()
+
+	var response WithdrawRfqAwardRes
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    WithdrawRfqAwardOperation,
+			OperationSummary: "Withdraw the award of a request for quotation",
+			OperationID:      "withdrawRfqAward",
+			Body:             request,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "id",
+					In:   "path",
+				}: params.ID,
+				{
+					Name: "If-Match",
+					In:   "header",
+				}: params.IfMatch,
+				{
+					Name: "Idempotency-Key",
+					In:   "header",
+				}: params.IdempotencyKey,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = *RfqAwardWithdrawal
+			Params   = WithdrawRfqAwardParams
+			Response = WithdrawRfqAwardRes
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackWithdrawRfqAwardParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.WithdrawRfqAward(ctx, request, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.WithdrawRfqAward(ctx, request, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeWithdrawRfqAwardResponse(response, w, span); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
 // handleWithdrawTaxReturnRequest handles withdrawTaxReturn operation.
 //
 // Withdraws a prepared or approved return that is not filed (ADR-0049 §11): its pending approval

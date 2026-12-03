@@ -11811,6 +11811,31 @@ type Invoker interface {
 	//
 	// POST /v1/outgoing-e-invoices/{id}:withdrawTaxData
 	WithdrawOutgoingEInvoiceTaxData(ctx context.Context, params WithdrawOutgoingEInvoiceTaxDataParams) (WithdrawOutgoingEInvoiceTaxDataRes, error)
+	// WithdrawRfqAward invokes withdrawRfqAward operation.
+	//
+	// Withdraws an `awarded` RFQ's award, with a reason, at the version the caller read (`If-Match`), once
+	// (T82j, ADR-0069 As built), while what the award created can still be cancelled; that document is
+	// cancelled in the same transaction by its own cancellation, with its audit record and event: a draft
+	// contract as `contracts/{id}:cancel` cancels it, a purchase order as `purchase-orders/{id}:cancel`
+	// does, which also needs `procurement.order.create` (403 `identity.permission_missing`), withdraws an
+	// approval request and gives a released contract order's consumption back. A contract no longer a
+	// draft, or an order closed, is refused naming it (409 `procurement.award_not_withdrawable`); an order
+	// with goods received or invoiced against it or in transit is refused as its cancellation refuses it,
+	// naming it (409 `procurement.order_received`, `procurement.order_invoiced`,
+	// `procurement.order_in_transit`). The document is read under its row lock, then the RFQ under its
+	// own, so a withdrawal and a cancellation of the award's order run one after the other; an RFQ not
+	// `awarded` (published, cancelled, closed, or `order_cancelled` once its award's order was cancelled)
+	// is refused (409 `procurement.invalid_status`), and of two requests one withdraws it and the other
+	// meets another version (412). The RFQ is `published` again without `contract_id`, `purchase_order_id`
+	// and `award_reason`, its quotations are `recorded` again, compared as before and awardable again to
+	// the same or another supplier (`rfqs/{id}:award`), and a requisition it was created from is
+	// `in_sourcing` again. The award withdrawn is kept in the RFQ's `withdrawn_awards`, with the reason.
+	// Nothing is posted. No approval is asked for and no supplier is told. Human-only, as the award is. A
+	// retry with the same `Idempotency-Key` answers the RFQ as the withdrawal left it. Audited, and
+	// published as RfqAwardWithdrawn and RfqChanged (`award_withdrawn`).
+	//
+	// POST /v1/rfqs/{id}:withdrawAward
+	WithdrawRfqAward(ctx context.Context, request *RfqAwardWithdrawal, params WithdrawRfqAwardParams) (WithdrawRfqAwardRes, error)
 	// WithdrawTaxReturn invokes withdrawTaxReturn operation.
 	//
 	// Withdraws a prepared or approved return that is not filed (ADR-0049 §11): its pending approval
@@ -145329,6 +145354,185 @@ func (c *Client) sendWithdrawOutgoingEInvoiceTaxData(ctx context.Context, params
 
 	stage = "DecodeResponse"
 	result, err := decodeWithdrawOutgoingEInvoiceTaxDataResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
+// WithdrawRfqAward invokes withdrawRfqAward operation.
+//
+// Withdraws an `awarded` RFQ's award, with a reason, at the version the caller read (`If-Match`), once
+// (T82j, ADR-0069 As built), while what the award created can still be cancelled; that document is
+// cancelled in the same transaction by its own cancellation, with its audit record and event: a draft
+// contract as `contracts/{id}:cancel` cancels it, a purchase order as `purchase-orders/{id}:cancel`
+// does, which also needs `procurement.order.create` (403 `identity.permission_missing`), withdraws an
+// approval request and gives a released contract order's consumption back. A contract no longer a
+// draft, or an order closed, is refused naming it (409 `procurement.award_not_withdrawable`); an order
+// with goods received or invoiced against it or in transit is refused as its cancellation refuses it,
+// naming it (409 `procurement.order_received`, `procurement.order_invoiced`,
+// `procurement.order_in_transit`). The document is read under its row lock, then the RFQ under its
+// own, so a withdrawal and a cancellation of the award's order run one after the other; an RFQ not
+// `awarded` (published, cancelled, closed, or `order_cancelled` once its award's order was cancelled)
+// is refused (409 `procurement.invalid_status`), and of two requests one withdraws it and the other
+// meets another version (412). The RFQ is `published` again without `contract_id`, `purchase_order_id`
+// and `award_reason`, its quotations are `recorded` again, compared as before and awardable again to
+// the same or another supplier (`rfqs/{id}:award`), and a requisition it was created from is
+// `in_sourcing` again. The award withdrawn is kept in the RFQ's `withdrawn_awards`, with the reason.
+// Nothing is posted. No approval is asked for and no supplier is told. Human-only, as the award is. A
+// retry with the same `Idempotency-Key` answers the RFQ as the withdrawal left it. Audited, and
+// published as RfqAwardWithdrawn and RfqChanged (`award_withdrawn`).
+//
+// POST /v1/rfqs/{id}:withdrawAward
+func (c *Client) WithdrawRfqAward(ctx context.Context, request *RfqAwardWithdrawal, params WithdrawRfqAwardParams) (WithdrawRfqAwardRes, error) {
+	res, err := c.sendWithdrawRfqAward(ctx, request, params)
+	return res, err
+}
+
+func (c *Client) sendWithdrawRfqAward(ctx context.Context, request *RfqAwardWithdrawal, params WithdrawRfqAwardParams) (res WithdrawRfqAwardRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("withdrawRfqAward"),
+		semconv.HTTPRequestMethodKey.String("POST"),
+		semconv.URLTemplateKey.String("/v1/rfqs/{id}:withdrawAward"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, WithdrawRfqAwardOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [3]string
+	pathParts[0] = "/v1/rfqs/"
+	{
+		// Encode "id" parameter.
+		e := uri.NewPathEncoder(uri.PathEncoderConfig{
+			Param:   "id",
+			Style:   uri.PathStyleSimple,
+			Explode: false,
+		})
+		if err := func() error {
+			return e.EncodeValue(conv.UUIDToString(params.ID))
+		}(); err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		encoded, err := e.Result()
+		if err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		pathParts[1] = encoded
+	}
+	pathParts[2] = ":withdrawAward"
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "POST", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+	if err := encodeWithdrawRfqAwardRequest(request, r); err != nil {
+		return res, errors.Wrap(err, "encode request")
+	}
+
+	stage = "EncodeHeaderParams"
+	h := uri.NewHeaderEncoder(r.Header)
+	{
+		cfg := uri.HeaderParameterEncodingConfig{
+			Name:    "If-Match",
+			Explode: false,
+		}
+		if err := h.EncodeParam(cfg, func(e uri.Encoder) error {
+			return e.EncodeValue(conv.StringToString(params.IfMatch))
+		}); err != nil {
+			return res, errors.Wrap(err, "encode header")
+		}
+	}
+	{
+		cfg := uri.HeaderParameterEncodingConfig{
+			Name:    "Idempotency-Key",
+			Explode: false,
+		}
+		if err := h.EncodeParam(cfg, func(e uri.Encoder) error {
+			return e.EncodeValue(conv.StringToString(params.IdempotencyKey))
+		}); err != nil {
+			return res, errors.Wrap(err, "encode header")
+		}
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:Oidc"
+			switch err := c.securityOidc(ctx, WithdrawRfqAwardOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"Oidc\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer func() {
+		// Drain the body to EOF before closing, so the underlying
+		// connection can be reused by the Transport regardless of the
+		// response status code. See https://github.com/ogen-go/ogen/issues/1670.
+		_, _ = io.Copy(io.Discard, body)
+		_ = body.Close()
+	}()
+
+	stage = "DecodeResponse"
+	result, err := decodeWithdrawRfqAwardResponse(resp)
 	if err != nil {
 		return res, errors.Wrap(err, "decode response")
 	}

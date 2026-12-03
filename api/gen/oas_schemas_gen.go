@@ -14033,10 +14033,11 @@ func (s *AwardRfqOKHeaders) SetResponse(val Rfq) {
 	s.Response = val
 }
 
-func (*AwardRfqOKHeaders) awardRfqRes()   {}
-func (*AwardRfqOKHeaders) cancelRfqRes()  {}
-func (*AwardRfqOKHeaders) closeRfqRes()   {}
-func (*AwardRfqOKHeaders) publishRfqRes() {}
+func (*AwardRfqOKHeaders) awardRfqRes()         {}
+func (*AwardRfqOKHeaders) cancelRfqRes()        {}
+func (*AwardRfqOKHeaders) closeRfqRes()         {}
+func (*AwardRfqOKHeaders) publishRfqRes()       {}
+func (*AwardRfqOKHeaders) withdrawRfqAwardRes() {}
 
 type AwardRfqPreconditionFailed Problem
 
@@ -30511,6 +30512,7 @@ func (*ConflictHeaders) verifyAuditChainRes()                            {}
 func (*ConflictHeaders) withdrawChangeRequestRes()                       {}
 func (*ConflictHeaders) withdrawControlSignOffRes()                      {}
 func (*ConflictHeaders) withdrawOutgoingEInvoiceTaxDataRes()             {}
+func (*ConflictHeaders) withdrawRfqAwardRes()                            {}
 func (*ConflictHeaders) withdrawTaxReturnRes()                           {}
 
 // Merged schema.
@@ -122019,6 +122021,10 @@ type Rfq struct {
 	RequisitionID OptUUID `json:"requisition_id"`
 	// That requisition's document number; absent with it.
 	RequisitionDocumentNumber OptString `json:"requisition_document_number"`
+	// The RFQ's earlier awards, withdrawn (`rfqs/{id}:withdrawAward`, T82j), in the order they were
+	// withdrawn; empty when none was. The current award, if any, is the RFQ's own `contract_id` or
+	// `purchase_order_id`.
+	WithdrawnAwards []RfqWithdrawnAward `json:"withdrawn_awards"`
 	// The items asked for, by item number.
 	Items []RfqItem `json:"items"`
 	// The suppliers invited, in the order they were named.
@@ -122128,6 +122134,11 @@ func (s *Rfq) GetRequisitionID() OptUUID {
 // GetRequisitionDocumentNumber returns the value of RequisitionDocumentNumber.
 func (s *Rfq) GetRequisitionDocumentNumber() OptString {
 	return s.RequisitionDocumentNumber
+}
+
+// GetWithdrawnAwards returns the value of WithdrawnAwards.
+func (s *Rfq) GetWithdrawnAwards() []RfqWithdrawnAward {
+	return s.WithdrawnAwards
 }
 
 // GetItems returns the value of Items.
@@ -122245,6 +122256,11 @@ func (s *Rfq) SetRequisitionDocumentNumber(val OptString) {
 	s.RequisitionDocumentNumber = val
 }
 
+// SetWithdrawnAwards sets the value of WithdrawnAwards.
+func (s *Rfq) SetWithdrawnAwards(val []RfqWithdrawnAward) {
+	s.WithdrawnAwards = val
+}
+
 // SetItems sets the value of Items.
 func (s *Rfq) SetItems(val []RfqItem) {
 	s.Items = val
@@ -122324,6 +122340,23 @@ func (s *RfqAward) SetValidTo(val OptDate) {
 
 // SetReason sets the value of Reason.
 func (s *RfqAward) SetReason(val OptString) {
+	s.Reason = val
+}
+
+// Withdraw an RFQ's award (`withdrawRfqAward`): why.
+// Ref: #/components/schemas/RfqAwardWithdrawal
+type RfqAwardWithdrawal struct {
+	// Why the award is withdrawn; kept with the award in the RFQ's `withdrawn_awards`.
+	Reason string `json:"reason"`
+}
+
+// GetReason returns the value of Reason.
+func (s *RfqAwardWithdrawal) GetReason() string {
+	return s.Reason
+}
+
+// SetReason sets the value of Reason.
+func (s *RfqAwardWithdrawal) SetReason(val string) {
 	s.Reason = val
 }
 
@@ -123634,6 +123667,184 @@ func (s *RfqSupplier) SetSupplierNumber(val string) {
 // SetSupplierName sets the value of SupplierName.
 func (s *RfqSupplier) SetSupplierName(val string) {
 	s.SupplierName = val
+}
+
+// An RFQ's award as it stood when it was withdrawn (T82j): the quotation that had won and its
+// supplier, the document the award created, cancelled with the withdrawal, the reason recorded with
+// the award, and why, when and by whom it was withdrawn.
+// Ref: #/components/schemas/RfqWithdrawnAward
+type RfqWithdrawnAward struct {
+	// The withdrawal's id.
+	ID uuid.UUID `json:"id"`
+	// The quotation that had won, at `/v1/rfqs/{id}/quotations`; `recorded` again since.
+	SupplierQuotationID uuid.UUID `json:"supplier_quotation_id"`
+	// The quotation's supplier, one of the RFQ's `suppliers`.
+	SupplierID uuid.UUID `json:"supplier_id"`
+	// The supplier's business partner number.
+	SupplierNumber string `json:"supplier_number"`
+	// The supplier's name.
+	SupplierName string `json:"supplier_name"`
+	// What the award had created. Open enumeration: clients must accept and preserve values not listed
+	// here; values may be added within /v1.
+	AwardTo string `json:"award_to"`
+	// The contract the award had created, cancelled with the withdrawal, at `/v1/contracts/{contract_id}`;
+	// absent for an award to a purchase order.
+	ContractID OptUUID `json:"contract_id"`
+	// That contract's document number; absent with it.
+	ContractDocumentNumber OptString `json:"contract_document_number"`
+	// The purchase order the award had created, cancelled with the withdrawal, at
+	// `/v1/purchase-orders/{purchase_order_id}`; absent for an award to a contract.
+	PurchaseOrderID OptUUID `json:"purchase_order_id"`
+	// That order's document number; absent with it.
+	PurchaseOrderDocumentNumber OptString `json:"purchase_order_document_number"`
+	// The reason recorded with the award; absent when none was given.
+	AwardReason OptString `json:"award_reason"`
+	// Why the award was withdrawn.
+	Reason string `json:"reason"`
+	// When the award was withdrawn.
+	WithdrawnAt time.Time `json:"withdrawn_at"`
+	// The user who withdrew it.
+	WithdrawnBy uuid.UUID `json:"withdrawn_by"`
+}
+
+// GetID returns the value of ID.
+func (s *RfqWithdrawnAward) GetID() uuid.UUID {
+	return s.ID
+}
+
+// GetSupplierQuotationID returns the value of SupplierQuotationID.
+func (s *RfqWithdrawnAward) GetSupplierQuotationID() uuid.UUID {
+	return s.SupplierQuotationID
+}
+
+// GetSupplierID returns the value of SupplierID.
+func (s *RfqWithdrawnAward) GetSupplierID() uuid.UUID {
+	return s.SupplierID
+}
+
+// GetSupplierNumber returns the value of SupplierNumber.
+func (s *RfqWithdrawnAward) GetSupplierNumber() string {
+	return s.SupplierNumber
+}
+
+// GetSupplierName returns the value of SupplierName.
+func (s *RfqWithdrawnAward) GetSupplierName() string {
+	return s.SupplierName
+}
+
+// GetAwardTo returns the value of AwardTo.
+func (s *RfqWithdrawnAward) GetAwardTo() string {
+	return s.AwardTo
+}
+
+// GetContractID returns the value of ContractID.
+func (s *RfqWithdrawnAward) GetContractID() OptUUID {
+	return s.ContractID
+}
+
+// GetContractDocumentNumber returns the value of ContractDocumentNumber.
+func (s *RfqWithdrawnAward) GetContractDocumentNumber() OptString {
+	return s.ContractDocumentNumber
+}
+
+// GetPurchaseOrderID returns the value of PurchaseOrderID.
+func (s *RfqWithdrawnAward) GetPurchaseOrderID() OptUUID {
+	return s.PurchaseOrderID
+}
+
+// GetPurchaseOrderDocumentNumber returns the value of PurchaseOrderDocumentNumber.
+func (s *RfqWithdrawnAward) GetPurchaseOrderDocumentNumber() OptString {
+	return s.PurchaseOrderDocumentNumber
+}
+
+// GetAwardReason returns the value of AwardReason.
+func (s *RfqWithdrawnAward) GetAwardReason() OptString {
+	return s.AwardReason
+}
+
+// GetReason returns the value of Reason.
+func (s *RfqWithdrawnAward) GetReason() string {
+	return s.Reason
+}
+
+// GetWithdrawnAt returns the value of WithdrawnAt.
+func (s *RfqWithdrawnAward) GetWithdrawnAt() time.Time {
+	return s.WithdrawnAt
+}
+
+// GetWithdrawnBy returns the value of WithdrawnBy.
+func (s *RfqWithdrawnAward) GetWithdrawnBy() uuid.UUID {
+	return s.WithdrawnBy
+}
+
+// SetID sets the value of ID.
+func (s *RfqWithdrawnAward) SetID(val uuid.UUID) {
+	s.ID = val
+}
+
+// SetSupplierQuotationID sets the value of SupplierQuotationID.
+func (s *RfqWithdrawnAward) SetSupplierQuotationID(val uuid.UUID) {
+	s.SupplierQuotationID = val
+}
+
+// SetSupplierID sets the value of SupplierID.
+func (s *RfqWithdrawnAward) SetSupplierID(val uuid.UUID) {
+	s.SupplierID = val
+}
+
+// SetSupplierNumber sets the value of SupplierNumber.
+func (s *RfqWithdrawnAward) SetSupplierNumber(val string) {
+	s.SupplierNumber = val
+}
+
+// SetSupplierName sets the value of SupplierName.
+func (s *RfqWithdrawnAward) SetSupplierName(val string) {
+	s.SupplierName = val
+}
+
+// SetAwardTo sets the value of AwardTo.
+func (s *RfqWithdrawnAward) SetAwardTo(val string) {
+	s.AwardTo = val
+}
+
+// SetContractID sets the value of ContractID.
+func (s *RfqWithdrawnAward) SetContractID(val OptUUID) {
+	s.ContractID = val
+}
+
+// SetContractDocumentNumber sets the value of ContractDocumentNumber.
+func (s *RfqWithdrawnAward) SetContractDocumentNumber(val OptString) {
+	s.ContractDocumentNumber = val
+}
+
+// SetPurchaseOrderID sets the value of PurchaseOrderID.
+func (s *RfqWithdrawnAward) SetPurchaseOrderID(val OptUUID) {
+	s.PurchaseOrderID = val
+}
+
+// SetPurchaseOrderDocumentNumber sets the value of PurchaseOrderDocumentNumber.
+func (s *RfqWithdrawnAward) SetPurchaseOrderDocumentNumber(val OptString) {
+	s.PurchaseOrderDocumentNumber = val
+}
+
+// SetAwardReason sets the value of AwardReason.
+func (s *RfqWithdrawnAward) SetAwardReason(val OptString) {
+	s.AwardReason = val
+}
+
+// SetReason sets the value of Reason.
+func (s *RfqWithdrawnAward) SetReason(val string) {
+	s.Reason = val
+}
+
+// SetWithdrawnAt sets the value of WithdrawnAt.
+func (s *RfqWithdrawnAward) SetWithdrawnAt(val time.Time) {
+	s.WithdrawnAt = val
+}
+
+// SetWithdrawnBy sets the value of WithdrawnBy.
+func (s *RfqWithdrawnAward) SetWithdrawnBy(val uuid.UUID) {
+	s.WithdrawnBy = val
 }
 
 // Merged schema.
@@ -139295,6 +139506,7 @@ func (*TooManyRequestsHeaders) verifyAuditChainRes()                            
 func (*TooManyRequestsHeaders) withdrawChangeRequestRes()                       {}
 func (*TooManyRequestsHeaders) withdrawControlSignOffRes()                      {}
 func (*TooManyRequestsHeaders) withdrawOutgoingEInvoiceTaxDataRes()             {}
+func (*TooManyRequestsHeaders) withdrawRfqAwardRes()                            {}
 func (*TooManyRequestsHeaders) withdrawTaxReturnRes()                           {}
 
 // A journal line's trading partner (ADR-0059 §4): a legal entity of the tenant, by id and, to a
@@ -140345,6 +140557,7 @@ func (*UnauthorizedHeaders) verifyAuditChainRes()                            {}
 func (*UnauthorizedHeaders) withdrawChangeRequestRes()                       {}
 func (*UnauthorizedHeaders) withdrawControlSignOffRes()                      {}
 func (*UnauthorizedHeaders) withdrawOutgoingEInvoiceTaxDataRes()             {}
+func (*UnauthorizedHeaders) withdrawRfqAwardRes()                            {}
 func (*UnauthorizedHeaders) withdrawTaxReturnRes()                           {}
 
 type UnblockBusinessPartnerBadRequest Problem
@@ -144805,6 +145018,30 @@ func (*WithdrawOutgoingEInvoiceTaxDataPreconditionRequired) withdrawOutgoingEInv
 type WithdrawOutgoingEInvoiceTaxDataUnprocessableEntity Problem
 
 func (*WithdrawOutgoingEInvoiceTaxDataUnprocessableEntity) withdrawOutgoingEInvoiceTaxDataRes() {}
+
+type WithdrawRfqAwardBadRequest Problem
+
+func (*WithdrawRfqAwardBadRequest) withdrawRfqAwardRes() {}
+
+type WithdrawRfqAwardForbidden Problem
+
+func (*WithdrawRfqAwardForbidden) withdrawRfqAwardRes() {}
+
+type WithdrawRfqAwardNotFound Problem
+
+func (*WithdrawRfqAwardNotFound) withdrawRfqAwardRes() {}
+
+type WithdrawRfqAwardPreconditionFailed Problem
+
+func (*WithdrawRfqAwardPreconditionFailed) withdrawRfqAwardRes() {}
+
+type WithdrawRfqAwardPreconditionRequired Problem
+
+func (*WithdrawRfqAwardPreconditionRequired) withdrawRfqAwardRes() {}
+
+type WithdrawRfqAwardUnprocessableEntity Problem
+
+func (*WithdrawRfqAwardUnprocessableEntity) withdrawRfqAwardRes() {}
 
 type WithdrawTaxReturnBadRequest Problem
 

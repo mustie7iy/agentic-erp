@@ -94,7 +94,7 @@ var Never = []string{"createRequisition", "updateRequisition", "submitRequisitio
 	"createPurchaseOrder", "updatePurchaseOrder", "releasePurchaseOrder", "closePurchaseOrder", "cancelPurchaseOrder",
 	"createPurchaseOrderChange", "updatePurchaseOrderChange", "cancelPurchaseOrderChange", "submitPurchaseOrderChange",
 	"postIntercompanyGoodsIssue", "createGrIrClearing",
-	"createScheduleLine", "callOffScheduleLine", "createRfq", "publishRfq", "awardRfq", "cancelRfq", "closeRfq", "startMrpRun", "createMaterialPlan", "updateMaterialPlan",
+	"createScheduleLine", "callOffScheduleLine", "createRfq", "publishRfq", "awardRfq", "cancelRfq", "closeRfq", "withdrawRfqAward", "startMrpRun", "createMaterialPlan", "updateMaterialPlan",
 	"createSopPlan", "updateSopPlan", "fixSopPlan", "submitSopPlan", "createStockTransportOrder", "cancelStockTransportOrder", "createMaterial", "updateMaterial"}
 
 const system = `You review the purchase requisitions a material requirements planning run proposed and recommend, for each, what to

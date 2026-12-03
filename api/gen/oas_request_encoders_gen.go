@@ -4436,6 +4436,20 @@ func encodeWithdrawControlSignOffRequest(
 	return nil
 }
 
+func encodeWithdrawRfqAwardRequest(
+	req *RfqAwardWithdrawal,
+	r *http.Request,
+) error {
+	const contentType = "application/json"
+	e := new(jx.Encoder)
+	{
+		req.Encode(e)
+	}
+	encoded := e.Bytes()
+	ht.SetBody(r, bytes.NewReader(encoded), contentType)
+	return nil
+}
+
 func encodeWithdrawTaxReturnRequest(
 	req *ReasonInput,
 	r *http.Request,
