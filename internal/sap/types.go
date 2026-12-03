@@ -923,6 +923,12 @@ type Extract struct {
 	TVKO []TVKO `json:"TVKO,omitempty"`
 	ADR6 []ADR6 `json:"ADR6,omitempty"`
 
+	MCH1 []MCH1 `json:"MCH1,omitempty"`
+	MCHA []MCHA `json:"MCHA,omitempty"`
+	MCHB []MCHB `json:"MCHB,omitempty"`
+	EQUI []EQUI `json:"EQUI,omitempty"`
+	EQBS []EQBS `json:"EQBS,omitempty"`
+
 	T052       []T052      `json:"T052,omitempty"`
 	T007A      []T007A     `json:"T007A,omitempty"`
 	T030       []T030      `json:"T030,omitempty"`
@@ -992,7 +998,8 @@ type Extract struct {
 // and storage locations (MARA, MAKT, MARM, MARC, MARD, T001W, T001L) are
 // counted as the run reads them (S2o), and the valuations (MBEW, S2p);
 // so are the customer master's (KNA1, KNB1, KNB5, KNVV, KNVP, KNVK, KNBK,
-// TVKO, ADR6; V235).
+// TVKO, ADR6; V235), the batches and their stock (MCH1, MCHA, MCHB, S2f5)
+// and the serial numbers in stock (EQUI, EQBS, S2g4).
 func (e *Extract) Counts() map[string]int {
 	return map[string]int{
 		"T001": len(e.T001), "SKB1": len(e.SKB1), "LFA1": len(e.LFA1), "ADRC": len(e.ADRC), "LFB1": len(e.LFB1),
@@ -1006,5 +1013,6 @@ func (e *Extract) Counts() map[string]int {
 		"MARA": len(e.MARA), "MAKT": len(e.MAKT), "MARM": len(e.MARM), "MARC": len(e.MARC), "MARD": len(e.MARD), "MBEW": len(e.MBEW), "T001W": len(e.T001W), "T001L": len(e.T001L),
 		"KNA1": len(e.KNA1), "KNB1": len(e.KNB1), "KNB5": len(e.KNB5), "KNVV": len(e.KNVV), "KNVP": len(e.KNVP), "KNVK": len(e.KNVK),
 		"KNBK": len(e.KNBK), "TVKO": len(e.TVKO), "ADR6": len(e.ADR6),
+		"MCH1": len(e.MCH1), "MCHA": len(e.MCHA), "MCHB": len(e.MCHB), "EQUI": len(e.EQUI), "EQBS": len(e.EQBS),
 	}
 }

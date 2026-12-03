@@ -1806,6 +1806,19 @@ storage location's.
   split in a stock transport order's item, counts, the SAP take-over,
   WMS-reported movements, batch determination (FEFO), 309 and the others
   listed above), the reversals of either side (S2h, S2i Later).
+- **S2f5 Batch stock taken over from SAP** (lane lotsap, 2026-12-03; the
+  product owner's approved list, V398, po:2026-12-02; ADR-0082 As built
+  S2f5). **Adds:** MARA/MARC XCHPF, MCH1, MCHA and MCHB in the file
+  extract; a material SAP manages in batches loads batch-managed and its
+  stock's initial entry (561) names each batch per storage location,
+  creating it with SAP's dates; the controls `Batch stock` and `Batch
+  stock: batches with differences`; report count `batch_stocks`.
+  **Acceptance:** the batches at each storage location equal SAP's
+  (quantity and dates) and add up to the location's stock and the
+  valuation's; a material whose batches the platform cannot hold is held
+  back with its reason and the rest loads; a second run takes nothing
+  over again. **Later:** batch stock over OData, the batches' other
+  stock types and status, classification, vendor batch numbers.
 
 ### S2g Serial numbers
 
@@ -1857,6 +1870,19 @@ and its history. **Acceptance:** a serial number is in stock at most once.
   or goods issue naming serial numbers, serial numbers named at
   picking, profiles per plant, other usages, maintenance and service,
   serialization at delivery only).
+- **S2g4 Serial numbers taken over from SAP** (lane lotsap, 2026-12-03;
+  the product owner's approved list, V413, po:2026-12-02; ADR-0082 As
+  built S2g4). **Adds:** MARC SERNP, EQUI and EQBS in the file extract; a
+  material with a serial number profile loads serial-managed and its
+  stock's initial entry (561) names each unit in stock at its storage
+  location (and batch), the unit's history starting there; the controls
+  `Serial numbers` and `Serial numbers: serial numbers with
+  differences`; report count `serial_numbers`. **Acceptance:** the units
+  at each storage location equal SAP's and count its stock; a material
+  whose units do not count its stock is held back with its reason and
+  the rest loads; a second run takes nothing over again. **Later:**
+  serial numbers over OData, units in other stock types or special
+  stocks, equipment data beyond the serial number.
 
 **Later for Batch and serial number management:** batch classification
 and determination (FEFO), where-used lists, recall, serial numbers in

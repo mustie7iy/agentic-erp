@@ -21,7 +21,10 @@ import "cmp"
 // form (T006-MSEHI) or its commercial one is the specialist's to confirm.
 // The base unit's measures (S1a3): its gross and net weight BRGEW and
 // NTGEW in weight unit GEWEI, its volume VOLUM in volume unit VOLEH and
-// its EAN/UPC EAN11, plain decimals, "0" or empty for none.
+// its EAN/UPC EAN11, plain decimals, "0" or empty for none. XCHPF is
+// "X" when the material is managed in batches (the batch management
+// requirement indicator at client level, S2f5; leanx.eu's MARA,
+// third-party).
 type MARA struct {
 	MATNR string `json:"MATNR"`
 	MTART string `json:"MTART"`
@@ -34,6 +37,7 @@ type MARA struct {
 	VOLUM string `json:"VOLUM,omitempty"`
 	VOLEH string `json:"VOLEH,omitempty"`
 	EAN11 string `json:"EAN11,omitempty"`
+	XCHPF string `json:"XCHPF,omitempty"`
 }
 
 // MAKT - material descriptions: the description MAKTX of material MATNR
@@ -67,11 +71,17 @@ type MARM struct {
 }
 
 // MARC - plant data of a material: material MATNR at plant WERKS, LVORM
-// "X" when flagged for deletion at that plant.
+// "X" when flagged for deletion at that plant, XCHPF, MARA's batch
+// management requirement indicator at plant level (S2f5; leanx.eu's
+// MARC, third-party; SAP KBA 2784550: setting MARA's sets the plant's),
+// and SERNP, the material's serial number profile at the plant, empty
+// for none (S2g4; SAP Help R/3 4.6C, "Serial Number Profile").
 type MARC struct {
 	MATNR string `json:"MATNR"`
 	WERKS string `json:"WERKS"`
 	LVORM string `json:"LVORM,omitempty"`
+	XCHPF string `json:"XCHPF,omitempty"`
+	SERNP string `json:"SERNP,omitempty"`
 }
 
 // MARD - storage location data of a material: material MATNR at storage

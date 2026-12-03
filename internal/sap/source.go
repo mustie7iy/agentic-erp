@@ -75,7 +75,8 @@ func WriteExtract(path string, e *Extract) error {
 // apart the earlier years' documents its clearings clear (filterLedger),
 // keeps every company code's company ID
 // (CompanyCodes), the scope's or not, the material master of the
-// scope's plants (filterMaterials) and the customer master of the scope's
+// scope's plants (filterMaterials) with its batches (filterBatches) and
+// serial numbers (filterSerials), and the customer master of the scope's
 // company codes (filterCustomers).
 func FilterScope(all *Extract, scope Scope) *Extract {
 	inCC := func(cc string) bool { return slices.Contains(scope.CompanyCodes, cc) }
@@ -113,6 +114,8 @@ func FilterScope(all *Extract, scope Scope) *Extract {
 	out.TKA02 = keep(all.TKA02, func(r TKA02) bool { return inCC(r.BUKRS) })
 	filterCenters(all, out, inCC)
 	filterMaterials(all, out, inCC)
+	filterBatches(all, out)
+	filterSerials(all, out)
 	filterCustomizing(all, out, inCC)
 	return out
 }

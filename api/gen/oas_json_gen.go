@@ -224416,9 +224416,29 @@ func (s *MigrationExtractCounts) encodeFields(e *jx.Encoder) {
 		e.FieldStart("adr6")
 		e.Int(s.Adr6)
 	}
+	{
+		e.FieldStart("mch1")
+		e.Int(s.Mch1)
+	}
+	{
+		e.FieldStart("mcha")
+		e.Int(s.Mcha)
+	}
+	{
+		e.FieldStart("mchb")
+		e.Int(s.Mchb)
+	}
+	{
+		e.FieldStart("equi")
+		e.Int(s.Equi)
+	}
+	{
+		e.FieldStart("eqbs")
+		e.Int(s.Eqbs)
+	}
 }
 
-var jsonFieldsNameOfMigrationExtractCounts = [50]string{
+var jsonFieldsNameOfMigrationExtractCounts = [55]string{
 	0:  "t001",
 	1:  "skb1",
 	2:  "lfa1",
@@ -224469,6 +224489,11 @@ var jsonFieldsNameOfMigrationExtractCounts = [50]string{
 	47: "knbk",
 	48: "tvko",
 	49: "adr6",
+	50: "mch1",
+	51: "mcha",
+	52: "mchb",
+	53: "equi",
+	54: "eqbs",
 }
 
 // Decode decodes MigrationExtractCounts from json.
@@ -225080,6 +225105,66 @@ func (s *MigrationExtractCounts) Decode(d *jx.Decoder) error {
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"adr6\"")
 			}
+		case "mch1":
+			requiredBitSet[6] |= 1 << 2
+			if err := func() error {
+				v, err := d.Int()
+				s.Mch1 = int(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"mch1\"")
+			}
+		case "mcha":
+			requiredBitSet[6] |= 1 << 3
+			if err := func() error {
+				v, err := d.Int()
+				s.Mcha = int(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"mcha\"")
+			}
+		case "mchb":
+			requiredBitSet[6] |= 1 << 4
+			if err := func() error {
+				v, err := d.Int()
+				s.Mchb = int(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"mchb\"")
+			}
+		case "equi":
+			requiredBitSet[6] |= 1 << 5
+			if err := func() error {
+				v, err := d.Int()
+				s.Equi = int(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"equi\"")
+			}
+		case "eqbs":
+			requiredBitSet[6] |= 1 << 6
+			if err := func() error {
+				v, err := d.Int()
+				s.Eqbs = int(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"eqbs\"")
+			}
 		default:
 			return d.Skip()
 		}
@@ -225096,7 +225181,7 @@ func (s *MigrationExtractCounts) Decode(d *jx.Decoder) error {
 		0b11111111,
 		0b11111111,
 		0b11111111,
-		0b00000011,
+		0b01111111,
 	} {
 		if result := (requiredBitSet[i] & mask) ^ mask; result != 0 {
 			// Mask only required fields and check equality to mask using XOR.
@@ -225466,9 +225551,21 @@ func (s *MigrationLoadedCounts) encodeFields(e *jx.Encoder) {
 			s.InitialEntries.Encode(e)
 		}
 	}
+	{
+		if s.BatchStocks.Set {
+			e.FieldStart("batch_stocks")
+			s.BatchStocks.Encode(e)
+		}
+	}
+	{
+		if s.SerialNumbers.Set {
+			e.FieldStart("serial_numbers")
+			s.SerialNumbers.Encode(e)
+		}
+	}
 }
 
-var jsonFieldsNameOfMigrationLoadedCounts = [28]string{
+var jsonFieldsNameOfMigrationLoadedCounts = [30]string{
 	0:  "suppliers",
 	1:  "suppliers_extended",
 	2:  "suppliers_blocked",
@@ -225497,6 +225594,8 @@ var jsonFieldsNameOfMigrationLoadedCounts = [28]string{
 	25: "materials_extended",
 	26: "material_valuations",
 	27: "initial_entries",
+	28: "batch_stocks",
+	29: "serial_numbers",
 }
 
 // Decode decodes MigrationLoadedCounts from json.
@@ -225786,6 +225885,26 @@ func (s *MigrationLoadedCounts) Decode(d *jx.Decoder) error {
 				return nil
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"initial_entries\"")
+			}
+		case "batch_stocks":
+			if err := func() error {
+				s.BatchStocks.Reset()
+				if err := s.BatchStocks.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"batch_stocks\"")
+			}
+		case "serial_numbers":
+			if err := func() error {
+				s.SerialNumbers.Reset()
+				if err := s.SerialNumbers.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"serial_numbers\"")
 			}
 		default:
 			return d.Skip()

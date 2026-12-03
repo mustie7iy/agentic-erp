@@ -86805,6 +86805,21 @@ type MigrationExtractCounts struct {
 	// Rows of SAP table ADR6 (e-mail addresses of the customers' central addresses, counted and reported,
 	// never read further: a partner's address holds none; V235).
 	Adr6 int `json:"adr6"`
+	// Rows of SAP table MCH1 (the batches of the scope's materials where a batch number is unique for the
+	// material: date of manufacture, expiry date, restricted status; S2f5).
+	Mch1 int `json:"mch1"`
+	// Rows of SAP table MCHA (the batches of the scope's materials at the scope's plants, SAP's batch
+	// level plant: MCH1's fields per plant; S2f5).
+	Mcha int `json:"mcha"`
+	// Rows of SAP table MCHB (the batch stock at the scope's plants' storage locations: the unrestricted
+	// stock of each batch; S2f5).
+	Mchb int `json:"mchb"`
+	// Rows of SAP table EQUI (the serial numbers of the scope's materials, each a piece of equipment of
+	// its material; S2g4).
+	Equi int `json:"equi"`
+	// Rows of SAP table EQBS (the stock segments of those serial numbers at the scope's plants: storage
+	// location, batch, special stock; S2g4).
+	Eqbs int `json:"eqbs"`
 }
 
 // GetT001 returns the value of T001.
@@ -87057,6 +87072,31 @@ func (s *MigrationExtractCounts) GetAdr6() int {
 	return s.Adr6
 }
 
+// GetMch1 returns the value of Mch1.
+func (s *MigrationExtractCounts) GetMch1() int {
+	return s.Mch1
+}
+
+// GetMcha returns the value of Mcha.
+func (s *MigrationExtractCounts) GetMcha() int {
+	return s.Mcha
+}
+
+// GetMchb returns the value of Mchb.
+func (s *MigrationExtractCounts) GetMchb() int {
+	return s.Mchb
+}
+
+// GetEqui returns the value of Equi.
+func (s *MigrationExtractCounts) GetEqui() int {
+	return s.Equi
+}
+
+// GetEqbs returns the value of Eqbs.
+func (s *MigrationExtractCounts) GetEqbs() int {
+	return s.Eqbs
+}
+
 // SetT001 sets the value of T001.
 func (s *MigrationExtractCounts) SetT001(val int) {
 	s.T001 = val
@@ -87307,6 +87347,31 @@ func (s *MigrationExtractCounts) SetAdr6(val int) {
 	s.Adr6 = val
 }
 
+// SetMch1 sets the value of Mch1.
+func (s *MigrationExtractCounts) SetMch1(val int) {
+	s.Mch1 = val
+}
+
+// SetMcha sets the value of Mcha.
+func (s *MigrationExtractCounts) SetMcha(val int) {
+	s.Mcha = val
+}
+
+// SetMchb sets the value of Mchb.
+func (s *MigrationExtractCounts) SetMchb(val int) {
+	s.Mchb = val
+}
+
+// SetEqui sets the value of Equi.
+func (s *MigrationExtractCounts) SetEqui(val int) {
+	s.Equi = val
+}
+
+// SetEqbs sets the value of Eqbs.
+func (s *MigrationExtractCounts) SetEqbs(val int) {
+	s.Eqbs = val
+}
+
 // A finding of the quality gate, the load or the reconciliation on a row of the extract.
 // Ref: #/components/schemas/MigrationIssue
 type MigrationIssue struct {
@@ -87456,6 +87521,20 @@ type MigrationLoadedCounts struct {
 	// plant's storage locations (MARD) at SAP's value, on the valuation class's stock account against its
 	// initial entry account, the migration clearing account (S2p).
 	InitialEntries OptInt `json:"initial_entries"`
+	// Items of those initial entries taking over a batch's unrestricted stock at a storage location
+	// (MCHB), naming the batch, created with SAP's date of manufacture and expiry date (MCHA at the plant,
+	// else MCH1) when the material has no batch of that number (S2f5). A material SAP manages in batches
+	// (MARA or MARC XCHPF) loads batch-managed; what the platform cannot hold of its batches (batches not
+	// adding up to the storage location's stock, a batch with no master, no date of manufacture or a
+	// restricted status) holds the material back, a quality warning saying why.
+	BatchStocks OptInt `json:"batch_stocks"`
+	// Units of those initial entries' items taken over by serial number (EQUI SERNR, EQBS: in stock at the
+	// item's storage location, and of its batch for a material managed in batches), each written by the
+	// initial entry and in stock there, its history starting with it (S2g4). A material with a serial
+	// number profile (MARC SERNP) loads serial-managed; one whose units in stock do not count its stock at
+	// a storage location (or of a batch there), or that the platform cannot hold otherwise, is held back,
+	// a quality warning saying why.
+	SerialNumbers OptInt `json:"serial_numbers"`
 }
 
 // GetSuppliers returns the value of Suppliers.
@@ -87598,6 +87677,16 @@ func (s *MigrationLoadedCounts) GetInitialEntries() OptInt {
 	return s.InitialEntries
 }
 
+// GetBatchStocks returns the value of BatchStocks.
+func (s *MigrationLoadedCounts) GetBatchStocks() OptInt {
+	return s.BatchStocks
+}
+
+// GetSerialNumbers returns the value of SerialNumbers.
+func (s *MigrationLoadedCounts) GetSerialNumbers() OptInt {
+	return s.SerialNumbers
+}
+
 // SetSuppliers sets the value of Suppliers.
 func (s *MigrationLoadedCounts) SetSuppliers(val OptInt) {
 	s.Suppliers = val
@@ -87736,6 +87825,16 @@ func (s *MigrationLoadedCounts) SetMaterialValuations(val OptInt) {
 // SetInitialEntries sets the value of InitialEntries.
 func (s *MigrationLoadedCounts) SetInitialEntries(val OptInt) {
 	s.InitialEntries = val
+}
+
+// SetBatchStocks sets the value of BatchStocks.
+func (s *MigrationLoadedCounts) SetBatchStocks(val OptInt) {
+	s.BatchStocks = val
+}
+
+// SetSerialNumbers sets the value of SerialNumbers.
+func (s *MigrationLoadedCounts) SetSerialNumbers(val OptInt) {
+	s.SerialNumbers = val
 }
 
 // Merged schema.
