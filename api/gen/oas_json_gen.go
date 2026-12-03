@@ -270543,9 +270543,19 @@ func (s *PurchaseOrderItem) encodeFields(e *jx.Encoder) {
 			s.ValuationPriceUnit.Encode(e)
 		}
 	}
+	{
+		if s.SerialNumbersInTransit != nil {
+			e.FieldStart("serial_numbers_in_transit")
+			e.ArrStart()
+			for _, elem := range s.SerialNumbersInTransit {
+				e.Str(elem)
+			}
+			e.ArrEnd()
+		}
+	}
 }
 
-var jsonFieldsNameOfPurchaseOrderItem = [25]string{
+var jsonFieldsNameOfPurchaseOrderItem = [26]string{
 	0:  "item_no",
 	1:  "material_id",
 	2:  "description",
@@ -270571,6 +270581,7 @@ var jsonFieldsNameOfPurchaseOrderItem = [25]string{
 	22: "open_quantity",
 	23: "valuation_price",
 	24: "valuation_price_unit",
+	25: "serial_numbers_in_transit",
 }
 
 // Decode decodes PurchaseOrderItem from json.
@@ -270836,6 +270847,25 @@ func (s *PurchaseOrderItem) Decode(d *jx.Decoder) error {
 				return nil
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"valuation_price_unit\"")
+			}
+		case "serial_numbers_in_transit":
+			if err := func() error {
+				s.SerialNumbersInTransit = make([]string, 0)
+				if err := d.Arr(func(d *jx.Decoder) error {
+					var elem string
+					v, err := d.Str()
+					elem = string(v)
+					if err != nil {
+						return err
+					}
+					s.SerialNumbersInTransit = append(s.SerialNumbersInTransit, elem)
+					return nil
+				}); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"serial_numbers_in_transit\"")
 			}
 		default:
 			return d.Skip()

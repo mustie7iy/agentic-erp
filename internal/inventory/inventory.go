@@ -317,6 +317,11 @@ type Line struct {
 	// receives them from transit, and that receipt's reversal (102), its
 	// lines negated, issues them back into transit.
 	ViaTransit bool `json:"via_transit"`
+	// TransitDocumentID is the goods issue (351, 643) whose transit the
+	// line's serial numbers leave (a line in transit issuing them, a
+	// receipt via transit) or, on that receipt's reversal, reenter (S2g3);
+	// nil on any other line. Only that goods issue's units are taken.
+	TransitDocumentID *uuid.UUID `json:"transit_document_id"`
 	// ReasonCode is the reason its item named (S1c2), a reversal's line
 	// its original's; nil when none.
 	ReasonCode *string `json:"reason_code"`

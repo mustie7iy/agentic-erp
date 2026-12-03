@@ -267,14 +267,14 @@ func returnItems(g GoodsReceipt, current []orderItem, stock []int) []inventory.D
 // orderItems are the stock items of a receipt (stock, the goods items'
 // indexes) as inventory receives them, with the batch, serial numbers and
 // stock type each names (S2f1, S2g1, S1c4); an intercompany order's take
-// their serial numbers out of transit, where its goods issue put them
-// (S2g3).
+// their serial numbers out of the transit of its goods issue, where that
+// put them (S2g3).
 func orderItems(g GoodsReceipt, current []orderItem, stock []int) []inventory.OrderItem {
 	items := make([]inventory.OrderItem, len(stock))
 	for k, i := range stock {
 		oi, it := current[i], g.Items[i]
 		items[k] = inventory.OrderItem{MaterialID: *oi.material, PlantID: *oi.plant, StorageLocationID: *oi.storageLocation, Quantity: it.Quantity, Unit: it.Unit,
-			Batch: it.Batch, SerialNumbers: it.SerialNumbers, StockType: it.StockType, FromTransit: oi.intercompany}
+			Batch: it.Batch, SerialNumbers: it.SerialNumbers, StockType: it.StockType, FromTransit: oi.issueDocument}
 	}
 	return items
 }

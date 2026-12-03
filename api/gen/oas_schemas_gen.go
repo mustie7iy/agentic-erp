@@ -111857,6 +111857,14 @@ type PurchaseOrderItem struct {
 	ValuationPrice OptMoney `json:"valuation_price"`
 	// Quantity the valuation price refers to; set with `valuation_price`.
 	ValuationPriceUnit OptInt32 `json:"valuation_price_unit"`
+	// Derived (ADR-0082 As built S2g3): of an issued intercompany stock transport order's item of a
+	// serial-managed material, the serial numbers its goods issue (643, `issue_document_id`) put in
+	// transit that no goods receipt has taken in yet, sorted by number: the units the receiving company's
+	// next goods receipt names (`postGoodsReceipt`; 422 `procurement.serial_not_issued` for another). The
+	// receiving company reads them here, as it may not read the supplying company's goods issue or serial
+	// numbers. Absent on any other item and once every unit is received; on an order's read only, not on
+	// an order change's items.
+	SerialNumbersInTransit []string `json:"serial_numbers_in_transit"`
 }
 
 // GetItemNo returns the value of ItemNo.
@@ -111984,6 +111992,11 @@ func (s *PurchaseOrderItem) GetValuationPriceUnit() OptInt32 {
 	return s.ValuationPriceUnit
 }
 
+// GetSerialNumbersInTransit returns the value of SerialNumbersInTransit.
+func (s *PurchaseOrderItem) GetSerialNumbersInTransit() []string {
+	return s.SerialNumbersInTransit
+}
+
 // SetItemNo sets the value of ItemNo.
 func (s *PurchaseOrderItem) SetItemNo(val OptInt32) {
 	s.ItemNo = val
@@ -112107,6 +112120,11 @@ func (s *PurchaseOrderItem) SetValuationPrice(val OptMoney) {
 // SetValuationPriceUnit sets the value of ValuationPriceUnit.
 func (s *PurchaseOrderItem) SetValuationPriceUnit(val OptInt32) {
 	s.ValuationPriceUnit = val
+}
+
+// SetSerialNumbersInTransit sets the value of SerialNumbersInTransit.
+func (s *PurchaseOrderItem) SetSerialNumbersInTransit(val []string) {
+	s.SerialNumbersInTransit = val
 }
 
 // One page of purchase orders.

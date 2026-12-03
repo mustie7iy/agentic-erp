@@ -14411,9 +14411,9 @@ paths:
         - inventory.serial_in_transit
         - inventory.serial_not_allowed
         - inventory.serial_not_in_stock
+        - inventory.serial_not_in_transit
         # A receipt of a serial-managed material into quality inspection or blocked stock (S1c4): serial numbers are not held by
         # stock type yet.
-        - inventory.serial_not_in_transit
         - inventory.serial_not_supported
         - inventory.serial_quantity
         - inventory.serial_repeated
@@ -14573,7 +14573,7 @@ paths:
       tags:
         - procurement
       summary: Reverse a goods receipt
-      description: "Posts the movement that reverses a receipt (102) or a return (123). Refused (409) if it would make the received quantity negative, or, for a 123, take it beyond the over-delivery tolerance; a 102 is refused (409 `procurement.reversal_below_invoiced`, naming the receipt, the order item and both quantities) if it would leave an order item received less than posted supplier documents invoiced of it, net of credit memos: the supplier's credit memo is posted first, or the goods returned (122). A movement on a closed order is reversed too, as a mistaken receipt or return is undone whenever it is found. Returns the reversal. A return of a stock item (S1e2) is reversed by a 123 that puts back into its storage location what the 122 took out, at that value (a standard-priced material at its price), its batch and serial numbers with it; refused (409 `inventory.serial_in_stock`) when a returned unit has been received again since. A stock item's receipt is reversed out of the stock type it went into (S1c4, the item's `stock_type`): a receipt into quality inspection whose stock has been released or moved since is refused (409 `inventory.insufficient_stock`, naming the stock type), as a receipt whose stock has gone is."
+      description: "Posts the movement that reverses a receipt (102) or a return (123). Refused (409) if it would make the received quantity negative, or, for a 123, take it beyond the over-delivery tolerance; a 102 is refused (409 `procurement.reversal_below_invoiced`, naming the receipt, the order item and both quantities) if it would leave an order item received less than posted supplier documents invoiced of it, net of credit memos: the supplier's credit memo is posted first, or the goods returned (122). A movement on a closed order is reversed too, as a mistaken receipt or return is undone whenever it is found. Returns the reversal. A return of a stock item (S1e2) is reversed by a 123 that puts back into its storage location what the 122 took out, at that value (a standard-priced material at its price), its batch and serial numbers with it; refused (409 `inventory.serial_in_stock`) when a returned unit has been received again since. A stock item's receipt is reversed out of the stock type it went into (S1c4, the item's `stock_type`): a receipt into quality inspection whose stock has been released or moved since is refused (409 `inventory.insufficient_stock`, naming the stock type), as a receipt whose stock has gone is. A receipt of an intercompany stock transport order's item of a serial-managed material (ADR-0082 As built S2g3) is reversed by a 102 that takes its units out of the receiving location (409 `inventory.serial_not_in_stock` for one moved since) and puts them back in transit by the order's goods issue, to be received again (the item's `serial_numbers_in_transit`)."
       x-permission: procurement.receipt.post
       x-problem-codes:
         # inventory.batch_dates, .batch_dates_differ, .batch_exists and .batch_manufacture_date_required are a receipt's refusals of
@@ -14614,9 +14614,9 @@ paths:
         - inventory.serial_in_transit
         - inventory.serial_not_allowed
         - inventory.serial_not_in_stock
+        - inventory.serial_not_in_transit
         # Listed because TestProblemCodes reads the shared item check (serialsOf), which answers it for a movement type that
         # carries no serial numbers; a goods receipt (101), a return (122) and their reversals (102, 123) carry them (S2f1, S2g1, S1e2), so it is not expected here.
-        - inventory.serial_not_in_transit
         - inventory.serial_not_supported
         - inventory.serial_quantity
         - inventory.serial_repeated
@@ -26858,9 +26858,9 @@ paths:
         - inventory.serial_in_transit
         - inventory.serial_not_allowed
         - inventory.serial_not_in_stock
+        - inventory.serial_not_in_transit
         # Listed because TestProblemCodes reads the shared item check (serialsOf), which answers it for a movement type that
         # carries no serial numbers (a delivery's goods issue, stock transport); every type posted here carries them (S2g).
-        - inventory.serial_not_in_transit
         - inventory.serial_not_supported
         - inventory.serial_quantity
         - inventory.serial_repeated
@@ -59283,6 +59283,11 @@ components:
           format: int32
           description: Quantity the valuation price refers to; set with `valuation_price`.
           minimum: 1
+          readOnly: true
+        serial_numbers_in_transit:
+          type: array
+          items: {type: string}
+          description: "Derived (ADR-0082 As built S2g3): of an issued intercompany stock transport order's item of a serial-managed material, the serial numbers its goods issue (643, `issue_document_id`) put in transit that no goods receipt has taken in yet, sorted by number: the units the receiving company's next goods receipt names (`postGoodsReceipt`; 422 `procurement.serial_not_issued` for another). The receiving company reads them here, as it may not read the supplying company's goods issue or serial numbers. Absent on any other item and once every unit is received; on an order's read only, not on an order change's items."
           readOnly: true
       examples:
         - description: Office chairs, ergonomic

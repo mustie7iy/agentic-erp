@@ -42,10 +42,11 @@ import (
 // Serial numbers (S2g3; ADR-0082 As built S2g3): the goods issue names the
 // serial number of each unit of a serial-managed material's item, each in
 // stock at the supplying location, and its line in transit carries them:
-// the units are then in transit, at neither plant, and no other movement
-// moves them. The goods receipt names them too, and takes them out of
-// transit into the receiving location; that they are the units the issue
-// issued is procurement's check (IssuedSerials).
+// the units are then in transit by that goods issue, at neither plant,
+// and no other movement moves them. The goods receipt names them too and
+// the goods issue, and takes them out of that goods issue's transit into
+// the receiving location; procurement refuses naming another unit first
+// (SerialsInTransit), as it knows the order.
 
 func init() {
 	// takeStock refuses taking more out of transit than is in it first,
@@ -206,8 +207,9 @@ func (e *Endpoints) issueLines(ctx context.Context, tx pgx.Tx, in []TransportIte
 // material names its batch by number, which leaves the stock in transit
 // and enters the location's under the same batch (S2f4), and one of a
 // serial-managed material the serial number of each unit, which leaves
-// transit and enters the location's stock (S2g3).
-func (e *Endpoints) ReceiveForTransport(ctx context.Context, reference string, in []TransportItem) (Document, error) {
+// the transit of the order's goods issue (issue) and enters the
+// location's stock (S2g3).
+func (e *Endpoints) ReceiveForTransport(ctx context.Context, reference string, issue uuid.UUID, in []TransportItem) (Document, error) {
 	tx, p, err := reqctx.Request(ctx)
 	if err != nil {
 		return Document{}, err
@@ -224,7 +226,7 @@ func (e *Endpoints) ReceiveForTransport(ctx context.Context, reference string, i
 	if err := deliveryBatches(ctx, tx, transportReceipt, batchesOf(in), items, &r); err != nil {
 		return Document{}, err
 	}
-	company, lines, err := receiptLines(in, items, r)
+	company, lines, err := receiptLines(in, items, issue, r)
 	if err != nil {
 		return Document{}, err
 	}
@@ -259,8 +261,9 @@ func (e *Endpoints) postTransport(ctx context.Context, tx pgx.Tx, p reqctx.Princ
 // receiptLines are the lines of a stock transport order's goods receipt:
 // for each item, its base quantity in transit to its storage location
 // taken out and then put into the location, both at the receiving plant,
-// both naming the item's serial numbers (one per unit, each once; S2g3).
-func receiptLines(in []TransportItem, items []ItemInput, r refs) (uuid.UUID, []Line, error) {
+// both naming the item's serial numbers (one per unit, each once; S2g3),
+// the line in transit the goods issue (issue) whose transit they leave.
+func receiptLines(in []TransportItem, items []ItemInput, issue uuid.UUID, r refs) (uuid.UUID, []Line, error) {
 	var company uuid.UUID
 	var lines []Line
 	for i, it := range items {
@@ -288,7 +291,7 @@ func receiptLines(in []TransportItem, items []ItemInput, r refs) (uuid.UUID, []L
 		in := Line{ItemNo: int16(i + 1), MaterialID: m.ID, PlantID: it.PlantID, StorageLocationID: it.StorageLocationID, EntryQuantity: it.Quantity,
 			EntryUnit: it.Unit, Quantity: money.PlainQuantity(base), BatchID: it.BatchID, SerialNumbers: it.SerialNumbers} // at most 100 items (the contract's)
 		out := in
-		out.InTransit, out.Quantity = true, money.PlainQuantity(new(big.Rat).Neg(base))
+		out.InTransit, out.Quantity, out.TransitDocumentID = true, money.PlainQuantity(new(big.Rat).Neg(base)), &issue
 		out.LineNo, in.LineNo = int16(len(lines)+1), int16(len(lines)+2)
 		lines = append(lines, out, in)
 	}
@@ -349,13 +352,15 @@ func (e *Endpoints) IssuedBatches(ctx context.Context, document uuid.UUID) (map[
 	return out, nil
 }
 
-// IssuedSerials answers, by item number, the serial numbers each item of
-// a stock transport order's goods issue (351) or an intercompany one's
-// (643) took out of the supplying storage location, sorted; an item of a
-// material not serial-managed is not in it (S2g3). Procurement checks a
-// goods receipt against it, as against IssuedBatches, which says why the
-// document is read by id within the tenant and without a lock.
-func (e *Endpoints) IssuedSerials(ctx context.Context, document uuid.UUID) (map[int16][]string, error) {
+// SerialsInTransit answers, by item number, the serial numbers each item
+// of a stock transport order's goods issue (351) or an intercompany one's
+// (643) put in transit and no receipt has taken out yet, sorted; an item
+// with none is not in it (S2g3). Procurement checks a goods receipt
+// against it, as against IssuedBatches, which says why the document is
+// read by id within the tenant and without a lock, and shows it on the
+// intercompany order's items to the receiving company, which may not read
+// the supplying company's goods issue or serial numbers.
+func (e *Endpoints) SerialsInTransit(ctx context.Context, document uuid.UUID) (map[int16][]string, error) {
 	tx, _, err := reqctx.Request(ctx)
 	if err != nil {
 		return nil, err
@@ -363,7 +368,8 @@ func (e *Endpoints) IssuedSerials(ctx context.Context, document uuid.UUID) (map[
 	rows, _ := tx.Query(ctx, `SELECT m.item_no, s.number FROM inventory.movement m
 		JOIN inventory.movement_serial ms ON ms.tenant_id = m.tenant_id AND ms.material_document_id = m.material_document_id AND ms.line_no = m.line_no
 		JOIN inventory.serial s ON s.tenant_id = ms.tenant_id AND s.id = ms.serial_id
-		WHERE m.material_document_id = $1 AND m.quantity < 0 AND NOT m.in_transit ORDER BY m.item_no, s.number COLLATE "C"`, document)
+		WHERE m.material_document_id = $1 AND m.quantity < 0 AND NOT m.in_transit AND s.transit_document_id = $1
+		ORDER BY m.item_no, s.number COLLATE "C"`, document)
 	out := map[int16][]string{}
 	var item int16
 	var number string
@@ -371,7 +377,7 @@ func (e *Endpoints) IssuedSerials(ctx context.Context, document uuid.UUID) (map[
 		out[item] = append(out[item], number)
 		return nil
 	}); err != nil {
-		return nil, fmt.Errorf("inventory: serial numbers issued by material document %s: %w", document, err)
+		return nil, fmt.Errorf("inventory: serial numbers in transit by material document %s: %w", document, err)
 	}
 	return out, nil
 }

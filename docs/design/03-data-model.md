@@ -7487,16 +7487,24 @@ erDiagram
 - S2g3 (migration 000549): `inventory.serial.in_transit`: the unit is in
   transit by a stock transport order's goods issue, and then in no stock
   (`serial_transit_in_no_stock`), written out of transit
-  (`serial_from_movements`). `inventory.movement_serial.via_transit`: a
+  (`serial_from_movements`); `inventory.serial.transit_document_id`: the
+  goods issue (351, 643) it is in transit by, set exactly while in transit
+  (`serial_transit_document`; no foreign key, written only by
+  `movement_serial_moves`). `inventory.movement_serial.via_transit`: a
   line at a location moves the unit between stock and transit, only a
-  643, 101 or 102 (`movement_serial_of_movement`, which no longer refuses
-  a line in transit). `movement_serial_moves`: a line in transit puts the
-  unit in transit (a receipt, refused in stock, `serial_in_stock_once`, or
-  in transit, `serial_held_in_transit`, 409 `inventory.serial_in_transit`)
-  or takes it out (refused unless in transit, `serial_from_transit`, 409
+  643, 101 or 102; `inventory.movement_serial.transit_document_id`: the
+  goods issue whose transit a line takes the unit out of, or a 102 via
+  transit puts it back into, named there and nowhere else
+  (`movement_serial_of_movement`, which no longer refuses a line in
+  transit). `movement_serial_moves`: a line in transit puts the unit in
+  transit by its own document (a receipt, refused in stock,
+  `serial_in_stock_once`, or in transit, `serial_held_in_transit`, 409
+  `inventory.serial_in_transit`) or takes it out (refused unless in
+  transit by the goods issue named, `serial_from_transit`, 409
   `inventory.serial_not_in_transit`); via transit a receipt takes it out
-  of transit into stock and an issue puts it in transit; any other
-  receipt of a unit in transit is refused. `movement_serials` counts a
+  of transit likewise into stock and an issue puts it in transit (a 643
+  by itself, a 102 by the goods issue named); any other receipt of a unit
+  in transit is refused. `movement_serials` counts a
   line in transit's serial numbers as any line's.
 - S2c2 (migration 000475): `inventory.cycle_count_indicator` (SAP T159C,
   from memory): a plant's cycle counting indicator, its company and plant,

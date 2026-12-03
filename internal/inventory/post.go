@@ -40,9 +40,10 @@ type ItemInput struct {
 	// ReasonCode is why the item moves, a reason the configuration gives
 	// its movement type (S1c2, reasons.go); nil: none named.
 	ReasonCode *string
-	// ViaTransit: the item receives its serial numbers out of transit (an
-	// intercompany order's goods receipt, S2g3; Line.ViaTransit).
-	ViaTransit bool
+	// FromTransit is the goods issue (643) whose transit the item receives
+	// its serial numbers out of (an intercompany order's goods receipt,
+	// S2g3; Line.ViaTransit, Line.TransitDocumentID); nil for another.
+	FromTransit *uuid.UUID
 }
 
 // Amount is an amount as a request gives it: a decimal and its currency.
@@ -214,7 +215,8 @@ func checkItem(i int, it ItemInput, mt movementType, r refs) (item, error) {
 		return item{}, err
 	}
 	line := Line{MaterialID: m.ID, PlantID: it.PlantID, StorageLocationID: it.StorageLocationID, EntryQuantity: it.Quantity, EntryUnit: it.Unit,
-		CostCenterID: it.CostCenterID, BatchID: it.BatchID, SerialNumbers: it.SerialNumbers, ReasonCode: it.ReasonCode, ViaTransit: it.ViaTransit}
+		CostCenterID: it.CostCenterID, BatchID: it.BatchID, SerialNumbers: it.SerialNumbers, ReasonCode: it.ReasonCode,
+		ViaTransit: it.FromTransit != nil, TransitDocumentID: it.FromTransit}
 	issued := new(big.Rat).Mul(base, big.NewRat(int64(mt.sign), 1))
 	line.Quantity = money.PlainQuantity(issued)
 	switch mt.transfer {

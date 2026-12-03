@@ -68,7 +68,7 @@ BEGIN
   END IF;
   RETURN NULL;
 END $$;
-ALTER TABLE inventory.movement_serial DROP COLUMN via_transit;
+ALTER TABLE inventory.movement_serial DROP COLUMN via_transit, DROP COLUMN transit_document_id;
 CREATE OR REPLACE FUNCTION inventory.serial_out_of_stock() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
   IF NEW.plant_id IS NOT NULL THEN
@@ -77,4 +77,4 @@ BEGIN
   END IF;
   RETURN NEW;
 END $$;
-ALTER TABLE inventory.serial DROP COLUMN in_transit;
+ALTER TABLE inventory.serial DROP COLUMN in_transit, DROP COLUMN transit_document_id;

@@ -1865,9 +1865,12 @@ and its history. **Acceptance:** a serial number is in stock at most once.
   /v1/stock-transport-orders/{id}:postGoodsIssue` and `:postGoodsReceipt`
   and on `:postIntercompanyGoodsIssue`'s items; a serial number in
   transit (`in_transit` on `GET /v1/serial-numbers`, its filter), moved by
-  no other movement; the receipt takes in units the issue issued (422
-  `procurement.serial_not_issued`), an intercompany one partially, naming
-  which; the history's `in_transit` and who posted each movement.
+  no other movement and taken out of transit only by the receipt of the
+  goods issue that put it there; the receipt takes in units the issue put
+  in transit (422 `procurement.serial_not_issued`), an intercompany one
+  partially, naming which, the receiving company reading them on the
+  order's items (`serial_numbers_in_transit`); the history's `in_transit`
+  and who posted each movement.
   **Acceptance:** a serial-managed item's goods issue naming too few
   units, or one not in stock there, is refused; the units are in transit,
   in no stock, and a receipt of one elsewhere is refused; a receipt

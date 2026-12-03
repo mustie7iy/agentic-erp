@@ -219,7 +219,7 @@ func (e *Endpoints) orderLocated(ctx context.Context, out *gen.PurchaseOrder) er
 		return fmt.Errorf("procurement: company of supplying plant %s: %w", u.Code, err)
 	}
 	out.SupplyingPlantCode, out.SupplyingPlantName, out.SupplyingCompanyCode = gen.NewOptString(u.Code), gen.NewOptString(u.Name), gen.NewOptString(le.Code)
-	return nil
+	return e.inTransitOnItems(ctx, out)
 }
 
 // IssuedItem is an item of an intercompany order as its billing bills it

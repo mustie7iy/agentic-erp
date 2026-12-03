@@ -158,8 +158,9 @@ type orderItem struct {
 	// its position among the order's items, as the goods issue listed
 	// them (issueItems), which do not change once it is released
 	// (intercompany_order_change). issuedBatch is the batch that item
-	// issued, "" for none (S2f4), and issuedSerials its serial numbers,
-	// none for a material not serial-managed (S2g3; issuedTracking).
+	// issued, "" for none (S2f4), and issuedSerials its serial numbers
+	// still in transit, none for a material not serial-managed or once all
+	// are received (S2g3; issuedTracking).
 	issueDocument *uuid.UUID
 	issueItem     int16
 	issuedBatch   string
@@ -403,14 +404,15 @@ func itemRefused(field string, it ReceiptItem, oi orderItem, mt string, le uuid.
 }
 
 // asIssuedItem refuses a receipt's item of an intercompany order naming
-// another batch, or a serial number, than its goods issue issued.
+// another batch than its goods issue issued, or a serial number its goods
+// issue did not put in transit or a receipt took out already.
 func asIssuedItem(field string, it ReceiptItem, oi orderItem) error {
 	if it.Batch != nil {
 		if err := batchIssued(field+".batch.number", oi.documentNumber, it.POItemNo, it.Batch.Number, oi.issuedBatch); err != nil {
 			return err
 		}
 	}
-	return serialsIssued(func(i int) string { return fmt.Sprintf("%s.serial_numbers[%d]", field, i) }, oi.documentNumber, it.POItemNo, it.SerialNumbers,
+	return serialsInTransit(func(i int) string { return fmt.Sprintf("%s.serial_numbers[%d]", field, i) }, oi.documentNumber, it.POItemNo, it.SerialNumbers,
 		oi.issuedSerials)
 }
 

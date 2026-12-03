@@ -54,16 +54,19 @@ func init() {
 type Transports interface {
 	TransportQuantities(ctx context.Context, in []inventory.TransportItem) (uuid.UUID, []string, error)
 	IssueForTransport(ctx context.Context, reference string, in []inventory.TransportItem) (inventory.Document, error)
-	ReceiveForTransport(ctx context.Context, reference string, in []inventory.TransportItem) (inventory.Document, error)
+	// ReceiveForTransport takes the items out of the transit of the
+	// order's goods issue (issue) into the receiving locations.
+	ReceiveForTransport(ctx context.Context, reference string, issue uuid.UUID, in []inventory.TransportItem) (inventory.Document, error)
 	// IssueForIntercompany posts an intercompany order's goods issue
 	// (643, S2i1).
 	IssueForIntercompany(ctx context.Context, reference string, in []inventory.DeliveryItem) (inventory.Document, error)
 	// IssuedBatches reads the batch each item of a goods issue (351, 643)
 	// issued, by the document's item number (S2f4).
 	IssuedBatches(ctx context.Context, document uuid.UUID) (map[int16]string, error)
-	// IssuedSerials reads the serial numbers each item of a goods issue
-	// (351, 643) issued, by the document's item number (S2g3).
-	IssuedSerials(ctx context.Context, document uuid.UUID) (map[int16][]string, error)
+	// SerialsInTransit reads the serial numbers each item of a goods issue
+	// (351, 643) put in transit that no receipt has taken out yet, by the
+	// document's item number (S2g3).
+	SerialsInTransit(ctx context.Context, document uuid.UUID) (map[int16][]string, error)
 }
 
 // OrgUnits reads tenancy's org units by id: the plants and storage
@@ -249,20 +252,21 @@ func (e *Endpoints) PostTransportReceipt(ctx context.Context, id uuid.UUID, ifMa
 		if err := e.asIssued(ctx, o, items, named); err != nil {
 			return inventory.Document{}, err
 		}
-		d, err := e.Transports.ReceiveForTransport(ctx, o.Number, items)
+		d, err := e.Transports.ReceiveForTransport(ctx, o.Number, *o.IssueDocumentID, items)
 		return d, named.asRequest(err)
 	})
 }
 
 // asIssued refuses a goods receipt of the order whose items name another
-// batch, or a serial number, than its goods issue put in transit; the
-// goods issue's item k+1 moved the order's item k (movement).
+// batch, or a serial number, than its goods issue put in transit (and
+// none has taken out); the goods issue's item k+1 moved the order's item
+// k (movement).
 func (e *Endpoints) asIssued(ctx context.Context, o TransportOrder, items []inventory.TransportItem, named batchEntries) error {
 	batches, err := e.Transports.IssuedBatches(ctx, *o.IssueDocumentID) // an order in transit names its goods issue
 	if err != nil {
 		return fmt.Errorf("procurement: batches of stock transport order %s's goods issue: %w", o.Number, err)
 	}
-	serials, err := e.Transports.IssuedSerials(ctx, *o.IssueDocumentID)
+	serials, err := e.Transports.SerialsInTransit(ctx, *o.IssueDocumentID)
 	if err != nil {
 		return fmt.Errorf("procurement: serial numbers of stock transport order %s's goods issue: %w", o.Number, err)
 	}
@@ -271,7 +275,7 @@ func (e *Endpoints) asIssued(ctx context.Context, o TransportOrder, items []inve
 			return err
 		}
 		field := func(i int) string { return named.field(k, fmt.Sprintf("serial_numbers[%d]", i)) }
-		if err := serialsIssued(field, o.Number, int32(it.ItemNo), items[k].SerialNumbers, serials[int16(k+1)]); err != nil {
+		if err := serialsInTransit(field, o.Number, int32(it.ItemNo), items[k].SerialNumbers, serials[int16(k+1)]); err != nil {
 			return err
 		}
 	}

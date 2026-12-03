@@ -39,9 +39,11 @@ import (
 // transit: in no stock, at neither plant, and no movement but the one
 // taking it out of transit moves it (the 101's line in transit, or the
 // receiving company's purchase order receipt via transit); that receipt's
-// reversal (102) puts it back in transit. Which units an order's receipt
-// may name, those its goods issue issued, is procurement's check
-// (IssuedSerials), which knows the order.
+// reversal (102) puts it back in transit. A unit is in transit by the
+// goods issue that put it there, and a receipt takes out only that goods
+// issue's units (Line.TransitDocumentID); which of them an order's
+// receipt names is procurement's check (SerialsInTransit), which knows
+// the order.
 
 func init() {
 	// takeSerials refuses both first, naming the serial number; these are
@@ -130,10 +132,12 @@ func repeatedSerials(in []ItemInput) error {
 type place struct{ plant, location uuid.UUID }
 
 // whereabouts is where a serial number is: in stock at a place, in
-// transit (S2g3), or neither (issued, or not received yet).
+// transit by a goods issue (S2g3; uuid.Nil while the document putting it
+// there is being posted), or neither (issued, or not received yet).
 type whereabouts struct {
 	at      *place
 	transit bool
+	by      uuid.UUID
 }
 
 // takeSerials writes the serial numbers the receiving lines name the
@@ -185,7 +189,8 @@ func serialKeys(lines []Line) (keys, received []serialKey) {
 // moveSerials applies a line to where its serial numbers are, as
 // movement_serial_moves does, refusing what it refuses: a receipt of one
 // in stock or in transit, an issue of one not at the line's location, and
-// taking one out of transit that is not in transit (S2g3).
+// taking one out of transit that is not in transit by the goods issue the
+// line names (S2g3).
 func moveSerials(l Line, at map[serialKey]*whereabouts, r refs) error {
 	here, issue := &place{l.PlantID, l.StorageLocationID}, money.ParseRat(l.Quantity).Sign() < 0
 	fromTransit := (issue && l.InTransit) || (!issue && l.ViaTransit)
@@ -205,36 +210,44 @@ func moveSerials(l Line, at map[serialKey]*whereabouts, r refs) error {
 }
 
 // movedTo is where line l leaves a serial number it moves: an issue at a
-// location out of stock, into transit via transit; out of transit by a
-// line in transit, nowhere; a receipt at the location, or in transit by a
-// line in transit.
+// location out of stock, into transit via transit (by the goods issue a
+// reversed receipt names, else by the line's own document); out of
+// transit by a line in transit, nowhere; a receipt at the location, or in
+// transit by a line in transit, by its own document.
 func movedTo(l Line, here *place, issue bool) whereabouts {
+	var by uuid.UUID // the document being posted
+	if l.TransitDocumentID != nil {
+		by = *l.TransitDocumentID
+	}
 	switch {
 	case issue && l.InTransit:
 		return whereabouts{}
 	case issue:
-		return whereabouts{transit: l.ViaTransit}
+		return whereabouts{transit: l.ViaTransit, by: by}
 	case l.InTransit:
-		return whereabouts{transit: true}
+		return whereabouts{transit: true, by: by}
 	}
 	return whereabouts{at: here}
 }
 
 // serialRefused refuses moving serial number s by line l from where it is
 // (w): an issue of one not at the line's location (here), taking one out
-// of transit that is not in transit, and a receipt, at a location or into
-// transit, of one in transit or in stock.
+// of transit that is not in transit by the goods issue the line names, and
+// a receipt, at a location or into transit, of one in transit or in stock.
+// Neither transit refusal links the serial number's read: the receiving
+// company of an intercompany order may not read a unit the supplying
+// company issued.
 func serialRefused(s string, l Line, w whereabouts, here *place, issue, fromTransit bool, r refs) error {
 	number, read := r.materials[l.MaterialID].Number, "GET /v1/serial-numbers?material_id="+l.MaterialID.String()+"&number="+s
 	switch {
-	case fromTransit && !w.transit:
-		return problem.Conflict("inventory.serial_not_in_transit", "Serial number "+s+" of material "+number+" is not in transit; the goods receipt "+
-			"takes out of transit only the units in transit ("+read+").")
+	case fromTransit && (!w.transit || l.TransitDocumentID == nil || w.by != *l.TransitDocumentID):
+		return problem.Conflict("inventory.serial_not_in_transit", "Serial number "+s+" of material "+number+" is not in transit by the goods issue "+
+			"this goods receipt receives; a receipt takes out of transit only the units that goods issue put there.")
 	case fromTransit:
 		return nil
 	case w.transit:
-		return problem.Conflict("inventory.serial_in_transit", "Serial number "+s+" of material "+number+" is in transit; only its goods receipt "+
-			"moves it ("+read+").")
+		return problem.Conflict("inventory.serial_in_transit", "Serial number "+s+" of material "+number+" is in transit by a stock transport "+
+			"order's goods issue; only that order's goods receipt moves it.")
 	case issue && (w.at == nil || *w.at != *here):
 		return problem.Conflict("inventory.serial_not_in_stock", "Serial number "+s+" of material "+number+" is not in stock at "+r.where(keyOf(l))+".")
 	case !issue && w.at != nil:
@@ -262,15 +275,17 @@ func lockSerials(ctx context.Context, tx pgx.Tx, p reqctx.Principal, company uui
 	for i, k := range keys {
 		ms[i], numbers[i] = k.material, k.number
 	}
-	rows, _ := tx.Query(ctx, `SELECT s.material_id, s.number, s.plant_id, s.storage_location_id, s.in_transit FROM inventory.serial s
+	rows, _ := tx.Query(ctx, `SELECT s.material_id, s.number, s.plant_id, s.storage_location_id, s.transit_document_id FROM inventory.serial s
 		JOIN unnest($1::uuid[], $2::text[]) AS x (m, n) ON s.material_id = x.m AND s.number = x.n
 		ORDER BY s.material_id, s.number COLLATE "C" FOR UPDATE OF s`, ms, numbers)
 	out := map[serialKey]*whereabouts{}
 	var k serialKey
-	var plant, location *uuid.UUID
-	var transit bool
+	var plant, location, transit *uuid.UUID
 	if _, err := pgx.ForEachRow(rows, []any{&k.material, &k.number, &plant, &location, &transit}, func() error {
-		out[k] = &whereabouts{transit: transit}
+		out[k] = &whereabouts{}
+		if transit != nil { // in transit (serial_transit_document)
+			out[k].transit, out[k].by = true, *transit
+		}
 		if plant != nil {
 			out[k].at = &place{*plant, *location}
 		}
@@ -290,9 +305,14 @@ func writeSerials(ctx context.Context, tx pgx.Tx, p reqctx.Principal, document u
 	var ms []uuid.UUID
 	var numbers []string
 	var via []bool
+	var by []uuid.UUID // uuid.Nil: the line names no goods issue
 	for _, l := range lines {
+		transit := uuid.Nil
+		if l.TransitDocumentID != nil {
+			transit = *l.TransitDocumentID
+		}
 		for _, s := range l.SerialNumbers {
-			lineNo, ms, numbers, via = append(lineNo, l.LineNo), append(ms, l.MaterialID), append(numbers, s), append(via, l.ViaTransit)
+			lineNo, ms, numbers, via, by = append(lineNo, l.LineNo), append(ms, l.MaterialID), append(numbers, s), append(via, l.ViaTransit), append(by, transit)
 		}
 	}
 	if len(numbers) == 0 {
@@ -300,10 +320,12 @@ func writeSerials(ctx context.Context, tx pgx.Tx, p reqctx.Principal, document u
 	}
 	// takeSerials locked every one, so the join misses none; should it,
 	// movement_serials refuses the line at commit.
-	if _, err := tx.Exec(ctx, `INSERT INTO inventory.movement_serial (tenant_id, material_document_id, line_no, serial_id, material_id, via_transit)
-		SELECT $1, $2, x.l, s.id, s.material_id, x.v FROM unnest($3::smallint[], $4::uuid[], $5::text[], $6::boolean[]) WITH ORDINALITY AS x (l, m, n, v, o)
+	if _, err := tx.Exec(ctx, `INSERT INTO inventory.movement_serial (tenant_id, material_document_id, line_no, serial_id, material_id, via_transit,
+			transit_document_id)
+		SELECT $1, $2, x.l, s.id, s.material_id, x.v, nullif(x.t, '00000000-0000-0000-0000-000000000000')
+		FROM unnest($3::smallint[], $4::uuid[], $5::text[], $6::boolean[], $7::uuid[]) WITH ORDINALITY AS x (l, m, n, v, t, o)
 		JOIN inventory.serial s ON s.tenant_id = $1 AND s.material_id = x.m AND s.number = x.n ORDER BY x.o`, p.TenantID, document, lineNo, ms, numbers,
-		via); err != nil {
+		via, by); err != nil {
 		return fmt.Errorf("inventory: serial numbers of material document %s: %w", document, err)
 	}
 	return nil

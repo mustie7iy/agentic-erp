@@ -45,10 +45,17 @@ func (s transitScene) line(doc uuid.UUID, line int, qty string, location uuid.UU
 }
 
 // moved is a serial number moved by a line of document doc, via transit
-// or not.
+// or not, naming no goods issue.
 func (s transitScene) moved(doc uuid.UUID, line int, serial uuid.UUID, via bool) stmt {
 	return step(`INSERT INTO inventory.movement_serial (tenant_id, material_document_id, line_no, serial_id, material_id, via_transit)
 		VALUES ($1, $2, $3, $4, $5, $6)`, s.tenant, doc, line, serial, s.material, via)
+}
+
+// movedFrom is moved naming the goods issue whose transit the line takes
+// the serial number out of, or a reversal puts it back into.
+func (s transitScene) movedFrom(doc uuid.UUID, line int, serial uuid.UUID, via bool, issue uuid.UUID) stmt {
+	return step(`INSERT INTO inventory.movement_serial (tenant_id, material_document_id, line_no, serial_id, material_id, via_transit,
+		transit_document_id) VALUES ($1, $2, $3, $4, $5, $6, $7)`, s.tenant, doc, line, serial, s.material, via, issue)
 }
 
 // issued351 is a received scene whose second document, a 351, takes A1
@@ -71,9 +78,11 @@ func (s transitScene) issued643() []stmt {
 // line in transit, or a 101 via transit at a location; a 643 or 102 via
 // transit issues a unit from its location into transit; a unit in transit
 // is received by no other movement, issued by none, and taken out of
-// transit only once; via transit is refused on a line in transit and on
-// another movement type; a serial number is written out of transit, and
-// the application does not move it there.
+// transit only once, by a line naming the goods issue it is in transit by
+// (a 102 via transit names the one it puts it back in transit by), and a
+// goods issue is named nowhere else; via transit is refused on a line in
+// transit and on another movement type; a serial number is written out of
+// transit, and the application does not move it there.
 func TestTransitSerialRules(t *testing.T) {
 	need(t)
 	third := id()
@@ -84,9 +93,23 @@ func TestTransitSerialRules(t *testing.T) {
 	}{
 		{"a 351 puts a unit in transit", func(s transitScene) []stmt { return s.issued351() }, ""},
 		{"its 101 takes it out at the other location", func(s transitScene) []stmt {
-			return append(s.issued351(), s.ordered(third, "MD3", "101", nil), s.line(third, 1, "-1", s.other, true), s.moved(third, 1, s.a1, false),
+			return append(s.issued351(), s.ordered(third, "MD3", "101", nil), s.line(third, 1, "-1", s.other, true), s.movedFrom(third, 1, s.a1, false, s.second),
 				s.line(third, 2, "1", s.other, false), s.moved(third, 2, s.a1, false))
 		}, ""},
+		{"a unit taken out of another goods issue's transit", func(s transitScene) []stmt {
+			return append(s.issued351(), s.ordered(third, "MD3", "101", nil), s.line(third, 1, "-1", s.other, true), s.movedFrom(third, 1, s.a1, false, id()))
+		}, "serial_from_transit"},
+		{"a unit taken out of transit naming no goods issue", func(s transitScene) []stmt {
+			return append(s.issued351(), s.ordered(third, "MD3", "101", nil), s.line(third, 1, "-1", s.other, true), s.moved(third, 1, s.a1, false))
+		}, "movement_serial_of_movement"},
+		{"a goods issue named by a line putting a unit in transit", func(s transitScene) []stmt {
+			return append(s.received(), s.transitRow(), s.ordered(s.second, "MD2", "351", nil), s.line(s.second, 1, "-1", s.location, false),
+				s.moved(s.second, 1, s.a1, false), s.line(s.second, 2, "1", s.other, true), s.movedFrom(s.second, 2, s.a1, false, id()))
+		}, "movement_serial_of_movement"},
+		{"a goods issue named by a line at a location", func(s transitScene) []stmt {
+			return append(s.received(), s.document(s.second, "MD2", "201", nil), s.line(s.second, 1, "-1", s.location, false),
+				s.movedFrom(s.second, 1, s.a1, false, id()))
+		}, "movement_serial_of_movement"},
 		{"a unit in transit received at a location", func(s transitScene) []stmt {
 			return append(s.issued351(), s.document(third, "MD3", "501", nil), s.line(third, 1, "1", s.location, false), s.moved(third, 1, s.a1, false))
 		}, "serial_held_in_transit"},
@@ -98,7 +121,7 @@ func TestTransitSerialRules(t *testing.T) {
 				s.moved(s.second, 1, s.a1, false))
 		}, "serial_in_stock_once"},
 		{"a unit not in transit taken out of it", func(s transitScene) []stmt {
-			return append(s.issued351(), s.ordered(third, "MD3", "101", nil), s.line(third, 1, "-1", s.other, true), s.moved(third, 1, s.a2, false))
+			return append(s.issued351(), s.ordered(third, "MD3", "101", nil), s.line(third, 1, "-1", s.other, true), s.movedFrom(third, 1, s.a2, false, s.second))
 		}, "serial_from_transit"},
 		{"a line in transit of no serial number", func(s transitScene) []stmt {
 			return append(s.received(), s.transitRow(), s.ordered(s.second, "MD2", "351", nil), s.line(s.second, 1, "-1", s.location, false),
@@ -106,15 +129,30 @@ func TestTransitSerialRules(t *testing.T) {
 		}, "movement_serials"},
 		{"a 643 issues a unit into transit", func(s transitScene) []stmt { return s.issued643() }, ""},
 		{"a 101 via transit receives it", func(s transitScene) []stmt {
-			return append(s.issued643(), s.ordered(third, "MD3", "101", nil), s.line(third, 1, "1", s.other, false), s.moved(third, 1, s.a1, true))
+			return append(s.issued643(), s.ordered(third, "MD3", "101", nil), s.line(third, 1, "1", s.other, false), s.movedFrom(third, 1, s.a1, true, s.second))
 		}, ""},
+		{"a 101 via transit of another goods issue's unit", func(s transitScene) []stmt {
+			return append(s.issued643(), s.ordered(third, "MD3", "101", nil), s.line(third, 1, "1", s.other, false), s.movedFrom(third, 1, s.a1, true, id()))
+		}, "serial_from_transit"},
+		{"a 101 via transit naming no goods issue", func(s transitScene) []stmt {
+			return append(s.issued643(), s.ordered(third, "MD3", "101", nil), s.line(third, 1, "1", s.other, false), s.moved(third, 1, s.a1, true))
+		}, "movement_serial_of_movement"},
+		{"a 643 naming a goods issue", func(s transitScene) []stmt {
+			return append(s.received(), s.ordered(s.second, "MD2", "643", nil), s.line(s.second, 1, "-1", s.location, false),
+				s.movedFrom(s.second, 1, s.a1, true, id()))
+		}, "movement_serial_of_movement"},
 		{"a 102 via transit puts it back", func(s transitScene) []stmt {
 			fourth := id()
-			return append(s.issued643(), s.ordered(third, "MD3", "101", nil), s.line(third, 1, "1", s.other, false), s.moved(third, 1, s.a1, true),
-				s.ordered(fourth, "MD4", "102", &third), s.line(fourth, 1, "-1", s.other, false), s.moved(fourth, 1, s.a1, true))
+			return append(s.issued643(), s.ordered(third, "MD3", "101", nil), s.line(third, 1, "1", s.other, false), s.movedFrom(third, 1, s.a1, true, s.second),
+				s.ordered(fourth, "MD4", "102", &third), s.line(fourth, 1, "-1", s.other, false), s.movedFrom(fourth, 1, s.a1, true, s.second))
 		}, ""},
+		{"a 102 via transit naming no goods issue", func(s transitScene) []stmt {
+			fourth := id()
+			return append(s.issued643(), s.ordered(third, "MD3", "101", nil), s.line(third, 1, "1", s.other, false), s.movedFrom(third, 1, s.a1, true, s.second),
+				s.ordered(fourth, "MD4", "102", &third), s.line(fourth, 1, "-1", s.other, false), s.moved(fourth, 1, s.a1, true))
+		}, "movement_serial_of_movement"},
 		{"a 101 via transit of a unit in stock", func(s transitScene) []stmt {
-			return append(s.received(), s.ordered(third, "MD3", "101", nil), s.line(third, 1, "1", s.other, false), s.moved(third, 1, s.a1, true))
+			return append(s.received(), s.ordered(third, "MD3", "101", nil), s.line(third, 1, "1", s.other, false), s.movedFrom(third, 1, s.a1, true, id()))
 		}, "serial_from_transit"},
 		{"a 643 via transit of a unit in transit", func(s transitScene) []stmt {
 			return append(s.issued643(), s.ordered(third, "MD3", "643", nil), s.line(third, 1, "-1", s.location, false), s.moved(third, 1, s.a1, true))
@@ -156,20 +194,28 @@ func TestTransitSerialRules(t *testing.T) {
 			if err := all(tx, s.issued351()...); err != nil {
 				return err
 			}
-			return tx.QueryRow(context.Background(), `SELECT string_agg(number || ':' || in_transit || ':' || coalesce((storage_location_id = $1)::text, 'none'),
-				' ' ORDER BY number) FROM inventory.serial WHERE material_id = $2`, s.location, s.material).Scan(&got)
+			return tx.QueryRow(context.Background(), `SELECT string_agg(number || ':' || in_transit || ':' || coalesce((storage_location_id = $1)::text, 'none')
+				|| ':' || coalesce((transit_document_id = $3)::text, 'none'), ' ' ORDER BY number) FROM inventory.serial WHERE material_id = $2`,
+				s.location, s.material, s.second).Scan(&got)
 		})
 		if err != nil {
 			t.Fatal(err)
 		}
-		if got != "A1:true:none A2:false:true" {
-			t.Errorf("the serial numbers: got %s, want A1:true:none A2:false:true", got)
+		if want := "A1:true:none:true A2:false:true:none"; got != want {
+			t.Errorf("the serial numbers: got %s, want %s", got, want)
 		}
+	})
+	t.Run("a unit in transit by no goods issue", func(t *testing.T) {
+		s := newTransitScene()
+		failsOn(t, asApp(t, s.tenant, asOwner(func(tx pgx.Tx) error {
+			return all(tx, append(s.issued351(), step(`UPDATE inventory.serial SET transit_document_id = NULL WHERE id = $1`, s.a1))...)
+		})), "serial_transit_document")
 	})
 	t.Run("a unit in transit, in stock", func(t *testing.T) {
 		s := newTransitScene()
 		failsOn(t, asApp(t, s.tenant, asOwner(func(tx pgx.Tx) error {
-			return all(tx, append(s.received(), step(`UPDATE inventory.serial SET in_transit = true WHERE id = $1`, s.a1))...)
+			return all(tx, append(s.received(), step(`UPDATE inventory.serial SET in_transit = true, transit_document_id = $2 WHERE id = $1`, s.a1,
+				s.second))...)
 		})), "serial_transit_in_no_stock")
 	})
 }

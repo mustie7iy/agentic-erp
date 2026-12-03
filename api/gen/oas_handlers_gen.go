@@ -140322,7 +140322,11 @@ func (s *Server) handleReverseCustomerInvoiceRequest(args [1]string, argsEscaped
 // returned unit has been received again since. A stock item's receipt is reversed out of the stock
 // type it went into (S1c4, the item's `stock_type`): a receipt into quality inspection whose stock has
 // been released or moved since is refused (409 `inventory.insufficient_stock`, naming the stock type),
-// as a receipt whose stock has gone is.
+// as a receipt whose stock has gone is. A receipt of an intercompany stock transport order's item of a
+// serial-managed material (ADR-0082 As built S2g3) is reversed by a 102 that takes its units out of
+// the receiving location (409 `inventory.serial_not_in_stock` for one moved since) and puts them back
+// in transit by the order's goods issue, to be received again (the item's
+// `serial_numbers_in_transit`).
 //
 // POST /v1/goods-receipts/{id}:reverse
 func (s *Server) handleReverseGoodsReceiptRequest(args [1]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
