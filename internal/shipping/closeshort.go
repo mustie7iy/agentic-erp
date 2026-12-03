@@ -62,11 +62,7 @@ func (e *Endpoints) CloseShort(ctx context.Context, id uuid.UUID, ifMatch func(i
 	if err != nil {
 		return Delivery{}, err
 	}
-	given := make([]map[string]any, len(back))
-	for i, it := range back {
-		given[i] = map[string]any{"order_item_no": it.ItemNo, "quantity": map[string]string{"value": it.Quantity, "unit": it.Unit}}
-	}
-	return after, e.record(ctx, "shipping.outbound_delivery.close_short", after, map[string]any{"returned_to_order": given})
+	return after, e.record(ctx, "shipping.outbound_delivery.close_short", after, map[string]any{"returned_to_order": returned(back)})
 }
 
 // shortClosable refuses closing short a delivery nothing is issued of by

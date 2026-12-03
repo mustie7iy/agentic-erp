@@ -8,7 +8,8 @@
 // on its own (partial.go, S2b5), naming the batches and serial numbers of
 // the materials managed by them (issue_tracked.go, S2f2, S2g2), and,
 // when their rest will not be picked, its closing short at what they
-// issued (closeshort.go, S2b6). A
+// issued (closeshort.go, S2b6), and, while nothing of it stands issued,
+// its cancellation with a reason (cancel.go, S2b7). A
 // delivery's shipment is recorded as a transport system reports it
 // (shipment.go, S2r), and its trade compliance as a trade compliance
 // service screens it, which its goods issue waits for (trade.go, S2s;
@@ -54,6 +55,7 @@ const (
 	GoodsIssued        = "goods_issued"
 	GoodsIssueReversed = "goods_issue_reversed"
 	ClosedShort        = "closed_short"
+	Cancelled          = "cancelled"
 	NotPicked          = "not_picked"
 	PartlyPicked       = "partly_picked"
 	Picked             = "picked"
@@ -72,13 +74,15 @@ type Orders interface {
 
 // Shipments has sales hold what a delivery takes of an order, record its
 // goods issue on the order and the issue's reversal, and give back what
-// a delivery closed short held (sales' Endpoints.Ship, Issue,
-// ReverseIssue and CloseShort, ADR-0083 §4-§5, As built S2b3, S2b6).
+// a delivery closed short or cancelled held (sales' Endpoints.Ship,
+// Issue, ReverseIssue, CloseShort and CancelDelivery, ADR-0083 §4-§5, As
+// built S2b3, S2b6, S2b7).
 type Shipments interface {
 	Ship(ctx context.Context, in sales.ShipInput) (sales.Shipped, error)
 	Issue(ctx context.Context, in sales.GoodsIssue) (sales.Delivery, error)
 	ReverseIssue(ctx context.Context, in sales.IssueReversal) (sales.Delivery, error)
 	CloseShort(ctx context.Context, in sales.ShortClosure) error
+	CancelDelivery(ctx context.Context, in sales.DeliveryCancellation) error
 }
 
 // Stock reads what a storage location holds of a material and posts a
@@ -202,6 +206,10 @@ type Delivery struct {
 	// ClosedShortDate is the company's date it was closed short on
 	// (S2b6); nil while it is not.
 	ClosedShortDate *time.Time
+	// CancelledDate and CancellationReason are the company's date it was
+	// cancelled on and why (S2b7); nil while it is not.
+	CancelledDate      *time.Time
+	CancellationReason *string
 	// PartialIssues are its partial goods issues by number (S2b5), each a
 	// 601 of its own; the fields above are its goods issue's, which
 	// issues the rest and closes it.

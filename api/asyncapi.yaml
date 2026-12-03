@@ -5397,7 +5397,11 @@ components:
         set aside, by its number among the item's counts, as it was
         counted and by whom (a person's id, never a name) and the reason
         it named for its difference, if any (S2d3). The item's next
-        count is `count_no` + 1. Nothing is posted: the stock moves only by
+        count is `count_no` + 1. Also emitted when the items are handed
+        to a new count document linked to this one (S2d5), which the
+        event then names (`recount_document_id`): the items are counted
+        again there from its first count, and the count each names is
+        the one this document keeps. Nothing is posted: the stock moves only by
         the material documents its differences post, which publish
         MaterialDocumentPosted. `GET /v1/physical-inventory-documents/{id}`
         returns the document at `version` or later. Not offered to
@@ -7190,7 +7194,7 @@ components:
         plant_code: {type: string, description: "The plant's code."}
         storage_location_id: {$ref: '#/components/schemas/Uuid', description: 'The storage location it ships from: `tenancy.org_unit.id`.'}
         storage_location_code: {type: string, description: "The storage location's code."}
-        status: {type: string, description: 'Open enum: created, goods_issued, goods_issue_reversed, closed_short.'}
+        status: {type: string, description: 'Open enum: created, goods_issued, goods_issue_reversed, closed_short, cancelled.'}
         picking_status: {type: string, description: 'Open enum: not_picked, partly_picked, picked.'}
         goods_issue_date:
           description: "The company's date its goods issue was posted on; null before."
@@ -7302,6 +7306,14 @@ components:
           oneOf:
             - $ref: '#/components/schemas/Date'
             - type: 'null'
+        cancelled_date:
+          description: "The company's date it was cancelled on (S2b7; ADR-0083 As built S2b7): nothing of it stood issued and what it held is open on the order again; null while it is not. Not required (ADR-0041)."
+          oneOf:
+            - $ref: '#/components/schemas/Date'
+            - type: 'null'
+        cancellation_reason:
+          description: "Why it was cancelled, as the person who cancelled it gave it (S2b7); null with `cancelled_date`. Not required (ADR-0041)."
+          type: [string, 'null']
         goods_issue_reversal:
           description: "Once its goods issue is reversed (S2b3; ADR-0083 As built S2b3): the company's `date` it was reversed on and the reversal's material document (602) by `material_document_id` and `material_document_number`; null before. Not required (ADR-0041)."
           oneOf:
@@ -7392,6 +7404,8 @@ components:
               counted_by: {$ref: '#/components/schemas/Uuid', description: 'Who entered it: `identity.principal.id`.'}
               reason_code: {type: string, description: "The reason it named for its difference from the book (S2d3), a code of the configuration's reasons of movement type 701 or 702 (`inventory.movement_types[].reasons`); absent when it named none."}
         version: {type: integer, description: "The count document's version after it."}
+        recount_document_id: {$ref: '#/components/schemas/Uuid', description: "When the items are recounted by a new document linked to this one (S2d5): that document, which counts them again from count 1, while this one keeps their counts (`count_no` is then the count kept, not set aside). Absent for a recount on the same document. Not among the required fields (ADR-0041)."}
+        recount_document_number: {type: string, description: "That document's number; absent with it."}
     RevenueContractChangedV1:
       type: object
       required: [revenue_contract_id, sales_order_id, sales_order_number, legal_entity_id, legal_entity_code, customer_id, customer_number, transaction_price, obligation_count, status, status_before, version]

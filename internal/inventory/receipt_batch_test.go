@@ -302,18 +302,16 @@ func TestReceiptBatchesAtOnce(t *testing.T) {
 	}
 }
 
-// TestIntercompanyTrackedRefused (S2f1, S2g1): an intercompany stock
-// transport order still refuses a batch-managed and a serial-managed
-// material's stock item, as its goods issue carries neither yet.
+// TestIntercompanyTrackedRefused (S2g1, S2f4): an intercompany stock
+// transport order still refuses a serial-managed material's stock item,
+// as its goods issue carries no serial numbers yet; a batch-managed one
+// it takes (TestIntercompanyBatches).
 func TestIntercompanyTrackedRefused(t *testing.T) {
 	e := setupIntercompanyWith(t, intercompany, "inventory.batch.write")
-	for name, m := range map[string]string{"batch-managed": e.batchMaterial(t, "Sealant"), "serial-managed": e.serialMaterial(t, "Gauge")} {
-		t.Run(name, func(t *testing.T) {
-			got := e.Problem(422, "procurement.invalid_stock_item", "POST", orders, e.icOrder(t, e.sister, e.p3, e.icItem(map[string]any{"material_id": m})), "")
-			if field(got) != "items[0].material_id" {
-				t.Errorf("field: got %v, want items[0].material_id", field(got))
-			}
-		})
+	m := e.serialMaterial(t, "Gauge")
+	got := e.Problem(422, "procurement.invalid_stock_item", "POST", orders, e.icOrder(t, e.sister, e.p3, e.icItem(map[string]any{"material_id": m})), "")
+	if field(got) != "items[0].material_id" {
+		t.Errorf("field: got %v, want items[0].material_id", field(got))
 	}
 }
 

@@ -115,7 +115,8 @@ func (e *Endpoints) countPosting(ctx context.Context, d CountDocument) (countPos
 // postingOf makes a document's lines from what it names (r): each item's
 // difference, counted less book, in the material's base unit, with the
 // reason its count names (S2d3) or its posting named (S2d4); an item
-// without one moves nothing.
+// without one moves nothing, and nor does an item handed to a recount
+// document (S2d5), whose difference that document posts.
 func (e *Endpoints) postingOf(ctx context.Context, d CountDocument, r refs) (countPost, error) {
 	c, err := e.companyOf(ctx, d.LegalEntityID)
 	if err != nil {
@@ -123,6 +124,9 @@ func (e *Endpoints) postingOf(ctx context.Context, d CountDocument, r refs) (cou
 	}
 	in := countPost{doc: d, c: c, r: r}
 	for _, it := range d.Items {
+		if it.handed() {
+			continue
+		}
 		diff := new(big.Rat).Sub(money.ParseRat(*it.Counted), money.ParseRat(it.Book))
 		l := Line{ItemNo: it.ItemNo, MaterialID: it.MaterialID, PlantID: d.PlantID, StorageLocationID: d.StorageLocationID,
 			Quantity: money.PlainQuantity(diff), EntryQuantity: money.PlainQuantity(new(big.Rat).Abs(diff)), EntryUnit: r.materials[it.MaterialID].BaseUnit,
@@ -291,15 +295,22 @@ func (e *Endpoints) postCount(ctx context.Context, tx pgx.Tx, p reqctx.Principal
 }
 
 // writePosted writes each item's difference, value and material document;
-// an item without a difference posted zero.
+// an item without a difference posted zero. An item handed to a recount
+// document (S2d5) keeps none: that document posts its difference
+// (count_item_recount_document_check).
 func writePosted(ctx context.Context, tx pgx.Tx, d CountDocument, posted map[int16]Line, docs map[int16]uuid.UUID) error {
-	n := len(d.Items)
-	nos, diffs, amounts, mds := make([]int16, n), make([]string, n), make([]money.Minor, n), make([]string, n)
-	for i, it := range d.Items {
-		nos[i], diffs[i] = it.ItemNo, "0"
-		if l, ok := posted[it.ItemNo]; ok {
-			diffs[i], amounts[i], mds[i] = l.Quantity, l.Amount, docs[it.ItemNo].String()
+	var nos []int16
+	var diffs, mds []string
+	var amounts []money.Minor
+	for _, it := range d.Items {
+		if it.handed() {
+			continue
 		}
+		diff, amount, md := "0", money.Minor(0), ""
+		if l, ok := posted[it.ItemNo]; ok {
+			diff, amount, md = l.Quantity, l.Amount, docs[it.ItemNo].String()
+		}
+		nos, diffs, amounts, mds = append(nos, it.ItemNo), append(diffs, diff), append(amounts, amount), append(mds, md)
 	}
 	if _, err := tx.Exec(ctx, `UPDATE inventory.count_item i SET difference = x.d::numeric, amount = x.a, material_document_id = nullif(x.m, '')::uuid
 		FROM unnest($2::smallint[], $3::text[], $4::bigint[], $5::text[]) AS x (n, d, a, m) WHERE i.count_document_id = $1 AND i.item_no = x.n`,

@@ -40,7 +40,7 @@ func expiredBatches(mt movementType, items []ItemInput, field string, r refs, c 
 		m := r.materials[it.MaterialID]
 		return problem.Invalid("inventory.batch_expired", fmt.Sprintf("items[%d].%s", k, field), "Batch "+b.Number+" of material "+m.Number+
 			" expired on "+b.ExpiryDate.Format(time.DateOnly)+", before "+c.day.Date.Format(time.DateOnly)+", today in company "+c.le.Code+
-			", which issues no expired batch to a customer or to consumption: it is scrapped (551) or moved to blocked stock (344).")
+			", which issues no expired batch to a customer, to consumption or to another plant or company: it is scrapped (551) or moved to blocked stock (344).")
 	}
 	return nil
 }

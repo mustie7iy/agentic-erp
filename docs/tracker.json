@@ -6237,9 +6237,16 @@
       "c": []
      },
      {
+      "s": "D",
+      "t": "A recount by a new document linked to the first: counted items of a counting or counted count document handed to a new count document of the same location that counts them again from the same book quantities and names the first; on the first each item handed over keeps its count, names the recount document and is closed, neither posted nor recounted there, its outcome the recount document's (posted by it, or nothing posted when its differences are rejected or withdrawn); the posting block passes on with no gap; audited on both, each naming the other",
+      "r": "S2d5 · docs/design/plan-supply-chain.md §S2d5 · ADR-0082 As built S2d5 · ADR-0072 As built S2e, S2m · db/migrations/000546 · inventory.count_document.recount_of · inventory.count_item.recount_document_id · count_item_once, count_recount_paired · POST /v1/physical-inventory-documents/{id}:createRecountDocument (createPhysicalInventoryRecountDocument) · PhysicalInventoryDocument.recount_of_id, .recount_of_number · PhysicalInventoryItem.recount_document_id, _number, _status · PhysicalInventoryRecountRequested recount_document_id, recount_document_number · inventory.item_under_recount · inventory.count_document.recount_document (audit) · dueJoins, countagent reading.counts · countagent and demandagent never lists · TestRecountByDocument, TestRecountByDocumentRejected, TestRecountByDocumentChained, TestRecountByDocumentRefused, TestRecountByDocumentReasonRefused, TestRecountByDocumentAndPostAtOnce, TestRecountByDocumentDatabaseFailures, TestRecountByDocumentCountsDue, TestRecountDocumentRules, TestRecountDocumentTriggersAsOwner, TestRecountDocumentDownRefused, TestDownsRevert, TestPlan · walkthrough step_count (step 141, count_recount_document)",
+      "src": "po:2026-11-17 · adr:ADR-0082",
+      "c": []
+     },
+     {
       "s": "T",
-      "t": "later: difference posting variants: a recount by a new document linked to the first (SAP MI11's), a recount while differences wait for approval, approval tiers by value, a posted difference's reason changed afterwards, a reason changed while the differences wait for approval, a reason that decides the account (after the plan's slices; product owner 2026-11-17; difference reasons with the count split off as S2d3, a reason named or changed at posting as S2d4)",
-      "r": "docs/design/plan-supply-chain.md §S2d, Later; §S2d3, Later; §S2d4, Later",
+      "t": "later: difference posting variants: a recount while differences wait for approval, approval tiers by value, a posted difference's reason changed afterwards, a reason changed while the differences wait for approval, a reason that decides the account (after the plan's slices; product owner 2026-11-17; difference reasons with the count split off as S2d3, a reason named or changed at posting as S2d4, a recount by a new document linked to the first as S2d5)",
+      "r": "docs/design/plan-supply-chain.md §S2d, Later; §S2d3, Later; §S2d4, Later; §S2d5, Later",
       "src": "baseline",
       "c": []
      },
@@ -6293,8 +6300,15 @@
       "c": []
      },
      {
+      "s": "D",
+      "t": "S2f4 A stock transport order carries batches: its goods issue, within a company (351) and between companies (643), names the batch each item of a batch-managed material leaves from by number, checked as a delivery's goods issue is (an expired batch refused where the company checks expiry); the stock in transit within a company keeps the batch; the goods receipt names the batch issued and takes it in under the same batch with its dates, refused naming another; the intercompany receipt's reversal (102) takes the batch out again",
+      "r": "S2f4 · docs/design/plan-supply-chain.md §S2f, S2f4 · ADR-0082 As built S2f4 · db/migrations/000545 · inventory.transit_batch_stock · the optional body of POST /v1/stock-transport-orders/{id}:postGoodsIssue and :postGoodsReceipt · batch_number on postIntercompanyGoodsIssue's items · in_transit on GET /v1/batch-stock · procurement.batch_not_issued, procurement.stock_transport_batch_item · TestStockTransportBatches, TestStockTransportBatchExpiry, TestIntercompanyBatches, TestTransitBatchRules · walkthrough step_batches (step 149, batch_transport) and step_intercompany_transport (step 155)",
+      "src": "po:2026-11-17 · adr:ADR-0082",
+      "c": []
+     },
+     {
       "s": "T",
-      "t": "later: batch variants: batches in stock transport orders (an intercompany one's 643 goods issue included, which still refuses a batch-managed material), counts, the SAP stock take-over and a WMS-reported goods receipt or goods issue (refused for a batch-managed material until then), batches named at picking, internal batch numbers, batch dates changed, batch status, a minimum remaining shelf life per customer, a shelf life check at goods receipt, stock by batch as at a date, transfer to another batch (309), classification, batch determination (FEFO), where-used lists and recall (after the plan's slices; product owner 2026-11-17; an expired batch's check at goods issue split off as S2f3)",
+      "t": "later: batch variants: a batch split in a stock transport order's item (one batch per item until then), counts, the SAP stock take-over and a WMS-reported goods receipt or goods issue (refused for a batch-managed material until then), batches named at picking, internal batch numbers, batch dates changed, batch status, a minimum remaining shelf life per customer, a shelf life check at goods receipt, stock by batch as at a date, transfer to another batch (309), classification, batch determination (FEFO), where-used lists and recall (after the plan's slices; product owner 2026-11-17; an expired batch's check at goods issue split off as S2f3, batches in stock transport orders as S2f4)",
       "r": "docs/design/plan-supply-chain.md §S2f, Later",
       "src": "baseline",
       "c": []
@@ -6434,8 +6448,8 @@
      },
      {
       "s": "T",
-      "t": "later: goods issue variants: picking by wave or bin, a warehouse system's partial goods issue and its closing a delivery short, closing short with a reason for the shortfall, a delivery nothing was issued of cancelled or deleted (after the plan's slices; product owner 2026-11-17; the goods issue reversal split off as S2b3, the partial goods issue as S2b5, closing a delivery short as S2b6)",
-      "r": "docs/design/plan-supply-chain.md §S2b, Later; §S2b5; §S2b6, Later",
+      "t": "later: goods issue variants: picking by wave or bin, a warehouse system's partial goods issue and its closing a delivery short or cancelling it, closing short with a reason for the shortfall, a delivery nothing was issued of deleted, a delivery cancelled with its order, a configured list of cancellation reasons (after the plan's slices; product owner 2026-11-17; the goods issue reversal split off as S2b3, the partial goods issue as S2b5, closing a delivery short as S2b6, cancelling a delivery nothing stands issued of as S2b7)",
+      "r": "docs/design/plan-supply-chain.md §S2b, Later; §S2b5; §S2b6, Later; §S2b7, Later",
       "src": "baseline",
       "c": []
      },
@@ -6443,6 +6457,13 @@
       "s": "D",
       "t": "A warehouse clerk closes short an outbound delivery its partial goods issues issued in part, with nothing picked left to issue: it ends closed_short on the company's date at what was issued, nothing posted and no stock moved, and what it held is open on the sales order again as a goods issue gives back what is not picked; billing bills what was issued; refused for a delivery nothing is issued of and one with picked quantity not issued; closed, it changes no more but for its shipment, its partial goods issues' reversals and its proof of delivery",
       "r": "S2b6 · docs/design/plan-supply-chain.md §S2b6 · ADR-0083 As built S2b6 · db/migrations/000528, 000529 · shipping.outbound_delivery.closed_short_date, status closed_short · outbound_delivery_closed_short, outbound_delivery_proof_issued (widened) · closeOutboundDeliveryShort · OutboundDelivery.closed_short_date · OutboundDeliveryChanged.closed_short_date · shipping.closed_short, shipping.nothing_issued, shipping.picked_not_issued · sales.Endpoints.CloseShort, sales.ShortClosure · demandagent never list · TestCloseShort, TestCloseShortOfOneItem, TestCloseShortRefusals, TestCloseShortProofOfDelivery, TestCloseShortDatabaseFailures, TestDeliveryClosedShortRules, TestDeliveryClosedShortDownRefused · walkthrough step_goods_issue (goods_issue_short, step 143)",
+      "src": "po:2026-11-17 · adr:ADR-0083",
+      "c": []
+     },
+     {
+      "s": "D",
+      "t": "A warehouse clerk cancels an outbound delivery of which nothing stands issued (no goods issue, every partial goods issue reversed), with a reason: it is kept, cancelled on the company's date with the reason, nothing posted and no stock moved, and what it held is open on the sales order again as closing short gives it back, its confirmation and schedule lines unchanged; refused when something stands issued, when goods-issued, reversed, closed short or cancelled; cancelled, it changes no more but for its shipment, and the open deliveries' list leaves it out",
+      "r": "S2b7 · docs/design/plan-supply-chain.md §S2b7 · ADR-0083 As built S2b7 · db/migrations/000547, 000548 · shipping.outbound_delivery.cancelled_date, cancellation_reason, status cancelled · outbound_delivery_cancelled, outbound_delivery_cancellation_reason_check, outbound_delivery_cancelled_unissued · cancelOutboundDelivery · OutboundDelivery.cancelled_date, cancellation_reason · OutboundDeliveryChanged.cancelled_date, cancellation_reason · shipping.cancelled, shipping.partly_issued · sales.Endpoints.CancelDelivery, sales.DeliveryCancellation · demandagent never list · TestCancel, TestCancelAfterPartialGoodsIssues, TestCancelRefusals, TestCancelRacesGoodsIssue, TestCancelDatabaseFailures, TestDeliveryCancellationRules, TestDeliveryCancellationDownRefused · walkthrough step_goods_issue (goods_issue_cancel, step 143)",
       "src": "po:2026-11-17 · adr:ADR-0083",
       "c": []
      },

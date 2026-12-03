@@ -137,6 +137,10 @@ type CancelOperationRes interface {
 	cancelOperationRes()
 }
 
+type CancelOutboundDeliveryRes interface {
+	cancelOutboundDeliveryRes()
+}
+
 type CancelParkedJournalEntryRes interface {
 	cancelParkedJournalEntryRes()
 }
@@ -527,6 +531,10 @@ type CreatePersonalDataDeletionRunRes interface {
 
 type CreatePhysicalInventoryDocumentRes interface {
 	createPhysicalInventoryDocumentRes()
+}
+
+type CreatePhysicalInventoryRecountDocumentRes interface {
+	createPhysicalInventoryRecountDocumentRes()
 }
 
 type CreatePlanCategoryRes interface {

@@ -60,8 +60,9 @@ func (s batchScene) received() []stmt {
 // material, written empty and never below zero; a movement at a location
 // names a batch of its material exactly when its stock row is
 // batch-managed, and adds to the batch's stock row, which must exist; a
-// line in transit names none and is of a material not batch-managed; a
-// stock row's batch management is not changed by the application.
+// line in transit names a batch exactly when its transit stock row is
+// batch-managed (000545; TestTransitBatchRules); a stock row's batch
+// management is not changed by the application.
 func TestBatchRules(t *testing.T) {
 	need(t)
 	cases := []struct {
@@ -86,11 +87,13 @@ func TestBatchRules(t *testing.T) {
 			other := id()
 			return append(s.received(), s.batch(other, id(), "L9", "2026-11-01", nil), s.batchMovement(3, "1", &other))
 		}, "movement_batch_fkey"},
-		{"a batch in transit", func(s batchScene) []stmt {
-			return append(s.received(), step(`INSERT INTO inventory.movement (tenant_id, material_document_id, line_no, item_no, material_id, plant_id,
+		{"a batch in transit of a material not batch-managed", func(s batchScene) []stmt {
+			return append(s.received(), step(`INSERT INTO inventory.transit_stock (tenant_id, id, legal_entity_id, material_id, plant_id, storage_location_id)
+				VALUES ($1, $2, $3, $4, $5, $6)`, s.tenant, id(), s.company, s.material, s.plant, s.location),
+				step(`INSERT INTO inventory.movement (tenant_id, material_document_id, line_no, item_no, material_id, plant_id,
 				storage_location_id, quantity, entry_quantity, entry_uom_code, in_transit, batch_id) VALUES ($1, $2, 3, 1, $3, $4, $5, 1, 1, 'EA', true, $6)`,
-				s.tenant, s.doc, s.material, s.plant, s.location, s.l1))
-		}, "movement_batch_not_in_transit"},
+					s.tenant, s.doc, s.material, s.plant, s.location, s.l1))
+		}, "movement_batch"},
 		{"a batch-managed material in transit", func(s batchScene) []stmt {
 			return []stmt{s.valuation(), s.document(s.doc, "MD1", "561", nil), step(`INSERT INTO inventory.transit_stock (tenant_id, id, legal_entity_id,
 				material_id, plant_id, storage_location_id, batch_managed) VALUES ($1, $2, $3, $4, $5, $6, true)`,

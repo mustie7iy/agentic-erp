@@ -44,9 +44,12 @@ func countAPI(d CountDocument, r refs) gen.PhysicalInventoryDocument {
 		}
 		item.MaterialDocumentID, item.MaterialDocumentNumber = apitypes.OptUUID(it.MaterialDocumentID), apitypes.OptString(it.MaterialDocumentNumber)
 		item.CountNo, item.EarlierCounts = int32(it.CountNo()), earlierAPI(it, m.BaseUnit, r)
+		item.RecountDocumentID, item.RecountDocumentNumber = apitypes.OptUUID(it.RecountDocumentID), apitypes.OptString(it.RecountDocumentNumber)
+		item.RecountDocumentStatus = apitypes.OptString(it.RecountDocumentStatus)
 		out.Items[i] = item
 	}
 	out.WorkflowRequestID = apitypes.OptUUID(d.WorkflowRequestID)
+	out.RecountOfID, out.RecountOfNumber = apitypes.OptUUID(d.RecountOf), apitypes.OptString(d.RecountOfNumber)
 	if d.DifferenceValue != nil {
 		out.DifferenceValue = gen.NewOptMoney(apitypes.Money(*d.DifferenceValue, d.Currency, d.Exponent))
 	}
@@ -84,6 +87,23 @@ func (e *Endpoints) RecountPhysicalInventoryItems(ctx context.Context, req *gen.
 		return nil, err
 	}
 	return &gen.EnterPhysicalInventoryCountOKHeaders{ETag: tag, Response: out}, nil
+}
+
+// CreatePhysicalInventoryRecountDocument implements POST
+// /v1/physical-inventory-documents/{id}:createRecountDocument (S2d5): the
+// recount document, its ETag and where it is read.
+func (e *Endpoints) CreatePhysicalInventoryRecountDocument(ctx context.Context, req *gen.PhysicalInventoryRecount,
+	params gen.CreatePhysicalInventoryRecountDocumentParams) (gen.CreatePhysicalInventoryRecountDocumentRes, error) {
+	nos := make([]int, len(req.Items))
+	for i, it := range req.Items {
+		nos[i] = int(it.ItemNo)
+	}
+	d, err := e.RecountByDocument(ctx, params.ID, versionOf(params.IfMatch), nos)
+	out, tag, err := e.oneCount(ctx, d, err)
+	if err != nil {
+		return nil, err
+	}
+	return &gen.PhysicalInventoryDocumentHeaders{ETag: tag, Location: gen.NewOptString(countPath + d.ID.String()), Response: out}, nil
 }
 
 // PostPhysicalInventoryDifferences implements POST
