@@ -10640,9 +10640,10 @@ step_margin() {
 # at 105 percent: a planning version. The copy is one plan batch of FC
 # naming its origin; each amount is scaled and rounded half away from
 # zero; PLAN is unchanged; a second copy into FC is refused unless it says
-# to replace; the cost center plan against actual report reads FC.
+# to replace; the cost center plan against actual report reads FC; a
+# revised budget, REV, is compared with PLAN line by line (T93b).
 step_plan_version() {
-  heading "Step 79 — A planning version: a budget entered for two cost centers and copied into a forecast category at 105 percent, each amount scaled and rounded; the budget unchanged; the plan against actual report reads the forecast"
+  heading "Step 79 — A planning version: a budget entered for two cost centers and copied into a forecast category at 105 percent, each amount scaled and rounded; the budget unchanged; the plan against actual report reads the forecast; a revised budget compared with it line by line"
   local plan fc tag admin sales account month batch
   local lines='[.items[] | "\(.cost_center_id) \(.fiscal_period) \(.amount.amount) \(.amount.currency)"] | sort | join("; ")'
   month=$((10#${TODAY:5:2}))
@@ -10693,7 +10694,40 @@ step_plan_version() {
   center_actuals_analytics "$admin"
   center_node_analytics
   center_plan_analytics "$fc" "$admin" "$sales" "$month"
+  plan_comparison "$plan" "$admin" "$sales" "$account" "$month"
   passed
+}
+
+# plan_comparison PLAN ADMIN SALES ACCOUNT MONTH is T93b (ADR-0050 §8, As
+# built T93b): Carla revises the budget as a version of its own, REV:
+# CC-1100's line changed, a line added for CC-1100 in another month and
+# CC-1300's line left out. The comparison of PLAN with REV shows the three
+# lines with their differences and the side without a line, and the
+# totals; the same category twice is refused.
+plan_comparison() {
+  local plan=$1 admin=$2 sales=$3 account=$4 month=$5 rev other
+  other=$((month == 1 ? 2 : month - 1))
+  say "Carla revises the budget as a version of its own, REV: CC-1100's office expenses raised to 1100.00 CAD, 200.00 CAD"
+  say "added for CC-1100 in period $other, and CC-1300's line left out:"
+  api 201 '"plan category \(.code) \(.name)"' createPlanCategory -body "{\"code\": \"REV\", \"name\": \"Revised budget $YEAR\"}"
+  rev=$(field .id)
+  api 200 '"plan batch \(.batch_key): \(.line_count) lines written"' applyPlanBatch \
+    -body "{\"plan_category_id\": \"$rev\", \"legal_entity_id\": \"$LE\", \"fiscal_year\": $YEAR, \"batch_key\": \"revised-$YEAR\", \"lines\": [
+      {\"cost_center_id\": \"$admin\", \"account_id\": \"$account\", \"fiscal_period\": $month, \"amount\": {\"amount\": \"1100.00\", \"currency\": \"CAD\"}},
+      {\"cost_center_id\": \"$admin\", \"account_id\": \"$account\", \"fiscal_period\": $other, \"amount\": {\"amount\": \"200.00\", \"currency\": \"CAD\"}}]}"
+  say "She compares the two versions line by line (T93b): a row per cost center, account and period of either, each version's"
+  say "amount, the difference (REV less PLAN) and the version without a line where only one has it:"
+  api 200 '(.items[] | "  \(.cost_center_code) \(.account_number) period \(.fiscal_period): PLAN \(.amount.amount), REV \(.compare_amount.amount), difference \(.difference.amount) \(.difference.currency)\(if .missing_in then ", no line in \(.missing_in)" else "" end)"),
+      "  totals: PLAN \(.totals.amount.amount), REV \(.totals.compare_amount.amount), difference \(.totals.difference.amount) \(.totals.difference.currency)"' \
+    listCostCenterPlanComparison -p "plan_category_id=$plan" -p "compare_plan_category_id=$rev" -p "legal_entity_id=$LE" -p "fiscal_year=$YEAR" -p page_size=200
+  expect "the lines compared" "$(field '[.items[] | "\(.cost_center_id) \(.fiscal_period) \(.amount.amount) \(.compare_amount.amount) \(.difference.amount) \(.missing_in // "-")"] | sort | join("; ")')" \
+    "$(printf '%s\n' "$admin $month 1000.00 1100.00 100.00 -" "$admin $other 0.00 200.00 200.00 plan_category" \
+      "$sales $month 333.33 0.00 -333.33 compare_plan_category" | sort | paste -sd';' - | sed 's/;/; /g')"
+  expect "the totals" "$(field '"\(.totals.amount.amount) \(.totals.compare_amount.amount) \(.totals.difference.amount) \(.totals.accounts | length)"')" \
+    "1333.33 1300.00 -33.33 1"
+  say "PLAN compared with itself is refused:"
+  refused 422 controlling.plan_comparison_same_version listCostCenterPlanComparison -p "plan_category_id=$plan" -p "compare_plan_category_id=$plan" \
+    -p "legal_entity_id=$LE" -p "fiscal_year=$YEAR"
 }
 
 # center_actuals_analytics CENTER is T56i1 (ADR-0044 As built T56i1): the

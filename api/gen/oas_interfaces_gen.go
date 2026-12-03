@@ -1733,6 +1733,10 @@ type ListCostCenterPlanActualRes interface {
 	listCostCenterPlanActualRes()
 }
 
+type ListCostCenterPlanComparisonRes interface {
+	listCostCenterPlanComparisonRes()
+}
+
 type ListCostCentersRes interface {
 	listCostCentersRes()
 }
@@ -2071,6 +2075,10 @@ type ListProfitCenterPathsRes interface {
 
 type ListProfitCenterPlanActualRes interface {
 	listProfitCenterPlanActualRes()
+}
+
+type ListProfitCenterPlanComparisonRes interface {
+	listProfitCenterPlanComparisonRes()
 }
 
 type ListProfitCentersRes interface {

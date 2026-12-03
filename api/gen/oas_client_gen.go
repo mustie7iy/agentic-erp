@@ -7059,6 +7059,28 @@ type Invoker interface {
 	//
 	// GET /v1/cost-center-plan-actual
 	ListCostCenterPlanActual(ctx context.Context, params ListCostCenterPlanActualParams) (ListCostCenterPlanActualRes, error)
+	// ListCostCenterPlanComparison invokes listCostCenterPlanComparison operation.
+	//
+	// Two planning versions of one legal entity and fiscal year compared line by line (ADR-0050 §8, As
+	// built T93b): a version is a plan category's current plan of the legal entity and year, so the
+	// request names two plan categories, `plan_category_id` and `compare_plan_category_id`, and one legal
+	// entity and fiscal year, and both versions are in the legal entity's local currency, debit positive.
+	// One row per cost center, account and period with a current cost center plan line in either version:
+	// its amount in each (`amount`, `compare_amount`; zero where the version has no line), the difference
+	// (`compare_amount` less `amount`), the difference in percent of `amount` (two decimals, rounded half
+	// away from zero; absent when `amount` is zero), as plan against actual gives its variance, and
+	// `missing_in`, which version has no line where only one has (`plan_category` or
+	// `compare_plan_category`; absent when both have one, of whatever amount). The first page (no
+	// `page_token`) also gives `totals`: per account and overall, each version's amount and the
+	// difference, of every row the filters select, not only the page's, read with its rows as of one
+	// database state (`x-snapshot`). Rows are in the order of `cost_center_id`, `account_id`, then
+	// `fiscal_period`. The same category twice is refused (422 `controlling.plan_comparison_same_version`
+	// naming `compare_plan_category_id`). A legal entity the caller cannot act in, or a plan category that
+	// does not exist, has no rows and no totals. A locked category is read as an open one. Only plan
+	// figures are read, so `controlling.plan.read` is the only permission.
+	//
+	// GET /v1/cost-center-plan-comparison
+	ListCostCenterPlanComparison(ctx context.Context, params ListCostCenterPlanComparisonParams) (ListCostCenterPlanComparisonRes, error)
 	// ListCostCenters invokes listCostCenters operation.
 	//
 	// Cost centers of the legal entities the caller may act in, with their active periods. Sortable by:
@@ -7977,6 +7999,28 @@ type Invoker interface {
 	//
 	// GET /v1/profit-center-plan-actual
 	ListProfitCenterPlanActual(ctx context.Context, params ListProfitCenterPlanActualParams) (ListProfitCenterPlanActualRes, error)
+	// ListProfitCenterPlanComparison invokes listProfitCenterPlanComparison operation.
+	//
+	// Two planning versions of one legal entity and fiscal year compared line by line (ADR-0050 §8, As
+	// built T93b): a version is a plan category's current plan of the legal entity and year, so the
+	// request names two plan categories, `plan_category_id` and `compare_plan_category_id`, and one legal
+	// entity and fiscal year, and both versions are in the legal entity's local currency, debit positive.
+	// One row per profit center, account and period with a current profit center plan line in either
+	// version: its amount in each (`amount`, `compare_amount`; zero where the version has no line), the
+	// difference (`compare_amount` less `amount`), the difference in percent of `amount` (two decimals,
+	// rounded half away from zero; absent when `amount` is zero), as plan against actual gives its
+	// variance, and `missing_in`, which version has no line where only one has (`plan_category` or
+	// `compare_plan_category`; absent when both have one, of whatever amount). The first page (no
+	// `page_token`) also gives `totals`: per account and overall, each version's amount and the
+	// difference, of every row the filters select, not only the page's, read with its rows as of one
+	// database state (`x-snapshot`). Rows are in the order of `profit_center_id`, `account_id`, then
+	// `fiscal_period`. The same category twice is refused (422 `controlling.plan_comparison_same_version`
+	// naming `compare_plan_category_id`). A legal entity the caller cannot act in, or a plan category that
+	// does not exist, has no rows and no totals. A locked category is read as an open one. Only plan
+	// figures are read, so `controlling.plan.read` is the only permission.
+	//
+	// GET /v1/profit-center-plan-comparison
+	ListProfitCenterPlanComparison(ctx context.Context, params ListProfitCenterPlanComparisonParams) (ListProfitCenterPlanComparisonRes, error)
 	// ListProfitCenters invokes listProfitCenters operation.
 	//
 	// Profit centers of the tenant with their companies and active periods. Sortable by: `code`.
@@ -83559,6 +83603,314 @@ func (c *Client) sendListCostCenterPlanActual(ctx context.Context, params ListCo
 	return result, nil
 }
 
+// ListCostCenterPlanComparison invokes listCostCenterPlanComparison operation.
+//
+// Two planning versions of one legal entity and fiscal year compared line by line (ADR-0050 §8, As
+// built T93b): a version is a plan category's current plan of the legal entity and year, so the
+// request names two plan categories, `plan_category_id` and `compare_plan_category_id`, and one legal
+// entity and fiscal year, and both versions are in the legal entity's local currency, debit positive.
+// One row per cost center, account and period with a current cost center plan line in either version:
+// its amount in each (`amount`, `compare_amount`; zero where the version has no line), the difference
+// (`compare_amount` less `amount`), the difference in percent of `amount` (two decimals, rounded half
+// away from zero; absent when `amount` is zero), as plan against actual gives its variance, and
+// `missing_in`, which version has no line where only one has (`plan_category` or
+// `compare_plan_category`; absent when both have one, of whatever amount). The first page (no
+// `page_token`) also gives `totals`: per account and overall, each version's amount and the
+// difference, of every row the filters select, not only the page's, read with its rows as of one
+// database state (`x-snapshot`). Rows are in the order of `cost_center_id`, `account_id`, then
+// `fiscal_period`. The same category twice is refused (422 `controlling.plan_comparison_same_version`
+// naming `compare_plan_category_id`). A legal entity the caller cannot act in, or a plan category that
+// does not exist, has no rows and no totals. A locked category is read as an open one. Only plan
+// figures are read, so `controlling.plan.read` is the only permission.
+//
+// GET /v1/cost-center-plan-comparison
+func (c *Client) ListCostCenterPlanComparison(ctx context.Context, params ListCostCenterPlanComparisonParams) (ListCostCenterPlanComparisonRes, error) {
+	res, err := c.sendListCostCenterPlanComparison(ctx, params)
+	return res, err
+}
+
+func (c *Client) sendListCostCenterPlanComparison(ctx context.Context, params ListCostCenterPlanComparisonParams) (res ListCostCenterPlanComparisonRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("listCostCenterPlanComparison"),
+		semconv.HTTPRequestMethodKey.String("GET"),
+		semconv.URLTemplateKey.String("/v1/cost-center-plan-comparison"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, ListCostCenterPlanComparisonOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [1]string
+	pathParts[0] = "/v1/cost-center-plan-comparison"
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeQueryParams"
+	q := uri.NewQueryEncoder()
+	{
+		// Encode "plan_category_id" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "plan_category_id",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			return e.EncodeValue(conv.UUIDToString(params.PlanCategoryID))
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "compare_plan_category_id" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "compare_plan_category_id",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			return e.EncodeValue(conv.UUIDToString(params.ComparePlanCategoryID))
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "legal_entity_id" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "legal_entity_id",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			return e.EncodeValue(conv.UUIDToString(params.LegalEntityID))
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "fiscal_year" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "fiscal_year",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			return e.EncodeValue(conv.Int32ToString(params.FiscalYear))
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "fiscal_period_from" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "fiscal_period_from",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.FiscalPeriodFrom.Get(); ok {
+				return e.EncodeValue(conv.Int32ToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "fiscal_period_to" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "fiscal_period_to",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.FiscalPeriodTo.Get(); ok {
+				return e.EncodeValue(conv.Int32ToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "cost_center_id" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "cost_center_id",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.CostCenterID.Get(); ok {
+				return e.EncodeValue(conv.UUIDToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "hierarchy_node_id" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "hierarchy_node_id",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.HierarchyNodeID.Get(); ok {
+				return e.EncodeValue(conv.UUIDToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "account_id" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "account_id",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.AccountID.Get(); ok {
+				return e.EncodeValue(conv.UUIDToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "page_size" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "page_size",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.PageSize.Get(); ok {
+				return e.EncodeValue(conv.Int32ToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "page_token" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "page_token",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.PageToken.Get(); ok {
+				return e.EncodeValue(conv.StringToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	u.RawQuery = q.Values().Encode()
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "GET", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:Oidc"
+			switch err := c.securityOidc(ctx, ListCostCenterPlanComparisonOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"Oidc\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer func() {
+		// Drain the body to EOF before closing, so the underlying
+		// connection can be reused by the Transport regardless of the
+		// response status code. See https://github.com/ogen-go/ogen/issues/1670.
+		_, _ = io.Copy(io.Discard, body)
+		_ = body.Close()
+	}()
+
+	stage = "DecodeResponse"
+	result, err := decodeListCostCenterPlanComparisonResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
 // ListCostCenters invokes listCostCenters operation.
 //
 // Cost centers of the legal entities the caller may act in, with their active periods. Sortable by:
@@ -103751,6 +104103,314 @@ func (c *Client) sendListProfitCenterPlanActual(ctx context.Context, params List
 
 	stage = "DecodeResponse"
 	result, err := decodeListProfitCenterPlanActualResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
+// ListProfitCenterPlanComparison invokes listProfitCenterPlanComparison operation.
+//
+// Two planning versions of one legal entity and fiscal year compared line by line (ADR-0050 §8, As
+// built T93b): a version is a plan category's current plan of the legal entity and year, so the
+// request names two plan categories, `plan_category_id` and `compare_plan_category_id`, and one legal
+// entity and fiscal year, and both versions are in the legal entity's local currency, debit positive.
+// One row per profit center, account and period with a current profit center plan line in either
+// version: its amount in each (`amount`, `compare_amount`; zero where the version has no line), the
+// difference (`compare_amount` less `amount`), the difference in percent of `amount` (two decimals,
+// rounded half away from zero; absent when `amount` is zero), as plan against actual gives its
+// variance, and `missing_in`, which version has no line where only one has (`plan_category` or
+// `compare_plan_category`; absent when both have one, of whatever amount). The first page (no
+// `page_token`) also gives `totals`: per account and overall, each version's amount and the
+// difference, of every row the filters select, not only the page's, read with its rows as of one
+// database state (`x-snapshot`). Rows are in the order of `profit_center_id`, `account_id`, then
+// `fiscal_period`. The same category twice is refused (422 `controlling.plan_comparison_same_version`
+// naming `compare_plan_category_id`). A legal entity the caller cannot act in, or a plan category that
+// does not exist, has no rows and no totals. A locked category is read as an open one. Only plan
+// figures are read, so `controlling.plan.read` is the only permission.
+//
+// GET /v1/profit-center-plan-comparison
+func (c *Client) ListProfitCenterPlanComparison(ctx context.Context, params ListProfitCenterPlanComparisonParams) (ListProfitCenterPlanComparisonRes, error) {
+	res, err := c.sendListProfitCenterPlanComparison(ctx, params)
+	return res, err
+}
+
+func (c *Client) sendListProfitCenterPlanComparison(ctx context.Context, params ListProfitCenterPlanComparisonParams) (res ListProfitCenterPlanComparisonRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("listProfitCenterPlanComparison"),
+		semconv.HTTPRequestMethodKey.String("GET"),
+		semconv.URLTemplateKey.String("/v1/profit-center-plan-comparison"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, ListProfitCenterPlanComparisonOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [1]string
+	pathParts[0] = "/v1/profit-center-plan-comparison"
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeQueryParams"
+	q := uri.NewQueryEncoder()
+	{
+		// Encode "plan_category_id" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "plan_category_id",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			return e.EncodeValue(conv.UUIDToString(params.PlanCategoryID))
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "compare_plan_category_id" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "compare_plan_category_id",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			return e.EncodeValue(conv.UUIDToString(params.ComparePlanCategoryID))
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "legal_entity_id" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "legal_entity_id",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			return e.EncodeValue(conv.UUIDToString(params.LegalEntityID))
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "fiscal_year" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "fiscal_year",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			return e.EncodeValue(conv.Int32ToString(params.FiscalYear))
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "fiscal_period_from" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "fiscal_period_from",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.FiscalPeriodFrom.Get(); ok {
+				return e.EncodeValue(conv.Int32ToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "fiscal_period_to" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "fiscal_period_to",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.FiscalPeriodTo.Get(); ok {
+				return e.EncodeValue(conv.Int32ToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "profit_center_id" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "profit_center_id",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.ProfitCenterID.Get(); ok {
+				return e.EncodeValue(conv.UUIDToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "hierarchy_node_id" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "hierarchy_node_id",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.HierarchyNodeID.Get(); ok {
+				return e.EncodeValue(conv.UUIDToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "account_id" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "account_id",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.AccountID.Get(); ok {
+				return e.EncodeValue(conv.UUIDToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "page_size" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "page_size",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.PageSize.Get(); ok {
+				return e.EncodeValue(conv.Int32ToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "page_token" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "page_token",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.PageToken.Get(); ok {
+				return e.EncodeValue(conv.StringToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	u.RawQuery = q.Values().Encode()
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "GET", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:Oidc"
+			switch err := c.securityOidc(ctx, ListProfitCenterPlanComparisonOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"Oidc\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer func() {
+		// Drain the body to EOF before closing, so the underlying
+		// connection can be reused by the Transport regardless of the
+		// response status code. See https://github.com/ogen-go/ogen/issues/1670.
+		_, _ = io.Copy(io.Discard, body)
+		_ = body.Close()
+	}()
+
+	stage = "DecodeResponse"
+	result, err := decodeListProfitCenterPlanComparisonResponse(resp)
 	if err != nil {
 		return res, errors.Wrap(err, "decode response")
 	}
