@@ -27,19 +27,30 @@ func customerSetup(t *testing.T) env {
 	return customerSetupWith(t, func(*config.Config) {})
 }
 
+// customerPerms are what reading the customers a run took over takes
+// besides perms.
+var customerPerms = []string{"partner.supplier.read", "sales.customer_sales_data.read"}
+
+// customerConfig gives companies 1000 and 2000 the customer
+// reconciliation account 120000 and the configuration the price groups 01
+// and 02.
+func customerConfig(doc *config.Config) {
+	for _, code := range []string{"1000", "2000"} {
+		co := doc.Company(code)
+		co.ChartOfAccounts = append(co.ChartOfAccounts, config.Account{Number: "120000", Name: "Trade receivables", Type: config.Asset,
+			CustomerReconciliation: true})
+	}
+	doc.Pricing.PriceGroups = []config.PriceGroup{{Code: "01", Name: "Wholesale"}, {Code: "02", Name: "Retail"}}
+}
+
 // customerSetupWith is customerSetup with the configuration as configure
 // leaves it and the further permissions.
 func customerSetupWith(t *testing.T, configure func(*config.Config), more ...string) env {
 	t.Helper()
 	f := fixture.NewWith(t, nil, func(doc *config.Config) {
-		for _, code := range []string{"1000", "2000"} {
-			co := doc.Company(code)
-			co.ChartOfAccounts = append(co.ChartOfAccounts, config.Account{Number: "120000", Name: "Trade receivables", Type: config.Asset,
-				CustomerReconciliation: true})
-		}
-		doc.Pricing.PriceGroups = []config.PriceGroup{{Code: "01", Name: "Wholesale"}, {Code: "02", Name: "Retail"}}
+		customerConfig(doc)
 		configure(doc)
-	}, append(append(slices.Clone(perms), "partner.supplier.read", "sales.customer_sales_data.read"), more...)...)
+	}, append(append(slices.Clone(perms), customerPerms...), more...)...)
 	dir := t.TempDir()
 	f.API = apitest.NewWith(t, func(c *app.Config) { c.ExtractDir = dir })
 	return env{Env: f, dir: dir}

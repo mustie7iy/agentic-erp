@@ -27,6 +27,13 @@ var stockDay = time.Date(2026, 11, 19, 12, 0, 0, 0, time.UTC)
 // class 3100 without an initial entry account, on stockDay.
 func stockSetup(t *testing.T) env {
 	t.Helper()
+	return stockSetupWith(t, func(*config.Config) {})
+}
+
+// stockSetupWith is stockSetup with the configuration as configure leaves
+// it and the further permissions.
+func stockSetupWith(t *testing.T, configure func(*config.Config), more ...string) env {
+	t.Helper()
 	f := fixture.NewWith(t, nil, func(c *config.Config) {
 		de := c.Company("2000")
 		de.ChartOfAccounts = append(de.ChartOfAccounts, config.Account{Number: "150000", Name: "Inventory", Type: config.Asset},
@@ -34,8 +41,9 @@ func stockSetup(t *testing.T) env {
 			config.Account{Number: "517000", Name: "Price differences", Type: config.Expense})
 		de.AccountDetermination.Inventory = []config.InventoryAccounts{{ValuationClass: "3000", Stock: "150000", InitialEntry: "391000",
 			PriceDifference: "517000"}, {ValuationClass: "3100", Stock: "150000", PriceDifference: "517000"}}
-	}, append(slices.Clone(perms), "materials.material.read", "materials.material.write", "tenancy.org.read", "tenancy.org.manage",
-		"inventory.stock.read", "inventory.valuation.read")...)
+		configure(c)
+	}, append(append(slices.Clone(perms), "materials.material.read", "materials.material.write", "tenancy.org.read", "tenancy.org.manage",
+		"inventory.stock.read", "inventory.valuation.read"), more...)...)
 	dir := t.TempDir()
 	f.API = apitest.NewWith(t, func(c *app.Config) { c.ExtractDir, c.Now = dir, func() time.Time { return stockDay } })
 	return env{Env: f, dir: dir}
