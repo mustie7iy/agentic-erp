@@ -64,6 +64,25 @@ func (r refs) vendors() map[string]bool {
 	return out
 }
 
+// customers are the KUNNRs of the customers the references name, each
+// with the LIFNR of the vendor whose partner it is too, "" for none: a
+// customer that joined a supplier shares its partner (V235).
+func (r refs) customers() map[string]string {
+	vendorOf := map[uuid.UUID]string{}
+	for k, id := range r {
+		if lifnr, ok := strings.CutPrefix(k, "LFA1/"); ok {
+			vendorOf[id] = lifnr
+		}
+	}
+	out := map[string]string{}
+	for k, id := range r {
+		if kunnr, ok := strings.CutPrefix(k, "KNA1/"); ok {
+			out[kunnr] = vendorOf[id]
+		}
+	}
+	return out
+}
+
 // loader loads one run's extract through the application services.
 type loader struct {
 	e       *Endpoints

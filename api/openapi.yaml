@@ -43948,6 +43948,9 @@ paths:
         - request.rule_unevaluable
         - request.validation_failed
         - request.version_mismatch
+        - sales.customer_not_usable
+        - sales.customer_sales_data_exists
+        - sales.unknown_price_group
         - tenancy.invalid_parent
         - tenancy.invalid_region
         - tenancy.invalid_status

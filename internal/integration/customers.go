@@ -64,7 +64,9 @@ type customerPlan struct {
 	banks     map[string]sap.KNBK   // the account each customer loads with (sap.LoadedCustomerBanks)
 	bankCount map[string]int        // the accounts each customer has
 	mails     map[string]int        // e-mail addresses (ADR6) per central address
-	others    map[string][]string   // per customer, what it has that is not held: the warnings notHeld adds
+	// joinedBy is the customer whose data each vendor's supplier takes:
+	// one an earlier run joined (target.customers) or this plan's.
+	joinedBy  map[string]string
 	issues    []Issue
 	customers []sapCustomer
 }
@@ -81,12 +83,17 @@ func (cp *customerPlan) add(sev, table, key, format string, args ...any) {
 // does not hold.
 func customersOf(e *sap.Extract, t target) ([]sapCustomer, []Issue) {
 	cp := &customerPlan{e: e, t: t, addresses: addressesOf(e), vendors: map[string]sap.LFA1{}, sales: map[string]string{},
-		knb1: map[string][]sap.KNB1{}, knvv: map[string][]sap.KNVV{}, mails: map[string]int{}, others: map[string][]string{}}
+		knb1: map[string][]sap.KNB1{}, knvv: map[string][]sap.KNVV{}, mails: map[string]int{}, joinedBy: map[string]string{}}
 	for _, v := range e.LFA1 {
 		cp.vendors[v.LIFNR] = v
 	}
 	for _, r := range e.TVKO {
 		cp.sales[r.VKORG] = r.BUKRS
+	}
+	for kunnr, lifnr := range t.customers {
+		if lifnr != "" {
+			cp.joinedBy[lifnr] = kunnr
+		}
 	}
 	for _, r := range e.ADR6 {
 		cp.mails[r.ADDRNUMBER]++
@@ -181,14 +188,14 @@ func (cp *customerPlan) customer(r sap.KNA1) {
 		cp.add(SevWarning, "KNA1", r.KUNNR, "no company data left in the scope's company codes; not migrated")
 		return
 	}
-	c := sapCustomer{kunnr: r.KUNNR, sales: map[string]*string{}}
+	c := sapCustomer{kunnr: r.KUNNR, vendor: cp.supplierOf(r), sales: map[string]*string{}}
 	reasons := cp.companyData(r, companies, &c)
 	reasons = append(reasons, cp.salesData(r, companies, &c)...)
-	if strings.TrimSpace(r.NAME1) == "" {
-		reasons = append(reasons, "it has no name (KNA1-NAME1)")
+	if by := cp.joinedBy[c.vendor]; c.vendor != "" && by != "" && by != r.KUNNR {
+		reasons = append(reasons, fmt.Sprintf("vendor %s (KNA1-LIFNR) is customer %s's too, whose data its supplier takes", c.vendor, by))
 	}
-	if b, ok := cp.banks[r.KUNNR]; ok && b.BANKS == "CA" {
-		reasons = append(reasons, canadianProblems(b.BANKL, b.BANKN)...)
+	if _, earlier := cp.t.customers[r.KUNNR]; c.vendor == "" && !earlier {
+		reasons = append(reasons, cp.newPartnerProblems(r)...)
 	}
 	if len(reasons) > 0 {
 		cp.add(SevWarning, "KNA1", r.KUNNR, "held back: %s", strings.Join(reasons, "; "))
@@ -197,6 +204,36 @@ func (cp *customerPlan) customer(r sap.KNA1) {
 	cp.partnerOf(r, &c)
 	cp.notHeld(r, companies)
 	cp.customers = append(cp.customers, c)
+}
+
+// supplierOf is the vendor whose supplier the customer is or joins: the
+// one an earlier run joined it to; none when an earlier run loaded it as
+// a partner of its own; else the vendor KNA1-LIFNR names when the extract
+// or an earlier run holds it.
+func (cp *customerPlan) supplierOf(r sap.KNA1) string {
+	if lifnr, earlier := cp.t.customers[r.KUNNR]; earlier {
+		return lifnr
+	}
+	lifnr := strings.TrimSpace(r.LIFNR)
+	if _, inExtract := cp.vendors[lifnr]; lifnr != "" && (inExtract || cp.t.vendors[lifnr]) {
+		return lifnr
+	}
+	return ""
+}
+
+// newPartnerProblems are why the platform cannot create the partner a
+// customer of its own becomes: no name, or Canadian bank details it
+// cannot hold. A customer joining a supplier or loaded before takes
+// neither, so neither holds it back.
+func (cp *customerPlan) newPartnerProblems(r sap.KNA1) []string {
+	var reasons []string
+	if strings.TrimSpace(r.NAME1) == "" {
+		reasons = append(reasons, "it has no name (KNA1-NAME1)")
+	}
+	if b, ok := cp.banks[r.KUNNR]; ok && b.BANKS == "CA" {
+		reasons = append(reasons, canadianProblems(b.BANKL, b.BANKN)...)
+	}
+	return reasons
 }
 
 // companyData gives the customer its company data in each company code
@@ -239,6 +276,9 @@ func (cp *customerPlan) salesData(r sap.KNA1, companies []sap.KNB1, c *sapCustom
 			cp.add(SevWarning, "KNVV", key, "sales area data flagged for deletion in SAP (KNVV-LOEVM); not migrated")
 		case i < 0:
 			cp.add(SevWarning, "KNVV", key, "sales area of company %s, where the customer has no company data (KNB1); not migrated", cc)
+		case cp.vendors[c.vendor].SPERR == sap.Yes && c.vendor != "":
+			cp.add(SevWarning, "KNVV", key, "sales area of company %s: the customer joins the supplier of vendor %s, which SAP blocks (LFA1-SPERR), "+
+				"so it gets no sales data, which sales sets up for a customer it may sell to; set them up once the block is lifted", cc, c.vendor)
 		case c.companies[i].IsPostingBlocked:
 			cp.add(SevWarning, "KNVV", key, "sales area of company %s, where the customer is blocked for posting: it gets no sales data there, "+
 				"which sales sets up for a customer it may sell to; set them up once the block is lifted", cc)
@@ -268,19 +308,25 @@ func (cp *customerPlan) salesData(r sap.KNA1, companies []sap.KNB1, c *sapCustom
 	return reasons
 }
 
-// partnerOf decides what partner the customer is: the supplier of the
-// vendor KNA1-LIFNR names, when the extract or an earlier run holds it
-// (joinsSupplier), else a partner of its own (newCustomer).
+// partnerOf makes the customer the partner supplierOf decided: the
+// supplier of its vendor (joinsSupplier), or a partner of its own
+// (newCustomer), warning when KNA1-LIFNR names a vendor it does not join.
 func (cp *customerPlan) partnerOf(r sap.KNA1, c *sapCustomer) {
+	if c.vendor != "" {
+		cp.joinedBy[c.vendor] = r.KUNNR
+		_, inExtract := cp.vendors[c.vendor]
+		cp.joinsSupplier(r, inExtract)
+		return
+	}
 	if lifnr := strings.TrimSpace(r.LIFNR); lifnr != "" {
 		_, inExtract := cp.vendors[lifnr]
 		if inExtract || cp.t.vendors[lifnr] {
-			c.vendor = lifnr
-			cp.joinsSupplier(r, inExtract)
-			return
+			cp.add(SevWarning, "KNA1", r.KUNNR, "names vendor %s (KNA1-LIFNR), but an earlier run took the customer over as a partner of its own: "+
+				"it stays apart from the vendor's supplier", lifnr)
+		} else {
+			cp.add(SevWarning, "KNA1", r.KUNNR, "names vendor %s (KNA1-LIFNR), which neither the extract nor an earlier run holds: "+
+				"it loads as a partner of its own", lifnr)
 		}
-		cp.add(SevWarning, "KNA1", r.KUNNR, "names vendor %s (KNA1-LIFNR), which neither the extract nor an earlier run holds: "+
-			"it loads as a partner of its own", lifnr)
 	}
 	c.np = cp.newCustomer(r, c.codes)
 }

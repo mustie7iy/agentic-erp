@@ -577,13 +577,19 @@ file extract carries them; the OData source has no mapping for them yet.
   the customer role and the customer's company and sales data and keeps
   the supplier's general data, each value of the customer's it does not
   take a warning; the reference `KNA1/<KUNNR>` then names that partner.
+  One supplier takes one customer's data: a second customer naming the
+  vendor is held back. A customer an earlier run loaded as a partner of
+  its own stays so when a later run brings its vendor (a warning). Sales
+  data are not set up for a customer whose supplier SAP blocks
+  (LFA1-SPERR) or an earlier run blocked, since sales refuses them for a
+  partner that is not active; each is a warning.
 - **Refused, held back, left out.** A customer or row listed twice, a row
   of a customer not in KNA1 and sales area data of a sales organization
   TVKO does not assign refuse the run. A customer the platform cannot hold
   (a reconciliation account that is not a customer one, payment terms or a
   price group not configured, sales areas of one company naming different
-  price groups, no name, Canadian bank details without a valid bank key)
-  is held back, a warning giving every reason, and the rest load. One
+  price groups, and, for a new partner of its own, no name or Canadian
+  bank details without a valid bank key) is held back, a warning giving every reason, and the rest load. One
   flagged for deletion (KNA1-LOEVM), or whose company data all are
   (KNB1-LOEVM), is left out.
 - **Reported, not held.** Each value a loaded customer has that the

@@ -1304,19 +1304,19 @@ migrated_customers() {
   grep -q '"customers":3' "$WORK/migrate.out" || fail "the run did not create the three customers of their own"
   grep -q '"customers_of_suppliers":1' "$WORK/migrate.out" || fail "the run did not join Laurentian Paper's customer to its supplier"
   bluenose=$(jq -r '.KNA1[] | select(.NAME1 == "Bluenose Marine") | .KUNNR' "$WORK/data/extract.json")
-  say "Bluenose Marine's company data names the vendor reconciliation account 211000: it is refused with its reason,"
+  say "Bluenose Marine's company data names the vendor reconciliation account 211000: it is held back with its reason,"
   say "a quality warning, and the rest load. What the platform does not hold is reported against its record:"
   grep -E '\[warning\] (KNA1|KNB1|KNB5|KNVV|KNVP|KNVK|KNBK|ADR6) 00004' "$WORK/migrate.out" | cut -c1-200 | sed 's/^/   /'
   grep -q "\[warning\] KNA1 $bluenose: held back: reconciliation account 211000 is not a customer reconciliation account of company $CC" "$WORK/migrate.out" ||
-    fail "Bluenose Marine was not refused with its reason"
+    fail "Bluenose Marine was not held back with its reason"
   grep -E '  Customers' "$WORK/migrate.out" | sed 's/^/     /'
   as ruth
   say "Ruth reads Maple's customers: active at once, the natural person a person, Laurentian Paper with both roles:"
   api 200 '.items[] | "customer \(.number) \(.name), \(.kind), \(.roles | join(" and ")), \(.status)"' listBusinessPartners -p role=customer -p page_size=50
   expect "the migrated customers" "$(field '[.items[] | "\(.name) \(.kind) \(.roles | sort | join("+")) \(.status)"] | sort | join(", ")')" \
     "Fundy Retail organization customer active, Hudson Outfitters organization customer active, Laurentian Paper organization customer+supplier active, Élise Tremblay person customer active"
-  say "Hudson Outfitters is blocked for posting in SAP's company code, so it is here, and it has no sales data, which"
-  say "sales sets up only for a customer it may sell to; the others have theirs, without a price group, as in SAP:"
+  say "Hudson Outfitters came over blocked for posting, as SAP blocks it in the company code, and without sales data,"
+  say "which sales sets up only for a customer it may sell to; the others have theirs, without a price group, as in SAP:"
   api 200 '.items[] | "sales data of \(.customer_name) in \(.company_code): price group \(.price_group // "none")"' listCustomerSalesData -p "legal_entity_id=$LE"
   expect "the customers with sales data" "$(field '[.items[].customer_name] | sort | join(", ")')" "Fundy Retail, Laurentian Paper, Élise Tremblay"
   say "The delta run took the same customers again and changed nothing: no customer created, joined or extended."

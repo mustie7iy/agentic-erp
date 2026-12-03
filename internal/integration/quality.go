@@ -92,6 +92,10 @@ type target struct {
 	// too (KNA1-LIFNR) as it joins one of the extract's.
 	priceGroups map[string]bool
 	vendors     map[string]bool
+	// customers are the customers earlier runs loaded, each with the
+	// vendor whose supplier it joined, "" for a partner of its own
+	// (refs.customers, V235).
+	customers map[string]string
 	// classes are each company code's valuation classes with their
 	// accounts (companies[].account_determination.inventory), which a
 	// migrated valuation's BKLAS must name (stock.go).

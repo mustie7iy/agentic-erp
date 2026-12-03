@@ -568,7 +568,7 @@ func (e *Endpoints) load(ctx context.Context, tx pgx.Tx, p reqctx.Principal, r R
 	if err != nil {
 		return operations.Operation{}, err
 	}
-	t.migrated, t.vendors = existing.materials(), existing.vendors()
+	t.migrated, t.vendors, t.customers = existing.materials(), existing.vendors(), existing.customers()
 	if t.posted, err = e.postedCurrencies(ctx, ext, existing); err != nil {
 		return operations.Operation{}, err
 	}
@@ -634,7 +634,7 @@ func (e *Endpoints) reconcileRun(ctx context.Context, tx pgx.Tx, p reqctx.Princi
 	if err != nil {
 		return operations.Operation{}, err
 	}
-	t.migrated, t.vendors = existing.materials(), existing.vendors()
+	t.migrated, t.vendors, t.customers = existing.materials(), existing.vendors(), existing.customers()
 	rec, err := e.reconcile(ctx, ext, t, existing)
 	if err != nil {
 		return operations.Operation{}, err

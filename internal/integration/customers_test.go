@@ -473,3 +473,108 @@ func TestCustomerDatabaseFailures(t *testing.T) {
 	e.act(t, more, "start")
 	call("reconcile", h.ReconcileRun, more)
 }
+
+// TestMigratedCustomerBeforeItsVendor: a customer an earlier run loaded
+// as a partner of its own, because the vendor KNA1-LIFNR names was out of
+// that run's scope, stays that partner when a later run loads the vendor:
+// the run warns, and both companies reconcile (V235).
+func TestMigratedCustomerBeforeItsVendor(t *testing.T) {
+	e := customerSetup(t)
+	x := tiny()
+	x.EKKO, x.EKPO, x.MSEG, x.RBKP, x.RSEG, x.ACDOCA = nil, nil, nil, nil, nil, nil
+	x.T001 = append(x.T001, sap.T001{BUKRS: "1000", BUTXT: "Acme Corp US", WAERS: "USD", LAND1: "US"})
+	x.SKB1 = append(x.SKB1, sap.SKB1{BUKRS: "1000", SAKNR: "0000211000", MITKZ: "K"},
+		sap.SKB1{BUKRS: "2000", SAKNR: "0000120000", TXT50: "Receivables", XBILK: "X", MITKZ: "D"})
+	x.LFB1[0].BUKRS = "1000"
+	x.KNA1 = []sap.KNA1{{KUNNR: "0000800001", NAME1: "Early GmbH", LAND1: "DE", LIFNR: "0000000001"}}
+	x.KNB1 = []sap.KNB1{{KUNNR: "0000800001", BUKRS: "2000", AKONT: "0000120000", ZTERM: "NT30"}}
+	write(t, e.dir, "x.json", x)
+	conn := e.connector(t, "x.json")
+	_, got := e.act(t, e.run(t, conn, "documents", false, e.DE.String()), "start")
+	expectFields(t, "first run", report(got)["loaded"].(map[string]any), map[string]any{"customers": 1.0, "suppliers": nil})
+	_, got = e.act(t, e.run(t, conn, "documents", false, e.DE.String(), e.US.String()), "start")
+	if got["status"] != "loaded" {
+		t.Fatalf("second run: got %v (%v %v), want loaded", got["status"], quality(got), loadIssues(got))
+	}
+	want := "warning KNA1 0000800001: names vendor 0000000001 (KNA1-LIFNR), but an earlier run took the customer over as a partner of its own"
+	if q := quality(got); !strings.Contains(q, want) {
+		t.Errorf("quality: got\n%s\nwant it to hold %s", q, want)
+	}
+	expectFields(t, "second run", report(got)["loaded"].(map[string]any), map[string]any{"customers_of_suppliers": nil, "suppliers": 1.0})
+	_, got = e.act(t, got, "reconcile")
+	if got["status"] != "reconciled" {
+		t.Errorf("reconciled: got %v (%v %v)", got["status"], report(got)["diffs"], report(got)["issues"])
+	}
+}
+
+// blockedVendor is tiny's vendor alone, blocked in SAP (LFA1-SPERR), with
+// company 2000's customer reconciliation account.
+func blockedVendor() *sap.Extract {
+	x := tiny()
+	x.EKKO, x.EKPO, x.MSEG, x.RBKP, x.RSEG, x.ACDOCA = nil, nil, nil, nil, nil, nil
+	x.LFA1[0].SPERR = sap.Yes
+	x.SKB1 = append(x.SKB1, sap.SKB1{BUKRS: "2000", SAKNR: "0000120000", TXT50: "Receivables", XBILK: "X", MITKZ: "D"})
+	return x
+}
+
+// TestMigratedCustomerOfABlockedSupplier: a customer joining a supplier
+// SAP blocks gets its company data and no sales data, a warning saying
+// why, whether the extract carries the vendor's block or an earlier run
+// blocked the supplier and the extract no longer has the vendor; a second
+// customer naming the vendor is held back (V235).
+func TestMigratedCustomerOfABlockedSupplier(t *testing.T) {
+	for name, vendorInExtract := range map[string]bool{"in the extract": true, "blocked by an earlier run": false} {
+		t.Run(name, func(t *testing.T) {
+			e := customerSetup(t).in(t)
+			write(t, e.dir, "vendor.json", blockedVendor())
+			e.act(t, e.run(t, e.connector(t, "vendor.json"), "documents", false, e.DE.String()), "start")
+			x := blockedVendor()
+			if !vendorInExtract {
+				x.LFA1, x.LFB1, x.LFBK = nil, nil, nil
+			}
+			for _, k := range []string{"0000900001", "0000900002"} {
+				x.KNA1 = append(x.KNA1, sap.KNA1{KUNNR: k, NAME1: "Tiny GmbH", LAND1: "DE", LIFNR: "0000000001"})
+				x.KNB1 = append(x.KNB1, sap.KNB1{KUNNR: k, BUKRS: "2000", AKONT: "0000120000", ZTERM: "NT30"})
+				x.KNVV = append(x.KNVV, sap.KNVV{KUNNR: k, VKORG: "2000", VTWEG: "10", SPART: "00"})
+			}
+			x.TVKO = []sap.TVKO{{VKORG: "2000", BUKRS: "2000"}}
+			write(t, e.dir, "customer.json", x)
+			_, got := e.act(t, e.run(t, e.connector(t, "customer.json"), "documents", false, e.DE.String()), "start")
+			if got["status"] != "loaded" {
+				t.Fatalf("status: got %v (%v %v), want loaded", got["status"], quality(got), loadIssues(got))
+			}
+			expectFields(t, "loaded", report(got)["loaded"].(map[string]any), map[string]any{"customers_of_suppliers": 1.0})
+			found := quality(got) + "\n" + strings.Join(loadIssues(got), "\n")
+			for _, want := range []string{"KNA1 0000900002: held back: vendor 0000000001 (KNA1-LIFNR) is customer 0000900001's too",
+				map[bool]string{true: "KNVV 0000900001/2000/10/00: sales area of company 2000: the customer joins the supplier of vendor 0000000001, which SAP blocks",
+					false: "KNVV 0000900001/2000: no sales data in company 2000: the customer's partner is blocked"}[vendorInExtract]} {
+				if !strings.Contains(found, want) {
+					t.Errorf("findings: got\n%s\nwant them to hold %s", found, want)
+				}
+			}
+			tinyGmbH := e.partnerByName(t, "Tiny GmbH")
+			if got := e.salesData(t, tinyGmbH["id"].(string)); got != "" {
+				t.Errorf("sales data: got %q, want none", got)
+			}
+		})
+	}
+}
+
+// TestMigratedCustomerOfARefusedSupplier: a customer naming a vendor whose
+// supplier the load refuses is not loaded either, and the run fails for
+// the supplier's refusal alone (V235).
+func TestMigratedCustomerOfARefusedSupplier(t *testing.T) {
+	e := customerSetup(t)
+	x := blockedVendor()
+	x.LFA1[0].SPERR, x.LFA1[0].LAND1 = "", "ZZ"
+	x.KNA1 = []sap.KNA1{{KUNNR: "0000900001", NAME1: "Tiny GmbH", LAND1: "DE", LIFNR: "0000000001"}}
+	x.KNB1 = []sap.KNB1{{KUNNR: "0000900001", BUKRS: "2000", AKONT: "0000120000", ZTERM: "NT30"}}
+	write(t, e.dir, "x.json", x)
+	_, got := e.act(t, e.run(t, e.connector(t, "x.json"), "documents", false, e.DE.String()), "start")
+	if got["status"] != "failed" {
+		t.Fatalf("status: got %v, want failed", got["status"])
+	}
+	if load := strings.Join(loadIssues(got), "\n"); !strings.HasPrefix(load, "LFA1 0000000001: ") || strings.Contains(load, "KNA1") {
+		t.Errorf("load refusals: got\n%s\nwant the supplier's alone", load)
+	}
+}

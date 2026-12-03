@@ -2,6 +2,7 @@ package integration
 
 import (
 	"context"
+	"fmt"
 	"slices"
 
 	"github.com/google/uuid"
@@ -34,9 +35,10 @@ func (l *loader) customers(ctx context.Context) error {
 			err = l.extendCustomer(ctx, c, loaded, reason, false)
 		case c.vendor != "" && joins:
 			err = l.extendCustomer(ctx, c, supplier, reason, true)
+		case c.vendor != "":
+			// The suppliers' step refused the vendor, which fails the run;
+			// the customer has no partner of its own to load as.
 		default:
-			// A vendor the plan joins is the extract's, which the suppliers'
-			// step loaded, or an earlier run's: joins holds for it.
 			err = l.createCustomer(ctx, c, reason)
 		}
 		if err != nil {
@@ -118,6 +120,14 @@ func (l *loader) customerGaps(ctx context.Context, c sapCustomer, id uuid.UUID) 
 			missing = append(missing, c.companies[i])
 		}
 		if _, planned := c.sales[code]; !planned {
+			continue
+		}
+		if cu.Status != "" && cu.Status != "active" {
+			// Sales refuses sales data for a partner that is not active: a
+			// supplier an earlier run blocked, which this extract does not
+			// carry to say so (customersOf plans none for one it does).
+			l.issues = append(l.issues, Issue{Severity: SevWarning, Table: "KNVV", Key: c.kunnr + "/" + code, Message: fmt.Sprintf(
+				"no sales data in company %s: the customer's partner is %s, and sales sets up sales data for a customer it may sell to", code, cu.Status)})
 			continue
 		}
 		groups, err := l.e.Sales.Groups(ctx, le, []uuid.UUID{id})

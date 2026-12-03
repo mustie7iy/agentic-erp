@@ -1773,7 +1773,12 @@ shows all of it. docs/migration.md §Customers has the mapping.
   posting, so such a customer gets none and the run says so.
 - **One partner with two roles** (follows what exists: T74a's partner
   holds both roles): the supplier keeps its general data; the
-  customer's differing values are warnings.
+  customer's differing values are warnings. Decided by default: one
+  supplier takes one customer's data (a second customer naming the
+  vendor is held back); a customer an earlier run loaded as a partner of
+  its own stays so when its vendor arrives later (no merge of partners);
+  a customer of a supplier SAP or an earlier run blocks gets no sales
+  data, which sales refuses for a partner that is not active.
 - **Held back, not refused** (as the material master, S2o): validation
   failures of one customer are warnings and the rest load; malformed
   extracts (duplicates, orphan rows) refuse the run as for vendors; a
