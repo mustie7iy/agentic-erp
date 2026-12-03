@@ -24,9 +24,11 @@ const module = "github.com/mustie7iy/agentic-erp/internal/"
 var shared = map[string]bool{"money": true, "tax": true}
 
 // platformUsers are the platform packages allowed to import contexts: only
-// test support that builds a configured tenant. Every other platform
-// package serves the contexts and imports none of them.
-var platformUsers = map[string]bool{"platform/fixture": true}
+// test support that builds a configured tenant, and the try-out's sign-in
+// stand-in, which makes the directory's schema as development does
+// (directory.Open). Every other platform package serves the contexts and
+// imports none of them.
+var platformUsers = map[string]bool{"platform/fixture": true, "platform/authn/authntest/signinstub": true}
 
 // compositionRoot is the package that wires every context's handlers into
 // the API and their ports together, and so, like a command, may import any
@@ -44,6 +46,7 @@ var testSupport = map[string]bool{
 	"platform/sftpclient/sftptest/sftpstub":    true, // the walkthrough's stand-in SFTP server, built from the test double
 	"platform/natsbus/natstest/natsstub":       true, // the walkthrough's event bus, the tests' embedded JetStream
 	"platform/webhook/webhooktest/webhookstub": true, // the walkthrough's webhook subscriber
+	"platform/authn/authntest/signinstub":      true, // the try-out's sign-in service, built from the tests' identity provider
 	"platform/secrets/vaulttest":               true, "platform/workflow/workflowtest": true,
 	"llm/llmtest": true, "nfr": true,
 	"einvoicing/einvoicetest":              true, // the e-invoicing provider's stand-in (ADR-0061 §3)
@@ -273,7 +276,7 @@ func TestImportRules(t *testing.T) {
 			case from == to, strings.HasPrefix(to, "platform/"), shared[to]:
 			case strings.HasPrefix(from, "cmd/"), pkg == compositionRoot: // a command and the composition root wire contexts together
 			case strings.HasPrefix(from, "platform/"):
-				if !platformUsers[from] {
+				if !platformUsers[from] && !platformUsers[pkg] {
 					t.Errorf("%s imports %s: a platform package may not depend on a context", pkg, dep)
 				}
 			case leaves[to]:

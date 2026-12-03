@@ -26,6 +26,8 @@
 # says none failed only when every step of the story ran.
 #
 #   WALKTHROUGH_PAUSE=1   wait for Enter after each step
+#   WALKTHROUGH_PAUSE_AT  wait for Enter after these steps alone (function names,
+#                         space-separated: scripts/try-it.sh's tour stops)
 #   WALKTHROUGH_API_ADDR, WALKTHROUGH_ADMIN_ADDR   listeners (127.0.0.1:18080, 127.0.0.1:19090)
 #   WALKTHROUGH_MODEL_ADDR   the model stand-in's listener (127.0.0.1:18081)
 #   WALKTHROUGH_SFTP_ADDR    the treasury system's SFTP stand-in's listener (127.0.0.1:18022)
@@ -37,6 +39,9 @@
 #   WALKTHROUGH_DIR       work directory (default: a temporary one, removed after)
 #   WALKTHROUGH_BIN       directory with erp and erp-server already built (default: build them)
 #   WALKTHROUGH_KEEP=1    keep the server running at the end, to look around with erp call
+#   WALKTHROUGH_THEN      with WALKTHROUGH_KEEP=1, a command started once the story has
+#                         ended, given the tenant's id, and stopped with the server
+#                         (scripts/try-it.sh's web workspace)
 #   WALKTHROUGH_UNTIL     stop after this step (its function name, e.g. step_migrate);
 #                         the summary says how many of the story's steps ran
 #
@@ -70,6 +75,7 @@ PROVIDER_ADDR="${WALKTHROUGH_PROVIDER_ADDR:-127.0.0.1:18444}"
 WMS_ADDR="${WALKTHROUGH_WMS_ADDR:-127.0.0.1:18445}"
 VAULT_ADDR="${WALKTHROUGH_VAULT_ADDR:-127.0.0.1:18200}"
 PAUSE="${WALKTHROUGH_PAUSE:-0}"
+PAUSE_AT="${WALKTHROUGH_PAUSE_AT:-}"
 # shellcheck source=walkthrough/dates.sh
 . "$ROOT/scripts/walkthrough/dates.sh"
 # shellcheck source=lib/on-exit.sh
@@ -112,8 +118,13 @@ HOOK_PID=''
 PROVIDER_PID=''
 WMS_PID=''
 VAULT_PID=''
+THEN_PID=''
 
 cleanup() {
+  if [ -n "$THEN_PID" ]; then
+    kill "$THEN_PID" 2>/dev/null || true # it may have exited already: then there is nothing to stop
+    wait "$THEN_PID" 2>/dev/null || true # its exit status after a kill says nothing about the walkthrough
+  fi
   if [ -n "$MODEL_PID" ]; then
     kill "$MODEL_PID" 2>/dev/null || true # it may have exited already: then there is nothing to stop
     wait "$MODEL_PID" 2>/dev/null || true # its exit status after a kill says nothing about the walkthrough
@@ -217,7 +228,7 @@ skipped() {
 }
 
 pause() {
-  if [ "$PAUSE" = 1 ]; then
+  if [ "$PAUSE" = 1 ] || [[ " $PAUSE_AT " == *" $CURRENT "* ]]; then
     read -r -p "   (Enter for the next step) " _ </dev/tty
   fi
 }
@@ -23376,6 +23387,10 @@ main() {
     say "  export ERP_API_URL=$ERP_API_URL ERP_ADMIN_URL=$ERP_ADMIN_URL"
     say "  export ERP_TOKEN=\$(cat $WORK/tokens/carla)   # or ada, ben, alex, priya, sam, tom, tara"
     say "  $ERP call listSupplierInvoices"
+    if [ -n "${WALKTHROUGH_THEN:-}" ]; then
+      "$WALKTHROUGH_THEN" "$TENANT" &
+      THEN_PID=$!
+    fi
     wait "$SERVER_PID" || true # the server killed: the run ends as its summary did; Ctrl-C ends it non-zero after cleanup
   fi
 }

@@ -1,0 +1,210 @@
+# Try it: a guided tour of the product
+
+This guide is for the product owner. It shows the product working on your
+own Mac: a realistic company, **Maple Industries Canada**, moves off SAP,
+and its staff buy, pay, bank, sell, chase customers, report and close the
+month. You then sign in to the web workspace in your browser as one of
+its people and look at the result.
+
+## Before you start (once)
+
+Someone on the team sets these up once on your Mac:
+
+- Docker Desktop running, and the database started: `make db-up`
+- Homebrew's bash, Go, jq and curl installed (`brew install bash go jq`)
+
+## Start and stop
+
+Open Terminal in the project folder and type:
+
+```
+make try-it
+```
+
+First it prepares everything (a few minutes the first time). Then it tells
+the company's story: every step is done for real by the product, as the
+person named, and the system's answer is shown. This takes half an hour to
+over an hour, depending on how busy the Mac is. The story's text is
+also kept in a file, so you can read it later (part 2 below).
+
+When the story has ended, the window shows:
+
+```
+━━ The web workspace is open
+   In your browser, open   https://127.0.0.1:39192/login/maple
+```
+
+Leave that window open while you look around. To stop, press **Ctrl-C** in
+it, or type `scripts/try-it.sh stop` in another Terminal window.
+`scripts/try-it.sh status` says whether it runs. Each `make try-it` starts
+afresh with a new copy of the company; `scripts/try-it.sh reset` deletes
+the try-out's data.
+
+## Part 1: the screens (about ten stops)
+
+### 1. Sign in as Carla Controller
+
+Open `https://127.0.0.1:39192/login/maple`. The browser first warns that
+the connection is not private: the certificate was made on your Mac for
+this try-out, and no outside authority vouches for it. Continue anyway
+(Chrome: **Advanced**, then **Proceed to 127.0.0.1**; Safari: **Show
+Details**, then **visit this website**).
+
+You arrive at a page titled **Sign in to the try-out**. It stands in for
+your company's sign-in service (Microsoft, Okta, Google and the like):
+choose **Carla Controller**. You land in the workspace, signed in as Carla.
+
+### 2. Home
+
+**What it shows:** Carla's companies (Maple Industries Canada and the
+others the story set up), and the one job still planned for the
+workspace. The links along the top are the screens: Approvals inbox,
+Invoices, Bank, Payment runs, Manual journal entries, Period close,
+Reports.
+
+Most screens list every company at once; pick **Maple Industries
+Canada** in the **Company** filter and click **Apply the filters** to see
+the story's main company alone.
+
+### 3. Approvals inbox
+
+Click **Approvals inbox**. **To decide** is empty: the story decided
+everything. Click **All requests**. **What it shows:** every approval
+request of the story, newest first: what was asked (a purchase order's
+release, a configuration change, a payment run), by whom, for how much,
+and its status. Open one to see its steps and who decided each.
+
+### 4. Manual journal entries and the journal
+
+Click **Manual journal entries**. **What it shows:** entries parked
+before posting, by status, including the close agent's proposals, which a
+person must post. **Browse the journal of posted entries** lists what was
+posted, latest first; open an entry to see its lines.
+
+### 5. Trial balance
+
+Click **Reports**, then **Trial balance**; choose Maple Industries Canada
+and apply. **What it shows:** each account's debits and credits by
+period, in the transaction currency and in Canadian dollars. Click an
+account to see the entries behind it; **Download as CSV** gives the same
+for Excel.
+
+### 6. Supplier open items and GR/IR
+
+In **Reports**: **Supplier open items** lists what Maple owes its
+suppliers; **GR/IR positions** shows goods received not yet invoiced and
+invoices for goods not yet received.
+
+### 7. Period close
+
+Click **Period close**, choose Maple Industries Canada and the year.
+**What it shows:** the posting periods, which are closed and by whom, the
+checks to run before closing, and the foreign-currency revaluation.
+
+Then **Sign out** (top right) and sign in again as the next person.
+
+### 8. Supplier invoices, as Alex Payables
+
+Sign in as **Alex Payables** and click **Invoices**. **What it shows:**
+the story's supplier invoices, latest first: posted, cancelled (the
+duplicate that charged twenty chairs for ten delivered) and reversed.
+Open one to see its lines, its match with the order and the goods
+receipt, and, for the scanned one, the scan beside it. **Capture an
+invoice from its document** is where Alex uploads the next one.
+
+### 9. Payment runs, as Tom Treasurer
+
+Sign in as **Tom Treasurer** and click **Payment runs**. **What it
+shows:** the story's runs for Maple Industries Canada: two released (one
+of CAD 180,108.81, which needed two approvals besides Tom's) and two
+rejected. Open a run to see its payments by supplier, bank accounts shown
+by their last four characters only, and the bank file it produced.
+
+### 10. The bank
+
+Still as Tom, click **Bank**. **What it shows:** the house banks, their
+imported statements line by line and what each line was matched to, and
+each bank's reconciliation with its account in the ledger.
+
+## Part 2: the story in the terminal
+
+Everything the screens show was made by the story. To read it, open the
+file named at the start (`…/erp-try-it/story.log`) or scroll up in the
+Terminal window. Each step starts with a line beginning `━━ Step`; plain
+sentences tell what happens; `(as Carla Controller)` says who acts;
+indented lines are the system's answers; `refused:` is the system saying
+no, with the reason; each step ends with "passed", or "skipped" with the
+reason when that part is not built yet. Lines starting with `$ erp call`
+are the exact requests sent; you can skip them. To watch it live instead,
+start with `TRY_IT_PAUSE=tour make try-it`: it then waits for **Enter** at
+each of these steps.
+
+1. **Step 1, a company brought over from SAP.** SAP does not say the time
+   zone, so the first draft is refused; with it, the company is set up and
+   its people get their roles.
+2. **Step 4, a purchase.** Ben cannot approve his own request, Priya does;
+   a price above the approved one needs a release; the chairs arrive.
+3. **Step 5, an invoice exception.** The same invoice sent twice under two
+   numbers: the second is refused (twenty chairs invoiced, ten received).
+4. **Step 7, a payment run.** Above CAD 4,000 it needs two people besides
+   Tom: Tara asks Fiona for a second approval, then releases it.
+5. **Step 8, the bank statement.** A missing earlier statement is noticed;
+   payments are matched to the statement lines, large ones wait for Carla.
+6. **Step 14, reports.** Trial balance, a drill-down, revenue by year,
+   expenses by month as an Excel workbook.
+7. **Step 18, a scanned invoice** read into a draft invoice.
+8. **Step 57, dunning.** A dunning run proposes a notice for a late
+   customer; nothing is sent until it is confirmed.
+9. **Step 63, a customer order** delivered in two shipments; delivering
+   more than ordered is refused.
+10. **The final step, the close.** The checklist, the checks the system
+    runs, and Carla's sign-off.
+
+At the end the story lists every step, passed or skipped.
+
+## What has a screen, and what you cannot see in the browser yet
+
+The web workspace covers finance work. These have screens:
+
+- **Approvals**: requests waiting for a decision, and their history
+- **Supplier invoices**: list, detail, edit, scanned-invoice capture,
+  down payments
+- **Payment runs**: propose, approve and release, payments, bank files
+- **Bank**: statements, matching lines to payments, reconciliation
+- **Journal**: posted and parked entries, new entries (also from a file)
+- **Close**: periods, close checks, foreign-currency revaluation
+- **Reports**: trial balance, supplier open items, GR/IR, ledger
+  reconciliation (each also as a download), a document's audit history
+
+These are built and work, as the story shows, but have **no screen yet**
+(they are used through the system's interface, by other systems and by
+the story):
+
+- Purchasing: requests, orders, goods receipts, requests for quotation,
+  supplier catalogs
+- Sales: quotations, sales orders, deliveries, billing, returns, credit
+  memos, price lists, scheduling agreements
+- Customers: customer invoices, incoming payments, dunning, collections,
+  disputes, credit limits
+- Stock and supply chain: materials, stock movements, counts, batches and
+  serial numbers, material requirements planning, warehouse and transport
+- Fixed assets and leases; cash management and liquidity forecasts
+- Tax returns and e-invoicing; consolidation and year-end
+- Cost centers, internal orders, profitability, planning
+- Controls, access reviews, risks, retention and privacy
+- The AI agents and natural-language questions
+- Setting the company up, its people and their roles
+
+## What is different from the real thing
+
+- **Signing in.** A real company signs in through its own sign-in service.
+  Here a stand-in on your Mac plays that part, and lets you choose who you
+  are without a password. It is registered for the try-out's company the
+  same way a company's real service is, and it is reachable from this Mac
+  only. It is a tool of the try-out and the tests; it is never part of
+  what is delivered.
+- **The certificate warning.** A real workspace has a certificate from a
+  public authority; here one is made on your Mac, so the browser warns.
+- **Outside systems** (the bank, the e-invoicing service, the warehouse
+  system, the reading assistant) are stand-ins on your Mac too: nothing
+  leaves it.
