@@ -2485,6 +2485,16 @@ the reference (from memory, for the specialist).
   the backlog (T91c), which read the order again on the
   SalesOrderChanged the withdrawal publishes; `valueOf` stays on
   `money.Share` (`TestOpenOrdersAfterAWithdrawnRejection`).
+- **Personal data (batch 110S integration).** The withdrawer's name as
+  named then, `sales_order_item.rejection_withdrawn_by_name`, is an entry
+  of the personal data inventory (ADR-0079 §9, `internal/records`),
+  counted for the principal it names (`rejection_withdrawn_by`), as an
+  order's canceller's and credit releaser's are; records'
+  `TestInventoryCoversTheDatabase` refused the batch's ship gate without
+  it, and `TestPersonalDataSubjectOfSalesNames` counts it. No deletion
+  run blanks a principal's name (T100c blanks business partners'), so it
+  stays with the item. The withdrawal's reason is free text kept with the
+  item, as the rejection's is, and is no entry.
 
 ### T78a2 A quotation revised while it is open (migration 000551)
 
@@ -2577,3 +2587,10 @@ once answered.
   in 000551), so a consumer of the revisions list needs no call per
   revision (review:batch110, round 1). A revision's items and an order's
   change entries are built by the same record helpers (`items.go`).
+- **Personal data (batch 110S integration).** `created_by_name` is an
+  entry of the personal data inventory (ADR-0079 §9, `internal/records`),
+  counted for the principal it names (`created_by`), as the order's names
+  are (`TestPersonalDataSubjectOfSalesNames`); no deletion run blanks a
+  principal's name, so it stays with the revision, which never changes.
+  A revision's items hold numbers, quantities and amounts, no name, and
+  its reason is free text, as an order change's is: neither is an entry.

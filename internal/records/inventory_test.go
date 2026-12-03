@@ -237,6 +237,63 @@ func TestPersonalDataSubject(t *testing.T) {
 	e.As(reader).Problem(403, "records.all_companies_required", "GET", "/v1/personal-data-inventory/subjects/principal/"+reader.ID.String(), "", "")
 }
 
+// salesNames are a sales order item whose rest's rejection was withdrawn
+// and a revision of a quotation with the order's id, each naming the
+// principal ($3) by id and name, written as the owner with the triggers
+// and foreign keys off: the orders and quotations they belong to are
+// sales' to make, not these tests'.
+var salesNames = []string{
+	`SET LOCAL session_replication_role = replica`,
+	`INSERT INTO sales.sales_order (tenant_id, id, document_number, legal_entity_id, customer_id, order_date, currency, payment_term_code,
+		net_amount, status, created_by, updated_by)
+		VALUES ($1, $2, 'SO1', gen_random_uuid(), gen_random_uuid(), '2026-03-12', 'EUR', 'NT30', 100, 'confirmed', $3, $3)`,
+	`INSERT INTO sales.sales_order_item (tenant_id, sales_order_id, item_no, description, quantity, uom_code, unit_price, price_unit,
+		net_amount, account_id, rejected_in_change, rejected_quantity, rejection_reason_code, rejection_reason, rejection_withdrawn_in_change,
+		rejection_withdrawn_at, rejection_withdrawn_by, rejection_withdrawn_by_name, rejection_withdrawal_reason)
+		VALUES ($1, $2, 1, 'Bracket', 5, 'EA', 100, 1, 100, gen_random_uuid(), 1, 2, 'LATE', 'Late', 2, now(), $3, 'Ada Admin', 'Customer waits')`,
+	`INSERT INTO sales.quotation_revision (tenant_id, id, quotation_id, revision, quotation_version, net_amount_before, net_amount_after,
+		valid_until_before, valid_until_after, items, created_by, created_by_name)
+		VALUES ($1, gen_random_uuid(), $2, 2, 2, 100, 120, '2026-04-01', '2026-04-15', '[]', $3, 'Ada Admin')`,
+}
+
+// TestPersonalDataSubjectOfSalesNames: the person who withdrew the
+// rejection of an order item's rest (T78g) and who revised a quotation
+// (T78a2) has both names counted for them, by the principal each
+// column's row names (batch 110S).
+func TestPersonalDataSubjectOfSalesNames(t *testing.T) {
+	e := setup(t, nil, "records.privacy.read")
+	ctx := context.Background()
+	c, err := pgx.Connect(ctx, pgtest.URL(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = c.Close(ctx) }() // the writes are committed or have failed; closing loses nothing
+	tx, err := c.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	order := uuid.Must(uuid.NewV7())
+	for _, sql := range salesNames {
+		var args []any
+		if strings.Contains(sql, "$1") {
+			args = []any{e.Tenant.ID, order, e.Tenant.Human.ID}
+		}
+		if _, err := tx.Exec(ctx, sql, args...); err != nil {
+			t.Fatalf("%v\n%s", err, sql)
+		}
+	}
+	if err := tx.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	me, _ := e.Must(200, "GET", "/v1/personal-data-inventory/subjects/principal/"+e.Tenant.Human.ID.String(), "", "")
+	s := subjectRows(me)
+	for _, want := range []string{"quotation_revision.created_by_name 1", "sales_order_item.rejection_withdrawn_by_name 1"} {
+		if !strings.Contains(s, want) {
+			t.Errorf("the person: got %s, want %s", s, want)
+		}
+	}
+}
+
 // entriesOf is how many entries name the kind of subject.
 func entriesOf(kind string) int {
 	n := 0
