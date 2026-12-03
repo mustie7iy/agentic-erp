@@ -385,25 +385,29 @@ type CostAccount struct {
 	PrimaryCost bool
 	Secondary   bool
 	Active      bool
+	// Revenue is a revenue element's: a cycle's receivers may share by
+	// their revenue on it (T60s).
+	Revenue bool
 }
 
 // CostAccounts reads the accounts with the ids that are set up in the
 // legal entity, keyed by id (ADR-0064 §5, T60f, T60g): a run charges the
 // sender's costs on primary cost accounts alone, in account number
-// order, and an assessment cycle names a secondary cost element of its
-// company. An id that is no account of the legal entity has no entry.
+// order, an assessment cycle names a secondary cost element of its
+// company, and a cycle by actual values primary cost or revenue accounts
+// (T60s). An id that is no account of the legal entity has no entry.
 func (AssignmentBalances) CostAccounts(ctx context.Context, legalEntity uuid.UUID, ids []uuid.UUID) (map[uuid.UUID]CostAccount, error) {
 	tx, _, err := reqctx.Request(ctx)
 	if err != nil {
 		return nil, err
 	}
-	rows, _ := tx.Query(ctx, `SELECT a.id, a.number, a.cost_element = $3, a.cost_element = $4, a.status = 'active'
+	rows, _ := tx.Query(ctx, `SELECT a.id, a.number, a.cost_element = $3, a.cost_element = $4, a.status = 'active', a.cost_element = $5
 		FROM ledger.gl_account a JOIN ledger.company_account ca ON ca.tenant_id = a.tenant_id AND ca.account_id = a.id AND ca.legal_entity_id = $2
-		WHERE a.id = ANY($1)`, ids, legalEntity, config.CostElementPrimaryCost, config.CostElementSecondary)
+		WHERE a.id = ANY($1)`, ids, legalEntity, config.CostElementPrimaryCost, config.CostElementSecondary, config.CostElementRevenue)
 	out := map[uuid.UUID]CostAccount{}
 	var id uuid.UUID
 	var a CostAccount
-	_, err = pgx.ForEachRow(rows, []any{&id, &a.Number, &a.PrimaryCost, &a.Secondary, &a.Active}, func() error { out[id] = a; return nil })
+	_, err = pgx.ForEachRow(rows, []any{&id, &a.Number, &a.PrimaryCost, &a.Secondary, &a.Active, &a.Revenue}, func() error { out[id] = a; return nil })
 	return out, errs.Wrapf(err, "ledger: accounts of an allocation in %s", legalEntity)
 }
 

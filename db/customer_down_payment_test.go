@@ -166,10 +166,10 @@ func TestCustomerDownPaymentsRevert(t *testing.T) {
 	if err := savepoint(tx, movementTypeKey, tenant, "customer_down_payment"); err != nil {
 		t.Fatalf("the key after the last migration: %v", err)
 	}
-	if err := exec(tx, migrationNamed(t, "000550_validate_customer_down_payments").Down); err != nil {
+	if err := exec(tx, migrationNamed(t, "000563_validate_customer_down_payments").Down); err != nil {
 		t.Fatalf("000563's down: %v", err)
 	}
-	down := migrationNamed(t, "000549_customer_down_payments").Down
+	down := migrationNamed(t, "000562_customer_down_payments").Down
 	if err := savepoint(tx, down); err == nil {
 		t.Fatal("000562's down with the key set: got it reverted, want it refused")
 	} else {
@@ -180,7 +180,7 @@ func TestCustomerDownPaymentsRevert(t *testing.T) {
 		DELETE FROM receivables.down_payment`); err != nil {
 		t.Fatal(err)
 	}
-	if err := exec(tx, migrationNamed(t, "000551_customer_down_payment_clearings").Down); err != nil { // the later migration first
+	if err := exec(tx, migrationNamed(t, "000564_customer_down_payment_clearings").Down); err != nil { // the later migration first
 		t.Fatalf("000564's down: %v", err)
 	}
 	if err := exec(tx, down); err != nil {
@@ -309,7 +309,7 @@ func TestCustomerDownPaymentClearingsRevert(t *testing.T) {
 		posting_date, residual, status, created_by, updated_by) VALUES ($1, $1, $1, $1, 1, 0, 2026, $1, '2026-04-06', false, 'active', $1, $1)`, id()); err != nil {
 		t.Fatal(err)
 	}
-	down := migrationNamed(t, "000551_customer_down_payment_clearings").Down
+	down := migrationNamed(t, "000564_customer_down_payment_clearings").Down
 	if err := savepoint(tx, down); err == nil {
 		t.Fatal("000564's down with a clearing: got it reverted, want it refused")
 	} else {

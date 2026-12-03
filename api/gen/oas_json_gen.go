@@ -8373,6 +8373,264 @@ func (s *AiUsagePrincipal) UnmarshalJSON(data []byte) error {
 }
 
 // Encode implements json.Marshaler.
+func (s *AllocationBaseValue) Encode(e *jx.Encoder) {
+	e.ObjStart()
+	s.encodeFields(e)
+	e.ObjEnd()
+}
+
+// encodeFields encodes fields.
+func (s *AllocationBaseValue) encodeFields(e *jx.Encoder) {
+	{
+		e.FieldStart("segment")
+		e.Int32(s.Segment)
+	}
+	{
+		e.FieldStart("cost_center_id")
+		json.EncodeUUID(e, s.CostCenterID)
+	}
+	{
+		e.FieldStart("cost_center_code")
+		e.Str(s.CostCenterCode)
+	}
+	{
+		e.FieldStart("value")
+		s.Value.Encode(e)
+	}
+}
+
+var jsonFieldsNameOfAllocationBaseValue = [4]string{
+	0: "segment",
+	1: "cost_center_id",
+	2: "cost_center_code",
+	3: "value",
+}
+
+// Decode decodes AllocationBaseValue from json.
+func (s *AllocationBaseValue) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode AllocationBaseValue to nil")
+	}
+	var requiredBitSet [1]uint8
+
+	if err := d.ObjBytes(func(d *jx.Decoder, k []byte) error {
+		switch string(k) {
+		case "segment":
+			requiredBitSet[0] |= 1 << 0
+			if err := func() error {
+				v, err := d.Int32()
+				s.Segment = int32(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"segment\"")
+			}
+		case "cost_center_id":
+			requiredBitSet[0] |= 1 << 1
+			if err := func() error {
+				v, err := json.DecodeUUID(d)
+				s.CostCenterID = v
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"cost_center_id\"")
+			}
+		case "cost_center_code":
+			requiredBitSet[0] |= 1 << 2
+			if err := func() error {
+				v, err := d.Str()
+				s.CostCenterCode = string(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"cost_center_code\"")
+			}
+		case "value":
+			requiredBitSet[0] |= 1 << 3
+			if err := func() error {
+				if err := s.Value.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"value\"")
+			}
+		default:
+			return d.Skip()
+		}
+		return nil
+	}); err != nil {
+		return errors.Wrap(err, "decode AllocationBaseValue")
+	}
+	// Validate required fields.
+	var failures []validate.FieldError
+	for i, mask := range [1]uint8{
+		0b00001111,
+	} {
+		if result := (requiredBitSet[i] & mask) ^ mask; result != 0 {
+			// Mask only required fields and check equality to mask using XOR.
+			//
+			// If XOR result is not zero, result is not equal to expected, so some fields are missed.
+			// Bits of fields which would be set are actually bits of missed fields.
+			missed := bits.OnesCount8(result)
+			for bitN := 0; bitN < missed; bitN++ {
+				bitIdx := bits.TrailingZeros8(result)
+				fieldIdx := i*8 + bitIdx
+				var name string
+				if fieldIdx < len(jsonFieldsNameOfAllocationBaseValue) {
+					name = jsonFieldsNameOfAllocationBaseValue[fieldIdx]
+				} else {
+					name = strconv.Itoa(fieldIdx)
+				}
+				failures = append(failures, validate.FieldError{
+					Name:  name,
+					Error: validate.ErrFieldRequired,
+				})
+				// Reset bit.
+				result &^= 1 << bitIdx
+			}
+		}
+	}
+	if len(failures) > 0 {
+		return &validate.Error{Fields: failures}
+	}
+
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s *AllocationBaseValue) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *AllocationBaseValue) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode implements json.Marshaler.
+func (s *AllocationBasisAccount) Encode(e *jx.Encoder) {
+	e.ObjStart()
+	s.encodeFields(e)
+	e.ObjEnd()
+}
+
+// encodeFields encodes fields.
+func (s *AllocationBasisAccount) encodeFields(e *jx.Encoder) {
+	{
+		e.FieldStart("account_id")
+		json.EncodeUUID(e, s.AccountID)
+	}
+	{
+		e.FieldStart("account_number")
+		e.Str(s.AccountNumber)
+	}
+}
+
+var jsonFieldsNameOfAllocationBasisAccount = [2]string{
+	0: "account_id",
+	1: "account_number",
+}
+
+// Decode decodes AllocationBasisAccount from json.
+func (s *AllocationBasisAccount) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode AllocationBasisAccount to nil")
+	}
+	var requiredBitSet [1]uint8
+
+	if err := d.ObjBytes(func(d *jx.Decoder, k []byte) error {
+		switch string(k) {
+		case "account_id":
+			requiredBitSet[0] |= 1 << 0
+			if err := func() error {
+				v, err := json.DecodeUUID(d)
+				s.AccountID = v
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"account_id\"")
+			}
+		case "account_number":
+			requiredBitSet[0] |= 1 << 1
+			if err := func() error {
+				v, err := d.Str()
+				s.AccountNumber = string(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"account_number\"")
+			}
+		default:
+			return d.Skip()
+		}
+		return nil
+	}); err != nil {
+		return errors.Wrap(err, "decode AllocationBasisAccount")
+	}
+	// Validate required fields.
+	var failures []validate.FieldError
+	for i, mask := range [1]uint8{
+		0b00000011,
+	} {
+		if result := (requiredBitSet[i] & mask) ^ mask; result != 0 {
+			// Mask only required fields and check equality to mask using XOR.
+			//
+			// If XOR result is not zero, result is not equal to expected, so some fields are missed.
+			// Bits of fields which would be set are actually bits of missed fields.
+			missed := bits.OnesCount8(result)
+			for bitN := 0; bitN < missed; bitN++ {
+				bitIdx := bits.TrailingZeros8(result)
+				fieldIdx := i*8 + bitIdx
+				var name string
+				if fieldIdx < len(jsonFieldsNameOfAllocationBasisAccount) {
+					name = jsonFieldsNameOfAllocationBasisAccount[fieldIdx]
+				} else {
+					name = strconv.Itoa(fieldIdx)
+				}
+				failures = append(failures, validate.FieldError{
+					Name:  name,
+					Error: validate.ErrFieldRequired,
+				})
+				// Reset bit.
+				result &^= 1 << bitIdx
+			}
+		}
+	}
+	if len(failures) > 0 {
+		return &validate.Error{Fields: failures}
+	}
+
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s *AllocationBasisAccount) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *AllocationBasisAccount) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode implements json.Marshaler.
 func (s *AllocationCycle) Encode(e *jx.Encoder) {
 	e.ObjStart()
 	s.encodeFields(e)
@@ -8440,6 +8698,16 @@ func (s *AllocationCycle) encodeFields(e *jx.Encoder) {
 		e.Str(s.ShareBasis)
 	}
 	{
+		if s.BasisAccounts != nil {
+			e.FieldStart("basis_accounts")
+			e.ArrStart()
+			for _, elem := range s.BasisAccounts {
+				elem.Encode(e)
+			}
+			e.ArrEnd()
+		}
+	}
+	{
 		if s.StatisticalKeyFigureID.Set {
 			e.FieldStart("statistical_key_figure_id")
 			s.StatisticalKeyFigureID.Encode(e)
@@ -8467,9 +8735,29 @@ func (s *AllocationCycle) encodeFields(e *jx.Encoder) {
 		}
 		e.ArrEnd()
 	}
+	{
+		if s.Senders != nil {
+			e.FieldStart("senders")
+			e.ArrStart()
+			for _, elem := range s.Senders {
+				elem.Encode(e)
+			}
+			e.ArrEnd()
+		}
+	}
+	{
+		if s.Segments != nil {
+			e.FieldStart("segments")
+			e.ArrStart()
+			for _, elem := range s.Segments {
+				elem.Encode(e)
+			}
+			e.ArrEnd()
+		}
+	}
 }
 
-var jsonFieldsNameOfAllocationCycle = [18]string{
+var jsonFieldsNameOfAllocationCycle = [21]string{
 	0:  "id",
 	1:  "version",
 	2:  "created_at",
@@ -8483,11 +8771,14 @@ var jsonFieldsNameOfAllocationCycle = [18]string{
 	10: "assessment_account_id",
 	11: "assessment_account_number",
 	12: "share_basis",
-	13: "statistical_key_figure_id",
-	14: "statistical_key_figure_code",
-	15: "sender_cost_center_id",
-	16: "sender_cost_center_code",
-	17: "receivers",
+	13: "basis_accounts",
+	14: "statistical_key_figure_id",
+	15: "statistical_key_figure_code",
+	16: "sender_cost_center_id",
+	17: "sender_cost_center_code",
+	18: "receivers",
+	19: "senders",
+	20: "segments",
 }
 
 // Decode decodes AllocationCycle from json.
@@ -8649,6 +8940,23 @@ func (s *AllocationCycle) Decode(d *jx.Decoder) error {
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"share_basis\"")
 			}
+		case "basis_accounts":
+			if err := func() error {
+				s.BasisAccounts = make([]AllocationBasisAccount, 0)
+				if err := d.Arr(func(d *jx.Decoder) error {
+					var elem AllocationBasisAccount
+					if err := elem.Decode(d); err != nil {
+						return err
+					}
+					s.BasisAccounts = append(s.BasisAccounts, elem)
+					return nil
+				}); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"basis_accounts\"")
+			}
 		case "statistical_key_figure_id":
 			if err := func() error {
 				s.StatisticalKeyFigureID.Reset()
@@ -8670,7 +8978,7 @@ func (s *AllocationCycle) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"statistical_key_figure_code\"")
 			}
 		case "sender_cost_center_id":
-			requiredBitSet[1] |= 1 << 7
+			requiredBitSet[2] |= 1 << 0
 			if err := func() error {
 				v, err := json.DecodeUUID(d)
 				s.SenderCostCenterID = v
@@ -8682,7 +8990,7 @@ func (s *AllocationCycle) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"sender_cost_center_id\"")
 			}
 		case "sender_cost_center_code":
-			requiredBitSet[2] |= 1 << 0
+			requiredBitSet[2] |= 1 << 1
 			if err := func() error {
 				v, err := d.Str()
 				s.SenderCostCenterCode = string(v)
@@ -8694,7 +9002,7 @@ func (s *AllocationCycle) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"sender_cost_center_code\"")
 			}
 		case "receivers":
-			requiredBitSet[2] |= 1 << 1
+			requiredBitSet[2] |= 1 << 2
 			if err := func() error {
 				s.Receivers = make([]AllocationReceiver, 0)
 				if err := d.Arr(func(d *jx.Decoder) error {
@@ -8711,6 +9019,40 @@ func (s *AllocationCycle) Decode(d *jx.Decoder) error {
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"receivers\"")
 			}
+		case "senders":
+			if err := func() error {
+				s.Senders = make([]AllocationSender, 0)
+				if err := d.Arr(func(d *jx.Decoder) error {
+					var elem AllocationSender
+					if err := elem.Decode(d); err != nil {
+						return err
+					}
+					s.Senders = append(s.Senders, elem)
+					return nil
+				}); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"senders\"")
+			}
+		case "segments":
+			if err := func() error {
+				s.Segments = make([]AllocationSegment, 0)
+				if err := d.Arr(func(d *jx.Decoder) error {
+					var elem AllocationSegment
+					if err := elem.Decode(d); err != nil {
+						return err
+					}
+					s.Segments = append(s.Segments, elem)
+					return nil
+				}); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"segments\"")
+			}
 		default:
 			return d.Skip()
 		}
@@ -8722,8 +9064,8 @@ func (s *AllocationCycle) Decode(d *jx.Decoder) error {
 	var failures []validate.FieldError
 	for i, mask := range [3]uint8{
 		0b11011111,
-		0b10010011,
-		0b00000011,
+		0b00010011,
+		0b00000111,
 	} {
 		if result := (requiredBitSet[i] & mask) ^ mask; result != 0 {
 			// Mask only required fields and check equality to mask using XOR.
@@ -8813,6 +9155,16 @@ func (s *AllocationCycleCreate) encodeFields(e *jx.Encoder) {
 		}
 	}
 	{
+		if s.BasisAccountIds != nil {
+			e.FieldStart("basis_account_ids")
+			e.ArrStart()
+			for _, elem := range s.BasisAccountIds {
+				json.EncodeUUID(e, elem)
+			}
+			e.ArrEnd()
+		}
+	}
+	{
 		e.FieldStart("sender_cost_center_id")
 		json.EncodeUUID(e, s.SenderCostCenterID)
 	}
@@ -8824,18 +9176,41 @@ func (s *AllocationCycleCreate) encodeFields(e *jx.Encoder) {
 		}
 		e.ArrEnd()
 	}
+	{
+		if s.AdditionalSenderCostCenterIds != nil {
+			e.FieldStart("additional_sender_cost_center_ids")
+			e.ArrStart()
+			for _, elem := range s.AdditionalSenderCostCenterIds {
+				json.EncodeUUID(e, elem)
+			}
+			e.ArrEnd()
+		}
+	}
+	{
+		if s.Segments != nil {
+			e.FieldStart("segments")
+			e.ArrStart()
+			for _, elem := range s.Segments {
+				elem.Encode(e)
+			}
+			e.ArrEnd()
+		}
+	}
 }
 
-var jsonFieldsNameOfAllocationCycleCreate = [9]string{
-	0: "legal_entity_id",
-	1: "code",
-	2: "name",
-	3: "kind",
-	4: "assessment_account_id",
-	5: "share_basis",
-	6: "statistical_key_figure_id",
-	7: "sender_cost_center_id",
-	8: "receivers",
+var jsonFieldsNameOfAllocationCycleCreate = [12]string{
+	0:  "legal_entity_id",
+	1:  "code",
+	2:  "name",
+	3:  "kind",
+	4:  "assessment_account_id",
+	5:  "share_basis",
+	6:  "statistical_key_figure_id",
+	7:  "basis_account_ids",
+	8:  "sender_cost_center_id",
+	9:  "receivers",
+	10: "additional_sender_cost_center_ids",
+	11: "segments",
 }
 
 // Decode decodes AllocationCycleCreate from json.
@@ -8925,8 +9300,27 @@ func (s *AllocationCycleCreate) Decode(d *jx.Decoder) error {
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"statistical_key_figure_id\"")
 			}
+		case "basis_account_ids":
+			if err := func() error {
+				s.BasisAccountIds = make([]uuid.UUID, 0)
+				if err := d.Arr(func(d *jx.Decoder) error {
+					var elem uuid.UUID
+					v, err := json.DecodeUUID(d)
+					elem = v
+					if err != nil {
+						return err
+					}
+					s.BasisAccountIds = append(s.BasisAccountIds, elem)
+					return nil
+				}); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"basis_account_ids\"")
+			}
 		case "sender_cost_center_id":
-			requiredBitSet[0] |= 1 << 7
+			requiredBitSet[1] |= 1 << 0
 			if err := func() error {
 				v, err := json.DecodeUUID(d)
 				s.SenderCostCenterID = v
@@ -8938,11 +9332,11 @@ func (s *AllocationCycleCreate) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"sender_cost_center_id\"")
 			}
 		case "receivers":
-			requiredBitSet[1] |= 1 << 0
+			requiredBitSet[1] |= 1 << 1
 			if err := func() error {
-				s.Receivers = make([]AllocationCycleCreateReceiversItem, 0)
+				s.Receivers = make([]AllocationReceiverCreate, 0)
 				if err := d.Arr(func(d *jx.Decoder) error {
-					var elem AllocationCycleCreateReceiversItem
+					var elem AllocationReceiverCreate
 					if err := elem.Decode(d); err != nil {
 						return err
 					}
@@ -8955,6 +9349,42 @@ func (s *AllocationCycleCreate) Decode(d *jx.Decoder) error {
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"receivers\"")
 			}
+		case "additional_sender_cost_center_ids":
+			if err := func() error {
+				s.AdditionalSenderCostCenterIds = make([]uuid.UUID, 0)
+				if err := d.Arr(func(d *jx.Decoder) error {
+					var elem uuid.UUID
+					v, err := json.DecodeUUID(d)
+					elem = v
+					if err != nil {
+						return err
+					}
+					s.AdditionalSenderCostCenterIds = append(s.AdditionalSenderCostCenterIds, elem)
+					return nil
+				}); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"additional_sender_cost_center_ids\"")
+			}
+		case "segments":
+			if err := func() error {
+				s.Segments = make([]AllocationSegmentCreate, 0)
+				if err := d.Arr(func(d *jx.Decoder) error {
+					var elem AllocationSegmentCreate
+					if err := elem.Decode(d); err != nil {
+						return err
+					}
+					s.Segments = append(s.Segments, elem)
+					return nil
+				}); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"segments\"")
+			}
 		default:
 			return errors.Errorf("unexpected field %q", k)
 		}
@@ -8965,8 +9395,8 @@ func (s *AllocationCycleCreate) Decode(d *jx.Decoder) error {
 	// Validate required fields.
 	var failures []validate.FieldError
 	for i, mask := range [2]uint8{
-		0b10001111,
-		0b00000001,
+		0b00001111,
+		0b00000011,
 	} {
 		if result := (requiredBitSet[i] & mask) ^ mask; result != 0 {
 			// Mask only required fields and check equality to mask using XOR.
@@ -9008,136 +9438,6 @@ func (s *AllocationCycleCreate) MarshalJSON() ([]byte, error) {
 
 // UnmarshalJSON implements stdjson.Unmarshaler.
 func (s *AllocationCycleCreate) UnmarshalJSON(data []byte) error {
-	d := jx.DecodeBytes(data)
-	return s.Decode(d)
-}
-
-// Encode implements json.Marshaler.
-func (s *AllocationCycleCreateReceiversItem) Encode(e *jx.Encoder) {
-	e.ObjStart()
-	s.encodeFields(e)
-	e.ObjEnd()
-}
-
-// encodeFields encodes fields.
-func (s *AllocationCycleCreateReceiversItem) encodeFields(e *jx.Encoder) {
-	{
-		e.FieldStart("cost_center_id")
-		json.EncodeUUID(e, s.CostCenterID)
-	}
-	{
-		if s.Percentage.Set {
-			e.FieldStart("percentage")
-			s.Percentage.Encode(e)
-		}
-	}
-	{
-		if s.Amount.Set {
-			e.FieldStart("amount")
-			s.Amount.Encode(e)
-		}
-	}
-}
-
-var jsonFieldsNameOfAllocationCycleCreateReceiversItem = [3]string{
-	0: "cost_center_id",
-	1: "percentage",
-	2: "amount",
-}
-
-// Decode decodes AllocationCycleCreateReceiversItem from json.
-func (s *AllocationCycleCreateReceiversItem) Decode(d *jx.Decoder) error {
-	if s == nil {
-		return errors.New("invalid: unable to decode AllocationCycleCreateReceiversItem to nil")
-	}
-	var requiredBitSet [1]uint8
-
-	if err := d.ObjBytes(func(d *jx.Decoder, k []byte) error {
-		switch string(k) {
-		case "cost_center_id":
-			requiredBitSet[0] |= 1 << 0
-			if err := func() error {
-				v, err := json.DecodeUUID(d)
-				s.CostCenterID = v
-				if err != nil {
-					return err
-				}
-				return nil
-			}(); err != nil {
-				return errors.Wrap(err, "decode field \"cost_center_id\"")
-			}
-		case "percentage":
-			if err := func() error {
-				s.Percentage.Reset()
-				if err := s.Percentage.Decode(d); err != nil {
-					return err
-				}
-				return nil
-			}(); err != nil {
-				return errors.Wrap(err, "decode field \"percentage\"")
-			}
-		case "amount":
-			if err := func() error {
-				s.Amount.Reset()
-				if err := s.Amount.Decode(d); err != nil {
-					return err
-				}
-				return nil
-			}(); err != nil {
-				return errors.Wrap(err, "decode field \"amount\"")
-			}
-		default:
-			return errors.Errorf("unexpected field %q", k)
-		}
-		return nil
-	}); err != nil {
-		return errors.Wrap(err, "decode AllocationCycleCreateReceiversItem")
-	}
-	// Validate required fields.
-	var failures []validate.FieldError
-	for i, mask := range [1]uint8{
-		0b00000001,
-	} {
-		if result := (requiredBitSet[i] & mask) ^ mask; result != 0 {
-			// Mask only required fields and check equality to mask using XOR.
-			//
-			// If XOR result is not zero, result is not equal to expected, so some fields are missed.
-			// Bits of fields which would be set are actually bits of missed fields.
-			missed := bits.OnesCount8(result)
-			for bitN := 0; bitN < missed; bitN++ {
-				bitIdx := bits.TrailingZeros8(result)
-				fieldIdx := i*8 + bitIdx
-				var name string
-				if fieldIdx < len(jsonFieldsNameOfAllocationCycleCreateReceiversItem) {
-					name = jsonFieldsNameOfAllocationCycleCreateReceiversItem[fieldIdx]
-				} else {
-					name = strconv.Itoa(fieldIdx)
-				}
-				failures = append(failures, validate.FieldError{
-					Name:  name,
-					Error: validate.ErrFieldRequired,
-				})
-				// Reset bit.
-				result &^= 1 << bitIdx
-			}
-		}
-	}
-	if len(failures) > 0 {
-		return &validate.Error{Fields: failures}
-	}
-
-	return nil
-}
-
-// MarshalJSON implements stdjson.Marshaler.
-func (s *AllocationCycleCreateReceiversItem) MarshalJSON() ([]byte, error) {
-	e := jx.Encoder{}
-	s.Encode(&e)
-	return e.Bytes(), nil
-}
-
-// UnmarshalJSON implements stdjson.Unmarshaler.
-func (s *AllocationCycleCreateReceiversItem) UnmarshalJSON(data []byte) error {
 	d := jx.DecodeBytes(data)
 	return s.Decode(d)
 }
@@ -9538,6 +9838,136 @@ func (s *AllocationReceiver) MarshalJSON() ([]byte, error) {
 
 // UnmarshalJSON implements stdjson.Unmarshaler.
 func (s *AllocationReceiver) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode implements json.Marshaler.
+func (s *AllocationReceiverCreate) Encode(e *jx.Encoder) {
+	e.ObjStart()
+	s.encodeFields(e)
+	e.ObjEnd()
+}
+
+// encodeFields encodes fields.
+func (s *AllocationReceiverCreate) encodeFields(e *jx.Encoder) {
+	{
+		e.FieldStart("cost_center_id")
+		json.EncodeUUID(e, s.CostCenterID)
+	}
+	{
+		if s.Percentage.Set {
+			e.FieldStart("percentage")
+			s.Percentage.Encode(e)
+		}
+	}
+	{
+		if s.Amount.Set {
+			e.FieldStart("amount")
+			s.Amount.Encode(e)
+		}
+	}
+}
+
+var jsonFieldsNameOfAllocationReceiverCreate = [3]string{
+	0: "cost_center_id",
+	1: "percentage",
+	2: "amount",
+}
+
+// Decode decodes AllocationReceiverCreate from json.
+func (s *AllocationReceiverCreate) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode AllocationReceiverCreate to nil")
+	}
+	var requiredBitSet [1]uint8
+
+	if err := d.ObjBytes(func(d *jx.Decoder, k []byte) error {
+		switch string(k) {
+		case "cost_center_id":
+			requiredBitSet[0] |= 1 << 0
+			if err := func() error {
+				v, err := json.DecodeUUID(d)
+				s.CostCenterID = v
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"cost_center_id\"")
+			}
+		case "percentage":
+			if err := func() error {
+				s.Percentage.Reset()
+				if err := s.Percentage.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"percentage\"")
+			}
+		case "amount":
+			if err := func() error {
+				s.Amount.Reset()
+				if err := s.Amount.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"amount\"")
+			}
+		default:
+			return errors.Errorf("unexpected field %q", k)
+		}
+		return nil
+	}); err != nil {
+		return errors.Wrap(err, "decode AllocationReceiverCreate")
+	}
+	// Validate required fields.
+	var failures []validate.FieldError
+	for i, mask := range [1]uint8{
+		0b00000001,
+	} {
+		if result := (requiredBitSet[i] & mask) ^ mask; result != 0 {
+			// Mask only required fields and check equality to mask using XOR.
+			//
+			// If XOR result is not zero, result is not equal to expected, so some fields are missed.
+			// Bits of fields which would be set are actually bits of missed fields.
+			missed := bits.OnesCount8(result)
+			for bitN := 0; bitN < missed; bitN++ {
+				bitIdx := bits.TrailingZeros8(result)
+				fieldIdx := i*8 + bitIdx
+				var name string
+				if fieldIdx < len(jsonFieldsNameOfAllocationReceiverCreate) {
+					name = jsonFieldsNameOfAllocationReceiverCreate[fieldIdx]
+				} else {
+					name = strconv.Itoa(fieldIdx)
+				}
+				failures = append(failures, validate.FieldError{
+					Name:  name,
+					Error: validate.ErrFieldRequired,
+				})
+				// Reset bit.
+				result &^= 1 << bitIdx
+			}
+		}
+	}
+	if len(failures) > 0 {
+		return &validate.Error{Fields: failures}
+	}
+
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s *AllocationReceiverCreate) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *AllocationReceiverCreate) UnmarshalJSON(data []byte) error {
 	d := jx.DecodeBytes(data)
 	return s.Decode(d)
 }
@@ -10161,9 +10591,19 @@ func (s *AllocationRunResult) encodeFields(e *jx.Encoder) {
 			s.Run.Encode(e)
 		}
 	}
+	{
+		if s.BaseValues != nil {
+			e.FieldStart("base_values")
+			e.ArrStart()
+			for _, elem := range s.BaseValues {
+				elem.Encode(e)
+			}
+			e.ArrEnd()
+		}
+	}
 }
 
-var jsonFieldsNameOfAllocationRunResult = [8]string{
+var jsonFieldsNameOfAllocationRunResult = [9]string{
 	0: "allocation_cycle_id",
 	1: "allocation_cycle_code",
 	2: "allocation_cycle_name",
@@ -10172,6 +10612,7 @@ var jsonFieldsNameOfAllocationRunResult = [8]string{
 	5: "fiscal_period",
 	6: "posted",
 	7: "run",
+	8: "base_values",
 }
 
 // Decode decodes AllocationRunResult from json.
@@ -10179,7 +10620,7 @@ func (s *AllocationRunResult) Decode(d *jx.Decoder) error {
 	if s == nil {
 		return errors.New("invalid: unable to decode AllocationRunResult to nil")
 	}
-	var requiredBitSet [1]uint8
+	var requiredBitSet [2]uint8
 
 	if err := d.ObjBytes(func(d *jx.Decoder, k []byte) error {
 		switch string(k) {
@@ -10277,6 +10718,23 @@ func (s *AllocationRunResult) Decode(d *jx.Decoder) error {
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"run\"")
 			}
+		case "base_values":
+			if err := func() error {
+				s.BaseValues = make([]AllocationBaseValue, 0)
+				if err := d.Arr(func(d *jx.Decoder) error {
+					var elem AllocationBaseValue
+					if err := elem.Decode(d); err != nil {
+						return err
+					}
+					s.BaseValues = append(s.BaseValues, elem)
+					return nil
+				}); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"base_values\"")
+			}
 		default:
 			return d.Skip()
 		}
@@ -10286,8 +10744,9 @@ func (s *AllocationRunResult) Decode(d *jx.Decoder) error {
 	}
 	// Validate required fields.
 	var failures []validate.FieldError
-	for i, mask := range [1]uint8{
+	for i, mask := range [2]uint8{
 		0b01111111,
+		0b00000000,
 	} {
 		if result := (requiredBitSet[i] & mask) ^ mask; result != 0 {
 			// Mask only required fields and check equality to mask using XOR.
@@ -10329,6 +10788,547 @@ func (s *AllocationRunResult) MarshalJSON() ([]byte, error) {
 
 // UnmarshalJSON implements stdjson.Unmarshaler.
 func (s *AllocationRunResult) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode implements json.Marshaler.
+func (s *AllocationSegment) Encode(e *jx.Encoder) {
+	e.ObjStart()
+	s.encodeFields(e)
+	e.ObjEnd()
+}
+
+// encodeFields encodes fields.
+func (s *AllocationSegment) encodeFields(e *jx.Encoder) {
+	{
+		e.FieldStart("segment")
+		e.Int32(s.Segment)
+	}
+	{
+		e.FieldStart("share_basis")
+		e.Str(s.ShareBasis)
+	}
+	{
+		if s.StatisticalKeyFigureID.Set {
+			e.FieldStart("statistical_key_figure_id")
+			s.StatisticalKeyFigureID.Encode(e)
+		}
+	}
+	{
+		if s.StatisticalKeyFigureCode.Set {
+			e.FieldStart("statistical_key_figure_code")
+			s.StatisticalKeyFigureCode.Encode(e)
+		}
+	}
+	{
+		if s.BasisAccounts != nil {
+			e.FieldStart("basis_accounts")
+			e.ArrStart()
+			for _, elem := range s.BasisAccounts {
+				elem.Encode(e)
+			}
+			e.ArrEnd()
+		}
+	}
+	{
+		e.FieldStart("senders")
+		e.ArrStart()
+		for _, elem := range s.Senders {
+			elem.Encode(e)
+		}
+		e.ArrEnd()
+	}
+	{
+		e.FieldStart("receivers")
+		e.ArrStart()
+		for _, elem := range s.Receivers {
+			elem.Encode(e)
+		}
+		e.ArrEnd()
+	}
+}
+
+var jsonFieldsNameOfAllocationSegment = [7]string{
+	0: "segment",
+	1: "share_basis",
+	2: "statistical_key_figure_id",
+	3: "statistical_key_figure_code",
+	4: "basis_accounts",
+	5: "senders",
+	6: "receivers",
+}
+
+// Decode decodes AllocationSegment from json.
+func (s *AllocationSegment) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode AllocationSegment to nil")
+	}
+	var requiredBitSet [1]uint8
+
+	if err := d.ObjBytes(func(d *jx.Decoder, k []byte) error {
+		switch string(k) {
+		case "segment":
+			requiredBitSet[0] |= 1 << 0
+			if err := func() error {
+				v, err := d.Int32()
+				s.Segment = int32(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"segment\"")
+			}
+		case "share_basis":
+			requiredBitSet[0] |= 1 << 1
+			if err := func() error {
+				v, err := d.Str()
+				s.ShareBasis = string(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"share_basis\"")
+			}
+		case "statistical_key_figure_id":
+			if err := func() error {
+				s.StatisticalKeyFigureID.Reset()
+				if err := s.StatisticalKeyFigureID.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"statistical_key_figure_id\"")
+			}
+		case "statistical_key_figure_code":
+			if err := func() error {
+				s.StatisticalKeyFigureCode.Reset()
+				if err := s.StatisticalKeyFigureCode.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"statistical_key_figure_code\"")
+			}
+		case "basis_accounts":
+			if err := func() error {
+				s.BasisAccounts = make([]AllocationBasisAccount, 0)
+				if err := d.Arr(func(d *jx.Decoder) error {
+					var elem AllocationBasisAccount
+					if err := elem.Decode(d); err != nil {
+						return err
+					}
+					s.BasisAccounts = append(s.BasisAccounts, elem)
+					return nil
+				}); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"basis_accounts\"")
+			}
+		case "senders":
+			requiredBitSet[0] |= 1 << 5
+			if err := func() error {
+				s.Senders = make([]AllocationSender, 0)
+				if err := d.Arr(func(d *jx.Decoder) error {
+					var elem AllocationSender
+					if err := elem.Decode(d); err != nil {
+						return err
+					}
+					s.Senders = append(s.Senders, elem)
+					return nil
+				}); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"senders\"")
+			}
+		case "receivers":
+			requiredBitSet[0] |= 1 << 6
+			if err := func() error {
+				s.Receivers = make([]AllocationReceiver, 0)
+				if err := d.Arr(func(d *jx.Decoder) error {
+					var elem AllocationReceiver
+					if err := elem.Decode(d); err != nil {
+						return err
+					}
+					s.Receivers = append(s.Receivers, elem)
+					return nil
+				}); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"receivers\"")
+			}
+		default:
+			return d.Skip()
+		}
+		return nil
+	}); err != nil {
+		return errors.Wrap(err, "decode AllocationSegment")
+	}
+	// Validate required fields.
+	var failures []validate.FieldError
+	for i, mask := range [1]uint8{
+		0b01100011,
+	} {
+		if result := (requiredBitSet[i] & mask) ^ mask; result != 0 {
+			// Mask only required fields and check equality to mask using XOR.
+			//
+			// If XOR result is not zero, result is not equal to expected, so some fields are missed.
+			// Bits of fields which would be set are actually bits of missed fields.
+			missed := bits.OnesCount8(result)
+			for bitN := 0; bitN < missed; bitN++ {
+				bitIdx := bits.TrailingZeros8(result)
+				fieldIdx := i*8 + bitIdx
+				var name string
+				if fieldIdx < len(jsonFieldsNameOfAllocationSegment) {
+					name = jsonFieldsNameOfAllocationSegment[fieldIdx]
+				} else {
+					name = strconv.Itoa(fieldIdx)
+				}
+				failures = append(failures, validate.FieldError{
+					Name:  name,
+					Error: validate.ErrFieldRequired,
+				})
+				// Reset bit.
+				result &^= 1 << bitIdx
+			}
+		}
+	}
+	if len(failures) > 0 {
+		return &validate.Error{Fields: failures}
+	}
+
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s *AllocationSegment) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *AllocationSegment) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode implements json.Marshaler.
+func (s *AllocationSegmentCreate) Encode(e *jx.Encoder) {
+	e.ObjStart()
+	s.encodeFields(e)
+	e.ObjEnd()
+}
+
+// encodeFields encodes fields.
+func (s *AllocationSegmentCreate) encodeFields(e *jx.Encoder) {
+	{
+		e.FieldStart("sender_cost_center_ids")
+		e.ArrStart()
+		for _, elem := range s.SenderCostCenterIds {
+			json.EncodeUUID(e, elem)
+		}
+		e.ArrEnd()
+	}
+	{
+		if s.ShareBasis.Set {
+			e.FieldStart("share_basis")
+			s.ShareBasis.Encode(e)
+		}
+	}
+	{
+		if s.StatisticalKeyFigureID.Set {
+			e.FieldStart("statistical_key_figure_id")
+			s.StatisticalKeyFigureID.Encode(e)
+		}
+	}
+	{
+		if s.BasisAccountIds != nil {
+			e.FieldStart("basis_account_ids")
+			e.ArrStart()
+			for _, elem := range s.BasisAccountIds {
+				json.EncodeUUID(e, elem)
+			}
+			e.ArrEnd()
+		}
+	}
+	{
+		e.FieldStart("receivers")
+		e.ArrStart()
+		for _, elem := range s.Receivers {
+			elem.Encode(e)
+		}
+		e.ArrEnd()
+	}
+}
+
+var jsonFieldsNameOfAllocationSegmentCreate = [5]string{
+	0: "sender_cost_center_ids",
+	1: "share_basis",
+	2: "statistical_key_figure_id",
+	3: "basis_account_ids",
+	4: "receivers",
+}
+
+// Decode decodes AllocationSegmentCreate from json.
+func (s *AllocationSegmentCreate) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode AllocationSegmentCreate to nil")
+	}
+	var requiredBitSet [1]uint8
+
+	if err := d.ObjBytes(func(d *jx.Decoder, k []byte) error {
+		switch string(k) {
+		case "sender_cost_center_ids":
+			requiredBitSet[0] |= 1 << 0
+			if err := func() error {
+				s.SenderCostCenterIds = make([]uuid.UUID, 0)
+				if err := d.Arr(func(d *jx.Decoder) error {
+					var elem uuid.UUID
+					v, err := json.DecodeUUID(d)
+					elem = v
+					if err != nil {
+						return err
+					}
+					s.SenderCostCenterIds = append(s.SenderCostCenterIds, elem)
+					return nil
+				}); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"sender_cost_center_ids\"")
+			}
+		case "share_basis":
+			if err := func() error {
+				s.ShareBasis.Reset()
+				if err := s.ShareBasis.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"share_basis\"")
+			}
+		case "statistical_key_figure_id":
+			if err := func() error {
+				s.StatisticalKeyFigureID.Reset()
+				if err := s.StatisticalKeyFigureID.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"statistical_key_figure_id\"")
+			}
+		case "basis_account_ids":
+			if err := func() error {
+				s.BasisAccountIds = make([]uuid.UUID, 0)
+				if err := d.Arr(func(d *jx.Decoder) error {
+					var elem uuid.UUID
+					v, err := json.DecodeUUID(d)
+					elem = v
+					if err != nil {
+						return err
+					}
+					s.BasisAccountIds = append(s.BasisAccountIds, elem)
+					return nil
+				}); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"basis_account_ids\"")
+			}
+		case "receivers":
+			requiredBitSet[0] |= 1 << 4
+			if err := func() error {
+				s.Receivers = make([]AllocationReceiverCreate, 0)
+				if err := d.Arr(func(d *jx.Decoder) error {
+					var elem AllocationReceiverCreate
+					if err := elem.Decode(d); err != nil {
+						return err
+					}
+					s.Receivers = append(s.Receivers, elem)
+					return nil
+				}); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"receivers\"")
+			}
+		default:
+			return errors.Errorf("unexpected field %q", k)
+		}
+		return nil
+	}); err != nil {
+		return errors.Wrap(err, "decode AllocationSegmentCreate")
+	}
+	// Validate required fields.
+	var failures []validate.FieldError
+	for i, mask := range [1]uint8{
+		0b00010001,
+	} {
+		if result := (requiredBitSet[i] & mask) ^ mask; result != 0 {
+			// Mask only required fields and check equality to mask using XOR.
+			//
+			// If XOR result is not zero, result is not equal to expected, so some fields are missed.
+			// Bits of fields which would be set are actually bits of missed fields.
+			missed := bits.OnesCount8(result)
+			for bitN := 0; bitN < missed; bitN++ {
+				bitIdx := bits.TrailingZeros8(result)
+				fieldIdx := i*8 + bitIdx
+				var name string
+				if fieldIdx < len(jsonFieldsNameOfAllocationSegmentCreate) {
+					name = jsonFieldsNameOfAllocationSegmentCreate[fieldIdx]
+				} else {
+					name = strconv.Itoa(fieldIdx)
+				}
+				failures = append(failures, validate.FieldError{
+					Name:  name,
+					Error: validate.ErrFieldRequired,
+				})
+				// Reset bit.
+				result &^= 1 << bitIdx
+			}
+		}
+	}
+	if len(failures) > 0 {
+		return &validate.Error{Fields: failures}
+	}
+
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s *AllocationSegmentCreate) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *AllocationSegmentCreate) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode implements json.Marshaler.
+func (s *AllocationSender) Encode(e *jx.Encoder) {
+	e.ObjStart()
+	s.encodeFields(e)
+	e.ObjEnd()
+}
+
+// encodeFields encodes fields.
+func (s *AllocationSender) encodeFields(e *jx.Encoder) {
+	{
+		e.FieldStart("cost_center_id")
+		json.EncodeUUID(e, s.CostCenterID)
+	}
+	{
+		e.FieldStart("cost_center_code")
+		e.Str(s.CostCenterCode)
+	}
+}
+
+var jsonFieldsNameOfAllocationSender = [2]string{
+	0: "cost_center_id",
+	1: "cost_center_code",
+}
+
+// Decode decodes AllocationSender from json.
+func (s *AllocationSender) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode AllocationSender to nil")
+	}
+	var requiredBitSet [1]uint8
+
+	if err := d.ObjBytes(func(d *jx.Decoder, k []byte) error {
+		switch string(k) {
+		case "cost_center_id":
+			requiredBitSet[0] |= 1 << 0
+			if err := func() error {
+				v, err := json.DecodeUUID(d)
+				s.CostCenterID = v
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"cost_center_id\"")
+			}
+		case "cost_center_code":
+			requiredBitSet[0] |= 1 << 1
+			if err := func() error {
+				v, err := d.Str()
+				s.CostCenterCode = string(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"cost_center_code\"")
+			}
+		default:
+			return d.Skip()
+		}
+		return nil
+	}); err != nil {
+		return errors.Wrap(err, "decode AllocationSender")
+	}
+	// Validate required fields.
+	var failures []validate.FieldError
+	for i, mask := range [1]uint8{
+		0b00000011,
+	} {
+		if result := (requiredBitSet[i] & mask) ^ mask; result != 0 {
+			// Mask only required fields and check equality to mask using XOR.
+			//
+			// If XOR result is not zero, result is not equal to expected, so some fields are missed.
+			// Bits of fields which would be set are actually bits of missed fields.
+			missed := bits.OnesCount8(result)
+			for bitN := 0; bitN < missed; bitN++ {
+				bitIdx := bits.TrailingZeros8(result)
+				fieldIdx := i*8 + bitIdx
+				var name string
+				if fieldIdx < len(jsonFieldsNameOfAllocationSender) {
+					name = jsonFieldsNameOfAllocationSender[fieldIdx]
+				} else {
+					name = strconv.Itoa(fieldIdx)
+				}
+				failures = append(failures, validate.FieldError{
+					Name:  name,
+					Error: validate.ErrFieldRequired,
+				})
+				// Reset bit.
+				result &^= 1 << bitIdx
+			}
+		}
+	}
+	if len(failures) > 0 {
+		return &validate.Error{Fields: failures}
+	}
+
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s *AllocationSender) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *AllocationSender) UnmarshalJSON(data []byte) error {
 	d := jx.DecodeBytes(data)
 	return s.Decode(d)
 }

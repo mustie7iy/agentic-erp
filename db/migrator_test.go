@@ -89,12 +89,14 @@ func downRefused(t *testing.T, down string, tenant uuid.UUID, rows []stmt, want 
 // item's rest rejected), batch 106F's of 000542 (control sign-offs) and
 // of 000544 and 000543 (budget transfers between internal orders), batch
 // 109S's of 000545 (batches in transit), 000546 (recount documents) and
-// 000548 and 000547 (a delivery cancelled) and batch 110S's of 000549 (a
+// 000548 and 000547 (a delivery cancelled), batch 110S's of 000549 (a
 // catalog item's prices), 000550 (a rejection withdrawn) and 000551 (a
-// quotation revised) revert what their ups added, so that each up applies
-// again after its down (06 §6.4: a down reverts its up, and
-// TestMigrationsRevertCleanly, reverting the whole chain, would not see
-// one that left its columns behind).
+// quotation revised) and batch 112F's of 000566 and 000565 (cycles by
+// actual values) and of 000569 and 000567 (cycles of several senders and
+// segments; 000568's index goes with the column it names) revert what
+// their ups added, so that each up applies again after its down (06 §6.4:
+// a down reverts its up, and TestMigrationsRevertCleanly, reverting the
+// whole chain, would not see one that left its columns behind).
 func TestDownsRevert(t *testing.T) {
 	conn := emptyDatabase(t)
 	ctx := context.Background()
@@ -164,6 +166,8 @@ func TestDownsRevert(t *testing.T) {
 		{[]string{"000550_sales_order_item_rejection_withdrawal", "000541_sales_order_item_rejection"}, "sales", "sales_order_item", "rejected_in_change", ""},
 		{[]string{"000550_sales_order_item_rejection_withdrawal"}, "sales", "sales_order_item", "rejection_withdrawn_in_change", ""},
 		{[]string{"000551_sales_quotation_revision"}, "sales", "quotation", "revision", ""},
+		{[]string{"000566_allocation_actual_values_validate", "000565_allocation_actual_values"}, "controlling", "allocation_cycle", "basis_account_ids", ""},
+		{[]string{"000569_allocation_segments_validate", "000567_allocation_segments"}, "controlling", "allocation_receiver", "segment", ""},
 	} {
 		t.Run(c.names[len(c.names)-1], func(t *testing.T) {
 			tx, err := conn.Begin(ctx)

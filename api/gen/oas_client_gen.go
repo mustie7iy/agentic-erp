@@ -1408,7 +1408,27 @@ type Invoker interface {
 	// zero (`receivers[i].amount`, `required`; `receivers[i].amount.currency` or `.amount`, `invalid`) and
 	// no percentage, another basis names no amount (`not_allowed`), amounts whose total no amount can hold
 	// are refused (`receivers`, `too_large`), and a distribution by fixed amounts is refused
-	// (`share_basis`, `not_allowed`). A legal entity the caller cannot act in is answered as missing (422
+	// (`share_basis`, `not_allowed`). The shares may come from actual values (`share_basis`
+	// `actual_values`, T60s): the receivers' postings of the period run on the accounts the cycle names,
+	// `basis_account_ids` (1 to 20 accounts of the legal entity, each once, all primary cost accounts or
+	// all revenue accounts), the receivers naming no percentage and no amount; refused besides: the
+	// accounts missing with `actual_values` (`basis_account_ids`, `required`) or named with another basis
+	// (`not_allowed`), an account that is no account of the legal entity (`basis_account_ids[i]`,
+	// `unknown`), one that is neither a primary cost nor a revenue account (`not_cost_or_revenue`) or
+	// named twice (`duplicate`), and cost and revenue accounts together (`basis_account_ids`, `mixed`).
+	// Several senders and segments (T60t): the first segment is the cycle's own sender, receivers and
+	// share basis, and may name further senders, `additional_sender_cost_center_ids`; `segments` adds up
+	// to 19 further segments, run after the first in their order, each with its own senders
+	// (`sender_cost_center_ids`), receivers and share basis (with its key figure or basis accounts),
+	// checked as the first's are and named by their path (`segments[i].receivers[j].percentage`,
+	// `segments[i].sender_cost_center_ids[j]`); the kind and the assessment account are the cycle's.
+	// Refused besides: a further sender that is not an active cost center of the legal entity (`unknown`,
+	// `not_in_company`, `not_active`) or that sends in the cycle already, in its segment or another
+	// (`sends_twice`: a cost center sends in one segment of a cycle, once); a receiver that is a sender of
+	// its own segment (`is_sender`); a segment by fixed amounts with more than one sender
+	// (`sender_cost_center_ids` or `additional_sender_cost_center_ids`, `one_sender`). A sender of an
+	// earlier segment may receive in a later one, and a receiver of an earlier segment send in a later
+	// one. A legal entity the caller cannot act in is answered as missing (422
 	// `request.reference_not_found`). A cycle is not changed in this version. Created directly by
 	// permission, with no approval request. Audited, and published as AllocationCycleChanged. Agents may
 	// not create one.
@@ -10754,6 +10774,14 @@ type Invoker interface {
 	// receiver whose value is negative refuses the run (409 `controlling.allocation_key_figure_negative`,
 	// naming it) and receivers whose values add up to nothing refuse it (409
 	// `controlling.allocation_key_figure_missing`), each before anything is posted; the values used are in
+	// the run's audit record. With `share_basis` `actual_values` (T60s) the shares are the receivers'
+	// actual values of the period run on the cycle's `basis_account_ids`, as the cost center report shows
+	// them in the leading ledger (a cost account's debit, a revenue account's credit, counted positive),
+	// over their total, split and rounded the same way; read before anything is posted, they are the
+	// values before the run's own entry; a receiver without postings on the accounts takes nothing, a
+	// receiver whose value is negative refuses the run (409 `controlling.allocation_actual_base_negative`,
+	// naming it) and values that add up to nothing refuse it (409
+	// `controlling.allocation_actual_base_zero`); the values used are on the result (`base_values`) and in
 	// the run's audit record. With `share_basis` `fixed_amounts` (an assessment) the run reads no costs:
 	// its entry credits the sender with the receivers' amounts' total and debits each receiver with its
 	// amount on the assessment account, whatever the sender's costs, even when it has none
@@ -10764,8 +10792,17 @@ type Invoker interface {
 	// (`POST /v1/allocation-runs/{id}:reverse`, T60k). `If-Match` is the cycle's version. Every cycle of
 	// the sender is held under a row lock while one of them runs, so two runs of a cycle for one period
 	// never both post, and two cycles of one sender run at once follow one another: the second moves what
-	// the first left. Once a cycle of the sender was run as an assessment for a period, no cycle of that
-	// sender is run for the period again while that run is in force (409
+	// the first left. A cycle with several senders or segments (T60t) is run as one: its segments in their
+	// order, each sender's costs split by its segment's receivers and share basis, all in the one entry,
+	// which balances per account (a distribution) or on the assessment account (an assessment); a sender
+	// of a later segment sends its primary costs as the earlier segments left them, the shares a
+	// distribution gave it included (an assessment's charges are on the secondary account and are not sent
+	// on); a segment's actual values or key figure values are read before anything is posted; every cycle
+	// naming any of its senders is held, so the runs of cycles sharing a sender follow one another; the
+	// run's `amount` is what all its senders charged and `account_count` the number of sender accounts
+	// charged; a segment by fixed amounts charges its amounts whatever the costs. Each sender is refused
+	// as an assessed sender is. Once a cycle of the sender was run as an assessment for a period, no cycle
+	// of that sender is run for the period again while that run is in force (409
 	// `controlling.allocation_sender_assessed`, naming the assessment's cycle and entry): the sender's
 	// primary costs are still on their accounts, and another run would charge them a second time. Refused
 	// besides: a fiscal year not set up (422 `ledger.no_fiscal_period`) or a period that is no regular
@@ -24508,7 +24545,27 @@ func (c *Client) sendCopyPlanCategory(ctx context.Context, request *PlanCategory
 // zero (`receivers[i].amount`, `required`; `receivers[i].amount.currency` or `.amount`, `invalid`) and
 // no percentage, another basis names no amount (`not_allowed`), amounts whose total no amount can hold
 // are refused (`receivers`, `too_large`), and a distribution by fixed amounts is refused
-// (`share_basis`, `not_allowed`). A legal entity the caller cannot act in is answered as missing (422
+// (`share_basis`, `not_allowed`). The shares may come from actual values (`share_basis`
+// `actual_values`, T60s): the receivers' postings of the period run on the accounts the cycle names,
+// `basis_account_ids` (1 to 20 accounts of the legal entity, each once, all primary cost accounts or
+// all revenue accounts), the receivers naming no percentage and no amount; refused besides: the
+// accounts missing with `actual_values` (`basis_account_ids`, `required`) or named with another basis
+// (`not_allowed`), an account that is no account of the legal entity (`basis_account_ids[i]`,
+// `unknown`), one that is neither a primary cost nor a revenue account (`not_cost_or_revenue`) or
+// named twice (`duplicate`), and cost and revenue accounts together (`basis_account_ids`, `mixed`).
+// Several senders and segments (T60t): the first segment is the cycle's own sender, receivers and
+// share basis, and may name further senders, `additional_sender_cost_center_ids`; `segments` adds up
+// to 19 further segments, run after the first in their order, each with its own senders
+// (`sender_cost_center_ids`), receivers and share basis (with its key figure or basis accounts),
+// checked as the first's are and named by their path (`segments[i].receivers[j].percentage`,
+// `segments[i].sender_cost_center_ids[j]`); the kind and the assessment account are the cycle's.
+// Refused besides: a further sender that is not an active cost center of the legal entity (`unknown`,
+// `not_in_company`, `not_active`) or that sends in the cycle already, in its segment or another
+// (`sends_twice`: a cost center sends in one segment of a cycle, once); a receiver that is a sender of
+// its own segment (`is_sender`); a segment by fixed amounts with more than one sender
+// (`sender_cost_center_ids` or `additional_sender_cost_center_ids`, `one_sender`). A sender of an
+// earlier segment may receive in a later one, and a receiver of an earlier segment send in a later
+// one. A legal entity the caller cannot act in is answered as missing (422
 // `request.reference_not_found`). A cycle is not changed in this version. Created directly by
 // permission, with no approval request. Audited, and published as AllocationCycleChanged. Agents may
 // not create one.
@@ -135420,6 +135477,14 @@ func (c *Client) sendRotateWebhookSubscriptionSecret(ctx context.Context, params
 // receiver whose value is negative refuses the run (409 `controlling.allocation_key_figure_negative`,
 // naming it) and receivers whose values add up to nothing refuse it (409
 // `controlling.allocation_key_figure_missing`), each before anything is posted; the values used are in
+// the run's audit record. With `share_basis` `actual_values` (T60s) the shares are the receivers'
+// actual values of the period run on the cycle's `basis_account_ids`, as the cost center report shows
+// them in the leading ledger (a cost account's debit, a revenue account's credit, counted positive),
+// over their total, split and rounded the same way; read before anything is posted, they are the
+// values before the run's own entry; a receiver without postings on the accounts takes nothing, a
+// receiver whose value is negative refuses the run (409 `controlling.allocation_actual_base_negative`,
+// naming it) and values that add up to nothing refuse it (409
+// `controlling.allocation_actual_base_zero`); the values used are on the result (`base_values`) and in
 // the run's audit record. With `share_basis` `fixed_amounts` (an assessment) the run reads no costs:
 // its entry credits the sender with the receivers' amounts' total and debits each receiver with its
 // amount on the assessment account, whatever the sender's costs, even when it has none
@@ -135430,8 +135495,17 @@ func (c *Client) sendRotateWebhookSubscriptionSecret(ctx context.Context, params
 // (`POST /v1/allocation-runs/{id}:reverse`, T60k). `If-Match` is the cycle's version. Every cycle of
 // the sender is held under a row lock while one of them runs, so two runs of a cycle for one period
 // never both post, and two cycles of one sender run at once follow one another: the second moves what
-// the first left. Once a cycle of the sender was run as an assessment for a period, no cycle of that
-// sender is run for the period again while that run is in force (409
+// the first left. A cycle with several senders or segments (T60t) is run as one: its segments in their
+// order, each sender's costs split by its segment's receivers and share basis, all in the one entry,
+// which balances per account (a distribution) or on the assessment account (an assessment); a sender
+// of a later segment sends its primary costs as the earlier segments left them, the shares a
+// distribution gave it included (an assessment's charges are on the secondary account and are not sent
+// on); a segment's actual values or key figure values are read before anything is posted; every cycle
+// naming any of its senders is held, so the runs of cycles sharing a sender follow one another; the
+// run's `amount` is what all its senders charged and `account_count` the number of sender accounts
+// charged; a segment by fixed amounts charges its amounts whatever the costs. Each sender is refused
+// as an assessed sender is. Once a cycle of the sender was run as an assessment for a period, no cycle
+// of that sender is run for the period again while that run is in force (409
 // `controlling.allocation_sender_assessed`, naming the assessment's cycle and entry): the sender's
 // primary costs are still on their accounts, and another run would charge them a second time. Refused
 // besides: a fiscal year not set up (422 `ledger.no_fiscal_period`) or a period that is no regular

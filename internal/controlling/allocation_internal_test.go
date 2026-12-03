@@ -174,9 +174,10 @@ func TestRunLinesOfADistribution(t *testing.T) {
 	if len(lines) != 2 || lines[0].AccountID != x || lines[1].AccountID != x || total != 700 {
 		t.Errorf("a distribution's lines: got %v and a total of %d, want two lines on the cost's account and 700", lines, total)
 	}
-	e := &Endpoints{}
-	_, posted, err := e.charge(context.Background(), nil, reqctx.Principal{}, c, tenancy.Entity{}, ledger.FiscalPeriod{}, 1,
-		[]accountCost{{AccountID: uuid.New(), Amount: math.MaxInt64}, {AccountID: uuid.New(), Amount: 1}})
+	l := &pagedLedger{rows: []ledger.AssignmentActual{{CenterAccount: ledger.CenterAccount{CenterID: c.SenderID, AccountID: uuid.New()}, Amount: math.MaxInt64},
+		{CenterAccount: ledger.CenterAccount{CenterID: c.SenderID, AccountID: uuid.New()}, Amount: 1}}}
+	e := &Endpoints{Ledger: l}
+	_, posted, err := e.charge(context.Background(), nil, reqctx.Principal{}, c, tenancy.Entity{}, ledger.FiscalPeriod{}, 1)
 	if !errors.Is(err, money.ErrOverflow) || posted {
 		t.Errorf("a run beyond an amount: got %v and posted %v, want an overflow and nothing posted", err, posted)
 	}
@@ -226,10 +227,11 @@ func TestSenderCostsReadsEveryPage(t *testing.T) {
 	l.rows[0].Amount = 0
 	l.other[l.rows[1].AccountID] = true
 	e := &Endpoints{Ledger: l}
-	costs, err := e.senderCosts(context.Background(), uuid.New(), sender, ledger.FiscalPeriod{FiscalYear: 2026, Number: 5})
+	book, err := e.sendersCosts(context.Background(), uuid.New(), []uuid.UUID{sender}, ledger.FiscalPeriod{FiscalYear: 2026, Number: 5})
 	if err != nil {
 		t.Fatal(err)
 	}
+	costs := book.of(sender)
 	if len(costs) != costsPage+1 {
 		t.Fatalf("costs: got %d, want %d (every account but the one without a cost and the one that is no cost account)", len(costs), costsPage+1)
 	}
@@ -280,7 +282,72 @@ func TestFixedAmountLines(t *testing.T) {
 		t.Errorf("amounts beyond an amount: got %v, want an overflow", err)
 	}
 	e := &Endpoints{}
-	if _, posted, err := e.charge(context.Background(), nil, reqctx.Principal{}, c, tenancy.Entity{}, ledger.FiscalPeriod{}, 1, nil); !errors.Is(err, money.ErrOverflow) || posted {
+	if _, posted, err := e.charge(context.Background(), nil, reqctx.Principal{}, c, tenancy.Entity{}, ledger.FiscalPeriod{}, 1); !errors.Is(err, money.ErrOverflow) || posted {
 		t.Errorf("a run beyond an amount: got %v and posted %v, want an overflow and nothing posted", err, posted)
+	}
+}
+
+// TestActualWeightsBeyondAnAmount: actual values beyond what an amount
+// holds, a receiver's or the receivers' together, are an error, not a
+// share (T60s).
+func TestActualWeightsBeyondAnAmount(t *testing.T) {
+	first, second, account := uuid.New(), uuid.New(), uuid.New()
+	c := cycle{ID: uuid.New(), BasisAccounts: []basisAccount{{ID: account}},
+		Receivers: []cycleReceiver{{CostCenterID: first, Code: "A"}, {CostCenterID: second, Code: "B"}}}
+	period := ledger.FiscalPeriod{FiscalYear: 2026, Number: 5}
+	row := func(center uuid.UUID) ledger.AssignmentActual {
+		return ledger.AssignmentActual{CenterAccount: ledger.CenterAccount{CenterID: center, AccountID: account}, Amount: math.MaxInt64}
+	}
+	for name, rows := range map[string][]ledger.AssignmentActual{
+		"a receiver's value": {row(first), row(first)},
+		"the values' total":  {row(first), row(second)},
+	} {
+		t.Run(name, func(t *testing.T) {
+			e := &Endpoints{Ledger: &pagedLedger{rows: rows}}
+			if _, _, err := e.actualWeights(context.Background(), c, period); !errors.Is(err, money.ErrOverflow) {
+				t.Errorf("got %v, want an overflow", err)
+			}
+		})
+	}
+}
+
+// TestCostBookBeyondAnAmount: a segment's distribution that would move a
+// center's cost beyond what an amount holds is an error, not a wrapped
+// cost (T60t).
+func TestCostBookBeyondAnAmount(t *testing.T) {
+	center, account := uuid.New(), uuid.New()
+	book := costBook{byCenter: map[uuid.UUID]map[uuid.UUID]money.Minor{center: {account: math.MaxInt64}}, numbers: map[uuid.UUID]string{account: "520000"}}
+	err := book.move([]ledger.PostingLine{{AccountID: account, Amount: 1, CostCenterID: &center}})
+	if !errors.Is(err, money.ErrOverflow) {
+		t.Errorf("a cost beyond an amount: got %v, want an overflow", err)
+	}
+}
+
+// TestChargeBeyondAnAmount: a run of several senders whose totals
+// together, or a later sender's cost after an earlier segment's shares,
+// go beyond what an amount holds ends before anything is posted (T60t).
+func TestChargeBeyondAnAmount(t *testing.T) {
+	a, b, r, x, z := uuid.New(), uuid.New(), uuid.New(), uuid.New(), uuid.New()
+	row := func(center uuid.UUID, amount money.Minor) ledger.AssignmentActual {
+		return ledger.AssignmentActual{CenterAccount: ledger.CenterAccount{CenterID: center, AccountID: x}, Amount: amount}
+	}
+	whole := []cycleReceiver{{CostCenterID: r, ShareBP: wholeBP}}
+	for name, tc := range map[string]struct {
+		cycle cycle
+		rows  []ledger.AssignmentActual
+	}{
+		"two senders' totals": {cycle{ID: uuid.New(), Kind: CycleAssessment, AssessmentID: &z, ShareBasis: SharesFixedPercentages, SenderID: a,
+			MoreSenders: []cycleSender{{CostCenterID: b}}, Receivers: whole}, []ledger.AssignmentActual{row(a, math.MaxInt64), row(b, 1)}},
+		"a later sender's cost with its share": {cycle{ID: uuid.New(), Kind: CycleDistribution, ShareBasis: SharesFixedPercentages, SenderID: a,
+			Receivers: whole, Segments: []segment{{Number: 2, ShareBasis: SharesFixedPercentages, Senders: []cycleSender{{CostCenterID: r}},
+				Receivers: []cycleReceiver{{CostCenterID: b, ShareBP: wholeBP}}}}}, []ledger.AssignmentActual{row(a, 1), row(r, math.MaxInt64)}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			e := &Endpoints{Ledger: &pagedLedger{rows: tc.rows}}
+			_, posted, err := e.charge(context.Background(), nil, reqctx.Principal{}, tc.cycle, tenancy.Entity{}, ledger.FiscalPeriod{}, 1)
+			if !errors.Is(err, money.ErrOverflow) || posted {
+				t.Errorf("got %v and posted %v, want an overflow and nothing posted", err, posted)
+			}
+		})
 	}
 }

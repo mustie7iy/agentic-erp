@@ -7484,7 +7484,7 @@ order_settlement_run_reversal() {
 # account it was posted on, the shares adding up to it to the cent; the
 # centers' reports show the shares, and the period is run once.
 step_distribution() {
-  heading "Step 52 — A distribution cycle: a shared cost center's costs of the period are moved to two others at 60 and 40 percent, on the account they were posted on, and then by a statistical key figure's values"
+  heading "Step 52 — A distribution cycle: a shared cost center's costs of the period are moved to two others at 60 and 40 percent, on the account they were posted on, then by a statistical key figure's values, by the receivers' own actual costs, and in a cycle of two segments"
   local first sender second expense bank cycle tag period entry before_first
   as sam
   QUIET=1 api 200 '' listCostCenters -p "legal_entity_id=$LE" -p code=CC-1100
@@ -7545,7 +7545,102 @@ step_distribution() {
     listAllocationRuns -p "allocation_cycle_id=$cycle"
   expect "the cycle's runs" "$(field '.items | length')" 1
   key_figure_shares "$sender" "$first" "$second" "$expense" "$bank" "$period"
+  actual_value_shares "$sender" "$expense" "$bank" "$period"
   passed
+}
+
+# actual_value_shares SENDER EXPENSE BANK PERIOD is T60s (ADR-0064 As
+# built T60s): Sam sets up two project cost centers; Carla defines a
+# distribution of the shared services whose receivers' shares are their
+# own costs of the period run on account 510000. Alex posts more shared
+# supplies; a run while the projects have no costs is refused, since
+# there is nothing to share by. Alex posts the projects' costs, 300.00 and
+# 100.00, and the run splits the supplies three to one, the values used
+# on its result. Then segment_shares.
+actual_value_shares() {
+  local sender=$1 expense=$2 bank=$3 period=$4 north south cycle tag
+  as sam
+  say "Sam sets up two project cost centers, CC-1500 and CC-1600, which Carla approves:"
+  api 201 '"cost center \(.code) \(.name): \(.status)"' createCostCenter \
+    -body "{\"legal_entity_id\": \"$LE\", \"code\": \"CC-1500\", \"name\": \"Project North\", \"responsible\": \"Carla Controller\", \"category\": \"ADMIN\", \"valid_from\": \"$YEAR-01-01\", \"reason\": \"Project North's costs\"}"
+  north=$(field .id)
+  center_approved sam
+  api 201 '"cost center \(.code) \(.name): \(.status)"' createCostCenter \
+    -body "{\"legal_entity_id\": \"$LE\", \"code\": \"CC-1600\", \"name\": \"Project South\", \"responsible\": \"Carla Controller\", \"category\": \"ADMIN\", \"valid_from\": \"$YEAR-01-01\", \"reason\": \"Project South's costs\"}"
+  south=$(field .id)
+  center_approved sam
+  as carla
+  say "Carla shares the services by what the projects themselves spend (T60s): the cycle SHARED-ACT takes each"
+  say "receiver's share from its actual costs of the period run on account 510000."
+  api 201 '"cycle \(.code) (\(.kind), shares by \(.share_basis) on \([.basis_accounts[] | .account_number] | join(", "))): from \(.sender_cost_center_code) to \([.receivers[] | .cost_center_code] | join(", "))"' createAllocationCycle \
+    -body "{\"legal_entity_id\": \"$LE\", \"code\": \"SHARED-ACT\", \"name\": \"Shared services by project costs\", \"kind\": \"distribution\", \"share_basis\": \"actual_values\", \"basis_account_ids\": [\"$expense\"], \"sender_cost_center_id\": \"$sender\", \"receivers\": [{\"cost_center_id\": \"$north\"}, {\"cost_center_id\": \"$south\"}]}"
+  cycle=$(field .id)
+  tag=$ETAG
+  expect "the cycle's basis" "$(field '"\(.share_basis) \([.basis_accounts[] | .account_id] | join(" "))"')" "actual_values $expense"
+  as alex
+  say "Alex posts more shared supplies, CAD 200.01, to the shared services' cost center:"
+  api 201 '"journal entry \(.document_number): \([.lines[] | "\(.account_id | acct) \(.amount.amount) \(.amount.currency)\(if .cost_center_code then " on cost center \(.cost_center_code)" else "" end)"] | join(" / "))"' postJournalEntry \
+    -body "{\"legal_entity_id\": \"$LE\", \"document_date\": \"$TODAY\", \"posting_date\": \"$TODAY\", \"currency\": \"CAD\", \"header_text\": \"Shared supplies for the projects\", \"lines\": [{\"account_id\": \"$expense\", \"amount\": {\"amount\": \"200.01\", \"currency\": \"CAD\"}, \"cost_center_id\": \"$sender\"}, {\"account_id\": \"$bank\", \"amount\": {\"amount\": \"-200.01\", \"currency\": \"CAD\"}}]}"
+  as carla
+  say "The projects have no costs yet, so there is nothing to share by: the run is refused and nothing is posted."
+  refused 409 controlling.allocation_actual_base_zero runAllocationCycle -p "id=$cycle" -if-match "$tag" -body "{\"fiscal_year\": $YEAR, \"fiscal_period\": $period}"
+  as alex
+  say "Alex posts the projects' own costs on 510000: CAD 300.00 for Project North and CAD 100.00 for Project South."
+  api 201 '"journal entry \(.document_number): \([.lines[] | "\(.account_id | acct) \(.amount.amount) \(.amount.currency)\(if .cost_center_code then " on cost center \(.cost_center_code)" else "" end)"] | join(" / "))"' postJournalEntry \
+    -body "{\"legal_entity_id\": \"$LE\", \"document_date\": \"$TODAY\", \"posting_date\": \"$TODAY\", \"currency\": \"CAD\", \"header_text\": \"Project materials\", \"lines\": [{\"account_id\": \"$expense\", \"amount\": {\"amount\": \"300.00\", \"currency\": \"CAD\"}, \"cost_center_id\": \"$north\"}, {\"account_id\": \"$expense\", \"amount\": {\"amount\": \"100.00\", \"currency\": \"CAD\"}, \"cost_center_id\": \"$south\"}, {\"account_id\": \"$bank\", \"amount\": {\"amount\": \"-400.00\", \"currency\": \"CAD\"}}]}"
+  as carla
+  say "Carla runs SHARED-ACT for $YEAR/$period. 300 of 400 is three quarters: 150.0075 and 50.0025, rounded to CAD 150.01"
+  say "and 50.00, which add up to the supplies to the cent; the run shows the values it shared by."
+  api 200 '"cycle \(.allocation_cycle_code) run for \(.fiscal_year)/\(.fiscal_period): \(.run.amount.amount) \(.run.amount.currency) by \([.base_values[] | "\(.cost_center_code) \(.value.amount) \(.value.currency)"] | join(", ")), entry \(.run.journal_entry_number)"' \
+    runAllocationCycle -p "id=$cycle" -if-match "$tag" -body "{\"fiscal_year\": $YEAR, \"fiscal_period\": $period}"
+  expect "the values the shares came from" "$(field '[.base_values[] | "\(.cost_center_code) \(.value.amount)"] | join(" ")')" "CC-1500 300.00 CC-1600 100.00"
+  expect "what the run moved" "$(field '"\(.posted) \(.run.amount.amount) \(.run.amount.currency)"')" "true 200.01 CAD"
+  expect "the first project's share and own cost, in cents" "$(center_costs "$north" "$expense")" 45001
+  expect "the second project's share and own cost, in cents" "$(center_costs "$south" "$expense")" 15000
+  expect "the sender's cost left on the account, in cents" "$(center_costs "$sender" "$expense")" 0
+  segment_shares "$expense" "$period" "$north" "$south"
+}
+
+# segment_shares EXPENSE PERIOD NORTH SOUTH is T60t (ADR-0064 As built
+# T60t): Sam sets up a programme office, CC-1700; Carla defines a cycle of
+# two segments run as one: the first moves both projects' costs to the
+# programme office (two senders), the second splits the programme's total
+# back to the projects at 70 and 30 percent (senders of the first segment
+# receive in the second). One entry, which balances on the account.
+segment_shares() {
+  local expense=$1 period=$2 north=$3 south=$4 office cycle tag entry
+  as sam
+  say "Sam sets up the programme office, CC-1700, which Carla approves:"
+  api 201 '"cost center \(.code) \(.name): \(.status)"' createCostCenter \
+    -body "{\"legal_entity_id\": \"$LE\", \"code\": \"CC-1700\", \"name\": \"Programme office\", \"responsible\": \"Carla Controller\", \"category\": \"ADMIN\", \"valid_from\": \"$YEAR-01-01\", \"reason\": \"The projects' programme\"}"
+  office=$(field .id)
+  center_approved sam
+  as carla
+  say "Carla pools the projects' costs and shares the pool by the programme plan in one cycle of two segments (T60t):"
+  say "segment 1 sends both projects' costs to the programme office; segment 2, run after it, sends what the office then"
+  say "holds back to the projects at 70 and 30 percent. A cost center sends in one segment of a cycle, once:"
+  refused 422 controlling.allocation_cycle_invalid createAllocationCycle \
+    -body "{\"legal_entity_id\": \"$LE\", \"code\": \"PROGRAMME\", \"name\": \"Programme pool\", \"kind\": \"distribution\", \"sender_cost_center_id\": \"$north\", \"additional_sender_cost_center_ids\": [\"$south\"], \"receivers\": [{\"cost_center_id\": \"$office\", \"percentage\": \"100\"}], \"segments\": [{\"sender_cost_center_ids\": [\"$office\", \"$south\"], \"receivers\": [{\"cost_center_id\": \"$north\", \"percentage\": \"100\"}]}]}"
+  expect "why the cycle is refused" "$(field '.errors[0] | "\(.field) \(.code)"')" "segments[0].sender_cost_center_ids[1] sends_twice"
+  api 201 '"cycle \(.code) (\(.kind)): segment 1 from \([.senders[] | .cost_center_code] | join(" and ")) to \([.receivers[] | "\(.cost_center_code) \(.percentage) %"] | join(", ")); \([.segments[] | "segment \(.segment) from \([.senders[] | .cost_center_code] | join(" and ")) to \([.receivers[] | "\(.cost_center_code) \(.percentage) %"] | join(", "))"] | join("; "))"' createAllocationCycle \
+    -body "{\"legal_entity_id\": \"$LE\", \"code\": \"PROGRAMME\", \"name\": \"Programme pool\", \"kind\": \"distribution\", \"sender_cost_center_id\": \"$north\", \"additional_sender_cost_center_ids\": [\"$south\"], \"receivers\": [{\"cost_center_id\": \"$office\", \"percentage\": \"100\"}], \"segments\": [{\"sender_cost_center_ids\": [\"$office\"], \"receivers\": [{\"cost_center_id\": \"$north\", \"percentage\": \"70\"}, {\"cost_center_id\": \"$south\", \"percentage\": \"30\"}]}]}"
+  cycle=$(field .id)
+  tag=$ETAG
+  expect "the cycle's segments" "$(field '"\([.senders[] | .cost_center_code] | join(" ")) > \([.segments[] | "\(.segment): \([.senders[] | .cost_center_code] | join(" ")) > \([.receivers[] | .cost_center_code] | join(" "))"] | join(" "))"')" \
+    "CC-1500 CC-1600 > 2: CC-1700 > CC-1500 CC-1600"
+  say "She runs it for $YEAR/$period: the projects hold CAD 450.01 and 150.00 on 510000, so the office receives 600.01"
+  say "and sends it back, 70 percent (420.007) and 30 percent (180.003) rounded to the cent: CAD 420.01 and 180.00."
+  api 200 '"cycle \(.allocation_cycle_code) run for \(.fiscal_year)/\(.fiscal_period): \(.run.amount.amount) \(.run.amount.currency) charged by its senders on \(.run.account_count) accounts, entry \(.run.journal_entry_number)"' \
+    runAllocationCycle -p "id=$cycle" -if-match "$tag" -body "{\"fiscal_year\": $YEAR, \"fiscal_period\": $period}"
+  expect "what the run charged" "$(field '"\(.posted) \(.run.amount.amount) \(.run.amount.currency) \(.run.account_count)"')" "true 1200.02 CAD 3"
+  entry=$(field .run.journal_entry_id)
+  api 200 '"entry \(.document_number): \([.lines[] | "\(.amount.amount) on \(.cost_center_code)"] | join(" / "))"' getJournalEntry -p "id=$entry"
+  expect "the entry: the projects to the office, then the office back to the projects, on one account" \
+    "$(field '[.lines[] | "\(.amount.amount) \(.cost_center_code)"] | join("; ")')" \
+    "-450.01 CC-1500; 450.01 CC-1700; -150.00 CC-1600; 150.00 CC-1700; -600.01 CC-1700; 420.01 CC-1500; 180.00 CC-1600"
+  expect "the programme office's cost left, in cents" "$(center_costs "$office" "$expense")" 0
+  expect "Project North's cost, in cents" "$(center_costs "$north" "$expense")" 42001
+  expect "Project South's cost, in cents" "$(center_costs "$south" "$expense")" 18000
 }
 
 # key_figure_shares SENDER FIRST SECOND EXPENSE BANK PERIOD is T60j

@@ -9406,7 +9406,7 @@ paths:
         - name: sender_cost_center_id
           in: query
           required: false
-          description: Only the cycles whose sender is this cost center.
+          description: "Only the cycles one of whose senders, in any segment, is this cost center."
           schema:
             type: string
             format: uuid
@@ -9434,7 +9434,7 @@ paths:
       tags:
         - controlling
       summary: Create an allocation cycle
-      description: "Defines an allocation cycle of a legal entity (ADR-0064 §5): one sender cost center and receiver cost centers with fixed percentages, which a run (`:run`) charges the sender's costs of a period to. The kind is `distribution`, whose run moves the sender's primary costs to the receivers on their original accounts, or `assessment`, whose run charges them to the receivers in one amount on the cycle's assessment account and leaves them on the sender's accounts. An assessment cycle names its assessment account, `assessment_account_id`: an active account of the legal entity whose cost element is `secondary` (ADR-0064 §4), which only allocations post to; a distribution names none. The code is unique in the legal entity (409 `controlling.allocation_cycle_exists`). Refused (422 `controlling.allocation_cycle_invalid`, whose field errors name each field and why): a kind that is neither (`kind`, `unsupported`); an assessment without its account (`assessment_account_id`, `required`), with one that is no account of the legal entity (`unknown`), not a secondary cost element (`not_secondary`) or not active (`not_active`), and a distribution with one (`not_allowed`); a sender or receiver that is not an active cost center of the legal entity (`sender_cost_center_id` or `receivers[i].cost_center_id`: `unknown`, `not_in_company`, `not_active`); a receiver that is the sender (`is_sender`) or named twice (`duplicate`); a percentage that is not above 0 and at most 100 with up to two decimals (`receivers[i].percentage`, `invalid`); percentages that do not add up to 100 (`receivers`, `not_100`). The receivers' shares are fixed percentages (`share_basis` `fixed_percentages`, the default) or a statistical key figure's values in the period run (`statistical_key_figure`, ADR-0064 As built T60j); refused besides: a basis that is neither (`share_basis`, `unsupported`); a key figure missing with `statistical_key_figure` (`statistical_key_figure_id`, `required`), one that is no key figure of the legal entity (`unknown`), or one named with fixed percentages (`not_allowed`); a receiver without its percentage on fixed percentages (`receivers[i].percentage`, `required`) or with one on a key figure (`not_allowed`). An assessment may charge its receivers fixed amounts (`share_basis` `fixed_amounts`, T60k): each receiver names its `amount` in the legal entity's local currency, above zero (`receivers[i].amount`, `required`; `receivers[i].amount.currency` or `.amount`, `invalid`) and no percentage, another basis names no amount (`not_allowed`), amounts whose total no amount can hold are refused (`receivers`, `too_large`), and a distribution by fixed amounts is refused (`share_basis`, `not_allowed`). A legal entity the caller cannot act in is answered as missing (422 `request.reference_not_found`). A cycle is not changed in this version. Created directly by permission, with no approval request. Audited, and published as AllocationCycleChanged. Agents may not create one."
+      description: "Defines an allocation cycle of a legal entity (ADR-0064 §5): one sender cost center and receiver cost centers with fixed percentages, which a run (`:run`) charges the sender's costs of a period to. The kind is `distribution`, whose run moves the sender's primary costs to the receivers on their original accounts, or `assessment`, whose run charges them to the receivers in one amount on the cycle's assessment account and leaves them on the sender's accounts. An assessment cycle names its assessment account, `assessment_account_id`: an active account of the legal entity whose cost element is `secondary` (ADR-0064 §4), which only allocations post to; a distribution names none. The code is unique in the legal entity (409 `controlling.allocation_cycle_exists`). Refused (422 `controlling.allocation_cycle_invalid`, whose field errors name each field and why): a kind that is neither (`kind`, `unsupported`); an assessment without its account (`assessment_account_id`, `required`), with one that is no account of the legal entity (`unknown`), not a secondary cost element (`not_secondary`) or not active (`not_active`), and a distribution with one (`not_allowed`); a sender or receiver that is not an active cost center of the legal entity (`sender_cost_center_id` or `receivers[i].cost_center_id`: `unknown`, `not_in_company`, `not_active`); a receiver that is the sender (`is_sender`) or named twice (`duplicate`); a percentage that is not above 0 and at most 100 with up to two decimals (`receivers[i].percentage`, `invalid`); percentages that do not add up to 100 (`receivers`, `not_100`). The receivers' shares are fixed percentages (`share_basis` `fixed_percentages`, the default) or a statistical key figure's values in the period run (`statistical_key_figure`, ADR-0064 As built T60j); refused besides: a basis that is neither (`share_basis`, `unsupported`); a key figure missing with `statistical_key_figure` (`statistical_key_figure_id`, `required`), one that is no key figure of the legal entity (`unknown`), or one named with fixed percentages (`not_allowed`); a receiver without its percentage on fixed percentages (`receivers[i].percentage`, `required`) or with one on a key figure (`not_allowed`). An assessment may charge its receivers fixed amounts (`share_basis` `fixed_amounts`, T60k): each receiver names its `amount` in the legal entity's local currency, above zero (`receivers[i].amount`, `required`; `receivers[i].amount.currency` or `.amount`, `invalid`) and no percentage, another basis names no amount (`not_allowed`), amounts whose total no amount can hold are refused (`receivers`, `too_large`), and a distribution by fixed amounts is refused (`share_basis`, `not_allowed`). The shares may come from actual values (`share_basis` `actual_values`, T60s): the receivers' postings of the period run on the accounts the cycle names, `basis_account_ids` (1 to 20 accounts of the legal entity, each once, all primary cost accounts or all revenue accounts), the receivers naming no percentage and no amount; refused besides: the accounts missing with `actual_values` (`basis_account_ids`, `required`) or named with another basis (`not_allowed`), an account that is no account of the legal entity (`basis_account_ids[i]`, `unknown`), one that is neither a primary cost nor a revenue account (`not_cost_or_revenue`) or named twice (`duplicate`), and cost and revenue accounts together (`basis_account_ids`, `mixed`). Several senders and segments (T60t): the first segment is the cycle's own sender, receivers and share basis, and may name further senders, `additional_sender_cost_center_ids`; `segments` adds up to 19 further segments, run after the first in their order, each with its own senders (`sender_cost_center_ids`), receivers and share basis (with its key figure or basis accounts), checked as the first's are and named by their path (`segments[i].receivers[j].percentage`, `segments[i].sender_cost_center_ids[j]`); the kind and the assessment account are the cycle's. Refused besides: a further sender that is not an active cost center of the legal entity (`unknown`, `not_in_company`, `not_active`) or that sends in the cycle already, in its segment or another (`sends_twice`: a cost center sends in one segment of a cycle, once); a receiver that is a sender of its own segment (`is_sender`); a segment by fixed amounts with more than one sender (`sender_cost_center_ids` or `additional_sender_cost_center_ids`, `one_sender`). A sender of an earlier segment may receive in a later one, and a receiver of an earlier segment send in a later one. A legal entity the caller cannot act in is answered as missing (422 `request.reference_not_found`). A cycle is not changed in this version. Created directly by permission, with no approval request. Audited, and published as AllocationCycleChanged. Agents may not create one."
       x-permission: controlling.allocation.write
       x-agent: false
       x-problem-codes:
@@ -9517,7 +9517,7 @@ paths:
       tags:
         - controlling
       summary: Run an allocation cycle for a period
-      description: "Runs an allocation cycle for a regular fiscal period (ADR-0064 §5), synchronously. A run reads the sender's primary costs of the period, per account, from the leading ledger (what the cost center report shows on primary cost accounts) and posts one journal entry in the legal entity's local currency through the ledger (source context `controlling`, document type `SA`, dated the period's last day). A distribution's entry has, per account, the sender credited with its cost and each receiver debited with its share on the same account, so the entry balances per account and every account's balance is unchanged; an account's cost is split by the receivers' percentages and rounded so that the shares add up to it to the minor unit (largest remainder). An assessment's entry is on the cycle's assessment account alone: the sender credited with the total of its primary costs and each receiver debited with its share of that total, split and rounded the same way, so the entry balances on the account; the sender's primary costs stay on their accounts, and the cost center report shows the sender relieved, and the receivers charged, on the assessment account. With `share_basis` `statistical_key_figure` the shares are the receivers' values of the cycle's key figure in the period run (the sum of their postings, `GET /v1/statistical-key-figures/{id}/values`) over their total, split and rounded the same way; a receiver without a value takes nothing, a receiver whose value is negative refuses the run (409 `controlling.allocation_key_figure_negative`, naming it) and receivers whose values add up to nothing refuse it (409 `controlling.allocation_key_figure_missing`), each before anything is posted; the values used are in the run's audit record. With `share_basis` `fixed_amounts` (an assessment) the run reads no costs: its entry credits the sender with the receivers' amounts' total and debits each receiver with its amount on the assessment account, whatever the sender's costs, even when it has none (`account_count` 0). A sender without costs in the period, or for an assessment with costs that add up to nothing, posts nothing: `posted` is false and no run is kept, so the cycle may be run for the period later. One run in force per cycle and period: a second is refused (409 `controlling.allocation_run_exists`, naming the run's entry) until that run is reversed (`POST /v1/allocation-runs/{id}:reverse`, T60k). `If-Match` is the cycle's version. Every cycle of the sender is held under a row lock while one of them runs, so two runs of a cycle for one period never both post, and two cycles of one sender run at once follow one another: the second moves what the first left. Once a cycle of the sender was run as an assessment for a period, no cycle of that sender is run for the period again while that run is in force (409 `controlling.allocation_sender_assessed`, naming the assessment's cycle and entry): the sender's primary costs are still on their accounts, and another run would charge them a second time. Refused besides: a fiscal year not set up (422 `ledger.no_fiscal_period`) or a period that is no regular posting period of it (422 `controlling.period_not_regular`); a sender or receiver that is not valid on the period's last day (409 `controlling.allocation_center_not_valid`, naming it); and what the ledger refuses of any entry, among them a period that is not open (409 `ledger.period_not_open`) and a center locked for actual costs (422 `ledger.cost_center_invalid`). A cost posted to the sender in the period after its run stays on the sender. The run is kept (`GET /v1/allocation-runs/{id}`), audited and published as AllocationRunPosted. A cycle of a legal entity the caller cannot act in is answered as missing (404). The amounts are ledger amounts, so besides `controlling.allocation.run` the caller needs `ledger.entry.read` (`x-also-permissions`; 403 `identity.permission_missing` otherwise). Agents may not run a cycle."
+      description: "Runs an allocation cycle for a regular fiscal period (ADR-0064 §5), synchronously. A run reads the sender's primary costs of the period, per account, from the leading ledger (what the cost center report shows on primary cost accounts) and posts one journal entry in the legal entity's local currency through the ledger (source context `controlling`, document type `SA`, dated the period's last day). A distribution's entry has, per account, the sender credited with its cost and each receiver debited with its share on the same account, so the entry balances per account and every account's balance is unchanged; an account's cost is split by the receivers' percentages and rounded so that the shares add up to it to the minor unit (largest remainder). An assessment's entry is on the cycle's assessment account alone: the sender credited with the total of its primary costs and each receiver debited with its share of that total, split and rounded the same way, so the entry balances on the account; the sender's primary costs stay on their accounts, and the cost center report shows the sender relieved, and the receivers charged, on the assessment account. With `share_basis` `statistical_key_figure` the shares are the receivers' values of the cycle's key figure in the period run (the sum of their postings, `GET /v1/statistical-key-figures/{id}/values`) over their total, split and rounded the same way; a receiver without a value takes nothing, a receiver whose value is negative refuses the run (409 `controlling.allocation_key_figure_negative`, naming it) and receivers whose values add up to nothing refuse it (409 `controlling.allocation_key_figure_missing`), each before anything is posted; the values used are in the run's audit record. With `share_basis` `actual_values` (T60s) the shares are the receivers' actual values of the period run on the cycle's `basis_account_ids`, as the cost center report shows them in the leading ledger (a cost account's debit, a revenue account's credit, counted positive), over their total, split and rounded the same way; read before anything is posted, they are the values before the run's own entry; a receiver without postings on the accounts takes nothing, a receiver whose value is negative refuses the run (409 `controlling.allocation_actual_base_negative`, naming it) and values that add up to nothing refuse it (409 `controlling.allocation_actual_base_zero`); the values used are on the result (`base_values`) and in the run's audit record. With `share_basis` `fixed_amounts` (an assessment) the run reads no costs: its entry credits the sender with the receivers' amounts' total and debits each receiver with its amount on the assessment account, whatever the sender's costs, even when it has none (`account_count` 0). A sender without costs in the period, or for an assessment with costs that add up to nothing, posts nothing: `posted` is false and no run is kept, so the cycle may be run for the period later. One run in force per cycle and period: a second is refused (409 `controlling.allocation_run_exists`, naming the run's entry) until that run is reversed (`POST /v1/allocation-runs/{id}:reverse`, T60k). `If-Match` is the cycle's version. Every cycle of the sender is held under a row lock while one of them runs, so two runs of a cycle for one period never both post, and two cycles of one sender run at once follow one another: the second moves what the first left. A cycle with several senders or segments (T60t) is run as one: its segments in their order, each sender's costs split by its segment's receivers and share basis, all in the one entry, which balances per account (a distribution) or on the assessment account (an assessment); a sender of a later segment sends its primary costs as the earlier segments left them, the shares a distribution gave it included (an assessment's charges are on the secondary account and are not sent on); a segment's actual values or key figure values are read before anything is posted; every cycle naming any of its senders is held, so the runs of cycles sharing a sender follow one another; the run's `amount` is what all its senders charged and `account_count` the number of sender accounts charged; a segment by fixed amounts charges its amounts whatever the costs. Each sender is refused as an assessed sender is. Once a cycle of the sender was run as an assessment for a period, no cycle of that sender is run for the period again while that run is in force (409 `controlling.allocation_sender_assessed`, naming the assessment's cycle and entry): the sender's primary costs are still on their accounts, and another run would charge them a second time. Refused besides: a fiscal year not set up (422 `ledger.no_fiscal_period`) or a period that is no regular posting period of it (422 `controlling.period_not_regular`); a sender or receiver that is not valid on the period's last day (409 `controlling.allocation_center_not_valid`, naming it); and what the ledger refuses of any entry, among them a period that is not open (409 `ledger.period_not_open`) and a center locked for actual costs (422 `ledger.cost_center_invalid`). A cost posted to the sender in the period after its run stays on the sender. The run is kept (`GET /v1/allocation-runs/{id}`), audited and published as AllocationRunPosted. A cycle of a legal entity the caller cannot act in is answered as missing (404). The amounts are ledger amounts, so besides `controlling.allocation.run` the caller needs `ledger.entry.read` (`x-also-permissions`; 403 `identity.permission_missing` otherwise). Agents may not run a cycle."
       x-permission: controlling.allocation.run
       x-also-permissions:
         - ledger.entry.read
@@ -9526,6 +9526,8 @@ paths:
         - config.no_number_range
         - config.not_bootstrapped
         - config.number_range_exhausted
+        - controlling.allocation_actual_base_negative
+        - controlling.allocation_actual_base_zero
         - controlling.allocation_center_not_valid
         - controlling.allocation_key_figure_missing
         - controlling.allocation_key_figure_negative
@@ -55757,12 +55759,21 @@ components:
               readOnly: true
             share_basis:
               type: string
-              description: "What the receivers' shares are: `fixed_percentages`, each receiver's `percentage`, adding up to 100; `statistical_key_figure`, each receiver's value of the cycle's statistical key figure in the period run, over the receivers' total (ADR-0064 As built T60j); `fixed_amounts`, an assessment's alone, each receiver's `amount` (T60k). Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1. Immutable."
+              description: "What the receivers' shares are: `fixed_percentages`, each receiver's `percentage`, adding up to 100; `statistical_key_figure`, each receiver's value of the cycle's statistical key figure in the period run, over the receivers' total (ADR-0064 As built T60j); `fixed_amounts`, an assessment's alone, each receiver's `amount` (T60k); `actual_values`, each receiver's actual value of the period run on `basis_accounts` over the receivers' total (T60s). Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1. Immutable."
               x-extensible-enum:
                 - fixed_percentages
                 - statistical_key_figure
                 - fixed_amounts
+                - actual_values
               readOnly: true
+            basis_accounts:
+              type: array
+              minItems: 1
+              maxItems: 20
+              description: "The accounts whose actual values of the period run are the receivers' shares, in the order given: all primary cost accounts or all revenue accounts; present exactly with `share_basis` `actual_values`. Immutable."
+              readOnly: true
+              items:
+                $ref: "#/components/schemas/AllocationBasisAccount"
             statistical_key_figure_id:
               type: string
               format: uuid
@@ -55789,6 +55800,21 @@ components:
               readOnly: true
               items:
                 $ref: "#/components/schemas/AllocationReceiver"
+            senders:
+              type: array
+              minItems: 1
+              maxItems: 100
+              description: "The first segment's senders, in their order: `sender_cost_center_id` first, then the further senders the cycle names (T60t)."
+              readOnly: true
+              items:
+                $ref: "#/components/schemas/AllocationSender"
+            segments:
+              type: array
+              maxItems: 19
+              description: "The segments after the first, run after it in their order, each with its own senders, receivers and share basis (T60t); absent on a cycle of one segment. Immutable."
+              readOnly: true
+              items:
+                $ref: "#/components/schemas/AllocationSegment"
       examples:
         - id: "0192a000-0000-7000-8000-000000000d01"
           version: 1
@@ -55810,6 +55836,112 @@ components:
             - cost_center_id: "0192a000-0000-7000-8000-000000000202"
               cost_center_code: CC-2100
               percentage: "40.00"
+    AllocationSender:
+      type: object
+      description: A sender of an allocation cycle's segment.
+      required:
+        - cost_center_id
+        - cost_center_code
+      properties:
+        cost_center_id:
+          type: string
+          format: uuid
+          description: "The sending cost center (`GET /v1/cost-centers/{id}`)."
+          readOnly: true
+        cost_center_code:
+          type: string
+          description: The sending cost center's code.
+          readOnly: true
+      examples:
+        - cost_center_id: "0192a000-0000-7000-8000-000000000203"
+          cost_center_code: CC-1200
+    AllocationSegment:
+      type: object
+      description: "A segment of an allocation cycle after the first (T60t): its senders, whose costs a run charges to its receivers by its share basis."
+      required:
+        - segment
+        - share_basis
+        - senders
+        - receivers
+      properties:
+        segment:
+          type: integer
+          format: int32
+          minimum: 2
+          maximum: 20
+          description: "The segment's place in the cycle, 2 for the first after the cycle's own; a run takes the segments in this order."
+          readOnly: true
+        share_basis:
+          type: string
+          description: "What the segment's receivers' shares are, as the cycle's `share_basis`. Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1."
+          x-extensible-enum:
+            - fixed_percentages
+            - statistical_key_figure
+            - fixed_amounts
+            - actual_values
+          readOnly: true
+        statistical_key_figure_id:
+          type: string
+          format: uuid
+          description: "The statistical key figure the segment's shares come from; present exactly with `share_basis` `statistical_key_figure`."
+          readOnly: true
+        statistical_key_figure_code:
+          type: string
+          description: "The key figure's code; present with `statistical_key_figure_id`."
+          readOnly: true
+        basis_accounts:
+          type: array
+          minItems: 1
+          maxItems: 20
+          description: "The accounts whose actual values are the segment's shares; present exactly with `share_basis` `actual_values`."
+          readOnly: true
+          items:
+            $ref: "#/components/schemas/AllocationBasisAccount"
+        senders:
+          type: array
+          minItems: 1
+          maxItems: 100
+          description: The segment's senders, in their order.
+          readOnly: true
+          items:
+            $ref: "#/components/schemas/AllocationSender"
+        receivers:
+          type: array
+          minItems: 1
+          maxItems: 100
+          description: "The segment's receivers, in their order, each with its percentage or amount as the basis has it."
+          readOnly: true
+          items:
+            $ref: "#/components/schemas/AllocationReceiver"
+      examples:
+        - segment: 2
+          share_basis: fixed_percentages
+          senders:
+            - cost_center_id: "0192a000-0000-7000-8000-000000000201"
+              cost_center_code: CC-1100
+          receivers:
+            - cost_center_id: "0192a000-0000-7000-8000-000000000202"
+              cost_center_code: CC-1300
+              percentage: "100.00"
+    AllocationBasisAccount:
+      type: object
+      description: An account whose actual values are the shares of an allocation cycle's receivers.
+      required:
+        - account_id
+        - account_number
+      properties:
+        account_id:
+          type: string
+          format: uuid
+          description: "The account (`GET /v1/accounts/{id}`)."
+          readOnly: true
+        account_number:
+          type: string
+          description: The account's number.
+          readOnly: true
+      examples:
+        - account_id: "0192a000-0000-7000-8000-000000000301"
+          account_number: "510000"
     AllocationReceiver:
       type: object
       description: A receiver of an allocation cycle with its share.
@@ -55874,15 +56006,24 @@ components:
           description: "Required with kind `assessment`, refused with `distribution`: an active account of the legal entity whose cost element is `secondary`, on which the cycle's runs credit the sender and debit the receivers."
         share_basis:
           type: string
-          description: "What the receivers' shares are: `fixed_percentages` (the default), each receiver's `percentage`; `statistical_key_figure`, each receiver's value of `statistical_key_figure_id` in the period run, the receivers naming no percentage; or, on an assessment alone, `fixed_amounts`, each receiver's `amount`, charged as it is every period. Open enumeration; a basis not listed is refused (422)."
+          description: "What the receivers' shares are: `fixed_percentages` (the default), each receiver's `percentage`; `statistical_key_figure`, each receiver's value of `statistical_key_figure_id` in the period run, the receivers naming no percentage; or, on an assessment alone, `fixed_amounts`, each receiver's `amount`, charged as it is every period; or `actual_values`, each receiver's actual value of the period run on `basis_account_ids`, the receivers naming no percentage. Open enumeration; a basis not listed is refused (422)."
           x-extensible-enum:
             - fixed_percentages
             - statistical_key_figure
             - fixed_amounts
+            - actual_values
         statistical_key_figure_id:
           type: string
           format: uuid
           description: "Required with `share_basis` `statistical_key_figure`, refused otherwise: a statistical key figure of the legal entity."
+        basis_account_ids:
+          type: array
+          minItems: 1
+          maxItems: 20
+          description: "Required with `share_basis` `actual_values`, refused otherwise: the accounts of the legal entity whose actual values of the period run are the receivers' shares, each once, all primary cost accounts or all revenue accounts."
+          items:
+            type: string
+            format: uuid
         sender_cost_center_id:
           type: string
           format: uuid
@@ -55893,22 +56034,22 @@ components:
           maxItems: 100
           description: "The receivers: active cost centers of the legal entity other than the sender, each once, with percentages adding up to 100 when the shares are fixed percentages."
           items:
-            type: object
-            required:
-              - cost_center_id
-            properties:
-              cost_center_id:
-                type: string
-                format: uuid
-                description: The receiving cost center.
-              percentage:
-                type: string
-                pattern: "^(100(\\.0{1,2})?|[0-9]{1,2}(\\.[0-9]{1,2})?)$"
-                description: "The receiver's share in percent: above 0 and at most 100, with up to two decimals. Required with `share_basis` `fixed_percentages`, refused otherwise."
-              amount:
-                $ref: "#/components/schemas/Money"
-                description: "What a run charges the receiver, in the legal entity's local currency, above zero. Required with `share_basis` `fixed_amounts`, refused otherwise."
-            additionalProperties: false
+            $ref: "#/components/schemas/AllocationReceiverCreate"
+        additional_sender_cost_center_ids:
+          type: array
+          minItems: 1
+          maxItems: 99
+          description: "Further senders of the first segment besides `sender_cost_center_id` (T60t): active cost centers of the legal entity, each sending in one segment of the cycle once; refused on a segment by fixed amounts."
+          items:
+            type: string
+            format: uuid
+        segments:
+          type: array
+          minItems: 1
+          maxItems: 19
+          description: "Further segments, run after the first in their order (T60t), each with its own senders, receivers and share basis."
+          items:
+            $ref: "#/components/schemas/AllocationSegmentCreate"
       additionalProperties: false
       examples:
         - legal_entity_id: "0192a000-0000-7000-8000-000000000011"
@@ -55921,6 +56062,76 @@ components:
               percentage: "60"
             - cost_center_id: "0192a000-0000-7000-8000-000000000202"
               percentage: "40"
+    AllocationReceiverCreate:
+      type: object
+      description: A receiver of a new allocation cycle's segment.
+      required:
+        - cost_center_id
+      properties:
+        cost_center_id:
+          type: string
+          format: uuid
+          description: The receiving cost center.
+        percentage:
+          type: string
+          pattern: "^(100(\\.0{1,2})?|[0-9]{1,2}(\\.[0-9]{1,2})?)$"
+          description: "The receiver's share in percent: above 0 and at most 100, with up to two decimals. Required with `share_basis` `fixed_percentages`, refused otherwise."
+        amount:
+          $ref: "#/components/schemas/Money"
+          description: "What a run charges the receiver, in the legal entity's local currency, above zero. Required with `share_basis` `fixed_amounts`, refused otherwise."
+      additionalProperties: false
+      examples:
+        - cost_center_id: "0192a000-0000-7000-8000-000000000201"
+          percentage: "60"
+    AllocationSegmentCreate:
+      type: object
+      description: "A further segment of a new allocation cycle (T60t): its senders, its receivers and what their shares are, checked as the cycle's own."
+      required:
+        - sender_cost_center_ids
+        - receivers
+      properties:
+        sender_cost_center_ids:
+          type: array
+          minItems: 1
+          maxItems: 100
+          description: "The segment's senders: active cost centers of the legal entity, each sending in one segment of the cycle; one alone by fixed amounts."
+          items:
+            type: string
+            format: uuid
+        share_basis:
+          type: string
+          description: "What the segment's receivers' shares are, as the cycle's `share_basis` (`fixed_percentages`, the default). Open enumeration; a basis not listed is refused (422)."
+          x-extensible-enum:
+            - fixed_percentages
+            - statistical_key_figure
+            - fixed_amounts
+            - actual_values
+        statistical_key_figure_id:
+          type: string
+          format: uuid
+          description: "Required with `share_basis` `statistical_key_figure`, refused otherwise: a statistical key figure of the legal entity."
+        basis_account_ids:
+          type: array
+          minItems: 1
+          maxItems: 20
+          description: "Required with `share_basis` `actual_values`, refused otherwise: as the cycle's `basis_account_ids`."
+          items:
+            type: string
+            format: uuid
+        receivers:
+          type: array
+          minItems: 1
+          maxItems: 100
+          description: "The segment's receivers: active cost centers of the legal entity other than its senders, each once in the segment."
+          items:
+            $ref: "#/components/schemas/AllocationReceiverCreate"
+      additionalProperties: false
+      examples:
+        - sender_cost_center_ids:
+            - "0192a000-0000-7000-8000-000000000201"
+          receivers:
+            - cost_center_id: "0192a000-0000-7000-8000-000000000202"
+              percentage: "100"
     AllocationCyclePage:
       type: object
       description: One page of allocation cycles.
@@ -56038,7 +56249,7 @@ components:
         sender_cost_center_id:
           type: string
           format: uuid
-          description: "The cycle's sender (`GET /v1/cost-centers/{id}`)."
+          description: "The cycle's own sender (`GET /v1/cost-centers/{id}`): of a cycle of several senders or segments (T60t) the first segment's first, while the run charged every sender of every segment (the cycle's `senders`)."
           readOnly: true
         sender_cost_center_code:
           type: string
@@ -56046,13 +56257,13 @@ components:
           readOnly: true
         amount:
           $ref: "#/components/schemas/Money"
-          description: "What the run charged the receivers, in the legal entity's local currency: the total of the sender's primary costs of the period, or by fixed amounts the receivers' amounts. A distribution moves it off the sender's accounts; an assessment credits it to the sender on the assessment account."
+          description: "What the run charged the receivers, in the legal entity's local currency: the total of the sender's primary costs of the period, or by fixed amounts the receivers' amounts. A distribution moves it off the sender's accounts; an assessment credits it to the sender on the assessment account. Of a cycle of several senders or segments, the sum of what each sender charged: a later sender's part includes what earlier segments of a distribution gave it, so a cost sent on is counted again; the entry's lines show each sender's part."
           readOnly: true
         account_count:
           type: integer
           format: int32
           minimum: 0
-          description: "How many of the sender's accounts the run charged the costs of; 0 for a cycle by fixed amounts, which reads no costs."
+          description: "How many of the sender's accounts the run charged the costs of, of several senders the sum over them; 0 for a cycle by fixed amounts, which reads no costs."
           readOnly: true
         journal_entry_id:
           type: string
@@ -56112,6 +56323,42 @@ components:
           journal_entry_number: "100000043"
           created_at: "2026-11-30T17:00:00Z"
           created_by: "0192a000-0000-7000-8000-000000000101"
+    AllocationBaseValue:
+      type: object
+      description: "A receiver's actual value of a period on an allocation cycle's basis accounts, which its share of a run was taken from: a cost account's debit, a revenue account's credit, counted positive."
+      required:
+        - segment
+        - cost_center_id
+        - cost_center_code
+        - value
+      properties:
+        segment:
+          type: integer
+          format: int32
+          minimum: 1
+          maximum: 20
+          description: "The segment whose receiver this is: 1 for the cycle's own, 2 and on for its `segments` (T60t)."
+          readOnly: true
+        cost_center_id:
+          type: string
+          format: uuid
+          description: "The receiver (`GET /v1/cost-centers/{id}`)."
+          readOnly: true
+        cost_center_code:
+          type: string
+          description: The receiver's code.
+          readOnly: true
+        value:
+          $ref: "#/components/schemas/Money"
+          description: "The receiver's actual value, in the legal entity's local currency; zero when it has no postings on the accounts in the period."
+          readOnly: true
+      examples:
+        - segment: 1
+          cost_center_id: "0192a000-0000-7000-8000-000000000201"
+          cost_center_code: CC-1100
+          value:
+            amount: "3000.00"
+            currency: EUR
     AllocationRunResult:
       type: object
       description: "What running an allocation cycle for a period did (ADR-0064 §5): the run it posted, or that the sender had no costs in the period."
@@ -56164,6 +56411,13 @@ components:
           $ref: "#/components/schemas/AllocationRun"
           description: "The run posted. Absent when `posted` is false."
           readOnly: true
+        base_values:
+          type: array
+          maxItems: 2000
+          description: "When the run posted and a segment's shares are actual values: each of its receivers' actual value of the period on the segment's `basis_accounts`, by segment and in the segment's order, which its share was taken from (T60s). Absent otherwise."
+          readOnly: true
+          items:
+            $ref: "#/components/schemas/AllocationBaseValue"
       examples:
         - allocation_cycle_id: "0192a000-0000-7000-8000-000000000d01"
           allocation_cycle_code: SHARED-IT
