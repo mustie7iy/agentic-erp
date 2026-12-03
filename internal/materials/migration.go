@@ -63,6 +63,9 @@ type MigratedMaterial struct {
 	// management requirement (MARA, MARC XCHPF) says (ADR-0082 As built
 	// S2f5).
 	BatchManaged bool
+	// SerialManaged gives the material a serial number profile, as SAP's
+	// profile at its plants (MARC SERNP) does (As built S2g4).
+	SerialManaged bool
 }
 
 // Number draws a migrated material's number from the material range of
@@ -93,7 +96,7 @@ func (m Migration) CreateMaterial(ctx context.Context, in MigratedMaterial) (uui
 	}
 	input := Input{LegalEntityID: in.LegalEntityID, Description: in.Description, DescriptionLanguage: in.DescriptionLanguage,
 		Descriptions: in.Descriptions, BaseUnit: in.BaseUnit, BaseMeasures: in.BaseMeasures, Type: in.Type, Group: in.Group, Plants: in.Plants, Units: in.Units, Reason: in.Reason,
-		BatchManaged: in.BatchManaged}.defaulted()
+		BatchManaged: in.BatchManaged, SerialManaged: in.SerialManaged}.defaulted()
 	doc, err := e.settings(ctx)
 	if err != nil {
 		return uuid.Nil, err
@@ -113,7 +116,7 @@ func (m Migration) CreateMaterial(ctx context.Context, in MigratedMaterial) (uui
 	if err := e.record(ctx, mat, change{action: "create", name: "created", detail: map[string]any{"number": mat.Number,
 		"description": mat.Description, "description_language": mat.DescriptionLanguage, "descriptions": descriptionDetail(mat.Descriptions),
 		"base_unit": mat.BaseUnit, "material_type": mat.Type, "material_group": mat.Group, "status": mat.Status, "batch_managed": mat.BatchManaged,
-		"plants": plantIDs(mat.Plants), "alternative_units": unitDetail(mat.Units), "measures": measureDetail(mat.BaseUnit, mat.BaseMeasures, mat.Units),
+		"serial_managed": mat.SerialManaged, "plants": plantIDs(mat.Plants), "alternative_units": unitDetail(mat.Units), "measures": measureDetail(mat.BaseUnit, mat.BaseMeasures, mat.Units),
 		"material_change_id": c.ID, "migrated": true}}, nil); err != nil {
 		return uuid.Nil, err
 	}

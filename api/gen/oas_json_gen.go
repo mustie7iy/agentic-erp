@@ -223463,9 +223463,17 @@ func (s *MigrationExtractCounts) encodeFields(e *jx.Encoder) {
 		e.FieldStart("mchb")
 		e.Int(s.Mchb)
 	}
+	{
+		e.FieldStart("equi")
+		e.Int(s.Equi)
+	}
+	{
+		e.FieldStart("eqbs")
+		e.Int(s.Eqbs)
+	}
 }
 
-var jsonFieldsNameOfMigrationExtractCounts = [44]string{
+var jsonFieldsNameOfMigrationExtractCounts = [46]string{
 	0:  "t001",
 	1:  "skb1",
 	2:  "lfa1",
@@ -223510,6 +223518,8 @@ var jsonFieldsNameOfMigrationExtractCounts = [44]string{
 	41: "mch1",
 	42: "mcha",
 	43: "mchb",
+	44: "equi",
+	45: "eqbs",
 }
 
 // Decode decodes MigrationExtractCounts from json.
@@ -224049,6 +224059,30 @@ func (s *MigrationExtractCounts) Decode(d *jx.Decoder) error {
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"mchb\"")
 			}
+		case "equi":
+			requiredBitSet[5] |= 1 << 4
+			if err := func() error {
+				v, err := d.Int()
+				s.Equi = int(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"equi\"")
+			}
+		case "eqbs":
+			requiredBitSet[5] |= 1 << 5
+			if err := func() error {
+				v, err := d.Int()
+				s.Eqbs = int(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"eqbs\"")
+			}
 		default:
 			return d.Skip()
 		}
@@ -224064,7 +224098,7 @@ func (s *MigrationExtractCounts) Decode(d *jx.Decoder) error {
 		0b11111111,
 		0b11111111,
 		0b11111111,
-		0b00001111,
+		0b00111111,
 	} {
 		if result := (requiredBitSet[i] & mask) ^ mask; result != 0 {
 			// Mask only required fields and check equality to mask using XOR.
@@ -224422,9 +224456,15 @@ func (s *MigrationLoadedCounts) encodeFields(e *jx.Encoder) {
 			s.BatchStocks.Encode(e)
 		}
 	}
+	{
+		if s.SerialNumbers.Set {
+			e.FieldStart("serial_numbers")
+			s.SerialNumbers.Encode(e)
+		}
+	}
 }
 
-var jsonFieldsNameOfMigrationLoadedCounts = [26]string{
+var jsonFieldsNameOfMigrationLoadedCounts = [27]string{
 	0:  "suppliers",
 	1:  "suppliers_extended",
 	2:  "suppliers_blocked",
@@ -224451,6 +224491,7 @@ var jsonFieldsNameOfMigrationLoadedCounts = [26]string{
 	23: "material_valuations",
 	24: "initial_entries",
 	25: "batch_stocks",
+	26: "serial_numbers",
 }
 
 // Decode decodes MigrationLoadedCounts from json.
@@ -224720,6 +224761,16 @@ func (s *MigrationLoadedCounts) Decode(d *jx.Decoder) error {
 				return nil
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"batch_stocks\"")
+			}
+		case "serial_numbers":
+			if err := func() error {
+				s.SerialNumbers.Reset()
+				if err := s.SerialNumbers.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"serial_numbers\"")
 			}
 		default:
 			return d.Skip()

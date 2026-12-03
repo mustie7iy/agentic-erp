@@ -6335,8 +6335,15 @@
       "c": []
      },
      {
+      "s": "D",
+      "t": "S2g4 A serial-managed material's stock is taken over from SAP unit by unit: a material with a serial number profile at its plants (MARC SERNP) loads serial-managed, and its stock's initial entry (561) names each unit in stock at its storage location (EQUI, EQBS), and of its batch there for a material in batches too, the unit's history starting with the take-over; a material whose units do not count its stock there, or whose serial numbers the platform cannot hold, is held back with its reason and the rest loads; units in special stock are left out, a warning; the reconciliation compares each unit and where it is, and a second run takes nothing over again",
+      "r": "S2g4 · docs/design/plan-supply-chain.md §S2g4 · ADR-0082 As built S2g4 · docs/migration.md \"Stock and values\" · sap.EQUI, EQBS, MARC SERNP · inventory.TakeOverItem.SerialNumbers, PrepareTakeOver, HeldStock.Serials · checks Serial numbers, Serial numbers: serial numbers with differences · counts serial_numbers, extract equi, eqbs · TestSerialStockPlan, TestSerialsInBatches, TestSerialsHeldBack, TestMigratedSerialNumbers, TestSerialNumberDifferences, TestTakeOverSerials, TestPrepareTakeOver, TestTrackedTakeOverRefused, TestPrepareTrackedFailure · walkthrough step_migrate (step 3, migrated_serials)",
+      "src": "po:2026-12-02 · adr:ADR-0082",
+      "c": []
+     },
+     {
       "s": "T",
-      "t": "later: serial number variants: serial numbers in stock transport orders (an intercompany one's 643 goods issue included, which still refuses a serial-managed material), counts, the SAP stock take-over and a WMS-reported goods receipt or goods issue (refused for a serial-managed material until then), serial numbers named at picking, serial number profiles per plant and other serial number usages, serial numbers in maintenance and service, serialization at delivery only (after the plan's slices; product owner 2026-11-17)",
+      "t": "later: serial number variants: serial numbers in stock transport orders (an intercompany one's 643 goods issue included, which still refuses a serial-managed material), counts and a WMS-reported goods receipt or goods issue (refused for a serial-managed material until then), serial numbers named at picking, serial number profiles per plant and other serial number usages, serial numbers in maintenance and service, serialization at delivery only (after the plan's slices; product owner 2026-11-17; the SAP stock take-over as S2g4)",
       "r": "docs/design/plan-supply-chain.md §S2g, Later",
       "src": "baseline",
       "c": []

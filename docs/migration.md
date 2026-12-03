@@ -682,6 +682,28 @@ compares each batch's stock at each storage location (`Batch stock`).
 The report counts `batch_stocks`; the extract counts `mch1`, `mcha`,
 `mchb`.
 
+**Serial numbers** (S2g4; ADR-0082 As built S2g4). A material with a
+serial number profile at its plants (MARC-SERNP) loads serial-managed,
+and its stock is taken over unit by unit: each unit in stock (EQUI-SERNR,
+with its stock segment EQBS-B_WERK, B_LAGER and, in batches too,
+B_CHARGE) is named on the initial entry's item of its storage location
+(or batch there), so its history starts with the take-over.
+
+| SAP | Platform |
+|---|---|
+| MARC-SERNP | the material's `serial_managed` |
+| EQUI-SERNR, EQBS-B_WERK, B_LAGER | the serial number, in stock at the plant and storage location (`listSerialNumbers`) |
+
+A material is **held back, a warning**, when the count of its units at a
+storage location (or of a batch there) is not its stock there, a unit's
+batch holds no stock there, a serial number is not 1 to 18 capitals,
+digits, - or _, it has a profile at some of its plants only or on a type
+that keeps no stock, or SAP holds units of it without a profile. Units
+in special stock (EQBS-SOBKZ) are left out, a warning. The
+reconciliation compares each unit and its storage location (`Serial
+numbers`). The report counts `serial_numbers`; the extract counts
+`equi`, `eqbs`.
+
 ## Reconciliation controls
 
 Each control is computed twice: from the raw SAP extract and from the
@@ -956,6 +978,13 @@ others record a confirmation.
   CHARG, CLABS, and that a storage location's batches' CLABS add up to
   its MARD-LABST. Table and field names are from leanx.eu's reference
   (third-party), ADR-0082 As built S2f5.
+- For serial numbers (S2g4): MARC-SERNP; EQUI-EQUNR, MATNR, SERNR;
+  EQBS-EQUNR, B_WERK, B_LAGER, B_CHARGE, SOBKZ; that the profile's stock
+  check keeps a stock segment for every unit in unrestricted stock, so
+  the units at a storage location count its MARD-LABST; and whether the
+  serial number profile can differ between the material's plants. Table
+  and field names are from leanx.eu's reference (third-party), ADR-0082
+  As built S2g4.
 - OData services are activated (`/IWFND/MAINT_SERVICE`) and the technical user
   has read authorization only. Several released APIs reached on-premise
   only in later releases than S/4HANA Cloud: activate them and confirm

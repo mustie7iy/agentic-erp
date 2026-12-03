@@ -8748,6 +8748,7 @@ components:
         material_valuations: {type: integer, minimum: 1, description: 'Materials valued at a plant as SAP values them (MBEW), each once (S2p).'}
         initial_entries: {type: integer, minimum: 1, description: 'Initial entries of stock (561) posting SAP''s unrestricted stock at its value (MARD, MBEW; S2p).'}
         batch_stocks: {type: integer, minimum: 1, description: 'Items of those initial entries taking over a batch''s unrestricted stock at a storage location (MCHB), the batch created with SAP''s dates when new (S2f5).'}
+        serial_numbers: {type: integer, minimum: 1, description: 'Units of those initial entries taken over by serial number (EQUI, EQBS), each in stock at its storage location with its history starting there (S2g4).'}
 
     # --------------------------------------------------------------- agents
     RecommendationMadeV1:

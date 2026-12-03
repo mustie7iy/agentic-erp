@@ -67,7 +67,11 @@ func (g *mockGen) materials(cc string) {
 	g.e.T001L = append(g.e.T001L, T001L{WERKS: "3100", LGORT: "0001", LGOBE: "Raw materials"},
 		T001L{WERKS: "3100", LGORT: "0002", LGOBE: "Finished goods"}, T001L{WERKS: "3200", LGORT: "0001", LGOBE: "Raw materials"},
 		T001L{WERKS: "3200", LGORT: "0003", LGOBE: "Main store"})
-	for _, m := range append(slices.Clone(mockMaterials), mockBatchMaterial.mockMaterial) {
+	all := append(slices.Clone(mockMaterials), mockBatchMaterial.mockMaterial)
+	for _, m := range mockSerialMaterials {
+		all = append(all, m.mockMaterial)
+	}
+	for _, m := range all {
 		g.e.MARA = append(g.e.MARA, m.mara)
 		for _, t := range m.texts {
 			g.e.MAKT = append(g.e.MAKT, MAKT{MATNR: m.mara.MATNR, SPRAS: t[0], MAKTX: t[1]})
@@ -92,6 +96,7 @@ func (g *mockGen) materials(cc string) {
 		}
 	}
 	g.batches()
+	g.serials()
 }
 
 // mockBatches is a material of the mock managed in batches (S2f5): its
@@ -130,5 +135,53 @@ func (g *mockGen) batches() {
 	for _, s := range m.stock {
 		s.MATNR = m.mara.MATNR
 		g.e.MCHB = append(g.e.MCHB, s)
+	}
+}
+
+// mockSerials is a material of the mock with a serial number profile
+// (S2g4): its material, its profile (MARC SERNP) and its units in stock,
+// each equipment EQUNR with serial number SERNR at a storage location of
+// a plant (EQUI, EQBS).
+type mockSerials struct {
+	mockMaterial
+	profile string
+	units   []mockUnit
+}
+
+// mockUnit is a unit in stock: its equipment, serial number, plant and
+// storage location.
+type mockUnit struct{ equnr, sernr, werks, lgort string }
+
+// mockSerialMaterials are company 3000's digital multimeter, with serial
+// number profile 0001, whose three units MM1001 to MM1003 are in
+// Mississauga's finished goods store at a moving price of 120.00, and its
+// laser distance meter, of the same profile, of which SAP holds five in
+// that store but lists the serial numbers of four: the platform cannot
+// take its stock over, so it is held back with its reason.
+var mockSerialMaterials = []mockSerials{
+	{mockMaterial{MARA{MATNR: "000000000000500001", MTART: MaterialTypeTrading, MATKL: "TOOLS", MEINS: "EA"},
+		[][2]string{{"E", "Digital multimeter"}}, nil, map[string][]string{"3100": {"0002"}}, map[string]string{"3100/0002": "3.000"},
+		[]MBEW{{BWKEY: "3100", VPRSV: PriceControlMoving, VERPR: "120.00", STPRS: "0.00", PEINH: "1", BKLAS: "3100", LBKUM: "3.000", SALK3: "360.00"}}},
+		"0001", []mockUnit{{"000000010000001", "MM1001", "3100", "0002"}, {"000000010000002", "MM1002", "3100", "0002"}, {"000000010000003", "MM1003", "3100", "0002"}}},
+	{mockMaterial{MARA{MATNR: "000000000000500002", MTART: MaterialTypeTrading, MATKL: "GAUGES", MEINS: "EA"},
+		[][2]string{{"E", "Laser distance meter"}}, nil, map[string][]string{"3100": {"0002"}}, map[string]string{"3100/0002": "5.000"},
+		[]MBEW{{BWKEY: "3100", VPRSV: PriceControlMoving, VERPR: "45.00", STPRS: "0.00", PEINH: "1", BKLAS: "3100", LBKUM: "5.000", SALK3: "225.00"}}},
+		"0001", []mockUnit{{"000000010000011", "LD2001", "3100", "0002"}, {"000000010000012", "LD2002", "3100", "0002"}, {"000000010000013", "LD2003", "3100", "0002"},
+			{"000000010000014", "LD2004", "3100", "0002"}}},
+}
+
+// serials sets the profile of mockSerialMaterials at their plants and
+// adds their units in stock, in the order mockSerialMaterials lists them.
+func (g *mockGen) serials() {
+	for _, m := range mockSerialMaterials {
+		for i := range g.e.MARC {
+			if g.e.MARC[i].MATNR == m.mara.MATNR {
+				g.e.MARC[i].SERNP = m.profile
+			}
+		}
+		for _, u := range m.units {
+			g.e.EQUI = append(g.e.EQUI, EQUI{EQUNR: u.equnr, MATNR: m.mara.MATNR, SERNR: u.sernr})
+			g.e.EQBS = append(g.e.EQBS, EQBS{EQUNR: u.equnr, B_WERK: u.werks, B_LAGER: u.lgort})
+		}
 	}
 }

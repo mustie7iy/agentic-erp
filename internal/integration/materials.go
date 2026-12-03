@@ -90,10 +90,11 @@ type sapMaterial struct {
 	plants                                                []sapMaterialPlant
 	// batched says the material is managed in batches, its batches by
 	// number and its batches' stock by WERKS/LGORT, in number order
-	// (S2f5, batchReasons).
-	batched bool
-	batches map[string]sapBatch
-	lots    map[string][]sapLot
+	// (S2f5, batchReasons); serial says it has a serial number profile,
+	// its lots then naming their units (S2g4, serialReasons).
+	batched, serial bool
+	batches         map[string]sapBatch
+	lots            map[string][]sapLot
 }
 
 type sapMaterialPlant struct {
@@ -183,6 +184,7 @@ type materialPlan struct {
 	marc      map[string][]sap.MARC
 	mard      map[string][]sap.MARD // by MATNR/WERKS
 	batches   batchIndex            // S2f5 (indexBatches)
+	serials   serialIndex           // S2g4 (indexSerials)
 	materials []sapMaterial
 	issues    []Issue
 }
@@ -262,6 +264,7 @@ func (mp *materialPlan) plantData(e *sap.Extract, mara map[string]bool) {
 		}
 	}
 	mp.indexBatches(e, marc)
+	mp.indexSerials(e, marc)
 }
 
 // material plans one material: left out when SAP flags it for deletion
@@ -292,7 +295,13 @@ func (mp *materialPlan) material(r sap.MARA) {
 	var unitReasons []string
 	m.units, unitReasons = mp.materialUnits(r)
 	reasons = append(reasons, unitReasons...)
-	if reasons = append(reasons, mp.batchReasons(r, &m)...); len(reasons) > 0 {
+	// The serial numbers are read once the batches are: a material held
+	// back for its batches is not read for its units of each batch.
+	tracking := mp.batchReasons(r, &m)
+	if len(tracking) == 0 {
+		tracking = mp.serialReasons(r, &m)
+	}
+	if reasons = append(reasons, tracking...); len(reasons) > 0 {
 		mp.add(SevWarning, "MARA", r.MATNR, "held back: %s", strings.Join(reasons, "; "))
 		return
 	}

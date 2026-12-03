@@ -881,6 +881,8 @@ type Extract struct {
 	MCH1 []MCH1 `json:"MCH1,omitempty"`
 	MCHA []MCHA `json:"MCHA,omitempty"`
 	MCHB []MCHB `json:"MCHB,omitempty"`
+	EQUI []EQUI `json:"EQUI,omitempty"`
+	EQBS []EQBS `json:"EQBS,omitempty"`
 
 	T052       []T052      `json:"T052,omitempty"`
 	T007A      []T007A     `json:"T007A,omitempty"`
@@ -950,7 +952,8 @@ type Extract struct {
 // reads to convert amounts. The material master's tables and the plants
 // and storage locations (MARA, MAKT, MARM, MARC, MARD, T001W, T001L) are
 // counted as the run reads them (S2o), the valuations (MBEW, S2p) and
-// the batches and their stock (MCH1, MCHA, MCHB, S2f5).
+// the batches and their stock (MCH1, MCHA, MCHB, S2f5) and the serial
+// numbers in stock (EQUI, EQBS, S2g4).
 func (e *Extract) Counts() map[string]int {
 	return map[string]int{
 		"T001": len(e.T001), "SKB1": len(e.SKB1), "LFA1": len(e.LFA1), "ADRC": len(e.ADRC), "LFB1": len(e.LFB1),
@@ -962,6 +965,6 @@ func (e *Extract) Counts() map[string]int {
 		"FAGL_SEGM": len(e.FAGL_SEGM), "FAGL_SEGMT": len(e.FAGL_SEGMT), "TKA01": len(e.TKA01), "SETHEADER": len(e.SETHEADER),
 		"SETHEADERT": len(e.SETHEADERT), "SETNODE": len(e.SETNODE), "SETLEAF": len(e.SETLEAF),
 		"MARA": len(e.MARA), "MAKT": len(e.MAKT), "MARM": len(e.MARM), "MARC": len(e.MARC), "MARD": len(e.MARD), "MBEW": len(e.MBEW), "T001W": len(e.T001W), "T001L": len(e.T001L),
-		"MCH1": len(e.MCH1), "MCHA": len(e.MCHA), "MCHB": len(e.MCHB),
+		"MCH1": len(e.MCH1), "MCHA": len(e.MCHA), "MCHB": len(e.MCHB), "EQUI": len(e.EQUI), "EQBS": len(e.EQBS),
 	}
 }

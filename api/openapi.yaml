@@ -82726,6 +82726,8 @@ components:
         - mch1
         - mcha
         - mchb
+        - equi
+        - eqbs
       properties:
         t001:
           type: integer
@@ -82903,6 +82905,14 @@ components:
           type: integer
           minimum: 0
           description: "Rows of SAP table MCHB (the batch stock at the scope's plants' storage locations: the unrestricted stock of each batch; S2f5)."
+        equi:
+          type: integer
+          minimum: 0
+          description: "Rows of SAP table EQUI (the serial numbers of the scope's materials, each a piece of equipment of its material; S2g4)."
+        eqbs:
+          type: integer
+          minimum: 0
+          description: "Rows of SAP table EQBS (the stock segments of those serial numbers at the scope's plants: storage location, batch, special stock; S2g4)."
     MigrationLoadedCounts:
       type: object
       description: "What a migration run's load created, by kind; a kind it created none of is absent. A rehearsal, and a load with an `error` refusal, are rolled back: their counts are what the load created before the rollback, and nothing of it stays. A kept load counts only what no earlier kept run loaded, so a run of the same extract again counts nothing."
@@ -83011,6 +83021,10 @@ components:
           type: integer
           minimum: 1
           description: "Items of those initial entries taking over a batch's unrestricted stock at a storage location (MCHB), naming the batch, created with SAP's date of manufacture and expiry date (MCHA at the plant, else MCH1) when the material has no batch of that number (S2f5). A material SAP manages in batches (MARA or MARC XCHPF) loads batch-managed; what the platform cannot hold of its batches (batches not adding up to the storage location's stock, a batch with no master, no date of manufacture or a restricted status) holds the material back, a quality warning saying why."
+        serial_numbers:
+          type: integer
+          minimum: 1
+          description: "Units of those initial entries' items taken over by serial number (EQUI SERNR, EQBS: in stock at the item's storage location, and of its batch for a material managed in batches), each written by the initial entry and in stock there, its history starting with it (S2g4). A material with a serial number profile (MARC SERNP) loads serial-managed; one whose units in stock do not count its stock at a storage location (or of a batch there), or that the platform cannot hold otherwise, is held back, a quality warning saying why."
     MigrationIssue:
       type: object
       description: A finding of the quality gate, the load or the reconciliation on a row of the extract.

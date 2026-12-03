@@ -21,19 +21,24 @@ import (
 // (TakenOver). A batch-managed material's stock is taken over by batch,
 // each item naming its batch by number, created with SAP's dates when
 // the material has none of that number, as a purchase order's goods
-// receipt creates it (receiptBatches; ADR-0082 As built S2f5).
+// receipt creates it (receiptBatches; ADR-0082 As built S2f5), and a
+// serial-managed material's units by serial number, as a 501 takes them
+// (takeSerials; As built S2g4).
 
 // TakeOverItem is the stock at a storage location of the plant: a
 // positive quantity in the material's base unit and, for a moving price,
 // what it is worth (nil: valued at the standard price). Batch names the
 // batch of a batch-managed material the stock is of, with the dates a
 // new one is created with (S2f5); a storage location holding two
-// batches is two items.
+// batches is two items. SerialNumbers are a serial-managed material's
+// units, one for each (S2g4), written by the take-over and put in stock
+// there, their history starting with it.
 type TakeOverItem struct {
 	StorageLocationID uuid.UUID
 	Quantity          string
 	Amount            *Amount
 	Batch             *ReceiptBatch
+	SerialNumbers     []string
 }
 
 // StockTakeOver is a material's valuation in a plant and its stock there,
@@ -64,7 +69,9 @@ type TakenOverStock struct {
 // plant), its batch found or created as a goods receipt's is
 // (receiptBatches: refused when the material is batch-managed and it
 // names none, when it names one of a material that is not, or when an
-// existing batch's dates differ), valued at what it is worth or at the standard price, its value
+// existing batch's dates differ) and its serial numbers checked and
+// written as a 501's are (serialsOf, takeSerials: one for each unit,
+// none in stock already), valued at what it is worth or at the standard price, its value
 // posted on the class's stock account against its initial entry account
 // (the migration clearing account at a cutover, ADR-0082 §8), audited and
 // published (MaterialDocumentPosted). The valuation is created first and has no
@@ -79,21 +86,9 @@ func (e *Endpoints) TakeOver(ctx context.Context, in StockTakeOver) (TakenOverSt
 	if err != nil || len(in.Items) == 0 {
 		return TakenOverStock{Valuation: v}, err
 	}
-	items, batches := make([]ItemInput, len(in.Items)), make([]OrderItem, len(in.Items))
-	for i, it := range in.Items {
-		items[i] = ItemInput{MaterialID: in.Valuation.MaterialID, PlantID: in.Valuation.PlantID, StorageLocationID: it.StorageLocationID,
-			Quantity: it.Quantity, Amount: it.Amount}
-		batches[i] = OrderItem{MaterialID: in.Valuation.MaterialID, Batch: it.Batch}
-	}
-	r, err := e.inputRefs(ctx, items)
+	items, r, err := e.takeOverItems(ctx, tx, p, []StockTakeOver{in})
 	if err != nil {
 		return TakenOverStock{}, err
-	}
-	if err := e.receiptBatches(ctx, tx, p, batches, items, &r); err != nil {
-		return TakenOverStock{}, err
-	}
-	for i := range items {
-		items[i].Unit = r.materials[in.Valuation.MaterialID].BaseUnit // valued above, so read
 	}
 	company, lines, err := e.items(items, movementTypes["561"], r)
 	if err != nil {
@@ -118,6 +113,77 @@ func (e *Endpoints) TakeOver(ctx context.Context, in StockTakeOver) (TakenOverSt
 		return TakenOverStock{}, err
 	}
 	return TakenOverStock{Valuation: v, Document: &d}, nil
+}
+
+// takeOverItems are the take-overs' items as a 561's, each in its
+// material's base unit, their batches found or created together
+// (receiptBatches: one insert, by material and number).
+func (e *Endpoints) takeOverItems(ctx context.Context, tx pgx.Tx, p reqctx.Principal, ins []StockTakeOver) ([]ItemInput, refs, error) {
+	var items []ItemInput
+	var batches []OrderItem
+	for _, in := range ins {
+		for _, it := range in.Items {
+			items = append(items, ItemInput{MaterialID: in.Valuation.MaterialID, PlantID: in.Valuation.PlantID, StorageLocationID: it.StorageLocationID,
+				Quantity: it.Quantity, Amount: it.Amount, SerialNumbers: it.SerialNumbers})
+			batches = append(batches, OrderItem{MaterialID: in.Valuation.MaterialID, Batch: it.Batch})
+		}
+	}
+	r, err := e.inputRefs(ctx, items)
+	if err != nil {
+		return nil, refs{}, err
+	}
+	if err := e.receiptBatches(ctx, tx, p, batches, items, &r); err != nil {
+		return nil, refs{}, err
+	}
+	for i := range items {
+		items[i].Unit = r.materials[items[i].MaterialID].BaseUnit // read by inputRefs
+	}
+	return items, r, nil
+}
+
+// PrepareTakeOver creates the batches the take-overs name and writes
+// their serial numbers, out of stock, as TakeOver would and checked as it
+// checks them, without valuing or posting anything (ADR-0082 As built
+// S2g4, Locks). A migration run calls it once, for all its take-overs
+// naming any, before LockNumbers: it inserts every batch in one statement
+// and then every serial number in one statement, each by material and
+// number, before the run holds a material_document range, the order a
+// goods receipt writes its batches, its serial numbers and its number
+// in. A receipt naming new batches or serial numbers the run names too
+// then waits for the run, or the run for it, never each for the other.
+// TakeOver finds them afterwards; a refusal of either refuses the run's
+// load, which rolls back.
+func (e *Endpoints) PrepareTakeOver(ctx context.Context, ins []StockTakeOver) error {
+	tx, p, err := reqctx.Request(ctx)
+	if err != nil {
+		return err
+	}
+	items, r, err := e.takeOverItems(ctx, tx, p, ins)
+	if err != nil {
+		return err
+	}
+	var lines []Line
+	companies := map[serialKey]uuid.UUID{}
+	for from := 0; from < len(items); {
+		to := from + 1
+		for to < len(items) && items[to].PlantID == items[from].PlantID && items[to].MaterialID == items[from].MaterialID {
+			to++
+		}
+		company, more, err := e.items(items[from:to], movementTypes["561"], r) // one take-over: one plant, one company
+		if err != nil {
+			return err
+		}
+		for _, l := range more {
+			for _, n := range l.SerialNumbers {
+				companies[serialKey{l.MaterialID, n}] = company
+			}
+		}
+		lines, from = append(lines, more...), to
+	}
+	if _, received := serialKeys(lines); len(received) > 0 {
+		return newSerials(ctx, tx, p, func(k serialKey) uuid.UUID { return companies[k] }, received)
+	}
+	return nil
 }
 
 // LockNumbers takes the company's material_document range of the fiscal
@@ -145,12 +211,15 @@ func (e *Endpoints) LockNumbers(ctx context.Context, company uuid.UUID) (time.Ti
 
 // HeldStock is a valuation as it is now with the stock of its material
 // at each storage location of its plant (by id, in its base unit as a
-// plain decimal), every location the material was ever moved at, and
-// of a batch-managed material the batches holding stock at each (S2f5).
+// plain decimal), every location the material was ever moved at, of a
+// batch-managed material the batches holding stock at each (S2f5), and
+// of a serial-managed one the serial numbers in stock at each, in number
+// order (S2g4).
 type HeldStock struct {
 	Valuation Valuation
 	Locations map[uuid.UUID]string
 	Batches   map[uuid.UUID][]HeldBatch
+	Serials   map[uuid.UUID][]string
 }
 
 // HeldBatch is a batch's stock at a storage location, in the base unit
@@ -185,7 +254,8 @@ func (e *Endpoints) TakenOver(ctx context.Context, valuations, documents []uuid.
 	var ms, plants []uuid.UUID
 	for _, v := range vs {
 		if a.Allows(v.LegalEntityID) {
-			held[v.ID] = HeldStock{Valuation: v, Locations: map[uuid.UUID]string{}, Batches: map[uuid.UUID][]HeldBatch{}}
+			held[v.ID] = HeldStock{Valuation: v, Locations: map[uuid.UUID]string{}, Batches: map[uuid.UUID][]HeldBatch{},
+				Serials: map[uuid.UUID][]string{}}
 			ms, plants = append(ms, v.MaterialID), append(plants, v.PlantID)
 		}
 	}
@@ -207,8 +277,30 @@ func (e *Endpoints) TakenOver(ctx context.Context, valuations, documents []uuid.
 	if err := heldBatches(ctx, tx, held, byKey, ms, plants); err != nil {
 		return nil, nil, err
 	}
+	if err := heldSerials(ctx, tx, held, byKey, ms, plants); err != nil {
+		return nil, nil, err
+	}
 	entries, err := documentEntries(ctx, tx, a, documents)
 	return held, entries, err
+}
+
+// heldSerials reads the serial numbers in stock of the valuations'
+// materials at their plants' storage locations into held, in number
+// order.
+func heldSerials(ctx context.Context, tx pgx.Tx, held map[uuid.UUID]HeldStock, byKey map[valuationKey]uuid.UUID, ms, plants []uuid.UUID) error {
+	rows, _ := tx.Query(ctx, `SELECT s.material_id, s.plant_id, s.storage_location_id, s.number FROM inventory.serial s
+		JOIN unnest($1::uuid[], $2::uuid[]) AS k (material_id, plant_id) ON k.material_id = s.material_id AND k.plant_id = s.plant_id
+		ORDER BY s.material_id, s.plant_id, s.storage_location_id, s.number COLLATE "C"`, ms, plants)
+	var material, plant, location uuid.UUID
+	var number string
+	if _, err := pgx.ForEachRow(rows, []any{&material, &plant, &location, &number}, func() error {
+		h := held[byKey[valuationKey{material, plant}]]
+		h.Serials[location] = append(h.Serials[location], number)
+		return nil
+	}); err != nil {
+		return fmt.Errorf("inventory: read the serial numbers of %d valuations: %w", len(held), err)
+	}
+	return nil
 }
 
 // heldBatches reads the batches holding stock of the valuations' materials

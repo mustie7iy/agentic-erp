@@ -1019,7 +1019,8 @@ step_migrate() {
     'Cost center totals: centers with differences' 'Profit center totals: centers with differences' 'Segment totals: segments with differences' \
     'Plants' 'Plants: plants with differences' 'Storage locations' 'Storage locations: storage locations with differences' \
     'Materials' 'Materials: materials with differences' 'Stock' 'Stock: valuations with differences' 'Stock value total' \
-    'Stock accounts: accounts with differences' 'Batch stock' 'Batch stock: batches with differences'; do
+    'Stock accounts: accounts with differences' 'Batch stock' 'Batch stock: batches with differences' \
+    'Serial numbers' 'Serial numbers: serial numbers with differences'; do
     grep "$check" "$WORK/migrate.out" | grep -q 'PASS$' || fail "the reconciliation check '$check' did not pass"
   done
   delta_migration "$connector"
@@ -1311,7 +1312,7 @@ migrated_materials() {
     listMaterials -p page_size=50
   expect "the migrated materials" \
     "$(field '[.items[] | "\(.description): \(.material_type) \(.base_unit) \(.status) \([.plants[] | "\(.plant_code)/\([.storage_locations[].code] | join("+"))"] | join(" ")) \([.alternative_units[] | "\(.unit)=\(.numerator)/\(.denominator)"] | join(" "))"] | sort | join("; ")')" \
-    "Hex bolt M8: trading_good PC active 3200/0001+0003 ; Shelving unit, 5 tiers: finished_good EA active 3100/0002 3200/0003 BOX=4/1; Steel sheet 2 mm: raw_material KG active 3100/0001 T=1000/1; Threadlocker 50 ml: trading_good PC active 3200/0001+0003 "
+    "Digital multimeter: trading_good EA active 3100/0002 ; Hex bolt M8: trading_good PC active 3200/0001+0003 ; Shelving unit, 5 tiers: finished_good EA active 3100/0002 3200/0003 BOX=4/1; Steel sheet 2 mm: raw_material KG active 3100/0001 T=1000/1; Threadlocker 50 ml: trading_good PC active 3200/0001+0003 "
   local steel
   steel=$(field '.items[] | select(.description == "Steel sheet 2 mm") | .id')
   say "Each of a material's MAKT texts came over in its language (S1a2): the steel sheet's English one is its default,"
@@ -1325,9 +1326,12 @@ migrated_materials() {
   expect "the migrated material's change" "$(field '.items[0] | "\(.kind) \(.status) \(.workflow_request_id // "none") \(.reason | test("SAP material 000000000000100001$"))"')" \
     "create applied none true"
   say "What the platform cannot hold is held back with its reason, a warning, and the rest loads: SAP's internal unit key"
-  say "ST and the carton are no units of the platform's; the gasket SAP flags for deletion is not migrated:"
+  say "ST and the carton are no units of the platform's, and SAP lists four serial numbers for the laser distance meter's"
+  say "five in stock (S2g4); the gasket SAP flags for deletion is not migrated:"
   grep -E '\[warning\] (MARA|MAKT|MARC|MARD) ' "$WORK/migrate.out" | sed 's/^/     /'
-  expect "the materials held back" "$(grep -c '\[warning\] MARA .*: held back:' "$WORK/migrate.out" || true)" 2
+  expect "the materials held back" "$(grep -c '\[warning\] MARA .*: held back:' "$WORK/migrate.out" || true)" 3
+  expect "the laser distance meter held back for its serial numbers" \
+    "$(grep -c '\[warning\] MARA 000000000000500002: held back: its 4 serial numbers in stock at 3100/0002 (EQBS) are not its unrestricted stock 5 there (MARD LABST)' "$WORK/migrate.out" || true)" 1
   expect "the materials flagged for deletion" "$(grep -c '\[warning\] MARA .*: flagged for deletion' "$WORK/migrate.out" || true)" 1
   grep -E 'Plants|Storage locations|Materials' "$WORK/migrate.out" | sed 's/^/     /'
 }
@@ -1370,11 +1374,13 @@ migrated_stock() {
   api 200 '.lines[] | "entry line \(.line_no): \(.amount.amount) \(.amount.currency)\(if .quantity then ", \(.quantity.value) \(.quantity.unit)" else "" end)"' \
     getJournalEntry -p "id=$doc" -p "fiscal_year=$YEAR"
   expect "the initial entry's amounts" "$(field '[.lines[].amount.amount] | sort | join(" ")')" "-180.00 -600.00 180.00 600.00"
-  say "The washer is held back, so its stock is not taken over, a warning; the checks compare the stock with SAP's:"
+  say "The washer and the laser distance meter are held back, so their stock is not taken over, a warning; the checks"
+  say "compare the stock with SAP's:"
   grep -E '\[warning\] MBEW ' "$WORK/migrate.out" | sed 's/^/     /'
-  expect "the stock not taken over" "$(grep -c '\[warning\] MBEW .*: the stock of .* is not taken over' "$WORK/migrate.out" || true)" 1
+  expect "the stock not taken over" "$(grep -c '\[warning\] MBEW .*: the stock of .* is not taken over' "$WORK/migrate.out" || true)" 2
   grep -E 'Stock' "$WORK/migrate.out" | sed 's/^/     /'
   migrated_batches
+  migrated_serials
 }
 
 # migrated_batches is S2f5 (ADR-0082 As built S2f5): the threadlocker,
@@ -1405,6 +1411,37 @@ migrated_batches() {
     "L25091 120 540.00, L25091 40 180.00, L25110 80 360.00"
   say "The reconciliation compared each batch's stock at each storage location with SAP's:"
   grep -E 'Batch stock' "$WORK/migrate.out" | sed 's/^/     /'
+}
+
+# migrated_serials is S2g4 (ADR-0082 As built S2g4): the multimeter,
+# which has a serial number profile in SAP (MARC SERNP), came over
+# serial-managed, each of its three units in stock (EQUI, EQBS) taken
+# over by serial number at Mississauga's finished goods store, its
+# history starting with the initial entry (561). The laser distance
+# meter, of which SAP lists four serial numbers for its five in stock,
+# was held back (migrated_materials). The reconciliation compares each
+# unit with SAP's.
+migrated_serials() {
+  say "The multimeter has a serial number profile in SAP (MARC SERNP; S2g4), so it came over serial-managed and each of"
+  say "its units in stock by serial number (EQUI SERNR, EQBS plant and storage location):"
+  jq -r '.EQUI as $e | .EQBS[] | . as $b | ($e[] | select(.EQUNR == $b.EQUNR)) as $u
+    | "     EQUI/EQBS \($u.MATNR) serial number \($u.SERNR): in stock at \($b.B_WERK)/\($b.B_LAGER)"' "$WORK/data/extract.json"
+  as ada
+  local meter first
+  QUIET=1 api 200 '' listMaterials -p page_size=50
+  meter=$(field '.items[] | select(.description == "Digital multimeter") | .id')
+  api 200 '"material \(.number) \(.description): serial-managed \(.serial_managed)"' getMaterial -p "id=$meter"
+  expect "the multimeter's serial numbers" "$(field .serial_managed)" true
+  api 200 '.items[] | "  \(.number): in stock at \(.plant_code)/\(.storage_location_code)"' listSerialNumbers -p "material_id=$meter"
+  expect "the multimeter's units" "$(field '[.items[] | "\(.number) \(.plant_code)/\(.storage_location_code)"] | sort | join(", ")')" \
+    "MM1001 3100/0002, MM1002 3100/0002, MM1003 3100/0002"
+  first=$(field '.items[] | select(.number == "MM1001") | .id')
+  say "A unit's history starts with the take-over, the initial entry (561) naming it:"
+  api 200 '.history[] | "  \(.material_document_number) \(.movement_type) \(.movement_type_name) on \(.posting_date), line \(.line_no) at \(.storage_location_code)"' \
+    getSerialNumber -p "id=$first"
+  expect "MM1001's history" "$(field '[.history[] | .movement_type] | join(" ")')" 561
+  say "The reconciliation compared each unit and where it is with SAP's:"
+  grep -E 'Serial numbers' "$WORK/migrate.out" | sed 's/^/     /'
 }
 
 # migrated_line_centers shows SAP's account assignment on the migrated
@@ -1770,6 +1807,10 @@ delta_migration() {
   grep -E 'Batch stock' "$WORK/delta.out" | sed 's/^/     /'
   if grep -q '"batch_stocks"' "$WORK/delta.out"; then fail "the delta run took batch stock over again"; fi
   grep 'Batch stock: batches with differences' "$WORK/delta.out" | grep -q 'PASS$' || fail "the delta run's batch stock check did not pass"
+  say "Nor the multimeter's units: each stays where the first run put it (S2g4):"
+  grep -E 'Serial numbers' "$WORK/delta.out" | sed 's/^/     /'
+  if grep -q '"serial_numbers"' "$WORK/delta.out"; then fail "the delta run took serial numbers over again"; fi
+  grep 'Serial numbers: serial numbers with differences' "$WORK/delta.out" | grep -q 'PASS$' || fail "the delta run's serial number check did not pass"
   say "Order $CLOSED's position, topped up by the delta run to SAP's, one unit received and not invoiced:"
   QUIET=1 api 200 '' listGrIrBalances -p "legal_entity_id=$LE"
   jq -r '.items[] | select(.migrated_quantity.value == "-1")

@@ -140,8 +140,11 @@ func TestBatchesHeldBack(t *testing.T) {
 			c.edit(x)
 			_, out := planned(x)
 			joined := strings.Join(out, "\n")
-			if !strings.Contains(joined, "warning MARA M-1: held back: ") || !strings.Contains(joined, c.want) {
-				t.Errorf("issues: got %q, want M-1 held back for %q", joined, c.want)
+			if !strings.Contains(joined, "warning MARA M-1: held back: ") {
+				t.Errorf("issues: got %q, want M-1 held back", joined)
+			}
+			if !strings.Contains(joined, c.want) {
+				t.Errorf("issues: got %q, want the reason %q", joined, c.want)
 			}
 			if !strings.Contains(joined, "warning MBEW P1/M-1: the stock of 100 M-1") {
 				t.Errorf("issues: got %q, want M-1's stock at P1 not taken over", joined)

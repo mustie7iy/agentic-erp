@@ -37,11 +37,14 @@ type sapBatch struct {
 	expires *time.Time
 }
 
-// sapLot is the stock of one batch at a storage location: an item of the
-// initial entry, and its share of a moving price's value.
+// sapLot is the stock of one batch at a storage location, or of a
+// serial-managed material not managed in batches the stock there (batch
+// ""): an item of the initial entry, its share of a moving price's value
+// and its units' serial numbers (S2g4).
 type sapLot struct {
 	batch, quantity string
 	amount          money.Minor
+	serials         []string
 }
 
 // batchIndex is the extract's batch master and stock by key: MCH1 by
