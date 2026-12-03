@@ -14034,8 +14034,8 @@ step_collection_contacts() {
 contact_outcomes() {
   local customer=$1 key=$2 base cr row
   as ada
-  say "Maple's collectors want to record that a customer asked to be called back (T76k; SAP's contact results, from"
-  say "memory). Ada proposes the tenant's contact outcomes; they post nothing, so the change is tier 2:"
+  say "Maple's collectors want to record that a customer asked to be called back (T76k). Ada proposes the tenant's"
+  say "contact outcomes; they post nothing, so the change is tier 2:"
   QUIET=1 api 200 '' listConfigVersions -p is_active=true
   base=$(field '.items[0].number')
   jq "{title: \"Contact outcomes\", rationale: \"What a collector's contact with a customer came to (T76k)\", base_version: $base,
@@ -14059,6 +14059,7 @@ contact_outcomes() {
   say "The worklist shows Lakeshore's last contact by name; its earlier contacts keep the names they were recorded with:"
   QUIET=1 api 200 '' getCollectionWorklist -p "legal_entity_id=$LE" -p "key_date=$key" -p page_size=100
   row=$(field ".items[] | select(.customer_id == \"$customer\")")
+  [ -n "$row" ] || fail "Lakeshore is not on the worklist at $key"
   expect "Lakeshore's last contact" "$(jq -r '"\(.last_contact_outcome) \(.last_contact_outcome_name)"' <<<"$row")" "callback Call back requested"
   api 200 '.items[] | "  \(.contacted_at) \(.outcome): \(.outcome_name)"' listCustomerContacts -p "customer_id=$customer"
   expect "Lakeshore's contacts by name, the latest first" "$(field '[.items[].outcome_name] | join(", ")')" \
