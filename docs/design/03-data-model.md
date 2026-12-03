@@ -2177,7 +2177,7 @@ T82h), the RFQ moves from `awarded` to `order_cancelled`, only once that
 order is cancelled (`rfq_lifecycle`), keeping `purchase_order_id` and its
 award reason (`rfq_awarded_to_one_document` and `rfq_award_reason_check`
 widened to it), and stays so.
-An award is withdrawn (migration 000549, T82j, ADR-0069 As built):
+An award is withdrawn (migration 000561, T82j, ADR-0069 As built):
 `rfq_award_withdrawal` keeps each withdrawn award, insert-only
 (`rfq_award_withdrawal_kept`): the RFQ, the quotation that had won,
 exactly one of the contract and the order it created
@@ -7498,7 +7498,7 @@ erDiagram
   the line and `movement_serial_counted` on each serial number added to
   one, deferred constraint triggers, as the serial numbers are written
   after their lines; one added to a committed line is refused too).
-- S2g3 (migration 000549): `inventory.serial.in_transit`: the unit is in
+- S2g3 (migration 000559): `inventory.serial.in_transit`: the unit is in
   transit by a stock transport order's goods issue, and then in no stock
   (`serial_transit_in_no_stock`), written out of transit
   (`serial_from_movements`); `inventory.serial.transit_document_id`: the
@@ -7928,7 +7928,7 @@ erDiagram
   of the order goes back by negated `sales.delivery_assignment` rows, as
   closing short gives it back. The down refuses while a delivery is
   cancelled.
-- S2b8 (migration 000549; ADR-0083 As built S2b8): a delivery closed
+- S2b8 (migration 000560; ADR-0083 As built S2b8): a delivery closed
   short for a reason. `shipping.outbound_delivery.shortfall_reason_code`,
   a code of the configuration's `shipping.shortfall_reasons` (1 to 10
   capitals, digits or underscores), with `shortfall_reason`, its

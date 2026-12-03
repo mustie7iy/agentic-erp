@@ -2616,7 +2616,7 @@ memory, for the SAP specialist):
 ### S2g3: serial numbers in stock transport orders (2026-12-02)
 
 One item of the tracker's "later: serial number variants" (plan-supply-chain
-§S2g, S2g3; migration 000549), the same slice as S2f4 for serial-managed
+§S2g, S2g3; migration 000559), the same slice as S2f4 for serial-managed
 materials, file by file. Decided by default, for the product owner's
 review (SAP's 351, 101 and 643 with serial numbers and a serial number
 in transit, from memory, for the SAP specialist):

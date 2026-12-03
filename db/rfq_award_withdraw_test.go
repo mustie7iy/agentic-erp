@@ -9,7 +9,7 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-// An award withdrawn (T82j, migration 000549_rfq_award_withdrawal): a
+// An award withdrawn (T82j, migration 000561_rfq_award_withdrawal): a
 // withdrawal names the RFQ's award as it stands, once its document is
 // cancelled, and is kept; a quotation's outcome is undone only then; the
 // RFQ is published again only after both, without its award.
@@ -139,11 +139,11 @@ func TestRFQAwardWithdrawn(t *testing.T) {
 	}
 }
 
-// TestRFQAwardWithdrawalRevert (000549's down): the revert is refused
+// TestRFQAwardWithdrawalRevert (000561's down): the revert is refused
 // while a withdrawn award exists, which the previous version cannot hold.
 func TestRFQAwardWithdrawalRevert(t *testing.T) {
 	need(t)
-	down := migrationNamed(t, "000549_rfq_award_withdrawal").Down
+	down := migrationNamed(t, "000561_rfq_award_withdrawal").Down
 	ctx := context.Background()
 	tx, err := testDB.Begin(ctx)
 	if err != nil {
@@ -156,7 +156,7 @@ func TestRFQAwardWithdrawalRevert(t *testing.T) {
 		step(`SET LOCAL session_replication_role = DEFAULT`)); err != nil {
 		t.Fatal(err)
 	}
-	failsWith(t, exec(tx, down), "000549 cannot be reverted")
+	failsWith(t, exec(tx, down), "000561 cannot be reverted")
 }
 
 // TestRFQAwardWithdrawalChecks: a withdrawal names one document, a

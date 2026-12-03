@@ -60,7 +60,7 @@ func (s serialScene) received() []stmt {
 // once), an issue only from where it is; a movement of a serial-managed
 // stock row names one serial number per unit at commit, and any other
 // movement none, also when a serial number is added to a line later,
-// in transit too (000549, TestTransitSerialRules); the application
+// in transit too (000559, TestTransitSerialRules); the application
 // changes neither where a serial number is nor a stock row's serial
 // number profile.
 func TestSerialRules(t *testing.T) {

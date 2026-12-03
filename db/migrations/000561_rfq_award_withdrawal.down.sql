@@ -5,7 +5,7 @@ SET LOCAL row_security = off; -- the guard reads every tenant's rows: a role hel
 DO $$
 BEGIN
   IF EXISTS (SELECT FROM procurement.rfq_award_withdrawal) THEN
-    RAISE EXCEPTION 'withdrawn RFQ awards exist: 000549 cannot be reverted' USING ERRCODE = 'check_violation';
+    RAISE EXCEPTION 'withdrawn RFQ awards exist: 000561 cannot be reverted' USING ERRCODE = 'check_violation';
   END IF;
 END $$;
 -- check_rfq as 000371 left it.

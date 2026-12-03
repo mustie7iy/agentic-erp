@@ -161,7 +161,7 @@ func (e *Endpoints) cancel(ctx context.Context, tx pgx.Tx, p reqctx.Principal, d
 // document it created is cancelled, the withdrawal recorded, the RFQ's
 // quotations recorded again and the RFQ published again without the
 // award, in that order, as the database checks each step against the
-// one before (000549); a requisition the RFQ was created from moves from
+// one before (000561); a requisition the RFQ was created from moves from
 // ordered back to in sourcing, as before the award. Locks: the document,
 // the RFQ, then the requisition (lockAwardDocument).
 func (e *Endpoints) withdrawAward(ctx context.Context, id uuid.UUID, ifMatch func(int32) error, reason string) (RFQ, error) {

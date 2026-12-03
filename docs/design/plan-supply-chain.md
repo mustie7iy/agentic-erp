@@ -1282,7 +1282,7 @@ back.
   the delivery's `shortfall_reason_code`, `shortfall_reason` and
   `shortfall_note`, the list's filter `shortfall_reason_code`, and the
   code on OutboundDeliveryChanged; the columns and the check
-  `outbound_delivery_shortfall_reason` (migration 000549); the problem
+  `outbound_delivery_shortfall_reason` (migration 000560); the problem
   codes `shipping.shortfall_reason_required`,
   `shipping.unknown_shortfall_reason` and
   `shipping.shortfall_reason_retired`.
@@ -1301,7 +1301,7 @@ back.
   reason is refused; without configuration closing short is unchanged.
 - **Later:** reasons analysed in analytics; a warehouse system's closing
   short with a reason.
-- **As built** (2026-12-02): ADR-0083 As built S2b8, migration 000549,
+- **As built** (2026-12-02): ADR-0083 As built S2b8, migration 000560,
   walkthrough step 143 (`goods_issue_short`).
 
 #### S2a2 Proof of delivery confirmed by a person

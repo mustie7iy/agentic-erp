@@ -145,7 +145,7 @@ func TestRFQAwarded(t *testing.T) {
 		do   func(tx pgx.Tx) error
 		want string
 	}{
-		// Taken back without a withdrawal (T82j, 000549_rfq_award_withdrawal).
+		// Taken back without a withdrawal (T82j, 000561_rfq_award_withdrawal).
 		"the award taken back": {one(`UPDATE procurement.rfq SET status = 'published', contract_id = NULL, version = version + 1 WHERE id = $1`, f.other),
 			"is published again only once its award's withdrawal is recorded"},
 		"the award moved to another contract": {one(`UPDATE procurement.rfq SET contract_id = $2, version = version + 1 WHERE id = $1`, f.other, f.otherContract),

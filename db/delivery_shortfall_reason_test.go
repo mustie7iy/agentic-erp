@@ -8,7 +8,7 @@ import (
 )
 
 // closeShortFor closes the scene's delivery short on 2026-11-21 with a
-// reason, its description and a note (S2b8, migration 000549), as the
+// reason, its description and a note (S2b8, migration 000560), as the
 // application does.
 const closeShortFor = `UPDATE shipping.outbound_delivery SET status = 'closed_short', closed_short_date = '2026-11-21', shortfall_reason_code = $2,
 	shortfall_reason = $3, shortfall_note = $4, version = version + 1 WHERE id = $1`
@@ -21,7 +21,7 @@ func (s shippingScene) shortFor(code, description, note any) []stmt {
 		step(closeShortFor, s.delivery, code, description, note))
 }
 
-// TestDeliveryShortfallReasonRules (S2b8, migration 000549; ADR-0083 As
+// TestDeliveryShortfallReasonRules (S2b8, migration 000560; ADR-0083 As
 // built S2b8): a delivery closed short names a reason's code of 1 to 10
 // capitals, digits or underscores with a description of 1 to 80
 // characters, or neither, and a note that is not white space and at most
@@ -85,12 +85,12 @@ func TestDeliveryShortfallReasonRules(t *testing.T) {
 	}
 }
 
-// TestDeliveryShortfallReasonDownRefused (S2b8, migration 000549): the
+// TestDeliveryShortfallReasonDownRefused (S2b8, migration 000560): the
 // down refuses, rather than drops, deliveries closed short with a reason
 // or a note (06 §6.4), reading every tenant's rows.
 func TestDeliveryShortfallReasonDownRefused(t *testing.T) {
 	need(t)
-	down := migrationNamed(t, "000549_delivery_shortfall_reason").Down
+	down := migrationNamed(t, "000560_delivery_shortfall_reason").Down
 	for name, closed := range map[string]func(s shippingScene) []stmt{
 		"a reason": func(s shippingScene) []stmt { return s.shortFor("DAMAGED", "Damaged in the warehouse", nil) },
 		"a note":   func(s shippingScene) []stmt { return s.shortFor(nil, nil, "Two cracked") },

@@ -71,7 +71,7 @@ func (s transitScene) issued643() []stmt {
 	return append(s.received(), s.ordered(s.second, "MD2", "643", nil), s.line(s.second, 1, "-1", s.location, false), s.moved(s.second, 1, s.a1, true))
 }
 
-// TestTransitSerialRules (S2g3, migration 000549; ADR-0082 As built
+// TestTransitSerialRules (S2g3, migration 000559; ADR-0082 As built
 // S2g3): a line in transit of a serial-managed material names a serial
 // number per unit; it puts a unit in transit, which it is then alone, in
 // no stock, and only a line taking it out of transit moves it: the 101's
@@ -220,7 +220,7 @@ func TestTransitSerialRules(t *testing.T) {
 	})
 }
 
-// TestTransitSerialDown (S2g3, migration 000549): its down refuses once a
+// TestTransitSerialDown (S2g3, migration 000559): its down refuses once a
 // serial number has moved in transit, by a line in transit or via
 // transit (06 §6.4: a down migration loses no data), and a role held to
 // row-level security, which would see no such movement, fails rather than
@@ -228,7 +228,7 @@ func TestTransitSerialRules(t *testing.T) {
 func TestTransitSerialDown(t *testing.T) {
 	need(t)
 	ctx := context.Background()
-	down := migrationNamed(t, "000549_transport_serials").Down
+	down := migrationNamed(t, "000559_transport_serials").Down
 	for name, steps := range map[string]func(s transitScene) []stmt{
 		"in transit":  func(s transitScene) []stmt { return s.issued351() },
 		"via transit": func(s transitScene) []stmt { return s.issued643() },

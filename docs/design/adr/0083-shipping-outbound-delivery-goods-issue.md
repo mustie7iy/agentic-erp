@@ -934,7 +934,7 @@ order. Decided by default while building (listed for the product owner):
 - **Published.** OutboundDeliveryChanged gains `cancelled_date` and
   `cancellation_reason` (not required, ADR-0041), its status `cancelled`.
 
-**S2b8** (lane shortreason, 2026-12-02; migration 000549; walkthrough
+**S2b8** (lane shortreason, 2026-12-02; migration 000560; walkthrough
 step 143, `goods_issue_short` with `shortfall_reasons`): closing a
 delivery short with a reason for the shortfall, one item of the leaf
 "later: goods issue variants" (plan-supply-chain.md §S2b8). Decided by
