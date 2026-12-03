@@ -50,7 +50,8 @@ func TestKeyDateQueries(t *testing.T) {
 			}
 		})
 	}
-	for metric, want := range map[string]bool{"stock_value_as_at": true, "stock_quantity_as_at": true, "stock_change": true, "stock_value": false} {
+	for metric, want := range map[string]bool{"stock_value_as_at": true, "stock_quantity_as_at": true, "stock_change": true, "consumption_quantity": true,
+		"stock_value": false} {
 		if got := ReadsMovements(m, metric); got != want {
 			t.Errorf("ReadsMovements(%s): got %v, want %v", metric, got, want)
 		}
@@ -67,6 +68,7 @@ func TestMetricFilters(t *testing.T) {
 		"plan_amount":          "[{plan_category in [PLAN]}]",
 		"stock_value_as_at":    "[{posting_date <= [2026-03-05]}]",
 		"stock_quantity_as_at": "[{posting_date <= [2026-03-05]}]",
+		"goods_issue_value":    "[{posting_date <= [2026-03-05]}]",
 		"stock_value":          "[]",
 		"revenue":              "[]",
 	} {
@@ -96,7 +98,7 @@ func TestCatalogMarksMovements(t *testing.T) {
 	for _, met := range metrics {
 		marked[met["name"].(string)] = met["reads_movements"]
 	}
-	for name, want := range map[string]any{"stock_value_as_at": true, "stock_quantity_as_at": true, "stock_value": nil, "revenue": nil} {
+	for name, want := range map[string]any{"stock_value_as_at": true, "stock_quantity_as_at": true, "goods_receipt_value": true, "stock_value": nil, "revenue": nil} {
 		if got := marked[name]; got != want {
 			t.Errorf("%s reads_movements: got %v, want %v", name, got, want)
 		}

@@ -9,7 +9,7 @@ compaction, erasure, rebuild, the sweep, the replica wait, freshness
 metrics, the query endpoint; 2026-11-01: the image's runtime base on
 Debian 13; 2026-11-12, T91a: the sales lines and the sales metrics;
 T91b: the spend lines and the spend metrics; 2026-11-27: the stock and
-the inventory metrics; 2026-12-03, V549: the stock as at a key date)
+the inventory metrics; 2026-12-03, V549: the stock as at a key date; V552: receipts, issues and consumption by period)
 
 ## Context
 The semantic layer (`internal/analytics`, `semantic.yaml`) answers every
@@ -1935,7 +1935,10 @@ additive; the agent's `run_query` too, `reads_movements` in
 - *Scale.* The datasets are snapshots, rewritten by each run, as
   `sales_lines`: a month's file whose rows are unchanged keeps its key.
   The store answers a tenant of 100,000 documents within the report
-  budget (`TestStockAsAtBudget`).
+  budget (`TestStockAsAtBudget`: median 0.08 to 0.11 s, p95 0.15 to 0.34 s
+  against 3 s over four runs, 2026-12-03; the fixture analyzes the tables
+  after its bulk load, as autovacuum would, or the extract is planned for
+  empty tables and runs past the statement timeout).
 - *Not built* (beyond V549): the stock as at a day by storage location,
   batch or stock type; a valuation at a past price.
 - *Walkthrough.* Step 125's `stock_analytics` asks the plant's
@@ -1955,6 +1958,62 @@ additive; the agent's `run_query` too, `reads_movements` in
   `TestParity` (every query of the two metrics, as at 2026 and 2999,
   permissions `stock as at`, isolation of both datasets, figures in "not
   vacuous"), `TestStockAsAtBudget`.
+
+**Receipts, issues and consumption by period (V552, the product owner's
+good-to-have list, 2026-12-02; decided by default).** The two movement
+datasets (V549) gain `movement_type`, the document's (empty for a
+revaluation), and `movement_kind`, what the movement is by one rule both
+paths call (`datasets.MovementKind`), as dimensions; six metrics read
+them by a filter on the kind: `goods_receipt_value` and
+`goods_receipt_quantity` (sign +1), `goods_issue_value`,
+`goods_issue_quantity`, `consumption_value` and `consumption_quantity`
+(sign -1, an issue shown positive), by company, currency or unit, fiscal
+year, quarter and month, posting date, plant, material with its
+description and group, movement type and kind. No new dataset, API,
+permission or migration.
+- *The kinds (SAP's movement types).* `purchase_receipt` 101, 102, 122,
+  123; `other_receipt` 501, 502; `initial_entry` 561, 562;
+  `customer_return` 653; `sales_issue` 601, 602, 643; `consumption` 201,
+  202; `scrapping` 551, 552; `count_difference` 701, 702; `transfer` 301,
+  302, 311, 312, 321, 322, 343, 344, 349, 350, 351 and a stock transport
+  order's goods receipt (101 with a line in transit, S2h); a revaluation's
+  `price_change` or `invoice_difference`; a type the rule does not know
+  `other`. A receipt is from outside the plants: a purchase receipt, an
+  other receipt, an initial entry or a customer's return. An issue leaves
+  them: a delivery, consumption or scrapping. Consumption is the issue to
+  a cost center alone (SAP's consumption of a material, MCBE's usage):
+  deliveries are sales, not consumption. Transfers, count differences
+  and revaluations are neither receipts nor issues, so stock now equals
+  receipts less issues plus those only in sum.
+- *A reversal nets in the period it posts in.* A reversal type is of its
+  original's kind (102 a purchase receipt, 202 consumption), signed as its
+  quantity, so it lowers its kind's figure in its own posting period and
+  the original's period is never restated: what a closed month showed
+  stays.
+- *A return to the supplier (122) is a negative receipt*, as SAP's
+  purchase receipts net it; a customer's return (653) is a receipt, not a
+  negative issue, as its own kind keeps it apart.
+- *Not built* (beyond V552): consumption by cost center or order (the
+  account assignment is not in the datasets), a split of receipts by
+  supplier, stock turnover and range of coverage.
+- *Scale.* The store answers the three by month, material and movement
+  type over 100,000 documents within the report budget
+  (`TestGoodsMovementsBudget`: median 0.10 to 0.12 s, p95 0.14 to 0.36 s
+  against 3 s over four runs, 2026-12-03).
+- *Walkthrough.* Step 125's `stock_flows` asks the plant's
+  `goods_receipt_value`, `goods_issue_value` and `consumption_value` of the
+  month and finds them what the plant's lines of the month's material
+  documents, as `listMaterialDocuments` lists them, moved by the same
+  kinds.
+- *Evidence.* datasets `TestMovementKind`; analytics
+  `TestSourceReadsMovements` (types and kinds, a stock transport order's
+  receipt a transfer, a 202 reversal netting in April), its `flowAnswers`;
+  extract `TestMovements` (type and kind of each line and revaluation, an
+  invoice difference, a stock transport order's receipt a transfer);
+  store `TestParity` (every query of the six metrics over an issue to a
+  cost center and its reversal of each material in the next month, written
+  as documents alone; receipts in "not vacuous"),
+  `TestGoodsMovementsBudget`.
 
 **Steps.** T55a this ADR and the dataset contract; T55b the snapshot
 migration, extractor and Parquet writer for journal lines; T55c the other

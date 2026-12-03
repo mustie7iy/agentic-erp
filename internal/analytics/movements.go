@@ -3,7 +3,10 @@ package analytics
 import (
 	"context"
 	"fmt"
+	"slices"
 	"time"
+
+	"github.com/mustie7iy/agentic-erp/analytics/datasets"
 
 	"github.com/mustie7iy/agentic-erp/internal/apitools"
 	"github.com/mustie7iy/agentic-erp/internal/money"
@@ -29,16 +32,28 @@ const (
 // materialDocument is a material document as the API lists it, with the
 // lines whose value and quantity it moved.
 type materialDocument struct {
-	ID          string
-	CompanyCode string `json:"company_code"`
-	PostingDate string `json:"posting_date"`
-	Lines       []struct {
-		LineNo     int    `json:"line_no"`
-		MaterialID string `json:"material_id"`
-		PlantCode  string `json:"plant_code"`
-		Quantity   struct{ Value, Unit string }
-		Amount     *amount
-	}
+	ID           string
+	CompanyCode  string `json:"company_code"`
+	MovementType string `json:"movement_type"`
+	PostingDate  string `json:"posting_date"`
+	Lines        []documentLine
+}
+
+// documentLine is a line of a material document as the API lists it; its
+// amount is absent on a document posted before materials were valued.
+type documentLine struct {
+	LineNo     int    `json:"line_no"`
+	MaterialID string `json:"material_id"`
+	PlantCode  string `json:"plant_code"`
+	InTransit  bool   `json:"in_transit"`
+	Quantity   struct{ Value, Unit string }
+	Amount     *amount
+}
+
+// kind is the document's lines' movement kind: a stock transport order's
+// receipt is told by a line in transit (datasets.MovementKind).
+func (d materialDocument) kind() string {
+	return datasets.MovementKind(d.MovementType, slices.ContainsFunc(d.Lines, func(l documentLine) bool { return l.InTransit }))
 }
 
 // revaluation is a valuation's revaluation as the API lists it.
@@ -48,6 +63,7 @@ type revaluation struct {
 	PlantCode   string `json:"plant_code"`
 	CompanyCode string `json:"company_code"`
 	PostingDate string `json:"posting_date"`
+	Kind        string
 	Amount      amount
 }
 
@@ -89,11 +105,12 @@ func (b *factBuilder) addDocument(s Source, d materialDocument, materials map[st
 	if err != nil {
 		return fmt.Errorf("posting date: %w", err)
 	}
+	kind := d.kind()
 	for _, l := range d.Lines {
 		if l.Amount == nil {
 			continue
 		}
-		dims := b.movementDims(d.CompanyCode, l.PlantCode, materials[l.MaterialID], day)
+		dims := b.movementDims(d.CompanyCode, l.PlantCode, materials[l.MaterialID], d.MovementType, kind, day)
 		if s.builds(movementValues) {
 			value, err := b.minor(*l.Amount)
 			if err != nil {
@@ -125,7 +142,7 @@ func (b *factBuilder) addRevaluation(r revaluation, m material) error {
 	if err != nil {
 		return err
 	}
-	dims := b.movementDims(r.CompanyCode, r.PlantCode, m, day)
+	dims := b.movementDims(r.CompanyCode, r.PlantCode, m, "", r.Kind, day)
 	dims["currency"] = r.Amount.Currency
 	b.f.Tables[movementValues] = append(b.f.Tables[movementValues], Fact{ID: r.ID, Dims: dims, Amount: value, Currency: r.Amount.Currency})
 	return nil
@@ -133,10 +150,11 @@ func (b *factBuilder) addRevaluation(r revaluation, m material) error {
 
 // movementDims are a movement's dimensions: its company, plant and
 // material, by its number, default description and group as they are
-// now, and its posting date with the fiscal periods it falls in.
-func (b *factBuilder) movementDims(company, plant string, m material, day time.Time) map[string]string {
+// now, its movement type and kind, and its posting date with the fiscal
+// periods it falls in.
+func (b *factBuilder) movementDims(company, plant string, m material, movementType, kind string, day time.Time) map[string]string {
 	dims := map[string]string{"company": company, "plant": plant, "material": m.Number, "material_description": m.Description,
-		"material_group": m.MaterialGroup}
+		"material_group": m.MaterialGroup, "movement_type": movementType, "movement_kind": kind}
 	b.calendarOn(dims, "posting_date", day)
 	return dims
 }

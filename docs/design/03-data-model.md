@@ -4743,7 +4743,10 @@ one row per such movement, its `quantity` in millionths of the material's
 `base_uom_code`; each names its company, plant and material as the stock's
 datasets do, dated its `posting_date`. Querying them is
 `analytics.query.run`, `materials.material.read`, `inventory.stock.read`
-and, for the values, `inventory.valuation.read`.
+and, for the values, `inventory.valuation.read`. V552 adds to both
+`movement_type`, the document's (empty for a revaluation), and
+`movement_kind`, the kind `datasets.MovementKind` gives it (a
+revaluation's `price_change` or `invoice_difference`); no migration.
 
 T91c copies what is open of the sales orders into the analytical store
 (ADR-0044 As built, open orders), storing nothing in PostgreSQL: dataset

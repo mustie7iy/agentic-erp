@@ -33,6 +33,8 @@ type movementValue struct {
 	Material            string      `parquet:"material"`
 	MaterialDescription string      `parquet:"material_description"`
 	MaterialGroup       string      `parquet:"material_group"`
+	MovementType        string      `parquet:"movement_type"`
+	MovementKind        string      `parquet:"movement_kind"`
 	PostingDate         int32       `parquet:"posting_date,date"`
 	AmountMinor         money.Minor `parquet:"amount_minor"`
 	Currency            string      `parquet:"currency"`
@@ -50,6 +52,8 @@ type movementQuantity struct {
 	Material            string      `parquet:"material"`
 	MaterialDescription string      `parquet:"material_description"`
 	MaterialGroup       string      `parquet:"material_group"`
+	MovementType        string      `parquet:"movement_type"`
+	MovementKind        string      `parquet:"movement_kind"`
 	PostingDate         int32       `parquet:"posting_date,date"`
 	QuantityMinor       money.Minor `parquet:"quantity_minor"`
 	Unit                string      `parquet:"unit"`
@@ -63,21 +67,25 @@ type movementQuantity struct {
 // dates, then by id and line, so the same rows always give the same
 // files; row-level security limits it to the tenant. The material is
 // named by its number, its default description and its group as they are
-// now, as the stock's (stockSQL). A quantity whose millionths do not fit
-// a bigint fails the run rather than be written wrong.
-const movementsSQL = `SELECT r.tenant_id, r.id, r.line_no, le.code, pl.code, m.number, m.description, m.material_group, r.posting_date, r.amount, r.currency,
-		c.exponent, r.quantity, m.base_uom_code
+// now, as the stock's (stockSQL). A line's kind is its document's
+// (datasets.MovementKind: whether any of its lines is in transit tells a
+// stock transport order's receipt), a revaluation's its own. A quantity
+// whose millionths do not fit a bigint fails the run rather than be
+// written wrong.
+const movementsSQL = `SELECT r.tenant_id, r.id, r.line_no, le.code, pl.code, m.number, m.description, m.material_group, r.movement_type, r.in_transit, r.kind,
+		r.posting_date, r.amount, r.currency, c.exponent, r.quantity, m.base_uom_code
 	FROM (
-		SELECT d.tenant_id, d.id, mv.line_no::int AS line_no, d.legal_entity_id, mv.plant_id, mv.material_id, d.posting_date, mv.amount, d.currency,
+		SELECT d.tenant_id, d.id, mv.line_no::int AS line_no, d.legal_entity_id, mv.plant_id, mv.material_id, d.movement_type,
+			bool_or(mv.in_transit) OVER (PARTITION BY d.tenant_id, d.id) AS in_transit, NULL AS kind, d.posting_date, mv.amount, d.currency,
 			(mv.quantity * 1000000)::bigint AS quantity
 		FROM inventory.movement mv JOIN inventory.material_document d ON d.tenant_id = mv.tenant_id AND d.id = mv.material_document_id
 		WHERE d.currency IS NOT NULL
 		UNION ALL
-		SELECT p.tenant_id, p.id, 0, v.legal_entity_id, v.plant_id, v.material_id, p.posting_date, p.amount, v.currency, NULL
+		SELECT p.tenant_id, p.id, 0, v.legal_entity_id, v.plant_id, v.material_id, '', false, 'price_change', p.posting_date, p.amount, v.currency, NULL
 		FROM inventory.price_change p JOIN inventory.valuation v ON v.tenant_id = p.tenant_id AND v.id = p.valuation_id
 		WHERE p.journal_entry_id IS NOT NULL
 		UNION ALL
-		SELECT d.tenant_id, d.id, 0, v.legal_entity_id, v.plant_id, v.material_id, d.posting_date, d.amount, v.currency, NULL
+		SELECT d.tenant_id, d.id, 0, v.legal_entity_id, v.plant_id, v.material_id, '', false, 'invoice_difference', d.posting_date, d.amount, v.currency, NULL
 		FROM inventory.invoice_difference d JOIN inventory.valuation v ON v.tenant_id = d.tenant_id AND v.id = d.valuation_id) r
 	JOIN tenancy.legal_entity le ON le.tenant_id = r.tenant_id AND le.id = r.legal_entity_id
 	JOIN tenancy.org_unit pl ON pl.tenant_id = r.tenant_id AND pl.id = r.plant_id
@@ -92,18 +100,25 @@ func (r *run) movements(ctx context.Context, tx pgx.Tx) error {
 	var v movementValue
 	var quantity *int64
 	var unit string
+	var kind *string
+	var inTransit bool
 	var posted time.Time
 	var exponent int16
 	rows, _ := tx.Query(ctx, movementsSQL)
 	_, err := pgx.ForEachRow(rows, []any{&v.TenantID, &v.DocumentID, &v.LineNo, &v.Company, &v.Plant, &v.Material, &v.MaterialDescription, &v.MaterialGroup,
-		&posted, &v.AmountMinor, &v.Currency, &exponent, &quantity, &unit}, func() error {
+		&v.MovementType, &inTransit, &kind, &posted, &v.AmountMinor, &v.Currency, &exponent, &quantity, &unit}, func() error {
 		v.PostingDate, v.Exponent = days(posted), int32(exponent)
+		v.MovementKind = datasets.MovementKind(v.MovementType, inTransit)
+		if kind != nil {
+			v.MovementKind = *kind
+		}
 		month := posted.Format(monthLayout)
 		if err := values.add(month, v); err != nil || quantity == nil {
 			return err
 		}
 		return quantities.add(month, movementQuantity{TenantID: v.TenantID, DocumentID: v.DocumentID, LineNo: v.LineNo, Company: v.Company, Plant: v.Plant,
-			Material: v.Material, MaterialDescription: v.MaterialDescription, MaterialGroup: v.MaterialGroup, PostingDate: v.PostingDate,
+			Material: v.Material, MaterialDescription: v.MaterialDescription, MaterialGroup: v.MaterialGroup, MovementType: v.MovementType,
+			MovementKind: v.MovementKind, PostingDate: v.PostingDate,
 			QuantityMinor: money.Minor(*quantity), Unit: unit, Exponent: datasets.QuantityExponent})
 	})
 	if err = valuesDone(err); err != nil {

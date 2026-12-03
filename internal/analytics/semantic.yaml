@@ -24,6 +24,9 @@ defaults:
   accuracy: accuracy_lag_7
   stock: stock_value
   inventory: stock_value
+  receipts: goods_receipt_value
+  issues: goods_issue_value
+  consumption: consumption_value
 
 dimensions:
   - {name: company, label: Company code}
@@ -58,6 +61,8 @@ dimensions:
   - {name: material_description, label: Material description, description: "The material's default description, as it is now"}
   - {name: material_group, label: Material group, description: "The material's group, as it is now"}
   - {name: unit, label: Unit, description: "The unit of measure a quantity is in, its material's base unit: quantities in two units are never added together"}
+  - {name: movement_type, label: Movement type, description: "The material document's movement type (SAP's BWART), e.g. 101 a purchase order's goods receipt, 201 an issue to a cost center; empty for a revaluation"}
+  - {name: movement_kind, label: Movement kind, description: "What the goods movement is: purchase_receipt, other_receipt, initial_entry, customer_return, sales_issue, consumption, scrapping, transfer, count_difference, other, or a revaluation's price_change or invoice_difference; a reversal is of its original's kind"}
   - {name: value_date, label: Value date, description: "The day a bank statement line's money moved on the account"}
   - {name: house_bank, label: House bank, description: "The company's house bank by its code, never its account"}
   - {name: match, label: Classified by, description: "What classified a bank statement line: payment, posting_rule, incoming, excluded, or unmatched (no decided match yet, its direction's default item)"}
@@ -516,3 +521,69 @@ metrics:
     aggregate: sum
     sign: 1
     dimensions: [company, unit, plant, material, material_description, material_group]
+
+  - name: goods_receipt_value
+    label: Goods receipt value
+    description: "Value of the goods received into the valuated stock of materials in the period, by plant, from outside the plants: purchase receipts net of their reversals and returns to the supplier (101, 102, 122, 123), other receipts (501, 502), initial entries (561, 562) and customers' returns (653); transfers between plants, stock types and locations, count differences and revaluations are neither receipts nor issues. A reversal nets in the period it is posted in. In each plant's company's local currency."
+    synonyms: [receipts value, value received, inward stock value]
+    type: money
+    source: stock_movement_values
+    aggregate: sum
+    sign: 1
+    filter: {movement_kind: [purchase_receipt, other_receipt, initial_entry, customer_return]}
+    dimensions: [company, currency, fiscal_year, fiscal_quarter, fiscal_month, posting_date, plant, material, material_description, material_group, movement_type, movement_kind]
+
+  - name: goods_receipt_quantity
+    label: Goods receipt quantity
+    description: "Quantity of the goods received into the valuated stock of materials in the period, by plant, from outside the plants: purchase receipts net of their reversals and returns to the supplier (101, 102, 122, 123), other receipts (501, 502), initial entries (561, 562) and customers' returns (653); transfers between plants, stock types and locations, count differences and revaluations are neither receipts nor issues. A reversal nets in the period it is posted in. In each material's base unit; two units are never added together."
+    synonyms: [receipts quantity, quantity received, inward stock quantity]
+    type: quantity
+    source: stock_movement_quantities
+    aggregate: sum
+    sign: 1
+    filter: {movement_kind: [purchase_receipt, other_receipt, initial_entry, customer_return]}
+    dimensions: [company, unit, fiscal_year, fiscal_quarter, fiscal_month, posting_date, plant, material, material_description, material_group, movement_type, movement_kind]
+
+  - name: goods_issue_value
+    label: Goods issue value
+    description: "Value of the goods issued out of the valuated stock of materials in the period, by plant, shown positive: deliveries to customers (601, 602, 643), consumption by cost centers (201, 202) and scrapping (551, 552), net of their reversals in the period they are posted in; transfers, count differences and revaluations are neither receipts nor issues. In each plant's company's local currency."
+    synonyms: [issues value, value issued, outward stock value]
+    type: money
+    source: stock_movement_values
+    aggregate: sum
+    sign: -1
+    filter: {movement_kind: [sales_issue, consumption, scrapping]}
+    dimensions: [company, currency, fiscal_year, fiscal_quarter, fiscal_month, posting_date, plant, material, material_description, material_group, movement_type, movement_kind]
+
+  - name: goods_issue_quantity
+    label: Goods issue quantity
+    description: "Quantity of the goods issued out of the valuated stock of materials in the period, by plant, shown positive: deliveries to customers (601, 602, 643), consumption by cost centers (201, 202) and scrapping (551, 552), net of their reversals in the period they are posted in; transfers, count differences and revaluations are neither receipts nor issues. In each material's base unit; two units are never added together."
+    synonyms: [issues quantity, quantity issued, outward stock quantity]
+    type: quantity
+    source: stock_movement_quantities
+    aggregate: sum
+    sign: -1
+    filter: {movement_kind: [sales_issue, consumption, scrapping]}
+    dimensions: [company, unit, fiscal_year, fiscal_quarter, fiscal_month, posting_date, plant, material, material_description, material_group, movement_type, movement_kind]
+
+  - name: consumption_value
+    label: Consumption value
+    description: "Value of the goods consumed by cost centers in the period (issues to a cost center, 201, net of their reversals, 202, in the period they are posted in), by plant, shown positive. In each plant's company's local currency."
+    synonyms: [material consumption value, value consumed]
+    type: money
+    source: stock_movement_values
+    aggregate: sum
+    sign: -1
+    filter: {movement_kind: [consumption]}
+    dimensions: [company, currency, fiscal_year, fiscal_quarter, fiscal_month, posting_date, plant, material, material_description, material_group, movement_type, movement_kind]
+
+  - name: consumption_quantity
+    label: Consumption quantity
+    description: "Quantity of the goods consumed by cost centers in the period (issues to a cost center, 201, net of their reversals, 202, in the period they are posted in), by plant, shown positive. In each material's base unit; two units are never added together."
+    synonyms: [material consumption quantity, quantity consumed]
+    type: quantity
+    source: stock_movement_quantities
+    aggregate: sum
+    sign: -1
+    filter: {movement_kind: [consumption]}
+    dimensions: [company, unit, fiscal_year, fiscal_quarter, fiscal_month, posting_date, plant, material, material_description, material_group, movement_type, movement_kind]

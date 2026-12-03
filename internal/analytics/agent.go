@@ -65,7 +65,7 @@ type queryArgs struct {
 	PlanCategory string `json:"plan_category,omitempty" jsonschema:"description=The plan category's code (for example PLAN or FC) the question names; required when a measure reads a plan (reads_plan in list_metrics); one category per query"`
 	// KeyDate is the day a metric read from the stock's movements counts
 	// up to (ADR-0044 As built V549).
-	KeyDate string `json:"key_date,omitempty" jsonschema:"description=The day (YYYY-MM-DD) the question asks the stock as at; only for a measure that reads the stock's movements (reads_movements in list_metrics); never after today"`
+	KeyDate string `json:"key_date,omitempty" jsonschema:"description=The day (YYYY-MM-DD) the question asks the stock as at, or the receipts, issues or consumption up to; only for a measure that reads the stock's movements (reads_movements in list_metrics); never after today"`
 }
 
 type filterArgs struct {
@@ -138,7 +138,7 @@ func (a *Agent) tools(s *Session, built **Report, createdBy string) []anthropic.
 		"Run a semantic query. Returns query_id, columns, rows (money in major units, each quantity with its unit), data_through and the metric definitions used. "+
 			"A measure that reads a plan (reads_plan in list_metrics: a plan amount or a variance against it) needs plan_category, the code of the plan category the question names; "+
 			"two categories are never added together, so ask one query per category. Without it the query is refused. "+
-			"A measure that reads the stock's movements (reads_movements) takes key_date, the day the question asks the stock as at; without it, the stock now.",
+			"A measure that reads the stock's movements (reads_movements) takes key_date, the day the question asks the stock as at (or the receipts, issues or consumption up to); without it, the stock now. For receipts, issues or consumption of a period, filter on posting_date or a fiscal period instead.",
 		exclusive(&mu, func(ctx context.Context, in queryArgs) (anthropic.BetaToolResultBlockParamContentUnion, error) {
 			q := Query{Measures: in.Measures, By: in.By, OrderBy: in.OrderBy, Desc: in.Desc, Limit: in.Limit, PlanCategory: in.PlanCategory,
 				KeyDate: in.KeyDate}

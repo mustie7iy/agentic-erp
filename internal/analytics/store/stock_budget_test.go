@@ -80,3 +80,28 @@ func TestStockAsAtBudget(t *testing.T) {
 		t.Fatalf("totals: got %s, want 50,020 EA worth 125,050.00 EUR", got)
 	}
 }
+
+// TestGoodsMovementsBudget measures POST /v1/analytics-queries for the
+// receipts, issues and consumption by period (V552, ADR-0044 As built
+// V552) against the same budget over the same 100,000 material documents:
+// by month of a year, by material over a year, and by plant and movement
+// type over all of them.
+func TestGoodsMovementsBudget(t *testing.T) {
+	nfr.Measure(t)
+	p := stockVolume(t)
+	values := `"measures": ["goods_receipt_value", "goods_issue_value", "consumption_value"], "companies": ["2000"]`
+	quantities := `"measures": ["goods_receipt_quantity", "goods_issue_quantity", "consumption_quantity"], "companies": ["2000"]`
+	in2025 := `"where": [{"dim": "fiscal_year", "op": "in", "values": ["2025"]}]`
+	p.measure(t, "receipts, issues and consumption over 100,000 material documents", map[string]int{
+		`{` + values + `, "by": ["fiscal_month"], ` + in2025 + `}`:         12,
+		`{` + quantities + `, "by": ["material", "unit"], ` + in2025 + `}`: 20,
+		`{` + values + `, "by": ["plant", "movement_type"]}`:               3,
+	})
+	// 50,000 receipts of 2 and 50,000 issues to a cost center of 1, and
+	// each material's initial entry of 1.
+	c := apitest.Client{T: t, API: apitest.NewWith(t, func(c *app.Config) { c.Analytics = direct{p.r} }), Tenant: p.Tenant, As: p.Tenant.Human}
+	total, _ := c.Must(200, "POST", "/v1/analytics-queries", `{`+quantities+`, "by": ["unit"]}`, "")
+	if got := fmt.Sprint(total["rows"]); got != "[[map[value:EA] map[unit:EA value:100020.000000] map[unit:EA value:50000.000000] map[unit:EA value:50000.000000]]]" {
+		t.Fatalf("totals: got %s, want 100,020 EA received, 50,000 issued and consumed", got)
+	}
+}

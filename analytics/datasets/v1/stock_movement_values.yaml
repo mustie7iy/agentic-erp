@@ -27,6 +27,12 @@ columns:
   - {name: material, type: string, role: dimension}
   - {name: material_description, type: string, role: dimension}
   - {name: material_group, type: string, role: dimension}
+  # The document's movement type ("" for a revaluation) and its kind
+  # (datasets.MovementKind; a revaluation's price_change or
+  # invoice_difference): receipts, issues and consumption by period
+  # (ADR-0044 As built V552). A reversal is of its original's kind.
+  - {name: movement_type, type: string, role: dimension}
+  - {name: movement_kind, type: string, role: dimension}
   - {name: posting_date, type: date, role: date}
   - {name: amount_minor, type: int64, role: amount}
   - {name: currency, type: string, role: currency}

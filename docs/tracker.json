@@ -8043,9 +8043,16 @@
         "c": []
        },
        {
+        "s": "D",
+        "t": "V552: An analyst asks for the receipts, issues and consumption of materials by period, in value and quantity, by plant, material, material group, movement type and movement kind, each reversal netted in the period it posts in (POST /v1/analytics-queries)",
+        "r": "V552 · analytics/datasets/movement.go MovementKind · stock_movement_values, stock_movement_quantities movement_type, movement_kind · semantic.yaml goods_receipt_value, goods_receipt_quantity, goods_issue_value, goods_issue_quantity, consumption_value, consumption_quantity · analytics movements.go (kind), extract movements · TestMovementKind, TestSourceReadsMovements (flowAnswers), extract TestMovements, store TestParity, TestGoodsMovementsBudget · walkthrough step 125 stock_flows · ADR-0044 (As built V552)",
+        "src": "po:2026-12-02 · adr:ADR-0044",
+        "c": []
+       },
+       {
         "s": "T",
-        "t": "later: inventory metric variants: by storage location, batch and stock type with stock in transit apart, the plant's name and the valuation class as dimensions, receipts, issues and consumption by period, stock turnover and range of coverage, drill-through to the valuations and material documents (after 1 December 2026: depth phase, not to be picked up before)",
-        "r": "ADR-0044 As built, inventory metrics, Not built; the stock as at a past day is V549",
+        "t": "later: inventory metric variants: by storage location, batch and stock type with stock in transit apart, the plant's name and the valuation class as dimensions, stock turnover and range of coverage, drill-through to the valuations and material documents (after 1 December 2026: depth phase, not to be picked up before)",
+        "r": "ADR-0044 As built, inventory metrics, Not built; the stock as at a past day is V549, receipts, issues and consumption by period V552",
         "src": "po:2026-11-17 · adr:ADR-0044",
         "c": []
        }

@@ -15162,7 +15162,7 @@ step_valuation() {
 # plant's stock from the semantic layer, which Ines compares with the
 # valuations (stock_analytics).
 step_goods_movements() {
-  heading "Step 125 — Goods movements: an initial entry by the box and a receipt at a price, an issue to a cost center posted to consumption, a transfer between storage locations and its reversal, each a numbered material document; an issue beyond the stock refused; the stock now and as at the day before; a scrapping's reasons configured and required, two brackets scrapped as damaged and the scrapping reversed with its reason and a reason of its own; brackets moved to quality inspection, some of them blocked and the block reversed, the rest released, the valuation unchanged and nothing posted; a standard price changed, the stock revalued; the plant's stock from the semantic layer, equal to the valuations both ways, and as at today from the movements, none as at the day before and a day to come refused (V549)"
+  heading "Step 125 — Goods movements: an initial entry by the box and a receipt at a price, an issue to a cost center posted to consumption, a transfer between storage locations and its reversal, each a numbered material document; an issue beyond the stock refused; the stock now and as at the day before; a scrapping's reasons configured and required, two brackets scrapped as damaged and the scrapping reversed with its reason and a reason of its own; brackets moved to quality inspection, some of them blocked and the block reversed, the rest released, the valuation unchanged and nothing posted; a standard price changed, the stock revalued; the plant's stock from the semantic layer, equal to the valuations both ways, and as at today from the movements, none as at the day before and a day to come refused (V549); this month's receipts, issues and consumption, the material documents' own (V552)"
   local cc doc transfer yesterday
   [ -n "$BOLT" ] || fail "step 124's valuations are not there"
   accounts
@@ -15386,6 +15386,7 @@ stock_analytics() {
   [ -n "$want" ] || fail "no valuation in $plant: step 124's are not there"
   say "They agree, row for row: $(field '.rows | length') materials, each in its own unit, never added across units."
   stock_as_at "$plant" "$want"
+  stock_flows "$plant_id" "$plant"
   as rita
   say "Rita holds the forecast's read and the query permission, and reads no material or valuation: the stock metrics"
   say "give her no row, refused as the lists themselves would be."
@@ -15418,6 +15419,37 @@ stock_as_at() {
   expect "the stock as at the day before the first movement" "$(field '.rows | length')" "0"
   say "The stock of a day to come is not known: as at $(date_add "$day" 2) the query is refused."
   refused 422 analytics.invalid_query runAnalyticsQuery -body "$(as_at_query "$plant" "$(date_add "$day" 2)")"
+}
+
+# stock_flows PLANT_ID PLANT (V552; ADR-0044 As built V552): Ines asks for
+# the plant's receipts, issues and consumption of this month,
+# goods_receipt_value, goods_issue_value and consumption_value, and finds
+# them what the plant's lines of the month's material documents, as the API
+# lists them, moved: receipts the purchase receipts (101 not in transit,
+# 102, 122, 123), other receipts (501, 502), initial entries (561, 562) and
+# customers' returns (653); issues, shown positive, the deliveries (601,
+# 602, 643), consumption (201, 202) and scrapping (551, 552); each with its
+# reversal netted; transfers and count differences neither. Both sides are
+# compared in cents: the pilot company's CAD has two decimals.
+stock_flows() {
+  local plant_id=$1 plant=$2 day month q got want
+  day=$(company_day) month=${day:0:7}
+  say "Ines asks for $plant's receipts, issues and consumption of $month (goods_receipt_value, goods_issue_value,"
+  say "consumption_value; V552), each reversal netted in the month it is posted in:"
+  QUIET=1 api 200 '' listMaterialDocuments -p "plant_id=$plant_id" -p page_size=500
+  expect "the plant's material documents on one page" "$(field '.next_page_token // ""')" ""
+  want=$(field '[.items[] | select(.posting_date | startswith("'"$month"'")) | .movement_type as $t | (any(.lines[]; .in_transit)) as $transit
+    | .lines[] | select(.plant_code == "'"$plant"'" and .amount != null)
+    | {t: $t, transit: $transit, cents: (.amount.amount | tonumber * 100 | round)}]
+    | def cents(types): map(select(.t as $t | types | index($t)) | select((.t == "101" and .transit) | not) | .cents) | add // 0;
+      "\(cents(["101","102","122","123","501","502","561","562","653"])) \(-cents(["601","602","643","201","202","551","552"])) \(-cents(["201","202"]))"')
+  q="{\"measures\": [\"goods_receipt_value\", \"goods_issue_value\", \"consumption_value\"], \"companies\": [\"$CC\"],
+      \"where\": [{\"dim\": \"plant\", \"op\": \"in\", \"values\": [\"$plant\"]}, {\"dim\": \"posting_date\", \"op\": \"between\", \"values\": [\"$month-01\", \"$day\"]}]}"
+  api 200 '"answered from \(.source)", (.rows[] | "  " + (map(if .value == null then "-" else "\(.value) \(.currency)" end) | join("  ")))' \
+    runAnalyticsQuery -body "$q"
+  got=$(field '[.rows[0][] | (.value // "0") | tonumber * 100 | round] | map(tostring) | join(" ")')
+  expect "$plant's receipts, issues and consumption of $month in cents, the material documents' own" "$got" "$want"
+  [ "$want" != "0 0 0" ] || fail "no receipt, issue or consumption in $plant this month: step 125's documents are not there"
 }
 
 # held ROWS keeps of "MATERIAL QUANTITY UNIT VALUE CURRENCY; ..." the

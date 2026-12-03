@@ -267,10 +267,18 @@ func (p parity) plans(t *testing.T) {
 // stock: in 2000's P1 4 brackets (EA) at a moving price of 2.50 and
 // 1.234567 kilograms of steel at a standard price of 0.10 EUR, worth 0.12;
 // in 1000's plant of the same code 3 bolts (EA) at 1.00 USD (ADR-0044 As
-// built, inventory metrics). A revaluation would post an expense of the
-// day the test runs, which the fiscal years of the tests' expenses do
-// not hold; the extract's and the inventory list's tests cover them
-// (V549).
+// built, inventory metrics). Each material is then issued to a cost
+// center, one base unit at 1.00, on 2 March 2026, and the issue reversed
+// on 1 April (V552): written as documents alone (pgtest.Unguarded), as an
+// issue posted through the API would post an expense of the day the test
+// runs, which the fiscal years of the tests' expenses do not hold, so the
+// issues and consumption of each month are on both paths and net to
+// nothing, the stock now and as at any later day unchanged (the issues
+// predate the initial entries, posted on the test's day, so the stock as
+// at a day between is negative: only the net is meant). A revaluation
+// would post such an expense too: extract TestMovements covers the price
+// changes' and the invoice differences' rows, the inventory list's
+// TestMaterialRevaluations their reads (V549).
 func (p parity) stock(t *testing.T) {
 	t.Helper()
 	de, deStore := p.Plant(t, p.DE, "P1")
@@ -281,6 +289,20 @@ func (p parity) stock(t *testing.T) {
 		Currency: "EUR", Quantity: "1.234567"})
 	p.Stock(t, p.US, us, usStore, fixture.StockItem{Description: "Bolt", Unit: "EA", Group: "FASTENERS", Control: "standard", Price: "1.00",
 		Currency: "USD", Quantity: "3"})
+	pgtest.Unguarded(t, `WITH v AS (
+			SELECT v.tenant_id, v.id, v.legal_entity_id, v.material_id, v.plant_id, s.storage_location_id, v.currency, m.base_uom_code, k.type, k.day, k.sign,
+				md5(v.id::text || k.type)::uuid AS doc
+			FROM inventory.valuation v JOIN inventory.stock s ON s.tenant_id = v.tenant_id AND s.material_id = v.material_id AND s.plant_id = v.plant_id
+			JOIN materials.material m ON m.tenant_id = v.tenant_id AND m.id = v.material_id
+			CROSS JOIN (VALUES ('201', DATE '2026-03-02', -1), ('202', DATE '2026-04-01', 1)) k(type, day, sign)
+			WHERE v.tenant_id = $1),
+		d AS (INSERT INTO inventory.material_document (tenant_id, id, legal_entity_id, fiscal_year, number, movement_type, posting_date, currency,
+				reversal_of_id, created_by)
+			SELECT tenant_id, doc, legal_entity_id, 2026, left(doc::text, 8), type, day, currency,
+				CASE type WHEN '202' THEN md5(id::text || '201')::uuid END, $2 FROM v)
+		INSERT INTO inventory.movement (tenant_id, material_document_id, line_no, item_no, material_id, plant_id, storage_location_id, quantity,
+			entry_quantity, entry_uom_code, amount)
+		SELECT tenant_id, doc, 1, 1, material_id, plant_id, storage_location_id, sign, 1, base_uom_code, sign * 100 FROM v`, p.Tenant.ID, p.Tenant.Human.ID)
 }
 
 // sales writes the customer's sales documents in both companies (T91a):
@@ -489,8 +511,9 @@ func TestParity(t *testing.T) {
 			// the contract's order; 40.00 less 15.00 and 5.00 off contract.
 			"spend": "128.00", "spend_under_contract": "108.00", "spend_off_contract": "20.00", "off_contract_share": "0.1563",
 			// The bracket's 10.00 and the steel's 0.12, as at any day after
-			// they were entered (V549).
-			"stock_value": "10.12", "stock_value_as_at": "10.12"} {
+			// they were entered (V549), received as their initial entries
+			// (V552).
+			"stock_value": "10.12", "stock_value_as_at": "10.12", "goods_receipt_value": "10.12"} {
 			res, err := analytics.Execute(m, dbFacts, analytics.Principal{Companies: []string{"2000"}}, analytics.Query{Measures: []string{metric}})
 			if err != nil {
 				t.Errorf("%s of 2000: got %v, want an answer", metric, err)
@@ -859,7 +882,7 @@ func (p parity) isolation(t *testing.T) {
 		"stock_values":     {"1000 300 USD", "2000 1012 EUR"},
 		"stock_quantities": {"1000 3000000 EA", "2000 4000000 EA", "2000 1234567 KG"},
 		// What the documents' lines moved: the valuations' values and
-		// quantities (V549).
+		// quantities (V549), each issue netted by its reversal (V552).
 		"stock_movement_values":     {"1000 300 USD", "2000 1012 EUR"},
 		"stock_movement_quantities": {"1000 3000000 EA", "2000 4000000 EA", "2000 1234567 KG"},
 	} {

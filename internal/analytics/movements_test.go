@@ -9,33 +9,42 @@ import (
 	"time"
 )
 
-// movementPages are the stock's movements of company 1000's plant P1 (V549):
-// the bracket (m1, EA) received on 2 March, 10 at 25.00, issued on 5
-// March, 4 at 10.00, and revalued on 6 March by 3.00; steel (m2, KG)
-// received on 6 March, 0.5 at 0.05; a document of 1 March posted before
-// materials were valued, its lines of no amount. Company 2000's bracket is
-// received on 3 March, 2 at 9.00 EUR.
+// movementPages are the stock's movements of company 1000's plant P1 (V549,
+// V552): the bracket (m1, EA) received from a purchase order (101) on 2
+// March, 10 at 25.00, issued to a cost center (201) on 5 March, 4 at
+// 10.00, and revalued on 6 March by 3.00; one of the four issued is
+// reversed (202) on 2 April, at 2.50, and three are received from another
+// plant by a stock transport order (101 in transit) on 3 April, nothing in
+// all; steel (m2, KG) received without an order (501) on 6 March, 0.5 at
+// 0.05; a document of 1 March posted before materials were valued, its
+// lines of no amount. Company 2000's bracket is received on 3 March, 2 at
+// 9.00 EUR.
 func movementPages() map[string][]string {
 	pages := stockPages()
 	pages["/v1/materials"] = []string{items(map[string]any{"id": "m1", "number": "MA1", "description": "Bracket", "material_group": "BRACKETS"},
 		map[string]any{"id": "m2", "number": "MA2", "description": "Steel", "material_group": "STEEL"})}
 	line := func(no int, material, plant, qty, unit string, value, currency string) map[string]any {
-		l := map[string]any{"line_no": no, "material_id": material, "plant_code": plant, "quantity": map[string]any{"value": qty, "unit": unit}}
+		l := map[string]any{"line_no": no, "material_id": material, "plant_code": plant, "quantity": map[string]any{"value": qty, "unit": unit},
+			"in_transit": false}
 		if value != "" {
 			l["amount"] = map[string]any{"amount": value, "currency": currency}
 		}
 		return l
 	}
-	doc := func(id, company, day string, lines ...any) map[string]any {
-		return map[string]any{"id": id, "company_code": company, "posting_date": day, "lines": lines}
+	doc := func(id, company, movementType, day string, lines ...any) map[string]any {
+		return map[string]any{"id": id, "company_code": company, "movement_type": movementType, "posting_date": day, "lines": lines}
 	}
-	pages["/v1/material-documents"] = []string{items(doc("d4", "1000", "2026-03-06", line(1, "m2", "P1", "0.5", "KG", "0.05", "USD")),
-		doc("d3", "1000", "2026-03-05", line(1, "m1", "P1", "-4", "EA", "-10.00", "USD")),
-		doc("d2", "2000", "2026-03-03", line(1, "m1", "P1", "2", "EA", "9.00", "EUR")),
-		doc("d1", "1000", "2026-03-02", line(1, "m1", "P1", "10", "EA", "25.00", "USD")),
-		doc("d0", "1000", "2026-03-01", line(1, "m2", "P1", "7", "KG", "", "")))}
-	pages["/v1/material-revaluations"] = []string{items(map[string]any{"id": "r1", "material_id": "m1", "plant_code": "P1", "company_code": "1000",
-		"posting_date": "2026-03-06", "amount": map[string]any{"amount": "3.00", "currency": "USD"}})}
+	transit := line(1, "m1", "P1", "-3", "EA", "-7.50", "USD")
+	transit["in_transit"] = true
+	pages["/v1/material-documents"] = []string{items(doc("d6", "1000", "101", "2026-04-03", transit, line(2, "m1", "P1", "3", "EA", "7.50", "USD")),
+		doc("d5", "1000", "202", "2026-04-02", line(1, "m1", "P1", "1", "EA", "2.50", "USD")),
+		doc("d4", "1000", "501", "2026-03-06", line(1, "m2", "P1", "0.5", "KG", "0.05", "USD")),
+		doc("d3", "1000", "201", "2026-03-05", line(1, "m1", "P1", "-4", "EA", "-10.00", "USD")),
+		doc("d2", "2000", "101", "2026-03-03", line(1, "m1", "P1", "2", "EA", "9.00", "EUR")),
+		doc("d1", "1000", "101", "2026-03-02", line(1, "m1", "P1", "10", "EA", "25.00", "USD")),
+		doc("d0", "1000", "561", "2026-03-01", line(1, "m2", "P1", "7", "KG", "", "")))}
+	pages["/v1/material-revaluations"] = []string{items(map[string]any{"id": "r1", "kind": "price_change", "material_id": "m1", "plant_code": "P1",
+		"company_code": "1000", "posting_date": "2026-03-06", "amount": map[string]any{"amount": "3.00", "currency": "USD"}})}
 	return pages
 }
 
@@ -44,8 +53,10 @@ func movementPages() map[string][]string {
 // stock_movement_quantities, its quantity in millionths of its base unit;
 // each revaluation a fact of the values alone; each named by company,
 // plant and material, its description and group as the materials list
-// them, dated its posting date. A document posted before materials were
-// valued, its lines of no amount, is in neither (ADR-0044 As built V549).
+// them, its document's movement type and kind (a revaluation's own),
+// dated its posting date. A document posted before materials were
+// valued, its lines of no amount, is in neither (ADR-0044 As built V549,
+// V552).
 func TestSourceReadsMovements(t *testing.T) {
 	m, _ := DefaultModel()
 	asked := map[string]bool{}
@@ -72,21 +83,27 @@ func TestSourceReadsMovements(t *testing.T) {
 		for _, l := range f.Tables[table] {
 			d := l.Dims
 			got = append(got, strings.Join([]string{l.ID, d["company"], d["plant"], d["material"], d["material_description"], d["material_group"],
-				d["posting_date"], d["fiscal_month"], d["currency"] + d["unit"], fmt.Sprint(int64(l.Amount))}, " "))
+				d["movement_type"], d["movement_kind"], d["posting_date"], d["fiscal_month"], d["currency"] + d["unit"], fmt.Sprint(int64(l.Amount))}, " "))
 		}
 	}
-	want := []string{"d4 1000 P1 MA2 Steel STEEL 2026-03-06 3 USD 5", "d3 1000 P1 MA1 Bracket BRACKETS 2026-03-05 3 USD -1000",
-		"d2 2000 P1 MA1 Bracket BRACKETS 2026-03-03 3 EUR 900", "d1 1000 P1 MA1 Bracket BRACKETS 2026-03-02 3 USD 2500",
-		"r1 1000 P1 MA1 Bracket BRACKETS 2026-03-06 3 USD 300",
-		"d4 1000 P1 MA2 Steel STEEL 2026-03-06 3 KG 500000", "d3 1000 P1 MA1 Bracket BRACKETS 2026-03-05 3 EA -4000000",
-		"d2 2000 P1 MA1 Bracket BRACKETS 2026-03-03 3 EA 2000000", "d1 1000 P1 MA1 Bracket BRACKETS 2026-03-02 3 EA 10000000"}
+	want := []string{"d6 1000 P1 MA1 Bracket BRACKETS 101 transfer 2026-04-03 4 USD -750", "d6 1000 P1 MA1 Bracket BRACKETS 101 transfer 2026-04-03 4 USD 750",
+		"d5 1000 P1 MA1 Bracket BRACKETS 202 consumption 2026-04-02 4 USD 250", "d4 1000 P1 MA2 Steel STEEL 501 other_receipt 2026-03-06 3 USD 5",
+		"d3 1000 P1 MA1 Bracket BRACKETS 201 consumption 2026-03-05 3 USD -1000", "d2 2000 P1 MA1 Bracket BRACKETS 101 purchase_receipt 2026-03-03 3 EUR 900",
+		"d1 1000 P1 MA1 Bracket BRACKETS 101 purchase_receipt 2026-03-02 3 USD 2500",
+		"r1 1000 P1 MA1 Bracket BRACKETS  price_change 2026-03-06 3 USD 300",
+		"d6 1000 P1 MA1 Bracket BRACKETS 101 transfer 2026-04-03 4 EA -3000000", "d6 1000 P1 MA1 Bracket BRACKETS 101 transfer 2026-04-03 4 EA 3000000",
+		"d5 1000 P1 MA1 Bracket BRACKETS 202 consumption 2026-04-02 4 EA 1000000", "d4 1000 P1 MA2 Steel STEEL 501 other_receipt 2026-03-06 3 KG 500000",
+		"d3 1000 P1 MA1 Bracket BRACKETS 201 consumption 2026-03-05 3 EA -4000000",
+		"d2 2000 P1 MA1 Bracket BRACKETS 101 purchase_receipt 2026-03-03 3 EA 2000000",
+		"d1 1000 P1 MA1 Bracket BRACKETS 101 purchase_receipt 2026-03-02 3 EA 10000000"}
 	if strings.Join(got, "\n") != strings.Join(want, "\n") {
 		t.Errorf("movement facts:\n got %q\nwant %q", got, want)
 	}
-	if f.DataThrough != "2026-03-06" {
-		t.Errorf("data through: got %s, want 2026-03-06, the latest posting date", f.DataThrough)
+	if f.DataThrough != "2026-04-03" {
+		t.Errorf("data through: got %s, want 2026-04-03, the latest posting date", f.DataThrough)
 	}
 	asAtAnswers(t, m, f)
+	flowAnswers(t, m, f)
 }
 
 // asAtAnswers: the stock as at the end of a key date adds up what was
@@ -98,7 +115,7 @@ func asAtAnswers(t *testing.T, m *Model, f *Facts) {
 	for name, c := range map[string]struct {
 		key, want string
 	}{
-		"now":               {"", "[[1000 MA1 6.000000 18.00] [1000 MA2 0.500000 0.05] [2000 MA1 2.000000 9.00]]"},
+		"now":               {"", "[[1000 MA1 7.000000 20.50] [1000 MA2 0.500000 0.05] [2000 MA1 2.000000 9.00]]"},
 		"the day received":  {"2026-03-02", "[[1000 MA1 10.000000 25.00]]"},
 		"the day issued":    {"2026-03-05", "[[1000 MA1 6.000000 15.00] [2000 MA1 2.000000 9.00]]"},
 		"before any":        {"2026-03-01", "[]"},
@@ -128,8 +145,8 @@ func TestSourceMovementQuantitiesAlone(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := len(f.Tables[movementQuantities]); got != 4 || len(f.Tables[movementValues]) != 0 {
-		t.Errorf("facts: got %d quantities and %d values, want 4 and none", got, len(f.Tables[movementValues]))
+	if got := len(f.Tables[movementQuantities]); got != 7 || len(f.Tables[movementValues]) != 0 {
+		t.Errorf("facts: got %d quantities and %d values, want 7 and none", got, len(f.Tables[movementValues]))
 	}
 }
 
@@ -157,6 +174,39 @@ func TestSourceMovementErrors(t *testing.T) {
 			_, err := Source{API: fakeAPI(t, pages), Datasets: []string{movementValues, movementQuantities}}.Facts(context.Background(), m, time.Now())
 			if err == nil || !strings.Contains(err.Error(), c.want) {
 				t.Errorf("got %v, want an error containing %q", err, c.want)
+			}
+		})
+	}
+}
+
+// flowAnswers: receipts, issues and consumption by period (V552): a
+// purchase receipt and a receipt without an order are receipts, an issue
+// to a cost center is consumption and an issue, both positive, and its
+// reversal nets in the month it is posted in; a stock transport order's
+// receipt and a revaluation are neither.
+func flowAnswers(t *testing.T, m *Model, f *Facts) {
+	t.Helper()
+	pr := Principal{Companies: []string{"1000"}}
+	for name, c := range map[string]struct {
+		q    Query
+		want string
+	}{
+		"values by month": {Query{Measures: []string{"goods_receipt_value", "goods_issue_value", "consumption_value"}, By: []string{"fiscal_month"}},
+			"[[3 25.05 10.00 10.00] [4 <nil> -2.50 -2.50]]"},
+		"quantities of the bracket by month": {Query{Measures: []string{"goods_receipt_quantity", "goods_issue_quantity", "consumption_quantity"},
+			By: []string{"fiscal_month"}, Where: []Filter{{Dim: "material", Op: "in", Values: []string{"MA1"}}}},
+			"[[3 10.000000 4.000000 4.000000] [4 <nil> -1.000000 -1.000000]]"},
+		"receipts by kind": {Query{Measures: []string{"goods_receipt_value"}, By: []string{"movement_kind", "movement_type"}},
+			"[[other_receipt 501 0.05] [purchase_receipt 101 25.00]]"},
+		"issues up to a key date": {Query{Measures: []string{"goods_issue_value"}, KeyDate: "2026-03-31"}, "[[10.00]]"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			res, err := Execute(m, f, pr, c.q)
+			if err != nil {
+				t.Fatalf("got %v, want an answer", err)
+			}
+			if got := fmt.Sprint(res.Rows); got != c.want {
+				t.Errorf("got %s, want %s", got, c.want)
 			}
 		})
 	}

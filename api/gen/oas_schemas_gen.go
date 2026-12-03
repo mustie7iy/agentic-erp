@@ -5198,11 +5198,12 @@ type AnalyticsQuery struct {
 	// with the leading ledger, so such a query names no `ledger`.
 	PlanCategory OptString `json:"plan_category"`
 	// The day the metrics read from the stock's movements (`stock_value_as_at`, `stock_quantity_as_at`,
-	// and the receipts and issues) count up to and including (ADR-0044 As built V549): the stock as at the
-	// end of that day, from the material documents and revaluations posted on or before it. Absent: every
-	// one posted, the stock now. A query naming none of those metrics names no key date, and a day after
-	// the company's date today (UTC's for a query over several companies) is refused (422
-	// `analytics.invalid_query`): the stock of a day to come is not known.
+	// and the receipts, issues and consumption of V552) count up to and including (ADR-0044 As built
+	// V549): the stock as at the end of that day, from the material documents and revaluations posted on
+	// or before it, and what was received, issued and consumed up to it. Absent: every one posted, the
+	// stock now. A query naming none of those metrics names no key date, and a day after the company's
+	// date today (UTC's for a query over several companies) is refused (422 `analytics.invalid_query`):
+	// the stock of a day to come is not known.
 	KeyDate OptDate `json:"key_date"`
 	// The answer must reflect the data as of this time or later: a store found current earlier is not
 	// used, and the database answers.
