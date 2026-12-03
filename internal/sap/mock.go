@@ -337,6 +337,9 @@ type fiLine struct {
 	// document is the line's amount in a foreign document currency
 	// (fiDocIn); a document in its company's currency has amount there.
 	document money.Minor
+	// item sets the fields of an open item SAP keeps with the line
+	// (payment terms, dunning, invoice reference; V007), when not nil.
+	item func(*ACDOCA)
 }
 
 // fiDoc appends a balanced FI document in the company's currency to
@@ -362,6 +365,9 @@ func (g *mockGen) fiDocIn(cc, currency, budat, blart, xblnr string, lines []fiLi
 			UMSKZ: l.umskz, MWSKZ: l.mwskz, EBELN: l.ebeln, EBELP: l.ebelp, RWCUR: currency, WSL: l.document.Plain(mockDecimals),
 			ZLSCH: l.zlsch, KUNNR: l.customer,
 		})
+		if l.item != nil {
+			l.item(&g.e.ACDOCA[len(g.e.ACDOCA)-1])
+		}
 	}
 	if total != 0 || totalDocument != 0 {
 		//nolint:forbidigo // an invariant of this generator: its callers build every document's lines from the same amounts, so an unbalanced one is a bug in this file, not something a seed or year can cause

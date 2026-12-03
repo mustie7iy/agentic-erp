@@ -113,54 +113,42 @@ func customerID(i int) string { return fmt.Sprintf("%010d", 400001+i) }
 // without it.
 func (g *mockGen) customerItems(cc string) {
 	fundy, laurentian, tremblay := customerID(0), customerID(1), customerID(2)
-	invoice := func(day int, xblnr, customer string, amount money.Minor) string {
+	net := func(zterm string, day int, days string, more ...func(*ACDOCA)) func(*ACDOCA) {
+		return func(l *ACDOCA) {
+			l.ZTERM, l.ZFBDT, l.ZBD1T = zterm, g.date(6, day), days
+			for _, m := range more {
+				m(l)
+			}
+		}
+	}
+	invoice := func(day int, xblnr, customer string, amount money.Minor, item func(*ACDOCA)) string {
 		return g.fiDoc(cc, g.date(6, day), "DR", xblnr, []fiLine{
-			{acct: customerReconciliation, amount: amount, customer: customer},
+			{acct: customerReconciliation, amount: amount, customer: customer, item: item},
 			{acct: mockRevenueAccount, amount: -amount},
 		})
 	}
-	payment := func(day int, xblnr, customer string, amount money.Minor) string {
-		return g.fiDoc(cc, g.date(6, day), "DZ", xblnr, []fiLine{
-			{acct: "0000100000", amount: amount},
-			{acct: customerReconciliation, amount: -amount, customer: customer},
-		})
-	}
-	net := func(belnr, zterm string, day int, days string) *ACDOCA {
-		l := g.customerLineOf(cc, belnr)
-		l.ZTERM, l.ZFBDT, l.ZBD1T = zterm, g.date(6, day), days
-		return l
-	}
-	paid := invoice(5, "FR-1000", fundy, 50000)
-	net(paid, "NT30", 5, "30")
-	pay := payment(12, "FR-1000", fundy, 50000)
+	paid := invoice(5, "FR-1000", fundy, 50000, net("NT30", 5, "30"))
+	pay := g.fiDoc(cc, g.date(6, 12), "DZ", "FR-1000", []fiLine{
+		{acct: "0000100000", amount: 50000},
+		{acct: customerReconciliation, amount: -50000, customer: fundy},
+	})
 	g.clearCustomer(cc, paid, pay)
 	g.clearCustomer(cc, pay, pay)
-	discounted := net(invoice(10, "FR-1001", fundy, 113000), "ZB01", 10, "14")
-	discounted.ZBD1P, discounted.ZBD2T = "2.000", "30"
-	tremblayInvoice := invoice(8, "ET-2001", tremblay, 80000)
-	dunned := net(tremblayInvoice, "NT14", 8, "14")
-	dunned.MANST, dunned.MADAT = "1", g.date(6, 25)
-	net(payment(18, "ET-2001", tremblay, 30000), "NT14", 18, "14").REBZG = tremblayInvoice
-	net(g.fiDoc(cc, g.date(6, 20), "DG", "LP-CM-1", []fiLine{
+	invoice(10, "FR-1001", fundy, 113000, net("ZB01", 10, "14", func(l *ACDOCA) { l.ZBD1P, l.ZBD2T = "2.000", "30" }))
+	tremblayInvoice := invoice(8, "ET-2001", tremblay, 80000, net("NT14", 8, "14", func(l *ACDOCA) { l.MANST, l.MADAT = "1", g.date(6, 25) }))
+	g.fiDoc(cc, g.date(6, 18), "DZ", "ET-2001", []fiLine{
+		{acct: "0000100000", amount: 30000},
+		{acct: customerReconciliation, amount: -30000, customer: tremblay, item: net("NT14", 18, "14", func(l *ACDOCA) { l.REBZG = tremblayInvoice })},
+	})
+	g.fiDoc(cc, g.date(6, 20), "DG", "LP-CM-1", []fiLine{
 		{acct: mockRevenueAccount, amount: 20000},
-		{acct: customerReconciliation, amount: -20000, customer: laurentian},
-	}), "NT45", 20, "45")
-	net(g.fiDocIn(cc, "USD", g.date(6, 22), "DR", "FR-USD-1", []fiLine{
-		{acct: customerReconciliation, amount: 54000, document: 40000, customer: fundy},
+		{acct: customerReconciliation, amount: -20000, customer: laurentian, item: net("NT45", 20, "45")},
+	})
+	g.fiDocIn(cc, "USD", g.date(6, 22), "DR", "FR-USD-1", []fiLine{
+		{acct: customerReconciliation, amount: 54000, document: 40000, customer: fundy, item: net("NT30", 22, "30")},
 		{acct: mockRevenueAccount, amount: -54000, document: -40000},
-	}), "NT30", 22, "30")
+	})
 	g.lineCenters(cc)
-}
-
-// customerLineOf is the customer line of a company's document.
-func (g *mockGen) customerLineOf(cc, belnr string) *ACDOCA {
-	for i := range g.e.ACDOCA {
-		if r := &g.e.ACDOCA[i]; r.RBUKRS == cc && r.BELNR == belnr && r.KUNNR != "" {
-			return r
-		}
-	}
-	//nolint:forbidigo // an invariant of this generator: customerItems names only documents it just posted with a customer line
-	panic("mock: no customer line in document " + cc + "/" + belnr)
 }
 
 // clearCustomer marks the customer line of a company's document cleared
