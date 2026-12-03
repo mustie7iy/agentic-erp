@@ -67217,6 +67217,12 @@ func (s *CollectionWorklistCustomer) encodeFields(e *jx.Encoder) {
 		}
 	}
 	{
+		if s.LastContactOutcomeName.Set {
+			e.FieldStart("last_contact_outcome_name")
+			s.LastContactOutcomeName.Encode(e)
+		}
+	}
+	{
 		if s.ResubmissionDate.Set {
 			e.FieldStart("resubmission_date")
 			s.ResubmissionDate.Encode(e, json.EncodeDate)
@@ -67242,7 +67248,7 @@ func (s *CollectionWorklistCustomer) encodeFields(e *jx.Encoder) {
 	}
 }
 
-var jsonFieldsNameOfCollectionWorklistCustomer = [20]string{
+var jsonFieldsNameOfCollectionWorklistCustomer = [21]string{
 	0:  "customer_id",
 	1:  "customer_number",
 	2:  "customer_name",
@@ -67259,10 +67265,11 @@ var jsonFieldsNameOfCollectionWorklistCustomer = [20]string{
 	13: "broken_promises",
 	14: "last_contacted_at",
 	15: "last_contact_outcome",
-	16: "resubmission_date",
-	17: "collector_id",
-	18: "collector_name",
-	19: "collector_active",
+	16: "last_contact_outcome_name",
+	17: "resubmission_date",
+	18: "collector_id",
+	19: "collector_name",
+	20: "collector_active",
 }
 
 // Decode decodes CollectionWorklistCustomer from json.
@@ -67449,6 +67456,16 @@ func (s *CollectionWorklistCustomer) Decode(d *jx.Decoder) error {
 				return nil
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"last_contact_outcome\"")
+			}
+		case "last_contact_outcome_name":
+			if err := func() error {
+				s.LastContactOutcomeName.Reset()
+				if err := s.LastContactOutcomeName.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"last_contact_outcome_name\"")
 			}
 		case "resubmission_date":
 			if err := func() error {
@@ -107167,6 +107184,10 @@ func (s *CustomerContact) encodeFields(e *jx.Encoder) {
 		e.Str(s.Outcome)
 	}
 	{
+		e.FieldStart("outcome_name")
+		e.Str(s.OutcomeName)
+	}
+	{
 		if s.Note.Set {
 			e.FieldStart("note")
 			s.Note.Encode(e)
@@ -107184,7 +107205,7 @@ func (s *CustomerContact) encodeFields(e *jx.Encoder) {
 	}
 }
 
-var jsonFieldsNameOfCustomerContact = [18]string{
+var jsonFieldsNameOfCustomerContact = [19]string{
 	0:  "id",
 	1:  "version",
 	2:  "created_at",
@@ -107200,9 +107221,10 @@ var jsonFieldsNameOfCustomerContact = [18]string{
 	12: "contacted_at",
 	13: "contact_name",
 	14: "outcome",
-	15: "note",
-	16: "resubmission_date",
-	17: "contacted_by_name",
+	15: "outcome_name",
+	16: "note",
+	17: "resubmission_date",
+	18: "contacted_by_name",
 }
 
 // Decode decodes CustomerContact from json.
@@ -107390,6 +107412,18 @@ func (s *CustomerContact) Decode(d *jx.Decoder) error {
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"outcome\"")
 			}
+		case "outcome_name":
+			requiredBitSet[1] |= 1 << 7
+			if err := func() error {
+				v, err := d.Str()
+				s.OutcomeName = string(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"outcome_name\"")
+			}
 		case "note":
 			if err := func() error {
 				s.Note.Reset()
@@ -107411,7 +107445,7 @@ func (s *CustomerContact) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"resubmission_date\"")
 			}
 		case "contacted_by_name":
-			requiredBitSet[2] |= 1 << 1
+			requiredBitSet[2] |= 1 << 2
 			if err := func() error {
 				v, err := d.Str()
 				s.ContactedByName = string(v)
@@ -107433,8 +107467,8 @@ func (s *CustomerContact) Decode(d *jx.Decoder) error {
 	var failures []validate.FieldError
 	for i, mask := range [3]uint8{
 		0b11011111,
-		0b01011111,
-		0b00000010,
+		0b11011111,
+		0b00000100,
 	} {
 		if result := (requiredBitSet[i] & mask) ^ mask; result != 0 {
 			// Mask only required fields and check equality to mask using XOR.

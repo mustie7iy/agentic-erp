@@ -14044,9 +14044,10 @@ step_promise_to_pay() {
 # Carla splits the worklist at that key date between Ruth and Alex, each
 # reading their own with collector=me, and removes Alex's again
 # (collectors_and_worklist): the first step whose worklist holds two
-# customers.
+# customers. Then (T76k) Ada configures the tenant's contact outcomes and
+# Ruth records a call with one of them (contact_outcomes).
 step_collection_contacts() {
-  heading "Step 119 — Contacts with customers: a call recorded with whom, the outcome, a note and a resubmission date; the customer off the worklist until that date and back on it then; a later contact without one brings it back; customers assigned to collectors, each reading their own"
+  heading "Step 119 — Contacts with customers: a call recorded with whom, the outcome, a note and a resubmission date; the customer off the worklist until that date and back on it then; a later contact without one brings it back; customers assigned to collectors, each reading their own; contact outcomes from configuration"
   local customer=$LAKESHORE key=$LAKESHORE_PUMP_KEY resubmit row called later
   [ -n "$key" ] || fail "step 118's key date is not there"
   resubmit=$(jq -rn --arg d "$TODAY" '$d | strptime("%Y-%m-%d") | mktime + 135 * 86400 | strftime("%Y-%m-%d")')
@@ -14083,7 +14084,52 @@ step_collection_contacts() {
     listCustomerContacts -p "customer_id=$customer"
   expect "Lakeshore's contacts, the latest first" "$(field '[.items[].outcome] | join(" ")')" "left_message reached"
   collectors_and_worklist "$key"
+  contact_outcomes "$customer" "$key"
   passed
+}
+
+# contact_outcomes CUSTOMER KEY is T76k, part of step 119: Ada configures
+# the tenant's contact outcomes (T76g's three, renamed, and callback;
+# tier 2, Priya approves); Ruth records a call with callback, which the
+# contact and the worklist at KEY show by name, while Lakeshore's earlier
+# contacts keep the names they were recorded with; an outcome the tenant
+# does not have is refused.
+contact_outcomes() {
+  local customer=$1 key=$2 base cr row
+  as ada
+  say "Maple's collectors want to record that a customer asked to be called back (T76k). Ada proposes the tenant's"
+  say "contact outcomes; they post nothing, so the change is tier 2:"
+  QUIET=1 api 200 '' listConfigVersions -p is_active=true
+  base=$(field '.items[0].number')
+  jq "{title: \"Contact outcomes\", rationale: \"What a collector's contact with a customer came to (T76k)\", base_version: $base,
+    proposed: (.items[0].document | .collections.contact_outcomes = [{code: \"reached\", name: \"Spoke to the customer\"},
+      {code: \"not_reached\", name: \"Nobody answered\"}, {code: \"left_message\", name: \"Message left\"},
+      {code: \"callback\", name: \"Call back requested\"}])}" "$WORK/last.json" >"$WORK/contact_outcomes.json"
+  api 201 '"change request \(.number), \(.status): \(.title)"' createChangeRequest -body @contact_outcomes.json
+  cr=$(field .id)
+  api 200 '"\(.status), tier \(.tier): \([.items[].path] | join(", "))"' submitChangeRequest -p "id=$cr" -if-match "$ETAG"
+  expect "the change's tier" "$(field .tier)" 2
+  approve priya "$(field .workflow_request_id)" "Contact outcomes, as collections asked"
+  as ada
+  QUIET=1 api 200 '' getChangeRequest -p "id=$cr"
+  api 200 '"\(.status): configuration version \(.activated_version)"' activateChangeRequest -p "id=$cr" -if-match "$ETAG"
+  expect "status after activation" "$(field .status)" active
+  as ruth
+  say "Lakeshore's clerk asks Ruth to call back after the payment run; she records the call with callback:"
+  api 201 '"contact with \(.customer_number) at \(.contacted_at): \(.outcome) (\(.outcome_name))"' createCustomerContact \
+    -body "{\"legal_entity_id\": \"$LE\", \"customer_id\": \"$customer\", \"contacted_at\": \"$(jq -rn 'now - 5 | todate')\", \"outcome\": \"callback\"}"
+  expect "the contact's outcome" "$(field '"\(.outcome) \(.outcome_name)"')" "callback Call back requested"
+  say "The worklist shows Lakeshore's last contact by name; its earlier contacts keep the names they were recorded with:"
+  QUIET=1 api 200 '' getCollectionWorklist -p "legal_entity_id=$LE" -p "key_date=$key" -p page_size=100
+  row=$(field ".items[] | select(.customer_id == \"$customer\")")
+  [ -n "$row" ] || fail "Lakeshore is not on the worklist at $key"
+  expect "Lakeshore's last contact" "$(jq -r '"\(.last_contact_outcome) \(.last_contact_outcome_name)"' <<<"$row")" "callback Call back requested"
+  api 200 '.items[] | "  \(.contacted_at) \(.outcome): \(.outcome_name)"' listCustomerContacts -p "customer_id=$customer"
+  expect "Lakeshore's contacts by name, the latest first" "$(field '[.items[].outcome_name] | join(", ")')" \
+    "Call back requested, Message left, Reached"
+  say "An outcome the tenant does not have is refused:"
+  refused 422 collections.unknown_outcome createCustomerContact \
+    -body "{\"legal_entity_id\": \"$LE\", \"customer_id\": \"$customer\", \"contacted_at\": \"$(jq -rn 'now - 5 | todate')\", \"outcome\": \"emailed\"}"
 }
 
 # step_sales_order_change is T78d (ADR-0067, As built T78d): Ruth sets

@@ -43,6 +43,7 @@ var notPersonal = map[string]string{
 	"closing.close_task.name":                                 "a close task's name",
 	"closing.variance_comment.account_name":                   "an account's name",
 	"closing.year_close_task.name":                            "a close task's name",
+	"collections.customer_contact.outcome_name":               "a contact outcome's name from the tenant's configuration (T76k): a label, not a person's",
 	"config.regression_suite.name":                            "a regression suite's name",
 	"controlling.allocation_cycle.name":                       "an allocation cycle's name",
 	"controlling.internal_order.name":                         "an internal order's name",
