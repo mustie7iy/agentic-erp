@@ -80,12 +80,19 @@ OPERATOR=''
 SIGNIN_PID=''
 WEB_PID=''
 
-# running is the walkthrough's process id when it runs, else nothing.
+# running is the walkthrough's process id when it runs, else nothing. The
+# pid file outlives a run stopped by Ctrl-C, and the system may give its
+# number to another program since: only a process running this script or
+# the walkthrough it became counts, and a stale file is removed.
 running() {
   local pid
   [ -s "$PID_FILE" ] || return 0
   pid=$(cat "$PID_FILE")
-  if kill -0 "$pid" 2>/dev/null; then echo "$pid"; fi
+  if [[ "$pid" =~ ^[0-9]+$ ]] && ps -p "$pid" -o command= 2>/dev/null | grep -qE 'scripts/(walkthrough|try-it)\.sh'; then
+    echo "$pid"
+  else
+    rm -f "$PID_FILE"
+  fi
 }
 
 # container is the Docker container that publishes the database's port.
@@ -267,7 +274,7 @@ workspace() {
   local tenant=$1 provider
   [[ "$tenant" =~ ^[0-9a-f-]{36}$ ]] || die "workspace: want the tenant's id, not $tenant"
   trap 'kill $SIGNIN_PID $WEB_PID 2>/dev/null || true' EXIT # either may have exited already
-  trap 'exit 0' TERM INT
+  trap 'exit 0' TERM # the walkthrough stops it so; started with &, it ignores Ctrl-C's INT, which stops the walkthrough
   OPERATOR=$(ERP_ADMIN_URL="http://$ADMIN" "$DIR/bin/erp" token -subject try-it) || die "no operator pass from the development issuer"
   rm -f "$DIR/signin.url" "$DIR/people.json"
   "$DIR/bin/signinstub" -addr "$SIGNIN" -web "$WEB_URL" -key "$DIR/web/clients/$LOGIN_CODE.pem" -people "$DIR/people.json" \
@@ -326,8 +333,10 @@ status() {
   if curl -sf "http://$ADMIN/readyz" >/dev/null; then echo "  the server answers at http://$API"; else echo "  the server is starting"; fi
   if curl -sf "http://$WEB_ADMIN/livez" >/dev/null; then
     echo "  the web workspace is open: $WEB_URL/login/$LOGIN_CODE"
+  elif [ -s "$DIR/people.json" ]; then
+    echo "  the web workspace has stopped: see $DIR/web.log and $DIR/signin.log"
   else
-    echo "  the web workspace opens once the story has ended"
+    echo "  the web workspace opens once the story has ended (if the story has ended, see $DIR/story.log)"
   fi
 }
 

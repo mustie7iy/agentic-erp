@@ -191,6 +191,7 @@ month_end() {
 
 STEPS=() RESULTS=()
 CURRENT=''
+STEP_FN='' # the running step's function name (main), which WALKTHROUGH_PAUSE_AT names; heading sets CURRENT to its text
 
 heading() {
   CURRENT="$1"
@@ -228,7 +229,7 @@ skipped() {
 }
 
 pause() {
-  if [ "$PAUSE" = 1 ] || [[ " $PAUSE_AT " == *" $CURRENT "* ]]; then
+  if [ "$PAUSE" = 1 ] || { [ -n "$PAUSE_AT" ] && [ -n "$STEP_FN" ] && [[ " $PAUSE_AT " == *" $STEP_FN "* ]]; }; then
     read -r -p "   (Enter for the next step) " _ </dev/tty
   fi
 }
@@ -23371,7 +23372,7 @@ main() {
   if [ -e "$WORK/failed" ]; then exit 1; fi
   local s stopped='' before
   for s in $STORY; do
-    CURRENT=$s before=${#STEPS[@]}
+    CURRENT=$s STEP_FN=$s before=${#STEPS[@]}
     "$s"
     ran "$s" "$before"
     if [ "${WALKTHROUGH_UNTIL:-}" = "$s" ]; then

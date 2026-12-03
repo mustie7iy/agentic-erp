@@ -118,6 +118,7 @@ func serve(ctx context.Context, addr, web, keyFile, people, ready string) error 
 	errc := make(chan error, 1)
 	go func() { errc <- srv.Serve(ln) }()
 	if err := os.WriteFile(ready, []byte(is.URL+"\n"), 0o600); err != nil {
+		_ = srv.Close() // the ready file's failure is the one reported
 		return fmt.Errorf("ready: %w", err)
 	}
 	select {

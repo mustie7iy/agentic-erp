@@ -11,7 +11,8 @@ its people and look at the result.
 Someone on the team sets these up once on your Mac:
 
 - Docker Desktop running, and the database started: `make db-up`
-- Homebrew's bash, Go, jq and curl installed (`brew install bash go jq`)
+- Homebrew's bash, Go and jq installed (`brew install bash go jq`); curl
+  and openssl come with macOS
 
 ## Start and stop
 
