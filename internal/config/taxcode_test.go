@@ -51,10 +51,17 @@ func TestTaxCodesValid(t *testing.T) {
 		TaxCode{Code: "S5L", Description: "UAE standard, in the emirates listed", Direction: TaxOutput, Components: []TaxComponent{
 			{Key: "vat", Jurisdiction: "AE", JurisdictionOnLine: true, Subdivisions: []string{"AE-AZ", "AE-DU"}, AccountKey: KeyOutput, Account: "211000",
 				Rates: []TaxRate{{RatePercent: "5", ValidFrom: "2026-01-01"}}}}},
-		TaxCode{Code: "Z0", Description: "Zero-rated", Kind: TaxZero, Category: "Z", RatePercent: "0", Account: "140000"})
+		TaxCode{Code: "Z0", Description: "Zero-rated", Kind: TaxZero, Category: "Z", RatePercent: "0", Account: "140000"},
+		exemptCode())
 	if fs := Validate(c, currency.Seeded()); HasErrors(fs) {
 		t.Fatalf("valid codes: got %v, want no errors", fs)
 	}
+}
+
+// exemptCode is an exempt output code naming its exemption reason (IBT-186).
+func exemptCode() TaxCode {
+	return TaxCode{Code: "E1", Description: "Exempt, bare land", Direction: TaxOutput, Kind: TaxExempt, Category: "E", ExemptionReason: "DL8.46.3",
+		Components: []TaxComponent{{Key: "vat", AccountKey: KeyOutput, Account: "211000", Rates: []TaxRate{{RatePercent: "0", ValidFrom: "2026-01-01"}}}}}
 }
 
 func TestTaxCodeFindings(t *testing.T) {
@@ -117,6 +124,9 @@ func TestTaxCodeFindings(t *testing.T) {
 		{"a country as a subdivision", onLine(func(c *TaxComponent) { c.Subdivisions = []string{"AE"} }), s5 + ".components[vat].subdivisions"},
 		{"a malformed subdivision", onLine(func(c *TaxComponent) { c.Subdivisions = []string{"AE-dubai"} }), s5 + ".components[vat].subdivisions"},
 		{"a subdivision twice", onLine(func(c *TaxComponent) { c.Subdivisions = []string{"AE-DU", "AE-DU"} }), s5 + ".components[vat].subdivisions"},
+		{"exemption reason on an input code", withCode(exemptCode(), func(t *TaxCode) { t.Direction = TaxInput }), "companies[1000].tax_codes[E1].exemption_reason"},
+		{"exemption reason on a code not exempt", withCode(exemptCode(), func(t *TaxCode) { t.Category = "O" }), "companies[1000].tax_codes[E1].exemption_reason"},
+		{"exemption reason malformed", withCode(exemptCode(), func(t *TaxCode) { t.ExemptionReason = "Art. 46 (3)" }), "companies[1000].tax_codes[E1].exemption_reason"},
 		{"reverse charge without a pair", rc(func(t *TaxCode) {
 			t.Components[0].AccountKey, t.Components[1].AccountKey = KeyInput, KeyInput
 		}), "companies[1000].tax_codes[RC].components"},

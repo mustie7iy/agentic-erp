@@ -17853,9 +17853,11 @@ step_einvoice_render() {
 # Ruth sends the credit note again, transmitted this time, which corrects
 # the invoice and is named on its transmission (einvoice_corrected,
 # review:batch86).
+# V029 (einvoice_categories): an invoice with an exempt line, valid once
+# the exempt code names its exemption reason.
 # People only: agents never send, retry or withdraw (x-agent: false).
 step_einvoice_send() {
-  heading "Step 146 — PINT AE e-invoices sent through Evatra: the tax invoice submitted and COMPLETED, the credit note sent again after SENDING_FAILED and PERMANENT_FAILED on the worklist; the documents not transmitted within 14 business days; the invoice rejected on a fatal rule, its tax data document failed, sent again and withdrawn; the credit note sent again corrects the invoice, which names it"
+  heading "Step 146 — PINT AE e-invoices sent through Evatra: the tax invoice submitted and COMPLETED, the credit note sent again after SENDING_FAILED and PERMANENT_FAILED on the worklist; the documents not transmitted within 14 business days; the invoice rejected on a fatal rule, its tax data document failed, sent again and withdrawn; the credit note sent again corrects the invoice, which names it; exempt lines (V029): invalid without the exemption reason, valid with it, sent and accepted"
   local ae connector invoice note number notenum sent sum op
   as ruth
   QUIET=1 api 200 '' listLegalEntities -p page_size=100
@@ -17939,7 +17941,83 @@ step_einvoice_send() {
   api 200 "$delivered" getOutgoingEInvoice -p "id=$invoice"
   einvoice_corrected "$invoice" "$note" "$notenum" "$connector"
   einvoice_render_usd "$ae"
+  einvoice_categories "$ae" "$connector"
   passed
+}
+
+# einvoice_categories is V029 (ADR-0061 As built V029; po:2026-12-02):
+# Ruth invoices Desert Rose Retail a standard-rated and an exempt (E0)
+# item. An exempt line states no rate and names its exemption reason
+# code (IBT-186,
+# IBR-167-AE), which the pack's E0 does not: the e-invoice is invalid and
+# sending it is refused. Ada gives E0 the reason of bare land (DL8.46.3)
+# through a governed change (tier 3); rendered again, it is valid with a
+# subtotal per category, sent, and accepted by the buyer's access point
+# (the stand-in's script). No out-of-scope (OS) item is invoiced: step
+# 167's FTA audit file refuses a line whose code Appendix 3 does not
+# cover (tax.audit_file_tax_code_unmapped); the tests cover O lines.
+einvoice_categories() {
+  local ae=$1 connector=$2 customer sales invoice number rendered xml base cr request
+  as ruth
+  QUIET=1 api 200 '' listBusinessPartners -p "name_prefix=Desert Rose Retail" -p role=customer
+  customer=$(field '.items[0].id')
+  QUIET=1 api 200 '' listAccounts -p "legal_entity_id=$ae" -p page_size=200
+  sales=$(field '.items[] | select(.number == "4000") | .id')
+  say "Ruth invoices Desert Rose Retail office chairs, standard-rated in Dubai (S5), and a plot of bare land, exempt (E0, Art."
+  say "46(3) of the VAT Decree-Law), and posts it:"
+  api 201 '"customer invoice \(.document_number): net \(.net_amount.amount), tax \(.tax_amount.amount) \(.currency)"' createCustomerInvoice \
+    -body "{\"legal_entity_id\": \"$ae\", \"customer_id\": \"$customer\", \"invoice_date\": \"$TODAY\", \"currency\": \"AED\", \"items\": [{\"description\": \"Office chairs\", \"account_id\": \"$sales\", \"net_amount\": {\"amount\": \"1000.00\", \"currency\": \"AED\"}, \"tax_code\": \"S5\", \"tax_jurisdiction\": \"AE-DU\"}, {\"description\": \"Plot 7, bare land\", \"account_id\": \"$sales\", \"net_amount\": {\"amount\": \"3000.00\", \"currency\": \"AED\"}, \"tax_code\": \"E0\"}]}"
+  invoice=$(field .id)
+  number=$(field .document_number)
+  api 200 '"customer invoice \(.document_number): \(.status)"' postCustomerInvoice -p "id=$invoice" -if-match "$ETAG" -body "{\"posting_date\": \"$TODAY\"}"
+  say "Its e-invoice is invalid: an exempt line names its exemption reason (IBT-186, IBR-167-AE), and E0 names none:"
+  api 201 '"e-invoice \(.type_code) of \(.customer_invoice_number): \(.status)", (.problems[] | "  \(.rule) \(.term): \(.message)")' \
+    createOutgoingEInvoice -body "{\"customer_invoice_id\": \"$invoice\"}"
+  expect "the e-invoice without the reason" "$(field '"\(.status) \([.problems[].rule] | join(" "))"')" "invalid einvoicing.pint_ae.exemption_reason"
+  rendered=$(field .id)
+  say "Sending it is refused until it is valid:"
+  QUIET=1 api 200 '' getOutgoingEInvoice -p "id=$rendered"
+  refused 409 einvoicing.document_invalid sendOutgoingEInvoice -p "id=$rendered" -if-match "$ETAG" -body "{\"connector_id\": \"$connector\", \"business_type\": \"B2B\"}"
+  as ada
+  say "Ada gives E0 its exemption reason, bare land (DL8.46.3, PINT AE's code list for Art. 46(3)), a tax code setting (tier 3):"
+  QUIET=1 api 200 '' listConfigVersions -p is_active=true
+  base=$(field '.items[0].number')
+  jq --arg co "$AE" --argjson base "$base" '{title: "Exemption reason of E0", rationale: "PINT AE IBR-167-AE: an exempt line names its reason (V029)",
+    base_version: $base, proposed: (.items[0].document | .companies |= map(if .code == $co then .tax_codes |= map(if .code == "E0" then .exemption_reason = "DL8.46.3" else . end) else . end))}' \
+    "$WORK/last.json" >"$WORK/exemption.json"
+  api 201 '"change request \(.number), \(.status): \(.title)"' createChangeRequest -body @exemption.json
+  cr=$(field .id)
+  api 200 '"\(.status), tier \(.tier): \([.items[].path] | join(", "))"' submitChangeRequest -p "id=$cr" -if-match "$ETAG"
+  expect "the change's tier" "$(field .tier)" 3
+  QUIET=1 api 201 '' createRegressionSuite -body '{"name": "Before the exemption reason of E0", "window_days": 366}'
+  QUIET=1 api 200 '' getChangeRequest -p "id=$cr"
+  api 202 '"\(.kind) \(.status)"' simulateChangeRequest -p "id=$cr" -if-match "$ETAG"
+  wait_op
+  api 200 '.evidence[] | "evidence \(.kind): \(if .passed then "passed" else "FAILED" end), \(.summary)"' getChangeRequest -p "id=$cr"
+  expect "status after the evidence" "$(field .status)" pending_approval
+  request=$(field .workflow_request_id)
+  approve priya "$request" "E0 is used for bare land only"
+  approve carla "$request" "Art. 46(3), bare land"
+  as ada
+  QUIET=1 api 200 '' getChangeRequest -p "id=$cr"
+  api 200 '"\(.status): configuration version \(.activated_version)"' activateChangeRequest -p "id=$cr" -if-match "$ETAG"
+  as ruth
+  say "Rendered again it is valid: one subtotal per category, the exempt one without a rate, the exempt line with its"
+  say "reason code:"
+  api 200 '"e-invoice \(.type_code) of \(.customer_invoice_number): \(.status), \(.problems | length) problems"' createOutgoingEInvoice -body "{\"customer_invoice_id\": \"$invoice\"}"
+  expect "rendered again" "$(field '"\(.id) \(.status) \(.type_code)"')" "$rendered valid 380"
+  api 200 '' getOutgoingEInvoiceContent -p "id=$rendered" -out "$WORK/einvoice-categories.xml"
+  xml=$(cat "$WORK/einvoice-categories.xml")
+  for want in '<cbc:ID>E</cbc:ID><cbc:TaxExemptionReasonCode>DL8.46.3</cbc:TaxExemptionReasonCode><cac:TaxScheme>' \
+    '<cbc:TaxableAmount currencyID="AED">3000.00</cbc:TaxableAmount><cbc:TaxAmount currencyID="AED">0.00</cbc:TaxAmount><cac:TaxCategory><cbc:ID>E</cbc:ID><cac:TaxScheme>'; do
+    case "$xml" in *"$want"*) say "  $want" ;; *) fail "the e-invoice's XML lacks $want" ;; esac
+  done
+  say "Ruth sends it; the buyer's access point accepts it (the stand-in's script):"
+  jq -n '{responses: [{status: "ACCEPTANCE"}]}' >"$WORK/provider/evatra-sent/$number.delivery"
+  QUIET=1 api 200 '' getOutgoingEInvoice -p "id=$rendered"
+  api 202 '"operation \(.kind): \(.status)"' sendOutgoingEInvoice -p "id=$rendered" -if-match "$ETAG" -body "{\"connector_id\": \"$connector\", \"business_type\": \"B2B\"}"
+  wait_einvoice "$rendered" '.transmission.delivery_outcome' accepted
+  api 200 '"e-invoice \(.customer_invoice_number): \(.transmission.status), delivery \(.transmission.delivery_status) (\(.transmission.delivery_outcome))"' getOutgoingEInvoice -p "id=$rendered"
 }
 
 # einvoice_corrected is review:batch86's part of step_einvoice_send (ADR-0061

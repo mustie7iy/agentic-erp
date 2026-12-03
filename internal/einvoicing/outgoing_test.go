@@ -73,7 +73,8 @@ func uaeCodes(t *testing.T) []config.TaxCode {
 	return codes
 }
 
-func uaeSetup(t *testing.T, address *config.PostalAddress) *uae {
+// uaeSetup sets up the tenant; each mod changes 5000's tax codes first.
+func uaeSetup(t *testing.T, address *config.PostalAddress, mods ...func(codes []config.TaxCode)) *uae {
 	t.Helper()
 	receivables := config.Account{Number: "120000", Name: "Trade receivables", Type: config.Asset, CustomerReconciliation: true}
 	f := fixture.NewWith(t, []fixture.Company{uaeCompany}, func(doc *config.Config) {
@@ -84,6 +85,9 @@ func uaeSetup(t *testing.T, address *config.PostalAddress) *uae {
 			config.Account{Number: "219500", Name: "Customs clearing", Type: config.Liability},
 			receivables)
 		co.TaxCodes = uaeCodes(t)
+		for _, mod := range mods {
+			mod(co.TaxCodes)
+		}
 		de := doc.Company("2000")
 		de.ChartOfAccounts = append(de.ChartOfAccounts, receivables)
 		co.ManualEntryApprovalLimit, co.AutoPostLimit = "50000.00", "500000.00"

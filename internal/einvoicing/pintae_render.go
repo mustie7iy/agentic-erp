@@ -166,11 +166,14 @@ func (w *ublWriter) taxScheme() {
 }
 
 // taxCategory writes a category with its rate (IBT-118/IBT-119, or a
-// line's IBT-151/IBT-152 under tag).
-func (w *ublWriter) taxCategory(tag, category, percent string) {
+// line's IBT-151/IBT-152 under tag), none for a category without one (E
+// and O: ALIGNED-IBRP-E-05, -O-05, IBR-121-AE, ALIGNED-IBRP-O-11-AE), and
+// a line's exemption reason code (IBT-186, IBR-167-AE) in UBL's order.
+func (w *ublWriter) taxCategory(tag, category, percent, exemption string) {
 	w.open(tag)
 	w.text("cbc:ID", category)
-	w.text("cbc:Percent", percent)
+	w.optional("cbc:Percent", percent)
+	w.optional("cbc:TaxExemptionReasonCode", exemption)
 	w.taxScheme()
 	w.close(tag)
 }
@@ -182,7 +185,7 @@ func (w *ublWriter) taxTotals(d Document) {
 		w.open("cac:TaxSubtotal")
 		w.amount("cbc:TaxableAmount", s.Taxable, d.Currency)
 		w.amount("cbc:TaxAmount", s.Tax, d.Currency)
-		w.taxCategory("cac:TaxCategory", s.Category, s.Percent)
+		w.taxCategory("cac:TaxCategory", s.Category, s.Percent, "")
 		w.close("cac:TaxSubtotal")
 	}
 	w.close("cac:TaxTotal")
@@ -215,7 +218,7 @@ func (w *ublWriter) line(tag, quantityTag, currency string, l Line) {
 	w.open("cac:Item")
 	w.text("cbc:Description", l.Description)
 	w.text("cbc:Name", l.Name)
-	w.taxCategory("cac:ClassifiedTaxCategory", l.Category, l.Percent)
+	w.taxCategory("cac:ClassifiedTaxCategory", l.Category, l.Percent, l.ExemptionCode)
 	w.close("cac:Item")
 	w.open("cac:Price")
 	w.amount("cbc:PriceAmount", l.Price, currency)

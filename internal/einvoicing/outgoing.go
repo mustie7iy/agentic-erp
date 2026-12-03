@@ -66,12 +66,14 @@ type LocalAmounts struct{ Base, Tax money.Minor }
 // SaleLine is an item: its number, description, net amount and tax, and
 // its tax code with the code's UN/CEFACT category and rate on the
 // document's date (ADR-0049's boundary: the code's own, no second
-// mapping); "" for an item without a code.
+// mapping) and the exemption reason code its configuration names (an
+// exempt code's, IBT-186); "" for an item without a code.
 type SaleLine struct {
 	No                         int32
 	Description                string
 	Net, Tax                   money.Minor
 	TaxCode, Category, Percent string
+	Exemption                  string
 }
 
 // Seller is the company as its tax invoice names it: code and name, its

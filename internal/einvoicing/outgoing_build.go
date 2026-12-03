@@ -84,9 +84,11 @@ func buildDocument(s Sale, seller Seller, buyer Buyer, reason *Reason) (Document
 // or its amount in AED (BTAE-10, every line, IBR-194-AE; the Ministry's
 // field list #48 and #49, C5), which a document not in AED lacks when its
 // entry's local amounts of the line's code are not known, one finding per
-// term; and an exempt, out-of-scope or reverse-charge line its exemption
-// reason, as text or as a code (IBT-120 or IBT-121, one finding: either
-// term carries it).
+// term; and a reverse-charge line (AE) its type of goods or services
+// subject to the reverse charge (BTAE-09, IBR-166-AE, from the AE-GoodsType
+// list) and its item's standard identifier (IBT-157 of scheme 0160,
+// IBR-174-AE), which a customer document's item does not hold (As built
+// V029: the UAE pack has no output reverse-charge code).
 func unrendered(d Document) []Finding {
 	var out []Finding
 	var noTax, noAmount bool
@@ -103,9 +105,10 @@ func unrendered(d Document) []Finding {
 			Message: "a line's amount in AED (BTAE-10) is not known: its tax code has no posted local amounts"})
 	}
 	for i, l := range d.Lines {
-		if l.Category == "E" || l.Category == "O" || l.Category == "AE" {
-			out = append(out, Finding{Rule: "einvoicing.pint_ae.not_rendered", Term: "IBT-120",
-				Message: fmt.Sprintf("line %d: a line of category %s needs its exemption reason, as text or as a code (IBT-120 or IBT-121), which the ERP does not render yet", i+1, l.Category)})
+		if l.Category == "AE" {
+			out = append(out, Finding{Rule: "einvoicing.pint_ae.reverse_charge", Term: "BTAE-09",
+				Message: fmt.Sprintf("line %d: a reverse-charge line needs its type of goods or services subject to the reverse charge (BTAE-09, "+
+					"IBR-166-AE) and its item's standard identifier (IBT-157, IBR-174-AE), which the ERP does not hold", i+1)})
 		}
 	}
 	return out
@@ -178,10 +181,12 @@ func address(a *Address) Address {
 	return out
 }
 
-// linesOf is the document's lines, one per item at its net amount, and
-// its VAT per category and rate in the order the lines first name them,
-// each the items' net amounts and the tax receivables gave them. The sums
-// are bounded: a posted document's items add up to its net and its tax
+// linesOf is the document's lines, one per item at its net amount (an
+// exempt one with its code's exemption reason, IBT-186), and its VAT per
+// category and rate in the order the lines first name them (one subtotal
+// for all exempt lines and one for all out-of-scope lines, which state no
+// rate: ALIGNED-IBRP-E-01, -O-01), each the items' net amounts and the
+// tax receivables gave them. The sums are bounded: a posted document's items add up to its net and its tax
 // (receivables' totals, customer_invoice's bigint columns), so a part of
 // them cannot overflow.
 func linesOf(s Sale) ([]Line, []Subtotal) {
@@ -189,9 +194,15 @@ func linesOf(s Sale) ([]Line, []Subtotal) {
 	var subtotals []Subtotal
 	at := map[[2]string]int{}
 	for i, it := range s.Lines {
-		percent := plainPercent(it.Percent)
+		percent, exemption := plainPercent(it.Percent), ""
+		if rateless(it.Category) { // E and O state no rate (ALIGNED-IBRP-E-05, -O-05)
+			percent = ""
+		}
+		if it.Category == "E" {
+			exemption = it.Exemption
+		}
 		lines[i] = Line{ID: strconv.Itoa(int(it.No)), Quantity: oneUnit, Unit: oneUnitCode, Net: it.Net, Price: it.Net,
-			Name: it.Description, Description: it.Description, Category: it.Category, Percent: percent}
+			Name: it.Description, Description: it.Description, Category: it.Category, Percent: percent, ExemptionCode: exemption}
 		k := [2]string{it.Category, percent}
 		j, ok := at[k]
 		if !ok {

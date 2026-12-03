@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"regexp"
 	"slices"
+	"strings"
 
 	"github.com/mustie7iy/agentic-erp/internal/money"
 )
@@ -34,6 +35,18 @@ var Emirates = []string{"AUH", "DXB", "SHJ", "UAQ", "FUJ", "AJM", "RAK"}
 // Categories are the VAT categories the format renders (UN/CEFACT 5305):
 // standard, zero-rated, exempt, out of scope and reverse charge.
 var Categories = []string{"S", "Z", "E", "O", "AE"}
+
+// ExemptionReasons are PINT AE's exemption reason codes (IBT-186; code
+// list AE-Exempt of PINT AE Billing 1.0.4, PDK 1.4.4, read 3 Dec 2026):
+// the four exempt supplies of Federal Decree-Law No. 8 of 2017, Art. 46
+// clauses 1-4 (financial services, residential buildings, bare land, local
+// passenger transport).
+var ExemptionReasons = []string{"DL8.46.1", "DL8.46.2", "DL8.46.3", "DL8.46.4"}
+
+// rateless says whether a category states no VAT rate: exempt (E) and out
+// of scope (O), on a line (ALIGNED-IBRP-E-05, -O-05) and in its subtotal
+// (IBR-121-AE, ALIGNED-IBRP-O-11-AE).
+func rateless(category string) bool { return category == "E" || category == "O" }
 
 // The forms of a TRN (15 digits; ADR-0061 §5 C6), of the endpoint
 // identifier (scheme 0235 and the TIN, the first ten digits of the TRN)
@@ -81,6 +94,8 @@ var rules = []rule{
 	{"einvoicing.pint_ae.buyer", "IBG-07", func(d Document) []string { return party(d.Buyer, "the buyer's", false) }},
 	{"einvoicing.pint_ae.payment_means", "IBT-081", func(d Document) []string { return required(d.PaymentMeans, "the payment means") }},
 	{"einvoicing.pint_ae.lines", "IBG-25", lines},
+	{"einvoicing.pint_ae.exemption_reason", "IBT-186", exemptionReasons},
+	{"einvoicing.pint_ae.type_categories", "IBT-151", typeCategories},
 	{"einvoicing.pint_ae.totals", "IBG-22", totals},
 	{"einvoicing.pint_ae.vat_breakdown", "IBG-23", breakdown},
 }
@@ -172,8 +187,8 @@ func quoted(s string) string {
 }
 
 // lines checks each line: an id, a positive quantity with its unit, a name
-// and description, a category the format renders with its rate (above
-// zero exactly for S), and amounts not below zero.
+// and description, a category the format renders with its rate as fits
+// says, and amounts not below zero.
 func lines(d Document) []string {
 	if len(d.Lines) == 0 {
 		return []string{"the document has no line"}
@@ -199,11 +214,55 @@ func lines(d Document) []string {
 	return out
 }
 
-// fits reports whether a rate fits its category: a plain decimal, above
-// zero for S (standard) and zero for the others.
+// fits reports whether a rate fits its category: none for E and O
+// (ALIGNED-IBRP-E-05, -O-05); a plain decimal above zero for S, zero for Z
+// (ALIGNED-IBRP-Z-05) and not below zero for AE, whose line states the
+// rate the recipient accounts for (ALIGNED-IBRP-AE-05-AE).
 func fits(category, percent string) bool {
+	if rateless(category) {
+		return percent == ""
+	}
 	r, err := money.ParseDecimalRat(percent)
-	return err == nil && (r.Sign() > 0) == (category == "S") && r.Sign() >= 0
+	switch {
+	case err != nil:
+		return false
+	case category == "S":
+		return r.Sign() > 0
+	case category == "Z":
+		return r.Sign() == 0
+	}
+	return r.Sign() >= 0
+}
+
+// exemptionReasons checks each line's exemption reason code (IBT-186): an
+// exempt line names one of PINT AE's (IBR-167-AE, ExemptionReasons), and
+// no other line names any.
+func exemptionReasons(d Document) []string {
+	var out []string
+	for i, l := range d.Lines {
+		switch {
+		case l.Category == "E" && !slices.Contains(ExemptionReasons, l.ExemptionCode):
+			out = append(out, fmt.Sprintf("line %d: an exempt line names its exemption reason code, one of %s (IBR-167-AE), not %s",
+				i+1, strings.Join(ExemptionReasons, ", "), quoted(l.ExemptionCode)))
+		case l.Category != "E" && l.ExemptionCode != "":
+			out = append(out, fmt.Sprintf("line %d: only an exempt line names an exemption reason code", i+1))
+		}
+	}
+	return out
+}
+
+// typeCategories checks the lines' categories against the type code: a tax
+// invoice or tax credit note (380, 381) has a line that is neither exempt
+// nor out of scope (IBR-151-AE: a document of such lines only is no tax
+// invoice, Art. 65(1) of the Decree-Law asking one for a taxable supply).
+func typeCategories(d Document) []string {
+	if d.TypeCode != TypeTaxInvoice && d.TypeCode != TypeTaxCreditNote {
+		return nil
+	}
+	if slices.ContainsFunc(d.Lines, func(l Line) bool { return !rateless(l.Category) }) || len(d.Lines) == 0 {
+		return nil
+	}
+	return []string{"a tax invoice or tax credit note has a line that is neither exempt (E) nor out of scope (O) (IBR-151-AE)"}
 }
 
 // totals checks the arithmetic that involves no tax rule: the lines sum to
@@ -242,6 +301,9 @@ func breakdown(d Document) []string {
 		got, err := money.Sum(want...)
 		if !ok || err != nil || got != s.Taxable {
 			return []string{fmt.Sprintf("the subtotal of category %s at %s is not its lines' net amounts", s.Category, s.Percent)}
+		}
+		if s.Category != "S" && s.Tax != 0 { // ALIGNED-IBRP-Z-09, -E-09, -O-09, -AE-09-AE
+			return []string{fmt.Sprintf("the subtotal of category %s states VAT, which only a standard-rated subtotal does", s.Category)}
 		}
 		delete(taxable, k)
 	}

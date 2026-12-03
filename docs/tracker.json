@@ -3104,8 +3104,15 @@
           "c": []
          },
          {
+          "s": "D",
+          "t": "V029 UAE e-invoice lines that are exempt, out of scope or reverse-charged: exempt (E) and out-of-scope (O) lines and their subtotals without a rate, an exempt line with its exemption reason code (IBT-186, DL8.46.1-4 of the AE-Exempt list, IBR-167-AE) from its tax code's configured exemption_reason, every subtotal but S at zero VAT, one subtotal per category; refused before sending with their own rules: an exempt line without its reason (einvoicing.pint_ae.exemption_reason), a 380/381 of E and O lines only (einvoicing.pint_ae.type_categories, IBR-151-AE), a reverse-charge line, whose BTAE-09 and IBT-157 the ERP does not hold (einvoicing.pint_ae.reverse_charge; the UAE pack has no output reverse-charge code); received E and O lines read without a rate; zero-rated unchanged; walkthrough step_einvoice_send (einvoice_categories)",
+          "r": "config.TaxCode.ExemptionReason · einvoicing.ExemptionReasons · einvoicing.Check (exemption_reason, type_categories, vat_breakdown) · einvoicing.unrendered (reverse_charge) · app.exemptionReasons · TestCategories · TestRenderExemptAndOutOfScope · walkthrough step_einvoice_send · ADR-0061 As built V029 · OpenPeppol PINT AE Billing 1.0.4 · Federal Decree-Law No. 8 of 2017 Art. 46, 48, 65",
+          "src": "po:2026-12-02 · adr:ADR-0061",
+          "c": []
+         },
+         {
           "s": "T",
-          "t": "Later: self-billing (389, 261), out-of-scope and export types (480, 81), deemed supply endpoints, summary and continuous supply invoices, the margin scheme, the list of invalid inbound Peppol documents, a PDF through Evatra's generate/pdf, a second accredited provider; PINT AE: E/O/AE lines (IBT-120/121) and BTAE-20, once the specialist confirms the terms (ADR-0061 As built E2; non-AED documents' BTAE-08/10 built in batch 88)",
+          "t": "Later: self-billing (389, 261), out-of-scope and export types (480, 81), deemed supply endpoints, summary and continuous supply invoices, the margin scheme, the list of invalid inbound Peppol documents, a PDF through Evatra's generate/pdf, a second accredited provider; PINT AE: reverse-charge (AE) lines of customer documents (BTAE-09, IBT-157; the UAE pack has no output reverse-charge code) and BTAE-20, once the specialist confirms the terms (ADR-0061 As built E2 and V029; non-AED documents' BTAE-08/10 built in batch 88; E and O lines built by V029)",
           "r": "coordinator plan einvoicing-evatra Later",
           "src": "po:2026-11-19",
           "c": []

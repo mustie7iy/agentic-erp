@@ -113,6 +113,7 @@ type ublLine struct {
 	Name        string      `xml:"Item>Name"`
 	Category    string      `xml:"Item>ClassifiedTaxCategory>ID"`
 	Percent     string      `xml:"Item>ClassifiedTaxCategory>Percent"`
+	Exemption   string      `xml:"Item>ClassifiedTaxCategory>TaxExemptionReasonCode"`
 	Price       ublAmount   `xml:"Price>PriceAmount"`
 	// The line's VAT in AED (BTAE-08) and amount with VAT in AED
 	// (BTAE-10): their paths from memory, for the specialist.
@@ -311,7 +312,7 @@ func (l ublLine) line(a, aed *amounts, kind string) Line {
 		q = l.Credited
 	}
 	return Line{ID: l.ID, OrderLine: l.OrderLine, Quantity: q.Value, Unit: q.Unit, Net: a.of(l.Net, "IBT-131"), Price: a.of(l.Price, "IBT-146"),
-		Name: l.Name, Description: l.Description, Category: l.Category, Percent: l.Percent,
+		Name: l.Name, Description: l.Description, Category: l.Category, Percent: l.Percent, ExemptionCode: l.Exemption,
 		AccountingTax: aed.stated(l.AccountingTax, "BTAE-08"), AccountingAmount: aed.stated(l.AccountingAmount, "BTAE-10")}
 }
 

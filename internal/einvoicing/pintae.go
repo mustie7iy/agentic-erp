@@ -117,8 +117,10 @@ type Address struct {
 
 // Line is an invoice line (IBG-25): its id (IBT-126), quantity and unit
 // (IBT-129, IBT-130), net amount (IBT-131), net price (IBT-146), item name
-// and description (IBT-153, IBT-154) and VAT category and rate (IBT-151,
-// IBT-152); a received line names its order line (IBT-132) if any.
+// and description (IBT-153, IBT-154), VAT category and rate (IBT-151,
+// IBT-152; no rate for E and O, ALIGNED-IBRP-E-05, -O-05) and an exempt
+// line's exemption reason code (IBT-186, IBR-167-AE); a received line
+// names its order line (IBT-132) if any.
 type Line struct {
 	ID                string
 	OrderLine         string // IBT-132, a received line's order line
@@ -126,6 +128,7 @@ type Line struct {
 	Net, Price        money.Minor
 	Name, Description string
 	Category, Percent string
+	ExemptionCode     string // IBT-186
 	// AccountingTax is the line's VAT in AED (BTAE-08) and
 	// AccountingAmount its amount with VAT in AED (BTAE-10), both of
 	// IBG-39 and in minor units of AED (accountingCurrency) whatever the

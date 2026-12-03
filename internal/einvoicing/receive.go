@@ -164,7 +164,7 @@ func (u ublDocument) missingTotals() []string {
 				need(s.Taxable.Value != "", at+"IBT-116 (its taxable amount)")
 				need(s.Tax.Value != "", at+"IBT-117 (its VAT)")
 				need(s.Category != "", at+"IBT-118 (its category)")
-				need(decimal(s.Percent), at+"IBT-119 (its rate)")
+				need(rated(s.Category, s.Percent), at+"IBT-119 (its rate)")
 			}
 		case accountingCurrency:
 			aed = tt.Amount.Value != ""
@@ -193,13 +193,22 @@ func (l ublLine) missing(at string) []string {
 		{l.Name != "", "IBT-153 (the item's name)"}, {l.Description != "", "IBT-154 (the item's description)"},
 		{decimal(q.Value), "IBT-129 (the quantity)"}, {q.Unit != "", "IBT-130 (the unit)"},
 		{l.Net.Value != "", "IBT-131 (the net amount)"}, {l.Category != "", "IBT-151 (the VAT category)"},
-		{decimal(l.Percent), "IBT-152 (the VAT rate)"},
+		{rated(l.Category, l.Percent), "IBT-152 (the VAT rate)"},
 	} {
 		if !f.ok {
 			out = append(out, at+f.term)
 		}
 	}
 	return out
+}
+
+// rated says whether a line's or subtotal's rate is as its category
+// needs it read: a decimal, or none for an exempt (E) or out-of-scope (O)
+// category, which states no rate (ALIGNED-IBRP-E-05, -O-05, IBR-119-AE,
+// IBR-121-AE, ALIGNED-IBRP-O-11-AE; PINT AE Billing 1.0.4). Whether a rate
+// fits its category is the outgoing rules' (Check), not the reading's.
+func rated(category, percent string) bool {
+	return decimal(percent) || (percent == "" && rateless(category))
 }
 
 // decimal says whether s is an XML Schema decimal (a sign, digits, a
