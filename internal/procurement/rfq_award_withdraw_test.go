@@ -92,6 +92,23 @@ func TestWithdrawAwardToContract(t *testing.T) {
 	}
 }
 
+// TestWithdrawAwardOfACancelledContract: the award's draft contract
+// cancelled on its own leaves the RFQ awarded; its award is withdrawn
+// without a second cancellation and the RFQ is published again.
+func TestWithdrawAwardOfACancelledContract(t *testing.T) {
+	e := setupIn2026(t)
+	path, tyrells, _ := e.quoted(t)
+	awarded, _ := e.Must(200, "POST", path+":award", awardBody(tyrells), "*")
+	e.act(t, "/v1/contracts/"+fmt.Sprint(awarded["contract_id"]), "cancel", "")
+	r, _ := e.Must(200, "POST", path+":withdrawAward", withdrawal("Contract cancelled"), "*")
+	if got := fmt.Sprintf("%v %v", r["status"], len(apitest.List(t, r, "withdrawn_awards"))); got != "published 1" {
+		t.Errorf("RFQ: got %s, want published 1", got)
+	}
+	if n := len(events(t, e, "contract_cancelled")); n != 1 {
+		t.Errorf("contract_cancelled events: got %d, want 1, the buyer's alone", n)
+	}
+}
+
 // withdrawnEvents checks what the withdrawal of the contract award first
 // of RFQ rfq published: RfqAwardWithdrawn naming the quotation, supplier
 // and contract, RfqChanged published again, no second RfqPublished, the

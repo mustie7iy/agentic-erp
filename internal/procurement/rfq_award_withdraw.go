@@ -121,14 +121,21 @@ func lockAwardDocument(ctx context.Context, tx pgx.Tx, id uuid.UUID, ifMatch fun
 	return r, doc, nil
 }
 
-// cancel cancels the award's document by its own cancellation, or refuses
-// the withdrawal naming it: a contract no longer a draft
+// cancel cancels the award's document by its own cancellation, leaves a
+// contract the buyer already cancelled as it is (contracts/{id}:cancel
+// leaves its RFQ awarded, so nothing hangs on the award), or refuses the
+// withdrawal naming the document: a contract active, terminated or expired
 // (procurement.award_not_withdrawable), an order received, invoiced or in
 // transit (cancelLoaded's refusals) or no longer cancellable. Cancelling
 // the award's order needs procurement.order.create, as its cancellation
-// through the API does (cancelPurchaseOrder).
+// through the API does (cancelPurchaseOrder); the award's draft contract
+// is cancelled under procurement.rfq.award alone, as the award created it
+// without procurement.contract.manage.
 func (e *Endpoints) cancel(ctx context.Context, tx pgx.Tx, p reqctx.Principal, doc awardDocument) error {
 	if c := doc.contract; c != nil {
+		if c.Status == Cancelled {
+			return nil
+		}
 		if c.Status != Draft {
 			return problem.Conflict("procurement.award_not_withdrawable", fmt.Sprintf(
 				"Contract %s, which the award created, is %s: an award is withdrawn only while its contract is a draft, cancelled with it.",

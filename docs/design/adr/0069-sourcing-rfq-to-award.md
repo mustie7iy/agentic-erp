@@ -792,9 +792,16 @@ order (deletion indicator) and chooses another quotation.
   longer a draft (active, terminated, expired), are refused naming the
   document and its status (409 `procurement.award_not_withdrawable`): no
   cancellation of an active contract exists, and terminating one is a
-  separate decision of the buyer that leaves the award standing.
+  separate decision of the buyer that leaves the award standing. A draft
+  contract the buyer already cancelled through `contracts/{id}:cancel`,
+  which leaves its RFQ `awarded`, is left as it is and the award withdrawn
+  (review round 1; `TestWithdrawAwardOfACancelledContract`): nothing hangs
+  on it, and refusing would leave the RFQ with no way out.
   Withdrawing an award to an order also needs `procurement.order.create`,
-  as cancelling the order does (403 `identity.permission_missing`).
+  as cancelling the order does (403 `identity.permission_missing`); the
+  award's draft contract is cancelled under `procurement.rfq.award` alone,
+  without `procurement.contract.manage`, as the award created it without
+  that permission.
 - **Behaviour.** `withdrawAward` (`rfq_award_withdraw.go`): the RFQ is
   read, then its award's document under its row lock, then the RFQ under
   its own (`lockAwardDocument`), the order a buyer's cancellation of the

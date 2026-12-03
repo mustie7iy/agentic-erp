@@ -372,8 +372,9 @@ released with `contracts/{id}:release` as any other.
 false`, `If-Match`, a required `reason`; T82j) withdraws an awarded RFQ's
 award while its document can be cancelled: a draft contract, or a
 purchase order its own cancellation allows (nothing received, invoiced or
-in transit; `procurement.order.create` too), is cancelled with it; a
-contract no longer a draft or a closed order is 409
+in transit; `procurement.order.create` too), is cancelled with it, and a
+contract the buyer already cancelled is left as it is; an active,
+terminated or expired contract or a closed order is 409
 `procurement.award_not_withdrawable` naming it. The RFQ is `published`
 again with its quotations `recorded`, awardable anew, a requisition it
 came from `in_sourcing` again, and the award kept in its
