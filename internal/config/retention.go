@@ -32,8 +32,8 @@ const MaxRetentionYears = 99
 // without a rule has nothing past retention. Years is a pointer so that a
 // rule without it is refused rather than read as zero years, which would
 // put every ended year past retention. Source is the law a period rests
-// on, as the pack that suggested it gives it; a rule the tenant sets
-// itself may have none.
+// on: the pack's, for a period taken from one; a change request may set
+// or change it as any part of the rule, and a rule may have none.
 type RetentionRule struct {
 	Kind   string `yaml:"kind" json:"kind"`
 	Years  *int   `yaml:"years" json:"years"`

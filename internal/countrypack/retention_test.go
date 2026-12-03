@@ -132,7 +132,8 @@ func rulesText(rules []config.RetentionRule) string {
 }
 
 // TestRetentionValidated (V493): a pack's period is checked as a
-// company's rule is, and needs its legal source.
+// company's rule is, needs its legal source, and is never for personal
+// data (ADR-0079 §5).
 func TestRetentionValidated(t *testing.T) {
 	six, hundred := 6, 100
 	for _, c := range []struct {
@@ -144,6 +145,7 @@ func TestRetentionValidated(t *testing.T) {
 		{"a blank source", config.RetentionRule{Kind: config.RetentionJournalEntry, Years: &six, Source: " "}, "retention.yaml: retention[journal_entry].source"},
 		{"100 years", config.RetentionRule{Kind: config.RetentionJournalEntry, Years: &hundred, Source: "s"}, "retention.yaml: retention[journal_entry].years"},
 		{"an unknown kind", config.RetentionRule{Kind: "invoice", Years: &six, Source: "s"}, "retention.yaml: retention[invoice].kind"},
+		{"personal data", config.RetentionRule{Kind: config.RetentionPersonalData, Years: &six, Source: "s"}, "retention.yaml: retention[personal_data].kind"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			p := &Pack{Retention: Retention{Rules: []config.RetentionRule{c.rule}}}

@@ -1598,10 +1598,11 @@ func (UnimplementedHandler) CreateAllocationCycle(ctx context.Context, req *Allo
 // `records.legal_hold` when a legal hold of the year was placed since). A year under an active legal
 // hold (`createLegalHold`, scope `fiscal_year`) is refused (409 `records.legal_hold`, naming the
 // hold). A company, kind and year has one run that is queued or completed: asking again answers that
-// run (200), whoever asked, before any of the checks above; after a failed run another may be started
-// (201). Nothing is changed or removed in the ledger or anywhere else: archiving only writes the file.
-// 503 while the server has no object storage to write the file to. A tenant without a configuration is
-// 409 `config.not_bootstrapped`; a legal entity the caller cannot act in is 404, as one that does not
+// run (200), whoever asked, before any of the checks above (a run queued before a legal hold of its
+// year is answered so, and fails at the archiver); after a failed run another may be started (201).
+// Nothing is changed or removed in the ledger or anywhere else: archiving only writes the file. 503
+// while the server has no object storage to write the file to. A tenant without a configuration is 409
+// `config.not_bootstrapped`; a legal entity the caller cannot act in is 404, as one that does not
 // exist. Audited (`records.archiving_run.request`); the completion is audited and published as
 // ArchivingRunCompleted. Human-only (`x-agent: false`).
 //

@@ -1,12 +1,14 @@
--- A subject skipped for a legal hold has no place in the narrower check:
--- refuse to go down past it rather than rewrite why it was skipped (06
--- §6.4: a down migration loses no data).
+-- A legal hold, active or released, would be dropped with its table, and
+-- with it what the runs must not touch and who placed it and why; a
+-- subject skipped for a hold has no place in the narrower check. Either
+-- refuses the down rather than losing it (06 §6.4: a down migration loses
+-- no data).
 SET LOCAL row_security = off; -- the guard reads every tenant's rows: a role held to row-level security fails here, not on zero rows (06 §6.4)
 DO $$
 BEGIN
-  IF EXISTS (SELECT FROM records.deletion_run_subject WHERE skip_reason = 'legal_hold') THEN
-    RAISE EXCEPTION 'a deletion run skipped a subject for a legal hold; 000552 cannot be reverted without losing why (legal_hold_skips_kept)'
-      USING ERRCODE = 'check_violation', CONSTRAINT = 'legal_hold_skips_kept';
+  IF EXISTS (SELECT FROM records.legal_hold) OR EXISTS (SELECT FROM records.deletion_run_subject WHERE skip_reason = 'legal_hold') THEN
+    RAISE EXCEPTION 'legal holds, or subjects skipped for one, exist; 000552 cannot be reverted without losing them (legal_holds_kept)'
+      USING ERRCODE = 'check_violation', CONSTRAINT = 'legal_holds_kept';
   END IF;
 END $$;
 DELETE FROM identity.sod_rule WHERE permission_a = 'records.legal_hold.manage' OR permission_b = 'records.legal_hold.manage';

@@ -138,14 +138,27 @@ func TestLegalHoldTouched(t *testing.T) {
 }
 
 // TestLegalHoldDownRefused (migration 000552): the down refuses, rather
-// than rewrites, a deletion run's subject skipped for a legal hold, which
-// the previous version's check cannot hold (06 §6.4).
+// than drops, a legal hold, active or released, and a deletion run's
+// subject skipped for one, which the previous version's check cannot hold
+// (06 §6.4).
 func TestLegalHoldDownRefused(t *testing.T) {
 	need(t)
+	down := migrationNamed(t, "000552_records_legal_hold").Down
+	for name, release := range map[string]bool{"an active hold": false, "a released hold": true} {
+		t.Run(name, func(t *testing.T) {
+			tenant, hold := id(), id()
+			steps := []stmt{step(`INSERT INTO records.legal_hold (tenant_id, id, scope, legal_entity_id, fiscal_year, reason, created_by, updated_by)
+				VALUES ($1, $2, 'fiscal_year', $1, 2025, 'Audit', $1, $1)`, tenant, hold)}
+			if release {
+				steps = append(steps, step(`UPDATE records.legal_hold SET released_at = now(), released_by = updated_by, release_reason = 'Closed', version = 2 WHERE id = $1`, hold))
+			}
+			downRefused(t, down, tenant, steps, "legal_holds_kept")
+		})
+	}
 	tenant, run := id(), id()
-	downRefused(t, migrationNamed(t, "000552_records_legal_hold").Down, tenant, []stmt{
+	downRefused(t, down, tenant, []stmt{
 		step(`INSERT INTO records.deletion_run (tenant_id, id, config_version, subject_count, requested_by) VALUES ($1, $2, 1, 1, $1)`, tenant, run),
 		step(`INSERT INTO records.deletion_run_subject (tenant_id, run_id, partner_id, partner_number, blocked_at, retention_years, retention_ends, status, skip_reason,
 			settled_at) VALUES ($1, $2, $1, 'BP1', now(), 0, current_date, 'skipped', 'legal_hold', now())`, tenant, run),
-	}, "legal_hold_skips_kept")
+	}, "legal_holds_kept")
 }

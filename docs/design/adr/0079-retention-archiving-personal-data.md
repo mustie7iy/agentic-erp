@@ -783,8 +783,9 @@ leaving tenant's data, a security posture the product owner decides.
   `legal_hold_released_once`; the application updates only the release
   columns, and deletes none); `legal_hold` added to
   `deletion_run_subject_skip_reason_check`; the permission
-  `records.legal_hold.manage`. The down refuses a subject skipped for a
-  hold (`legal_hold_skips_kept`) (`db/legal_hold_test.go`).
+  `records.legal_hold.manage`. The down refuses while any hold, active or
+  released, or a subject skipped for one exists (`legal_holds_kept`,
+  review round 1) (`db/legal_hold_test.go`).
 - API: `GET/POST /v1/legal-holds`, `GET /v1/legal-holds/{id}`,
   `POST /v1/legal-holds/{id}:release` (four operations, human-only);
   `legal_hold` on `RetentionYear` and `PersonalDataDeletionSubject`,
@@ -806,7 +807,8 @@ leaving tenant's data, a security posture the product owner decides.
   most 1,000 characters; `config.CheckRetentionRules`, shared with the
   packs); a change of it is tier 3 as the rule is.
 - `countrypack`: the optional file `retention.yaml` (`Pack.Retention`),
-  each period checked as a rule is and refused without its source;
+  each period checked as a rule is and refused without its source or
+  for personal data (review round 1);
   `Apply` merges the periods into `companies[].retention[]` by kind
   (`merge3`), the merged rules owning their years (`ownYears`).
 - Packs `ca/2026.14` (6 years) and `ae/2026.11` (7 years): the previous

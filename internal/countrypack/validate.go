@@ -39,12 +39,18 @@ func Validate(p *Pack) []config.Finding {
 
 // retention checks the pack's retention periods as a company's rules are
 // checked, and that each names its legal source: a period is shipped only
-// with the law it rests on (ADR-0079 §2).
+// with the law it rests on (ADR-0079 §2). No pack suggests one for
+// personal data, whose deletion runs only under a rule the tenant set
+// (ADR-0079 §5).
 func (v *validator) retention(rules []config.RetentionRule) {
 	v.out = append(v.out, config.CheckRetentionRules("retention.yaml: retention", rules)...)
 	for _, r := range rules {
+		p := "retention.yaml: retention[" + r.Kind + "]"
+		if r.Kind == config.RetentionPersonalData {
+			v.err(p+".kind", "a pack suggests no period for personal data: its deletion runs only under a rule the tenant set")
+		}
 		if strings.TrimSpace(r.Source) == "" {
-			v.err("retention.yaml: retention["+r.Kind+"].source", "a retention period needs the legal source it rests on")
+			v.err(p+".source", "a retention period needs the legal source it rests on")
 		}
 	}
 }

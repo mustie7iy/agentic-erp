@@ -119111,9 +119111,10 @@ type RetentionStatus struct {
 	// The years the rule keeps a document after its fiscal year's last day, 0 to 99; absent without a
 	// rule.
 	RetentionYears OptInt32 `json:"retention_years"`
-	// The law the rule's period rests on, as the country pack that suggested it gives it
-	// (`listCountryPacks`, `retention`; V493); absent for a rule without one, such as one the tenant set
-	// itself.
+	// The law the rule's period rests on, as the rule names it in the configuration: a country pack's
+	// period taken when the pack was applied carries the pack's source (`listCountryPacks`, `retention`;
+	// V493), and a change request may set or change it as any part of the rule; absent for a rule without
+	// one.
 	Source OptString `json:"source"`
 	// The number of the active configuration version the rule was read from (`GET /v1/config-versions`).
 	ConfigurationVersion int32 `json:"configuration_version"`
