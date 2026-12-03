@@ -13,7 +13,7 @@ func (s watcherScene) hold(status string, snoozedUntil any) stmt {
 	return step(`UPDATE analytics.metric_watcher SET status = $2, snoozed_until = $3, version = version + 1 WHERE id = $1`, s.watcher, status, snoozedUntil)
 }
 
-// TestMetricWatcherPause (T96c, migration 000545; ADR-0077 As built): a
+// TestMetricWatcherPause (T96c, migration 000556; ADR-0077 As built): a
 // watcher is paused and resumed, and an active one is snoozed until an
 // instant; a snooze holds an active watcher alone; a paused watcher is
 // removed or fails, after which it stays fixed.
@@ -61,7 +61,7 @@ func TestMetricWatcherPause(t *testing.T) {
 	}
 }
 
-// TestMetricWatcherPausedFixedForTheOwner (T96c, migration 000545): a
+// TestMetricWatcherPausedFixedForTheOwner (T96c, migration 000556): a
 // removed watcher stays as it is for the owner of the table too, whom no
 // grant holds back, though a paused one changes.
 func TestMetricWatcherPausedFixedForTheOwner(t *testing.T) {
@@ -79,14 +79,14 @@ func TestMetricWatcherPausedFixedForTheOwner(t *testing.T) {
 	failsWith(t, exec(tx, `UPDATE analytics.metric_watcher SET status = 'paused', version = version + 1 WHERE id = $1`, s.watcher), "metric_watcher_fixed")
 }
 
-// TestMetricWatcherPauseDown (T96c, migration 000545; 06 §6.4): the down
+// TestMetricWatcherPauseDown (T96c, migration 000556; 06 §6.4): the down
 // refuses while a watcher is paused or snoozed until an instant to come,
 // which the previous version would evaluate, and with a snooze ended
 // alone reverts.
 func TestMetricWatcherPauseDown(t *testing.T) {
 	need(t)
 	ctx := context.Background()
-	down := migrationNamed(t, "000545_metric_watcher_pause").Down
+	down := migrationNamed(t, "000556_metric_watcher_pause").Down
 	for name, hold := range map[string]func(s watcherScene) stmt{
 		"paused":  func(s watcherScene) stmt { return s.hold("paused", nil) },
 		"snoozed": func(s watcherScene) stmt { return s.hold("active", "infinity") },
@@ -102,7 +102,7 @@ func TestMetricWatcherPauseDown(t *testing.T) {
 				t.Fatal(err)
 			}
 			if err := savepoint(tx, down); err == nil {
-				t.Fatalf("000545's down with a watcher %s: got it reverted, want it refused", name)
+				t.Fatalf("000556's down with a watcher %s: got it reverted, want it refused", name)
 			} else {
 				failsWith(t, err, "the previous version cannot hold them")
 			}
@@ -118,6 +118,6 @@ func TestMetricWatcherPauseDown(t *testing.T) {
 		t.Fatal(err)
 	}
 	if err := exec(tx, down); err != nil {
-		t.Fatalf("000545's down with a snooze ended: %v", err)
+		t.Fatalf("000556's down with a snooze ended: %v", err)
 	}
 }

@@ -14,7 +14,7 @@
 -- reads nor writes (each contact it records has one of the fixed
 -- outcomes, without a name, which the new rules allow), and the outcome's
 -- check widened to a configured code's form. The checks over the existing
--- rows are added NOT VALID and validated by 000546.
+-- rows are added NOT VALID and validated by 000558.
 ALTER TABLE collections.customer_contact
   -- The outcome's name as the configuration gave it when the contact was recorded (1 to 60 characters, as a configured name).
   ADD COLUMN outcome_name text CONSTRAINT customer_contact_outcome_name_check CHECK (btrim(outcome_name) <> '' AND char_length(outcome_name) <= 60),

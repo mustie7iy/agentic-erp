@@ -856,7 +856,7 @@ const customerContact = `INSERT INTO collections.customer_contact (tenant_id, id
 	VALUES ($1, $2, gen_random_uuid(), gen_random_uuid(), 'BP1', now(), 'Dana', 'reached', NULL, 'Pays Friday', '2027-01-31', $1, $1)`
 
 // TestCustomerContactRules (T76g, migration 000366; T76k, migrations
-// 000545 and 000546): a contact names its customer by number; its outcome
+// 000557 and 000558): a contact names its customer by number; its outcome
 // is a code of lower case letters, digits and underscores up to 40, with
 // a name of 1 to 60 characters that is more than white space, which only
 // reached, not_reached and left_message go without; its contact name and
@@ -955,12 +955,12 @@ func TestCustomerContactFixedForTheOwner(t *testing.T) {
 	}
 }
 
-// TestCustomerContactOutcomesRevert (T76k, migration 000545's down): the
+// TestCustomerContactOutcomesRevert (T76k, migration 000557's down): the
 // revert is refused, before it changes anything, while a contact names
 // its outcome: the previous version would drop the name.
 func TestCustomerContactOutcomesRevert(t *testing.T) {
 	need(t)
-	down := migrationNamed(t, "000545_contact_outcomes").Down
+	down := migrationNamed(t, "000557_contact_outcomes").Down
 	ctx := context.Background()
 	tx, err := testDB.Begin(ctx)
 	if err != nil {

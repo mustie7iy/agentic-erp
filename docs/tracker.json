@@ -3376,7 +3376,7 @@
        {
         "s": "D",
         "t": "A tenant configures the outcomes a collector records a contact with (code, name, active) by a governed change; a contact names an active one (an unknown or retired outcome is refused) and keeps its code and name as recorded, which the contact and the worklist show; a tenant that configures none keeps reached, not_reached and left_message",
-        "r": "T76k · docs/design/plan-depth-2.md §coll, Later · db/migrations/000545, 000546 · collections.customer_contact.outcome_name · configuration collections.contact_outcomes · config.CollectionsTransitions · POST /v1/customer-contacts (collections.outcome_retired) · GET /v1/collection-worklist last_contact_outcome_name · walkthrough step_collection_contacts · ADR-0065 As built",
+        "r": "T76k · docs/design/plan-depth-2.md §coll, Later · db/migrations/000557, 000558 · collections.customer_contact.outcome_name · configuration collections.contact_outcomes · config.CollectionsTransitions · POST /v1/customer-contacts (collections.outcome_retired) · GET /v1/collection-worklist last_contact_outcome_name · walkthrough step_collection_contacts · ADR-0065 As built",
         "src": "split:T76c · po:2026-11-10",
         "c": []
        },
@@ -8390,7 +8390,7 @@
        {
         "s": "D",
         "t": "An analyst pauses one of their metric watchers and resumes it, or snoozes it until an instant, after which it is evaluated again with no action: a held watcher is not evaluated after a refresh, raises no alert when evaluated, and nothing is raised for it later; the read and the list show and filter the hold",
-        "r": "T96c · docs/design/adr/0077-metric-watchers-and-alerts.md As built T96c · db/migrations/000545 · analytics.metric_watcher.status paused, snoozed_until · POST /v1/metric-watchers/{id}:pause · POST /v1/metric-watchers/{id}:snooze · POST /v1/metric-watchers/{id}:resume · GET /v1/metric-watchers?status=paused&snoozed= · MetricWatcherEvaluation.held · internal/analytics/watchers/hold.go · TestPauseAndResume, TestSnooze, TestPausedWatcherFails, TestMetricWatcherPause, TestMetricWatcherPauseDown · walkthrough step_metric_watch",
+        "r": "T96c · docs/design/adr/0077-metric-watchers-and-alerts.md As built T96c · db/migrations/000556 · analytics.metric_watcher.status paused, snoozed_until · POST /v1/metric-watchers/{id}:pause · POST /v1/metric-watchers/{id}:snooze · POST /v1/metric-watchers/{id}:resume · GET /v1/metric-watchers?status=paused&snoozed= · MetricWatcherEvaluation.held · internal/analytics/watchers/hold.go · TestPauseAndResume, TestSnooze, TestPausedWatcherFails, TestMetricWatcherPause, TestMetricWatcherPauseDown · walkthrough step_metric_watch",
         "src": "split:T96a · po:2026-11-10",
         "c": []
        },

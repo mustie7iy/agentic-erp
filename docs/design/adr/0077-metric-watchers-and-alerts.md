@@ -363,13 +363,13 @@ values and a percentage (`10` ten percent more, `-5` five percent less,
   lacks is refused naming the field.
 - Decided by default while building: §8 and default 8 above.
 
-### T96c A watcher paused and snoozed (migration 000545)
+### T96c A watcher paused and snoozed (migration 000556)
 
 One item of "later: metric watcher variants" (pausing and snoozing),
 decided by default under ADR-0053 d from §1-§4 and the watchers' existing
 changes; `go-reviewer` had no blocking finding on its last commit.
 
-- Migration 000545: the status `paused`; `snoozed_until` (timestamptz),
+- Migration 000556: the status `paused`; `snoozed_until` (timestamptz),
   held on an active watcher alone (`metric_watcher_snooze`: pausing,
   removing and failing end a snooze); the trigger `metric_watcher_fixed`
   lets a paused watcher change, a removed or failed one still not;

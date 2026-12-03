@@ -1352,7 +1352,7 @@ list), each listed for the product owner's digest.
   configuration (built as T76k, below), collection groups and the
   automatic distribution of customers among collectors.
 
-### T76k Contact outcomes from configuration (migrations 000545, 000546)
+### T76k Contact outcomes from configuration (migrations 000557, 000558)
 
 Decided by default under this ADR (`plan-depth-2.md` §coll, Later, the
 leaf's item "contact outcomes from configuration"; SAP S/4HANA
@@ -1396,18 +1396,18 @@ specialist list), each listed for the product owner's digest.
   no contact recorded before, as a rejected item keeps its reason's
   description (ADR-0067 As built T78f). A contact recorded with a fixed
   outcome while none is configured keeps no name and reads the fixed
-  name of its code, as every contact recorded before 000545 does: the
+  name of its code, as every contact recorded before 000557 does: the
   migration could not backfill an insert-only table, and the previous
   version writes no name during the expand (`customer_contact_outcome_named`:
   only `reached`, `not_reached` and `left_message` go without one). The
   contact's read gives `outcome_name`, the worklist
   `last_contact_outcome_name`; the audit record holds the name (a label,
   not personal data).
-- **Schema.** 000545 adds `outcome_name`
+- **Schema.** 000557 adds `outcome_name`
   (`customer_contact_outcome_name_check`: more than white space, at most
   60), widens `customer_contact_outcome_check` to a code's form and adds
   `customer_contact_outcome_named`, the two over existing rows NOT VALID,
-  validated by 000546 (06 §6.4). The down refuses while a contact holds a
+  validated by 000558 (06 §6.4). The down refuses while a contact holds a
   name (`TestCustomerContactOutcomesRevert`); checks in
   `TestCustomerContactRules`.
 - **Concurrency.** No row lock: a contact is an insert, and the
