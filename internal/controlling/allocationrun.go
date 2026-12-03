@@ -6,8 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"math/big"
-	"slices"
-	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -138,66 +136,6 @@ func runToAPI(r allocationRun, currency string, exp int) gen.AllocationRun {
 	return out
 }
 
-// accountCost is the sender's cost of the period on a primary cost
-// account, debit positive.
-type accountCost struct {
-	AccountID uuid.UUID
-	Number    string
-	Amount    money.Minor
-}
-
-// costsPage is how many rows of the sender's actuals one read takes.
-const costsPage = 500
-
-// centerActuals are the centers' actuals of the period per account: what
-// the cost center report shows for them in the period (the ledger's
-// actuals, exact at the read), read page by page.
-func (e *Endpoints) centerActuals(ctx context.Context, le uuid.UUID, centers []uuid.UUID, period ledger.FiscalPeriod) ([]ledger.AssignmentActual, error) {
-	q := ledger.ActualsQuery{LegalEntityID: le, FiscalYear: period.FiscalYear, PeriodFrom: period.Number, PeriodTo: period.Number,
-		Centers: centers, Limit: costsPage}
-	var actuals []ledger.AssignmentActual
-	for {
-		page, err := e.Ledger.CostCenterActuals(ctx, q)
-		if err != nil {
-			return nil, fmt.Errorf("controlling: actuals of cost centers %v in %d/%d: %w", centers, period.FiscalYear, period.Number, err)
-		}
-		actuals = append(actuals, page...)
-		if len(page) < costsPage {
-			return actuals, nil
-		}
-		q.After = &page[len(page)-1].CenterAccount
-	}
-}
-
-// senderCosts are the sender's costs of the period per primary cost
-// account, the accounts whose cost is not zero, by account number: its
-// actuals (centerActuals) less the accounts that are no primary cost
-// accounts (revenue).
-func (e *Endpoints) senderCosts(ctx context.Context, le, sender uuid.UUID, period ledger.FiscalPeriod) ([]accountCost, error) {
-	actuals, err := e.centerActuals(ctx, le, []uuid.UUID{sender}, period)
-	if err != nil {
-		return nil, err
-	}
-	ids := make([]uuid.UUID, len(actuals))
-	for i, a := range actuals {
-		ids[i] = a.AccountID
-	}
-	accounts, err := e.Ledger.CostAccounts(ctx, le, ids)
-	if err != nil {
-		return nil, fmt.Errorf("controlling: accounts of cost center %s's costs: %w", sender, err)
-	}
-	var costs []accountCost
-	for _, a := range actuals {
-		if acc := accounts[a.AccountID]; acc.PrimaryCost && a.Amount != 0 {
-			costs = append(costs, accountCost{AccountID: a.AccountID, Number: acc.Number, Amount: a.Amount})
-		}
-	}
-	slices.SortFunc(costs, func(a, b accountCost) int {
-		return cmp.Or(strings.Compare(a.Number, b.Number), strings.Compare(a.AccountID.String(), b.AccountID.String()))
-	})
-	return costs, nil
-}
-
 // fixedWeights are the receivers' parts of the whole by the cycle's fixed
 // percentages, in the cycle's order.
 func fixedWeights(c cycle) []*big.Rat {
@@ -310,9 +248,10 @@ func runLines(c cycle, costs []accountCost, weights []*big.Rat) ([]ledger.Postin
 	return distributionLines(c, costs, weights)
 }
 
-// shareValue is a receiver's value of the cycle's key figure in the
+// shareValue is a receiver's value of its segment's key figure in the
 // period run, as the run's audit record keeps it.
 type shareValue struct {
+	Segment      int16
 	CostCenterID uuid.UUID
 	Code, Value  string
 }
@@ -353,9 +292,10 @@ func keyFigureWeights(ctx context.Context, tx pgx.Tx, c cycle, period ledger.Fis
 	return weights, used, nil
 }
 
-// baseValue is a receiver's actual value of the period on a cycle's basis
-// accounts, which a run by actual values took its share from (T60s).
+// baseValue is a receiver's actual value of the period on its segment's
+// basis accounts, which a run by actual values took its share from (T60s).
 type baseValue struct {
+	Segment      int16
 	CostCenterID uuid.UUID
 	Code         string
 	Value        money.Minor
@@ -428,39 +368,58 @@ func baseWeights(c cycle, period ledger.FiscalPeriod, bases []baseValue, values 
 	return weights, nil
 }
 
-// senderAssessed refuses a run for a period in which a cycle of the
-// sender was already run as an assessment: an assessment leaves the
-// sender's primary costs on their accounts, so another run of the period,
-// of whichever cycle and kind, would read them again and charge them a
-// second time. An assessment by fixed amounts counts too: it charged the
-// receivers for the sender's period already, and a run of the costs
-// besides would charge them twice for it (ADR-0064 As built T60k, default
-// 6). A reversed run counts no more. The sender's cycles are held
-// (heldCycle), so no such run is under way.
+// senderAssessed refuses a run for a period in which a cycle naming one
+// of the cycle's senders, in any segment, was already run as an
+// assessment: an assessment leaves its senders' primary costs on their
+// accounts, so another run of the period, of whichever cycle and kind,
+// would read them again and charge them a second time. An assessment by
+// fixed amounts counts too: it charged the receivers for the sender's
+// period already, and a run of the costs besides would charge them twice
+// for it (ADR-0064 As built T60k, default 6). A reversed run counts no
+// more. The senders' cycles are held (heldCycle), so no such run is under
+// way.
 func senderAssessed(ctx context.Context, tx pgx.Tx, c cycle, period ledger.FiscalPeriod) error {
+	var center uuid.UUID
 	var code, number string
-	err := tx.QueryRow(ctx, `SELECT c.code, r.document_number FROM controlling.allocation_run r
+	err := tx.QueryRow(ctx, `SELECT s.center, c.code, r.document_number FROM controlling.allocation_run r
 		JOIN controlling.allocation_cycle c ON c.tenant_id = r.tenant_id AND c.id = r.cycle_id
-		WHERE c.legal_entity_id = $1 AND c.sender_cost_center_id = $2 AND c.kind = $3 AND r.fiscal_year = $4 AND r.fiscal_period = $5
+		CROSS JOIN LATERAL (SELECT c.sender_cost_center_id UNION ALL SELECT d.cost_center_id FROM controlling.allocation_sender d
+			WHERE d.tenant_id = c.tenant_id AND d.cycle_id = c.id) AS s(center)
+		WHERE c.legal_entity_id = $1 AND s.center = ANY($2) AND c.kind = $3 AND r.fiscal_year = $4 AND r.fiscal_period = $5
 			AND NOT EXISTS (SELECT FROM controlling.allocation_run_reversal v WHERE v.tenant_id = r.tenant_id AND v.run_id = r.id)
-		ORDER BY r.id LIMIT 1`, c.LegalEntityID, c.SenderID, CycleAssessment, period.FiscalYear, period.Number).Scan(&code, &number)
+		ORDER BY r.id, s.center LIMIT 1`, c.LegalEntityID, sendersOf(c), CycleAssessment, period.FiscalYear, period.Number).Scan(&center, &code, &number)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil
 	}
 	if err != nil {
-		return fmt.Errorf("controlling: assessments of cost center %s in %d/%d: %w", c.SenderID, period.FiscalYear, period.Number, err)
+		return fmt.Errorf("controlling: assessments of the senders of allocation cycle %s in %d/%d: %w", c.ID, period.FiscalYear, period.Number, err)
+	}
+	var sender string
+	for _, s := range segmentsOf(c) {
+		for _, d := range s.Senders {
+			if d.CostCenterID == center {
+				sender = d.Code
+			}
+		}
 	}
 	return problem.Conflict("controlling.allocation_sender_assessed", fmt.Sprintf("Cost center %s was already assessed for %d/%d by cycle %s (journal entry %s): "+
-		"its primary costs stay on their accounts, so another run of the period would charge them again.", c.SenderCode, period.FiscalYear, period.Number,
+		"its primary costs stay on their accounts, so another run of the period would charge them again.", sender, period.FiscalYear, period.Number,
 		code, number))
 }
 
-// centersValid refuses a run whose sender or a receiver is not valid on
+// centersValid refuses a run whose sender or a receiver, in any segment,
+// is not valid on
 // the posting date, naming it, so that it is refused as the cycle's and
 // not as a line of an entry the caller never wrote; the ledger checks the
 // centers again under its locks.
 func (e *Endpoints) centersValid(ctx context.Context, c cycle, day time.Time) error {
-	centers := append([]cycleReceiver{{CostCenterID: c.SenderID, Code: c.SenderCode}}, c.Receivers...)
+	var centers []cycleReceiver
+	for _, s := range segmentsOf(c) {
+		for _, d := range s.Senders {
+			centers = append(centers, cycleReceiver{CostCenterID: d.CostCenterID, Code: d.Code})
+		}
+		centers = append(centers, s.Receivers...)
+	}
 	for _, center := range centers {
 		valid, err := e.Ledger.CostCenterValidOn(ctx, center.CostCenterID, day)
 		if err != nil {
@@ -491,24 +450,26 @@ func runOf(ctx context.Context, tx pgx.Tx, cycle uuid.UUID, period ledger.Fiscal
 	return runs[len(runs)-1], true, next, nil
 }
 
-// heldCycle reads the cycle a run is for with every cycle of its sender
-// held FOR UPDATE, the cycle itself among them, until the transaction
-// ends. A run reads the sender's costs and then moves them, so the runs
-// of one sender must follow one another, whichever of its cycles they
-// are: two cycles of a sender run at once would otherwise both read the
-// cost and both move it. The cycles are locked in id order, the same for
-// every run, after a first read without a lock that names the sender (a
-// cycle keeps its sender, allocation_cycle_identity), so runs never wait
-// for each other in a circle; the cycle is then read again under the
-// lock.
+// heldCycle reads the cycle a run is for with every cycle naming one of
+// its senders, in any segment, held FOR UPDATE, the cycle itself among
+// them, until the transaction ends. A run reads its senders' costs and
+// then moves them, so the runs of cycles sharing a sender must follow one
+// another: two such cycles run at once would otherwise both read the cost
+// and both move it. The cycles are locked in id order, the same for every
+// run, after a first read without a lock that names the senders (a cycle
+// keeps its senders: allocation_cycle_identity, and its senders are
+// insert-only), so runs never wait for each other in a circle, whatever
+// order their cycles name the senders in; the cycle is then read again
+// under the lock.
 func (e *Endpoints) heldCycle(ctx context.Context, tx pgx.Tx, id uuid.UUID) (cycle, tenancy.Entity, int, error) {
 	c, _, _, err := e.cycleInCompany(ctx, tx, id)
 	if err != nil {
 		return cycle{}, tenancy.Entity{}, 0, err
 	}
-	if _, err := tx.Exec(ctx, `SELECT FROM controlling.allocation_cycle WHERE legal_entity_id = $1 AND sender_cost_center_id = $2 ORDER BY id FOR UPDATE`,
-		c.LegalEntityID, c.SenderID); err != nil {
-		return cycle{}, tenancy.Entity{}, 0, fmt.Errorf("controlling: hold the cycles of cost center %s for a run: %w", c.SenderID, err)
+	if _, err := tx.Exec(ctx, `SELECT FROM controlling.allocation_cycle c WHERE c.legal_entity_id = $1 AND (c.sender_cost_center_id = ANY($2)
+			OR EXISTS (SELECT FROM controlling.allocation_sender d WHERE d.tenant_id = c.tenant_id AND d.cycle_id = c.id AND d.cost_center_id = ANY($2)))
+		ORDER BY c.id FOR UPDATE OF c`, c.LegalEntityID, sendersOf(c)); err != nil {
+		return cycle{}, tenancy.Entity{}, 0, fmt.Errorf("controlling: hold the cycles of the senders of allocation cycle %s for a run: %w", c.ID, err)
 	}
 	return e.cycleInCompany(ctx, tx, id)
 }
@@ -544,13 +505,7 @@ func (e *Endpoints) RunAllocationCycle(ctx context.Context, req *gen.AllocationC
 	}
 	res := gen.AllocationRunResult{AllocationCycleID: c.ID, AllocationCycleCode: c.Code, AllocationCycleName: c.Name, LegalEntityID: le.ID,
 		FiscalYear: req.FiscalYear, FiscalPeriod: req.FiscalPeriod}
-	var costs []accountCost
-	if c.ShareBasis != SharesFixedAmounts { // fixed amounts charge no costs
-		if costs, err = e.senderCosts(ctx, le.ID, c.SenderID, period); err != nil {
-			return nil, err
-		}
-	}
-	run, posted, err := e.charge(ctx, tx, p, c, le, period, attempt, costs)
+	run, posted, err := e.charge(ctx, tx, p, c, le, period, attempt)
 	if err != nil {
 		return nil, err
 	}
@@ -560,74 +515,17 @@ func (e *Endpoints) RunAllocationCycle(ctx context.Context, req *gen.AllocationC
 	res.Posted = true
 	res.Run.SetTo(runToAPI(run, le.LocalCurrency, exp))
 	for _, b := range run.Bases {
-		res.BaseValues = append(res.BaseValues, gen.AllocationBaseValue{CostCenterID: b.CostCenterID, CostCenterCode: b.Code,
+		res.BaseValues = append(res.BaseValues, gen.AllocationBaseValue{Segment: int32(b.Segment), CostCenterID: b.CostCenterID, CostCenterCode: b.Code,
 			Value: apitypes.Money(b.Value, le.LocalCurrency, exp)})
 	}
 	return &gen.AllocationRunResultHeaders{Response: res}, recordRun(ctx, run, le.LocalCurrency, exp)
 }
 
-// nothingToCharge reports whether the costs give a run no line: a sender
-// without costs, or an assessment's costs that add up to nothing. A total
-// beyond an amount is left to runLines, which refuses it.
-func nothingToCharge(c cycle, costs []accountCost) bool {
-	amounts := make([]money.Minor, len(costs))
-	for i, cost := range costs {
-		amounts[i] = cost.Amount
-	}
-	total, err := money.Sum(amounts...)
-	return len(costs) == 0 || (c.Kind == CycleAssessment && err == nil && total == 0)
-}
-
-// weights are the receivers' parts of the whole by the cycle's share
-// basis, with the key figure's values or the actual values they come
-// from (none on fixed percentages).
-func (e *Endpoints) weights(ctx context.Context, tx pgx.Tx, c cycle, period ledger.FiscalPeriod) ([]*big.Rat, []shareValue, []baseValue, error) {
-	switch c.ShareBasis {
-	case SharesKeyFigure:
-		parts, values, err := keyFigureWeights(ctx, tx, c, period)
-		return parts, values, nil, err
-	case SharesActualValues:
-		parts, bases, err := e.actualWeights(ctx, c, period)
-		return parts, nil, bases, err
-	}
-	return fixedWeights(c), nil, nil, nil
-}
-
-// charge posts the sender's costs to the receivers by the cycle's kind and
-// share basis on the period's last day, as the run's attempt, and keeps
-// the run, which names what it charged and the number of the sender's
-// accounts whose costs it charged. Costs that give no line post nothing
-// and keep no run: posted is false; the shares are taken only for costs
-// to charge. Fixed amounts are charged whatever the costs.
-func (e *Endpoints) charge(ctx context.Context, tx pgx.Tx, p reqctx.Principal, c cycle, le tenancy.Entity, period ledger.FiscalPeriod, attempt int16,
-	costs []accountCost) (allocationRun, bool, error) {
-	if c.ShareBasis == SharesFixedAmounts {
-		lines, total, err := fixedAmountLines(c)
-		if err != nil {
-			return allocationRun{}, false, err
-		}
-		run, err := e.post(ctx, tx, p, c, le, period, attempt, lines, total, 0)
-		return run, err == nil, err
-	}
-	if nothingToCharge(c, costs) {
-		return allocationRun{}, false, nil
-	}
-	parts, values, bases, err := e.weights(ctx, tx, c, period)
-	if err != nil {
-		return allocationRun{}, false, err
-	}
-	lines, total, err := runLines(c, costs, parts)
-	if err != nil || len(lines) == 0 {
-		return allocationRun{}, false, err
-	}
-	run, err := e.post(ctx, tx, p, c, le, period, attempt, lines, total, len(costs))
-	run.Values, run.Bases = values, bases
-	return run, err == nil, err
-}
-
 // post posts a run's lines and keeps the run as its attempt: total is
-// what it charged the receivers and accounts the number of the sender's
-// accounts.
+// what it charged the receivers and accounts the number of the senders'
+// accounts. The run names how many senders it took (sender_count), which
+// the previous version does not: the database refuses that version's run
+// of a cycle a further sender or segment touches (000551).
 func (e *Endpoints) post(ctx context.Context, tx pgx.Tx, p reqctx.Principal, c cycle, le tenancy.Entity, period ledger.FiscalPeriod, attempt int16,
 	lines []ledger.PostingLine, total money.Minor, accounts int) (allocationRun, error) {
 	if err := e.centersValid(ctx, c, period.End); err != nil {
@@ -647,9 +545,10 @@ func (e *Endpoints) post(ctx context.Context, tx pgx.Tx, p reqctx.Principal, c c
 		FiscalPeriod: period.Number, PostingDate: period.End, SenderID: c.SenderID, SenderCode: c.SenderCode, EntryID: entry.ID,
 		DocumentNumber: entry.DocumentNumber, Amount: total, Accounts: int32(accounts), CreatedBy: p.ID, Attempt: attempt}
 	err = tx.QueryRow(ctx, `INSERT INTO controlling.allocation_run (tenant_id, id, cycle_id, legal_entity_id, fiscal_year, fiscal_period, posting_date,
-			journal_entry_id, document_number, amount, account_count, created_by, attempt)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13) RETURNING created_at`, p.TenantID, run.ID, run.CycleID, run.LegalEntityID, run.FiscalYear,
-		run.FiscalPeriod, run.PostingDate, run.EntryID, run.DocumentNumber, run.Amount, run.Accounts, run.CreatedBy, run.Attempt).Scan(&run.CreatedAt)
+			journal_entry_id, document_number, amount, account_count, created_by, attempt, sender_count)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14) RETURNING created_at`, p.TenantID, run.ID, run.CycleID, run.LegalEntityID, run.FiscalYear,
+		run.FiscalPeriod, run.PostingDate, run.EntryID, run.DocumentNumber, run.Amount, run.Accounts, run.CreatedBy, run.Attempt,
+		len(sendersOf(c))).Scan(&run.CreatedAt)
 	if err != nil {
 		return allocationRun{}, fmt.Errorf("controlling: keep the run of allocation cycle %s: %w", c.ID, err)
 	}
@@ -665,14 +564,14 @@ func recordRun(ctx context.Context, r allocationRun, currency string, exp int) e
 	if r.Values != nil {
 		values := make([]map[string]any, len(r.Values))
 		for i, v := range r.Values {
-			values[i] = map[string]any{"cost_center_id": v.CostCenterID, "cost_center_code": v.Code, "value": v.Value}
+			values[i] = map[string]any{"segment": v.Segment, "cost_center_id": v.CostCenterID, "cost_center_code": v.Code, "value": v.Value}
 		}
 		detail["key_figure_values"] = values
 	}
 	if r.Bases != nil {
 		bases := make([]map[string]any, len(r.Bases))
 		for i, b := range r.Bases {
-			bases[i] = map[string]any{"cost_center_id": b.CostCenterID, "cost_center_code": b.Code, "value": b.Value.Plain(exp)}
+			bases[i] = map[string]any{"segment": b.Segment, "cost_center_id": b.CostCenterID, "cost_center_code": b.Code, "value": b.Value.Plain(exp)}
 		}
 		detail["base_values"] = bases
 	}

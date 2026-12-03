@@ -63,7 +63,7 @@ func TestAllocationRules(t *testing.T) {
 			"shares beyond the whole":           {"X", "distribution", sender, []receiverShare{{a, 6000}, {b, 4001}}, "add up to 10001 basis points"},
 			"a cycle without a receiver":        {"X", "distribution", sender, nil, "add up to 0 basis points"},
 			"the sender as a receiver":          {"X", "distribution", sender, []receiverShare{{a, 6000}, {sender, 4000}}, "names its sender as a receiver"},
-			"a receiver twice":                  {"X", "distribution", sender, []receiverShare{{a, 6000}, {a, 4000}}, "allocation_receiver_once"},
+			"a receiver twice":                  {"X", "distribution", sender, []receiverShare{{a, 6000}, {a, 4000}}, "allocation_receiver_segment_once"},
 			"a share of nothing":                {"X", "distribution", sender, []receiverShare{{a, 10000}, {b, 0}}, "allocation_receiver_share_bp_check"},
 			"a share beyond the whole":          {"X", "distribution", sender, []receiverShare{{a, 10001}}, "allocation_receiver_share_bp_check"},
 			"a kind that is none":               {"X", "iterative", sender, []receiverShare{{a, 10000}}, "allocation_cycle_kind_check"},

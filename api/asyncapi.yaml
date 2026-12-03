@@ -4004,7 +4004,10 @@ components:
         by fixed percentages, each receiver's percentage; by a statistical
         key figure, the key figure; by actual values, the accounts whose
         values share the costs (T60s); for an assessment cycle the account
-        its runs post on. Subject is the allocation cycle id.
+        its runs post on; for a cycle of several senders or segments
+        (T60t), its first segment's senders and its later segments, each
+        with its senders, receivers and share basis (such a cycle has no
+        .v1). Subject is the allocation cycle id.
       traits: [{$ref: '#/components/messageTraits/CloudEvent'}]
       headers:
         allOf:
@@ -8086,10 +8089,10 @@ components:
         fiscal_year: {type: integer, description: The fiscal year of the period run.}
         fiscal_period: {type: integer, description: 'The period run, and the entry''s.'}
         posting_date: {type: string, format: date, description: 'The entry''s posting date: the period''s last day.'}
-        sender_cost_center_id: {$ref: '#/components/schemas/Uuid', description: 'The sender, `ledger.cost_center.id`.'}
+        sender_cost_center_id: {$ref: '#/components/schemas/Uuid', description: 'The cycle''s own sender, `ledger.cost_center.id`: of a cycle of several senders or segments (T60t) the first segment''s first, while the run charged every sender of every segment.'}
         sender_cost_center_code: {type: string}
-        amount: {$ref: '#/components/schemas/Money', description: 'What the run charged the receivers, in the legal entity''s local currency: the total of the sender''s primary costs of the period.'}
-        account_count: {type: integer, description: 'How many of the sender''s accounts the run charged the costs of; 0 by fixed amounts, which read no costs.'}
+        amount: {$ref: '#/components/schemas/Money', description: 'What the run charged the receivers, in the legal entity''s local currency: the total of the sender''s primary costs of the period. Of a cycle of several senders or segments (T60t) the sum of what each sender charged, a later sender''s including what earlier segments of a distribution gave it, so a cost sent on is counted again; the entry''s lines show each sender''s part.'}
+        account_count: {type: integer, description: 'How many of the sender''s accounts the run charged the costs of, of several senders the sum over them; 0 by fixed amounts, which read no costs.'}
         journal_entry_id: {$ref: '#/components/schemas/Uuid', description: 'The run''s entry in the leading ledger, `ledger.journal_entry.id`.'}
         journal_entry_number: {type: string, description: The entry's document number.}
     AllocationCycleChangedV2:
@@ -8128,7 +8131,51 @@ components:
               cost_center_code: {type: string}
               percentage: {type: string, description: 'The receiver''s share in percent, with two decimals; present exactly by fixed percentages.'}
               amount: {$ref: '#/components/schemas/Money', description: 'What a run charges the receiver, in the legal entity''s local currency; present exactly by fixed amounts.'}
+        senders:
+          type: array
+          description: 'The first segment''s senders, the sender first (T60t); present exactly on a cycle of several senders or segments.'
+          items: {$ref: '#/components/schemas/AllocationSenderV2'}
+        segments:
+          type: array
+          description: 'The segments after the first, in the order a run takes them (T60t); present exactly on a cycle of several senders or segments.'
+          items:
+            type: object
+            required: [segment, share_basis, senders, receivers]
+            properties:
+              segment: {type: integer, description: 'The segment''s place in the cycle, 2 on.'}
+              share_basis: {type: string, description: 'Open enum: fixed_percentages, statistical_key_figure, fixed_amounts, actual_values. What the segment''s receivers'' shares are.'}
+              statistical_key_figure_id: {$ref: '#/components/schemas/Uuid', description: 'Present exactly with share_basis statistical_key_figure.'}
+              statistical_key_figure_code: {type: string}
+              basis_accounts:
+                type: array
+                description: Present exactly with share_basis actual_values.
+                items:
+                  type: object
+                  required: [account_id, account_number]
+                  properties:
+                    account_id: {$ref: '#/components/schemas/Uuid', description: '`ledger.gl_account.id`.'}
+                    account_number: {type: string}
+              senders:
+                type: array
+                items: {$ref: '#/components/schemas/AllocationSenderV2'}
+              receivers:
+                type: array
+                description: The segment's receivers, in its order, each with its percentage or amount as its basis has it.
+                items:
+                  type: object
+                  required: [cost_center_id, cost_center_code]
+                  properties:
+                    cost_center_id: {$ref: '#/components/schemas/Uuid', description: '`ledger.cost_center.id`.'}
+                    cost_center_code: {type: string}
+                    percentage: {type: string}
+                    amount: {$ref: '#/components/schemas/Money'}
         change: {type: string, description: 'Open enum: created.'}
+    AllocationSenderV2:
+      type: object
+      required: [cost_center_id, cost_center_code]
+      properties:
+        cost_center_id: {$ref: '#/components/schemas/Uuid', description: 'A sender, `ledger.cost_center.id`.'}
+        cost_center_code: {type: string}
     AllocationRunReversedV1:
       type: object
       required: [allocation_run_id, allocation_cycle_id, legal_entity_id, code, name, kind, fiscal_year, fiscal_period, posting_date, sender_cost_center_id, sender_cost_center_code, amount, journal_entry_id, reversal_journal_entry_id, reversal_journal_entry_number]
@@ -8142,9 +8189,9 @@ components:
         fiscal_year: {type: integer, description: The fiscal year of the period run.}
         fiscal_period: {type: integer, description: 'The period run, and the reversal''s.'}
         posting_date: {type: string, format: date, description: 'The run''s posting date, and the reversal''s.'}
-        sender_cost_center_id: {$ref: '#/components/schemas/Uuid', description: 'The sender, `ledger.cost_center.id`.'}
+        sender_cost_center_id: {$ref: '#/components/schemas/Uuid', description: 'The cycle''s own sender, `ledger.cost_center.id`: of a cycle of several senders or segments (T60t) the first segment''s first, while the run charged every sender of every segment.'}
         sender_cost_center_code: {type: string}
-        amount: {$ref: '#/components/schemas/Money', description: 'What the run had charged the receivers and the reversal gives back, in the legal entity''s local currency.'}
+        amount: {$ref: '#/components/schemas/Money', description: 'What the run had charged the receivers and the reversal gives back, in the legal entity''s local currency; of several senders the sum of what each charged (as AllocationRunPosted).'}
         journal_entry_id: {$ref: '#/components/schemas/Uuid', description: 'The run''s entry, `ledger.journal_entry.id`.'}
         reversal_journal_entry_id: {$ref: '#/components/schemas/Uuid', description: 'The reversal''s entry in the leading ledger, `ledger.journal_entry.id`.'}
         reversal_journal_entry_number: {type: string, description: The reversal entry's document number.}

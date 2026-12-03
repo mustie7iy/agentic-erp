@@ -357,9 +357,33 @@ names, and runs it: the sender's costs are split in proportion to them.
   rule.
 - **Depends on:** T60j.
 
+### T60t Cycles with several senders and segments
+
+Approved by the product owner on 2026-12-02 (V144, the list's
+"allocation cycles with several senders and segments"), split from the
+placeholder.
+
+**Capability.** A controller defines a cycle whose first segment has
+several senders and whose further segments, each with its own senders,
+receivers and share basis, run after it in one run and one entry; a
+sender of an earlier segment may receive in a later one.
+
+- **Reuses:** the cycle's checks per segment, the line builders and
+  weights of T60f-T60s, `heldCycle`, `senderAssessed`, the run's reversal.
+- **Adds:** `additional_sender_cost_center_ids`, `segments`, `senders`;
+  `controlling.allocation_segment`, `controlling.allocation_sender`,
+  `allocation_receiver.segment`; migrations 000551-000553.
+- **Walkthrough:** `step_distribution` extended: `PROGRAMME` pools the
+  projects' costs on a programme office and sends them back 70/30 in a
+  second segment; a sender named twice is refused.
+- **Acceptance:** as ADR-0064 As built T60t; a run of two cycles naming
+  the same senders in opposite orders at once follows one another;
+  schema tests for every new rule.
+- **Depends on:** T60s.
+
 **Later (still in the placeholder):** shares from plan values;
 fixed portions; fixed values of a key figure carried to later periods;
-several senders and segments in a cycle; iterative cycles; simulating a
+iterative cycles; simulating a
 run; plan allocations; overhead rates and activity allocation; receivers
 other than cost centers; fixed amounts on a distribution (per account);
 reversing into a later open period when the run's period is closed; a

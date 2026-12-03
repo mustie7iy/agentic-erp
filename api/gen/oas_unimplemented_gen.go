@@ -1509,10 +1509,23 @@ func (UnimplementedHandler) CopyPlanCategory(ctx context.Context, req *PlanCateg
 // accounts missing with `actual_values` (`basis_account_ids`, `required`) or named with another basis
 // (`not_allowed`), an account that is no account of the legal entity (`basis_account_ids[i]`,
 // `unknown`), one that is neither a primary cost nor a revenue account (`not_cost_or_revenue`) or
-// named twice (`duplicate`), and cost and revenue accounts together (`basis_account_ids`, `mixed`). A
-// legal entity the caller cannot act in is answered as missing (422 `request.reference_not_found`). A
-// cycle is not changed in this version. Created directly by permission, with no approval request.
-// Audited, and published as AllocationCycleChanged. Agents may not create one.
+// named twice (`duplicate`), and cost and revenue accounts together (`basis_account_ids`, `mixed`).
+// Several senders and segments (T60t): the first segment is the cycle's own sender, receivers and
+// share basis, and may name further senders, `additional_sender_cost_center_ids`; `segments` adds up
+// to 19 further segments, run after the first in their order, each with its own senders
+// (`sender_cost_center_ids`), receivers and share basis (with its key figure or basis accounts),
+// checked as the first's are and named by their path (`segments[i].receivers[j].percentage`,
+// `segments[i].sender_cost_center_ids[j]`); the kind and the assessment account are the cycle's.
+// Refused besides: a further sender that is not an active cost center of the legal entity (`unknown`,
+// `not_in_company`, `not_active`) or that sends in the cycle already, in its segment or another
+// (`sends_twice`: a cost center sends in one segment of a cycle, once); a receiver that is a sender of
+// its own segment (`is_sender`); a segment by fixed amounts with more than one sender
+// (`sender_cost_center_ids` or `additional_sender_cost_center_ids`, `one_sender`). A sender of an
+// earlier segment may receive in a later one, and a receiver of an earlier segment send in a later
+// one. A legal entity the caller cannot act in is answered as missing (422
+// `request.reference_not_found`). A cycle is not changed in this version. Created directly by
+// permission, with no approval request. Audited, and published as AllocationCycleChanged. Agents may
+// not create one.
 //
 // POST /v1/allocation-cycles
 func (UnimplementedHandler) CreateAllocationCycle(ctx context.Context, req *AllocationCycleCreate, params CreateAllocationCycleParams) (r CreateAllocationCycleRes, _ error) {
@@ -12586,8 +12599,17 @@ func (UnimplementedHandler) RotateWebhookSubscriptionSecret(ctx context.Context,
 // (`POST /v1/allocation-runs/{id}:reverse`, T60k). `If-Match` is the cycle's version. Every cycle of
 // the sender is held under a row lock while one of them runs, so two runs of a cycle for one period
 // never both post, and two cycles of one sender run at once follow one another: the second moves what
-// the first left. Once a cycle of the sender was run as an assessment for a period, no cycle of that
-// sender is run for the period again while that run is in force (409
+// the first left. A cycle with several senders or segments (T60t) is run as one: its segments in their
+// order, each sender's costs split by its segment's receivers and share basis, all in the one entry,
+// which balances per account (a distribution) or on the assessment account (an assessment); a sender
+// of a later segment sends its primary costs as the earlier segments left them, the shares a
+// distribution gave it included (an assessment's charges are on the secondary account and are not sent
+// on); a segment's actual values or key figure values are read before anything is posted; every cycle
+// naming any of its senders is held, so the runs of cycles sharing a sender follow one another; the
+// run's `amount` is what all its senders charged and `account_count` the number of sender accounts
+// charged; a segment by fixed amounts charges its amounts whatever the costs. Each sender is refused
+// as an assessed sender is. Once a cycle of the sender was run as an assessment for a period, no cycle
+// of that sender is run for the period again while that run is in force (409
 // `controlling.allocation_sender_assessed`, naming the assessment's cycle and entry): the sender's
 // primary costs are still on their accounts, and another run would charge them a second time. Refused
 // besides: a fiscal year not set up (422 `ledger.no_fiscal_period`) or a period that is no regular

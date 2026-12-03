@@ -643,6 +643,16 @@ values adding up to nothing too (409
 `controlling.allocation_actual_base_zero`); the result's `base_values`
 show the values used.
 
+Since T60t a cycle may name further senders of its first segment
+(`additional_sender_cost_center_ids`) and up to 19 further segments
+(`segments`), each with its senders, receivers and share basis, checked
+as the first and named by their path (`segments[i].receivers[j]...`);
+a cost center sends in one segment, once (`sends_twice`), and a segment
+by fixed amounts has one sender (`one_sender`). The cycle shows
+`senders` and `segments`. A run takes the segments in order in one
+entry; a later sender sends what the earlier segments left it. No
+operation is added.
+
 The margin report (ADR-0075, T92b) is computed on read: `GET
 /v1/margin-report` (`controlling.margin.read` and `ledger.entry.read`,
 `x-slo-class: report`) takes a `legal_entity_id`, a `fiscal_year` and a

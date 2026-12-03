@@ -48741,7 +48741,7 @@ type ListAllocationCyclesParams struct {
 	Code OptString `json:",omitempty,omitzero"`
 	// Only cycles of this kind.
 	Kind OptString `json:",omitempty,omitzero"`
-	// Only the cycles whose sender is this cost center.
+	// Only the cycles one of whose senders, in any segment, is this cost center.
 	SenderCostCenterID OptUUID `json:",omitempty,omitzero"`
 	// Maximum number of items to return. Defaults to 50, maximum 500.
 	PageSize OptInt32 `json:",omitempty,omitzero"`

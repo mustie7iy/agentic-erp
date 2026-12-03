@@ -4209,9 +4209,16 @@
         "c": []
        },
        {
+        "s": "D",
+        "t": "A controller runs a cycle with several senders and segments in one entry, each segment with its own senders, receivers and share basis, a sender of an earlier segment receiving in a later one",
+        "r": "T60t · docs/design/plan-depth-3.md §T60t · migrations 000551-000553 · internal/controlling/allocationsegment.go, allocation.go, allocationrun.go · AllocationCycleCreate.segments, additional_sender_cost_center_ids · ADR-0064 As built T60t · scripts/walkthrough.sh step_distribution (segment_shares)",
+        "src": "po:2026-12-02 · adr:ADR-0064",
+        "c": []
+       },
+       {
         "s": "T",
-        "t": "later: allocation cycle variants: shares from plan values, fixed portions, fixed key figure values carried forward, several senders and segments, iterative cycles, simulating a run, plan allocations, overhead rates and activity allocation, receivers other than cost centers, fixed amounts on a distribution, reversing into a later period (after 1 December 2026: depth phase, not to be picked up before)",
-        "r": "docs/design/plan-breadth-week1.md §T60g, Later · docs/design/plan-depth-3.md §alloc, Later, §T60s",
+        "t": "later: allocation cycle variants: shares from plan values, fixed portions, fixed key figure values carried forward, iterative cycles, simulating a run, plan allocations, overhead rates and activity allocation, receivers other than cost centers, fixed amounts on a distribution, reversing into a later period (after 1 December 2026: depth phase, not to be picked up before)",
+        "r": "docs/design/plan-breadth-week1.md §T60g, Later · docs/design/plan-depth-3.md §alloc, Later, §T60s, §T60t",
         "src": "po:2026-11-10 · design:07 §7.6 · adr:ADR-0050",
         "c": []
        }

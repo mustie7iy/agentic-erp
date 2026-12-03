@@ -90,7 +90,9 @@ func downRefused(t *testing.T, down string, tenant uuid.UUID, rows []stmt, want 
 // and of 000544 and 000543 (budget transfers between internal orders)
 // and batch 109S's of 000545 (batches in transit), 000546 (recount
 // documents) and 000548 and 000547 (a delivery cancelled), and alloccycle's
-// of 000550 and 000549 (cycles by actual values), revert what
+// of 000550 and 000549 (cycles by actual values) and of 000553 and 000551
+// (cycles of several senders and segments; 000552's index goes with the
+// column it names), revert what
 // their ups added, so that each up applies again after its down (06
 // §6.4: a down reverts its up, and TestMigrationsRevertCleanly,
 // reverting the whole chain, would not see one that left its columns
@@ -162,6 +164,7 @@ func TestDownsRevert(t *testing.T) {
 		{[]string{"000545_transport_batches"}, "inventory", "transit_batch_stock", "quantity", ""},
 		{[]string{"000548_validate_delivery_cancellation", "000547_delivery_cancellation"}, "shipping", "outbound_delivery", "cancelled_date", ""},
 		{[]string{"000550_allocation_actual_values_validate", "000549_allocation_actual_values"}, "controlling", "allocation_cycle", "basis_account_ids", ""},
+		{[]string{"000553_allocation_segments_validate", "000551_allocation_segments"}, "controlling", "allocation_receiver", "segment", ""},
 	} {
 		t.Run(c.names[len(c.names)-1], func(t *testing.T) {
 			tx, err := conn.Begin(ctx)

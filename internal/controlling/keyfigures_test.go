@@ -419,7 +419,7 @@ func TestKeyFigureDatabaseFailures(t *testing.T) {
 		"create a cycle by key figure": func(ctx context.Context) error {
 			_, err := h.CreateAllocationCycle(ctx, &gen.AllocationCycleCreate{LegalEntityID: p.DE, Code: "MADE", Name: "M", Kind: "distribution",
 				ShareBasis: gen.NewOptString(controlling.SharesKeyFigure), StatisticalKeyFigureID: gen.NewOptUUID(figure), SenderCostCenterID: p.c.Admin,
-				Receivers: []gen.AllocationCycleCreateReceiversItem{{CostCenterID: p.c.Sales}}}, gen.CreateAllocationCycleParams{})
+				Receivers: []gen.AllocationReceiverCreate{{CostCenterID: p.c.Sales}}}, gen.CreateAllocationCycleParams{})
 			return err
 		},
 		"run a cycle by key figure": func(ctx context.Context) error {
