@@ -11,9 +11,11 @@ import (
 	"github.com/mustie7iy/agentic-erp/internal/money"
 )
 
-// Outgoing e-invoices (ADR-0061 §8, §9, As built E2): a posted customer
-// invoice or customer credit memo of a UAE company rendered as a PINT AE
-// tax invoice (380) or tax credit note (381), once per customer document.
+// Outgoing e-invoices (ADR-0061 §8, §9, As built E2, V022): a posted
+// customer invoice or customer credit memo of a UAE company rendered as a
+// PINT AE tax invoice (380) or tax credit note (381), or, of exempt and
+// out-of-scope lines only, a commercial invoice (480) or credit note (81),
+// once per customer document.
 
 // Statuses of an outgoing e-invoice: valid (its XML kept, final) or
 // invalid (its problems listed, rendered again once corrected).
@@ -66,12 +68,14 @@ type LocalAmounts struct{ Base, Tax money.Minor }
 // SaleLine is an item: its number, description, net amount and tax, and
 // its tax code with the code's UN/CEFACT category and rate on the
 // document's date (ADR-0049's boundary: the code's own, no second
-// mapping); "" for an item without a code.
+// mapping) and the exemption reason code its configuration names (an
+// exempt code's, IBT-186); "" for an item without a code.
 type SaleLine struct {
 	No                         int32
 	Description                string
 	Net, Tax                   money.Minor
 	TaxCode, Category, Percent string
+	Exemption                  string
 }
 
 // Seller is the company as its tax invoice names it: code and name, its
@@ -129,6 +133,7 @@ type OutgoingEInvoice struct {
 	SourceDocumentNumber  *string
 	CustomerID            uuid.UUID
 	Kind, TypeCode        string
+	TransactionType       string // BTAE-02
 	IssueDate             time.Time
 	Currency              string
 	Exponent              int
@@ -147,7 +152,7 @@ type OutgoingEInvoice struct {
 }
 
 const outgoingColumns = `o.id, o.legal_entity_id, o.customer_invoice_id, o.customer_invoice_number, o.source_document_id, o.source_document_number,
-	o.customer_id, o.kind, o.type_code, o.issue_date, o.currency, c.exponent, o.net_amount, o.tax_amount, o.gross_amount, o.reference_invoice_number,
+	o.customer_id, o.kind, o.type_code, o.transaction_type, o.issue_date, o.currency, c.exponent, o.net_amount, o.tax_amount, o.gross_amount, o.reference_invoice_number,
 	o.credit_reason_code, o.credit_reason_text, o.specification, o.status, o.problems, o.sha256, o.size, o.content_ref, o.rendered_at, o.version`
 
 // outgoingFrom names the table with its currency's digits.
@@ -155,7 +160,7 @@ const outgoingFrom = ` FROM einvoicing.outgoing_einvoice o JOIN ref.currency c O
 
 func (o *OutgoingEInvoice) fields() []any {
 	return []any{&o.ID, &o.LegalEntityID, &o.CustomerInvoiceID, &o.CustomerInvoiceNumber, &o.SourceDocumentID, &o.SourceDocumentNumber,
-		&o.CustomerID, &o.Kind, &o.TypeCode, &o.IssueDate, &o.Currency, &o.Exponent, &o.Net, &o.Tax, &o.Gross, &o.ReferenceNumber,
+		&o.CustomerID, &o.Kind, &o.TypeCode, &o.TransactionType, &o.IssueDate, &o.Currency, &o.Exponent, &o.Net, &o.Tax, &o.Gross, &o.ReferenceNumber,
 		&o.ReasonCode, &o.ReasonText, &o.Specification, &o.Status, &o.Problems, &o.SHA256, &o.Size, &o.ContentRef, &o.RenderedAt, &o.Version}
 }
 

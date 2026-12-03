@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"regexp"
 	"slices"
+	"strings"
 
 	"github.com/mustie7iy/agentic-erp/internal/money"
 )
@@ -35,6 +36,18 @@ var Emirates = []string{"AUH", "DXB", "SHJ", "UAQ", "FUJ", "AJM", "RAK"}
 // standard, zero-rated, exempt, out of scope and reverse charge.
 var Categories = []string{"S", "Z", "E", "O", "AE"}
 
+// ExemptionReasons are PINT AE's exemption reason codes (IBT-186; code
+// list AE-Exempt of PINT AE Billing 1.0.4, PDK 1.4.4, read 3 Dec 2026):
+// the four exempt supplies of Federal Decree-Law No. 8 of 2017, Art. 46
+// clauses 1-4 (financial services, residential buildings, bare land, local
+// passenger transport).
+var ExemptionReasons = []string{"DL8.46.1", "DL8.46.2", "DL8.46.3", "DL8.46.4"}
+
+// rateless says whether a category states no VAT rate: exempt (E) and out
+// of scope (O), on a line (ALIGNED-IBRP-E-05, -O-05) and in its subtotal
+// (IBR-121-AE, ALIGNED-IBRP-O-11-AE).
+func rateless(category string) bool { return category == "E" || category == "O" }
+
 // The forms of a TRN (15 digits; ADR-0061 §5 C6), of the endpoint
 // identifier (scheme 0235 and the TIN, the first ten digits of the TRN)
 // and of BTAE-02's eight transaction type flags.
@@ -64,8 +77,11 @@ var rules = []rule{
 	{"einvoicing.pint_ae.type_code", "IBT-003", typeCode},
 	{"einvoicing.pint_ae.number", "IBT-001", func(d Document) []string { return required(d.Number, "the document number") }},
 	{"einvoicing.pint_ae.transaction_type", "BTAE-02", func(d Document) []string {
-		if !flagsForm.MatchString(d.TransactionType) {
+		switch {
+		case !flagsForm.MatchString(d.TransactionType):
 			return []string{"the transaction type is not eight flags of 0 or 1"}
+		case d.commercial() && d.TransactionType[1:4] != "000":
+			return []string{"a commercial invoice or credit note is no deemed supply, margin scheme or summary invoice (IBR-157-AE)"}
 		}
 		return nil
 	}},
@@ -78,9 +94,12 @@ var rules = []rule{
 	}},
 	{"einvoicing.pint_ae.credit_reason", "BTAE-03", creditReason},
 	{"einvoicing.pint_ae.seller", "IBG-04", func(d Document) []string { return party(d.Seller, "the seller's", true) }},
-	{"einvoicing.pint_ae.buyer", "IBG-07", func(d Document) []string { return party(d.Buyer, "the buyer's", false) }},
+	{"einvoicing.pint_ae.buyer", "IBG-07", buyerParty},
+	{"einvoicing.pint_ae.delivery", "IBG-13", delivery},
 	{"einvoicing.pint_ae.payment_means", "IBT-081", func(d Document) []string { return required(d.PaymentMeans, "the payment means") }},
 	{"einvoicing.pint_ae.lines", "IBG-25", lines},
+	{"einvoicing.pint_ae.exemption_reason", "IBT-186", exemptionReasons},
+	{"einvoicing.pint_ae.type_categories", "IBT-151", typeCategories},
 	{"einvoicing.pint_ae.totals", "IBG-22", totals},
 	{"einvoicing.pint_ae.vat_breakdown", "IBG-23", breakdown},
 }
@@ -104,12 +123,18 @@ func mismatch(got, want, what string) []string {
 	return nil
 }
 
+// typeCode checks the type code against the kind: an invoice is a tax
+// invoice 380 or a commercial invoice 480, a credit note a tax credit note
+// 381 or a commercial one 81 (As built V022).
 func typeCode(d Document) []string {
-	want := map[string]string{KindTaxInvoice: TypeTaxInvoice, KindTaxCreditNote: TypeTaxCreditNote}[d.Kind]
-	if want == "" {
-		return []string{"the document is neither a tax invoice nor a tax credit note"}
+	codes, ok := typeCodes[d.Kind]
+	switch {
+	case !ok:
+		return []string{"the document is neither an invoice nor a credit note"}
+	case !slices.Contains(codes, d.TypeCode):
+		return []string{fmt.Sprintf("the type code is %s, not %s", quoted(d.TypeCode), strings.Join(codes, " or "))}
 	}
-	return mismatch(d.TypeCode, want, "the type code")
+	return nil
 }
 
 func taxCurrency(d Document) []string {
@@ -141,7 +166,7 @@ func creditReason(d Document) []string {
 // party checks a party's mandatory fields: its name, TRN, electronic
 // address (scheme 0235 and a ten-digit TIN; the seller's the first ten
 // digits of its TRN), address line 1, city, country and, in the UAE, the
-// emirate. A buyer outside the UAE (exports) is not rendered by E2.
+// emirate. A buyer abroad is foreignBuyer's.
 func party(p Party, whose string, seller bool) []string {
 	var out []string
 	out = append(out, required(p.Name, whose+" name")...)
@@ -149,19 +174,75 @@ func party(p Party, whose string, seller bool) []string {
 		out = append(out, whose+" TRN is missing or not 15 digits")
 	}
 	switch {
-	case p.EndpointScheme != EndpointScheme || !tinForm.MatchString(p.Endpoint):
+	case !endpoint(p):
 		out = append(out, whose+" electronic address is not scheme 0235 with a ten-digit TIN")
 	case seller && trnForm.MatchString(p.TRN) && p.Endpoint != p.TRN[:10]:
 		out = append(out, whose+" electronic address is not the first ten digits of its TRN")
 	}
-	out = append(out, required(p.Address.Line1, whose+" address line 1")...)
-	out = append(out, required(p.Address.City, whose+" city")...)
+	out = append(out, street(p.Address, whose)...)
 	if p.Address.Country != "AE" {
 		out = append(out, whose+" country is "+quoted(p.Address.Country)+", not AE")
 	} else if !slices.Contains(Emirates, p.Address.Subentity) {
 		out = append(out, whose+" emirate is "+quoted(p.Address.Subentity)+", not one of AUH, DXB, SHJ, UAQ, FUJ, AJM, RAK")
 	}
 	return out
+}
+
+// endpoint says whether a party's electronic address is scheme 0235 with
+// ten digits: a TIN, or an export's 9900000099.
+func endpoint(p Party) bool {
+	return p.EndpointScheme == EndpointScheme && tinForm.MatchString(p.Endpoint)
+}
+
+// street names what an address lacks of its line 1 and city.
+func street(a Address, whose string) []string {
+	return append(required(a.Line1, whose+" address line 1"), required(a.City, whose+" city")...)
+}
+
+// buyerParty checks the buyer: party's checks in the UAE; abroad, an
+// export (BTAE-02's exports flag; As built V022), foreignBuyer's.
+func buyerParty(d Document) []string {
+	if !d.exports() {
+		return party(d.Buyer, "the buyer's", false)
+	}
+	return foreignBuyer(d.Buyer)
+}
+
+// foreignBuyer checks an export's buyer: its name, an electronic address
+// of scheme 0235 and ten digits (BIS §1.5.3's 9900000099 for one not on
+// Peppol, IBR-149-AE), no TRN required (IBR-135-AE), address line 1, city
+// and country subdivision (IBR-144-AE), and a country other than the UAE.
+func foreignBuyer(p Party) []string {
+	const whose = "the buyer's"
+	out := required(p.Name, whose+" name")
+	if !endpoint(p) {
+		out = append(out, whose+" electronic address is not scheme 0235 with ten digits")
+	}
+	out = append(out, street(p.Address, whose)...)
+	out = append(out, required(p.Address.Subentity, whose+" country subdivision")...)
+	if p.Address.Country == "" || p.Address.Country == "AE" {
+		out = append(out, "an export's buyer is abroad: its country is "+quoted(p.Address.Country))
+	}
+	return out
+}
+
+// delivery checks an export's deliver-to address (IBG-13): stated, and
+// outside the UAE with its line 1, city, subdivision and country
+// (IBR-152-AE, IBR-057).
+func delivery(d Document) []string {
+	if !d.exports() {
+		return nil
+	}
+	if d.Delivery == nil {
+		return []string{"an export states its deliver-to address"}
+	}
+	if d.Delivery.Country == "AE" {
+		return nil // IBR-152-AE asks the address of goods delivered abroad
+	}
+	const whose = "the deliver-to"
+	out := street(*d.Delivery, whose)
+	out = append(out, required(d.Delivery.Subentity, whose+" country subdivision")...)
+	return append(out, required(d.Delivery.Country, whose+" country")...)
 }
 
 func quoted(s string) string {
@@ -172,8 +253,8 @@ func quoted(s string) string {
 }
 
 // lines checks each line: an id, a positive quantity with its unit, a name
-// and description, a category the format renders with its rate (above
-// zero exactly for S), and amounts not below zero.
+// and description, a category the format renders with its rate as fits
+// says, and amounts not below zero.
 func lines(d Document) []string {
 	if len(d.Lines) == 0 {
 		return []string{"the document has no line"}
@@ -199,11 +280,60 @@ func lines(d Document) []string {
 	return out
 }
 
-// fits reports whether a rate fits its category: a plain decimal, above
-// zero for S (standard) and zero for the others.
+// fits reports whether a rate fits its category: none for E and O
+// (ALIGNED-IBRP-E-05, -O-05); a plain decimal above zero for S, zero for Z
+// (ALIGNED-IBRP-Z-05) and not below zero for AE, whose line states the
+// rate the recipient accounts for (ALIGNED-IBRP-AE-05-AE).
 func fits(category, percent string) bool {
+	if rateless(category) {
+		return percent == ""
+	}
 	r, err := money.ParseDecimalRat(percent)
-	return err == nil && (r.Sign() > 0) == (category == "S") && r.Sign() >= 0
+	switch {
+	case err != nil:
+		return false
+	case category == "S":
+		return r.Sign() > 0
+	case category == "Z":
+		return r.Sign() == 0
+	}
+	return r.Sign() >= 0
+}
+
+// exemptionReasons checks each line's exemption reason code (IBT-186): an
+// exempt line names one of PINT AE's (IBR-167-AE, ExemptionReasons), and
+// no other line names any.
+func exemptionReasons(d Document) []string {
+	var out []string
+	for i, l := range d.Lines {
+		switch {
+		case l.Category == "E" && !slices.Contains(ExemptionReasons, l.ExemptionCode):
+			out = append(out, fmt.Sprintf("line %d: an exempt line names its exemption reason code, one of %s (IBR-167-AE), not %s",
+				i+1, strings.Join(ExemptionReasons, ", "), quoted(l.ExemptionCode)))
+		case l.Category != "E" && l.ExemptionCode != "":
+			out = append(out, fmt.Sprintf("line %d: only an exempt line names an exemption reason code", i+1))
+		}
+	}
+	return out
+}
+
+// typeCategories checks the lines' categories against the type code: a tax
+// invoice or tax credit note (380, 381) has a line that is neither exempt
+// nor out of scope (IBR-151-AE: a document of such lines only is no tax
+// invoice, Art. 65(1) of the Decree-Law asking one for a taxable supply);
+// a commercial one (480, 81) has exempt, out-of-scope or zero-rated lines
+// only (IBR-122-AE).
+func typeCategories(d Document) []string {
+	if d.commercial() {
+		if slices.ContainsFunc(d.Lines, func(l Line) bool { return !rateless(l.Category) && l.Category != "Z" }) {
+			return []string{"a commercial invoice or credit note has exempt (E), out-of-scope (O) or zero-rated (Z) lines only (IBR-122-AE)"}
+		}
+		return nil
+	}
+	if slices.ContainsFunc(d.Lines, func(l Line) bool { return !rateless(l.Category) }) || len(d.Lines) == 0 {
+		return nil
+	}
+	return []string{"a tax invoice or tax credit note has a line that is neither exempt (E) nor out of scope (O) (IBR-151-AE)"}
 }
 
 // totals checks the arithmetic that involves no tax rule: the lines sum to
@@ -242,6 +372,9 @@ func breakdown(d Document) []string {
 		got, err := money.Sum(want...)
 		if !ok || err != nil || got != s.Taxable {
 			return []string{fmt.Sprintf("the subtotal of category %s at %s is not its lines' net amounts", s.Category, s.Percent)}
+		}
+		if s.Category != "S" && s.Tax != 0 { // ALIGNED-IBRP-Z-09, -E-09, -O-09, -AE-09-AE
+			return []string{fmt.Sprintf("the subtotal of category %s states VAT, which only a standard-rated subtotal does", s.Category)}
 		}
 		delete(taxable, k)
 	}

@@ -53437,9 +53437,10 @@ type EInvoice struct {
 	// The document's number as it states it (IBT-001). Omitted until processed, and for a document that
 	// could not be read.
 	DocumentNumber OptString `json:"document_number"`
-	// Invoice (a tax invoice, 380) or credit_note (a tax credit note, 381). Omitted with
-	// `document_number`. Open enumeration: clients must accept and preserve values not listed here; values
-	// may be added within /v1.
+	// Invoice (a tax invoice, 380, or a commercial invoice, 480) or credit_note (a tax credit note, 381,
+	// or a commercial credit note, 81; ADR-0061 As built V022). Omitted with `document_number`. Open
+	// enumeration: clients must accept and preserve values not listed here; values may be added within
+	// /v1.
 	DocumentKind OptString `json:"document_kind"`
 	// Its issue date (IBT-002). Omitted with `document_number`.
 	IssueDate OptDate `json:"issue_date"`
@@ -100327,8 +100328,14 @@ type OutgoingEInvoice struct {
 	// credit memo). Open enumeration: clients must accept and preserve values not listed here; values may
 	// be added within /v1.
 	Kind string `json:"kind"`
-	// Its PINT AE type code (IBT-003): 380 for a tax invoice, 381 for a tax credit note.
+	// Its PINT AE type code (IBT-003): 380 for a tax invoice, 381 for a tax credit note; 480 for a
+	// commercial invoice and 81 for a commercial credit note, a document whose lines are all exempt or out
+	// of scope (PINT AE Billing 1.0.4, BIS §1.5.1, IBR-151-AE; ADR-0061 As built V022).
 	TypeCode string `json:"type_code"`
+	// Its transaction type flags (BTAE-02), eight 0 or 1 in PINT AE's order: free zone, deemed supply,
+	// margin scheme, summary invoice, continuous supply, disclosed agent billing, e-commerce, exports. The
+	// ERP sets only the last, for a buyer whose address is outside the UAE (ADR-0061 As built V022).
+	TransactionType string `json:"transaction_type"`
 	// Its issue date (IBT-002), the customer document's date.
 	IssueDate time.Time `json:"issue_date"`
 	// Its currency (IBT-005).
@@ -100427,6 +100434,11 @@ func (s *OutgoingEInvoice) GetKind() string {
 // GetTypeCode returns the value of TypeCode.
 func (s *OutgoingEInvoice) GetTypeCode() string {
 	return s.TypeCode
+}
+
+// GetTransactionType returns the value of TransactionType.
+func (s *OutgoingEInvoice) GetTransactionType() string {
+	return s.TransactionType
 }
 
 // GetIssueDate returns the value of IssueDate.
@@ -100572,6 +100584,11 @@ func (s *OutgoingEInvoice) SetKind(val string) {
 // SetTypeCode sets the value of TypeCode.
 func (s *OutgoingEInvoice) SetTypeCode(val string) {
 	s.TypeCode = val
+}
+
+// SetTransactionType sets the value of TransactionType.
+func (s *OutgoingEInvoice) SetTransactionType(val string) {
+	s.TransactionType = val
 }
 
 // SetIssueDate sets the value of IssueDate.

@@ -243870,6 +243870,10 @@ func (s *OutgoingEInvoice) encodeFields(e *jx.Encoder) {
 		e.Str(s.TypeCode)
 	}
 	{
+		e.FieldStart("transaction_type")
+		e.Str(s.TransactionType)
+	}
+	{
 		e.FieldStart("issue_date")
 		json.EncodeDate(e, s.IssueDate)
 	}
@@ -243941,7 +243945,7 @@ func (s *OutgoingEInvoice) encodeFields(e *jx.Encoder) {
 	}
 }
 
-var jsonFieldsNameOfOutgoingEInvoice = [29]string{
+var jsonFieldsNameOfOutgoingEInvoice = [30]string{
 	0:  "id",
 	1:  "customer_invoice_id",
 	2:  "customer_invoice_number",
@@ -243955,22 +243959,23 @@ var jsonFieldsNameOfOutgoingEInvoice = [29]string{
 	10: "customer_name",
 	11: "kind",
 	12: "type_code",
-	13: "issue_date",
-	14: "currency",
-	15: "net_amount",
-	16: "tax_amount",
-	17: "gross_amount",
-	18: "reference_invoice_number",
-	19: "credit_note_reason",
-	20: "specification",
-	21: "status",
-	22: "problems",
-	23: "sha256",
-	24: "size",
-	25: "rendered_at",
-	26: "transmission",
-	27: "version",
-	28: "etag",
+	13: "transaction_type",
+	14: "issue_date",
+	15: "currency",
+	16: "net_amount",
+	17: "tax_amount",
+	18: "gross_amount",
+	19: "reference_invoice_number",
+	20: "credit_note_reason",
+	21: "specification",
+	22: "status",
+	23: "problems",
+	24: "sha256",
+	25: "size",
+	26: "rendered_at",
+	27: "transmission",
+	28: "version",
+	29: "etag",
 }
 
 // Decode decodes OutgoingEInvoice from json.
@@ -244134,8 +244139,20 @@ func (s *OutgoingEInvoice) Decode(d *jx.Decoder) error {
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"type_code\"")
 			}
-		case "issue_date":
+		case "transaction_type":
 			requiredBitSet[1] |= 1 << 5
+			if err := func() error {
+				v, err := d.Str()
+				s.TransactionType = string(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"transaction_type\"")
+			}
+		case "issue_date":
+			requiredBitSet[1] |= 1 << 6
 			if err := func() error {
 				v, err := json.DecodeDate(d)
 				s.IssueDate = v
@@ -244147,7 +244164,7 @@ func (s *OutgoingEInvoice) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"issue_date\"")
 			}
 		case "currency":
-			requiredBitSet[1] |= 1 << 6
+			requiredBitSet[1] |= 1 << 7
 			if err := func() error {
 				v, err := d.Str()
 				s.Currency = string(v)
@@ -244159,7 +244176,7 @@ func (s *OutgoingEInvoice) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"currency\"")
 			}
 		case "net_amount":
-			requiredBitSet[1] |= 1 << 7
+			requiredBitSet[2] |= 1 << 0
 			if err := func() error {
 				if err := s.NetAmount.Decode(d); err != nil {
 					return err
@@ -244169,7 +244186,7 @@ func (s *OutgoingEInvoice) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"net_amount\"")
 			}
 		case "tax_amount":
-			requiredBitSet[2] |= 1 << 0
+			requiredBitSet[2] |= 1 << 1
 			if err := func() error {
 				if err := s.TaxAmount.Decode(d); err != nil {
 					return err
@@ -244179,7 +244196,7 @@ func (s *OutgoingEInvoice) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"tax_amount\"")
 			}
 		case "gross_amount":
-			requiredBitSet[2] |= 1 << 1
+			requiredBitSet[2] |= 1 << 2
 			if err := func() error {
 				if err := s.GrossAmount.Decode(d); err != nil {
 					return err
@@ -244189,7 +244206,7 @@ func (s *OutgoingEInvoice) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"gross_amount\"")
 			}
 		case "reference_invoice_number":
-			requiredBitSet[2] |= 1 << 2
+			requiredBitSet[2] |= 1 << 3
 			if err := func() error {
 				if err := s.ReferenceInvoiceNumber.Decode(d); err != nil {
 					return err
@@ -244209,7 +244226,7 @@ func (s *OutgoingEInvoice) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"credit_note_reason\"")
 			}
 		case "specification":
-			requiredBitSet[2] |= 1 << 4
+			requiredBitSet[2] |= 1 << 5
 			if err := func() error {
 				v, err := d.Str()
 				s.Specification = string(v)
@@ -244221,7 +244238,7 @@ func (s *OutgoingEInvoice) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"specification\"")
 			}
 		case "status":
-			requiredBitSet[2] |= 1 << 5
+			requiredBitSet[2] |= 1 << 6
 			if err := func() error {
 				v, err := d.Str()
 				s.Status = string(v)
@@ -244233,7 +244250,7 @@ func (s *OutgoingEInvoice) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"status\"")
 			}
 		case "problems":
-			requiredBitSet[2] |= 1 << 6
+			requiredBitSet[2] |= 1 << 7
 			if err := func() error {
 				s.Problems = make([]OutgoingEInvoiceProblem, 0)
 				if err := d.Arr(func(d *jx.Decoder) error {
@@ -244251,7 +244268,7 @@ func (s *OutgoingEInvoice) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"problems\"")
 			}
 		case "sha256":
-			requiredBitSet[2] |= 1 << 7
+			requiredBitSet[3] |= 1 << 0
 			if err := func() error {
 				if err := s.SHA256.Decode(d); err != nil {
 					return err
@@ -244261,7 +244278,7 @@ func (s *OutgoingEInvoice) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"sha256\"")
 			}
 		case "size":
-			requiredBitSet[3] |= 1 << 0
+			requiredBitSet[3] |= 1 << 1
 			if err := func() error {
 				if err := s.Size.Decode(d); err != nil {
 					return err
@@ -244271,7 +244288,7 @@ func (s *OutgoingEInvoice) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"size\"")
 			}
 		case "rendered_at":
-			requiredBitSet[3] |= 1 << 1
+			requiredBitSet[3] |= 1 << 2
 			if err := func() error {
 				v, err := json.DecodeDateTime(d)
 				s.RenderedAt = v
@@ -244283,7 +244300,7 @@ func (s *OutgoingEInvoice) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"rendered_at\"")
 			}
 		case "transmission":
-			requiredBitSet[3] |= 1 << 2
+			requiredBitSet[3] |= 1 << 3
 			if err := func() error {
 				if err := s.Transmission.Decode(d); err != nil {
 					return err
@@ -244293,7 +244310,7 @@ func (s *OutgoingEInvoice) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"transmission\"")
 			}
 		case "version":
-			requiredBitSet[3] |= 1 << 3
+			requiredBitSet[3] |= 1 << 4
 			if err := func() error {
 				v, err := d.Int32()
 				s.Version = int32(v)
@@ -244305,7 +244322,7 @@ func (s *OutgoingEInvoice) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"version\"")
 			}
 		case "etag":
-			requiredBitSet[3] |= 1 << 4
+			requiredBitSet[3] |= 1 << 5
 			if err := func() error {
 				v, err := d.Str()
 				s.Etag = string(v)
@@ -244328,8 +244345,8 @@ func (s *OutgoingEInvoice) Decode(d *jx.Decoder) error {
 	for i, mask := range [4]uint8{
 		0b11111111,
 		0b11111111,
-		0b11110111,
-		0b00011111,
+		0b11101111,
+		0b00111111,
 	} {
 		if result := (requiredBitSet[i] & mask) ^ mask; result != 0 {
 			// Mask only required fields and check equality to mask using XOR.

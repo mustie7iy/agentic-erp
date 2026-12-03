@@ -2,6 +2,7 @@ package einvoicing
 
 import (
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -16,6 +17,15 @@ const (
 	// or continuous supply, agent billing, e-commerce, exports) is
 	// rendered by E2.
 	noTransactionFlags = "00000000"
+	// exportFlags is BTAE-02 with its eighth flag, exports, set (PINT AE
+	// Billing 1.0.4, its syntax binding; As built V022): a buyer whose address is
+	// outside the UAE.
+	exportFlags = "00000001"
+	// exportEndpoint is the electronic address of a buyer abroad who is not
+	// on Peppol (scheme 0235, BIS §1.5.3's predefined 9900000099, which
+	// IBR-149-AE lets pass; As built V022): the ERP holds no buyer's
+	// Peppol address, so every export names it.
+	exportEndpoint = "9900000099"
 	// creditTransfer is the payment means (IBT-081, UNCL 4461 code 30,
 	// credit transfer, from memory): customers pay the company's house
 	// bank accounts.
@@ -67,13 +77,32 @@ func buildDocument(s Sale, seller Seller, buyer Buyer, reason *Reason) (Document
 	} else {
 		d.Seller.EndpointScheme, d.Seller.Endpoint = EndpointScheme, tin(seller.TRN)
 	}
-	d.Buyer.EndpointScheme, d.Buyer.Endpoint = EndpointScheme, tin(buyer.TRN)
+	addressed(&d)
 	if buyer.Blocked {
 		found = append(found, Finding{Rule: "einvoicing.pint_ae.buyer", Term: "IBG-07", Message: "the customer's personal data is blocked"})
 	}
 	d.Lines, d.Subtotals = linesOf(s)
+	if !slices.ContainsFunc(d.Lines, func(l Line) bool { return !rateless(l.Category) }) {
+		d.TypeCode = typeCodes[d.Kind][1] // IBR-151-AE: exempt and out-of-scope lines only make a commercial document, 480 or 81
+	}
 	inAED(d.Lines, s)
 	return d, append(found, unrendered(d)...)
+}
+
+// addressed gives the buyer its electronic address: in the UAE, scheme
+// 0235 and its TIN (C6); abroad, an export (As built V022), the
+// predefined address of a buyer not on Peppol, no TRN (IBR-135-AE: an
+// export's buyer names none; a foreign VAT number is no UAE TRN), the
+// exports flag, and the goods delivered to the buyer's address (IBG-13,
+// IBR-152-AE: a customer's address is its only one the ERP holds for it).
+func addressed(d *Document) {
+	if a := d.Buyer.Address; a.Country == "" || a.Country == "AE" {
+		d.Buyer.EndpointScheme, d.Buyer.Endpoint = EndpointScheme, tin(d.Buyer.TRN)
+		return
+	}
+	delivery := d.Buyer.Address
+	d.TransactionType, d.Delivery = exportFlags, &delivery
+	d.Buyer.EndpointScheme, d.Buyer.Endpoint, d.Buyer.TRN = EndpointScheme, exportEndpoint, ""
 }
 
 // unrendered names the mandatory terms a document needs that the format
@@ -84,9 +113,13 @@ func buildDocument(s Sale, seller Seller, buyer Buyer, reason *Reason) (Document
 // or its amount in AED (BTAE-10, every line, IBR-194-AE; the Ministry's
 // field list #48 and #49, C5), which a document not in AED lacks when its
 // entry's local amounts of the line's code are not known, one finding per
-// term; and an exempt, out-of-scope or reverse-charge line its exemption
-// reason, as text or as a code (IBT-120 or IBT-121, one finding: either
-// term carries it).
+// term; a commercial invoice or credit note (480, 81; As built V022) its
+// buyer's legal registration identifier (IBT-047) and its type (BTAE-16),
+// which a business partner does not hold; and a reverse-charge line (AE) its type of goods or services
+// subject to the reverse charge (BTAE-09, IBR-166-AE, from the AE-GoodsType
+// list) and its item's standard identifier (IBT-157 of scheme 0160,
+// IBR-174-AE), which a customer document's item does not hold (As built
+// V029: the UAE pack has no output reverse-charge code).
 func unrendered(d Document) []Finding {
 	var out []Finding
 	var noTax, noAmount bool
@@ -102,10 +135,16 @@ func unrendered(d Document) []Finding {
 		out = append(out, Finding{Rule: "einvoicing.pint_ae.not_rendered", Term: "BTAE-10",
 			Message: "a line's amount in AED (BTAE-10) is not known: its tax code has no posted local amounts"})
 	}
+	if d.commercial() {
+		out = append(out, Finding{Rule: "einvoicing.pint_ae.not_rendered", Term: "IBT-047",
+			Message: "a commercial invoice or credit note (480, 81) names the buyer's legal registration identifier (IBT-047, IBR-136-AE) and its " +
+				"type (BTAE-16, IBR-180-AE; a trade licence's authority, BTAE-11, IBR-101-AE), which the ERP does not hold"})
+	}
 	for i, l := range d.Lines {
-		if l.Category == "E" || l.Category == "O" || l.Category == "AE" {
-			out = append(out, Finding{Rule: "einvoicing.pint_ae.not_rendered", Term: "IBT-120",
-				Message: fmt.Sprintf("line %d: a line of category %s needs its exemption reason, as text or as a code (IBT-120 or IBT-121), which the ERP does not render yet", i+1, l.Category)})
+		if l.Category == "AE" {
+			out = append(out, Finding{Rule: "einvoicing.pint_ae.reverse_charge", Term: "BTAE-09",
+				Message: fmt.Sprintf("line %d: a reverse-charge line needs its type of goods or services subject to the reverse charge (BTAE-09, "+
+					"IBR-166-AE) and its item's standard identifier (IBT-157, IBR-174-AE), which the ERP does not hold", i+1)})
 		}
 	}
 	return out
@@ -178,10 +217,12 @@ func address(a *Address) Address {
 	return out
 }
 
-// linesOf is the document's lines, one per item at its net amount, and
-// its VAT per category and rate in the order the lines first name them,
-// each the items' net amounts and the tax receivables gave them. The sums
-// are bounded: a posted document's items add up to its net and its tax
+// linesOf is the document's lines, one per item at its net amount (an
+// exempt one with its code's exemption reason, IBT-186), and its VAT per
+// category and rate in the order the lines first name them (one subtotal
+// for all exempt lines and one for all out-of-scope lines, which state no
+// rate: ALIGNED-IBRP-E-01, -O-01), each the items' net amounts and the
+// tax receivables gave them. The sums are bounded: a posted document's items add up to its net and its tax
 // (receivables' totals, customer_invoice's bigint columns), so a part of
 // them cannot overflow.
 func linesOf(s Sale) ([]Line, []Subtotal) {
@@ -189,9 +230,15 @@ func linesOf(s Sale) ([]Line, []Subtotal) {
 	var subtotals []Subtotal
 	at := map[[2]string]int{}
 	for i, it := range s.Lines {
-		percent := plainPercent(it.Percent)
+		percent, exemption := plainPercent(it.Percent), ""
+		if rateless(it.Category) { // E and O state no rate (ALIGNED-IBRP-E-05, -O-05)
+			percent = ""
+		}
+		if it.Category == "E" {
+			exemption = it.Exemption
+		}
 		lines[i] = Line{ID: strconv.Itoa(int(it.No)), Quantity: oneUnit, Unit: oneUnitCode, Net: it.Net, Price: it.Net,
-			Name: it.Description, Description: it.Description, Category: it.Category, Percent: percent}
+			Name: it.Description, Description: it.Description, Category: it.Category, Percent: percent, ExemptionCode: exemption}
 		k := [2]string{it.Category, percent}
 		j, ok := at[k]
 		if !ok {

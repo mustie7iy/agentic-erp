@@ -77495,6 +77495,29 @@ func (s *OutgoingEInvoice) Validate() error {
 			MaxLengthSet:  false,
 			Email:         false,
 			Hostname:      false,
+			Regex:         regexMap["^[01]{8}$"],
+			MinNumeric:    0,
+			MinNumericSet: false,
+			MaxNumeric:    0,
+			MaxNumericSet: false,
+		}).Validate(string(s.TransactionType)); err != nil {
+			return errors.Wrap(err, "string")
+		}
+		return nil
+	}(); err != nil {
+		failures = append(failures, validate.FieldError{
+			Name:  "transaction_type",
+			Error: err,
+		})
+	}
+	if err := func() error {
+		if err := (validate.String{
+			MinLength:     0,
+			MinLengthSet:  false,
+			MaxLength:     0,
+			MaxLengthSet:  false,
+			Email:         false,
+			Hostname:      false,
 			Regex:         regexMap["^[A-Z]{3}$"],
 			MinNumeric:    0,
 			MinNumericSet: false,
