@@ -12164,7 +12164,7 @@ step_metric_forecast() {
 # snoozed, and resuming ends it.
 step_metric_watch() {
   heading "Step 94 — Metric watchers: spend watched above a value, evaluated as its creator; a paused watcher raises nothing, resumed it does; a snooze in the past refused; the alert names the figure and the value, once per month; a deviation needs earlier months; the controller lists and acknowledges the alert"
-  local q year month cur figure cents value watcher alert tag until
+  local q year month cur figure cents value watcher alert tag until version
   as ben
   say "Ben asks the semantic layer for Maple's spend by currency and fiscal month, as step 71 read it by supplier:"
   q="{\"measures\": [\"spend\"], \"by\": [\"currency\", \"fiscal_year\", \"fiscal_month\"], \"companies\": [\"$CC\"]}"
@@ -12213,8 +12213,9 @@ step_metric_watch() {
   say "He snoozes it until this time tomorrow, $until: it is listed as snoozed, and resuming ends the snooze early:"
   api 200 '"watcher \(.name): \(.status), snoozed until \(.snoozed_until)"' snoozeMetricWatcher -p "id=$watcher" -if-match "$ETAG" -body "{\"until\": \"$until\"}"
   QUIET=1 api 200 '' listMetricWatchers -p snoozed=true
-  expect "listed as snoozed" "$(field "[.items[] | select(.id == \"$watcher\") | .version] | join(\" \")")" "4"
-  api 200 '"watcher \(.name): \(.status), snoozed until \(.snoozed_until // "none")"' resumeMetricWatcher -p "id=$watcher" -if-match '"4"'
+  version=$(field "[.items[] | select(.id == \"$watcher\") | .version] | join(\" \")")
+  expect "listed as snoozed" "$version" "4"
+  api 200 '"watcher \(.name): \(.status), snoozed until \(.snoozed_until // "none")"' resumeMetricWatcher -p "id=$watcher" -if-match "\"$version\""
   expect "resumed, the snooze ended" "$(field '"\(.status) \(.snoozed_until // "none") \(.version)"')" "active none 5"
   as olive
   say "Olive, who holds the same permissions, does not see Ben's watcher: it is his alone."

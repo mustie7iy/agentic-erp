@@ -120,7 +120,11 @@ func (e *Endpoints) GetMetricWatcher(ctx context.Context, params gen.GetMetricWa
 }
 
 // changed answers a watcher after a change with its ETag: removed,
-// paused, snoozed or resumed.
+// paused, snoozed or resumed. The four operations declare the same 200
+// (a MetricWatcher with ETag and Idempotent-Replayed), for which ogen
+// generates one header type named after the first of them
+// alphabetically, pauseMetricWatcher: remove returns the Pause-named
+// type too, and gets its own only if its 200 comes to differ.
 func (e *Endpoints) changed(w Watcher, err error) (*gen.PauseMetricWatcherOKHeaders, error) {
 	if err != nil {
 		return nil, err

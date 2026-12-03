@@ -3382,8 +3382,22 @@
        },
        {
         "s": "T",
+        "t": "fix: a tenant's configured code lists that people name in their work (contact outcomes, rejection reasons) are readable only through the configuration's versions (config.version.read), so a collector or a sales clerk cannot read the valid codes before naming one; give each list a read under the permission of the work that names it",
+        "r": "internal/config/collections.go, sales.go · GET /v1/config-versions (config.version.read) · POST /v1/customer-contacts · ADR-0065 As built T76k · REVIEW.md API-consumer classes",
+        "src": "review:T76k",
+        "c": []
+       },
+       {
+        "s": "T",
+        "t": "fix: the configuration's exported default lists (config.DefaultContactOutcomes, DefaultDifferenceReasons) are package variables that Collections.Outcomes and the difference reasons' read return as they are, so a caller that changed an element would change every tenant's defaults; return a copy or make each default a function",
+        "r": "internal/config/collections.go Outcomes, DefaultContactOutcomes · internal/config/receivables.go DefaultDifferenceReasons · ADR-0065 As built T76k",
+        "src": "review:T76k",
+        "c": []
+       },
+       {
+        "s": "T",
         "t": "later: collection worklist variants: strategies and priorities, promises in instalments, changed or withdrawn, collection groups and the automatic distribution of customers among collectors (after 1 December 2026: depth phase, not to be picked up before)",
-        "r": "docs/design/plan-breadth-week1.md §T76c, Later · docs/design/plan-depth-2.md §coll, Later",
+        "r": "docs/design/plan-breadth-week1.md §T76c, Later · docs/design/plan-depth-2.md §coll, Later · ADR-0065 As built T76k",
         "src": "po:2026-11-10 · design:01 §1.2",
         "c": []
        }
@@ -4336,9 +4350,16 @@
        },
        {
         "s": "T",
-        "t": "later: planning version variants: planning on accounts without a center, top-down distribution and seasonal spreading, planning in quantities and drivers, approval of a version, comparison of two versions across companies, fiscal years or in the group's currency, with actuals in the same read or by an account number range, an export of a comparison, rolling forecasts, plan data loaded from a planning tool (after 1 December 2026: depth phase, not to be picked up before)",
+        "t": "later: planning version variants: planning on accounts without a center, top-down distribution and seasonal spreading, planning in quantities and drivers, approval of a version, comparison of two versions across companies, fiscal years or in the group's currency, with actuals in the same read or by an account number range, an export of a comparison, a comparison's rows carrying the two plan categories' codes, rolling forecasts, plan data loaded from a planning tool (after 1 December 2026: depth phase, not to be picked up before)",
         "r": "docs/design/plan-breadth-week3.md §T93a, Later · ADR-0050 §8 As built T93b",
         "src": "po:2026-11-10 · design:01 §1.2",
+        "c": []
+       },
+       {
+        "s": "T",
+        "t": "fix: plan against actual sums a center's plan lines as sum(amount)::bigint, so a sum an amount cannot hold fails in PostgreSQL and is answered 422 request.invalid_value, as if the request were at fault; sum as numeric and read it with money.ParseDecimal, failing as the server's fault, as the plan comparison's totals do",
+        "r": "internal/controlling/planactual.go (sum(amount)::bigint) · internal/controlling/plancompare.go accountSums · TestPlanComparisonBeyondAnAmount · ADR-0050 §8 As built T93b · ADR-0005",
+        "src": "review:T93b",
         "c": []
        }
       ],

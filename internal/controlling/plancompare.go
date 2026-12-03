@@ -345,12 +345,11 @@ func (q pcQuery) toAPI(l pcLine) (pcRow, error) {
 	default:
 		first, second = *l.first, *l.second
 	}
-	difference, err := money.Diff(second, first)
-	if err != nil {
+	var difference money.Minor
+	var err error
+	if row.amount, row.compare, row.difference, difference, err = q.compared(first, second); err != nil {
 		return pcRow{}, fmt.Errorf("controlling: difference of %s on %s in period %d: %w", l.center, l.account, l.period, err)
 	}
-	row.amount, row.compare = apitypes.Money(first, q.currency, q.exp), apitypes.Money(second, q.currency, q.exp)
-	row.difference = apitypes.Money(difference, q.currency, q.exp)
 	if first != 0 {
 		row.percent.SetTo(gen.Decimal(money.PercentOf(difference, first)))
 	}
@@ -403,7 +402,7 @@ func (q pcQuery) totals(ctx context.Context, tx pgx.Tx) (gen.PlanComparisonTotal
 	for i, a := range accounts {
 		firsts[i], seconds[i] = a.first, a.second
 		out.Accounts[i] = gen.PlanComparisonAccountTotal{AccountID: a.account}
-		if out.Accounts[i].Amount, out.Accounts[i].CompareAmount, out.Accounts[i].Difference, err = q.compared(a.first, a.second); err != nil {
+		if out.Accounts[i].Amount, out.Accounts[i].CompareAmount, out.Accounts[i].Difference, _, err = q.compared(a.first, a.second); err != nil {
 			return gen.PlanComparisonTotals{}, fmt.Errorf("controlling: totals of %s: %w", a.account, err)
 		}
 	}
@@ -415,18 +414,19 @@ func (q pcQuery) totals(ctx context.Context, tx pgx.Tx) (gen.PlanComparisonTotal
 	if err != nil {
 		return gen.PlanComparisonTotals{}, fmt.Errorf("controlling: total of plan %s: %w", q.compare, err)
 	}
-	if out.Amount, out.CompareAmount, out.Difference, err = q.compared(first, second); err != nil {
+	if out.Amount, out.CompareAmount, out.Difference, _, err = q.compared(first, second); err != nil {
 		return gen.PlanComparisonTotals{}, fmt.Errorf("controlling: totals: %w", err)
 	}
 	return out, nil
 }
 
 // compared is two versions' amounts and their difference as the API shows
-// them.
-func (q pcQuery) compared(first, second money.Minor) (a, b, difference gen.Money, err error) {
-	d, err := money.Diff(second, first)
+// them, and the difference itself, which a line's percent is taken of
+// (the totals show none).
+func (q pcQuery) compared(first, second money.Minor) (a, b, difference gen.Money, d money.Minor, err error) {
+	d, err = money.Diff(second, first)
 	if err != nil {
-		return gen.Money{}, gen.Money{}, gen.Money{}, err
+		return gen.Money{}, gen.Money{}, gen.Money{}, 0, err
 	}
-	return apitypes.Money(first, q.currency, q.exp), apitypes.Money(second, q.currency, q.exp), apitypes.Money(d, q.currency, q.exp), nil
+	return apitypes.Money(first, q.currency, q.exp), apitypes.Money(second, q.currency, q.exp), apitypes.Money(d, q.currency, q.exp), d, nil
 }
