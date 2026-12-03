@@ -2692,7 +2692,10 @@ in transit, from memory, for the SAP specialist):
   intercompany receipt's 102 issues its units via transit, back in
   transit by the 643 its receipt took them from (the reversal's lines
   name it, as the receipt's did), to be received again
-  (`TestIntercompanySerials`).
+  (`TestIntercompanySerials`). The database holds it (batch 111S
+  integration): a 102's line via transit names, for each unit, the goods
+  issue the 101 it reverses took that unit out of, else
+  `movement_serial_of_movement`.
 - **History**: `getSerialNumber`'s history names each line's
   `in_transit` and who posted its document (`posted_by`,
   `posted_by_name`, by the identity context's names, as a count names who

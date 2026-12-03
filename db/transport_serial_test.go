@@ -152,6 +152,14 @@ func TestTransitSerialRules(t *testing.T) {
 			return append(s.issued643(), s.ordered(third, "MD3", "101", nil), s.line(third, 1, "1", s.other, false), s.movedFrom(third, 1, s.a1, true, s.second),
 				s.ordered(fourth, "MD4", "102", &third), s.line(fourth, 1, "-1", s.other, false), s.movedFrom(fourth, 1, s.a1, true, id()))
 		}, "movement_serial_of_movement"},
+		{"a 102 naming a unit its reversed 101 did not receive", func(s transitScene) []stmt {
+			fourth, fifth := id(), id()
+			return append(s.received(), s.ordered(s.second, "MD2", "643", nil), s.line(s.second, 1, "-2", s.location, false),
+				s.moved(s.second, 1, s.a1, true), s.moved(s.second, 1, s.a2, true),
+				s.ordered(third, "MD3", "101", nil), s.line(third, 1, "1", s.other, false), s.movedFrom(third, 1, s.a1, true, s.second),
+				s.ordered(fifth, "MD5", "101", nil), s.line(fifth, 1, "1", s.other, false), s.movedFrom(fifth, 1, s.a2, true, s.second),
+				s.ordered(fourth, "MD4", "102", &fifth), s.line(fourth, 1, "-1", s.other, false), s.movedFrom(fourth, 1, s.a1, true, s.second))
+		}, "movement_serial_of_movement"},
 		{"a 102 via transit naming no goods issue", func(s transitScene) []stmt {
 			fourth := id()
 			return append(s.issued643(), s.ordered(third, "MD3", "101", nil), s.line(third, 1, "1", s.other, false), s.movedFrom(third, 1, s.a1, true, s.second),

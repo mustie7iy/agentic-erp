@@ -91,8 +91,8 @@ func downRefused(t *testing.T, down string, tenant uuid.UUID, rows []stmt, want 
 // and batch 109S's of 000545 (batches in transit), 000546 (recount
 // documents) and 000548 and 000547 (a delivery cancelled), and batch
 // 111S's of 000559 (serial numbers in transit) and 000560 (a
-// shortfall's reason) revert what
-// their ups added, so that each up applies again after its down (06
+// shortfall's reason) revert what their ups added, so that each up
+// applies again after its down (06
 // §6.4: a down reverts its up, and TestMigrationsRevertCleanly,
 // reverting the whole chain, would not see one that left its columns
 // behind).
