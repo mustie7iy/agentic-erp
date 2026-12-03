@@ -1310,8 +1310,7 @@ migrated_customers() {
   grep -q "\[warning\] KNA1 $bluenose: held back: reconciliation account 211000 is not a customer reconciliation account of company $CC" "$WORK/migrate.out" ||
     fail "Bluenose Marine was not held back with its reason"
   grep -E '  Customers' "$WORK/migrate.out" | sed 's/^/     /'
-  as ruth
-  say "Ruth reads Maple's customers: active at once, the natural person a person, Laurentian Paper with both roles:"
+  say "Maple's customers: active at once, the natural person a person, Laurentian Paper with both roles:"
   api 200 '.items[] | "customer \(.number) \(.name), \(.kind), \(.roles | join(" and ")), \(.status)"' listBusinessPartners -p role=customer -p page_size=50
   expect "the migrated customers" "$(field '[.items[] | "\(.name) \(.kind) \(.roles | sort | join("+")) \(.status)"] | sort | join(", ")')" \
     "Fundy Retail organization customer active, Hudson Outfitters organization customer active, Laurentian Paper organization customer+supplier active, Élise Tremblay person customer active"
@@ -1322,7 +1321,6 @@ migrated_customers() {
   say "The delta run took the same customers again and changed nothing: no customer created, joined or extended."
   grep -E '^Loaded' "$WORK/delta.out" | sed 's/^/     /'
   if grep -E '^Loaded' "$WORK/delta.out" | grep -q '"customers'; then fail "the delta run loaded customers again"; fi
-  as ada
 }
 
 # migrated_materials is S2o (plan-supply-chain.md §S2o, ADR-0082 As built
