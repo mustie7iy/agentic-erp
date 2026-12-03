@@ -172567,12 +172567,23 @@ func (s *IntercompanyGoodsIssueItemsItem) encodeFields(e *jx.Encoder) {
 			s.BatchNumber.Encode(e)
 		}
 	}
+	{
+		if s.SerialNumbers != nil {
+			e.FieldStart("serial_numbers")
+			e.ArrStart()
+			for _, elem := range s.SerialNumbers {
+				e.Str(elem)
+			}
+			e.ArrEnd()
+		}
+	}
 }
 
-var jsonFieldsNameOfIntercompanyGoodsIssueItemsItem = [3]string{
+var jsonFieldsNameOfIntercompanyGoodsIssueItemsItem = [4]string{
 	0: "po_item_no",
 	1: "storage_location_id",
 	2: "batch_number",
+	3: "serial_numbers",
 }
 
 // Decode decodes IntercompanyGoodsIssueItemsItem from json.
@@ -172617,6 +172628,25 @@ func (s *IntercompanyGoodsIssueItemsItem) Decode(d *jx.Decoder) error {
 				return nil
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"batch_number\"")
+			}
+		case "serial_numbers":
+			if err := func() error {
+				s.SerialNumbers = make([]string, 0)
+				if err := d.Arr(func(d *jx.Decoder) error {
+					var elem string
+					v, err := d.Str()
+					elem = string(v)
+					if err != nil {
+						return err
+					}
+					s.SerialNumbers = append(s.SerialNumbers, elem)
+					return nil
+				}); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"serial_numbers\"")
 			}
 		default:
 			return d.Skip()
@@ -270513,9 +270543,19 @@ func (s *PurchaseOrderItem) encodeFields(e *jx.Encoder) {
 			s.ValuationPriceUnit.Encode(e)
 		}
 	}
+	{
+		if s.SerialNumbersInTransit != nil {
+			e.FieldStart("serial_numbers_in_transit")
+			e.ArrStart()
+			for _, elem := range s.SerialNumbersInTransit {
+				e.Str(elem)
+			}
+			e.ArrEnd()
+		}
+	}
 }
 
-var jsonFieldsNameOfPurchaseOrderItem = [25]string{
+var jsonFieldsNameOfPurchaseOrderItem = [26]string{
 	0:  "item_no",
 	1:  "material_id",
 	2:  "description",
@@ -270541,6 +270581,7 @@ var jsonFieldsNameOfPurchaseOrderItem = [25]string{
 	22: "open_quantity",
 	23: "valuation_price",
 	24: "valuation_price_unit",
+	25: "serial_numbers_in_transit",
 }
 
 // Decode decodes PurchaseOrderItem from json.
@@ -270806,6 +270847,25 @@ func (s *PurchaseOrderItem) Decode(d *jx.Decoder) error {
 				return nil
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"valuation_price_unit\"")
+			}
+		case "serial_numbers_in_transit":
+			if err := func() error {
+				s.SerialNumbersInTransit = make([]string, 0)
+				if err := d.Arr(func(d *jx.Decoder) error {
+					var elem string
+					v, err := d.Str()
+					elem = string(v)
+					if err != nil {
+						return err
+					}
+					s.SerialNumbersInTransit = append(s.SerialNumbersInTransit, elem)
+					return nil
+				}); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"serial_numbers_in_transit\"")
 			}
 		default:
 			return d.Skip()
@@ -315781,6 +315841,10 @@ func (s *SerialNumber) encodeFields(e *jx.Encoder) {
 		e.Bool(s.InStock)
 	}
 	{
+		e.FieldStart("in_transit")
+		e.Bool(s.InTransit)
+	}
+	{
 		if s.PlantID.Set {
 			e.FieldStart("plant_id")
 			s.PlantID.Encode(e)
@@ -315844,24 +315908,25 @@ func (s *SerialNumber) encodeFields(e *jx.Encoder) {
 	}
 }
 
-var jsonFieldsNameOfSerialNumber = [17]string{
+var jsonFieldsNameOfSerialNumber = [18]string{
 	0:  "id",
 	1:  "material_id",
 	2:  "material_number",
 	3:  "material_description",
 	4:  "number",
 	5:  "in_stock",
-	6:  "plant_id",
-	7:  "plant_code",
-	8:  "plant_name",
-	9:  "storage_location_id",
-	10: "storage_location_code",
-	11: "storage_location_name",
-	12: "legal_entity_id",
-	13: "company_code",
-	14: "history",
-	15: "created_at",
-	16: "updated_at",
+	6:  "in_transit",
+	7:  "plant_id",
+	8:  "plant_code",
+	9:  "plant_name",
+	10: "storage_location_id",
+	11: "storage_location_code",
+	12: "storage_location_name",
+	13: "legal_entity_id",
+	14: "company_code",
+	15: "history",
+	16: "created_at",
+	17: "updated_at",
 }
 
 // Decode decodes SerialNumber from json.
@@ -315945,6 +316010,18 @@ func (s *SerialNumber) Decode(d *jx.Decoder) error {
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"in_stock\"")
 			}
+		case "in_transit":
+			requiredBitSet[0] |= 1 << 6
+			if err := func() error {
+				v, err := d.Bool()
+				s.InTransit = bool(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"in_transit\"")
+			}
 		case "plant_id":
 			if err := func() error {
 				s.PlantID.Reset()
@@ -316006,7 +316083,7 @@ func (s *SerialNumber) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"storage_location_name\"")
 			}
 		case "legal_entity_id":
-			requiredBitSet[1] |= 1 << 4
+			requiredBitSet[1] |= 1 << 5
 			if err := func() error {
 				v, err := json.DecodeUUID(d)
 				s.LegalEntityID = v
@@ -316018,7 +316095,7 @@ func (s *SerialNumber) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"legal_entity_id\"")
 			}
 		case "company_code":
-			requiredBitSet[1] |= 1 << 5
+			requiredBitSet[1] |= 1 << 6
 			if err := func() error {
 				v, err := d.Str()
 				s.CompanyCode = string(v)
@@ -316047,7 +316124,7 @@ func (s *SerialNumber) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"history\"")
 			}
 		case "created_at":
-			requiredBitSet[1] |= 1 << 7
+			requiredBitSet[2] |= 1 << 0
 			if err := func() error {
 				v, err := json.DecodeDateTime(d)
 				s.CreatedAt = v
@@ -316059,7 +316136,7 @@ func (s *SerialNumber) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"created_at\"")
 			}
 		case "updated_at":
-			requiredBitSet[2] |= 1 << 0
+			requiredBitSet[2] |= 1 << 1
 			if err := func() error {
 				v, err := json.DecodeDateTime(d)
 				s.UpdatedAt = v
@@ -316080,9 +316157,9 @@ func (s *SerialNumber) Decode(d *jx.Decoder) error {
 	// Validate required fields.
 	var failures []validate.FieldError
 	for i, mask := range [3]uint8{
-		0b00111111,
-		0b10110000,
-		0b00000001,
+		0b01111111,
+		0b01100000,
+		0b00000011,
 	} {
 		if result := (requiredBitSet[i] & mask) ^ mask; result != 0 {
 			// Mask only required fields and check equality to mask using XOR.
@@ -316185,9 +316262,21 @@ func (s *SerialNumberMovement) encodeFields(e *jx.Encoder) {
 		e.FieldStart("storage_location_code")
 		e.Str(s.StorageLocationCode)
 	}
+	{
+		e.FieldStart("in_transit")
+		e.Bool(s.InTransit)
+	}
+	{
+		e.FieldStart("posted_by")
+		json.EncodeUUID(e, s.PostedBy)
+	}
+	{
+		e.FieldStart("posted_by_name")
+		e.Str(s.PostedByName)
+	}
 }
 
-var jsonFieldsNameOfSerialNumberMovement = [12]string{
+var jsonFieldsNameOfSerialNumberMovement = [15]string{
 	0:  "material_document_id",
 	1:  "material_document_number",
 	2:  "fiscal_year",
@@ -316200,6 +316289,9 @@ var jsonFieldsNameOfSerialNumberMovement = [12]string{
 	9:  "plant_code",
 	10: "storage_location_id",
 	11: "storage_location_code",
+	12: "in_transit",
+	13: "posted_by",
+	14: "posted_by_name",
 }
 
 // Decode decodes SerialNumberMovement from json.
@@ -316355,6 +316447,42 @@ func (s *SerialNumberMovement) Decode(d *jx.Decoder) error {
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"storage_location_code\"")
 			}
+		case "in_transit":
+			requiredBitSet[1] |= 1 << 4
+			if err := func() error {
+				v, err := d.Bool()
+				s.InTransit = bool(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"in_transit\"")
+			}
+		case "posted_by":
+			requiredBitSet[1] |= 1 << 5
+			if err := func() error {
+				v, err := json.DecodeUUID(d)
+				s.PostedBy = v
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"posted_by\"")
+			}
+		case "posted_by_name":
+			requiredBitSet[1] |= 1 << 6
+			if err := func() error {
+				v, err := d.Str()
+				s.PostedByName = string(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"posted_by_name\"")
+			}
 		default:
 			return d.Skip()
 		}
@@ -316366,7 +316494,7 @@ func (s *SerialNumberMovement) Decode(d *jx.Decoder) error {
 	var failures []validate.FieldError
 	for i, mask := range [2]uint8{
 		0b11111111,
-		0b00001111,
+		0b01111111,
 	} {
 		if result := (requiredBitSet[i] & mask) ^ mask; result != 0 {
 			// Mask only required fields and check equality to mask using XOR.
@@ -323479,14 +323607,27 @@ func (s *StockTransportGoodsMovementItemsItem) encodeFields(e *jx.Encoder) {
 		e.Int32(s.ItemNo)
 	}
 	{
-		e.FieldStart("batch_number")
-		e.Str(s.BatchNumber)
+		if s.BatchNumber.Set {
+			e.FieldStart("batch_number")
+			s.BatchNumber.Encode(e)
+		}
+	}
+	{
+		if s.SerialNumbers != nil {
+			e.FieldStart("serial_numbers")
+			e.ArrStart()
+			for _, elem := range s.SerialNumbers {
+				e.Str(elem)
+			}
+			e.ArrEnd()
+		}
 	}
 }
 
-var jsonFieldsNameOfStockTransportGoodsMovementItemsItem = [2]string{
+var jsonFieldsNameOfStockTransportGoodsMovementItemsItem = [3]string{
 	0: "item_no",
 	1: "batch_number",
+	2: "serial_numbers",
 }
 
 // Decode decodes StockTransportGoodsMovementItemsItem from json.
@@ -323511,16 +323652,33 @@ func (s *StockTransportGoodsMovementItemsItem) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"item_no\"")
 			}
 		case "batch_number":
-			requiredBitSet[0] |= 1 << 1
 			if err := func() error {
-				v, err := d.Str()
-				s.BatchNumber = string(v)
-				if err != nil {
+				s.BatchNumber.Reset()
+				if err := s.BatchNumber.Decode(d); err != nil {
 					return err
 				}
 				return nil
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"batch_number\"")
+			}
+		case "serial_numbers":
+			if err := func() error {
+				s.SerialNumbers = make([]string, 0)
+				if err := d.Arr(func(d *jx.Decoder) error {
+					var elem string
+					v, err := d.Str()
+					elem = string(v)
+					if err != nil {
+						return err
+					}
+					s.SerialNumbers = append(s.SerialNumbers, elem)
+					return nil
+				}); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"serial_numbers\"")
 			}
 		default:
 			return d.Skip()
@@ -323532,7 +323690,7 @@ func (s *StockTransportGoodsMovementItemsItem) Decode(d *jx.Decoder) error {
 	// Validate required fields.
 	var failures []validate.FieldError
 	for i, mask := range [1]uint8{
-		0b00000011,
+		0b00000001,
 	} {
 		if result := (requiredBitSet[i] & mask) ^ mask; result != 0 {
 			// Mask only required fields and check equality to mask using XOR.

@@ -59,8 +59,10 @@ func (s serialScene) received() []stmt {
 // a receipt only when it is in no stock (so it is in stock at most
 // once), an issue only from where it is; a movement of a serial-managed
 // stock row names one serial number per unit at commit, and any other
-// movement none, also when a serial number is added to a line later; the application changes neither where a serial number
-// is nor a stock row's serial number profile.
+// movement none, also when a serial number is added to a line later,
+// in transit too (000549, TestTransitSerialRules); the application
+// changes neither where a serial number is nor a stock row's serial
+// number profile.
 func TestSerialRules(t *testing.T) {
 	need(t)
 	cases := []struct {
@@ -106,13 +108,14 @@ func TestSerialRules(t *testing.T) {
 				step(`INSERT INTO inventory.movement_serial (tenant_id, material_document_id, line_no, serial_id, material_id) VALUES ($1, $2, 2, $3, $3)`,
 					s.tenant, s.doc, other))
 		}, "movement_serial_of_movement"},
-		{"a serial number in transit", func(s serialScene) []stmt {
-			return append(s.received(), step(`INSERT INTO inventory.transit_stock (tenant_id, id, legal_entity_id, material_id, plant_id,
-				storage_location_id) VALUES ($1, $2, $3, $4, $5, $6)`, s.tenant, id(), s.company, s.material, s.plant, s.location),
+		{"a serial number in transit of a stock not serial-managed", func(s serialScene) []stmt {
+			return append(s.received(), s.moveAt(2, "-1", s.location), s.moves(2, s.a1), step(`INSERT INTO inventory.transit_stock (tenant_id, id,
+				legal_entity_id, material_id, plant_id, storage_location_id) VALUES ($1, $2, $3, $4, $5, $6)`, s.tenant, id(), s.company, s.material, s.plant,
+				s.location),
 				step(`INSERT INTO inventory.movement (tenant_id, material_document_id, line_no, item_no, material_id, plant_id, storage_location_id,
-				quantity, entry_quantity, entry_uom_code, in_transit) VALUES ($1, $2, 2, 1, $3, $4, $5, 1, 1, 'EA', true)`,
-					s.tenant, s.doc, s.material, s.plant, s.location), s.moves(2, s.a1))
-		}, "movement_serial_of_movement"},
+				quantity, entry_quantity, entry_uom_code, in_transit) VALUES ($1, $2, 3, 1, $3, $4, $5, 1, 1, 'EA', true)`,
+					s.tenant, s.doc, s.material, s.plant, s.location), s.moves(3, s.a1))
+		}, "movement_serials"},
 		{"a serial-managed material in transit", func(s serialScene) []stmt {
 			return []stmt{s.valuation(), s.document(s.doc, "MD1", "561", nil), step(`INSERT INTO inventory.transit_stock (tenant_id, id, legal_entity_id,
 				material_id, plant_id, storage_location_id, serial_managed) VALUES ($1, $2, $3, $4, $5, $6, true)`,

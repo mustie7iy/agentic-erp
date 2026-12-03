@@ -2613,6 +2613,116 @@ memory, for the SAP specialist):
   their batches (with the reversals themselves, S2h/S2i Later), serial
   numbers in stock transport orders, batch determination (FEFO).
 
+### S2g3: serial numbers in stock transport orders (2026-12-02)
+
+One item of the tracker's "later: serial number variants" (plan-supply-chain
+§S2g, S2g3; migration 000549), the same slice as S2f4 for serial-managed
+materials, file by file. Decided by default, for the product owner's
+review (SAP's 351, 101 and 643 with serial numbers and a serial number
+in transit, from memory, for the SAP specialist):
+
+- **Found first**: a serial number's status is where it is in stock
+  (`inventory.serial`: a plant's storage location, or none) and its
+  history is `inventory.movement_serial`; receipts (501, 561, a purchase
+  order's 101, a customer's 653), issues (201, 551, a delivery's 601, a
+  return's 122), transfers (311, 301) and their reversals move it. A
+  stock transport order and its goods issue refused a serial-managed
+  material (`carriesSerials` excluded them, `inventory.serial_not_supported`),
+  an intercompany order its stock item (`procurement.invalid_stock_item`),
+  and the database refused a serial number on a line in transit. A
+  material may be both batch-managed and serial-managed (As built S2g):
+  its stock transport order names both, each rule on its own
+  (`TestStockTransportBatchAndSerial`).
+- **Where the serial numbers are named**: at the goods issue and the goods
+  receipt, as S2f4 names the batch: `serial_numbers` beside `batch_number`
+  on the entries of the optional body of `:postGoodsIssue` and
+  `:postGoodsReceipt` (`batch_number` no longer required there: an entry
+  names a batch, serial numbers or both; additive), and on the 643's
+  items. The order is created without them, in whole units of the base
+  unit (422 `inventory.serial_quantity` at creation, `trackedLater`). The
+  same entry rules hold (each item once and only the order's, 422
+  `procurement.stock_transport_batch_item`: one list of entries, one
+  rule, so one code). Inventory checks the units as any issue's: one per
+  unit (`inventory.serial_required`), each once (`inventory.serial_repeated`),
+  each in stock at the supplying location (409 `inventory.serial_not_in_stock`).
+- **In transit**: a unit issued by a 351 (its line in transit names it) or
+  a 643 (its line issues it via transit, `movement_serial.via_transit`)
+  is in transit (`inventory.serial.in_transit`): in no stock, at neither
+  plant (`plant_id` empty, `serial_transit_in_no_stock`). The 351 keeps
+  the receiving location on its line in transit; the serial number itself
+  holds no location while in transit, so the within-company and the
+  intercompany cases are one state. It is in transit by the goods issue
+  that put it there (`inventory.serial.transit_document_id`, review round
+  1): a line taking it out of transit names that goods issue
+  (`movement_serial.transit_document_id`; the 101's line in transit the
+  order's 351, an intercompany receipt the order's 643), refused for any
+  other (`serial_from_transit`), so a unit an intercompany order received
+  and a later stock transport order put in transit again is taken in by
+  that order's receipt alone. No movement but the one taking it out
+  of transit moves it: a receipt elsewhere is refused (409
+  `inventory.serial_in_transit`, database `serial_held_in_transit`), an
+  issue too (the posting answers `inventory.serial_in_transit`; the
+  database's `serial_issued_from_stock`).
+- **The receipt**: within a company the 101's line in transit takes the
+  units out of transit and its line at the receiving location takes them
+  in; the receipt receives the whole order, so it names exactly the units
+  issued (count equal to the quantity, each issued). Between companies the
+  receiving company's purchase order receipt takes them out of transit via
+  transit (`OrderItem.FromTransit` for an intercompany order's items); it
+  may be partial and names which units. That a receipt names units its
+  goods issue put in transit and no receipt took out yet is procurement's
+  check, which knows the order (422 `procurement.serial_not_issued` naming
+  `items[j].serial_numbers[i]`, its detail the units still in transit;
+  inventory's `SerialsInTransit`, read as `IssuedBatches` is); inventory
+  refuses taking out of transit a unit not in transit by the goods issue
+  the receipt names (409 `inventory.serial_not_in_transit`, database
+  `serial_from_transit`).
+- **What the receiving company reads**: the supplying company's goods
+  issue and serial numbers are not the receiving company's to read
+  (`getMaterialDocument`, `listSerialNumbers` by company), yet its receipt
+  names the units. The intercompany order's items show them
+  (`serial_numbers_in_transit`, derived from `SerialsInTransit` on every
+  read of an issued intercompany order, as its supplying plant's names
+  are), shrinking as receipts take them in (review round 1). The
+  transit refusals' details name no read the receiving caller may not
+  make.
+- **Reversals**: the 351, the transport 101 and the 643 are not reversed
+  yet (409 `inventory.reverse_stock_transport`; S2h/S2i Later), so a
+  reversal giving the units back applies to the one that exists: the
+  intercompany receipt's 102 issues its units via transit, back in
+  transit by the 643 its receipt took them from (the reversal's lines
+  name it, as the receipt's did), to be received again
+  (`TestIntercompanySerials`).
+- **History**: `getSerialNumber`'s history names each line's
+  `in_transit` and who posted its document (`posted_by`,
+  `posted_by_name`, by the identity context's names, as a count names who
+  counted): the transfer reads 351 issued at the supplying store, 351
+  received in transit to the receiving store, 101 issued in transit, 101
+  received there. `listSerialNumbers` and the serial number show
+  `in_transit` and filter by it.
+- **Locks**: unchanged: the serial numbers are written and locked after
+  the stock and batch rows, in (material, number) order, as every posting
+  locks them; the receipt's order row lock comes first, as before.
+- **Valuation unchanged**: a serial number carries no value (no amount on
+  `inventory.serial` or `inventory.movement_serial`, no valuation per
+  serial number anywhere); the 351, 101 and 643 value and post as before.
+- **People and agents**: the operations are the existing ones under the
+  same permissions, human-only (`x-agent: false`); the agents that list
+  them in their never lists (count, demand, close agents) keep them; no
+  operation is new, so no list changes.
+- `TestTransitSerialRules`, `TestTransitSerialDown` (db),
+  `TestStockTransportSerials`, `TestStockTransportBatchAndSerial`,
+  `TestIntercompanySerials` (with a receiving-company clerk),
+  `TestSerialsOfAnotherTransit`, `TestTransportSerialDatabaseFailures`
+  (inventory). Walkthrough step 151 (`step_serial_numbers`,
+  `serial_transport`): the gauge PG-1001 goes from Toronto's main store
+  to Montreal, a goods issue naming PG-1002 refused, in transit and a
+  receipt of it in Toronto refused, a goods receipt naming PG-1002
+  refused, received in Montreal; its history with who posted each.
+- **Later**: the reversals of either side of either order (with the
+  reversals themselves), serial numbers in counts, the SAP stock
+  take-over, a WMS-reported receipt or issue, serial number profiles.
+
 ### S2g (2026-11-21)
 
 - Migration 000435 (03 §3.35, S2g): `materials.material.serial_managed`,

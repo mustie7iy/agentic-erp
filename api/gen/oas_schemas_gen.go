@@ -68010,6 +68010,13 @@ type IntercompanyGoodsIssueItemsItem struct {
 	// The batch of a batch-managed material it issues from, by its number
 	// (`GET /v1/batch-stock?material_id=`; ADR-0082 As built S2f4); absent for another material.
 	BatchNumber OptString `json:"batch_number"`
+	// The serial number of each unit of a serial-managed material it issues (ADR-0082 As built S2g3), one
+	// for each unit of the base unit (422 `inventory.serial_required`), each once (422
+	// `inventory.serial_repeated`) and in stock at the storage location (409
+	// `inventory.serial_not_in_stock`; `GET /v1/serial-numbers?material_id=`); they are then in transit
+	// until the receiving company's goods receipt names them; absent for another material (422
+	// `inventory.serial_not_allowed`).
+	SerialNumbers []string `json:"serial_numbers"`
 }
 
 // GetPoItemNo returns the value of PoItemNo.
@@ -68027,6 +68034,11 @@ func (s *IntercompanyGoodsIssueItemsItem) GetBatchNumber() OptString {
 	return s.BatchNumber
 }
 
+// GetSerialNumbers returns the value of SerialNumbers.
+func (s *IntercompanyGoodsIssueItemsItem) GetSerialNumbers() []string {
+	return s.SerialNumbers
+}
+
 // SetPoItemNo sets the value of PoItemNo.
 func (s *IntercompanyGoodsIssueItemsItem) SetPoItemNo(val int32) {
 	s.PoItemNo = val
@@ -68040,6 +68052,11 @@ func (s *IntercompanyGoodsIssueItemsItem) SetStorageLocationID(val uuid.UUID) {
 // SetBatchNumber sets the value of BatchNumber.
 func (s *IntercompanyGoodsIssueItemsItem) SetBatchNumber(val OptString) {
 	s.BatchNumber = val
+}
+
+// SetSerialNumbers sets the value of SerialNumbers.
+func (s *IntercompanyGoodsIssueItemsItem) SetSerialNumbers(val []string) {
+	s.SerialNumbers = val
 }
 
 // Merged schema.
@@ -111840,6 +111857,14 @@ type PurchaseOrderItem struct {
 	ValuationPrice OptMoney `json:"valuation_price"`
 	// Quantity the valuation price refers to; set with `valuation_price`.
 	ValuationPriceUnit OptInt32 `json:"valuation_price_unit"`
+	// Derived (ADR-0082 As built S2g3): of an issued intercompany stock transport order's item of a
+	// serial-managed material, the serial numbers its goods issue (643, `issue_document_id`) put in
+	// transit that no goods receipt has taken in yet, sorted by number: the units the receiving company's
+	// next goods receipt names (`postGoodsReceipt`; 422 `procurement.serial_not_issued` for another). The
+	// receiving company reads them here, as it may not read the supplying company's goods issue or serial
+	// numbers. Absent on any other item and once every unit is received; on an order's read only, not on
+	// an order change's items.
+	SerialNumbersInTransit []string `json:"serial_numbers_in_transit"`
 }
 
 // GetItemNo returns the value of ItemNo.
@@ -111967,6 +111992,11 @@ func (s *PurchaseOrderItem) GetValuationPriceUnit() OptInt32 {
 	return s.ValuationPriceUnit
 }
 
+// GetSerialNumbersInTransit returns the value of SerialNumbersInTransit.
+func (s *PurchaseOrderItem) GetSerialNumbersInTransit() []string {
+	return s.SerialNumbersInTransit
+}
+
 // SetItemNo sets the value of ItemNo.
 func (s *PurchaseOrderItem) SetItemNo(val OptInt32) {
 	s.ItemNo = val
@@ -112090,6 +112120,11 @@ func (s *PurchaseOrderItem) SetValuationPrice(val OptMoney) {
 // SetValuationPriceUnit sets the value of ValuationPriceUnit.
 func (s *PurchaseOrderItem) SetValuationPriceUnit(val OptInt32) {
 	s.ValuationPriceUnit = val
+}
+
+// SetSerialNumbersInTransit sets the value of SerialNumbersInTransit.
+func (s *PurchaseOrderItem) SetSerialNumbersInTransit(val []string) {
+	s.SerialNumbersInTransit = val
 }
 
 // One page of purchase orders.
@@ -129608,8 +129643,8 @@ type SendOutgoingEInvoiceUnprocessableEntity Problem
 func (*SendOutgoingEInvoiceUnprocessableEntity) sendOutgoingEInvoiceRes() {}
 
 // A serial number of a serial-managed material (SAP's serial number master, from memory): where the
-// unit is in stock now, at most at one storage location, or that it is in none (issued, scrapped).
-// Only goods movements change it.
+// unit is in stock now, at most at one storage location, that it is in transit between plants or
+// companies (S2g3), or that it is in none (issued, scrapped). Only goods movements change it.
 // Ref: #/components/schemas/SerialNumber
 type SerialNumber struct {
 	// The serial number's id.
@@ -129624,6 +129659,11 @@ type SerialNumber struct {
 	Number string `json:"number"`
 	// Whether the unit is in stock now, at the plant and storage location given.
 	InStock bool `json:"in_stock"`
+	// Whether the unit is in transit (ADR-0082 As built S2g3): issued by a stock transport order's goods
+	// issue (351) or an intercompany one's (643) and not yet received by its goods receipt, so in no stock
+	// (`in_stock` false) and moved by no other goods movement; the history's last goods issue names the
+	// order (`reference` on the material document).
+	InTransit bool `json:"in_transit"`
 	// The plant it is in stock at; absent when it is in no stock.
 	PlantID OptUUID `json:"plant_id"`
 	// The plant's code; absent with it.
@@ -129677,6 +129717,11 @@ func (s *SerialNumber) GetNumber() string {
 // GetInStock returns the value of InStock.
 func (s *SerialNumber) GetInStock() bool {
 	return s.InStock
+}
+
+// GetInTransit returns the value of InTransit.
+func (s *SerialNumber) GetInTransit() bool {
+	return s.InTransit
 }
 
 // GetPlantID returns the value of PlantID.
@@ -129764,6 +129809,11 @@ func (s *SerialNumber) SetInStock(val bool) {
 	s.InStock = val
 }
 
+// SetInTransit sets the value of InTransit.
+func (s *SerialNumber) SetInTransit(val bool) {
+	s.InTransit = val
+}
+
 // SetPlantID sets the value of PlantID.
 func (s *SerialNumber) SetPlantID(val OptUUID) {
 	s.PlantID = val
@@ -129848,7 +129898,8 @@ func (s *SerialNumberHeaders) SetResponse(val SerialNumber) {
 func (*SerialNumberHeaders) getSerialNumberRes() {}
 
 // A goods movement of a serial number: the material document line that received the unit at a storage
-// location or issued it from one.
+// location or issued it from one, or, a line in transit (S2g3), put it in transit to one or took it
+// out of transit there; and who posted it.
 // Ref: #/components/schemas/SerialNumberMovement
 type SerialNumberMovement struct {
 	// The material document (`GET /v1/material-documents/{id}`).
@@ -129877,6 +129928,15 @@ type SerialNumberMovement struct {
 	StorageLocationID uuid.UUID `json:"storage_location_id"`
 	// The storage location's code.
 	StorageLocationCode string `json:"storage_location_code"`
+	// Whether the line is in transit to its plant and storage location (ADR-0082 As built S2g3):
+	// `received`, a stock transport order's goods issue (351) put the unit in transit; `issued`, its goods
+	// receipt (101) took it out of transit. An intercompany goods issue (643) `issued` the unit at its
+	// location into transit, and the receiving company's goods receipt (101) `received` it from there.
+	InTransit bool `json:"in_transit"`
+	// Who posted the material document.
+	PostedBy uuid.UUID `json:"posted_by"`
+	// Their name, as the identity context gives it now.
+	PostedByName string `json:"posted_by_name"`
 }
 
 // GetMaterialDocumentID returns the value of MaterialDocumentID.
@@ -129939,6 +129999,21 @@ func (s *SerialNumberMovement) GetStorageLocationCode() string {
 	return s.StorageLocationCode
 }
 
+// GetInTransit returns the value of InTransit.
+func (s *SerialNumberMovement) GetInTransit() bool {
+	return s.InTransit
+}
+
+// GetPostedBy returns the value of PostedBy.
+func (s *SerialNumberMovement) GetPostedBy() uuid.UUID {
+	return s.PostedBy
+}
+
+// GetPostedByName returns the value of PostedByName.
+func (s *SerialNumberMovement) GetPostedByName() string {
+	return s.PostedByName
+}
+
 // SetMaterialDocumentID sets the value of MaterialDocumentID.
 func (s *SerialNumberMovement) SetMaterialDocumentID(val uuid.UUID) {
 	s.MaterialDocumentID = val
@@ -129997,6 +130072,21 @@ func (s *SerialNumberMovement) SetStorageLocationID(val uuid.UUID) {
 // SetStorageLocationCode sets the value of StorageLocationCode.
 func (s *SerialNumberMovement) SetStorageLocationCode(val string) {
 	s.StorageLocationCode = val
+}
+
+// SetInTransit sets the value of InTransit.
+func (s *SerialNumberMovement) SetInTransit(val bool) {
+	s.InTransit = val
+}
+
+// SetPostedBy sets the value of PostedBy.
+func (s *SerialNumberMovement) SetPostedBy(val uuid.UUID) {
+	s.PostedBy = val
+}
+
+// SetPostedByName sets the value of PostedByName.
+func (s *SerialNumberMovement) SetPostedByName(val string) {
+	s.PostedByName = val
 }
 
 // One page of serial numbers.
@@ -132921,12 +133011,13 @@ func (s *StockPage) SetNextPageToken(val OptString) {
 
 func (*StockPage) listStockRes() {}
 
-// The batches a stock transport order's goods issue or goods receipt moves (ADR-0082 As built S2f4):
-// for each item of a batch-managed material, its batch by number, each item once; an order without
+// The batches and serial numbers a stock transport order's goods issue or goods receipt moves
+// (ADR-0082 As built S2f4, S2g3): for each item of a batch-managed material its batch by number, for
+// each of a serial-managed material the serial number of each unit, each item once; an order without
 // such an item needs no body.
 // Ref: #/components/schemas/StockTransportGoodsMovement
 type StockTransportGoodsMovement struct {
-	// The order's items of batch-managed materials, each once.
+	// The order's items of batch-managed or serial-managed materials, each once.
 	Items []StockTransportGoodsMovementItemsItem `json:"items"`
 }
 
@@ -132945,7 +133036,16 @@ type StockTransportGoodsMovementItemsItem struct {
 	ItemNo int32 `json:"item_no"`
 	// The batch it moves, by its number (`GET /v1/batch-stock?material_id=`): at the goods issue one at
 	// the supplying storage location, at the goods receipt the one its goods issue put in transit.
-	BatchNumber string `json:"batch_number"`
+	// Required for a batch-managed material (422 `inventory.batch_required`), absent for another (422
+	// `inventory.batch_not_allowed`).
+	BatchNumber OptString `json:"batch_number"`
+	// The serial number of each unit it moves, of a serial-managed material (ADR-0082 As built S2g3;
+	// `GET /v1/serial-numbers?material_id=`): one for each unit of the base unit (422
+	// `inventory.serial_required`), each once (422 `inventory.serial_repeated`); at the goods issue each
+	// in stock at the supplying storage location (409 `inventory.serial_not_in_stock`,
+	// `inventory.serial_in_transit`), at the goods receipt each one its goods issue put in transit (422
+	// `procurement.serial_not_issued`). Absent for another material (422 `inventory.serial_not_allowed`).
+	SerialNumbers []string `json:"serial_numbers"`
 }
 
 // GetItemNo returns the value of ItemNo.
@@ -132954,8 +133054,13 @@ func (s *StockTransportGoodsMovementItemsItem) GetItemNo() int32 {
 }
 
 // GetBatchNumber returns the value of BatchNumber.
-func (s *StockTransportGoodsMovementItemsItem) GetBatchNumber() string {
+func (s *StockTransportGoodsMovementItemsItem) GetBatchNumber() OptString {
 	return s.BatchNumber
+}
+
+// GetSerialNumbers returns the value of SerialNumbers.
+func (s *StockTransportGoodsMovementItemsItem) GetSerialNumbers() []string {
+	return s.SerialNumbers
 }
 
 // SetItemNo sets the value of ItemNo.
@@ -132964,8 +133069,13 @@ func (s *StockTransportGoodsMovementItemsItem) SetItemNo(val int32) {
 }
 
 // SetBatchNumber sets the value of BatchNumber.
-func (s *StockTransportGoodsMovementItemsItem) SetBatchNumber(val string) {
+func (s *StockTransportGoodsMovementItemsItem) SetBatchNumber(val OptString) {
 	s.BatchNumber = val
+}
+
+// SetSerialNumbers sets the value of SerialNumbers.
+func (s *StockTransportGoodsMovementItemsItem) SetSerialNumbers(val []string) {
+	s.SerialNumbers = val
 }
 
 // A stock transport order within a company (SAP's purchasing document type UB, from memory): materials

@@ -125369,6 +125369,9 @@ type ListSerialNumbersParams struct {
 	StorageLocationID OptUUID `json:",omitempty,omitzero"`
 	// Only the serial numbers in stock (`true`) or in none (`false`).
 	InStock OptBool `json:",omitempty,omitzero"`
+	// Only the serial numbers in transit by a stock transport order's goods issue (`true`, ADR-0082 As
+	// built S2g3) or not (`false`).
+	InTransit OptBool `json:",omitempty,omitzero"`
 	// Maximum number of items to return. Defaults to 50, maximum 500.
 	PageSize OptInt32 `json:",omitempty,omitzero"`
 	// Opaque cursor from `next_page_token` of the previous page. Tokens are signed and encode the sort
@@ -125423,6 +125426,15 @@ func unpackListSerialNumbersParams(packed middleware.Parameters) (params ListSer
 		}
 		if v, ok := packed[key]; ok {
 			params.InStock = v.(OptBool)
+		}
+	}
+	{
+		key := middleware.ParameterKey{
+			Name: "in_transit",
+			In:   "query",
+		}
+		if v, ok := packed[key]; ok {
+			params.InTransit = v.(OptBool)
 		}
 	}
 	{
@@ -125685,6 +125697,47 @@ func decodeListSerialNumbersParams(args [0]string, argsEscaped bool, r *http.Req
 	}(); err != nil {
 		return params, &ogenerrors.DecodeParamError{
 			Name: "in_stock",
+			In:   "query",
+			Err:  err,
+		}
+	}
+	// Decode query: in_transit.
+	if err := func() error {
+		cfg := uri.QueryParameterDecodingConfig{
+			Name:    "in_transit",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.HasParam(cfg); err == nil {
+			if err := q.DecodeParam(cfg, func(d uri.Decoder) error {
+				var paramsDotInTransitVal bool
+				if err := func() error {
+					val, err := d.DecodeValue()
+					if err != nil {
+						return err
+					}
+
+					c, err := conv.ToBool(val)
+					if err != nil {
+						return err
+					}
+
+					paramsDotInTransitVal = c
+					return nil
+				}(); err != nil {
+					return err
+				}
+				params.InTransit.SetTo(paramsDotInTransitVal)
+				return nil
+			}); err != nil {
+				return err
+			}
+		}
+		return nil
+	}(); err != nil {
+		return params, &ogenerrors.DecodeParamError{
+			Name: "in_transit",
 			In:   "query",
 			Err:  err,
 		}

@@ -4028,8 +4028,8 @@ func (UnimplementedHandler) CreateStatisticalKeyFigurePosting(ctx context.Contex
 // `config.no_number_range`). Audited. A retry with the same `Idempotency-Key` answers the order
 // created. Human-only (`x-agent: false`). A batch-managed material is ordered without a batch: its
 // goods issue names the batch each item leaves from (ADR-0082 As built S2f4); a serial-managed
-// material is refused (422 `inventory.serial_not_supported`): stock in transit holds no serial numbers
-// yet (S2g).
+// material is ordered in whole units of its base unit (422 `inventory.serial_quantity`) without serial
+// numbers: its goods issue names them (ADR-0082 As built S2g3).
 //
 // POST /v1/stock-transport-orders
 func (UnimplementedHandler) CreateStockTransportOrder(ctx context.Context, req *StockTransportOrderCreate, params CreateStockTransportOrderParams) (r CreateStockTransportOrderRes, _ error) {
@@ -7260,8 +7260,10 @@ func (UnimplementedHandler) GetSegment(ctx context.Context, params GetSegmentPar
 // One serial number (ADR-0082 As built S2g; SAP IQ03's serial number history, from memory): its
 // material by number and description, where it is in stock now or that it is in none, and its history,
 // every goods movement that moved it in a company the caller may act in, in the order they were
-// posted, each naming its material document, movement type, location and whether it received or issued
-// the unit. One whose last movement was in another company is not found.
+// posted, each naming its material document, movement type, location, whether it received or issued
+// the unit, whether the line was in transit and who posted it (S2g3: a stock transport order's goods
+// issue issues it and receives it in transit, its goods receipt issues it from transit and receives it
+// at the receiving location). One whose last movement was in another company is not found.
 //
 // GET /v1/serial-numbers/{id}
 func (UnimplementedHandler) GetSerialNumber(ctx context.Context, params GetSerialNumberParams) (r GetSerialNumberRes, _ error) {
@@ -9847,10 +9849,10 @@ func (UnimplementedHandler) ListSegments(ctx context.Context, params ListSegment
 //
 // The serial numbers of serial-managed materials (ADR-0082 As built S2g; SAP IQ09, from memory) whose
 // last goods movement was in a company the caller may act in, each as `getSerialNumber` gives it
-// without its history: where it is in stock now, or that it is in none. A serial number is created by
-// the first receipt that names it and is in stock at most once. Filtered by material, number, plant,
-// storage location and whether it is in stock; in the order they were first received. Sortable by:
-// `created_at`.
+// without its history: where it is in stock now, that it is in transit (S2g3), or that it is in none.
+// A serial number is created by the first receipt that names it and is in stock at most once. Filtered
+// by material, number, plant, storage location, whether it is in stock and whether it is in transit;
+// in the order they were first received. Sortable by: `created_at`.
 //
 // GET /v1/serial-numbers
 func (UnimplementedHandler) ListSerialNumbers(ctx context.Context, params ListSerialNumbersParams) (r ListSerialNumbersRes, _ error) {
@@ -10691,26 +10693,29 @@ func (UnimplementedHandler) PostExpenseReport(ctx context.Context, req OptExpens
 //
 // Posts a goods receipt (101) against released purchase order items (an intercompany stock transport
 // order's item of a batch-managed material receives the batch its goods issue issued, 422
-// `procurement.batch_not_issued` naming it; ADR-0082 As built S2f4), or a return to the supplier (122,
-// with `reason`) of goods received on released or closed orders: never more than was received (409
-// `procurement.return_exceeds_receipts`). A return posts Dr GR/IR / Cr the order item's account at the
-// item's valuation price on orders valued `gr_ir` (event `GoodsReturned`). Insert-only; corrections
-// are reversals. A stock item of a batch-managed material names its batch (`batch`, ADR-0082 As built
-// S2f1; 422 `inventory.batch_required`): one of the material's by its number, or a new one, which the
-// receipt creates (SAP MIGO, from memory) with the manufacture date and the optional expiry date given
-// (422 `inventory.batch_manufacture_date_required` without one; `inventory.batch_dates` when it
-// expires before it was made), audited as `createBatch` is; dates given for an existing batch are its
-// own (422 `inventory.batch_dates_differ`: a batch's dates do not change). A stock item of a
-// serial-managed material names the serial number of each unit it receives (`serial_numbers`, S2g1;
-// 422 `inventory.serial_required`, `inventory.serial_quantity`, `inventory.serial_repeated`), none in
-// stock already (409 `inventory.serial_in_stock`), each created by the receipt as a `501`'s are.
-// Another material's item names neither (422 `inventory.batch_not_allowed`,
-// `inventory.serial_not_allowed`), and an item that is no stock item neither (422
-// `procurement.not_stock_item`). The receipt's items name the batch by id and number and the serial
-// numbers, and its reversal (`reverseGoodsReceipt`) takes them out of the batch's stock and out of
-// stock again. A return of a stock item (S1e2, ADR-0082 As built S1e2) takes its goods out of the
-// order item's storage location (material document 122) at the value the stock holds them at, as the
-// receipt's reversal does, its GR/IR debit at the order price and the difference on the valuation
+// `procurement.batch_not_issued` naming it; ADR-0082 As built S2f4; one of a serial-managed material
+// names serial numbers its goods issue put in transit, 422 `procurement.serial_not_issued` naming one,
+// each still in transit, 409 `inventory.serial_not_in_transit`, and takes them out of transit into
+// stock, a partial receipt naming which; its reversal puts them back in transit; S2g3), or a return to
+// the supplier (122, with `reason`) of goods received on released or closed orders: never more than
+// was received (409 `procurement.return_exceeds_receipts`). A return posts Dr GR/IR / Cr the order
+// item's account at the item's valuation price on orders valued `gr_ir` (event `GoodsReturned`).
+// Insert-only; corrections are reversals. A stock item of a batch-managed material names its batch
+// (`batch`, ADR-0082 As built S2f1; 422 `inventory.batch_required`): one of the material's by its
+// number, or a new one, which the receipt creates (SAP MIGO, from memory) with the manufacture date
+// and the optional expiry date given (422 `inventory.batch_manufacture_date_required` without one;
+// `inventory.batch_dates` when it expires before it was made), audited as `createBatch` is; dates
+// given for an existing batch are its own (422 `inventory.batch_dates_differ`: a batch's dates do not
+// change). A stock item of a serial-managed material names the serial number of each unit it receives
+// (`serial_numbers`, S2g1; 422 `inventory.serial_required`, `inventory.serial_quantity`,
+// `inventory.serial_repeated`), none in stock already (409 `inventory.serial_in_stock`), each created
+// by the receipt as a `501`'s are. Another material's item names neither (422
+// `inventory.batch_not_allowed`, `inventory.serial_not_allowed`), and an item that is no stock item
+// neither (422 `procurement.not_stock_item`). The receipt's items name the batch by id and number and
+// the serial numbers, and its reversal (`reverseGoodsReceipt`) takes them out of the batch's stock and
+// out of stock again. A return of a stock item (S1e2, ADR-0082 As built S1e2) takes its goods out of
+// the order item's storage location (material document 122) at the value the stock holds them at, as
+// the receipt's reversal does, its GR/IR debit at the order price and the difference on the valuation
 // class's price difference account; it names the batch it gives back by number alone (422
 // `procurement.return_batch_dates` with dates) and the serial numbers of the units, in stock there
 // (409 `inventory.serial_not_in_stock`); it is refused beyond what is in stock (409
@@ -10757,15 +10762,21 @@ func (UnimplementedHandler) PostGoodsReceipt(ctx context.Context, req *GoodsRece
 // for one, 422 `inventory.batch_required`), its stock there enough (409
 // `inventory.insufficient_stock`) and, where the supplying company checks batch expiry, not expired
 // before the posting's day (422 `inventory.batch_expired`); the receiving company's goods receipt
-// names the same batch (422 `procurement.batch_not_issued`). The issue takes the stock's value as an
-// issue does and posts it in one WA journal entry of the supplying company, Dr the valuation class's
-// cost of goods sold account, Cr its stock account (422 `inventory.no_inventory_account`; the ledger's
-// refusals, such as 422 `ledger.period_not_open`). The goods are then in neither company's stock until
-// the receiving company posts their goods receipt against the order (`postGoodsReceipt`, at the order
-// price against GR/IR, at most what was issued). The caller acts in both companies: the order's (404
-// otherwise) and the supplying plant's (422 `inventory.plant_invalid`). Audited; the stock moves are
-// published as MaterialDocumentPosted. A retry with the same `Idempotency-Key` answers the order as it
-// left it. Human-only (`x-agent: false`).
+// names the same batch (422 `procurement.batch_not_issued`). An item of a serial-managed material
+// names the serial number of each unit (`serial_numbers`, ADR-0082 As built S2g3; 422
+// `inventory.serial_required`, `inventory.serial_repeated`, `inventory.serial_not_allowed`), each in
+// stock at the storage location (409 `inventory.serial_not_in_stock`, `inventory.serial_in_transit`);
+// the units are then in transit, in neither company's stock and moved by no goods movement but the
+// receiving company's goods receipt of the order, which names them (422
+// `procurement.serial_not_issued`). The issue takes the stock's value as an issue does and posts it in
+// one WA journal entry of the supplying company, Dr the valuation class's cost of goods sold account,
+// Cr its stock account (422 `inventory.no_inventory_account`; the ledger's refusals, such as 422
+// `ledger.period_not_open`). The goods are then in neither company's stock until the receiving company
+// posts their goods receipt against the order (`postGoodsReceipt`, at the order price against GR/IR,
+// at most what was issued). The caller acts in both companies: the order's (404 otherwise) and the
+// supplying plant's (422 `inventory.plant_invalid`). Audited; the stock moves are published as
+// MaterialDocumentPosted. A retry with the same `Idempotency-Key` answers the order as it left it.
+// Human-only (`x-agent: false`).
 //
 // POST /v1/purchase-orders/{id}:postIntercompanyGoodsIssue
 func (UnimplementedHandler) PostIntercompanyGoodsIssue(ctx context.Context, req *IntercompanyGoodsIssue, params PostIntercompanyGoodsIssueParams) (r PostIntercompanyGoodsIssueRes, _ error) {
@@ -11014,9 +11025,16 @@ func (UnimplementedHandler) PostRevaluationRun(ctx context.Context, req *Revalua
 // for one, 422 `inventory.batch_required`), as an outbound delivery's goods issue names it: the
 // batch's stock there enough (409 `inventory.insufficient_stock`), and, where the company checks batch
 // expiry, not expired before the posting's day (422 `inventory.batch_expired`). Its line in transit
-// carries the same batch (`listBatchStock?in_transit=true`). The order is `in_transit`. Audited, and
-// published as MaterialDocumentPosted. A retry with the same `Idempotency-Key` answers the order as it
-// left it. Human-only (`x-agent: false`).
+// carries the same batch (`listBatchStock?in_transit=true`). An item of a serial-managed material
+// names the serial number of each unit in the body (`serial_numbers`, ADR-0082 As built S2g3; one per
+// unit, 422 `inventory.serial_required`; each once, 422 `inventory.serial_repeated`; none for another
+// material, 422 `inventory.serial_not_allowed`), each in stock at the supplying storage location (409
+// `inventory.serial_not_in_stock`; one in transit by another order, 409
+// `inventory.serial_in_transit`); its line in transit carries them, and the units are then in transit
+// (`listSerialNumbers?in_transit=true`): in no stock, at neither plant, moved by no goods movement but
+// this order's goods receipt (409 `inventory.serial_in_transit`). The order is `in_transit`. Audited,
+// and published as MaterialDocumentPosted. A retry with the same `Idempotency-Key` answers the order
+// as it left it. Human-only (`x-agent: false`).
 //
 // POST /v1/stock-transport-orders/{id}:postGoodsIssue
 func (UnimplementedHandler) PostStockTransportGoodsIssue(ctx context.Context, req OptStockTransportGoodsMovement, params PostStockTransportGoodsIssueParams) (r PostStockTransportGoodsIssueRes, _ error) {
@@ -11041,7 +11059,13 @@ func (UnimplementedHandler) PostStockTransportGoodsIssue(ctx context.Context, re
 // another material, 422 `inventory.batch_not_allowed`), the batch its goods issue put in transit (422
 // `procurement.batch_not_issued` naming the batch issued): it leaves the batch's stock in transit and
 // enters the batch's stock at the receiving storage location under the same batch, with the batch's
-// dates (a batch is the material's, not a plant's). The order is `received` and changes no more.
+// dates (a batch is the material's, not a plant's). An item of a serial-managed material names the
+// serial number of each unit it receives in the body (`serial_numbers`, ADR-0082 As built S2g3; one
+// per unit, 422 `inventory.serial_required`; each once, 422 `inventory.serial_repeated`; none for
+// another material, 422 `inventory.serial_not_allowed`), each one its goods issue put in transit (422
+// `procurement.serial_not_issued` naming the serial number), so exactly the units issued: they leave
+// transit and are in stock at the receiving storage location, each serial number's history showing the
+// issue, the transit and the receipt (`getSerialNumber`). The order is `received` and changes no more.
 // Audited, and published as MaterialDocumentPosted. A retry with the same `Idempotency-Key` answers
 // the order as it left it. Human-only (`x-agent: false`).
 //
@@ -12299,7 +12323,11 @@ func (UnimplementedHandler) ReverseCustomerInvoice(ctx context.Context, req *Cus
 // returned unit has been received again since. A stock item's receipt is reversed out of the stock
 // type it went into (S1c4, the item's `stock_type`): a receipt into quality inspection whose stock has
 // been released or moved since is refused (409 `inventory.insufficient_stock`, naming the stock type),
-// as a receipt whose stock has gone is.
+// as a receipt whose stock has gone is. A receipt of an intercompany stock transport order's item of a
+// serial-managed material (ADR-0082 As built S2g3) is reversed by a 102 that takes its units out of
+// the receiving location (409 `inventory.serial_not_in_stock` for one moved since) and puts them back
+// in transit by the order's goods issue, to be received again (the item's
+// `serial_numbers_in_transit`).
 //
 // POST /v1/goods-receipts/{id}:reverse
 func (UnimplementedHandler) ReverseGoodsReceipt(ctx context.Context, req OptGoodsReceiptReverse, params ReverseGoodsReceiptParams) (r ReverseGoodsReceiptRes, _ error) {
