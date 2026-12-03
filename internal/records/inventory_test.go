@@ -238,12 +238,11 @@ func TestPersonalDataSubject(t *testing.T) {
 }
 
 // salesNames are a sales order item whose rest's rejection was withdrawn
-// and a revision of a quotation with the order's id, each naming the
-// principal ($3) by id and name, written as the owner with the triggers
-// and foreign keys off: the orders and quotations they belong to are
-// sales' to make, not these tests'.
+// and a quotation's revision, each naming the principal ($3) by id and
+// name, written with the triggers and foreign keys off: the orders and
+// quotations they belong to are sales' to make, not these tests', so the
+// revision's quotation is a stand-in id, the order's ($2).
 var salesNames = []string{
-	`SET LOCAL session_replication_role = replica`,
 	`INSERT INTO sales.sales_order (tenant_id, id, document_number, legal_entity_id, customer_id, order_date, currency, payment_term_code,
 		net_amount, status, created_by, updated_by)
 		VALUES ($1, $2, 'SO1', gen_random_uuid(), gen_random_uuid(), '2026-03-12', 'EUR', 'NT30', 100, 'confirmed', $3, $3)`,
@@ -262,28 +261,9 @@ var salesNames = []string{
 // column's row names (batch 110S).
 func TestPersonalDataSubjectOfSalesNames(t *testing.T) {
 	e := setup(t, nil, "records.privacy.read")
-	ctx := context.Background()
-	c, err := pgx.Connect(ctx, pgtest.URL(t))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() { _ = c.Close(ctx) }() // the writes are committed or have failed; closing loses nothing
-	tx, err := c.Begin(ctx)
-	if err != nil {
-		t.Fatal(err)
-	}
 	order := uuid.Must(uuid.NewV7())
 	for _, sql := range salesNames {
-		var args []any
-		if strings.Contains(sql, "$1") {
-			args = []any{e.Tenant.ID, order, e.Tenant.Human.ID}
-		}
-		if _, err := tx.Exec(ctx, sql, args...); err != nil {
-			t.Fatalf("%v\n%s", err, sql)
-		}
-	}
-	if err := tx.Commit(ctx); err != nil {
-		t.Fatal(err)
+		pgtest.Unguarded(t, sql, e.Tenant.ID, order, e.Tenant.Human.ID)
 	}
 	me, _ := e.Must(200, "GET", "/v1/personal-data-inventory/subjects/principal/"+e.Tenant.Human.ID.String(), "", "")
 	s := subjectRows(me)
