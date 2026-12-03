@@ -724,6 +724,7 @@ func (l *loader) journalPosting(lines []sap.ACDOCA, currency map[string]string) 
 		}
 		downPaymentPosting(&pl, line, dp)
 		l.fixMethod(&pl, line)
+		l.itemTerms(&pl, line)
 		if why := l.assignCenters(line, &pl); why != "" && unloaded == "" {
 			unloaded = why
 		}
@@ -822,6 +823,7 @@ func (l *loader) openingLines(c sap.T001) ([]ledger.PostingLine, []string, strin
 			text := "Open item " + cmp.Or(line.XBLNR, line.BELNR) + " (SAP " + line.BELNR + ")"
 			pl := ledger.PostingLine{AccountID: l.t.charts[c.BUKRS][account].ID, Amount: amt, PartnerID: &partnerID, Text: &text}
 			l.fixMethod(&pl, line)
+			l.itemTerms(&pl, line)
 			open, items = append(open, pl), append(items, sapItemKey(line))
 		}
 	}

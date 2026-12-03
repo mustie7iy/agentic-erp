@@ -1543,7 +1543,9 @@ migrated_foreign_item() {
 # invoices of Fundy Retail, one in USD; Élise Tremblay's invoice and her
 # payment against it that SAP did not clear, both open; Laurentian Paper's
 # credit memo, on the partner it shares with its supplier. The invoice SAP
-# cleared with its payment came over cleared. The reconciliation agreed
+# cleared with its payment came over cleared. Each item is due when SAP's
+# terms make it due (baseline date plus net period); a cash discount and
+# a dunning level were reported, not taken over. The reconciliation agreed
 # per customer, in number and in USD.
 migrated_customer_items() {
   local fundy
@@ -1560,11 +1562,18 @@ migrated_customer_items() {
   expect "the migrated customer items in the aging" "$(field '"\(.totals.customer_count) \(.totals.item_count) \(.totals.amount.amount) \(.totals.amount.currency)"')" \
     "3 5 1970.00 CAD"
   fundy=$(field '.items[] | select(.customer_name == "Fundy Retail") | .customer_id')
-  say "Fundy Retail's items keep SAP's reference and posting date, the USD invoice its USD amount beside SAP's CAD one:"
-  api 200 '.items[] | "  \(.reference) posted \(.posting_date): \(.amount.amount) \(.amount.currency) (\(.amount_lc.amount) \(.amount_lc.currency)), document \(.document_number)"' \
+  say "Fundy Retail's items keep SAP's reference and posting date, the USD invoice its USD amount beside SAP's CAD one, and"
+  say "each is due when SAP's terms make it due: the baseline date (BSEG-ZFBDT) plus the net period, 30 days for both:"
+  api 200 '.items[] | "  \(.reference) posted \(.posting_date): \(.amount.amount) \(.amount.currency) (\(.amount_lc.amount) \(.amount_lc.currency)), terms \(.payment_terms.code) from \(.payment_terms.baseline_date), due \(.payment_terms.net_due_date)"' \
     listOpenItems -p "legal_entity_id=$LE" -p "partner_id=$fundy"
-  expect "Fundy Retail's open items" "$(field '[.items[] | "\(.reference) \(.posting_date) \(.amount.amount) \(.amount.currency) \(.amount_lc.amount)"] | sort | join(", ")')" \
-    "FR-1001 ${YEAR}-06-10 1130.00 CAD 1130.00, FR-USD-1 ${YEAR}-06-22 400.00 USD 540.00"
+  expect "Fundy Retail's open items" \
+    "$(field '[.items[] | "\(.reference) \(.posting_date) \(.amount.amount) \(.amount.currency) \(.amount_lc.amount) due \(.payment_terms.net_due_date)"] | sort | join(", ")')" \
+    "FR-1001 ${YEAR}-06-10 1130.00 CAD 1130.00 due ${YEAR}-07-10, FR-USD-1 ${YEAR}-06-22 400.00 USD 540.00 due ${YEAR}-07-22"
+  say "FR-1001's terms ZB01 also grant 2% within 14 days, and SAP dunned Élise Tremblay's invoice at level 1: neither is"
+  say "taken over (the platform's dunning runs give an item its level), and each is reported against its line:"
+  grep -E '\[warning\] ACDOCA .*(cash discount|dunning level)' "$WORK/migrate.out" | cut -c1-200 | sed 's/^/   /'
+  grep -q '\[warning\] ACDOCA .*the cash discount of the open item of customer' "$WORK/migrate.out" || fail "the cash discount not taken over was not reported"
+  grep -q '\[warning\] ACDOCA .*dunning level 1 (MANST)' "$WORK/migrate.out" || fail "the dunning level not taken over was not reported"
 }
 
 # customer_special_item_refused shows the quality gate refusing a

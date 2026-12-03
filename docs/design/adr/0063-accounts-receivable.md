@@ -1852,9 +1852,31 @@ shows it. docs/migration.md §Customers' open items has the mapping.
   G/L lines (as a vendor invoice's do); amounts are SAP's in both
   currencies; partial payments are SAP's open items as SAP holds them
   (an invoice and the payment against it, both open), as the supplier
-  side does. Items carry no payment terms in this step, so they are due
-  on their document date ("Items without payment terms"), as the
-  supplier side keeps no SAP terms either.
+  side does.
+- **Due dates from SAP's terms** (the brief's "a due date from its
+  baseline date and terms"; second step): an open customer item posts
+  with terms of its own (`ledger.PostingLine.Terms`, kept by
+  `keepLineTerms` as `keepLineMethods` keeps a line's payment method —
+  a write path the ledger lacked, `internal/ledger/lineterms.go`): SAP's
+  terms key (ZTERM), its baseline date (ZFBDT) and the net period that
+  makes SAP's net due date, the last of ZBD3T, ZBD2T and ZBD1T; a credit
+  naming no invoice (REBZG blank) is due on its baseline date (SAP KBA
+  3683110). No cash discount is kept with a migrated item and a line's
+  terms refuse one: the discount SAP's terms grant (ZBD1P, ZBD2P) is
+  reported, as the item's dunning level and date (MANST, MADAT), which
+  belong to the platform's dunning runs (`collections.dunned_item`). An
+  item SAP gives no baseline date, or a period over 365 days, is due on
+  its document date ("Items without payment terms"), reported. The
+  supplier side keeps no SAP terms (a migrated vendor item is due by its
+  supplier's current terms), so the asymmetry is recorded for the product
+  owner to overrule; the existing readers (`NetDueDate`) are unchanged.
+- **Acceptance criteria of the second step**, stated before the code: an
+  open customer item is due by SAP's baseline date and net period (a
+  credit memo naming no invoice on its baseline date), shown in
+  `listOpenItems`' `payment_terms` and aged by it; a cash discount and a
+  dunning level are reported per record; terms that do not parse refuse
+  the run; walkthrough step 3 shows Fundy Retail's due dates and the two
+  reports.
 - **Refused, not held back** (open point for the product owner): an item
   of a customer V235 holds back or leaves out refuses the run, naming the
   line. Holding the item back alone would leave the receivables account
@@ -1892,12 +1914,25 @@ shows it. docs/migration.md §Customers' open items has the mapping.
   the ABAP dictionary as leanx.eu shows it (secondary): BSID "Accounting:
   Secondary Index for Customers", KUNNR "Customer Number", UMSKZ "Special
   G/L Indicator", XBLNR "Reference Document Number", AUGBL "Document
-  Number of the Clearing Document", ZLSCH "Payment Method". From memory,
-  flagged: KUNNR on ACDOCA is filled on the customer line of every
-  customer document; the special G/L letters (A down payment, W bill of
+  Number of the Clearing Document", ZLSCH "Payment Method", ZFBDT
+  "Baseline Date for Due Date Calculation", ZTERM "Terms of Payment Key",
+  ZBD1T/ZBD2T "Cash discount days 1/2", ZBD3T "Net Payment Terms Period",
+  ZBD1P/ZBD2P "Cash Discount Percentage 1/2", MANST "Dunning level",
+  MADAT "Last dunned on", REBZG "Number of the Invoice the Transaction
+  Belongs to". SAP KBA 3683110 (primary): "A credit memo without an
+  invoice reference is always due on the baseline date", one with an
+  invoice reference (BSEG-REBZG) "has exactly the same payment terms as
+  the invoice", "V" marking a credit memo due as an invoice. Function
+  module NET_DUE_DATE_GET takes ZFBDT, ZBD1T, ZBD2T, ZBD3T, SHKZG, REBZG
+  and KOART (sapdatasheet.org, secondary). From memory, flagged: KUNNR on
+  ACDOCA is filled on the customer line of every customer document; the
+  net period is the last of ZBD3T, ZBD2T, ZBD1T given; ZFBDT to MADAT
+  come from BSEG through the extract's converter (0FI_ACDOCA_10 lists
+  none of them); the special G/L letters (A down payment, W bill of
   exchange, G guarantee); to confirm on the pilot's release.
 - Tests: `TestMigratedCustomerItems`, `TestMigratedCustomerItemsInBalances`,
   `TestCustomerItemQualityGate`, `TestCustomerItemDatabaseFailures`,
-  `TestMigratedCustomerWarnings` (a group company's customer), ledger's
-  `TestOpenReceivables`. Walkthrough step 3
+  `TestMigratedCustomerWarnings` (a group company's customer),
+  `TestCustomerTerms`, ledger's `TestOpenReceivables`,
+  `TestLineTermsKeptOnCustomerItems`. Walkthrough step 3
   (`migrated_customer_items`).

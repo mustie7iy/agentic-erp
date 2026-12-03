@@ -7354,7 +7354,7 @@ paths:
       tags:
         - ledger
       summary: List open items
-      description: "Uncleared lines on supplier and customer reconciliation accounts. An item posted with payment terms (T36b) is due on their `net_due_date`, and earns a discount until each tier's `until`; an item without terms (posted before T36, manually, migrated) has no due date in this list, a supplier's and a customer's alike: the list shows the items as they were posted. The AR aging, a dunning run and the collection worklist take a customer item without terms as due on its document date (`GET /v1/receivables-aging`). With `aging_key_date` the first page also carries `aging`: every item the filters select, not only the page's, summed per local currency by how many days past its net due date it is on the key date (ADR-0052 G4). Sortable by: `posting_date`."
+      description: "Uncleared lines on supplier and customer reconciliation accounts. An item posted with payment terms (T36b) is due on their `net_due_date`, and earns a discount until each tier's `until`; an item without terms (posted before T36, manually, migrated without them) has no due date in this list; a customer item migrated from SAP has the terms SAP gave it, due on SAP's net due date (V007), a supplier's and a customer's alike: the list shows the items as they were posted. The AR aging, a dunning run and the collection worklist take a customer item without terms as due on its document date (`GET /v1/receivables-aging`). With `aging_key_date` the first page also carries `aging`: every item the filters select, not only the page's, summed per local currency by how many days past its net due date it is on the key date (ADR-0052 G4). Sortable by: `posting_date`."
       x-permission: ledger.entry.read
       x-problem-codes:
         - request.invalid_order_by
@@ -52914,7 +52914,7 @@ components:
           readOnly: true
         payment_terms:
           $ref: "#/components/schemas/ItemPaymentTerms"
-          description: The payment terms the item was posted with, on a supplier item posted from T36 on; absent on others, which are due by their supplier's current terms.
+          description: "The payment terms the item was posted with, on a supplier item posted from T36 on, a customer item posted from T75b on, and a customer item migrated from SAP with SAP's baseline date and net period (V007); absent on others: a supplier's are due by its supplier's current terms."
           readOnly: true
         payment_method:
           type: string

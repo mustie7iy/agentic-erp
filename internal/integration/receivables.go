@@ -92,6 +92,8 @@ func (q *qualityCheck) customerItems(taken map[string]bool) {
 		key := documentKey(l) + "/" + l.DOCLN
 		if why := customerItemRefusal(l, known, taken, accounts, special); why != "" {
 			q.add(SevError, "ACDOCA", key, "%s", why)
+		} else if l.AUGBL == "" {
+			q.customerItemTerms(l, key)
 		}
 		if m := strings.TrimSpace(l.ZLSCH); m != "" && l.AUGBL == "" {
 			q.add(SevWarning, "ACDOCA", key, "the payment method %q the open item of customer %s fixes (ZLSCH) is not taken over: a customer item "+

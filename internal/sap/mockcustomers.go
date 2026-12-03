@@ -95,6 +95,14 @@ func customerID(i int) string { return fmt.Sprintf("%010d", 400001+i) }
 //   - Fundy Retail's invoice FR-USD-1 of USD 400.00, worth CAD 540.00
 //     at 1.35, open in its document currency.
 //
+// Each customer line carries SAP's payment terms (BSEG ZTERM, ZFBDT,
+// ZBD1T): net 30 from the document date for Fundy's invoices but FR-1001,
+// whose terms ZB01 grant 2% within 14 days and are net in 30 (ZBD2T);
+// net 14 for Élise Tremblay's, whose invoice SAP dunned at level 1 on 25
+// June (MANST, MADAT) and whose payment names it (REBZG); net 45 for
+// Laurentian's credit memo, which names no invoice and so is due on its
+// baseline date.
+//
 // The documents credit sales revenue (and debit it for the credit memo)
 // and debit the bank for the payments: SAP's billing documents carry no
 // output tax in the mock. Hudson Outfitters, blocked for posting, has
@@ -117,22 +125,42 @@ func (g *mockGen) customerItems(cc string) {
 			{acct: customerReconciliation, amount: -amount, customer: customer},
 		})
 	}
+	net := func(belnr, zterm string, day int, days string) *ACDOCA {
+		l := g.customerLineOf(cc, belnr)
+		l.ZTERM, l.ZFBDT, l.ZBD1T = zterm, g.date(6, day), days
+		return l
+	}
 	paid := invoice(5, "FR-1000", fundy, 50000)
+	net(paid, "NT30", 5, "30")
 	pay := payment(12, "FR-1000", fundy, 50000)
 	g.clearCustomer(cc, paid, pay)
 	g.clearCustomer(cc, pay, pay)
-	invoice(10, "FR-1001", fundy, 113000)
-	invoice(8, "ET-2001", tremblay, 80000)
-	payment(18, "ET-2001", tremblay, 30000)
-	g.fiDoc(cc, g.date(6, 20), "DG", "LP-CM-1", []fiLine{
+	discounted := net(invoice(10, "FR-1001", fundy, 113000), "ZB01", 10, "14")
+	discounted.ZBD1P, discounted.ZBD2T = "2.000", "30"
+	tremblayInvoice := invoice(8, "ET-2001", tremblay, 80000)
+	dunned := net(tremblayInvoice, "NT14", 8, "14")
+	dunned.MANST, dunned.MADAT = "1", g.date(6, 25)
+	net(payment(18, "ET-2001", tremblay, 30000), "NT14", 18, "14").REBZG = tremblayInvoice
+	net(g.fiDoc(cc, g.date(6, 20), "DG", "LP-CM-1", []fiLine{
 		{acct: mockRevenueAccount, amount: 20000},
 		{acct: customerReconciliation, amount: -20000, customer: laurentian},
-	})
-	g.fiDocIn(cc, "USD", g.date(6, 22), "DR", "FR-USD-1", []fiLine{
+	}), "NT45", 20, "45")
+	net(g.fiDocIn(cc, "USD", g.date(6, 22), "DR", "FR-USD-1", []fiLine{
 		{acct: customerReconciliation, amount: 54000, document: 40000, customer: fundy},
 		{acct: mockRevenueAccount, amount: -54000, document: -40000},
-	})
+	}), "NT30", 22, "30")
 	g.lineCenters(cc)
+}
+
+// customerLineOf is the customer line of a company's document.
+func (g *mockGen) customerLineOf(cc, belnr string) *ACDOCA {
+	for i := range g.e.ACDOCA {
+		if r := &g.e.ACDOCA[i]; r.RBUKRS == cc && r.BELNR == belnr && r.KUNNR != "" {
+			return r
+		}
+	}
+	//nolint:forbidigo // an invariant of this generator: customerItems names only documents it just posted with a customer line
+	panic("mock: no customer line in document " + cc + "/" + belnr)
 }
 
 // clearCustomer marks the customer line of a company's document cleared

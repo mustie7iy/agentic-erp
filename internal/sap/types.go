@@ -390,6 +390,31 @@ type ACDOCA struct {
 	// to confirm with the SAP specialist (docs/migration.md, "What to
 	// check on a real SAP system").
 	ZLSCH string `json:"ZLSCH,omitempty"`
+	// ZFBDT, ZTERM, ZBD1T, ZBD2T, ZBD3T, ZBD1P and ZBD2P are an open
+	// customer item's payment terms as SAP's document holds them (BSEG;
+	// V007): the baseline date for the due date calculation, the terms
+	// key, the cash discount days 1 and 2 and the net payment terms
+	// period, and the cash discount percentages 1 and 2. REBZG is the
+	// invoice a credit memo or payment belongs to, "V" for a credit memo
+	// due as an invoice. MANST and MADAT are the item's dunning level and
+	// last dunning date. The load gives a customer item SAP's net due
+	// date from them (customerTerms) and reports the discount and the
+	// dunning level it does not hold. The texts are the ABAP dictionary's
+	// (BSEG, BSID; secondary source); SAP's DataSource of ACDOCA
+	// (0FI_ACDOCA_10) names REBZG but none of the others, so the
+	// extract's converter takes them from BSEG, as ZLSCH, to confirm with
+	// the SAP specialist (docs/migration.md, "What to check on a real SAP
+	// system").
+	ZFBDT string `json:"ZFBDT,omitempty"`
+	ZTERM string `json:"ZTERM,omitempty"`
+	ZBD1T string `json:"ZBD1T,omitempty"`
+	ZBD2T string `json:"ZBD2T,omitempty"`
+	ZBD3T string `json:"ZBD3T,omitempty"`
+	ZBD1P string `json:"ZBD1P,omitempty"`
+	ZBD2P string `json:"ZBD2P,omitempty"`
+	REBZG string `json:"REBZG,omitempty"`
+	MANST string `json:"MANST,omitempty"`
+	MADAT string `json:"MADAT,omitempty"`
 }
 
 // --- Controlling master data (ADR-0050 §10, T56h) ---

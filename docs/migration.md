@@ -632,8 +632,19 @@ mode each open customer item is a line of the opening entry, as an open
 vendor item is, and the cleared ones net away. The tax lines of a
 customer's document are G/L lines of its entry: no tax is posted again.
 A loaded item is a customer item as any other: the AR aging, dunning,
-statements and incoming payments read it. Without payment terms it is
-due on its document date (ADR-0063 "Items without payment terms").
+statements and incoming payments read it.
+
+- **Due date.** An open item is due when SAP's terms make it due: its
+  baseline date (BSEG-ZFBDT) plus the last net period its terms give
+  (ZBD3T, else ZBD2T, else ZBD1T), kept as the item's terms with its terms
+  key (ZTERM); a credit memo or payment naming no invoice (REBZG blank) is
+  due on its baseline date, one naming an invoice as an invoice. An item
+  without a baseline date, or whose period is longer than an item's terms
+  hold (365 days), is due on its document date (ADR-0063 "Items without
+  payment terms"), each a warning; a value that does not parse refuses the
+  run. A cash discount the terms still grant (ZBD1P, ZBD2P) and the item's
+  dunning level and date (MANST, MADAT) are not taken over: warnings
+  naming the line, the item due net and dunned by the platform's runs.
 
 - **Refused.** A customer line without a customer, of a customer not in
   KNA1, or of a customer the run does not take over in the line's company
@@ -1215,6 +1226,16 @@ others record a confirmation.
   OData extract's items load without a fixed method and are paid by the
   company's run order. Fixed methods are entered, and migrated, only once
   an upgrade of the cell has completed.
+- A customer item's terms and dunning data (V007): a file extract's
+  journal lines carry, on the customer line, BSEG's ZFBDT, ZTERM, ZBD1T,
+  ZBD2T, ZBD3T, ZBD1P, ZBD2P, REBZG, MANST and MADAT. SAP's DataSource of
+  ACDOCA (0FI_ACDOCA_10) lists REBZG but none of the others. **Check on
+  the pilot system (to confirm with the SAP specialist):** whether the
+  pilot's ACDOCA carries them or the extract's converter takes them from
+  BSEG, as for ZLSCH; that SAP's net due date (NET_DUE_DATE_GET) takes
+  the last of ZBD3T, ZBD2T and ZBD1T (from memory, not found in SAP's
+  documentation); and the OData properties for them, without which an
+  OData extract's customer items are due on their document date.
 - A house bank's account by payment method (ADR-0038 As built): the
   extract's T012K carries each account's ID (HKTID). A house bank of one
   account keeps its code (HBKID). A house bank of several accounts, each
