@@ -983,7 +983,8 @@ default while building (listed for the product owner):
   end, as why its rest came back (`sales.ShortClosure`'s two new fields,
   nil for a cancellation). OutboundDeliveryChanged, which carries the
   cancellation's reason text, gains `shortfall_reason_code` alone (not
-  required, ADR-0041): an event carries no free text.
+  required, ADR-0041): the description, which the configuration can
+  change, and the note stay on the delivery's read.
 - **People only.** No new operation: `closeOutboundDeliveryShort` takes
   an optional body, so the demand forecasting agent's never list, which
   names it, is unchanged. No warehouse system closes a delivery short

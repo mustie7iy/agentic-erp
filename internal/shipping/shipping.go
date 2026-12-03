@@ -135,7 +135,8 @@ type People interface {
 	PersonNames(ctx context.Context, ids []uuid.UUID) (map[uuid.UUID]string, error)
 }
 
-// Settings reads the active configuration: a company's time zone.
+// Settings reads the active configuration: a company's time zone and the
+// tenant's shortfall reasons (S2b8).
 type Settings interface {
 	Document(ctx context.Context) (*config.Config, int32, error)
 }

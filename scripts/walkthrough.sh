@@ -17210,8 +17210,9 @@ goods_issue_partial() {
 # for a reason not configured and closed short for DAMAGED with a note on
 # the company's date, and the list finds it by the reason. Nothing is
 # posted and no stock moves; the order has the 3 delivered and the 2 open
-# again, and the closed delivery takes no goods issue. Northwind will not wait for the 2: Sally reduces the
-# order to the 3 delivered, so nothing stays promised, and bills the 3.
+# again, and the closed delivery takes no goods issue. Northwind will not
+# wait for the 2: Sally reduces the order to the 3 delivered, so nothing
+# stays promised, and bills the 3.
 # The 3's cost counts in the bracket's cost of sales (goods_issue_margin).
 goods_issue_short() {
   local order delivery tag sales issued stock

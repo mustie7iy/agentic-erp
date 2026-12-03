@@ -302,8 +302,9 @@ var deliverySort = pagination.Sort{Default: "created_at", DefaultDesc: true,
 // ListOutboundDeliveries implements GET /v1/outbound-deliveries: the
 // deliveries of the companies the caller may act in, the latest first,
 // filtered by company, number, sales order, status, trade compliance
-// status and the reason a delivery was closed short for (S2b8): a number finds the delivery a document's reference names, as a
-// stock transport order's does (each company numbers its own per fiscal
+// status and the reason a delivery was closed short for (S2b8): a number
+// finds the delivery a document's reference names, as a stock transport
+// order's does (each company numbers its own per fiscal
 // year).
 func (e *Endpoints) ListOutboundDeliveries(ctx context.Context, params gen.ListOutboundDeliveriesParams) (gen.ListOutboundDeliveriesRes, error) {
 	tx, _, err := reqctx.Request(ctx)

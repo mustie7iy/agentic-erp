@@ -306,9 +306,9 @@ type ShortClosure struct {
 // delivery, so it is open again for another delivery, moving the order's
 // version. Nothing is delivered, so billing bills nothing more; a credit
 // block does not stop it, as it ships nothing. Its audit record names the
-// delivery, as Ship's does, and the shortfall's reason when it has one. Shipping closes a delivery short once, under
-// the delivery's row lock taken before the order's, as the goods issue
-// takes them.
+// delivery, as Ship's does, and the shortfall's reason when it has one.
+// Shipping closes a delivery short once, under the delivery's row lock
+// taken before the order's, as the goods issue takes them.
 func (e *Endpoints) CloseShort(ctx context.Context, in ShortClosure) error {
 	return giveBack(ctx, in, "sales.sales_order.close_delivery_short", "closed short")
 }
