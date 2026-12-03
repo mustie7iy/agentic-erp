@@ -145,7 +145,9 @@ func takenCustomers(plan []sapCustomer) map[string]bool {
 // customer items per "customer <KUNNR>", their number (not of amount 0),
 // and those in a foreign document currency in it, by currency and
 // customer. Special G/L items are left out: the quality gate refuses them.
+// any says the company's journal has customer items, open or cleared.
 type receivableLines struct {
+	any     bool
 	open    map[string][]money.Minor
 	items   map[string]int
 	foreign map[string]map[string][]money.Minor
@@ -155,8 +157,12 @@ type receivableLines struct {
 // when it is an open ordinary item on a customer reconciliation account.
 // A document amount that does not parse is left out: the quality gate
 // refused it, and its company code amount shows the difference.
-func (r receivableLines) add(rc *reconciler, s companyScope, l sap.ACDOCA, amt money.Minor) {
-	if l.KUNNR == "" || l.AUGBL != "" || l.UMSKZ != "" || !rc.customerAccounts[s.cc+"/"+l.RACCT] {
+func (r *receivableLines) add(rc *reconciler, s companyScope, l sap.ACDOCA, amt money.Minor) {
+	if l.KUNNR == "" || l.UMSKZ != "" || !rc.customerAccounts[s.cc+"/"+l.RACCT] {
+		return
+	}
+	r.any = true
+	if l.AUGBL != "" {
 		return
 	}
 	customer := "customer " + sap.Alpha(l.KUNNR)
@@ -178,8 +184,9 @@ func (r receivableLines) add(rc *reconciler, s companyScope, l sap.ACDOCA, amt m
 // receivableControls compares the company's open receivables with SAP's
 // (V007) as the open payables are compared: per customer in company
 // currency, their number per customer, and per foreign document currency
-// in it. Shown when either side has any, so a scope without customer
-// items reports as before.
+// in it. Shown when SAP's journal or the platform has customer items, so
+// a scope without any reports as before, and one whose items were all
+// cleared (a delta run's payments) shows them at zero.
 func (rc *reconciler) receivableControls(ctx context.Context, s companyScope, sapSide receivableLines) error {
 	sums, counts, err := rc.e.Reports.OpenReceivables(ctx, s.le, int16(rc.t.year))
 	if err != nil {
@@ -189,7 +196,7 @@ func (rc *reconciler) receivableControls(ctx context.Context, s companyScope, sa
 	if err != nil {
 		return err
 	}
-	if len(sapSide.open) == 0 && len(sums) == 0 {
+	if !sapSide.any && len(sums) == 0 {
 		return nil
 	}
 	p := rc.customerParty()
