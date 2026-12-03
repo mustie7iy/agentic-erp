@@ -9,7 +9,7 @@ compaction, erasure, rebuild, the sweep, the replica wait, freshness
 metrics, the query endpoint; 2026-11-01: the image's runtime base on
 Debian 13; 2026-11-12, T91a: the sales lines and the sales metrics;
 T91b: the spend lines and the spend metrics; 2026-11-27: the stock and
-the inventory metrics)
+the inventory metrics; 2026-12-03, V549: the stock as at a key date)
 
 ## Context
 The semantic layer (`internal/analytics`, `semantic.yaml`) answers every
@@ -1850,6 +1850,111 @@ no new money rule. Decisions:
   (batch 105F's credit block: a blocked confirmed order is open; rejected
   through `rejectCreditBlock` it is cancelled and leaves the open orders)
   and `TestOpenOrdersAfterARejectedRest`.
+
+**The stock as at a key date (V549, the product owner's good-to-have
+list, 2026-12-02; decided by default).** Two fact datasets, snapshots
+rewritten by every run, one file per month of the posting date:
+`stock_movement_values`, one row per line of a material document that
+moved stock on a valuation (its `amount`, signed as its quantity) and one
+per revaluation (line 0), in the company's local currency, and
+`stock_movement_quantities`, one row per such line, its quantity in
+millionths of the material's base unit (exponent 6); each names the
+document (`document_id`, a revaluation's own id) and line, the company, the
+plant by code, the material by number with its default description and
+group as they are now, dated `posting_date`. The semantic layer gains
+`stock_value_as_at` (money) and `stock_quantity_as_at` (quantity), by the
+dimensions of `stock_value` and `stock_quantity`, on both paths,
+parity-tested, and the query gains `key_date` (`AnalyticsQuery.key_date`,
+additive; the agent's `run_query` too, `reads_movements` in
+`list_metrics`). One new API read and one migration (below).
+- *The stock as at a day is what was posted up to it.* A valuation starts
+  empty (quantity and value zero) and changes only by its movements
+  (`movement_stock`), its price changes (`price_change_valuation`) and its
+  invoice differences (`invoice_difference_valuation`), so its quantity
+  as at the end of a day is the sum of its documents' lines posted on or
+  before it and its value that sum of their amounts plus its revaluations
+  posted on or before it: the stock now less what was posted later, which
+  is the stock account's balance on that day (each of these posts its
+  journal entry on the same posting date). No new valuation rule: nothing
+  is revalued at a past price; a moving price is what its postings left.
+- *The key date is the query's, the filter both paths'.* A query names at
+  most one day (`Query.KeyDate`, YYYY-MM-DD); every metric read from the
+  two datasets counts the rows posted on or before it
+  (`KeyDateFilter`, applied with the plan category through one helper,
+  `MetricFilters`, in `Execute`'s `selects` and the store's `planWhere`);
+  without one it counts all of them, the stock now, which equals
+  `stock_value` and `stock_quantity` (walkthrough). A key date of a query
+  none of whose metrics reads them is 422 `analytics.invalid_query`, as a
+  plan category is not (that one changes nothing, so it is allowed;
+  a key date would read as the day of figures it does not change). The as
+  at metrics list no date and no fiscal period: the day is the key date,
+  not a breakdown.
+- *A day to come is refused.* erp-server refuses a key date after today
+  (422 `analytics.invalid_query`): the company's date for a query of one
+  company (`getLegalEntityToday`'s time zone), UTC's over several, as
+  `apitools.Days.OfCompanies` takes it for every run of no one company.
+  A day before the first movement answers no rows, as any metric with no
+  facts does (no row of zeros is invented).
+- *Revaluations needed a list and a date: GET /v1/material-revaluations.*
+  The value as at a day needs the price changes and invoice differences by
+  day, which no API listed (above). The inventory context lists them
+  (`listMaterialRevaluations`, `inventory.valuation.read`): a price change
+  that revalued stock (one of no stock posts no entry and is not one) and
+  the part of a supplier invoice's price difference a moving-priced stock
+  took, each with its valuation, material, plant, company, posting date,
+  amount and journal entry. A price change had its posting date; an
+  invoice difference had none, so migration 000552 adds
+  `inventory.invoice_difference.posting_date` (expand and backfill from its
+  journal entry; a trigger dates a row the previous release writes without
+  it; a `NOT VALID` check), and 000553 validates the check; the invoice
+  writes the entry's posting date (`insertDifferences`). Indexes
+  `invoice_difference_by_created_at` and `price_change_by_created_at` serve
+  the list's order.
+- *A document posted before materials were valued is in no valuation.* Its
+  lines carry no amount (the document no currency, S1c), and a material
+  is valued only once its stock in the plant is zero (`noStock`), so its
+  lines add up to nothing in any valuation; both paths leave such a
+  document out.
+- *Transit included, transfers as posted.* A line in transit is in the
+  receiving plant's valuation (S2h), so in its rows; a transfer between
+  plants is two lines, each in its plant; a transfer between stock types
+  or storage locations nets to zero in the plant.
+- *Never in a foreign currency.* Each row is in its company's local
+  currency; `currency` is a dimension and two are refused, as for
+  `stock_value`.
+- *Permissions: the documents', the revaluations' and the materials'.* The
+  database path reads `/v1/materials` once for the stock and its
+  movements, then `/v1/material-documents` (`inventory.stock.read`) and,
+  for the values, `/v1/material-revaluations` (`inventory.valuation.read`),
+  for every company the caller may act in; the store requires the same in
+  that order (`FactDatasets`); the analytics eval's agent role holds
+  `inventory.stock.read` too. The quantities alone need no valuation read.
+- *Marked due.* A material document, a price change (`inventory`), an
+  invoice difference (`payables`) and a material's regrouping
+  (`materials`) mark the tenant due already.
+- *Scale.* The datasets are snapshots, rewritten by each run, as
+  `sales_lines`: a month's file whose rows are unchanged keeps its key.
+  The store answers a tenant of 100,000 documents within the report
+  budget (`TestStockAsAtBudget`).
+- *Not built* (beyond V549): the stock as at a day by storage location,
+  batch or stock type; a valuation at a past price.
+- *Walkthrough.* Step 125's `stock_analytics` asks the plant's
+  `stock_quantity_as_at` and `stock_value_as_at` by material as at today
+  and finds them equal to its valuations, as at the day before the story's
+  first movement and finds none, and as at a day to come and is refused.
+  A material valued in a plant and never moved there holds nothing and has
+  no row as at any day (the valuations list it at zero): rows of nothing
+  are left out of both sides (step 166's Montreal, walkthrough 2026-12-03).
+- *Evidence.* inventory `TestMaterialRevaluations`; db
+  `TestInvoiceDifferencePostingDate`, `TestInvoiceDifferencePostingDateBackfilled`;
+  analytics `TestSourceReadsMovements`, `TestSourceMovementQuantitiesAlone`,
+  `TestSourceMovementErrors`, `TestKeyDateQueries`, `TestMetricFilters`,
+  `TestCatalogMarksMovements`, `TestAgentAsksTheStockAsAt`,
+  `TestSourcePermissions`, `TestQuantityDatasets`; extract `TestMovements`,
+  `TestColumnsAreTheContract`; endpoint `TestStockAsAt`; store
+  `TestParity` (every query of the two metrics, as at 2026 and 2999,
+  permissions `stock as at`, isolation of both datasets, figures in "not
+  vacuous"), `TestStockAsAtBudget`.
 
 **Steps.** T55a this ADR and the dataset contract; T55b the snapshot
 migration, extractor and Parquet writer for journal lines; T55c the other

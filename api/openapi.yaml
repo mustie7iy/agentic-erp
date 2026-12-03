@@ -27517,6 +27517,51 @@ paths:
           $ref: "#/components/responses/Unprocessable"
         "429":
           $ref: "#/components/responses/TooManyRequests"
+  /v1/material-revaluations:
+    get:
+      operationId: listMaterialRevaluations
+      tags:
+        - inventory
+      summary: List material revaluations
+      description: "The changes in value of the valuations of materials in the plants of the companies the caller may act in that no goods movement made (ADR-0082 §8, ADR-0044 As built V549), in the order they were made: a price change that revalued stock (`price_change`, SAP MR21, `changeMaterialPrice`; one that found no stock revalued nothing and is not listed) and the part of a supplier invoice's price difference a moving-priced stock took (`invoice_difference`, S1e). Each is dated the day its journal entry was posted on, so a valuation's value as at the end of a day is what its material documents' lines posted up to and including it moved (`amount`) and what its revaluations posted up to and including it added. Filtered by material and plant. Sortable by: `created_at`."
+      x-permission: inventory.valuation.read
+      x-problem-codes:
+        - request.invalid_order_by
+        - request.invalid_page_size
+        - request.invalid_page_token
+      parameters:
+        - name: material_id
+          in: query
+          required: false
+          description: Only the revaluations of this material.
+          schema:
+            type: string
+            format: uuid
+        - name: plant_id
+          in: query
+          required: false
+          description: Only the revaluations in this plant.
+          schema:
+            type: string
+            format: uuid
+        - $ref: "#/components/parameters/PageSize"
+        - $ref: "#/components/parameters/PageToken"
+        - $ref: "#/components/parameters/OrderBy"
+      responses:
+        "200":
+          description: One page of material revaluations.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MaterialRevaluationPage"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
   "/v1/material-valuations/{id}":
     get:
       operationId: getMaterialValuation
@@ -73838,6 +73883,42 @@ components:
         journal_entry_number: {type: string, description: "That entry's document number; absent with it.", readOnly: true}
         created_at: {type: string, format: date-time, description: "When it was made.", readOnly: true}
         created_by: {type: string, format: uuid, description: "Who made it.", readOnly: true}
+    MaterialRevaluation:
+      type: object
+      description: "A change in value of a material's valuation in a plant that no goods movement made (ADR-0082 §8): a price change's revaluation or the stock's part of a supplier invoice's price difference."
+      required: [id, kind, valuation_id, material_id, material_number, plant_id, plant_code, legal_entity_id, company_code, posting_date, amount, journal_entry_id, journal_entry_year, journal_entry_number, created_at, created_by]
+      properties:
+        id: {type: string, format: uuid, description: "The price change (`last_price_change` of `getMaterialValuation`) or the invoice difference.", readOnly: true}
+        kind:
+          type: string
+          x-extensible-enum: [price_change, invoice_difference]
+          description: "`price_change`: a price change revalued the stock (SAP MR21); `invoice_difference`: a supplier invoice's price difference went to the stock (S1e). Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1."
+          readOnly: true
+        valuation_id: {type: string, format: uuid, description: "The valuation (`GET /v1/material-valuations/{id}`).", readOnly: true}
+        material_id: {type: string, format: uuid, description: "Its material (`GET /v1/materials/{id}`).", readOnly: true}
+        material_number: {type: string, description: "The material's number.", readOnly: true}
+        plant_id: {type: string, format: uuid, description: "Its plant.", readOnly: true}
+        plant_code: {type: string, description: "The plant's code.", readOnly: true}
+        legal_entity_id: {type: string, format: uuid, description: "The plant's company.", readOnly: true}
+        company_code: {type: string, description: "That company's code.", readOnly: true}
+        posting_date: {type: string, format: date, description: "The day its journal entry was posted on: a price change's, the company's date it was made; an invoice difference's, the invoice's posting date.", readOnly: true}
+        amount: {$ref: "#/components/schemas/Money", description: "What it added to the valuation's value, signed, in the company's currency.", readOnly: true}
+        supplier_invoice_id: {type: string, format: uuid, description: "An invoice difference's supplier invoice (`GET /v1/supplier-invoices/{id}`); absent on a price change.", readOnly: true}
+        journal_entry_id: {type: string, format: uuid, description: "The journal entry that posted it (`GET /v1/journal-entries/{id}`).", readOnly: true}
+        journal_entry_year: {type: integer, format: int32, description: "That entry's fiscal year.", readOnly: true}
+        journal_entry_number: {type: string, description: "That entry's document number.", readOnly: true}
+        created_at: {type: string, format: date-time, description: "When it was made.", readOnly: true}
+        created_by: {type: string, format: uuid, description: "Who made it.", readOnly: true}
+    MaterialRevaluationPage:
+      type: object
+      description: One page of material revaluations.
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: {$ref: "#/components/schemas/MaterialRevaluation"}
+          description: The revaluations on this page.
+        next_page_token: {type: string, maxLength: 2048, description: "Opaque cursor for the next page; absent on the last page."}
     MaterialValuationPage:
       type: object
       description: One page of material valuations.
@@ -81964,6 +82045,10 @@ components:
           description: "The plan category, by its code (`GET /v1/plan-categories`), that the metrics read from the plans read (`plan_amount`, `profit_center_plan_amount` and the variances derived from them, ADR-0044 As built T56i3): a query of one names it, so two categories' plans are never added together (422 `analytics.invalid_query` without it). A code no category has reads as no plan. A plan is compared with the leading ledger, so such a query names no `ledger`."
           pattern: "^[0-9A-Z_]{1,10}$"
           maxLength: 10
+        key_date:
+          type: string
+          format: date
+          description: "The day the metrics read from the stock's movements (`stock_value_as_at`, `stock_quantity_as_at`, and the receipts and issues) count up to and including (ADR-0044 As built V549): the stock as at the end of that day, from the material documents and revaluations posted on or before it. Absent: every one posted, the stock now. A query naming none of those metrics names no key date, and a day after the company's date today (UTC's for a query over several companies) is refused (422 `analytics.invalid_query`): the stock of a day to come is not known."
         as_of:
           type: string
           format: date-time

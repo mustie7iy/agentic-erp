@@ -35,6 +35,11 @@ type Query struct {
 	// from the plans read (PlanFilter): a query of one names it, so two
 	// categories' plans are never added together (ADR-0044 As built T56i3).
 	PlanCategory string `json:"plan_category,omitempty"`
+	// KeyDate is the day, YYYY-MM-DD, the metrics read from the stock's
+	// movements count up to and including (KeyDateFilter): the stock as at
+	// its end. Empty: every movement posted, the stock now (ADR-0044 As
+	// built V549).
+	KeyDate string `json:"key_date,omitempty"`
 }
 
 // Filter restricts a dimension. Op is one of: in, not_in, <=, >=, between.
@@ -153,6 +158,9 @@ func validateQuery(m *Model, q Query) error {
 		return err
 	}
 	if err := checkPlan(m, q); err != nil {
+		return err
+	}
+	if err := checkKeyDate(m, q); err != nil {
 		return err
 	}
 	for _, d := range q.By {
@@ -280,10 +288,10 @@ func (agg *aggregation) addMetric(b string, met *Metric, f *Facts, p Principal, 
 }
 
 // selects reports whether base metric met of q counts the fact for p: a
-// company p sees, in the query's ledger and plan category, meeting the
-// metric's and the query's filters.
+// company p sees, in the query's ledger, plan category and key date
+// (MetricFilters), meeting the metric's and the query's filters.
 func selects(fact Fact, met *Metric, p Principal, q Query) bool {
-	if plan, ok := PlanFilter(met, q); ok && !matchQuery(fact.Dims, []Filter{plan}) {
+	if !matchQuery(fact.Dims, MetricFilters(met, q)) {
 		return false
 	}
 	return p.canSee(fact.Dims["company"]) && inLedger(fact, q.Ledger) && matchAll(fact.Dims, met.Filter) && matchQuery(fact.Dims, q.Where)

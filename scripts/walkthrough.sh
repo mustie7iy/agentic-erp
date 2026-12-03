@@ -15162,7 +15162,7 @@ step_valuation() {
 # plant's stock from the semantic layer, which Ines compares with the
 # valuations (stock_analytics).
 step_goods_movements() {
-  heading "Step 125 — Goods movements: an initial entry by the box and a receipt at a price, an issue to a cost center posted to consumption, a transfer between storage locations and its reversal, each a numbered material document; an issue beyond the stock refused; the stock now and as at the day before; a scrapping's reasons configured and required, two brackets scrapped as damaged and the scrapping reversed with its reason and a reason of its own; brackets moved to quality inspection, some of them blocked and the block reversed, the rest released, the valuation unchanged and nothing posted; a standard price changed, the stock revalued; the plant's stock from the semantic layer, equal to the valuations both ways"
+  heading "Step 125 — Goods movements: an initial entry by the box and a receipt at a price, an issue to a cost center posted to consumption, a transfer between storage locations and its reversal, each a numbered material document; an issue beyond the stock refused; the stock now and as at the day before; a scrapping's reasons configured and required, two brackets scrapped as damaged and the scrapping reversed with its reason and a reason of its own; brackets moved to quality inspection, some of them blocked and the block reversed, the rest released, the valuation unchanged and nothing posted; a standard price changed, the stock revalued; the plant's stock from the semantic layer, equal to the valuations both ways, and as at today from the movements, none as at the day before and a day to come refused (V549)"
   local cc doc transfer yesterday
   [ -n "$BOLT" ] || fail "step 124's valuations are not there"
   accounts
@@ -15385,11 +15385,59 @@ stock_analytics() {
   expect "each material's stock in $plant, the valuations' own" "$got" "$want"
   [ -n "$want" ] || fail "no valuation in $plant: step 124's are not there"
   say "They agree, row for row: $(field '.rows | length') materials, each in its own unit, never added across units."
+  stock_as_at "$plant" "$want"
   as rita
   say "Rita holds the forecast's read and the query permission, and reads no material or valuation: the stock metrics"
   say "give her no row, refused as the lists themselves would be."
   refused 403 identity.permission_missing runAnalyticsQuery -body "$q"
   as ines
+}
+
+# stock_as_at PLANT WANT (V549; ADR-0044 As built V549): Ines asks for the
+# plant's stock as at the end of the company's day, stock_quantity_as_at
+# and stock_value_as_at by material, what the material documents and
+# revaluations posted up to it moved and added, and finds it WANT, the
+# valuations' own; as at the day before the story's first goods movement
+# (every one is posted on the run's day, TODAY) there is none; a day to
+# come is refused. A material valued in the plant and never moved there
+# holds nothing and has no movement, so no row as at any day: the rows of
+# nothing (0 in its unit, worth 0.00) are left out of both sides.
+stock_as_at() {
+  local plant=$1 want day before got plain
+  plain='def plain: if test("[.]") then sub("0+$"; "") | sub("[.]$"; "") else . end;'
+  want=$(held "$2")
+  day=$(company_day) before=$(date_add "$TODAY" -1)
+  say "As at the end of today, $day, the stock is what the material documents and the revaluations posted up to it"
+  say "moved and added (stock_quantity_as_at, stock_value_as_at; key_date, V549): the valuations' figures again:"
+  api 200 '"answered from \(.source)", (.rows[] | "  " + (map(if .value == null then "-" else "\(.value)\(if .currency then " " + .currency elif .unit then " " + .unit else "" end)" end) | join("  ")))' \
+    runAnalyticsQuery -body "$(as_at_query "$plant" "$day")"
+  got=$(held "$(field "$plain"' [.rows[] | "\(.[0].value) \(.[1].value | plain) \(.[1].unit) \(.[2].value) \(.[2].currency)"] | sort | join("; ")')")
+  expect "each material's stock in $plant as at $day, the valuations' own" "$got" "$want"
+  say "As at $before, the day before the story's first goods movement (every one is posted on the run's day), there was none:"
+  api 200 '"\(.rows | length) rows"' runAnalyticsQuery -body "$(as_at_query "$plant" "$before")"
+  expect "the stock as at the day before the first movement" "$(field '.rows | length')" "0"
+  say "The stock of a day to come is not known: as at $(date_add "$day" 2) the query is refused."
+  refused 422 analytics.invalid_query runAnalyticsQuery -body "$(as_at_query "$plant" "$(date_add "$day" 2)")"
+}
+
+# held ROWS keeps of "MATERIAL QUANTITY UNIT VALUE CURRENCY; ..." the
+# rows that hold something: a quantity or a value other than zero.
+held() {
+  local row rows out=()
+  IFS=';' read -ra rows <<<"$1"
+  for row in "${rows[@]}"; do
+    row=${row# }
+    [[ $row =~ ^[^\ ]+\ 0\ [^\ ]+\ 0\.00\  ]] || out+=("$row")
+  done
+  local IFS=';'
+  printf '%s' "${out[*]}" | sed 's/;/; /g'
+}
+
+# as_at_query PLANT DAY is the query of PLANT's stock as at the end of DAY
+# by material, in the pilot company.
+as_at_query() {
+  printf '{"measures": ["stock_quantity_as_at", "stock_value_as_at"], "by": ["material"], "companies": ["%s"], "key_date": "%s",
+    "where": [{"dim": "plant", "op": "in", "values": ["%s"]}], "order_by": "material"}' "$CC" "$2" "$1"
 }
 
 # step_stock_receipt is S1e (ADR-0082 As built S1e, plan-supply-chain.md):

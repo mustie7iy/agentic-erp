@@ -4733,6 +4733,18 @@ millionths of the material's `base_uom_code` (exponent 6). No migration;
 querying them is `analytics.query.run`, `materials.material.read` and
 `inventory.valuation.read`.
 
+V549 copies the stock's movements into the analytical store (ADR-0044 As
+built V549): datasets `stock_movement_values`, one row per
+`inventory.movement` of a valued `inventory.material_document` (one with a
+`currency`) at its `amount`, and one per `inventory.price_change` that
+posted an entry and per `inventory.invoice_difference` at its `amount`
+(line 0), in the valuation's currency, and `stock_movement_quantities`,
+one row per such movement, its `quantity` in millionths of the material's
+`base_uom_code`; each names its company, plant and material as the stock's
+datasets do, dated its `posting_date`. Querying them is
+`analytics.query.run`, `materials.material.read`, `inventory.stock.read`
+and, for the values, `inventory.valuation.read`.
+
 T91c copies what is open of the sales orders into the analytical store
 (ADR-0044 As built, open orders), storing nothing in PostgreSQL: dataset
 `open_orders`, one row per `sales.sales_order_item` of a confirmed
@@ -7683,6 +7695,16 @@ erDiagram
   the same material and book. The posting block passes from the first's
   item, closed, to the recount's, open, in the same transaction. The down
   refuses while a recount document exists.
+- V549 (migrations 000552, 000553; ADR-0044 As built V549):
+  `inventory.invoice_difference.posting_date`, the day its journal entry
+  was posted on, which the stock as at a day counts it from; required
+  (`invoice_difference_posting_date`, a check added `NOT VALID` by 000552
+  with the rows of before backfilled from their entries, validated by
+  000553), and filled from the entry by `invoice_difference_dated`, a
+  trigger, for a row the previous release writes without it.
+  `GET /v1/material-revaluations` lists the price changes that revalued
+  stock and the invoice differences by `invoice_difference_by_created_at`
+  and `price_change_by_created_at`.
 - `inventory.outbox`, `inventory.inbox`: the context's events
   (`MaterialDocumentPosted`, `MaterialPriceChanged`,
   `PhysicalInventoryRecountRequested`, S2d2).

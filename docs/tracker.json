@@ -8036,9 +8036,16 @@
         "c": []
        },
        {
+        "s": "D",
+        "t": "V549: An analyst asks for the stock's quantity and value by plant, material and material group as at the end of a past day (key_date): what the material documents and the revaluations posted up to it moved and added, reconciling with today's stock and the stock account; a day before the first movement has none, a day to come is refused (POST /v1/analytics-queries)",
+        "r": "V549 · analytics/datasets/v1/stock_movement_values.yaml, stock_movement_quantities.yaml · semantic.yaml stock_value_as_at, stock_quantity_as_at · Query.KeyDate, KeyDateFilter, MetricFilters, checkKeyDate, ReadsMovements, agent key_date · analytics.Source (addInventory, addMovements), FactDatasets (inventory.stock.read) · extract movements · endpoint checkKeyDate (today by apitools.Days.OfCompanies) · GET /v1/material-revaluations (listMaterialRevaluations) · migrations 000552, 000553 (invoice_difference.posting_date) · api/openapi.yaml AnalyticsQuery.key_date · TestMaterialRevaluations, TestSourceReadsMovements, TestKeyDateQueries, extract TestMovements, endpoint TestStockAsAt, store TestParity, TestStockAsAtBudget · walkthrough step 125 stock_as_at · ADR-0044 (As built V549) · 03-data-model §3.35",
+        "src": "po:2026-12-02 · adr:ADR-0044",
+        "c": []
+       },
+       {
         "s": "T",
-        "t": "later: inventory metric variants: stock as at a past day (price changes and invoice differences by day), by storage location, batch and stock type with stock in transit apart, the plant's name and the valuation class as dimensions, receipts, issues and consumption by period, stock turnover and range of coverage, drill-through to the valuations and material documents (after 1 December 2026: depth phase, not to be picked up before)",
-        "r": "ADR-0044 As built, inventory metrics, Not built",
+        "t": "later: inventory metric variants: by storage location, batch and stock type with stock in transit apart, the plant's name and the valuation class as dimensions, receipts, issues and consumption by period, stock turnover and range of coverage, drill-through to the valuations and material documents (after 1 December 2026: depth phase, not to be picked up before)",
+        "r": "ADR-0044 As built, inventory metrics, Not built; the stock as at a past day is V549",
         "src": "po:2026-11-17 · adr:ADR-0044",
         "c": []
        }

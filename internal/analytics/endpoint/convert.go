@@ -1,6 +1,8 @@
 package endpoint
 
 import (
+	"time"
+
 	"github.com/mustie7iy/agentic-erp/api/gen"
 	"github.com/mustie7iy/agentic-erp/internal/analytics"
 )
@@ -15,6 +17,9 @@ func fromAPI(req *gen.AnalyticsQuery) analytics.Query {
 		q.Ledger = id.String()
 	}
 	q.PlanCategory = req.PlanCategory.Or("")
+	if day, ok := req.KeyDate.Get(); ok {
+		q.KeyDate = day.Format(time.DateOnly)
+	}
 	return q
 }
 

@@ -1965,6 +1965,10 @@ type ListMaterialPlansRes interface {
 	listMaterialPlansRes()
 }
 
+type ListMaterialRevaluationsRes interface {
+	listMaterialRevaluationsRes()
+}
+
 type ListMaterialValuationsRes interface {
 	listMaterialValuationsRes()
 }

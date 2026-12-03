@@ -63,6 +63,9 @@ type queryArgs struct {
 	// PlanCategory is the query's plan category, which a metric read from
 	// a plan needs (ADR-0044 As built, the plan category in the agent).
 	PlanCategory string `json:"plan_category,omitempty" jsonschema:"description=The plan category's code (for example PLAN or FC) the question names; required when a measure reads a plan (reads_plan in list_metrics); one category per query"`
+	// KeyDate is the day a metric read from the stock's movements counts
+	// up to (ADR-0044 As built V549).
+	KeyDate string `json:"key_date,omitempty" jsonschema:"description=The day (YYYY-MM-DD) the question asks the stock as at; only for a measure that reads the stock's movements (reads_movements in list_metrics); never after today"`
 }
 
 type filterArgs struct {
@@ -87,11 +90,14 @@ func (m *Model) catalog() map[string]any {
 		// ReadsPlan says the metric is a plan's, or derived from one: a
 		// query of it names its plan category (plan_category).
 		ReadsPlan bool `json:"reads_plan,omitempty"`
+		// ReadsMovements says a query of it may name a key date
+		// (key_date), the day it counts the stock's movements up to.
+		ReadsMovements bool `json:"reads_movements,omitempty"`
 	}
 	var metrics []metricInfo
 	for _, met := range m.Metrics {
 		metrics = append(metrics, metricInfo{met.Name, met.Label, met.Description, met.Synonyms, met.Type, m.AllowedDimensions(met.Name),
-			ReadsPlan(m, met.Name)})
+			ReadsPlan(m, met.Name), ReadsMovements(m, met.Name)})
 	}
 	return map[string]any{
 		"metrics": metrics, "dimensions": m.Dimensions, "defaults": m.Defaults,
@@ -131,9 +137,11 @@ func (a *Agent) tools(s *Session, built **Report, createdBy string) []anthropic.
 	run, _ := toolrunner.NewBetaToolFromJSONSchema("run_query",
 		"Run a semantic query. Returns query_id, columns, rows (money in major units, each quantity with its unit), data_through and the metric definitions used. "+
 			"A measure that reads a plan (reads_plan in list_metrics: a plan amount or a variance against it) needs plan_category, the code of the plan category the question names; "+
-			"two categories are never added together, so ask one query per category. Without it the query is refused.",
+			"two categories are never added together, so ask one query per category. Without it the query is refused. "+
+			"A measure that reads the stock's movements (reads_movements) takes key_date, the day the question asks the stock as at; without it, the stock now.",
 		exclusive(&mu, func(ctx context.Context, in queryArgs) (anthropic.BetaToolResultBlockParamContentUnion, error) {
-			q := Query{Measures: in.Measures, By: in.By, OrderBy: in.OrderBy, Desc: in.Desc, Limit: in.Limit, PlanCategory: in.PlanCategory}
+			q := Query{Measures: in.Measures, By: in.By, OrderBy: in.OrderBy, Desc: in.Desc, Limit: in.Limit, PlanCategory: in.PlanCategory,
+				KeyDate: in.KeyDate}
 			for _, f := range in.Where {
 				q.Where = append(q.Where, Filter(f))
 			}

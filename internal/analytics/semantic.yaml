@@ -496,3 +496,23 @@ metrics:
     aggregate: sum
     sign: 1
     dimensions: [company, unit, plant, material, material_description, material_group]
+
+  - name: stock_value_as_at
+    label: Stock value as at
+    description: "Value of the valuated stock of materials as at the end of the query's key date (key_date), by plant, in each plant's company's local currency, stock in transit to a plant included: what the material documents and the revaluations (price changes, invoice differences) posted on or before that day added to the valuations, which start at zero; without a key date, everything posted, today's stock_value. A day before the first movement has no stock; a day after today is refused. Not broken down or filtered by date: name the day as key_date."
+    synonyms: [stock value at, inventory value at, closing stock value, historical stock value, stock value on]
+    type: money
+    source: stock_movement_values
+    aggregate: sum
+    sign: 1
+    dimensions: [company, currency, plant, material, material_description, material_group]
+
+  - name: stock_quantity_as_at
+    label: Stock quantity as at
+    description: "Quantity of the valuated stock of materials as at the end of the query's key date (key_date), by plant, in each material's base unit, stock in transit to a plant included: what the material documents posted on or before that day moved; without a key date, everything posted, today's stock_quantity. Quantities in different units are never added together; break down by unit or material. Not broken down or filtered by date: name the day as key_date."
+    synonyms: [stock on hand at, stock level at, closing stock quantity, historical stock quantity]
+    type: quantity
+    source: stock_movement_quantities
+    aggregate: sum
+    sign: 1
+    dimensions: [company, unit, plant, material, material_description, material_group]
