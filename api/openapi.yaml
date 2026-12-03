@@ -52914,7 +52914,7 @@ components:
           readOnly: true
         payment_terms:
           $ref: "#/components/schemas/ItemPaymentTerms"
-          description: "The payment terms the item was posted with, on a supplier item posted from T36 on, a customer item posted from T75b on, and a customer item migrated from SAP with SAP's baseline date and net period (V007); absent on others: a supplier's are due by its supplier's current terms."
+          description: "The payment terms the item was posted with, on a supplier item posted from T36 on, a customer item posted from T75b on, and a customer item migrated from SAP with SAP's terms key, baseline date and net period (V007: a credit naming no invoice keeps its key and is due on its baseline date, net_days 0); absent on others: a supplier's are due by its supplier's current terms."
           readOnly: true
         payment_method:
           type: string

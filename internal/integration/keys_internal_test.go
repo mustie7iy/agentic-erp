@@ -65,7 +65,7 @@ func (f failingSuppliers) Supplier(context.Context, uuid.UUID, uuid.UUID) (partn
 func TestVendorKeyFails(t *testing.T) {
 	down := errors.New("down")
 	rc := &reconciler{e: &Endpoints{Suppliers: failingSuppliers{err: down}}, vendorOf: map[uuid.UUID]string{}}
-	err := rc.openItems(context.Background(), companyScope{cc: "2000"}, "Open payables", "", nil, map[uuid.UUID]money.Minor{uuid.New(): 100})
+	err := rc.openItems(context.Background(), companyScope{cc: "2000"}, rc.vendorParty(), "Open payables", "", nil, map[uuid.UUID]money.Minor{uuid.New(): 100})
 	if !errors.Is(err, down) {
 		t.Errorf("open items: got %v, want the failed read", err)
 	}

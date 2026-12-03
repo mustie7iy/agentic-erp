@@ -624,7 +624,8 @@ Universal Journal, each line on a customer reconciliation account
 the partner the run took that customer over as (`KNA1/<KUNNR>`, the
 supplier's partner for a customer that joined one). In `documents` mode
 each SAP document is a journal entry as SAP posted it, with its reference
-(XBLNR), document and posting date and its amounts in document and
+(XBLNR), SAP's posting date (BUDAT, also its document date, as a vendor
+document's: the extract carries no BLDAT) and its amounts in document and
 company currency, and SAP's clearings are recorded (AUGBL), so the items
 SAP cleared are cleared and the rest open; a payment SAP did not clear
 against its invoice stays open beside it, as SAP holds it. In `balances`

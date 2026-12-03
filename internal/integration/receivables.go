@@ -2,8 +2,6 @@ package integration
 
 import (
 	"context"
-	"maps"
-	"slices"
 	"strconv"
 	"strings"
 
@@ -153,19 +151,23 @@ type receivableLines struct {
 	foreign map[string]map[string][]money.Minor
 }
 
-// add adds an open customer line of amount amt in company currency cur.
+// add adds a journal line of the company of amount amt in its currency
+// when it is an open ordinary item on a customer reconciliation account.
 // A document amount that does not parse is left out: the quality gate
 // refused it, and its company code amount shows the difference.
-func (r receivableLines) add(t target, l sap.ACDOCA, amt money.Minor, cur string) {
+func (r receivableLines) add(rc *reconciler, s companyScope, l sap.ACDOCA, amt money.Minor) {
+	if l.KUNNR == "" || l.AUGBL != "" || l.UMSKZ != "" || !rc.customerAccounts[s.cc+"/"+l.RACCT] {
+		return
+	}
 	customer := "customer " + sap.Alpha(l.KUNNR)
 	r.open[customer] = append(r.open[customer], amt)
 	if amt != 0 {
 		r.items[customer]++
 	}
-	if l.RWCUR == "" || l.RWCUR == cur {
+	if l.RWCUR == "" || l.RWCUR == s.cur {
 		return
 	}
-	if doc, err := t.amount(l.WSL, l.RWCUR); err == nil {
+	if doc, err := rc.t.amount(l.WSL, l.RWCUR); err == nil {
 		if r.foreign[l.RWCUR] == nil {
 			r.foreign[l.RWCUR] = map[string][]money.Minor{}
 		}
@@ -174,9 +176,10 @@ func (r receivableLines) add(t target, l sap.ACDOCA, amt money.Minor, cur string
 }
 
 // receivableControls compares the company's open receivables with SAP's
-// (V007): per customer in company currency, their number per customer,
-// and per foreign document currency in it. Shown when either side has
-// any, so a scope without customer items reports as before.
+// (V007) as the open payables are compared: per customer in company
+// currency, their number per customer, and per foreign document currency
+// in it. Shown when either side has any, so a scope without customer
+// items reports as before.
 func (rc *reconciler) receivableControls(ctx context.Context, s companyScope, sapSide receivableLines) error {
 	sums, counts, err := rc.e.Reports.OpenReceivables(ctx, s.le, int16(rc.t.year))
 	if err != nil {
@@ -189,78 +192,13 @@ func (rc *reconciler) receivableControls(ctx context.Context, s companyScope, sa
 	if len(sapSide.open) == 0 && len(sums) == 0 {
 		return nil
 	}
-	platform, items, platformForeign := map[string][]money.Minor{}, map[string]int{}, map[string]map[string][]money.Minor{}
-	for id, amt := range sums {
-		key, err := rc.customerKey(ctx, s, id)
-		if err != nil {
-			return err
-		}
-		platform[key], items[key] = append(platform[key], amt), items[key]+counts[id]
-		for cur, v := range foreign[id] {
-			if platformForeign[cur] == nil {
-				platformForeign[cur] = map[string][]money.Minor{}
-			}
-			platformForeign[cur][key] = append(platformForeign[cur][key], v)
-		}
+	p := rc.customerParty()
+	sapOpen := rc.totals("ACDOCA", s.cc, sapSide.open, func(c string) string { return "the open items of " + c })
+	if err := rc.openItems(ctx, s, p, "Open receivables", "", sapOpen, sums); err != nil {
+		return err
 	}
-	rc.compareReceivables(s, "Open receivables", "", s.format,
-		rc.totals("ACDOCA", s.cc, sapSide.open, func(c string) string { return "the open items of " + c }),
-		rc.totals("platform", s.cc, platform, func(c string) string { return "the platform's open receivables of " + c }))
-	rc.receivableItems(s, sapSide.items, items)
-	for _, cur := range sortedKeys(unionKeys(sapSide.foreign, platformForeign)) {
-		exp := rc.t.exponents[cur]
-		rc.compareReceivables(s, "Open receivables in "+cur, cur+" items of ", func(v money.Minor) string { return v.Plain(exp) + " " + cur },
-			rc.totals("ACDOCA", s.cc, sapSide.foreign[cur], func(c string) string { return "the open " + cur + " items of " + c }),
-			rc.totals("platform", s.cc, platformForeign[cur], func(c string) string { return "the platform's open " + cur + " items of " + c }))
+	if err := rc.countItems(ctx, s, p, "Open receivable items", sapSide.items, counts); err != nil {
+		return err
 	}
-	return nil
-}
-
-// compareReceivables records the checks name's total and customers with
-// differences, each difference keyed prefix + the customer's key.
-func (rc *reconciler) compareReceivables(s companyScope, name, prefix string, format func(money.Minor) string, sapSide, platform map[string]money.Minor) {
-	d := diffs(s.cc, sapSide, platform, format)
-	for i := range d {
-		d[i].Key = prefix + d[i].Key
-	}
-	rc.rec.Diffs = append(rc.rec.Diffs, d...)
-	what := strings.ToLower(name)
-	sapTotal := rc.total("ACDOCA", s.cc, "the "+what+" of company "+s.cc, slices.Collect(maps.Values(sapSide)))
-	platformTotal := rc.total("platform", s.cc, "the platform's "+what+" of company "+s.cc, slices.Collect(maps.Values(platform)))
-	rc.add(s.cc, name+" total", format(sapTotal), format(platformTotal), sapTotal == platformTotal)
-	rc.add(s.cc, name+": customers with differences", "0", strconv.Itoa(len(d)), len(d) == 0)
-}
-
-// receivableItems compares the number of open customer items per
-// customer: a clearing SAP recorded and the platform did not leaves both
-// items open, which nets away in the open receivables (as
-// openPayableItems counts the vendors').
-func (rc *reconciler) receivableItems(s companyScope, sapItems, platform map[string]int) {
-	var sapTotal, platformTotal, differ int
-	for _, key := range sortedKeys(unionKeys(sapItems, platform)) {
-		sapTotal, platformTotal = sapTotal+sapItems[key], platformTotal+platform[key]
-		if sapItems[key] != platform[key] {
-			differ++
-			rc.rec.Diffs = append(rc.rec.Diffs, Diff{CompanyCode: s.cc, Key: "open items of " + key, SAP: strconv.Itoa(sapItems[key]),
-				Platform: strconv.Itoa(platform[key])})
-		}
-	}
-	rc.add(s.cc, "Open receivable items", strconv.Itoa(sapTotal), strconv.Itoa(platformTotal), sapTotal == platformTotal)
-	rc.add(s.cc, "Open receivable items: customers with differences", "0", strconv.Itoa(differ), differ == 0)
-}
-
-// customerKey names a partner with open customer items as the report
-// does: by its SAP customer number when a run took the customer over as
-// it, else by its id and name.
-func (rc *reconciler) customerKey(ctx context.Context, s companyScope, id uuid.UUID) (string, error) {
-	if kunnr, ok := rc.customerOf[id]; ok {
-		return "customer " + kunnr, nil
-	}
-	// A partner is never deleted and this one holds open items, so it is
-	// found: ok is always true.
-	c, _, err := rc.e.Customers.Customer(ctx, id, s.le)
-	if err != nil {
-		return "", err
-	}
-	return "partner " + id.String() + " (" + c.Name + ")", nil
+	return rc.foreignByParty(ctx, s, p, "Open receivables", sapSide.foreign, foreign)
 }

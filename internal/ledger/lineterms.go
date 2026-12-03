@@ -6,6 +6,8 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+
+	"github.com/mustie7iy/agentic-erp/internal/config"
 )
 
 // keepAllTerms keeps what a posting gives its open items as terms: one
@@ -39,12 +41,15 @@ type lineTerms struct {
 // reconciliation account; terms on any other line are refused, rather
 // than dropped. A migrated item carries the date SAP's terms make it due
 // on alone, no cash discount (ADR-0063 As built V007), so discount tiers
-// are refused too.
+// are refused too, and a key that is none (an item's terms show it).
 func keepLineTerms(ctx context.Context, tx pgx.Tx, entry Entry, lines []lineTerms) error {
 	nos, codes, baselines, days := make([]int32, len(lines)), make([]string, len(lines)), make([]time.Time, len(lines)), make([]int32, len(lines))
 	for i, l := range lines {
 		if len(l.terms.Discounts) > 0 {
 			return fmt.Errorf("ledger: terms of line %d of entry %s with a cash discount, which a line's terms do not hold", l.no, entry.ID)
+		}
+		if !config.ValidPaymentTermKey(l.terms.PaymentTermCode) {
+			return fmt.Errorf("ledger: terms of line %d of entry %s with key %q, which is no payment terms key", l.no, entry.ID, l.terms.PaymentTermCode)
 		}
 		nos[i], codes[i], baselines[i], days[i] = l.no, l.terms.PaymentTermCode, l.terms.BaselineDate, int32(l.terms.NetDays)
 	}

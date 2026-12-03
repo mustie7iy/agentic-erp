@@ -31,6 +31,7 @@ func TestCustomerTerms(t *testing.T) {
 		"a credit memo naming an invoice":  {line("30", "", "", "0100000001"), true, "ZB01 2026-03-10 30 due 2026-04-09"},
 		"a credit memo due as an invoice":  {line("30", "", "", "V"), true, "ZB01 2026-03-10 30 due 2026-04-09"},
 		"no baseline date":                 {sap.ACDOCA{ZTERM: "NT30", ZBD1T: "30"}, false, "<nil>"},
+		"SAP's initial baseline date":      {sap.ACDOCA{ZFBDT: "00000000", ZBD1T: "30"}, false, "<nil>"},
 		"a baseline date that is none":     {sap.ACDOCA{ZFBDT: "2026", ZBD1T: "30"}, false, "error baseline date (ZFBDT)"},
 		"days that are no number":          {line("x", "", "", ""), false, `error ZBD1T: "x" is not a number of days`},
 		"negative days":                    {line("", "-5", "", ""), false, `error ZBD2T: "-5" is not a number of days`},
@@ -57,5 +58,10 @@ func TestCustomerTerms(t *testing.T) {
 	}
 	if got := loadableTerms(line("x", "", "", ""), false); got != nil {
 		t.Errorf("terms that do not parse: got %+v, want none", got)
+	}
+	blank := line("30", "", "", "")
+	blank.ZTERM = ""
+	if got := loadableTerms(blank, false); got != nil {
+		t.Errorf("terms without a key: got %+v, want none, the item due on its document date", got)
 	}
 }

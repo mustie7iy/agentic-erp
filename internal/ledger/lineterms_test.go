@@ -17,7 +17,8 @@ import (
 // share terms keeps each line's own (V007), as a migration's opening
 // entry needs: the receivable items are due by each item's, an item
 // without any on its document date. Terms on a line that is no customer
-// open item, beside the entry's own or with a cash discount are refused
+// open item, beside the entry's own, with a cash discount or without a
+// payment terms key are refused
 // rather than dropped.
 func TestLineTermsKeptOnCustomerItems(t *testing.T) {
 	e := setup(t)
@@ -27,7 +28,7 @@ func TestLineTermsKeptOnCustomerItems(t *testing.T) {
 	north, south := e.newCustomer(t, "BP00000041", true), e.newCustomer(t, "BP00000042", true)
 	ar, revenue := settleAccount(t, e, "2000", "120000"), settleAccount(t, e, "2000", "400000")
 	nt30 := &ledger.ItemTerms{PaymentTermCode: "NT30", BaselineDate: date("2026-03-05"), NetDays: 30}
-	due := &ledger.ItemTerms{PaymentTermCode: "", BaselineDate: date("2026-03-07"), NetDays: 0}
+	due := &ledger.ItemTerms{PaymentTermCode: "NT14", BaselineDate: date("2026-03-07"), NetDays: 0}
 	opening := func() ledger.Posting {
 		return ledger.Posting{LegalEntityID: e.de, DocumentType: "SA", DocumentDate: date("2026-03-01"), PostingDate: date("2026-03-01"), Currency: "EUR",
 			SourceContext: "integration", SourceDocumentID: uuid.New(), Lines: []ledger.PostingLine{{AccountID: revenue, Amount: -17000},
@@ -54,6 +55,9 @@ func TestLineTermsKeptOnCustomerItems(t *testing.T) {
 		"terms on a revenue line":    {func(in *ledger.Posting) { in.Lines[0].Terms = nt30 }, "no customer open item"},
 		"beside the entry's terms":   {func(in *ledger.Posting) { in.Terms = nt30 }, "gives terms to all its items"},
 		"a line's terms with a tier": {func(in *ledger.Posting) { in.Lines[1].Terms = discount }, "with a cash discount"},
+		"a line's terms without a key": {func(in *ledger.Posting) {
+			in.Lines[1].Terms = &ledger.ItemTerms{BaselineDate: date("2026-03-05"), NetDays: 30}
+		}, "which is no payment terms key"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			err := apitest.InRequest(t, e.ten, e.ten.Human, func(ctx context.Context) error {

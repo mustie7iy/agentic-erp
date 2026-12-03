@@ -1824,7 +1824,9 @@ Acceptance criteria, stated before the code: a migration run over the
 pilot company takes the customers' invoices, credit memos and payments
 open at cutover over as customer open items on the customers V235 took
 over (`KNA1/<KUNNR>`; a customer that joined a supplier on the shared
-partner), each with SAP's reference (XBLNR), document and posting date,
+partner), each with SAP's reference (XBLNR), SAP's posting date as its
+posting and document date (as a vendor document's: the extract's ACDOCA
+carries no BLDAT; open point),
 and its amounts in document and company currency, so the receivables
 account equals SAP's balance, with no tax posted again; a payment SAP did
 not clear stays open beside its invoice; items of customers held back or

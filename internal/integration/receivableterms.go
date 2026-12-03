@@ -5,6 +5,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/mustie7iy/agentic-erp/internal/config"
 	"github.com/mustie7iy/agentic-erp/internal/ledger"
 	"github.com/mustie7iy/agentic-erp/internal/sap"
 )
@@ -30,7 +31,7 @@ const maxNetDays = 365
 // gives no baseline date (ZFBDT); credit says the item is a credit (SAP
 // SHKZG H). An error names the field SAP's value is not one of.
 func customerTerms(l sap.ACDOCA, credit bool) (*ledger.ItemTerms, error) {
-	if strings.TrimSpace(l.ZFBDT) == "" {
+	if initialDate(l.ZFBDT) {
 		return nil, nil
 	}
 	baseline, err := sapDate(l.ZFBDT)
@@ -67,13 +68,17 @@ func termDays(raw string) (int, error) {
 	return days, nil
 }
 
+// initialDate reports whether an SAP date is blank or SAP's initial
+// value, 00000000: no date.
+func initialDate(raw string) bool { return strings.Trim(raw, "0 ") == "" }
+
 // loadableTerms are the terms the load posts a customer item with: SAP's,
-// unless it gives none, their period is longer than an item's terms hold
-// or a value does not parse (which the quality gate reported), when the
-// item is due on its document date.
+// unless it gives none, their period is longer than an item's terms hold,
+// their key is no payment terms key or a value does not parse (which the
+// quality gate reported), when the item is due on its document date.
 func loadableTerms(l sap.ACDOCA, credit bool) *ledger.ItemTerms {
 	terms, err := customerTerms(l, credit)
-	if err != nil || terms == nil || terms.NetDays > maxNetDays {
+	if err != nil || terms == nil || terms.NetDays > maxNetDays || !config.ValidPaymentTermKey(terms.PaymentTermCode) {
 		return nil
 	}
 	return terms
@@ -103,13 +108,20 @@ func (q *qualityCheck) customerItemTerms(l sap.ACDOCA, key string) {
 	case terms.NetDays > maxNetDays:
 		q.add(SevWarning, "ACDOCA", key, "the net payment period of %d days of the open item of customer %s is longer than the %d an item's terms "+
 			"hold: it is due on its document date", terms.NetDays, l.KUNNR, maxNetDays)
+	case !config.ValidPaymentTermKey(terms.PaymentTermCode):
+		q.add(SevWarning, "ACDOCA", key, "the open item of customer %s has terms key %q (ZTERM), which is no payment terms key: it is due on its "+
+			"document date", l.KUNNR, terms.PaymentTermCode)
 	case grantsDiscount(l):
 		q.add(SevWarning, "ACDOCA", key, "the cash discount of the open item of customer %s (ZBD1P %q, ZBD2P %q) is not taken over: it is due net "+
 			"on %s", l.KUNNR, strings.TrimSpace(l.ZBD1P), strings.TrimSpace(l.ZBD2P), terms.NetDueDate().Format("2006-01-02"))
 	}
 	if level := strings.TrimLeft(strings.TrimSpace(l.MANST), "0"); level != "" {
-		q.add(SevWarning, "ACDOCA", key, "dunning level %s (MANST) of the open item of customer %s, last dunned on %q (MADAT), is not taken over: "+
-			"the platform's dunning runs give an item its level", level, l.KUNNR, strings.TrimSpace(l.MADAT))
+		dunned := "never"
+		if !initialDate(l.MADAT) {
+			dunned = strings.TrimSpace(l.MADAT)
+		}
+		q.add(SevWarning, "ACDOCA", key, "dunning level %s (MANST) of the open item of customer %s, last dunned on %s (MADAT), is not taken over: "+
+			"the platform's dunning runs give an item its level", level, l.KUNNR, dunned)
 	}
 }
 

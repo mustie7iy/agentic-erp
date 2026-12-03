@@ -383,9 +383,18 @@ func (rc *reconciler) foreignItems(ctx context.Context, s companyScope) error {
 	if err != nil {
 		return err
 	}
+	return rc.foreignByParty(ctx, s, rc.vendorParty(), "Open items", terms, open)
+}
+
+// foreignByParty compares the open items of the party in each foreign
+// document currency, SAP's amounts by currency and key and the
+// platform's by partner and currency, as the checks label + " in
+// <currency>" (foreignCurrency).
+func (rc *reconciler) foreignByParty(ctx context.Context, s companyScope, p party, label string, terms map[string]map[string][]money.Minor,
+	open map[uuid.UUID]map[string]money.Minor) error {
 	platform := map[string]map[string][]money.Minor{}
 	for id, sums := range open {
-		key, err := rc.vendorKey(ctx, s, id)
+		key, err := p.key(ctx, s, id)
 		if err != nil {
 			return err
 		}
@@ -397,15 +406,15 @@ func (rc *reconciler) foreignItems(ctx context.Context, s companyScope) error {
 		}
 	}
 	for _, currency := range sortedKeys(unionKeys(terms, platform)) {
-		rc.foreignCurrency(s, currency, terms[currency], platform[currency])
+		rc.foreignCurrency(s, p, label, currency, terms[currency], platform[currency])
 	}
 	return nil
 }
 
-// foreignCurrency is foreignItems for one currency.
-func (rc *reconciler) foreignCurrency(s companyScope, currency string, sapTerms, platformTerms map[string][]money.Minor) {
+// foreignCurrency is foreignByParty for one currency.
+func (rc *reconciler) foreignCurrency(s companyScope, p party, label, currency string, sapTerms, platformTerms map[string][]money.Minor) {
 	format := func(v money.Minor) string { return rc.format(v, currency) }
-	what := "open items in " + currency
+	what := strings.ToLower(label) + " in " + currency
 	sapSide := rc.totals("ACDOCA", s.cc, sapTerms, func(v string) string { return "the " + what + " of " + v })
 	platformSide := rc.totals("platform", s.cc, platformTerms, func(v string) string { return "the platform's " + what + " of " + v })
 	d := diffs(s.cc, sapSide, platformSide, format)
@@ -415,8 +424,8 @@ func (rc *reconciler) foreignCurrency(s companyScope, currency string, sapTerms,
 	rc.rec.Diffs = append(rc.rec.Diffs, d...)
 	sapTotal := rc.total("ACDOCA", s.cc, "the "+what+" of company "+s.cc, slices.Collect(maps.Values(sapSide)))
 	platformTotal := rc.total("platform", s.cc, "the platform's "+what+" of company "+s.cc, slices.Collect(maps.Values(platformSide)))
-	rc.add(s.cc, "Open items in "+currency+" total", format(sapTotal), format(platformTotal), sapTotal == platformTotal)
-	rc.add(s.cc, "Open items in "+currency+": vendors with differences", "0", strconv.Itoa(len(d)), len(d) == 0)
+	rc.add(s.cc, label+" in "+currency+" total", format(sapTotal), format(platformTotal), sapTotal == platformTotal)
+	rc.add(s.cc, label+" in "+currency+": "+p.plural+" with differences", "0", strconv.Itoa(len(d)), len(d) == 0)
 }
 
 // documentAmount is a line's amount in the currency its document posts

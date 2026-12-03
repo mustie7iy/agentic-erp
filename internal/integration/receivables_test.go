@@ -103,7 +103,7 @@ func TestMigratedCustomerItems(t *testing.T) {
 		"warning ACDOCA 2000/2026/0100000014/000001: the open item of customer " + gesperrt + " has no baseline date (ZFBDT): it is due on its document date",
 		"warning ACDOCA 2000/2026/0100000015/000001: the cash discount of the open item of customer " + kundeEins + ` (ZBD1P "3.000", ZBD2P "") is not ` +
 			"taken over: it is due net on 2026-04-04",
-		"warning ACDOCA 2000/2026/0100000015/000001: dunning level 2 (MANST) of the open item of customer " + kundeEins + `, last dunned on "20260320"`,
+		"warning ACDOCA 2000/2026/0100000015/000001: dunning level 2 (MANST) of the open item of customer " + kundeEins + `, last dunned on 20260320`,
 	} {
 		if !strings.Contains(q, want) {
 			t.Errorf("quality: got\n%s\nwant it to hold %s", q, want)
@@ -206,6 +206,8 @@ func TestCustomerItemQualityGate(t *testing.T) {
 	x.ACDOCA[len(x.ACDOCA)-2].ZFBDT, x.ACDOCA[len(x.ACDOCA)-2].ZBD1T = "20260315", "x"
 	line("0100000031", "0000120000", kundeEins)
 	x.ACDOCA[len(x.ACDOCA)-2].ZFBDT, x.ACDOCA[len(x.ACDOCA)-2].ZBD1T = "20260315", "400"
+	line("0100000032", "0000120000", kundeEins)
+	x.ACDOCA[len(x.ACDOCA)-2].ZFBDT, x.ACDOCA[len(x.ACDOCA)-2].ZBD1T = "20260315", "30"
 	line("0100000027", "0000120000", kundeEins)
 	x.ACDOCA[len(x.ACDOCA)-2].RWCUR, x.ACDOCA[len(x.ACDOCA)-2].WSL, x.ACDOCA[len(x.ACDOCA)-1].RWCUR = "USD", "0.00", "USD"
 	request := customerLine("0100000028", "000001", "20260316", "0000120000", "25.00", kundeEins, "REQ-1")
@@ -231,6 +233,8 @@ func TestCustomerItemQualityGate(t *testing.T) {
 			"as a special G/L account",
 		"error ACDOCA 2000/2026/0100000027/000001: customer line has no amount in its document currency USD (WSL)",
 		`error ACDOCA 2000/2026/0100000029/000001: payment terms of the open item of customer ` + kundeEins + `: ZBD1T: "x" is not a number of days`,
+		"warning ACDOCA 2000/2026/0100000032/000001: the open item of customer " + kundeEins + ` has terms key "" (ZTERM), which is no payment terms ` +
+			"key: it is due on its document date",
 		"warning ACDOCA 2000/2026/0100000031/000001: the net payment period of 400 days of the open item of customer " + kundeEins + " is longer than " +
 			"the 365 an item's terms hold: it is due on its document date",
 		"warning ACDOCA 2000/2026/0100000028/000001: open noted item (BSTAT S) of customer " + kundeEins + ` with special G/L indicator "F"`,

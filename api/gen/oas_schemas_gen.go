@@ -89645,8 +89645,9 @@ type OpenItem struct {
 	// External reference.
 	Reference OptString `json:"reference"`
 	// The payment terms the item was posted with, on a supplier item posted from T36 on, a customer item
-	// posted from T75b on, and a customer item migrated from SAP with SAP's baseline date and net period
-	// (V007); absent on others: a supplier's are due by its supplier's current terms.
+	// posted from T75b on, and a customer item migrated from SAP with SAP's terms key, baseline date and
+	// net period (V007: a credit naming no invoice keeps its key and is due on its baseline date, net_days
+	// 0); absent on others: a supplier's are due by its supplier's current terms.
 	PaymentTerms OptItemPaymentTerms `json:"payment_terms"`
 	// The payment method the item's document fixed when it posted, or that a migration run took over from
 	// the SAP item (SAP BSEG-ZLSCH; ADR-0038), on a supplier item: a payment run pays the item by this

@@ -179,6 +179,19 @@ func (rc *reconciler) totals(table, cc string, terms map[string][]money.Minor, w
 func (rc *reconciler) company(ctx context.Context, cc, cur string) error {
 	exp := rc.t.exponents[cur]
 	s := companyScope{cc: cc, le: rc.t.entities[cc].ID, cur: cur, format: func(v money.Minor) string { return v.Plain(exp) + " " + cur }}
+	if err := rc.journalControls(ctx, s); err != nil {
+		return err
+	}
+	if err := rc.vendors(ctx, s); err != nil {
+		return err
+	}
+	return rc.companyMasters(ctx, s)
+}
+
+// journalControls runs the controls the journal's lines feed, in report
+// order: the trial balance, the open payables and receivables (V007) and
+// what they are made of.
+func (rc *reconciler) journalControls(ctx context.Context, s companyScope) error {
 	j, err := rc.trialBalance(ctx, s)
 	if err != nil {
 		return err
@@ -204,12 +217,12 @@ func (rc *reconciler) company(ctx context.Context, cc, cur string) error {
 	if err := rc.fixedMethods(ctx, s, j.fixed); err != nil {
 		return err
 	}
-	if err := rc.receivableControls(ctx, s, j.receivables); err != nil {
-		return err
-	}
-	if err := rc.vendors(ctx, s); err != nil {
-		return err
-	}
+	return rc.receivableControls(ctx, s, j.receivables)
+}
+
+// companyMasters runs a company's controls of master data and documents
+// after the journal's.
+func (rc *reconciler) companyMasters(ctx context.Context, s companyScope) error {
 	if err := rc.customerMaster(ctx, s); err != nil {
 		return err
 	}
@@ -290,9 +303,7 @@ func (rc *reconciler) journal(s companyScope) sapJournal {
 				fixed.addLine(l, vendor, amt)
 			}
 		}
-		if l.KUNNR != "" && l.AUGBL == "" && l.UMSKZ == "" && rc.customerAccounts[s.cc+"/"+l.RACCT] {
-			receivables.add(rc.t, l, amt, s.cur)
-		}
+		receivables.add(rc, s, l, amt)
 	}
 	return sapJournal{
 		tb:          rc.totals("ACDOCA", s.cc, tb, func(a string) string { return "the lines of account " + a }),
@@ -343,7 +354,7 @@ func (rc *reconciler) openPayables(ctx context.Context, s companyScope, sapOpen 
 	if err != nil {
 		return err
 	}
-	return rc.openItems(ctx, s, "Open payables", "", sapOpen, open)
+	return rc.openItems(ctx, s, rc.vendorParty(), "Open payables", "", sapOpen, open)
 }
 
 // openPayableItems compares the number of open payable items per vendor
@@ -357,9 +368,17 @@ func (rc *reconciler) openPayableItems(ctx context.Context, s companyScope, sapI
 	if err != nil {
 		return err
 	}
+	return rc.countItems(ctx, s, rc.vendorParty(), "Open payable items", sapItems, counts)
+}
+
+// countItems compares the number of open items per partner of the party,
+// SAP's by its key and the platform's per partner, as the checks name's
+// total and the partners with differences, each difference keyed "open
+// items of " + the partner's key.
+func (rc *reconciler) countItems(ctx context.Context, s companyScope, p party, name string, sapItems map[string]int, counts map[uuid.UUID]int) error {
 	platform, keys := map[string]int{}, map[string]bool{}
 	for id, n := range counts {
-		key, err := rc.vendorKey(ctx, s, id)
+		key, err := p.key(ctx, s, id)
 		if err != nil {
 			return err
 		}
@@ -377,8 +396,8 @@ func (rc *reconciler) openPayableItems(ctx context.Context, s companyScope, sapI
 				Platform: strconv.Itoa(platform[key])})
 		}
 	}
-	rc.add(s.cc, "Open payable items", strconv.Itoa(sapTotal), strconv.Itoa(platformTotal), sapTotal == platformTotal)
-	rc.add(s.cc, "Open payable items: vendors with differences", "0", strconv.Itoa(differ), differ == 0)
+	rc.add(s.cc, name, strconv.Itoa(sapTotal), strconv.Itoa(platformTotal), sapTotal == platformTotal)
+	rc.add(s.cc, name+": "+p.plural+" with differences", "0", strconv.Itoa(differ), differ == 0)
 	return nil
 }
 
@@ -390,21 +409,22 @@ func (rc *reconciler) downPayments(ctx context.Context, s companyScope, sapOpen 
 		return err
 	}
 	if len(sapOpen) > 0 || len(open) > 0 {
-		return rc.openItems(ctx, s, "Open down payments", "down payments of ", sapOpen, open)
+		return rc.openItems(ctx, s, rc.vendorParty(), "Open down payments", "down payments of ", sapOpen, open)
 	}
 	return nil
 }
 
-// openItems compares open items per vendor, SAP's by "vendor <LIFNR>" and
-// the platform's per partner, as the checks name's total and vendors
-// with differences, each difference keyed prefix + "vendor <LIFNR>", or
-// prefix + "partner <id> (<name>)" for a platform supplier that is no
-// migrated vendor, which SAP's side cannot name.
-func (rc *reconciler) openItems(ctx context.Context, s companyScope, name, prefix string, sapOpen map[string]money.Minor,
+// openItems compares open items per partner of the party, SAP's by its
+// key ("vendor <LIFNR>", "customer <KUNNR>") and the platform's per
+// partner, as the checks name's total and the partners with differences,
+// each difference keyed prefix + that key, or prefix + "partner <id>
+// (<name>)" for a platform partner no run took over, which SAP's side
+// cannot name.
+func (rc *reconciler) openItems(ctx context.Context, s companyScope, p party, name, prefix string, sapOpen map[string]money.Minor,
 	open map[uuid.UUID]money.Minor) error {
 	byVendor := map[string][]money.Minor{}
 	for id, amt := range open {
-		key, err := rc.vendorKey(ctx, s, id)
+		key, err := p.key(ctx, s, id)
 		if err != nil {
 			return err
 		}
@@ -420,24 +440,53 @@ func (rc *reconciler) openItems(ctx context.Context, s companyScope, name, prefi
 	sapTotal := rc.total("ACDOCA", s.cc, "the "+what+" of company "+s.cc, slices.Collect(maps.Values(sapOpen)))
 	platformTotal := rc.total("platform", s.cc, "the platform's "+what+" of company "+s.cc, slices.Collect(maps.Values(platformOpen)))
 	rc.add(s.cc, name+" total", s.format(sapTotal), s.format(platformTotal), sapTotal == platformTotal)
-	rc.add(s.cc, name+": vendors with differences", "0", strconv.Itoa(len(ap)), len(ap) == 0)
+	rc.add(s.cc, name+": "+p.plural+" with differences", "0", strconv.Itoa(len(ap)), len(ap) == 0)
 	return nil
 }
 
 // vendorKey names a partner with open items as the report does: by its SAP
 // vendor number when the migration created it, else by its id and name.
 func (rc *reconciler) vendorKey(ctx context.Context, s companyScope, id uuid.UUID) (string, error) {
-	if lifnr, ok := rc.vendorOf[id]; ok {
-		return "vendor " + lifnr, nil
+	return partnerKey(id, "vendor", rc.vendorOf, func() (string, error) {
+		sup, _, err := rc.e.Suppliers.Supplier(ctx, id, s.le)
+		return sup.Name, err
+	})
+}
+
+// customerKey names a partner with open customer items as the report
+// does: by its SAP customer number when a run took the customer over as
+// it, else by its id and name (V007).
+func (rc *reconciler) customerKey(ctx context.Context, s companyScope, id uuid.UUID) (string, error) {
+	return partnerKey(id, "customer", rc.customerOf, func() (string, error) {
+		c, _, err := rc.e.Customers.Customer(ctx, id, s.le)
+		return c.Name, err
+	})
+}
+
+// partnerKey is noun and the SAP number numbers maps the partner to, or
+// else "partner <id> (<name>)" with the name read. A partner is never
+// deleted and this one holds open items, so it is found.
+func partnerKey(id uuid.UUID, noun string, numbers map[uuid.UUID]string, name func() (string, error)) (string, error) {
+	if number, ok := numbers[id]; ok {
+		return noun + " " + number, nil
 	}
-	// A partner is never deleted and this one holds open items, so it is
-	// found: ok is always true.
-	sup, _, err := rc.e.Suppliers.Supplier(ctx, id, s.le)
+	n, err := name()
 	if err != nil {
 		return "", err
 	}
-	return "partner " + id.String() + " (" + sup.Name + ")", nil
+	return "partner " + id.String() + " (" + n + ")", nil
 }
+
+// party is whose open items a control compares: the partners' plural
+// noun, as a check names them, and how a partner is keyed.
+type party struct {
+	plural string
+	key    func(ctx context.Context, s companyScope, id uuid.UUID) (string, error)
+}
+
+// vendorParty and customerParty are the vendors and the customers (V007).
+func (rc *reconciler) vendorParty() party   { return party{plural: "vendors", key: rc.vendorKey} }
+func (rc *reconciler) customerParty() party { return party{plural: "customers", key: rc.customerKey} }
 
 // vendors compares the vendors set up in the legal entity.
 func (rc *reconciler) vendors(ctx context.Context, s companyScope) error {
