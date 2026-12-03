@@ -49,11 +49,12 @@ type due struct{ id, creator uuid.UUID }
 
 // Refreshed evaluates the tenant's active watchers, in the order of their
 // ids, leaving out those a snooze holds now (a paused one is not active):
-// a held watcher is not evaluated at all, so it takes no part of the round. A refusal of one (its creator no longer active or lacking a
+// a held watcher is not evaluated at all, so it takes no part of the
+// round. A refusal of one (its creator no longer active or lacking a
 // permission, its metric's data refused) is logged and the others go on;
 // a tenant no longer active when its watchers are listed (Begin's
-// *database.TenantInactiveError) ends the round, logged; a failure of the machinery is returned with the
-// others', for the next refresh.
+// *database.TenantInactiveError) ends the round, logged; a failure of the
+// machinery is returned with the others', for the next refresh.
 func (w *Worker) Refreshed(ctx context.Context, tenant uuid.UUID) error {
 	list, err := w.active(ctx, tenant)
 	if inactive(err) {
