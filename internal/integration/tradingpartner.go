@@ -245,7 +245,7 @@ func (q *qualityCheck) otherLines() {
 	counts, why := map[string]*lineCount{}, map[string]string{}
 	for _, l := range q.e.ACDOCA {
 		gc, ok := q.t.ownPartner(l)
-		if q.t.supplierLine(l) || ok || gc.why == "" {
+		if q.t.partnerLine(l) || ok || gc.why == "" {
 			continue
 		}
 		key := l.RBUKRS + "/" + strings.TrimSpace(l.RASSC)
@@ -270,9 +270,10 @@ func (q *qualityCheck) otherLines() {
 }
 
 // derivedPartners are, per document, the company ID of the trading
-// partner the ledger gives the lines naming no vendor and no trading
+// partner the ledger gives the lines naming no partner and no trading
 // partner of their own, "" for none: the one every vendor line's supplier
-// is linked to, another company than the document's (the ledger's rule,
+// and customer line's customer (V007, customerPartners) is linked to,
+// another company than the document's (the ledger's rule,
 // deriveTradingPartners). In balances mode only a document that posts as
 // an entry of its own (downPaymentDocs, foreign) gives its other lines
 // one: the opening entry's balances take none (ledger.Posting.Collective).
@@ -288,14 +289,22 @@ func derivedPartners(e *sap.Extract, t target, foreign map[string]string) map[st
 	for _, v := range e.LFA1 {
 		vbund[v.LIFNR] = sap.CompanyID(v.VBUND)
 	}
+	customers := customerPartners(e, vbund)
 	for _, l := range e.ACDOCA {
 		key := documentKey(l)
 		// A line of no company code amount is not posted (journalPosting),
 		// so the ledger sees no partner line in it.
-		if l.LIFNR == "" || !t.supplierLine(l) || t.zero(l.HSL, t.localCurrency(key)) {
+		var id string
+		switch {
+		case t.zero(l.HSL, t.localCurrency(key)):
+			continue
+		case l.LIFNR != "" && t.supplierLine(l):
+			id = vbund[l.LIFNR]
+		case l.KUNNR != "" && t.customerLine(l):
+			id = customers[l.KUNNR]
+		default:
 			continue
 		}
-		id := vbund[l.LIFNR]
 		if gc, ok := t.partners[id]; !ok || gc.why != "" || gc.id == t.entities[l.RBUKRS].ID || t.balances && own[key] == nil && foreign[key] == "" {
 			id = ""
 		}
@@ -327,6 +336,24 @@ func (q *qualityCheck) differingVendorLines(p partnerLines) {
 	q.add(SevWarning, "ACDOCA", p.company+"/"+p.vendor, "vendor lines of vendor %s %q in company %s carry another trading partner (ACDOCA-RASSC) "+
 		"than the vendor's master (LFA1-VBUND %s): lines %d (%s). They load with the master's: the platform derives a line's trading partner "+
 		"from its business partner", p.vendor, q.vendor[p.vendor].NAME1, p.company, master, total, strings.Join(others, ", "))
+}
+
+// customerPartners are the company IDs of the trading partners the
+// extract's customers are linked to as the load links them (V235), by
+// KUNNR: a customer that is a vendor too (KNA1-LIFNR) shares the
+// supplier's, its vendor's LFA1-VBUND (vbund, by LIFNR), and any other
+// its own KNA1-VBUND (V007). A prediction, as derivedPartners is: a
+// customer an earlier run loaded keeps the group company it has.
+func customerPartners(e *sap.Extract, vbund map[string]string) map[string]string {
+	out := map[string]string{}
+	for _, c := range e.KNA1 {
+		if id, ok := vbund[c.LIFNR]; ok && c.LIFNR != "" {
+			out[c.KUNNR] = id
+		} else {
+			out[c.KUNNR] = sap.CompanyID(c.VBUND)
+		}
+	}
+	return out
 }
 
 // tradingPartnerKey names a trading partner in a reconciliation: by the

@@ -1817,3 +1817,87 @@ shows all of it. docs/migration.md §Customers has the mapping.
   `TestMigrationAddCustomerCompanies`. Walkthrough step 3
   (`migrated_customers`).
 
+
+### As built V007: customers' open items taken over from SAP (po:2026-12-02)
+
+Acceptance criteria, stated before the code: a migration run over the
+pilot company takes the customers' invoices, credit memos and payments
+open at cutover over as customer open items on the customers V235 took
+over (`KNA1/<KUNNR>`; a customer that joined a supplier on the shared
+partner), each with SAP's reference (XBLNR), document and posting date,
+and its amounts in document and company currency, so the receivables
+account equals SAP's balance, with no tax posted again; a payment SAP did
+not clear stays open beside its invoice; items of customers held back or
+left out, special G/L items and what the product cannot hold are refused
+or reported per record; a customer blocked for posting gets its items;
+a re-run changes nothing; the reconciliation compares the open
+receivables, their number and those in a foreign currency per company,
+currency and customer, read through `getMigrationRun`; the mock extract
+holds open customer items; the loaded items are customer items as any
+other (aging, dunning, statement, incoming payment); walkthrough step 3
+shows it. docs/migration.md §Customers' open items has the mapping.
+
+- **As the vendors' items** (follows the supplier takeover exactly, the
+  brief's rule): no separate open-item table is read and no takeover
+  clearing account is invented. The vendors' open items arrive through
+  the Universal Journal (ACDOCA) — each document an entry in `documents`
+  mode, each open item a line of the opening entry in `balances` mode,
+  SAP's clearings (AUGBL) recorded — and so do the customers': a line on
+  a customer reconciliation account (SKB1-MITKZ D) carries its customer
+  (ACDOCA-KUNNR) and posts on the customer's partner. Every rule that
+  reads a vendor line (open documents, clearings and their components,
+  clearings across years, foreign-currency items, trading partner
+  derivation, the noted-item finding) reads a customer line alike.
+- **No new money or tax rule.** The tax lines of SAP's document post as
+  G/L lines (as a vendor invoice's do); amounts are SAP's in both
+  currencies; partial payments are SAP's open items as SAP holds them
+  (an invoice and the payment against it, both open), as the supplier
+  side does. Items carry no payment terms in this step, so they are due
+  on their document date ("Items without payment terms"), as the
+  supplier side keeps no SAP terms either.
+- **Refused, not held back** (open point for the product owner): an item
+  of a customer V235 holds back or leaves out refuses the run, naming the
+  line. Holding the item back alone would leave the receivables account
+  short of SAP's balance by it; the supplier side has no such case (a
+  vendor's items always load on it) and no suspense rule to hold the
+  amount, so none is invented here. The fix is in SAP: correct the
+  customer, or clear the item.
+- **Special G/L items refused per record**, as the supplier side refuses
+  any indicator but down payments (A): a customer's down payments
+  received, bills of exchange and guarantees are not migrated (customer
+  advances are another item's), and a customer line without an indicator
+  on a T074 special account or an account no KNB1-AKONT names is refused
+  as it may be one.
+- **Posting blocks after the load** (as a supplier is blocked after it,
+  the load's last step): the ledger refuses a posting on a customer
+  blocked for posting, so a customer SAP blocks is set up unblocked, its
+  items post, and the block is set through `partner.Migration`'s
+  `AddCustomerCompanies` once the journal is loaded.
+- **Reported, not held**: the payment method an open customer item fixes
+  (ZLSCH).
+- **Reconciliation**: `Open receivables`, `Open receivable items` and
+  `Open receivables in <currency>`, each with `customers with
+  differences`, shown where either side has any; the ledger's
+  `Reports.OpenReceivables` and `OpenForeignReceivables` read them as
+  `OpenPayables` and `OpenForeignItems` read the supplier items (one query
+  for both kinds). Customer lines' balances by trading partner are under
+  their customer's trading partner (KNA1-VBUND, or its supplier's).
+- **No new operation, no migration**: the contract change is the Diff
+  key's description.
+- **Sources.** SAP's help (help.sap.com, Simplification in S/4HANA
+  Finance): BSID, BSAD, BSIK and BSAK "have been replaced by views", so the
+  open items are read from the journal, as the vendors' already are; SAP's
+  DataSource 0FI_ACDOCA_10 ("The data records are read from table
+  ACDOCA") carries KUNNR, UMSKZ, AUGBL, AUGDT and KOART. Field texts from
+  the ABAP dictionary as leanx.eu shows it (secondary): BSID "Accounting:
+  Secondary Index for Customers", KUNNR "Customer Number", UMSKZ "Special
+  G/L Indicator", XBLNR "Reference Document Number", AUGBL "Document
+  Number of the Clearing Document", ZLSCH "Payment Method". From memory,
+  flagged: KUNNR on ACDOCA is filled on the customer line of every
+  customer document; the special G/L letters (A down payment, W bill of
+  exchange, G guarantee); to confirm on the pilot's release.
+- Tests: `TestMigratedCustomerItems`, `TestMigratedCustomerItemsInBalances`,
+  `TestCustomerItemQualityGate`, `TestCustomerItemDatabaseFailures`,
+  `TestMigratedCustomerWarnings` (a group company's customer), ledger's
+  `TestOpenReceivables`. Walkthrough step 3
+  (`migrated_customer_items`).

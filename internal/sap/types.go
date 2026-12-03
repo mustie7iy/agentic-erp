@@ -290,6 +290,15 @@ type ACDOCA struct {
 	BUDAT string `json:"BUDAT"`
 	BLART string `json:"BLART"`
 	LIFNR string `json:"LIFNR"`
+	// KUNNR is the customer of a line on a customer reconciliation account
+	// (SKB1-MITKZ D): an open customer item when SAP has not cleared it,
+	// which the migration loads on the customer the run took over from KNA1
+	// (V007, ADR-0063 As built V007). S/4HANA fills it on other lines of a
+	// customer's document too (a revenue line names its customer), where
+	// the load does not read it. That ACDOCA carries it under this name is
+	// the ABAP dictionary's as published mirrors show it, still to be
+	// confirmed by an SAP specialist on the pilot's release.
+	KUNNR string `json:"KUNNR,omitempty"`
 	XBLNR string `json:"XBLNR"`
 	AUGBL string `json:"AUGBL"` // clearing document, empty if open
 	// AUGDT is the clearing date (YYYYMMDD), initial (blank or 00000000)

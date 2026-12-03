@@ -615,6 +615,49 @@ file extract carries them; the OData source has no mapping for them yet.
   partner of its own, its group company and collections account (scheme,
   bank and last four, never the account).
 
+## Customers' open items
+
+A run takes the customers' open invoices, credit memos and payments over
+as it takes the vendors' (V007; ADR-0063 As built V007): from the
+Universal Journal, each line on a customer reconciliation account
+(SKB1-MITKZ D) an item of the customer it names (ACDOCA-KUNNR), posted on
+the partner the run took that customer over as (`KNA1/<KUNNR>`, the
+supplier's partner for a customer that joined one). In `documents` mode
+each SAP document is a journal entry as SAP posted it, with its reference
+(XBLNR), document and posting date and its amounts in document and
+company currency, and SAP's clearings are recorded (AUGBL), so the items
+SAP cleared are cleared and the rest open; a payment SAP did not clear
+against its invoice stays open beside it, as SAP holds it. In `balances`
+mode each open customer item is a line of the opening entry, as an open
+vendor item is, and the cleared ones net away. The tax lines of a
+customer's document are G/L lines of its entry: no tax is posted again.
+A loaded item is a customer item as any other: the AR aging, dunning,
+statements and incoming payments read it. Without payment terms it is
+due on its document date (ADR-0063 "Items without payment terms").
+
+- **Refused.** A customer line without a customer, of a customer not in
+  KNA1, or of a customer the run does not take over in the line's company
+  (held back or left out, `Customers`) refuses the run, naming the line:
+  holding the item back alone would leave the receivables account short
+  of SAP's balance. So does a special G/L item of a customer (a down
+  payment received, a bill of exchange, a guarantee: SAP's UMSKZ), which
+  is not migrated, and a line without one on an account T074 names as a
+  customer special G/L account or no customer's company data
+  (KNB1-AKONT) names, which may be one.
+- **Reported, not held.** A payment method an open customer item fixes
+  (ZLSCH) is a warning: a customer item holds none.
+- **Posting blocks.** A customer SAP blocks for posting is set up
+  unblocked, its items are posted, and the block is set once the journal
+  is loaded, as a supplier's block.
+- **Reconciliation.** Per company, where either side has any: `Open
+  receivables` per customer in company currency, `Open receivable items`
+  per customer, and `Open receivables in <currency>` per customer in each
+  foreign document currency (differences listed by `customer <KUNNR>`,
+  `open items of customer <KUNNR>` and `<currency> items of customer
+  <KUNNR>`, or `partner <id> (<name>)` for a partner no run took over as a
+  customer). A customer line's balance by trading partner is under its
+  customer's (KNA1-VBUND, or its supplier's LFA1-VBUND).
+
 ## Plants, storage locations and materials
 
 After the suppliers, a run loads the material master of its company codes
@@ -754,6 +797,9 @@ ACDOCA, so no plan filter is needed.
 - Trial balance per account (differences listed by account)
 - Total debits posted (`documents` mode)
 - Open payables, in total and per vendor, without the down payments
+- Open receivables, open receivable items and open receivables in each
+  foreign document currency, in total and per customer, where either side
+  has any (V007, §Customers' open items)
 - Open payable items: the number of open vendor items (without the down
   payments and lines of amount 0), in total and per vendor. A clearing SAP
   recorded and the platform did not leaves both of its items open, which

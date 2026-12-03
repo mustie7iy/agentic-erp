@@ -1156,8 +1156,15 @@
         "c": []
        },
        {
+        "s": "D",
+        "t": "V007: the person running the cutover takes the customers' invoices, credit memos and payments open at cutover over from SAP in a migration run, each a customer open item on the customer V235 took over with SAP's reference, document and posting date and its amounts in document and company currency, a payment SAP did not clear open beside its invoice, no tax posted again, items of customers held back or left out and special G/L items refused naming the line, a customer blocked for posting blocked after its items load, a re-run changing nothing, and a reconciliation per company, currency and customer read through getMigrationRun",
+        "r": "V007 · ADR-0063 As built V007 · docs/migration.md §Customers' open items · no migration, no new operation: the Diff key's description · ACDOCA-KUNNR · reconciliation checks Open receivables, Open receivable items, Open receivables in <currency>, each with customers with differences · ledger.Reports.OpenReceivables, OpenForeignReceivables · mock extract: company 3000's customer documents of June · TestMigratedCustomerItems, TestMigratedCustomerItemsInBalances, TestCustomerItemQualityGate, TestCustomerItemDatabaseFailures, TestOpenReceivables · walkthrough step_migrate (step 3, migrated_customer_items, customer_special_item_refused, the delta run's customer payments)",
+        "src": "po:2026-12-02",
+        "c": []
+       },
+       {
         "s": "T",
-        "t": "later: customer open item variants: reversal through the document, changing or cancelling a draft, parked invoices and approval, the customer account statement, down payments received, attachments and custom fields, sending e-invoices, taking customer open items over from SAP (after 1 December 2026: depth phase, not to be picked up before)",
+        "t": "later: customer open item variants: reversal through the document, changing or cancelling a draft, parked invoices and approval, the customer account statement, down payments received, attachments and custom fields, sending e-invoices (after 1 December 2026: depth phase, not to be picked up before)",
         "r": "docs/design/plan-breadth-week1.md §T75b, Later · invoices created by billing are T79b (docs/design/plan-breadth-week2.md §T79b), as that paragraph says of week 2",
         "src": "po:2026-11-10 · design:03 §3.16",
         "c": []

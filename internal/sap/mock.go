@@ -88,6 +88,7 @@ func GenerateMockThrough(seed uint64, fiscalYear string, throughMonth int) *Extr
 	g.customizing()
 	g.tradingPartner()
 	g.customers()
+	g.customerItems("3000")
 	return g.e
 }
 
@@ -330,6 +331,9 @@ type fiLine struct {
 	ebeln  string // purchase order and item of a line on an order's account or GR/IR
 	ebelp  string
 	zlsch  string // the payment method a vendor line fixes
+	// customer is the customer of a line on the customer reconciliation
+	// account (KUNNR; V007).
+	customer string
 	// document is the line's amount in a foreign document currency
 	// (fiDocIn); a document in its company's currency has amount there.
 	document money.Minor
@@ -356,7 +360,7 @@ func (g *mockGen) fiDocIn(cc, currency, budat, blart, xblnr string, lines []fiLi
 			RLDNR: "0L", RBUKRS: cc, GJAHR: g.gj, BELNR: belnr, DOCLN: fmt.Sprintf("%06d", i+1),
 			RACCT: l.acct, HSL: l.amount.Plain(mockDecimals), BUDAT: budat, BLART: blart, LIFNR: l.vendor, XBLNR: xblnr,
 			UMSKZ: l.umskz, MWSKZ: l.mwskz, EBELN: l.ebeln, EBELP: l.ebelp, RWCUR: currency, WSL: l.document.Plain(mockDecimals),
-			ZLSCH: l.zlsch,
+			ZLSCH: l.zlsch, KUNNR: l.customer,
 		})
 	}
 	if total != 0 || totalDocument != 0 {

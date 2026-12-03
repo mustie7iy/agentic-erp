@@ -166,6 +166,8 @@ type Reports interface {
 	BalancesByTradingPartner(ctx context.Context, legalEntity uuid.UUID, fiscalYear int16) ([]ledger.PartnerBalance, error)
 	OpenDownPayments(ctx context.Context, legalEntity uuid.UUID, fiscalYear int16) (map[uuid.UUID]money.Minor, error)
 	OpenForeignItems(ctx context.Context, legalEntity uuid.UUID, fiscalYear int16) (map[uuid.UUID]map[string]money.Minor, error)
+	OpenReceivables(ctx context.Context, legalEntity uuid.UUID, fiscalYear int16) (map[uuid.UUID]money.Minor, map[uuid.UUID]int, error)
+	OpenForeignReceivables(ctx context.Context, legalEntity uuid.UUID, fiscalYear int16) (map[uuid.UUID]map[string]money.Minor, error)
 	OpenItemsByMethod(ctx context.Context, legalEntity uuid.UUID, fiscalYear int16) (map[uuid.UUID]map[string]ledger.FixedMethodItems, error)
 	OpenGRIR(ctx context.Context, legalEntity uuid.UUID, orders []uuid.UUID) (map[uuid.UUID]map[int32]ledger.OpenGRIR, error)
 	EntryTotals(ctx context.Context, legalEntity uuid.UUID, fiscalYear int16, ids []uuid.UUID) (ledger.Totals, error)

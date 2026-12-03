@@ -55,6 +55,7 @@ func (q *qualityCheck) noted() {
 
 // notedItem names what a noted line is about, as far as the line says:
 // its vendor by number and name, as the gate's other findings name one,
+// or its customer by number (V007),
 // its special G/L indicator, posting date and amount in company currency,
 // and in its document currency where that is another: a request is in
 // its document currency (po:2026-11-09, A14), which is what entering it
@@ -67,6 +68,9 @@ func (q *qualityCheck) notedItem(l sap.ACDOCA) string {
 			of += fmt.Sprintf(" %q", name)
 		}
 		parts = append(parts, of)
+	}
+	if l.KUNNR != "" && q.account[l.RBUKRS+"/"+l.RACCT].MITKZ == "D" {
+		parts = append(parts, "of customer "+l.KUNNR)
 	}
 	if l.UMSKZ != "" {
 		parts = append(parts, fmt.Sprintf("with special G/L indicator %q", l.UMSKZ))

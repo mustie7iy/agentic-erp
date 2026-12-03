@@ -99,14 +99,14 @@ func (t target) zero(amount, currency string) bool {
 	return err == nil && m == 0
 }
 
-// openDocuments are the documents holding an open supplier item: a line
-// on a supplier reconciliation account SAP has not cleared, with an
-// amount in either currency.
+// openDocuments are the documents holding an open supplier or customer
+// item: a line on a supplier or customer reconciliation account SAP has
+// not cleared, with an amount in either currency (V007).
 func openDocuments(e *sap.Extract, t target) map[string]bool {
 	out := map[string]bool{}
 	for _, l := range e.ACDOCA {
 		key := documentKey(l)
-		if l.AUGBL == "" && t.supplierLine(l) && (!t.zero(l.HSL, t.localCurrency(key)) || !t.zero(l.WSL, l.RWCUR)) {
+		if l.AUGBL == "" && t.partnerLine(l) && (!t.zero(l.HSL, t.localCurrency(key)) || !t.zero(l.WSL, l.RWCUR)) {
 			out[key] = true
 		}
 	}
@@ -139,7 +139,7 @@ func grirForeignDocuments(e *sap.Extract, t target) map[string]bool {
 	for _, l := range e.ACDOCA {
 		key := documentKey(l)
 		groups.add(key)
-		if l.AUGBL != "" && t.supplierLine(l) {
+		if l.AUGBL != "" && t.partnerLine(l) {
 			cleared[key] = true
 		}
 		if c := currencies[l.EBELN]; !t.isGRIR(l) || c == "" || c == t.localCurrency(key) {
@@ -188,7 +188,8 @@ func (g documentGroups) union(a, b string) { g[g.find(a)] = g.find(b) }
 
 // clearingComponents groups the extract's documents into those SAP
 // cleared together, directly or through other documents: a clearing is
-// the supplier lines of a company with one clearing document (AUGBL), as
+// the supplier and customer lines of a company with one clearing
+// document (AUGBL; customers' since V007), as
 // the load clears them (clearings), an earlier fiscal year's document
 // whose item SAP cleared in the run's year among them (carriedClearings).
 // A document no clearing names is a component of its own. Each
@@ -199,7 +200,7 @@ func clearingComponents(e *sap.Extract, t target) [][]string {
 	for _, l := range slices.Concat(e.ACDOCA, carriedClearings(e, t)) {
 		key := documentKey(l)
 		groups.add(key)
-		if l.AUGBL == "" || !t.supplierLine(l) {
+		if l.AUGBL == "" || !t.partnerLine(l) {
 			continue
 		}
 		clearing := l.RBUKRS + "/" + l.AUGBL
@@ -584,7 +585,7 @@ func (q *qualityCheck) foreignDocument(key, cur string, lines []sap.ACDOCA) {
 // currency, or a GR/IR line of an order in one (grirForeignLine), and
 // returns its document amount. A line may have a company code amount
 // without a document amount (an exchange difference SAP posts in local
-// currency alone), but a vendor line may not, being an item in its
+// currency alone), but a vendor or customer line may not, being an item in its
 // document currency, nor a GR/IR line of such an order, part of a
 // position taken over in that currency; and no line may have a document
 // amount without a company code amount, or the two of opposite signs.
@@ -600,8 +601,9 @@ func (q *qualityCheck) foreignLine(l sap.ACDOCA, cur, local string) money.Minor 
 	case err != nil: // reported by journalLine
 	case hsl == 0 && wsl != 0:
 		q.add(SevError, "ACDOCA", key, "line has %s %s in its document currency (WSL) and no amount in company currency (HSL)", l.WSL, cur)
-	case wsl == 0 && hsl != 0 && q.t.supplierLine(l):
-		q.add(SevError, "ACDOCA", key, "vendor line has no amount in its document currency %s (WSL), so it would be an item without one", cur)
+	case wsl == 0 && hsl != 0 && q.t.partnerLine(l):
+		q.add(SevError, "ACDOCA", key, "%s line has no amount in its document currency %s (WSL), so it would be an item without one",
+			lineOwner(q.account[l.RBUKRS+"/"+l.RACCT].MITKZ), cur)
 	case wsl == 0 && hsl != 0 && q.grirForeignOrder(l):
 		q.add(SevError, "ACDOCA", key, "GR/IR line of order item %s/%s has no amount in its order's currency %s (WSL): the position is taken over "+
 			"in %s, where the line would have no value", l.EBELN, l.EBELP, cur, cur)

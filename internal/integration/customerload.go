@@ -10,10 +10,13 @@ import (
 	"github.com/mustie7iy/agentic-erp/internal/partner"
 )
 
-// customers reports the customer master's issues (customersOf).
+// customers reports the customer master's issues (customersOf) and keeps
+// the customers the run takes over, whose items the journal may hold
+// (customerItems, V007).
 func (q *qualityCheck) customers() {
-	_, issues := customersOf(q.e, q.t)
+	plan, issues := customersOf(q.e, q.t)
 	q.out = append(q.out, issues...)
+	q.taken = takenCustomers(plan)
 }
 
 // customers loads the customers the plan takes over (customersOf), after
@@ -52,10 +55,13 @@ func (l *loader) customers(ctx context.Context) error {
 // data, and sets up its sales data.
 func (l *loader) createCustomer(ctx context.Context, c sapCustomer, reason string) error {
 	np := c.np
-	np.CustomerCompanies, np.Reason = c.companies, reason
+	var blocked []partner.CustomerCompanyInput
+	np.CustomerCompanies, blocked = unblocked(c.companies)
+	np.Reason = reason
+	var id uuid.UUID
 	done, err := l.step(ctx, "KNA1", c.kunnr, func() error {
-		id, err := l.e.Partners.Create(ctx, np)
-		if err != nil {
+		var err error
+		if id, err = l.e.Partners.Create(ctx, np); err != nil {
 			return err
 		}
 		if err := l.addRef(ctx, "partner.business_partner", id, "KNA1", c.kunnr); err != nil {
@@ -65,6 +71,7 @@ func (l *loader) createCustomer(ctx context.Context, c sapCustomer, reason strin
 	})
 	if done {
 		l.counts.Customers++
+		l.blockLater(c.kunnr, id, blocked)
 	}
 	return err
 }
@@ -83,9 +90,10 @@ func (l *loader) extendCustomer(ctx context.Context, c sapCustomer, id uuid.UUID
 	if !joining && len(missing) == 0 && len(sales) == 0 {
 		return nil
 	}
+	added, blocked := unblocked(missing)
 	done, err := l.step(ctx, "KNA1", c.kunnr, func() error {
-		if len(missing) > 0 {
-			if err := l.e.Partners.AddCustomerCompanies(ctx, id, missing, reason); err != nil {
+		if len(added) > 0 {
+			if err := l.e.Partners.AddCustomerCompanies(ctx, id, added, reason); err != nil {
 				return err
 			}
 		}
@@ -96,6 +104,9 @@ func (l *loader) extendCustomer(ctx context.Context, c sapCustomer, id uuid.UUID
 		}
 		return l.setUpSales(ctx, c, id, sales)
 	})
+	if done {
+		l.blockLater(c.kunnr, id, blocked)
+	}
 	switch {
 	case done && joining:
 		l.counts.CustomersOfSuppliers++
@@ -142,6 +153,56 @@ func (l *loader) setUpSales(ctx context.Context, c sapCustomer, id uuid.UUID, co
 			continue
 		}
 		if err := l.e.Sales.SetUp(ctx, c.companies[i].LegalEntityID, id, group); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// customerBlock is a customer the load blocks for posting in companies
+// once everything else loaded, as it blocks a supplier (block): by its
+// SAP number, which a refusal is reported under, its partner and its
+// company data in those companies, blocked (V007).
+type customerBlock struct {
+	kunnr     string
+	partner   uuid.UUID
+	companies []partner.CustomerCompanyInput
+}
+
+// unblocked is the company data a customer is set up with first: each
+// company's without its posting block, so the journal can post the
+// customer's open items there (the ledger refuses a posting on a customer
+// blocked for posting, partner.Postings.PostingBlock); and the companies
+// SAP blocks it in (KNB1-SPERR, KNA1-SPERR), with their block, which the
+// load sets once the journal is posted (blockCustomers; V007).
+func unblocked(companies []partner.CustomerCompanyInput) (in, blocked []partner.CustomerCompanyInput) {
+	for _, c := range companies {
+		if c.IsPostingBlocked {
+			blocked = append(blocked, c)
+			c.IsPostingBlocked = false
+		}
+		in = append(in, c)
+	}
+	return in, blocked
+}
+
+// blockLater keeps the companies a customer set up by this run is to be
+// blocked in after the journal (blockCustomers).
+func (l *loader) blockLater(kunnr string, id uuid.UUID, blocked []partner.CustomerCompanyInput) {
+	if len(blocked) > 0 {
+		l.customerBlocks = append(l.customerBlocks, customerBlock{kunnr: kunnr, partner: id, companies: blocked})
+	}
+}
+
+// blockCustomers blocks for posting, in the companies SAP blocks them in,
+// the customers this run set up there, once their open items are posted
+// (V007): their company data again, with the block, through the partner
+// context's migration, which applies the change at once.
+func (l *loader) blockCustomers(ctx context.Context) error {
+	for _, b := range l.customerBlocks {
+		if _, err := l.step(ctx, "KNB1", b.kunnr, func() error {
+			return l.e.Partners.AddCustomerCompanies(ctx, b.partner, b.companies, "Posting-blocked in SAP")
+		}); err != nil {
 			return err
 		}
 	}

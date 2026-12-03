@@ -60,19 +60,24 @@ func (e *Endpoints) reconcile(ctx context.Context, ext *sap.Extract, t target, r
 		return Reconciliation{Issues: []Issue{issue}}, nil
 	}
 	rc := &reconciler{e: e, ext: ext, t: t, r: r, vendorOf: map[uuid.UUID]string{}, recon: map[string]bool{}, pnl: map[string]bool{},
-		partnerOf: map[string]string{}}
+		partnerOf: map[string]string{}, customerOf: map[uuid.UUID]string{}, customerAccounts: map[string]bool{}}
 	for _, v := range ext.LFA1 {
 		rc.partnerOf[v.LIFNR] = sap.CompanyID(v.VBUND)
 	}
+	rc.customerPartnerOf = customerPartners(ext, rc.partnerOf)
 	foreign, _ := foreignDocuments(ext, t) // the conflicts are the quality gate's
 	rc.derived = derivedPartners(ext, t, foreign)
 	for key, id := range r {
 		if lifnr, ok := strings.CutPrefix(key, "LFA1/"); ok {
 			rc.vendorOf[id] = sap.Alpha(lifnr)
 		}
+		if kunnr, ok := strings.CutPrefix(key, "KNA1/"); ok {
+			rc.customerOf[id] = sap.Alpha(kunnr)
+		}
 	}
 	for _, a := range ext.SKB1 {
 		rc.recon[a.BUKRS+"/"+a.SAKNR], rc.pnl[a.BUKRS+"/"+a.SAKNR] = a.MITKZ == "K", a.XBILK != "X"
+		rc.customerAccounts[a.BUKRS+"/"+a.SAKNR] = a.MITKZ == "D"
 	}
 	codes := make([]string, 0, len(ext.T001))
 	currency := map[string]string{}
@@ -106,8 +111,16 @@ type reconciler struct {
 	rec      Reconciliation
 	vendorOf map[uuid.UUID]string // partner id -> SAP vendor number
 	recon    map[string]bool      // company/account -> vendor reconciliation account
-	pnl      map[string]bool      // company/account -> profit and loss account (SKB1-XBILK blank)
-	states   *centerStates        // the centers runs loaded, read once (readCenters)
+	// customerAccounts are the customer reconciliation accounts
+	// (SKB1-MITKZ D) by company/account, and customerOf each partner a run
+	// took a customer over as, with its SAP number (KNA1/<KUNNR>; V007).
+	customerAccounts map[string]bool
+	customerOf       map[uuid.UUID]string
+	// customerPartnerOf is each customer's trading partner as the load
+	// links it (customerPartners), "" for none.
+	customerPartnerOf map[string]string
+	pnl               map[string]bool // company/account -> profit and loss account (SKB1-XBILK blank)
+	states            *centerStates   // the centers runs loaded, read once (readCenters)
 	// materials are the material master's two sides, read once
 	// (readMaterials).
 	materials *materialStates
@@ -191,6 +204,9 @@ func (rc *reconciler) company(ctx context.Context, cc, cur string) error {
 	if err := rc.fixedMethods(ctx, s, j.fixed); err != nil {
 		return err
 	}
+	if err := rc.receivableControls(ctx, s, j.receivables); err != nil {
+		return err
+	}
 	if err := rc.vendors(ctx, s); err != nil {
 		return err
 	}
@@ -230,20 +246,22 @@ type sapJournal struct {
 	downPay   map[string]money.Minor // open down payments (special G/L A) per "vendor <LIFNR>"
 	byPartner map[string]money.Minor // open items, down payments included, per "trading partner <company code>" (sapTradingPartner)
 	fixed     fixedByMethod          // open items that fix a payment method (ZLSCH), by method and "vendor <LIFNR>"
-	debits    money.Minor
-	documents map[string]bool
+	// receivables are the open customer items (V007, receivableLines).
+	receivables receivableLines
+	debits      money.Minor
+	documents   map[string]bool
 }
 
 // journal adds up the company's journal lines from the extract: per
 // account, debits, and open items per vendor, the down payments (special
-// G/L A) apart. The load's quality gate
+// G/L A) apart, and per customer (V007). The load's quality gate
 // refused amounts and sums out of range, but a reconciliation run extracts
 // again without it, so they are checked here too.
 func (rc *reconciler) journal(s companyScope) sapJournal {
 	tb, open, downPay, byPartner := map[string][]money.Minor{}, map[string][]money.Minor{}, map[string][]money.Minor{}, map[string][]money.Minor{}
 	var debits []money.Minor
 	documents, openItems := map[string]bool{}, map[string]int{}
-	fixed := fixedByMethod{}
+	fixed, receivables := fixedByMethod{}, receivableLines{open: map[string][]money.Minor{}, items: map[string]int{}, foreign: map[string]map[string][]money.Minor{}}
 	for _, l := range rc.ext.ACDOCA {
 		if l.RBUKRS != s.cc {
 			continue
@@ -272,16 +290,20 @@ func (rc *reconciler) journal(s companyScope) sapJournal {
 				fixed.addLine(l, vendor, amt)
 			}
 		}
+		if l.KUNNR != "" && l.AUGBL == "" && l.UMSKZ == "" && rc.customerAccounts[s.cc+"/"+l.RACCT] {
+			receivables.add(rc.t, l, amt, s.cur)
+		}
 	}
 	return sapJournal{
-		tb:        rc.totals("ACDOCA", s.cc, tb, func(a string) string { return "the lines of account " + a }),
-		open:      rc.totals("ACDOCA", s.cc, open, func(v string) string { return "the open items of " + v }),
-		downPay:   rc.totals("ACDOCA", s.cc, downPay, func(v string) string { return "the open down payments of " + v }),
-		byPartner: rc.totals("ACDOCA", s.cc, byPartner, func(p string) string { return "the open items of " + p }),
-		debits:    rc.total("ACDOCA", s.cc, "the debits of company "+s.cc, debits),
-		documents: documents,
-		openItems: openItems,
-		fixed:     fixed,
+		tb:          rc.totals("ACDOCA", s.cc, tb, func(a string) string { return "the lines of account " + a }),
+		open:        rc.totals("ACDOCA", s.cc, open, func(v string) string { return "the open items of " + v }),
+		downPay:     rc.totals("ACDOCA", s.cc, downPay, func(v string) string { return "the open down payments of " + v }),
+		byPartner:   rc.totals("ACDOCA", s.cc, byPartner, func(p string) string { return "the open items of " + p }),
+		debits:      rc.total("ACDOCA", s.cc, "the debits of company "+s.cc, debits),
+		documents:   documents,
+		openItems:   openItems,
+		fixed:       fixed,
+		receivables: receivables,
 	}
 }
 

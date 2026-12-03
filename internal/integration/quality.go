@@ -175,6 +175,7 @@ func checkQuality(e *sap.Extract, t target) []Issue {
 	q.ledgers()
 	q.noted()
 	q.journal()
+	q.customerItems(q.taken)
 	q.clearingYears()
 	q.reconciliationAccounts()
 	q.lineCenters()
@@ -199,6 +200,9 @@ type qualityCheck struct {
 	vendor   map[string]sap.LFA1 // by vendor number
 	// addresses are the extract's central addresses (ADRC).
 	addresses addresses
+	// taken are the customers the run takes over, by KUNNR/BUKRS
+	// (takenCustomers), whose items the journal's lines may name (V007).
+	taken map[string]bool
 	// vendorAccounts are the company/account of each vendor's
 	// reconciliation account (LFB1-AKONT), specialAccounts those T074 names
 	// as special G/L accounts (specialGL).
@@ -238,6 +242,8 @@ func (q *qualityCheck) accounts() {
 			q.add(SevError, "SKB1", a.BUKRS+"/"+a.SAKNR, "account %s is not in the legal entity's chart of accounts; add it through a configuration change", sap.Alpha(a.SAKNR))
 		case (a.MITKZ == "K") != (got.ReconciliationKind == "supplier"):
 			q.add(SevError, "SKB1", a.BUKRS+"/"+a.SAKNR, "account %s is a vendor reconciliation account on one side only", sap.Alpha(a.SAKNR))
+		case (a.MITKZ == "D") != (got.ReconciliationKind == "customer"):
+			q.add(SevError, "SKB1", a.BUKRS+"/"+a.SAKNR, "account %s is a customer reconciliation account on one side only", sap.Alpha(a.SAKNR))
 		}
 	}
 }
@@ -479,9 +485,10 @@ func (q *qualityCheck) journalLine(l sap.ACDOCA, s *journalScan) {
 	}
 }
 
-// openItem reports whether a journal line is an open item: a vendor item
-// SAP has not cleared, on a supplier reconciliation account (an ordinary
-// payable or a down payment, as the load gives it its partner), or a line
+// openItem reports whether a journal line is an open item: a vendor or
+// customer item SAP has not cleared, on a supplier or customer
+// reconciliation account (an ordinary payable or receivable or a down
+// payment, as the load gives it its partner; V007), or a line
 // of a GR/IR position the load takes over, with an amount in company
 // currency (HSL) or in its document currency (hasDocumentAmount). One with
 // a document amount alone is an item the load would leave out, posting
@@ -494,7 +501,7 @@ func (q *qualityCheck) openItem(l sap.ACDOCA) bool {
 		return false
 	}
 	account := q.t.charts[l.RBUKRS][sap.Alpha(l.RACCT)]
-	if account.ReconciliationKind == "supplier" {
+	if account.ReconciliationKind == "supplier" || account.ReconciliationKind == "customer" {
 		return l.AUGBL == ""
 	}
 	p := q.positions[l.EBELN+"/"+l.EBELP]

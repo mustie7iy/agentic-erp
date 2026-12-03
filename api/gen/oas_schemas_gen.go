@@ -86419,7 +86419,11 @@ type MigrationDiff struct {
 	// `segment total <SEGMENT>` (the migrated lines' total on profit and loss accounts against the center
 	// reports', documents mode), or `payment method <method> items of vendor <LIFNR>` or
 	// `payment method <method> items of partner <id> (<name>)` (the open items that fix that payment
-	// method, SAP ZLSCH: their number and total, as `2 items, -1250.00 EUR`).
+	// method, SAP ZLSCH: their number and total, as `2 items, -1250.00 EUR`), or `customer <KUNNR>` (a
+	// migrated customer's master data, V235, or its open receivables, V007),
+	// `open items of customer <KUNNR>` or `<currency> items of customer <KUNNR>` (the number of its open
+	// items, and those in a foreign document currency, in it; V007), with `partner <id> (<name>)` in place
+	// of `customer <KUNNR>` for a platform customer that is no migrated one.
 	Key string `json:"key"`
 	// SAP's value: an amount with its currency code (`1250.00 EUR`), a quantity, a count of open items,
 	// the open items fixing a payment method as their number and total (`2 items, -1250.00 EUR`), a GR/IR

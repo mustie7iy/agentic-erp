@@ -353,7 +353,8 @@ func TestCustomerQualityGate(t *testing.T) {
 // its own name, a VAT number, an address, bank details, a language and a
 // trading partner, which the supplier keeps; and customers in language
 // Z1, with an address that is not one, of a UAE address with a TRN, of
-// group company 1000 and of a company ID of no company code.
+// group company 1000, with an open invoice, and of a company ID of no
+// company code.
 func withMoreCustomers() *sap.Extract {
 	x := withCustomers()
 	x.T001 = append(x.T001, sap.T001{BUKRS: "1000", BUTXT: "Acme Corp US", WAERS: "USD", LAND1: "US", RCOMP: "001000"})
@@ -377,6 +378,10 @@ func withMoreCustomers() *sap.Extract {
 		}
 	}
 	x.KNBK = append(x.KNBK, sap.KNBK{KUNNR: tinyKunde, BANKS: "DE", BANKN: "DE89370400440532013000"})
+	// An open invoice of the group company's customer, whose lines take its
+	// trading partner (V007).
+	x.ACDOCA = append(x.ACDOCA, customerLine("0100000030", "000001", "20260316", "0000120000", "70.00", "0000600005", "IC-1"),
+		customerLine("0100000030", "000002", "20260316", "0000520000", "-70.00", "", "IC-1"))
 	return x
 }
 

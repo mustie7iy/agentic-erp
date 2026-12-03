@@ -1,6 +1,10 @@
 package sap
 
-import "fmt"
+import (
+	"fmt"
+
+	"github.com/mustie7iy/agentic-erp/internal/money"
+)
 
 // customerReconciliation is company 3000's customer reconciliation account
 // (SKB1-MITKZ D), and pilotSales its sales organization (TVKO).
@@ -79,3 +83,64 @@ func (g *mockGen) customers() {
 
 // customerID is the number of the mock's i-th customer.
 func customerID(i int) string { return fmt.Sprintf("%010d", 400001+i) }
+
+// customerItems adds company 3000's customer documents of June (V007),
+// each a case the takeover of customers' open items meets:
+//   - Fundy Retail's invoice FR-1001 of 1,130.00, open, and its invoice
+//     FR-1000 of 500.00, paid on 12 June and cleared with the payment;
+//   - Élise Tremblay's invoice ET-2001 of 800.00, paid 300.00 on 18 June
+//     without clearing: both items open, 500.00 owed;
+//   - Laurentian Paper's credit memo LP-CM-1 of 200.00, open, on the
+//     partner it shares with its supplier;
+//   - Fundy Retail's invoice FR-USD-1 of USD 400.00, worth CAD 540.00
+//     at 1.35, open in its document currency.
+//
+// The documents credit sales revenue (and debit it for the credit memo)
+// and debit the bank for the payments: SAP's billing documents carry no
+// output tax in the mock. Hudson Outfitters, blocked for posting, has
+// none: the walkthrough's delta extract pays every open item, which SAP
+// would refuse on a blocked customer (internal/integration tests the
+// items of one). It draws nothing from the generator and comes
+// after every other document, so the rest of the extract is the same as
+// without it.
+func (g *mockGen) customerItems(cc string) {
+	fundy, laurentian, tremblay := customerID(0), customerID(1), customerID(2)
+	invoice := func(day int, xblnr, customer string, amount money.Minor) string {
+		return g.fiDoc(cc, g.date(6, day), "DR", xblnr, []fiLine{
+			{acct: customerReconciliation, amount: amount, customer: customer},
+			{acct: mockRevenueAccount, amount: -amount},
+		})
+	}
+	payment := func(day int, xblnr, customer string, amount money.Minor) string {
+		return g.fiDoc(cc, g.date(6, day), "DZ", xblnr, []fiLine{
+			{acct: "0000100000", amount: amount},
+			{acct: customerReconciliation, amount: -amount, customer: customer},
+		})
+	}
+	paid := invoice(5, "FR-1000", fundy, 50000)
+	pay := payment(12, "FR-1000", fundy, 50000)
+	g.clearCustomer(cc, paid, pay)
+	g.clearCustomer(cc, pay, pay)
+	invoice(10, "FR-1001", fundy, 113000)
+	invoice(8, "ET-2001", tremblay, 80000)
+	payment(18, "ET-2001", tremblay, 30000)
+	g.fiDoc(cc, g.date(6, 20), "DG", "LP-CM-1", []fiLine{
+		{acct: mockRevenueAccount, amount: 20000},
+		{acct: customerReconciliation, amount: -20000, customer: laurentian},
+	})
+	g.fiDocIn(cc, "USD", g.date(6, 22), "DR", "FR-USD-1", []fiLine{
+		{acct: customerReconciliation, amount: 54000, document: 40000, customer: fundy},
+		{acct: mockRevenueAccount, amount: -54000, document: -40000},
+	})
+	g.lineCenters(cc)
+}
+
+// clearCustomer marks the customer line of a company's document cleared
+// by the clearing document, as SAP records it (AUGBL).
+func (g *mockGen) clearCustomer(cc, belnr, clearingDoc string) {
+	for i := range g.e.ACDOCA {
+		if r := &g.e.ACDOCA[i]; r.RBUKRS == cc && r.BELNR == belnr && r.RACCT == customerReconciliation {
+			r.AUGBL = clearingDoc
+		}
+	}
+}
