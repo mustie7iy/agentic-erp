@@ -613,7 +613,7 @@ func (e *Endpoints) PostIntercompanyGoodsIssue(ctx context.Context, req *gen.Int
 	gen.PostIntercompanyGoodsIssueRes, error) {
 	from := make([]IntercompanyIssueItem, len(req.Items))
 	for i, it := range req.Items {
-		from[i] = IntercompanyIssueItem{POItemNo: it.PoItemNo, StorageLocationID: it.StorageLocationID}
+		from[i] = IntercompanyIssueItem{POItemNo: it.PoItemNo, StorageLocationID: it.StorageLocationID, Batch: it.BatchNumber.Value}
 	}
 	o, err := e.PostIntercompanyIssue(ctx, params.ID, etag.IfMatch(params.IfMatch), from)
 	if err != nil {

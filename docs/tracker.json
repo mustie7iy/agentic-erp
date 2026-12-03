@@ -5252,9 +5252,23 @@
         "c": []
        },
        {
+        "s": "D",
+        "t": "A catalog manager adds a catalog item's later price from a day (after the company's day): the open price ends the day before, a price starting on that day or later is refused, the price the item was loaded with is its first period; the item reads the price valid on the company's day with every period, and a requisition takes the price valid on its date, so one already raised keeps its price",
+        "r": "T84e · docs/design/adr/0071-catalogs.md As built T84e · migration 000549 · procurement.catalog_item_price, catalog_item_price_overlap, catalog_item_price_ended, catalog_item_first_price · POST /v1/catalog-items/{id}/prices · CatalogItem.price_date, prices · CatalogItemChanged.price_date, prices · procurement.catalog_price_overlap · internal/procurement/catalog_price.go · TestCatalogItemPrices, TestCatalogItemPriceRefused, TestCatalogItemPriceOfAContractItem, TestRequisitionAtTheCatalogPriceOfItsDate, TestCatalogItemPriceRules, TestCatalogItemPriceBackfilled · walkthrough step_catalog",
+        "src": "split:T84a · po:2026-11-10",
+        "c": []
+       },
+       {
         "s": "T",
-        "t": "later: catalog variants: punch-out to a supplier's catalog (cXML PunchOut, OCI) and its connector, loading a catalog file in bulk and by schedule, changing an item's price with validity dates, categories and their default accounts, images and attachments, a catalog shared by several companies or kept per purchasing organization, search ranking (after 1 December 2026: depth phase, not to be picked up before)",
-        "r": "docs/design/plan-breadth-week2.md §T84a, Later",
+        "t": "fix: referencedContract (internal/procurement/common.go) reads the contract a catalog item, a requisition or a purchase order names without a row lock, so a contract terminated by a concurrent transaction can still be taken as active by a catalog item's new price, a requisition or an order committed after it; read it under a lock that a status change waits for (ADR-0008)",
+        "r": "internal/procurement/common.go referencedContract · internal/procurement/catalog.go, requisitions.go, purchase_orders.go · ADR-0008 · ADR-0071 As built T84e",
+        "src": "review:T84e",
+        "c": []
+       },
+       {
+        "s": "T",
+        "t": "later: catalog variants: punch-out to a supplier's catalog (cXML PunchOut, OCI) and its connector, loading a catalog file in bulk and by schedule, of an item's prices with validity dates: prices loaded in bulk or by schedule, scale prices by quantity, a future price corrected or withdrawn; categories and their default accounts, images and attachments, a catalog shared by several companies or kept per purchasing organization (prices per purchasing organization with it), search ranking (after 1 December 2026: depth phase, not to be picked up before)",
+        "r": "docs/design/plan-breadth-week2.md §T84a, Later · ADR-0071 As built T84e",
         "src": "po:2026-11-10 · design:01 §1.2",
         "c": []
        }
@@ -5453,8 +5467,22 @@
         "c": []
        },
        {
+        "s": "D",
+        "t": "A sales representative revises an open quotation that is still valid, at the version read: items' quantities, items added and removed and its validity in one revision, the changed items priced again on the quotation's own date; each revision is kept, numbered from 2, with who, when, its reason and its values before and after, the quotation shows its revision number, and an accepted, rejected or expired quotation is not revised; an order from the accepted quotation copies its items as they stand",
+        "r": "T78a2 · docs/design/adr/0067-sales-documents.md As built T78a2 · migration 000551 · sales.quotation.revision, sales.quotation_revision, sales.quotation_item.removed_in_revision · POST /v1/quotations/{id}:change · GET /v1/quotations/{id}/revisions · Quotation.revision · QuotationChanged.revision · internal/sales/quotation_revision.go · TestQuotationRevised, TestQuotationRevisionPriced, TestQuotationRevisionRefused, TestQuotationRevisionDates, TestQuotationRevisionsAtOnce, TestQuotationRevisionsListed, TestQuotationRevisionDatabaseFailures, TestQuotationRevisionRules, TestQuotationRevisionRevert · walkthrough step_quotation",
+        "src": "split:T78a · po:2026-11-10",
+        "c": []
+       },
+       {
         "s": "T",
-        "t": "later: quotation variants: changing a quotation and its versions, the quotation as a document sent to the customer, the tax shown on it, alternative items, follow-up and win probability, quotations from the CRM and CPQ connectors, approval below a margin (after 1 December 2026: depth phase, not to be picked up before)",
+        "t": "fix: resources that name who made them by principal id alone (created_by), such as a sales order's changes (GET /v1/sales-orders/{id}/changes), so a consumer reads GET /v1/principals/{id} once per row for the person's name: give the name beside the id, as a quotation's revision (created_by_name, batch 110S) and an order item's rejection withdrawal (rejection_withdrawn_by_name) do, after a sweep of the contract for every such resource",
+        "r": "api/openapi.yaml SalesOrderChange.created_by and every resource with created_by alone · REVIEW.md API-consumer classes (an identifier without the name its consumer needs)",
+        "src": "review:batch110",
+        "c": []
+       },
+       {
+        "s": "T",
+        "t": "later: quotation variants: the quotation as a document sent to the customer, the tax shown on it, alternative items, follow-up and win probability, quotations from the CRM and CPQ connectors, approval below a margin, a manual price entered on a revised item, a requested delivery date on the quotation, an order item's reference to the quotation item it was copied from (after 1 December 2026: depth phase, not to be picked up before)",
         "r": "docs/design/plan-breadth-week2.md §T78a, Later",
         "src": "po:2026-11-10 · design:03 §3.16",
         "c": []
@@ -5516,9 +5544,23 @@
         "c": []
        },
        {
+        "s": "D",
+        "t": "A sales representative withdraws the rejection of an order item's rest with a reason: the item takes back the quantity and net value the rejecting change kept as before, the rejection stays marked withdrawn with who, when and why, and the returned quantity is checked for credit and availability as a raise is; a second withdrawal, a cancelled order and an item changed since the rejection are refused",
+        "r": "T78g · docs/design/adr/0067-sales-documents.md As built T78g · migration 000550 · sales.sales_order_item.rejection_withdrawn_in_change, rejection_withdrawn_at, rejection_withdrawn_by, rejection_withdrawn_by_name, rejection_withdrawal_reason · POST /v1/sales-orders/{id}:withdrawItemRejection · internal/sales/rejection_withdrawal.go · TestOrderItemRejectionWithdrawn, TestOrderItemRejectionWithdrawalRefused, TestRejectionWithdrawalChecksCredit, TestOrderItemRejectionWithdrawalFailures, TestWithdrawnItemChangesAsAnyOther, TestRejectionWithdrawalConstraint, TestSalesOrderItemRejectionWithdrawalRules, TestSalesOrderItemRejectionWithdrawalRevert · TestWithdrawnRejectionChecksTheRestOnly (internal/shipping), TestContractFollowsWithdrawnRejection (internal/revenue) · walkthrough step_sales_order_items (rejection_withdrawn)",
+        "src": "split:T78b · po:2026-11-10",
+        "c": []
+       },
+       {
         "s": "T",
-        "t": "later: sales order variants: withdrawing a rejection of an item's rest, sales organizations and sales areas, partner functions, order types, schedule lines and requested delivery dates per item, incompletion checks, approval, the order confirmation as a document, custom fields, taking open orders over from SAP (after 1 December 2026: depth phase, not to be picked up before)",
-        "r": "docs/design/plan-breadth-week2.md §T78b, Later · ADR-0067 As built T78f",
+        "t": "later: a sales order's credit checked again when its value changes downward (an item's rest rejected, a quantity cut, an item removed), so that a blocked order whose value drops within its customer's limit is released by the check; today a lower value leaves the block as it is and a person releases it, and only a raise runs the credit check of the increase (T77e, T77f, T78g)",
+        "r": "ADR-0066 As built T77e, T77f · ADR-0067 As built T78f, T78g · internal/sales/order_change.go valued, increaseCheck · TestRejectedRestOfABlockedOrder, TestWithdrawalOfABlockedOrReleasedOrder",
+        "src": "po:2026-12-02",
+        "c": []
+       },
+       {
+        "s": "T",
+        "t": "later: sales order variants: a rejection of an item's rest changed (another reason), a partial withdrawal of a rejection, a rest rejected again after its rejection was withdrawn, sales organizations and sales areas, partner functions, order types, schedule lines and requested delivery dates per item, incompletion checks, approval, the order confirmation as a document, custom fields, taking open orders over from SAP (after 1 December 2026: depth phase, not to be picked up before)",
+        "r": "docs/design/plan-breadth-week2.md §T78b, Later · ADR-0067 As built T78f, T78g",
         "src": "po:2026-11-10 · design:03 §3.16",
         "c": []
        }
@@ -6251,9 +6293,16 @@
       "c": []
      },
      {
+      "s": "D",
+      "t": "A recount by a new document linked to the first: counted items of a counting or counted count document handed to a new count document of the same location that counts them again from the same book quantities and names the first; on the first each item handed over keeps its count, names the recount document and is closed, neither posted nor recounted there, its outcome the recount document's (posted by it, or nothing posted when its differences are rejected or withdrawn); the posting block passes on with no gap; audited on both, each naming the other",
+      "r": "S2d5 · docs/design/plan-supply-chain.md §S2d5 · ADR-0082 As built S2d5 · ADR-0072 As built S2e, S2m · db/migrations/000546 · inventory.count_document.recount_of · inventory.count_item.recount_document_id · count_item_once, count_recount_paired · POST /v1/physical-inventory-documents/{id}:createRecountDocument (createPhysicalInventoryRecountDocument) · PhysicalInventoryDocument.recount_of_id, .recount_of_number · PhysicalInventoryItem.recount_document_id, _number, _status · PhysicalInventoryRecountRequested recount_document_id, recount_document_number · inventory.item_under_recount · inventory.count_document.recount_document (audit) · dueJoins, countagent reading.counts · countagent and demandagent never lists · TestRecountByDocument, TestRecountByDocumentRejected, TestRecountByDocumentChained, TestRecountByDocumentRefused, TestRecountByDocumentReasonRefused, TestRecountByDocumentAndPostAtOnce, TestRecountByDocumentDatabaseFailures, TestRecountByDocumentCountsDue, TestRecountDocumentRules, TestRecountDocumentTriggersAsOwner, TestRecountDocumentDownRefused, TestDownsRevert, TestPlan · walkthrough step_count (step 141, count_recount_document)",
+      "src": "po:2026-11-17 · adr:ADR-0082",
+      "c": []
+     },
+     {
       "s": "T",
-      "t": "later: difference posting variants: a recount by a new document linked to the first (SAP MI11's), a recount while differences wait for approval, approval tiers by value, a posted difference's reason changed afterwards, a reason changed while the differences wait for approval, a reason that decides the account (after the plan's slices; product owner 2026-11-17; difference reasons with the count split off as S2d3, a reason named or changed at posting as S2d4)",
-      "r": "docs/design/plan-supply-chain.md §S2d, Later; §S2d3, Later; §S2d4, Later",
+      "t": "later: difference posting variants: a recount while differences wait for approval, approval tiers by value, a posted difference's reason changed afterwards, a reason changed while the differences wait for approval, a reason that decides the account (after the plan's slices; product owner 2026-11-17; difference reasons with the count split off as S2d3, a reason named or changed at posting as S2d4, a recount by a new document linked to the first as S2d5)",
+      "r": "docs/design/plan-supply-chain.md §S2d, Later; §S2d3, Later; §S2d4, Later; §S2d5, Later",
       "src": "baseline",
       "c": []
      },
@@ -6307,8 +6356,15 @@
       "c": []
      },
      {
+      "s": "D",
+      "t": "S2f4 A stock transport order carries batches: its goods issue, within a company (351) and between companies (643), names the batch each item of a batch-managed material leaves from by number, checked as a delivery's goods issue is (an expired batch refused where the company checks expiry); the stock in transit within a company keeps the batch; the goods receipt names the batch issued and takes it in under the same batch with its dates, refused naming another; the intercompany receipt's reversal (102) takes the batch out again",
+      "r": "S2f4 · docs/design/plan-supply-chain.md §S2f, S2f4 · ADR-0082 As built S2f4 · db/migrations/000545 · inventory.transit_batch_stock · the optional body of POST /v1/stock-transport-orders/{id}:postGoodsIssue and :postGoodsReceipt · batch_number on postIntercompanyGoodsIssue's items · in_transit on GET /v1/batch-stock · procurement.batch_not_issued, procurement.stock_transport_batch_item · TestStockTransportBatches, TestStockTransportBatchExpiry, TestIntercompanyBatches, TestTransitBatchRules · walkthrough step_batches (step 149, batch_transport) and step_intercompany_transport (step 155)",
+      "src": "po:2026-11-17 · adr:ADR-0082",
+      "c": []
+     },
+     {
       "s": "T",
-      "t": "later: batch variants: batches in stock transport orders (an intercompany one's 643 goods issue included, which still refuses a batch-managed material), counts, the SAP stock take-over and a WMS-reported goods receipt or goods issue (refused for a batch-managed material until then), batches named at picking, internal batch numbers, batch dates changed, batch status, a minimum remaining shelf life per customer, a shelf life check at goods receipt, stock by batch as at a date, transfer to another batch (309), classification, batch determination (FEFO), where-used lists and recall (after the plan's slices; product owner 2026-11-17; an expired batch's check at goods issue split off as S2f3)",
+      "t": "later: batch variants: a batch split in a stock transport order's item (one batch per item until then), counts, the SAP stock take-over and a WMS-reported goods receipt or goods issue (refused for a batch-managed material until then), batches named at picking, internal batch numbers, batch dates changed, batch status, a minimum remaining shelf life per customer, a shelf life check at goods receipt, stock by batch as at a date, transfer to another batch (309), classification, batch determination (FEFO), where-used lists and recall (after the plan's slices; product owner 2026-11-17; an expired batch's check at goods issue split off as S2f3, batches in stock transport orders as S2f4)",
       "r": "docs/design/plan-supply-chain.md §S2f, Later",
       "src": "baseline",
       "c": []
@@ -6448,8 +6504,8 @@
      },
      {
       "s": "T",
-      "t": "later: goods issue variants: picking by wave or bin, a warehouse system's partial goods issue and its closing a delivery short, closing short with a reason for the shortfall, a delivery nothing was issued of cancelled or deleted (after the plan's slices; product owner 2026-11-17; the goods issue reversal split off as S2b3, the partial goods issue as S2b5, closing a delivery short as S2b6)",
-      "r": "docs/design/plan-supply-chain.md §S2b, Later; §S2b5; §S2b6, Later",
+      "t": "later: goods issue variants: picking by wave or bin, a warehouse system's partial goods issue and its closing a delivery short or cancelling it, closing short with a reason for the shortfall, a delivery nothing was issued of deleted, a delivery cancelled with its order, a configured list of cancellation reasons (after the plan's slices; product owner 2026-11-17; the goods issue reversal split off as S2b3, the partial goods issue as S2b5, closing a delivery short as S2b6, cancelling a delivery nothing stands issued of as S2b7)",
+      "r": "docs/design/plan-supply-chain.md §S2b, Later; §S2b5; §S2b6, Later; §S2b7, Later",
       "src": "baseline",
       "c": []
      },
@@ -6457,6 +6513,13 @@
       "s": "D",
       "t": "A warehouse clerk closes short an outbound delivery its partial goods issues issued in part, with nothing picked left to issue: it ends closed_short on the company's date at what was issued, nothing posted and no stock moved, and what it held is open on the sales order again as a goods issue gives back what is not picked; billing bills what was issued; refused for a delivery nothing is issued of and one with picked quantity not issued; closed, it changes no more but for its shipment, its partial goods issues' reversals and its proof of delivery",
       "r": "S2b6 · docs/design/plan-supply-chain.md §S2b6 · ADR-0083 As built S2b6 · db/migrations/000528, 000529 · shipping.outbound_delivery.closed_short_date, status closed_short · outbound_delivery_closed_short, outbound_delivery_proof_issued (widened) · closeOutboundDeliveryShort · OutboundDelivery.closed_short_date · OutboundDeliveryChanged.closed_short_date · shipping.closed_short, shipping.nothing_issued, shipping.picked_not_issued · sales.Endpoints.CloseShort, sales.ShortClosure · demandagent never list · TestCloseShort, TestCloseShortOfOneItem, TestCloseShortRefusals, TestCloseShortProofOfDelivery, TestCloseShortDatabaseFailures, TestDeliveryClosedShortRules, TestDeliveryClosedShortDownRefused · walkthrough step_goods_issue (goods_issue_short, step 143)",
+      "src": "po:2026-11-17 · adr:ADR-0083",
+      "c": []
+     },
+     {
+      "s": "D",
+      "t": "A warehouse clerk cancels an outbound delivery of which nothing stands issued (no goods issue, every partial goods issue reversed), with a reason: it is kept, cancelled on the company's date with the reason, nothing posted and no stock moved, and what it held is open on the sales order again as closing short gives it back, its confirmation and schedule lines unchanged; refused when something stands issued, when goods-issued, reversed, closed short or cancelled; cancelled, it changes no more but for its shipment, and the open deliveries' list leaves it out",
+      "r": "S2b7 · docs/design/plan-supply-chain.md §S2b7 · ADR-0083 As built S2b7 · db/migrations/000547, 000548 · shipping.outbound_delivery.cancelled_date, cancellation_reason, status cancelled · outbound_delivery_cancelled, outbound_delivery_cancellation_reason_check, outbound_delivery_cancelled_unissued · cancelOutboundDelivery · OutboundDelivery.cancelled_date, cancellation_reason · OutboundDeliveryChanged.cancelled_date, cancellation_reason · shipping.cancelled, shipping.partly_issued · sales.Endpoints.CancelDelivery, sales.DeliveryCancellation · demandagent never list · TestCancel, TestCancelAfterPartialGoodsIssues, TestCancelRefusals, TestCancelRacesGoodsIssue, TestCancelDatabaseFailures, TestDeliveryCancellationRules, TestDeliveryCancellationDownRefused · walkthrough step_goods_issue (goods_issue_cancel, step 143)",
       "src": "po:2026-11-17 · adr:ADR-0083",
       "c": []
      },

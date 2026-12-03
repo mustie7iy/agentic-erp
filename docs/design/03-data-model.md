@@ -1735,6 +1735,7 @@ erDiagram
   goods_movement ||--|{ goods_movement_item : contains
   contract_item |o--o{ catalog_item : "prices orders of"
   catalog_item |o--o{ requisition_item : "taken by"
+  catalog_item ||--|{ catalog_item_price : "priced over time by"
   purchase_order_item ||--o{ goods_movement_item : received_by
   rfq ||--|{ rfq_item : "asks for"
   rfq ||--|{ rfq_supplier : invites
@@ -1792,6 +1793,11 @@ erDiagram
     text status "active | retired"
     text search_text "generated"
     int version }
+  catalog_item_price { uuid id PK
+    uuid catalog_item_id FK
+    date valid_from "null: the loaded price, since the item was loaded"
+    date valid_to "last day; null: until a later price (T84e)"
+    bigint unit_price }
   schedule_line { uuid id PK
     uuid contract_id
     int line_no
@@ -2222,8 +2228,8 @@ item that prices an order of it, both or neither
 (`catalog_item_contract_item_fkey`); that the contract is active, of the
 same company and supplier and in the item's currency and unit, and that
 its price is the item's (the same amount per the same price unit, T84c),
-is checked when the item is loaded; neither price changes afterwards, so
-they stay equal. `search_text` is the key and the description in
+is checked when the item is loaded, and again for each later price of
+the item (T84e), so they stay equal. `search_text` is the key and the description in
 lower case, generated, which the search matches a text in;
 `catalog_item_by_key` is the order the search's pages are read in. The
 legal entity is tenancy's and the supplier the partner context's, with no
@@ -2231,6 +2237,24 @@ foreign key across schemas. The application inserts an item and
 afterwards updates its `status`, `version`, `updated_by` and `updated_at`
 alone (column privileges): what an item offers is not changed, and an
 item is never deleted.
+
+A catalog item's price over time is `procurement.catalog_item_price`
+(migration 000549, T84e, ADR-0071 As built T84e): periods of a positive
+`unit_price` in minor units of the item's currency per its `price_unit`
+(`catalog_item_price_unit_price_check`), each valid from `valid_from` to
+`valid_to`, both included (`catalog_item_price_dates`), the periods of one
+item never overlapping (`catalog_item_price_overlap`, an exclusion on the
+item and `daterange(valid_from, valid_to, '[]')`). The price an item is
+loaded with is its first period, with no `valid_from` (valid since the
+item was loaded: the database does not know the company's time zone),
+inserted by the trigger `catalog_item_first_price` for whichever release
+loads the item; 000549 gave every item there was its first. A later price
+starts on a day after the company's day and ends the open period the day
+before; a period is ended once and stays ended (`catalog_item_price_ended`,
+a trigger, for the owner too), and the application updates `valid_to`
+alone (column privileges) and deletes none. `catalog_item.unit_price`
+stays the price the item was loaded with. `catalog_item_price_of` reads an
+item's or a page's periods in order.
 
 A requisition item taken from the catalog names its catalog item
 (`requisition_item.catalog_item_id`, nullable; migrations 000288-000289,
@@ -5712,7 +5736,21 @@ erDiagram
     char currency
     bigint net_amount "sum of the items'"
     text status "open, accepted, rejected"
+    int revision "1 as made, then its latest revision's (T78a2)"
     int version
+  }
+  quotation ||--o{ quotation_revision : "is revised by"
+  quotation_revision { uuid id PK
+    uuid quotation_id "unique with revision"
+    int revision "from 2 within the quotation"
+    int quotation_version "the quotation's after the revision"
+    bigint net_amount_before
+    bigint net_amount_after
+    date valid_until_before
+    date valid_until_after
+    jsonb items "each item changed, added or removed, before and after"
+    uuid created_by
+    text created_by_name "who made it, by name as it was then"
   }
   quotation_item { uuid quotation_id PK
     int item_no PK
@@ -5729,6 +5767,7 @@ erDiagram
     uuid account_id "ledger, revenue as a rule"
     text tax_code "optional output tax code"
     text tax_jurisdiction "ISO 3166-2, with a code levying it (000420)"
+    int removed_in_revision "the revision that removed it (T78a2)"
   }
   quotation ||--o| sales_order : "gives one"
   sales_order ||--|{ sales_order_item : "has"
@@ -5771,6 +5810,11 @@ erDiagram
     numeric rejected_quantity "with rejected_in_change, the rest rejected"
     text rejection_reason_code "with rejected_in_change, a configured reason"
     text rejection_reason "with rejected_in_change, its description then"
+    int rejection_withdrawn_in_change "optional, the change that withdrew it (T78g)"
+    timestamptz rejection_withdrawn_at "with rejection_withdrawn_in_change"
+    uuid rejection_withdrawn_by "with rejection_withdrawn_in_change"
+    text rejection_withdrawn_by_name "with rejection_withdrawn_in_change"
+    text rejection_withdrawal_reason "with rejection_withdrawn_in_change"
   }
   sales_order ||--o{ delivery : "is delivered by"
   delivery ||--|{ delivery_item : "has"
@@ -5909,10 +5953,14 @@ erDiagram
   (`quotation_number_once`); valid until a day not before its date
   (`quotation_validity`); a net value above zero
   (`quotation_net_positive`), minor units of `currency`; the status is
-  `open`, `accepted` or `rejected` (`quotation_status_check`). The
-  customer's answer is its one change: an open quotation becomes accepted
-  or rejected, once (`quotation_answered_once`), and the application may
-  update `status`, `version` and `updated_by` alone and delete nothing.
+  `open`, `accepted` or `rejected` (`quotation_status_check`). It changes
+  only while open (`quotation_answered_once`): by the customer's answer,
+  once, which leaves its net value, validity and revision as they are, or
+  from T78a2 (migration 000551) by a revision, which keeps it open and
+  moves `revision` (1 as made, `quotation_revision_positive`) by one to a
+  revision kept in `sales.quotation_revision`. The application may update
+  `status`, `valid_until`, `net_amount`, `revision`, `version` and
+  `updated_by` alone and delete nothing.
   The list reads a company's quotations by date and a customer's
   (`quotation_by_date`, `quotation_by_customer`).
 - `sales.quotation_item`: a description, and an item key when it has
@@ -5922,8 +5970,17 @@ erDiagram
   (`quotation_item_quantity_positive`) in a unit of the reference data, a
   unit price above zero per a price unit above zero
   (`quotation_item_price_positive`, `quotation_item_price_unit_positive`)
-  and a net value above zero (`quotation_item_net_positive`);
-  insert-only (`platform.forbid_mutation`). `price_source` (T80a) says
+  and a net value above zero (`quotation_item_net_positive`); never
+  deleted (`quotation_item_kept`). Until T78a2 insert-only; from migration
+  000551 an item's quantity and pricing change, and it is removed
+  (`removed_in_revision`, above 1,
+  `quotation_item_removed_in_revision_check`), only in the transaction
+  that keeps its open quotation's next revision, which a removal names
+  (`quotation_item_revised`); a removed item changes no more and is not
+  among the quotation's items; an item is added only with that revision
+  kept, numbered after the quotation's highest, removed ones included
+  (`quotation_item_added`). What an item names, its unit, account, tax
+  code and jurisdiction never change (the column grant). `price_source` (T80a) says
   where the unit price came from: `manual`, entered with the item, the
   default, or `price_list`, a price record's
   (`quotation_item_price_source_check`; on an order item
@@ -6077,6 +6134,23 @@ erDiagram
   then the item changes no more (`sales_order_item_rejected_fixed`), for
   the tables' owner too. Every reader of an item's quantity and net value
   reads what stays ordered.
+  T78g (migration 000550; ADR-0067 As built T78g) adds
+  `rejection_withdrawn_in_change`, `rejection_withdrawn_at`,
+  `rejection_withdrawn_by`, `rejection_withdrawn_by_name` and
+  `rejection_withdrawal_reason`: the change that withdrew the rejection,
+  when, who by id and by name as it was then, and why, all five or none,
+  only on a rejected item, in a later change than the rejection's, the
+  reason not white space and at most 500 characters
+  (`sales_order_item_rejection_withdrawal`). The rule
+  `sales_order_item_change` sets them only in the transaction that keeps
+  the order's next change, which they name
+  (`sales_order_item_rejection_withdrawn_kept`), with the item's
+  `quantity` and `net_amount` set to those the rejecting change's entry
+  kept as before, of an item that holds what that entry kept as after,
+  its price unchanged (`sales_order_item_rejection_withdrawn_figures`);
+  something billed does not stop it. The item then changes as any other,
+  while its rejection and withdrawal stay as they were made
+  (`sales_order_item_rejection_kept`), for the tables' owner too.
   S2j's
   migration 000430 also adds `sales.delivery_assignment.plant_id`, the plant the delivery ships
   from (the existing ones take their delivery's; NOT NULL since the
@@ -6096,11 +6170,26 @@ erDiagram
   value before and after (`sales_order_change_items_check`); from T78e
   each with its `change` (`changed`, `added`, `removed`, from T78f
   `rejected` with its `rejection_reason_code` and `rejection_reason`, the
-  description as it was then; absent in a change kept
+  description as it was then, from T78g `rejection_withdrawn`; absent in a change kept
   before T78e, which is `changed`), and the payment term before and
   after, both or neither (`sales_order_change_payment_term`).
   Insert-only (`platform.forbid_mutation`); the list reads an order's
   changes by number.
+- `sales.quotation_revision` (T78a2, migration 000551): a revision of an
+  open quotation, numbered from 2 within it (`quotation_revision_no_check`,
+  `quotation_revision_once`; the quotation as made is revision 1), with the
+  quotation's version after it (`quotation_revision_version_check`), an
+  optional reason (not white space, at most 500 characters,
+  `quotation_revision_reason_check`), its net value before and after
+  (above zero), its validity before and after, and `items`, a JSON array
+  of the items changed, added or removed, each with its `change`,
+  quantity, unit price, price unit and net value before and after, in a
+  sales order change's shape, and what it names (`description`,
+  `item_key`, `material_id`), since a removed item leaves the quotation's
+  items (`quotation_revision_items_check`), and who made it, by id and by
+  name as it was then (`created_by_name`, review:batch110).
+  Insert-only (`platform.forbid_mutation`); the list reads a quotation's
+  revisions by number.
 - `sales.delivery` (T78c, migration 000292): a confirmation that
   quantities of an order's items were delivered on `delivery_date`,
   numbered within its order (`delivery_no_positive`, `delivery_no_once`).
@@ -7451,7 +7540,7 @@ erDiagram
   (`batch_dates`); insert-only. `inventory.movement.batch_id`: the batch a
   line moves, one of its material (`movement_batch_fkey`, NOT VALID and
   validated by 000429), never on a line in transit
-  (`movement_batch_not_in_transit`). `inventory.stock.batch_managed` and
+  (`movement_batch_not_in_transit`, until S2f4). `inventory.stock.batch_managed` and
   `inventory.transit_stock.batch_managed`: whether the row's material is
   batch-managed, written with the row and not updated by the application.
   `inventory.batch_stock` (SAP MCHB): a batch's stock at a storage
@@ -7461,9 +7550,24 @@ erDiagram
   (`batch_stock_not_negative`, 409 `inventory.insufficient_stock`).
   `movement_stock` refuses a movement at a location that names a batch
   where its stock row is not batch-managed, or none where it is, and one
-  in transit of a batch-managed material (`movement_batch`), and adds a
+  in transit of a batch-managed material (`movement_batch`; S2f4 lets it
+  name its batch), and adds a
   batch's line to its batch stock row, which must exist
   (`movement_batch_stock`): the batches at a location add up to its stock.
+- S2f4 (migration 000545): a line in transit names the batch it carries
+  (`movement_batch_not_in_transit` dropped). `inventory.transit_batch_stock`:
+  a batch's stock in transit to a storage location of a plant by a stock
+  transport order's goods issue (351), written empty
+  (`transit_batch_stock_from_movements`), once per material, plant,
+  storage location and batch (`transit_batch_stock_once`), of a batch of
+  its material (`transit_batch_stock_batch_fkey`), never below zero
+  (`transit_batch_stock_not_negative`, 409 `inventory.insufficient_stock`),
+  unrestricted alone. `movement_stock` refuses a line, at a location or
+  in transit, that names a batch where its row is not batch-managed, or
+  none where it is (`movement_batch`), and adds a batch's line in transit
+  to its transit batch stock row, which must exist
+  (`movement_batch_stock`): the batches in transit add up to the stock in
+  transit.
 - S2g (migration 000435): `materials.material.serial_managed` (a serial
   number profile, SAP MARC's SERNP kept on the material, from memory),
   fixed once created (`material_fixed`). `inventory.stock.serial_managed`
@@ -7579,6 +7683,25 @@ erDiagram
   (`inventory.count_document.reason`, with the reason replaced), not kept
   in a column. The down restores 000518's rule and refuses nothing: a
   reason named at posting has the shape 000518 holds.
+- S2d5 (migration 000546; ADR-0082 As built S2d5): a recount by a new
+  document linked to the first. `inventory.count_document.recount_of`:
+  the document whose items it recounts, of its own plant and storage
+  location (`count_document_recount_of_fkey`, to `count_document_location`),
+  never itself (`count_document_recount_of_check`), set at its insert and
+  never updated (no grant). `inventory.count_item.recount_document_id`: on
+  the first, the recount document an item was handed to
+  (`count_item_recount_document_fkey`), only on a counted item that is
+  closed and posts nothing (`count_item_recount_document_check`); set once,
+  never back or on, while the item is open, counted and not posted on a
+  `counting` or `counted` document, closing it, to a `counting` document
+  whose `recount_of` is the item's document (`count_item_once`, widened).
+  The two documents pair item by item (`count_recount_paired`, a
+  constraint trigger deferred to commit): an item handed over is counted
+  by the recount document, its material from the same book quantity, and
+  an item of a recount document is an item of the first handed to it, of
+  the same material and book. The posting block passes from the first's
+  item, closed, to the recount's, open, in the same transaction. The down
+  refuses while a recount document exists.
 - `inventory.outbox`, `inventory.inbox`: the context's events
   (`MaterialDocumentPosted`, `MaterialPriceChanged`,
   `PhysicalInventoryRecountRequested`, S2d2).
@@ -7612,13 +7735,15 @@ erDiagram
     text customer_number
     uuid plant_id "tenancy"
     uuid storage_location_id "tenancy"
-    text status "created, goods_issued, goods_issue_reversed, closed_short"
+    text status "created, goods_issued, goods_issue_reversed, closed_short, cancelled"
     date goods_issue_date "once issued"
     uuid material_document_id "inventory: the 601, once issued"
     text currency "the costs', once issued"
     date goods_issue_reversal_date "once reversed (S2b3)"
     uuid reversal_material_document_id "inventory: the 602, once reversed"
     date closed_short_date "once closed short (S2b6)"
+    date cancelled_date "once cancelled (S2b7)"
+    text cancellation_reason "once cancelled (S2b7)"
     integer version }
   outbound_delivery_item { uuid outbound_delivery_id PK
     integer item_no PK
@@ -7855,6 +7980,23 @@ erDiagram
   the order goes back as a goods issue gives it back, by negated
   `sales.delivery_assignment` rows. The down refuses while a delivery is
   closed short.
+- S2b7 (migrations 000547, 000548; ADR-0083 As built S2b7): a delivery
+  cancelled. `shipping.outbound_delivery.status` takes `cancelled`
+  (`outbound_delivery_status_check`), with `cancelled_date`, the
+  company's date it was cancelled, and `cancellation_reason`, not white
+  space and at most 2000 characters
+  (`outbound_delivery_cancellation_reason_check`), exactly then
+  (`outbound_delivery_cancelled`); the application sets them once, while
+  the delivery is created (`outbound_delivery_issued_fixed`) and no
+  partial goods issue of it stands not reversed (the trigger
+  `outbound_delivery_cancelled_unissued`, which holds for the owner too).
+  Cancelled, it changes by its shipment alone, its items no more
+  (`outbound_delivery_item_issued_fixed`), and it takes no partial goods
+  issue (`outbound_delivery_partial_issue_open`) or proof of delivery
+  (`outbound_delivery_proof_issued`). It is never deleted. What it held
+  of the order goes back by negated `sales.delivery_assignment` rows, as
+  closing short gives it back. The down refuses while a delivery is
+  cancelled.
 - S1e3 (migration 000517; ADR-0082 As built S1e3): delivery tolerances.
   `procurement.purchase_order_item.under_delivery_pct`, a percentage from
   0 to 100 (`purchase_order_item_under_delivery_pct_check`), 0 for the

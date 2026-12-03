@@ -1856,6 +1856,120 @@ reason that decides the account (a money rule, product owner), approval
 tiers by value, a recount by a new document linked to the first, a recount
 while differences wait for approval.
 
+### S2d5 (2026-12-01)
+
+A recount by a new document linked to the first, an item of the
+tracker's "later: difference posting variants" leaf (plan-supply-chain.md
+§S2d5), decided by default from SAP's recount (MI11 creates a recount
+document whose items refer to the original's, and the original's items
+are marked as recounted; all from memory, for the specialist):
+
+- **Beside the same-document recount, not in its place.** S2d2's
+  `:recount` stays as it is: the plan lists the linked document as a
+  separate later item and does not say it replaces it. Which one a
+  controller uses is theirs: the same document keeps one history per
+  item; a new document gives the recount its own number, date, counter
+  and approval.
+- **A new operation**, `POST /v1/physical-inventory-documents/{id}:createRecountDocument`
+  (`createPhysicalInventoryRecountDocument`, body as `:recount`'s: items
+  by number), rather than a flag on `:recount`: it creates a document,
+  so it answers 201 with the new document, its `ETag` and `Location`. The
+  first's `If-Match` guards it, and the first's version moves by one.
+  Permission `inventory.count.write`, as `:recount` (SAP's MI11 is the
+  counting clerk's, from memory); human-only (`x-agent: false`), on the
+  count planning and demand forecasting agents' never lists
+  (`countagent.Never`, `demandagent.Never`, ADR-0072 As built S2e, S2m).
+- **When.** As `:recount`: a `counting` or `counted` document, each item
+  counted (409 `inventory.item_not_counted`), named once (422
+  `inventory.unknown_item`, `inventory.duplicate_item`); a document
+  pending approval, posted, rejected or withdrawn is refused (409
+  `inventory.count_invalid_status`); a recount while differences wait for
+  approval stays in the remainder. The 99-count limit is the same
+  document's (S2d2): the new document counts the item from its first
+  count, so `inventory.recount_limit` is `:recount`'s alone.
+- **The recount document.** Of the same plant and storage location,
+  dated the company's date today and numbered from its
+  `physical_inventory` range like any count document, `counting`, its
+  items numbered from 1 in the first's item order, each with the first's
+  material and book quantity, copied, not read again: the posting block
+  has kept the stock as the first froze it, so the difference is measured
+  against the same book. The materials are not checked again as a new
+  document's are (a material blocked since is counted, as on the first).
+  It names the first (`recount_of_id`, `recount_of_number`) and is
+  counted, recounted (either way) and posted by every rule of a count
+  document: the approval above the company's tolerance, reasons (S2d3,
+  S2d4). A recount document's items can be handed on to a further one.
+- **The first.** Each item handed over keeps its count (no earlier count
+  is written: the count stays the item's), names the recount document
+  (`recount_document_id`, `_number`, and its `_status` read now) and is
+  closed there. It is never posted or recounted there (409
+  `inventory.item_under_recount` from `:recount`, `:createRecountDocument`,
+  a count entered for it at `:enterCount` and a reason named for it at
+  `:postDifferences`). Posting the first
+  posts its other items' differences only; an item handed over keeps no
+  difference, value or material document, and a first whose every item
+  was handed over posts nothing when it is posted, which closes it.
+- **Settled by the recount.** The handed item's outcome is the recount
+  document's, read through the link: posted by it, or, when its
+  differences are rejected or withdrawn, nothing posted, the material free
+  and counted again by a new document as S2d has it for any rejected
+  count. The first's item is not opened again: no count document is
+  deleted (a deletion flag is S2c's Later), and opening a closed item would
+  reopen a document that may be posted. The counts due and the count
+  calendar (`dueJoins`) and the count planning agent (`reading.counts`)
+  read an item handed over as no count of its document, neither posted nor
+  open: the recount document's own item holds the location while it is
+  open, and its posting is the count, or nothing when it posts none.
+- **No gap in the posting block.** In one transaction under the first's
+  row lock: the recount document's row, the first's items closed and
+  linked, then the recount's items, open. A movement checks the open
+  items under its stock rows' locks and the database's
+  `count_posting_block` on every movement; at every commit one of the two
+  items is open, so none passes between them. The first's items close
+  before the recount's open, as `count_item_one_open` asks; no stock row
+  is locked, since neither the stock nor the book is read.
+- **The database holds the pair** (03 §3.35, migration 000546):
+  `count_document.recount_of` of the same location
+  (`count_document_recount_of_fkey`, `_check`), never updated (no grant);
+  `count_item.recount_document_id` only on a counted, closed item posting
+  nothing (`count_item_recount_document_check`), set once while open on a
+  counting or counted document, closing it, to a counting document whose
+  `recount_of` is its own (`count_item_once`, widened); the items pair by
+  material and book at commit (`count_recount_paired`, a deferred
+  constraint trigger: the first's item closes before the recount's
+  opens). The down refuses while a recount document exists. Schema tests
+  `TestRecountDocumentRules`, `TestRecountDocumentTriggersAsOwner`,
+  `TestRecountDocumentDownRefused`, and the down's revert in
+  `TestDownsRevert`.
+- **Locks.** The first document's row (`FOR UPDATE`), which every writer
+  of its items takes first; the recount document is the transaction's
+  alone until it commits. Its foreign keys take key shares on the
+  first's row, which the transaction holds already, and on its own.
+  A recount by a new document and the first's posting at once are
+  ordered by the row lock and the second refused at the version it read
+  (`TestRecountByDocumentAndPostAtOnce`).
+- **Audited on both, published once.** The recount document's creation
+  (`inventory.count_document.create`) names the first (`recount_of`,
+  `recount_of_number`); the first's
+  `inventory.count_document.recount_document` names the recount document
+  and the items handed over with their counts, and each item's link.
+  PhysicalInventoryRecountRequested is published for the first, as a
+  recount on the same document is, its items in the request's order with
+  the count each keeps, and two new optional fields,
+  `recount_document_id` and `recount_document_number` (asyncapi,
+  additive, ADR-0041), so whoever counts again learns which document to
+  count on.
+- Walkthrough step 141, `step_count`, extended (`count_recount_document`):
+  a third count of the brackets and bolts, the bolts handed to a recount
+  document, the first showing the link and posting the brackets alone,
+  the bolts recounted and their 702 posted from the recount document, the
+  first's bolts then settled.
+
+**Later** (the leaf's remainder): a recount while differences wait for
+approval, approval tiers by value, a posted difference's reason changed
+afterwards, a reason changed while the differences wait for approval, a
+reason that decides the account.
+
 **S2b1** (ADR-0083, lane ship, 2026-11-19): movement types `601` (goods
 issue for a delivery, posted by shipping through
 `Endpoints.IssueForDelivery`, its reference the outbound delivery's
@@ -2402,7 +2516,102 @@ movement type, from memory, for the SAP specialist):
   check off again after `batch_expiry`, its default.
 - **Later**: a minimum remaining shelf life per customer, a shelf life
   check at goods receipt, batch status, batch determination (FEFO), and
-  the check on a stock transport order's issue once it carries batches.
+  the check on a stock transport order's issue once it carries batches
+  (S2f4 adds it).
+
+### S2f4: batches in stock transport orders (2026-12-01)
+
+One item of the tracker's "later: batch variants" (plan-supply-chain
+§S2f4; migration 000545). Decided by default, for the product owner's
+review (SAP's 351, 101 and 643 with a batch, the batch in the stock in
+transit and the cross-company receipt under the issuing batch, from
+memory, for the SAP specialist):
+
+- **Found first**: a delivery's goods issue names its batches by number
+  (S2f2, `deliveryBatches`) and refuses an expired one where the company
+  checks expiry (S2f3); a purchase order's goods receipt names its batch
+  by number, creating a new one with its dates (S2f1); a person's
+  transfer keeps the batch on both its lines. A stock transport order
+  (S2h) and an intercompany one (S2i1) refused a batch-managed material
+  at creation (`inventory.batch_not_supported`, the order's check of its
+  items; `procurement.invalid_stock_item` for an intercompany order), and
+  the database refused a batch on a line in transit
+  (`movement_batch_not_in_transit`). Neither side of either order is
+  reversed yet (409 `inventory.reverse_stock_transport`; the 644, 352
+  and the 351's 101 reversal are S2h/S2i Later), so "reversals give the
+  batch back" applies to the one reversal that exists: the intercompany
+  order's receipt is a purchase order's 101, whose 102 takes its batch
+  back out of the receiving store (S2f1, `TestIntercompanyBatches`).
+- **Where the batch is named**: at the goods issue, not on the order (the
+  order is created without one: `TransportQuantities` checks its items
+  as the issue will, the batch aside, `batchLater`), by number, one batch
+  per item: within a company in an optional body of `:postGoodsIssue`,
+  `items[{item_no, batch_number}]`, each item once and only the order's
+  (422 `procurement.stock_transport_batch_item`); between companies as
+  `batch_number` on the 643's items. Inventory checks it as a delivery's
+  (`deliveryBatches`: required for a batch-managed material, none for
+  another, one of the material's batches) and moves it under the stock's
+  locks (`takeBatches`). A batch split per item is Later.
+- **Expiry**: the 351 and the 643 are marked `expiry`: an order's goods
+  issue ships the goods to another plant or company for use there, as a
+  delivery ships them to a customer, so a company checking batch expiry
+  refuses an expired batch at both (422 `inventory.batch_expired` naming
+  the request's `batch_number`). Expired stock still moves between plants
+  by a person's transfer (301), which is not marked.
+- **In transit**: the 351's line in transit carries the batch, and adds
+  to `inventory.transit_batch_stock` beside `inventory.transit_stock`, as
+  `inventory.batch_stock` is beside `inventory.stock` (S2f's shape, so the
+  stock in transit and its readers stay as they are); the database adds a
+  batch's line in transit to it and refuses one that would leave them
+  apart, so the batches in transit add up to the stock in transit
+  (`TestTransitBatchRules`). Its rows are locked after the batches at
+  locations, in the same key order (`batchKey.compare`, transit last, as
+  `stockKey.compare`). `GET /v1/batch-stock?in_transit=true` lists it,
+  `in_transit` on each row; the default list is as before. Between
+  companies nothing is in transit as stock (S2i): the 643's lines name
+  the batch issued.
+- **The receipt**: within a company the goods receipt names its batches
+  as the issue does (same body, required for a batch-managed item), takes
+  the batch out of transit and into the receiving store under the same
+  batch. A batch is the material's, not a plant's (`inventory.batch` is
+  keyed by material and number, SAP's batch level material, from memory),
+  so it is the same batch with the same dates at both plants and in both
+  companies; nothing is copied. Between companies the receiving company's
+  goods receipt names the batch by number as any receipt does (S2f1),
+  which finds the existing batch; dates it gives must be the batch's
+  (`inventory.batch_dates_differ`).
+- **Another batch than issued**: refused, 422
+  `procurement.batch_not_issued` naming the receipt's batch field and
+  both batches, before inventory moves anything. Procurement checks it,
+  which knows the order: inventory's `IssuedBatches` reads the batch each
+  item of the goods issue's material document took out of stock, by the
+  document's item number, which is the item's position among the order's
+  items as the issue listed them (a stock transport order's items are
+  never changed; an intercompany order's are not once released,
+  `procurement.intercompany_order_change`). The read is by id within the
+  tenant, whichever company the caller acts in: the receiving company's
+  clerk learns the batch numbers the goods carry, no more. A receipt
+  naming no batch is inventory's `inventory.batch_required`.
+- **Valuation unchanged**: a batch has no price of its own; the 351, 101
+  and 643 value and post exactly as before (no split valuation).
+- **People and agents**: the operations are the existing ones, under the
+  same permissions (`procurement.stock_transport.post`,
+  `procurement.receipt.post`), human-only as before (`x-agent: false`); no
+  operation is new, so no never list changes. Serial numbers in stock
+  transport orders stay refused (`carriesSerials` excludes them; the
+  serial leaf).
+- `TestTransitBatchRules`, `TestTransitBatchDown` (db),
+  `TestStockTransportBatches`, `TestStockTransportBatchExpiry`,
+  `TestIntercompanyBatches`, `TestStockTransportBatchDatabaseFailures`,
+  `TestIntercompanyBatchDatabaseFailures` (inventory). Walkthrough step
+  149 (`step_batches`, `batch_transport`): the sealant, kept in Montreal
+  too, goes there under lot L2611A, a receipt naming L2611B refused; step
+  155 (`step_intercompany_transport`): the desk lamp, batch-managed,
+  issued by Maple Gulf Trading from lot DL2611 and received under it, a
+  receipt naming DL2612 refused.
+- **Later**: a batch split in an item, the reversals of either side with
+  their batches (with the reversals themselves, S2h/S2i Later), serial
+  numbers in stock transport orders, batch determination (FEFO).
 
 ### S2g (2026-11-21)
 

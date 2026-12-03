@@ -96,16 +96,21 @@ func (e *Endpoints) IssueForDelivery(ctx context.Context, reference string, in [
 // sold account, in the supplying company. The stock leaves the supplying
 // company; it enters the receiving company's only with its goods receipt
 // (a purchase order's 101), so in between it is in no company's stock or
-// valuation (transit valuation is Later, ADR-0082 As built S2i). The 643
-// carries no batch or serial number yet: it refuses a batch-managed or
+// valuation (transit valuation is Later, ADR-0082 As built S2i). An item
+// of a batch-managed material names its batch by number, and a company
+// checking batch expiry refuses an expired one, as a delivery's goods
+// issue does (S2f4); the 643 carries no serial number yet: it refuses a
 // serial-managed material, which procurement's order refuses first.
 func (e *Endpoints) IssueForIntercompany(ctx context.Context, reference string, in []DeliveryItem) (Document, error) {
 	tx, p, err := reqctx.Request(ctx)
 	if err != nil {
 		return Document{}, err
 	}
-	post, r, err := e.prepare(ctx, tx, "643", reference, in)
+	post, r, c, err := e.prepareIn(ctx, tx, "643", reference, in)
 	if err != nil {
+		return Document{}, err
+	}
+	if err := expiredBatches(movementTypes["643"], post.items, "batch_number", r, c); err != nil {
 		return Document{}, err
 	}
 	return e.posted(ctx, tx, p, post, r)
@@ -121,10 +126,10 @@ func (e *Endpoints) prepare(ctx context.Context, tx pgx.Tx, mt, reference string
 }
 
 // prepareIn is prepare, with the company the posting is in, whose settings
-// IssueForDelivery's expiry check reads (expiredBatches). The check is
-// IssueForDelivery's own, not prepare's: the 643 and a customer's return
-// share prepare, and would otherwise reach a refusal they never answer
-// (TestProblemCodes reads the call graph).
+// the expiry check of a delivery's goods issue and of a 643 reads
+// (expiredBatches). The check is theirs, not prepare's: a customer's
+// return shares prepare, and would otherwise reach a refusal it never
+// answers (TestProblemCodes reads the call graph).
 func (e *Endpoints) prepareIn(ctx context.Context, tx pgx.Tx, mt, reference string, in []DeliveryItem) (posting, refs, companyOf, error) {
 	items := make([]ItemInput, len(in))
 	for i, it := range in {

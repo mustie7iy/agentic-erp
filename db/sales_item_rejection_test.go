@@ -92,7 +92,7 @@ func TestSalesOrderItemRejectionRules(t *testing.T) {
 		{"a rejected item changed again", func(s scene) []stmt {
 			return delivered(s, "2", change(s), rejects(s, "2", 67, "1"), step(`UPDATE sales.sales_order_item SET rejected_quantity = 2 WHERE item_no = 1`))
 		}, "its rest is rejected, so it changes no more"},
-		{"a rejection withdrawn", func(s scene) []stmt {
+		{"a rejection cleared, by the tables' owner", func(s scene) []stmt {
 			return delivered(s, "2", change(s), rejects(s, "2", 67, "1"), owner,
 				step(`UPDATE sales.sales_order_item SET rejected_in_change = NULL, rejected_quantity = NULL, rejection_reason_code = NULL, rejection_reason = NULL WHERE item_no = 1`))
 		}, "its rest is rejected, so it changes no more"},

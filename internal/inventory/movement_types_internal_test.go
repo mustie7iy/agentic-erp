@@ -43,10 +43,10 @@ func TestMovementTypes(t *testing.T) {
 	want := map[string]string{
 		"101": "+ order 102 tracked", "102": "- order of 101 tracked", "122": "- order 123 tracked", "123": "+ order of 122 tracked",
 		"201": "- person 202 tracked", "202": "+ reversal of 201 tracked", "301": "- person 302 tracked", "302": "+ reversal of 301 tracked",
-		"311": "- person 312 tracked", "312": "+ reversal of 311 tracked", "351": "- transport - untracked",
+		"311": "- person 312 tracked", "312": "+ reversal of 311 tracked", "351": "- transport - batches",
 		"501": "+ person 502 tracked", "502": "- reversal of 501 tracked", "551": "- person 552 tracked", "552": "+ reversal of 551 tracked",
 		"561": "+ person 562 tracked", "562": "- reversal of 561 tracked", "601": "- delivery 602 tracked", "602": "+ delivery of 601 tracked",
-		"643": "- intercompany - untracked", "653": "+ customer return - tracked", "701": "+ count - untracked", "702": "- count - untracked",
+		"643": "- intercompany - batches", "653": "+ customer return - tracked", "701": "+ count - untracked", "702": "- count - untracked",
 		"321": "- person 322 batches", "322": "- person 321 batches", "343": "- person 344 batches", "344": "- person 343 batches",
 		"349": "- person 350 batches", "350": "- person 349 batches",
 	}
@@ -72,6 +72,9 @@ func TestMovementTypes(t *testing.T) {
 			}
 			if mt.tracked {
 				tracked = "tracked"
+			}
+			if mt.tracked && !mt.carriesSerials() { // batches without serial numbers (S1c3, S2f4)
+				tracked = "batches"
 			}
 			if mt.transfer == betweenStockTypes {
 				tracked = "batches"

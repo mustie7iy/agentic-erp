@@ -53,6 +53,10 @@ type ActivateRevenueContractRes interface {
 	activateRevenueContractRes()
 }
 
+type AddCatalogItemPriceRes interface {
+	addCatalogItemPriceRes()
+}
+
 type AddHierarchyNodeRes interface {
 	addHierarchyNodeRes()
 }
@@ -137,6 +141,10 @@ type CancelOperationRes interface {
 	cancelOperationRes()
 }
 
+type CancelOutboundDeliveryRes interface {
+	cancelOutboundDeliveryRes()
+}
+
 type CancelParkedJournalEntryRes interface {
 	cancelParkedJournalEntryRes()
 }
@@ -183,6 +191,10 @@ type CaptureSupplierInvoiceRes interface {
 
 type ChangeMaterialPriceRes interface {
 	changeMaterialPriceRes()
+}
+
+type ChangeQuotationRes interface {
+	changeQuotationRes()
 }
 
 type ChangeSalesOrderRes interface {
@@ -527,6 +539,10 @@ type CreatePersonalDataDeletionRunRes interface {
 
 type CreatePhysicalInventoryDocumentRes interface {
 	createPhysicalInventoryDocumentRes()
+}
+
+type CreatePhysicalInventoryRecountDocumentRes interface {
+	createPhysicalInventoryRecountDocumentRes()
 }
 
 type CreatePlanCategoryRes interface {
@@ -2085,6 +2101,10 @@ type ListPurchaseOrdersRes interface {
 	listPurchaseOrdersRes()
 }
 
+type ListQuotationRevisionsRes interface {
+	listQuotationRevisionsRes()
+}
+
 type ListQuotationsRes interface {
 	listQuotationsRes()
 }
@@ -2975,6 +2995,10 @@ type WithdrawControlSignOffRes interface {
 
 type WithdrawOutgoingEInvoiceTaxDataRes interface {
 	withdrawOutgoingEInvoiceTaxDataRes()
+}
+
+type WithdrawSalesOrderItemRejectionRes interface {
+	withdrawSalesOrderItemRejectionRes()
 }
 
 type WithdrawTaxReturnRes interface {

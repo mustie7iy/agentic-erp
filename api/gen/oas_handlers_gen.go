@@ -2775,6 +2775,234 @@ func (s *Server) handleActivateRevenueContractRequest(args [1]string, argsEscape
 	}
 }
 
+// handleAddCatalogItemPriceRequest handles addCatalogItemPrice operation.
+//
+// Gives an `active` catalog item (409 `procurement.invalid_status` for a retired one) a new price
+// valid from `valid_from` (ADR-0071 As built T84e): the item's prices are periods that follow one
+// another without a gap, each valid from its first day until the day before the next one starts, the
+// last one open-ended, and the price the item was loaded with is the first, valid since it was loaded.
+// `valid_from` is a day after the company's day (its date in its time zone, as
+// `GET /v1/legal-entities/{id}/today` gives it): a price already valid is never changed, nor the price
+// of a requisition raised on the company's day or before (422 `procurement.invalid_validity` on
+// `valid_from`, naming the company's day). The open price, the last one, ends the day before
+// `valid_from`; a price that already starts on `valid_from` or later is refused (409
+// `procurement.catalog_price_overlap`): a new price follows the last one, and periods never overlap.
+// The price is per the item's `price_unit`, positive, in the item's currency (422
+// `procurement.currency_mismatch` on `unit_price.currency`; no conversion), and an item that names a
+// contract item keeps that contract item's price, checked as on loading: the contract still `active`
+// (422 `procurement.invalid_contract` on `contract_id`, the item's) and the same amount (422
+// `procurement.catalog_item_price` on `unit_price.amount`). A requisition takes the price valid on its
+// date (`requisition_date`): one already raised keeps the price it took. At the version read
+// (`If-Match`); the answer is the item with its prices, its `ETag` the new version. Audited with the
+// price valid on `valid_from` before and after, and `CatalogItemChanged` is published with the item's
+// prices.
+//
+// POST /v1/catalog-items/{id}/prices
+func (s *Server) handleAddCatalogItemPriceRequest(args [1]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("addCatalogItemPrice"),
+		semconv.HTTPRequestMethodKey.String("POST"),
+		semconv.HTTPRouteKey.String("/v1/catalog-items/{id}/prices"),
+	}
+	// Add attributes from config.
+	otelAttrs = append(otelAttrs, s.cfg.Attributes...)
+
+	// Start a span for this request.
+	ctx, span := s.cfg.Tracer.Start(r.Context(), AddCatalogItemPriceOperation,
+		trace.WithAttributes(otelAttrs...),
+		serverSpanKind,
+	)
+	defer span.End()
+
+	// Add Labeler to context.
+	labeler := &Labeler{attrs: otelAttrs}
+	ctx = contextWithLabeler(ctx, labeler)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		elapsedDuration := time.Since(startTime)
+
+		attrSet := labeler.AttributeSet()
+		attrs := attrSet.ToSlice()
+		code := statusWriter.status
+		if code != 0 {
+			codeAttr := semconv.HTTPResponseStatusCode(code)
+			attrs = append(attrs, codeAttr)
+			span.SetAttributes(attrs...)
+		}
+		attrOpt := metric.WithAttributes(attrs...)
+
+		// Increment request counter.
+		s.requests.Add(ctx, 1, attrOpt)
+
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		s.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), attrOpt)
+	}()
+
+	var (
+		recordError = func(stage string, err error) {
+			span.RecordError(err)
+
+			// https://opentelemetry.io/docs/specs/semconv/http/http-spans/#status
+			// Span Status MUST be left unset if HTTP status code was in the 1xx, 2xx or 3xx ranges,
+			// unless there was another error (e.g., network error receiving the response body; or 3xx codes with
+			// max redirects exceeded), in which case status MUST be set to Error.
+			code := statusWriter.status
+			if code < 100 || code >= 500 {
+				span.SetStatus(codes.Error, stage)
+			}
+
+			attrSet := labeler.AttributeSet()
+			attrs := attrSet.ToSlice()
+			if code != 0 {
+				attrs = append(attrs, semconv.HTTPResponseStatusCode(code))
+			}
+
+			s.errors.Add(ctx, 1, metric.WithAttributes(attrs...))
+		}
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: AddCatalogItemPriceOperation,
+			ID:   "addCatalogItemPrice",
+		}
+	)
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			sctx, ok, err := s.securityOidc(ctx, AddCatalogItemPriceOperation, r)
+			if err != nil {
+				err = &ogenerrors.SecurityError{
+					OperationContext: opErrContext,
+					Security:         "Oidc",
+					Err:              err,
+				}
+				defer recordError("Security:Oidc", err)
+				s.cfg.ErrorHandler(ctx, w, r, err)
+				return
+			}
+			if ok {
+				satisfied[0] |= 1 << 0
+				ctx = sctx
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			err = &ogenerrors.SecurityError{
+				OperationContext: opErrContext,
+				Err:              ogenerrors.ErrSecurityRequirementIsNotSatisfied,
+			}
+			defer recordError("Security", err)
+			s.cfg.ErrorHandler(ctx, w, r, err)
+			return
+		}
+	}
+	params, err := decodeAddCatalogItemPriceParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+	request, rawBody, close, err := s.decodeAddCatalogItemPriceRequest(r)
+	if err != nil {
+		err = &ogenerrors.DecodeRequestError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeRequest", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+	defer func() {
+		if err := close(); err != nil {
+			recordError("CloseRequest", err)
+		}
+	}()
+
+	var response AddCatalogItemPriceRes
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    AddCatalogItemPriceOperation,
+			OperationSummary: "Add a price to a catalog item from a day",
+			OperationID:      "addCatalogItemPrice",
+			Body:             request,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "id",
+					In:   "path",
+				}: params.ID,
+				{
+					Name: "If-Match",
+					In:   "header",
+				}: params.IfMatch,
+				{
+					Name: "Idempotency-Key",
+					In:   "header",
+				}: params.IdempotencyKey,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = *CatalogItemPriceCreate
+			Params   = AddCatalogItemPriceParams
+			Response = AddCatalogItemPriceRes
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackAddCatalogItemPriceParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.AddCatalogItemPrice(ctx, request, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.AddCatalogItemPrice(ctx, request, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeAddCatalogItemPriceResponse(response, w, span); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
 // handleAddHierarchyNodeRequest handles addHierarchyNode operation.
 //
 // Adds a node below the node, which may hold centers, at most 12 levels deep; the code is unique in
@@ -7332,6 +7560,233 @@ func (s *Server) handleCancelOperationRequest(args [1]string, argsEscaped bool, 
 	}
 }
 
+// handleCancelOutboundDeliveryRequest handles cancelOutboundDelivery operation.
+//
+// Cancels an outbound delivery of which nothing stands issued (S2b7; ADR-0083 As built S2b7; SAP's
+// delivery deleted before its goods issue, VL02N, or after the goods issue's reversal, VL09, from
+// memory), once, with a reason, at the version read (`If-Match`; 412 `request.version_mismatch`),
+// while it is `created` (409 `shipping.goods_issued`, `shipping.goods_issue_reversed`,
+// `shipping.closed_short`, `shipping.cancelled`): with no partial goods issue not reversed (409
+// `shipping.partly_issued`, naming the first: it is reversed first
+// (`reverseOutboundDeliveryPartialGoodsIssue`), or the delivery is closed short
+// (`closeOutboundDeliveryShort`)). With nothing standing issued nothing of it is billed. A delivery
+// whose goods issue is reversed gave its quantities back to the order then and is not cancelled.
+// Nothing is posted and no stock moves; what is picked reserved nothing and stays as recorded. What
+// the delivery holds of each order item goes back to the order: the order item's
+// `in_delivery_quantity` falls by it and it is open again for another delivery, under the order's
+// lock, whatever its credit block; its confirmation, schedule lines and billing are unchanged. The
+// delivery is kept, `cancelled` on the company's date today (`cancelled_date`) with the reason
+// (`cancellation_reason`), every item's `open_quantity` zero; it changes no more but for its shipment,
+// and `listOutboundDeliveries` with `status=created` leaves it out. Audited, and published as
+// OutboundDeliveryChanged. A retry with the same `Idempotency-Key` answers the delivery as it left it.
+// Human-only (`x-agent: false`); the goods issue's permission, as closing short.
+//
+// POST /v1/outbound-deliveries/{id}:cancel
+func (s *Server) handleCancelOutboundDeliveryRequest(args [1]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("cancelOutboundDelivery"),
+		semconv.HTTPRequestMethodKey.String("POST"),
+		semconv.HTTPRouteKey.String("/v1/outbound-deliveries/{id}:cancel"),
+	}
+	// Add attributes from config.
+	otelAttrs = append(otelAttrs, s.cfg.Attributes...)
+
+	// Start a span for this request.
+	ctx, span := s.cfg.Tracer.Start(r.Context(), CancelOutboundDeliveryOperation,
+		trace.WithAttributes(otelAttrs...),
+		serverSpanKind,
+	)
+	defer span.End()
+
+	// Add Labeler to context.
+	labeler := &Labeler{attrs: otelAttrs}
+	ctx = contextWithLabeler(ctx, labeler)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		elapsedDuration := time.Since(startTime)
+
+		attrSet := labeler.AttributeSet()
+		attrs := attrSet.ToSlice()
+		code := statusWriter.status
+		if code != 0 {
+			codeAttr := semconv.HTTPResponseStatusCode(code)
+			attrs = append(attrs, codeAttr)
+			span.SetAttributes(attrs...)
+		}
+		attrOpt := metric.WithAttributes(attrs...)
+
+		// Increment request counter.
+		s.requests.Add(ctx, 1, attrOpt)
+
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		s.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), attrOpt)
+	}()
+
+	var (
+		recordError = func(stage string, err error) {
+			span.RecordError(err)
+
+			// https://opentelemetry.io/docs/specs/semconv/http/http-spans/#status
+			// Span Status MUST be left unset if HTTP status code was in the 1xx, 2xx or 3xx ranges,
+			// unless there was another error (e.g., network error receiving the response body; or 3xx codes with
+			// max redirects exceeded), in which case status MUST be set to Error.
+			code := statusWriter.status
+			if code < 100 || code >= 500 {
+				span.SetStatus(codes.Error, stage)
+			}
+
+			attrSet := labeler.AttributeSet()
+			attrs := attrSet.ToSlice()
+			if code != 0 {
+				attrs = append(attrs, semconv.HTTPResponseStatusCode(code))
+			}
+
+			s.errors.Add(ctx, 1, metric.WithAttributes(attrs...))
+		}
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: CancelOutboundDeliveryOperation,
+			ID:   "cancelOutboundDelivery",
+		}
+	)
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			sctx, ok, err := s.securityOidc(ctx, CancelOutboundDeliveryOperation, r)
+			if err != nil {
+				err = &ogenerrors.SecurityError{
+					OperationContext: opErrContext,
+					Security:         "Oidc",
+					Err:              err,
+				}
+				defer recordError("Security:Oidc", err)
+				s.cfg.ErrorHandler(ctx, w, r, err)
+				return
+			}
+			if ok {
+				satisfied[0] |= 1 << 0
+				ctx = sctx
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			err = &ogenerrors.SecurityError{
+				OperationContext: opErrContext,
+				Err:              ogenerrors.ErrSecurityRequirementIsNotSatisfied,
+			}
+			defer recordError("Security", err)
+			s.cfg.ErrorHandler(ctx, w, r, err)
+			return
+		}
+	}
+	params, err := decodeCancelOutboundDeliveryParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+	request, rawBody, close, err := s.decodeCancelOutboundDeliveryRequest(r)
+	if err != nil {
+		err = &ogenerrors.DecodeRequestError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeRequest", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+	defer func() {
+		if err := close(); err != nil {
+			recordError("CloseRequest", err)
+		}
+	}()
+
+	var response CancelOutboundDeliveryRes
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    CancelOutboundDeliveryOperation,
+			OperationSummary: "Cancel an outbound delivery",
+			OperationID:      "cancelOutboundDelivery",
+			Body:             request,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "id",
+					In:   "path",
+				}: params.ID,
+				{
+					Name: "If-Match",
+					In:   "header",
+				}: params.IfMatch,
+				{
+					Name: "Idempotency-Key",
+					In:   "header",
+				}: params.IdempotencyKey,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = *ReasonInput
+			Params   = CancelOutboundDeliveryParams
+			Response = CancelOutboundDeliveryRes
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackCancelOutboundDeliveryParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.CancelOutboundDelivery(ctx, request, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.CancelOutboundDelivery(ctx, request, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeCancelOutboundDeliveryResponse(response, w, span); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
 // handleCancelParkedJournalEntryRequest handles cancelParkedJournalEntry operation.
 //
 // Cancels a parked journal entry in status `parked` for good (status `cancelled`,
@@ -9874,6 +10329,245 @@ func (s *Server) handleChangeMaterialPriceRequest(args [1]string, argsEscaped bo
 	}
 }
 
+// handleChangeQuotationRequest handles changeQuotation operation.
+//
+// Revises an `open` quotation in place (ADR-0067, As built T78a2; SAP's VA22, from memory), at the
+// version the caller read (`If-Match`): its items' quantities, items added and removed, and its
+// validity. The quotation is read under a row lock; one that is not open, accepted (and so perhaps
+// ordered) or rejected, is refused (409 `sales.invalid_status`), and so is an open one whose
+// `valid_until` is before the company's date today in its time zone (409 `sales.quotation_expired`):
+// it is made again. Each item named by its number (422 `sales.unknown_quotation_item` naming
+// `items[i].item_no`: one the quotation does not have, or no longer has, since a revision removed it),
+// once (422 `sales.item_repeated`), takes the quantity given, in its own unit (422
+// `sales.unit_mismatch` naming `items[i].quantity.unit`), and is checked and priced again as an item
+// given directly is (`createQuotation`), on the quotation's date: an entered price stays entered, an
+// item priced from the price records takes the record valid on that date again, with the pricing
+// procedure's discounts and the scale its new quantity reaches; its account, tax code and tax
+// jurisdiction, which stay, are checked again on that date (422 `sales.account_not_postable`,
+// `sales.unknown_tax_code`, `sales.tax_jurisdiction_required`, `sales.tax_jurisdiction_not_levied`).
+// An item that comes out as it was is no change. The items added (`new_items`) are checked and priced
+// as a new quotation's items are, on the quotation's date, and numbered in their order after the
+// quotation's highest item, removed ones included; refusals name `new_items[i]`. A quotation numbers
+// at most 999 items, removed ones included (422 `sales.too_many_items` naming `new_items`). The items
+// removed (`removed_items`) are each one the quotation has (422 `sales.unknown_quotation_item` naming
+// `removed_items[i]`) and not also in `items` (422 `sales.item_repeated`); a removed item leaves the
+// quotation's items and its net value, and the revision keeps what it was. The quotation keeps at
+// least one item (422 `sales.items_required` naming `removed_items`: decline it instead).
+// `valid_until` is not before the company's date today (422 `sales.invalid_validity`). A request that
+// changes nothing is refused (422 `sales.nothing_changed`). The quotation's net value is the sum of
+// its items' again. Each revision is kept, numbered from 2 (the quotation as made is revision 1), with
+// its reason, who made it and when, and its values before and after (`listQuotationRevisions`), and
+// the quotation's `revision` is the latest's number. An order created from the quotation once it is
+// accepted copies its items as they stand (`createSalesOrder`). Nothing is posted. Audited, and
+// published as QuotationChanged. A retry with the same `Idempotency-Key` answers the revised
+// quotation. Human-only (`x-agent: false`).
+//
+// POST /v1/quotations/{id}:change
+func (s *Server) handleChangeQuotationRequest(args [1]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("changeQuotation"),
+		semconv.HTTPRequestMethodKey.String("POST"),
+		semconv.HTTPRouteKey.String("/v1/quotations/{id}:change"),
+	}
+	// Add attributes from config.
+	otelAttrs = append(otelAttrs, s.cfg.Attributes...)
+
+	// Start a span for this request.
+	ctx, span := s.cfg.Tracer.Start(r.Context(), ChangeQuotationOperation,
+		trace.WithAttributes(otelAttrs...),
+		serverSpanKind,
+	)
+	defer span.End()
+
+	// Add Labeler to context.
+	labeler := &Labeler{attrs: otelAttrs}
+	ctx = contextWithLabeler(ctx, labeler)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		elapsedDuration := time.Since(startTime)
+
+		attrSet := labeler.AttributeSet()
+		attrs := attrSet.ToSlice()
+		code := statusWriter.status
+		if code != 0 {
+			codeAttr := semconv.HTTPResponseStatusCode(code)
+			attrs = append(attrs, codeAttr)
+			span.SetAttributes(attrs...)
+		}
+		attrOpt := metric.WithAttributes(attrs...)
+
+		// Increment request counter.
+		s.requests.Add(ctx, 1, attrOpt)
+
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		s.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), attrOpt)
+	}()
+
+	var (
+		recordError = func(stage string, err error) {
+			span.RecordError(err)
+
+			// https://opentelemetry.io/docs/specs/semconv/http/http-spans/#status
+			// Span Status MUST be left unset if HTTP status code was in the 1xx, 2xx or 3xx ranges,
+			// unless there was another error (e.g., network error receiving the response body; or 3xx codes with
+			// max redirects exceeded), in which case status MUST be set to Error.
+			code := statusWriter.status
+			if code < 100 || code >= 500 {
+				span.SetStatus(codes.Error, stage)
+			}
+
+			attrSet := labeler.AttributeSet()
+			attrs := attrSet.ToSlice()
+			if code != 0 {
+				attrs = append(attrs, semconv.HTTPResponseStatusCode(code))
+			}
+
+			s.errors.Add(ctx, 1, metric.WithAttributes(attrs...))
+		}
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: ChangeQuotationOperation,
+			ID:   "changeQuotation",
+		}
+	)
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			sctx, ok, err := s.securityOidc(ctx, ChangeQuotationOperation, r)
+			if err != nil {
+				err = &ogenerrors.SecurityError{
+					OperationContext: opErrContext,
+					Security:         "Oidc",
+					Err:              err,
+				}
+				defer recordError("Security:Oidc", err)
+				s.cfg.ErrorHandler(ctx, w, r, err)
+				return
+			}
+			if ok {
+				satisfied[0] |= 1 << 0
+				ctx = sctx
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			err = &ogenerrors.SecurityError{
+				OperationContext: opErrContext,
+				Err:              ogenerrors.ErrSecurityRequirementIsNotSatisfied,
+			}
+			defer recordError("Security", err)
+			s.cfg.ErrorHandler(ctx, w, r, err)
+			return
+		}
+	}
+	params, err := decodeChangeQuotationParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+	request, rawBody, close, err := s.decodeChangeQuotationRequest(r)
+	if err != nil {
+		err = &ogenerrors.DecodeRequestError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeRequest", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+	defer func() {
+		if err := close(); err != nil {
+			recordError("CloseRequest", err)
+		}
+	}()
+
+	var response ChangeQuotationRes
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    ChangeQuotationOperation,
+			OperationSummary: "Revise a quotation",
+			OperationID:      "changeQuotation",
+			Body:             request,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "id",
+					In:   "path",
+				}: params.ID,
+				{
+					Name: "If-Match",
+					In:   "header",
+				}: params.IfMatch,
+				{
+					Name: "Idempotency-Key",
+					In:   "header",
+				}: params.IdempotencyKey,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = *QuotationChangeRequest
+			Params   = ChangeQuotationParams
+			Response = ChangeQuotationRes
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackChangeQuotationParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.ChangeQuotation(ctx, request, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.ChangeQuotation(ctx, request, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeChangeQuotationResponse(response, w, span); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
 // handleChangeSalesOrderRequest handles changeSalesOrder operation.
 //
 // Changes a `draft` or `confirmed` sales order in place (ADR-0067, As built T78d), at the version the
@@ -9906,7 +10600,9 @@ func (s *Server) handleChangeMaterialPriceRequest(args [1]string, argsEscaped bo
 // the delivered and billed part stays as it is, and the item changes no more (422
 // `sales.order_item_rejected`). An item is rejected once, with something delivered, something open and
 // nothing in an outbound delivery (422 `sales.order_item_not_rejectable`), with a configured reason
-// (422 `sales.unknown_rejection_reason` naming `rejected_items[i].reason_code`). A request that
+// (422 `sales.unknown_rejection_reason` naming `rejected_items[i].reason_code`). From T78g the
+// rejection is withdrawn by `withdrawSalesOrderItemRejection`: the item is changed as any other then,
+// and its rest is not rejected again (422 `sales.order_item_rejection_withdrawn`). A request that
 // changes nothing is refused (422 `sales.nothing_changed`). The order's net value is the sum of its
 // items' that stand again. A change that raises a confirmed order's net value checks the customer's
 // credit for the increase, as a confirmation checks the order (`confirmSalesOrder`): an order that no
@@ -17298,7 +17994,8 @@ func (s *Server) handleCreateCashExportRequest(args [1]string, argsEscaped bool,
 // `procurement.catalog_item_price` on `unit_price.amount` or `price_unit`, naming the item, the
 // contract item and both prices; product owner, 2026-11-12), so the price a requisition takes from the
 // catalog is the one an order on the contract item takes. What an item offers is not changed
-// afterwards: a new price is a new item after the old one is retired. `CatalogItemChanged` is
+// afterwards, but for its price: a later price is added with its first day (`addCatalogItemPrice`,
+// T84e), and the price loaded here is its first, valid since it was loaded. `CatalogItemChanged` is
 // published. The catalog is the tenant's own data: nothing is fetched from a supplier's system.
 //
 // POST /v1/catalog-items
@@ -29009,6 +29706,239 @@ func (s *Server) handleCreatePhysicalInventoryDocumentRequest(args [0]string, ar
 	}
 }
 
+// handleCreatePhysicalInventoryRecountDocumentRequest handles createPhysicalInventoryRecountDocument operation.
+//
+// Hands counted items of a `counting` or `counted` document to a new count document that recounts
+// them, linked to the first (S2d5; ADR-0082 As built S2d5; SAP MI11's recount document and its
+// reference to the original, from memory), at the first document's version (`If-Match`), by item
+// number (422 `inventory.unknown_item`, each once in the request, 422 `inventory.duplicate_item`). The
+// new document counts the same materials at the same plant and storage location from the same book
+// quantities, frozen since the first was created; it is dated the company's date today and numbered
+// from its `physical_inventory` range of that date's fiscal year (422 `ledger.no_fiscal_period`,
+// `config.no_number_range`), status `counting`, its items numbered from 1 in the first's item order,
+// and names the first (`recount_of_id`, `recount_of_number`). On the first, each item handed over
+// keeps its count, names the recount document (`recount_document_id`, `recount_document_number`,
+// `recount_document_status`) and is closed there: its difference is never posted or recounted there
+// (409 `inventory.item_under_recount` from `recountPhysicalInventoryItems`, this operation, a count
+// entered by `enterPhysicalInventoryCount` and a reason named by `postPhysicalInventoryDifferences`;
+// posting the first's differences posts its other items'), and its outcome is the recount document's:
+// posted by it, or, when the recount's differences are rejected or withdrawn, nothing posted, the
+// material counted again by a new document as any. The posting block passes from the first's item to
+// the recount's in one step, so no goods movement falls between them. The recount document is counted,
+// recounted and posted as any count document, by the same rules (approval above the company's
+// tolerance, reasons). An item not counted is not handed over (409 `inventory.item_not_counted`); a
+// document whose differences are posted, wait for approval, or were rejected or withdrawn hands none
+// (409 `inventory.count_invalid_status`). One of a company the caller may not act in is not found
+// (404). Audited on both documents, each naming the other, and published as
+// PhysicalInventoryRecountRequested naming the recount document. The `ETag` is the new document's; the
+// first's version moves by one. Human-only (`x-agent: false`).
+//
+// POST /v1/physical-inventory-documents/{id}:createRecountDocument
+func (s *Server) handleCreatePhysicalInventoryRecountDocumentRequest(args [1]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("createPhysicalInventoryRecountDocument"),
+		semconv.HTTPRequestMethodKey.String("POST"),
+		semconv.HTTPRouteKey.String("/v1/physical-inventory-documents/{id}:createRecountDocument"),
+	}
+	// Add attributes from config.
+	otelAttrs = append(otelAttrs, s.cfg.Attributes...)
+
+	// Start a span for this request.
+	ctx, span := s.cfg.Tracer.Start(r.Context(), CreatePhysicalInventoryRecountDocumentOperation,
+		trace.WithAttributes(otelAttrs...),
+		serverSpanKind,
+	)
+	defer span.End()
+
+	// Add Labeler to context.
+	labeler := &Labeler{attrs: otelAttrs}
+	ctx = contextWithLabeler(ctx, labeler)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		elapsedDuration := time.Since(startTime)
+
+		attrSet := labeler.AttributeSet()
+		attrs := attrSet.ToSlice()
+		code := statusWriter.status
+		if code != 0 {
+			codeAttr := semconv.HTTPResponseStatusCode(code)
+			attrs = append(attrs, codeAttr)
+			span.SetAttributes(attrs...)
+		}
+		attrOpt := metric.WithAttributes(attrs...)
+
+		// Increment request counter.
+		s.requests.Add(ctx, 1, attrOpt)
+
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		s.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), attrOpt)
+	}()
+
+	var (
+		recordError = func(stage string, err error) {
+			span.RecordError(err)
+
+			// https://opentelemetry.io/docs/specs/semconv/http/http-spans/#status
+			// Span Status MUST be left unset if HTTP status code was in the 1xx, 2xx or 3xx ranges,
+			// unless there was another error (e.g., network error receiving the response body; or 3xx codes with
+			// max redirects exceeded), in which case status MUST be set to Error.
+			code := statusWriter.status
+			if code < 100 || code >= 500 {
+				span.SetStatus(codes.Error, stage)
+			}
+
+			attrSet := labeler.AttributeSet()
+			attrs := attrSet.ToSlice()
+			if code != 0 {
+				attrs = append(attrs, semconv.HTTPResponseStatusCode(code))
+			}
+
+			s.errors.Add(ctx, 1, metric.WithAttributes(attrs...))
+		}
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: CreatePhysicalInventoryRecountDocumentOperation,
+			ID:   "createPhysicalInventoryRecountDocument",
+		}
+	)
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			sctx, ok, err := s.securityOidc(ctx, CreatePhysicalInventoryRecountDocumentOperation, r)
+			if err != nil {
+				err = &ogenerrors.SecurityError{
+					OperationContext: opErrContext,
+					Security:         "Oidc",
+					Err:              err,
+				}
+				defer recordError("Security:Oidc", err)
+				s.cfg.ErrorHandler(ctx, w, r, err)
+				return
+			}
+			if ok {
+				satisfied[0] |= 1 << 0
+				ctx = sctx
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			err = &ogenerrors.SecurityError{
+				OperationContext: opErrContext,
+				Err:              ogenerrors.ErrSecurityRequirementIsNotSatisfied,
+			}
+			defer recordError("Security", err)
+			s.cfg.ErrorHandler(ctx, w, r, err)
+			return
+		}
+	}
+	params, err := decodeCreatePhysicalInventoryRecountDocumentParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+	request, rawBody, close, err := s.decodeCreatePhysicalInventoryRecountDocumentRequest(r)
+	if err != nil {
+		err = &ogenerrors.DecodeRequestError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeRequest", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+	defer func() {
+		if err := close(); err != nil {
+			recordError("CloseRequest", err)
+		}
+	}()
+
+	var response CreatePhysicalInventoryRecountDocumentRes
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    CreatePhysicalInventoryRecountDocumentOperation,
+			OperationSummary: "Recount items by a new count document linked to the first",
+			OperationID:      "createPhysicalInventoryRecountDocument",
+			Body:             request,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "id",
+					In:   "path",
+				}: params.ID,
+				{
+					Name: "If-Match",
+					In:   "header",
+				}: params.IfMatch,
+				{
+					Name: "Idempotency-Key",
+					In:   "header",
+				}: params.IdempotencyKey,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = *PhysicalInventoryRecount
+			Params   = CreatePhysicalInventoryRecountDocumentParams
+			Response = CreatePhysicalInventoryRecountDocumentRes
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackCreatePhysicalInventoryRecountDocumentParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.CreatePhysicalInventoryRecountDocument(ctx, request, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.CreatePhysicalInventoryRecountDocument(ctx, request, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeCreatePhysicalInventoryRecountDocumentResponse(response, w, span); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
 // handleCreatePlanCategoryRequest handles createPlanCategory operation.
 //
 // Creates an open plan category (ADR-0050 §8). A code is unique in the tenant (409
@@ -33303,9 +34233,10 @@ func (s *Server) handleCreateRoleAssignmentRequest(args [0]string, argsEscaped b
 //
 // Creates a sales order (ADR-0067 §5, T78b), from an accepted quotation or directly. With
 // `quotation_id`, the order copies the quotation's company, customer, currency and items as they were
-// offered, prices included; the request names none of them (422 `sales.quotation_or_items` naming the
-// field given). The quotation is one of a company the caller may act in (422
-// `request.reference_not_found` naming `quotation_id`) that the customer accepted (409
+// offered, prices included, as they stand after its last revision (`changeQuotation`, T78a2: an item a
+// revision removed is not copied), numbered from 1 in their order; the request names none of them (422
+// `sales.quotation_or_items` naming the field given). The quotation is one of a company the caller may
+// act in (422 `request.reference_not_found` naming `quotation_id`) that the customer accepted (409
 // `sales.quotation_not_accepted`), and it gives one order: a second is refused (409
 // `sales.quotation_ordered`). The quotation's items are checked again on the order's date, as an item
 // entered directly is: an item whose account can no longer be posted in the company, whose tax code is
@@ -35280,10 +36211,10 @@ func (s *Server) handleCreateStatisticalKeyFigurePostingRequest(args [1]string, 
 // takes it. The order is `open`, dated and numbered from its company's `stock_transport_order` range
 // of the fiscal year of the company's date today (422 `ledger.no_fiscal_period`,
 // `config.no_number_range`). Audited. A retry with the same `Idempotency-Key` answers the order
-// created. Human-only (`x-agent: false`). A batch-managed material is refused (422
-// `inventory.batch_not_supported`): a stock transport order carries no batch yet (S2f); a
-// serial-managed material too (422 `inventory.serial_not_supported`): stock in transit holds no serial
-// numbers yet (S2g).
+// created. Human-only (`x-agent: false`). A batch-managed material is ordered without a batch: its
+// goods issue names the batch each item leaves from (ADR-0082 As built S2f4); a serial-managed
+// material is refused (422 `inventory.serial_not_supported`): stock in transit holds no serial numbers
+// yet (S2g).
 //
 // POST /v1/stock-transport-orders
 func (s *Server) handleCreateStockTransportOrderRequest(args [0]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
@@ -40309,13 +41240,14 @@ func (s *Server) handleEnterIntercompanySupplierInvoiceRequest(args [1]string, a
 // `inventory.unknown_movement_reason`), required when the configuration says that type requires one
 // (422 `inventory.movement_reason_required`); a count equal to the book names none (422
 // `inventory.reason_without_difference`). The reason is kept with the count and carried onto the line
-// of the material document the difference posts. An item is counted once (409
-// `inventory.item_counted`) until it is sent for a recount (`recountPhysicalInventoryItems`, S2d2),
-// which keeps its count as an earlier count; its recount is entered here as its first count was. A
-// material blocked since is still counted. Items may be entered in several calls; once every item is
-// counted the document is `counted`, its differences ready to post (S2d). A document no longer
-// `counting` takes no count (409 `inventory.count_invalid_status`); one of a company the caller may
-// not act in is not found (404). Audited. Human-only (`x-agent: false`).
+// of the material document the difference posts. An item handed to a recount document is counted there
+// (409 `inventory.item_under_recount`, S2d5). An item is counted once (409 `inventory.item_counted`)
+// until it is sent for a recount (`recountPhysicalInventoryItems`, S2d2), which keeps its count as an
+// earlier count; its recount is entered here as its first count was. A material blocked since is still
+// counted. Items may be entered in several calls; once every item is counted the document is
+// `counted`, its differences ready to post (S2d). A document no longer `counting` takes no count (409
+// `inventory.count_invalid_status`); one of a company the caller may not act in is not found (404).
+// Audited. Human-only (`x-agent: false`).
 //
 // POST /v1/physical-inventory-documents/{id}:enterCount
 func (s *Server) handleEnterPhysicalInventoryCountRequest(args [1]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
@@ -84164,9 +85096,12 @@ func (s *Server) handleListBankStatementsRequest(args [0]string, argsEscaped boo
 // The stock of batches by plant and storage location in the companies the caller may act in (ADR-0082
 // As built S2f; SAP MCHB, MMBE's batch view), now, in the material's base unit, by stock type (S1c3):
 // the batches of a batch-managed material at a location add up to its stock there (`listStock`), each
-// stock type of its own. A batch with no stock of any type at a location is left out. Filtered by
-// material, plant, storage location, batch and the stock type a batch holds; in the order each batch's
-// stock was first moved. Sortable by: `created_at`.
+// stock type of its own. A batch with no stock of any type at a location is left out. With
+// `in_transit=true` it is instead the stock of batches in transit to a storage location of a plant by
+// a stock transport order's goods issue (ADR-0082 As built S2f4), which no location holds yet:
+// unrestricted, its other types `0`. Filtered by material, plant, storage location, batch and the
+// stock type a batch holds; in the order each batch's stock was first moved. Sortable by:
+// `created_at`.
 //
 // GET /v1/batch-stock
 func (s *Server) handleListBatchStockRequest(args [0]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
@@ -84327,6 +85262,10 @@ func (s *Server) handleListBatchStockRequest(args [0]string, argsEscaped bool, w
 					Name: "stock_type",
 					In:   "query",
 				}: params.StockType,
+				{
+					Name: "in_transit",
+					In:   "query",
+				}: params.InTransit,
 				{
 					Name: "page_size",
 					In:   "query",
@@ -109357,6 +110296,211 @@ func (s *Server) handleListPurchaseOrdersRequest(args [0]string, argsEscaped boo
 	}
 }
 
+// handleListQuotationRevisionsRequest handles listQuotationRevisions operation.
+//
+// The revisions of a quotation (ADR-0067, As built T78a2), each as `changeQuotation` made it: its
+// number within the quotation (from 2; the quotation as made, revision 1, is the quotation's own
+// `created_at` and `created_by`), the quotation's version after it, its reason, who made it and when,
+// and what it changed with its values before and after: the net value, the validity and each item
+// changed, added or removed. A revision is kept as it was made and never altered. A quotation of a
+// company the caller may not act in is not found (404), as one that does not exist. Sortable by:
+// `revision`.
+//
+// GET /v1/quotations/{id}/revisions
+func (s *Server) handleListQuotationRevisionsRequest(args [1]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("listQuotationRevisions"),
+		semconv.HTTPRequestMethodKey.String("GET"),
+		semconv.HTTPRouteKey.String("/v1/quotations/{id}/revisions"),
+	}
+	// Add attributes from config.
+	otelAttrs = append(otelAttrs, s.cfg.Attributes...)
+
+	// Start a span for this request.
+	ctx, span := s.cfg.Tracer.Start(r.Context(), ListQuotationRevisionsOperation,
+		trace.WithAttributes(otelAttrs...),
+		serverSpanKind,
+	)
+	defer span.End()
+
+	// Add Labeler to context.
+	labeler := &Labeler{attrs: otelAttrs}
+	ctx = contextWithLabeler(ctx, labeler)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		elapsedDuration := time.Since(startTime)
+
+		attrSet := labeler.AttributeSet()
+		attrs := attrSet.ToSlice()
+		code := statusWriter.status
+		if code != 0 {
+			codeAttr := semconv.HTTPResponseStatusCode(code)
+			attrs = append(attrs, codeAttr)
+			span.SetAttributes(attrs...)
+		}
+		attrOpt := metric.WithAttributes(attrs...)
+
+		// Increment request counter.
+		s.requests.Add(ctx, 1, attrOpt)
+
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		s.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), attrOpt)
+	}()
+
+	var (
+		recordError = func(stage string, err error) {
+			span.RecordError(err)
+
+			// https://opentelemetry.io/docs/specs/semconv/http/http-spans/#status
+			// Span Status MUST be left unset if HTTP status code was in the 1xx, 2xx or 3xx ranges,
+			// unless there was another error (e.g., network error receiving the response body; or 3xx codes with
+			// max redirects exceeded), in which case status MUST be set to Error.
+			code := statusWriter.status
+			if code < 100 || code >= 500 {
+				span.SetStatus(codes.Error, stage)
+			}
+
+			attrSet := labeler.AttributeSet()
+			attrs := attrSet.ToSlice()
+			if code != 0 {
+				attrs = append(attrs, semconv.HTTPResponseStatusCode(code))
+			}
+
+			s.errors.Add(ctx, 1, metric.WithAttributes(attrs...))
+		}
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: ListQuotationRevisionsOperation,
+			ID:   "listQuotationRevisions",
+		}
+	)
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			sctx, ok, err := s.securityOidc(ctx, ListQuotationRevisionsOperation, r)
+			if err != nil {
+				err = &ogenerrors.SecurityError{
+					OperationContext: opErrContext,
+					Security:         "Oidc",
+					Err:              err,
+				}
+				defer recordError("Security:Oidc", err)
+				s.cfg.ErrorHandler(ctx, w, r, err)
+				return
+			}
+			if ok {
+				satisfied[0] |= 1 << 0
+				ctx = sctx
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			err = &ogenerrors.SecurityError{
+				OperationContext: opErrContext,
+				Err:              ogenerrors.ErrSecurityRequirementIsNotSatisfied,
+			}
+			defer recordError("Security", err)
+			s.cfg.ErrorHandler(ctx, w, r, err)
+			return
+		}
+	}
+	params, err := decodeListQuotationRevisionsParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+
+	var response ListQuotationRevisionsRes
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    ListQuotationRevisionsOperation,
+			OperationSummary: "List a quotation's revisions",
+			OperationID:      "listQuotationRevisions",
+			Body:             nil,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "id",
+					In:   "path",
+				}: params.ID,
+				{
+					Name: "page_size",
+					In:   "query",
+				}: params.PageSize,
+				{
+					Name: "page_token",
+					In:   "query",
+				}: params.PageToken,
+				{
+					Name: "order_by",
+					In:   "query",
+				}: params.OrderBy,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = struct{}
+			Params   = ListQuotationRevisionsParams
+			Response = ListQuotationRevisionsRes
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackListQuotationRevisionsParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.ListQuotationRevisions(ctx, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.ListQuotationRevisions(ctx, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeListQuotationRevisionsResponse(response, w, span); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
 // handleListQuotationsRequest handles listQuotations operation.
 //
 // The quotations of the companies the caller may act in (ADR-0067 §2, T78a), each as `getQuotation`
@@ -113358,12 +114502,12 @@ func (s *Server) handleListSalesDeliveriesRequest(args [1]string, argsEscaped bo
 
 // handleListSalesOrderChangesRequest handles listSalesOrderChanges operation.
 //
-// The changes of a sales order (ADR-0067, As built T78d), each as `changeSalesOrder` made it: its
-// number within the order, the order's version after it, its reason, who made it and when, and what it
-// changed with its values before and after: the net value, the requested delivery date, the credit
-// block and each item changed. A change is kept as it was made and never altered. An order of a
-// company the caller may not act in is not found (404), as one that does not exist. Sortable by:
-// `change_no`.
+// The changes of a sales order (ADR-0067, As built T78d), each as `changeSalesOrder` made it, or
+// `withdrawSalesOrderItemRejection` (T78g): its number within the order, the order's version after it,
+// its reason, who made it and when, and what it changed with its values before and after: the net
+// value, the requested delivery date, the credit block and each item changed. A change is kept as it
+// was made and never altered. An order of a company the caller may not act in is not found (404), as
+// one that does not exist. Sortable by: `change_no`.
 //
 // GET /v1/sales-orders/{id}/changes
 func (s *Server) handleListSalesOrderChangesRequest(args [1]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
@@ -123997,7 +125141,9 @@ func (s *Server) handlePostExpenseReportRequest(args [1]string, argsEscaped bool
 
 // handlePostGoodsReceiptRequest handles postGoodsReceipt operation.
 //
-// Posts a goods receipt (101) against released purchase order items, or a return to the supplier (122,
+// Posts a goods receipt (101) against released purchase order items (an intercompany stock transport
+// order's item of a batch-managed material receives the batch its goods issue issued, 422
+// `procurement.batch_not_issued` naming it; ADR-0082 As built S2f4), or a return to the supplier (122,
 // with `reason`) of goods received on released or closed orders: never more than was received (409
 // `procurement.return_exceeds_receipts`). A return posts Dr GR/IR / Cr the order item's account at the
 // item's valuation price on orders valued `gr_ir` (event `GoodsReturned`). Insert-only; corrections
@@ -124250,9 +125396,15 @@ func (s *Server) handlePostGoodsReceiptRequest(args [0]string, argsEscaped bool,
 // `inventory.plant_not_extended`, `inventory.storage_location_not_extended`), valued there (422
 // `inventory.no_valuation`), its quantity exact in its base unit (422 `inventory.inexact_quantity`),
 // the location's stock enough (409 `inventory.insufficient_stock`) and counted by no open physical
-// inventory document (409 `inventory.posting_blocked`). The issue takes the stock's value as an issue
-// does and posts it in one WA journal entry of the supplying company, Dr the valuation class's cost of
-// goods sold account, Cr its stock account (422 `inventory.no_inventory_account`; the ledger's
+// inventory document (409 `inventory.posting_blocked`). An item of a batch-managed material names the
+// batch it leaves from by number (`batch_number`; ADR-0082 As built S2f4; a batch of its material, 422
+// `inventory.batch_invalid`; none for another material, 422 `inventory.batch_not_allowed`; required
+// for one, 422 `inventory.batch_required`), its stock there enough (409
+// `inventory.insufficient_stock`) and, where the supplying company checks batch expiry, not expired
+// before the posting's day (422 `inventory.batch_expired`); the receiving company's goods receipt
+// names the same batch (422 `procurement.batch_not_issued`). The issue takes the stock's value as an
+// issue does and posts it in one WA journal entry of the supplying company, Dr the valuation class's
+// cost of goods sold account, Cr its stock account (422 `inventory.no_inventory_account`; the ledger's
 // refusals, such as 422 `ledger.period_not_open`). The goods are then in neither company's stock until
 // the receiving company posts their goods receipt against the order (`postGoodsReceipt`, at the order
 // price against GR/IR, at most what was issued). The caller acts in both companies: the order's (404
@@ -125417,25 +126569,27 @@ func (s *Server) handlePostParkedJournalEntryRequest(args [1]string, argsEscaped
 // (S2d4; `items[].reason_code`, SAP MI07's, from memory): one of the configuration's reasons of the
 // movement type its difference posts (422 `inventory.unknown_movement_reason`), none for an item
 // counted as its book quantity (422 `inventory.reason_without_difference`), each item once (422
-// `inventory.unknown_item`, `inventory.duplicate_item`, each naming `items[i]`), named where the count
-// named none and replacing the one it named otherwise; each item's reason so named or changed is kept
-// with its count, audited (`inventory.count_document.reason`, with the reason it replaced and who
-// named it) and posted, or posted by the approval when the differences wait for one. A difference
-// without a reason, from its count or from the request, while the configuration now requires one of
-// its type is refused (422 `inventory.movement_reason_required`): name it in the request, or recount
-// the item with one; an approval completing later checks no reason again. A posted difference's reason
-// is not changed afterwards. When the value of the differences, gains and losses alike, is more than
-// the company's `inventory_difference_tolerance` (none: zero), nothing is posted: the document is
+// `inventory.unknown_item`, `inventory.duplicate_item`, each naming `items[i]`), none of an item
+// handed to a recount document (409 `inventory.item_under_recount`, S2d5), named where the count named
+// none and replacing the one it named otherwise; each item's reason so named or changed is kept with
+// its count, audited (`inventory.count_document.reason`, with the reason it replaced and who named it)
+// and posted, or posted by the approval when the differences wait for one. A difference without a
+// reason, from its count or from the request, while the configuration now requires one of its type is
+// refused (422 `inventory.movement_reason_required`): name it in the request, or recount the item with
+// one; an approval completing later checks no reason again. A posted difference's reason is not
+// changed afterwards. When the value of the differences, gains and losses alike, is more than the
+// company's `inventory_difference_tolerance` (none: zero), nothing is posted: the document is
 // `pending_approval`, naming the approval request (`workflow_request_id`, object type
 // `inventory_difference`, the controller's, never the requester's) and the value asked for
 // (`difference_value`); approval posts the differences as valued then, rejection (`rejected`) or
 // withdrawal (`withdrawn`) closes the document with nothing posted, and its materials are recounted by
 // a new document. Posted, the document is `posted` and its posting block lifted: each item names its
-// difference, its value and its material document, and the book quantity is the count. A document not
-// `counted` is 409 `inventory.count_invalid_status`; one of a company the caller may not act in is not
-// found (404). Audited; each material document is published as MaterialDocumentPosted. Such a material
-// document is not reversed (409 `inventory.reverse_count`): a new count corrects the stock. Human-only
-// (`x-agent: false`).
+// difference, its value and its material document, and the book quantity is the count. An item handed
+// to a recount document (S2d5, `recount_document_id`) posts nothing here: its difference is the
+// recount document's. A document not `counted` is 409 `inventory.count_invalid_status`; one of a
+// company the caller may not act in is not found (404). Audited; each material document is published
+// as MaterialDocumentPosted. Such a material document is not reversed (409 `inventory.reverse_count`):
+// a new count corrects the stock. Human-only (`x-agent: false`).
 //
 // POST /v1/physical-inventory-documents/{id}:postDifferences
 func (s *Server) handlePostPhysicalInventoryDifferencesRequest(args [1]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
@@ -125874,9 +127028,16 @@ func (s *Server) handlePostRevaluationRunRequest(args [0]string, argsEscaped boo
 // an issue does, and the stock in transit is worth what it took (at a standard price in the receiving
 // plant, its quantity at the price, the rest a price difference), posted in one WA journal entry
 // between the valuation classes' stock accounts (422 `inventory.no_inventory_account`; the ledger's
-// refusals, such as 422 `ledger.period_not_open`). The order is `in_transit`. Audited, and published
-// as MaterialDocumentPosted. A retry with the same `Idempotency-Key` answers the order as it left it.
-// Human-only (`x-agent: false`).
+// refusals, such as 422 `ledger.period_not_open`). An item of a batch-managed material names the batch
+// it leaves from by number in the body (ADR-0082 As built S2f4; each item once and only an item of the
+// order, 422 `procurement.stock_transport_batch_item`; a batch of its material, 422
+// `inventory.batch_invalid`; none for another material, 422 `inventory.batch_not_allowed`; required
+// for one, 422 `inventory.batch_required`), as an outbound delivery's goods issue names it: the
+// batch's stock there enough (409 `inventory.insufficient_stock`), and, where the company checks batch
+// expiry, not expired before the posting's day (422 `inventory.batch_expired`). Its line in transit
+// carries the same batch (`listBatchStock?in_transit=true`). The order is `in_transit`. Audited, and
+// published as MaterialDocumentPosted. A retry with the same `Idempotency-Key` answers the order as it
+// left it. Human-only (`x-agent: false`).
 //
 // POST /v1/stock-transport-orders/{id}:postGoodsIssue
 func (s *Server) handlePostStockTransportGoodsIssueRequest(args [1]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
@@ -126006,6 +127167,21 @@ func (s *Server) handlePostStockTransportGoodsIssueRequest(args [1]string, argsE
 	}
 
 	var rawBody []byte
+	request, rawBody, close, err := s.decodePostStockTransportGoodsIssueRequest(r)
+	if err != nil {
+		err = &ogenerrors.DecodeRequestError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeRequest", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+	defer func() {
+		if err := close(); err != nil {
+			recordError("CloseRequest", err)
+		}
+	}()
 
 	var response PostStockTransportGoodsIssueRes
 	if m := s.cfg.Middleware; m != nil {
@@ -126014,7 +127190,7 @@ func (s *Server) handlePostStockTransportGoodsIssueRequest(args [1]string, argsE
 			OperationName:    PostStockTransportGoodsIssueOperation,
 			OperationSummary: "Post the goods issue of a stock transport order",
 			OperationID:      "postStockTransportGoodsIssue",
-			Body:             nil,
+			Body:             request,
 			RawBody:          rawBody,
 			Params: middleware.Parameters{
 				{
@@ -126034,7 +127210,7 @@ func (s *Server) handlePostStockTransportGoodsIssueRequest(args [1]string, argsE
 		}
 
 		type (
-			Request  = struct{}
+			Request  = OptStockTransportGoodsMovement
 			Params   = PostStockTransportGoodsIssueParams
 			Response = PostStockTransportGoodsIssueRes
 		)
@@ -126047,12 +127223,12 @@ func (s *Server) handlePostStockTransportGoodsIssueRequest(args [1]string, argsE
 			mreq,
 			unpackPostStockTransportGoodsIssueParams,
 			func(ctx context.Context, request Request, params Params) (response Response, err error) {
-				response, err = s.h.PostStockTransportGoodsIssue(ctx, params)
+				response, err = s.h.PostStockTransportGoodsIssue(ctx, request, params)
 				return response, err
 			},
 		)
 	} else {
-		response, err = s.h.PostStockTransportGoodsIssue(ctx, params)
+		response, err = s.h.PostStockTransportGoodsIssue(ctx, request, params)
 	}
 	if err != nil {
 		defer recordError("Internal", err)
@@ -126081,9 +127257,15 @@ func (s *Server) handlePostStockTransportGoodsIssueRequest(args [1]string, argsE
 // (422 `inventory.storage_location_not_extended`; a material blocked since the issue is still
 // received), and no open physical inventory document counting it there (409
 // `inventory.posting_blocked`). It stays in the receiving plant's valuation, so it moves no value and
-// posts no journal entry. The order is `received` and changes no more. Audited, and published as
-// MaterialDocumentPosted. A retry with the same `Idempotency-Key` answers the order as it left it.
-// Human-only (`x-agent: false`).
+// posts no journal entry. An item of a batch-managed material names the batch it receives by number in
+// the body (ADR-0082 As built S2f4; each item once and only an item of the order, 422
+// `procurement.stock_transport_batch_item`; required for one, 422 `inventory.batch_required`; none for
+// another material, 422 `inventory.batch_not_allowed`), the batch its goods issue put in transit (422
+// `procurement.batch_not_issued` naming the batch issued): it leaves the batch's stock in transit and
+// enters the batch's stock at the receiving storage location under the same batch, with the batch's
+// dates (a batch is the material's, not a plant's). The order is `received` and changes no more.
+// Audited, and published as MaterialDocumentPosted. A retry with the same `Idempotency-Key` answers
+// the order as it left it. Human-only (`x-agent: false`).
 //
 // POST /v1/stock-transport-orders/{id}:postGoodsReceipt
 func (s *Server) handlePostStockTransportGoodsReceiptRequest(args [1]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
@@ -126213,6 +127395,21 @@ func (s *Server) handlePostStockTransportGoodsReceiptRequest(args [1]string, arg
 	}
 
 	var rawBody []byte
+	request, rawBody, close, err := s.decodePostStockTransportGoodsReceiptRequest(r)
+	if err != nil {
+		err = &ogenerrors.DecodeRequestError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeRequest", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+	defer func() {
+		if err := close(); err != nil {
+			recordError("CloseRequest", err)
+		}
+	}()
 
 	var response PostStockTransportGoodsReceiptRes
 	if m := s.cfg.Middleware; m != nil {
@@ -126221,7 +127418,7 @@ func (s *Server) handlePostStockTransportGoodsReceiptRequest(args [1]string, arg
 			OperationName:    PostStockTransportGoodsReceiptOperation,
 			OperationSummary: "Post the goods receipt of a stock transport order",
 			OperationID:      "postStockTransportGoodsReceipt",
-			Body:             nil,
+			Body:             request,
 			RawBody:          rawBody,
 			Params: middleware.Parameters{
 				{
@@ -126241,7 +127438,7 @@ func (s *Server) handlePostStockTransportGoodsReceiptRequest(args [1]string, arg
 		}
 
 		type (
-			Request  = struct{}
+			Request  = OptStockTransportGoodsMovement
 			Params   = PostStockTransportGoodsReceiptParams
 			Response = PostStockTransportGoodsReceiptRes
 		)
@@ -126254,12 +127451,12 @@ func (s *Server) handlePostStockTransportGoodsReceiptRequest(args [1]string, arg
 			mreq,
 			unpackPostStockTransportGoodsReceiptParams,
 			func(ctx context.Context, request Request, params Params) (response Response, err error) {
-				response, err = s.h.PostStockTransportGoodsReceipt(ctx, params)
+				response, err = s.h.PostStockTransportGoodsReceipt(ctx, request, params)
 				return response, err
 			},
 		)
 	} else {
-		response, err = s.h.PostStockTransportGoodsReceipt(ctx, params)
+		response, err = s.h.PostStockTransportGoodsReceipt(ctx, request, params)
 	}
 	if err != nil {
 		defer recordError("Internal", err)
@@ -129560,9 +130757,10 @@ func (s *Server) handleRecordAgentToolCallRequest(args [1]string, argsEscaped bo
 // one more; the document is `counting` until every item is counted again. Only an item's latest count
 // is posted (`postPhysicalInventoryDifferences`). An item not counted (its first count or its recount
 // not entered yet) is not recounted (409 `inventory.item_not_counted`), nor one counted 99 times (409
-// `inventory.recount_limit`). A document whose differences are posted, wait for approval, or were
-// rejected or withdrawn takes no recount (409 `inventory.count_invalid_status`): its materials are
-// counted by a new document. One of a company the caller may not act in is not found (404). The
+// `inventory.recount_limit`), nor one handed to a recount document (409
+// `inventory.item_under_recount`, S2d5). A document whose differences are posted, wait for approval,
+// or were rejected or withdrawn takes no recount (409 `inventory.count_invalid_status`): its materials
+// are counted by a new document. One of a company the caller may not act in is not found (404). The
 // posting block holds throughout. Audited, and published as PhysicalInventoryRecountRequested.
 // Human-only (`x-agent: false`).
 //
@@ -157718,6 +158916,247 @@ func (s *Server) handleWithdrawOutgoingEInvoiceTaxDataRequest(args [1]string, ar
 	}
 
 	if err := encodeWithdrawOutgoingEInvoiceTaxDataResponse(response, w, span); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
+// handleWithdrawSalesOrderItemRejectionRequest handles withdrawSalesOrderItemRejection operation.
+//
+// Withdraws the rejection of an item's undelivered rest (`changeSalesOrder`'s `rejected_items`, T78f)
+// as a change of the order (ADR-0067, As built T78g; SAP's reason for rejection cleared in VA02, from
+// memory), at the version the caller read (`If-Match`), with a reason. The order is read under a row
+// lock; a cancelled order, or one rejected for credit, is not changed (409 `sales.invalid_status`).
+// The item named (422 `sales.unknown_order_item` naming `item_no`) is not removed (422
+// `sales.order_item_removed`) and has its rest rejected (422 `sales.order_item_not_rejected`), once: a
+// rejection already withdrawn is refused (422 `sales.order_item_rejection_withdrawn`). The item takes
+// back the quantity and the net value the change that rejected its rest kept as its values before
+// (`listSalesOrderChanges`), computed from that change, never from the item: the rejected rest is open
+// again for delivery and billing, at its price, and counts again in the customer's credit exposure,
+// the liquidity forecast, the planning run's demand and the revenue contract, which follows by itself,
+// shortly after (ADR-0068, As built T81e). The item must hold what the rejection left it, its
+// quantity, net value and price, which a rejected item keeps by the database's rule; otherwise the
+// withdrawal is refused (409 `sales.order_item_changed_since_rejection`). Something billed of the item
+// does not stop it, as it does not stop a rejection: what is billed is valued at the same share of the
+// same net value before and after. The rejection stays on the item (`rejected_in_change`,
+// `rejected_quantity`, `rejection_reason_code`, `rejection_reason`), marked withdrawn with the change,
+// who withdrew it, by id and name, when and why (`rejection_withdrawn_in_change`,
+// `rejection_withdrawn_by`, `rejection_withdrawn_by_name`, `rejection_withdrawn_at`,
+// `rejection_withdrawal_reason`); the item is then changed as any other, and its rest is not rejected
+// again (Later). The returned quantity is treated as a raise of the item's quantity by
+// `changeSalesOrder`: the order's credit is checked for the increase and an order that no longer fits
+// the limit is blocked again (`credit_block` `blocked`, published as SalesOrderCreditBlocked), a
+// confirmed order without a plant takes back no rest of a material kept in stock (422
+// `sales.plant_required` naming `plant_id`), and an order with a plant has the item checked for
+// availability again, keeping what it had confirmed and checking only the quantity added. The order is
+// no longer `complete` while something of the item is open. The change is kept, numbered within the
+// order, with the reason and the item listed `rejection_withdrawn` with its quantity and net value
+// before and after, and the order's `changes` counts it. Nothing is posted. Audited, and published as
+// SalesOrderChanged with the order's net value after it. A retry with the same `Idempotency-Key`
+// answers the changed order. Rejecting an item's rest and withdrawing it take the same permission,
+// `sales.order.write`. Human-only (`x-agent: false`).
+//
+// POST /v1/sales-orders/{id}:withdrawItemRejection
+func (s *Server) handleWithdrawSalesOrderItemRejectionRequest(args [1]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("withdrawSalesOrderItemRejection"),
+		semconv.HTTPRequestMethodKey.String("POST"),
+		semconv.HTTPRouteKey.String("/v1/sales-orders/{id}:withdrawItemRejection"),
+	}
+	// Add attributes from config.
+	otelAttrs = append(otelAttrs, s.cfg.Attributes...)
+
+	// Start a span for this request.
+	ctx, span := s.cfg.Tracer.Start(r.Context(), WithdrawSalesOrderItemRejectionOperation,
+		trace.WithAttributes(otelAttrs...),
+		serverSpanKind,
+	)
+	defer span.End()
+
+	// Add Labeler to context.
+	labeler := &Labeler{attrs: otelAttrs}
+	ctx = contextWithLabeler(ctx, labeler)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		elapsedDuration := time.Since(startTime)
+
+		attrSet := labeler.AttributeSet()
+		attrs := attrSet.ToSlice()
+		code := statusWriter.status
+		if code != 0 {
+			codeAttr := semconv.HTTPResponseStatusCode(code)
+			attrs = append(attrs, codeAttr)
+			span.SetAttributes(attrs...)
+		}
+		attrOpt := metric.WithAttributes(attrs...)
+
+		// Increment request counter.
+		s.requests.Add(ctx, 1, attrOpt)
+
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		s.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), attrOpt)
+	}()
+
+	var (
+		recordError = func(stage string, err error) {
+			span.RecordError(err)
+
+			// https://opentelemetry.io/docs/specs/semconv/http/http-spans/#status
+			// Span Status MUST be left unset if HTTP status code was in the 1xx, 2xx or 3xx ranges,
+			// unless there was another error (e.g., network error receiving the response body; or 3xx codes with
+			// max redirects exceeded), in which case status MUST be set to Error.
+			code := statusWriter.status
+			if code < 100 || code >= 500 {
+				span.SetStatus(codes.Error, stage)
+			}
+
+			attrSet := labeler.AttributeSet()
+			attrs := attrSet.ToSlice()
+			if code != 0 {
+				attrs = append(attrs, semconv.HTTPResponseStatusCode(code))
+			}
+
+			s.errors.Add(ctx, 1, metric.WithAttributes(attrs...))
+		}
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: WithdrawSalesOrderItemRejectionOperation,
+			ID:   "withdrawSalesOrderItemRejection",
+		}
+	)
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			sctx, ok, err := s.securityOidc(ctx, WithdrawSalesOrderItemRejectionOperation, r)
+			if err != nil {
+				err = &ogenerrors.SecurityError{
+					OperationContext: opErrContext,
+					Security:         "Oidc",
+					Err:              err,
+				}
+				defer recordError("Security:Oidc", err)
+				s.cfg.ErrorHandler(ctx, w, r, err)
+				return
+			}
+			if ok {
+				satisfied[0] |= 1 << 0
+				ctx = sctx
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			err = &ogenerrors.SecurityError{
+				OperationContext: opErrContext,
+				Err:              ogenerrors.ErrSecurityRequirementIsNotSatisfied,
+			}
+			defer recordError("Security", err)
+			s.cfg.ErrorHandler(ctx, w, r, err)
+			return
+		}
+	}
+	params, err := decodeWithdrawSalesOrderItemRejectionParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+	request, rawBody, close, err := s.decodeWithdrawSalesOrderItemRejectionRequest(r)
+	if err != nil {
+		err = &ogenerrors.DecodeRequestError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeRequest", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+	defer func() {
+		if err := close(); err != nil {
+			recordError("CloseRequest", err)
+		}
+	}()
+
+	var response WithdrawSalesOrderItemRejectionRes
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    WithdrawSalesOrderItemRejectionOperation,
+			OperationSummary: "Withdraw the rejection of a sales order item's rest",
+			OperationID:      "withdrawSalesOrderItemRejection",
+			Body:             request,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "id",
+					In:   "path",
+				}: params.ID,
+				{
+					Name: "If-Match",
+					In:   "header",
+				}: params.IfMatch,
+				{
+					Name: "Idempotency-Key",
+					In:   "header",
+				}: params.IdempotencyKey,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = *SalesOrderRejectionWithdrawal
+			Params   = WithdrawSalesOrderItemRejectionParams
+			Response = WithdrawSalesOrderItemRejectionRes
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackWithdrawSalesOrderItemRejectionParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.WithdrawSalesOrderItemRejection(ctx, request, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.WithdrawSalesOrderItemRejection(ctx, request, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeWithdrawSalesOrderItemRejectionResponse(response, w, span); err != nil {
 		defer recordError("EncodeResponse", err)
 		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
 			s.cfg.ErrorHandler(ctx, w, r, err)

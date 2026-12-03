@@ -19,7 +19,7 @@ import (
 
 // deliveryOK is the 200 answer the delivery's operations share: ogen
 // names the one type after the first of them by name.
-type deliveryOK = gen.CloseOutboundDeliveryShortOKHeaders
+type deliveryOK = gen.CancelOutboundDeliveryOKHeaders
 
 // deliveryAPI is a delivery as the API gives it, naming what it names.
 func deliveryAPI(d Delivery, r refs) gen.OutboundDelivery {
@@ -51,6 +51,7 @@ func deliveryAPI(d Delivery, r refs) gen.OutboundDelivery {
 		out.ReversalMaterialDocumentID, out.ReversalMaterialDocumentNumber = gen.NewOptUUID(rv.MaterialDocumentID), gen.NewOptString(rv.MaterialDocumentNumber)
 	}
 	out.ClosedShortDate = apitypes.OptDate(d.ClosedShortDate)
+	out.CancelledDate, out.CancellationReason = apitypes.OptDate(d.CancelledDate), apitypes.OptString(d.CancellationReason)
 	out.PartialGoodsIssues = partialAPI(d)
 	out.ProofOfDelivery = proofAPI(d)
 	if s := d.Shipment; s != nil {
@@ -245,6 +246,18 @@ func (e *Endpoints) ReverseOutboundDeliveryPartialGoodsIssue(ctx context.Context
 func (e *Endpoints) CloseOutboundDeliveryShort(ctx context.Context, params gen.CloseOutboundDeliveryShortParams) (gen.CloseOutboundDeliveryShortRes,
 	error) {
 	d, err := e.CloseShort(ctx, params.ID, etag.IfMatch(params.IfMatch))
+	out, tag, err := e.one(ctx, d, err)
+	if err != nil {
+		return nil, err
+	}
+	return &deliveryOK{ETag: tag, Response: out}, nil
+}
+
+// CancelOutboundDelivery implements POST
+// /v1/outbound-deliveries/{id}:cancel (S2b7).
+func (e *Endpoints) CancelOutboundDelivery(ctx context.Context, req *gen.ReasonInput, params gen.CancelOutboundDeliveryParams) (
+	gen.CancelOutboundDeliveryRes, error) {
+	d, err := e.Cancel(ctx, params.ID, etag.IfMatch(params.IfMatch), req.Reason)
 	out, tag, err := e.one(ctx, d, err)
 	if err != nil {
 		return nil, err

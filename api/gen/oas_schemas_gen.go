@@ -263,6 +263,7 @@ func (s *AcceptQuotationOKHeaders) SetResponse(val Quotation) {
 }
 
 func (*AcceptQuotationOKHeaders) acceptQuotationRes()  {}
+func (*AcceptQuotationOKHeaders) changeQuotationRes()  {}
 func (*AcceptQuotationOKHeaders) declineQuotationRes() {}
 
 type AcceptQuotationPreconditionFailed Problem
@@ -1779,6 +1780,70 @@ func (*ActivateRevenueContractPreconditionFailed) activateRevenueContractRes() {
 type ActivateRevenueContractPreconditionRequired Problem
 
 func (*ActivateRevenueContractPreconditionRequired) activateRevenueContractRes() {}
+
+type AddCatalogItemPriceBadRequest Problem
+
+func (*AddCatalogItemPriceBadRequest) addCatalogItemPriceRes() {}
+
+// AddCatalogItemPriceCreatedHeaders wraps CatalogItem with response headers.
+type AddCatalogItemPriceCreatedHeaders struct {
+	ETag               OptString
+	IdempotentReplayed OptBool
+	Response           CatalogItem
+}
+
+// GetETag returns the value of ETag.
+func (s *AddCatalogItemPriceCreatedHeaders) GetETag() OptString {
+	return s.ETag
+}
+
+// GetIdempotentReplayed returns the value of IdempotentReplayed.
+func (s *AddCatalogItemPriceCreatedHeaders) GetIdempotentReplayed() OptBool {
+	return s.IdempotentReplayed
+}
+
+// GetResponse returns the value of Response.
+func (s *AddCatalogItemPriceCreatedHeaders) GetResponse() CatalogItem {
+	return s.Response
+}
+
+// SetETag sets the value of ETag.
+func (s *AddCatalogItemPriceCreatedHeaders) SetETag(val OptString) {
+	s.ETag = val
+}
+
+// SetIdempotentReplayed sets the value of IdempotentReplayed.
+func (s *AddCatalogItemPriceCreatedHeaders) SetIdempotentReplayed(val OptBool) {
+	s.IdempotentReplayed = val
+}
+
+// SetResponse sets the value of Response.
+func (s *AddCatalogItemPriceCreatedHeaders) SetResponse(val CatalogItem) {
+	s.Response = val
+}
+
+func (*AddCatalogItemPriceCreatedHeaders) addCatalogItemPriceRes() {}
+func (*AddCatalogItemPriceCreatedHeaders) retireCatalogItemRes()   {}
+
+type AddCatalogItemPriceForbidden Problem
+
+func (*AddCatalogItemPriceForbidden) addCatalogItemPriceRes() {}
+
+type AddCatalogItemPriceNotFound Problem
+
+func (*AddCatalogItemPriceNotFound) addCatalogItemPriceRes() {}
+
+type AddCatalogItemPricePreconditionFailed Problem
+
+func (*AddCatalogItemPricePreconditionFailed) addCatalogItemPriceRes() {}
+
+type AddCatalogItemPricePreconditionRequired Problem
+
+func (*AddCatalogItemPricePreconditionRequired) addCatalogItemPriceRes() {}
+
+type AddCatalogItemPriceUnprocessableEntity Problem
+
+func (*AddCatalogItemPriceUnprocessableEntity) addCatalogItemPriceRes() {}
 
 type AddHierarchyNodeBadRequest Problem
 
@@ -17953,6 +18018,9 @@ type BatchStock struct {
 	QualityInspectionQuantity Quantity `json:"quality_inspection_quantity"`
 	// The batch's blocked stock there (S1c3), in the material's base unit; `0` when none.
 	BlockedQuantity Quantity `json:"blocked_quantity"`
+	// Whether it is the batch's stock in transit to the plant and storage location by a stock transport
+	// order (ADR-0082 As built S2f4), unrestricted alone, rather than held there.
+	InTransit bool `json:"in_transit"`
 }
 
 // GetMaterialID returns the value of MaterialID.
@@ -18045,6 +18113,11 @@ func (s *BatchStock) GetBlockedQuantity() Quantity {
 	return s.BlockedQuantity
 }
 
+// GetInTransit returns the value of InTransit.
+func (s *BatchStock) GetInTransit() bool {
+	return s.InTransit
+}
+
 // SetMaterialID sets the value of MaterialID.
 func (s *BatchStock) SetMaterialID(val uuid.UUID) {
 	s.MaterialID = val
@@ -18133,6 +18206,11 @@ func (s *BatchStock) SetQualityInspectionQuantity(val Quantity) {
 // SetBlockedQuantity sets the value of BlockedQuantity.
 func (s *BatchStock) SetBlockedQuantity(val Quantity) {
 	s.BlockedQuantity = val
+}
+
+// SetInTransit sets the value of InTransit.
+func (s *BatchStock) SetInTransit(val bool) {
+	s.InTransit = val
 }
 
 // One page of stock by batch.
@@ -20363,6 +20441,77 @@ type CancelOperationUnprocessableEntity Problem
 
 func (*CancelOperationUnprocessableEntity) cancelOperationRes() {}
 
+type CancelOutboundDeliveryBadRequest Problem
+
+func (*CancelOutboundDeliveryBadRequest) cancelOutboundDeliveryRes() {}
+
+type CancelOutboundDeliveryForbidden Problem
+
+func (*CancelOutboundDeliveryForbidden) cancelOutboundDeliveryRes() {}
+
+type CancelOutboundDeliveryNotFound Problem
+
+func (*CancelOutboundDeliveryNotFound) cancelOutboundDeliveryRes() {}
+
+// CancelOutboundDeliveryOKHeaders wraps OutboundDelivery with response headers.
+type CancelOutboundDeliveryOKHeaders struct {
+	ETag               OptString
+	IdempotentReplayed OptBool
+	Response           OutboundDelivery
+}
+
+// GetETag returns the value of ETag.
+func (s *CancelOutboundDeliveryOKHeaders) GetETag() OptString {
+	return s.ETag
+}
+
+// GetIdempotentReplayed returns the value of IdempotentReplayed.
+func (s *CancelOutboundDeliveryOKHeaders) GetIdempotentReplayed() OptBool {
+	return s.IdempotentReplayed
+}
+
+// GetResponse returns the value of Response.
+func (s *CancelOutboundDeliveryOKHeaders) GetResponse() OutboundDelivery {
+	return s.Response
+}
+
+// SetETag sets the value of ETag.
+func (s *CancelOutboundDeliveryOKHeaders) SetETag(val OptString) {
+	s.ETag = val
+}
+
+// SetIdempotentReplayed sets the value of IdempotentReplayed.
+func (s *CancelOutboundDeliveryOKHeaders) SetIdempotentReplayed(val OptBool) {
+	s.IdempotentReplayed = val
+}
+
+// SetResponse sets the value of Response.
+func (s *CancelOutboundDeliveryOKHeaders) SetResponse(val OutboundDelivery) {
+	s.Response = val
+}
+
+func (*CancelOutboundDeliveryOKHeaders) cancelOutboundDeliveryRes()                      {}
+func (*CancelOutboundDeliveryOKHeaders) closeOutboundDeliveryShortRes()                  {}
+func (*CancelOutboundDeliveryOKHeaders) confirmOutboundDeliveryProofOfDeliveryRes()      {}
+func (*CancelOutboundDeliveryOKHeaders) pickOutboundDeliveryRes()                        {}
+func (*CancelOutboundDeliveryOKHeaders) postOutboundDeliveryGoodsIssueRes()              {}
+func (*CancelOutboundDeliveryOKHeaders) postOutboundDeliveryPartialGoodsIssueRes()       {}
+func (*CancelOutboundDeliveryOKHeaders) releaseOutboundDeliveryTradeComplianceBlockRes() {}
+func (*CancelOutboundDeliveryOKHeaders) reverseOutboundDeliveryGoodsIssueRes()           {}
+func (*CancelOutboundDeliveryOKHeaders) reverseOutboundDeliveryPartialGoodsIssueRes()    {}
+
+type CancelOutboundDeliveryPreconditionFailed Problem
+
+func (*CancelOutboundDeliveryPreconditionFailed) cancelOutboundDeliveryRes() {}
+
+type CancelOutboundDeliveryPreconditionRequired Problem
+
+func (*CancelOutboundDeliveryPreconditionRequired) cancelOutboundDeliveryRes() {}
+
+type CancelOutboundDeliveryUnprocessableEntity Problem
+
+func (*CancelOutboundDeliveryUnprocessableEntity) cancelOutboundDeliveryRes() {}
+
 type CancelParkedJournalEntryBadRequest Problem
 
 func (*CancelParkedJournalEntryBadRequest) cancelParkedJournalEntryRes() {}
@@ -20595,11 +20744,12 @@ func (s *CancelSalesOrderOKHeaders) SetResponse(val SalesOrder) {
 	s.Response = val
 }
 
-func (*CancelSalesOrderOKHeaders) cancelSalesOrderRes()             {}
-func (*CancelSalesOrderOKHeaders) changeSalesOrderRes()             {}
-func (*CancelSalesOrderOKHeaders) confirmSalesOrderRes()            {}
-func (*CancelSalesOrderOKHeaders) rejectSalesOrderCreditBlockRes()  {}
-func (*CancelSalesOrderOKHeaders) releaseSalesOrderCreditBlockRes() {}
+func (*CancelSalesOrderOKHeaders) cancelSalesOrderRes()                {}
+func (*CancelSalesOrderOKHeaders) changeSalesOrderRes()                {}
+func (*CancelSalesOrderOKHeaders) confirmSalesOrderRes()               {}
+func (*CancelSalesOrderOKHeaders) rejectSalesOrderCreditBlockRes()     {}
+func (*CancelSalesOrderOKHeaders) releaseSalesOrderCreditBlockRes()    {}
+func (*CancelSalesOrderOKHeaders) withdrawSalesOrderItemRejectionRes() {}
 
 type CancelSalesOrderPreconditionFailed Problem
 
@@ -24021,8 +24171,15 @@ type CatalogItem struct {
 	Description string `json:"description"`
 	// Unit of measure code the item is ordered in.
 	Unit string `json:"unit"`
-	// The price per `price_unit`, in its own currency.
+	// The price per `price_unit`, in its own currency, valid on `price_date`, the company's day when it
+	// was read (T84e): the one of `prices` that covers that day.
 	UnitPrice Money `json:"unit_price"`
+	// The company's day (its date in its time zone) `unit_price` is valid on (T84e).
+	PriceDate time.Time `json:"price_date"`
+	// The item's prices over time (T84e, `addCatalogItemPrice`), in the order they are valid in: each from
+	// its first day until the day before the next one starts, the last open-ended. The first is the price
+	// the item was loaded with, valid since it was loaded. A requisition takes the one valid on its date.
+	Prices []CatalogItemPrice `json:"prices"`
 	// Quantity the unit price refers to.
 	PriceUnit int32 `json:"price_unit"`
 	// The contract whose item prices an order of the item (`GET /v1/contracts/{id}`); absent when it names
@@ -24110,6 +24267,16 @@ func (s *CatalogItem) GetUnit() string {
 // GetUnitPrice returns the value of UnitPrice.
 func (s *CatalogItem) GetUnitPrice() Money {
 	return s.UnitPrice
+}
+
+// GetPriceDate returns the value of PriceDate.
+func (s *CatalogItem) GetPriceDate() time.Time {
+	return s.PriceDate
+}
+
+// GetPrices returns the value of Prices.
+func (s *CatalogItem) GetPrices() []CatalogItemPrice {
+	return s.Prices
 }
 
 // GetPriceUnit returns the value of PriceUnit.
@@ -24210,6 +24377,16 @@ func (s *CatalogItem) SetUnit(val string) {
 // SetUnitPrice sets the value of UnitPrice.
 func (s *CatalogItem) SetUnitPrice(val Money) {
 	s.UnitPrice = val
+}
+
+// SetPriceDate sets the value of PriceDate.
+func (s *CatalogItem) SetPriceDate(val time.Time) {
+	s.PriceDate = val
+}
+
+// SetPrices sets the value of Prices.
+func (s *CatalogItem) SetPrices(val []CatalogItemPrice) {
+	s.Prices = val
 }
 
 // SetPriceUnit sets the value of PriceUnit.
@@ -24452,6 +24629,79 @@ func (s *CatalogItemPage) SetNextPageToken(val OptString) {
 }
 
 func (*CatalogItemPage) listCatalogItemsRes() {}
+
+// One period of a catalog item's price (T84e).
+// Ref: #/components/schemas/CatalogItemPrice
+type CatalogItemPrice struct {
+	// The first day the price is valid on, a day of the company; absent for the price the item was loaded
+	// with, valid since it was loaded.
+	ValidFrom OptDate `json:"valid_from"`
+	// The last day it is valid on, the day before the next price starts; absent for the last price, valid
+	// until a later one is added.
+	ValidTo OptDate `json:"valid_to"`
+	// The price per the item's `price_unit`, in the item's currency.
+	UnitPrice Money `json:"unit_price"`
+}
+
+// GetValidFrom returns the value of ValidFrom.
+func (s *CatalogItemPrice) GetValidFrom() OptDate {
+	return s.ValidFrom
+}
+
+// GetValidTo returns the value of ValidTo.
+func (s *CatalogItemPrice) GetValidTo() OptDate {
+	return s.ValidTo
+}
+
+// GetUnitPrice returns the value of UnitPrice.
+func (s *CatalogItemPrice) GetUnitPrice() Money {
+	return s.UnitPrice
+}
+
+// SetValidFrom sets the value of ValidFrom.
+func (s *CatalogItemPrice) SetValidFrom(val OptDate) {
+	s.ValidFrom = val
+}
+
+// SetValidTo sets the value of ValidTo.
+func (s *CatalogItemPrice) SetValidTo(val OptDate) {
+	s.ValidTo = val
+}
+
+// SetUnitPrice sets the value of UnitPrice.
+func (s *CatalogItemPrice) SetUnitPrice(val Money) {
+	s.UnitPrice = val
+}
+
+// A catalog item's new price and its first day (`addCatalogItemPrice`).
+// Ref: #/components/schemas/CatalogItemPriceCreate
+type CatalogItemPriceCreate struct {
+	// The first day the price is valid on: a day after the company's day, and after the first day of the
+	// item's last price.
+	ValidFrom time.Time `json:"valid_from"`
+	// The price per the item's `price_unit`, in the item's currency; positive.
+	UnitPrice Money `json:"unit_price"`
+}
+
+// GetValidFrom returns the value of ValidFrom.
+func (s *CatalogItemPriceCreate) GetValidFrom() time.Time {
+	return s.ValidFrom
+}
+
+// GetUnitPrice returns the value of UnitPrice.
+func (s *CatalogItemPriceCreate) GetUnitPrice() Money {
+	return s.UnitPrice
+}
+
+// SetValidFrom sets the value of ValidFrom.
+func (s *CatalogItemPriceCreate) SetValidFrom(val time.Time) {
+	s.ValidFrom = val
+}
+
+// SetUnitPrice sets the value of UnitPrice.
+func (s *CatalogItemPriceCreate) SetUnitPrice(val Money) {
+	s.UnitPrice = val
+}
 
 // One item key of a catalog mapping: whether its items were given a material.
 // Ref: #/components/schemas/CatalogKeyMapping
@@ -25316,6 +25566,30 @@ func (*ChangeMaterialPricePreconditionRequired) changeMaterialPriceRes() {}
 type ChangeMaterialPriceUnprocessableEntity Problem
 
 func (*ChangeMaterialPriceUnprocessableEntity) changeMaterialPriceRes() {}
+
+type ChangeQuotationBadRequest Problem
+
+func (*ChangeQuotationBadRequest) changeQuotationRes() {}
+
+type ChangeQuotationForbidden Problem
+
+func (*ChangeQuotationForbidden) changeQuotationRes() {}
+
+type ChangeQuotationNotFound Problem
+
+func (*ChangeQuotationNotFound) changeQuotationRes() {}
+
+type ChangeQuotationPreconditionFailed Problem
+
+func (*ChangeQuotationPreconditionFailed) changeQuotationRes() {}
+
+type ChangeQuotationPreconditionRequired Problem
+
+func (*ChangeQuotationPreconditionRequired) changeQuotationRes() {}
+
+type ChangeQuotationUnprocessableEntity Problem
+
+func (*ChangeQuotationUnprocessableEntity) changeQuotationRes() {}
 
 // Merged schema.
 // Ref: #/components/schemas/ChangeRequest
@@ -27799,52 +28073,6 @@ type CloseOutboundDeliveryShortNotFound Problem
 
 func (*CloseOutboundDeliveryShortNotFound) closeOutboundDeliveryShortRes() {}
 
-// CloseOutboundDeliveryShortOKHeaders wraps OutboundDelivery with response headers.
-type CloseOutboundDeliveryShortOKHeaders struct {
-	ETag               OptString
-	IdempotentReplayed OptBool
-	Response           OutboundDelivery
-}
-
-// GetETag returns the value of ETag.
-func (s *CloseOutboundDeliveryShortOKHeaders) GetETag() OptString {
-	return s.ETag
-}
-
-// GetIdempotentReplayed returns the value of IdempotentReplayed.
-func (s *CloseOutboundDeliveryShortOKHeaders) GetIdempotentReplayed() OptBool {
-	return s.IdempotentReplayed
-}
-
-// GetResponse returns the value of Response.
-func (s *CloseOutboundDeliveryShortOKHeaders) GetResponse() OutboundDelivery {
-	return s.Response
-}
-
-// SetETag sets the value of ETag.
-func (s *CloseOutboundDeliveryShortOKHeaders) SetETag(val OptString) {
-	s.ETag = val
-}
-
-// SetIdempotentReplayed sets the value of IdempotentReplayed.
-func (s *CloseOutboundDeliveryShortOKHeaders) SetIdempotentReplayed(val OptBool) {
-	s.IdempotentReplayed = val
-}
-
-// SetResponse sets the value of Response.
-func (s *CloseOutboundDeliveryShortOKHeaders) SetResponse(val OutboundDelivery) {
-	s.Response = val
-}
-
-func (*CloseOutboundDeliveryShortOKHeaders) closeOutboundDeliveryShortRes()                  {}
-func (*CloseOutboundDeliveryShortOKHeaders) confirmOutboundDeliveryProofOfDeliveryRes()      {}
-func (*CloseOutboundDeliveryShortOKHeaders) pickOutboundDeliveryRes()                        {}
-func (*CloseOutboundDeliveryShortOKHeaders) postOutboundDeliveryGoodsIssueRes()              {}
-func (*CloseOutboundDeliveryShortOKHeaders) postOutboundDeliveryPartialGoodsIssueRes()       {}
-func (*CloseOutboundDeliveryShortOKHeaders) releaseOutboundDeliveryTradeComplianceBlockRes() {}
-func (*CloseOutboundDeliveryShortOKHeaders) reverseOutboundDeliveryGoodsIssueRes()           {}
-func (*CloseOutboundDeliveryShortOKHeaders) reverseOutboundDeliveryPartialGoodsIssueRes()    {}
-
 type CloseOutboundDeliveryShortPreconditionFailed Problem
 
 func (*CloseOutboundDeliveryShortPreconditionFailed) closeOutboundDeliveryShortRes() {}
@@ -30035,6 +30263,7 @@ func (*ConflictHeaders) activateLeaseContractRes()                       {}
 func (*ConflictHeaders) activateLegalEntityRes()                         {}
 func (*ConflictHeaders) activateOrgUnitRes()                             {}
 func (*ConflictHeaders) activateRevenueContractRes()                     {}
+func (*ConflictHeaders) addCatalogItemPriceRes()                         {}
 func (*ConflictHeaders) addHierarchyNodeRes()                            {}
 func (*ConflictHeaders) applyCountryPackRes()                            {}
 func (*ConflictHeaders) applyIncomingPaymentOnAccountRes()               {}
@@ -30056,6 +30285,7 @@ func (*ConflictHeaders) cancelDownPaymentRequestRes()                    {}
 func (*ConflictHeaders) cancelDunningRunRes()                            {}
 func (*ConflictHeaders) cancelMemoRecordRes()                            {}
 func (*ConflictHeaders) cancelOperationRes()                             {}
+func (*ConflictHeaders) cancelOutboundDeliveryRes()                      {}
 func (*ConflictHeaders) cancelParkedJournalEntryRes()                    {}
 func (*ConflictHeaders) cancelPurchaseOrderChangeRes()                   {}
 func (*ConflictHeaders) cancelPurchaseOrderRes()                         {}
@@ -30068,6 +30298,7 @@ func (*ConflictHeaders) cancelSupplierInvoiceRes()                       {}
 func (*ConflictHeaders) captureSalesOrderRes()                           {}
 func (*ConflictHeaders) captureSupplierInvoiceRes()                      {}
 func (*ConflictHeaders) changeMaterialPriceRes()                         {}
+func (*ConflictHeaders) changeQuotationRes()                             {}
 func (*ConflictHeaders) changeSalesOrderRes()                            {}
 func (*ConflictHeaders) checkCloseTaskRes()                              {}
 func (*ConflictHeaders) checkYearCloseTaskRes()                          {}
@@ -30154,6 +30385,7 @@ func (*ConflictHeaders) createPartnerChangeRes()                         {}
 func (*ConflictHeaders) createPeriodCloseRes()                           {}
 func (*ConflictHeaders) createPersonalDataDeletionRunRes()               {}
 func (*ConflictHeaders) createPhysicalInventoryDocumentRes()             {}
+func (*ConflictHeaders) createPhysicalInventoryRecountDocumentRes()      {}
 func (*ConflictHeaders) createPlanCategoryRes()                          {}
 func (*ConflictHeaders) createPrincipalRes()                             {}
 func (*ConflictHeaders) createProfitCenterRes()                          {}
@@ -30223,6 +30455,7 @@ func (*ConflictHeaders) getBankFileContentRes()                          {}
 func (*ConflictHeaders) getBankStatementRulesRes()                       {}
 func (*ConflictHeaders) getCashActualsRes()                              {}
 func (*ConflictHeaders) getCashPositionRes()                             {}
+func (*ConflictHeaders) getCatalogItemRes()                              {}
 func (*ConflictHeaders) getCloseCalendarRes()                            {}
 func (*ConflictHeaders) getConsolidatedAssetHistorySheetRes()            {}
 func (*ConflictHeaders) getConsolidatedStatementRes()                    {}
@@ -30271,6 +30504,7 @@ func (*ConflictHeaders) listAssetClassesRes()                            {}
 func (*ConflictHeaders) listAssetClearingItemsRes()                      {}
 func (*ConflictHeaders) listAssetsRes()                                  {}
 func (*ConflictHeaders) listCashActualLinesRes()                         {}
+func (*ConflictHeaders) listCatalogItemsRes()                            {}
 func (*ConflictHeaders) listCloseTasksRes()                              {}
 func (*ConflictHeaders) listConsolidationBalancesRes()                   {}
 func (*ConflictHeaders) listConsolidationGroupsRes()                     {}
@@ -30471,6 +30705,7 @@ func (*ConflictHeaders) verifyAuditChainRes()                            {}
 func (*ConflictHeaders) withdrawChangeRequestRes()                       {}
 func (*ConflictHeaders) withdrawControlSignOffRes()                      {}
 func (*ConflictHeaders) withdrawOutgoingEInvoiceTaxDataRes()             {}
+func (*ConflictHeaders) withdrawSalesOrderItemRejectionRes()             {}
 func (*ConflictHeaders) withdrawTaxReturnRes()                           {}
 
 // Merged schema.
@@ -39214,6 +39449,34 @@ func (*CreatePhysicalInventoryDocumentForbidden) createPhysicalInventoryDocument
 type CreatePhysicalInventoryDocumentUnprocessableEntity Problem
 
 func (*CreatePhysicalInventoryDocumentUnprocessableEntity) createPhysicalInventoryDocumentRes() {}
+
+type CreatePhysicalInventoryRecountDocumentBadRequest Problem
+
+func (*CreatePhysicalInventoryRecountDocumentBadRequest) createPhysicalInventoryRecountDocumentRes() {
+}
+
+type CreatePhysicalInventoryRecountDocumentForbidden Problem
+
+func (*CreatePhysicalInventoryRecountDocumentForbidden) createPhysicalInventoryRecountDocumentRes() {}
+
+type CreatePhysicalInventoryRecountDocumentNotFound Problem
+
+func (*CreatePhysicalInventoryRecountDocumentNotFound) createPhysicalInventoryRecountDocumentRes() {}
+
+type CreatePhysicalInventoryRecountDocumentPreconditionFailed Problem
+
+func (*CreatePhysicalInventoryRecountDocumentPreconditionFailed) createPhysicalInventoryRecountDocumentRes() {
+}
+
+type CreatePhysicalInventoryRecountDocumentPreconditionRequired Problem
+
+func (*CreatePhysicalInventoryRecountDocumentPreconditionRequired) createPhysicalInventoryRecountDocumentRes() {
+}
+
+type CreatePhysicalInventoryRecountDocumentUnprocessableEntity Problem
+
+func (*CreatePhysicalInventoryRecountDocumentUnprocessableEntity) createPhysicalInventoryRecountDocumentRes() {
+}
 
 type CreatePlanCategoryBadRequest Problem
 
@@ -58340,6 +58603,10 @@ func (s *GetCatalogItemOKHeaders) SetResponse(val CatalogItem) {
 
 func (*GetCatalogItemOKHeaders) getCatalogItemRes() {}
 
+type GetCatalogItemUnprocessableEntity Problem
+
+func (*GetCatalogItemUnprocessableEntity) getCatalogItemRes() {}
+
 type GetCenterChangeBadRequest Problem
 
 func (*GetCenterChangeBadRequest) getCenterChangeRes() {}
@@ -68466,6 +68733,9 @@ type IntercompanyGoodsIssueItemsItem struct {
 	PoItemNo int32 `json:"po_item_no"`
 	// The storage location of the supplying plant it is issued from.
 	StorageLocationID uuid.UUID `json:"storage_location_id"`
+	// The batch of a batch-managed material it issues from, by its number
+	// (`GET /v1/batch-stock?material_id=`; ADR-0082 As built S2f4); absent for another material.
+	BatchNumber OptString `json:"batch_number"`
 }
 
 // GetPoItemNo returns the value of PoItemNo.
@@ -68478,6 +68748,11 @@ func (s *IntercompanyGoodsIssueItemsItem) GetStorageLocationID() uuid.UUID {
 	return s.StorageLocationID
 }
 
+// GetBatchNumber returns the value of BatchNumber.
+func (s *IntercompanyGoodsIssueItemsItem) GetBatchNumber() OptString {
+	return s.BatchNumber
+}
+
 // SetPoItemNo sets the value of PoItemNo.
 func (s *IntercompanyGoodsIssueItemsItem) SetPoItemNo(val int32) {
 	s.PoItemNo = val
@@ -68486,6 +68761,11 @@ func (s *IntercompanyGoodsIssueItemsItem) SetPoItemNo(val int32) {
 // SetStorageLocationID sets the value of StorageLocationID.
 func (s *IntercompanyGoodsIssueItemsItem) SetStorageLocationID(val uuid.UUID) {
 	s.StorageLocationID = val
+}
+
+// SetBatchNumber sets the value of BatchNumber.
+func (s *IntercompanyGoodsIssueItemsItem) SetBatchNumber(val OptString) {
+	s.BatchNumber = val
 }
 
 // Merged schema.
@@ -77927,6 +78207,10 @@ type ListCatalogItemsForbidden Problem
 
 func (*ListCatalogItemsForbidden) listCatalogItemsRes() {}
 
+type ListCatalogItemsUnprocessableEntity Problem
+
+func (*ListCatalogItemsUnprocessableEntity) listCatalogItemsRes() {}
+
 type ListCenterChangesBadRequest Problem
 
 func (*ListCenterChangesBadRequest) listCenterChangesRes() {}
@@ -78926,6 +79210,18 @@ func (*ListPurchaseOrdersBadRequest) listPurchaseOrdersRes() {}
 type ListPurchaseOrdersForbidden Problem
 
 func (*ListPurchaseOrdersForbidden) listPurchaseOrdersRes() {}
+
+type ListQuotationRevisionsBadRequest Problem
+
+func (*ListQuotationRevisionsBadRequest) listQuotationRevisionsRes() {}
+
+type ListQuotationRevisionsForbidden Problem
+
+func (*ListQuotationRevisionsForbidden) listQuotationRevisionsRes() {}
+
+type ListQuotationRevisionsNotFound Problem
+
+func (*ListQuotationRevisionsNotFound) listQuotationRevisionsRes() {}
 
 type ListQuotationsBadRequest Problem
 
@@ -96743,6 +97039,52 @@ func (o OptStatementLineRef) Or(d StatementLineRef) StatementLineRef {
 	return d
 }
 
+// NewOptStockTransportGoodsMovement returns new OptStockTransportGoodsMovement with value set to v.
+func NewOptStockTransportGoodsMovement(v StockTransportGoodsMovement) OptStockTransportGoodsMovement {
+	return OptStockTransportGoodsMovement{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptStockTransportGoodsMovement is optional StockTransportGoodsMovement.
+type OptStockTransportGoodsMovement struct {
+	Value StockTransportGoodsMovement
+	Set   bool
+}
+
+// IsSet returns true if OptStockTransportGoodsMovement was set.
+func (o OptStockTransportGoodsMovement) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptStockTransportGoodsMovement) Reset() {
+	var v StockTransportGoodsMovement
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptStockTransportGoodsMovement) SetTo(v StockTransportGoodsMovement) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptStockTransportGoodsMovement) Get() (v StockTransportGoodsMovement, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptStockTransportGoodsMovement) Or(d StockTransportGoodsMovement) StockTransportGoodsMovement {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
 // NewOptString returns new OptString with value set to v.
 func NewOptString(v string) OptString {
 	return OptString{
@@ -97588,10 +97930,10 @@ func (s *OrgUnitUpdate) SetRegion(val OptNilString) {
 
 // An outbound delivery (SAP LIKP with its LIPS items): what of a sales order ships from a plant's
 // storage location, its picking and its goods issue. Never deleted; it changes only until its goods
-// issue is posted or it is closed short (S2b6), but for its shipment (S2r), recorded once, also after
-// the goods issue, and for the goods issue's reversal (S2b3), once, and for its partial goods issues'
-// reversals (S2b5), and for its proof of delivery (S2a2), confirmed and corrected after the goods
-// issue, which then reverses no more.
+// issue is posted, it is closed short (S2b6) or it is cancelled (S2b7), but for its shipment (S2r),
+// recorded once, also after the goods issue, and for the goods issue's reversal (S2b3), once, and for
+// its partial goods issues' reversals (S2b5), and for its proof of delivery (S2a2), confirmed and
+// corrected after the goods issue, which then reverses no more.
 // Ref: #/components/schemas/OutboundDelivery
 type OutboundDelivery struct {
 	// The delivery's id.
@@ -97648,6 +97990,11 @@ type OutboundDelivery struct {
 	// issues issued part of it, it issues nothing more and what it held is open on the order again; absent
 	// while it is not.
 	ClosedShortDate OptDate `json:"closed_short_date"`
+	// The company's date it was cancelled on (S2b7, `cancelOutboundDelivery`): nothing of it stood issued,
+	// what it held is open on the order again and nothing was posted; absent while it is not.
+	CancelledDate OptDate `json:"cancelled_date"`
+	// Why it was cancelled, as the person who cancelled it gave it (S2b7); absent with `cancelled_date`.
+	CancellationReason OptString `json:"cancellation_reason"`
 	// Its partial goods issues (S2b5, `postOutboundDeliveryPartialGoodsIssue`), by number, reversed ones
 	// included; absent while it has none. `material_document_id`, `goods_issue_date`, `cost_of_goods_sold`
 	// and the items' `cost` are its goods issue's, which issues the rest and closes it.
@@ -97664,8 +98011,9 @@ type OutboundDelivery struct {
 	ProofOfDelivery OptOutboundDeliveryProofOfDelivery `json:"proof_of_delivery"`
 	// `created` until its goods issue is posted, then `goods_issued`, and `goods_issue_reversed` once its
 	// goods issue is reversed (S2b3); `closed_short` once it is closed at what its partial goods issues
-	// issued (S2b6, `closeOutboundDeliveryShort`). Open enumeration: clients must accept and preserve
-	// values not listed here; values may be added within /v1.
+	// issued (S2b6, `closeOutboundDeliveryShort`); `cancelled` once it is cancelled with nothing of it
+	// issued (S2b7, `cancelOutboundDelivery`). Open enumeration: clients must accept and preserve values
+	// not listed here; values may be added within /v1.
 	Status string `json:"status"`
 	// `not_picked` while nothing is picked, `picked` when every item is picked in full, `partly_picked`
 	// between (SAP's A, C and B). Open enumeration: clients must accept and preserve values not listed
@@ -97803,6 +98151,16 @@ func (s *OutboundDelivery) GetReversalMaterialDocumentNumber() OptString {
 // GetClosedShortDate returns the value of ClosedShortDate.
 func (s *OutboundDelivery) GetClosedShortDate() OptDate {
 	return s.ClosedShortDate
+}
+
+// GetCancelledDate returns the value of CancelledDate.
+func (s *OutboundDelivery) GetCancelledDate() OptDate {
+	return s.CancelledDate
+}
+
+// GetCancellationReason returns the value of CancellationReason.
+func (s *OutboundDelivery) GetCancellationReason() OptString {
+	return s.CancellationReason
 }
 
 // GetPartialGoodsIssues returns the value of PartialGoodsIssues.
@@ -97983,6 +98341,16 @@ func (s *OutboundDelivery) SetReversalMaterialDocumentNumber(val OptString) {
 // SetClosedShortDate sets the value of ClosedShortDate.
 func (s *OutboundDelivery) SetClosedShortDate(val OptDate) {
 	s.ClosedShortDate = val
+}
+
+// SetCancelledDate sets the value of CancelledDate.
+func (s *OutboundDelivery) SetCancelledDate(val OptDate) {
+	s.CancelledDate = val
+}
+
+// SetCancellationReason sets the value of CancellationReason.
+func (s *OutboundDelivery) SetCancellationReason(val OptString) {
+	s.CancellationReason = val
 }
 
 // SetPartialGoodsIssues sets the value of PartialGoodsIssues.
@@ -105274,6 +105642,12 @@ type PhysicalInventoryDocument struct {
 	WorkflowRequestID OptUUID `json:"workflow_request_id"`
 	// The value of the differences, gains and losses alike, the approval was asked for; absent with it.
 	DifferenceValue OptMoney `json:"difference_value"`
+	// The count document whose items this one recounts (S2d5, `createPhysicalInventoryRecountDocument`;
+	// `GET /v1/physical-inventory-documents/{id}`), which names this one on each item handed to it; absent
+	// for a document that recounts none.
+	RecountOfID OptUUID `json:"recount_of_id"`
+	// That document's number; absent with it.
+	RecountOfNumber OptString `json:"recount_of_number"`
 	// Its items, in item order.
 	Items []PhysicalInventoryItem `json:"items"`
 }
@@ -105376,6 +105750,16 @@ func (s *PhysicalInventoryDocument) GetWorkflowRequestID() OptUUID {
 // GetDifferenceValue returns the value of DifferenceValue.
 func (s *PhysicalInventoryDocument) GetDifferenceValue() OptMoney {
 	return s.DifferenceValue
+}
+
+// GetRecountOfID returns the value of RecountOfID.
+func (s *PhysicalInventoryDocument) GetRecountOfID() OptUUID {
+	return s.RecountOfID
+}
+
+// GetRecountOfNumber returns the value of RecountOfNumber.
+func (s *PhysicalInventoryDocument) GetRecountOfNumber() OptString {
+	return s.RecountOfNumber
 }
 
 // GetItems returns the value of Items.
@@ -105483,6 +105867,16 @@ func (s *PhysicalInventoryDocument) SetDifferenceValue(val OptMoney) {
 	s.DifferenceValue = val
 }
 
+// SetRecountOfID sets the value of RecountOfID.
+func (s *PhysicalInventoryDocument) SetRecountOfID(val OptUUID) {
+	s.RecountOfID = val
+}
+
+// SetRecountOfNumber sets the value of RecountOfNumber.
+func (s *PhysicalInventoryDocument) SetRecountOfNumber(val OptString) {
+	s.RecountOfNumber = val
+}
+
 // SetItems sets the value of Items.
 func (s *PhysicalInventoryDocument) SetItems(val []PhysicalInventoryItem) {
 	s.Items = val
@@ -105577,7 +105971,8 @@ func (s *PhysicalInventoryDocumentHeaders) SetResponse(val PhysicalInventoryDocu
 	s.Response = val
 }
 
-func (*PhysicalInventoryDocumentHeaders) createPhysicalInventoryDocumentRes() {}
+func (*PhysicalInventoryDocumentHeaders) createPhysicalInventoryDocumentRes()        {}
+func (*PhysicalInventoryDocumentHeaders) createPhysicalInventoryRecountDocumentRes() {}
 
 // One page of count documents.
 // Ref: #/components/schemas/PhysicalInventoryDocumentPage
@@ -105801,6 +106196,17 @@ type PhysicalInventoryItem struct {
 	// The item's earlier counts, each sent for a recount, in the order they were counted (by `count_no`),
 	// before its latest; empty when it was never recounted (S2d2).
 	EarlierCounts []PhysicalInventoryEarlierCount `json:"earlier_counts"`
+	// The count document the item was handed to for a recount (S2d5,
+	// `createPhysicalInventoryRecountDocument`; `GET /v1/physical-inventory-documents/{id}`): the item
+	// keeps its count here, is closed here and posts nothing here; its outcome is that document's. Absent
+	// when it was not handed over.
+	RecountDocumentID OptUUID `json:"recount_document_id"`
+	// That document's number; absent with it.
+	RecountDocumentNumber OptString `json:"recount_document_number"`
+	// That document's status as it is now: `posted` when it posted the item's difference, `rejected` or
+	// `withdrawn` when it posted nothing; absent with it. Open enumeration: clients must accept and
+	// preserve values not listed here; values may be added within /v1.
+	RecountDocumentStatus OptString `json:"recount_document_status"`
 }
 
 // GetItemNo returns the value of ItemNo.
@@ -105893,6 +106299,21 @@ func (s *PhysicalInventoryItem) GetEarlierCounts() []PhysicalInventoryEarlierCou
 	return s.EarlierCounts
 }
 
+// GetRecountDocumentID returns the value of RecountDocumentID.
+func (s *PhysicalInventoryItem) GetRecountDocumentID() OptUUID {
+	return s.RecountDocumentID
+}
+
+// GetRecountDocumentNumber returns the value of RecountDocumentNumber.
+func (s *PhysicalInventoryItem) GetRecountDocumentNumber() OptString {
+	return s.RecountDocumentNumber
+}
+
+// GetRecountDocumentStatus returns the value of RecountDocumentStatus.
+func (s *PhysicalInventoryItem) GetRecountDocumentStatus() OptString {
+	return s.RecountDocumentStatus
+}
+
 // SetItemNo sets the value of ItemNo.
 func (s *PhysicalInventoryItem) SetItemNo(val int32) {
 	s.ItemNo = val
@@ -105981,6 +106402,21 @@ func (s *PhysicalInventoryItem) SetCountNo(val int32) {
 // SetEarlierCounts sets the value of EarlierCounts.
 func (s *PhysicalInventoryItem) SetEarlierCounts(val []PhysicalInventoryEarlierCount) {
 	s.EarlierCounts = val
+}
+
+// SetRecountDocumentID sets the value of RecountDocumentID.
+func (s *PhysicalInventoryItem) SetRecountDocumentID(val OptUUID) {
+	s.RecountDocumentID = val
+}
+
+// SetRecountDocumentNumber sets the value of RecountDocumentNumber.
+func (s *PhysicalInventoryItem) SetRecountDocumentNumber(val OptString) {
+	s.RecountDocumentNumber = val
+}
+
+// SetRecountDocumentStatus sets the value of RecountDocumentStatus.
+func (s *PhysicalInventoryItem) SetRecountDocumentStatus(val OptString) {
+	s.RecountDocumentStatus = val
 }
 
 // A material to count.
@@ -112613,7 +113049,11 @@ type Quotation struct {
 	// recorded once (`:accept`, `:decline`). Open enumeration: clients must accept and preserve values not
 	// listed here; values may be added within /v1.
 	Status string `json:"status"`
-	// The items, by item number.
+	// The quotation's revision: 1 as made, then the number of its latest revision (`changeQuotation`,
+	// T78a2; `listQuotationRevisions`). Not its `version`, which also moves with the customer's answer.
+	Revision int32 `json:"revision"`
+	// The items as they stand, by item number: an item a revision removed is not among them, and its
+	// revision keeps what it was (`listQuotationRevisions`).
 	Items []SalesItem `json:"items"`
 }
 
@@ -112705,6 +113145,11 @@ func (s *Quotation) GetNetAmount() Money {
 // GetStatus returns the value of Status.
 func (s *Quotation) GetStatus() string {
 	return s.Status
+}
+
+// GetRevision returns the value of Revision.
+func (s *Quotation) GetRevision() int32 {
+	return s.Revision
 }
 
 // GetItems returns the value of Items.
@@ -112802,9 +113247,87 @@ func (s *Quotation) SetStatus(val string) {
 	s.Status = val
 }
 
+// SetRevision sets the value of Revision.
+func (s *Quotation) SetRevision(val int32) {
+	s.Revision = val
+}
+
 // SetItems sets the value of Items.
 func (s *Quotation) SetItems(val []SalesItem) {
 	s.Items = val
+}
+
+// What a revision of a quotation changes (`changeQuotation`, T78a2): items' quantities, items added
+// and removed, and the validity; what is absent stays.
+// Ref: #/components/schemas/QuotationChangeRequest
+type QuotationChangeRequest struct {
+	// Why the quotation is revised; kept with the revision.
+	Reason OptString `json:"reason"`
+	// The last day the customer may accept the quotation, on the company's date; not before today (422
+	// `sales.invalid_validity`). Absent: it stays.
+	ValidUntil OptDate `json:"valid_until"`
+	// The items whose quantity changes, each named by its number, once.
+	Items []QuotationItemChange `json:"items"`
+	// The items added, each checked and priced as a new quotation's item is (`createQuotation`), on the
+	// quotation's date, and numbered in this order after the quotation's highest item, removed ones
+	// included; refusals name `new_items[i]`. A quotation numbers at most 999 items (422
+	// `sales.too_many_items`).
+	NewItems []SalesItemCreate `json:"new_items"`
+	// The items removed, by number: each an item of the quotation (422 `sales.unknown_quotation_item`
+	// naming `removed_items[i]`) not also in `items` (422 `sales.item_repeated`). A removed item leaves
+	// the quotation's items and its net value; the revision keeps what it was. The quotation keeps at
+	// least one item (422 `sales.items_required`: decline it instead).
+	RemovedItems []int32 `json:"removed_items"`
+}
+
+// GetReason returns the value of Reason.
+func (s *QuotationChangeRequest) GetReason() OptString {
+	return s.Reason
+}
+
+// GetValidUntil returns the value of ValidUntil.
+func (s *QuotationChangeRequest) GetValidUntil() OptDate {
+	return s.ValidUntil
+}
+
+// GetItems returns the value of Items.
+func (s *QuotationChangeRequest) GetItems() []QuotationItemChange {
+	return s.Items
+}
+
+// GetNewItems returns the value of NewItems.
+func (s *QuotationChangeRequest) GetNewItems() []SalesItemCreate {
+	return s.NewItems
+}
+
+// GetRemovedItems returns the value of RemovedItems.
+func (s *QuotationChangeRequest) GetRemovedItems() []int32 {
+	return s.RemovedItems
+}
+
+// SetReason sets the value of Reason.
+func (s *QuotationChangeRequest) SetReason(val OptString) {
+	s.Reason = val
+}
+
+// SetValidUntil sets the value of ValidUntil.
+func (s *QuotationChangeRequest) SetValidUntil(val OptDate) {
+	s.ValidUntil = val
+}
+
+// SetItems sets the value of Items.
+func (s *QuotationChangeRequest) SetItems(val []QuotationItemChange) {
+	s.Items = val
+}
+
+// SetNewItems sets the value of NewItems.
+func (s *QuotationChangeRequest) SetNewItems(val []SalesItemCreate) {
+	s.NewItems = val
+}
+
+// SetRemovedItems sets the value of RemovedItems.
+func (s *QuotationChangeRequest) SetRemovedItems(val []int32) {
+	s.RemovedItems = val
 }
 
 // Create a quotation. It is created `open`, dated the company's date today; its items' values and its
@@ -112923,6 +113446,37 @@ func (s *QuotationHeaders) SetResponse(val Quotation) {
 
 func (*QuotationHeaders) createQuotationRes() {}
 
+// A change of one item of a quotation: its new quantity.
+// Ref: #/components/schemas/QuotationItemChange
+type QuotationItemChange struct {
+	// The quotation's item that changes.
+	ItemNo int32 `json:"item_no"`
+	// The new quantity, more than zero, in the item's own unit. An item of a material keeps its material,
+	// whatever its status since, and its new quantity converts to the material's base unit exactly (422
+	// `sales.invalid_material_quantity` naming `items[i].quantity.unit`).
+	Quantity Quantity `json:"quantity"`
+}
+
+// GetItemNo returns the value of ItemNo.
+func (s *QuotationItemChange) GetItemNo() int32 {
+	return s.ItemNo
+}
+
+// GetQuantity returns the value of Quantity.
+func (s *QuotationItemChange) GetQuantity() Quantity {
+	return s.Quantity
+}
+
+// SetItemNo sets the value of ItemNo.
+func (s *QuotationItemChange) SetItemNo(val int32) {
+	s.ItemNo = val
+}
+
+// SetQuantity sets the value of Quantity.
+func (s *QuotationItemChange) SetQuantity(val Quantity) {
+	s.Quantity = val
+}
+
 // One page of quotations.
 // Ref: #/components/schemas/QuotationPage
 type QuotationPage struct {
@@ -112953,6 +113507,365 @@ func (s *QuotationPage) SetNextPageToken(val OptString) {
 }
 
 func (*QuotationPage) listQuotationsRes() {}
+
+// A revision of a quotation (ADR-0067, As built T78a2), as it was made: never altered.
+// Ref: #/components/schemas/QuotationRevision
+type QuotationRevision struct {
+	// The revision's id.
+	ID uuid.UUID `json:"id"`
+	// The revision's number within the quotation, from 2: the quotation as made is revision 1.
+	Revision int32 `json:"revision"`
+	// The quotation revised.
+	QuotationID uuid.UUID `json:"quotation_id"`
+	// The quotation's version after the revision.
+	Version int32 `json:"version"`
+	// Why the quotation was revised; absent when none was given.
+	Reason OptString `json:"reason"`
+	// The quotation's net value before the revision.
+	NetAmountBefore Money `json:"net_amount_before"`
+	// The quotation's net value after it.
+	NetAmountAfter Money `json:"net_amount_after"`
+	// The last day the customer could accept it before the revision.
+	ValidUntilBefore time.Time `json:"valid_until_before"`
+	// The last day the customer may accept it after the revision.
+	ValidUntilAfter time.Time `json:"valid_until_after"`
+	// The items the revision changed, added or removed, by item number; none when it changed the validity
+	// alone.
+	Items []QuotationRevisionItem `json:"items"`
+	// When the revision was made.
+	CreatedAt time.Time `json:"created_at"`
+	// Who made it (`GET /v1/principals/{id}`).
+	CreatedBy uuid.UUID `json:"created_by"`
+	// The name of who made it, as it was when they made it.
+	CreatedByName string `json:"created_by_name"`
+}
+
+// GetID returns the value of ID.
+func (s *QuotationRevision) GetID() uuid.UUID {
+	return s.ID
+}
+
+// GetRevision returns the value of Revision.
+func (s *QuotationRevision) GetRevision() int32 {
+	return s.Revision
+}
+
+// GetQuotationID returns the value of QuotationID.
+func (s *QuotationRevision) GetQuotationID() uuid.UUID {
+	return s.QuotationID
+}
+
+// GetVersion returns the value of Version.
+func (s *QuotationRevision) GetVersion() int32 {
+	return s.Version
+}
+
+// GetReason returns the value of Reason.
+func (s *QuotationRevision) GetReason() OptString {
+	return s.Reason
+}
+
+// GetNetAmountBefore returns the value of NetAmountBefore.
+func (s *QuotationRevision) GetNetAmountBefore() Money {
+	return s.NetAmountBefore
+}
+
+// GetNetAmountAfter returns the value of NetAmountAfter.
+func (s *QuotationRevision) GetNetAmountAfter() Money {
+	return s.NetAmountAfter
+}
+
+// GetValidUntilBefore returns the value of ValidUntilBefore.
+func (s *QuotationRevision) GetValidUntilBefore() time.Time {
+	return s.ValidUntilBefore
+}
+
+// GetValidUntilAfter returns the value of ValidUntilAfter.
+func (s *QuotationRevision) GetValidUntilAfter() time.Time {
+	return s.ValidUntilAfter
+}
+
+// GetItems returns the value of Items.
+func (s *QuotationRevision) GetItems() []QuotationRevisionItem {
+	return s.Items
+}
+
+// GetCreatedAt returns the value of CreatedAt.
+func (s *QuotationRevision) GetCreatedAt() time.Time {
+	return s.CreatedAt
+}
+
+// GetCreatedBy returns the value of CreatedBy.
+func (s *QuotationRevision) GetCreatedBy() uuid.UUID {
+	return s.CreatedBy
+}
+
+// GetCreatedByName returns the value of CreatedByName.
+func (s *QuotationRevision) GetCreatedByName() string {
+	return s.CreatedByName
+}
+
+// SetID sets the value of ID.
+func (s *QuotationRevision) SetID(val uuid.UUID) {
+	s.ID = val
+}
+
+// SetRevision sets the value of Revision.
+func (s *QuotationRevision) SetRevision(val int32) {
+	s.Revision = val
+}
+
+// SetQuotationID sets the value of QuotationID.
+func (s *QuotationRevision) SetQuotationID(val uuid.UUID) {
+	s.QuotationID = val
+}
+
+// SetVersion sets the value of Version.
+func (s *QuotationRevision) SetVersion(val int32) {
+	s.Version = val
+}
+
+// SetReason sets the value of Reason.
+func (s *QuotationRevision) SetReason(val OptString) {
+	s.Reason = val
+}
+
+// SetNetAmountBefore sets the value of NetAmountBefore.
+func (s *QuotationRevision) SetNetAmountBefore(val Money) {
+	s.NetAmountBefore = val
+}
+
+// SetNetAmountAfter sets the value of NetAmountAfter.
+func (s *QuotationRevision) SetNetAmountAfter(val Money) {
+	s.NetAmountAfter = val
+}
+
+// SetValidUntilBefore sets the value of ValidUntilBefore.
+func (s *QuotationRevision) SetValidUntilBefore(val time.Time) {
+	s.ValidUntilBefore = val
+}
+
+// SetValidUntilAfter sets the value of ValidUntilAfter.
+func (s *QuotationRevision) SetValidUntilAfter(val time.Time) {
+	s.ValidUntilAfter = val
+}
+
+// SetItems sets the value of Items.
+func (s *QuotationRevision) SetItems(val []QuotationRevisionItem) {
+	s.Items = val
+}
+
+// SetCreatedAt sets the value of CreatedAt.
+func (s *QuotationRevision) SetCreatedAt(val time.Time) {
+	s.CreatedAt = val
+}
+
+// SetCreatedBy sets the value of CreatedBy.
+func (s *QuotationRevision) SetCreatedBy(val uuid.UUID) {
+	s.CreatedBy = val
+}
+
+// SetCreatedByName sets the value of CreatedByName.
+func (s *QuotationRevision) SetCreatedByName(val string) {
+	s.CreatedByName = val
+}
+
+// An item a revision changed, with what it names (its description, item key and material, so that a
+// removed item, which the quotation no longer lists, is known) and its quantity, unit price, price
+// unit and net value before and after. An item added had nothing before it (a quantity and a net value
+// of zero), a removed one has nothing after it.
+// Ref: #/components/schemas/QuotationRevisionItem
+type QuotationRevisionItem struct {
+	// The quotation's item.
+	ItemNo int32 `json:"item_no"`
+	// What the item sells, as it described it.
+	Description string `json:"description"`
+	// Its item key; absent when it has none.
+	ItemKey OptString `json:"item_key"`
+	// The material it sells (`GET /v1/materials/{id}`); absent for an item without one.
+	MaterialID OptUUID `json:"material_id"`
+	// What the revision did to the item: `changed` its quantity (and so perhaps its price), `added` it or
+	// `removed` it. Open enumeration: clients must accept and preserve values not listed here; values may
+	// be added within /v1.
+	Change string `json:"change"`
+	// Its quantity before.
+	QuantityBefore Quantity `json:"quantity_before"`
+	// Its quantity after.
+	QuantityAfter Quantity `json:"quantity_after"`
+	// Its unit price before.
+	UnitPriceBefore Money `json:"unit_price_before"`
+	// Its unit price after.
+	UnitPriceAfter Money `json:"unit_price_after"`
+	// Its price unit before.
+	PriceUnitBefore int32 `json:"price_unit_before"`
+	// Its price unit after.
+	PriceUnitAfter int32 `json:"price_unit_after"`
+	// Its net value before.
+	NetAmountBefore Money `json:"net_amount_before"`
+	// Its net value after.
+	NetAmountAfter Money `json:"net_amount_after"`
+}
+
+// GetItemNo returns the value of ItemNo.
+func (s *QuotationRevisionItem) GetItemNo() int32 {
+	return s.ItemNo
+}
+
+// GetDescription returns the value of Description.
+func (s *QuotationRevisionItem) GetDescription() string {
+	return s.Description
+}
+
+// GetItemKey returns the value of ItemKey.
+func (s *QuotationRevisionItem) GetItemKey() OptString {
+	return s.ItemKey
+}
+
+// GetMaterialID returns the value of MaterialID.
+func (s *QuotationRevisionItem) GetMaterialID() OptUUID {
+	return s.MaterialID
+}
+
+// GetChange returns the value of Change.
+func (s *QuotationRevisionItem) GetChange() string {
+	return s.Change
+}
+
+// GetQuantityBefore returns the value of QuantityBefore.
+func (s *QuotationRevisionItem) GetQuantityBefore() Quantity {
+	return s.QuantityBefore
+}
+
+// GetQuantityAfter returns the value of QuantityAfter.
+func (s *QuotationRevisionItem) GetQuantityAfter() Quantity {
+	return s.QuantityAfter
+}
+
+// GetUnitPriceBefore returns the value of UnitPriceBefore.
+func (s *QuotationRevisionItem) GetUnitPriceBefore() Money {
+	return s.UnitPriceBefore
+}
+
+// GetUnitPriceAfter returns the value of UnitPriceAfter.
+func (s *QuotationRevisionItem) GetUnitPriceAfter() Money {
+	return s.UnitPriceAfter
+}
+
+// GetPriceUnitBefore returns the value of PriceUnitBefore.
+func (s *QuotationRevisionItem) GetPriceUnitBefore() int32 {
+	return s.PriceUnitBefore
+}
+
+// GetPriceUnitAfter returns the value of PriceUnitAfter.
+func (s *QuotationRevisionItem) GetPriceUnitAfter() int32 {
+	return s.PriceUnitAfter
+}
+
+// GetNetAmountBefore returns the value of NetAmountBefore.
+func (s *QuotationRevisionItem) GetNetAmountBefore() Money {
+	return s.NetAmountBefore
+}
+
+// GetNetAmountAfter returns the value of NetAmountAfter.
+func (s *QuotationRevisionItem) GetNetAmountAfter() Money {
+	return s.NetAmountAfter
+}
+
+// SetItemNo sets the value of ItemNo.
+func (s *QuotationRevisionItem) SetItemNo(val int32) {
+	s.ItemNo = val
+}
+
+// SetDescription sets the value of Description.
+func (s *QuotationRevisionItem) SetDescription(val string) {
+	s.Description = val
+}
+
+// SetItemKey sets the value of ItemKey.
+func (s *QuotationRevisionItem) SetItemKey(val OptString) {
+	s.ItemKey = val
+}
+
+// SetMaterialID sets the value of MaterialID.
+func (s *QuotationRevisionItem) SetMaterialID(val OptUUID) {
+	s.MaterialID = val
+}
+
+// SetChange sets the value of Change.
+func (s *QuotationRevisionItem) SetChange(val string) {
+	s.Change = val
+}
+
+// SetQuantityBefore sets the value of QuantityBefore.
+func (s *QuotationRevisionItem) SetQuantityBefore(val Quantity) {
+	s.QuantityBefore = val
+}
+
+// SetQuantityAfter sets the value of QuantityAfter.
+func (s *QuotationRevisionItem) SetQuantityAfter(val Quantity) {
+	s.QuantityAfter = val
+}
+
+// SetUnitPriceBefore sets the value of UnitPriceBefore.
+func (s *QuotationRevisionItem) SetUnitPriceBefore(val Money) {
+	s.UnitPriceBefore = val
+}
+
+// SetUnitPriceAfter sets the value of UnitPriceAfter.
+func (s *QuotationRevisionItem) SetUnitPriceAfter(val Money) {
+	s.UnitPriceAfter = val
+}
+
+// SetPriceUnitBefore sets the value of PriceUnitBefore.
+func (s *QuotationRevisionItem) SetPriceUnitBefore(val int32) {
+	s.PriceUnitBefore = val
+}
+
+// SetPriceUnitAfter sets the value of PriceUnitAfter.
+func (s *QuotationRevisionItem) SetPriceUnitAfter(val int32) {
+	s.PriceUnitAfter = val
+}
+
+// SetNetAmountBefore sets the value of NetAmountBefore.
+func (s *QuotationRevisionItem) SetNetAmountBefore(val Money) {
+	s.NetAmountBefore = val
+}
+
+// SetNetAmountAfter sets the value of NetAmountAfter.
+func (s *QuotationRevisionItem) SetNetAmountAfter(val Money) {
+	s.NetAmountAfter = val
+}
+
+// One page of a quotation's revisions.
+// Ref: #/components/schemas/QuotationRevisionPage
+type QuotationRevisionPage struct {
+	// The revisions on this page.
+	Items []QuotationRevision `json:"items"`
+	// Opaque cursor for the next page; absent on the last page.
+	NextPageToken OptString `json:"next_page_token"`
+}
+
+// GetItems returns the value of Items.
+func (s *QuotationRevisionPage) GetItems() []QuotationRevision {
+	return s.Items
+}
+
+// GetNextPageToken returns the value of NextPageToken.
+func (s *QuotationRevisionPage) GetNextPageToken() OptString {
+	return s.NextPageToken
+}
+
+// SetItems sets the value of Items.
+func (s *QuotationRevisionPage) SetItems(val []QuotationRevision) {
+	s.Items = val
+}
+
+// SetNextPageToken sets the value of NextPageToken.
+func (s *QuotationRevisionPage) SetNextPageToken(val OptString) {
+	s.NextPageToken = val
+}
+
+func (*QuotationRevisionPage) listQuotationRevisionsRes() {}
 
 type RealiseMemoRecordBadRequest Problem
 
@@ -117670,11 +118583,12 @@ type RequisitionItemInput struct {
 	ItemNo OptInt32 `json:"item_no"`
 	// The catalog item the item is taken from (`GET /v1/catalog-items`): an `active` one of the
 	// requisition's legal entity, priced in the requisition's currency (422
-	// `procurement.invalid_catalog_item` naming the item otherwise). The requisition's supplier is the
-	// catalog item's, and its contract the one the catalog item names, if it names one: what the
-	// requisition does not name it takes from the catalog item, and another is refused (422
-	// `procurement.catalog_item_supplier`, `procurement.catalog_item_contract`). The requester needs
-	// `procurement.catalog.read`.
+	// `procurement.invalid_catalog_item` naming the item otherwise). The item takes the catalog item's
+	// price valid on the requisition's date (`requisition_date`, T84e), on creation and on a change alike,
+	// so a later price leaves it as it is. The requisition's supplier is the catalog item's, and its
+	// contract the one the catalog item names, if it names one: what the requisition does not name it
+	// takes from the catalog item, and another is refused (422 `procurement.catalog_item_supplier`,
+	// `procurement.catalog_item_contract`). The requester needs `procurement.catalog.read`.
 	CatalogItemID OptUUID `json:"catalog_item_id"`
 	// The material needed (S1f2, `GET /v1/materials/{id}`): an `active` material of the tenant (422
 	// `request.reference_not_found`, `procurement.material_not_usable`), the quantity in its base unit or
@@ -118296,45 +119210,6 @@ func (*RetireCatalogItemForbidden) retireCatalogItemRes() {}
 type RetireCatalogItemNotFound Problem
 
 func (*RetireCatalogItemNotFound) retireCatalogItemRes() {}
-
-// RetireCatalogItemOKHeaders wraps CatalogItem with response headers.
-type RetireCatalogItemOKHeaders struct {
-	ETag               OptString
-	IdempotentReplayed OptBool
-	Response           CatalogItem
-}
-
-// GetETag returns the value of ETag.
-func (s *RetireCatalogItemOKHeaders) GetETag() OptString {
-	return s.ETag
-}
-
-// GetIdempotentReplayed returns the value of IdempotentReplayed.
-func (s *RetireCatalogItemOKHeaders) GetIdempotentReplayed() OptBool {
-	return s.IdempotentReplayed
-}
-
-// GetResponse returns the value of Response.
-func (s *RetireCatalogItemOKHeaders) GetResponse() CatalogItem {
-	return s.Response
-}
-
-// SetETag sets the value of ETag.
-func (s *RetireCatalogItemOKHeaders) SetETag(val OptString) {
-	s.ETag = val
-}
-
-// SetIdempotentReplayed sets the value of IdempotentReplayed.
-func (s *RetireCatalogItemOKHeaders) SetIdempotentReplayed(val OptBool) {
-	s.IdempotentReplayed = val
-}
-
-// SetResponse sets the value of Response.
-func (s *RetireCatalogItemOKHeaders) SetResponse(val CatalogItem) {
-	s.Response = val
-}
-
-func (*RetireCatalogItemOKHeaders) retireCatalogItemRes() {}
 
 type RetireCatalogItemPreconditionFailed Problem
 
@@ -126776,8 +127651,9 @@ type SalesOrder struct {
 	Capture OptSalesOrderCaptured `json:"capture"`
 	// Whether the order is complete (T78f; SAP's overall status completed, from memory): `confirmed`, and
 	// each item that stands (not removed) delivered as far as it is ordered, its undelivered rest rejected
-	// (`rejected_in_change`) or none; nothing more is delivered of it then, and what is left to bill is
-	// what is delivered and not yet billed. False for a draft and a cancelled order.
+	// (`rejected_in_change`, the rejection not withdrawn: `rejection_withdrawn_in_change`) or none;
+	// nothing more is delivered of it then, and what is left to bill is what is delivered and not yet
+	// billed. False for a draft and a cancelled order.
 	Complete bool `json:"complete"`
 }
 
@@ -127583,9 +128459,11 @@ type SalesOrderChangeItem struct {
 	// The order's item.
 	ItemNo int32 `json:"item_no"`
 	// What the change did to the item: `changed` its quantity or price, `added` it or `removed` it (T78e),
-	// or `rejected` its undelivered rest (T78f: its quantity after is what was delivered, its net value
-	// after the value of that). Open enumeration: clients must accept and preserve values not listed here;
-	// values may be added within /v1.
+	// `rejected` its undelivered rest (T78f: its quantity after is what was delivered, its net value after
+	// the value of that), or `rejection_withdrawn`: withdrew that rejection (T78g,
+	// `withdrawSalesOrderItemRejection`: its quantity and net value after are the rejection's before).
+	// Open enumeration: clients must accept and preserve values not listed here; values may be added
+	// within /v1.
 	Change string `json:"change"`
 	// Its quantity before.
 	QuantityBefore Quantity `json:"quantity_before"`
@@ -127872,7 +128750,8 @@ func (s *SalesOrderChangeRequest) SetRejectedItems(val []SalesOrderItemRejection
 // Ref: #/components/schemas/SalesOrderCreate
 type SalesOrderCreate struct {
 	// The accepted quotation the order is created from: its company, customer, currency and items are
-	// copied. Absent: the order is created directly.
+	// copied, the items as they stand after its last revision (`changeQuotation`), numbered from 1 in
+	// their order. Absent: the order is created directly.
 	QuotationID OptUUID `json:"quotation_id"`
 	// The company that takes the order: a legal entity the caller may act in. Required without
 	// `quotation_id`, refused with it.
@@ -128127,8 +129006,9 @@ type SalesOrderItem struct {
 	RemovedInChange OptInt32 `json:"removed_in_change"`
 	// The change that rejected the item's undelivered rest (`changeSalesOrder`'s `rejected_items`, T78f;
 	// `listSalesOrderChanges`, which keeps its quantity and net value before): its `quantity` is then what
-	// was delivered of it, its `net_amount` the value of that, and it changes no more. Absent while
-	// nothing of it is rejected.
+	// was delivered of it, its `net_amount` the value of that, and it changes no more while the rejection
+	// stands. Kept when the rejection is withdrawn (`rejection_withdrawn_in_change`, T78g): the item then
+	// has its quantity and net value of before again. Absent while nothing of it is rejected.
 	RejectedInChange OptInt32 `json:"rejected_in_change"`
 	// The undelivered rest the rejection took off the item (T78f), in its unit: what was ordered is
 	// `quantity` and this together. Absent while nothing of it is rejected.
@@ -128139,6 +129019,21 @@ type SalesOrderItem struct {
 	// That reason's description as the configuration gave it when the rest was rejected. Absent while
 	// nothing of it is rejected.
 	RejectionReason OptString `json:"rejection_reason"`
+	// The change that withdrew the rejection of the item's rest (`withdrawSalesOrderItemRejection`, T78g;
+	// `listSalesOrderChanges`): the item took back the quantity and the net value it had before the
+	// rejection, which stays shown (`rejected_in_change` and the fields beside it) as it was made, and it
+	// is changed as any other item since. Absent while no rejection of it is withdrawn.
+	RejectionWithdrawnInChange OptInt32 `json:"rejection_withdrawn_in_change"`
+	// Who withdrew the rejection (`GET /v1/principals/{id}`), as `created_by` names one; absent with
+	// `rejection_withdrawn_in_change`.
+	RejectionWithdrawnBy OptUUID `json:"rejection_withdrawn_by"`
+	// The name of who withdrew the rejection, as it was when they withdrew it; absent with
+	// `rejection_withdrawn_in_change`.
+	RejectionWithdrawnByName OptString `json:"rejection_withdrawn_by_name"`
+	// When the rejection was withdrawn; absent with `rejection_withdrawn_in_change`.
+	RejectionWithdrawnAt OptDateTime `json:"rejection_withdrawn_at"`
+	// Why the rejection was withdrawn, as given; absent with `rejection_withdrawn_in_change`.
+	RejectionWithdrawalReason OptString `json:"rejection_withdrawal_reason"`
 }
 
 // GetItemNo returns the value of ItemNo.
@@ -128281,6 +129176,31 @@ func (s *SalesOrderItem) GetRejectionReason() OptString {
 	return s.RejectionReason
 }
 
+// GetRejectionWithdrawnInChange returns the value of RejectionWithdrawnInChange.
+func (s *SalesOrderItem) GetRejectionWithdrawnInChange() OptInt32 {
+	return s.RejectionWithdrawnInChange
+}
+
+// GetRejectionWithdrawnBy returns the value of RejectionWithdrawnBy.
+func (s *SalesOrderItem) GetRejectionWithdrawnBy() OptUUID {
+	return s.RejectionWithdrawnBy
+}
+
+// GetRejectionWithdrawnByName returns the value of RejectionWithdrawnByName.
+func (s *SalesOrderItem) GetRejectionWithdrawnByName() OptString {
+	return s.RejectionWithdrawnByName
+}
+
+// GetRejectionWithdrawnAt returns the value of RejectionWithdrawnAt.
+func (s *SalesOrderItem) GetRejectionWithdrawnAt() OptDateTime {
+	return s.RejectionWithdrawnAt
+}
+
+// GetRejectionWithdrawalReason returns the value of RejectionWithdrawalReason.
+func (s *SalesOrderItem) GetRejectionWithdrawalReason() OptString {
+	return s.RejectionWithdrawalReason
+}
+
 // SetItemNo sets the value of ItemNo.
 func (s *SalesOrderItem) SetItemNo(val int32) {
 	s.ItemNo = val
@@ -128421,6 +129341,31 @@ func (s *SalesOrderItem) SetRejectionReason(val OptString) {
 	s.RejectionReason = val
 }
 
+// SetRejectionWithdrawnInChange sets the value of RejectionWithdrawnInChange.
+func (s *SalesOrderItem) SetRejectionWithdrawnInChange(val OptInt32) {
+	s.RejectionWithdrawnInChange = val
+}
+
+// SetRejectionWithdrawnBy sets the value of RejectionWithdrawnBy.
+func (s *SalesOrderItem) SetRejectionWithdrawnBy(val OptUUID) {
+	s.RejectionWithdrawnBy = val
+}
+
+// SetRejectionWithdrawnByName sets the value of RejectionWithdrawnByName.
+func (s *SalesOrderItem) SetRejectionWithdrawnByName(val OptString) {
+	s.RejectionWithdrawnByName = val
+}
+
+// SetRejectionWithdrawnAt sets the value of RejectionWithdrawnAt.
+func (s *SalesOrderItem) SetRejectionWithdrawnAt(val OptDateTime) {
+	s.RejectionWithdrawnAt = val
+}
+
+// SetRejectionWithdrawalReason sets the value of RejectionWithdrawalReason.
+func (s *SalesOrderItem) SetRejectionWithdrawalReason(val OptString) {
+	s.RejectionWithdrawalReason = val
+}
+
 // A change of one item of a sales order: its new quantity, its new unit price, or both.
 // Ref: #/components/schemas/SalesOrderItemChange
 type SalesOrderItemChange struct {
@@ -128543,6 +129488,37 @@ func (s *SalesOrderPage) SetNextPageToken(val OptString) {
 }
 
 func (*SalesOrderPage) listSalesOrdersRes() {}
+
+// The item of a sales order whose rejection is withdrawn (`withdrawSalesOrderItemRejection`, T78g),
+// and why.
+// Ref: #/components/schemas/SalesOrderRejectionWithdrawal
+type SalesOrderRejectionWithdrawal struct {
+	// The order's item whose undelivered rest is rejected (`rejected_in_change`).
+	ItemNo int32 `json:"item_no"`
+	// Why the rejection is withdrawn; kept with the change and on the item
+	// (`rejection_withdrawal_reason`). Not white space alone (422 `request.validation_failed`).
+	Reason string `json:"reason"`
+}
+
+// GetItemNo returns the value of ItemNo.
+func (s *SalesOrderRejectionWithdrawal) GetItemNo() int32 {
+	return s.ItemNo
+}
+
+// GetReason returns the value of Reason.
+func (s *SalesOrderRejectionWithdrawal) GetReason() string {
+	return s.Reason
+}
+
+// SetItemNo sets the value of ItemNo.
+func (s *SalesOrderRejectionWithdrawal) SetItemNo(val int32) {
+	s.ItemNo = val
+}
+
+// SetReason sets the value of Reason.
+func (s *SalesOrderRejectionWithdrawal) SetReason(val string) {
+	s.Reason = val
+}
 
 // A quantity of a sales order item confirmed for delivery on a day (S2j3).
 // Ref: #/components/schemas/SalesOrderScheduleLine
@@ -130475,6 +131451,7 @@ func (*ServiceUnavailableHeaders) acceptVarianceCommentRes()                 {}
 func (*ServiceUnavailableHeaders) activateChangeRequestRes()                 {}
 func (*ServiceUnavailableHeaders) activateLegalEntityRes()                   {}
 func (*ServiceUnavailableHeaders) activateOrgUnitRes()                       {}
+func (*ServiceUnavailableHeaders) addCatalogItemPriceRes()                   {}
 func (*ServiceUnavailableHeaders) addHierarchyNodeRes()                      {}
 func (*ServiceUnavailableHeaders) applyCountryPackRes()                      {}
 func (*ServiceUnavailableHeaders) applyPlanBatchRes()                        {}
@@ -133331,6 +134308,53 @@ func (s *StockPage) SetNextPageToken(val OptString) {
 }
 
 func (*StockPage) listStockRes() {}
+
+// The batches a stock transport order's goods issue or goods receipt moves (ADR-0082 As built S2f4):
+// for each item of a batch-managed material, its batch by number, each item once; an order without
+// such an item needs no body.
+// Ref: #/components/schemas/StockTransportGoodsMovement
+type StockTransportGoodsMovement struct {
+	// The order's items of batch-managed materials, each once.
+	Items []StockTransportGoodsMovementItemsItem `json:"items"`
+}
+
+// GetItems returns the value of Items.
+func (s *StockTransportGoodsMovement) GetItems() []StockTransportGoodsMovementItemsItem {
+	return s.Items
+}
+
+// SetItems sets the value of Items.
+func (s *StockTransportGoodsMovement) SetItems(val []StockTransportGoodsMovementItemsItem) {
+	s.Items = val
+}
+
+type StockTransportGoodsMovementItemsItem struct {
+	// The order's item.
+	ItemNo int32 `json:"item_no"`
+	// The batch it moves, by its number (`GET /v1/batch-stock?material_id=`): at the goods issue one at
+	// the supplying storage location, at the goods receipt the one its goods issue put in transit.
+	BatchNumber string `json:"batch_number"`
+}
+
+// GetItemNo returns the value of ItemNo.
+func (s *StockTransportGoodsMovementItemsItem) GetItemNo() int32 {
+	return s.ItemNo
+}
+
+// GetBatchNumber returns the value of BatchNumber.
+func (s *StockTransportGoodsMovementItemsItem) GetBatchNumber() string {
+	return s.BatchNumber
+}
+
+// SetItemNo sets the value of ItemNo.
+func (s *StockTransportGoodsMovementItemsItem) SetItemNo(val int32) {
+	s.ItemNo = val
+}
+
+// SetBatchNumber sets the value of BatchNumber.
+func (s *StockTransportGoodsMovementItemsItem) SetBatchNumber(val string) {
+	s.BatchNumber = val
+}
 
 // A stock transport order within a company (SAP's purchasing document type UB, from memory): materials
 // ordered from one plant to another of the same company, issued into stock in transit and received out
@@ -138927,6 +139951,7 @@ func (*TooManyRequestsHeaders) activateLeaseContractRes()                       
 func (*TooManyRequestsHeaders) activateLegalEntityRes()                         {}
 func (*TooManyRequestsHeaders) activateOrgUnitRes()                             {}
 func (*TooManyRequestsHeaders) activateRevenueContractRes()                     {}
+func (*TooManyRequestsHeaders) addCatalogItemPriceRes()                         {}
 func (*TooManyRequestsHeaders) addHierarchyNodeRes()                            {}
 func (*TooManyRequestsHeaders) applyCountryPackRes()                            {}
 func (*TooManyRequestsHeaders) applyIncomingPaymentOnAccountRes()               {}
@@ -138948,6 +139973,7 @@ func (*TooManyRequestsHeaders) cancelDownPaymentRequestRes()                    
 func (*TooManyRequestsHeaders) cancelDunningRunRes()                            {}
 func (*TooManyRequestsHeaders) cancelMemoRecordRes()                            {}
 func (*TooManyRequestsHeaders) cancelOperationRes()                             {}
+func (*TooManyRequestsHeaders) cancelOutboundDeliveryRes()                      {}
 func (*TooManyRequestsHeaders) cancelParkedJournalEntryRes()                    {}
 func (*TooManyRequestsHeaders) cancelPurchaseOrderChangeRes()                   {}
 func (*TooManyRequestsHeaders) cancelPurchaseOrderRes()                         {}
@@ -138960,6 +139986,7 @@ func (*TooManyRequestsHeaders) cancelSupplierInvoiceRes()                       
 func (*TooManyRequestsHeaders) captureSalesOrderRes()                           {}
 func (*TooManyRequestsHeaders) captureSupplierInvoiceRes()                      {}
 func (*TooManyRequestsHeaders) changeMaterialPriceRes()                         {}
+func (*TooManyRequestsHeaders) changeQuotationRes()                             {}
 func (*TooManyRequestsHeaders) changeSalesOrderRes()                            {}
 func (*TooManyRequestsHeaders) checkCloseTaskRes()                              {}
 func (*TooManyRequestsHeaders) checkYearCloseTaskRes()                          {}
@@ -139046,6 +140073,7 @@ func (*TooManyRequestsHeaders) createPartnerChangeRes()                         
 func (*TooManyRequestsHeaders) createPeriodCloseRes()                           {}
 func (*TooManyRequestsHeaders) createPersonalDataDeletionRunRes()               {}
 func (*TooManyRequestsHeaders) createPhysicalInventoryDocumentRes()             {}
+func (*TooManyRequestsHeaders) createPhysicalInventoryRecountDocumentRes()      {}
 func (*TooManyRequestsHeaders) createPlanCategoryRes()                          {}
 func (*TooManyRequestsHeaders) createPrincipalRes()                             {}
 func (*TooManyRequestsHeaders) createProfitCenterRes()                          {}
@@ -139435,6 +140463,7 @@ func (*TooManyRequestsHeaders) listProfitCentersRes()                           
 func (*TooManyRequestsHeaders) listPromisesToPayRes()                           {}
 func (*TooManyRequestsHeaders) listPurchaseOrderChangesRes()                    {}
 func (*TooManyRequestsHeaders) listPurchaseOrdersRes()                          {}
+func (*TooManyRequestsHeaders) listQuotationRevisionsRes()                      {}
 func (*TooManyRequestsHeaders) listQuotationsRes()                              {}
 func (*TooManyRequestsHeaders) listRecommendationsRes()                         {}
 func (*TooManyRequestsHeaders) listRegressionSuitesRes()                        {}
@@ -139658,6 +140687,7 @@ func (*TooManyRequestsHeaders) verifyAuditChainRes()                            
 func (*TooManyRequestsHeaders) withdrawChangeRequestRes()                       {}
 func (*TooManyRequestsHeaders) withdrawControlSignOffRes()                      {}
 func (*TooManyRequestsHeaders) withdrawOutgoingEInvoiceTaxDataRes()             {}
+func (*TooManyRequestsHeaders) withdrawSalesOrderItemRejectionRes()             {}
 func (*TooManyRequestsHeaders) withdrawTaxReturnRes()                           {}
 
 // A journal line's trading partner (ADR-0059 §4): a legal entity of the tenant, by id and, to a
@@ -139976,6 +141006,7 @@ func (*UnauthorizedHeaders) activateLeaseContractRes()                       {}
 func (*UnauthorizedHeaders) activateLegalEntityRes()                         {}
 func (*UnauthorizedHeaders) activateOrgUnitRes()                             {}
 func (*UnauthorizedHeaders) activateRevenueContractRes()                     {}
+func (*UnauthorizedHeaders) addCatalogItemPriceRes()                         {}
 func (*UnauthorizedHeaders) addHierarchyNodeRes()                            {}
 func (*UnauthorizedHeaders) applyCountryPackRes()                            {}
 func (*UnauthorizedHeaders) applyIncomingPaymentOnAccountRes()               {}
@@ -139997,6 +141028,7 @@ func (*UnauthorizedHeaders) cancelDownPaymentRequestRes()                    {}
 func (*UnauthorizedHeaders) cancelDunningRunRes()                            {}
 func (*UnauthorizedHeaders) cancelMemoRecordRes()                            {}
 func (*UnauthorizedHeaders) cancelOperationRes()                             {}
+func (*UnauthorizedHeaders) cancelOutboundDeliveryRes()                      {}
 func (*UnauthorizedHeaders) cancelParkedJournalEntryRes()                    {}
 func (*UnauthorizedHeaders) cancelPurchaseOrderChangeRes()                   {}
 func (*UnauthorizedHeaders) cancelPurchaseOrderRes()                         {}
@@ -140009,6 +141041,7 @@ func (*UnauthorizedHeaders) cancelSupplierInvoiceRes()                       {}
 func (*UnauthorizedHeaders) captureSalesOrderRes()                           {}
 func (*UnauthorizedHeaders) captureSupplierInvoiceRes()                      {}
 func (*UnauthorizedHeaders) changeMaterialPriceRes()                         {}
+func (*UnauthorizedHeaders) changeQuotationRes()                             {}
 func (*UnauthorizedHeaders) changeSalesOrderRes()                            {}
 func (*UnauthorizedHeaders) checkCloseTaskRes()                              {}
 func (*UnauthorizedHeaders) checkYearCloseTaskRes()                          {}
@@ -140095,6 +141128,7 @@ func (*UnauthorizedHeaders) createPartnerChangeRes()                         {}
 func (*UnauthorizedHeaders) createPeriodCloseRes()                           {}
 func (*UnauthorizedHeaders) createPersonalDataDeletionRunRes()               {}
 func (*UnauthorizedHeaders) createPhysicalInventoryDocumentRes()             {}
+func (*UnauthorizedHeaders) createPhysicalInventoryRecountDocumentRes()      {}
 func (*UnauthorizedHeaders) createPlanCategoryRes()                          {}
 func (*UnauthorizedHeaders) createPrincipalRes()                             {}
 func (*UnauthorizedHeaders) createProfitCenterRes()                          {}
@@ -140484,6 +141518,7 @@ func (*UnauthorizedHeaders) listProfitCentersRes()                           {}
 func (*UnauthorizedHeaders) listPromisesToPayRes()                           {}
 func (*UnauthorizedHeaders) listPurchaseOrderChangesRes()                    {}
 func (*UnauthorizedHeaders) listPurchaseOrdersRes()                          {}
+func (*UnauthorizedHeaders) listQuotationRevisionsRes()                      {}
 func (*UnauthorizedHeaders) listQuotationsRes()                              {}
 func (*UnauthorizedHeaders) listRecommendationsRes()                         {}
 func (*UnauthorizedHeaders) listRegressionSuitesRes()                        {}
@@ -140707,6 +141742,7 @@ func (*UnauthorizedHeaders) verifyAuditChainRes()                            {}
 func (*UnauthorizedHeaders) withdrawChangeRequestRes()                       {}
 func (*UnauthorizedHeaders) withdrawControlSignOffRes()                      {}
 func (*UnauthorizedHeaders) withdrawOutgoingEInvoiceTaxDataRes()             {}
+func (*UnauthorizedHeaders) withdrawSalesOrderItemRejectionRes()             {}
 func (*UnauthorizedHeaders) withdrawTaxReturnRes()                           {}
 
 type UnblockBusinessPartnerBadRequest Problem
@@ -145167,6 +146203,30 @@ func (*WithdrawOutgoingEInvoiceTaxDataPreconditionRequired) withdrawOutgoingEInv
 type WithdrawOutgoingEInvoiceTaxDataUnprocessableEntity Problem
 
 func (*WithdrawOutgoingEInvoiceTaxDataUnprocessableEntity) withdrawOutgoingEInvoiceTaxDataRes() {}
+
+type WithdrawSalesOrderItemRejectionBadRequest Problem
+
+func (*WithdrawSalesOrderItemRejectionBadRequest) withdrawSalesOrderItemRejectionRes() {}
+
+type WithdrawSalesOrderItemRejectionForbidden Problem
+
+func (*WithdrawSalesOrderItemRejectionForbidden) withdrawSalesOrderItemRejectionRes() {}
+
+type WithdrawSalesOrderItemRejectionNotFound Problem
+
+func (*WithdrawSalesOrderItemRejectionNotFound) withdrawSalesOrderItemRejectionRes() {}
+
+type WithdrawSalesOrderItemRejectionPreconditionFailed Problem
+
+func (*WithdrawSalesOrderItemRejectionPreconditionFailed) withdrawSalesOrderItemRejectionRes() {}
+
+type WithdrawSalesOrderItemRejectionPreconditionRequired Problem
+
+func (*WithdrawSalesOrderItemRejectionPreconditionRequired) withdrawSalesOrderItemRejectionRes() {}
+
+type WithdrawSalesOrderItemRejectionUnprocessableEntity Problem
+
+func (*WithdrawSalesOrderItemRejectionUnprocessableEntity) withdrawSalesOrderItemRejectionRes() {}
 
 type WithdrawTaxReturnBadRequest Problem
 

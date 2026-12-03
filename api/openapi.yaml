@@ -11455,6 +11455,7 @@ paths:
       x-permission: procurement.requisition.create
       x-autonomy: propose
       x-problem-codes:
+        - config.not_bootstrapped
         - procurement.account_not_postable
         - procurement.amount_too_large
         - procurement.catalog_item_contract
@@ -12039,7 +12040,7 @@ paths:
       tags:
         - procurement
       summary: Post the goods issue of an intercompany stock transport order
-      description: "Posts a released intercompany stock transport order's goods issue (ADR-0082 As built S2i; SAP's 643, from memory), once, at the version read (`If-Match`; 412 `request.version_mismatch`; an order not `released`, 409 `procurement.invalid_status`; one naming no `supplying_plant_id`, 409 `procurement.not_intercompany`; one issued already, 409 `procurement.intercompany_issued`). Every item of the order is issued, its ordered quantity in its unit, from the storage location of the supplying plant `items` names for it (each item once, 422 `procurement.issue_items`), as one material document of movement type `643` of the supplying company (`issue_document_id`), posted on that company's date today in its time zone and numbered from its `material_document` range, its `reference` the order's number. Each item is checked as an outbound delivery's goods issue is: the material active, extended to the supplying plant and kept at the storage location (422 `inventory.plant_not_extended`, `inventory.storage_location_not_extended`), valued there (422 `inventory.no_valuation`), its quantity exact in its base unit (422 `inventory.inexact_quantity`), the location's stock enough (409 `inventory.insufficient_stock`) and counted by no open physical inventory document (409 `inventory.posting_blocked`). The issue takes the stock's value as an issue does and posts it in one WA journal entry of the supplying company, Dr the valuation class's cost of goods sold account, Cr its stock account (422 `inventory.no_inventory_account`; the ledger's refusals, such as 422 `ledger.period_not_open`). The goods are then in neither company's stock until the receiving company posts their goods receipt against the order (`postGoodsReceipt`, at the order price against GR/IR, at most what was issued). The caller acts in both companies: the order's (404 otherwise) and the supplying plant's (422 `inventory.plant_invalid`). Audited; the stock moves are published as MaterialDocumentPosted. A retry with the same `Idempotency-Key` answers the order as it left it. Human-only (`x-agent: false`)."
+      description: "Posts a released intercompany stock transport order's goods issue (ADR-0082 As built S2i; SAP's 643, from memory), once, at the version read (`If-Match`; 412 `request.version_mismatch`; an order not `released`, 409 `procurement.invalid_status`; one naming no `supplying_plant_id`, 409 `procurement.not_intercompany`; one issued already, 409 `procurement.intercompany_issued`). Every item of the order is issued, its ordered quantity in its unit, from the storage location of the supplying plant `items` names for it (each item once, 422 `procurement.issue_items`), as one material document of movement type `643` of the supplying company (`issue_document_id`), posted on that company's date today in its time zone and numbered from its `material_document` range, its `reference` the order's number. Each item is checked as an outbound delivery's goods issue is: the material active, extended to the supplying plant and kept at the storage location (422 `inventory.plant_not_extended`, `inventory.storage_location_not_extended`), valued there (422 `inventory.no_valuation`), its quantity exact in its base unit (422 `inventory.inexact_quantity`), the location's stock enough (409 `inventory.insufficient_stock`) and counted by no open physical inventory document (409 `inventory.posting_blocked`). An item of a batch-managed material names the batch it leaves from by number (`batch_number`; ADR-0082 As built S2f4; a batch of its material, 422 `inventory.batch_invalid`; none for another material, 422 `inventory.batch_not_allowed`; required for one, 422 `inventory.batch_required`), its stock there enough (409 `inventory.insufficient_stock`) and, where the supplying company checks batch expiry, not expired before the posting's day (422 `inventory.batch_expired`); the receiving company's goods receipt names the same batch (422 `procurement.batch_not_issued`). The issue takes the stock's value as an issue does and posts it in one WA journal entry of the supplying company, Dr the valuation class's cost of goods sold account, Cr its stock account (422 `inventory.no_inventory_account`; the ledger's refusals, such as 422 `ledger.period_not_open`). The goods are then in neither company's stock until the receiving company posts their goods receipt against the order (`postGoodsReceipt`, at the order price against GR/IR, at most what was issued). The caller acts in both companies: the order's (404 otherwise) and the supplying plant's (422 `inventory.plant_invalid`). Audited; the stock moves are published as MaterialDocumentPosted. A retry with the same `Idempotency-Key` answers the order as it left it. Human-only (`x-agent: false`)."
       x-permission: procurement.stock_transport.post
       x-agent: false
       x-problem-codes:
@@ -12048,6 +12049,7 @@ paths:
         - config.number_range_exhausted
         - inventory.amount_not_allowed
         - inventory.amount_too_large
+        - inventory.batch_expired
         - inventory.batch_invalid
         - inventory.batch_not_allowed
         - inventory.batch_not_supported
@@ -12844,6 +12846,7 @@ paths:
       description: "The catalog items of one company (ADR-0071 §3, T84a), each as `getCatalogItem` gives it: with its supplier's number and name, its item key, description, unit and price and, when it names one, the contract item that prices an order of it. `legal_entity_id` is required: a catalog is a company's, and a company the caller may not act in has no items to show. `text` finds the items whose item key or description contains it, whatever the case; `supplier_id` those of one supplier. Without `status` only `active` items are returned; `status=retired` returns the retired ones. Sortable by: `item_key` (default), `created_at`; items with the same key are in the order of their ids, so pages are stable."
       x-permission: procurement.catalog.read
       x-problem-codes:
+        - config.not_bootstrapped
         - request.invalid_order_by
         - request.invalid_page_size
         - request.invalid_page_token
@@ -12890,6 +12893,10 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
         "429":
           $ref: "#/components/responses/TooManyRequests"
     post:
@@ -12897,9 +12904,10 @@ paths:
       tags:
         - procurement
       summary: Load a catalog item
-      description: "Loads one item of a supplier into a company's catalog (ADR-0071 §2, T84a), `active` at once: its item key, description, unit and price per `price_unit`, in the price's currency. The supplier must be one that can be ordered from in the company, as a purchase order's must be (422 `procurement.supplier_not_usable`). An item key is the supplier's once among the company's active items (409 `procurement.catalog_item_exists`); a retired item frees its key. `contract_id` with `contract_item_no` names the contract item that prices an order of the item: an item of an `active` contract of the company and the supplier in the item's currency (422 `procurement.invalid_contract`), in the item's unit (422 `procurement.invalid_contract_item`) and at the item's price: the same amount per the same `price_unit`, compared as written (422 `procurement.catalog_item_price` on `unit_price.amount` or `price_unit`, naming the item, the contract item and both prices; product owner, 2026-11-12), so the price a requisition takes from the catalog is the one an order on the contract item takes. What an item offers is not changed afterwards: a new price is a new item after the old one is retired. `CatalogItemChanged` is published. The catalog is the tenant's own data: nothing is fetched from a supplier's system."
+      description: "Loads one item of a supplier into a company's catalog (ADR-0071 §2, T84a), `active` at once: its item key, description, unit and price per `price_unit`, in the price's currency. The supplier must be one that can be ordered from in the company, as a purchase order's must be (422 `procurement.supplier_not_usable`). An item key is the supplier's once among the company's active items (409 `procurement.catalog_item_exists`); a retired item frees its key. `contract_id` with `contract_item_no` names the contract item that prices an order of the item: an item of an `active` contract of the company and the supplier in the item's currency (422 `procurement.invalid_contract`), in the item's unit (422 `procurement.invalid_contract_item`) and at the item's price: the same amount per the same `price_unit`, compared as written (422 `procurement.catalog_item_price` on `unit_price.amount` or `price_unit`, naming the item, the contract item and both prices; product owner, 2026-11-12), so the price a requisition takes from the catalog is the one an order on the contract item takes. What an item offers is not changed afterwards, but for its price: a later price is added with its first day (`addCatalogItemPrice`, T84e), and the price loaded here is its first, valid since it was loaded. `CatalogItemChanged` is published. The catalog is the tenant's own data: nothing is fetched from a supplier's system."
       x-permission: procurement.catalog.manage
       x-problem-codes:
+        - config.not_bootstrapped
         - procurement.catalog_item_exists
         - procurement.catalog_item_price
         - procurement.currency_mismatch
@@ -12964,6 +12972,7 @@ paths:
       description: "Maps the item keys of a company's catalog onto the material master once (S1f2, ADR-0082 As built S1f): each `active` catalog item of the company that names no material and whose `item_key` is the number of an `active` material of the tenant, in whose base unit or one of whose alternative units it is ordered, is given that material (`material_id`), its key and everything else unchanged; a catalog item's material, once set, never changes. A requisition item taken from it afterwards names the material too; requisitions, RFQs, contracts and orders already made keep their items as they are, and nothing is posted. The answer reports, by item key in order, every key of the company's active catalog items still without a material before the run: `mapped` (its items were given the material), `no_material` (no material has that number: the key stays a free-text key) or `not_mappable` (the material is not active, or an item is ordered in a unit that is none of the material's: `reason` says which, and those items keep no material), with the count of its items. A second run maps nothing twice and reports the keys still unmapped. Each item mapped is audited and published as `CatalogItemChanged`, its version raised. The items are locked in the order of their keys and ids, so two runs of one company wait for each other."
       x-permission: procurement.catalog.manage
       x-problem-codes:
+        - config.not_bootstrapped
         # The database's answers to a second active item of a key (catalog_item_active_key) and to an unknown unit
         # (catalog_item_uom_code_fkey), which TestProblemCodes lists for every operation that writes catalog items; this one
         # cannot reach them, as it sets the material of items already loaded and changes neither their key nor their unit.
@@ -13013,7 +13022,8 @@ paths:
       summary: Get a catalog item
       description: "One catalog item (ADR-0071, T84a), active or retired, with its supplier's number and name. One of a company the caller may not act in is not found (404), as one that does not exist."
       x-permission: procurement.catalog.read
-      x-problem-codes: []
+      x-problem-codes:
+        - config.not_bootstrapped
       parameters:
         - $ref: "#/components/parameters/Id"
       responses:
@@ -13034,8 +13044,80 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
         "429":
           $ref: "#/components/responses/TooManyRequests"
+  "/v1/catalog-items/{id}/prices":
+    post:
+      operationId: addCatalogItemPrice
+      tags:
+        - procurement
+      summary: Add a price to a catalog item from a day
+      description: "Gives an `active` catalog item (409 `procurement.invalid_status` for a retired one) a new price valid from `valid_from` (ADR-0071 As built T84e): the item's prices are periods that follow one another without a gap, each valid from its first day until the day before the next one starts, the last one open-ended, and the price the item was loaded with is the first, valid since it was loaded. `valid_from` is a day after the company's day (its date in its time zone, as `GET /v1/legal-entities/{id}/today` gives it): a price already valid is never changed, nor the price of a requisition raised on the company's day or before (422 `procurement.invalid_validity` on `valid_from`, naming the company's day). The open price, the last one, ends the day before `valid_from`; a price that already starts on `valid_from` or later is refused (409 `procurement.catalog_price_overlap`): a new price follows the last one, and periods never overlap. The price is per the item's `price_unit`, positive, in the item's currency (422 `procurement.currency_mismatch` on `unit_price.currency`; no conversion), and an item that names a contract item keeps that contract item's price, checked as on loading: the contract still `active` (422 `procurement.invalid_contract` on `contract_id`, the item's) and the same amount (422 `procurement.catalog_item_price` on `unit_price.amount`). A requisition takes the price valid on its date (`requisition_date`): one already raised keeps the price it took. At the version read (`If-Match`); the answer is the item with its prices, its `ETag` the new version. Audited with the price valid on `valid_from` before and after, and `CatalogItemChanged` is published with the item's prices."
+      x-permission: procurement.catalog.manage
+      x-problem-codes:
+        - config.not_bootstrapped
+        # The database's answers to a second active item of a key (catalog_item_active_key) and to an unknown unit
+        # (catalog_item_uom_code_fkey), which TestProblemCodes lists for every operation that writes catalog items; this one
+        # cannot reach them, as it raises the version of an item already loaded and changes neither its key nor its unit.
+        - procurement.catalog_item_exists
+        - procurement.catalog_item_price
+        - procurement.catalog_price_overlap
+        - procurement.currency_mismatch
+        - procurement.invalid_amount
+        - procurement.invalid_contract
+        - procurement.invalid_contract_item
+        - procurement.invalid_status
+        - procurement.invalid_validity
+        - procurement.unknown_unit
+        - request.invalid_amount
+        - request.version_mismatch
+      parameters:
+        - $ref: "#/components/parameters/Id"
+        - $ref: "#/components/parameters/IfMatch"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        description: The price and its first day.
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CatalogItemPriceCreate"
+      responses:
+        "201":
+          description: "The catalog item with its new price among its prices."
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+            Idempotent-Replayed:
+              $ref: "#/components/headers/IdempotentReplayed"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CatalogItem"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "412":
+          $ref: "#/components/responses/PreconditionFailed"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "428":
+          $ref: "#/components/responses/PreconditionRequired"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
   "/v1/catalog-items/{id}:retire":
     post:
       operationId: retireCatalogItem
@@ -13045,6 +13127,7 @@ paths:
       description: "Takes an `active` item out of the catalog (status `retired`), once (409 `procurement.invalid_status` for a retired one), at the version read (`If-Match`). A retired item is still read by its id and found by a search with `status=retired`; its item key is free for a new item of the supplier. `CatalogItemChanged` is published."
       x-permission: procurement.catalog.manage
       x-problem-codes:
+        - config.not_bootstrapped
         - procurement.catalog_item_exists
         - procurement.invalid_status
         - procurement.unknown_unit
@@ -14368,7 +14451,7 @@ paths:
       tags:
         - procurement
       summary: Post a goods receipt
-      description: "Posts a goods receipt (101) against released purchase order items, or a return to the supplier (122, with `reason`) of goods received on released or closed orders: never more than was received (409 `procurement.return_exceeds_receipts`). A return posts Dr GR/IR / Cr the order item's account at the item's valuation price on orders valued `gr_ir` (event `GoodsReturned`). Insert-only; corrections are reversals. A stock item of a batch-managed material names its batch (`batch`, ADR-0082 As built S2f1; 422 `inventory.batch_required`): one of the material's by its number, or a new one, which the receipt creates (SAP MIGO, from memory) with the manufacture date and the optional expiry date given (422 `inventory.batch_manufacture_date_required` without one; `inventory.batch_dates` when it expires before it was made), audited as `createBatch` is; dates given for an existing batch are its own (422 `inventory.batch_dates_differ`: a batch's dates do not change). A stock item of a serial-managed material names the serial number of each unit it receives (`serial_numbers`, S2g1; 422 `inventory.serial_required`, `inventory.serial_quantity`, `inventory.serial_repeated`), none in stock already (409 `inventory.serial_in_stock`), each created by the receipt as a `501`'s are. Another material's item names neither (422 `inventory.batch_not_allowed`, `inventory.serial_not_allowed`), and an item that is no stock item neither (422 `procurement.not_stock_item`). The receipt's items name the batch by id and number and the serial numbers, and its reversal (`reverseGoodsReceipt`) takes them out of the batch's stock and out of stock again. A return of a stock item (S1e2, ADR-0082 As built S1e2) takes its goods out of the order item's storage location (material document 122) at the value the stock holds them at, as the receipt's reversal does, its GR/IR debit at the order price and the difference on the valuation class's price difference account; it names the batch it gives back by number alone (422 `procurement.return_batch_dates` with dates) and the serial numbers of the units, in stock there (409 `inventory.serial_not_in_stock`); it is refused beyond what is in stock (409 `inventory.insufficient_stock`) and when it would leave the item received below what was invoiced (409 `procurement.return_below_invoiced`: post the credit memo first); an intercompany stock transport order's stock items are not returned (422 `procurement.stock_item_return`). What was returned is received again by a receipt. A stock item's receipt goes into the stock type it names (`stock_type`, ADR-0082 As built S1c4; SAP's 101 into stock type X or S, from memory): `unrestricted`, `quality_inspection` or `blocked`; naming none, into quality inspection when the material's plant says its receipts go there (`receipts_to_quality_inspection`, `updateMaterial`), else unrestricted, which is how a warehouse system's reported receipt (S2q2) is received too. It is valued and posted exactly as a receipt into unrestricted stock; stock in quality inspection or blocked is not available (to the availability check, the planning run, deliveries, issues and counts) until a transfer posting (`createMaterialDocument`, `321` or `343`) releases it. A serial-managed material is received into unrestricted stock alone (422 `inventory.serial_not_supported`); an item that is no stock item names no stock type (422 `procurement.not_stock_item`), nor does a return, which takes unrestricted stock (422 `procurement.stock_type_not_allowed`). Its reversal (`reverseGoodsReceipt`) takes the quantity out of the stock type it went into."
+      description: "Posts a goods receipt (101) against released purchase order items (an intercompany stock transport order's item of a batch-managed material receives the batch its goods issue issued, 422 `procurement.batch_not_issued` naming it; ADR-0082 As built S2f4), or a return to the supplier (122, with `reason`) of goods received on released or closed orders: never more than was received (409 `procurement.return_exceeds_receipts`). A return posts Dr GR/IR / Cr the order item's account at the item's valuation price on orders valued `gr_ir` (event `GoodsReturned`). Insert-only; corrections are reversals. A stock item of a batch-managed material names its batch (`batch`, ADR-0082 As built S2f1; 422 `inventory.batch_required`): one of the material's by its number, or a new one, which the receipt creates (SAP MIGO, from memory) with the manufacture date and the optional expiry date given (422 `inventory.batch_manufacture_date_required` without one; `inventory.batch_dates` when it expires before it was made), audited as `createBatch` is; dates given for an existing batch are its own (422 `inventory.batch_dates_differ`: a batch's dates do not change). A stock item of a serial-managed material names the serial number of each unit it receives (`serial_numbers`, S2g1; 422 `inventory.serial_required`, `inventory.serial_quantity`, `inventory.serial_repeated`), none in stock already (409 `inventory.serial_in_stock`), each created by the receipt as a `501`'s are. Another material's item names neither (422 `inventory.batch_not_allowed`, `inventory.serial_not_allowed`), and an item that is no stock item neither (422 `procurement.not_stock_item`). The receipt's items name the batch by id and number and the serial numbers, and its reversal (`reverseGoodsReceipt`) takes them out of the batch's stock and out of stock again. A return of a stock item (S1e2, ADR-0082 As built S1e2) takes its goods out of the order item's storage location (material document 122) at the value the stock holds them at, as the receipt's reversal does, its GR/IR debit at the order price and the difference on the valuation class's price difference account; it names the batch it gives back by number alone (422 `procurement.return_batch_dates` with dates) and the serial numbers of the units, in stock there (409 `inventory.serial_not_in_stock`); it is refused beyond what is in stock (409 `inventory.insufficient_stock`) and when it would leave the item received below what was invoiced (409 `procurement.return_below_invoiced`: post the credit memo first); an intercompany stock transport order's stock items are not returned (422 `procurement.stock_item_return`). What was returned is received again by a receipt. A stock item's receipt goes into the stock type it names (`stock_type`, ADR-0082 As built S1c4; SAP's 101 into stock type X or S, from memory): `unrestricted`, `quality_inspection` or `blocked`; naming none, into quality inspection when the material's plant says its receipts go there (`receipts_to_quality_inspection`, `updateMaterial`), else unrestricted, which is how a warehouse system's reported receipt (S2q2) is received too. It is valued and posted exactly as a receipt into unrestricted stock; stock in quality inspection or blocked is not available (to the availability check, the planning run, deliveries, issues and counts) until a transfer posting (`createMaterialDocument`, `321` or `343`) releases it. A serial-managed material is received into unrestricted stock alone (422 `inventory.serial_not_supported`); an item that is no stock item names no stock type (422 `procurement.not_stock_item`), nor does a return, which takes unrestricted stock (422 `procurement.stock_type_not_allowed`). Its reversal (`reverseGoodsReceipt`) takes the quantity out of the stock type it went into."
       x-permission: procurement.receipt.post
       x-problem-codes:
         # inventory.batch_exists is the database's answer to a second batch of a number (batch_number_once), which TestProblemCodes
@@ -14469,6 +14552,7 @@ paths:
         - ledger.unknown_unit
         - ledger.zero_amount
         - ledger.zero_tax_base
+        - procurement.batch_not_issued
         - procurement.intercompany_not_issued
         - procurement.invalid_movement_type
         - procurement.invalid_org_unit
@@ -23917,6 +24001,130 @@ paths:
           $ref: "#/components/responses/PreconditionRequired"
         "429":
           $ref: "#/components/responses/TooManyRequests"
+  "/v1/quotations/{id}:change":
+    post:
+      operationId: changeQuotation
+      tags:
+        - sales
+      summary: Revise a quotation
+      description: "Revises an `open` quotation in place (ADR-0067, As built T78a2; SAP's VA22, from memory), at the version the caller read (`If-Match`): its items' quantities, items added and removed, and its validity. The quotation is read under a row lock; one that is not open, accepted (and so perhaps ordered) or rejected, is refused (409 `sales.invalid_status`), and so is an open one whose `valid_until` is before the company's date today in its time zone (409 `sales.quotation_expired`): it is made again. Each item named by its number (422 `sales.unknown_quotation_item` naming `items[i].item_no`: one the quotation does not have, or no longer has, since a revision removed it), once (422 `sales.item_repeated`), takes the quantity given, in its own unit (422 `sales.unit_mismatch` naming `items[i].quantity.unit`), and is checked and priced again as an item given directly is (`createQuotation`), on the quotation's date: an entered price stays entered, an item priced from the price records takes the record valid on that date again, with the pricing procedure's discounts and the scale its new quantity reaches; its account, tax code and tax jurisdiction, which stay, are checked again on that date (422 `sales.account_not_postable`, `sales.unknown_tax_code`, `sales.tax_jurisdiction_required`, `sales.tax_jurisdiction_not_levied`). An item that comes out as it was is no change. The items added (`new_items`) are checked and priced as a new quotation's items are, on the quotation's date, and numbered in their order after the quotation's highest item, removed ones included; refusals name `new_items[i]`. A quotation numbers at most 999 items, removed ones included (422 `sales.too_many_items` naming `new_items`). The items removed (`removed_items`) are each one the quotation has (422 `sales.unknown_quotation_item` naming `removed_items[i]`) and not also in `items` (422 `sales.item_repeated`); a removed item leaves the quotation's items and its net value, and the revision keeps what it was. The quotation keeps at least one item (422 `sales.items_required` naming `removed_items`: decline it instead). `valid_until` is not before the company's date today (422 `sales.invalid_validity`). A request that changes nothing is refused (422 `sales.nothing_changed`). The quotation's net value is the sum of its items' again. Each revision is kept, numbered from 2 (the quotation as made is revision 1), with its reason, who made it and when, and its values before and after (`listQuotationRevisions`), and the quotation's `revision` is the latest's number. An order created from the quotation once it is accepted copies its items as they stand (`createSalesOrder`). Nothing is posted. Audited, and published as QuotationChanged. A retry with the same `Idempotency-Key` answers the revised quotation. Human-only (`x-agent: false`)."
+      x-permission: sales.quotation.write
+      x-agent: false
+      x-problem-codes:
+        - config.not_bootstrapped
+        - request.invalid_amount
+        - request.validation_failed
+        - request.version_mismatch
+        - sales.account_not_postable
+        - sales.amount_not_positive
+        - sales.amount_too_large
+        - sales.currency_mismatch
+        - sales.invalid_material_quantity
+        - sales.invalid_quantity
+        - sales.invalid_status
+        - sales.invalid_validity
+        - sales.item_key_not_material
+        - sales.item_repeated
+        - sales.items_required
+        - sales.material_blocked_at_plant
+        - sales.material_not_usable
+        - sales.no_price
+        - sales.nothing_changed
+        - sales.quotation_expired
+        - sales.tax_jurisdiction_not_levied
+        - sales.tax_jurisdiction_required
+        - sales.too_many_items
+        - sales.unit_mismatch
+        - sales.unknown_currency
+        - sales.unknown_quotation_item
+        - sales.unknown_tax_code
+        - sales.unknown_unit
+      parameters:
+        - $ref: "#/components/parameters/Id"
+        - $ref: "#/components/parameters/IfMatch"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        description: What the revision changes.
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/QuotationChangeRequest"
+            examples:
+              quantity_and_validity:
+                summary: An item's quantity and the validity
+                value:
+                  reason: The customer asks for 150 brackets and a week more to decide.
+                  valid_until: "2026-12-25"
+                  items:
+                    - item_no: 1
+                      quantity:
+                        value: "150"
+                        unit: EA
+      responses:
+        "200":
+          description: "The quotation, revised."
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+            Idempotent-Replayed:
+              $ref: "#/components/headers/IdempotentReplayed"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Quotation"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "412":
+          $ref: "#/components/responses/PreconditionFailed"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "428":
+          $ref: "#/components/responses/PreconditionRequired"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+  "/v1/quotations/{id}/revisions":
+    get:
+      operationId: listQuotationRevisions
+      tags:
+        - sales
+      summary: List a quotation's revisions
+      description: "The revisions of a quotation (ADR-0067, As built T78a2), each as `changeQuotation` made it: its number within the quotation (from 2; the quotation as made, revision 1, is the quotation's own `created_at` and `created_by`), the quotation's version after it, its reason, who made it and when, and what it changed with its values before and after: the net value, the validity and each item changed, added or removed. A revision is kept as it was made and never altered. A quotation of a company the caller may not act in is not found (404), as one that does not exist. Sortable by: `revision`."
+      x-permission: sales.quotation.read
+      x-problem-codes:
+        - request.invalid_order_by
+        - request.invalid_page_size
+        - request.invalid_page_token
+      parameters:
+        - $ref: "#/components/parameters/Id"
+        - $ref: "#/components/parameters/PageSize"
+        - $ref: "#/components/parameters/PageToken"
+        - $ref: "#/components/parameters/OrderBy"
+      responses:
+        "200":
+          description: One page of the quotation's revisions.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/QuotationRevisionPage"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
   /v1/sales-orders:
     get:
       operationId: listSalesOrders
@@ -24006,7 +24214,7 @@ paths:
       tags:
         - sales
       summary: Create a sales order
-      description: "Creates a sales order (ADR-0067 §5, T78b), from an accepted quotation or directly. With `quotation_id`, the order copies the quotation's company, customer, currency and items as they were offered, prices included; the request names none of them (422 `sales.quotation_or_items` naming the field given). The quotation is one of a company the caller may act in (422 `request.reference_not_found` naming `quotation_id`) that the customer accepted (409 `sales.quotation_not_accepted`), and it gives one order: a second is refused (409 `sales.quotation_ordered`). The quotation's items are checked again on the order's date, as an item entered directly is: an item whose account can no longer be posted in the company, whose tax code is no output tax code of the company with a rate on that date, or whose tax jurisdiction that code does not levy then (none where the code levies its items' subdivision, or one it does not levy) refuses the order (422 `sales.quotation_item_not_orderable` naming `quotation_id`, with the item in the message); the quotation stays accepted. Without `quotation_id`, the request gives `legal_entity_id`, `customer_id`, `currency` and `items` (422 `sales.quotation_or_items` naming the one missing), and the items are checked and priced as a quotation's are (`createQuotation`; an item of a batch-managed or serial-managed material too, S2f2, S2g2), on the order's date: an item without a `unit_price` takes the price recorded for its `item_key` (422 `sales.no_price` when there is none). Either way the order needs the customer's data in the company, as a receivables document does: a customer that is not active, has no customer role, has no data in the company or is blocked for posting there is refused (422 `sales.customer_not_usable`, naming `quotation_id` or `customer_id`). The order's payment term is `payment_term_code`, a configured term (422 `sales.unknown_payment_term`), else the customer's in the company. `plant_id`, with either, is the plant the order delivers from: an active plant of the order's company (422 `sales.plant_invalid`); its confirmation then checks the availability of its items of a material kept in stock there (S2j, `confirmSalesOrder`). Without it the order delivers from the company's only active plant when it has exactly one (product owner 2026-11-21), else from none, and an order without a plant is not confirmed while it has an item of a material kept in stock (422 `sales.plant_required`). A UAE item that names no `tax_jurisdiction` takes the seller's emirate: its plant's `region` for an item of a material kept in stock of an order with a plant, else the company's establishment, the region of its postal address (`SalesItemCreate`); an order from a quotation keeps its items' emirates as offered, the company's establishment's for a stock item even when the order has a plant (a quotation has none). It is created `draft`, dated the company's date today in its time zone, with a document number from the company's `sales_order` number range of that date's fiscal year; each item starts with nothing delivered or billed. Amounts are net; nothing is posted. Audited, and published as SalesOrderChanged. A retry with the same `Idempotency-Key` answers the order created. Human-only (`x-agent: false`)."
+      description: "Creates a sales order (ADR-0067 §5, T78b), from an accepted quotation or directly. With `quotation_id`, the order copies the quotation's company, customer, currency and items as they were offered, prices included, as they stand after its last revision (`changeQuotation`, T78a2: an item a revision removed is not copied), numbered from 1 in their order; the request names none of them (422 `sales.quotation_or_items` naming the field given). The quotation is one of a company the caller may act in (422 `request.reference_not_found` naming `quotation_id`) that the customer accepted (409 `sales.quotation_not_accepted`), and it gives one order: a second is refused (409 `sales.quotation_ordered`). The quotation's items are checked again on the order's date, as an item entered directly is: an item whose account can no longer be posted in the company, whose tax code is no output tax code of the company with a rate on that date, or whose tax jurisdiction that code does not levy then (none where the code levies its items' subdivision, or one it does not levy) refuses the order (422 `sales.quotation_item_not_orderable` naming `quotation_id`, with the item in the message); the quotation stays accepted. Without `quotation_id`, the request gives `legal_entity_id`, `customer_id`, `currency` and `items` (422 `sales.quotation_or_items` naming the one missing), and the items are checked and priced as a quotation's are (`createQuotation`; an item of a batch-managed or serial-managed material too, S2f2, S2g2), on the order's date: an item without a `unit_price` takes the price recorded for its `item_key` (422 `sales.no_price` when there is none). Either way the order needs the customer's data in the company, as a receivables document does: a customer that is not active, has no customer role, has no data in the company or is blocked for posting there is refused (422 `sales.customer_not_usable`, naming `quotation_id` or `customer_id`). The order's payment term is `payment_term_code`, a configured term (422 `sales.unknown_payment_term`), else the customer's in the company. `plant_id`, with either, is the plant the order delivers from: an active plant of the order's company (422 `sales.plant_invalid`); its confirmation then checks the availability of its items of a material kept in stock there (S2j, `confirmSalesOrder`). Without it the order delivers from the company's only active plant when it has exactly one (product owner 2026-11-21), else from none, and an order without a plant is not confirmed while it has an item of a material kept in stock (422 `sales.plant_required`). A UAE item that names no `tax_jurisdiction` takes the seller's emirate: its plant's `region` for an item of a material kept in stock of an order with a plant, else the company's establishment, the region of its postal address (`SalesItemCreate`); an order from a quotation keeps its items' emirates as offered, the company's establishment's for a stock item even when the order has a plant (a quotation has none). It is created `draft`, dated the company's date today in its time zone, with a document number from the company's `sales_order` number range of that date's fiscal year; each item starts with nothing delivered or billed. Amounts are net; nothing is posted. Audited, and published as SalesOrderChanged. A retry with the same `Idempotency-Key` answers the order created. Human-only (`x-agent: false`)."
       x-permission: sales.order.write
       x-agent: false
       x-problem-codes:
@@ -24316,11 +24524,14 @@ paths:
         - request.version_mismatch
         - sales.amount_too_large
         # The database's answers to an order item's quantities in delivery and to a removed item (sales_order_item_in_delivery,
-        # _removed_unshipped and the like), which TestProblemCodes lists for every operation that writes order items; confirming
-        # cannot reach them, as it sets only its items' confirmed quantities (S2j) and changes neither a quantity nor an item.
+        # _removed_unshipped and the like), and to a rejection's withdrawal of an item changed since the rejection
+        # (sales_order_item_rejection_withdrawn_figures, T78g), which TestProblemCodes lists for every operation that writes order
+        # items; confirming cannot reach them, as it sets only its items' confirmed quantities (S2j) and changes neither a quantity
+        # nor an item.
         - sales.exceeds_open_quantity
         - sales.invalid_status
         - sales.order_delivered
+        - sales.order_item_changed_since_rejection
         - sales.order_item_delivered
         - sales.order_item_removed
         - sales.plant_required
@@ -24942,7 +25153,7 @@ paths:
       tags:
         - sales
       summary: Change a sales order
-      description: "Changes a `draft` or `confirmed` sales order in place (ADR-0067, As built T78d), at the version the caller read (`If-Match`): items' quantities and unit prices and the order's requested delivery date. The order is read under a row lock; a cancelled order is not changed (409 `sales.invalid_status`). Each item named by its number (422 `sales.unknown_order_item` naming `items[i].item_no`, once: 422 `sales.item_repeated`) takes the quantity given, in its own unit (422 `sales.unit_mismatch`), and the unit price given, in the order's currency, with its price unit; what is not given stays. A changed item is checked and priced again as an item given directly is (`createSalesOrder`), on the order's date: an entered price stays entered, an item priced from the price records takes the record valid on that date again, with the pricing procedure's discounts; its account, tax code and tax jurisdiction, which stay, are checked again on that date (422 `sales.account_not_postable`, `sales.unknown_tax_code`, `sales.tax_jurisdiction_required`, `sales.tax_jurisdiction_not_levied`). An item's quantity is never below what is delivered of it (422 `sales.quantity_below_delivered` naming `items[i].quantity.value`), and an item of which something is billed keeps its quantity and price (422 `sales.order_item_billed` naming `items[i]`): cancel the billing document first (`cancelBillingDocument`). A confirmed order's revenue contract (`getRevenueContract`) follows the change by itself, shortly after it (ADR-0068, As built T81e). `requested_delivery_date` is on or after the order's date (422 `sales.invalid_requested_delivery_date`); `null` clears it. From T78e a change also adds items (`new_items`), removes items with nothing delivered (`removed_items`) and changes the payment term while nothing of the order is billed (`payment_term_code`); a removed item is not changed again (422 `sales.order_item_removed`). From T78f a change also rejects the undelivered rest of items of which something is delivered (`rejected_items`), each with a reason of the configuration (`sales.rejection_reasons`; SAP's reason for rejection, from memory): the item keeps what is delivered as its quantity and the value of it as a billing document values a delivered quantity (its net value × what is delivered ÷ what was ordered, rounded half away from zero), so the rest leaves the order's net value and is not delivered, billed, confirmed (its confirmed quantity cut to what is delivered, as a lower quantity cuts it), counted in the customer's credit exposure or the liquidity forecast, or followed by the revenue contract, as a lower quantity is not; the delivered and billed part stays as it is, and the item changes no more (422 `sales.order_item_rejected`). An item is rejected once, with something delivered, something open and nothing in an outbound delivery (422 `sales.order_item_not_rejectable`), with a configured reason (422 `sales.unknown_rejection_reason` naming `rejected_items[i].reason_code`). A request that changes nothing is refused (422 `sales.nothing_changed`). The order's net value is the sum of its items' that stand again. A change that raises a confirmed order's net value checks the customer's credit for the increase, as a confirmation checks the order (`confirmSalesOrder`): an order that no longer fits the limit is blocked again (`credit_block` `blocked`, published as SalesOrderCreditBlocked), whatever an earlier release; a lower value leaves the block as it is. A confirmed order without a plant takes no item of a material kept in stock that the change adds or whose quantity it changes (422 `sales.plant_required` naming `plant_id`; product owner 2026-11-21): its availability could not be checked. A confirmed order with a plant has the items the change adds, and those whose quantity it changes, checked for availability again as a confirmation checks them (`confirmSalesOrder`, S2j), keeping what each was promised (S2j5, product owner 2026-11-30): an item keeps what it had confirmed, up to its new quantity, each schedule line on its day, a lower quantity taken off its later line (its part on the lead time) first; only the rest, the quantity added with what its last check left unconfirmed, is checked: confirmed as far as the plant has it available beyond the item's promise, or in full on the material's replenishment lead time when the order, as changed, asks for delivery on or after the company's date today plus that lead time (S2j2), or, where its company confirms on a later date than asked for, sooner (S2j3): the rest then on the lead time's end from the change's day, a later schedule line. That rest joins the item's part on the lead time where the item has one in time (both on the requested date's line) or one confirmed later for the same day, and is otherwise left unconfirmed, as a shortage is: an item rests one part on the lead time, in at most two schedule lines. A change of quantity and requested date together keeps the promise so too, and never moves a part on the lead time later. A change of the requested delivery date checks again, by the same rules, the items of a material with a replenishment lead time at the order's plant, whose confirmation the date decides (an item keeps at least what it had confirmed, so what is delivered or in an outbound delivery stays confirmed, and a part on the lead time keeps its day while it does not grow, and the open rest is confirmed in full, the rest on the lead time, when the new date reaches it, or in a later schedule line where the company confirms later); an item of a material without a lead time keeps what it has, and a cleared date checks nothing. An item a change does not check again keeps its later line on its day, and a date asked for on or after that day takes the line onto the requested date's. The change is kept, numbered within the order, with its reason and its values before and after (`listSalesOrderChanges`), and the order's `changes` counts it. Nothing is posted. Audited, and published as SalesOrderChanged. A retry with the same `Idempotency-Key` answers the changed order. Human-only (`x-agent: false`)."
+      description: "Changes a `draft` or `confirmed` sales order in place (ADR-0067, As built T78d), at the version the caller read (`If-Match`): items' quantities and unit prices and the order's requested delivery date. The order is read under a row lock; a cancelled order is not changed (409 `sales.invalid_status`). Each item named by its number (422 `sales.unknown_order_item` naming `items[i].item_no`, once: 422 `sales.item_repeated`) takes the quantity given, in its own unit (422 `sales.unit_mismatch`), and the unit price given, in the order's currency, with its price unit; what is not given stays. A changed item is checked and priced again as an item given directly is (`createSalesOrder`), on the order's date: an entered price stays entered, an item priced from the price records takes the record valid on that date again, with the pricing procedure's discounts; its account, tax code and tax jurisdiction, which stay, are checked again on that date (422 `sales.account_not_postable`, `sales.unknown_tax_code`, `sales.tax_jurisdiction_required`, `sales.tax_jurisdiction_not_levied`). An item's quantity is never below what is delivered of it (422 `sales.quantity_below_delivered` naming `items[i].quantity.value`), and an item of which something is billed keeps its quantity and price (422 `sales.order_item_billed` naming `items[i]`): cancel the billing document first (`cancelBillingDocument`). A confirmed order's revenue contract (`getRevenueContract`) follows the change by itself, shortly after it (ADR-0068, As built T81e). `requested_delivery_date` is on or after the order's date (422 `sales.invalid_requested_delivery_date`); `null` clears it. From T78e a change also adds items (`new_items`), removes items with nothing delivered (`removed_items`) and changes the payment term while nothing of the order is billed (`payment_term_code`); a removed item is not changed again (422 `sales.order_item_removed`). From T78f a change also rejects the undelivered rest of items of which something is delivered (`rejected_items`), each with a reason of the configuration (`sales.rejection_reasons`; SAP's reason for rejection, from memory): the item keeps what is delivered as its quantity and the value of it as a billing document values a delivered quantity (its net value × what is delivered ÷ what was ordered, rounded half away from zero), so the rest leaves the order's net value and is not delivered, billed, confirmed (its confirmed quantity cut to what is delivered, as a lower quantity cuts it), counted in the customer's credit exposure or the liquidity forecast, or followed by the revenue contract, as a lower quantity is not; the delivered and billed part stays as it is, and the item changes no more (422 `sales.order_item_rejected`). An item is rejected once, with something delivered, something open and nothing in an outbound delivery (422 `sales.order_item_not_rejectable`), with a configured reason (422 `sales.unknown_rejection_reason` naming `rejected_items[i].reason_code`). From T78g the rejection is withdrawn by `withdrawSalesOrderItemRejection`: the item is changed as any other then, and its rest is not rejected again (422 `sales.order_item_rejection_withdrawn`). A request that changes nothing is refused (422 `sales.nothing_changed`). The order's net value is the sum of its items' that stand again. A change that raises a confirmed order's net value checks the customer's credit for the increase, as a confirmation checks the order (`confirmSalesOrder`): an order that no longer fits the limit is blocked again (`credit_block` `blocked`, published as SalesOrderCreditBlocked), whatever an earlier release; a lower value leaves the block as it is. A confirmed order without a plant takes no item of a material kept in stock that the change adds or whose quantity it changes (422 `sales.plant_required` naming `plant_id`; product owner 2026-11-21): its availability could not be checked. A confirmed order with a plant has the items the change adds, and those whose quantity it changes, checked for availability again as a confirmation checks them (`confirmSalesOrder`, S2j), keeping what each was promised (S2j5, product owner 2026-11-30): an item keeps what it had confirmed, up to its new quantity, each schedule line on its day, a lower quantity taken off its later line (its part on the lead time) first; only the rest, the quantity added with what its last check left unconfirmed, is checked: confirmed as far as the plant has it available beyond the item's promise, or in full on the material's replenishment lead time when the order, as changed, asks for delivery on or after the company's date today plus that lead time (S2j2), or, where its company confirms on a later date than asked for, sooner (S2j3): the rest then on the lead time's end from the change's day, a later schedule line. That rest joins the item's part on the lead time where the item has one in time (both on the requested date's line) or one confirmed later for the same day, and is otherwise left unconfirmed, as a shortage is: an item rests one part on the lead time, in at most two schedule lines. A change of quantity and requested date together keeps the promise so too, and never moves a part on the lead time later. A change of the requested delivery date checks again, by the same rules, the items of a material with a replenishment lead time at the order's plant, whose confirmation the date decides (an item keeps at least what it had confirmed, so what is delivered or in an outbound delivery stays confirmed, and a part on the lead time keeps its day while it does not grow, and the open rest is confirmed in full, the rest on the lead time, when the new date reaches it, or in a later schedule line where the company confirms later); an item of a material without a lead time keeps what it has, and a cleared date checks nothing. An item a change does not check again keeps its later line on its day, and a date asked for on or after that day takes the line onto the requested date's. The change is kept, numbered within the order, with its reason and its values before and after (`listSalesOrderChanges`), and the order's `changes` counts it. Nothing is posted. Audited, and published as SalesOrderChanged. A retry with the same `Idempotency-Key` answers the changed order. Human-only (`x-agent: false`)."
       x-permission: sales.order.write
       x-agent: false
       x-problem-codes:
@@ -24970,9 +25181,14 @@ paths:
         - sales.order_billed
         - sales.order_delivered
         - sales.order_item_billed
+        # The database's answer to a rejection's withdrawal of an item changed since the rejection
+        # (sales_order_item_rejection_withdrawn_figures, T78g), which TestProblemCodes lists for every operation that writes order
+        # items; a change withdraws no rejection, so it cannot reach it.
+        - sales.order_item_changed_since_rejection
         - sales.order_item_delivered
         - sales.order_item_not_rejectable
         - sales.order_item_rejected
+        - sales.order_item_rejection_withdrawn
         - sales.order_item_removed
         - sales.order_needs_item
         - sales.plant_required
@@ -25098,13 +25314,92 @@ paths:
           $ref: "#/components/responses/PreconditionRequired"
         "429":
           $ref: "#/components/responses/TooManyRequests"
+  "/v1/sales-orders/{id}:withdrawItemRejection":
+    post:
+      operationId: withdrawSalesOrderItemRejection
+      tags:
+        - sales
+      summary: Withdraw the rejection of a sales order item's rest
+      description: "Withdraws the rejection of an item's undelivered rest (`changeSalesOrder`'s `rejected_items`, T78f) as a change of the order (ADR-0067, As built T78g; SAP's reason for rejection cleared in VA02, from memory), at the version the caller read (`If-Match`), with a reason. The order is read under a row lock; a cancelled order, or one rejected for credit, is not changed (409 `sales.invalid_status`). The item named (422 `sales.unknown_order_item` naming `item_no`) is not removed (422 `sales.order_item_removed`) and has its rest rejected (422 `sales.order_item_not_rejected`), once: a rejection already withdrawn is refused (422 `sales.order_item_rejection_withdrawn`). The item takes back the quantity and the net value the change that rejected its rest kept as its values before (`listSalesOrderChanges`), computed from that change, never from the item: the rejected rest is open again for delivery and billing, at its price, and counts again in the customer's credit exposure, the liquidity forecast, the planning run's demand and the revenue contract, which follows by itself, shortly after (ADR-0068, As built T81e). The item must hold what the rejection left it, its quantity, net value and price, which a rejected item keeps by the database's rule; otherwise the withdrawal is refused (409 `sales.order_item_changed_since_rejection`). Something billed of the item does not stop it, as it does not stop a rejection: what is billed is valued at the same share of the same net value before and after. The rejection stays on the item (`rejected_in_change`, `rejected_quantity`, `rejection_reason_code`, `rejection_reason`), marked withdrawn with the change, who withdrew it, by id and name, when and why (`rejection_withdrawn_in_change`, `rejection_withdrawn_by`, `rejection_withdrawn_by_name`, `rejection_withdrawn_at`, `rejection_withdrawal_reason`); the item is then changed as any other, and its rest is not rejected again (Later). The returned quantity is treated as a raise of the item's quantity by `changeSalesOrder`: the order's credit is checked for the increase and an order that no longer fits the limit is blocked again (`credit_block` `blocked`, published as SalesOrderCreditBlocked), a confirmed order without a plant takes back no rest of a material kept in stock (422 `sales.plant_required` naming `plant_id`), and an order with a plant has the item checked for availability again, keeping what it had confirmed and checking only the quantity added. The order is no longer `complete` while something of the item is open. The change is kept, numbered within the order, with the reason and the item listed `rejection_withdrawn` with its quantity and net value before and after, and the order's `changes` counts it. Nothing is posted. Audited, and published as SalesOrderChanged with the order's net value after it. A retry with the same `Idempotency-Key` answers the changed order. Rejecting an item's rest and withdrawing it take the same permission, `sales.order.write`. Human-only (`x-agent: false`)."
+      x-permission: sales.order.write
+      x-agent: false
+      x-problem-codes:
+        - config.not_bootstrapped
+        - credit.amount_too_large
+        - ledger.no_exchange_rate
+        - request.validation_failed
+        - request.version_mismatch
+        - sales.amount_too_large
+        # The database's answers to an order item's quantities in delivery and to a removed item (sales_order_item_in_delivery,
+        # _removed_unshipped and the like) and to a second order of a quotation, which TestProblemCodes lists for every operation
+        # that writes order items and orders; a withdrawal cannot reach them, as it changes the quantity of an item that stands
+        # upwards and moves no delivery and no quotation.
+        - sales.exceeds_open_quantity
+        - sales.invalid_status
+        - sales.order_delivered
+        - sales.order_item_changed_since_rejection
+        - sales.order_item_delivered
+        - sales.order_item_not_rejected
+        - sales.order_item_rejection_withdrawn
+        - sales.order_item_removed
+        - sales.plant_required
+        - sales.quotation_ordered
+        - sales.unknown_order_item
+        - sales.unknown_tax_code
+      parameters:
+        - $ref: "#/components/parameters/Id"
+        - $ref: "#/components/parameters/IfMatch"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        description: The item whose rejection is withdrawn, and why.
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SalesOrderRejectionWithdrawal"
+            examples:
+              anchors:
+                summary: The customer takes the rest after all
+                value:
+                  item_no: 3
+                  reason: Northwind takes the last 40 anchors after all.
+      responses:
+        "200":
+          description: "The sales order, with the item's rejection withdrawn."
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+            Idempotent-Replayed:
+              $ref: "#/components/headers/IdempotentReplayed"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SalesOrder"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "412":
+          $ref: "#/components/responses/PreconditionFailed"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "428":
+          $ref: "#/components/responses/PreconditionRequired"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
   "/v1/sales-orders/{id}/changes":
     get:
       operationId: listSalesOrderChanges
       tags:
         - sales
       summary: List a sales order's changes
-      description: "The changes of a sales order (ADR-0067, As built T78d), each as `changeSalesOrder` made it: its number within the order, the order's version after it, its reason, who made it and when, and what it changed with its values before and after: the net value, the requested delivery date, the credit block and each item changed. A change is kept as it was made and never altered. An order of a company the caller may not act in is not found (404), as one that does not exist. Sortable by: `change_no`."
+      description: "The changes of a sales order (ADR-0067, As built T78d), each as `changeSalesOrder` made it, or `withdrawSalesOrderItemRejection` (T78g): its number within the order, the order's version after it, its reason, who made it and when, and what it changed with its values before and after: the net value, the requested delivery date, the credit block and each item changed. A change is kept as it was made and never altered. An order of a company the caller may not act in is not found (404), as one that does not exist. Sortable by: `change_no`."
       x-permission: sales.order.read
       x-problem-codes:
         - request.invalid_order_by
@@ -26857,7 +27152,7 @@ paths:
         - inventory.batch_invalid
         - inventory.batch_not_allowed
         # Listed because TestProblemCodes reads the shared item check (batchOf), which answers it for a movement type that
-        # carries no batch (a delivery's goods issue, stock transport); every type posted here carries batches (S2f).
+        # carries no batch (a count's); every type posted here carries batches (S2f, S2f4).
         - inventory.batch_not_supported
         - inventory.batch_required
         - inventory.cost_center_invalid
@@ -27628,7 +27923,7 @@ paths:
       tags:
         - inventory
       summary: Enter counted quantities
-      description: "Enters the quantities counted of a `counting` document's items at the caller's version (`If-Match`; ADR-0082 As built S2c; SAP MI04), by item number (422 `inventory.unknown_item`, each once in the request, 422 `inventory.duplicate_item`): each a quantity of zero or more (422 `inventory.invalid_quantity`; nothing found is `0`) in the material's base unit or one of its alternative units (422 `inventory.unknown_unit`), converted exactly to the base unit, never rounded (422 `inventory.inexact_quantity`). A count that differs from the book may name why (`reason_code`, S2d3; SAP's reason for an inventory difference, from memory): one of the configuration's reasons of the movement type its difference posts, `701` for a gain and `702` for a loss (422 `inventory.unknown_movement_reason`), required when the configuration says that type requires one (422 `inventory.movement_reason_required`); a count equal to the book names none (422 `inventory.reason_without_difference`). The reason is kept with the count and carried onto the line of the material document the difference posts. An item is counted once (409 `inventory.item_counted`) until it is sent for a recount (`recountPhysicalInventoryItems`, S2d2), which keeps its count as an earlier count; its recount is entered here as its first count was. A material blocked since is still counted. Items may be entered in several calls; once every item is counted the document is `counted`, its differences ready to post (S2d). A document no longer `counting` takes no count (409 `inventory.count_invalid_status`); one of a company the caller may not act in is not found (404). Audited. Human-only (`x-agent: false`)."
+      description: "Enters the quantities counted of a `counting` document's items at the caller's version (`If-Match`; ADR-0082 As built S2c; SAP MI04), by item number (422 `inventory.unknown_item`, each once in the request, 422 `inventory.duplicate_item`): each a quantity of zero or more (422 `inventory.invalid_quantity`; nothing found is `0`) in the material's base unit or one of its alternative units (422 `inventory.unknown_unit`), converted exactly to the base unit, never rounded (422 `inventory.inexact_quantity`). A count that differs from the book may name why (`reason_code`, S2d3; SAP's reason for an inventory difference, from memory): one of the configuration's reasons of the movement type its difference posts, `701` for a gain and `702` for a loss (422 `inventory.unknown_movement_reason`), required when the configuration says that type requires one (422 `inventory.movement_reason_required`); a count equal to the book names none (422 `inventory.reason_without_difference`). The reason is kept with the count and carried onto the line of the material document the difference posts. An item handed to a recount document is counted there (409 `inventory.item_under_recount`, S2d5). An item is counted once (409 `inventory.item_counted`) until it is sent for a recount (`recountPhysicalInventoryItems`, S2d2), which keeps its count as an earlier count; its recount is entered here as its first count was. A material blocked since is still counted. Items may be entered in several calls; once every item is counted the document is `counted`, its differences ready to post (S2d). A document no longer `counting` takes no count (409 `inventory.count_invalid_status`); one of a company the caller may not act in is not found (404). Audited. Human-only (`x-agent: false`)."
       x-permission: inventory.count.write
       x-agent: false
       x-problem-codes:
@@ -27638,6 +27933,7 @@ paths:
         - inventory.inexact_quantity
         - inventory.invalid_quantity
         - inventory.item_counted
+        - inventory.item_under_recount
         - inventory.movement_reason_required
         - inventory.reason_without_difference
         - inventory.unknown_item
@@ -27691,7 +27987,7 @@ paths:
       tags:
         - inventory
       summary: Send counted items for a recount
-      description: "Sends counted items of a `counting` or `counted` document for a recount at the caller's version (`If-Match`; ADR-0082 As built S2d2; SAP MI11, from memory), by item number (422 `inventory.unknown_item`, each once in the request, 422 `inventory.duplicate_item`): each item's count is kept as an earlier count (`earlier_counts`, numbered from 1, with who counted it and when, the reason it named (S2d3), and who sent it for the recount and when, each by id and by name as named then) and the item is open to be counted again (`enterPhysicalInventoryCount`), its `count_no` one more; the document is `counting` until every item is counted again. Only an item's latest count is posted (`postPhysicalInventoryDifferences`). An item not counted (its first count or its recount not entered yet) is not recounted (409 `inventory.item_not_counted`), nor one counted 99 times (409 `inventory.recount_limit`). A document whose differences are posted, wait for approval, or were rejected or withdrawn takes no recount (409 `inventory.count_invalid_status`): its materials are counted by a new document. One of a company the caller may not act in is not found (404). The posting block holds throughout. Audited, and published as PhysicalInventoryRecountRequested. Human-only (`x-agent: false`)."
+      description: "Sends counted items of a `counting` or `counted` document for a recount at the caller's version (`If-Match`; ADR-0082 As built S2d2; SAP MI11, from memory), by item number (422 `inventory.unknown_item`, each once in the request, 422 `inventory.duplicate_item`): each item's count is kept as an earlier count (`earlier_counts`, numbered from 1, with who counted it and when, the reason it named (S2d3), and who sent it for the recount and when, each by id and by name as named then) and the item is open to be counted again (`enterPhysicalInventoryCount`), its `count_no` one more; the document is `counting` until every item is counted again. Only an item's latest count is posted (`postPhysicalInventoryDifferences`). An item not counted (its first count or its recount not entered yet) is not recounted (409 `inventory.item_not_counted`), nor one counted 99 times (409 `inventory.recount_limit`), nor one handed to a recount document (409 `inventory.item_under_recount`, S2d5). A document whose differences are posted, wait for approval, or were rejected or withdrawn takes no recount (409 `inventory.count_invalid_status`): its materials are counted by a new document. One of a company the caller may not act in is not found (404). The posting block holds throughout. Audited, and published as PhysicalInventoryRecountRequested. Human-only (`x-agent: false`)."
       x-permission: inventory.count.write
       x-agent: false
       x-problem-codes:
@@ -27699,6 +27995,7 @@ paths:
         - inventory.count_open
         - inventory.duplicate_item
         - inventory.item_not_counted
+        - inventory.item_under_recount
         - inventory.recount_limit
         - inventory.unknown_item
         - request.version_mismatch
@@ -27743,13 +28040,77 @@ paths:
           $ref: "#/components/responses/PreconditionRequired"
         "429":
           $ref: "#/components/responses/TooManyRequests"
+  "/v1/physical-inventory-documents/{id}:createRecountDocument":
+    post:
+      operationId: createPhysicalInventoryRecountDocument
+      tags:
+        - inventory
+      summary: Recount items by a new count document linked to the first
+      description: "Hands counted items of a `counting` or `counted` document to a new count document that recounts them, linked to the first (S2d5; ADR-0082 As built S2d5; SAP MI11's recount document and its reference to the original, from memory), at the first document's version (`If-Match`), by item number (422 `inventory.unknown_item`, each once in the request, 422 `inventory.duplicate_item`). The new document counts the same materials at the same plant and storage location from the same book quantities, frozen since the first was created; it is dated the company's date today and numbered from its `physical_inventory` range of that date's fiscal year (422 `ledger.no_fiscal_period`, `config.no_number_range`), status `counting`, its items numbered from 1 in the first's item order, and names the first (`recount_of_id`, `recount_of_number`). On the first, each item handed over keeps its count, names the recount document (`recount_document_id`, `recount_document_number`, `recount_document_status`) and is closed there: its difference is never posted or recounted there (409 `inventory.item_under_recount` from `recountPhysicalInventoryItems`, this operation, a count entered by `enterPhysicalInventoryCount` and a reason named by `postPhysicalInventoryDifferences`; posting the first's differences posts its other items'), and its outcome is the recount document's: posted by it, or, when the recount's differences are rejected or withdrawn, nothing posted, the material counted again by a new document as any. The posting block passes from the first's item to the recount's in one step, so no goods movement falls between them. The recount document is counted, recounted and posted as any count document, by the same rules (approval above the company's tolerance, reasons). An item not counted is not handed over (409 `inventory.item_not_counted`); a document whose differences are posted, wait for approval, or were rejected or withdrawn hands none (409 `inventory.count_invalid_status`). One of a company the caller may not act in is not found (404). Audited on both documents, each naming the other, and published as PhysicalInventoryRecountRequested naming the recount document. The `ETag` is the new document's; the first's version moves by one. Human-only (`x-agent: false`)."
+      x-permission: inventory.count.write
+      x-agent: false
+      x-problem-codes:
+        - config.no_number_range
+        - config.not_bootstrapped
+        - config.number_range_exhausted
+        - inventory.count_invalid_status
+        - inventory.count_open
+        - inventory.duplicate_item
+        - inventory.item_not_counted
+        - inventory.item_under_recount
+        - inventory.unknown_item
+        - ledger.no_fiscal_period
+        - request.version_mismatch
+      parameters:
+        - $ref: "#/components/parameters/Id"
+        - $ref: "#/components/parameters/IfMatch"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        description: The items to recount by a new document.
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PhysicalInventoryRecount"
+      responses:
+        "201":
+          description: "Created; the recount document, `counting`, linked to the first."
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+            Location:
+              $ref: "#/components/headers/Location"
+            Idempotent-Replayed:
+              $ref: "#/components/headers/IdempotentReplayed"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PhysicalInventoryDocument"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "412":
+          $ref: "#/components/responses/PreconditionFailed"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "428":
+          $ref: "#/components/responses/PreconditionRequired"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
   "/v1/physical-inventory-documents/{id}:postDifferences":
     post:
       operationId: postPhysicalInventoryDifferences
       tags:
         - inventory
       summary: Post a count's differences
-      description: "Posts the differences of a `counted` document at the caller's version (`If-Match`; ADR-0082 As built S2d; SAP MI07): each item's counted quantity less its book quantity, the gains as one material document of movement type `701`, the losses as one of `702` (none for an item without a difference), each valued as any receipt or issue (a gain at the moving or standard price, 422 `inventory.no_price` while a moving price is zero; a loss at the value it takes from the stock) and posted (document type `WA`) between the valuation class's stock and `difference` accounts (422 `inventory.no_inventory_account`; the ledger's refusals, such as 422 `ledger.period_not_open`). Each line names the reason its item's count names (S2d3), or the one the request names for the item (S2d4; `items[].reason_code`, SAP MI07's, from memory): one of the configuration's reasons of the movement type its difference posts (422 `inventory.unknown_movement_reason`), none for an item counted as its book quantity (422 `inventory.reason_without_difference`), each item once (422 `inventory.unknown_item`, `inventory.duplicate_item`, each naming `items[i]`), named where the count named none and replacing the one it named otherwise; each item's reason so named or changed is kept with its count, audited (`inventory.count_document.reason`, with the reason it replaced and who named it) and posted, or posted by the approval when the differences wait for one. A difference without a reason, from its count or from the request, while the configuration now requires one of its type is refused (422 `inventory.movement_reason_required`): name it in the request, or recount the item with one; an approval completing later checks no reason again. A posted difference's reason is not changed afterwards. When the value of the differences, gains and losses alike, is more than the company's `inventory_difference_tolerance` (none: zero), nothing is posted: the document is `pending_approval`, naming the approval request (`workflow_request_id`, object type `inventory_difference`, the controller's, never the requester's) and the value asked for (`difference_value`); approval posts the differences as valued then, rejection (`rejected`) or withdrawal (`withdrawn`) closes the document with nothing posted, and its materials are recounted by a new document. Posted, the document is `posted` and its posting block lifted: each item names its difference, its value and its material document, and the book quantity is the count. A document not `counted` is 409 `inventory.count_invalid_status`; one of a company the caller may not act in is not found (404). Audited; each material document is published as MaterialDocumentPosted. Such a material document is not reversed (409 `inventory.reverse_count`): a new count corrects the stock. Human-only (`x-agent: false`)."
+      description: "Posts the differences of a `counted` document at the caller's version (`If-Match`; ADR-0082 As built S2d; SAP MI07): each item's counted quantity less its book quantity, the gains as one material document of movement type `701`, the losses as one of `702` (none for an item without a difference), each valued as any receipt or issue (a gain at the moving or standard price, 422 `inventory.no_price` while a moving price is zero; a loss at the value it takes from the stock) and posted (document type `WA`) between the valuation class's stock and `difference` accounts (422 `inventory.no_inventory_account`; the ledger's refusals, such as 422 `ledger.period_not_open`). Each line names the reason its item's count names (S2d3), or the one the request names for the item (S2d4; `items[].reason_code`, SAP MI07's, from memory): one of the configuration's reasons of the movement type its difference posts (422 `inventory.unknown_movement_reason`), none for an item counted as its book quantity (422 `inventory.reason_without_difference`), each item once (422 `inventory.unknown_item`, `inventory.duplicate_item`, each naming `items[i]`), none of an item handed to a recount document (409 `inventory.item_under_recount`, S2d5), named where the count named none and replacing the one it named otherwise; each item's reason so named or changed is kept with its count, audited (`inventory.count_document.reason`, with the reason it replaced and who named it) and posted, or posted by the approval when the differences wait for one. A difference without a reason, from its count or from the request, while the configuration now requires one of its type is refused (422 `inventory.movement_reason_required`): name it in the request, or recount the item with one; an approval completing later checks no reason again. A posted difference's reason is not changed afterwards. When the value of the differences, gains and losses alike, is more than the company's `inventory_difference_tolerance` (none: zero), nothing is posted: the document is `pending_approval`, naming the approval request (`workflow_request_id`, object type `inventory_difference`, the controller's, never the requester's) and the value asked for (`difference_value`); approval posts the differences as valued then, rejection (`rejected`) or withdrawal (`withdrawn`) closes the document with nothing posted, and its materials are recounted by a new document. Posted, the document is `posted` and its posting block lifted: each item names its difference, its value and its material document, and the book quantity is the count. An item handed to a recount document (S2d5, `recount_document_id`) posts nothing here: its difference is the recount document's. A document not `counted` is 409 `inventory.count_invalid_status`; one of a company the caller may not act in is not found (404). Audited; each material document is published as MaterialDocumentPosted. Such a material document is not reversed (409 `inventory.reverse_count`): a new count corrects the stock. Human-only (`x-agent: false`)."
       x-permission: inventory.count.post
       x-agent: false
       x-problem-codes:
@@ -27764,6 +28125,7 @@ paths:
         - inventory.duplicate_item
         - inventory.insufficient_stock
         - inventory.invalid_amount
+        - inventory.item_under_recount
         - inventory.movement_reason_required
         - inventory.no_inventory_account
         - inventory.no_price
@@ -28860,7 +29222,7 @@ paths:
       tags:
         - inventory
       summary: List stock by batch
-      description: "The stock of batches by plant and storage location in the companies the caller may act in (ADR-0082 As built S2f; SAP MCHB, MMBE's batch view), now, in the material's base unit, by stock type (S1c3): the batches of a batch-managed material at a location add up to its stock there (`listStock`), each stock type of its own. A batch with no stock of any type at a location is left out. Filtered by material, plant, storage location, batch and the stock type a batch holds; in the order each batch's stock was first moved. Sortable by: `created_at`."
+      description: "The stock of batches by plant and storage location in the companies the caller may act in (ADR-0082 As built S2f; SAP MCHB, MMBE's batch view), now, in the material's base unit, by stock type (S1c3): the batches of a batch-managed material at a location add up to its stock there (`listStock`), each stock type of its own. A batch with no stock of any type at a location is left out. With `in_transit=true` it is instead the stock of batches in transit to a storage location of a plant by a stock transport order's goods issue (ADR-0082 As built S2f4), which no location holds yet: unrestricted, its other types `0`. Filtered by material, plant, storage location, batch and the stock type a batch holds; in the order each batch's stock was first moved. Sortable by: `created_at`."
       x-permission: inventory.stock.read
       x-problem-codes:
         - request.invalid_order_by
@@ -28904,6 +29266,12 @@ paths:
             maxLength: 20
             description: "Stock type. Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1."
             x-extensible-enum: [unrestricted, quality_inspection, blocked]
+        - name: in_transit
+          in: query
+          required: false
+          description: "`true`: the batches in transit to the plant and storage location instead of those held there (ADR-0082 As built S2f4). Default `false`."
+          schema:
+            type: boolean
         - $ref: "#/components/parameters/PageSize"
         - $ref: "#/components/parameters/PageToken"
         - $ref: "#/components/parameters/OrderBy"
@@ -29679,12 +30047,12 @@ paths:
         - name: status
           in: query
           required: false
-          description: "Only deliveries in this status. A value that is no status matches none."
+          description: "Only deliveries in this status: `created` finds the open ones, which leaves out those cancelled (S2b7). A value that is no status matches none."
           schema:
             type: string
             maxLength: 20
             description: "Status. Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1."
-            x-extensible-enum: [created, goods_issued, goods_issue_reversed, closed_short]
+            x-extensible-enum: [created, goods_issued, goods_issue_reversed, closed_short, cancelled]
         - name: trade_compliance_status
           in: query
           required: false
@@ -29832,6 +30200,7 @@ paths:
       x-problem-codes:
         - request.version_mismatch
         - shipping.below_issued_quantity
+        - shipping.cancelled
         - shipping.closed_short
         - shipping.exceeds_delivery_quantity
         - shipping.goods_issue_reversed
@@ -29987,6 +30356,7 @@ paths:
         - request.invalid_amount
         - request.version_mismatch
         - sales.order_credit_blocked
+        - shipping.cancelled
         - shipping.closed_short
         - shipping.goods_issue_reversed
         - shipping.goods_issued
@@ -30117,6 +30487,7 @@ paths:
         - request.invalid_amount
         - request.version_mismatch
         - sales.delivery_billed
+        - shipping.cancelled
         - shipping.closed_short
         - shipping.goods_issue_not_posted
         - shipping.goods_issue_reversed
@@ -30259,6 +30630,7 @@ paths:
         - request.invalid_amount
         - request.version_mismatch
         - sales.order_credit_blocked
+        - shipping.cancelled
         - shipping.closed_short
         - shipping.exceeds_picked_quantity
         - shipping.goods_issue_reversed
@@ -30388,6 +30760,7 @@ paths:
         - request.invalid_amount
         - request.version_mismatch
         - sales.delivery_billed
+        - shipping.cancelled
         - shipping.goods_issue_reversed
         - shipping.proof_of_delivery_recorded
         - shipping.unknown_goods_issue
@@ -30444,6 +30817,7 @@ paths:
       x-problem-codes:
         - config.not_bootstrapped
         - request.version_mismatch
+        - shipping.cancelled
         - shipping.closed_short
         - shipping.goods_issue_reversed
         - shipping.goods_issued
@@ -30481,6 +30855,65 @@ paths:
           $ref: "#/components/responses/PreconditionRequired"
         "429":
           $ref: "#/components/responses/TooManyRequests"
+  "/v1/outbound-deliveries/{id}:cancel":
+    post:
+      operationId: cancelOutboundDelivery
+      tags:
+        - shipping
+      summary: Cancel an outbound delivery
+      description: "Cancels an outbound delivery of which nothing stands issued (S2b7; ADR-0083 As built S2b7; SAP's delivery deleted before its goods issue, VL02N, or after the goods issue's reversal, VL09, from memory), once, with a reason, at the version read (`If-Match`; 412 `request.version_mismatch`), while it is `created` (409 `shipping.goods_issued`, `shipping.goods_issue_reversed`, `shipping.closed_short`, `shipping.cancelled`): with no partial goods issue not reversed (409 `shipping.partly_issued`, naming the first: it is reversed first (`reverseOutboundDeliveryPartialGoodsIssue`), or the delivery is closed short (`closeOutboundDeliveryShort`)). With nothing standing issued nothing of it is billed. A delivery whose goods issue is reversed gave its quantities back to the order then and is not cancelled. Nothing is posted and no stock moves; what is picked reserved nothing and stays as recorded. What the delivery holds of each order item goes back to the order: the order item's `in_delivery_quantity` falls by it and it is open again for another delivery, under the order's lock, whatever its credit block; its confirmation, schedule lines and billing are unchanged. The delivery is kept, `cancelled` on the company's date today (`cancelled_date`) with the reason (`cancellation_reason`), every item's `open_quantity` zero; it changes no more but for its shipment, and `listOutboundDeliveries` with `status=created` leaves it out. Audited, and published as OutboundDeliveryChanged. A retry with the same `Idempotency-Key` answers the delivery as it left it. Human-only (`x-agent: false`); the goods issue's permission, as closing short."
+      x-permission: shipping.goods_issue.post
+      x-agent: false
+      x-problem-codes:
+        - config.not_bootstrapped
+        - request.validation_failed
+        - request.version_mismatch
+        - shipping.cancelled
+        - shipping.closed_short
+        - shipping.goods_issue_reversed
+        - shipping.goods_issued
+        - shipping.partly_issued
+      parameters:
+        - $ref: "#/components/parameters/Id"
+        - $ref: "#/components/parameters/IfMatch"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        description: Why the delivery is cancelled.
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ReasonInput"
+      responses:
+        "200":
+          description: The outbound delivery cancelled.
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+            Idempotent-Replayed:
+              $ref: "#/components/headers/IdempotentReplayed"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OutboundDelivery"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "412":
+          $ref: "#/components/responses/PreconditionFailed"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "428":
+          $ref: "#/components/responses/PreconditionRequired"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
   "/v1/outbound-deliveries/{id}:releaseTradeComplianceBlock":
     post:
       operationId: releaseOutboundDeliveryTradeComplianceBlock
@@ -30492,6 +30925,7 @@ paths:
       x-agent: false
       x-problem-codes:
         - request.version_mismatch
+        - shipping.cancelled
         - shipping.closed_short
         - shipping.goods_issue_reversed
         - shipping.goods_issued
@@ -30541,6 +30975,7 @@ paths:
         - config.not_bootstrapped
         - request.validation_failed
         - request.version_mismatch
+        - shipping.cancelled
         - shipping.difference_reason_required
         - shipping.exceeds_issued_quantity
         - shipping.goods_issue_not_posted
@@ -30654,7 +31089,7 @@ paths:
       tags:
         - procurement
       summary: Order stock from one plant to another of the company
-      description: "Creates a stock transport order (ADR-0082 As built S2h; SAP ME21N with document type UB, from memory): a planner orders materials from a storage location of the supplying plant to one of the receiving plant, another plant of the same company. Each item is checked as its goods issue will be: the plants active plants of one company the caller may act in (422 `inventory.plant_invalid`, `inventory.mixed_companies`; the same plant twice, 422 `inventory.same_location`), the material an active material kept in stock (422 `inventory.material_invalid`, `inventory.material_not_usable`, `inventory.material_not_stocked`) extended to both plants (422 `inventory.plant_not_extended`) and kept at both storage locations, each active under its plant (422 `inventory.storage_location_invalid`, `inventory.storage_location_not_extended`), its quantity positive (422 `inventory.invalid_quantity`) in one of its units (422 `inventory.unknown_unit`) and exact in its base unit (422 `inventory.inexact_quantity`); a material is ordered once per order (422 `procurement.stock_transport_material_repeated`). Nothing is checked of the stock: the goods issue takes it. The order is `open`, dated and numbered from its company's `stock_transport_order` range of the fiscal year of the company's date today (422 `ledger.no_fiscal_period`, `config.no_number_range`). Audited. A retry with the same `Idempotency-Key` answers the order created. Human-only (`x-agent: false`). A batch-managed material is refused (422 `inventory.batch_not_supported`): a stock transport order carries no batch yet (S2f); a serial-managed material too (422 `inventory.serial_not_supported`): stock in transit holds no serial numbers yet (S2g)."
+      description: "Creates a stock transport order (ADR-0082 As built S2h; SAP ME21N with document type UB, from memory): a planner orders materials from a storage location of the supplying plant to one of the receiving plant, another plant of the same company. Each item is checked as its goods issue will be: the plants active plants of one company the caller may act in (422 `inventory.plant_invalid`, `inventory.mixed_companies`; the same plant twice, 422 `inventory.same_location`), the material an active material kept in stock (422 `inventory.material_invalid`, `inventory.material_not_usable`, `inventory.material_not_stocked`) extended to both plants (422 `inventory.plant_not_extended`) and kept at both storage locations, each active under its plant (422 `inventory.storage_location_invalid`, `inventory.storage_location_not_extended`), its quantity positive (422 `inventory.invalid_quantity`) in one of its units (422 `inventory.unknown_unit`) and exact in its base unit (422 `inventory.inexact_quantity`); a material is ordered once per order (422 `procurement.stock_transport_material_repeated`). Nothing is checked of the stock: the goods issue takes it. The order is `open`, dated and numbered from its company's `stock_transport_order` range of the fiscal year of the company's date today (422 `ledger.no_fiscal_period`, `config.no_number_range`). Audited. A retry with the same `Idempotency-Key` answers the order created. Human-only (`x-agent: false`). A batch-managed material is ordered without a batch: its goods issue names the batch each item leaves from (ADR-0082 As built S2f4); a serial-managed material is refused (422 `inventory.serial_not_supported`): stock in transit holds no serial numbers yet (S2g)."
       x-permission: procurement.stock_transport.write
       x-agent: false
       x-problem-codes:
@@ -30816,7 +31251,7 @@ paths:
       tags:
         - procurement
       summary: Post the goods issue of a stock transport order
-      description: "Posts an open stock transport order's goods issue (ADR-0082 As built S2h; SAP's 351, from memory), once, at the version read (`If-Match`; 412 `request.version_mismatch`; an order no longer `open`, 409 `procurement.stock_transport_issued`, or `procurement.stock_transport_cancelled` for one cancelled). Every item's quantity leaves its supplying storage location and is in transit to its receiving storage location, as one material document of movement type `351` (`issue_document_id`), posted on the company's date today in its time zone and numbered from its `material_document` range, its `reference` the order's number; its lines in transit (`in_transit`) are neither plant's stock (`listStock`) but the receiving plant's valuation. Each item is checked as at the order's creation, the material active and valued in both plants (422 `inventory.no_valuation`), the supplying location's stock enough (409 `inventory.insufficient_stock`) and counted by no open physical inventory document (409 `inventory.posting_blocked`). The issue takes the supplying stock's value as an issue does, and the stock in transit is worth what it took (at a standard price in the receiving plant, its quantity at the price, the rest a price difference), posted in one WA journal entry between the valuation classes' stock accounts (422 `inventory.no_inventory_account`; the ledger's refusals, such as 422 `ledger.period_not_open`). The order is `in_transit`. Audited, and published as MaterialDocumentPosted. A retry with the same `Idempotency-Key` answers the order as it left it. Human-only (`x-agent: false`)."
+      description: "Posts an open stock transport order's goods issue (ADR-0082 As built S2h; SAP's 351, from memory), once, at the version read (`If-Match`; 412 `request.version_mismatch`; an order no longer `open`, 409 `procurement.stock_transport_issued`, or `procurement.stock_transport_cancelled` for one cancelled). Every item's quantity leaves its supplying storage location and is in transit to its receiving storage location, as one material document of movement type `351` (`issue_document_id`), posted on the company's date today in its time zone and numbered from its `material_document` range, its `reference` the order's number; its lines in transit (`in_transit`) are neither plant's stock (`listStock`) but the receiving plant's valuation. Each item is checked as at the order's creation, the material active and valued in both plants (422 `inventory.no_valuation`), the supplying location's stock enough (409 `inventory.insufficient_stock`) and counted by no open physical inventory document (409 `inventory.posting_blocked`). The issue takes the supplying stock's value as an issue does, and the stock in transit is worth what it took (at a standard price in the receiving plant, its quantity at the price, the rest a price difference), posted in one WA journal entry between the valuation classes' stock accounts (422 `inventory.no_inventory_account`; the ledger's refusals, such as 422 `ledger.period_not_open`). An item of a batch-managed material names the batch it leaves from by number in the body (ADR-0082 As built S2f4; each item once and only an item of the order, 422 `procurement.stock_transport_batch_item`; a batch of its material, 422 `inventory.batch_invalid`; none for another material, 422 `inventory.batch_not_allowed`; required for one, 422 `inventory.batch_required`), as an outbound delivery's goods issue names it: the batch's stock there enough (409 `inventory.insufficient_stock`), and, where the company checks batch expiry, not expired before the posting's day (422 `inventory.batch_expired`). Its line in transit carries the same batch (`listBatchStock?in_transit=true`). The order is `in_transit`. Audited, and published as MaterialDocumentPosted. A retry with the same `Idempotency-Key` answers the order as it left it. Human-only (`x-agent: false`)."
       x-permission: procurement.stock_transport.post
       x-agent: false
       x-problem-codes:
@@ -30825,6 +31260,7 @@ paths:
         - config.number_range_exhausted
         - inventory.amount_not_allowed
         - inventory.amount_too_large
+        - inventory.batch_expired
         - inventory.batch_invalid
         - inventory.batch_not_allowed
         - inventory.batch_not_supported
@@ -30910,6 +31346,7 @@ paths:
         - ledger.unknown_unit
         - ledger.zero_amount
         - ledger.zero_tax_base
+        - procurement.stock_transport_batch_item
         - procurement.stock_transport_cancelled
         - procurement.stock_transport_issued
         - request.invalid_amount
@@ -30918,6 +31355,12 @@ paths:
         - $ref: "#/components/parameters/Id"
         - $ref: "#/components/parameters/IfMatch"
         - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/StockTransportGoodsMovement"
       responses:
         "200":
           description: The stock transport order, in transit.
@@ -30954,7 +31397,7 @@ paths:
       tags:
         - procurement
       summary: Post the goods receipt of a stock transport order
-      description: "Posts the goods receipt of a stock transport order in transit (ADR-0082 As built S2h; SAP's 101 for the order, from memory), once, at the version read (`If-Match`; 412 `request.version_mismatch`; an order not `in_transit`, 409 `procurement.stock_transport_not_in_transit`). Every item's quantity leaves the stock in transit to its receiving storage location and enters that location's stock, as one material document of movement type `101` (`receipt_document_id`), posted on the company's date today and numbered from its `material_document` range, its `reference` the order's number: the storage location still active (422 `inventory.storage_location_invalid`), the material kept there (422 `inventory.storage_location_not_extended`; a material blocked since the issue is still received), and no open physical inventory document counting it there (409 `inventory.posting_blocked`). It stays in the receiving plant's valuation, so it moves no value and posts no journal entry. The order is `received` and changes no more. Audited, and published as MaterialDocumentPosted. A retry with the same `Idempotency-Key` answers the order as it left it. Human-only (`x-agent: false`)."
+      description: "Posts the goods receipt of a stock transport order in transit (ADR-0082 As built S2h; SAP's 101 for the order, from memory), once, at the version read (`If-Match`; 412 `request.version_mismatch`; an order not `in_transit`, 409 `procurement.stock_transport_not_in_transit`). Every item's quantity leaves the stock in transit to its receiving storage location and enters that location's stock, as one material document of movement type `101` (`receipt_document_id`), posted on the company's date today and numbered from its `material_document` range, its `reference` the order's number: the storage location still active (422 `inventory.storage_location_invalid`), the material kept there (422 `inventory.storage_location_not_extended`; a material blocked since the issue is still received), and no open physical inventory document counting it there (409 `inventory.posting_blocked`). It stays in the receiving plant's valuation, so it moves no value and posts no journal entry. An item of a batch-managed material names the batch it receives by number in the body (ADR-0082 As built S2f4; each item once and only an item of the order, 422 `procurement.stock_transport_batch_item`; required for one, 422 `inventory.batch_required`; none for another material, 422 `inventory.batch_not_allowed`), the batch its goods issue put in transit (422 `procurement.batch_not_issued` naming the batch issued): it leaves the batch's stock in transit and enters the batch's stock at the receiving storage location under the same batch, with the batch's dates (a batch is the material's, not a plant's). The order is `received` and changes no more. Audited, and published as MaterialDocumentPosted. A retry with the same `Idempotency-Key` answers the order as it left it. Human-only (`x-agent: false`)."
       x-permission: procurement.stock_transport.post
       x-agent: false
       x-problem-codes:
@@ -30963,6 +31406,9 @@ paths:
         - config.number_range_exhausted
         - inventory.amount_not_allowed
         - inventory.amount_too_large
+        - inventory.batch_invalid
+        - inventory.batch_not_allowed
+        - inventory.batch_required
         - inventory.currency_mismatch
         - inventory.inexact_quantity
         - inventory.insufficient_stock
@@ -31032,6 +31478,8 @@ paths:
         - ledger.unknown_unit
         - ledger.zero_amount
         - ledger.zero_tax_base
+        - procurement.batch_not_issued
+        - procurement.stock_transport_batch_item
         - procurement.stock_transport_not_in_transit
         - request.invalid_amount
         - request.version_mismatch
@@ -31039,6 +31487,12 @@ paths:
         - $ref: "#/components/parameters/Id"
         - $ref: "#/components/parameters/IfMatch"
         - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/StockTransportGoodsMovement"
       responses:
         "200":
           description: The stock transport order, received.
@@ -43831,6 +44285,7 @@ paths:
         - platform.operation_finished
         - procurement.account_not_postable
         - procurement.amount_too_large
+        - procurement.batch_not_issued
         - procurement.contract_exceeded
         - procurement.currency_mismatch
         - procurement.intercompany_item_not_stock
@@ -58747,7 +59202,7 @@ components:
         catalog_item_id:
           type: string
           format: uuid
-          description: "The catalog item the item is taken from (`GET /v1/catalog-items`): an `active` one of the requisition's legal entity, priced in the requisition's currency (422 `procurement.invalid_catalog_item` naming the item otherwise). The requisition's supplier is the catalog item's, and its contract the one the catalog item names, if it names one: what the requisition does not name it takes from the catalog item, and another is refused (422 `procurement.catalog_item_supplier`, `procurement.catalog_item_contract`). The requester needs `procurement.catalog.read`."
+          description: "The catalog item the item is taken from (`GET /v1/catalog-items`): an `active` one of the requisition's legal entity, priced in the requisition's currency (422 `procurement.invalid_catalog_item` naming the item otherwise). The item takes the catalog item's price valid on the requisition's date (`requisition_date`, T84e), on creation and on a change alike, so a later price leaves it as it is. The requisition's supplier is the catalog item's, and its contract the one the catalog item names, if it names one: what the requisition does not name it takes from the catalog item, and another is refused (422 `procurement.catalog_item_supplier`, `procurement.catalog_item_contract`). The requester needs `procurement.catalog.read`."
         material_id:
           type: string
           format: uuid
@@ -59367,6 +59822,23 @@ components:
                 type: string
                 format: uuid
                 description: The storage location of the supplying plant it is issued from.
+              batch_number: {type: string, pattern: "^[A-Z0-9_-]{1,10}$", description: "The batch of a batch-managed material it issues from, by its number (`GET /v1/batch-stock?material_id=`; ADR-0082 As built S2f4); absent for another material."}
+    StockTransportGoodsMovement:
+      type: object
+      description: "The batches a stock transport order's goods issue or goods receipt moves (ADR-0082 As built S2f4): for each item of a batch-managed material, its batch by number, each item once; an order without such an item needs no body."
+      required: [items]
+      properties:
+        items:
+          type: array
+          minItems: 1
+          maxItems: 100
+          description: The order's items of batch-managed materials, each once.
+          items:
+            type: object
+            required: [item_no, batch_number]
+            properties:
+              item_no: {type: integer, format: int32, minimum: 1, maximum: 100, description: "The order's item."}
+              batch_number: {type: string, pattern: "^[A-Z0-9_-]{1,10}$", description: "The batch it moves, by its number (`GET /v1/batch-stock?material_id=`): at the goods issue one at the supplying storage location, at the goods receipt the one its goods issue put in transit."}
     PurchaseOrderCreate:
       type: object
       description: Create a draft purchase order.
@@ -59853,11 +60325,11 @@ components:
         planned_lead_days: {type: integer, format: int32, description: "The planned lead time averaged over every dated receipt of every row, in whole days rounded half away from zero (not an average of the rows' rounded figures); absent when no receipt is dated.", readOnly: true}
         observed_lead_days: {type: integer, format: int32, description: "The observed lead time averaged over every receipt of every row, rounded the same way; absent when there is no receipt.", readOnly: true}
     CatalogItem:
-      description: "A catalog item (procurement, ADR-0071): a supplier's item in a company's catalog, with one price."
+      description: "A catalog item (procurement, ADR-0071): a supplier's item in a company's catalog, with its prices over time (T84e)."
       allOf:
         - $ref: "#/components/schemas/AuditFields"
         - type: object
-          required: [legal_entity_id, supplier_id, supplier_number, supplier_name, item_key, description, unit, unit_price, price_unit, status]
+          required: [legal_entity_id, supplier_id, supplier_number, supplier_name, item_key, description, unit, unit_price, price_date, prices, price_unit, status]
           properties:
             legal_entity_id: {type: string, format: uuid, description: "The company whose catalog the item is in.", readOnly: true}
             supplier_id: {type: string, format: uuid, description: "The supplier (`GET /v1/business-partners/{id}`).", readOnly: true}
@@ -59867,7 +60339,14 @@ components:
             material_id: {type: string, format: uuid, description: "The material the item is of (S1f2, `GET /v1/materials/{id}`), whose number is `item_key`; absent for an item known by its key alone. Set once, at creation or by a mapping (`mapCatalogItemMaterials`), and never changed.", readOnly: true}
             description: {type: string, description: "What the item is.", readOnly: true}
             unit: {type: string, description: "Unit of measure code the item is ordered in.", readOnly: true}
-            unit_price: {$ref: "#/components/schemas/Money", description: "The price per `price_unit`, in its own currency."}
+            unit_price: {$ref: "#/components/schemas/Money", description: "The price per `price_unit`, in its own currency, valid on `price_date`, the company's day when it was read (T84e): the one of `prices` that covers that day."}
+            price_date: {type: string, format: date, description: "The company's day (its date in its time zone) `unit_price` is valid on (T84e).", readOnly: true}
+            prices:
+              type: array
+              readOnly: true
+              maxItems: 100000
+              description: "The item's prices over time (T84e, `addCatalogItemPrice`), in the order they are valid in: each from its first day until the day before the next one starts, the last open-ended. The first is the price the item was loaded with, valid since it was loaded. A requisition takes the one valid on its date."
+              items: {$ref: "#/components/schemas/CatalogItemPrice"}
             price_unit: {type: integer, format: int32, minimum: 1, description: "Quantity the unit price refers to.", readOnly: true}
             contract_id: {type: string, format: uuid, description: "The contract whose item prices an order of the item (`GET /v1/contracts/{id}`); absent when it names none.", readOnly: true}
             contract_number: {type: string, description: "That contract's document number; absent when the item names no contract.", readOnly: true}
@@ -59892,8 +60371,31 @@ components:
           description: Office chair, ergonomic
           unit: EA
           unit_price: {amount: "450.00", currency: CAD}
+          price_date: "2026-11-18"
+          prices:
+            - {valid_to: "2026-11-30", unit_price: {amount: "450.00", currency: CAD}}
+            - {valid_from: "2026-12-01", unit_price: {amount: "480.00", currency: CAD}}
           price_unit: 1
           status: active
+    CatalogItemPrice:
+      type: object
+      description: "One period of a catalog item's price (T84e)."
+      required: [unit_price]
+      properties:
+        valid_from: {type: string, format: date, description: "The first day the price is valid on, a day of the company; absent for the price the item was loaded with, valid since it was loaded.", readOnly: true}
+        valid_to: {type: string, format: date, description: "The last day it is valid on, the day before the next price starts; absent for the last price, valid until a later one is added.", readOnly: true}
+        unit_price: {$ref: "#/components/schemas/Money", description: "The price per the item's `price_unit`, in the item's currency."}
+    CatalogItemPriceCreate:
+      type: object
+      description: "A catalog item's new price and its first day (`addCatalogItemPrice`)."
+      required: [valid_from, unit_price]
+      additionalProperties: false
+      properties:
+        valid_from: {type: string, format: date, description: "The first day the price is valid on: a day after the company's day, and after the first day of the item's last price."}
+        unit_price: {$ref: "#/components/schemas/Money", description: "The price per the item's `price_unit`, in the item's currency; positive."}
+      examples:
+        - valid_from: "2026-12-01"
+          unit_price: {amount: "480.00", currency: CAD}
     CatalogItemPage:
       type: object
       description: One page of catalog items.
@@ -69669,7 +70171,7 @@ components:
         - $ref: "#/components/schemas/AuditFields"
         - type: object
           required: [document_number, legal_entity_id, company_code, company_name, customer_id, customer_number, customer_name, quotation_date,
-            valid_until, currency, net_amount, status, items]
+            valid_until, currency, net_amount, status, revision, items]
           properties:
             document_number: {type: string, description: "The document number, from the company's `quotation` number range.", readOnly: true}
             legal_entity_id: {type: string, format: uuid, description: "The company that made the quotation.", readOnly: true}
@@ -69687,10 +70189,11 @@ components:
               x-extensible-enum: [open, accepted, rejected]
               description: "`open`: made, the customer has not answered; `accepted` or `rejected`: the customer's answer, recorded once (`:accept`, `:decline`). Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1."
               readOnly: true
+            revision: {type: integer, format: int32, minimum: 1, description: "The quotation's revision: 1 as made, then the number of its latest revision (`changeQuotation`, T78a2; `listQuotationRevisions`). Not its `version`, which also moves with the customer's answer.", readOnly: true}
             items:
               type: array
               items: {$ref: "#/components/schemas/SalesItem"}
-              description: "The items, by item number."
+              description: "The items as they stand, by item number: an item a revision removed is not among them, and its revision keeps what it was (`listQuotationRevisions`)."
               readOnly: true
       examples:
         - id: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d71"
@@ -69711,6 +70214,7 @@ components:
           currency: CAD
           net_amount: {amount: "1500.00", currency: CAD}
           status: open
+          revision: 1
           items:
             - item_no: 1
               item_key: BRACKET-M8
@@ -69735,12 +70239,126 @@ components:
           items: {$ref: "#/components/schemas/Quotation"}
           description: The quotations on this page.
         next_page_token: {type: string, maxLength: 2048, description: "Opaque cursor for the next page; absent on the last page."}
+    QuotationChangeRequest:
+      type: object
+      description: "What a revision of a quotation changes (`changeQuotation`, T78a2): items' quantities, items added and removed, and the validity; what is absent stays."
+      additionalProperties: false
+      properties:
+        reason: {type: string, minLength: 1, maxLength: 500, description: "Why the quotation is revised; kept with the revision."}
+        valid_until: {type: string, format: date, description: "The last day the customer may accept the quotation, on the company's date; not before today (422 `sales.invalid_validity`). Absent: it stays."}
+        items:
+          type: array
+          minItems: 1
+          maxItems: 999
+          items: {$ref: "#/components/schemas/QuotationItemChange"}
+          description: "The items whose quantity changes, each named by its number, once."
+        new_items:
+          type: array
+          minItems: 1
+          maxItems: 999
+          items: {$ref: "#/components/schemas/SalesItemCreate"}
+          description: "The items added, each checked and priced as a new quotation's item is (`createQuotation`), on the quotation's date, and numbered in this order after the quotation's highest item, removed ones included; refusals name `new_items[i]`. A quotation numbers at most 999 items (422 `sales.too_many_items`)."
+        removed_items:
+          type: array
+          minItems: 1
+          maxItems: 999
+          uniqueItems: true
+          items: {type: integer, format: int32, minimum: 1}
+          description: "The items removed, by number: each an item of the quotation (422 `sales.unknown_quotation_item` naming `removed_items[i]`) not also in `items` (422 `sales.item_repeated`). A removed item leaves the quotation's items and its net value; the revision keeps what it was. The quotation keeps at least one item (422 `sales.items_required`: decline it instead)."
+    QuotationItemChange:
+      type: object
+      description: "A change of one item of a quotation: its new quantity."
+      required: [item_no, quantity]
+      additionalProperties: false
+      properties:
+        item_no: {type: integer, format: int32, minimum: 1, description: "The quotation's item that changes."}
+        quantity: {$ref: "#/components/schemas/Quantity", description: "The new quantity, more than zero, in the item's own unit. An item of a material keeps its material, whatever its status since, and its new quantity converts to the material's base unit exactly (422 `sales.invalid_material_quantity` naming `items[i].quantity.unit`)."}
+    QuotationRevision:
+      type: object
+      description: "A revision of a quotation (ADR-0067, As built T78a2), as it was made: never altered."
+      required: [id, revision, quotation_id, version, net_amount_before, net_amount_after, valid_until_before, valid_until_after, items, created_at, created_by, created_by_name]
+      properties:
+        id: {type: string, format: uuid, description: "The revision's id.", readOnly: true}
+        revision: {type: integer, format: int32, minimum: 2, description: "The revision's number within the quotation, from 2: the quotation as made is revision 1.", readOnly: true}
+        quotation_id: {type: string, format: uuid, description: "The quotation revised.", readOnly: true}
+        version: {type: integer, format: int32, description: "The quotation's version after the revision.", readOnly: true}
+        reason: {type: string, description: "Why the quotation was revised; absent when none was given.", readOnly: true}
+        net_amount_before: {$ref: "#/components/schemas/Money", description: "The quotation's net value before the revision."}
+        net_amount_after: {$ref: "#/components/schemas/Money", description: "The quotation's net value after it."}
+        valid_until_before: {type: string, format: date, description: "The last day the customer could accept it before the revision.", readOnly: true}
+        valid_until_after: {type: string, format: date, description: "The last day the customer may accept it after the revision.", readOnly: true}
+        items:
+          type: array
+          items: {$ref: "#/components/schemas/QuotationRevisionItem"}
+          description: "The items the revision changed, added or removed, by item number; none when it changed the validity alone."
+          readOnly: true
+        created_at: {type: string, format: date-time, description: "When the revision was made.", readOnly: true}
+        created_by: {type: string, format: uuid, description: "Who made it (`GET /v1/principals/{id}`).", readOnly: true}
+        created_by_name: {type: string, description: "The name of who made it, as it was when they made it.", readOnly: true}
+      examples:
+        - id: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d93"
+          revision: 2
+          quotation_id: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d71"
+          version: 2
+          reason: The customer asks for 150 brackets and a week more to decide.
+          net_amount_before: {amount: "1500.00", currency: CAD}
+          net_amount_after: {amount: "1875.00", currency: CAD}
+          valid_until_before: "2026-12-18"
+          valid_until_after: "2026-12-25"
+          items:
+            - item_no: 1
+              description: Machined bracket M8
+              item_key: BRACKET-M8
+              change: changed
+              quantity_before: {value: "120", unit: EA}
+              quantity_after: {value: "150", unit: EA}
+              unit_price_before: {amount: "12.50", currency: CAD}
+              unit_price_after: {amount: "12.50", currency: CAD}
+              price_unit_before: 1
+              price_unit_after: 1
+              net_amount_before: {amount: "1500.00", currency: CAD}
+              net_amount_after: {amount: "1875.00", currency: CAD}
+          created_at: "2026-11-19T11:00:00Z"
+          created_by: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d08"
+          created_by_name: Sally Sales
+    QuotationRevisionItem:
+      type: object
+      description: "An item a revision changed, with what it names (its description, item key and material, so that a removed item, which the quotation no longer lists, is known) and its quantity, unit price, price unit and net value before and after. An item added had nothing before it (a quantity and a net value of zero), a removed one has nothing after it."
+      required: [item_no, description, change, quantity_before, quantity_after, unit_price_before, unit_price_after, price_unit_before, price_unit_after, net_amount_before, net_amount_after]
+      properties:
+        item_no: {type: integer, format: int32, minimum: 1, description: "The quotation's item.", readOnly: true}
+        description: {type: string, description: "What the item sells, as it described it.", readOnly: true}
+        item_key: {type: string, description: "Its item key; absent when it has none.", readOnly: true}
+        material_id: {type: string, format: uuid, description: "The material it sells (`GET /v1/materials/{id}`); absent for an item without one.", readOnly: true}
+        change:
+          type: string
+          x-extensible-enum: [changed, added, removed]
+          description: "What the revision did to the item: `changed` its quantity (and so perhaps its price), `added` it or `removed` it. Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1."
+          readOnly: true
+        quantity_before: {$ref: "#/components/schemas/Quantity", description: "Its quantity before."}
+        quantity_after: {$ref: "#/components/schemas/Quantity", description: "Its quantity after."}
+        unit_price_before: {$ref: "#/components/schemas/Money", description: "Its unit price before."}
+        unit_price_after: {$ref: "#/components/schemas/Money", description: "Its unit price after."}
+        price_unit_before: {type: integer, format: int32, minimum: 1, description: "Its price unit before.", readOnly: true}
+        price_unit_after: {type: integer, format: int32, minimum: 1, description: "Its price unit after.", readOnly: true}
+        net_amount_before: {$ref: "#/components/schemas/Money", description: "Its net value before."}
+        net_amount_after: {$ref: "#/components/schemas/Money", description: "Its net value after."}
+    QuotationRevisionPage:
+      type: object
+      description: One page of a quotation's revisions.
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: {$ref: "#/components/schemas/QuotationRevision"}
+          description: The revisions on this page.
+        next_page_token: {type: string, maxLength: 2048, description: "Opaque cursor for the next page; absent on the last page."}
     SalesOrderCreate:
       type: object
       description: "Create a sales order: from an accepted quotation (`quotation_id` alone, with `payment_term_code` if wanted), or directly (`legal_entity_id`, `customer_id`, `currency` and `items`). It is created `draft`, dated the company's date today."
       additionalProperties: false
       properties:
-        quotation_id: {type: string, format: uuid, description: "The accepted quotation the order is created from: its company, customer, currency and items are copied. Absent: the order is created directly."}
+        quotation_id: {type: string, format: uuid, description: "The accepted quotation the order is created from: its company, customer, currency and items are copied, the items as they stand after its last revision (`changeQuotation`), numbered from 1 in their order. Absent: the order is created directly."}
         legal_entity_id: {type: string, format: uuid, description: "The company that takes the order: a legal entity the caller may act in. Required without `quotation_id`, refused with it."}
         customer_id: {type: string, format: uuid, description: "The customer: an active business partner with the customer role and data in the company. Required without `quotation_id`, refused with it."}
         currency: {type: string, pattern: "^[A-Z]{3}$", description: "The order's currency (ISO 4217), every item's. Required without `quotation_id`, refused with it."}
@@ -69781,10 +70399,23 @@ components:
             billed_quantity: {$ref: "#/components/schemas/Quantity", description: "The quantity billed so far by the order's billing documents (`createBillingDocument`), in the item's unit; at most `delivered_quantity`."}
             returned_quantity: {$ref: "#/components/schemas/Quantity", description: "The quantity the returns orders for the order's billing documents take (`createReturnsOrder`), drafts included, in the item's unit; at most `billed_quantity`."}
             removed_in_change: {type: integer, format: int32, minimum: 1, description: "The change that removed the item (`changeSalesOrder`, T78e; `listSalesOrderChanges`): it keeps its values, is not in the order's net value and is not delivered or billed. Absent while the item stands.", readOnly: true}
-            rejected_in_change: {type: integer, format: int32, minimum: 1, description: "The change that rejected the item's undelivered rest (`changeSalesOrder`'s `rejected_items`, T78f; `listSalesOrderChanges`, which keeps its quantity and net value before): its `quantity` is then what was delivered of it, its `net_amount` the value of that, and it changes no more. Absent while nothing of it is rejected.", readOnly: true}
+            rejected_in_change: {type: integer, format: int32, minimum: 1, description: "The change that rejected the item's undelivered rest (`changeSalesOrder`'s `rejected_items`, T78f; `listSalesOrderChanges`, which keeps its quantity and net value before): its `quantity` is then what was delivered of it, its `net_amount` the value of that, and it changes no more while the rejection stands. Kept when the rejection is withdrawn (`rejection_withdrawn_in_change`, T78g): the item then has its quantity and net value of before again. Absent while nothing of it is rejected.", readOnly: true}
             rejected_quantity: {$ref: "#/components/schemas/Quantity", description: "The undelivered rest the rejection took off the item (T78f), in its unit: what was ordered is `quantity` and this together. Absent while nothing of it is rejected."}
             rejection_reason_code: {type: string, description: "The code of the reason its rest was rejected for (T78f), one of the configuration's `sales.rejection_reasons`. Absent while nothing of it is rejected.", readOnly: true}
             rejection_reason: {type: string, description: "That reason's description as the configuration gave it when the rest was rejected. Absent while nothing of it is rejected.", readOnly: true}
+            rejection_withdrawn_in_change: {type: integer, format: int32, minimum: 1, description: "The change that withdrew the rejection of the item's rest (`withdrawSalesOrderItemRejection`, T78g; `listSalesOrderChanges`): the item took back the quantity and the net value it had before the rejection, which stays shown (`rejected_in_change` and the fields beside it) as it was made, and it is changed as any other item since. Absent while no rejection of it is withdrawn.", readOnly: true}
+            rejection_withdrawn_by: {type: string, format: uuid, description: "Who withdrew the rejection (`GET /v1/principals/{id}`), as `created_by` names one; absent with `rejection_withdrawn_in_change`.", readOnly: true}
+            rejection_withdrawn_by_name: {type: string, description: "The name of who withdrew the rejection, as it was when they withdrew it; absent with `rejection_withdrawn_in_change`.", readOnly: true}
+            rejection_withdrawn_at: {type: string, format: date-time, description: "When the rejection was withdrawn; absent with `rejection_withdrawn_in_change`.", readOnly: true}
+            rejection_withdrawal_reason: {type: string, description: "Why the rejection was withdrawn, as given; absent with `rejection_withdrawn_in_change`.", readOnly: true}
+    SalesOrderRejectionWithdrawal:
+      type: object
+      description: "The item of a sales order whose rejection is withdrawn (`withdrawSalesOrderItemRejection`, T78g), and why."
+      additionalProperties: false
+      required: [item_no, reason]
+      properties:
+        item_no: {type: integer, format: int32, minimum: 1, description: "The order's item whose undelivered rest is rejected (`rejected_in_change`)."}
+        reason: {type: string, minLength: 1, maxLength: 500, description: "Why the rejection is withdrawn; kept with the change and on the item (`rejection_withdrawal_reason`). Not white space alone (422 `request.validation_failed`)."}
     SalesOrderChangeRequest:
       type: object
       description: "What a change of a sales order changes (`changeSalesOrder`): items' quantities and unit prices, the requested delivery date, and from T78e items added and removed and the payment term; what is absent stays."
@@ -69899,8 +70530,8 @@ components:
         item_no: {type: integer, format: int32, minimum: 1, description: "The order's item.", readOnly: true}
         change:
           type: string
-          x-extensible-enum: [changed, added, removed, rejected]
-          description: "What the change did to the item: `changed` its quantity or price, `added` it or `removed` it (T78e), or `rejected` its undelivered rest (T78f: its quantity after is what was delivered, its net value after the value of that). Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1."
+          x-extensible-enum: [changed, added, removed, rejected, rejection_withdrawn]
+          description: "What the change did to the item: `changed` its quantity or price, `added` it or `removed` it (T78e), `rejected` its undelivered rest (T78f: its quantity after is what was delivered, its net value after the value of that), or `rejection_withdrawn`: withdrew that rejection (T78g, `withdrawSalesOrderItemRejection`: its quantity and net value after are the rejection's before). Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1."
           readOnly: true
         quantity_before: {$ref: "#/components/schemas/Quantity", description: "Its quantity before."}
         quantity_after: {$ref: "#/components/schemas/Quantity", description: "Its quantity after."}
@@ -70042,7 +70673,7 @@ components:
               description: "The items, by item number."
               readOnly: true
             capture: {$ref: "#/components/schemas/SalesOrderCaptured"}
-            complete: {type: boolean, description: "Whether the order is complete (T78f; SAP's overall status completed, from memory): `confirmed`, and each item that stands (not removed) delivered as far as it is ordered, its undelivered rest rejected (`rejected_in_change`) or none; nothing more is delivered of it then, and what is left to bill is what is delivered and not yet billed. False for a draft and a cancelled order.", readOnly: true}
+            complete: {type: boolean, description: "Whether the order is complete (T78f; SAP's overall status completed, from memory): `confirmed`, and each item that stands (not removed) delivered as far as it is ordered, its undelivered rest rejected (`rejected_in_change`, the rejection not withdrawn: `rejection_withdrawn_in_change`) or none; nothing more is delivered of it then, and what is left to bill is what is delivered and not yet billed. False for a draft and a cancelled order.", readOnly: true}
       examples:
         - id: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d81"
           version: 1
@@ -72302,6 +72933,13 @@ components:
           items: {$ref: "#/components/schemas/PhysicalInventoryEarlierCount"}
           description: "The item's earlier counts, each sent for a recount, in the order they were counted (by `count_no`), before its latest; empty when it was never recounted (S2d2)."
           readOnly: true
+        recount_document_id: {type: string, format: uuid, description: "The count document the item was handed to for a recount (S2d5, `createPhysicalInventoryRecountDocument`; `GET /v1/physical-inventory-documents/{id}`): the item keeps its count here, is closed here and posts nothing here; its outcome is that document's. Absent when it was not handed over.", readOnly: true}
+        recount_document_number: {type: string, description: "That document's number; absent with it.", readOnly: true}
+        recount_document_status:
+          type: string
+          x-extensible-enum: [counting, counted, pending_approval, posted, rejected, withdrawn]
+          description: "That document's status as it is now: `posted` when it posted the item's difference, `rejected` or `withdrawn` when it posted nothing; absent with it. Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1."
+          readOnly: true
     PhysicalInventoryEarlierCount:
       type: object
       description: "An earlier count of a count document's item, sent for a recount (S2d2; SAP MI11, from memory): kept as it was counted, never posted."
@@ -72382,6 +73020,8 @@ components:
               readOnly: true
             workflow_request_id: {type: string, format: uuid, description: "The approval request (`GET /v1/approval-requests/{id}`) of differences above the company's tolerance (S2d); absent when none was asked.", readOnly: true}
             difference_value: {$ref: "#/components/schemas/Money", description: "The value of the differences, gains and losses alike, the approval was asked for; absent with it.", readOnly: true}
+            recount_of_id: {type: string, format: uuid, description: "The count document whose items this one recounts (S2d5, `createPhysicalInventoryRecountDocument`; `GET /v1/physical-inventory-documents/{id}`), which names this one on each item handed to it; absent for a document that recounts none.", readOnly: true}
+            recount_of_number: {type: string, description: "That document's number; absent with it.", readOnly: true}
             items:
               type: array
               items: {$ref: "#/components/schemas/PhysicalInventoryItem"}
@@ -72999,7 +73639,7 @@ components:
           readOnly: true
     OutboundDelivery:
       type: object
-      description: "An outbound delivery (SAP LIKP with its LIPS items): what of a sales order ships from a plant's storage location, its picking and its goods issue. Never deleted; it changes only until its goods issue is posted or it is closed short (S2b6), but for its shipment (S2r), recorded once, also after the goods issue, and for the goods issue's reversal (S2b3), once, and for its partial goods issues' reversals (S2b5), and for its proof of delivery (S2a2), confirmed and corrected after the goods issue, which then reverses no more."
+      description: "An outbound delivery (SAP LIKP with its LIPS items): what of a sales order ships from a plant's storage location, its picking and its goods issue. Never deleted; it changes only until its goods issue is posted, it is closed short (S2b6) or it is cancelled (S2b7), but for its shipment (S2r), recorded once, also after the goods issue, and for the goods issue's reversal (S2b3), once, and for its partial goods issues' reversals (S2b5), and for its proof of delivery (S2a2), confirmed and corrected after the goods issue, which then reverses no more."
       required: [id, number, legal_entity_id, company_code, fiscal_year, sales_order_id, sales_order_number, customer_id, customer_number, customer_name, plant_id, plant_code, plant_name, storage_location_id, storage_location_code, storage_location_name, status, picking_status, items, version, created_at, created_by, updated_at, updated_by]
       properties:
         id: {type: string, format: uuid, readOnly: true, description: "The delivery's id."}
@@ -73026,6 +73666,8 @@ components:
         reversal_material_document_id: {type: string, format: uuid, description: "The reversal's material document (602, `GET /v1/material-documents/{id}`), naming the goods issue's as its `reversal_of_id`, whose `journal_entry_id` took the cost of goods sold back; absent with the date.", readOnly: true}
         reversal_material_document_number: {type: string, description: "That document's number; absent with it.", readOnly: true}
         closed_short_date: {type: string, format: date, description: "The company's date it was closed short on (S2b6, `closeOutboundDeliveryShort`): its partial goods issues issued part of it, it issues nothing more and what it held is open on the order again; absent while it is not.", readOnly: true}
+        cancelled_date: {type: string, format: date, description: "The company's date it was cancelled on (S2b7, `cancelOutboundDelivery`): nothing of it stood issued, what it held is open on the order again and nothing was posted; absent while it is not.", readOnly: true}
+        cancellation_reason: {type: string, description: "Why it was cancelled, as the person who cancelled it gave it (S2b7); absent with `cancelled_date`.", readOnly: true}
         partial_goods_issues:
           type: array
           items: {$ref: "#/components/schemas/OutboundDeliveryPartialIssue"}
@@ -73036,8 +73678,8 @@ components:
         proof_of_delivery: {$ref: "#/components/schemas/OutboundDeliveryProofOfDelivery", description: "The customer's receipt of it as confirmed (S2a2, `confirmOutboundDeliveryProofOfDelivery`), its latest correction's; absent until confirmed. Nothing is posted by it.", readOnly: true}
         status:
           type: string
-          x-extensible-enum: [created, goods_issued, goods_issue_reversed, closed_short]
-          description: "`created` until its goods issue is posted, then `goods_issued`, and `goods_issue_reversed` once its goods issue is reversed (S2b3); `closed_short` once it is closed at what its partial goods issues issued (S2b6, `closeOutboundDeliveryShort`). Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1."
+          x-extensible-enum: [created, goods_issued, goods_issue_reversed, closed_short, cancelled]
+          description: "`created` until its goods issue is posted, then `goods_issued`, and `goods_issue_reversed` once its goods issue is reversed (S2b3); `closed_short` once it is closed at what its partial goods issues issued (S2b6, `closeOutboundDeliveryShort`); `cancelled` once it is cancelled with nothing of it issued (S2b7, `cancelOutboundDelivery`). Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1."
           readOnly: true
         picking_status:
           type: string
@@ -73757,7 +74399,7 @@ components:
     BatchStock:
       type: object
       description: "The stock of a batch at a storage location of a plant (SAP MCHB), in its material's base unit, by stock type (S1c3): unrestricted, in quality inspection and blocked."
-      required: [material_id, material_number, material_description, batch_id, batch_number, manufacture_date, plant_id, plant_code, plant_name, storage_location_id, storage_location_code, storage_location_name, legal_entity_id, company_code, quantity, quality_inspection_quantity, blocked_quantity]
+      required: [material_id, material_number, material_description, batch_id, batch_number, manufacture_date, plant_id, plant_code, plant_name, storage_location_id, storage_location_code, storage_location_name, legal_entity_id, company_code, quantity, quality_inspection_quantity, blocked_quantity, in_transit]
       properties:
         material_id: {type: string, format: uuid, description: "The material (`GET /v1/materials/{id}`).", readOnly: true}
         material_number: {type: string, description: "The material's number.", readOnly: true}
@@ -73777,6 +74419,7 @@ components:
         quantity: {$ref: "#/components/schemas/Quantity", description: "The batch's unrestricted-use stock there, in the material's base unit.", readOnly: true}
         quality_inspection_quantity: {$ref: "#/components/schemas/Quantity", description: "The batch's stock in quality inspection there (S1c3), in the material's base unit; `0` when none.", readOnly: true}
         blocked_quantity: {$ref: "#/components/schemas/Quantity", description: "The batch's blocked stock there (S1c3), in the material's base unit; `0` when none.", readOnly: true}
+        in_transit: {type: boolean, description: "Whether it is the batch's stock in transit to the plant and storage location by a stock transport order (ADR-0082 As built S2f4), unrestricted alone, rather than held there.", readOnly: true}
     BatchStockPage:
       type: object
       description: One page of stock by batch.

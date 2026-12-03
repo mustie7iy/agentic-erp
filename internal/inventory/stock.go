@@ -197,10 +197,7 @@ func lockRows(ctx context.Context, tx pgx.Tx, p reqctx.Principal, company uuid.U
 // location, the stock type and both quantities.
 func (r refs) shortage(k typedKey, have, move *big.Rat) error {
 	m := r.materials[k.material]
-	takes, where := new(big.Rat).Neg(move), stockTypeName(k.stockType)+" at "+r.where(k.stockKey)
-	if k.transit { // stock in transit has no stock type
-		where = r.where(k.stockKey)
-	}
+	takes, where := new(big.Rat).Neg(move), heldAt(k.stockType, k.stockKey, r)
 	return problem.Conflict("inventory.insufficient_stock", fmt.Sprintf("Material %s %s has %s %s %s when the document's line takes %s, "+
 		"more than that.",
 		m.Number, m.Description, money.PlainQuantity(have), m.BaseUnit, where, money.PlainQuantity(takes)))

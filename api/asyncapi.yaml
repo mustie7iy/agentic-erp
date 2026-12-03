@@ -4800,12 +4800,14 @@ components:
       name: QuotationChanged
       x-webhook: true
       title: Quotation changed
-      summary: A quotation was created, accepted or rejected.
+      summary: A quotation was created, revised, accepted or rejected.
       description: |
         Emitted at each change of a quotation's status (ADR-0067 §6, T78a):
         when it is created (`open`, status_before null) and when the
         customer's answer is recorded (`accepted` or `rejected`,
-        status_before `open`). It carries the quotation's net value, not
+        status_before `open`); and from T78a2 at each revision of an open
+        quotation (`changeQuotation`: `open`, status_before `open`, with
+        its new `revision`, net value and validity). It carries the quotation's net value, not
         its items, and names the customer by id and number, never by name.
         `GET /v1/quotations/{id}` returns the quotation at `version` or
         later. Subject is the quotation id.
@@ -4823,6 +4825,9 @@ components:
         - name: accepted
           headers: {specversion: '1.0', id: 0192a000-0000-7000-8000-e00000001002, source: /erp/eu-1/sales, type: com.example.erp.sales.quotation_changed.v1, subject: 0192a000-0000-7000-8000-000000001011, time: '2026-11-19T09:00:00Z', datacontenttype: application/json, tenantid: 0192a000-0000-7000-8000-000000000001, actorid: 0192a000-0000-7000-8000-000000000101}
           payload: {quotation_id: 0192a000-0000-7000-8000-000000001011, document_number: QT100001, legal_entity_id: 0192a000-0000-7000-8000-000000000201, legal_entity_code: '3000', customer_id: 0192a000-0000-7000-8000-000000000f21, customer_number: BP100042, quotation_date: '2026-11-18', valid_until: '2026-12-18', net_amount: {amount: '1500.00', currency: CAD}, status: accepted, status_before: open, version: 2}
+        - name: revised
+          headers: {specversion: '1.0', id: 0192a000-0000-7000-8000-e00000001003, source: /erp/eu-1/sales, type: com.example.erp.sales.quotation_changed.v1, subject: 0192a000-0000-7000-8000-000000001012, time: '2026-11-19T10:00:00Z', datacontenttype: application/json, tenantid: 0192a000-0000-7000-8000-000000000001, actorid: 0192a000-0000-7000-8000-000000000101}
+          payload: {quotation_id: 0192a000-0000-7000-8000-000000001012, document_number: QT100002, legal_entity_id: 0192a000-0000-7000-8000-000000000201, legal_entity_code: '3000', customer_id: 0192a000-0000-7000-8000-000000000f21, customer_number: BP100042, quotation_date: '2026-11-18', valid_until: '2026-12-25', net_amount: {amount: '1875.00', currency: CAD}, status: open, status_before: open, version: 2, revision: 2}
     SalesOrderChanged:
       name: SalesOrderChanged
       x-webhook: true
@@ -5402,7 +5407,11 @@ components:
         set aside, by its number among the item's counts, as it was
         counted and by whom (a person's id, never a name) and the reason
         it named for its difference, if any (S2d3). The item's next
-        count is `count_no` + 1. Nothing is posted: the stock moves only by
+        count is `count_no` + 1. Also emitted when the items are handed
+        to a new count document linked to this one (S2d5), which the
+        event then names (`recount_document_id`): the items are counted
+        again there from its first count, and the count each names is
+        the one this document keeps. Nothing is posted: the stock moves only by
         the material documents its differences post, which publish
         MaterialDocumentPosted. `GET /v1/physical-inventory-documents/{id}`
         returns the document at `version` or later. Not offered to
@@ -6682,6 +6691,7 @@ components:
         status: {type: string, description: "The quotation's status after the change. Open enum: open, accepted, rejected."}
         status_before: {type: [string, 'null'], description: 'Its status before; null when it was created.'}
         version: {type: integer, description: "The quotation's version after the change."}
+        revision: {type: integer, description: "The quotation's revision after the change: 1 as made, then the number of its latest revision (`changeQuotation`, T78a2); not among the required fields, since a field added to a published event is not required of it (ADR-0041)."}
     SalesOrderChangedV1:
       type: object
       required: [sales_order_id, document_number, legal_entity_id, legal_entity_code, customer_id, customer_number, quotation_id, order_date, payment_term_code, net_amount, status, status_before, version]
@@ -7199,7 +7209,7 @@ components:
         plant_code: {type: string, description: "The plant's code."}
         storage_location_id: {$ref: '#/components/schemas/Uuid', description: 'The storage location it ships from: `tenancy.org_unit.id`.'}
         storage_location_code: {type: string, description: "The storage location's code."}
-        status: {type: string, description: 'Open enum: created, goods_issued, goods_issue_reversed, closed_short.'}
+        status: {type: string, description: 'Open enum: created, goods_issued, goods_issue_reversed, closed_short, cancelled.'}
         picking_status: {type: string, description: 'Open enum: not_picked, partly_picked, picked.'}
         goods_issue_date:
           description: "The company's date its goods issue was posted on; null before."
@@ -7311,6 +7321,14 @@ components:
           oneOf:
             - $ref: '#/components/schemas/Date'
             - type: 'null'
+        cancelled_date:
+          description: "The company's date it was cancelled on (S2b7; ADR-0083 As built S2b7): nothing of it stood issued and what it held is open on the order again; null while it is not. Not required (ADR-0041)."
+          oneOf:
+            - $ref: '#/components/schemas/Date'
+            - type: 'null'
+        cancellation_reason:
+          description: "Why it was cancelled, as the person who cancelled it gave it (S2b7); null with `cancelled_date`. Not required (ADR-0041)."
+          type: [string, 'null']
         goods_issue_reversal:
           description: "Once its goods issue is reversed (S2b3; ADR-0083 As built S2b3): the company's `date` it was reversed on and the reversal's material document (602) by `material_document_id` and `material_document_number`; null before. Not required (ADR-0041)."
           oneOf:
@@ -7401,6 +7419,8 @@ components:
               counted_by: {$ref: '#/components/schemas/Uuid', description: 'Who entered it: `identity.principal.id`.'}
               reason_code: {type: string, description: "The reason it named for its difference from the book (S2d3), a code of the configuration's reasons of movement type 701 or 702 (`inventory.movement_types[].reasons`); absent when it named none."}
         version: {type: integer, description: "The count document's version after it."}
+        recount_document_id: {$ref: '#/components/schemas/Uuid', description: "When the items are recounted by a new document linked to this one (S2d5): that document, which counts them again from count 1, while this one keeps their counts (`count_no` is then the count kept, not set aside). Absent for a recount on the same document. Not among the required fields (ADR-0041)."}
+        recount_document_number: {type: string, description: "That document's number; absent with it."}
     RevenueContractChangedV1:
       type: object
       required: [revenue_contract_id, sales_order_id, sales_order_number, legal_entity_id, legal_entity_code, customer_id, customer_number, transaction_price, obligation_count, status, status_before, version]
@@ -8995,7 +9015,7 @@ components:
         supplier_number: {type: string, description: "The supplier's business partner number."}
         item_key: {type: string, description: "The item's key, the supplier's once among the company's active items."}
         unit: {type: string, description: Unit of measure code the item is ordered in.}
-        unit_price: {$ref: '#/components/schemas/Money', description: 'The price per `price_unit`.'}
+        unit_price: {$ref: '#/components/schemas/Money', description: 'The price per `price_unit`, valid on `price_date` (T84e: the one of `prices` that covers that day; the only price before T84e).'}
         price_unit: {type: integer, description: Quantity the unit price refers to.}
         contract_id: {$ref: '#/components/schemas/NullableUuid', description: 'The contract whose item prices an order of the item; null when it names none.'}
         contract_item_no: {type: [integer, 'null'], description: 'The item of that contract; null when it names none.'}
@@ -9003,6 +9023,17 @@ components:
         status_before: {type: [string, 'null'], description: 'Its status before; null when it was loaded.'}
         version: {type: integer, description: "The item's version after the change."}
         material_id: {$ref: '#/components/schemas/NullableUuid', description: "The material the item is of (S1f2), whose number is `item_key`; null for an item known by its key alone. Added within v1 (S1f2); consumers ignore it if absent."}
+        price_date: {$ref: '#/components/schemas/Date', description: "The company's day of the change, which `unit_price` is valid on. Added within v1 (T84e); consumers ignore it if absent."}
+        prices:
+          type: array
+          description: "The item's prices over time (T84e), in the order they are valid in: each from `valid_from` (null for the price the item was loaded with, valid since it was loaded) to `valid_to`, its last day (null for the last, open-ended), per `price_unit`. A change that adds a price is published with `status_before` its unchanged status. Added within v1 (T84e); consumers ignore it if absent."
+          items:
+            type: object
+            required: [valid_from, valid_to, unit_price]
+            properties:
+              valid_from: {$ref: '#/components/schemas/NullableDate'}
+              valid_to: {$ref: '#/components/schemas/NullableDate'}
+              unit_price: {$ref: '#/components/schemas/Money'}
     ContractCancelledV1:
       type: object
       required: ["contract_id", "document_number", "legal_entity_id", "supplier_id", "previous_status", "status"]

@@ -8472,11 +8472,14 @@ step_rfq_award() {
 # raises a requisition from the chair with a quantity: its description,
 # unit, price and supplier are the catalog's, and it is submitted and
 # approved as any other. Read back, its item is sent again as it was
-# read, at the catalog's price; another price is refused (T84d).
+# read, at the catalog's price; another price is refused (T84d). Priya
+# adds the chair's price from tomorrow (T84e): today's price stays, the
+# item shows both periods, a second price from the same day is refused,
+# and Ben's requisition of today takes today's price.
 step_catalog() {
-  heading "Step 61 — Catalog items: two items of a supplier loaded into the company's catalog and found by a search on a word of their description; a retired item is no longer found; a requisition from a catalog item takes its price and supplier"
+  heading "Step 61 — Catalog items: two items of a supplier loaded into the company's catalog and found by a search on a word of their description; a retired item is no longer found; a later price added from tomorrow; a requisition from a catalog item takes its price of the day and supplier"
   as priya
-  local chair desk arm req request expense read tag
+  local chair desk arm req request expense read tag today tomorrow
   say "Priya loads Tyrell's items into Maple's catalog, one at a time: an item key, a description, a unit and one"
   say "price each (ADR-0071). The supplier must be one Maple can order from, as a purchase order's must be."
   api 201 '"catalog item \(.item_key) of \(.supplier_number) \(.supplier_name): \(.description), \(.unit_price.amount) \(.unit_price.currency) per \(.price_unit) \(.unit), \(.status)"' createCatalogItem \
@@ -8497,6 +8500,21 @@ step_catalog() {
   api 200 '"catalog item \(.item_key): \(.status), version \(.version)"' retireCatalogItem -p "id=$arm" -if-match "$ETAG"
   expect "the arm's status" "$(field .status)" retired
   refused 409 procurement.invalid_status retireCatalogItem -p "id=$arm" -if-match "$ETAG"
+  today=$(company_day)
+  tomorrow=$(date_add "$today" 1)
+  say "Tyrell raises the chair's price from tomorrow, $tomorrow. Priya adds the new price with its first day, at the"
+  say "version she read (T84e). Today's price, the one a requisition raised today takes, stays as it was; the item"
+  say "shows its prices over time, the price it was loaded with ending today:"
+  QUIET=1 api 200 '' getCatalogItem -p "id=$chair"
+  api 201 '"catalog item \(.item_key): \(.unit_price.amount) \(.unit_price.currency) on \(.price_date), version \(.version)", (.prices[] | "  from \(.valid_from // "its loading") to \(.valid_to // "further notice"): \(.unit_price.amount) \(.unit_price.currency)")' \
+    addCatalogItemPrice -p "id=$chair" -if-match "$ETAG" -body "{\"valid_from\": \"$tomorrow\", \"unit_price\": {\"amount\": \"480.00\", \"currency\": \"CAD\"}}"
+  expect "the chair's price today" "$(field '"\(.unit_price.amount) \(.unit_price.currency)"')" "450.00 CAD"
+  expect_today "the day it is valid on, Maple's today" "$(field .price_date)" "$today"
+  expect "the chair's prices" "$(field '[.prices[] | "\(.valid_from // "-")..\(.valid_to // "-") \(.unit_price.amount)"] | join(", ")')" \
+    "-..$today 450.00, $tomorrow..- 480.00"
+  say "A second price from the same day is refused: a new price follows the last one, and prices never overlap."
+  refused 409 procurement.catalog_price_overlap addCatalogItemPrice -p "id=$chair" -if-match "$ETAG" \
+    -body "{\"valid_from\": \"$tomorrow\", \"unit_price\": {\"amount\": \"470.00\", \"currency\": \"CAD\"}}"
   as ben
   say "Ben needs furniture for a new colleague. He searches Maple's catalog for a word, whatever its case; the"
   say "search reads item keys and descriptions and returns active items, each with its supplier's number and name:"
@@ -8512,7 +8530,8 @@ step_catalog() {
   accounts
   expense=$(account 6000)
   say "Ben asks for two of the chairs. He names the catalog item, a quantity and the account to charge; the"
-  say "description, the unit, the price and the supplier are the catalog's (ADR-0071 §6, T84b):"
+  say "description, the unit, the price and the supplier are the catalog's (ADR-0071 §6, T84b), the price the one"
+  say "valid on the requisition's date, today's 450.00 and not tomorrow's 480.00 (T84e):"
   api 201 '"requisition \(.document_number): \(.status), \(.total_amount.amount) \(.total_amount.currency)", (.items[] | "  item \(.item_no): \(.quantity.value) \(.quantity.unit) of \(.item_key) \(.description) at \(.unit_price.amount) \(.unit_price.currency)")' createRequisition \
     -body "{\"legal_entity_id\": \"$LE\", \"currency\": \"CAD\", \"items\": [{\"catalog_item_id\": \"$chair\", \"quantity\": {\"value\": \"2\", \"unit\": \"EA\"}, \"account_id\": \"$expense\"}]}"
   req=$(field .id)
@@ -8557,11 +8576,14 @@ step_catalog() {
 # representative, makes a quotation to the customer of step_customer,
 # valid for thirty days, and reads it back with each item's value and its
 # net value; an input tax code and an unknown unit are refused naming the
-# item's own field; she records that Northwind accepted it, once. Nothing
-# is posted. QUOTATION is the accepted quotation for later steps.
+# item's own field; she records that Northwind accepted it, once. T78a2
+# (ADR-0067, As built T78a2): she revises a second, open quotation, an
+# item's quantity and its validity, kept as revision 2 with its values
+# before and after; the accepted quotation is not revised. Nothing is
+# posted. QUOTATION is the accepted quotation for later steps.
 step_quotation() {
-  heading "Step 62 — Quotations: a quotation to a customer created with its items priced net of tax, read back with its net value; the customer's acceptance recorded once; nothing posted"
-  local customer=$CUSTOMER sales until before item1 item2 quotation number open
+  heading "Step 62 — Quotations: a quotation to a customer created with its items priced net of tax, read back with its net value; the customer's acceptance recorded once; an open quotation revised, revision 2 kept with before and after; nothing posted"
+  local customer=$CUSTOMER sales until before item1 item2 quotation number open second later
   as ada
   say "Ada adds Sally, the sales representative, to the team:"
   person sally "Sally Sales" finance_staff
@@ -8609,6 +8631,29 @@ step_quotation() {
   refused 409 sales.invalid_status declineQuotation -p "id=$quotation" -if-match "$ETAG"
   QUIET=1 api 200 '' listQuotations -p "customer_id=$customer" -p status=accepted
   expect "the customer's accepted quotations" "$(field '[.items[].document_number] | join(" ")')" "$number"
+  say "Northwind asks for a second price, for 40 brackets more, and before answering asks for 60 and a week more"
+  say "to decide. Sally revises the open quotation at the version she read (T78a2): the item is priced again on the"
+  say "quotation's own date, and the revision is kept as revision 2 with what it changed, before and after."
+  api 201 '"quotation \(.document_number): \(.status), revision \(.revision), valid until \(.valid_until), net \(.net_amount.amount) \(.net_amount.currency)"' \
+    createQuotation -body "{\"legal_entity_id\": \"$LE\", \"customer_id\": \"$customer\", \"valid_until\": \"$until\", \"currency\": \"CAD\", \"items\": [${item1/\"120\"/\"40\"}]}"
+  second=$(field .id)
+  later=$(jq -rn --arg d "$until" '$d | strptime("%Y-%m-%d") | mktime + 7 * 86400 | strftime("%Y-%m-%d")')
+  api 200 '"quotation \(.document_number): \(.status), revision \(.revision), version \(.version), valid until \(.valid_until), net \(.net_amount.amount) \(.net_amount.currency)"' \
+    changeQuotation -p "id=$second" -if-match "$ETAG" \
+    -body "{\"reason\": \"Northwind asks for 60 brackets and a week more.\", \"valid_until\": \"$later\", \"items\": [{\"item_no\": 1, \"quantity\": {\"value\": \"60\", \"unit\": \"EA\"}}]}"
+  expect "the revised quotation" "$(field '"\(.status) \(.revision) \(.version) \(.valid_until) \(.net_amount.amount)"')" "open 2 2 $later 750.00"
+  api 200 '.items[] | "  revision \(.revision) by \(.created_by_name), \(.reason): net \(.net_amount_before.amount) to \(.net_amount_after.amount), valid until \(.valid_until_before) to \(.valid_until_after)", (.items[] | "    item \(.item_no) \(.change): \(.quantity_before.value) to \(.quantity_after.value) \(.quantity_after.unit), \(.net_amount_before.amount) to \(.net_amount_after.amount)")' \
+    listQuotationRevisions -p "id=$second"
+  expect "revision 2, before and after" \
+    "$(field '.items[] | "\(.revision) \(.valid_until_before) \(.valid_until_after); " + (.items[] | "\(.item_no) \(.change) \(.quantity_before.value) \(.quantity_after.value) \(.net_amount_before.amount) \(.net_amount_after.amount)")')" \
+    "2 $until $later; 1 changed 40 60 500.00 750.00"
+  expect "the revision names who made it" "$(field '.items[0] | .created_by_name != null and .created_by_name != ""')" "true"
+  say "The quotation Northwind accepted is not revised any more:"
+  QUIET=1 api 200 '' getQuotation -p "id=$quotation"
+  refused 409 sales.invalid_status changeQuotation -p "id=$quotation" -if-match "$ETAG" \
+    -body "{\"items\": [{\"item_no\": 1, \"quantity\": {\"value\": \"150\", \"unit\": \"EA\"}}]}"
+  QUIET=1 api 200 '' getQuotation -p "id=$quotation"
+  expect "the accepted quotation, as it was" "$(field '"\(.status) \(.revision) \(.version) \(.net_amount.amount)"')" "accepted 1 2 1737.53"
   QUOTATION=$quotation
   say "A quotation posts nothing: Northwind's open items are as they were."
   QUIET=1 api 200 '' listOpenItems -p "legal_entity_id=$LE" -p "partner_id=$customer"
@@ -14622,9 +14667,11 @@ step_revenue_follows_order() {
 # the anchors' rest for one of them: the item keeps the 80 at 40.00, the
 # order is complete at 1360.00 and takes no more anchors; the contract
 # follows; Ruth's billing document bills what was delivered, and nothing
-# is left to bill.
+# is left to bill. T78g (ADR-0067, As built T78g): Sally withdraws the
+# rejection; the anchors' 120 at 60.00 are back, the order is open again,
+# and a second withdrawal is refused.
 step_sales_order_items() {
-  heading "Step 121 — Sales order items added and removed, the payment term changed: one change adds an item, removes one with nothing delivered and changes the term; the removed item kept, out of the order's value, and not delivered; the revenue contract following; an item delivered in part has its rest rejected with a reason, the order complete and nothing left to bill beyond what was delivered"
+  heading "Step 121 — Sales order items added and removed, the payment term changed: one change adds an item, removes one with nothing delivered and changes the term; the removed item kept, out of the order's value, and not delivered; the revenue contract following; an item delivered in part has its rest rejected with a reason, the order complete and nothing left to bill beyond what was delivered; the rejection withdrawn, the item's quantity and value back, a second withdrawal refused"
   local order=$REVENUE_FOLLOWED_ORDER contract=$REVENUE_FOLLOWED_CONTRACT sales item day i
   [ -n "$order" ] || fail "step 120's order is not there"
   as sally
@@ -14731,6 +14778,36 @@ rejected_rest() {
     createBillingDocument -body "{\"sales_order_id\": \"$order\"}"
   expect "the billing document" "$(field '"\(.net_amount.amount) " + ([.items[] | "\(.quantity.value)=\(.net_amount.amount)"] | join(" "))')" "1360.00 120=1320.00 80=40.00"
   refused 422 sales.nothing_to_bill createBillingDocument -body "{\"sales_order_id\": \"$order\"}"
+  rejection_withdrawn "$order"
+}
+
+# rejection_withdrawn ORDER is T78g, part of step 121: Northwind wants the
+# last 40 anchors after all; Sally withdraws the rejection of their rest
+# with a reason: the item has its 120 at 60.00 again, from the change that
+# rejected the rest, the order 1380.00 and no longer complete; the
+# rejection stays on the item, marked withdrawn; the change is kept as
+# the rejection withdrawn; a second withdrawal is refused.
+rejection_withdrawn() {
+  local order=$1
+  as sally
+  say "Northwind wants the last 40 anchors after all. Sally withdraws the rejection with a reason (SAP's VA02, the reason"
+  say "for rejection cleared, from memory): the item has its 120 at 60.00 again, the figures the rejecting change kept as"
+  say "before, and the order is open again at 1380.00; the rejection stays on the item, marked withdrawn:"
+  QUIET=1 api 200 '' getSalesOrder -p "id=$order"
+  api 200 '"sales order \(.document_number): change \(.changes), net \(.net_amount.amount), complete \(.complete)", (.items[] | select(.item_no == 3) | "  item \(.item_no) \(.description): \(.quantity.value) \(.quantity.unit) = \(.net_amount.amount); \(.rejected_quantity.value) rejected in change \(.rejected_in_change), withdrawn in change \(.rejection_withdrawn_in_change) by \(.rejection_withdrawn_by_name): \(.rejection_withdrawal_reason)")' \
+    withdrawSalesOrderItemRejection -p "id=$order" -if-match "$ETAG" -body '{"item_no": 3, "reason": "Northwind takes the last 40 anchors after all"}'
+  expect "the order with the anchors' rejection withdrawn" \
+    "$(field '"\(.changes) \(.net_amount.amount) \(.complete) " + ([.items[] | select(.item_no == 3) | "\(.quantity.value) \(.net_amount.amount) \(.rejected_quantity.value)/\(.rejected_in_change)/\(.rejection_withdrawn_in_change)"] | join(" "))')" \
+    "5 1380.00 false 120 60.00 40/4/5"
+  say "The change is kept as the rejection withdrawn, with the anchors' quantity and value before and after:"
+  api 200 '.items[-1] | "  change \(.change_no): \(.reason)", (.items[] | "    item \(.item_no) \(.change): \(.quantity_before.value) > \(.quantity_after.value), \(.net_amount_before.amount) > \(.net_amount_after.amount)")' \
+    listSalesOrderChanges -p "id=$order"
+  expect "the change's item" "$(field '[.items[-1].items[] | "\(.item_no) \(.change) \(.quantity_before.value)>\(.quantity_after.value) \(.net_amount_before.amount)>\(.net_amount_after.amount)"] | join(", ")')" \
+    "3 rejection_withdrawn 80>120 40.00>60.00"
+  say "A rejection is withdrawn once:"
+  QUIET=1 api 200 '' getSalesOrder -p "id=$order"
+  refused 422 sales.order_item_rejection_withdrawn withdrawSalesOrderItemRejection -p "id=$order" -if-match "$ETAG" \
+    -body '{"item_no": 3, "reason": "Northwind takes them again"}'
 }
 
 # material_request MATERIAL is the approval request of the material's
@@ -16769,9 +16846,62 @@ step_dispute_resolution() {
 # and S2d4 (ADR-0082 As built S2d4): Ines names the reason of a gain the
 # count named none for as she posts the differences, a loss's reason on
 # it refused, and the approved 701 carries it.
+# count_recount_document: step 141's third count, the bolts recounted by a
+# new count document linked to the first (S2d5; SAP MI11's recount document
+# and its reference to the original, from memory). The brackets' count
+# equals the book, so only the bolts' stock moves, by 2.
+count_recount_document() {
+  local doc recount book bolts
+  as wade
+  say "Later that day Wade counts the brackets and bolts once more: the brackets as the book has them, 3 bolts missing:"
+  api 201 '"count document \(.number): \(.status)"' createPhysicalInventoryDocument -body "{\"plant_id\": \"$PLANT\", \"storage_location_id\": \"$MAIN_STORE\",
+      \"items\": [{\"material_id\": \"$MATERIAL\"}, {\"material_id\": \"$BOLT\"}]}"
+  doc=$(field .id)
+  book=$(field '.items[0].book_quantity.value')
+  bolts=$(field '.items[1].book_quantity.value')
+  api 200 '"\(.status)"' enterPhysicalInventoryCount -p "id=$doc" -if-match "$ETAG" -body "{\"items\": [
+      {\"item_no\": 1, \"quantity\": {\"value\": \"$book\", \"unit\": \"EA\"}},
+      {\"item_no\": 2, \"quantity\": {\"value\": \"$((bolts - 3))\", \"unit\": \"EA\"}, \"reason_code\": \"MISS\"}]}"
+  as ines
+  say "Ines has the bolts recounted by a new document linked to this one (S2d5; SAP MI11's recount document, from memory):"
+  say "it counts them from the same book quantity and holds their posting block from now on; this document keeps Wade's"
+  say "count of them, names the recount document, and posts nothing of them:"
+  QUIET=1 api 200 '' getPhysicalInventoryDocument -p "id=$doc"
+  api 201 '"recount document \(.number) of \(.recount_of_number): \(.status)", (.items[] | "  item \(.item_no): \(.material_number) \(.material_description), book \(.book_quantity.value) \(.book_quantity.unit)")' \
+    createPhysicalInventoryRecountDocument -p "id=$doc" -if-match "$ETAG" -body '{"items": [{"item_no": 2}]}'
+  recount=$(field .id)
+  expect "the recount document of the first" "$(field '"\(.recount_of_id) \(.status) " + ([.items[] | "\(.material_id) \(.book_quantity.value)"] | join(","))')" \
+    "$doc counting $BOLT $bolts"
+  api 200 '"count document \(.number): \(.status)", (.items[] | "  item \(.item_no) \(.material_number): counted \(.counted_quantity.value), recounted by \(.recount_document_number // "-") \(.recount_document_status // "")")' \
+    getPhysicalInventoryDocument -p "id=$doc"
+  expect "the first document showing the link" "$(field '[.items[] | "\(.recount_document_id // "-") \(.recount_document_status // "-")"] | join(", ")')" "- -, $recount counting"
+  say "The bolts are not recounted on the first document again:"
+  refused 409 inventory.item_under_recount recountPhysicalInventoryItems -p "id=$doc" -if-match "$ETAG" -body '{"items": [{"item_no": 2}]}'
+  say "She posts the first document: the brackets without a difference; the bolts are the recount's to post:"
+  QUIET=1 api 200 '' getPhysicalInventoryDocument -p "id=$doc"
+  api 200 '"count document \(.number): \(.status)", (.items[] | "  item \(.item_no) \(.material_number): difference \(.difference.value // "none, recounted by \(.recount_document_number)")")' \
+    postPhysicalInventoryDifferences -p "id=$doc" -if-match "$ETAG"
+  expect "the first posted" "$(field '"\(.status) \(.items[0].difference.value) \(.items[1].difference.value // "none")"')" "posted 0 none"
+  as wade
+  say "Wade recounts the bolts and finds 2 missing, not 3:"
+  QUIET=1 api 200 '' getPhysicalInventoryDocument -p "id=$recount"
+  api 200 '"\(.status)"' enterPhysicalInventoryCount -p "id=$recount" -if-match "$ETAG" \
+    -body "{\"items\": [{\"item_no\": 1, \"quantity\": {\"value\": \"$((bolts - 2))\", \"unit\": \"EA\"}, \"reason_code\": \"MISS\"}]}"
+  as ines
+  say "Ines posts the recount: the 2 bolts as a 702 at their standard price, within the tolerance, from the recount document:"
+  QUIET=1 api 200 '' getPhysicalInventoryDocument -p "id=$recount"
+  api 200 '"count document \(.number): \(.status)", (.items[] | "  item \(.item_no) \(.material_number): difference \(.difference.value) \(.difference.unit) worth \(.difference_value.amount) \(.difference_value.currency), material document \(.material_document_number)")' \
+    postPhysicalInventoryDifferences -p "id=$recount" -if-match "$ETAG"
+  expect "the recount posted" "$(field '"\(.status) \(.items[0].difference.value) \(.items[0].difference_value.amount)"')" "posted -2 -1.10"
+  say "The first document's bolts are settled by the recount:"
+  api 200 '"  item 2 \(.items[1].material_number): recounted by \(.items[1].recount_document_number), \(.items[1].recount_document_status)"' \
+    getPhysicalInventoryDocument -p "id=$doc"
+  expect "the first's bolts" "$(field '.items[1].recount_document_status')" posted
+}
+
 step_count() {
   local loss brackets ind_a ind_c due bolts from token apply weeks
-  heading "Step 141 — Physical inventory: cycle counting indicators A and C given to the brackets and bolts, both due at the main store and counted from the list; a count document freezing their book quantities and blocking their postings; a second count of them refused; the counts entered in two entries, each item once until the brackets are sent for a recount, their first count kept and the latest posted; the differences posted (701, 702) within the tolerance at once and above it once the controller approves; counted, not due again until their intervals have passed; the count calendar showing them held by the open document, then the brackets' next count 90 days on; the bolts' indicator taken off, once; the ABC analysis of the plant previewed and applied as indicators, a stale preview refused; a loss counted naming its reason, refused without one, carried onto its 702 and found by it; a gain's reason named as the differences are posted, carried onto its 701"
+  heading "Step 141 — Physical inventory: cycle counting indicators A and C given to the brackets and bolts, both due at the main store and counted from the list; a count document freezing their book quantities and blocking their postings; a second count of them refused; the counts entered in two entries, each item once until the brackets are sent for a recount, their first count kept and the latest posted; the differences posted (701, 702) within the tolerance at once and above it once the controller approves; counted, not due again until their intervals have passed; the count calendar showing them held by the open document, then the brackets' next count 90 days on; the bolts' indicator taken off, once; the ABC analysis of the plant previewed and applied as indicators, a stale preview refused; a loss counted naming its reason, refused without one, carried onto its 702 and found by it; a gain's reason named as the differences are posted, carried onto its 701; the bolts recounted by a new document linked to the first, which shows the link and posts nothing of them, the difference posted from the recount"
   local doc book
   [ -n "$BOLT" ] || fail "step 124's valuations are not there"
   as ines
@@ -16916,6 +17046,7 @@ step_count() {
   api 200 '"material document \(.number) (\(.movement_type)): line 1 reason \(.lines[0].reason_code) \(.lines[0].reason_description)"' \
     getMaterialDocument -p "id=$(field '.items[0].material_document_id')"
   expect "the 701's reason, named as posted" "$(field '"\(.movement_type) \(.lines[0].reason_code) \(.lines[0].reason_description)"')" "701 FOUND Found in another bin"
+  count_recount_document
   say "Counted today, the brackets fall due again in 90 days and the bolts in 365; nothing is due at the main store:"
   api 200 '"  \(.items | length) counts due"' listCycleCountsDue -p "plant_id=$PLANT" -p "storage_location_id=$MAIN_STORE"
   expect "the counts due once counted" "$(field '.items | length')" 0
@@ -17075,12 +17206,13 @@ step_outbound_delivery() {
 # not, and bills the order: both items, the brackets as issued. Then
 # S2b3: a goods issue reversed (goods_issue_reversal). Then S2b5: a
 # delivery issued in part, then in full (goods_issue_partial). Then S2b6:
-# a delivery issued in part closed short (goods_issue_short). Then S2b2:
+# a delivery issued in part closed short (goods_issue_short). Then S2b7:
+# a delivery nothing was issued of cancelled (goods_issue_cancel). Then S2b2:
 # cost of sales and margin by profitability segment (goods_issue_margin),
 # where the reversed goods issue's cost nets out. Last, S2f2 and S2g2: batches
 # and serial numbers issued and reversed (goods_issue_tracked).
 step_goods_issue() {
-  heading "Step 143 — Goods issue: the picked delivery's 601 takes the stock at the moving price and posts its value to the cost of goods sold; the order delivered by it and billed; once only; a stock item not confirmed by hand; cost of sales and margin by profitability segment; a delivery of 10 issued as 6 and 4, the first bill taking the 6; a delivery of 5 issued 3 and closed short, the 2 open on the order again; a batch-managed and a serial-managed material issued naming the batch and the serial number, the latter reversed"
+  heading "Step 143 — Goods issue: the picked delivery's 601 takes the stock at the moving price and posts its value to the cost of goods sold; the order delivered by it and billed; once only; a stock item not confirmed by hand; cost of sales and margin by profitability segment; a delivery of 10 issued as 6 and 4, the first bill taking the 6; a delivery of 5 issued 3 and closed short, the 2 open on the order again; a delivery nothing was issued of cancelled with a reason, the order delivered by a new one, whose cancellation after its goods issue is refused; a batch-managed and a serial-managed material issued naming the batch and the serial number, the latter reversed"
   local before after doc cost day
   [ -n "$DELIVERY" ] || fail "step 142's delivery is not there"
   accounts
@@ -17126,6 +17258,7 @@ step_goods_issue() {
   goods_issue_reversal
   goods_issue_partial
   goods_issue_short
+  goods_issue_cancel
   goods_issue_margin
   goods_issue_tracked
   passed
@@ -17264,6 +17397,70 @@ goods_issue_short() {
   api 201 '"billing document \(.document_number): \([.items[] | "\(.quantity.value) \(.quantity.unit)"] | join(", "))"' createBillingDocument -body "{\"sales_order_id\": \"$order\"}"
   expect "the items billed" "$(field '[.items[] | "\(.quantity.value) \(.quantity.unit)"] | join(", ")')" "3 EA"
   ISSUED_COST=$(jq -rn --arg a "$ISSUED_COST" --arg i "$issued" '(($a | tonumber) * 100 + ($i | tonumber) * 100) | round / 100')
+}
+
+# goods_issue_cancel is S2b7's part of step_goods_issue (ADR-0083 As
+# built S2b7): Sally sells Northwind 2 brackets; Wade delivers and picks
+# both, but Northwind asks for them on next week's truck instead, so he
+# cancels the delivery with the reason before anything is issued (SAP's
+# delivery deleted, VL02N, from memory): nothing is posted and no stock
+# moves; the delivery is kept, cancelled with its reason, and takes no
+# goods issue; the 2 are open on the order again. A new delivery takes
+# them and is issued; its cancellation is then refused. Sally bills the
+# 2, whose cost counts in the bracket's cost of sales (goods_issue_margin).
+goods_issue_cancel() {
+  local order delivery tag sales stock cost
+  as sally
+  sales=$(account 4000)
+  say "Sally sells Northwind 2 brackets from the Toronto plant; Wade delivers and picks both (S2b7):"
+  QUIET=1 api 201 '' createSalesOrder -body "{\"legal_entity_id\": \"$LE\", \"customer_id\": \"$CUSTOMER\", \"currency\": \"CAD\", \"plant_id\": \"$PLANT\",
+    \"items\": [{\"material_id\": \"$MATERIAL\", \"quantity\": {\"value\": \"2\", \"unit\": \"EA\"},
+    \"unit_price\": {\"amount\": \"12.00\", \"currency\": \"CAD\"}, \"account_id\": \"$sales\", \"tax_code\": \"GO5\"}]}"
+  order=$(field .id)
+  QUIET=1 api 200 '' confirmSalesOrder -p "id=$order" -if-match "$ETAG"
+  if [ "$(field .credit_block)" = blocked ]; then
+    tag=$ETAG
+    as ruth
+    QUIET=1 api 200 '' releaseSalesOrderCreditBlock -p "id=$order" -if-match "$tag"
+  fi
+  as wade
+  QUIET=1 api 201 '' createOutboundDelivery -body "{\"sales_order_id\": \"$order\", \"plant_id\": \"$PLANT\", \"storage_location_id\": \"$MAIN_STORE\"}"
+  delivery=$(field .id)
+  QUIET=1 api 200 '' pickOutboundDelivery -p "id=$delivery" -if-match "$ETAG" -body '{"items": [{"item_no": 1, "quantity": {"value": "2", "unit": "EA"}}]}'
+  tag=$ETAG
+  QUIET=1 api 200 '' listStock -p "material_id=$MATERIAL"
+  stock=$(field '[.items[] | "\(.storage_location_code) \(.quantity.value)"] | join(", ")')
+  say "Northwind asks for the 2 on next week's truck instead: Wade cancels the delivery before anything is issued (SAP"
+  say "VL02N, the delivery deleted, from memory). It is kept, cancelled with the reason; nothing is posted:"
+  api 200 '"outbound delivery \(.number): \(.status) on \(.cancelled_date), reason \(.cancellation_reason); \(.items[0].open_quantity.value) \(.items[0].open_quantity.unit) open, goods issue \(.material_document_number // "none")"' \
+    cancelOutboundDelivery -p "id=$delivery" -if-match "$tag" -body '{"reason": "Northwind takes the 2 on next week'"'"'s truck"}'
+  expect "the delivery" "$(field '"\(.status) \(.cancelled_date) \(.items[0].open_quantity.value) \(.material_document_id)"')" "cancelled $(company_day) 0 null"
+  tag=$ETAG
+  QUIET=1 api 200 '' listStock -p "material_id=$MATERIAL"
+  expect "the bracket's stock" "$(field '[.items[] | "\(.storage_location_code) \(.quantity.value)"] | join(", ")')" "$stock"
+  say "A cancelled delivery takes no goods issue:"
+  refused 409 shipping.cancelled postOutboundDeliveryGoodsIssue -p "id=$delivery" -if-match "$tag"
+  QUIET=1 api 200 '' listOutboundDeliveries -p "sales_order_id=$order" -p "status=created"
+  expect "the order's open deliveries" "$(field '.items | length')" 0
+  as sally
+  say "The 2 are open on the order again:"
+  QUIET=1 api 200 '' getSalesOrder -p "id=$order"
+  expect "the order's bracket" "$(field '.items[0] | "\(.quantity.value) ordered, \(.delivered_quantity.value) delivered, \(.in_delivery_quantity.value) in delivery"')" \
+    "2 ordered, 0 delivered, 0 in delivery"
+  as wade
+  say "Next week a new delivery takes the 2, picked and issued:"
+  QUIET=1 api 201 '' createOutboundDelivery -body "{\"sales_order_id\": \"$order\", \"plant_id\": \"$PLANT\", \"storage_location_id\": \"$MAIN_STORE\"}"
+  delivery=$(field .id)
+  expect "the new delivery's quantity" "$(field '.items[0].quantity.value')" 2
+  QUIET=1 api 200 '' pickOutboundDelivery -p "id=$delivery" -if-match "$ETAG" -body '{"items": [{"item_no": 1, "quantity": {"value": "2", "unit": "EA"}}]}'
+  api 200 '"outbound delivery \(.number): \(.status), material document \(.material_document_number)"' postOutboundDeliveryGoodsIssue -p "id=$delivery" -if-match "$ETAG"
+  cost=$(field .cost_of_goods_sold.amount)
+  say "Once issued, it is not cancelled: its goods issue is reversed instead:"
+  refused 409 shipping.goods_issued cancelOutboundDelivery -p "id=$delivery" -if-match "$ETAG" -body '{"reason": "Too late"}'
+  as sally
+  api 201 '"billing document \(.document_number): \([.items[] | "\(.quantity.value) \(.quantity.unit)"] | join(", "))"' createBillingDocument -body "{\"sales_order_id\": \"$order\"}"
+  expect "the items billed" "$(field '[.items[] | "\(.quantity.value) \(.quantity.unit)"] | join(", ")')" "2 EA"
+  ISSUED_COST=$(jq -rn --arg a "$ISSUED_COST" --arg c "$cost" '(($a | tonumber) * 100 + ($c | tonumber) * 100) | round / 100')
 }
 
 # goods_issue_proof is S2a2's part of goods_issue_partial (ADR-0083 As
@@ -18176,22 +18373,28 @@ step_einvoice_billing() {
 # spares store keeps its batch. The stock by batch adds up to each
 # store's stock; a count of the sealant, which counts no batches yet, is
 # refused. Maple then checks batch expiry at goods issue (batch_expiry,
-# S2f3).
+# S2f3). The sealant is kept in step 147's Montreal store too, and goes
+# there by a stock transport order under its lot (batch_transport, S2f4).
 step_batches() {
-  heading "Step 149 — Batches: a sealant managed in batches, two supplier lots created with their manufacture and expiry dates and received each in its batch; an item without a batch refused, an issue beyond a batch refused though the store holds more, a transfer keeping its batch; the stock by batch adds up to each store's; once Maple checks batch expiry, an issue from an expired lot refused and the same quantity issued from a good one"
+  heading "Step 149 — Batches: a sealant managed in batches, two supplier lots created with their manufacture and expiry dates and received each in its batch; an item without a batch refused, an issue beyond a batch refused though the store holds more, a transfer keeping its batch; the stock by batch adds up to each store's; once Maple checks batch expiry, an issue from an expired lot refused and the same quantity issued from a good one; a stock transport order's goods issue naming its lot, the tubes in transit under it, a receipt naming another lot refused and the one naming it taking them into Montreal under the same lot"
   local sealant early late cc
   [ -n "$PLANT" ] || fail "step 122's plant is not there"
+  [ -n "${MONTREAL:-}" ] && [ -n "${MONTREAL_STORE:-}" ] || fail "step 147's Montreal store is not there"
   as mira
-  say "Mira creates the thread sealant, a raw material managed in batches, kept in Toronto's main and spares stores; Priya approves it:"
+  say "Mira creates the thread sealant, a raw material managed in batches, kept in Toronto's main and spares stores and the"
+  say "Montreal store; Priya approves it:"
   api 201 '"material \(.number) \(.description): batch-managed \(.batch_managed)"' createMaterial -body "{\"legal_entity_id\": \"$LE\",
       \"description\": \"Thread sealant 50 ml\", \"base_unit\": \"EA\", \"material_type\": \"raw_material\", \"material_group\": \"SEALANTS\", \"batch_managed\": true,
-      \"plants\": [{\"plant_id\": \"$PLANT\", \"storage_location_ids\": [\"$MAIN_STORE\", \"$SPARES_STORE\"]}]}"
+      \"plants\": [{\"plant_id\": \"$PLANT\", \"storage_location_ids\": [\"$MAIN_STORE\", \"$SPARES_STORE\"]},
+      {\"plant_id\": \"$MONTREAL\", \"storage_location_ids\": [\"$MONTREAL_STORE\"]}]}"
   sealant=$(field .id)
   approve priya "$(material_request "$sealant")" "Sealant for the assembly line."
   as ines
-  say "Ines values it in Toronto at a moving price of 4.00 CAD:"
-  QUIET=1 api 201 '' createMaterialValuation -body "{\"material_id\": \"$sealant\", \"plant_id\": \"$PLANT\", \"valuation_class\": \"3100\",
-      \"price_control\": \"moving_average\", \"price\": {\"amount\": \"4.00\", \"currency\": \"CAD\"}}"
+  say "Ines values it in Toronto and Montreal at a moving price of 4.00 CAD:"
+  for plant in "$PLANT" "$MONTREAL"; do
+    QUIET=1 api 201 '' createMaterialValuation -body "{\"material_id\": \"$sealant\", \"plant_id\": \"$plant\", \"valuation_class\": \"3100\",
+        \"price_control\": \"moving_average\", \"price\": {\"amount\": \"4.00\", \"currency\": \"CAD\"}}"
+  done
   as wade
   say "Wade creates the supplier's two lots as batches, each with its manufacture and expiry dates:"
   api 201 '"batch \(.number) of \(.material_number): made \(.manufacture_date), expires \(.expiry_date)"' createBatch -body "{\"material_id\": \"$sealant\",
@@ -18236,7 +18439,53 @@ step_batches() {
   refused 422 inventory.batch_not_supported createPhysicalInventoryDocument -body "{\"plant_id\": \"$PLANT\", \"storage_location_id\": \"$SPARES_STORE\",
       \"items\": [{\"material_id\": \"$sealant\"}]}"
   batch_expiry "$sealant" "$cc"
+  batch_transport "$sealant"
   passed
+}
+
+# batch_transport is S2f4 (ADR-0082 As built S2f4), part of step 149:
+# Pablo orders 8 tubes of the sealant from Toronto's main store to step
+# 147's Montreal store. Wade's goods issue (351) names the lot each item
+# leaves from (one naming none is refused): the tubes leave lot L2611A in
+# the main store and are in transit to Montreal under the same lot. His
+# goods receipt naming lot L2611B is refused, as the issue issued L2611A;
+# naming L2611A it takes the tubes into the Montreal store under that lot,
+# with its dates, and none is in transit any more.
+batch_transport() {
+  local sealant=$1 order tag
+  as pablo
+  say "Pablo orders 8 tubes of the sealant from Toronto's main store to the Montreal store; the order names no lot:"
+  api 201 '"stock transport order \(.number): \(.supplying_plant_code) to \(.receiving_plant_code), \(.status)"' \
+    createStockTransportOrder -body "{\"supplying_plant_id\": \"$PLANT\", \"receiving_plant_id\": \"$MONTREAL\", \"items\": [{\"material_id\": \"$sealant\",
+      \"quantity\": {\"value\": \"8\", \"unit\": \"EA\"}, \"supplying_storage_location_id\": \"$MAIN_STORE\", \"receiving_storage_location_id\": \"$MONTREAL_STORE\"}]}"
+  order=$(field .id)
+  tag=$ETAG
+  as wade
+  say "Wade's goods issue names the lot it takes the tubes from; one naming none is refused:"
+  refused 422 inventory.batch_required postStockTransportGoodsIssue -p "id=$order" -if-match "$tag"
+  api 200 '"order \(.number): \(.status), goods issue \(.issue_document_number)"' postStockTransportGoodsIssue -p "id=$order" -if-match "$tag" \
+    -body '{"items": [{"item_no": 1, "batch_number": "L2611A"}]}'
+  tag=$ETAG
+  api 200 '"material document \(.number) (\(.movement_type))", (.lines[] | "  line \(.line_no): \(.plant_code)/\(.storage_location_code) batch \(.batch_number) \(.quantity.value) \(.quantity.unit)\(if .in_transit then " in transit" else "" end)")' \
+    getMaterialDocument -p "id=$(field .issue_document_id)"
+  expect "the issue's lots" "$(field '[.lines[] | "\(.batch_number):\(.quantity.value):\(.in_transit)"] | join(" ")')" "L2611A:-8:false L2611A:8:true"
+  say "The 8 tubes are in transit to Montreal under lot L2611A, in no store's stock:"
+  api 200 '.items[] | "  \(.plant_code)/\(.storage_location_code) batch \(.batch_number): \(.quantity.value) \(.quantity.unit) in transit"' \
+    listBatchStock -p "material_id=$sealant" -p in_transit=true
+  expect "the lots in transit" "$(field '[.items[] | "\(.storage_location_code) \(.batch_number) \(.quantity.value) \(.in_transit)"] | join(", ")')" "SL03 L2611A 8 true"
+  say "The tubes arrive; a goods receipt naming lot L2611B is refused, as the issue issued L2611A:"
+  refused 422 procurement.batch_not_issued postStockTransportGoodsReceipt -p "id=$order" -if-match "$tag" \
+    -body '{"items": [{"item_no": 1, "batch_number": "L2611B"}]}'
+  api 200 '"order \(.number): \(.status), goods receipt \(.receipt_document_number)"' postStockTransportGoodsReceipt -p "id=$order" -if-match "$tag" \
+    -body '{"items": [{"item_no": 1, "batch_number": "L2611A"}]}'
+  expect "the received order" "$(field .status)" received
+  api 200 '.items[] | "  \(.plant_code)/\(.storage_location_code) batch \(.batch_number) (expires \(.expiry_date)): \(.quantity.value) \(.quantity.unit)"' \
+    listBatchStock -p "material_id=$sealant" -p "storage_location_id=$MONTREAL_STORE"
+  expect "the Montreal store's lots" "$(field '[.items[] | "\(.batch_number) \(.quantity.value) \(.expiry_date)"] | join(", ")')" "L2611A 8 2027-05-01"
+  QUIET=1 api 200 '' listBatchStock -p "material_id=$sealant" -p in_transit=true
+  expect "the lots in transit after the receipt" "$(field '.items | length')" 0
+  QUIET=1 api 200 '' listBatchStock -p "material_id=$sealant" -p "storage_location_id=$MAIN_STORE"
+  expect "the main store's lots" "$(field '[.items[] | "\(.batch_number) \(.quantity.value)"] | sort | join(", ")')" "L2608E 5, L2611A 12, L2611B 20"
 }
 
 # batch_expiry is S2f3 (ADR-0082 As built S2f3), part of step 149: Ada
@@ -19224,20 +19473,23 @@ replenish_lots() {
 # step_intercompany_transport is S2i1 (ADR-0082 As built S2i,
 # plan-supply-chain.md §S2i): Ada gives the UAE company, Maple Gulf Trading,
 # the accounts its stock is valued and issued on, a tier 4 change. Mira
-# creates the DL-1 desk lamp, kept in the Sharjah warehouse (step 148) and
-# Toronto's main store; Ines values it in both, Wade enters 50 in Sharjah.
+# creates the DL-1 desk lamp, managed in batches, kept in the Sharjah
+# warehouse (step 148) and Toronto's main store; Ines values it in both,
+# Wade enters 50 of lot DL2611 in Sharjah.
 # Alex records Maple Gulf Trading as a supplier of Maple, the group company
 # it is. Ben orders 20 lamps from it, supplied by the Sharjah warehouse, at
 # CAD 16.00, the transfer price; nothing is received before the supplying
 # company issues it. Wade posts the goods issue (643) of Maple Gulf
-# Trading out of Sharjah against its cost of goods sold, once; the order in
-# transit is not cancelled. Ben receives the lamps into Toronto at the
-# order price against GR/IR. Ruth bills the goods issue to Maple at that
+# Trading out of Sharjah against its cost of goods sold, once, naming the
+# lot (S2f4; one naming none is refused); the order in transit is not
+# cancelled. Ben receives the lamps into Toronto at the order price
+# against GR/IR under the same lot; a receipt naming another lot is
+# refused. Ruth bills the goods issue to Maple at that
 # price (S2i2, intercompany_billing); Alex enters the billing as Maple's
 # supplier invoice and posts it, clearing GR/IR (S2i3,
 # intercompany_invoice). Each company's entry balances.
 step_intercompany_transport() {
-  heading "Step 155 — Intercompany stock transport order: Maple orders desk lamps from Maple Gulf Trading's Sharjah warehouse; the UAE company's goods issue (643) takes them out of its stock against its cost of goods sold, and Maple's goods receipt takes them in at the order price, the transfer price, against GR/IR; the UAE company bills the goods issue to Maple at that price as its customer invoice, once, and Maple enters the billing as its supplier invoice, once, clearing GR/IR; each company's entry balances"
+  heading "Step 155 — Intercompany stock transport order: Maple orders desk lamps from Maple Gulf Trading's Sharjah warehouse; the UAE company's goods issue (643) takes them out of its stock against its cost of goods sold, naming their lot, and Maple's goods receipt takes them in under the same lot (another refused) at the order price, the transfer price, against GR/IR; the UAE company bills the goods issue to Maple at that price as its customer invoice, once, and Maple enters the billing as its supplier invoice, once, clearing GR/IR; each company's entry balances"
   local ae base cr warehouse store lamp recon term sister po tag doc entry receipt
   [ -n "$PLANT" ] && [ -n "$MAIN_STORE" ] || fail "step 122's plant and storage locations are not there"
   accounts
@@ -19265,9 +19517,10 @@ step_intercompany_transport() {
   QUIET=1 api 200 '' listAccounts -p "legal_entity_id=$ae" -p page_size=200
   cp "$WORK/last.json" "$WORK/ae-accounts.json"
   as mira
-  say "Mira creates the DL-1 desk lamp, kept in the Sharjah warehouse and in Toronto's main store; Priya approves it:"
-  api 201 '"material \(.number) \(.description): \([.plants[] | .plant_code] | join(", "))"' createMaterial -body "{\"legal_entity_id\": \"$LE\",
-      \"description\": \"Desk lamp DL-1\", \"base_unit\": \"EA\", \"material_type\": \"trading_good\", \"material_group\": \"FURNITURE\",
+  say "Mira creates the DL-1 desk lamp, managed in batches, kept in the Sharjah warehouse and in Toronto's main store; Priya"
+  say "approves it:"
+  api 201 '"material \(.number) \(.description): \([.plants[] | .plant_code] | join(", ")), batch-managed \(.batch_managed)"' createMaterial -body "{\"legal_entity_id\": \"$LE\",
+      \"description\": \"Desk lamp DL-1\", \"base_unit\": \"EA\", \"material_type\": \"trading_good\", \"material_group\": \"FURNITURE\", \"batch_managed\": true,
       \"plants\": [{\"plant_id\": \"$warehouse\", \"storage_location_ids\": [\"$store\"]}, {\"plant_id\": \"$PLANT\", \"storage_location_ids\": [\"$MAIN_STORE\"]}]}"
   lamp=$(field .id)
   approve priya "$(material_request "$lamp")" "Lamps from our Sharjah warehouse."
@@ -19278,9 +19531,11 @@ step_intercompany_transport() {
   QUIET=1 api 201 '' createMaterialValuation -body "{\"material_id\": \"$lamp\", \"plant_id\": \"$PLANT\", \"valuation_class\": \"3100\",
       \"price_control\": \"moving_average\", \"price\": {\"amount\": \"15.00\", \"currency\": \"CAD\"}}"
   as wade
-  say "Wade enters 50 lamps on the Sharjah store's shelves (561), worth AED 2,000.00:"
+  say "Wade enters 50 lamps of lot DL2611 on the Sharjah store's shelves (561), worth AED 2,000.00:"
+  api 201 '"batch \(.number) of \(.material_number): made \(.manufacture_date)"' createBatch -body "{\"material_id\": \"$lamp\", \"number\": \"DL2611\",
+      \"manufacture_date\": \"2026-11-01\"}"
   QUIET=1 api 201 '' createMaterialDocument -body "{\"movement_type\": \"561\", \"items\": [{\"material_id\": \"$lamp\", \"plant_id\": \"$warehouse\",
-      \"storage_location_id\": \"$store\", \"quantity\": {\"value\": \"50\", \"unit\": \"EA\"}}]}"
+      \"storage_location_id\": \"$store\", \"batch_id\": \"$(field .id)\", \"quantity\": {\"value\": \"50\", \"unit\": \"EA\"}}]}"
   as ben
   QUIET=1 api 200 '' getBusinessPartner -p "id=$SUPPLIER"
   recon=$(field ".supplier_companies[] | select(.legal_entity_id == \"$LE\") | .reconciliation_account_id")
@@ -19320,15 +19575,19 @@ step_intercompany_transport() {
   api 200 '.items[] | "  purchase order \(.document_number) of \(if .legal_entity_id == "'"$LE"'" then "'"$CC"'" else .legal_entity_id end), supplied by \(.supplying_plant_code)"' listPurchaseOrders \
     -p "supplying_plant_id=$warehouse" -p issued=false
   expect "the orders to issue" "$(field '[.items[] | .id] | join(" ")')" "$po"
-  say "He posts the order's goods issue at the version Ben read: one material document of $AE (643), out of the Sharjah"
-  say "store, valued at its moving price:"
+  say "His goods issue names the lot the lamps leave from; one naming none is refused:"
+  refused 422 inventory.batch_required postIntercompanyGoodsIssue -p "id=$po" -if-match "$tag" \
+    -body "{\"items\": [{\"po_item_no\": 1, \"storage_location_id\": \"$store\"}]}"
+  expect "the refusal's field" "$(field '.errors[0].field')" "items[0].batch_number"
+  say "He posts the order's goods issue at the version Ben read: one material document of $AE (643), out of lot DL2611 in"
+  say "the Sharjah store, valued at its moving price:"
   api 200 '"purchase order \(.document_number): goods issue \(.issue_document_number) on \(.issue_date)"' postIntercompanyGoodsIssue -p "id=$po" \
-    -if-match "$tag" -body "{\"items\": [{\"po_item_no\": 1, \"storage_location_id\": \"$store\"}]}"
+    -if-match "$tag" -body "{\"items\": [{\"po_item_no\": 1, \"storage_location_id\": \"$store\", \"batch_number\": \"DL2611\"}]}"
   doc=$(field .issue_document_id)
   tag=$ETAG
-  api 200 '"material document \(.number) (\(.movement_type) \(.movement_type_name)), reference \(.reference)", (.lines[] | "  line \(.line_no): \(.plant_code)/\(.storage_location_code) \(.quantity.value) \(.quantity.unit), worth \(.amount.amount) \(.amount.currency)")' \
+  api 200 '"material document \(.number) (\(.movement_type) \(.movement_type_name)), reference \(.reference)", (.lines[] | "  line \(.line_no): \(.plant_code)/\(.storage_location_code) batch \(.batch_number) \(.quantity.value) \(.quantity.unit), worth \(.amount.amount) \(.amount.currency)")' \
     getMaterialDocument -p "id=$doc"
-  expect "the issue" "$(field '"\(.movement_type) \(.legal_entity_id) \([.lines[] | "\(.quantity.value):\(.amount.amount)"] | join(" "))"')" "643 $ae -20:-800.00"
+  expect "the issue" "$(field '"\(.movement_type) \(.legal_entity_id) \([.lines[] | "\(.batch_number):\(.quantity.value):\(.amount.amount)"] | join(" "))"')" "643 $ae DL2611:-20:-800.00"
   entry=$(field .journal_entry_id)
   say "Its entry (WA) moves the lamps' value from Maple Gulf Trading's stock (1500) to its cost of goods sold (5000):"
   api 200 '.lines[] | "  \(.account_id): \(.amount.amount) \(.amount.currency)"' getJournalEntry -p "id=$entry"
@@ -19339,15 +19598,19 @@ step_intercompany_transport() {
   expect "the lamps' stock" "$(field '[.items[] | "\(.plant_code)/\(.storage_location_code) \(.quantity.value)"] | join(", ")')" "P300/SL01 30"
   say "The order is issued once:"
   refused 409 procurement.intercompany_issued postIntercompanyGoodsIssue -p "id=$po" -if-match "$tag" \
-    -body "{\"items\": [{\"po_item_no\": 1, \"storage_location_id\": \"$store\"}]}"
+    -body "{\"items\": [{\"po_item_no\": 1, \"storage_location_id\": \"$store\", \"batch_number\": \"DL2611\"}]}"
   as ben
   say "An order whose goods are in transit is not cancelled:"
   refused 409 procurement.order_in_transit cancelPurchaseOrder -p "id=$po" -if-match "$tag"
-  say "The lamps arrive in Toronto; Ben posts the goods receipt: its WE entry puts them on Maple's stock at the order"
-  say "price, CAD 320.00, against GR/IR:"
-  api 201 '"goods receipt \(.document_number): material document \(.material_document_number), journal entry \(.journal_entry_id)"' postGoodsReceipt \
+  say "The lamps arrive in Toronto; a goods receipt naming lot DL2612 is refused, as the goods issue issued DL2611:"
+  refused 422 procurement.batch_not_issued postGoodsReceipt -body "{\"legal_entity_id\": \"$LE\", \"document_date\": \"$TODAY\", \"posting_date\": \"$TODAY\",
+      \"items\": [{\"purchase_order_id\": \"$po\", \"po_item_no\": 1, \"quantity\": {\"value\": \"20\", \"unit\": \"EA\"}, \"batch\": {\"number\": \"DL2612\"}}]}"
+  say "Ben posts the goods receipt naming DL2611: its WE entry puts the lamps on Maple's stock at the order price, CAD 320.00,"
+  say "against GR/IR, under the same lot:"
+  api 201 '"goods receipt \(.document_number): material document \(.material_document_number), journal entry \(.journal_entry_id)", (.items[] | "  item \(.item_no): batch \(.batch_number) \(.quantity.value) \(.quantity.unit)")' postGoodsReceipt \
     -body "{\"legal_entity_id\": \"$LE\", \"document_date\": \"$TODAY\", \"posting_date\": \"$TODAY\", \"items\": [
-      {\"purchase_order_id\": \"$po\", \"po_item_no\": 1, \"quantity\": {\"value\": \"20\", \"unit\": \"EA\"}}]}"
+      {\"purchase_order_id\": \"$po\", \"po_item_no\": 1, \"quantity\": {\"value\": \"20\", \"unit\": \"EA\"}, \"batch\": {\"number\": \"DL2611\"}}]}"
+  expect "the receipt's lot" "$(field '[.items[] | .batch_number] | join(" ")')" DL2611
   receipt=$(field .journal_entry_id)
   api 200 '.lines[] | "  \(.account_id | acct): \(.amount.amount) \(.amount.currency)"' getJournalEntry -p "id=$receipt"
   expect "the receipt's entry" "$(field '[.lines[] | .amount.amount] | sort | join(" ")')" "-320.00 320.00"
@@ -19356,6 +19619,9 @@ step_intercompany_transport() {
   QUIET=1 api 200 '' listStock -p "material_id=$lamp"
   expect "the lamps' stock after the receipt" "$(field '[.items[] | "\(.plant_code)/\(.storage_location_code) \(.quantity.value)"] | sort | join(", ")')" \
     "P100/SL01 20, P300/SL01 30"
+  QUIET=1 api 200 '' listBatchStock -p "material_id=$lamp"
+  expect "the lamps' lots" "$(field '[.items[] | "\(.plant_code)/\(.storage_location_code) \(.batch_number) \(.quantity.value)"] | sort | join(", ")')" \
+    "P100/SL01 DL2611 20, P300/SL01 DL2611 30"
   intercompany_billing "$ae" "$po" "$sister"
   passed
 }

@@ -262,25 +262,22 @@ func TestBatchRefusals(t *testing.T) {
 	if status != 422 || p["code"] != "inventory.batch_not_supported" {
 		t.Errorf("a count of the sealant: got %d %v, want 422 inventory.batch_not_supported", status, p["code"])
 	}
+	// An intercompany goods issue names its batch (S2f4), and a stock
+	// transport order is created without one: its goods issue names it.
 	h, m := endpoints(t), uuid.MustParse(e.sealant)
-	calls := map[string]func(ctx context.Context) error{
-		"intercompany": func(ctx context.Context) error {
-			_, err := h.IssueForIntercompany(ctx, "PO1", []inventory.DeliveryItem{{MaterialID: m, PlantID: e.p1, StorageLocationID: e.s1, Quantity: "1", Unit: "EA"}})
-			return err
-		},
-		"stock transport": func(ctx context.Context) error {
-			_, _, err := h.TransportQuantities(ctx, []inventory.TransportItem{{MaterialID: m, SupplyingPlantID: e.p1, SupplyingStorageLocation: e.s1,
-				ReceivingPlantID: e.p2, ReceivingStorageLocation: e.s3, Quantity: "1", Unit: "EA"}})
-			return err
-		},
+	var refused *problem.Problem
+	if err := e.inRequest(t, func(ctx context.Context) error {
+		_, err := h.IssueForIntercompany(ctx, "PO1", []inventory.DeliveryItem{{MaterialID: m, PlantID: e.p1, StorageLocationID: e.s1, Quantity: "1", Unit: "EA"}})
+		return err
+	}); !errors.As(err, &refused) || refused.Code != "inventory.batch_required" {
+		t.Errorf("an intercompany goods issue naming no batch: got %v, want inventory.batch_required", err)
 	}
-	for name, call := range calls {
-		t.Run(name, func(t *testing.T) {
-			var p *problem.Problem
-			if err := e.inRequest(t, call); !errors.As(err, &p) || p.Code != "inventory.batch_not_supported" {
-				t.Errorf("got %v, want inventory.batch_not_supported", err)
-			}
-		})
+	if err := e.inRequest(t, func(ctx context.Context) error {
+		_, _, err := h.TransportQuantities(ctx, []inventory.TransportItem{{MaterialID: m, SupplyingPlantID: e.p1, SupplyingStorageLocation: e.s1,
+			ReceivingPlantID: e.p2, ReceivingStorageLocation: e.s3, Quantity: "1", Unit: "EA"}})
+		return err
+	}); err != nil {
+		t.Errorf("a stock transport order's items: got %v, want them taken", err)
 	}
 }
 

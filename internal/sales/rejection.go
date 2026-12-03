@@ -93,7 +93,9 @@ func (e *Endpoints) rejectItems(ctx context.Context, o Order, items []OrderItem,
 
 // toReject is the order's item n whose rest a request rejects, refusing,
 // naming field, one that is unknown, named before in the request,
-// removed, rejected already or without a rest to reject.
+// removed, rejected already, whose rejection is withdrawn (T78g: a
+// rejection and its withdrawal stay as they were made, so the rest is
+// not rejected again) or without a rest to reject.
 func toReject(o Order, n int32, field string, named map[int32]bool) (OrderItem, error) {
 	at := slices.IndexFunc(o.Items, func(it OrderItem) bool { return it.ItemNo == n })
 	switch {
@@ -106,6 +108,8 @@ func toReject(o Order, n int32, field string, named map[int32]bool) (OrderItem, 
 	switch {
 	case it.RemovedInChange != nil:
 		return OrderItem{}, itemRemoved(field, o, it)
+	case it.RejectionWithdrawal != nil:
+		return OrderItem{}, rejectionWithdrawn(field, o, it)
 	case it.RejectedInChange != nil:
 		return OrderItem{}, itemRejected(field, o, it)
 	}
@@ -113,6 +117,12 @@ func toReject(o Order, n int32, field string, named map[int32]bool) (OrderItem, 
 		return OrderItem{}, problem.Invalid("sales.order_item_not_rejectable", field, fmt.Sprintf("Item %d of sales order %s %s.", n, o.DocumentNumber, why))
 	}
 	return it, nil
+}
+
+// rejectionStands reports whether the item's rest is rejected and the
+// rejection not withdrawn (T78g): such an item changes no more.
+func (it OrderItem) rejectionStands() bool {
+	return it.RejectedInChange != nil && it.RejectionWithdrawal == nil
 }
 
 // itemRejected refuses something asked of an item whose rest is
@@ -135,7 +145,7 @@ func (it OrderItem) rejectable() string {
 	case delivered.Sign() == 0:
 		return "has nothing delivered; remove it instead (removed_items)"
 	case money.ParseRat(it.InDelivery).Sign() != 0:
-		return fmt.Sprintf("has %s %s in outbound deliveries; post their goods issue or close them short first", it.InDelivery, it.Unit)
+		return fmt.Sprintf("has %s %s in outbound deliveries; post their goods issue, close them short or cancel them first", it.InDelivery, it.Unit)
 	case delivered.Cmp(money.ParseRat(it.Quantity)) >= 0:
 		return "is delivered in full; nothing of it is open"
 	case it.valueOf(delivered) == 0:
@@ -154,9 +164,9 @@ func (it OrderItem) rejected(reason config.RejectionReason, no int32) (OrderItem
 	after := it
 	after.Quantity, after.Net = it.Delivered, it.valueOf(delivered)
 	after.RejectedInChange, after.RejectedQuantity, after.RejectionReasonCode, after.RejectionReason = &no, &rest, &reason.Code, &reason.Description
-	return after, ItemChange{ItemNo: it.ItemNo, Kind: ItemRejected, Unit: it.Unit, QuantityBefore: it.Quantity, QuantityAfter: after.Quantity,
-		UnitPriceBefore: it.UnitPrice, UnitPriceAfter: it.UnitPrice, PriceUnitBefore: it.PriceUnit, PriceUnitAfter: it.PriceUnit, NetBefore: it.Net,
-		NetAfter: after.Net, ReasonCode: reason.Code, ReasonText: reason.Description}
+	ch := changedRecord(it.Item, after.Item)
+	ch.Kind, ch.ReasonCode, ch.ReasonText = ItemRejected, reason.Code, reason.Description
+	return after, ch
 }
 
 // writeRejected writes the items whose rest the change rejects (number

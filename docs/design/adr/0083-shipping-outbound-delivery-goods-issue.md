@@ -850,3 +850,86 @@ and deliveries carry no reason. Decided by default while building
   never moving the promise later (`TestRecheckAfterCloseShort`). Billing
   and the proof of delivery as the lane's tests state them
   (`TestCloseShort`, `TestCloseShortProofOfDelivery`).
+
+**S2b7** (lane delcancel, 2026-12-01; migrations 000547, 000548;
+walkthrough step 143, `goods_issue_cancel`): cancelling a delivery
+nothing stands issued of, one item of the leaf "later: goods issue
+variants" left by S2b6 (plan-supply-chain.md §S2b7). What was there: a
+delivery created by mistake, or no longer wanted, held its quantities on
+the order until its goods issue; closing short needed something issued
+(409 `shipping.nothing_issued`), and a goods issue's reversal leaves the
+delivery `goods_issue_reversed`, its quantities already back on the
+order. Decided by default while building (listed for the product owner):
+
+- **Its own operation and status.** `cancelOutboundDelivery` (`If-Match`,
+  a required reason in `ReasonInput`; SAP's delivery deleted before its
+  goods issue, VL02N, or after the goods issue's reversal, VL09, from
+  memory, specialist list) ends the delivery `cancelled` on the
+  company's date today (`cancelled_date`) with the reason
+  (`cancellation_reason`). It is kept, never deleted, for its audit trail
+  and document flow (the sales order's audit names it); deleting a
+  delivery is Later. The goods issue's permission
+  (`shipping.goods_issue.post`), as closing short and the goods issue's
+  reversal, the delivery's other state changes, use it.
+- **What "nothing issued" is.** A delivery `created` with no partial goods
+  issue not reversed (409 `shipping.partly_issued`, naming the first: it
+  is reversed first, or the delivery is closed short). A goods-issued
+  delivery is refused (409 `shipping.goods_issued`: its goods issue is
+  reversed instead), and one whose goods issue is reversed too (409
+  `shipping.goods_issue_reversed`): the reversal already gave its
+  quantities back to the order and it changes no more, so it needs no
+  cancellation. A delivery closed short (409 `shipping.closed_short`) or
+  cancelled (409 `shipping.cancelled`) is refused. Billed: billing bills
+  what goods issues delivered, and a partial goods issue billed is not
+  reversed (409 `sales.delivery_billed`), so a delivery nothing stands
+  issued of has nothing billed (`TestCancelAfterPartialGoodsIssues`).
+- **The reason.** Free text, as a sales order's cancellation's: deliveries
+  have no configured reason list and the plan asks for none. Not white
+  space, at most 2000 characters (`ReasonInput`; the database's
+  `outbound_delivery_cancellation_reason_check`). It is on the read, the
+  event and the audit record, as the order's cancellation reason is,
+  and, as that one is, it is not an entry of the personal data inventory
+  (`records.Inventory`, ADR-0079 §9), the order's cancellation reason's
+  treatment (batch 109S's integration).
+- **The quantities back to the order.** As closing short gives them back
+  (S2b6): `sales.Endpoints.CancelDelivery` (sharing `giveBack` with
+  `CloseShort`) writes, under the order's lock, a negated
+  `sales.delivery_assignment` per order item for what the delivery held
+  (its quantity less what its partial goods issues took, reversed ones
+  included, whose quantity went back to the order when reversed), so the
+  item's `in_delivery_quantity` falls by it and it is open for another
+  delivery. No new availability rule: a delivery's taking changed no
+  confirmation or schedule line, so they stand as before it
+  (`TestCancel`); a credit block does not stop it, as it ships nothing.
+  Audited on the order (`sales.sales_order.cancel_delivery`); no sales
+  event, as none is for a delivery's taking.
+- **Picked and reserved.** Picking reserves nothing (S2a), so nothing is
+  released; the picked quantities stay on the cancelled delivery as
+  recorded.
+- **Postings.** None: no stock moves and no journal entry; reversed
+  partial goods issues stay as posted.
+- **After it.** The delivery changes no more: pick, goods issue, partial
+  goods issue and its reversal, closing short, the goods issue's
+  reversal, the trade compliance release, a trade compliance service's
+  answer and the proof of delivery are refused (409
+  `shipping.cancelled`); a transport system's shipment is still recorded
+  (S2r: whatever the status, freight may be due), as for a delivery
+  closed short. `listOutboundDeliveries` with `status=created`, the open
+  deliveries, leaves it out; the warehouse exchange sends a delivery
+  once, at its first version, so nothing is sent on its cancellation (a
+  warehouse system's cancellation is Later). The database holds the
+  status, day and reason together (`outbound_delivery_cancelled`),
+  refuses the status while a partial goods issue stands
+  (`outbound_delivery_cancelled_unissued`), and, through the existing
+  triggers, the delivery, its items and its partial goods issues fixed
+  once it is no longer `created`.
+- **Locks.** The delivery's row lock, then the order's, as closing short
+  and the goods issue take them; no new lock order
+  (`TestCancelRacesGoodsIssue`: a cancellation and a goods issue at once,
+  the second refused on what the first left).
+- **People only.** Human-only (`x-agent: false`); the demand forecasting
+  agent's never list gains it (it holds every write of deliveries, its
+  test's `OutboundDelivery` pattern requires it); every other agent's
+  tools are reads and its own proposal.
+- **Published.** OutboundDeliveryChanged gains `cancelled_date` and
+  `cancellation_reason` (not required, ADR-0041), its status `cancelled`.
