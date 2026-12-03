@@ -592,6 +592,12 @@ type AccountDetermination struct {
 	// vendor reconciliation account. Once activated it stays
 	// (ledger.Setup.Check).
 	DownPayment string `yaml:"down_payment,omitempty" json:"down_payment,omitempty"`
+	// CustomerDownPayment is the alternative reconciliation account of
+	// down payments received from customers (SAP T074, special G/L A;
+	// ADR-0037 As built V005): a liability that is a customer
+	// reconciliation account. Optional; once activated it stays
+	// (ledger.Setup.Check).
+	CustomerDownPayment string `yaml:"customer_down_payment,omitempty" json:"customer_down_payment,omitempty"`
 	// ContractAsset and ContractLiability take a revenue contract's
 	// position at a recognition run (ADR-0068 §9, T81d): revenue
 	// recognized less revenue billed stands on the contract asset

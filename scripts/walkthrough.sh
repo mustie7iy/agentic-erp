@@ -5151,9 +5151,11 @@ step_uae() {
   say "journals (product owner, 2026-11-19); 2026.9 adds those of count documents and outbound deliveries. 2026.10 adds two"
   say "accounts and their account determination keys, 6800 for the cash discounts customers take (cash_discount_granted,"
   say "SAP SKT, step 156) and 4830 for supplier rebates (supplier_rebate, step 144), under the same sign-off (batch 92, by"
-  say "default)."
+  say "default). 2026.11 adds customer down payments (step 156): the account 2400, the AD number range and the rule that an"
+  say "advance bears its VAT when received; that rule is tax content, so 2026.11 waits for the tax specialist and the pilot"
+  say "company stays on 2026.10."
   api 200 '.items[] | select(.country == "AE") | "pack \(.country) \(.version): \(.contents.accounts) accounts, \(.contents.tax_codes) tax codes, \(.contents.holidays) holidays, \(.contents.number_ranges) number ranges; signed off: \(.signed_off)"' listCountryPacks
-  expect "the UAE packs" "$(field '[.items[] | select(.country == "AE") | "\(.version) \(.contents.tax_codes) \(.signed_off)"] | join(", ")')" "2026.1 9 false, 2026.2 9 false, 2026.3 9 false, 2026.4 9 true, 2026.5 9 true, 2026.6 9 true, 2026.7 9 true, 2026.8 9 true, 2026.9 9 true, 2026.10 9 true"
+  expect "the UAE packs" "$(field '[.items[] | select(.country == "AE") | "\(.version) \(.contents.tax_codes) \(.signed_off)"] | join(", ")')" "2026.1 9 false, 2026.2 9 false, 2026.3 9 false, 2026.4 9 true, 2026.5 9 true, 2026.6 9 true, 2026.7 9 true, 2026.8 9 true, 2026.9 9 true, 2026.10 9 true, 2026.11 9 false"
   expect "UAE 2026.10's sign-off" "$(field '.items[] | select(.country == "AE" and .version == "2026.10") | "\(.sign_off.tax_specialist) \(.sign_off.date)"')" \
     "Musto Ibrahim 2026-11-09"
   say "Ada creates the UAE company's legal entity, Maple Gulf Trading ($AE, in AED), and activates it."
@@ -19731,19 +19733,22 @@ step_count_agent() {
   passed
 }
 
-# uae_camt NUMBER AMOUNT is a camt.053 statement NUMBER of today of the UAE
-# company's Emirates NBD account (the IBAN illustrative) with one credit of
-# AMOUNT from Oasis Office Supplies, written to camt053-uae.xml.
+# uae_camt NUMBER AMOUNT [TEXT [OPENING]] is a camt.053 statement NUMBER of
+# today of the UAE company's Emirates NBD account (the IBAN illustrative)
+# with one credit of AMOUNT from Oasis Office Supplies, its remittance TEXT,
+# opening at OPENING cents (50,000.00 for the first; the previous
+# statement's closing after it, ADR-0047 Continuity), written to
+# camt053-uae.xml.
 uae_camt() {
   {
     printf '<?xml version="1.0" encoding="UTF-8"?>\n'
     printf '<Document xmlns="urn:iso:std:iso:20022:tech:xsd:camt.053.001.02"><BkToCstmrStmt>\n'
     printf '<GrpHdr><MsgId>ENBD-%s-%s</MsgId><CreDtTm>%sT23:45:00</CreDtTm></GrpHdr>\n' "$TODAY" "$1" "$TODAY"
     printf '<Stmt><Id>ENBD-%s-%s</Id><ElctrncSeqNb>%s</ElctrncSeqNb><Acct><Id><IBAN>AE070331234567890123456</IBAN></Id><Ccy>AED</Ccy></Acct>\n' "$TODAY" "$1" "$1"
-    printf '<Bal><Tp><CdOrPrtry><Cd>OPBD</Cd></CdOrPrtry></Tp><Amt Ccy="AED">50000.00</Amt><CdtDbtInd>CRDT</CdtDbtInd><Dt><Dt>%s</Dt></Dt></Bal>\n' "$TODAY"
+    printf '<Bal><Tp><CdOrPrtry><Cd>OPBD</Cd></CdOrPrtry></Tp><Amt Ccy="AED">%s</Amt><CdtDbtInd>CRDT</CdtDbtInd><Dt><Dt>%s</Dt></Dt></Bal>\n' "$(amount "${4:-5000000}")" "$TODAY"
     printf '<Bal><Tp><CdOrPrtry><Cd>CLBD</Cd></CdOrPrtry></Tp><Amt Ccy="AED">%s</Amt><CdtDbtInd>CRDT</CdtDbtInd><Dt><Dt>%s</Dt></Dt></Bal>\n' \
-      "$(amount $((5000000 + $(cents "$2"))))" "$TODAY"
-    printf '<Ntry><Amt Ccy="AED">%s</Amt><CdtDbtInd>CRDT</CdtDbtInd><Sts>BOOK</Sts><BookgDt><Dt>%s</Dt></BookgDt><ValDt><Dt>%s</Dt></ValDt><BkTxCd><Domn><Cd>PMNT</Cd><Fmly><Cd>RCDT</Cd><SubFmlyCd>ESCT</SubFmlyCd></Fmly></Domn></BkTxCd><NtryDtls><TxDtls><RltdPties><Dbtr><Nm>Oasis Office Supplies</Nm></Dbtr></RltdPties><RmtInf><Ustrd>Invoice less 2%% cash discount</Ustrd></RmtInf></TxDtls></NtryDtls></Ntry>\n' "$2" "$TODAY" "$TODAY"
+      "$(amount $((${4:-5000000} + $(cents "$2"))))" "$TODAY"
+    printf '<Ntry><Amt Ccy="AED">%s</Amt><CdtDbtInd>CRDT</CdtDbtInd><Sts>BOOK</Sts><BookgDt><Dt>%s</Dt></BookgDt><ValDt><Dt>%s</Dt></ValDt><BkTxCd><Domn><Cd>PMNT</Cd><Fmly><Cd>RCDT</Cd><SubFmlyCd>ESCT</SubFmlyCd></Fmly></Domn></BkTxCd><NtryDtls><TxDtls><RltdPties><Dbtr><Nm>Oasis Office Supplies</Nm></Dbtr></RltdPties><RmtInf><Ustrd>%s</Ustrd></RmtInf></TxDtls></NtryDtls></Ntry>\n' "$2" "$TODAY" "$TODAY" "${3:-Invoice less 2% cash discount}"
     printf '</Stmt></BkToCstmrStmt></Document>\n'
   } >"$WORK/camt053-uae.xml"
 }
@@ -19771,7 +19776,7 @@ uae_camt() {
 # boxes 1b and 1c (the return of a quarter not yet ended is not computed:
 # TestUAECashDiscount proves the boxes).
 step_uae_cash_discount() {
-  heading "Step 156 — A cash discount a UAE customer takes: an invoice paid within its discount period less its 2%, the discount's VAT taken off the output tax of each emirate"
+  heading "Step 156 — A cash discount a UAE customer takes: an invoice paid within its discount period less its 2%, the discount's VAT taken off the output tax of each emirate; an advance with its VAT cleared against the final invoice"
   local ae base recon sales vat granted customer invoice entry bank st receipt body payment clearing
   as ada
   QUIET=1 api 200 '' listLegalEntities -p page_size=100
@@ -19856,7 +19861,114 @@ step_uae_cash_discount() {
   expect "Oasis's open items" "$(field '.items | length')" 0
   QUIET=1 api 200 '' getIncomingPayment -p "id=$payment"
   expect "the payment read back" "$(field '.cash_discount.amount')" 25.20
+  uae_down_payment "$ae" "$customer" "$sales" "$vat" "$bank"
   passed
+}
+
+# uae_down_payment is the second part of step 156, a customer's advance
+# (V005; ADR-0037 and ADR-0063 As built V005): Ada gives Maple Gulf
+# Trading what UAE pack 2026.11 brings, the account 2400 for down
+# payments received (a liability that reconciles customers, as
+# customer_down_payment), the AD number range and the rule that an
+# advance bears its VAT when received (Decree-Law Art. 25(7), Executive
+# Regulation Art. 19; pending the tax specialist). Ruth requests AED
+# 10,500.00 of Oasis, 500.00 of it VAT; Tom posts its receipt; Ruth
+# receives it as the special G/L item A, 10,000.00 on 2400 and 500.00 of
+# output tax. She invoices the fit-out, 20,000.00 and 1,000.00 of VAT, and
+# clears the advance against it in two parts, 4,200.00 taking back 200.00
+# of VAT and the rest, 6,300.00 with 300.00: the VAT on 2300 is the
+# invoice's 1,000.00 once (TestUAEDownPaymentClearing proves the VAT 201's
+# boxes, which a quarter not ended does not compute), and Oasis owes the
+# invoice less the advance.
+uae_down_payment() {
+  local ae=$1 customer=$2 sales=$3 vat=$4 bank=$5 base dp st receipt invoice entry first last advance total e
+  as ada
+  say "Oasis orders an office fit-out and pays an advance first. In the UAE an advance is consideration received: its VAT"
+  say "is due when it is received (Federal Decree-Law No. 8 of 2017 Art. 25(7), Executive Regulation Art. 19), and the"
+  say "final invoice charges the whole supply's VAT, so clearing the advance takes its VAT back. UAE pack 2026.11 (step 41)"
+  say "brings the account, the number range and that rule, pending the tax specialist; Ada adds them to Maple Gulf Trading,"
+  say "a change of the chart, tier 4 (the company's copy of the rule says it is pending; only a pack's sign-off gates it):"
+  QUIET=1 api 200 '' listConfigVersions -p is_active=true
+  base=$(field '.items[0].number')
+  jq --arg ae "$AE" --argjson base "$base" --argjson year "${TODAY:0:4}" '{title: "Customer down payments of \($ae)", rationale: "Advances customers pay before the final invoice, as UAE pack 2026.11 brings them (V005)",
+    base_version: $base, proposed: (.items[0].document | .companies |= map(if .code == $ae then
+      .chart_of_accounts += [{number: "2400", name: "Down payments received from customers", type: "liability", customer_reconciliation: true}]
+      | .account_determination.customer_down_payment = "2400"
+      | .tax_settings.down_payments = {tax_at_receipt: true, source: "UAE Federal Decree-Law No. 8 of 2017 Art. 25(7) and Art. 26(1)(c); Executive Regulation (Cabinet Decision No. 52 of 2017) Art. 19", pending_sign_off: true}
+      else . end) | .number_ranges += [{company: $ae, document_type: "customer_down_payment", fiscal_year: $year, prefix: "AD", first: 1, last: 999999}])}' \
+    "$WORK/last.json" >"$WORK/uae-advances.json"
+  api 201 '"change request \(.number), \(.status): \(.title)"' createChangeRequest -body @uae-advances.json
+  governed "$(field .id)" "the UAE company's down payments"
+  advance=$(company_account "$ae" 2400)
+  as ruth
+  say "Ruth requests the advance of Oasis: AED 10,500.00 for the fit-out in Dubai, VAT included at 5% (S5):"
+  api 201 '"customer down payment \(.document_number): \(.amount.amount) \(.amount.currency), VAT \(.tax_amount.amount) (\(.tax_code) \(.tax_jurisdiction)), \(.status)"' \
+    createCustomerDownPayment -body "{\"legal_entity_id\": \"$ae\", \"customer_id\": \"$customer\", \"amount\": {\"amount\": \"10500.00\", \"currency\": \"AED\"}, \"tax_code\": \"S5\", \"tax_jurisdiction\": \"AE-DU\", \"due_date\": \"$TODAY\", \"reference\": \"Fit-out advance\"}"
+  dp=$(field .id)
+  expect "the advance's VAT" "$(field '"\(.tax_amount.amount) \(.status)"')" "500.00 requested"
+  as tom
+  say "Oasis pays it; Tom imports Emirates NBD's statement and posts the credit as incoming, waiting on 1055:"
+  uae_camt 2 10500.00 "Advance for the office fit-out" $((5000000 + $(cents 1234.80))) # opening: the first statement's closing
+  api 201 '.statements[] | "statement \(.statement_ref): \(.status), \(.line_count) line"' importBankStatements -body "{\"house_bank_id\": \"$bank\", \"format\": \"camt.053\"}" -file file=@camt053-uae.xml
+  st=$(field '.statements[0].id')
+  if [ -z "$st" ] || [ "$st" = null ]; then fail "the advance's statement was not imported"; fi
+  QUIET=1 api 200 '' getBankStatement -p "id=$st"
+  QUIET=1 api 201 '' matchBankStatementLine -p "id=$st" -p line_no=1 -if-match "$ETAG" -body '{"incoming": true, "reason": "Oasis Office Supplies pays the fit-out advance."}'
+  api 200 '"  ENBD statement line posted in journal entry \(.journal_entry_id[0:8])…, waiting on 1055"' postBankStatementLine -p "id=$st" -p line_no=1 -if-match "$ETAG"
+  receipt=$(field .journal_entry_id)
+  if [ -z "$receipt" ] || [ "$receipt" = null ]; then fail "the advance's line was not posted"; fi
+  as ruth
+  say "Ruth receives the advance with that receipt: one DZ entry clears the receipt and credits Oasis's special G/L item A"
+  say "on 2400 net of VAT, and the output tax on 2300 with S5 and Dubai, due in this period:"
+  QUIET=1 api 200 '' getCustomerDownPayment -p "id=$dp"
+  api 200 '"customer down payment \(.document_number): \(.status), journal entry \(.journal_entry_number)"' receiveCustomerDownPayment -p "id=$dp" -if-match "$ETAG" \
+    -body "{\"receipt_journal_entry_id\": \"$receipt\", \"posting_date\": \"$TODAY\"}"
+  entry=$(field .journal_entry_id)
+  QUIET=1 api 200 '' getJournalEntry -p "id=$entry"
+  expect "the advance's entry" "$(field "[.lines[] | \"\(if .account_id == \"$advance\" then 2400 elif .account_id == \"$vat\" then 2300 else 1055 end) \(.amount.amount) \(.tax_code // \"-\")\"] | join(\", \")")" \
+    "1055 10500.00 -, 2400 -10000.00 S5, 2300 -500.00 S5"
+  say "Among Oasis's open items the advance is a special G/L item, which dunning and incoming payments leave alone:"
+  api 200 '.items[] | "open item \(.document_number): \(.amount.amount) \(.amount.currency)\(if .special_gl then ", special G/L \(.special_gl)" else "" end)"' \
+    listOpenItems -p "legal_entity_id=$ae" -p "partner_id=$customer" -p page_size=100
+  expect "Oasis's open items" "$(field '[.items[] | "\(.amount.amount) \(.special_gl)"] | join(", ")')" "-10000.00 A"
+  say "The fit-out is done. Ruth invoices it, AED 20,000.00 and 1,000.00 of VAT, the whole supply's:"
+  api 201 '"customer invoice \(.document_number): net \(.net_amount.amount), tax \(.tax_amount.amount), gross \(.gross_amount.amount) \(.currency)"' createCustomerInvoice \
+    -body "{\"legal_entity_id\": \"$ae\", \"customer_id\": \"$customer\", \"invoice_date\": \"$TODAY\", \"currency\": \"AED\", \"items\": [{\"description\": \"Office fit-out\", \"account_id\": \"$sales\", \"net_amount\": {\"amount\": \"20000.00\", \"currency\": \"AED\"}, \"tax_code\": \"S5\", \"tax_jurisdiction\": \"AE-DU\"}]}"
+  invoice=$(field .id)
+  api 200 '"customer invoice \(.document_number): \(.status), journal entry \(.journal_entry_number)"' postCustomerInvoice -p "id=$invoice" -if-match "$ETAG" -body "{\"posting_date\": \"$TODAY\"}"
+  say "She clears the advance against the invoice in two parts. The first, AED 4,200.00, takes back the VAT left in"
+  say "proportion, 500.00 × 4,200.00 / 10,500.00 = 200.00; one AB entry debits the special item, credits what stays open"
+  say "of it, debits 2300 and credits Oasis's ordinary account with 4,200.00 under the invoice's terms:"
+  QUIET=1 api 200 '' getCustomerDownPayment -p "id=$dp"
+  api 200 '"customer down payment \(.document_number): \(.status); left \(.left_amount.amount), VAT \(.left_tax_amount.amount)", (.clearings[] | "  cleared \(.amount.amount) against \(.customer_invoice_number), VAT \(.tax_amount.amount), entry \(.journal_entry_number)")' \
+    clearCustomerDownPayment -p "id=$dp" -if-match "$ETAG" -body "{\"customer_invoice_id\": \"$invoice\", \"amount\": {\"amount\": \"4200.00\", \"currency\": \"AED\"}, \"posting_date\": \"$TODAY\"}"
+  first=$(field '.clearings[0].journal_entry_id')
+  expect "the first part" "$(field '"\(.status) \(.clearings[0].tax_amount.amount) \(.left_amount.amount) \(.left_tax_amount.amount)"')" "received 200.00 6300.00 300.00"
+  say "Then the rest, with no amount: 6,300.00, and all the VAT left, 300.00. The advance is cleared:"
+  api 200 '"customer down payment \(.document_number): \(.status)", (.clearings[] | "  cleared \(.amount.amount) against \(.customer_invoice_number), VAT \(.tax_amount.amount), entry \(.journal_entry_number)")' \
+    clearCustomerDownPayment -p "id=$dp" -if-match "$ETAG" -body "{\"customer_invoice_id\": \"$invoice\", \"posting_date\": \"$TODAY\"}"
+  expect "the rest" "$(field '"\(.status) \(.clearings[1].amount.amount) \(.clearings[1].tax_amount.amount)"')" "cleared 6300.00 300.00"
+  say "She cleared the rest a day too early by the customer's account; she reverses that clearing, the latest in force:"
+  say "its entry is reversed with its VAT and the 6,300.00 are open on the special item again. Then she clears them once more:"
+  api 200 '"customer down payment \(.document_number): \(.status); left \(.left_amount.amount), clearing \(.clearings[1].status), reversal \(.clearings[1].reversal_journal_entry_number)"' \
+    reverseCustomerDownPaymentClearing -p "id=$dp" -if-match "$ETAG"
+  expect "the clearing reversed" "$(field '"\(.status) \(.left_amount.amount) \(.clearings[1].status)"')" "received 6300.00 reset"
+  api 200 '"customer down payment \(.document_number): \(.status)"' clearCustomerDownPayment -p "id=$dp" -if-match "$ETAG" \
+    -body "{\"customer_invoice_id\": \"$invoice\", \"posting_date\": \"$TODAY\"}"
+  last=$(field '.clearings[2].journal_entry_id')
+  expect "the rest again" "$(field '"\(.status) \(.clearings[2].amount.amount) \(.clearings[2].tax_amount.amount)"')" "cleared 6300.00 300.00"
+  say "The VAT on 2300 of the entries in force: 500.00 at receipt, 1,000.00 with the invoice, 200.00 and 300.00 taken back,"
+  say "so the supply's VAT counts once, 1,000.00 (the VAT 201's boxes: TestUAEDownPaymentClearing):"
+  QUIET=1 api 200 '' getCustomerInvoice -p "id=$invoice"
+  total=0
+  for e in "$entry" "$(field .journal_entry_id)" "$first" "$last"; do
+    QUIET=1 api 200 '' getJournalEntry -p "id=$e"
+    total=$((total + $(field "[.lines[] | select(.account_id == \"$vat\") | .amount.amount | sub(\"[.]\"; \"\") | tonumber] | add // 0")))
+  done
+  expect "the VAT on 2300" "$(amount "$total")" -1000.00
+  say "Oasis owes the invoice less the advance: 21,000.00 against the credits of 4,200.00 and 6,300.00, no special item left:"
+  QUIET=1 api 200 '' listOpenItems -p "legal_entity_id=$ae" -p "partner_id=$customer" -p page_size=100
+  expect "Oasis's open items" "$(field '[.items[] | "\(.amount.amount) \(.special_gl)"] | sort | join(", ")')" "-4200.00 null, -6300.00 null, 21000.00 null"
 }
 
 # step_demand_forecast_agent is S2m (ADR-0072, ADR-0082 As built S2m,

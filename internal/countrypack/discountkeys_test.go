@@ -144,12 +144,9 @@ func TestCanadaPack2026_13(t *testing.T) {
 }
 
 // UAE 2026.10 is 2026.9 plus the accounts and keys of cash discounts
-// granted and supplier rebates, under the same sign-off. It is the latest
-// UAE pack, after 2026.9 and 2026.1 by number, not by text.
+// granted and supplier rebates, under the same sign-off (2026.11, V005,
+// is the latest UAE pack: TestUAEPack2026_11).
 func TestUAEPack2026_10(t *testing.T) {
 	lib, prev, next := discountKeysOnly(t, "AE", "2026.9", "2026.10")
 	adoptsDiscountKeys(t, lib, prev, next, "AED")
-	if got := lib.Latest("AE"); got != next {
-		t.Errorf("Latest(AE): got %s, want %s", got.Dir(), next.Dir())
-	}
 }

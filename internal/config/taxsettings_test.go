@@ -27,9 +27,13 @@ func TestTaxSettings(t *testing.T) {
 		t.Errorf("fixture's tax settings: got %+v, want none", c.Companies[0].TaxSettings)
 	}
 	c.Companies[0].TaxSettings = TaxSettings{RateType: "bank_selling", Rounding: TaxRoundLine, DocumentaryRequirements: append(canadaTiers(),
-		DocumentaryRequirement{Above: "10000.00", Requires: []string{RequiresSupplierTaxID}, Source: "UAE Executive Regulation Art. 59", PendingSignOff: true})}
+		DocumentaryRequirement{Above: "10000.00", Requires: []string{RequiresSupplierTaxID}, Source: "UAE Executive Regulation Art. 59", PendingSignOff: true}),
+		DownPayments: &DownPaymentTax{TaxAtReceipt: true, Source: "UAE Decree-Law Art. 25(7)"}}
 	if fs := Validate(c, currency.Seeded()); HasErrors(fs) {
 		t.Fatalf("validate: got %v, want no errors", fs)
+	}
+	if (TaxSettings{DownPayments: &DownPaymentTax{}}).IsZero() {
+		t.Error("settings with a down payment rule alone: got IsZero true, want false")
 	}
 	if got := classify("companies[1000].tax_settings.documentary_requirements[0].at_least"); got != TierPostingRelated {
 		t.Errorf("tier: got %v, want %v", got, TierPostingRelated)
@@ -54,16 +58,17 @@ func TestTaxSettingsRules(t *testing.T) {
 		s    TaxSettings
 		path string
 	}{
-		"unknown rate type":   {TaxSettings{RateType: "spot"}, p + ".rate_type"},
-		"unknown rounding":    {TaxSettings{Rounding: "invoice"}, p + ".rounding"},
-		"no threshold":        {tier(func(r *DocumentaryRequirement) { r.AtLeast = "" }), p + ".documentary_requirements[0]"},
-		"both thresholds":     {tier(func(r *DocumentaryRequirement) { r.Above = "100" }), p + ".documentary_requirements[0]"},
-		"negative threshold":  {tier(func(r *DocumentaryRequirement) { r.AtLeast = "-1" }), p + ".documentary_requirements[0]"},
-		"too many decimals":   {tier(func(r *DocumentaryRequirement) { r.AtLeast = "1.001" }), p + ".documentary_requirements[0]"},
-		"no requirement":      {tier(func(r *DocumentaryRequirement) { r.Requires = nil }), p + ".documentary_requirements[0].requires"},
-		"unknown requirement": {tier(func(r *DocumentaryRequirement) { r.Requires = []string{"recipient_name"} }), p + ".documentary_requirements[0].requires"},
-		"a requirement twice": {tier(func(r *DocumentaryRequirement) { r.Requires = []string{RequiresSupplierTaxID, RequiresSupplierTaxID} }), p + ".documentary_requirements[0].requires"},
-		"no source":           {tier(func(r *DocumentaryRequirement) { r.Source = "" }), p + ".documentary_requirements[0].source"},
+		"unknown rate type":                      {TaxSettings{RateType: "spot"}, p + ".rate_type"},
+		"unknown rounding":                       {TaxSettings{Rounding: "invoice"}, p + ".rounding"},
+		"no threshold":                           {tier(func(r *DocumentaryRequirement) { r.AtLeast = "" }), p + ".documentary_requirements[0]"},
+		"both thresholds":                        {tier(func(r *DocumentaryRequirement) { r.Above = "100" }), p + ".documentary_requirements[0]"},
+		"negative threshold":                     {tier(func(r *DocumentaryRequirement) { r.AtLeast = "-1" }), p + ".documentary_requirements[0]"},
+		"too many decimals":                      {tier(func(r *DocumentaryRequirement) { r.AtLeast = "1.001" }), p + ".documentary_requirements[0]"},
+		"no requirement":                         {tier(func(r *DocumentaryRequirement) { r.Requires = nil }), p + ".documentary_requirements[0].requires"},
+		"unknown requirement":                    {tier(func(r *DocumentaryRequirement) { r.Requires = []string{"recipient_name"} }), p + ".documentary_requirements[0].requires"},
+		"a requirement twice":                    {tier(func(r *DocumentaryRequirement) { r.Requires = []string{RequiresSupplierTaxID, RequiresSupplierTaxID} }), p + ".documentary_requirements[0].requires"},
+		"no source":                              {tier(func(r *DocumentaryRequirement) { r.Source = "" }), p + ".documentary_requirements[0].source"},
+		"a down payment rule without its source": {TaxSettings{DownPayments: &DownPaymentTax{TaxAtReceipt: true, Source: " "}}, p + ".down_payments.source"},
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {

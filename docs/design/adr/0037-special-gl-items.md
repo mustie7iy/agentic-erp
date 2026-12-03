@@ -201,3 +201,86 @@ the run is not refused for one.
 - Only `S` is read. Which other values of BSTAT the pilot's ACDOCA holds,
   and whether it holds noted items at all, is asked of the SAP specialist
   (docs/migration.md, "What to check on a real SAP system").
+
+## As built: customer down payments (V005, po:2026-12-02, 2026-12-03)
+
+The product owner confirmed on 2026-12-02 that the UAE company takes
+customer advances (approved item V005). Built as the supplier side's
+mirror, SAP F-37/F-29/F-39 from memory:
+
+- **The key.** `customer_down_payment` (`config.AccountDetermination.
+  CustomerDownPayment`; migrations 000549, 000550 widen
+  `account_determination_key_check`, `removal_kept`,
+  `ledger.check_special_gl_line` and `check_down_payment_fixed`): a
+  liability that reconciles customers (`config` refuses another type and
+  lets no other liability reconcile customers), fixed once activated like
+  `down_payment`, never revalued (`fxvaluation` refuses it), and not an
+  ordinary reconciliation account (`IsReconciliationAccount`), so a
+  manual line on it needs special G/L A (`ledger.special_gl_required`).
+- **Receipt** (`ledger.Postings.ReceiveDownPayment`): one DZ entry
+  offsets an open receipt of a house bank's incoming account and clears
+  it; credits the special item A net of tax, with the code and
+  jurisdiction; and credits the output tax the amount includes, a tax
+  item of the entry's period. Every line is at the receipt's rate. The
+  code is an output code of one component (`ledger.tax_code_components`)
+  with its jurisdiction where it levies one.
+- **Clearing** (`ledger.Postings.ClearCustomerDownPayment`): one AB entry
+  debits the open special item, which it clears; credits what stays open
+  of it as a new special item (line 2); debits the output tax taken back
+  on the receipt's code and jurisdiction, a negated share of the
+  receipt's tax item; and credits the customer's ordinary account with
+  the part cleared, tax included, carrying the invoice's terms. Every
+  amount is at the down payment's booked rate: no exchange difference.
+  The tax taken back is the tax left × part / gross left, rounded half
+  away from zero, and all the tax left with the last part, so the parts
+  add up exactly (receivables computes it; the ledger refuses a tax that
+  is not all that is left exactly when the part is: `ledger.invalid_down_payment`).
+- **Reversal** goes through `ResetClearing`: the receipt's entry while no
+  clearing is in force (409 `receivables.down_payment_cleared`), the
+  latest clearing first otherwise.
+- **Excluded** as a special item is: incoming payments and manual
+  clearings refuse it (`ledger.special_gl_item`), and dunning proposes
+  only debits. Credit exposure and the aging count it as the customer's
+  credit (ADR-0063 As built V005).
+- **Tax items, not tax lines**: what a clearing takes back is read from
+  the receiving entry's tax item less the clearings' sourced items, base
+  and tax, so a zero-rated or exempt advance (a base and no tax line), or
+  one whose tax rounds to nothing, has its base taken back too and the
+  return counts the supply's base once.
+
+**Tax rules (UAE; sources read 2026-12-03, recorded in the pack, pending
+the tax specialist's sign-off, `packs/ae/TAX-PENDING-V005.md`):**
+
+1. An advance bears VAT when received: the date of supply is the
+   earliest of, among others, "the date of receipt of payment"
+   (Federal Decree-Law No. 8 of 2017 Art. 25(7); Art. 26(1)(c) for
+   periodic supplies), and the tax is due "to the extent of the payment
+   made" with the remainder due under the Decree-Law (Executive
+   Regulation, Cabinet Decision No. 52 of 2017 as amended, Art. 19).
+   Sources: the Ministry of Finance's consolidation of the Decree-Law
+   with its amendments to Decree-Law 16 of 2025 (unofficial
+   translation; the Arabic text governs) and the FTA's consolidation of
+   the Executive Regulation to Cabinet Decision 149 of 2026.
+2. The VAT 201 reports deposits received as part payment in Box 1 by
+   emirate (FTA VAT Returns User Guide, 2021): the receipt's tax item
+   carries the emirate.
+3. The tax is the tax fraction of the amount, amount × rate / (100 +
+   rate), rounded to the nearest fils (Executive Regulation Art. 61 on
+   rounding; Decree-Law Art. 34(1), value is the consideration less the
+   tax). **Not confirmed**: the fraction formula itself is not stated in
+   the texts read.
+4. The final invoice charges the whole supply's tax and the clearing
+   takes the advance's tax back, so the return reports it once.
+   **Not confirmed**: how the final tax invoice presents the advance
+   (PINT AE IBT-113 "paid amount" exists; no rule found that requires it).
+5. **Not confirmed (open)**: whether the advance itself needs a tax
+   invoice within 14 days (Decree-Law Art. 67(1) with Art. 25: an
+   inference only); no receipt voucher or tax invoice is issued for it
+   yet.
+
+**Decided by default** (for the product owner's review): a request and
+its receipt are separate steps; one receipt pays one down payment whole;
+a reversal of the receipt is final; the tax is computed on the due date
+at request time; only single-component codes; Canada unchanged
+(ETA s.168(9) noted only). Not built (scope): milestone billing,
+guarantees and retentions, SAP takeover of customer advances, refunds.

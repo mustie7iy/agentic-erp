@@ -2735,6 +2735,38 @@ while they stand (409 `payables.down_payments_cleared`). The clearing is
 audited and publishes `DownPaymentsCleared`. Special G/L items keep no
 payment terms (`open_item_terms` is kept for the other supplier lines).
 
+`receivables.down_payment` (V005, ADR-0037 and ADR-0063 As built V005;
+migrations 000549, 000550) is a customer's down payment, an advance before
+the final invoice: a document number from the company's
+`customer_down_payment` range (AD) of the due date's fiscal year, the
+company, the customer, the currency, the amount (tax included, more than
+zero), an optional output tax code and jurisdiction with the tax the amount
+includes (below the amount; none without a code, `down_payment_tax`), the
+due date and a reference. It is `requested` (permission
+`receivables.down_payment.request`), `cancelled` with a reason, or
+`received`: a receipt waiting on a house bank's incoming account applied
+as it, naming the receipt and the DZ entry that credits the customer's
+special G/L item A on the company's `customer_down_payment` account (a
+liability that reconciles customers) net of tax, with the output tax
+(`down_payment_received`). A received one is `reversed`, finally, naming
+the reversal and its reason (`down_payment_reversed`), or `cleared` when
+clearings in force take all of it; a clearing reversed makes it
+`received` again. What was requested, and how it was received, never
+change (trigger `down_payment_change`: `down_payment_lifecycle`,
+`down_payment_fixed`).
+
+`receivables.down_payment_clearing` (V005 step 2, migration 000551) is a
+clearing of a received down payment against a posted invoice (kind
+`invoice`) of its company, customer and currency: the amount cleared, tax
+included, and the output tax taken back (below the amount), the AB entry,
+its posting date and whether its line 2 is what stays open of the down
+payment. It is `active`, then `reset`, naming the reversal of its entry
+(`down_payment_clearing_reset`), and nothing else of it changes
+(`down_payment_clearing_fixed`). The clearings in force never take more
+than the down payment or its tax, nor more than the invoice's gross
+(`down_payment_clearing_exceeds`; `down_payment_clearing_invoice` for an
+invoice that is not the down payment's).
+
 `expense_report` (T87a, ADR-0074; migration 000329) is an employee's
 expense report: a document number from the company's `expense_report`
 number range of the fiscal year of its `report_date`, the company's date

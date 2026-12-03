@@ -121,6 +121,10 @@ type CancelContractRes interface {
 	cancelContractRes()
 }
 
+type CancelCustomerDownPaymentRes interface {
+	cancelCustomerDownPaymentRes()
+}
+
 type CancelDownPaymentRequestRes interface {
 	cancelDownPaymentRequestRes()
 }
@@ -199,6 +203,10 @@ type CheckCloseTaskRes interface {
 
 type CheckYearCloseTaskRes interface {
 	checkYearCloseTaskRes()
+}
+
+type ClearCustomerDownPaymentRes interface {
+	clearCustomerDownPaymentRes()
 }
 
 type ClearSupplierInvoiceDownPaymentsRes interface {
@@ -383,6 +391,10 @@ type CreateCreditMemoRequestRes interface {
 
 type CreateCustomerContactRes interface {
 	createCustomerContactRes()
+}
+
+type CreateCustomerDownPaymentRes interface {
+	createCustomerDownPaymentRes()
 }
 
 type CreateCustomerInvoiceRes interface {
@@ -1027,6 +1039,10 @@ type GetCurrentPrincipalRes interface {
 
 type GetCustomerContactRes interface {
 	getCustomerContactRes()
+}
+
+type GetCustomerDownPaymentRes interface {
+	getCustomerDownPaymentRes()
 }
 
 type GetCustomerInvoiceRes interface {
@@ -1757,6 +1773,10 @@ type ListCustomerContactsRes interface {
 	listCustomerContactsRes()
 }
 
+type ListCustomerDownPaymentsRes interface {
+	listCustomerDownPaymentsRes()
+}
+
 type ListCustomerInvoicesRes interface {
 	listCustomerInvoicesRes()
 }
@@ -2453,6 +2473,10 @@ type RealiseMemoRecordRes interface {
 	realiseMemoRecordRes()
 }
 
+type ReceiveCustomerDownPaymentRes interface {
+	receiveCustomerDownPaymentRes()
+}
+
 type ReconcileMigrationRunRes interface {
 	reconcileMigrationRunRes()
 }
@@ -2651,6 +2675,14 @@ type ReverseAssetRetirementRes interface {
 
 type ReverseAssetTransferRes interface {
 	reverseAssetTransferRes()
+}
+
+type ReverseCustomerDownPaymentClearingRes interface {
+	reverseCustomerDownPaymentClearingRes()
+}
+
+type ReverseCustomerDownPaymentRes interface {
+	reverseCustomerDownPaymentRes()
 }
 
 type ReverseCustomerInvoiceRes interface {

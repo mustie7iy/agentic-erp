@@ -94,3 +94,53 @@ func TestCustomerReconciliationValid(t *testing.T) {
 		})
 	}
 }
+
+// TestCustomerDownPaymentAccount (V005, ADR-0037 As built V005): a
+// company's customer down payment account, the alternative reconciliation
+// account of customers' special G/L A, is a liability that is a customer
+// reconciliation account, the one liability that may be; one not in the
+// chart, an asset or one reconciling no customer is refused, and its
+// special items are not revalued.
+func TestCustomerDownPaymentAccount(t *testing.T) {
+	advances := func(t *testing.T) *Config {
+		t.Helper()
+		c := withReceivables(t)
+		co := &c.Companies[0]
+		co.ChartOfAccounts = append(co.ChartOfAccounts, Account{Number: "260000", Name: "Down payments received", Type: Liability, CustomerReconciliation: true})
+		co.AccountDetermination.CustomerDownPayment = "260000"
+		return c
+	}
+	if fs := Validate(advances(t), currency.Seeded()); HasErrors(fs) {
+		t.Fatalf("a customer down payment account: got %v, want no errors", fs)
+	}
+	const key = "companies[1000].account_determination.customer_down_payment"
+	cases := []struct {
+		name          string
+		mutate        func(c *Config)
+		path, message string
+	}{
+		{"not in the chart", func(c *Config) { c.Companies[0].AccountDetermination.CustomerDownPayment = "269999" }, key, "not in the chart"},
+		{"an asset", func(c *Config) { c.Companies[0].AccountDetermination.CustomerDownPayment = "120000" }, key, "expected liability"},
+		{"reconciling no customer", func(c *Config) { c.Companies[0].AccountDetermination.CustomerDownPayment = "211000" }, key,
+			"not a customer reconciliation account"},
+		{"another liability reconciling customers", func(c *Config) {
+			c.Companies[0].ChartOfAccounts = append(c.Companies[0].ChartOfAccounts,
+				Account{Number: "261000", Name: "Advances", Type: Liability, CustomerReconciliation: true})
+		}, "companies[1000].chart_of_accounts[261000].customer_reconciliation", "customer down payment account"},
+		{"revalued", func(c *Config) {
+			c.Companies[0].FXValuation.Accounts = []FXValuationAccount{{Account: "260000", Adjustment: "169000", UnrealisedGain: "400000", UnrealisedLoss: "610000"}}
+		}, "companies[1000].fx_valuation.accounts[260000]", "special G/L items are not revalued"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			c := advances(t)
+			tc.mutate(c)
+			fs := Validate(c, currency.Seeded())
+			if !slices.ContainsFunc(fs, func(f Finding) bool {
+				return f.Severity == SevError && f.Path == tc.path && strings.Contains(f.Message, tc.message)
+			}) {
+				t.Fatalf("findings: got %v, want an error at %s saying %q", fs, tc.path, tc.message)
+			}
+		})
+	}
+}
