@@ -85,6 +85,13 @@ type target struct {
 	// MARA/<MATNR> references): the lists do not hold those back, since a
 	// material created before a list keeps its type and group.
 	migrated map[string]bool
+	// priceGroups are the configuration's customer price groups
+	// (pricing.price_groups), which a migrated customer's KNVV-KONDA must
+	// name (V235), and vendors the LIFNRs earlier runs loaded (their
+	// LFA1/<LIFNR> references), which a customer joins as the vendor it is
+	// too (KNA1-LIFNR) as it joins one of the extract's.
+	priceGroups map[string]bool
+	vendors     map[string]bool
 	// classes are each company code's valuation classes with their
 	// accounts (companies[].account_determination.inventory), which a
 	// migrated valuation's BKLAS must name (stock.go).
@@ -155,6 +162,7 @@ func checkQuality(e *sap.Extract, t target) []Issue {
 	q.tradingPartners()
 	q.vendorCompanies()
 	q.vendorBanks()
+	q.customers()
 	q.purchaseOrders()
 	q.movements()
 	q.ledgers()

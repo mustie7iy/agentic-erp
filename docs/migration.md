@@ -541,6 +541,72 @@ another currency (WAERS) than its company's, which the platform does not
 keep. A center or segment whose code a tenant already has, created through
 the API, is refused by the load and fails the run.
 
+## Customers
+
+After the suppliers and before the material master, a run takes over the
+customer master of its company codes (V235; ADR-0063 As built V235): each
+customer with company data (KNB1) in a company code of the scope, its
+general data (KNA1), its sales areas (KNVV) whose sales organization TVKO
+assigns to one of those company codes, its bank details (KNBK), and, read
+to report them, its dunning data (KNB5), partner functions (KNVP), contact
+persons (KNVK) and the e-mail addresses of its central address (ADR6). The
+file extract carries them; the OData source has no mapping for them yet.
+
+- **The partner.** A customer becomes a business partner with the role
+  customer, active at once: the run is its approval, its create change
+  applied and naming the run and the SAP customer number, kept as the
+  external reference `KNA1/<KUNNR>`. An organization, or a person when SAP
+  marks a natural person (KNA1-STKZN); NAME1 its name, NAME1 and NAME2 its
+  legal name; its language from SPRAS as a material description's;
+  STCD1 under `<country>_TAX` as a vendor's, STCEG under `<country>_VAT`
+  (a UAE customer's under `AE_TRN`, which UAE tax invoices read); its
+  central address (ADRNR) as a vendor's; its bank details with the lowest
+  bank details ID as its collections account, dated as a supplier's
+  payments account; KNA1-VBUND its group company, as LFA1-VBUND.
+- **Company data.** Per company code: the reconciliation account (AKONT),
+  which must be a customer reconciliation account of the company's chart
+  (the configuration generator marks an SKB1 account with MITKZ D so), the
+  payment terms (ZTERM), which must be configured, and the posting block,
+  the company's (KNB1-SPERR) or SAP's central one (KNA1-SPERR).
+- **Sales data.** Per company its sales areas belong to: the price group
+  its sales areas name (KONDA), one and configured, or none. A company
+  where the customer is blocked for posting gets none, since sales sets
+  up sales data only for a customer it may sell to.
+- **A vendor too.** A customer whose KNA1-LIFNR names a vendor the
+  extract or an earlier run holds joins that supplier: the partner gains
+  the customer role and the customer's company and sales data and keeps
+  the supplier's general data, each value of the customer's it does not
+  take a warning; the reference `KNA1/<KUNNR>` then names that partner.
+- **Refused, held back, left out.** A customer or row listed twice, a row
+  of a customer not in KNA1 and sales area data of a sales organization
+  TVKO does not assign refuse the run. A customer the platform cannot hold
+  (a reconciliation account that is not a customer one, payment terms or a
+  price group not configured, sales areas of one company naming different
+  price groups, no name, Canadian bank details without a valid bank key)
+  is held back, a warning giving every reason, and the rest load. One
+  flagged for deletion (KNA1-LOEVM), or whose company data all are
+  (KNB1-LOEVM), is left out.
+- **Reported, not held.** Each value a loaded customer has that the
+  platform does not hold is a warning naming its record: central order,
+  delivery and billing blocks, payment methods (KNB1-ZWELS), a dunning
+  block (KNB5-MANSP: a platform dunning block needs an end date), a sales
+  area's currency, Incoterms, blocks and payment terms other than the
+  company data's, partner functions naming another partner, contact
+  persons, e-mail addresses and bank accounts beyond the one loaded.
+  Credit limits are not taken over.
+- **Again.** A later run extends a customer an earlier one loaded to the
+  company codes and sales data it adds, and changes nothing else; a run
+  of the same extract loads none (`customers`, `customers_extended` and
+  `customers_of_suppliers` of the report's `loaded` absent).
+- **Reconciliation.** Per company, `Customers` counts SAP's customers
+  taken over (held-back ones left out) against the partners runs loaded
+  that are set up as customers of the legal entity, and `Customers:
+  customers with differences` compares each by SAP number: its name (or
+  the vendor whose supplier it joined), reconciliation account, payment
+  terms, posting block, sales data with the price group and, for a
+  partner of its own, its group company and collections account (scheme,
+  bank and last four, never the account).
+
 ## Plants, storage locations and materials
 
 After the suppliers, a run loads the material master of its company codes

@@ -1746,3 +1746,65 @@ residuals' write-offs and the dispute write-offs post to as well. Built:
   `TestDiscountKeysValid`. Walkthrough step 156: the DZ entry's net lines
   are on 6800, which UAE pack 2026.10 brought in step 41, and 6850 keeps
   the payment differences.
+
+### As built V235: customers taken over from SAP (po:2026-12-02)
+
+Acceptance criteria, stated before the code: a migration run over the
+pilot company takes its customers over from SAP's customer master (KNA1,
+KNB1, KNVV by TVKO) with every field the product's customer has today
+(general data, tax numbers, address, collections bank account, group
+company; company data: reconciliation account, payment terms, posting
+block; sales data: price group); a customer that is a vendor too
+(KNA1-LIFNR) joins the supplier as one partner with both roles; a value
+the product cannot hold is reported per record; a customer the product
+cannot hold is held back with its reason while the rest load; a re-run
+changes nothing and creates no duplicate; the reconciliation compares
+count and key fields per company and is read through `getMigrationRun`;
+the mock extract has the pilot company's customers; walkthrough step 3
+shows all of it. docs/migration.md §Customers has the mapping.
+
+- **No new operation, no migration** (decided by default, as the
+  supplier takeover): the counts are additive fields of the run's report
+  (`MigrationExtractCounts`, `MigrationLoadedCounts`); the partner gains
+  the customer role and company data through `partner.Migration`
+  (`AddCustomerCompanies`, a partner change applied at once, as the
+  supplier's create); sales data through sales' own set-up
+  (`sales.SalesDataMigration`), which refuses a customer blocked for
+  posting, so such a customer gets none and the run says so.
+- **One partner with two roles** (follows what exists: T74a's partner
+  holds both roles): the supplier keeps its general data; the
+  customer's differing values are warnings.
+- **Held back, not refused** (as the material master, S2o): validation
+  failures of one customer are warnings and the rest load; malformed
+  extracts (duplicates, orphan rows) refuse the run as for vendors; a
+  platform refusal at load fails the run, as a supplier's does.
+- **Not taken over, reported**: dunning blocks (the platform's need an
+  end date), payment methods, central and sales-area blocks, currency,
+  Incoterms, sales-area payment terms, partner functions, contact persons,
+  e-mail addresses, further bank accounts; credit limits (not in V235).
+- **Personal data**: a natural person (KNA1-STKZN) is a partner of kind
+  person, under the existing treatment of partners' personal data (ADR-0079);
+  contact persons are not loaded. No new posture.
+- **Sources** (SAP's ABAP dictionary, read through the table
+  documentation at leanx.eu, to verify on the pilot's system): KNA1
+  (KUNNR, NAME1/NAME2, LAND1, STCD1
+  "Tax Number 1", STCEG "VAT Registration Number", SPERR "Central
+  posting block", LOEVM "Central Deletion Flag", ADRNR, LIFNR "Account
+  Number of Vendor or Creditor", STKZN "Natural Person", SPRAS, VBUND
+  "Company ID of trading partner", AUFSD/LIFSD/FAKSD central order,
+  delivery and billing blocks); KNB1 (AKONT, ZTERM, ZWELS, SPERR, LOEVM); KNVV (VKORG/VTWEG/SPART, KONDA "Price group (customer)", ZTERM, WAERS,
+  INCO1/INCO2, LOEVM, blocks); TVKO "Organizational Unit: Sales
+  Organizations" (BUKRS "Company code of the sales organization"); KNB5
+  "Customer master (dunning data)" (MABER, MANSP "Dunning block"); KNVK
+  "Customer Master Contact Partner"; KNBK "Customer Master (Bank
+  Details)" (BANKS, BANKL, BANKN, BKVID); KNVP "Customer Master Partner
+  Functions" (PARVW, PARZA, KUNN2, LIFNR, PERNR, PARNR); ADR6 (ADDRNUMBER). From memory, flagged: on
+  S/4HANA the business partner leads and customer-vendor integration
+  keeps KNA1/KNB1/KNVV filled, so the tables hold there too; NAME2
+  continues the name; a UAE customer's TRN sits in STCEG.
+- Tests: `TestMigratedCustomers`, `TestMigratedCustomerDifferences`,
+  `TestCustomerQualityGate`, `TestMigratedCustomerWarnings`,
+  `TestCustomerDatabaseFailures`, partner's
+  `TestMigrationAddCustomerCompanies`. Walkthrough step 3
+  (`migrated_customers`).
+

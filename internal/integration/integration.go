@@ -8,7 +8,8 @@
 // other contexts' application services in the run's transaction, never into
 // their tables: suppliers through partner, purchase orders and goods
 // receipts through procurement, parked invoices through payables, journal
-// entries and clearings through the ledger. Every loaded record is mapped
+// entries and clearings through the ledger, customers through partner with
+// their sales data through sales (V235). Every loaded record is mapped
 // to its SAP key in integration.external_ref, so a later run of an
 // overlapping scope skips what is already there. Reconciliation recomputes
 // the controls from the SAP data and from the platform independently. A
@@ -63,10 +64,13 @@ type Settings interface {
 	Hold(ctx context.Context) error
 }
 
-// Partners creates and changes suppliers (partner).
+// Partners creates and changes suppliers and customers (partner).
 type Partners interface {
 	Create(ctx context.Context, in partner.NewPartner) (uuid.UUID, error)
 	AddCompanies(ctx context.Context, id uuid.UUID, companies []partner.SupplierCompanyInput, reason string) error
+	// AddCustomerCompanies gives a partner the customer role and its
+	// customer data in more legal entities (V235).
+	AddCustomerCompanies(ctx context.Context, id uuid.UUID, companies []partner.CustomerCompanyInput, reason string) error
 	Block(ctx context.Context, id uuid.UUID, reason string) error
 	// Today is partner's day, the earliest of the tenant's companies' days:
 	// what a supplier's bank account and address start by.
@@ -74,10 +78,25 @@ type Partners interface {
 }
 
 // Suppliers reads suppliers and, for the reconciliation, their payments
-// bank accounts (partner).
+// bank accounts and customers' collections accounts (partner).
 type Suppliers interface {
 	Supplier(ctx context.Context, partnerID, legalEntity uuid.UUID) (partner.Supplier, bool, error)
 	PaymentAccounts(ctx context.Context, partners []uuid.UUID) (map[uuid.UUID]partner.PaymentAccount, error)
+	CollectionAccounts(ctx context.Context, partners []uuid.UUID) (map[uuid.UUID]partner.PaymentAccount, error)
+}
+
+// Customers reads a business partner as a customer of a legal entity
+// (partner), for the customers' migration (V235).
+type Customers interface {
+	Customer(ctx context.Context, partnerID, legalEntity uuid.UUID) (partner.Customer, bool, error)
+}
+
+// CustomerSales sets up customers' sales data in a company with its price
+// group, nil for none, and reads it back, "" for none, by customer
+// (sales.SalesDataMigration; V235).
+type CustomerSales interface {
+	SetUp(ctx context.Context, legalEntity, customer uuid.UUID, group *string) error
+	Groups(ctx context.Context, legalEntity uuid.UUID, customers []uuid.UUID) (map[uuid.UUID]string, error)
 }
 
 // Orders creates purchase orders and records goods receipts, whose value
@@ -195,6 +214,8 @@ type Endpoints struct {
 	Settings      Settings
 	Partners      Partners
 	Suppliers     Suppliers
+	Customers     Customers
+	Sales         CustomerSales
 	Orders        Orders
 	OrderLocks    OrderLocks
 	OrderValues   OrderValues

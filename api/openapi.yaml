@@ -82723,6 +82723,15 @@ components:
         - mbew
         - t001w
         - t001l
+        - kna1
+        - knb1
+        - knb5
+        - knvv
+        - knvp
+        - knvk
+        - knbk
+        - tvko
+        - adr6
       properties:
         t001:
           type: integer
@@ -82888,6 +82897,42 @@ components:
           type: integer
           minimum: 0
           description: "Rows of SAP table T001L (the storage locations of those plants; S2o)."
+        kna1:
+          type: integer
+          minimum: 0
+          description: "Rows of SAP table KNA1 (customer general data: the customers set up in the scope's company codes; V235)."
+        knb1:
+          type: integer
+          minimum: 0
+          description: "Rows of SAP table KNB1 (customer company code data in the scope's company codes; V235)."
+        knb5:
+          type: integer
+          minimum: 0
+          description: "Rows of SAP table KNB5 (customer dunning data in the scope's company codes, read for their dunning blocks, which are reported, not taken over; V235)."
+        knvv:
+          type: integer
+          minimum: 0
+          description: "Rows of SAP table KNVV (customer sales area data of the scope's sales organizations; V235)."
+        knvp:
+          type: integer
+          minimum: 0
+          description: "Rows of SAP table KNVP (customer partner functions in those sales areas, reported, not taken over; V235)."
+        knvk:
+          type: integer
+          minimum: 0
+          description: "Rows of SAP table KNVK (customer contact persons, counted and reported, never read further: the platform holds none; V235)."
+        knbk:
+          type: integer
+          minimum: 0
+          description: "Rows of SAP table KNBK (customer bank details; V235)."
+        tvko:
+          type: integer
+          minimum: 0
+          description: "Rows of SAP table TVKO (the sales organizations of the scope's company codes; V235)."
+        adr6:
+          type: integer
+          minimum: 0
+          description: "Rows of SAP table ADR6 (e-mail addresses of the customers' central addresses, counted and reported, never read further: a partner's address holds none; V235)."
     MigrationLoadedCounts:
       type: object
       description: "What a migration run's load created, by kind; a kind it created none of is absent. A rehearsal, and a load with an `error` refusal, are rolled back: their counts are what the load created before the rollback, and nothing of it stays. A kept load counts only what no earlier kept run loaded, so a run of the same extract again counts nothing."
@@ -82904,6 +82949,18 @@ components:
           type: integer
           minimum: 1
           description: "Suppliers blocked for posting because SAP blocks the vendor (LFA1-SPERR)."
+        customers:
+          type: integer
+          minimum: 1
+          description: "Customers created from SAP's customer master (KNA1, KNB1), active at once with their company data in each company code (reconciliation account, payment terms, posting block), and their sales data in each company their sales areas belong to (KNVV by TVKO: the price group, KONDA), each SAP customer number kept as an external reference: the run is their approval (V235). A customer the platform cannot hold is held back, a quality warning saying why."
+        customers_extended:
+          type: integer
+          minimum: 1
+          description: "Customers an earlier run created that this run set up in more company codes or gave sales data in more companies (V235)."
+        customers_of_suppliers:
+          type: integer
+          minimum: 1
+          description: "Customers that are vendors too in SAP (KNA1-LIFNR): the supplier the vendor became was given the customer role and the customer's company and sales data, one partner with both roles (V235)."
         purchase_orders:
           type: integer
           minimum: 1

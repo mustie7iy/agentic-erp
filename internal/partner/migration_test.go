@@ -9,9 +9,11 @@ import (
 
 	"github.com/mustie7iy/agentic-erp/internal/app/apitest"
 	"github.com/mustie7iy/agentic-erp/internal/configuration"
+	"github.com/mustie7iy/agentic-erp/internal/ledger"
 	"github.com/mustie7iy/agentic-erp/internal/partner"
 	"github.com/mustie7iy/agentic-erp/internal/platform/pgtest"
 	"github.com/mustie7iy/agentic-erp/internal/platform/problem"
+	"github.com/mustie7iy/agentic-erp/internal/tenancy"
 )
 
 // migrated is a supplier as a migration run creates one: no company data,
@@ -169,4 +171,62 @@ func status422(t *testing.T, c env, path, body string) string {
 		t.Errorf("POST %s: got status %d, want 422", path, status)
 	}
 	return fmt.Sprint(m["code"])
+}
+
+// TestMigrationAddCustomerCompanies: a migrated supplier given customer
+// data becomes a partner with both roles, its change applied at once
+// (V235); a partner that is a customer already keeps its roles and is set
+// up in the company; an unknown partner is refused naming partner_id, and
+// a call outside a unit of work fails.
+func TestMigrationAddCustomerCompanies(t *testing.T) {
+	e := setup(t)
+	ar := e.receivables(t)
+	// The company data's checks read the legal entity and its accounts.
+	ports := e.ports()
+	ports.LegalEntities, ports.Accounts = tenancy.Directory{}, ledger.Accounts{}
+	add := func(id uuid.UUID) error {
+		return apitest.Committed(t, e.ten, e.ten.Human, func(ctx context.Context) error {
+			return partner.Migration{Ports: ports}.AddCustomerCompanies(ctx, id, []partner.CustomerCompanyInput{{LegalEntityID: e.le,
+				ReconciliationAccountID: ar, PaymentTermCode: "NT30"}}, "Migration run")
+		})
+	}
+	id, err := e.migrate(t, e.migrated("Both Roles GmbH", 0))
+	if err != nil {
+		t.Fatalf("migrate: %v", err)
+	}
+	if err := add(id); err != nil {
+		t.Fatalf("add customer companies: %v", err)
+	}
+	got, _ := e.Must(200, "GET", "/v1/business-partners/"+id.String(), "", "")
+	if roles := fmt.Sprint(got["roles"]); roles != "[customer supplier]" {
+		t.Errorf("roles: got %s, want [customer supplier]", roles)
+	}
+	if c, want := companyOf(t, got, "customer_companies"), fmt.Sprint(e.le, " ", ar, " (120000) NT30 false"); c != want {
+		t.Errorf("customer company: got %s, want %s", c, want)
+	}
+	again, err := e.migrate(t, partner.NewPartner{Kind: "organization", Name: "Customer Ltd", CountryCode: "DE", Roles: []string{"customer"}, Reason: "Migration run"})
+	if err != nil {
+		t.Fatalf("migrate customer: %v", err)
+	}
+	if err := add(again); err != nil {
+		t.Errorf("add companies to a customer: got %v, want nil", err)
+	}
+	if p := problem.From(add(uuid.New())); len(p.Errors) == 0 || p.Errors[0].Field != "partner_id" {
+		t.Errorf("unknown partner: got %v, want a refusal naming partner_id", p)
+	}
+	if err := (partner.Migration{Ports: e.ports()}).AddCustomerCompanies(context.Background(), id, nil, "r"); err == nil {
+		t.Error("outside a unit of work: got nil error, want an error")
+	}
+	fresh, err := e.migrate(t, e.migrated("Failing GmbH", 0))
+	if err != nil {
+		t.Fatalf("migrate: %v", err)
+	}
+	apitest.EveryFailure(t, e.ten, e.ten.Human, "add customer companies", func(ctx context.Context) error {
+		return partner.Migration{Ports: ports}.AddCustomerCompanies(ctx, fresh, []partner.CustomerCompanyInput{{LegalEntityID: e.le,
+			ReconciliationAccountID: ar, PaymentTermCode: "NT30"}}, "Migration run")
+	})
+	apitest.EveryFailure(t, e.ten, e.ten.Human, "collection accounts", func(ctx context.Context) error {
+		_, err := partner.Suppliers{Settings: configuration.Settings{}}.CollectionAccounts(ctx, []uuid.UUID{id})
+		return err
+	})
 }

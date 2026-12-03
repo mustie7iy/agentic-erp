@@ -86563,6 +86563,29 @@ type MigrationExtractCounts struct {
 	T001w int `json:"t001w"`
 	// Rows of SAP table T001L (the storage locations of those plants; S2o).
 	T001l int `json:"t001l"`
+	// Rows of SAP table KNA1 (customer general data: the customers set up in the scope's company codes;
+	// V235).
+	Kna1 int `json:"kna1"`
+	// Rows of SAP table KNB1 (customer company code data in the scope's company codes; V235).
+	Knb1 int `json:"knb1"`
+	// Rows of SAP table KNB5 (customer dunning data in the scope's company codes, read for their dunning
+	// blocks, which are reported, not taken over; V235).
+	Knb5 int `json:"knb5"`
+	// Rows of SAP table KNVV (customer sales area data of the scope's sales organizations; V235).
+	Knvv int `json:"knvv"`
+	// Rows of SAP table KNVP (customer partner functions in those sales areas, reported, not taken over;
+	// V235).
+	Knvp int `json:"knvp"`
+	// Rows of SAP table KNVK (customer contact persons, counted and reported, never read further: the
+	// platform holds none; V235).
+	Knvk int `json:"knvk"`
+	// Rows of SAP table KNBK (customer bank details; V235).
+	Knbk int `json:"knbk"`
+	// Rows of SAP table TVKO (the sales organizations of the scope's company codes; V235).
+	Tvko int `json:"tvko"`
+	// Rows of SAP table ADR6 (e-mail addresses of the customers' central addresses, counted and reported,
+	// never read further: a partner's address holds none; V235).
+	Adr6 int `json:"adr6"`
 }
 
 // GetT001 returns the value of T001.
@@ -86770,6 +86793,51 @@ func (s *MigrationExtractCounts) GetT001l() int {
 	return s.T001l
 }
 
+// GetKna1 returns the value of Kna1.
+func (s *MigrationExtractCounts) GetKna1() int {
+	return s.Kna1
+}
+
+// GetKnb1 returns the value of Knb1.
+func (s *MigrationExtractCounts) GetKnb1() int {
+	return s.Knb1
+}
+
+// GetKnb5 returns the value of Knb5.
+func (s *MigrationExtractCounts) GetKnb5() int {
+	return s.Knb5
+}
+
+// GetKnvv returns the value of Knvv.
+func (s *MigrationExtractCounts) GetKnvv() int {
+	return s.Knvv
+}
+
+// GetKnvp returns the value of Knvp.
+func (s *MigrationExtractCounts) GetKnvp() int {
+	return s.Knvp
+}
+
+// GetKnvk returns the value of Knvk.
+func (s *MigrationExtractCounts) GetKnvk() int {
+	return s.Knvk
+}
+
+// GetKnbk returns the value of Knbk.
+func (s *MigrationExtractCounts) GetKnbk() int {
+	return s.Knbk
+}
+
+// GetTvko returns the value of Tvko.
+func (s *MigrationExtractCounts) GetTvko() int {
+	return s.Tvko
+}
+
+// GetAdr6 returns the value of Adr6.
+func (s *MigrationExtractCounts) GetAdr6() int {
+	return s.Adr6
+}
+
 // SetT001 sets the value of T001.
 func (s *MigrationExtractCounts) SetT001(val int) {
 	s.T001 = val
@@ -86975,6 +87043,51 @@ func (s *MigrationExtractCounts) SetT001l(val int) {
 	s.T001l = val
 }
 
+// SetKna1 sets the value of Kna1.
+func (s *MigrationExtractCounts) SetKna1(val int) {
+	s.Kna1 = val
+}
+
+// SetKnb1 sets the value of Knb1.
+func (s *MigrationExtractCounts) SetKnb1(val int) {
+	s.Knb1 = val
+}
+
+// SetKnb5 sets the value of Knb5.
+func (s *MigrationExtractCounts) SetKnb5(val int) {
+	s.Knb5 = val
+}
+
+// SetKnvv sets the value of Knvv.
+func (s *MigrationExtractCounts) SetKnvv(val int) {
+	s.Knvv = val
+}
+
+// SetKnvp sets the value of Knvp.
+func (s *MigrationExtractCounts) SetKnvp(val int) {
+	s.Knvp = val
+}
+
+// SetKnvk sets the value of Knvk.
+func (s *MigrationExtractCounts) SetKnvk(val int) {
+	s.Knvk = val
+}
+
+// SetKnbk sets the value of Knbk.
+func (s *MigrationExtractCounts) SetKnbk(val int) {
+	s.Knbk = val
+}
+
+// SetTvko sets the value of Tvko.
+func (s *MigrationExtractCounts) SetTvko(val int) {
+	s.Tvko = val
+}
+
+// SetAdr6 sets the value of Adr6.
+func (s *MigrationExtractCounts) SetAdr6(val int) {
+	s.Adr6 = val
+}
+
 // A finding of the quality gate, the load or the reconciliation on a row of the extract.
 // Ref: #/components/schemas/MigrationIssue
 type MigrationIssue struct {
@@ -87045,6 +87158,18 @@ type MigrationLoadedCounts struct {
 	SuppliersExtended OptInt `json:"suppliers_extended"`
 	// Suppliers blocked for posting because SAP blocks the vendor (LFA1-SPERR).
 	SuppliersBlocked OptInt `json:"suppliers_blocked"`
+	// Customers created from SAP's customer master (KNA1, KNB1), active at once with their company data in
+	// each company code (reconciliation account, payment terms, posting block), and their sales data in
+	// each company their sales areas belong to (KNVV by TVKO: the price group, KONDA), each SAP customer
+	// number kept as an external reference: the run is their approval (V235). A customer the platform
+	// cannot hold is held back, a quality warning saying why.
+	Customers OptInt `json:"customers"`
+	// Customers an earlier run created that this run set up in more company codes or gave sales data in
+	// more companies (V235).
+	CustomersExtended OptInt `json:"customers_extended"`
+	// Customers that are vendors too in SAP (KNA1-LIFNR): the supplier the vendor became was given the
+	// customer role and the customer's company and sales data, one partner with both roles (V235).
+	CustomersOfSuppliers OptInt `json:"customers_of_suppliers"`
 	// Purchase orders (EKKO, EKPO).
 	PurchaseOrders OptInt `json:"purchase_orders"`
 	// Goods receipts (MSEG).
@@ -87127,6 +87252,21 @@ func (s *MigrationLoadedCounts) GetSuppliersExtended() OptInt {
 // GetSuppliersBlocked returns the value of SuppliersBlocked.
 func (s *MigrationLoadedCounts) GetSuppliersBlocked() OptInt {
 	return s.SuppliersBlocked
+}
+
+// GetCustomers returns the value of Customers.
+func (s *MigrationLoadedCounts) GetCustomers() OptInt {
+	return s.Customers
+}
+
+// GetCustomersExtended returns the value of CustomersExtended.
+func (s *MigrationLoadedCounts) GetCustomersExtended() OptInt {
+	return s.CustomersExtended
+}
+
+// GetCustomersOfSuppliers returns the value of CustomersOfSuppliers.
+func (s *MigrationLoadedCounts) GetCustomersOfSuppliers() OptInt {
+	return s.CustomersOfSuppliers
 }
 
 // GetPurchaseOrders returns the value of PurchaseOrders.
@@ -87252,6 +87392,21 @@ func (s *MigrationLoadedCounts) SetSuppliersExtended(val OptInt) {
 // SetSuppliersBlocked sets the value of SuppliersBlocked.
 func (s *MigrationLoadedCounts) SetSuppliersBlocked(val OptInt) {
 	s.SuppliersBlocked = val
+}
+
+// SetCustomers sets the value of Customers.
+func (s *MigrationLoadedCounts) SetCustomers(val OptInt) {
+	s.Customers = val
+}
+
+// SetCustomersExtended sets the value of CustomersExtended.
+func (s *MigrationLoadedCounts) SetCustomersExtended(val OptInt) {
+	s.CustomersExtended = val
+}
+
+// SetCustomersOfSuppliers sets the value of CustomersOfSuppliers.
+func (s *MigrationLoadedCounts) SetCustomersOfSuppliers(val OptInt) {
+	s.CustomersOfSuppliers = val
 }
 
 // SetPurchaseOrders sets the value of PurchaseOrders.

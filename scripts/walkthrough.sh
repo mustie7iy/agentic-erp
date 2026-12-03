@@ -1019,7 +1019,7 @@ step_migrate() {
     'Cost center totals: centers with differences' 'Profit center totals: centers with differences' 'Segment totals: segments with differences' \
     'Plants' 'Plants: plants with differences' 'Storage locations' 'Storage locations: storage locations with differences' \
     'Materials' 'Materials: materials with differences' 'Stock' 'Stock: valuations with differences' 'Stock value total' \
-    'Stock accounts: accounts with differences'; do
+    'Stock accounts: accounts with differences' 'Customers' 'Customers: customers with differences'; do
     grep "$check" "$WORK/migrate.out" | grep -q 'PASS$' || fail "the reconciliation check '$check' did not pass"
   done
   delta_migration "$connector"
@@ -1070,6 +1070,7 @@ step_migrate() {
   migrated_trading_partner
   migrated_centers
   migrated_materials
+  migrated_customers
   migrated_stock
   migrated_default_assignment
   migrated_line_centers
@@ -1280,6 +1281,47 @@ migrated_centers() {
     listCenterChanges -p "cost_center_id=$cc3120"
   expect "the migrated cost center's change" "$(field '.items[0] | "\(.kind) \(.status) \(.workflow_request_id // "none")"')" "create applied none"
   migrated_groups "$cc3120" "$pc3200" "$cc3100"
+  as ada
+}
+
+# migrated_customers is V235 (ADR-0063 As built V235): the run took
+# company 3000's customer master over (KNA1, KNB1, KNVV by TVKO), each
+# customer active at once with its company data and its sales data and its
+# SAP number kept as an external reference. Laurentian Paper, vendor and
+# customer in SAP (KNA1-LIFNR), became one partner with both roles; Bluenose
+# Marine, whose company data names the vendor reconciliation account, was
+# held back with its reason while the rest loaded; Klondike Traders,
+# flagged for deletion, was left out; and each value the platform does not
+# hold was reported against its record. The reconciliation compared the
+# customers per company by SAP number, and the delta run loaded none again.
+migrated_customers() {
+  local bluenose
+  say "SAP's customer master came over too (KNA1, KNB1 and the sales areas of KNVV, by TVKO's company code; V235):"
+  jq -r --arg cc "$CC" '([.KNB1[] | select(.BUKRS == $cc) | .KUNNR]) as $own | .KNA1[] | select(.KUNNR | IN($own[]))
+    | "     KNA1 \(.KUNNR) \(.NAME1)\(if (.LIFNR // "") != "" then ", vendor \(.LIFNR)" else "" end)\(if .LOEVM == "X" then ", flagged for deletion" else "" end)"' \
+    "$WORK/data/extract.json"
+  grep -E '^Loaded' "$WORK/migrate.out" | sed 's/^/     /'
+  grep -q '"customers":3' "$WORK/migrate.out" || fail "the run did not create the three customers of their own"
+  grep -q '"customers_of_suppliers":1' "$WORK/migrate.out" || fail "the run did not join Laurentian Paper's customer to its supplier"
+  bluenose=$(jq -r '.KNA1[] | select(.NAME1 == "Bluenose Marine") | .KUNNR' "$WORK/data/extract.json")
+  say "Bluenose Marine's company data names the vendor reconciliation account 211000: it is refused with its reason,"
+  say "a quality warning, and the rest load. What the platform does not hold is reported against its record:"
+  grep -E '\[warning\] (KNA1|KNB1|KNB5|KNVV|KNVP|KNVK|KNBK|ADR6) 00004' "$WORK/migrate.out" | cut -c1-200 | sed 's/^/   /'
+  grep -q "\[warning\] KNA1 $bluenose: held back: reconciliation account 211000 is not a customer reconciliation account of company $CC" "$WORK/migrate.out" ||
+    fail "Bluenose Marine was not refused with its reason"
+  grep -E '  Customers' "$WORK/migrate.out" | sed 's/^/     /'
+  as ruth
+  say "Ruth reads Maple's customers: active at once, the natural person a person, Laurentian Paper with both roles:"
+  api 200 '.items[] | "customer \(.number) \(.name), \(.kind), \(.roles | join(" and ")), \(.status)"' listBusinessPartners -p role=customer -p page_size=50
+  expect "the migrated customers" "$(field '[.items[] | "\(.name) \(.kind) \(.roles | sort | join("+")) \(.status)"] | sort | join(", ")')" \
+    "Fundy Retail organization customer active, Hudson Outfitters organization customer active, Laurentian Paper organization customer+supplier active, Élise Tremblay person customer active"
+  say "Hudson Outfitters is blocked for posting in SAP's company code, so it is here, and it has no sales data, which"
+  say "sales sets up only for a customer it may sell to; the others have theirs, without a price group, as in SAP:"
+  api 200 '.items[] | "sales data of \(.customer_name) in \(.company_code): price group \(.price_group // "none")"' listCustomerSalesData -p "legal_entity_id=$LE"
+  expect "the customers with sales data" "$(field '[.items[].customer_name] | sort | join(", ")')" "Fundy Retail, Laurentian Paper, Élise Tremblay"
+  say "The delta run took the same customers again and changed nothing: no customer created, joined or extended."
+  grep -E '^Loaded' "$WORK/delta.out" | sed 's/^/     /'
+  if grep -E '^Loaded' "$WORK/delta.out" | grep -q '"customers'; then fail "the delta run loaded customers again"; fi
   as ada
 }
 

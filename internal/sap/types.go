@@ -159,17 +159,18 @@ func LoadedBanks(e *Extract) (banks map[string]LFBK, count map[string]int) {
 	banks, count = map[string]LFBK{}, map[string]int{}
 	for _, b := range e.LFBK {
 		count[b.LIFNR]++
-		if cur, ok := banks[b.LIFNR]; !ok || bankOrder(b) < bankOrder(cur) {
+		if cur, ok := banks[b.LIFNR]; !ok || bankKey(b.BKVID, b.BANKS, b.BANKL, b.BANKN) < bankKey(cur.BKVID, cur.BANKS, cur.BANKL, cur.BANKN) {
 			banks[b.LIFNR] = b
 		}
 	}
 	return banks, count
 }
 
-// bankOrder is the key LoadedBanks orders a vendor's accounts by; the
-// fields are joined by a byte that sorts before any character they hold.
-func bankOrder(b LFBK) string {
-	return b.BKVID + "\x00" + b.BANKS + "\x00" + b.BANKL + "\x00" + b.BANKN
+// bankKey is the key LoadedBanks and LoadedCustomerBanks order a
+// partner's accounts by; the fields are joined by a byte that sorts before
+// any character they hold.
+func bankKey(bkvid, banks, bankl, bankn string) string {
+	return bkvid + "\x00" + banks + "\x00" + bankl + "\x00" + bankn
 }
 
 // EKKO - purchasing document header.
@@ -878,6 +879,16 @@ type Extract struct {
 	T001W []T001W `json:"T001W,omitempty"`
 	T001L []T001L `json:"T001L,omitempty"`
 
+	KNA1 []KNA1 `json:"KNA1,omitempty"`
+	KNB1 []KNB1 `json:"KNB1,omitempty"`
+	KNB5 []KNB5 `json:"KNB5,omitempty"`
+	KNVV []KNVV `json:"KNVV,omitempty"`
+	KNVP []KNVP `json:"KNVP,omitempty"`
+	KNVK []KNVK `json:"KNVK,omitempty"`
+	KNBK []KNBK `json:"KNBK,omitempty"`
+	TVKO []TVKO `json:"TVKO,omitempty"`
+	ADR6 []ADR6 `json:"ADR6,omitempty"`
+
 	T052       []T052      `json:"T052,omitempty"`
 	T007A      []T007A     `json:"T007A,omitempty"`
 	T030       []T030      `json:"T030,omitempty"`
@@ -945,7 +956,9 @@ type Extract struct {
 // TKA3P) and the currencies' decimals (TCURX), which the quality gate
 // reads to convert amounts. The material master's tables and the plants
 // and storage locations (MARA, MAKT, MARM, MARC, MARD, T001W, T001L) are
-// counted as the run reads them (S2o), and the valuations (MBEW, S2p).
+// counted as the run reads them (S2o), and the valuations (MBEW, S2p);
+// so are the customer master's (KNA1, KNB1, KNB5, KNVV, KNVP, KNVK, KNBK,
+// TVKO, ADR6; V235).
 func (e *Extract) Counts() map[string]int {
 	return map[string]int{
 		"T001": len(e.T001), "SKB1": len(e.SKB1), "LFA1": len(e.LFA1), "ADRC": len(e.ADRC), "LFB1": len(e.LFB1),
@@ -957,5 +970,7 @@ func (e *Extract) Counts() map[string]int {
 		"FAGL_SEGM": len(e.FAGL_SEGM), "FAGL_SEGMT": len(e.FAGL_SEGMT), "TKA01": len(e.TKA01), "SETHEADER": len(e.SETHEADER),
 		"SETHEADERT": len(e.SETHEADERT), "SETNODE": len(e.SETNODE), "SETLEAF": len(e.SETLEAF),
 		"MARA": len(e.MARA), "MAKT": len(e.MAKT), "MARM": len(e.MARM), "MARC": len(e.MARC), "MARD": len(e.MARD), "MBEW": len(e.MBEW), "T001W": len(e.T001W), "T001L": len(e.T001L),
+		"KNA1": len(e.KNA1), "KNB1": len(e.KNB1), "KNB5": len(e.KNB5), "KNVV": len(e.KNVV), "KNVP": len(e.KNVP), "KNVK": len(e.KNVK),
+		"KNBK": len(e.KNBK), "TVKO": len(e.TVKO), "ADR6": len(e.ADR6),
 	}
 }

@@ -5383,8 +5383,15 @@
         "c": []
        },
        {
+        "s": "D",
+        "t": "V235: the person running the cutover takes the pilot company's customers over from SAP's customer master (KNA1, KNB1, KNVV by TVKO) in a migration run: each customer active at once with its company data and sales data, a customer that is a vendor too joined to that supplier as one partner with both roles, a customer the platform cannot hold held back with its reason while the rest load, every value not held reported against its record, a re-run changing nothing, and a reconciliation per company by SAP customer number read through getMigrationRun",
+        "r": "V235 · ADR-0063 As built V235 · docs/migration.md §Customers · no migration, no new operation: MigrationExtractCounts kna1, knb1, knb5, knvv, knvp, knvk, knbk, tvko, adr6 and MigrationLoadedCounts customers, customers_extended, customers_of_suppliers · reconciliation checks Customers, Customers: customers with differences · partner.Migration.AddCustomerCompanies, partner.Suppliers.CollectionAccounts, sales.SalesDataMigration · sapconfig: SKB1-MITKZ D a customer reconciliation account · mock extract: company 3000's six customers · TestMigratedCustomers, TestMigratedCustomerDifferences, TestCustomerQualityGate, TestMigratedCustomerWarnings, TestCustomerDatabaseFailures, TestMigrationAddCustomerCompanies · walkthrough step_migrate (step 3, migrated_customers)",
+        "src": "po:2026-12-02 · design:03 §3.6",
+        "c": []
+       },
+       {
         "s": "T",
-        "t": "later: customer master variants: sales-area data and partner functions, contact persons, customer payment methods and direct debit mandates, planning group, custom fields on the company data, taking customers over from SAP (after 1 December 2026: depth phase, not to be picked up before)",
+        "t": "later: customer master variants: sales-area data and partner functions, contact persons, customer payment methods and direct debit mandates, planning group, custom fields on the company data (after 1 December 2026: depth phase, not to be picked up before)",
         "r": "docs/design/plan-breadth-week1.md §T74a, Later",
         "src": "po:2026-11-10 · design:03 §3.6",
         "c": []

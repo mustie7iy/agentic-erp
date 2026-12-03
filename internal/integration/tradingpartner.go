@@ -57,8 +57,8 @@ type groupCompany struct {
 }
 
 // groupCompanies resolves the trading partners the extract names, each
-// once, by company ID: its vendors' (LFA1-VBUND) and its journal lines'
-// (ACDOCA-RASSC).
+// once, by company ID: its vendors' (LFA1-VBUND), its customers'
+// (KNA1-VBUND, V235) and its journal lines' (ACDOCA-RASSC).
 func (e *Endpoints) groupCompanies(ctx context.Context, ext *sap.Extract) (map[string]groupCompany, error) {
 	out := map[string]groupCompany{}
 	resolve := func(field, raw string) error {
@@ -75,6 +75,11 @@ func (e *Endpoints) groupCompanies(ctx context.Context, ext *sap.Extract) (map[s
 	}
 	for _, v := range ext.LFA1 {
 		if err := resolve("LFA1-VBUND", v.VBUND); err != nil {
+			return nil, err
+		}
+	}
+	for _, c := range ext.KNA1 {
+		if err := resolve("KNA1-VBUND", c.VBUND); err != nil {
 			return nil, err
 		}
 	}
@@ -110,8 +115,13 @@ func (e *Endpoints) groupCompany(ctx context.Context, codes []string) (groupComp
 
 // groupCompanyOf is the legal entity a vendor's trading partner is, nil
 // when the vendor names none or one that is none of the tenant's.
-func (t target) groupCompanyOf(v sap.LFA1) *uuid.UUID {
-	gc, ok := t.partners[sap.CompanyID(v.VBUND)]
+func (t target) groupCompanyOf(v sap.LFA1) *uuid.UUID { return t.groupCompanyByID(v.VBUND) }
+
+// groupCompanyByID is the legal entity the trading partner a master names
+// (LFA1-VBUND, KNA1-VBUND) is, nil when it names none or one that is none
+// of the tenant's.
+func (t target) groupCompanyByID(vbund string) *uuid.UUID {
+	gc, ok := t.partners[sap.CompanyID(vbund)]
 	if !ok || gc.why != "" {
 		return nil
 	}

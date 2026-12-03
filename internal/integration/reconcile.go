@@ -83,6 +83,9 @@ func (e *Endpoints) reconcile(ctx context.Context, ext *sap.Extract, t target, r
 	if _, err := rc.readStock(ctx); err != nil {
 		return rc.rec, err
 	}
+	if err := rc.readCustomers(ctx); err != nil {
+		return rc.rec, err
+	}
 	for _, cc := range codes {
 		if err := rc.company(ctx, cc, currency[cc]); err != nil {
 			return rc.rec, err
@@ -110,6 +113,9 @@ type reconciler struct {
 	materials *materialStates
 	// stock is the stock's two sides, read once (readStock).
 	stock *stockStates
+	// customers are the customer master's two sides, read once
+	// (readCustomers).
+	customers *customerStates
 	// partnerOf is each vendor's trading partner, the company ID its master
 	// names (LFA1-VBUND, sap.CompanyID), "" for none.
 	partnerOf map[string]string
@@ -186,6 +192,9 @@ func (rc *reconciler) company(ctx context.Context, cc, cur string) error {
 		return err
 	}
 	if err := rc.vendors(ctx, s); err != nil {
+		return err
+	}
+	if err := rc.customerMaster(ctx, s); err != nil {
 		return err
 	}
 	st, err := rc.centers(ctx, s)

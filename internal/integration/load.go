@@ -53,6 +53,17 @@ func (r refs) materials() map[string]bool {
 	return out
 }
 
+// vendors are the LIFNRs of the vendors the references name.
+func (r refs) vendors() map[string]bool {
+	out := map[string]bool{}
+	for k := range r {
+		if lifnr, ok := strings.CutPrefix(k, "LFA1/"); ok {
+			out[lifnr] = true
+		}
+	}
+	return out
+}
+
 // loader loads one run's extract through the application services.
 type loader struct {
 	e       *Endpoints
@@ -185,6 +196,9 @@ func (l *loader) plain(minor money.Minor, currency string) string {
 // shared entry bucket locks, which
 // nothing takes exclusively after order items (a goods movement's
 // reversal posts a new entry, an invoice's reversal locks no item).
+// Customers follow the suppliers, which they may join (V235): they take
+// the partner range and change numbers the suppliers took and insert sales
+// data, which nothing that locks order items takes.
 // Suppliers given payment methods take the partner context's method lock
 // before the load draws from any configuration range, the reverse of an
 // activation's order; the run holds the active configuration from before
@@ -197,7 +211,7 @@ func (l *loader) load(ctx context.Context) error {
 	l.foreign, _ = foreignDocuments(l.ext, l.t) // the quality gate refused the conflicts
 	l.grir, l.viaGRIR = grirPositions(l.ext, l.t), map[string]bool{}
 	l.lines = lineCentersOf(l.ext)
-	for _, fn := range []func(context.Context) error{l.centers, l.partners, l.materialMaster, l.orders, l.lockOrderItems, l.invoiced, l.receipts, l.lockStock, l.lockGRIR, l.stock, l.takeOverGRIR, l.invoices, l.journal, l.clearings,
+	for _, fn := range []func(context.Context) error{l.centers, l.partners, l.customers, l.materialMaster, l.orders, l.lockOrderItems, l.invoiced, l.receipts, l.lockStock, l.lockGRIR, l.stock, l.takeOverGRIR, l.invoices, l.journal, l.clearings,
 		l.blocked} {
 		if err := fn(ctx); err != nil {
 			return err

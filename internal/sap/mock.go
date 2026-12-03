@@ -54,7 +54,9 @@ import (
 // master names company 2000's company ID as its trading partner, and its
 // vendor lines carry it; so does the revenue line of its sales document of
 // January, an intercompany sale without a vendor line (intercompanySale);
-// every company code has a company ID (T001-RCOMP).
+// every company code has a company ID (T001-RCOMP). It alone has customers,
+// with a customer reconciliation account and a sales organization
+// (mockCustomers, V235).
 //
 // Revenue follows a monthly trend that grows about 7% a year, so extracts
 // for consecutive years support year-over-year analytics.
@@ -85,6 +87,7 @@ func GenerateMockThrough(seed uint64, fiscalYear string, throughMonth int) *Extr
 	g.materials("3000")
 	g.customizing()
 	g.tradingPartner()
+	g.customers()
 	return g.e
 }
 
