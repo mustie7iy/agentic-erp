@@ -27891,6 +27891,10 @@ type CloseOutboundDeliveryShortPreconditionRequired Problem
 
 func (*CloseOutboundDeliveryShortPreconditionRequired) closeOutboundDeliveryShortRes() {}
 
+type CloseOutboundDeliveryShortUnprocessableEntity Problem
+
+func (*CloseOutboundDeliveryShortUnprocessableEntity) closeOutboundDeliveryShortRes() {}
+
 type ClosePurchaseOrderBadRequest Problem
 
 func (*ClosePurchaseOrderBadRequest) closePurchaseOrderRes() {}
@@ -95256,6 +95260,52 @@ func (o OptOutboundDeliveryShipment) Or(d OutboundDeliveryShipment) OutboundDeli
 	return d
 }
 
+// NewOptOutboundDeliveryShortClosureInput returns new OptOutboundDeliveryShortClosureInput with value set to v.
+func NewOptOutboundDeliveryShortClosureInput(v OutboundDeliveryShortClosureInput) OptOutboundDeliveryShortClosureInput {
+	return OptOutboundDeliveryShortClosureInput{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptOutboundDeliveryShortClosureInput is optional OutboundDeliveryShortClosureInput.
+type OptOutboundDeliveryShortClosureInput struct {
+	Value OutboundDeliveryShortClosureInput
+	Set   bool
+}
+
+// IsSet returns true if OptOutboundDeliveryShortClosureInput was set.
+func (o OptOutboundDeliveryShortClosureInput) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptOutboundDeliveryShortClosureInput) Reset() {
+	var v OutboundDeliveryShortClosureInput
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptOutboundDeliveryShortClosureInput) SetTo(v OutboundDeliveryShortClosureInput) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptOutboundDeliveryShortClosureInput) Get() (v OutboundDeliveryShortClosureInput, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptOutboundDeliveryShortClosureInput) Or(d OutboundDeliveryShortClosureInput) OutboundDeliveryShortClosureInput {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
 // NewOptOutboundDeliveryTradeCompliance returns new OptOutboundDeliveryTradeCompliance with value set to v.
 func NewOptOutboundDeliveryTradeCompliance(v OutboundDeliveryTradeCompliance) OptOutboundDeliveryTradeCompliance {
 	return OptOutboundDeliveryTradeCompliance{
@@ -97270,6 +97320,15 @@ type OutboundDelivery struct {
 	CancelledDate OptDate `json:"cancelled_date"`
 	// Why it was cancelled, as the person who cancelled it gave it (S2b7); absent with `cancelled_date`.
 	CancellationReason OptString `json:"cancellation_reason"`
+	// The reason it was closed short for (S2b8, `closeOutboundDeliveryShort`), a code of the
+	// configuration's `shipping.shortfall_reasons`; absent while it is not closed short, and for one
+	// closed short without a reason, as a tenant that configures none closes it.
+	ShortfallReasonCode OptString `json:"shortfall_reason_code"`
+	// That reason's description as the configuration gave it when the delivery was closed short (S2b8);
+	// absent with `shortfall_reason_code`.
+	ShortfallReason OptString `json:"shortfall_reason"`
+	// The note the person who closed it short added (S2b8); absent when none was given.
+	ShortfallNote OptString `json:"shortfall_note"`
 	// Its partial goods issues (S2b5, `postOutboundDeliveryPartialGoodsIssue`), by number, reversed ones
 	// included; absent while it has none. `material_document_id`, `goods_issue_date`, `cost_of_goods_sold`
 	// and the items' `cost` are its goods issue's, which issues the rest and closes it.
@@ -97436,6 +97495,21 @@ func (s *OutboundDelivery) GetCancelledDate() OptDate {
 // GetCancellationReason returns the value of CancellationReason.
 func (s *OutboundDelivery) GetCancellationReason() OptString {
 	return s.CancellationReason
+}
+
+// GetShortfallReasonCode returns the value of ShortfallReasonCode.
+func (s *OutboundDelivery) GetShortfallReasonCode() OptString {
+	return s.ShortfallReasonCode
+}
+
+// GetShortfallReason returns the value of ShortfallReason.
+func (s *OutboundDelivery) GetShortfallReason() OptString {
+	return s.ShortfallReason
+}
+
+// GetShortfallNote returns the value of ShortfallNote.
+func (s *OutboundDelivery) GetShortfallNote() OptString {
+	return s.ShortfallNote
 }
 
 // GetPartialGoodsIssues returns the value of PartialGoodsIssues.
@@ -97626,6 +97700,21 @@ func (s *OutboundDelivery) SetCancelledDate(val OptDate) {
 // SetCancellationReason sets the value of CancellationReason.
 func (s *OutboundDelivery) SetCancellationReason(val OptString) {
 	s.CancellationReason = val
+}
+
+// SetShortfallReasonCode sets the value of ShortfallReasonCode.
+func (s *OutboundDelivery) SetShortfallReasonCode(val OptString) {
+	s.ShortfallReasonCode = val
+}
+
+// SetShortfallReason sets the value of ShortfallReason.
+func (s *OutboundDelivery) SetShortfallReason(val OptString) {
+	s.ShortfallReason = val
+}
+
+// SetShortfallNote sets the value of ShortfallNote.
+func (s *OutboundDelivery) SetShortfallNote(val OptString) {
+	s.ShortfallNote = val
 }
 
 // SetPartialGoodsIssues sets the value of PartialGoodsIssues.
@@ -98671,6 +98760,40 @@ func (s *OutboundDeliveryShipment) SetFreightCost(val Money) {
 // SetRecordedAt sets the value of RecordedAt.
 func (s *OutboundDeliveryShipment) SetRecordedAt(val time.Time) {
 	s.RecordedAt = val
+}
+
+// Why an outbound delivery is closed short (S2b8): a reason of the tenant's shortfall reasons and an
+// optional note.
+// Ref: #/components/schemas/OutboundDeliveryShortClosureInput
+type OutboundDeliveryShortClosureInput struct {
+	// Why: the code of one of the active configuration's shortfall reasons (`shipping.shortfall_reasons`,
+	// `GET /v1/config-versions`), not retired; required once the tenant configures any (422
+	// `shipping.shortfall_reason_required`, `shipping.unknown_shortfall_reason`,
+	// `shipping.shortfall_reason_retired`).
+	ReasonCode OptString `json:"reason_code"`
+	// More about the shortfall, as the person closing it short gives it; not white space alone (422
+	// `request.validation_failed`).
+	Note OptString `json:"note"`
+}
+
+// GetReasonCode returns the value of ReasonCode.
+func (s *OutboundDeliveryShortClosureInput) GetReasonCode() OptString {
+	return s.ReasonCode
+}
+
+// GetNote returns the value of Note.
+func (s *OutboundDeliveryShortClosureInput) GetNote() OptString {
+	return s.Note
+}
+
+// SetReasonCode sets the value of ReasonCode.
+func (s *OutboundDeliveryShortClosureInput) SetReasonCode(val OptString) {
+	s.ReasonCode = val
+}
+
+// SetNote sets the value of Note.
+func (s *OutboundDeliveryShortClosureInput) SetNote(val OptString) {
+	s.Note = val
 }
 
 // An outbound delivery's trade compliance (S2s; ADR-0082 As built S2s): its screening by the trade

@@ -11682,9 +11682,22 @@ func (s *Server) handleCloseInternalOrderRequest(args [1]string, argsEscaped boo
 // `open_quantity` zero; it changes no more but for its shipment, its partial goods issues' reversals
 // (`reverseOutboundDeliveryPartialGoodsIssue`, each quantity open on the order again) and its proof of
 // delivery (`confirmOutboundDeliveryProofOfDelivery`, received on or after its last partial goods
-// issue's day not reversed; 409 `shipping.nothing_issued` once every one is reversed). Audited, and
-// published as OutboundDeliveryChanged. A retry with the same `Idempotency-Key` answers the delivery
-// as it left it. Human-only (`x-agent: false`); the goods issue's permission.
+// issue's day not reversed; 409 `shipping.nothing_issued` once every one is reversed). From S2b8 it
+// names why (ADR-0083 As built S2b8): a reason of the tenant's shortfall reasons (`reason_code`),
+// those of the active configuration's `shipping.shortfall_reasons` (`GET /v1/config-versions`),
+// changed by a governed change request, and optionally a `note`. While the tenant configures none, the
+// delivery is closed short without a reason, as before, and a `reason_code` names none of them; once
+// it configures any, a reason is required (422 `shipping.shortfall_reason_required`). A code that is
+// not one of them is 422 `shipping.unknown_shortfall_reason` and a reason retired (`active: false`)
+// 422 `shipping.shortfall_reason_retired`, each naming `reason_code`; a note of white space alone is
+// 422 `request.validation_failed` naming `note`. The delivery keeps the reason's code and its
+// description as they are then (`shortfall_reason_code`, `shortfall_reason`) and the note
+// (`shortfall_note`), so a later change of the configuration changes no delivery closed before;
+// `listOutboundDeliveries` finds the deliveries closed short for a reason (`shortfall_reason_code`).
+// Audited, the reason and the note on the delivery's audit record and the reason on the order's, and
+// published as OutboundDeliveryChanged, which carries the reason's code alone
+// (`shortfall_reason_code`). A retry with the same `Idempotency-Key` answers the delivery as it left
+// it. Human-only (`x-agent: false`); the goods issue's permission.
 //
 // POST /v1/outbound-deliveries/{id}:closeShort
 func (s *Server) handleCloseOutboundDeliveryShortRequest(args [1]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
@@ -11814,6 +11827,21 @@ func (s *Server) handleCloseOutboundDeliveryShortRequest(args [1]string, argsEsc
 	}
 
 	var rawBody []byte
+	request, rawBody, close, err := s.decodeCloseOutboundDeliveryShortRequest(r)
+	if err != nil {
+		err = &ogenerrors.DecodeRequestError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeRequest", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+	defer func() {
+		if err := close(); err != nil {
+			recordError("CloseRequest", err)
+		}
+	}()
 
 	var response CloseOutboundDeliveryShortRes
 	if m := s.cfg.Middleware; m != nil {
@@ -11822,7 +11850,7 @@ func (s *Server) handleCloseOutboundDeliveryShortRequest(args [1]string, argsEsc
 			OperationName:    CloseOutboundDeliveryShortOperation,
 			OperationSummary: "Close an outbound delivery short",
 			OperationID:      "closeOutboundDeliveryShort",
-			Body:             nil,
+			Body:             request,
 			RawBody:          rawBody,
 			Params: middleware.Parameters{
 				{
@@ -11842,7 +11870,7 @@ func (s *Server) handleCloseOutboundDeliveryShortRequest(args [1]string, argsEsc
 		}
 
 		type (
-			Request  = struct{}
+			Request  = OptOutboundDeliveryShortClosureInput
 			Params   = CloseOutboundDeliveryShortParams
 			Response = CloseOutboundDeliveryShortRes
 		)
@@ -11855,12 +11883,12 @@ func (s *Server) handleCloseOutboundDeliveryShortRequest(args [1]string, argsEsc
 			mreq,
 			unpackCloseOutboundDeliveryShortParams,
 			func(ctx context.Context, request Request, params Params) (response Response, err error) {
-				response, err = s.h.CloseOutboundDeliveryShort(ctx, params)
+				response, err = s.h.CloseOutboundDeliveryShort(ctx, request, params)
 				return response, err
 			},
 		)
 	} else {
-		response, err = s.h.CloseOutboundDeliveryShort(ctx, params)
+		response, err = s.h.CloseOutboundDeliveryShort(ctx, request, params)
 	}
 	if err != nil {
 		defer recordError("Internal", err)
@@ -104858,8 +104886,9 @@ func (s *Server) handleListOrgUnitsRequest(args [0]string, argsEscaped bool, w h
 // handleListOutboundDeliveriesRequest handles listOutboundDeliveries operation.
 //
 // The outbound deliveries of the companies the caller may act in (ADR-0083, S2a), each as
-// `getOutboundDelivery` gives it, the latest first. Filtered by company, number, sales order, status
-// and trade compliance status. Sortable by: `created_at`.
+// `getOutboundDelivery` gives it, the latest first. Filtered by company, number, sales order, status,
+// trade compliance status and the reason a delivery was closed short for (S2b8). Sortable by:
+// `created_at`.
 //
 // GET /v1/outbound-deliveries
 func (s *Server) handleListOutboundDeliveriesRequest(args [0]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
@@ -105016,6 +105045,10 @@ func (s *Server) handleListOutboundDeliveriesRequest(args [0]string, argsEscaped
 					Name: "status",
 					In:   "query",
 				}: params.Status,
+				{
+					Name: "shortfall_reason_code",
+					In:   "query",
+				}: params.ShortfallReasonCode,
 				{
 					Name: "trade_compliance_status",
 					In:   "query",

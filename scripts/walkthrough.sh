@@ -17205,11 +17205,14 @@ goods_issue_partial() {
 # S2b6): Sally sells Northwind 5 brackets; Wade delivers and picks all 5,
 # and the truck takes 3, a partial goods issue. The 2 left are damaged and
 # will not ship: closing the delivery short is refused while they are
-# picked and not issued; picked down to the 3 issued, it is closed short
-# on the company's date. Nothing is posted and no stock moves; the order
-# has the 3 delivered and the 2 open again, and the closed delivery takes
-# no goods issue. Northwind will not wait for the 2: Sally reduces the
-# order to the 3 delivered, so nothing stays promised, and bills the 3.
+# picked and not issued; Ada configures the shortfall reasons
+# (shortfall_reasons, S2b8); picked down to the 3 issued, it is refused
+# for a reason not configured and closed short for DAMAGED with a note on
+# the company's date, and the list finds it by the reason. Nothing is
+# posted and no stock moves; the order has the 3 delivered and the 2 open
+# again, and the closed delivery takes no goods issue. Northwind will not
+# wait for the 2: Sally reduces the order to the 3 delivered, so nothing
+# stays promised, and bills the 3.
 # The 3's cost counts in the bracket's cost of sales (goods_issue_margin).
 goods_issue_short() {
   local order delivery tag sales issued stock
@@ -17240,13 +17243,21 @@ goods_issue_short() {
   refused 409 shipping.picked_not_issued closeOutboundDeliveryShort -p "id=$delivery" -if-match "$tag"
   QUIET=1 api 200 '' listStock -p "material_id=$MATERIAL"
   stock=$(field '[.items[] | "\(.storage_location_code) \(.quantity.value)"] | join(", ")')
-  say "Wade picks it down to the 3 issued and closes it short (SAP VL02N, the delivery quantity reduced to what was"
-  say "picked, from memory): no goods issue of its own, nothing posted:"
+  shortfall_reasons
+  as wade
+  say "Wade picks it down to the 3 issued. A shortfall reason the configuration does not have is refused:"
   QUIET=1 api 200 '' pickOutboundDelivery -p "id=$delivery" -if-match "$tag" -body '{"items": [{"item_no": 1, "quantity": {"value": "3", "unit": "EA"}}]}'
-  api 200 '"outbound delivery \(.number): \(.status) on \(.closed_short_date), \(.items[0].open_quantity.value) \(.items[0].open_quantity.unit) open, goods issue \(.material_document_number // "none")"' \
-    closeOutboundDeliveryShort -p "id=$delivery" -if-match "$ETAG"
-  expect "the delivery" "$(field '"\(.status) \(.closed_short_date) \(.items[0].open_quantity.value) \(.material_document_id)"')" "closed_short $(company_day) 0 null"
   tag=$ETAG
+  refused 422 shipping.unknown_shortfall_reason closeOutboundDeliveryShort -p "id=$delivery" -if-match "$tag" -body '{"reason_code": "LATE"}'
+  say "He closes it short for DAMAGED, with a note (SAP VL02N, the delivery quantity reduced to what was picked, from"
+  say "memory): no goods issue of its own, nothing posted:"
+  api 200 '"outbound delivery \(.number): \(.status) on \(.closed_short_date) for \(.shortfall_reason_code) (\(.shortfall_reason)): \(.shortfall_note); \(.items[0].open_quantity.value) \(.items[0].open_quantity.unit) open, goods issue \(.material_document_number // "none")"' \
+    closeOutboundDeliveryShort -p "id=$delivery" -if-match "$tag" -body '{"reason_code": "DAMAGED", "note": "Two brackets cracked on the pallet"}'
+  expect "the delivery" "$(field '"\(.status) \(.closed_short_date) \(.items[0].open_quantity.value) \(.material_document_id) \(.shortfall_reason_code)"')" \
+    "closed_short $(company_day) 0 null DAMAGED"
+  tag=$ETAG
+  QUIET=1 api 200 '' listOutboundDeliveries -p "shortfall_reason_code=DAMAGED"
+  expect "the deliveries closed short as damaged" "$(field "[.items[] | select(.id == \"$delivery\")] | length")" 1
   QUIET=1 api 200 '' listStock -p "material_id=$MATERIAL"
   expect "the bracket's stock" "$(field '[.items[] | "\(.storage_location_code) \(.quantity.value)"] | join(", ")')" "$stock"
   say "A delivery closed short takes no goods issue:"
@@ -17265,6 +17276,31 @@ goods_issue_short() {
   api 201 '"billing document \(.document_number): \([.items[] | "\(.quantity.value) \(.quantity.unit)"] | join(", "))"' createBillingDocument -body "{\"sales_order_id\": \"$order\"}"
   expect "the items billed" "$(field '[.items[] | "\(.quantity.value) \(.quantity.unit)"] | join(", ")')" "3 EA"
   ISSUED_COST=$(jq -rn --arg a "$ISSUED_COST" --arg i "$issued" '(($a | tonumber) * 100 + ($i | tonumber) * 100) | round / 100')
+}
+
+# shortfall_reasons is S2b8's part of goods_issue_short (ADR-0083 As
+# built S2b8): Ada proposes two reasons for closing a delivery short; they
+# post nothing, so the change is tier 2, which Priya approves. From then
+# on a delivery is closed short for one of them.
+shortfall_reasons() {
+  local base cr
+  as ada
+  say "Maple records why a delivery is closed short (S2b8). Ada proposes two shortfall reasons; they post nothing, so"
+  say "the change is tier 2:"
+  QUIET=1 api 200 '' listConfigVersions -p is_active=true
+  base=$(field '.items[0].number')
+  jq "{title: \"Shortfall reasons\", rationale: \"Why a delivery is closed short (S2b8)\", base_version: $base,
+    proposed: (.items[0].document | .shipping.shortfall_reasons = [{code: \"DAMAGED\", description: \"Damaged in the warehouse\"},
+      {code: \"NOSTOCK\", description: \"Not in stock at the plant\"}])}" "$WORK/last.json" >"$WORK/shortfall_reasons.json"
+  api 201 '"change request \(.number), \(.status): \(.title)"' createChangeRequest -body @shortfall_reasons.json
+  cr=$(field .id)
+  api 200 '"\(.status), tier \(.tier): \([.items[].path] | join(", "))"' submitChangeRequest -p "id=$cr" -if-match "$ETAG"
+  expect "the change's tier" "$(field .tier)" 2
+  approve priya "$(field .workflow_request_id)" "Shortfall reasons, as the warehouse asked"
+  as ada
+  QUIET=1 api 200 '' getChangeRequest -p "id=$cr"
+  api 200 '"\(.status): configuration version \(.activated_version)"' activateChangeRequest -p "id=$cr" -if-match "$ETAG"
+  expect "status after activation" "$(field .status)" active
 }
 
 # goods_issue_cancel is S2b7's part of step_goods_issue (ADR-0083 As

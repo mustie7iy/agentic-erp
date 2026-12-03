@@ -7314,6 +7314,9 @@ components:
         cancellation_reason:
           description: "Why it was cancelled, as the person who cancelled it gave it (S2b7); null with `cancelled_date`. Not required (ADR-0041)."
           type: [string, 'null']
+        shortfall_reason_code:
+          description: "The code of the reason it was closed short for (S2b8; ADR-0083 As built S2b8), one of the configuration's `shipping.shortfall_reasons`; null while it is not closed short or was closed short without a reason. Its description, which the configuration can change, and the note, free text, stay on the delivery's read (`getOutboundDelivery`). Not required (ADR-0041)."
+          type: [string, 'null']
         goods_issue_reversal:
           description: "Once its goods issue is reversed (S2b3; ADR-0083 As built S2b3): the company's `date` it was reversed on and the reversal's material document (602) by `material_document_id` and `material_document_number`; null before. Not required (ADR-0041)."
           oneOf:

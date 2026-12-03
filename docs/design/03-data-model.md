@@ -7658,6 +7658,9 @@ erDiagram
     date closed_short_date "once closed short (S2b6)"
     date cancelled_date "once cancelled (S2b7)"
     text cancellation_reason "once cancelled (S2b7)"
+    text shortfall_reason_code "closed short for a reason (S2b8)"
+    text shortfall_reason "that reason's description then (S2b8)"
+    text shortfall_note "closed short with a note (S2b8)"
     integer version }
   outbound_delivery_item { uuid outbound_delivery_id PK
     integer item_no PK
@@ -7911,6 +7914,18 @@ erDiagram
   of the order goes back by negated `sales.delivery_assignment` rows, as
   closing short gives it back. The down refuses while a delivery is
   cancelled.
+- S2b8 (migration 000549; ADR-0083 As built S2b8): a delivery closed
+  short for a reason. `shipping.outbound_delivery.shortfall_reason_code`,
+  a code of the configuration's `shipping.shortfall_reasons` (1 to 10
+  capitals, digits or underscores), with `shortfall_reason`, its
+  description then (1 to 80 characters), both or neither, and
+  `shortfall_note`, not white space and at most 2000 characters, any of
+  them only on a delivery `closed_short`
+  (`outbound_delivery_shortfall_reason`); the application sets them with
+  the status, once, after which they change no more
+  (`outbound_delivery_issued_fixed`). The note is kept as a
+  cancellation's reason is: not an entry of the personal data inventory.
+  The down refuses while a delivery has a reason or a note.
 - S1e3 (migration 000517; ADR-0082 As built S1e3): delivery tolerances.
   `procurement.purchase_order_item.under_delivery_pct`, a percentage from
   0 to 100 (`purchase_order_item_under_delivery_pct_check`), 0 for the

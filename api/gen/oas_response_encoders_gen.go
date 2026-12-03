@@ -13428,6 +13428,18 @@ func encodeCloseOutboundDeliveryShortResponse(response CloseOutboundDeliveryShor
 
 		return nil
 
+	case *CloseOutboundDeliveryShortUnprocessableEntity:
+		w.Header().Set("Content-Type", "application/problem+json")
+		w.WriteHeader(422)
+
+		e := new(jx.Encoder)
+		response.Encode(e)
+		if _, err := e.WriteTo(w); err != nil {
+			return errors.Wrap(err, "write")
+		}
+
+		return nil
+
 	case *CloseOutboundDeliveryShortPreconditionRequired:
 		w.Header().Set("Content-Type", "application/problem+json")
 		w.WriteHeader(428)
