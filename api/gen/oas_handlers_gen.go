@@ -104672,12 +104672,13 @@ func (s *Server) handleListNumberRangesRequest(args [0]string, argsEscaped bool,
 //
 // Uncleared lines on supplier and customer reconciliation accounts. An item posted with payment terms
 // (T36b) is due on their `net_due_date`, and earns a discount until each tier's `until`; an item
-// without terms (posted before T36, manually, migrated) has no due date in this list, a supplier's and
-// a customer's alike: the list shows the items as they were posted. The AR aging, a dunning run and
-// the collection worklist take a customer item without terms as due on its document date
-// (`GET /v1/receivables-aging`). With `aging_key_date` the first page also carries `aging`: every item
-// the filters select, not only the page's, summed per local currency by how many days past its net due
-// date it is on the key date (ADR-0052 G4). Sortable by: `posting_date`.
+// without terms (posted before T36, manually, migrated without them) has no due date in this list; a
+// customer item migrated from SAP has the terms SAP gave it, due on SAP's net due date (V007), a
+// supplier's and a customer's alike: the list shows the items as they were posted. The AR aging, a
+// dunning run and the collection worklist take a customer item without terms as due on its document
+// date (`GET /v1/receivables-aging`). With `aging_key_date` the first page also carries `aging`: every
+// item the filters select, not only the page's, summed per local currency by how many days past its
+// net due date it is on the key date (ADR-0052 G4). Sortable by: `posting_date`.
 //
 // GET /v1/open-items
 func (s *Server) handleListOpenItemsRequest(args [0]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {

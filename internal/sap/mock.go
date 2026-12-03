@@ -54,7 +54,9 @@ import (
 // master names company 2000's company ID as its trading partner, and its
 // vendor lines carry it; so does the revenue line of its sales document of
 // January, an intercompany sale without a vendor line (intercompanySale);
-// every company code has a company ID (T001-RCOMP).
+// every company code has a company ID (T001-RCOMP). It alone has customers,
+// with a customer reconciliation account and a sales organization
+// (mockCustomers, V235).
 //
 // Revenue follows a monthly trend that grows about 7% a year, so extracts
 // for consecutive years support year-over-year analytics.
@@ -85,6 +87,8 @@ func GenerateMockThrough(seed uint64, fiscalYear string, throughMonth int) *Extr
 	g.materials("3000")
 	g.customizing()
 	g.tradingPartner()
+	g.customers()
+	g.customerItems("3000")
 	return g.e
 }
 
@@ -327,9 +331,15 @@ type fiLine struct {
 	ebeln  string // purchase order and item of a line on an order's account or GR/IR
 	ebelp  string
 	zlsch  string // the payment method a vendor line fixes
+	// customer is the customer of a line on the customer reconciliation
+	// account (KUNNR; V007).
+	customer string
 	// document is the line's amount in a foreign document currency
 	// (fiDocIn); a document in its company's currency has amount there.
 	document money.Minor
+	// item sets the fields of an open item SAP keeps with the line
+	// (payment terms, dunning, invoice reference; V007), when not nil.
+	item func(*ACDOCA)
 }
 
 // fiDoc appends a balanced FI document in the company's currency to
@@ -353,8 +363,11 @@ func (g *mockGen) fiDocIn(cc, currency, budat, blart, xblnr string, lines []fiLi
 			RLDNR: "0L", RBUKRS: cc, GJAHR: g.gj, BELNR: belnr, DOCLN: fmt.Sprintf("%06d", i+1),
 			RACCT: l.acct, HSL: l.amount.Plain(mockDecimals), BUDAT: budat, BLART: blart, LIFNR: l.vendor, XBLNR: xblnr,
 			UMSKZ: l.umskz, MWSKZ: l.mwskz, EBELN: l.ebeln, EBELP: l.ebelp, RWCUR: currency, WSL: l.document.Plain(mockDecimals),
-			ZLSCH: l.zlsch,
+			ZLSCH: l.zlsch, KUNNR: l.customer,
 		})
+		if l.item != nil {
+			l.item(&g.e.ACDOCA[len(g.e.ACDOCA)-1])
+		}
 	}
 	if total != 0 || totalDocument != 0 {
 		//nolint:forbidigo // an invariant of this generator: its callers build every document's lines from the same amounts, so an unbalanced one is a bug in this file, not something a seed or year can cause

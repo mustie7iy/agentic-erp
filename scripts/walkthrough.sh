@@ -993,6 +993,7 @@ step_migrate() {
   migration_group_company
   parallel_run_extract
   small_item_refused "$connector"
+  customer_special_item_refused "$connector"
   yen_item_rehearsed "$connector"
   balances_by_partner_rehearsed "$connector"
   paid_next_year_rehearsed "$connector"
@@ -1019,9 +1020,12 @@ step_migrate() {
     'Cost center totals: centers with differences' 'Profit center totals: centers with differences' 'Segment totals: segments with differences' \
     'Plants' 'Plants: plants with differences' 'Storage locations' 'Storage locations: storage locations with differences' \
     'Materials' 'Materials: materials with differences' 'Stock' 'Stock: valuations with differences' 'Stock value total' \
-    'Stock accounts: accounts with differences'; do
+    'Stock accounts: accounts with differences' 'Customers' 'Customers: customers with differences' \
+    'Open receivables total' 'Open receivables: customers with differences' 'Open receivable items' \
+    'Open receivable items: customers with differences' 'Open receivables in USD total' 'Open receivables in USD: customers with differences'; do
     grep "$check" "$WORK/migrate.out" | grep -q 'PASS$' || fail "the reconciliation check '$check' did not pass"
   done
+  migrated_customer_items
   delta_migration "$connector"
   say "Each run names its connector by name beside its id, so a list of runs needs no call per run:"
   api 200 '.items[] | "migration run \(.mode)\(if .is_rehearsal then " rehearsal" else "" end) from \(.connector_name): \(.status)"' listMigrationRuns -p page_size=10
@@ -1070,6 +1074,7 @@ step_migrate() {
   migrated_trading_partner
   migrated_centers
   migrated_materials
+  migrated_customers
   migrated_stock
   migrated_default_assignment
   migrated_line_centers
@@ -1283,6 +1288,45 @@ migrated_centers() {
   as ada
 }
 
+# migrated_customers is V235 (ADR-0063 As built V235): the run took
+# company 3000's customer master over (KNA1, KNB1, KNVV by TVKO), each
+# customer active at once with its company data and its sales data and its
+# SAP number kept as an external reference. Laurentian Paper, vendor and
+# customer in SAP (KNA1-LIFNR), became one partner with both roles; Bluenose
+# Marine, whose company data names the vendor reconciliation account, was
+# held back with its reason while the rest loaded; Klondike Traders,
+# flagged for deletion, was left out; and each value the platform does not
+# hold was reported against its record. The reconciliation compared the
+# customers per company by SAP number, and the delta run loaded none again.
+migrated_customers() {
+  local bluenose
+  say "SAP's customer master came over too (KNA1, KNB1 and the sales areas of KNVV, by TVKO's company code; V235):"
+  jq -r --arg cc "$CC" '([.KNB1[] | select(.BUKRS == $cc) | .KUNNR]) as $own | .KNA1[] | select(.KUNNR | IN($own[]))
+    | "     KNA1 \(.KUNNR) \(.NAME1)\(if (.LIFNR // "") != "" then ", vendor \(.LIFNR)" else "" end)\(if .LOEVM == "X" then ", flagged for deletion" else "" end)"' \
+    "$WORK/data/extract.json"
+  grep -E '^Loaded' "$WORK/migrate.out" | sed 's/^/     /'
+  grep -q '"customers":3' "$WORK/migrate.out" || fail "the run did not create the three customers of their own"
+  grep -q '"customers_of_suppliers":1' "$WORK/migrate.out" || fail "the run did not join Laurentian Paper's customer to its supplier"
+  bluenose=$(jq -r '.KNA1[] | select(.NAME1 == "Bluenose Marine") | .KUNNR' "$WORK/data/extract.json")
+  say "Bluenose Marine's company data names the vendor reconciliation account 211000: it is held back with its reason,"
+  say "a quality warning, and the rest load. What the platform does not hold is reported against its record:"
+  grep -E '\[warning\] (KNA1|KNB1|KNB5|KNVV|KNVP|KNVK|KNBK|ADR6) 00004' "$WORK/migrate.out" | cut -c1-200 | sed 's/^/   /'
+  grep -q "\[warning\] KNA1 $bluenose: held back: reconciliation account 211000 is not a customer reconciliation account of company $CC" "$WORK/migrate.out" ||
+    fail "Bluenose Marine was not held back with its reason"
+  grep -E '  Customers' "$WORK/migrate.out" | sed 's/^/     /'
+  say "Maple's customers: active at once, the natural person a person, Laurentian Paper with both roles:"
+  api 200 '.items[] | "customer \(.number) \(.name), \(.kind), \(.roles | join(" and ")), \(.status)"' listBusinessPartners -p role=customer -p page_size=50
+  expect "the migrated customers" "$(field '[.items[] | "\(.name) \(.kind) \(.roles | sort | join("+")) \(.status)"] | sort | join(", ")')" \
+    "Fundy Retail organization customer active, Hudson Outfitters organization customer active, Laurentian Paper organization customer+supplier active, Élise Tremblay person customer active"
+  say "Hudson Outfitters came over blocked for posting, as SAP blocks it in the company code, and without sales data,"
+  say "which sales sets up only for a customer it may sell to; the others have theirs, without a price group, as in SAP:"
+  api 200 '.items[] | "sales data of \(.customer_name) in \(.company_code): price group \(.price_group // "none")"' listCustomerSalesData -p "legal_entity_id=$LE"
+  expect "the customers with sales data" "$(field '[.items[].customer_name] | sort | join(", ")')" "Fundy Retail, Laurentian Paper, Élise Tremblay"
+  say "The delta run took the same customers again and changed nothing: no customer created, joined or extended."
+  grep -E '^Loaded' "$WORK/delta.out" | sed 's/^/     /'
+  if grep -E '^Loaded' "$WORK/delta.out" | grep -q '"customers'; then fail "the delta run loaded customers again"; fi
+}
+
 # migrated_materials is S2o (plan-supply-chain.md §S2o, ADR-0082 As built
 # S2o): the run loaded company 3000's plants and storage locations (T001W,
 # T001L) as Maple's org units, active, and SAP's material master (MARA,
@@ -1491,6 +1535,74 @@ migrated_foreign_item() {
   grep -E 'Open items fixing payment method' "$WORK/migrate.out" | sed 's/^/     /'
 }
 
+# migrated_customer_items is V007 (ADR-0063 As built V007): the run took
+# the customers' open items over from SAP's journal (ACDOCA lines on the
+# customer reconciliation account, each naming its customer, KUNNR), each
+# SAP document an entry with its reference and dates, on the customer the
+# run took over, in its document currency with SAP's company amount: two
+# invoices of Fundy Retail, one in USD; Élise Tremblay's invoice and her
+# payment against it that SAP did not clear, both open; Laurentian Paper's
+# credit memo, on the partner it shares with its supplier. The invoice SAP
+# cleared with its payment came over cleared. Each item is due when SAP's
+# terms make it due (baseline date plus net period); a cash discount and
+# a dunning level were reported, not taken over. The reconciliation agreed
+# per customer, in number and in USD.
+migrated_customer_items() {
+  local fundy
+  say "The customers' open items came over from SAP's journal too (V007): each line on the customer reconciliation"
+  say "account names its customer (ACDOCA-KUNNR); open unless SAP cleared it (AUGBL). Fundy Retail's invoice FR-1000"
+  say "was paid and cleared in SAP, so it came over cleared; Élise Tremblay's partial payment stays open beside her invoice:"
+  jq -r --arg cc "$CC" '.ACDOCA[] | select(.RBUKRS == $cc and (.KUNNR // "") != "")
+    | "     ACDOCA \(.BELNR)/\(.DOCLN) \(.BLART) \(.XBLNR): customer \(.KUNNR) \(.WSL) \(.RWCUR) (\(.HSL) CAD)\(if .AUGBL != "" then ", cleared by \(.AUGBL)" else ", open" end)"' \
+    "$WORK/data/extract.json"
+  grep -E 'Open receiv' "$WORK/migrate.out" | sed 's/^/     /'
+  say "They are customer items as any other: the AR aging on $TODAY holds them, three customers' five items, CAD 1,970.00:"
+  api 200 '.items[] | "  \(.customer_number) \(.customer_name): \(.item_count) items, \(.amount.amount) \(.amount.currency)"' \
+    getReceivablesAging -p "legal_entity_id=$LE" -p "key_date=$TODAY"
+  expect "the migrated customer items in the aging" "$(field '"\(.totals.customer_count) \(.totals.item_count) \(.totals.amount.amount) \(.totals.amount.currency)"')" \
+    "3 5 1970.00 CAD"
+  fundy=$(field '.items[] | select(.customer_name == "Fundy Retail") | .customer_id')
+  say "Fundy Retail's items keep SAP's reference and posting date, the USD invoice its USD amount beside SAP's CAD one, and"
+  say "each is due when SAP's terms make it due: the baseline date (BSEG-ZFBDT) plus the net period, 30 days for both:"
+  api 200 '.items[] | "  \(.reference) posted \(.posting_date): \(.amount.amount) \(.amount.currency) (\(.amount_lc.amount) \(.amount_lc.currency)), terms \(.payment_terms.code) from \(.payment_terms.baseline_date), due \(.payment_terms.net_due_date)"' \
+    listOpenItems -p "legal_entity_id=$LE" -p "partner_id=$fundy"
+  expect "Fundy Retail's open items" \
+    "$(field '[.items[] | "\(.reference) \(.posting_date) \(.amount.amount) \(.amount.currency) \(.amount_lc.amount) due \(.payment_terms.net_due_date)"] | sort | join(", ")')" \
+    "FR-1001 ${YEAR}-06-10 1130.00 CAD 1130.00 due ${YEAR}-07-10, FR-USD-1 ${YEAR}-06-22 400.00 USD 540.00 due ${YEAR}-07-22"
+  say "FR-1001's terms ZB01 also grant 2% within 14 days, and SAP dunned Élise Tremblay's invoice at level 1: neither is"
+  say "taken over (the platform's dunning runs give an item its level), and each is reported against its line:"
+  grep -E '\[warning\] ACDOCA .*(cash discount|dunning level)' "$WORK/migrate.out" | cut -c1-200 | sed 's/^/   /'
+  grep -q '\[warning\] ACDOCA .*the cash discount of the open item of customer' "$WORK/migrate.out" || fail "the cash discount not taken over was not reported"
+  grep -q '\[warning\] ACDOCA .*dunning level 1 (MANST)' "$WORK/migrate.out" || fail "the dunning level not taken over was not reported"
+}
+
+# customer_special_item_refused shows the quality gate refusing a
+# customer's special G/L item (V007), as it refuses a vendor's other than
+# a down payment: SAP's extract with document 0199999960 added, a down
+# payment Fundy Retail made (UMSKZ A on the customer reconciliation
+# account) against the bank. The rehearsal fails naming the line, and the
+# extract is put back.
+customer_special_item_refused() {
+  cp "$WORK/data/extract.json" "$WORK/data/extract.good.json"
+  jq --arg cc "$CC" '([.ACDOCA[] | select(.RBUKRS == $cc and (.KUNNR // "") != "" and .AUGBL == "" and .RWCUR == "CAD")] | first) as $c
+    | ([.ACDOCA[] | select(.RBUKRS == $cc and .BELNR == $c.BELNR and (.KUNNR // "") == "")] | first) as $o
+    | .ACDOCA += [($c | .BELNR = "0199999960" | .DOCLN = "000001" | .HSL = "-100.00" | .WSL = "-100.00" | .UMSKZ = "A" | .XBLNR = "DP-FUNDY"),
+      ($o | .BELNR = "0199999960" | .DOCLN = "000002" | .HSL = "100.00" | .WSL = "100.00" | .XBLNR = "DP-FUNDY")]' \
+    "$WORK/data/extract.good.json" >"$WORK/data/extract.json" || fail "the extract with a customer down payment could not be made"
+  say "Suppose SAP's extract held a down payment Fundy Retail made, a special G/L item (UMSKZ A) on its account. A"
+  say "customer's down payments, bills of exchange and guarantees are not migrated, so the quality gate refuses the run,"
+  say "naming the line:"
+  show erp migrate -connector "$1" -legal-entities "$LE" -year "$YEAR" -rehearsal
+  if "$ERP" migrate -connector "$1" -legal-entities "$LE" -year "$YEAR" -rehearsal >"$WORK/special.out" 2>&1; then
+    sed 's/^/     /' "$WORK/special.out"
+    fail "the run with a customer's special G/L item was not refused"
+  fi
+  grep -E '^Migration run|0199999960' "$WORK/special.out" | cut -c1-200 | sed 's/^/     /'
+  grep -q '\[error\] ACDOCA [^ ]*/0199999960/000001: special G/L indicator "A" on a customer line is not migrated' "$WORK/special.out" ||
+    { sed 's/^/     /' "$WORK/special.out"; fail "the quality gate did not name the customer's special G/L item"; }
+  mv "$WORK/data/extract.good.json" "$WORK/data/extract.json"
+}
+
 # parallel_run_extract splits SAP's receipt of the eight shelving units
 # (T72f) in two, as SAP stood during the parallel run and at cutover: the
 # extract the first run loads (extract.json) has five received on 20 June,
@@ -1524,6 +1636,35 @@ parallel_run_extract() {
     | .ACDOCA = [.ACDOCA[] | select(.BELNR != "0199999999" and .BELNR != "0199999997" and (.RBUKRS != $cc or .BELNR != $p))
       | if .RBUKRS == $cc and .AUGBL == $p then .AUGBL = "" else . end]' \
     "$WORK/data/delta.json" >"$WORK/data/extract.json" || fail "the parallel run's extract could not be made"
+  customer_payments_extract
+}
+
+# customer_payments_extract adds SAP's payments of the customers' open
+# items (V007) to the final delta run's extract alone: a payment in CAD
+# (0199999970) of every open CAD item, each customer's net, and one in USD
+# (0199999971) of the open USD item, both dated 28 June and clearing the
+# items they pay (AUGBL), as SAP's incoming payments clear them. The first
+# run loads the items open; the delta run loads the payments and clears
+# them, so the later steps start from Maple's own customer documents.
+customer_payments_extract() {
+  jq --arg cc "$CC" --arg d "${YEAR}0628" --arg bank "$(jq -r '.T012K[] | select(.BUKRS == "'"$CC"'" and .HBKID == "MAIN") | .HKONT' "$WORK/data/delta.json")" \
+    --arg usdbank "$(jq -r '.T012K[] | select(.BUKRS == "'"$CC"'" and .HBKID == "MUSD") | .HKONT' "$WORK/data/delta.json")" '
+    def cents: (if startswith("-") then -1 else 1 end) * (ltrimstr("-") | split(".") | (.[0] | tonumber) * 100 + (.[1] // "0" | tonumber));
+    def plain: (if . < 0 then "-" else "" end) + ((fabs / 100 | floor | tostring) + "." + ((fabs % 100) | tostring | if length < 2 then "0" + . else . end));
+    def pay($belnr; $cur; $bankacct):
+      ([.ACDOCA[] | select(.RBUKRS == $cc and (.KUNNR // "") != "" and .AUGBL == "" and .RWCUR == $cur)]) as $open
+      | if ($open | length) == 0 then . else
+        ($open | group_by(.KUNNR) | map({k: .[0].KUNNR, a: .[0].RACCT, l: (map(.HSL | cents) | add), w: (map(.WSL | cents) | add)})) as $by
+        | ($open[0] | {RLDNR, RBUKRS, GJAHR, KOKRS, RWCUR, BLART: "DZ", BUDAT: $d, BELNR: $belnr, XBLNR: "PAYMENT", AUGBL: ""}) as $t
+        | .ACDOCA = [.ACDOCA[] | if .RBUKRS == $cc and (.KUNNR // "") != "" and .AUGBL == "" and .RWCUR == $cur then .AUGBL = $belnr else . end]
+          + [$by | to_entries[] | $t + {DOCLN: ((.key + 1) | tostring | "00000" + . | .[-6:]), RACCT: .value.a, KUNNR: .value.k,
+              HSL: (-.value.l | plain), WSL: (-.value.w | plain), AUGBL: $belnr}]
+          + [$t + {DOCLN: (($by | length) + 1 | tostring | "00000" + . | .[-6:]), RACCT: $bankacct, HSL: ([$by[].l] | add | plain),
+              WSL: ([$by[].w] | add | plain)}]
+        end;
+    pay("0199999970"; "CAD"; $bank) | pay("0199999971"; "USD"; $usdbank)' \
+    "$WORK/data/delta.json" >"$WORK/data/delta.payments.json" || fail "the customer payments could not be added to the delta extract"
+  mv "$WORK/data/delta.payments.json" "$WORK/data/delta.json"
 }
 
 # small_item_refused shows the quality gate refusing an open vendor item
@@ -1728,12 +1869,20 @@ delta_migration() {
     { sed 's/^/     /' "$WORK/delta.out"; fail "the delta migration did not reconcile"; }
   grep -E '^(Migration run|Loaded)|Open GR/IR|Open payable items' "$WORK/delta.out" | sed 's/^/     /'
   grep -q '"gr_ir_top_ups":2' "$WORK/delta.out" || fail "the delta run did not top up both GR/IR positions"
-  grep -q '"clearings":1' "$WORK/delta.out" || fail "the delta run did not clear the invoice the first run loaded"
+  grep -q '"clearings":3' "$WORK/delta.out" || fail "the delta run did not clear the vendor invoice and the customers' items the first run loaded"
   local check
   for check in 'Open GR/IR total' 'Open GR/IR: order items with differences' 'Trial balance: accounts with differences' \
-    'Open payables total' 'Open payable items' 'Open payable items: vendors with differences'; do
+    'Open payables total' 'Open payable items' 'Open payable items: vendors with differences' \
+    'Open receivables total' 'Open receivable items' 'Open receivable items: customers with differences'; do
     grep "$check" "$WORK/delta.out" | grep -q 'PASS$' || fail "the delta run's check '$check' did not pass"
   done
+  say "SAP's incoming payments of 28 June paid every open customer item, each customer's net, in CAD and in USD: the"
+  say "delta run loads them and clears the items the first run took over, as an incoming payment clears them:"
+  jq -r --arg cc "$CC" '.ACDOCA[] | select(.RBUKRS == $cc and (.BELNR == "0199999970" or .BELNR == "0199999971"))
+    | "     ACDOCA \(.BELNR)/\(.DOCLN) \(.BLART): account \(.RACCT)\(if (.KUNNR // "") != "" then ", customer \(.KUNNR)" else "" end) \(.WSL) \(.RWCUR) (\(.HSL) CAD)"' \
+    "$WORK/data/delta.json"
+  QUIET=1 api 200 '' getReceivablesAging -p "legal_entity_id=$LE" -p "key_date=$TODAY"
+  expect "the customers' open items after the delta run" "$(field '"\(.totals.item_count) \(.totals.amount.amount)"')" "0 0.00"
   if grep -q "order $CLOSED" "$WORK/delta.out"; then fail "the delta run warned about order $CLOSED instead of topping it up"; fi
   say "Order $CLOSED's position, topped up by the delta run to SAP's, one unit received and not invoiced:"
   QUIET=1 api 200 '' listGrIrBalances -p "legal_entity_id=$LE"

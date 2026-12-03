@@ -541,6 +541,135 @@ another currency (WAERS) than its company's, which the platform does not
 keep. A center or segment whose code a tenant already has, created through
 the API, is refused by the load and fails the run.
 
+## Customers
+
+After the suppliers and before the material master, a run takes over the
+customer master of its company codes (V235; ADR-0063 As built V235): each
+customer with company data (KNB1) in a company code of the scope, its
+general data (KNA1), its sales areas (KNVV) whose sales organization TVKO
+assigns to one of those company codes, its bank details (KNBK), and, read
+to report them, its dunning data (KNB5), partner functions (KNVP), contact
+persons (KNVK) and the e-mail addresses of its central address (ADR6). The
+file extract carries them; the OData source has no mapping for them yet.
+
+- **The partner.** A customer becomes a business partner with the role
+  customer, active at once: the run is its approval, its create change
+  applied and naming the run and the SAP customer number, kept as the
+  external reference `KNA1/<KUNNR>`. An organization, or a person when SAP
+  marks a natural person (KNA1-STKZN); NAME1 its name, NAME1 and NAME2 its
+  legal name; its language from SPRAS as a material description's;
+  STCD1 under `<country>_TAX` as a vendor's, STCEG under `<country>_VAT`
+  (a UAE customer's under `AE_TRN`, which UAE tax invoices read); its
+  central address (ADRNR) as a vendor's; its bank details with the lowest
+  bank details ID as its collections account, dated as a supplier's
+  payments account; KNA1-VBUND its group company, as LFA1-VBUND.
+- **Company data.** Per company code: the reconciliation account (AKONT),
+  which must be a customer reconciliation account of the company's chart
+  (the configuration generator marks an SKB1 account with MITKZ D so), the
+  payment terms (ZTERM), which must be configured, and the posting block,
+  the company's (KNB1-SPERR) or SAP's central one (KNA1-SPERR).
+- **Sales data.** Per company its sales areas belong to: the price group
+  its sales areas name (KONDA), one and configured, or none. A company
+  where the customer is blocked for posting gets none, since sales sets
+  up sales data only for a customer it may sell to.
+- **A vendor too.** A customer whose KNA1-LIFNR names a vendor the
+  extract or an earlier run holds joins that supplier: the partner gains
+  the customer role and the customer's company and sales data and keeps
+  the supplier's general data, each value of the customer's it does not
+  take a warning; the reference `KNA1/<KUNNR>` then names that partner.
+  One supplier takes one customer's data: a second customer naming the
+  vendor is held back. A customer an earlier run loaded as a partner of
+  its own stays so when a later run brings its vendor (a warning). Sales
+  data are not set up for a customer whose supplier SAP blocks
+  (LFA1-SPERR) or an earlier run blocked (the run reads the status of the
+  suppliers earlier runs loaded), since sales refuses them for a partner
+  that is not active; each is a warning, and the reconciliation expects
+  none.
+- **Refused, held back, left out.** A customer or row listed twice, a row
+  of a customer not in KNA1 and sales area data of a sales organization
+  TVKO does not assign refuse the run. A customer the platform cannot hold
+  (a reconciliation account that is not a customer one, payment terms or a
+  price group not configured, sales areas of one company naming different
+  price groups, and, for a new partner of its own, no name or Canadian
+  bank details without a valid bank key) is held back, a warning giving every reason, and the rest load. One
+  flagged for deletion (KNA1-LOEVM), or whose company data all are
+  (KNB1-LOEVM), is left out.
+- **Reported, not held.** Each value a loaded customer has that the
+  platform does not hold is a warning naming its record: central order,
+  delivery and billing blocks, payment methods (KNB1-ZWELS), a dunning
+  block (KNB5-MANSP: a platform dunning block needs an end date), a sales
+  area's currency, Incoterms, blocks and payment terms other than the
+  company data's, partner functions naming another partner, contact
+  persons, e-mail addresses and bank accounts beyond the one loaded.
+  Credit limits are not taken over.
+- **Again.** A later run extends a customer an earlier one loaded to the
+  company codes and sales data it adds, and changes nothing else; a run
+  of the same extract loads none (`customers`, `customers_extended` and
+  `customers_of_suppliers` of the report's `loaded` absent).
+- **Reconciliation.** Per company, `Customers` counts SAP's customers
+  taken over (held-back ones left out) against the partners runs loaded
+  that are set up as customers of the legal entity, and `Customers:
+  customers with differences` compares each by SAP number: its name (or
+  the vendor whose supplier it joined), reconciliation account, payment
+  terms, posting block, sales data with the price group and, for a
+  partner of its own, its group company and collections account (scheme,
+  bank and last four, never the account).
+
+## Customers' open items
+
+A run takes the customers' open invoices, credit memos and payments over
+as it takes the vendors' (V007; ADR-0063 As built V007): from the
+Universal Journal, each line on a customer reconciliation account
+(SKB1-MITKZ D) an item of the customer it names (ACDOCA-KUNNR), posted on
+the partner the run took that customer over as (`KNA1/<KUNNR>`, the
+supplier's partner for a customer that joined one). In `documents` mode
+each SAP document is a journal entry as SAP posted it, with its reference
+(XBLNR), SAP's posting date (BUDAT, also its document date, as a vendor
+document's: the extract carries no BLDAT) and its amounts in document and
+company currency, and SAP's clearings are recorded (AUGBL), so the items
+SAP cleared are cleared and the rest open; a payment SAP did not clear
+against its invoice stays open beside it, as SAP holds it. In `balances`
+mode each open customer item is a line of the opening entry, as an open
+vendor item is, and the cleared ones net away. The tax lines of a
+customer's document are G/L lines of its entry: no tax is posted again.
+A loaded item is a customer item as any other: the AR aging, dunning,
+statements and incoming payments read it.
+
+- **Due date.** An open item is due when SAP's terms make it due: its
+  baseline date (BSEG-ZFBDT) plus the last net period its terms give
+  (ZBD3T, else ZBD2T, else ZBD1T), kept as the item's terms with its terms
+  key (ZTERM); a credit memo or payment naming no invoice (REBZG blank) is
+  due on its baseline date, one naming an invoice as an invoice. An item
+  without a baseline date, or whose period is longer than an item's terms
+  hold (365 days), is due on its document date (ADR-0063 "Items without
+  payment terms"), each a warning; a value that does not parse refuses the
+  run. A cash discount the terms still grant (ZBD1P, ZBD2P) and the item's
+  dunning level and date (MANST, MADAT) are not taken over: warnings
+  naming the line, the item due net and dunned by the platform's runs.
+
+- **Refused.** A customer line without a customer, of a customer not in
+  KNA1, or of a customer the run does not take over in the line's company
+  (held back or left out, `Customers`) refuses the run, naming the line:
+  holding the item back alone would leave the receivables account short
+  of SAP's balance. So does a special G/L item of a customer (a down
+  payment received, a bill of exchange, a guarantee: SAP's UMSKZ), which
+  is not migrated, and a line without one on an account T074 names as a
+  customer special G/L account or no customer's company data
+  (KNB1-AKONT) names, which may be one.
+- **Reported, not held.** A payment method an open customer item fixes
+  (ZLSCH) is a warning: a customer item holds none.
+- **Posting blocks.** A customer SAP blocks for posting is set up
+  unblocked, its items are posted, and the block is set once the journal
+  is loaded, as a supplier's block.
+- **Reconciliation.** Per company, where either side has any: `Open
+  receivables` per customer in company currency, `Open receivable items`
+  per customer, and `Open receivables in <currency>` per customer in each
+  foreign document currency (differences listed by `customer <KUNNR>`,
+  `open items of customer <KUNNR>` and `<currency> items of customer
+  <KUNNR>`, or `partner <id> (<name>)` for a partner no run took over as a
+  customer). A customer line's balance by trading partner is under its
+  customer's (KNA1-VBUND, or its supplier's LFA1-VBUND).
+
 ## Plants, storage locations and materials
 
 After the suppliers, a run loads the material master of its company codes
@@ -680,6 +809,9 @@ ACDOCA, so no plan filter is needed.
 - Trial balance per account (differences listed by account)
 - Total debits posted (`documents` mode)
 - Open payables, in total and per vendor, without the down payments
+- Open receivables, open receivable items and open receivables in each
+  foreign document currency, in total and per customer, where either side
+  has any (V007, §Customers' open items)
 - Open payable items: the number of open vendor items (without the down
   payments and lines of amount 0), in total and per vendor. A clearing SAP
   recorded and the platform did not leaves both of its items open, which
@@ -1095,6 +1227,16 @@ others record a confirmation.
   OData extract's items load without a fixed method and are paid by the
   company's run order. Fixed methods are entered, and migrated, only once
   an upgrade of the cell has completed.
+- A customer item's terms and dunning data (V007): a file extract's
+  journal lines carry, on the customer line, BSEG's ZFBDT, ZTERM, ZBD1T,
+  ZBD2T, ZBD3T, ZBD1P, ZBD2P, REBZG, MANST and MADAT. SAP's DataSource of
+  ACDOCA (0FI_ACDOCA_10) lists REBZG but none of the others. **Check on
+  the pilot system (to confirm with the SAP specialist):** whether the
+  pilot's ACDOCA carries them or the extract's converter takes them from
+  BSEG, as for ZLSCH; that SAP's net due date (NET_DUE_DATE_GET) takes
+  the last of ZBD3T, ZBD2T and ZBD1T (from memory, not found in SAP's
+  documentation); and the OData properties for them, without which an
+  OData extract's customer items are due on their document date.
 - A house bank's account by payment method (ADR-0038 As built): the
   extract's T012K carries each account's ID (HKTID). A house bank of one
   account keeps its code (HBKID). A house bank of several accounts, each

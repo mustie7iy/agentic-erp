@@ -159,17 +159,18 @@ func LoadedBanks(e *Extract) (banks map[string]LFBK, count map[string]int) {
 	banks, count = map[string]LFBK{}, map[string]int{}
 	for _, b := range e.LFBK {
 		count[b.LIFNR]++
-		if cur, ok := banks[b.LIFNR]; !ok || bankOrder(b) < bankOrder(cur) {
+		if cur, ok := banks[b.LIFNR]; !ok || bankKey(b.BKVID, b.BANKS, b.BANKL, b.BANKN) < bankKey(cur.BKVID, cur.BANKS, cur.BANKL, cur.BANKN) {
 			banks[b.LIFNR] = b
 		}
 	}
 	return banks, count
 }
 
-// bankOrder is the key LoadedBanks orders a vendor's accounts by; the
-// fields are joined by a byte that sorts before any character they hold.
-func bankOrder(b LFBK) string {
-	return b.BKVID + "\x00" + b.BANKS + "\x00" + b.BANKL + "\x00" + b.BANKN
+// bankKey is the key LoadedBanks and LoadedCustomerBanks order a
+// partner's accounts by; the fields are joined by a byte that sorts before
+// any character they hold.
+func bankKey(bkvid, banks, bankl, bankn string) string {
+	return bkvid + "\x00" + banks + "\x00" + bankl + "\x00" + bankn
 }
 
 // EKKO - purchasing document header.
@@ -289,6 +290,15 @@ type ACDOCA struct {
 	BUDAT string `json:"BUDAT"`
 	BLART string `json:"BLART"`
 	LIFNR string `json:"LIFNR"`
+	// KUNNR is the customer of a line on a customer reconciliation account
+	// (SKB1-MITKZ D): an open customer item when SAP has not cleared it,
+	// which the migration loads on the customer the run took over from KNA1
+	// (V007, ADR-0063 As built V007). S/4HANA fills it on other lines of a
+	// customer's document too (a revenue line names its customer), where
+	// the load does not read it. That ACDOCA carries it under this name is
+	// the ABAP dictionary's as published mirrors show it, still to be
+	// confirmed by an SAP specialist on the pilot's release.
+	KUNNR string `json:"KUNNR,omitempty"`
 	XBLNR string `json:"XBLNR"`
 	AUGBL string `json:"AUGBL"` // clearing document, empty if open
 	// AUGDT is the clearing date (YYYYMMDD), initial (blank or 00000000)
@@ -380,6 +390,31 @@ type ACDOCA struct {
 	// to confirm with the SAP specialist (docs/migration.md, "What to
 	// check on a real SAP system").
 	ZLSCH string `json:"ZLSCH,omitempty"`
+	// ZFBDT, ZTERM, ZBD1T, ZBD2T, ZBD3T, ZBD1P and ZBD2P are an open
+	// customer item's payment terms as SAP's document holds them (BSEG;
+	// V007): the baseline date for the due date calculation, the terms
+	// key, the cash discount days 1 and 2 and the net payment terms
+	// period, and the cash discount percentages 1 and 2. REBZG is the
+	// invoice a credit memo or payment belongs to, "V" for a credit memo
+	// due as an invoice. MANST and MADAT are the item's dunning level and
+	// last dunning date. The load gives a customer item SAP's net due
+	// date from them (customerTerms) and reports the discount and the
+	// dunning level it does not hold. The texts are the ABAP dictionary's
+	// (BSEG, BSID; secondary source); SAP's DataSource of ACDOCA
+	// (0FI_ACDOCA_10) names REBZG but none of the others, so the
+	// extract's converter takes them from BSEG, as ZLSCH, to confirm with
+	// the SAP specialist (docs/migration.md, "What to check on a real SAP
+	// system").
+	ZFBDT string `json:"ZFBDT,omitempty"`
+	ZTERM string `json:"ZTERM,omitempty"`
+	ZBD1T string `json:"ZBD1T,omitempty"`
+	ZBD2T string `json:"ZBD2T,omitempty"`
+	ZBD3T string `json:"ZBD3T,omitempty"`
+	ZBD1P string `json:"ZBD1P,omitempty"`
+	ZBD2P string `json:"ZBD2P,omitempty"`
+	REBZG string `json:"REBZG,omitempty"`
+	MANST string `json:"MANST,omitempty"`
+	MADAT string `json:"MADAT,omitempty"`
 }
 
 // --- Controlling master data (ADR-0050 §10, T56h) ---
@@ -878,6 +913,16 @@ type Extract struct {
 	T001W []T001W `json:"T001W,omitempty"`
 	T001L []T001L `json:"T001L,omitempty"`
 
+	KNA1 []KNA1 `json:"KNA1,omitempty"`
+	KNB1 []KNB1 `json:"KNB1,omitempty"`
+	KNB5 []KNB5 `json:"KNB5,omitempty"`
+	KNVV []KNVV `json:"KNVV,omitempty"`
+	KNVP []KNVP `json:"KNVP,omitempty"`
+	KNVK []KNVK `json:"KNVK,omitempty"`
+	KNBK []KNBK `json:"KNBK,omitempty"`
+	TVKO []TVKO `json:"TVKO,omitempty"`
+	ADR6 []ADR6 `json:"ADR6,omitempty"`
+
 	T052       []T052      `json:"T052,omitempty"`
 	T007A      []T007A     `json:"T007A,omitempty"`
 	T030       []T030      `json:"T030,omitempty"`
@@ -945,7 +990,9 @@ type Extract struct {
 // TKA3P) and the currencies' decimals (TCURX), which the quality gate
 // reads to convert amounts. The material master's tables and the plants
 // and storage locations (MARA, MAKT, MARM, MARC, MARD, T001W, T001L) are
-// counted as the run reads them (S2o), and the valuations (MBEW, S2p).
+// counted as the run reads them (S2o), and the valuations (MBEW, S2p);
+// so are the customer master's (KNA1, KNB1, KNB5, KNVV, KNVP, KNVK, KNBK,
+// TVKO, ADR6; V235).
 func (e *Extract) Counts() map[string]int {
 	return map[string]int{
 		"T001": len(e.T001), "SKB1": len(e.SKB1), "LFA1": len(e.LFA1), "ADRC": len(e.ADRC), "LFB1": len(e.LFB1),
@@ -957,5 +1004,7 @@ func (e *Extract) Counts() map[string]int {
 		"FAGL_SEGM": len(e.FAGL_SEGM), "FAGL_SEGMT": len(e.FAGL_SEGMT), "TKA01": len(e.TKA01), "SETHEADER": len(e.SETHEADER),
 		"SETHEADERT": len(e.SETHEADERT), "SETNODE": len(e.SETNODE), "SETLEAF": len(e.SETLEAF),
 		"MARA": len(e.MARA), "MAKT": len(e.MAKT), "MARM": len(e.MARM), "MARC": len(e.MARC), "MARD": len(e.MARD), "MBEW": len(e.MBEW), "T001W": len(e.T001W), "T001L": len(e.T001L),
+		"KNA1": len(e.KNA1), "KNB1": len(e.KNB1), "KNB5": len(e.KNB5), "KNVV": len(e.KNVV), "KNVP": len(e.KNVP), "KNVK": len(e.KNVK),
+		"KNBK": len(e.KNBK), "TVKO": len(e.TVKO), "ADR6": len(e.ADR6),
 	}
 }

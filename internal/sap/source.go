@@ -74,8 +74,9 @@ func WriteExtract(path string, e *Extract) error {
 // (review:batch63), reads the journal at the fiscal year's end and sets
 // apart the earlier years' documents its clearings clear (filterLedger),
 // keeps every company code's company ID
-// (CompanyCodes), the scope's or not, and the material master of the
-// scope's plants (filterMaterials).
+// (CompanyCodes), the scope's or not, the material master of the
+// scope's plants (filterMaterials) and the customer master of the scope's
+// company codes (filterCustomers).
 func FilterScope(all *Extract, scope Scope) *Extract {
 	inCC := func(cc string) bool { return slices.Contains(scope.CompanyCodes, cc) }
 	out := &Extract{}
@@ -89,9 +90,9 @@ func FilterScope(all *Extract, scope Scope) *Extract {
 	}
 	out.LFA1 = keep(all.LFA1, func(r LFA1) bool { return vendors[r.LIFNR] })
 	out.LFBK = keep(all.LFBK, func(r LFBK) bool { return vendors[r.LIFNR] })
-	addresses := map[string]bool{}
+	addresses := filterCustomers(all, out, inCC)
 	for _, r := range out.LFA1 {
-		addresses[r.ADRNR] = r.ADRNR != ""
+		addresses[r.ADRNR] = addresses[r.ADRNR] || r.ADRNR != ""
 	}
 	out.ADRC = keep(all.ADRC, func(r ADRC) bool { return addresses[r.ADDRNUMBER] })
 	out.VendorsWithoutPartner = keep(all.VendorsWithoutPartner, func(lifnr string) bool { return vendors[lifnr] })
