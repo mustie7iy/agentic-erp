@@ -18546,7 +18546,7 @@ step_einvoice_billing() {
 # S2f3). The sealant is kept in step 147's Montreal store too, and goes
 # there by a stock transport order under its lot (batch_transport, S2f4).
 step_batches() {
-  heading "Step 149 — Batches: a sealant managed in batches, two supplier lots created with their manufacture and expiry dates and received each in its batch; an item without a batch refused, an issue beyond a batch refused though the store holds more, a transfer keeping its batch; the stock by batch adds up to each store's; once Maple checks batch expiry, an issue from an expired lot refused and the same quantity issued from a good one; a stock transport order's goods issue naming its lot, the tubes in transit under it, a receipt naming another lot refused and the one naming it taking them into Montreal under the same lot"
+  heading "Step 149 — Batches: a sealant managed in batches, two supplier lots created with their manufacture and expiry dates and received each in its batch; an item without a batch refused, an issue beyond a batch refused though the store holds more, a transfer keeping its batch; the stock by batch adds up to each store's; once Maple checks batch expiry, an issue from an expired lot refused and the same quantity issued from a good one; a stock transport order's goods issue naming its lot, the tubes in transit under it, a receipt naming another lot refused and the one naming it taking them into Montreal under the same lot; the spares store counted by lot, a lot found there added to the count, an unknown lot refused, the differences posted by lot (S2c5)"
   local sealant early late cc
   [ -n "$PLANT" ] || fail "step 122's plant is not there"
   [ -n "${MONTREAL:-}" ] && [ -n "${MONTREAL_STORE:-}" ] || fail "step 147's Montreal store is not there"
@@ -18605,12 +18605,53 @@ step_batches() {
     "SL01 L2611A 20, SL01 L2611B 20, SL02 L2611A 10"
   QUIET=1 api 200 '' listStock -p "material_id=$sealant"
   expect "the stock by store" "$(field '[.items[] | "\(.storage_location_code) \(.quantity.value)"] | sort | join(", ")')" "SL01 40, SL02 10"
-  say "A count of the sealant is refused: counts by batch are not built yet:"
-  refused 422 inventory.batch_not_supported createPhysicalInventoryDocument -body "{\"plant_id\": \"$PLANT\", \"storage_location_id\": \"$SPARES_STORE\",
-      \"items\": [{\"material_id\": \"$sealant\"}]}"
+  batch_count "$sealant"
   batch_expiry "$sealant" "$cc"
   batch_transport "$sealant"
   passed
+}
+
+# batch_count is S2c5 (ADR-0082 As built S2c5), part of step 149: Wade
+# counts the sealant in the spares store (SAP MI01 with batches, from
+# memory). The count document has an item per lot in stock there, L2611A's
+# 10. He finds 8 of L2611A and one tube of L2611B, which the book has not
+# there: he enters it by material and lot number on the same entry, and
+# the document adds it as a third item of book zero; a lot the sealant has
+# not is refused. Ines posts the differences by lot (702 of L2611A's 2,
+# 701 of L2611B's 1), and the spares store's stock by lot is the count.
+batch_count() {
+  local sealant=$1 doc
+  as wade
+  say "Wade counts the sealant in the spares store: the count document has an item per lot in stock there (S2c5):"
+  api 201 '"count document \(.number): \(.status)", (.items[] | "  item \(.item_no): \(.material_number) batch \(.batch_number), book \(.book_quantity.value) \(.book_quantity.unit)")' \
+    createPhysicalInventoryDocument -body "{\"plant_id\": \"$PLANT\", \"storage_location_id\": \"$SPARES_STORE\", \"items\": [{\"material_id\": \"$sealant\"}]}"
+  doc=$(field .id)
+  expect "the items by lot" "$(field '[.items[] | "\(.batch_number) \(.book_quantity.value)"] | join(", ")')" "L2611A 10"
+  say "He also finds a tube of L2611B on the shelf. A lot the sealant does not have is refused:"
+  refused 422 inventory.batch_invalid enterPhysicalInventoryCount -p "id=$doc" -if-match "$ETAG" -body "{\"items\": [
+      {\"material_id\": \"$sealant\", \"batch_number\": \"L9999\", \"quantity\": {\"value\": \"1\", \"unit\": \"EA\"}}]}"
+  expect "the field refused" "$(field '.errors[0].field')" "items[0].batch_number"
+  say "He enters 8 of L2611A, 2 missing, and the tube of L2611B by its lot number; the document adds it as an item of book zero:"
+  QUIET=1 api 200 '' getPhysicalInventoryDocument -p "id=$doc"
+  api 200 '"\(.status)", (.items[] | "  item \(.item_no): batch \(.batch_number), book \(.book_quantity.value), counted \(.counted_quantity.value), added \(.added)")' \
+    enterPhysicalInventoryCount -p "id=$doc" -if-match "$ETAG" -body "{\"items\": [
+      {\"item_no\": 1, \"quantity\": {\"value\": \"8\", \"unit\": \"EA\"}, \"reason_code\": \"MISS\"},
+      {\"material_id\": \"$sealant\", \"batch_number\": \"L2611B\", \"quantity\": {\"value\": \"1\", \"unit\": \"EA\"}}]}"
+  expect "the items counted" "$(field '"\(.status) " + ([.items[] | "\(.batch_number):\(.book_quantity.value):\(.counted_quantity.value):\(.added)"] | join(" "))')" \
+    "counted L2611A:10:8:false L2611B:0:1:true"
+  as ines
+  say "Ines posts the differences by lot, within the tolerance: a 702 of L2611A's 2 and a 701 of L2611B's 1:"
+  QUIET=1 api 200 '' getPhysicalInventoryDocument -p "id=$doc"
+  api 200 '"count document \(.number): \(.status)", (.items[] | "  item \(.item_no) batch \(.batch_number): \(.difference.value) \(.difference.unit) worth \(.difference_value.amount), material document \(.material_document_number)")' \
+    postPhysicalInventoryDifferences -p "id=$doc" -if-match "$ETAG"
+  expect "the differences" "$(field '"\(.status) " + ([.items[] | "\(.batch_number):\(.difference.value):\(.difference_value.amount)"] | join(" "))')" \
+    "posted L2611A:-2:-8.00 L2611B:1:4.00"
+  QUIET=1 api 200 '' getMaterialDocument -p "id=$(field '.items[0].material_document_id')"
+  expect "the loss's lot" "$(field '"\(.movement_type) " + ([.lines[] | "\(.batch_number):\(.quantity.value)"] | join(" "))')" "702 L2611A:-2"
+  say "The spares store's stock by lot is the count:"
+  QUIET=1 api 200 '' listBatchStock -p "material_id=$sealant"
+  expect "the spares store's lots" "$(field '[.items[] | select(.storage_location_code == "SL02") | "\(.batch_number) \(.quantity.value)"] | sort | join(", ")')" \
+    "L2611A 8, L2611B 1"
 }
 
 # batch_transport is S2f4 (ADR-0082 As built S2f4), part of step 149:
@@ -19044,7 +19085,7 @@ quantity_kept() {
 # (201): it leaves stock, the other stays; issuing the issued one again is
 # refused. The issued gauge's history names its receipt and its issue.
 step_serial_numbers() {
-  heading "Step 151 — Serial numbers: a pressure gauge with a serial number profile, two gauges received each by its serial number, one issued to maintenance; a serial number in stock received again refused, an issued one issued again refused; each gauge where it is, with its history"
+  heading "Step 151 — Serial numbers: a pressure gauge with a serial number profile, two gauges received each by its serial number, one issued to maintenance; a serial number in stock received again refused, an issued one issued again refused; each gauge where it is, with its history; the main store counted by serial number, the missing gauge posted out and the one brought back posted in though the quantity matches, an unknown serial number refused (S2c6)"
   local gauge cc issued
   [ -n "$PLANT" ] && [ -n "$MAIN_STORE" ] || fail "step 122's plant and storage locations are not there"
   as mira
@@ -19088,7 +19129,62 @@ step_serial_numbers() {
   say "PG-1002's history:"
   api 200 '.history[] | "  \(.posting_date) \(.material_document_number) (\(.movement_type)): \(.direction) at \(.storage_location_code)"' getSerialNumber -p "id=$issued"
   expect "PG-1002's history" "$(field '[.history[] | "\(.movement_type):\(.direction)"] | join(" ")')" "501:received 201:issued"
+  serial_count "$gauge" "$issued"
   passed
+}
+
+# serial_count is S2c6 (ADR-0082 As built S2c6), part of step 151: Wade
+# counts the gauges in the main store (SAP MI04 with serial numbers, from
+# memory). The count document lists the book's unit, PG-1001. He finds one
+# gauge, but it is PG-1002, which maintenance brought back without a
+# document; PG-1001 is not there. An unknown serial number is refused, and
+# so is the count without a reason, as Maple requires one of a 702 (step
+# 141), and PG-1001 is written off by one. The quantity matches the book,
+# so the item's difference is zero, yet the units differ: posting takes PG-1001 out of stock (702) and puts PG-1002
+# back in (701), 170.00 CAD of differences, above Maple's tolerance, so
+# Carla approves them first. Each unit names the document that moved it,
+# and PG-1002's history ends with its 701.
+serial_count() {
+  local gauge=$1 issued=$2 doc
+  as wade
+  say "Wade counts the gauges in the main store: the count document lists the book's units by serial number (S2c6):"
+  api 201 '"count document \(.number): \(.status)", (.items[] | "  item \(.item_no): \(.material_number), book \(.book_quantity.value) \(.book_quantity.unit): \([.serial_numbers[].serial_number] | join(", "))")' \
+    createPhysicalInventoryDocument -body "{\"plant_id\": \"$PLANT\", \"storage_location_id\": \"$MAIN_STORE\", \"items\": [{\"material_id\": \"$gauge\"}]}"
+  doc=$(field .id)
+  expect "the book's units" "$(field '[.items[0].serial_numbers[].serial_number] | join(" ")')" "PG-1001"
+  say "He finds one gauge on the shelf; a serial number the gauge does not have is refused:"
+  refused 422 inventory.serial_unknown enterPhysicalInventoryCount -p "id=$doc" -if-match "$ETAG" -body '{"items": [
+      {"item_no": 1, "quantity": {"value": "1", "unit": "EA"}, "serial_numbers": ["PG-9999"]}]}'
+  expect "the field refused" "$(field '.errors[0].field')" "items[0].serial_numbers[0]"
+  say "It is PG-1002, which maintenance brought back without a document; PG-1001 is not there. The quantity matches"
+  say "the book, but PG-1001 leaves stock by a 702, which needs a reason at Maple; without one it is refused:"
+  QUIET=1 api 200 '' getPhysicalInventoryDocument -p "id=$doc"
+  refused 422 inventory.movement_reason_required enterPhysicalInventoryCount -p "id=$doc" -if-match "$ETAG" -body '{"items": [
+      {"item_no": 1, "quantity": {"value": "1", "unit": "EA"}, "serial_numbers": ["PG-1002"]}]}'
+  say "He names it missing (MISS); the 701 bringing PG-1002 back carries no reason of a loss:"
+  QUIET=1 api 200 '' getPhysicalInventoryDocument -p "id=$doc"
+  api 200 '"\(.status)", (.items[0].serial_numbers[] | "  \(.serial_number): in the book \(.book), found \(.found)")' \
+    enterPhysicalInventoryCount -p "id=$doc" -if-match "$ETAG" -body '{"items": [
+      {"item_no": 1, "quantity": {"value": "1", "unit": "EA"}, "serial_numbers": ["PG-1002"], "reason_code": "MISS"}]}'
+  expect "the units counted" "$(field '"\(.status) " + ([.items[0].serial_numbers[] | "\(.serial_number):\(.book):\(.found)"] | join(" "))')" \
+    "counted PG-1001:true:false PG-1002:false:true"
+  as ines
+  say "Ines posts the differences: the quantity matches the book, but PG-1001 leaves stock (702) and PG-1002 comes back"
+  say "(701), 170.00 CAD in all, above the tolerance, so they wait for Carla:"
+  QUIET=1 api 200 '' getPhysicalInventoryDocument -p "id=$doc"
+  api 200 '"\(.status): \(.difference_value.amount) \(.difference_value.currency)"' postPhysicalInventoryDifferences -p "id=$doc" -if-match "$ETAG"
+  expect "above the tolerance" "$(field '"\(.status) \(.difference_value.amount)"')" "pending_approval 170.00"
+  approve carla "$(field .workflow_request_id)" "PG-1001 is lost; PG-1002 is back on the shelf."
+  as ines
+  api 200 '"count document \(.number): \(.status)", (.items[0] | "  item 1: difference \(.difference.value)"), (.items[0].serial_numbers[] | "  \(.serial_number): material document \(.material_document_number)")' \
+    getPhysicalInventoryDocument -p "id=$doc"
+  expect "the item and its units" "$(field '"\(.status) \(.items[0].difference.value) " + ([.items[0].serial_numbers[] | .material_document_id != null] | map(tostring) | join(" "))')" \
+    "posted 0 true true"
+  say "The gauges' serial numbers now; PG-1002's history ends with the count's 701:"
+  QUIET=1 api 200 '' listSerialNumbers -p "material_id=$gauge"
+  expect "the serial numbers" "$(field '[.items[] | "\(.number):\(.in_stock)"] | sort | join(" ")')" "PG-1001:false PG-1002:true"
+  QUIET=1 api 200 '' getSerialNumber -p "id=$issued"
+  expect "PG-1002's history" "$(field '[.history[] | "\(.movement_type):\(.direction)"] | join(" ")')" "501:received 201:issued 701:received"
 }
 
 # step_mrp is S2k (ADR-0084, plan-supply-chain.md §S2k): Mira creates the

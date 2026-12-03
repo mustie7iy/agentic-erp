@@ -15,19 +15,29 @@ import (
 )
 
 // CountEntry is the quantity counted of an item, as a request enters it,
-// and the reason it names for its difference from the book (S2d3).
+// and the reason it names for its difference from the book (S2d3). An
+// entry of a batch found that the document has no item of names its
+// material and batch number instead of an item (ItemNo 0; S2c5), and the
+// item the count adds for it is then its item. An entry of a
+// serial-managed material's item names the serial number of each unit
+// found (S2c6).
 type CountEntry struct {
 	ItemNo         int
+	MaterialID     *uuid.UUID
+	BatchNumber    *string
 	Quantity, Unit string
 	ReasonCode     *string
+	SerialNumbers  []string
 }
 
 // counting is an item's count checked: in the base unit and as entered,
-// with its reason.
+// with its reason and, of a serial-managed material, the units found
+// (nil for another material's).
 type counting struct {
 	itemNo               int16
 	counted, entry, unit string
 	reason               *string
+	serials              []uuid.UUID
 }
 
 // EnterCount enters the quantities counted of a counting document's items
@@ -59,7 +69,14 @@ func (e *Endpoints) EnterCount(ctx context.Context, id uuid.UUID, ifMatch func(C
 	if err != nil {
 		return CountDocument{}, err
 	}
-	counts, err := checkCounts(d, entries, r)
+	if d, err = addFound(ctx, tx, p, d, entries, r); err != nil {
+		return CountDocument{}, err
+	}
+	known, err := entrySerials(ctx, tx, d, entries)
+	if err != nil {
+		return CountDocument{}, err
+	}
+	counts, err := checkCounts(d, entries, known, r)
 	if err != nil {
 		return CountDocument{}, err
 	}
@@ -73,12 +90,24 @@ func (e *Endpoints) EnterCount(ctx context.Context, id uuid.UUID, ifMatch func(C
 	return d, recordCount(ctx, "inventory.count_document.count", d, r)
 }
 
+// addFound adds the batches the entries found (foundBatches) as the
+// document's items (addBatchItems), each such entry then naming its item,
+// and answers the document as it is then.
+func addFound(ctx context.Context, tx pgx.Tx, p reqctx.Principal, d CountDocument, entries []CountEntry, r refs) (CountDocument, error) {
+	found, err := foundBatches(ctx, tx, d, entries, r)
+	if err != nil || len(found) == 0 {
+		return d, err
+	}
+	return addBatchItems(ctx, tx, p, d, found, entries)
+}
+
 // checkCounts checks the entries against the document's items: each an
 // item of the document, once in the request and not counted before, its
 // quantity zero or more in a unit of its material and exact in the base
-// unit, and its reason one the configuration's movement reasons
-// (r.reasons) allow (countReason).
-func checkCounts(d CountDocument, entries []CountEntry, r refs) ([]counting, error) {
+// unit, its reason one the configuration's movement reasons (r.reasons)
+// allow (countReason), and the units found named by serial number when
+// its material is serial-managed (countedSerials, of known).
+func checkCounts(d CountDocument, entries []CountEntry, known map[serialKey]serialAt, r refs) ([]counting, error) {
 	byNo := make(map[int]CountItem, len(d.Items))
 	for _, it := range d.Items {
 		byNo[int(it.ItemNo)] = it
@@ -105,10 +134,17 @@ func checkCounts(d CountDocument, entries []CountEntry, r refs) ([]counting, err
 		if err != nil {
 			return nil, err
 		}
-		if err := countReason(at+"reason_code", d, it, base, en.ReasonCode, r.reasons); err != nil {
+		serials, err := countedSerials(at, d, it, en, base, known, r)
+		if err != nil {
 			return nil, err
 		}
-		out = append(out, counting{itemNo: it.ItemNo, counted: money.PlainQuantity(base), entry: en.Quantity, unit: en.Unit, reason: en.ReasonCode})
+		gone, found := enteredUnits(it.Serials, serials)
+		types := countTypes(it, base, r.materials[it.MaterialID].SerialManaged, gone, found)
+		if err := countReason(at+"reason_code", d, it, types, en.ReasonCode, r.reasons); err != nil {
+			return nil, err
+		}
+		out = append(out, counting{itemNo: it.ItemNo, counted: money.PlainQuantity(base), entry: en.Quantity, unit: en.Unit, reason: en.ReasonCode,
+			serials: serials})
 	}
 	return out, nil
 }
@@ -126,8 +162,8 @@ func countedQuantity(field string, m materials.Material, quantity, unit string) 
 }
 
 // writeCounts writes the counts with their reasons, naming who counted,
-// moves the document to counted once every item is, and raises its
-// version; it reads the document back.
+// and the units found (writeSerialCounts), moves the document to counted
+// once every item is, and raises its version; it reads the document back.
 func writeCounts(ctx context.Context, tx pgx.Tx, p reqctx.Principal, name string, d CountDocument, counts []counting) (CountDocument, error) {
 	n := len(counts)
 	nos, counted, entry, units, reasons := make([]int16, n), make([]string, n), make([]string, n), make([]string, n), make([]string, n)
@@ -142,6 +178,9 @@ func writeCounts(ctx context.Context, tx pgx.Tx, p reqctx.Principal, name string
 		FROM unnest($3::smallint[], $4::text[], $5::text[], $6::text[], $8::text[]) AS x (n, c, e, u, r)
 		WHERE i.count_document_id = $1 AND i.item_no = x.n AND i.counted_quantity IS NULL`, d.ID, p.ID, nos, counted, entry, units, name, reasons); err != nil {
 		return CountDocument{}, fmt.Errorf("inventory: counts of count document %s: %w", d.Number, err)
+	}
+	if err := writeSerialCounts(ctx, tx, d, counts); err != nil {
+		return CountDocument{}, err
 	}
 	if _, err := tx.Exec(ctx, `UPDATE inventory.count_document d SET version = version + 1, updated_by = $2,
 			status = CASE WHEN NOT EXISTS (SELECT FROM inventory.count_item i WHERE i.tenant_id = d.tenant_id AND i.count_document_id = d.id

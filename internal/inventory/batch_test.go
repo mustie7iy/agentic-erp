@@ -259,8 +259,8 @@ func TestBatchRefusals(t *testing.T) {
 		})
 	}
 	status, p, _ := e.Do("POST", "/v1/physical-inventory-documents", e.countBody(t, e.p1, e.s1, e.sealant), "")
-	if status != 422 || p["code"] != "inventory.batch_not_supported" {
-		t.Errorf("a count of the sealant: got %d %v, want 422 inventory.batch_not_supported", status, p["code"])
+	if status != 422 || p["code"] != "inventory.no_batch_stock" {
+		t.Errorf("a count of the sealant, none of it there: got %d %v, want 422 inventory.no_batch_stock", status, p["code"])
 	}
 	// An intercompany goods issue names its batch (S2f4), and a stock
 	// transport order is created without one: its goods issue names it.

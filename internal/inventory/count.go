@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math/big"
 	"slices"
 	"time"
 
@@ -54,14 +55,21 @@ func init() {
 // Recounts are how often it was sent for a recount, its earlier counts
 // kept in Earlier in count order (S2d2).
 type CountItem struct {
-	ItemNo     int16      `json:"item_no"`
-	MaterialID uuid.UUID  `json:"material_id"`
-	Book       string     `json:"book_quantity"`
-	Counted    *string    `json:"counted_quantity"`
-	Entry      *string    `json:"entry_quantity"`
-	EntryUnit  *string    `json:"entry_unit"`
-	CountedAt  *time.Time `json:"counted_at"`
-	CountedBy  *uuid.UUID `json:"counted_by"`
+	ItemNo     int16     `json:"item_no"`
+	MaterialID uuid.UUID `json:"material_id"`
+	// BatchID is the batch the item of a batch-managed material counts,
+	// with its number (S2c5); nil for another material's item. Added says
+	// the count added the item: a batch the book did not hold at the
+	// location, its book quantity zero.
+	BatchID     *uuid.UUID `json:"batch_id"`
+	BatchNumber *string    `json:"batch_number"`
+	Added       bool       `json:"added"`
+	Book        string     `json:"book_quantity"`
+	Counted     *string    `json:"counted_quantity"`
+	Entry       *string    `json:"entry_quantity"`
+	EntryUnit   *string    `json:"entry_unit"`
+	CountedAt   *time.Time `json:"counted_at"`
+	CountedBy   *uuid.UUID `json:"counted_by"`
 	// CountedByName is who entered the count, as named then; nil for a
 	// count entered before S2d2.
 	CountedByName *string `json:"counted_by_name"`
@@ -86,6 +94,15 @@ type CountItem struct {
 	RecountDocumentID     *uuid.UUID `json:"recount_document_id"`
 	RecountDocumentNumber *string    `json:"recount_document_number"`
 	RecountDocumentStatus *string    `json:"recount_document_status"`
+	// Serials are the units an item of a serial-managed material counts
+	// (S2c6), by serial number: those its book held and those a count
+	// found besides them; nil for another material's item.
+	Serials []CountSerial `json:"serial_numbers"`
+}
+
+// difference is a counted item's count less its book, in the base unit.
+func (it CountItem) difference() *big.Rat {
+	return new(big.Rat).Sub(money.ParseRat(*it.Counted), money.ParseRat(it.Book))
 }
 
 // handed reports whether the item was handed to a recount document (S2d5).
@@ -158,13 +175,19 @@ func (d CountDocument) materialIDs() []uuid.UUID {
 const countSelect = `SELECT d.id, d.legal_entity_id, d.fiscal_year, d.number, d.plant_id, d.storage_location_id, d.document_date, d.status, d.version,
 		d.created_at, d.created_by, d.updated_at, d.updated_by, d.workflow_request_id, d.difference_value, coalesce(d.currency, ''),
 		coalesce(c.exponent, 0), d.recount_of, o.number AS recount_of_number,
-		(SELECT json_agg(json_build_object('item_no', i.item_no, 'material_id', i.material_id, 'book_quantity', trim_scale(i.book_quantity)::text,
+		(SELECT json_agg(json_build_object('item_no', i.item_no, 'material_id', i.material_id, 'batch_id', i.batch_id, 'batch_number', b.number,
+				'added', i.added, 'book_quantity', trim_scale(i.book_quantity)::text,
 				'counted_quantity', trim_scale(i.counted_quantity)::text, 'entry_quantity', trim_scale(i.entry_quantity)::text,
 				'entry_unit', i.entry_uom_code, 'counted_at', i.counted_at, 'counted_by', i.counted_by, 'counted_by_name', i.counted_by_name,
 				'reason_code', i.reason_code, 'open', i.open,
 				'difference', trim_scale(i.difference)::text, 'amount', i.amount, 'material_document_id', i.material_document_id,
 				'material_document_number', m.number, 'recount_document_id', i.recount_document_id, 'recount_document_number', rd.number,
-				'recount_document_status', rd.status, 'recounts', i.recounts, 'earlier_counts', coalesce((SELECT json_agg(json_build_object('count_no', r.count_no,
+				'recount_document_status', rd.status, 'recounts', i.recounts, 'serial_numbers', (SELECT json_agg(json_build_object('serial_id', cs.serial_id,
+					'number', sn.number, 'book', cs.book, 'found', cs.found, 'material_document_id', cs.material_document_id, 'material_document_number', sm.number)
+					ORDER BY sn.number COLLATE "C")
+					FROM inventory.count_serial cs JOIN inventory.serial sn ON sn.tenant_id = cs.tenant_id AND sn.id = cs.serial_id
+					LEFT JOIN inventory.material_document sm ON sm.tenant_id = cs.tenant_id AND sm.id = cs.material_document_id
+					WHERE cs.tenant_id = i.tenant_id AND cs.count_document_id = i.count_document_id AND cs.item_no = i.item_no), 'earlier_counts', coalesce((SELECT json_agg(json_build_object('count_no', r.count_no,
 					'counted_quantity', trim_scale(r.counted_quantity)::text, 'entry_quantity', trim_scale(r.entry_quantity)::text, 'entry_unit', r.entry_uom_code,
 					'counted_at', r.counted_at, 'counted_by', r.counted_by, 'counted_by_name', r.counted_by_name, 'reason_code', r.reason_code, 'recounted_at', r.recounted_at,
 					'recounted_by', r.recounted_by, 'recounted_by_name', r.recounted_by_name) ORDER BY r.count_no)
@@ -172,6 +195,7 @@ const countSelect = `SELECT d.id, d.legal_entity_id, d.fiscal_year, d.number, d.
 					'[]')) ORDER BY i.item_no)
 			FROM inventory.count_item i LEFT JOIN inventory.material_document m ON m.tenant_id = i.tenant_id AND m.id = i.material_document_id
 			LEFT JOIN inventory.count_document rd ON rd.tenant_id = i.tenant_id AND rd.id = i.recount_document_id
+			LEFT JOIN inventory.batch b ON b.tenant_id = i.tenant_id AND b.id = i.batch_id
 			WHERE i.tenant_id = d.tenant_id AND i.count_document_id = d.id) AS items
 	FROM inventory.count_document d
 	LEFT JOIN ref.currency c ON c.code = d.currency
@@ -283,13 +307,11 @@ func countLocation(in CountInput, r refs) (tenancy.Unit, error) {
 
 // countable checks a material a count takes at a plant (named field in
 // the request): a stocked material of the tenant, not pending (a blocked
-// one's stock is still counted), extended to the plant, neither batch-
-// nor serial-managed. A count document's items and a material's cycle
-// counting indicator (S2c2) are checked by it.
+// one's stock is still counted), extended to the plant, and not managed
+// both in batches and by serial number, which no count takes yet. A
+// batch-managed one is counted by batch (S2c5), a serial-managed one by
+// serial number (S2c6).
 func (r refs) countable(id, plant uuid.UUID, field string) error {
-	if r.canCount(id, plant) {
-		return nil
-	}
 	m, ok := r.materials[id]
 	switch {
 	case !ok:
@@ -300,18 +322,37 @@ func (r refs) countable(id, plant uuid.UUID, field string) error {
 		return problem.Invalid("inventory.material_not_stocked", field, "Material "+m.Number+" is of type "+m.Type+", which is kept in no stock.")
 	case !hasPlant(m, plant):
 		return problem.Invalid("inventory.plant_not_extended", field, "Material "+m.Number+" is not extended to plant "+r.units[plant].Code+".")
-	case m.BatchManaged:
-		return problem.Invalid("inventory.batch_not_supported", field, "Material "+m.Number+" is managed in batches; a count by batch "+
-			"is not built yet.")
-	default: // serial-managed, the one reason canCount has left
-		return problem.Invalid("inventory.serial_not_supported", field, "Material "+m.Number+" has a serial number profile; a count by "+
-			"serial number is not built yet.")
+	case m.SerialManaged && m.BatchManaged:
+		return problem.Invalid("inventory.serial_not_supported", field, "Material "+m.Number+" is managed in batches and has a serial number "+
+			"profile; a count of a material managed both ways is not built yet, as no serial number names its batch.")
 	}
+	return nil
 }
 
-// canCount reports whether a count takes the material at the plant, as
-// countable checks it, without saying why not: the ABC analysis (S2c3)
-// leaves out what a count does not take rather than refusing it.
+// cycleCountable is countable for cycle counting: a material's cycle
+// counting indicator (S2c2) is checked by it. Cycle counting of a
+// batch-managed or serial-managed material is not built (S2c5 and S2c6
+// count their batches and units on a document; cycle counting plans of
+// them are not in those slices).
+func (r refs) cycleCountable(id, plant uuid.UUID, field string) error {
+	if err := r.countable(id, plant, field); err != nil {
+		return err
+	}
+	switch m := r.materials[id]; {
+	case m.BatchManaged:
+		return problem.Invalid("inventory.batch_not_supported", field, "Material "+m.Number+" is managed in batches; cycle counting by batch "+
+			"is not built yet.")
+	case m.SerialManaged:
+		return problem.Invalid("inventory.serial_not_supported", field, "Material "+m.Number+" has a serial number profile; cycle counting by "+
+			"serial number is not built yet.")
+	}
+	return nil
+}
+
+// canCount reports whether cycle counting takes the material at the
+// plant, as cycleCountable checks it, without saying why not: the ABC
+// analysis (S2c3) leaves out what cycle counting does not take rather than
+// refusing it.
 func (r refs) canCount(id, plant uuid.UUID) bool {
 	m, ok := r.materials[id]
 	return ok && m.Status != materials.Pending && m.Stocked() && hasPlant(m, plant) && !m.BatchManaged && !m.SerialManaged
@@ -344,10 +385,12 @@ func countLines(in CountInput, r refs) ([]Line, error) {
 // freeze locks the materials' valuations in the plant (refusing one not
 // valued, whose difference could not be posted) and their stock rows at
 // the storage location, in the order every posting locks them, refuses a
-// material another open count holds, and answers each one's book
-// quantity by item number. A posting that came first is in the quantity;
-// one that comes after waits for the locks and then meets the block.
-func freeze(ctx context.Context, tx pgx.Tx, p reqctx.Principal, company uuid.UUID, lines []Line, r refs) (map[int16]string, error) {
+// material another open count holds, and answers the document's items
+// with their book quantities (bookItems): one for each material, or for
+// each batch of a batch-managed one (S2c5). A posting that came first is
+// in the quantities; one that comes after waits for the locks and then
+// meets the block.
+func freeze(ctx context.Context, tx pgx.Tx, p reqctx.Principal, company uuid.UUID, lines []Line, r refs) ([]bookItem, error) {
 	if _, err := lockValuations(ctx, tx, lines, r); err != nil {
 		return nil, err
 	}
@@ -367,11 +410,7 @@ func freeze(ctx context.Context, tx pgx.Tx, p reqctx.Principal, company uuid.UUI
 		return nil, problem.Conflict("inventory.count_open", r.counted(k, number)+"; it is counted again once that document's differences are "+
 			"posted, rejected or withdrawn.")
 	}
-	out := make(map[int16]string, len(lines))
-	for _, l := range lines {
-		out[l.ItemNo] = money.PlainQuantity(stock[keyOf(l)].unrestricted) // a count counts unrestricted stock (S1c3)
-	}
-	return out, nil
+	return bookItems(ctx, tx, lines, stock, r)
 }
 
 // openCount is an open count of one of the stock keys, its document's
@@ -434,23 +473,30 @@ func (e *Endpoints) countNumber(ctx context.Context, c companyOf) (numbering, er
 	return numbering{id: uuid.Must(uuid.NewV7()), year: year, number: number}, nil
 }
 
-// insertCount writes a count document, counting, with its items and
-// their book quantities, and reads it back.
-func insertCount(ctx context.Context, tx pgx.Tx, p reqctx.Principal, in CountInput, c companyOf, n numbering, book map[int16]string) (CountDocument, error) {
+// insertCount writes a count document, counting, with its items, numbered
+// in order, their batches and their book quantities, and the units of its
+// serial-managed materials' items (bookSerials), and reads it back.
+func insertCount(ctx context.Context, tx pgx.Tx, p reqctx.Principal, in CountInput, c companyOf, n numbering, items []bookItem) (CountDocument, error) {
 	if _, err := tx.Exec(ctx, `INSERT INTO inventory.count_document (tenant_id, id, legal_entity_id, fiscal_year, number, plant_id, storage_location_id,
 			document_date, created_by, updated_by) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $9)`,
 		p.TenantID, n.id, c.le.ID, n.year, n.number, in.PlantID, in.StorageLocationID, c.day.Date, p.ID); err != nil {
 		return CountDocument{}, fmt.Errorf("inventory: insert count document %s: %w", n.number, err)
 	}
-	quantities := make([]string, len(in.Materials))
-	for i := range in.Materials {
-		quantities[i] = book[int16(i+1)] // at most 100 items (the contract's)
+	ms, batches, quantities := make([]uuid.UUID, len(items)), make([]string, len(items)), make([]string, len(items))
+	for i, it := range items {
+		ms[i], quantities[i] = it.material, it.book
+		if it.batch != nil {
+			batches[i] = it.batch.String()
+		}
 	}
 	if _, err := tx.Exec(ctx, `INSERT INTO inventory.count_item (tenant_id, count_document_id, item_no, material_id, plant_id, storage_location_id,
-			book_quantity)
-		SELECT $1, $2, x.n, x.m, $3, $4, x.q::numeric FROM unnest($5::uuid[], $6::text[]) WITH ORDINALITY AS x (m, q, n) ORDER BY x.n`,
-		p.TenantID, n.id, in.PlantID, in.StorageLocationID, in.Materials, quantities); err != nil {
+			book_quantity, batch_id)
+		SELECT $1, $2, x.n, x.m, $3, $4, x.q::numeric, nullif(x.b, '')::uuid FROM unnest($5::uuid[], $6::text[], $7::text[]) WITH ORDINALITY AS x (m, q, b, n)
+		ORDER BY x.n`, p.TenantID, n.id, in.PlantID, in.StorageLocationID, ms, quantities, batches); err != nil {
 		return CountDocument{}, fmt.Errorf("inventory: items of count document %s: %w", n.number, err)
+	}
+	if err := bookSerials(ctx, tx, n); err != nil {
+		return CountDocument{}, err
 	}
 	return loadCount(ctx, tx, n.id, false)
 }
@@ -476,10 +522,14 @@ func countDetail(d CountDocument, r refs) map[string]any {
 	for i, it := range d.Items {
 		m := r.materials[it.MaterialID]
 		item := map[string]any{"item_no": it.ItemNo, "material_id": it.MaterialID, "material_number": m.Number, "unit": m.BaseUnit,
+			"batch_id": it.BatchID, "batch_number": it.BatchNumber, "added": it.Added,
 			"book_quantity": it.Book, "counted_quantity": it.Counted, "count_no": it.CountNo(), "reason_code": it.ReasonCode, "difference": it.Difference,
 			"material_document_id": it.MaterialDocumentID}
 		if it.handed() {
 			item["recount_document_id"], item["recount_document_number"] = *it.RecountDocumentID, *it.RecountDocumentNumber
+		}
+		if it.Serials != nil {
+			item["serial_numbers"] = serialDetail(it.Serials)
 		}
 		if it.Amount != nil {
 			item["difference_value"] = money.EventAmount(*it.Amount, d.Currency, d.Exponent)

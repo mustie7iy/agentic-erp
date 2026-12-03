@@ -233,10 +233,6 @@ func TestSerialRefusals(t *testing.T) {
 	if got := e.places(t, ""); got != "" {
 		t.Errorf("after the refusals: got serial numbers %s, want none", got)
 	}
-	status, p, _ := e.Do("POST", "/v1/physical-inventory-documents", e.countBody(t, e.p1, e.s1, e.gauge), "")
-	if status != 422 || p["code"] != "inventory.serial_not_supported" {
-		t.Errorf("a count of the gauge: got %d %v, want 422 inventory.serial_not_supported", status, p["code"])
-	}
 	h, m := endpoints(t), uuid.MustParse(e.gauge)
 	calls := map[string]func(ctx context.Context) error{
 		"intercompany": func(ctx context.Context) error {

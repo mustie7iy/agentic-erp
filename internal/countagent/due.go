@@ -70,8 +70,9 @@ type stockRow struct {
 }
 
 // material is what a count of a material needs to know: whether a count
-// document takes it (active or blocked, not managed in batches or by
-// serial number, which counts refuse, As built S2f and S2g).
+// document takes it (active or blocked; one managed in batches is counted
+// by batch, As built S2c5, and one managed by serial number by serial
+// number, S2c6, but not one managed both ways, which counts refuse).
 type material struct {
 	ID            string `json:"id"`
 	Status        string `json:"status"`
@@ -80,7 +81,7 @@ type material struct {
 }
 
 func (m material) countable() bool {
-	return (m.Status == "active" || m.Status == "blocked") && !m.BatchManaged && !m.SerialManaged
+	return (m.Status == "active" || m.Status == "blocked") && (!m.BatchManaged || !m.SerialManaged)
 }
 
 // amount is a Money as an answer gives it.

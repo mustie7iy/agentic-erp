@@ -235,7 +235,7 @@ func TestCountReasonDatabaseFailures(t *testing.T) {
 			return err
 		},
 		"enter a count with a reason": func(ctx context.Context) error {
-			_, err := h.EnterPhysicalInventoryCount(ctx, &gen.PhysicalInventoryCountEntry{Items: []gen.PhysicalInventoryCountInput{{ItemNo: 2,
+			_, err := h.EnterPhysicalInventoryCount(ctx, &gen.PhysicalInventoryCountEntry{Items: []gen.PhysicalInventoryCountInput{{ItemNo: gen.NewOptInt32(2),
 				Quantity: gen.Quantity{Value: "1", Unit: "EA"}, ReasonCode: gen.NewOptString(reason)}}},
 				gen.EnterPhysicalInventoryCountParams{ID: uuid.MustParse(named), IfMatch: tag})
 			return err
