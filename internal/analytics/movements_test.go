@@ -145,8 +145,11 @@ func TestSourceMovementQuantitiesAlone(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := len(f.Tables[movementQuantities]); got != 7 || len(f.Tables[movementValues]) != 0 {
-		t.Errorf("facts: got %d quantities and %d values, want 7 and none", got, len(f.Tables[movementValues]))
+	if got := len(f.Tables[movementQuantities]); got != 7 {
+		t.Errorf("quantities: got %d, want 7", got)
+	}
+	if got := len(f.Tables[movementValues]); got != 0 {
+		t.Errorf("values: got %d, want none", got)
 	}
 }
 

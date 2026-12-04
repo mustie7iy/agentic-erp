@@ -110,7 +110,7 @@ func (e *Endpoints) answer(ctx context.Context, m *analytics.Model, q analytics.
 	if err != nil {
 		return nil, err
 	}
-	if err := e.checkKeyDate(ctx, q, p); err != nil {
+	if err := e.refuseFutureKeyDate(ctx, q, p); err != nil {
 		return nil, err
 	}
 	datasets, err := e.datasets(ctx, m, q)
@@ -201,12 +201,12 @@ func (e *Endpoints) loopback() *apitools.Client {
 	return &apitools.Client{BaseURL: "http://loopback", HTTP: &http.Client{Transport: e.Loopback}}
 }
 
-// checkKeyDate refuses a key date after today (ADR-0044 As built V549):
+// refuseFutureKeyDate refuses a key date after today (ADR-0044 As built V549):
 // the stock of a day to come is not known, and a figure of it would change
 // as its movements are posted. Today is the company's date when the query
 // is of one company, else UTC's (apitools.Days.OfCompanies), as the
 // stock's other runs of no one company take it.
-func (e *Endpoints) checkKeyDate(ctx context.Context, q analytics.Query, p analytics.Principal) error {
+func (e *Endpoints) refuseFutureKeyDate(ctx context.Context, q analytics.Query, p analytics.Principal) error {
 	if q.KeyDate == "" {
 		return nil
 	}

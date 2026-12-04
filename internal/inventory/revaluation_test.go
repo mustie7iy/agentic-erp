@@ -94,32 +94,42 @@ func TestMaterialRevaluations(t *testing.T) {
 func (e orderEnv) valueIsMoved(t *testing.T, material, want string) {
 	t.Helper()
 	var terms []money.Minor
+	exp := 0
 	page, _ := e.Must(200, "GET", docs+"?material_id="+material+"&plant_id="+e.p1.String(), "", "")
 	for _, d := range rows(t, page, "items") {
 		for _, l := range rows(t, d, "lines") {
 			// A document names the material when one of its lines does.
 			if l["material_id"] == material && l["plant_id"] == e.p1.String() {
-				terms = append(terms, minorOf(t, l["amount"]))
+				terms = append(terms, minorOf(t, l["amount"], &exp))
 			}
 		}
 	}
 	revalued, _ := e.Must(200, "GET", revaluations+"?material_id="+material+"&plant_id="+e.p1.String(), "", "")
 	for _, r := range rows(t, revalued, "items") {
-		terms = append(terms, minorOf(t, r["amount"]))
+		terms = append(terms, minorOf(t, r["amount"], &exp))
 	}
 	sum, err := money.Sum(terms...)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := e.valuation(t, material, e.p1); !strings.Contains(got, " "+sum.Plain(2)+" ") || !strings.Contains(got, " "+want+" ") {
-		t.Errorf("the valuation: got %s, want it worth %s, what was moved and revalued (%s)", got, want, sum.Plain(2))
+	if got := sum.Plain(exp); got != want {
+		t.Errorf("what was moved and revalued: got %s, want %s", got, want)
+	}
+	if got := e.valuation(t, material, e.p1); !strings.Contains(got, " "+want+" ") {
+		t.Errorf("the valuation: got %s, want it worth %s", got, want)
 	}
 }
 
-// minorOf is an amount of EUR in cents.
-func minorOf(t *testing.T, a any) money.Minor {
+// minorOf is an amount in its currency's minor units. The contract gives
+// an amount with as many digits after the point as its currency has, so
+// those digits are the exponent, which minorOf stores in exp.
+func minorOf(t *testing.T, a any, exp *int) money.Minor {
 	t.Helper()
-	m, err := money.ParseDecimal(a.(map[string]any)["amount"].(string), 2)
+	s := a.(map[string]any)["amount"].(string)
+	if _, digits, ok := strings.Cut(s, "."); ok {
+		*exp = len(digits)
+	}
+	m, err := money.ParseDecimal(s, *exp)
 	if err != nil {
 		t.Fatal(err)
 	}

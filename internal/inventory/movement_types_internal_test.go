@@ -5,6 +5,8 @@ import (
 	"maps"
 	"slices"
 	"testing"
+
+	"github.com/mustie7iy/agentic-erp/analytics/datasets"
 )
 
 // TestMovementTypes (batch 98S integration, S1e2 with S2b4): each
@@ -116,5 +118,20 @@ func TestTransfersNotConsumption(t *testing.T) {
 	}
 	if transfers != 6 {
 		t.Errorf("transfers between stock types: got %d, want the six of S1c3", transfers)
+	}
+}
+
+// TestMovementTypesHaveAnalyticsKinds (ADR-0044 As built V552): every
+// movement type inventory posts has a movement kind in the stock's
+// movement datasets, so a type added here without its kind there fails
+// instead of dropping out of every receipt, issue and consumption figure
+// as "other".
+func TestMovementTypesHaveAnalyticsKinds(t *testing.T) {
+	for _, code := range slices.Sorted(maps.Keys(movementTypes)) {
+		t.Run(code, func(t *testing.T) {
+			if got := datasets.MovementKind(code, false); got == "other" {
+				t.Errorf("got %s, want a kind of its own", got)
+			}
+		})
 	}
 }

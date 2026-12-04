@@ -1884,9 +1884,9 @@ additive; the agent's `run_query` too, `reads_movements` in
   `MetricFilters`, in `Execute`'s `selects` and the store's `planWhere`);
   without one it counts all of them, the stock now, which equals
   `stock_value` and `stock_quantity` (walkthrough). A key date of a query
-  none of whose metrics reads them is 422 `analytics.invalid_query`, as a
-  plan category is not (that one changes nothing, so it is allowed;
-  a key date would read as the day of figures it does not change). The as
+  none of whose metrics reads them is 422 `analytics.invalid_query`:
+  unlike a plan category, which such a query may name harmlessly, a key
+  date there would read as the day of figures it does not change. The as
   at metrics list no date and no fiscal period: the day is the key date,
   not a breakdown.
 - *A day to come is refused.* erp-server refuses a key date after today
@@ -1907,7 +1907,11 @@ additive; the agent's `run_query` too, `reads_movements` in
   `inventory.invoice_difference.posting_date` (expand and backfill from its
   journal entry; a trigger dates a row the previous release writes without
   it; a `NOT VALID` check), and 000553 validates the check; the invoice
-  writes the entry's posting date (`insertDifferences`). Indexes
+  writes the entry's posting date (`insertDifferences`). The trigger
+  (`invoice_difference_dated`) stays after the upgrade: it does nothing
+  for a row that carries its date, which this release always writes, and
+  dropping it is a contract migration of its own once no server of the
+  previous release can write, not part of this step. Indexes
   `invoice_difference_by_created_at` and `price_change_by_created_at` serve
   the list's order.
 - *A document posted before materials were valued is in no valuation.* Its

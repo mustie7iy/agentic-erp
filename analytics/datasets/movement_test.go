@@ -1,6 +1,9 @@
 package datasets
 
-import "testing"
+import (
+	"fmt"
+	"testing"
+)
 
 // TestMovementKind: a movement type and its reversal are of one kind; a
 // stock transport order's receipt in transit is a transfer, a purchase
@@ -17,8 +20,10 @@ func TestMovementKind(t *testing.T) {
 		{"551", false, "scrapping"}, {"561", false, "initial_entry"}, {"501", false, "other_receipt"}, {"653", false, "customer_return"},
 		{"701", false, "count_difference"}, {"999", false, "other"},
 	} {
-		if got := MovementKind(c.movementType, c.inTransit); got != c.want {
-			t.Errorf("MovementKind(%s, %v): got %s, want %s", c.movementType, c.inTransit, got, c.want)
-		}
+		t.Run(fmt.Sprintf("%s in transit %v", c.movementType, c.inTransit), func(t *testing.T) {
+			if got := MovementKind(c.movementType, c.inTransit); got != c.want {
+				t.Errorf("got %s, want %s", got, c.want)
+			}
+		})
 	}
 }

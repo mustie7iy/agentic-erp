@@ -39,8 +39,8 @@ type Revaluation struct {
 
 // revaluationSelect reads both kinds as one list: a price change that
 // revalued nothing (no stock, amount 0, no entry) changed no value and is
-// not one. Its columns have names of their own, so a page's condition and
-// order name them.
+// not one. The union is a subquery so that the keyset condition and the
+// ORDER BY that ks.SQL appends can name its created_at and id.
 const revaluationSelect = `SELECT * FROM (
 		SELECT p.id, v.id AS valuation_id, v.legal_entity_id, v.material_id, v.plant_id, 'price_change' AS kind, p.posting_date, p.amount, v.currency,
 			c.exponent, NULL::uuid AS supplier_invoice_id, p.journal_entry_id, p.journal_entry_year, p.journal_entry_number, p.created_at, p.created_by

@@ -269,16 +269,17 @@ func (p parity) plans(t *testing.T) {
 // in 1000's plant of the same code 3 bolts (EA) at 1.00 USD (ADR-0044 As
 // built, inventory metrics). Each material is then issued to a cost
 // center, one base unit at 1.00, on 2 March 2026, and the issue reversed
-// on 1 April (V552): written as documents alone (pgtest.Unguarded), as an
-// issue posted through the API would post an expense of the day the test
-// runs, which the fiscal years of the tests' expenses do not hold, so the
-// issues and consumption of each month are on both paths and net to
-// nothing, the stock now and as at any later day unchanged (the issues
-// predate the initial entries, posted on the test's day, so the stock as
-// at a day between is negative: only the net is meant). A revaluation
-// would post such an expense too: extract TestMovements covers the price
-// changes' and the invoice differences' rows, the inventory list's
-// TestMaterialRevaluations their reads (V549).
+// on 1 April (V552); the bracket's value is raised by an invoice
+// difference of 1.00 on 2 March and lowered by a price change of 1.00
+// back to 2.50 on 1 April (V549). All of them net to nothing, so the
+// stock now and as at any later day is unchanged, while both paths read
+// the month's issues and consumption and both kinds of revaluation.
+//
+// They are written as rows alone (pgtest.Unguarded): posted through the
+// API, each would post an expense of the day the test runs, which the
+// fiscal years of the tests' expenses do not hold. The issues predate the
+// initial entries, posted on the test's day, so the stock as at a day
+// between is negative: only the net is meant.
 func (p parity) stock(t *testing.T) {
 	t.Helper()
 	de, deStore := p.Plant(t, p.DE, "P1")
@@ -303,6 +304,24 @@ func (p parity) stock(t *testing.T) {
 		INSERT INTO inventory.movement (tenant_id, material_document_id, line_no, item_no, material_id, plant_id, storage_location_id, quantity,
 			entry_quantity, entry_uom_code, amount)
 		SELECT tenant_id, doc, 1, 1, material_id, plant_id, storage_location_id, sign, 1, base_uom_code, sign * 100 FROM v`, p.Tenant.ID, p.Tenant.Human.ID)
+	// The invoice difference takes the bracket's moving price to 2.75, the
+	// price change back to 2.50; neither entry is this test's.
+	pgtest.Unguarded(t, `INSERT INTO inventory.invoice_difference (tenant_id, id, valuation_id, supplier_invoice_id, purchase_order_id, po_item_no, amount,
+			journal_entry_id, journal_entry_year, journal_entry_number, posting_date, created_by)
+		SELECT v.tenant_id, gen_random_uuid(), v.id, $1, $1, 1, 100, $1, 2026, 'KR1', '2026-03-02', $2
+		FROM inventory.valuation v JOIN materials.material m ON m.tenant_id = v.tenant_id AND m.id = v.material_id
+		WHERE v.tenant_id = $1 AND m.description = 'Bracket'`, p.Tenant.ID, p.Tenant.Human.ID)
+	pgtest.Unguarded(t, `INSERT INTO inventory.price_change (tenant_id, id, valuation_id, old_price, new_price, quantity, amount, posting_date,
+			journal_entry_id, journal_entry_year, journal_entry_number, created_by)
+		SELECT v.tenant_id, gen_random_uuid(), v.id, 275, 250, 4, -100, '2026-04-01', $1, 2026, 'PC1', $2
+		FROM inventory.valuation v JOIN materials.material m ON m.tenant_id = v.tenant_id AND m.id = v.material_id
+		WHERE v.tenant_id = $1 AND m.description = 'Bracket'`, p.Tenant.ID, p.Tenant.Human.ID)
+	var revaluations int
+	pgtest.Scan(t, `SELECT (SELECT count(*) FROM inventory.invoice_difference WHERE tenant_id = $1) + (SELECT count(*) FROM inventory.price_change WHERE tenant_id = $1)`,
+		[]any{p.Tenant.ID}, &revaluations)
+	if revaluations != 2 {
+		t.Fatalf("revaluations written: got %d, want 2", revaluations)
+	}
 }
 
 // sales writes the customer's sales documents in both companies (T91a):

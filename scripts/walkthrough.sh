@@ -15402,11 +15402,12 @@ stock_analytics() {
 # (every one is posted on the run's day, TODAY) there is none; a day to
 # come is refused. A material valued in the plant and never moved there
 # holds nothing and has no movement, so no row as at any day: the rows of
-# nothing (0 in its unit, worth 0.00) are left out of both sides.
+# nothing (0 in its unit, worth 0) are left out of both sides.
 stock_as_at() {
   local plant=$1 want day before got plain
   plain='def plain: if test("[.]") then sub("0+$"; "") | sub("[.]$"; "") else . end;'
   want=$(held "$2")
+  [ -n "$want" ] || fail "no material holds stock in $plant: step 125's movements are not there"
   day=$(company_day) before=$(date_add "$TODAY" -1)
   say "As at the end of today, $day, the stock is what the material documents and the revaluations posted up to it"
   say "moved and added (stock_quantity_as_at, stock_value_as_at; key_date, V549): the valuations' figures again:"
@@ -15430,7 +15431,8 @@ stock_as_at() {
 # customers' returns (653); issues, shown positive, the deliveries (601,
 # 602, 643), consumption (201, 202) and scrapping (551, 552); each with its
 # reversal netted; transfers and count differences neither. Both sides are
-# compared in cents: the pilot company's CAD has two decimals.
+# compared in minor units, the point taken out: the API gives every amount
+# with its currency's digits, so no sum is made in floating point.
 stock_flows() {
   local plant_id=$1 plant=$2 day month q got want
   day=$(company_day) month=${day:0:7}
@@ -15440,15 +15442,15 @@ stock_flows() {
   expect "the plant's material documents on one page" "$(field '.next_page_token // ""')" ""
   want=$(field '[.items[] | select(.posting_date | startswith("'"$month"'")) | .movement_type as $t | (any(.lines[]; .in_transit)) as $transit
     | .lines[] | select(.plant_code == "'"$plant"'" and .amount != null)
-    | {t: $t, transit: $transit, cents: (.amount.amount | tonumber * 100 | round)}]
-    | def cents(types): map(select(.t as $t | types | index($t)) | select((.t == "101" and .transit) | not) | .cents) | add // 0;
-      "\(cents(["101","102","122","123","501","502","561","562","653"])) \(-cents(["601","602","643","201","202","551","552"])) \(-cents(["201","202"]))"')
+    | {t: $t, transit: $transit, minor: (.amount.amount | sub("[.]"; "") | tonumber)}]
+    | def minor(types): map(select(.t as $t | types | index($t)) | select((.t == "101" and .transit) | not) | .minor) | add // 0;
+      "\(minor(["101","102","122","123","501","502","561","562","653"])) \(-minor(["601","602","643","201","202","551","552"])) \(-minor(["201","202"]))"')
   q="{\"measures\": [\"goods_receipt_value\", \"goods_issue_value\", \"consumption_value\"], \"companies\": [\"$CC\"],
       \"where\": [{\"dim\": \"plant\", \"op\": \"in\", \"values\": [\"$plant\"]}, {\"dim\": \"posting_date\", \"op\": \"between\", \"values\": [\"$month-01\", \"$day\"]}]}"
   api 200 '"answered from \(.source)", (.rows[] | "  " + (map(if .value == null then "-" else "\(.value) \(.currency)" end) | join("  ")))' \
     runAnalyticsQuery -body "$q"
-  got=$(field '[.rows[0][] | (.value // "0") | tonumber * 100 | round] | map(tostring) | join(" ")')
-  expect "$plant's receipts, issues and consumption of $month in cents, the material documents' own" "$got" "$want"
+  got=$(field '[.rows[0][] | (.value // "0") | sub("[.]"; "") | tonumber] | map(tostring) | join(" ")')
+  expect "$plant's receipts, issues and consumption of $month in minor units, the material documents' own" "$got" "$want"
   [ "$want" != "0 0 0" ] || fail "no receipt, issue or consumption in $plant this month: step 125's documents are not there"
 }
 
@@ -15459,7 +15461,7 @@ held() {
   IFS=';' read -ra rows <<<"$1"
   for row in "${rows[@]}"; do
     row=${row# }
-    [[ $row =~ ^[^\ ]+\ 0\ [^\ ]+\ 0\.00\  ]] || out+=("$row")
+    [[ $row =~ ^[^\ ]+\ 0\ [^\ ]+\ -?0(\.0+)?\  ]] || out+=("$row")
   done
   local IFS=';'
   printf '%s' "${out[*]}" | sed 's/;/; /g'

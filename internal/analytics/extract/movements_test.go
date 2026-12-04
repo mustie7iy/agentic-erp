@@ -2,6 +2,7 @@ package extract_test
 
 import (
 	"fmt"
+	"strings"
 	"testing"
 	"time"
 
@@ -104,12 +105,32 @@ func TestMovements(t *testing.T) {
 	pgtest.Scan(t, `SELECT max(posting_date::text) FILTER (WHERE legal_entity_id = $2), max(posting_date::text) FILTER (WHERE legal_entity_id = $3)
 		FROM inventory.material_document WHERE tenant_id = $1 AND number <> 'STO-1'`, []any{e.Tenant.ID, e.DE, e.US}, &de1, &us1)
 	res := e.run(t)
-	values := []string{"1 2000 P1 " + steelNo + " Steel STEEL 561 initial_entry " + de1 + " 12 EUR 2", "0 2000 P1 " + steelNo + " Steel STEEL  price_change " + de1 + " 13 EUR 2",
-		"0 2000 P1 " + steelNo + " Steel STEEL  invoice_difference 2026-01-05 7 EUR 2",
-		"1 1000 P1 " + boltNo + " Bolt FASTENERS 101 transfer 2026-01-06 -200 USD 2", "2 1000 P1 " + boltNo + " Bolt FASTENERS 101 transfer 2026-01-06 200 USD 2",
-		"1 1000 P1 " + boltNo + " Bolt FASTENERS 561 initial_entry " + us1 + " 300 USD 2"}
-	quantities := []string{"1 2000 P1 " + steelNo + " Steel STEEL 561 initial_entry " + de1 + " 1234567 KG 6", "1 1000 P1 " + boltNo + " Bolt FASTENERS 561 initial_entry " + us1 + " 3000000 EA 6",
-		"1 1000 P1 " + boltNo + " Bolt FASTENERS 101 transfer 2026-01-06 -2000000 EA 6", "2 1000 P1 " + boltNo + " Bolt FASTENERS 101 transfer 2026-01-06 2000000 EA 6"}
+	// row is a fact as e.movements writes it: line, company, plant,
+	// material, description, group, movement type, kind, posting date,
+	// measure, its currency or unit and its exponent.
+	row := func(line, company, material, desc, group, typ, kind, day, measure, unit, exp string) string {
+		return strings.Join([]string{line, company, "P1", material, desc, group, typ, kind, day, measure, unit, exp}, " ")
+	}
+	steelRow := func(line, typ, kind, day, measure, unit, exp string) string {
+		return row(line, "2000", steelNo, "Steel", "STEEL", typ, kind, day, measure, unit, exp)
+	}
+	boltRow := func(line, typ, kind, day, measure, unit, exp string) string {
+		return row(line, "1000", boltNo, "Bolt", "FASTENERS", typ, kind, day, measure, unit, exp)
+	}
+	values := []string{
+		steelRow("1", "561", "initial_entry", de1, "12", "EUR", "2"),
+		steelRow("0", "", "price_change", de1, "13", "EUR", "2"),
+		steelRow("0", "", "invoice_difference", "2026-01-05", "7", "EUR", "2"),
+		boltRow("1", "101", "transfer", "2026-01-06", "-200", "USD", "2"),
+		boltRow("2", "101", "transfer", "2026-01-06", "200", "USD", "2"),
+		boltRow("1", "561", "initial_entry", us1, "300", "USD", "2"),
+	}
+	quantities := []string{
+		steelRow("1", "561", "initial_entry", de1, "1234567", "KG", "6"),
+		boltRow("1", "561", "initial_entry", us1, "3000000", "EA", "6"),
+		boltRow("1", "101", "transfer", "2026-01-06", "-2000000", "EA", "6"),
+		boltRow("2", "101", "transfer", "2026-01-06", "2000000", "EA", "6"),
+	}
 	if got := e.movements(t, res.ManifestKey, "stock_movement_values"); !sameSet(got, values) {
 		t.Errorf("movement values:\n got %q\nwant %q", got, values)
 	}

@@ -45,8 +45,11 @@ func (p parity) measure(t *testing.T, what string, queries map[string]int) {
 		start := time.Now()
 		got, _ := c.Must(200, "POST", "/v1/analytics-queries", q, "")
 		times = append(times, time.Since(start))
-		if got["source"] != "store" || len(got["rows"].([]any)) != queries[q] {
-			t.Fatalf("query %d: got %d rows from %v, want %d from the store", i, len(got["rows"].([]any)), got["source"], queries[q])
+		if got["source"] != "store" {
+			t.Fatalf("query %d's source: got %v, want store", i, got["source"])
+		}
+		if n := len(got["rows"].([]any)); n != queries[q] {
+			t.Fatalf("query %d's rows: got %d, want %d", i, n, queries[q])
 		}
 	}
 	slices.Sort(times)
