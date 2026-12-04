@@ -2517,3 +2517,45 @@ Decided by default (ADR-0053 d), for the product owner to overrule:
 **For the product owner**: sending a 480 or 81 needs the buyer's legal
 registration identifier and its type (and a trade licence's authority)
 on the business partner: new master data, not built.
+
+### A001: the specification's rules met before sending (po:2026-12-03)
+
+The product owner's must-have of 3 Dec 2026: UAE e-invoices marked valid
+meet the rules of the specification. Source: OpenPeppol PINT AE Billing
+1.0.4 (PDK 1.4.4, released 29 Jul 2026, docs.peppol.eu/poac/ae/pint-ae/),
+read 3 Dec 2026 rule by rule: the AE specific rules (132,
+`PINT-jurisdiction-aligned-rules`), the shared PINT rules (170,
+`PINT-UBL-validation-preprocessed`), the invoice and credit note syntax
+bindings and the code lists. Every rule read is flagged fatal; the
+invoice and credit note rule sets are the same.
+
+- **The seller's legal registration** (IBT-030). A seller addressed by
+  scheme 0235, as every UAE seller is, names it (IBR-150-AE), with its
+  type (BTAE-15, `@schemeAgencyID`, IBR-181-AE): TL, EID, PAS or CD for a
+  seller in the UAE (IBR-173-AE); a trade licence names its authority
+  (BTAE-12, `@schemeAgencyName`, IBR-172-AE), a passport its issuing
+  country, ISO 3166 (BTAE-18, IBR-012-AE, IBR-013-AE). It is the
+  company's `legal_registration` in the configuration (type,
+  identifier, authority, passport country), validated there, a tier-2
+  change as the postal address is. It is rendered as
+  `cac:PartyLegalEntity/cbc:CompanyID` with `@schemeAgencyID` and
+  `@schemeAgencyName`, no `@schemeID` (IBR-CL-11 would need an ICD
+  code, which none of the types is), and read back. Without it the
+  document is kept invalid (`einvoicing.pint_ae.seller_legal_registration`,
+  IBT-030) and its send refused.
+- **A buyer's legal registration**, when a document names one, is
+  checked by the same rule (`einvoicing.pint_ae.buyer`): BTAE-16 with
+  IBR-180-AE and IBR-183-AE (its test allows CL beside the seller's
+  four, which its message does not name), BTAE-11 for a trade licence
+  (IBR-101-AE), BTAE-19 for a passport (IBR-010-AE, IBR-011-AE). The
+  business partner holds none yet (lane A002), so nothing renders one.
+
+Decided by default (ADR-0053 d), for the product owner to overrule:
+
+1. **The legal registration is configuration, tier 2.** It is the
+   company's master data beside its postal address, which posts
+   nothing; a change is approved by the process owner.
+2. **An Emirates ID's or a passport's number is held as the TRN is**, in
+   the configuration document, not sealed: a sole proprietor's
+   registration is personal data the configuration's history keeps.
+

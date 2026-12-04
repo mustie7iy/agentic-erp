@@ -11,10 +11,10 @@ import (
 // exemptReason gives the pack's exempt code E0 the exemption reason of
 // bare land (DL8.46.3), as a tenant configures it (ADR-0061 As built
 // V029).
-func exemptReason(codes []config.TaxCode) {
-	for i := range codes {
-		if codes[i].Code == "E0" {
-			codes[i].ExemptionReason = "DL8.46.3"
+func exemptReason(co *config.Company) {
+	for i := range co.TaxCodes {
+		if co.TaxCodes[i].Code == "E0" {
+			co.TaxCodes[i].ExemptionReason = "DL8.46.3"
 		}
 	}
 }

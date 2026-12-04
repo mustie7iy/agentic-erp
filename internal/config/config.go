@@ -228,7 +228,11 @@ type Company struct {
 	// of a purchase order names another, its deliveries: the order
 	// document prints it (ADR-0054 As built). Optional: nil prints that
 	// none is configured.
-	PostalAddress        *PostalAddress       `yaml:"postal_address,omitempty" json:"postal_address,omitempty"`
+	PostalAddress *PostalAddress `yaml:"postal_address,omitempty" json:"postal_address,omitempty"`
+	// LegalRegistration is the company's legal registration its e-invoices
+	// name (PINT AE IBT-030; ADR-0061 As built A001). Optional: a document
+	// that needs it is kept invalid naming it.
+	LegalRegistration    *LegalRegistration   `yaml:"legal_registration,omitempty" json:"legal_registration,omitempty"`
 	ChartOfAccounts      []Account            `yaml:"chart_of_accounts" json:"chart_of_accounts"`
 	AccountDetermination AccountDetermination `yaml:"account_determination" json:"account_determination"`
 	TaxCodes             []TaxCode            `yaml:"tax_codes" json:"tax_codes"`

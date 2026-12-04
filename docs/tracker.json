@@ -3118,6 +3118,13 @@
           "c": []
          },
          {
+          "s": "D",
+          "t": "A001 UAE e-invoices marked valid meet the rules of PINT AE Billing 1.0.4 (PDK 1.4.4) they missed: the seller's legal registration (IBT-030 with its type BTAE-15 and a trade licence's authority BTAE-12 or a passport's country BTAE-18; IBR-150-AE, IBR-181-AE, IBR-173-AE, IBR-172-AE, IBR-012-AE, IBR-013-AE) from the company's legal_registration in the configuration (tier 2), rendered and read back, a document without it kept invalid (einvoicing.pint_ae.seller_legal_registration) and its send refused; a buyer's registration checked when named (IBR-180-AE, IBR-183-AE, IBR-101-AE, IBR-010-AE, IBR-011-AE); walkthrough step_einvoice_render",
+          "r": "config.LegalRegistration · einvoicing.Legal · einvoicing.Check (seller_legal_registration, buyer) · TestLegalRegistrationValidation · TestLegalRegistrationTier · TestSpecRules · TestLegalRegistrations · TestRenderWithoutLegalRegistration · walkthrough step_einvoice_render · ADR-0061 As built A001 · OpenPeppol PINT AE Billing 1.0.4",
+          "src": "po:2026-12-03 · adr:ADR-0061",
+          "c": []
+         },
+         {
           "s": "T",
           "t": "Later: self-billing (389, 261), deemed supply endpoints, summary and continuous supply invoices, the margin scheme, the list of invalid inbound Peppol documents, a PDF through Evatra's generate/pdf, a second accredited provider; PINT AE: reverse-charge (AE) lines of customer documents (BTAE-09, IBT-157; the UAE pack has no output reverse-charge code) and BTAE-20, once the specialist confirms the terms (ADR-0061 As built E2 and V029; non-AED documents' BTAE-08/10 built in batch 88; E and O lines built by V029; exports and the 480 and 81 types built by V022)",
           "r": "coordinator plan einvoicing-evatra Later",

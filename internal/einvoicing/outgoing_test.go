@@ -73,8 +73,13 @@ func uaeCodes(t *testing.T) []config.TaxCode {
 	return codes
 }
 
-// uaeSetup sets up the tenant; each mod changes 5000's tax codes first.
-func uaeSetup(t *testing.T, address *config.PostalAddress, mods ...func(codes []config.TaxCode)) *uae {
+// licence is 5000's legal registration, its trade licence (IBT-030;
+// illustrative).
+var licence = config.LegalRegistration{Type: config.LegalTradeLicence, Identifier: "DED-123456", Authority: "Dubai Department of Economy and Tourism"}
+
+// uaeSetup sets up the tenant, 5000 with its trade licence; each mod
+// changes 5000's configuration last.
+func uaeSetup(t *testing.T, address *config.PostalAddress, mods ...func(co *config.Company)) *uae {
 	t.Helper()
 	receivables := config.Account{Number: "120000", Name: "Trade receivables", Type: config.Asset, CustomerReconciliation: true}
 	f := fixture.NewWith(t, []fixture.Company{uaeCompany}, func(doc *config.Config) {
@@ -85,15 +90,17 @@ func uaeSetup(t *testing.T, address *config.PostalAddress, mods ...func(codes []
 			config.Account{Number: "219500", Name: "Customs clearing", Type: config.Liability},
 			receivables)
 		co.TaxCodes = uaeCodes(t)
-		for _, mod := range mods {
-			mod(co.TaxCodes)
-		}
 		de := doc.Company("2000")
 		de.ChartOfAccounts = append(de.ChartOfAccounts, receivables)
 		co.ManualEntryApprovalLimit, co.AutoPostLimit = "50000.00", "500000.00"
 		co.TaxRegistrations = []config.TaxRegistration{{Code: "VAT", Authority: "FTA", Number: sellerTRN, ReturnType: "VAT201",
 			Frequency: config.TaxQuarterly, FirstPeriodStart: "2026-01-01"}}
 		co.PostalAddress = address
+		l := licence
+		co.LegalRegistration = &l
+		for _, mod := range mods {
+			mod(&co)
+		}
 		doc.Companies = append(doc.Companies, co)
 		doc.Packs = append(doc.Packs, config.PackAdoption{Company: "5000", Country: "AE", Version: "2026.8", AppliedOn: "2026-01-01"})
 		// Holidays on business days (illustrative), which the deadlines of
@@ -213,7 +220,7 @@ func check(t *testing.T, what string, got, want any) {
 // TestRenderTaxInvoice: a posted AED invoice of standard-rated (S5 in
 // Dubai) and zero-rated items is rendered as a valid tax invoice 380,
 // its XML kept and read back with the seller's and buyer's TRNs, their
-// endpoints and emirates, the VAT per category and each line's VAT and
+// endpoints and emirates, the seller's legal registration, the VAT per category and each line's VAT and
 // amount in AED (BTAE-08, a zero-rated line's 0, and BTAE-10); a second render
 // answers it unchanged; the render is audited and published.
 func TestRenderTaxInvoice(t *testing.T) {
@@ -230,6 +237,8 @@ func TestRenderTaxInvoice(t *testing.T) {
 	check(t, "seller", words(d.Seller.TRN, d.Seller.EndpointScheme, d.Seller.Endpoint, d.Seller.Address.Subentity, d.Seller.Address.Country),
 		sellerTRN+" 0235 1002345678 DXB AE")
 	check(t, "buyer", words(d.Buyer.Name, d.Buyer.TRN, d.Buyer.Endpoint, d.Buyer.Address.Subentity), "Desert Rose Retail LLC "+buyerTRN+" 1009876543 DXB")
+	check(t, "the seller's legal registration (IBT-030, BTAE-15, BTAE-12)", *d.Seller.Legal,
+		einvoicing.Legal{ID: licence.Identifier, Type: licence.Type, Agency: licence.Authority})
 	var breakdown []string
 	for _, b := range d.Subtotals {
 		breakdown = append(breakdown, words(b.Category, b.Percent, int64(b.Taxable), int64(b.Tax)))
@@ -323,6 +332,17 @@ func TestRenderInvalidThenValid(t *testing.T) {
 	pgtest.Scan(t, `SELECT coalesce(payload->>'status_before', 'null') FROM einvoicing.outbox WHERE tenant_id = $1 AND event_type = 'com.example.erp.einvoicing.outgoing_einvoice_rendered.v1'
 		ORDER BY occurred_at DESC, id DESC LIMIT 1`, []any{s.f.Tenant.ID}, &before)
 	check(t, "the second event's status before", before, "invalid")
+}
+
+// TestRenderWithoutLegalRegistration: a company with no legal
+// registration configured renders an invalid e-invoice naming it
+// (IBT-030, IBR-150-AE), with no XML to send (ADR-0061 As built A001).
+func TestRenderWithoutLegalRegistration(t *testing.T) {
+	s := uaeSetup(t, dubai, func(co *config.Company) { co.LegalRegistration = nil })
+	got := s.render(t, 201, fmt.Sprintf(`{"customer_invoice_id": %q}`, s.posted(t, s.customer, "", "AED", s.item("10.00", "AED", "Z0"))))
+	check(t, "status, XML and problems", words(got["status"], got["sha256"], rulesOf(got)),
+		"invalid <nil> einvoicing.pint_ae.seller_legal_registration IBT-030")
+	s.f.Problem(409, "einvoicing.document_invalid", "GET", "/v1/outgoing-e-invoices/"+got["id"].(string)+"/content", "", "")
 }
 
 // TestRenderForeignCurrency: an invoice in USD is a valid tax invoice

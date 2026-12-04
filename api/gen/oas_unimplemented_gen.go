@@ -3235,23 +3235,27 @@ func (UnimplementedHandler) CreateOutboundDelivery(ctx context.Context, req *Out
 // document's e-invoice is that of the customer invoice it posted as (`source_document_id`), and a
 // credit memo request's that of its customer credit memo. The document carries the seller (the
 // company: its name, postal address with its emirate, its FTA registration's TRN and the endpoint
-// `0235:` and the TRN's first ten digits) and the buyer (the customer: its legal address on the
-// invoice date with its emirate, its UAE TRN, scheme `AE_TRN`, and the endpoint from it; a customer
-// whose legal address is outside the UAE is an export (ADR-0061 As built V022): no buyer TRN, the
-// endpoint `0235:9900000099` of a buyer not on Peppol, its address's subdivision required, and the
-// goods' deliver-to address, the customer's, checked by `einvoicing.pint_ae.delivery`), each item as a
-// line of quantity 1 at its net amount with its tax code's category (S, Z, E, O or AE) and rate on the
-// invoice date (its tax date; no rate for E and O, ALIGNED-IBRP-E-05, -O-05), an exempt line with the
-// exemption reason code its tax code's configuration names (`exemption_reason`, IBT-186, one of PINT
-// AE's DL8.46.1-DL8.46.4; IBR-167-AE), the VAT per category (one subtotal per category and rate, E and
-// O without a rate) and the totals, the VAT total in AED as the posting converted it when the document
-// is not in AED, and the transaction type flags BTAE-02 (`transaction_type`): all unset but the last,
-// exports, set for an export (the other special cases are not rendered). A document of exempt and
-// out-of-scope lines only is a commercial invoice 480 or credit note 81 (IBR-151-AE), which names the
-// buyer's legal registration identifier (IBT-047, IBR-136-AE) the ERP does not hold, so it is kept
-// invalid (`einvoicing.pint_ae.not_rendered`, IBT-047). Mandatory terms the ERP does not render yet
-// keep a document invalid, named in its problems (`einvoicing.pint_ae.not_rendered`): each line's VAT
-// and amount in AED on a document not in AED (BTAE-08, BTAE-10). An exempt line without a PINT AE
+// `0235:` and the TRN's first ten digits, and its legal registration as the configuration names it,
+// `companies[].legal_registration`: the identifier IBT-030 with its type, TL, EID, PAS or CD, and a
+// trade licence's authority or a passport's issuing country; without it the document is kept invalid,
+// `einvoicing.pint_ae.seller_legal_registration`, IBR-150-AE; ADR-0061 As built A001) and the buyer
+// (the customer: its legal address on the invoice date with its emirate, its UAE TRN, scheme `AE_TRN`,
+// and the endpoint from it; a customer whose legal address is outside the UAE is an export (ADR-0061
+// As built V022): no buyer TRN, the endpoint `0235:9900000099` of a buyer not on Peppol, its address's
+// subdivision required, and the goods' deliver-to address, the customer's, checked by
+// `einvoicing.pint_ae.delivery`), each item as a line of quantity 1 at its net amount with its tax
+// code's category (S, Z, E, O or AE) and rate on the invoice date (its tax date; no rate for E and O,
+// ALIGNED-IBRP-E-05, -O-05), an exempt line with the exemption reason code its tax code's
+// configuration names (`exemption_reason`, IBT-186, one of PINT AE's DL8.46.1-DL8.46.4; IBR-167-AE),
+// the VAT per category (one subtotal per category and rate, E and O without a rate) and the totals,
+// the VAT total in AED as the posting converted it when the document is not in AED, and the
+// transaction type flags BTAE-02 (`transaction_type`): all unset but the last, exports, set for an
+// export (the other special cases are not rendered). A document of exempt and out-of-scope lines only
+// is a commercial invoice 480 or credit note 81 (IBR-151-AE), which names the buyer's legal
+// registration identifier (IBT-047, IBR-136-AE) the ERP does not hold, so it is kept invalid
+// (`einvoicing.pint_ae.not_rendered`, IBT-047). Mandatory terms the ERP does not render yet keep a
+// document invalid, named in its problems (`einvoicing.pint_ae.not_rendered`): each line's VAT and
+// amount in AED on a document not in AED (BTAE-08, BTAE-10). An exempt line without a PINT AE
 // exemption reason code (`einvoicing.pint_ae.exemption_reason`), a type code that does not fit the
 // lines (`einvoicing.pint_ae.type_categories`, IBR-151-AE, IBR-122-AE; a guard of the check, the
 // render choosing the type code from the lines) and a reverse-charge (AE) line, whose type of goods

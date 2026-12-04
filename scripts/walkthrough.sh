@@ -17741,15 +17741,19 @@ evatra_volume_discount() {
 # reconciliation account and its postal address in Dubai; Ruth creates a
 # UAE customer with its TRN and its legal address in Dubai, approved by
 # Carla; she posts a customer invoice of a standard-rated item in Dubai and
-# a zero-rated one and renders it: a valid tax invoice 380, every mandatory
-# field checked, its XML kept and downloaded, the seller's and buyer's TRNs,
-# endpoints and emirates in it; rendering it again answers it unchanged.
+# a zero-rated one and renders it: invalid while the company's legal
+# registration is not configured (IBT-030, A001); Ada configures it, a
+# tier-2 change Priya approves, and rendered again it is a valid tax
+# invoice 380, every rule of PINT AE 1.0.4 checked, its XML kept and
+# downloaded, the seller's and buyer's TRNs, endpoints and emirates and the
+# seller's legal registration in it; rendering it again answers it
+# unchanged.
 # She posts a credit memo crediting part of it: without its reason
 # (BTAE-03) it is refused; with one it is a valid tax credit note 381
 # naming the invoice. Both are listed for the company. Nothing is sent
 # (E3).
 step_einvoice_render() {
-  heading "Step 145 — PINT AE e-invoices rendered: a UAE customer invoice as a valid tax invoice 380 with the parties' TRNs, endpoints and emirates and its VAT by category; a credit memo as a tax credit note 381 with its reason; the XML kept, read back and listed"
+  heading "Step 145 — PINT AE e-invoices rendered: a UAE customer invoice invalid without the company's legal registration, then a valid tax invoice 380 with the parties' TRNs, endpoints and emirates, the seller's legal registration and its VAT by category; a credit memo as a tax credit note 381 with its reason; the XML kept, read back and listed"
   local ae base cr customer recon sales body invoice number rendered memo note sum
   as ada
   QUIET=1 api 200 '' listLegalEntities -p page_size=100
@@ -17786,15 +17790,41 @@ step_einvoice_render() {
   number=$(field .document_number)
   api 200 '"customer invoice \(.document_number): \(.status) on \(.posting_date)"' postCustomerInvoice -p "id=$invoice" -if-match "$ETAG" -body "{\"posting_date\": \"$TODAY\"}"
   say "She renders it as its e-invoice: PINT AE (urn:peppol:pint:billing-1@ae-1), UBL 2.1, a tax invoice 380. Every"
-  say "mandatory field is checked before anything is kept (ADR-0061 §5's rules); it is valid, and its XML is kept"
-  say "write-once under its SHA-256:"
+  say "rule of PINT AE Billing 1.0.4 is checked before anything is kept (ADR-0061 As built A001). The company's legal"
+  say "registration is not configured, and a UAE seller names it (IBT-030, IBR-150-AE), so the e-invoice is invalid,"
+  say "naming it, with no XML to send:"
   local shown='"e-invoice \(.type_code) \(.kind) of \(.customer_invoice_number), \(.company_code) to \(.customer_number) \(.customer_name): \(.status), \(.problems | length) problems, gross \(.gross_amount.amount) \(.gross_amount.currency), \(.specification)"'
-  api 201 "$shown" createOutgoingEInvoice -body "{\"customer_invoice_id\": \"$invoice\"}"
-  expect "the e-invoice" "$(field '"\(.status) \(.kind) \(.type_code) \(.customer_invoice_number) \(.problems | length) \(.gross_amount.amount)"')" "valid invoice 380 $number 0 12500.00"
+  api 201 "$shown"', (.problems[] | "  \(.rule) (\(.term)): \(.message)")' createOutgoingEInvoice -body "{\"customer_invoice_id\": \"$invoice\"}"
+  expect "the e-invoice without the legal registration" "$(field '"\(.status) \(.sha256) \([.problems[] | "\(.rule) \(.term)"] | join(" "))"')" \
+    "invalid null einvoicing.pint_ae.seller_legal_registration IBT-030"
   rendered=$(field .id)
+  refused 409 einvoicing.document_invalid getOutgoingEInvoiceContent -p "id=$rendered"
+  as ada
+  say "Ada configures the company's legal registration, its trade licence (illustrative) and the authority that issued"
+  say "it (BTAE-15 TL, BTAE-12). It posts nothing, so the change is tier 2, approved by the process owner:"
+  QUIET=1 api 200 '' listConfigVersions -p is_active=true
+  base=$(field '.items[0].number')
+  jq "{title: \"Legal registration of $AE\", rationale: \"PINT AE: the seller's legal registration (IBT-030, A001)\", base_version: $base,
+    proposed: (.items[0].document | (.companies[] | select(.code == \"$AE\")).legal_registration = {\"type\": \"TL\", \"identifier\": \"DED-1234567\",
+      \"authority\": \"Dubai Department of Economy and Tourism\"})}" "$WORK/last.json" >"$WORK/einvoice-legal.json"
+  api 201 '"change request \(.number), \(.status): \(.title)"' createChangeRequest -body @einvoice-legal.json
+  cr=$(field .id)
+  api 200 '"\(.status), tier \(.tier): \([.items[].path] | join(", "))"' submitChangeRequest -p "id=$cr" -if-match "$ETAG"
+  expect "the legal registration's tier" "$(field .tier)" 2
+  approve priya "$(field .workflow_request_id)" "Trade licence checked against the certificate"
+  as ada
+  QUIET=1 api 200 '' getChangeRequest -p "id=$cr"
+  api 200 '"\(.status): configuration version \(.activated_version)"' activateChangeRequest -p "id=$cr" -if-match "$ETAG"
+  expect "the legal registration's change" "$(field .status)" active
+  as ruth
+  say "Ruth renders it again: the same e-invoice, now valid, its XML kept write-once under its SHA-256:"
+  api 200 "$shown"', "  version \(.version)"' createOutgoingEInvoice -body "{\"customer_invoice_id\": \"$invoice\"}"
+  expect "the e-invoice" "$(field '"\(.id) \(.version) \(.status) \(.kind) \(.type_code) \(.customer_invoice_number) \(.problems | length) \(.gross_amount.amount)"')" \
+    "$rendered 2 valid invoice 380 $number 0 12500.00"
   sum=$(field .sha256)
   say "Ruth downloads the XML, its SHA-256 the one recorded: the seller's TRN and endpoint (0235 and the TRN's first ten"
-  say "digits), the buyer's, both emirates as PINT AE codes (DXB), and the VAT by category, S at 5% and Z at 0%:"
+  say "digits), its legal registration with its type and authority, the buyer's TRN and endpoint, both emirates as PINT AE"
+  say "codes (DXB), and the VAT by category, S at 5% and Z at 0%:"
   api 200 '' getOutgoingEInvoiceContent -p "id=$rendered" -out "$WORK/einvoice-$number.xml"
   expect "the XML's SHA-256" "$(shasum -a 256 "$WORK/einvoice-$number.xml" | cut -d' ' -f1)" "$sum"
   local xml
@@ -17802,12 +17832,13 @@ step_einvoice_render() {
   for want in '<cbc:CustomizationID>urn:peppol:pint:billing-1@ae-1</cbc:CustomizationID>' '<cbc:InvoiceTypeCode>380</cbc:InvoiceTypeCode>' \
     '<cbc:EndpointID schemeID="0235">1001234567</cbc:EndpointID>' '<cbc:EndpointID schemeID="0235">1009876543</cbc:EndpointID>' \
     '<cbc:CompanyID>100123456789003</cbc:CompanyID>' '<cbc:CompanyID>100987654300003</cbc:CompanyID>' '<cbc:CountrySubentity>DXB</cbc:CountrySubentity>' \
+    '<cbc:CompanyID schemeAgencyID="TL" schemeAgencyName="Dubai Department of Economy and Tourism">DED-1234567</cbc:CompanyID>' \
     '<cbc:TaxAmount currencyID="AED">500.00</cbc:TaxAmount>' '<cbc:ID>S</cbc:ID><cbc:Percent>5</cbc:Percent>' '<cbc:ID>Z</cbc:ID><cbc:Percent>0</cbc:Percent>'; do
     case "$xml" in *"$want"*) say "  $want" ;; *) fail "the e-invoice's XML lacks $want" ;; esac
   done
   say "Rendering it again answers it unchanged: a valid e-invoice is the legal document and final."
   api 200 '"e-invoice \(.customer_invoice_number): \(.status), version \(.version)"' createOutgoingEInvoice -body "{\"customer_invoice_id\": \"$invoice\"}"
-  expect "rendered again" "$(field '"\(.id) \(.version) \(.sha256)"')" "$rendered 1 $sum"
+  expect "rendered again" "$(field '"\(.id) \(.version) \(.sha256)"')" "$rendered 2 $sum"
   say "The chairs' price is reduced by AED 1,000.00 after delivery: Ruth posts a credit memo naming the invoice. Its"
   say "tax credit note needs its reason (BTAE-03), so without one it is refused:"
   body="{\"legal_entity_id\": \"$ae\", \"customer_id\": \"$customer\", \"kind\": \"credit_memo\", \"reference_invoice_id\": \"$invoice\", \"invoice_date\": \"$TODAY\", \"currency\": \"AED\", \"items\": [{\"description\": \"Office chairs, price reduced\", \"account_id\": \"$sales\", \"net_amount\": {\"amount\": \"1000.00\", \"currency\": \"AED\"}, \"tax_code\": \"S5\", \"tax_jurisdiction\": \"AE-DU\"}]}"

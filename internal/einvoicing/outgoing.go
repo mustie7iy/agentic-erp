@@ -79,13 +79,14 @@ type SaleLine struct {
 }
 
 // Seller is the company as its tax invoice names it: code and name, its
-// postal address in the configuration (nil when it has none) and the
-// number of its FTA registration on the day ("" for none; Member when the
-// registration is a tax group's it is a member of, whose TRN is not its
-// own TIN).
+// postal address and legal registration in the configuration (nil when it
+// has none; As built A001) and the number of its FTA registration on the
+// day ("" for none; Member when the registration is a tax group's it is a
+// member of, whose TRN is not its own TIN).
 type Seller struct {
 	Company
 	Address *Address
+	Legal   *Legal
 	TRN     string
 	Member  bool
 }

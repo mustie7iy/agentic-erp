@@ -119,13 +119,24 @@ func (d Document) volumeDiscount() bool {
 
 // Party is the seller (IBG-04) or the buyer (IBG-07): its electronic
 // address (IBT-034/IBT-049, with its scheme), name (IBT-027/IBT-044), VAT
-// TRN (IBT-031/IBT-048) and postal address.
+// TRN (IBT-031/IBT-048), postal address and legal registration
+// (IBT-030/IBT-047; nil for none).
 type Party struct {
 	EndpointScheme, Endpoint string
 	Name                     string
 	TRN                      string
 	Address                  Address
+	Legal                    *Legal
 }
+
+// Legal is a party's legal registration (IBT-030, IBT-047): its identifier,
+// its type (BTAE-15, BTAE-16: TL a trade licence, EID an Emirates ID, PAS
+// a passport, CD a cabinet decision) and the agency the type names (a
+// licence's issuing authority, BTAE-12/BTAE-11; a passport's issuing
+// country, BTAE-18/BTAE-19), as PINT AE Billing 1.0.4's syntax binding
+// places them: cac:PartyLegalEntity/cbc:CompanyID, its @schemeAgencyID and
+// @schemeAgencyName (ADR-0061 As built A001).
+type Legal struct{ ID, Type, Agency string }
 
 // Address is a party's postal address (IBG-05/IBG-08): line 1 and 2, city,
 // post code, country subdivision (the emirate's code, IBT-039/IBT-054) and

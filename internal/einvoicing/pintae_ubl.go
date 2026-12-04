@@ -55,10 +55,19 @@ type ublReason struct {
 }
 
 type ublParty struct {
-	Endpoint ublID   `xml:"EndpointID"`
-	Address  ublAddr `xml:"PostalAddress"`
-	TRN      string  `xml:"PartyTaxScheme>CompanyID"`
-	Name     string  `xml:"PartyLegalEntity>RegistrationName"`
+	Endpoint ublID     `xml:"EndpointID"`
+	Address  ublAddr   `xml:"PostalAddress"`
+	TRN      string    `xml:"PartyTaxScheme>CompanyID"`
+	Name     string    `xml:"PartyLegalEntity>RegistrationName"`
+	Legal    *ublLegal `xml:"PartyLegalEntity>CompanyID"`
+}
+
+// ublLegal is a party's legal registration (IBT-030, IBT-047) with its
+// type (BTAE-15, BTAE-16) and agency (BTAE-12, BTAE-18; BTAE-11, BTAE-19).
+type ublLegal struct {
+	Type   string `xml:"schemeAgencyID,attr"`
+	Agency string `xml:"schemeAgencyName,attr"`
+	ID     string `xml:",chardata"`
 }
 
 type ublID struct {
@@ -304,7 +313,11 @@ func (u ublDocument) taxes(d *Document, a *amounts, exponent func(string) (int, 
 }
 
 func (p ublParty) party() Party {
-	return Party{EndpointScheme: p.Endpoint.Scheme, Endpoint: p.Endpoint.Value, Name: p.Name, TRN: p.TRN, Address: p.Address.address()}
+	out := Party{EndpointScheme: p.Endpoint.Scheme, Endpoint: p.Endpoint.Value, Name: p.Name, TRN: p.TRN, Address: p.Address.address()}
+	if l := p.Legal; l != nil {
+		out.Legal = &Legal{ID: l.ID, Type: l.Type, Agency: l.Agency}
+	}
+	return out
 }
 
 func (a ublAddr) address() Address {

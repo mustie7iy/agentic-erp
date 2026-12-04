@@ -68,7 +68,7 @@ func buildDocument(s Sale, seller Seller, buyer Buyer, reason *Reason) (Document
 		lc := s.LocalTax.Abs()
 		d.TaxCurrency, d.AccountingTax, d.AccountingCurrency = accountingCurrency, &lc, accountingCurrency
 	}
-	d.Seller = Party{Name: seller.Name, TRN: seller.TRN, Address: address(seller.Address)}
+	d.Seller = Party{Name: seller.Name, TRN: seller.TRN, Address: address(seller.Address), Legal: seller.Legal}
 	d.Buyer = Party{Name: buyer.Name, TRN: buyer.TRN, Address: address(buyer.Address)}
 	var found []Finding
 	if seller.Member {

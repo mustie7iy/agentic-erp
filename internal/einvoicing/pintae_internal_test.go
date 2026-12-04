@@ -31,7 +31,8 @@ func sale() Sale {
 
 func seller() Seller {
 	return Seller{Company: Company{Code: "5000", Name: "Maple Gulf Trading"}, TRN: "100234567800003",
-		Address: &Address{Line1: "Gulf Tower", City: "Dubai", Subentity: "AE-DU", Country: "AE"}}
+		Address: &Address{Line1: "Gulf Tower", City: "Dubai", Subentity: "AE-DU", Country: "AE"},
+		Legal:   &Legal{ID: "DED-123456", Type: "TL", Agency: "Dubai Department of Economy and Tourism"}}
 }
 
 func buyer() Buyer {

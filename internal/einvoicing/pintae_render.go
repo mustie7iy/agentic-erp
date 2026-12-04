@@ -102,6 +102,18 @@ func (w *ublWriter) text(tag, value string, attrs ...string) {
 	w.close(tag)
 }
 
+// present is the attribute pairs whose value is given: an empty attribute
+// would be an empty field (IBR-079).
+func present(pairs ...string) []string {
+	var out []string
+	for i := 0; i+1 < len(pairs); i += 2 {
+		if pairs[i+1] != "" {
+			out = append(out, pairs[i], pairs[i+1])
+		}
+	}
+	return out
+}
+
 // optional writes the element only when it has a value.
 func (w *ublWriter) optional(tag, value string) {
 	if value != "" {
@@ -131,6 +143,9 @@ func (w *ublWriter) party(tag string, p Party) {
 	}
 	w.open("cac:PartyLegalEntity")
 	w.text("cbc:RegistrationName", p.Name)
+	if l := p.Legal; l != nil {
+		w.text("cbc:CompanyID", l.ID, present("schemeAgencyID", l.Type, "schemeAgencyName", l.Agency)...)
+	}
 	w.close("cac:PartyLegalEntity")
 	w.close("cac:Party")
 	w.close(tag)

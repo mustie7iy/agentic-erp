@@ -85,6 +85,9 @@ var tierRules = []struct {
 	// while no order item names another address (ADR-0054 As built), so
 	// a change routes goods: operational, as routes are, never cosmetic.
 	{rx(`^companies\[\*\]\.postal_address(\.|$)`), TierOperational},
+	// The legal registration posts nothing either: e-invoices name it, as
+	// they name the postal address (ADR-0061 As built A001).
+	{rx(`^companies\[\*\]\.legal_registration(\.|$)`), TierOperational},
 	{rx(`^companies\[\*\]\.tax_codes\[\*\]\.description$`), TierCosmetic},
 	{rx(`^companies\[\*\]\.withholding_tax_codes\[\*\]\.description$`), TierCosmetic},
 	{rx(`^companies\[\*\]\.payment_methods\[\*\]\.description$`), TierCosmetic},

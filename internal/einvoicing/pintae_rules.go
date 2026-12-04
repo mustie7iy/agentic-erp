@@ -94,6 +94,7 @@ var rules = []rule{
 	}},
 	{"einvoicing.pint_ae.credit_reason", "BTAE-03", creditReason},
 	{"einvoicing.pint_ae.seller", "IBG-04", func(d Document) []string { return party(d.Seller, "the seller's", true) }},
+	{"einvoicing.pint_ae.seller_legal_registration", "IBT-030", sellerLegalRegistration},
 	{"einvoicing.pint_ae.buyer", "IBG-07", buyerParty},
 	{"einvoicing.pint_ae.delivery", "IBG-13", delivery},
 	{"einvoicing.pint_ae.payment_means", "IBT-081", func(d Document) []string { return required(d.PaymentMeans, "the payment means") }},
@@ -200,12 +201,19 @@ func street(a Address, whose string) []string {
 }
 
 // buyerParty checks the buyer: party's checks in the UAE; abroad, an
-// export (BTAE-02's exports flag; As built V022), foreignBuyer's.
+// export (BTAE-02's exports flag; As built V022), foreignBuyer's; and its
+// legal registration when it names one (As built A001).
 func buyerParty(d Document) []string {
-	if !d.exports() {
-		return party(d.Buyer, "the buyer's", false)
+	var out []string
+	if d.exports() {
+		out = foreignBuyer(d.Buyer)
+	} else {
+		out = party(d.Buyer, "the buyer's", false)
 	}
-	return foreignBuyer(d.Buyer)
+	if d.Buyer.Legal != nil {
+		out = append(out, legalRegistration(*d.Buyer.Legal, "the buyer's", buyerLegal)...)
+	}
+	return out
 }
 
 // foreignBuyer checks an export's buyer: its name, an electronic address
