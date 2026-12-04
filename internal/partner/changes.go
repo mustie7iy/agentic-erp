@@ -14,6 +14,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/mustie7iy/agentic-erp/internal/bankfile"
+	"github.com/mustie7iy/agentic-erp/internal/config"
 	"github.com/mustie7iy/agentic-erp/internal/platform/audit"
 	"github.com/mustie7iy/agentic-erp/internal/platform/authz"
 	"github.com/mustie7iy/agentic-erp/internal/platform/cabank"
@@ -153,7 +154,8 @@ type createPayload struct {
 	TaxIdentifiers    []sealedTax            `json:"tax_identifiers"`
 	BankAccounts      []sealedBank           `json:"bank_accounts"`
 	Extensions        map[string]any         `json:"extensions"`
-	GroupCompanyID    *uuid.UUID             `json:"group_company_id,omitempty"` // T68c
+	GroupCompanyID    *uuid.UUID             `json:"group_company_id,omitempty"`   // T68c
+	LegalRegistration *sealedLegal           `json:"legal_registration,omitempty"` // A002
 	// Absent from the payloads of changes requested before T74a, and of
 	// partners created without customer data.
 	CustomerCompanies []CustomerCompanyInput `json:"customer_companies,omitempty"`
@@ -171,6 +173,7 @@ type updatePayload struct {
 	CustomerCompanies []CustomerCompanyInput `json:"customer_companies,omitempty"` // T74a
 	Addresses         []AddressInput         `json:"addresses,omitempty"`
 	TaxIdentifiers    []sealedTax            `json:"tax_identifiers,omitempty"`
+	LegalRegistration *sealedLegal           `json:"legal_registration,omitempty"` // A002: replaced, never removed
 	Extensions        map[string]any         `json:"extensions,omitempty"`
 	// ExtensionsSchema is the schema version the extensions were checked
 	// against when the change was requested; nil before T58c and while the
@@ -738,6 +741,9 @@ type NewPartner struct {
 	// GroupCompanyID is the legal entity of the tenant the partner is, when
 	// it is one of the group's companies (ADR-0059 §4, T68c); nil: none.
 	GroupCompanyID *uuid.UUID
+	// LegalRegistration is the partner's legal registration in clear
+	// (ADR-0061 As built A002); nil: none.
+	LegalRegistration *config.LegalRegistration
 	// ConfirmDuplicate creates the partner although another has one of its
 	// tax registration numbers (T89a): its creator judged it another
 	// partner, and its change lists the duplicates for the approver.
@@ -776,6 +782,10 @@ func createPartner(ctx context.Context, ports Ports, in NewPartner, back backdat
 	if err != nil {
 		return Partner{}, Change{}, err
 	}
+	legal, err := sealLegal(ctx, ports.Keys, p.TenantID, "legal_registration", in.LegalRegistration)
+	if err != nil {
+		return Partner{}, Change{}, err
+	}
 	dups, err := possibleDuplicates(ctx, tx, in.Name, in.CountryCode, taxes)
 	if err != nil {
 		return Partner{}, Change{}, err
@@ -792,7 +802,7 @@ func createPartner(ctx context.Context, ports Ports, in NewPartner, back backdat
 		return Partner{}, Change{}, err
 	}
 	id := uuid.Must(uuid.NewV7())
-	if err := insertPartner(ctx, tx, p, id, number, in, schema, taxes); err != nil {
+	if err := insertPartner(ctx, tx, p, id, number, in, schema, taxes, legal); err != nil {
 		return Partner{}, Change{}, err
 	}
 	warns, err := warnings(ctx, tx, id, taxes, banks)
@@ -802,7 +812,7 @@ func createPartner(ctx context.Context, ports Ports, in NewPartner, back backdat
 	c, err := insertChange(ctx, tx, p, KindCreate, id, createPayload{Kind: in.Kind, Name: in.Name, LegalName: in.LegalName,
 		CountryCode: in.CountryCode, Language: in.Language, Roles: in.Roles, SupplierCompanies: in.SupplierCompanies, Addresses: in.Addresses,
 		TaxIdentifiers: taxes, BankAccounts: banks, Extensions: in.Extensions, GroupCompanyID: in.GroupCompanyID,
-		CustomerCompanies: in.CustomerCompanies}, in.Reason, warns, dups, false)
+		CustomerCompanies: in.CustomerCompanies, LegalRegistration: legal}, in.Reason, warns, dups, false)
 	if err != nil {
 		return Partner{}, Change{}, err
 	}
@@ -883,9 +893,10 @@ func newPartnerCountries(in NewPartner) (fields, codes []string) {
 }
 
 // insertPartner writes a pending partner with its roles, company data,
-// addresses and sealed tax identifiers, and the custom field schema version
-// its extensions were checked against.
-func insertPartner(ctx context.Context, tx pgx.Tx, p reqctx.Principal, id uuid.UUID, number string, in NewPartner, schema *int, taxes []sealedTax) error {
+// addresses, sealed tax identifiers and legal registration, and the custom
+// field schema version its extensions were checked against.
+func insertPartner(ctx context.Context, tx pgx.Tx, p reqctx.Principal, id uuid.UUID, number string, in NewPartner, schema *int, taxes []sealedTax,
+	legal *sealedLegal) error {
 	if _, err := tx.Exec(ctx, `INSERT INTO partner.business_partner (tenant_id, id, number, kind, name, legal_name, country_code, language,
 			status, extensions, extensions_schema, created_by, updated_by, group_company_id)
 		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'pending', $9, $10, $11, $11, $12)`,
@@ -904,7 +915,10 @@ func insertPartner(ctx context.Context, tx pgx.Tx, p reqctx.Principal, id uuid.U
 	if err := addAddresses(ctx, tx, p, id, in.Addresses, false); err != nil {
 		return err
 	}
-	return putTaxes(ctx, tx, p, id, taxes)
+	if err := putTaxes(ctx, tx, p, id, taxes); err != nil {
+		return err
+	}
+	return putLegal(ctx, tx, p, id, legal)
 }
 
 // Block blocks an active partner at once and records the applied change.
@@ -974,6 +988,9 @@ type Changes struct {
 	TaxIdentifiers    []TaxInput
 	Extensions        map[string]any
 	GroupCompanyID    **uuid.UUID // nil: unchanged; pointer to nil: unlink (T68c)
+	// LegalRegistration replaces the partner's legal registration (ADR-0061
+	// As built A002); nil: unchanged.
+	LegalRegistration *config.LegalRegistration
 }
 
 func toNullable[T any](v **T) nullable[T] {
@@ -1021,13 +1038,18 @@ func RequestUpdate(ctx context.Context, ports Ports, partnerID uuid.UUID, ch Cha
 	if err != nil {
 		return Change{}, err
 	}
+	legal, err := sealLegal(ctx, ports.Keys, p.TenantID, "payload.legal_registration", ch.LegalRegistration)
+	if err != nil {
+		return Change{}, err
+	}
 	warns, err := warnings(ctx, tx, partnerID, taxes, nil)
 	if err != nil {
 		return Change{}, err
 	}
 	c, err := insertChange(ctx, tx, p, KindUpdate, partnerID, updatePayload{Name: ch.Name, LegalName: toNullable(ch.LegalName),
 		Language: toNullable(ch.Language), Roles: ch.Roles, SupplierCompanies: ch.SupplierCompanies, CustomerCompanies: ch.CustomerCompanies,
-		Addresses: ch.Addresses, TaxIdentifiers: taxes, Extensions: ch.Extensions, ExtensionsSchema: schema, GroupCompanyID: toNullable(ch.GroupCompanyID)}, reason, warns, nil, false)
+		Addresses: ch.Addresses, TaxIdentifiers: taxes, Extensions: ch.Extensions, ExtensionsSchema: schema, GroupCompanyID: toNullable(ch.GroupCompanyID),
+		LegalRegistration: legal}, reason, warns, nil, false)
 	if err != nil {
 		return Change{}, err
 	}
@@ -1066,7 +1088,8 @@ func checkUpdateData(ctx context.Context, tx pgx.Tx, ports Ports, ch Changes, al
 // approval otherwise.
 func checkChanges(ch Changes) error {
 	if ch.Name == nil && ch.LegalName == nil && ch.Language == nil && ch.Roles == nil && len(ch.SupplierCompanies) == 0 &&
-		len(ch.CustomerCompanies) == 0 && len(ch.Addresses) == 0 && len(ch.TaxIdentifiers) == 0 && len(ch.Extensions) == 0 && ch.GroupCompanyID == nil {
+		len(ch.CustomerCompanies) == 0 && len(ch.Addresses) == 0 && len(ch.TaxIdentifiers) == 0 && len(ch.Extensions) == 0 && ch.GroupCompanyID == nil &&
+		ch.LegalRegistration == nil {
 		return problem.Unprocessable("partner.no_changes", "The change requests no changes.")
 	}
 	if ch.Name != nil {
@@ -1362,6 +1385,12 @@ func applyUpdate(ctx context.Context, tx pgx.Tx, p reqctx.Principal, c Change, b
 	}
 	for _, t := range pl.TaxIdentifiers {
 		fields = append(fields, "tax_identifier."+t.Scheme)
+	}
+	if err := putLegal(ctx, tx, p, bp.ID, pl.LegalRegistration); err != nil {
+		return nil, err
+	}
+	if pl.LegalRegistration != nil {
+		fields = append(fields, "legal_registration")
 	}
 	payload["changed_fields"] = fields
 	return updated(ctx, w, bp, pl.ExtensionsSchema, ext, payload)

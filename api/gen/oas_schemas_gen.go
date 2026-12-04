@@ -19250,6 +19250,8 @@ type BusinessPartner struct {
 	Addresses []Address `json:"addresses"`
 	// Tax identifiers, masked.
 	TaxIdentifiers []TaxIdentifier `json:"tax_identifiers"`
+	// The partner's legal registration (ADR-0061 As built A002); absent for none.
+	LegalRegistration OptPartnerLegalRegistration `json:"legal_registration"`
 	// Custom fields.
 	Extensions Extensions `json:"extensions"`
 	// The legal entity of the tenant this partner is, when it is one of the group's companies (ADR-0059
@@ -19358,6 +19360,11 @@ func (s *BusinessPartner) GetAddresses() []Address {
 // GetTaxIdentifiers returns the value of TaxIdentifiers.
 func (s *BusinessPartner) GetTaxIdentifiers() []TaxIdentifier {
 	return s.TaxIdentifiers
+}
+
+// GetLegalRegistration returns the value of LegalRegistration.
+func (s *BusinessPartner) GetLegalRegistration() OptPartnerLegalRegistration {
+	return s.LegalRegistration
 }
 
 // GetExtensions returns the value of Extensions.
@@ -19475,6 +19482,11 @@ func (s *BusinessPartner) SetTaxIdentifiers(val []TaxIdentifier) {
 	s.TaxIdentifiers = val
 }
 
+// SetLegalRegistration sets the value of LegalRegistration.
+func (s *BusinessPartner) SetLegalRegistration(val OptPartnerLegalRegistration) {
+	s.LegalRegistration = val
+}
+
 // SetExtensions sets the value of Extensions.
 func (s *BusinessPartner) SetExtensions(val Extensions) {
 	s.Extensions = val
@@ -19522,6 +19534,9 @@ type BusinessPartnerChanges struct {
 	Addresses []Address `json:"addresses"`
 	// Tax identifiers to add or replace.
 	TaxIdentifiers []TaxIdentifierInput `json:"tax_identifiers"`
+	// The partner's legal registration (ADR-0061 As built A002), replacing the one it has; absent:
+	// unchanged. It is replaced, never removed.
+	LegalRegistration OptPartnerLegalRegistrationInput `json:"legal_registration"`
 	// Custom fields.
 	Extensions OptExtensions `json:"extensions"`
 	// The legal entity of the tenant this partner is, when it is one of the group's companies (ADR-0059
@@ -19568,6 +19583,11 @@ func (s *BusinessPartnerChanges) GetAddresses() []Address {
 // GetTaxIdentifiers returns the value of TaxIdentifiers.
 func (s *BusinessPartnerChanges) GetTaxIdentifiers() []TaxIdentifierInput {
 	return s.TaxIdentifiers
+}
+
+// GetLegalRegistration returns the value of LegalRegistration.
+func (s *BusinessPartnerChanges) GetLegalRegistration() OptPartnerLegalRegistrationInput {
+	return s.LegalRegistration
 }
 
 // GetExtensions returns the value of Extensions.
@@ -19620,6 +19640,11 @@ func (s *BusinessPartnerChanges) SetTaxIdentifiers(val []TaxIdentifierInput) {
 	s.TaxIdentifiers = val
 }
 
+// SetLegalRegistration sets the value of LegalRegistration.
+func (s *BusinessPartnerChanges) SetLegalRegistration(val OptPartnerLegalRegistrationInput) {
+	s.LegalRegistration = val
+}
+
 // SetExtensions sets the value of Extensions.
 func (s *BusinessPartnerChanges) SetExtensions(val OptExtensions) {
 	s.Extensions = val
@@ -19656,6 +19681,9 @@ type BusinessPartnerCreate struct {
 	Addresses []Address `json:"addresses"`
 	// Tax identifiers.
 	TaxIdentifiers []TaxIdentifierInput `json:"tax_identifiers"`
+	// The partner's legal registration (ADR-0061 As built A002), which its UAE commercial invoices and
+	// credit notes name; absent for none.
+	LegalRegistration OptPartnerLegalRegistrationInput `json:"legal_registration"`
 	// Bank accounts.
 	BankAccounts []BankAccountInput `json:"bank_accounts"`
 	// Custom fields.
@@ -19722,6 +19750,11 @@ func (s *BusinessPartnerCreate) GetAddresses() []Address {
 // GetTaxIdentifiers returns the value of TaxIdentifiers.
 func (s *BusinessPartnerCreate) GetTaxIdentifiers() []TaxIdentifierInput {
 	return s.TaxIdentifiers
+}
+
+// GetLegalRegistration returns the value of LegalRegistration.
+func (s *BusinessPartnerCreate) GetLegalRegistration() OptPartnerLegalRegistrationInput {
+	return s.LegalRegistration
 }
 
 // GetBankAccounts returns the value of BankAccounts.
@@ -19797,6 +19830,11 @@ func (s *BusinessPartnerCreate) SetAddresses(val []Address) {
 // SetTaxIdentifiers sets the value of TaxIdentifiers.
 func (s *BusinessPartnerCreate) SetTaxIdentifiers(val []TaxIdentifierInput) {
 	s.TaxIdentifiers = val
+}
+
+// SetLegalRegistration sets the value of LegalRegistration.
+func (s *BusinessPartnerCreate) SetLegalRegistration(val OptPartnerLegalRegistrationInput) {
+	s.LegalRegistration = val
 }
 
 // SetBankAccounts sets the value of BankAccounts.
@@ -95335,6 +95373,98 @@ func (o OptParkedEntryLimit) Or(d ParkedEntryLimit) ParkedEntryLimit {
 	return d
 }
 
+// NewOptPartnerLegalRegistration returns new OptPartnerLegalRegistration with value set to v.
+func NewOptPartnerLegalRegistration(v PartnerLegalRegistration) OptPartnerLegalRegistration {
+	return OptPartnerLegalRegistration{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptPartnerLegalRegistration is optional PartnerLegalRegistration.
+type OptPartnerLegalRegistration struct {
+	Value PartnerLegalRegistration
+	Set   bool
+}
+
+// IsSet returns true if OptPartnerLegalRegistration was set.
+func (o OptPartnerLegalRegistration) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptPartnerLegalRegistration) Reset() {
+	var v PartnerLegalRegistration
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptPartnerLegalRegistration) SetTo(v PartnerLegalRegistration) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptPartnerLegalRegistration) Get() (v PartnerLegalRegistration, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptPartnerLegalRegistration) Or(d PartnerLegalRegistration) PartnerLegalRegistration {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewOptPartnerLegalRegistrationInput returns new OptPartnerLegalRegistrationInput with value set to v.
+func NewOptPartnerLegalRegistrationInput(v PartnerLegalRegistrationInput) OptPartnerLegalRegistrationInput {
+	return OptPartnerLegalRegistrationInput{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptPartnerLegalRegistrationInput is optional PartnerLegalRegistrationInput.
+type OptPartnerLegalRegistrationInput struct {
+	Value PartnerLegalRegistrationInput
+	Set   bool
+}
+
+// IsSet returns true if OptPartnerLegalRegistrationInput was set.
+func (o OptPartnerLegalRegistrationInput) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptPartnerLegalRegistrationInput) Reset() {
+	var v PartnerLegalRegistrationInput
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptPartnerLegalRegistrationInput) SetTo(v PartnerLegalRegistrationInput) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptPartnerLegalRegistrationInput) Get() (v PartnerLegalRegistrationInput, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptPartnerLegalRegistrationInput) Or(d PartnerLegalRegistrationInput) PartnerLegalRegistrationInput {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
 // NewOptPartnerName returns new OptPartnerName with value set to v.
 func NewOptPartnerName(v PartnerName) OptPartnerName {
 	return OptPartnerName{
@@ -101027,6 +101157,128 @@ func (s *PartnerChangeWarning) SetCode(val string) {
 // SetMessage sets the value of Message.
 func (s *PartnerChangeWarning) SetMessage(val string) {
 	s.Message = val
+}
+
+// A business partner's legal registration (ADR-0061 As built A002), which a UAE commercial invoice or
+// credit note (480, 81) names as the buyer's (PINT AE Billing 1.0.4: IBT-047 with its type BTAE-16,
+// IBR-136-AE). The identifier is stored encrypted and never returned: only its last characters.
+// Answered masked (`identifier_last4` `XXXX`) while the partner's personal data is blocked, to a
+// caller without `partner.privacy.read_blocked`.
+// Ref: #/components/schemas/PartnerLegalRegistration
+type PartnerLegalRegistration struct {
+	// The registration's type as PINT AE codes it (BTAE-16): `TL` a commercial or trade licence, `EID` an
+	// Emirates ID, `PAS` a passport, `CD` a cabinet decision, `CL` (listed by IBR-183-AE's test, defined
+	// nowhere in the specification). Open enumeration: clients must accept and preserve values not listed
+	// here; values may be added within /v1.
+	Type string `json:"type"`
+	// Last characters of the identifier, upper case without white space; the full value is never returned.
+	IdentifierLast4 string `json:"identifier_last4"`
+	// The authority that issued a trade licence (BTAE-11); absent for none.
+	Authority OptString `json:"authority"`
+	// A passport's issuing country, ISO 3166-1 alpha-2 (BTAE-19); absent for any other type.
+	PassportCountry OptString `json:"passport_country"`
+}
+
+// GetType returns the value of Type.
+func (s *PartnerLegalRegistration) GetType() string {
+	return s.Type
+}
+
+// GetIdentifierLast4 returns the value of IdentifierLast4.
+func (s *PartnerLegalRegistration) GetIdentifierLast4() string {
+	return s.IdentifierLast4
+}
+
+// GetAuthority returns the value of Authority.
+func (s *PartnerLegalRegistration) GetAuthority() OptString {
+	return s.Authority
+}
+
+// GetPassportCountry returns the value of PassportCountry.
+func (s *PartnerLegalRegistration) GetPassportCountry() OptString {
+	return s.PassportCountry
+}
+
+// SetType sets the value of Type.
+func (s *PartnerLegalRegistration) SetType(val string) {
+	s.Type = val
+}
+
+// SetIdentifierLast4 sets the value of IdentifierLast4.
+func (s *PartnerLegalRegistration) SetIdentifierLast4(val string) {
+	s.IdentifierLast4 = val
+}
+
+// SetAuthority sets the value of Authority.
+func (s *PartnerLegalRegistration) SetAuthority(val OptString) {
+	s.Authority = val
+}
+
+// SetPassportCountry sets the value of PassportCountry.
+func (s *PartnerLegalRegistration) SetPassportCountry(val OptString) {
+	s.PassportCountry = val
+}
+
+// A business partner's legal registration to record, replacing the one it has (ADR-0061 As built
+// A002). Checked as the company's own legal registration is (`companies[].legal_registration`): one of
+// the types, an identifier, a trade licence's issuing authority, a passport's issuing country and no
+// authority, every text printable without a blank around it; 422 `partner.invalid_legal_registration`
+// names the field otherwise. The identifier is stored encrypted, upper case without white space, as a
+// tax identifier is, and printed in full on the partner's UAE commercial invoices and credit notes.
+// Ref: #/components/schemas/PartnerLegalRegistrationInput
+type PartnerLegalRegistrationInput struct {
+	// The registration's type (BTAE-16): `TL` a commercial or trade licence, `EID` an Emirates ID, `PAS` a
+	// passport, `CD` a cabinet decision, or `CL`. Open enumeration: clients must accept and preserve
+	// values not listed here; values may be added within /v1.
+	Type string `json:"type"`
+	// The registration's number (IBT-047). Write-only; stored encrypted.
+	Identifier string `json:"identifier"`
+	// The authority that issued it (BTAE-11): required for a trade licence (IBR-101-AE), refused for a
+	// passport, optional otherwise.
+	Authority OptString `json:"authority"`
+	// A passport's issuing country, ISO 3166-1 alpha-2 (BTAE-19; IBR-010-AE, IBR-011-AE): required for a
+	// passport and refused for any other type.
+	PassportCountry OptString `json:"passport_country"`
+}
+
+// GetType returns the value of Type.
+func (s *PartnerLegalRegistrationInput) GetType() string {
+	return s.Type
+}
+
+// GetIdentifier returns the value of Identifier.
+func (s *PartnerLegalRegistrationInput) GetIdentifier() string {
+	return s.Identifier
+}
+
+// GetAuthority returns the value of Authority.
+func (s *PartnerLegalRegistrationInput) GetAuthority() OptString {
+	return s.Authority
+}
+
+// GetPassportCountry returns the value of PassportCountry.
+func (s *PartnerLegalRegistrationInput) GetPassportCountry() OptString {
+	return s.PassportCountry
+}
+
+// SetType sets the value of Type.
+func (s *PartnerLegalRegistrationInput) SetType(val string) {
+	s.Type = val
+}
+
+// SetIdentifier sets the value of Identifier.
+func (s *PartnerLegalRegistrationInput) SetIdentifier(val string) {
+	s.Identifier = val
+}
+
+// SetAuthority sets the value of Authority.
+func (s *PartnerLegalRegistrationInput) SetAuthority(val OptString) {
+	s.Authority = val
+}
+
+// SetPassportCountry sets the value of PassportCountry.
+func (s *PartnerLegalRegistrationInput) SetPassportCountry(val OptString) {
+	s.PassportCountry = val
 }
 
 // A business partner by its number and name, as they are now.

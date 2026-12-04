@@ -72,7 +72,7 @@ func buildDocument(s Sale, seller Seller, buyer Buyer, reason *Reason) (Document
 		}
 	}
 	d.Seller = Party{Name: seller.Name, TRN: seller.TRN, Address: address(seller.Address), Legal: seller.Legal}
-	d.Buyer = Party{Name: buyer.Name, TRN: buyer.TRN, Address: address(buyer.Address)}
+	d.Buyer = Party{Name: buyer.Name, TRN: buyer.TRN, Address: address(buyer.Address), Number: buyer.Number}
 	var found []Finding
 	if seller.Member {
 		found = append(found, Finding{Rule: "einvoicing.pint_ae.seller", Term: "IBT-034", Message: "the company's VAT TRN is its tax group's, " +
@@ -87,6 +87,10 @@ func buildDocument(s Sale, seller Seller, buyer Buyer, reason *Reason) (Document
 	d.Lines, d.Subtotals = linesOf(s)
 	if !slices.ContainsFunc(d.Lines, func(l Line) bool { return !rateless(l.Category) }) {
 		d.TypeCode = typeCodes[d.Kind][1] // IBR-151-AE: exempt and out-of-scope lines only make a commercial document, 480 or 81
+		// IBR-136-AE: a commercial document names the buyer's legal
+		// registration; a tax invoice, which needs none, carries no one's
+		// identity document (As built A002).
+		d.Buyer.Legal = buyer.Legal
 	}
 	inAED(d.Lines, s)
 	if s.Currency != accountingCurrency {
@@ -145,22 +149,17 @@ func addressed(d *Document) {
 // unrendered names the mandatory terms a document needs that the format
 // does not render (ADR-0061 As built E2, questions for the tax
 // specialist), so such a document stays invalid rather than be kept as a
-// valid, final tax invoice the provider would reject (a line's VAT and
-// amount in AED, BTAE-08 and BTAE-10, are the rules' since A001:
-// einvoicing.pint_ae.line_aed): a commercial invoice or credit note (480, 81; As built V022) its
-// buyer's legal registration identifier (IBT-047) and its type (BTAE-16),
-// which a business partner does not hold; and a reverse-charge line (AE) its type of goods or services
-// subject to the reverse charge (BTAE-09, IBR-166-AE, from the AE-GoodsType
-// list) and its item's standard identifier (IBT-157 of scheme 0160,
-// IBR-174-AE), which a customer document's item does not hold (As built
-// V029: the UAE pack has no output reverse-charge code).
+// valid, final tax invoice the provider would reject: a reverse-charge
+// line (AE) its type of goods or services subject to the reverse charge
+// (BTAE-09, IBR-166-AE, from the AE-GoodsType list) and its item's
+// standard identifier (IBT-157 of scheme 0160, IBR-174-AE), which a
+// customer document's item does not hold (As built V029: the UAE pack has
+// no output reverse-charge code). A line's VAT and amount in AED (BTAE-08,
+// BTAE-10) are the rules' since A001 (einvoicing.pint_ae.line_aed), and
+// the buyer's legal registration of a commercial document (IBT-047) since
+// A002 (einvoicing.pint_ae.buyer_legal_registration).
 func unrendered(d Document) []Finding {
 	var out []Finding
-	if d.commercial() {
-		out = append(out, Finding{Rule: "einvoicing.pint_ae.not_rendered", Term: "IBT-047",
-			Message: "a commercial invoice or credit note (480, 81) names the buyer's legal registration identifier (IBT-047, IBR-136-AE) and its " +
-				"type (BTAE-16, IBR-180-AE; a trade licence's authority, BTAE-11, IBR-101-AE), which the ERP does not hold"})
-	}
 	for i, l := range d.Lines {
 		if l.Category == "AE" {
 			out = append(out, Finding{Rule: "einvoicing.pint_ae.reverse_charge", Term: "BTAE-09",

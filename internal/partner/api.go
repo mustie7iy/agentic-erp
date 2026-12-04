@@ -51,6 +51,7 @@ func partnerToAPI(p Partner) gen.BusinessPartner {
 		out.GroupCompanyID = gen.NewOptUUID(*p.GroupCompanyID)
 		out.GroupCompany = gen.NewOptGroupCompany(gen.GroupCompany{ID: *p.GroupCompanyID})
 	}
+	out.LegalRegistration = legalToAPI(p.LegalRegistration)
 	out.PersonalDataBlockedAt = apitypes.OptDateTime(p.PersonalDataBlockedAt)
 	out.PersonalDataDeletedAt = apitypes.OptDateTime(p.PersonalDataDeletedAt)
 	return out
@@ -239,7 +240,8 @@ func (e *Endpoints) CreateBusinessPartner(ctx context.Context, req *gen.Business
 	in := NewPartner{Kind: req.Kind, Name: req.Name, LegalName: apitypes.Ptr[string](req.LegalName), CountryCode: req.CountryCode,
 		Language: apitypes.Ptr[string](req.Language), Roles: req.Roles, SupplierCompanies: companiesIn(req.SupplierCompanies),
 		CustomerCompanies: customerCompaniesIn(req.CustomerCompanies), Addresses: addressesIn(req.Addresses), TaxIdentifiers: taxesIn(req.TaxIdentifiers), Extensions: apitypes.DecodeObject(req.Extensions.Or(nil)), Reason: req.Reason,
-		GroupCompanyID: apitypes.Ptr[uuid.UUID](req.GroupCompanyID), ConfirmDuplicate: req.ConfirmDuplicate.Value}
+		GroupCompanyID: apitypes.Ptr[uuid.UUID](req.GroupCompanyID), ConfirmDuplicate: req.ConfirmDuplicate.Value,
+		LegalRegistration: legalIn(req.LegalRegistration)}
 	for _, b := range req.BankAccounts {
 		in.BankAccounts = append(in.BankAccounts, BankInput{Purpose: b.Purpose.Value, AccountNumber: b.AccountNumber, AccountScheme: b.AccountScheme,
 			BIC: apitypes.Ptr[string](b.Bic), BankCountryCode: b.BankCountryCode, HolderName: b.HolderName, ValidFrom: b.ValidFrom,
@@ -449,7 +451,8 @@ func (e *Endpoints) CreatePartnerChange(ctx context.Context, req *gen.PartnerCha
 	pl := req.Payload
 	ch := Changes{Name: apitypes.Ptr[string](pl.Name), LegalName: apitypes.OptNilString(pl.LegalName), Language: apitypes.OptNilString(pl.Language), Roles: pl.Roles,
 		SupplierCompanies: companiesIn(pl.SupplierCompanies), CustomerCompanies: customerCompaniesIn(pl.CustomerCompanies), Addresses: addressesIn(pl.Addresses), TaxIdentifiers: taxesIn(pl.TaxIdentifiers),
-		Extensions: apitypes.DecodeObject(pl.Extensions.Or(nil)), GroupCompanyID: apitypes.OptNilUUID(pl.GroupCompanyID)}
+		Extensions: apitypes.DecodeObject(pl.Extensions.Or(nil)), GroupCompanyID: apitypes.OptNilUUID(pl.GroupCompanyID),
+		LegalRegistration: legalIn(pl.LegalRegistration)}
 	c, err := RequestUpdate(ctx, e.ports(), req.PartnerID, ch, req.Reason)
 	if err == nil {
 		c, err = RequestApproval(ctx, e.Approvals, e.Schemas, e.Now, c)

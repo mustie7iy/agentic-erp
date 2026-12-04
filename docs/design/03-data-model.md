@@ -620,6 +620,7 @@ erDiagram
   business_partner ||--o{ address : has
   business_partner ||--o{ bank_account : has
   business_partner ||--o{ tax_identifier : has
+  business_partner ||--o| legal_registration : "registered by"
   business_partner ||--o{ partner_change : "changed by"
   payment_term ||--o{ supplier_company : used_by
   payment_term ||--o{ customer_company : used_by
@@ -663,6 +664,12 @@ erDiagram
     text scheme PK "e.g. EU_VAT, US_EIN"
     bytea value_cipher
     text value_fingerprint }
+  legal_registration { uuid partner_id PK
+    text type "TL | EID | PAS | CD | CL; A002"
+    bytea identifier_cipher
+    text identifier_last4
+    text authority "a trade licence's"
+    text passport_country "a passport's" }
   partner_change { uuid id PK
     text kind "create | update | bank_change | block | unblock"
     jsonb payload
@@ -676,6 +683,21 @@ erDiagram
     smallint discount2_days "tier 2"
     numeric discount2_pct }
 ```
+
+`partner.legal_registration` (A002, ADR-0061 As built A002, migration
+000551) is a partner's legal registration, one at most, which its UAE
+commercial invoices and credit notes (480, 81) name as the buyer's
+(PINT AE IBT-047 with its type BTAE-16, a trade licence's authority
+BTAE-11, a passport's issuing country BTAE-19). It is set at creation or
+by an approved update change, replaced (its `version` raised) and never
+removed. The identifier is sealed as a tax identifier is (ADR-0018), its
+last four characters kept to show; a deletion run seals the marker in its
+place. The database holds a type of the five, last characters of 1 to 4,
+an authority of 1 to 200 characters, a passport's country of two
+capitals, and by type: a trade licence names its authority, a passport
+its country and no authority, no other type a country
+(`legal_registration_by_type`). The application checks the rest
+(`config.LegalRegistration.Check`, the company's own check).
 
 `business_partner.group_company_id` (T68c, ADR-0059 §4, migration 000222)
 is the tenant's legal entity a partner is, when it is one of the group's

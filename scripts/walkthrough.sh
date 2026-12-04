@@ -18068,10 +18068,12 @@ einvoice_categories() {
 # of BTAE-02 (00000001), the predefined electronic address of a buyer not
 # on Peppol (0235:9900000099), no buyer TRN, the goods delivered to the
 # buyer's address; it is valid, sent and accepted. An invoice of
-# exempt items only to Desert Rose Retail is a commercial invoice 480, which names the buyer's legal registration (IBT-047, IBR-136-AE)
-# the ERP does not hold: it stays invalid, and sending it is refused.
+# exempt items only to Desert Rose Retail is a commercial invoice 480,
+# which names the buyer's legal registration (IBT-047, IBR-136-AE), and
+# so is a credit note of part of it, a commercial credit note 81
+# (einvoice_buyer_legal, A002).
 einvoice_export() {
-  local ae=$1 connector=$2 recon sales customer invoice number rendered xml commercial
+  local ae=$1 connector=$2 recon sales customer invoice number rendered xml
   as ruth
   QUIET=1 api 200 '' listAccounts -p "legal_entity_id=$ae" -p page_size=200
   recon=$(field '.items[] | select(.number == "1200") | .id')
@@ -18108,20 +18110,80 @@ einvoice_export() {
   api 200 '"e-invoice \(.customer_invoice_number): \(.transmission.status), delivery \(.transmission.delivery_status) (\(.transmission.delivery_outcome))"' getOutgoingEInvoice -p "id=$rendered"
   QUIET=1 api 200 '' listBusinessPartners -p "name_prefix=Desert Rose Retail" -p role=customer
   customer=$(field '.items[0].id')
+  einvoice_buyer_legal "$ae" "$connector" "$sales"
+}
+
+# einvoice_buyer_legal is A002 (ADR-0061 As built A002; po:2026-12-03):
+# an invoice to Desert Rose Retail of exempt items only (E0) is a
+# commercial invoice 480 and a credit note of part of it a commercial
+# credit note 81 (IBR-151-AE), each naming the buyer's legal registration
+# (IBT-047, IBR-136-AE): while Desert Rose holds none both are invalid,
+# their problem naming the partner and the missing field, and sending is
+# refused. Ruth records its trade licence as its legal registration
+# (type TL, BTAE-16, with its issuing authority, BTAE-11), Carla approves
+# the change, and the partner's read shows the licence's last four
+# characters only. Rendered again, both are valid, their XML naming the
+# licence with its type and authority, and both are sent and accepted.
+einvoice_buyer_legal() {
+  local ae=$1 connector=$2 sales=$3 customer invoice number memo notenum commercial note doc xml want reason
+  as ruth
+  QUIET=1 api 200 '' listBusinessPartners -p "name_prefix=Desert Rose Retail" -p role=customer
+  customer=$(field '.items[0].id')
   say "An invoice to Desert Rose Retail of exempt items only (E0, a second plot of bare land) is no tax invoice but a"
-  say "commercial invoice 480 (PINT AE IBR-151-AE), which names the buyer's legal registration (IBT-047), not held:"
+  say "commercial invoice 480 (PINT AE IBR-151-AE), which names the buyer's legal registration (IBT-047), not held yet:"
   api 201 '"customer invoice \(.document_number): net \(.net_amount.amount), tax \(.tax_amount.amount) \(.currency)"' createCustomerInvoice \
     -body "{\"legal_entity_id\": \"$ae\", \"customer_id\": \"$customer\", \"invoice_date\": \"$TODAY\", \"currency\": \"AED\", \"items\": [{\"description\": \"Plot 9, bare land\", \"account_id\": \"$sales\", \"net_amount\": {\"amount\": \"700.00\", \"currency\": \"AED\"}, \"tax_code\": \"E0\"}]}"
   invoice=$(field .id)
+  number=$(field .document_number)
   api 200 '"customer invoice \(.document_number): \(.status)"' postCustomerInvoice -p "id=$invoice" -if-match "$ETAG" -body "{\"posting_date\": \"$TODAY\"}"
   api 201 '"e-invoice \(.type_code) of \(.customer_invoice_number): \(.status)", (.problems[] | "  \(.rule) \(.term): \(.message)")' \
     createOutgoingEInvoice -body "{\"customer_invoice_id\": \"$invoice\"}"
   expect "the commercial invoice" "$(field '"\(.status) \(.type_code) \([.problems[] | "\(.rule) \(.term)"] | join(", "))"')" \
-    "invalid 480 einvoicing.pint_ae.not_rendered IBT-047"
+    "invalid 480 einvoicing.pint_ae.buyer_legal_registration IBT-047"
+  case "$(field '.problems[0].message')" in *"business partner "*"'s legal_registration"*) ;; *) fail "the problem does not name the partner and its legal_registration" ;; esac
   commercial=$(field .id)
   say "Sending it is refused until it is valid:"
   QUIET=1 api 200 '' getOutgoingEInvoice -p "id=$commercial"
   refused 409 einvoicing.document_invalid sendOutgoingEInvoice -p "id=$commercial" -if-match "$ETAG" -body "{\"connector_id\": \"$connector\", \"business_type\": \"B2B\"}"
+  say "Part of the plot's price is credited; the credit note of exempt items only is a commercial credit note 81:"
+  api 201 '"\(.kind) \(.document_number) crediting \(.reference_invoice_number): net \(.net_amount.amount) \(.currency)"' createCustomerInvoice \
+    -body "{\"legal_entity_id\": \"$ae\", \"customer_id\": \"$customer\", \"kind\": \"credit_memo\", \"reference_invoice_id\": \"$invoice\", \"invoice_date\": \"$TODAY\", \"currency\": \"AED\", \"items\": [{\"description\": \"Plot 9, price reduced\", \"account_id\": \"$sales\", \"net_amount\": {\"amount\": \"100.00\", \"currency\": \"AED\"}, \"tax_code\": \"E0\"}]}"
+  memo=$(field .id)
+  notenum=$(field .document_number)
+  api 200 '"customer credit memo \(.document_number): \(.status)"' postCustomerInvoice -p "id=$memo" -if-match "$ETAG" -body "{\"posting_date\": \"$TODAY\"}"
+  api 201 '"e-invoice \(.type_code) of \(.customer_invoice_number): \(.status)", (.problems[] | "  \(.rule) \(.term): \(.message)")' \
+    createOutgoingEInvoice -body "{\"customer_invoice_id\": \"$memo\", \"credit_note_reason\": {\"code\": \"DL8.61.1.C\", \"text\": \"Price reduced after survey\"}}"
+  expect "the commercial credit note" "$(field '"\(.status) \(.type_code) \([.problems[] | "\(.rule) \(.term)"] | join(", "))"')" \
+    "invalid 81 einvoicing.pint_ae.buyer_legal_registration IBT-047"
+  note=$(field .id)
+  say "Ruth records Desert Rose Retail's trade licence as its legal registration (type TL, its issuing authority named;"
+  say "an illustrative number); Carla, who approves customer master data, approves the change:"
+  api 201 '"partner change \(.number): \(.status)"' createPartnerChange -body "{\"partner_id\": \"$customer\", \"kind\": \"update\", \"reason\": \"Trade licence confirmed on the licence certificate\", \"payload\": {\"legal_registration\": {\"type\": \"TL\", \"identifier\": \"DED-778811\", \"authority\": \"Dubai Department of Economy and Tourism\"}}}"
+  approve carla "$(field .workflow_request_id)" "Licence checked against the register"
+  as ruth
+  say "The partner shows the licence's type, authority and last four characters, never the number itself:"
+  api 200 '"business partner \(.number): legal registration \(.legal_registration.type) …\(.legal_registration.identifier_last4), \(.legal_registration.authority)"' \
+    getBusinessPartner -p "id=$customer"
+  expect "the partner's legal registration" "$(field '"\(.legal_registration.type) \(.legal_registration.identifier_last4)"')" "TL 8811"
+  want='<cbc:CompanyID schemeAgencyID="TL" schemeAgencyName="Dubai Department of Economy and Tourism">DED-778811</cbc:CompanyID>'
+  reason=', "credit_note_reason": {"code": "DL8.61.1.C", "text": "Price reduced after survey"}'
+  for doc in "480 $commercial $invoice $number" "81 $note $memo $notenum"; do
+    set -- $doc # type code, e-invoice, customer document, its number
+    say "Rendered again, the $1 is valid and names the buyer's licence (IBT-047, BTAE-16, BTAE-11):"
+    api 200 '"e-invoice \(.type_code) of \(.customer_invoice_number): \(.status), \(.problems | length) problems"' \
+      createOutgoingEInvoice -body "{\"customer_invoice_id\": \"$3\"$([ "$1" = 81 ] && printf '%s' "$reason")}"
+    expect "the $1 rendered again" "$(field '"\(.id) \(.status) \(.type_code)"')" "$2 valid $1"
+    api 200 '' getOutgoingEInvoiceContent -p "id=$2" -out "$WORK/einvoice-buyer-legal.xml"
+    xml=$(cat "$WORK/einvoice-buyer-legal.xml")
+    case "$xml" in *"$want"*) say "  $want" ;; *) fail "the $1's XML lacks $want" ;; esac
+    say "Ruth sends it; the buyer's access point accepts it (the stand-in's script):"
+    jq -n '{responses: [{status: "ACCEPTANCE"}]}' >"$WORK/provider/evatra-sent/$4.delivery"
+    QUIET=1 api 200 '' getOutgoingEInvoice -p "id=$2"
+    api 202 '"operation \(.kind): \(.status)"' sendOutgoingEInvoice -p "id=$2" -if-match "$ETAG" -body "{\"connector_id\": \"$connector\", \"business_type\": \"B2B\"}"
+    wait_einvoice "$2" '.transmission.delivery_outcome' accepted
+    api 200 '"e-invoice \(.type_code) \(.customer_invoice_number): \(.transmission.status), delivery \(.transmission.delivery_status) (\(.transmission.delivery_outcome))"' \
+      getOutgoingEInvoice -p "id=$2"
+  done
 }
 
 # einvoice_corrected is review:batch86's part of step_einvoice_send (ADR-0061

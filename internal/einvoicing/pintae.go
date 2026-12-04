@@ -139,13 +139,17 @@ func (d Document) volumeDiscount() bool {
 // Party is the seller (IBG-04) or the buyer (IBG-07): its electronic
 // address (IBT-034/IBT-049, with its scheme), name (IBT-027/IBT-044), VAT
 // TRN (IBT-031/IBT-048), postal address and legal registration
-// (IBT-030/IBT-047; nil for none).
+// (IBT-030/IBT-047; nil for none), and the ERP's number of it, which no
+// term holds and nothing renders: a customer's business partner number,
+// named by the findings about what its master data lacks ("" for none,
+// and in a parsed document).
 type Party struct {
 	EndpointScheme, Endpoint string
 	Name                     string
 	TRN                      string
 	Address                  Address
 	Legal                    *Legal
+	Number                   string
 }
 
 // Legal is a party's legal registration (IBT-030, IBT-047): its identifier,

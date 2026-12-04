@@ -2489,7 +2489,8 @@ BIS §1.5.1-§1.5.3, UNCL1001 subset, the AE rules; the Decree-Law, Art.
   type (BTAE-16: TL, EID, PAS or CD, IBR-180-AE) and, for a trade licence,
   its authority (BTAE-11, IBR-101-AE), none of which a business partner
   holds: such a document is kept invalid
-  (`einvoicing.pint_ae.not_rendered`, IBT-047) and its send refused.
+  (`einvoicing.pint_ae.not_rendered`, IBT-047) and its send refused
+  (until A002, below, which records it on the business partner).
 - The e-invoice records its type code (480, 81 allowed by
   `outgoing_einvoice_type`) and its transaction type
   (`transaction_type`, migrations 000549 and 000550), which the API
@@ -2548,7 +2549,8 @@ invoice and credit note rule sets are the same.
   IBR-180-AE and IBR-183-AE (its test allows CL beside the seller's
   four, which its message does not name), BTAE-11 for a trade licence
   (IBR-101-AE), BTAE-19 for a passport (IBR-010-AE, IBR-011-AE). The
-  business partner holds none yet (lane A002), so nothing renders one.
+  business partner holds none yet (lane A002), so nothing renders one
+  (A002, below, adds it, checked by `buyer_legal_registration`).
 
 - **The remaining rules** (the second step). The document carries its
   unique identifier (BTAE-07, `cbc:UUID`), the account a credit transfer
@@ -2610,8 +2612,8 @@ data the ERP does not hold; 142 do not apply; none is left open.
 | ALIGNED-IBRP-001-AE, ALIGNED-IBRP-002-AE, IBR-001, IBR-002, IBR-003, IBR-004, IBR-005, IBR-006, IBR-007, IBR-008, IBR-009, IBR-010, IBR-011, IBR-012, IBR-013, IBR-014, IBR-015, IBR-016, IBR-021, IBR-022, IBR-023, IBR-024, IBR-025, IBR-026, IBR-027, IBR-053, IBR-055, IBR-057, IBR-062, IBR-063, IBR-076, IBR-077, IBR-080, IBR-081, IBR-CO-10, IBR-CO-13, IBR-CO-14, IBR-CO-15, IBR-CO-16, IBR-SR-07, IBR-SR-58, IBR-119-AE, IBR-120-AE, IBR-121-AE, IBR-122-AE, IBR-125-AE, IBR-128-AE, IBR-134-AE, IBR-135-AE, IBR-139-AE, IBR-140-AE, IBR-143-AE, IBR-144-AE, IBR-145-AE, IBR-149-AE, IBR-151-AE, IBR-152-AE, IBR-154-AE, IBR-157-AE, IBR-158-AE, IBR-167-AE, IBR-191-AE, ALIGNED-IBRP-045, ALIGNED-IBRP-046, ALIGNED-IBRP-047, ALIGNED-IBRP-048, ALIGNED-IBRP-E-01, ALIGNED-IBRP-E-05, ALIGNED-IBRP-E-08, ALIGNED-IBRP-E-09, ALIGNED-IBRP-O-01, ALIGNED-IBRP-O-05, ALIGNED-IBRP-O-08, ALIGNED-IBRP-O-09, ALIGNED-IBRP-O-11-AE, ALIGNED-IBRP-S-01, ALIGNED-IBRP-S-05, ALIGNED-IBRP-S-08, ALIGNED-IBRP-Z-01, ALIGNED-IBRP-Z-05, ALIGNED-IBRP-Z-08, ALIGNED-IBRP-Z-09 | met: checked since E2, V029, V022 | specification, profile, type code, number, transaction type, tax currency, parties, addresses with emirates, endpoints, credited invoice, reason present, lines, categories, exemption reasons, totals and breakdown (`einvoicing.Check`) |
 | IBR-049, IBR-052, IBR-073, IBR-079, IBR-084, IBR-098, IBR-100, IBR-102, IBR-103, IBR-104, IBR-107, IBR-CL-01, IBR-CL-03, IBR-CL-04, IBR-CL-05, IBR-CL-14, IBR-CL-16, IBR-CL-23, IBR-CL-25, IBR-CO-26, IBR-SR-06, IBR-SR-33, IBR-SR-42, IBR-SR-50, IBR-SR-57, IBR-SR-63, IBR-123-AE, IBR-133-AE, IBR-177-AE, IBR-179-AE, ALIGNED-IBRP-SR-12, ALIGNED-IBRP-S-10 | met: by construction | the renderer writes it so whatever the data: one of each party, tax scheme VAT, codes from fixed lists (380/381/480/81, UNCL4461 30, C62, EAS 0235), ISO currencies and countries the reference data and partner validation hold, dates YYYY-MM-DD, no empty element (optional elements left out; a required one empty is a finding first), the document-currency TaxTotal first, one reference per cited invoice, the TRN in `cac:PartyTaxScheme` with its `cbc:CompanyID`, amounts in the document's currency but the tax accounting ones |
 | IBR-006-AE, IBR-166-AE, IBR-174-AE, IBR-103-AE, ALIGNED-IBRP-AE-01-AE, ALIGNED-IBRP-AE-05-AE, ALIGNED-IBRP-AE-08-AE, ALIGNED-IBRP-AE-09-AE | refused before sending | a reverse-charge (AE) line: its type of goods or services (BTAE-09) and item identifier (IBT-157) are not held (`reverse_charge`, V029); the AE line and breakdown rules hold for its rate and VAT |
-| IBR-136-AE | refused before sending | a commercial invoice or credit note (480, 81) names the buyer's legal registration, which the business partner does not hold yet (`not_rendered`, IBT-047; lane A002) |
-| IBR-180-AE, IBR-183-AE, IBR-101-AE, IBR-010-AE, IBR-011-AE | not applicable, checked when present | the buyer's legal registration (IBT-047) is rendered by none yet; when lane A002 supplies it, `buyer` checks its type (TL, CL, EID, PAS, CD), a licence's authority and a passport's country in the ISO 3166-1 list |
+| IBR-136-AE | met by A002: refused before sending without it | a commercial invoice or credit note (480, 81) names the business partner's `legal_registration` as the buyer's (IBT-047); a partner without one is refused (`buyer_legal_registration`, naming the partner and the field) |
+| IBR-180-AE, IBR-183-AE, IBR-101-AE, IBR-010-AE, IBR-011-AE | met by A002: checked by `buyer_legal_registration` | the buyer's type (BTAE-16: TL, CL, EID, PAS, CD), a licence's authority (BTAE-11) and a passport's country in the ISO 3166-1 list (BTAE-19), checked when the partner's registration is recorded and again before sending, by the company's own check |
 | ALIGNED-IBRP-032, ALIGNED-IBRP-037, ALIGNED-IBRP-057, ALIGNED-IBRP-058, ALIGNED-IBRP-AE-06, ALIGNED-IBRP-AE-07, ALIGNED-IBRP-E-06, ALIGNED-IBRP-E-07, ALIGNED-IBRP-O-06, ALIGNED-IBRP-O-07, ALIGNED-IBRP-S-06, ALIGNED-IBRP-S-07, ALIGNED-IBRP-Z-06, ALIGNED-IBRP-Z-07, IBR-114-AE, IBR-115-AE, IBR-131-AE, IBR-146-AE, IBR-168-AE, IBR-169-AE, IBR-031, IBR-033, IBR-036, IBR-038, IBR-041, IBR-042, IBR-043, IBR-044, IBR-121, IBR-122, IBR-CO-11, IBR-CO-12, IBR-CL-19, IBR-CL-20, IBR-SR-30, IBR-SR-31, IBR-SR-61 | not applicable | no document-level or line-level allowance or charge is rendered (a customer invoice's items carry net amounts) |
 | IBR-102-AE, IBR-105-AE, IBR-108-AE, IBR-111-AE, IBR-116-AE | not applicable | no N (standard rate additional VAT) line and no margin scheme: the UAE pack has neither |
 | IBR-005-AE, IBR-007-AE, IBR-124-AE, IBR-137-AE, IBR-138-AE, IBR-141-AE, IBR-142-AE, IBR-160-AE, IBR-176-AE, IBR-196-AE, IBR-029, IBR-030, IBR-085, IBR-086, IBR-097, IBR-110, IBR-119, IBR-CO-19, IBR-CO-20, IBR-SR-49 | not applicable | BTAE-02 special cases not rendered (free zone, agent billing, summary invoice, e-commerce; ADR-0061 Later), nor billing frequency BTAE-06, VAT point date IBT-007, Incoterms BTAE-22, invoicing or line periods, issue time |
@@ -2645,3 +2647,97 @@ Decided by default (ADR-0053 d), for the product owner to overrule:
 8. **A volume discount's credit note citing an invoice is refused**
    (IBR-055-AE), not rendered without the reference.
 
+### A002: the buyer's legal registration on business partners (po:2026-12-03)
+
+The product owner approved, as a must-have, holding the buyer's legal
+registration on the business partner so that UAE commercial invoices
+(480) and commercial credit notes (81) can be sent. The rules relied on
+were read in the official PINT AE Billing 1.0.4 (PDK 1.4.4) on
+2026-12-04:
+
+- IBR-136-AE (fatal): a 480 or 81 names
+  `cac:AccountingCustomerParty/cac:Party/cac:PartyLegalEntity/cbc:CompanyID`
+  (IBT-047).
+- IBR-180-AE: its type (BTAE-16, `@schemeAgencyID`) when the buyer is
+  addressed by 0235.
+- IBR-183-AE: the type is one of TL, CL, EID, PAS, CD, unless the
+  endpoint begins with 1 or 9.
+- IBR-101-AE: a trade licence names its authority (BTAE-11,
+  `@schemeAgencyName`).
+- IBR-010-AE, IBR-011-AE: a passport names its issuing country
+  (BTAE-19, `@schemeAgencyName`), an ISO 3166-1 code.
+
+As built:
+
+- **`partner.legal_registration`** (migration 000551) holds at most one
+  registration per partner: the type, the identifier sealed
+  (`identifier_cipher`, ADR-0018, registered for key rotation) with its
+  last four characters, a trade licence's authority and a passport's
+  country. The database refuses a type outside the five, a passport
+  without its country or with an authority, a licence without its
+  authority and a country on any other type
+  (`legal_registration_by_type`); `TestLegalRegistrationRules` breaks
+  each. RLS as every table; no DELETE grant: a registration is replaced
+  (its `version` raised), never removed. The down refuses while a row
+  exists.
+- **Set through the business partner API**, additively:
+  `legal_registration` on `BusinessPartnerCreate` and on an update
+  change's `BusinessPartnerChanges` (applied on approval, as the tax
+  identifiers are, so it carries the partner's optimistic lock and the
+  change's approval), read on `BusinessPartner` with the identifier's
+  last four characters only. The change payload keeps it sealed.
+- **One check.** `config.LegalRegistration.Check(party)` is the
+  company's validation, now shared: `SellerLegal()` (A001's four types,
+  BTAE-15, BTAE-18, IBR-013-AE) and `BuyerLegal()` (the four and CL,
+  BTAE-16, BTAE-19, IBR-011-AE). The configuration's validation, the
+  partner's (`partner.invalid_legal_registration`, naming the field) and
+  `einvoicing.Check` all call it.
+- **The e-invoice.** `partner.InvoiceParties` opens the registration
+  (not while the partner's personal data is blocked). A 480 or 81
+  renders it as the buyer's `cac:PartyLegalEntity/cbc:CompanyID` with
+  `@schemeAgencyID` and `@schemeAgencyName`, as the seller's is. Without
+  it the document is kept invalid by
+  `einvoicing.pint_ae.buyer_legal_registration` (IBT-047), whose message
+  names the business partner's number and `legal_registration`, and its
+  send is refused (`einvoicing.document_invalid`); the
+  `not_rendered` IBT-047 finding is gone. A 380 or 381 carries no
+  buyer's registration and needs none.
+- **Personal data** (ADR-0079). `identifier_cipher` and
+  `identifier_last4` are in `records.Inventory` as identifiers of the
+  partner, so the subject's export counts them. The last four
+  characters are masked (`XXXX`) while the partner's personal data is
+  blocked, to a caller without `partner.privacy.read_blocked`, in the
+  partner and its changes; a deletion run seals the deleted marker in
+  the identifier's place and blanks its last four characters, keeping
+  the type, authority and country. Events and audit records name
+  `legal_registration` among the changed fields, never its value.
+
+Decided by default (ADR-0053 d), for the product owner to overrule:
+
+1. **No permission of its own shows the identifier.** The partner API
+   has no permission-gated masking of bank details: a bank account's
+   and a tax identifier's numbers are shown by their last four
+   characters to every reader, and masked fully only while personal data
+   is blocked. The registration follows that rule; no permission was
+   invented.
+2. **The identifier is sealed**, unlike the company's own (A001
+   decision 2): 01-requirements asks field-level encryption of national
+   identifiers, and a partner may be a person. It is stored as a tax
+   identifier is, upper case without white space, with no fingerprint
+   and no duplicate warning.
+3. **It is the partner's general data**, held whatever its roles and
+   companies, as tax identifiers are.
+4. **Only a 480 or 81 names it** (IBR-136-AE requires it there only):
+   a tax invoice does not carry a person's identity document.
+5. **CL is accepted for a buyer**, as IBR-183-AE's test lists it,
+   though no code list or message of the specification defines it.
+6. **An agent may propose it**: `createPartnerChange` is `propose` for
+   agents, and a person approves the change, as for bank details.
+
+Ambiguities in the specification, recorded: IBR-183-AE's message names
+four types where its test allows five (CL); IBR-149-AE's message speaks
+of IBT-047 but its test checks the buyer's TRN
+(`cac:PartyTaxScheme/cbc:CompanyID`), so it is read by its test. An
+export's 480 also needs the buyer's registration, whose types are UAE
+documents but for a passport. Later: the registration's takeover from
+SAP (none of LFA1, KNA1 or BUT0ID is mapped yet).

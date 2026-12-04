@@ -16,8 +16,8 @@ import (
 // The configuration holds the types (config.LegalTypes); a passport's
 // issuing country is one of ISO 3166-1's (iso3166, IBR-011-AE, IBR-013-AE).
 var (
-	sellerLegalTypes = config.LegalTypes()
-	buyerLegalTypes  = append(config.LegalTypes(), config.LegalClientID)
+	sellerLegalTypes = config.SellerLegal().Types
+	buyerLegalTypes  = config.BuyerLegal().Types
 )
 
 // legalTerms are the business terms and rules of one party's legal
@@ -45,6 +45,26 @@ func sellerLegalRegistration(d Document) []string {
 			"configure the company's legal_registration"}
 	}
 	return legalRegistration(*d.Seller.Legal, "the seller's", sellerLegal)
+}
+
+// buyerLegalRegistration checks the buyer's legal registration: a
+// commercial invoice or credit note (480, 81) names it (IBR-136-AE), and
+// one named is as legalRegistration checks it (IBR-180-AE, IBR-183-AE,
+// IBR-101-AE, IBR-010-AE, IBR-011-AE; As built A001, A002). The finding
+// names the customer by its number when the document knows it.
+func buyerLegalRegistration(d Document) []string {
+	if d.Buyer.Legal != nil {
+		return legalRegistration(*d.Buyer.Legal, "the buyer's", buyerLegal)
+	}
+	if !d.commercial() {
+		return nil
+	}
+	whose := "the customer's"
+	if d.Buyer.Number != "" {
+		whose = "business partner " + d.Buyer.Number + "'s"
+	}
+	return []string{"the buyer's legal registration identifier (IBT-047) is missing: a commercial invoice or credit note (480, 81) names it " +
+		"(IBR-136-AE); record " + whose + " legal_registration"}
 }
 
 // legalRegistration checks a party's legal registration: its identifier,
