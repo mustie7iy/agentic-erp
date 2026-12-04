@@ -423,10 +423,14 @@ func queries(m *analytics.Model, parallel uuid.UUID) map[string]analytics.Query 
 		if analytics.ReadsPlan(m, met.Name) {
 			out[met.Name+" of FC"] = analytics.Query{Measures: ms, By: dims, PlanCategory: "FC"}
 		}
-		// The stock as at a day before any movement, and as at one after
-		// all of them (V549).
+		// The stock as at a day before any movement, as at one between the
+		// fixture's issue and invoice difference of 2 March and their
+		// reversal and price change of 1 April, where a path reading a
+		// revaluation by any day but its posting date would differ, and as
+		// at one after all of them (V549).
 		if analytics.ReadsMovements(m, met.Name) {
 			out[met.Name+" as at 2026"] = analytics.Query{Measures: ms, By: dims, KeyDate: "2026-01-01"}
+			out[met.Name+" as at March"] = analytics.Query{Measures: ms, By: dims, KeyDate: "2026-03-15"}
 			out[met.Name+" as at 2999"] = analytics.Query{Measures: ms, By: dims, KeyDate: "2999-12-31"}
 		}
 	}
