@@ -4,8 +4,9 @@
 // grain and a condition; an evaluation runs the semantic layer's query as
 // the watcher's creator (ADR-0044) and raises one alert per watcher and
 // period whose condition holds. A watcher is its creator's: read,
-// evaluated and removed by them alone (ADR-0077 §1). Removing it keeps it
-// (04 §4.3: no DELETE).
+// evaluated, paused, snoozed, resumed and removed by them alone (ADR-0077
+// §1, As built T96c); a paused or snoozed watcher raises no alert.
+// Removing it keeps it (04 §4.3: no DELETE).
 //
 // The package is part of the analytics context. It runs queries through
 // its Queries port, the semantic layer's endpoint, by the analytics
@@ -56,13 +57,16 @@ type Endpoints struct {
 	People    People
 	Companies Companies
 	// Now dates the evaluations: the fiscal years a query reads from
-	// (ADR-0077 §2); nil: the wall clock.
+	// (ADR-0077 §2) and whether a snooze holds a watcher (T96c); nil: the
+	// wall clock.
 	Now func() time.Time
 }
 
-// The statuses of a watcher.
+// The statuses of a watcher: active or paused (T96c) until removed or
+// failed for good.
 const (
 	Active  = "active"
+	Paused  = "paused"
 	Removed = "removed"
 	Failed  = "failed"
 )
@@ -103,16 +107,20 @@ type Watcher struct {
 	Status        string
 	FailureCode   string
 	FailureDetail string
-	Version       int32
-	CreatedAt     time.Time
-	CreatedBy     uuid.UUID
-	UpdatedAt     time.Time
-	UpdatedBy     uuid.UUID
+	// SnoozedUntil is the instant an active watcher was last snoozed
+	// until, nil for none; it holds the watcher while it is later than
+	// now (snoozedAt).
+	SnoozedUntil *time.Time
+	Version      int32
+	CreatedAt    time.Time
+	CreatedBy    uuid.UUID
+	UpdatedAt    time.Time
+	UpdatedBy    uuid.UUID
 }
 
 const watcherSelect = `SELECT id, name, metric, filters, coalesce(company, ''), coalesce(plan_category, ''), grain, condition, coalesce(threshold, ''),
 	coalesce(currency, ''), coalesce(percent, ''), coalesce(periods, 0), status, coalesce(failure_code, ''), coalesce(failure_detail, ''),
-	version, created_at, created_by, updated_at, updated_by FROM analytics.metric_watcher`
+	snoozed_until, version, created_at, created_by, updated_at, updated_by FROM analytics.metric_watcher`
 
 func scanWatcher(row pgx.Row) (Watcher, error) {
 	var (
@@ -121,7 +129,7 @@ func scanWatcher(row pgx.Row) (Watcher, error) {
 	)
 	if err := row.Scan(&w.ID, &w.Name, &w.Metric, &filters, &w.Company, &w.PlanCategory, &w.Grain, &w.Condition.Kind, &w.Condition.Value,
 		&w.Condition.Currency, &w.Condition.Percent, &w.Condition.Periods, &w.Status, &w.FailureCode, &w.FailureDetail,
-		&w.Version, &w.CreatedAt, &w.CreatedBy, &w.UpdatedAt, &w.UpdatedBy); err != nil {
+		&w.SnoozedUntil, &w.Version, &w.CreatedAt, &w.CreatedBy, &w.UpdatedAt, &w.UpdatedBy); err != nil {
 		return Watcher{}, errs.Wrapf(err, "scan metric watcher")
 	}
 	// The column holds what Set wrote from this type, and the database
@@ -150,8 +158,25 @@ func watcher(ctx context.Context, tx pgx.Tx, creator, id uuid.UUID, forUpdate bo
 	return w, nil
 }
 
-// errInactive refuses evaluating or removing a watcher that is no longer
-// active.
+// open reports whether the watcher is still its creator's to evaluate and
+// change: active or paused, not removed or failed for good.
+func (w Watcher) open() bool { return w.Status == Active || w.Status == Paused }
+
+// snoozedAt is the end of the snooze that holds the watcher at now, nil
+// when none does: a snooze ended is no longer shown or heeded (T96c).
+func (w Watcher) snoozedAt(now time.Time) *time.Time {
+	if w.SnoozedUntil == nil || !w.SnoozedUntil.After(now) {
+		return nil
+	}
+	return w.SnoozedUntil
+}
+
+// held reports whether the watcher raises no alert at now: paused, or
+// snoozed until a later instant (T96c).
+func (w Watcher) held(now time.Time) bool { return w.Status == Paused || w.snoozedAt(now) != nil }
+
+// errInactive refuses evaluating or changing a watcher that is removed or
+// failed.
 func errInactive(w Watcher) *problem.Problem {
 	return problem.Conflict("analytics.watcher_inactive", "Metric watcher "+w.Name+" is "+w.Status+": it is not evaluated and changes no more.")
 }

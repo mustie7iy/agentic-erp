@@ -28830,9 +28830,13 @@ type CollectionWorklistCustomer struct {
 	// When the customer's last contact was (`createCustomerContact`, T76g): its latest by `contacted_at`;
 	// absent when it was never contacted.
 	LastContactedAt OptDateTime `json:"last_contacted_at"`
-	// The outcome of that contact; absent when the customer was never contacted. Open enumeration: clients
-	// must accept and preserve values not listed here; values may be added within /v1.
+	// The outcome of that contact, one of the tenant's contact outcomes (T76k); absent when the customer
+	// was never contacted. Open enumeration: clients must accept and preserve values not listed here;
+	// values may be added within /v1.
 	LastContactOutcome OptString `json:"last_contact_outcome"`
+	// That outcome's name as the contact recorded it (`outcome_name`, T76k); absent with
+	// `last_contact_outcome`.
+	LastContactOutcomeName OptString `json:"last_contact_outcome_name"`
 	// That contact's resubmission date, on or before the key date (a customer whose last contact's
 	// resubmission date is after the key date is not listed); absent when it set none.
 	ResubmissionDate OptDate `json:"resubmission_date"`
@@ -28925,6 +28929,11 @@ func (s *CollectionWorklistCustomer) GetLastContactedAt() OptDateTime {
 // GetLastContactOutcome returns the value of LastContactOutcome.
 func (s *CollectionWorklistCustomer) GetLastContactOutcome() OptString {
 	return s.LastContactOutcome
+}
+
+// GetLastContactOutcomeName returns the value of LastContactOutcomeName.
+func (s *CollectionWorklistCustomer) GetLastContactOutcomeName() OptString {
+	return s.LastContactOutcomeName
 }
 
 // GetResubmissionDate returns the value of ResubmissionDate.
@@ -29025,6 +29034,11 @@ func (s *CollectionWorklistCustomer) SetLastContactedAt(val OptDateTime) {
 // SetLastContactOutcome sets the value of LastContactOutcome.
 func (s *CollectionWorklistCustomer) SetLastContactOutcome(val OptString) {
 	s.LastContactOutcome = val
+}
+
+// SetLastContactOutcomeName sets the value of LastContactOutcomeName.
+func (s *CollectionWorklistCustomer) SetLastContactOutcomeName(val OptString) {
+	s.LastContactOutcomeName = val
 }
 
 // SetResubmissionDate sets the value of ResubmissionDate.
@@ -30542,6 +30556,7 @@ func (*ConflictHeaders) moveProfitCenterRes()                            {}
 func (*ConflictHeaders) openFiscalPeriodRes()                            {}
 func (*ConflictHeaders) parkFromEntryTemplateRes()                       {}
 func (*ConflictHeaders) parkJournalEntryRes()                            {}
+func (*ConflictHeaders) pauseMetricWatcherRes()                          {}
 func (*ConflictHeaders) pauseWebhookSubscriptionRes()                    {}
 func (*ConflictHeaders) pickOutboundDeliveryRes()                        {}
 func (*ConflictHeaders) pingWebhookSubscriptionRes()                     {}
@@ -30614,6 +30629,7 @@ func (*ConflictHeaders) requestBankAccountEndRes()                       {}
 func (*ConflictHeaders) resetIncomingPaymentApplicationRes()             {}
 func (*ConflictHeaders) resetIncomingPaymentRes()                        {}
 func (*ConflictHeaders) resolveDisputeCaseRes()                          {}
+func (*ConflictHeaders) resumeMetricWatcherRes()                         {}
 func (*ConflictHeaders) resumeWebhookSubscriptionRes()                   {}
 func (*ConflictHeaders) retireCatalogItemRes()                           {}
 func (*ConflictHeaders) retireControlRes()                               {}
@@ -30645,6 +30661,7 @@ func (*ConflictHeaders) settleInternalOrderRes()                         {}
 func (*ConflictHeaders) signOffPeriodCloseRes()                          {}
 func (*ConflictHeaders) signOffYearCloseRes()                            {}
 func (*ConflictHeaders) simulateChangeRequestRes()                       {}
+func (*ConflictHeaders) snoozeMetricWatcherRes()                         {}
 func (*ConflictHeaders) startAgentSessionRes()                           {}
 func (*ConflictHeaders) startDepreciationRunRes()                        {}
 func (*ConflictHeaders) startInternalOrderSettlementRunRes()             {}
@@ -37849,6 +37866,249 @@ func (s *CostCenterPlanActualPage) SetNextPageToken(val OptString) {
 
 func (*CostCenterPlanActualPage) listCostCenterPlanActualRes() {}
 
+// A cost center's plan line of an account and period in two planning versions (ADR-0050 §8, As built
+// T93b), in the legal entity's local currency, debit positive.
+// Ref: #/components/schemas/CostCenterPlanComparison
+type CostCenterPlanComparison struct {
+	// The plan category of the first version.
+	PlanCategoryID uuid.UUID `json:"plan_category_id"`
+	// The plan category of the version compared with it.
+	ComparePlanCategoryID uuid.UUID `json:"compare_plan_category_id"`
+	// The legal entity.
+	LegalEntityID uuid.UUID `json:"legal_entity_id"`
+	// The fiscal year.
+	FiscalYear int32 `json:"fiscal_year"`
+	// The period.
+	FiscalPeriod int32 `json:"fiscal_period"`
+	// The cost center.
+	CostCenterID uuid.UUID `json:"cost_center_id"`
+	// The cost center's code.
+	CostCenterCode string `json:"cost_center_code"`
+	// The cost center's name.
+	CostCenterName string `json:"cost_center_name"`
+	// The account.
+	AccountID uuid.UUID `json:"account_id"`
+	// The account's number.
+	AccountNumber string `json:"account_number"`
+	// The account's name.
+	AccountName string `json:"account_name"`
+	// The first version's line; zero when it has none.
+	Amount Money `json:"amount"`
+	// The compared version's line; zero when it has none.
+	CompareAmount Money `json:"compare_amount"`
+	// `compare_amount` less `amount`.
+	Difference Money `json:"difference"`
+	// The difference in percent of `amount`, two decimals, rounded half away from zero; absent when
+	// `amount` is zero.
+	DifferencePercent OptDecimal `json:"difference_percent"`
+	// The version without a line where only one has it: `plan_category` (the first) or
+	// `compare_plan_category`; absent when both have one. Open enumeration: clients must accept and
+	// preserve values not listed here; values may be added within /v1.
+	MissingIn OptString `json:"missing_in"`
+}
+
+// GetPlanCategoryID returns the value of PlanCategoryID.
+func (s *CostCenterPlanComparison) GetPlanCategoryID() uuid.UUID {
+	return s.PlanCategoryID
+}
+
+// GetComparePlanCategoryID returns the value of ComparePlanCategoryID.
+func (s *CostCenterPlanComparison) GetComparePlanCategoryID() uuid.UUID {
+	return s.ComparePlanCategoryID
+}
+
+// GetLegalEntityID returns the value of LegalEntityID.
+func (s *CostCenterPlanComparison) GetLegalEntityID() uuid.UUID {
+	return s.LegalEntityID
+}
+
+// GetFiscalYear returns the value of FiscalYear.
+func (s *CostCenterPlanComparison) GetFiscalYear() int32 {
+	return s.FiscalYear
+}
+
+// GetFiscalPeriod returns the value of FiscalPeriod.
+func (s *CostCenterPlanComparison) GetFiscalPeriod() int32 {
+	return s.FiscalPeriod
+}
+
+// GetCostCenterID returns the value of CostCenterID.
+func (s *CostCenterPlanComparison) GetCostCenterID() uuid.UUID {
+	return s.CostCenterID
+}
+
+// GetCostCenterCode returns the value of CostCenterCode.
+func (s *CostCenterPlanComparison) GetCostCenterCode() string {
+	return s.CostCenterCode
+}
+
+// GetCostCenterName returns the value of CostCenterName.
+func (s *CostCenterPlanComparison) GetCostCenterName() string {
+	return s.CostCenterName
+}
+
+// GetAccountID returns the value of AccountID.
+func (s *CostCenterPlanComparison) GetAccountID() uuid.UUID {
+	return s.AccountID
+}
+
+// GetAccountNumber returns the value of AccountNumber.
+func (s *CostCenterPlanComparison) GetAccountNumber() string {
+	return s.AccountNumber
+}
+
+// GetAccountName returns the value of AccountName.
+func (s *CostCenterPlanComparison) GetAccountName() string {
+	return s.AccountName
+}
+
+// GetAmount returns the value of Amount.
+func (s *CostCenterPlanComparison) GetAmount() Money {
+	return s.Amount
+}
+
+// GetCompareAmount returns the value of CompareAmount.
+func (s *CostCenterPlanComparison) GetCompareAmount() Money {
+	return s.CompareAmount
+}
+
+// GetDifference returns the value of Difference.
+func (s *CostCenterPlanComparison) GetDifference() Money {
+	return s.Difference
+}
+
+// GetDifferencePercent returns the value of DifferencePercent.
+func (s *CostCenterPlanComparison) GetDifferencePercent() OptDecimal {
+	return s.DifferencePercent
+}
+
+// GetMissingIn returns the value of MissingIn.
+func (s *CostCenterPlanComparison) GetMissingIn() OptString {
+	return s.MissingIn
+}
+
+// SetPlanCategoryID sets the value of PlanCategoryID.
+func (s *CostCenterPlanComparison) SetPlanCategoryID(val uuid.UUID) {
+	s.PlanCategoryID = val
+}
+
+// SetComparePlanCategoryID sets the value of ComparePlanCategoryID.
+func (s *CostCenterPlanComparison) SetComparePlanCategoryID(val uuid.UUID) {
+	s.ComparePlanCategoryID = val
+}
+
+// SetLegalEntityID sets the value of LegalEntityID.
+func (s *CostCenterPlanComparison) SetLegalEntityID(val uuid.UUID) {
+	s.LegalEntityID = val
+}
+
+// SetFiscalYear sets the value of FiscalYear.
+func (s *CostCenterPlanComparison) SetFiscalYear(val int32) {
+	s.FiscalYear = val
+}
+
+// SetFiscalPeriod sets the value of FiscalPeriod.
+func (s *CostCenterPlanComparison) SetFiscalPeriod(val int32) {
+	s.FiscalPeriod = val
+}
+
+// SetCostCenterID sets the value of CostCenterID.
+func (s *CostCenterPlanComparison) SetCostCenterID(val uuid.UUID) {
+	s.CostCenterID = val
+}
+
+// SetCostCenterCode sets the value of CostCenterCode.
+func (s *CostCenterPlanComparison) SetCostCenterCode(val string) {
+	s.CostCenterCode = val
+}
+
+// SetCostCenterName sets the value of CostCenterName.
+func (s *CostCenterPlanComparison) SetCostCenterName(val string) {
+	s.CostCenterName = val
+}
+
+// SetAccountID sets the value of AccountID.
+func (s *CostCenterPlanComparison) SetAccountID(val uuid.UUID) {
+	s.AccountID = val
+}
+
+// SetAccountNumber sets the value of AccountNumber.
+func (s *CostCenterPlanComparison) SetAccountNumber(val string) {
+	s.AccountNumber = val
+}
+
+// SetAccountName sets the value of AccountName.
+func (s *CostCenterPlanComparison) SetAccountName(val string) {
+	s.AccountName = val
+}
+
+// SetAmount sets the value of Amount.
+func (s *CostCenterPlanComparison) SetAmount(val Money) {
+	s.Amount = val
+}
+
+// SetCompareAmount sets the value of CompareAmount.
+func (s *CostCenterPlanComparison) SetCompareAmount(val Money) {
+	s.CompareAmount = val
+}
+
+// SetDifference sets the value of Difference.
+func (s *CostCenterPlanComparison) SetDifference(val Money) {
+	s.Difference = val
+}
+
+// SetDifferencePercent sets the value of DifferencePercent.
+func (s *CostCenterPlanComparison) SetDifferencePercent(val OptDecimal) {
+	s.DifferencePercent = val
+}
+
+// SetMissingIn sets the value of MissingIn.
+func (s *CostCenterPlanComparison) SetMissingIn(val OptString) {
+	s.MissingIn = val
+}
+
+// One page of two planning versions compared by cost center, the first with the totals.
+// Ref: #/components/schemas/CostCenterPlanComparisonPage
+type CostCenterPlanComparisonPage struct {
+	// The rows on this page.
+	Items  []CostCenterPlanComparison `json:"items"`
+	Totals OptPlanComparisonTotals    `json:"totals"`
+	// Opaque cursor for the next page; absent on the last page.
+	NextPageToken OptString `json:"next_page_token"`
+}
+
+// GetItems returns the value of Items.
+func (s *CostCenterPlanComparisonPage) GetItems() []CostCenterPlanComparison {
+	return s.Items
+}
+
+// GetTotals returns the value of Totals.
+func (s *CostCenterPlanComparisonPage) GetTotals() OptPlanComparisonTotals {
+	return s.Totals
+}
+
+// GetNextPageToken returns the value of NextPageToken.
+func (s *CostCenterPlanComparisonPage) GetNextPageToken() OptString {
+	return s.NextPageToken
+}
+
+// SetItems sets the value of Items.
+func (s *CostCenterPlanComparisonPage) SetItems(val []CostCenterPlanComparison) {
+	s.Items = val
+}
+
+// SetTotals sets the value of Totals.
+func (s *CostCenterPlanComparisonPage) SetTotals(val OptPlanComparisonTotals) {
+	s.Totals = val
+}
+
+// SetNextPageToken sets the value of NextPageToken.
+func (s *CostCenterPlanComparisonPage) SetNextPageToken(val OptString) {
+	s.NextPageToken = val
+}
+
+func (*CostCenterPlanComparisonPage) listCostCenterPlanComparisonRes() {}
+
 // A released country pack version (ADR-0048): a country's chart of accounts, tax codes, holidays,
 // number ranges and payment terms, with the legal sources they rest on. Released versions never
 // change.
@@ -42853,9 +43113,14 @@ type CustomerContact struct {
 	ContactedAt time.Time `json:"contacted_at"`
 	// Whom at the customer the collector spoke to; absent when not given.
 	ContactName OptString `json:"contact_name"`
-	// `reached`, `not_reached` or `left_message`. Open enumeration: clients must accept and preserve
-	// values not listed here; values may be added within /v1.
+	// The outcome's code: one of the tenant's contact outcomes when the contact was recorded (T76k), or
+	// `reached`, `not_reached` or `left_message` while it configured none. Open enumeration: clients must
+	// accept and preserve values not listed here; values may be added within /v1.
 	Outcome string `json:"outcome"`
+	// The outcome's name as the configuration gave it when the contact was recorded (T76k); for `reached`,
+	// `not_reached` and `left_message` recorded while the tenant configured no outcomes: `Reached`,
+	// `Not reached`, `Message left`.
+	OutcomeName string `json:"outcome_name"`
 	// What was said or agreed; absent when not given.
 	Note OptString `json:"note"`
 	// The date the customer is to be worked again; absent when none was set.
@@ -42937,6 +43202,11 @@ func (s *CustomerContact) GetContactName() OptString {
 // GetOutcome returns the value of Outcome.
 func (s *CustomerContact) GetOutcome() string {
 	return s.Outcome
+}
+
+// GetOutcomeName returns the value of OutcomeName.
+func (s *CustomerContact) GetOutcomeName() string {
+	return s.OutcomeName
 }
 
 // GetNote returns the value of Note.
@@ -43029,6 +43299,11 @@ func (s *CustomerContact) SetOutcome(val string) {
 	s.Outcome = val
 }
 
+// SetOutcomeName sets the value of OutcomeName.
+func (s *CustomerContact) SetOutcomeName(val string) {
+	s.OutcomeName = val
+}
+
 // SetNote sets the value of Note.
 func (s *CustomerContact) SetNote(val OptString) {
 	s.Note = val
@@ -43055,9 +43330,11 @@ type CustomerContactCreate struct {
 	ContactedAt time.Time `json:"contacted_at"`
 	// Whom at the customer the collector spoke to or wrote to; absent when nobody was reached by name.
 	ContactName OptString `json:"contact_name"`
-	// `reached`: the collector spoke to the customer; `not_reached`: nobody answered; `left_message`: a
-	// message was left. Open enumeration: clients must accept and preserve values not listed here; values
-	// may be added within /v1.
+	// The code of one of the tenant's active contact outcomes (`collections.contact_outcomes` in the
+	// active configuration, `GET /v1/config-versions`; T76k). While it configures none: `reached`, the
+	// collector spoke to the customer; `not_reached`, nobody answered; `left_message`, a message was left.
+	// Open enumeration: clients must accept and preserve values not listed here; values may be added
+	// within /v1.
 	Outcome string `json:"outcome"`
 	// What was said or agreed.
 	Note OptString `json:"note"`
@@ -78395,6 +78672,18 @@ type ListCostCenterPlanActualForbidden Problem
 
 func (*ListCostCenterPlanActualForbidden) listCostCenterPlanActualRes() {}
 
+type ListCostCenterPlanComparisonBadRequest Problem
+
+func (*ListCostCenterPlanComparisonBadRequest) listCostCenterPlanComparisonRes() {}
+
+type ListCostCenterPlanComparisonForbidden Problem
+
+func (*ListCostCenterPlanComparisonForbidden) listCostCenterPlanComparisonRes() {}
+
+type ListCostCenterPlanComparisonUnprocessableEntity Problem
+
+func (*ListCostCenterPlanComparisonUnprocessableEntity) listCostCenterPlanComparisonRes() {}
+
 type ListCostCentersBadRequest Problem
 
 func (*ListCostCentersBadRequest) listCostCentersRes() {}
@@ -79170,6 +79459,18 @@ func (*ListProfitCenterPlanActualBadRequest) listProfitCenterPlanActualRes() {}
 type ListProfitCenterPlanActualForbidden Problem
 
 func (*ListProfitCenterPlanActualForbidden) listProfitCenterPlanActualRes() {}
+
+type ListProfitCenterPlanComparisonBadRequest Problem
+
+func (*ListProfitCenterPlanComparisonBadRequest) listProfitCenterPlanComparisonRes() {}
+
+type ListProfitCenterPlanComparisonForbidden Problem
+
+func (*ListProfitCenterPlanComparisonForbidden) listProfitCenterPlanComparisonRes() {}
+
+type ListProfitCenterPlanComparisonUnprocessableEntity Problem
+
+func (*ListProfitCenterPlanComparisonUnprocessableEntity) listProfitCenterPlanComparisonRes() {}
 
 type ListProfitCentersBadRequest Problem
 
@@ -86453,10 +86754,14 @@ type MetricWatcher struct {
 	// may be added within /v1.
 	Grain     string                 `json:"grain"`
 	Condition MetricWatcherCondition `json:"condition"`
-	// `active`; `removed` for good (`removeMetricWatcher`); `failed` when its metric left the model
-	// (`failure_code`). Open enumeration: clients must accept and preserve values not listed here; values
-	// may be added within /v1.
+	// `active`; `paused` until resumed (`pauseMetricWatcher`, `resumeMetricWatcher`, T96c); `removed` for
+	// good (`removeMetricWatcher`); `failed` when its metric left the model (`failure_code`). Open
+	// enumeration: clients must accept and preserve values not listed here; values may be added within
+	// /v1.
 	Status string `json:"status"`
+	// The instant an active watcher is snoozed until (`snoozeMetricWatcher`, T96c): until then it raises
+	// no alert. Absent when no snooze holds it now, a snooze that has ended included.
+	SnoozedUntil OptDateTime `json:"snoozed_until"`
 	// A failed watcher's reason, a problem code: `analytics.watcher_metric_removed`.
 	FailureCode OptString `json:"failure_code"`
 	// A failed watcher's reason in words.
@@ -86531,6 +86836,11 @@ func (s *MetricWatcher) GetCondition() MetricWatcherCondition {
 // GetStatus returns the value of Status.
 func (s *MetricWatcher) GetStatus() string {
 	return s.Status
+}
+
+// GetSnoozedUntil returns the value of SnoozedUntil.
+func (s *MetricWatcher) GetSnoozedUntil() OptDateTime {
+	return s.SnoozedUntil
 }
 
 // GetFailureCode returns the value of FailureCode.
@@ -86611,6 +86921,11 @@ func (s *MetricWatcher) SetCondition(val MetricWatcherCondition) {
 // SetStatus sets the value of Status.
 func (s *MetricWatcher) SetStatus(val string) {
 	s.Status = val
+}
+
+// SetSnoozedUntil sets the value of SnoozedUntil.
+func (s *MetricWatcher) SetSnoozedUntil(val OptDateTime) {
+	s.SnoozedUntil = val
 }
 
 // SetFailureCode sets the value of FailureCode.
@@ -86804,9 +87119,11 @@ type MetricWatcherEvaluation struct {
 	// Each company and currency with a figure in the period judged, by company and currency.
 	Series []MetricWatcherSeries `json:"series"`
 	Alert  OptMetricAlert        `json:"alert"`
-	// Whether this evaluation raised `alert`; false when it was raised before in the period, or none
-	// holds.
+	// Whether this evaluation raised `alert`; false when it was raised before in the period, none holds,
+	// or the watcher is held.
 	Raised bool `json:"raised"`
+	// Whether the watcher is paused or snoozed now (T96c): its series are judged, and nothing is raised.
+	Held bool `json:"held"`
 }
 
 // GetWatcher returns the value of Watcher.
@@ -86839,6 +87156,11 @@ func (s *MetricWatcherEvaluation) GetRaised() bool {
 	return s.Raised
 }
 
+// GetHeld returns the value of Held.
+func (s *MetricWatcherEvaluation) GetHeld() bool {
+	return s.Held
+}
+
 // SetWatcher sets the value of Watcher.
 func (s *MetricWatcherEvaluation) SetWatcher(val MetricWatcher) {
 	s.Watcher = val
@@ -86867,6 +87189,11 @@ func (s *MetricWatcherEvaluation) SetAlert(val OptMetricAlert) {
 // SetRaised sets the value of Raised.
 func (s *MetricWatcherEvaluation) SetRaised(val bool) {
 	s.Raised = val
+}
+
+// SetHeld sets the value of Held.
+func (s *MetricWatcherEvaluation) SetHeld(val bool) {
+	s.Held = val
 }
 
 // MetricWatcherEvaluationHeaders wraps MetricWatcherEvaluation with response headers.
@@ -87067,6 +87394,23 @@ func (s *MetricWatcherSeries) SetPercent(val OptString) {
 // SetHolds sets the value of Holds.
 func (s *MetricWatcherSeries) SetHolds(val bool) {
 	s.Holds = val
+}
+
+// Until when a watcher is snoozed (T96c).
+// Ref: #/components/schemas/MetricWatcherSnooze
+type MetricWatcherSnooze struct {
+	// The instant the snooze ends, after now; from then on the watcher is evaluated again.
+	Until time.Time `json:"until"`
+}
+
+// GetUntil returns the value of Until.
+func (s *MetricWatcherSnooze) GetUntil() time.Time {
+	return s.Until
+}
+
+// SetUntil sets the value of Until.
+func (s *MetricWatcherSnooze) SetUntil(val time.Time) {
+	s.Until = val
 }
 
 // One reconciliation control for a company code.
@@ -96576,6 +96920,52 @@ func (o OptPhysicalInventoryDifferencePosting) Or(d PhysicalInventoryDifferenceP
 	return d
 }
 
+// NewOptPlanComparisonTotals returns new OptPlanComparisonTotals with value set to v.
+func NewOptPlanComparisonTotals(v PlanComparisonTotals) OptPlanComparisonTotals {
+	return OptPlanComparisonTotals{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptPlanComparisonTotals is optional PlanComparisonTotals.
+type OptPlanComparisonTotals struct {
+	Value PlanComparisonTotals
+	Set   bool
+}
+
+// IsSet returns true if OptPlanComparisonTotals was set.
+func (o OptPlanComparisonTotals) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptPlanComparisonTotals) Reset() {
+	var v PlanComparisonTotals
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptPlanComparisonTotals) SetTo(v PlanComparisonTotals) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptPlanComparisonTotals) Get() (v PlanComparisonTotals, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptPlanComparisonTotals) Or(d PlanComparisonTotals) PlanComparisonTotals {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
 // NewOptProblem returns new OptProblem with value set to v.
 func NewOptProblem(v Problem) OptProblem {
 	return OptProblem{
@@ -102132,6 +102522,68 @@ func (s *PartnerSummary) SetStatus(val string) {
 	s.Status = val
 }
 
+type PauseMetricWatcherBadRequest Problem
+
+func (*PauseMetricWatcherBadRequest) pauseMetricWatcherRes() {}
+
+type PauseMetricWatcherForbidden Problem
+
+func (*PauseMetricWatcherForbidden) pauseMetricWatcherRes() {}
+
+type PauseMetricWatcherNotFound Problem
+
+func (*PauseMetricWatcherNotFound) pauseMetricWatcherRes() {}
+
+// PauseMetricWatcherOKHeaders wraps MetricWatcher with response headers.
+type PauseMetricWatcherOKHeaders struct {
+	ETag               OptString
+	IdempotentReplayed OptBool
+	Response           MetricWatcher
+}
+
+// GetETag returns the value of ETag.
+func (s *PauseMetricWatcherOKHeaders) GetETag() OptString {
+	return s.ETag
+}
+
+// GetIdempotentReplayed returns the value of IdempotentReplayed.
+func (s *PauseMetricWatcherOKHeaders) GetIdempotentReplayed() OptBool {
+	return s.IdempotentReplayed
+}
+
+// GetResponse returns the value of Response.
+func (s *PauseMetricWatcherOKHeaders) GetResponse() MetricWatcher {
+	return s.Response
+}
+
+// SetETag sets the value of ETag.
+func (s *PauseMetricWatcherOKHeaders) SetETag(val OptString) {
+	s.ETag = val
+}
+
+// SetIdempotentReplayed sets the value of IdempotentReplayed.
+func (s *PauseMetricWatcherOKHeaders) SetIdempotentReplayed(val OptBool) {
+	s.IdempotentReplayed = val
+}
+
+// SetResponse sets the value of Response.
+func (s *PauseMetricWatcherOKHeaders) SetResponse(val MetricWatcher) {
+	s.Response = val
+}
+
+func (*PauseMetricWatcherOKHeaders) pauseMetricWatcherRes()  {}
+func (*PauseMetricWatcherOKHeaders) removeMetricWatcherRes() {}
+func (*PauseMetricWatcherOKHeaders) resumeMetricWatcherRes() {}
+func (*PauseMetricWatcherOKHeaders) snoozeMetricWatcherRes() {}
+
+type PauseMetricWatcherPreconditionFailed Problem
+
+func (*PauseMetricWatcherPreconditionFailed) pauseMetricWatcherRes() {}
+
+type PauseMetricWatcherPreconditionRequired Problem
+
+func (*PauseMetricWatcherPreconditionRequired) pauseMetricWatcherRes() {}
+
 type PauseWebhookSubscriptionBadRequest Problem
 
 func (*PauseWebhookSubscriptionBadRequest) pauseWebhookSubscriptionRes() {}
@@ -107651,6 +108103,140 @@ func (s *PlanCategoryPage) SetTotalEstimate(val OptInt64) {
 
 func (*PlanCategoryPage) listPlanCategoriesRes() {}
 
+// An account's lines in two planning versions summed over the rows the filters select (ADR-0050 §8,
+// As built T93b).
+// Ref: #/components/schemas/PlanComparisonAccountTotal
+type PlanComparisonAccountTotal struct {
+	// The account.
+	AccountID uuid.UUID `json:"account_id"`
+	// The account's number.
+	AccountNumber string `json:"account_number"`
+	// The account's name.
+	AccountName string `json:"account_name"`
+	// The first version's lines on the account summed.
+	Amount Money `json:"amount"`
+	// The compared version's lines on the account summed.
+	CompareAmount Money `json:"compare_amount"`
+	// `compare_amount` less `amount`.
+	Difference Money `json:"difference"`
+}
+
+// GetAccountID returns the value of AccountID.
+func (s *PlanComparisonAccountTotal) GetAccountID() uuid.UUID {
+	return s.AccountID
+}
+
+// GetAccountNumber returns the value of AccountNumber.
+func (s *PlanComparisonAccountTotal) GetAccountNumber() string {
+	return s.AccountNumber
+}
+
+// GetAccountName returns the value of AccountName.
+func (s *PlanComparisonAccountTotal) GetAccountName() string {
+	return s.AccountName
+}
+
+// GetAmount returns the value of Amount.
+func (s *PlanComparisonAccountTotal) GetAmount() Money {
+	return s.Amount
+}
+
+// GetCompareAmount returns the value of CompareAmount.
+func (s *PlanComparisonAccountTotal) GetCompareAmount() Money {
+	return s.CompareAmount
+}
+
+// GetDifference returns the value of Difference.
+func (s *PlanComparisonAccountTotal) GetDifference() Money {
+	return s.Difference
+}
+
+// SetAccountID sets the value of AccountID.
+func (s *PlanComparisonAccountTotal) SetAccountID(val uuid.UUID) {
+	s.AccountID = val
+}
+
+// SetAccountNumber sets the value of AccountNumber.
+func (s *PlanComparisonAccountTotal) SetAccountNumber(val string) {
+	s.AccountNumber = val
+}
+
+// SetAccountName sets the value of AccountName.
+func (s *PlanComparisonAccountTotal) SetAccountName(val string) {
+	s.AccountName = val
+}
+
+// SetAmount sets the value of Amount.
+func (s *PlanComparisonAccountTotal) SetAmount(val Money) {
+	s.Amount = val
+}
+
+// SetCompareAmount sets the value of CompareAmount.
+func (s *PlanComparisonAccountTotal) SetCompareAmount(val Money) {
+	s.CompareAmount = val
+}
+
+// SetDifference sets the value of Difference.
+func (s *PlanComparisonAccountTotal) SetDifference(val Money) {
+	s.Difference = val
+}
+
+// Two planning versions' totals (ADR-0050 §8, As built T93b): every row the filters select summed,
+// per account and overall, in the legal entity's local currency. Given on the first page only; absent
+// on later pages, and when the legal entity is not one the caller may act in or a plan category does
+// not exist.
+// Ref: #/components/schemas/PlanComparisonTotals
+type PlanComparisonTotals struct {
+	// The first version's lines summed.
+	Amount Money `json:"amount"`
+	// The compared version's lines summed.
+	CompareAmount Money `json:"compare_amount"`
+	// `compare_amount` less `amount`.
+	Difference Money `json:"difference"`
+	// Per account with a line in either version, in the order of `account_id`.
+	Accounts []PlanComparisonAccountTotal `json:"accounts"`
+}
+
+// GetAmount returns the value of Amount.
+func (s *PlanComparisonTotals) GetAmount() Money {
+	return s.Amount
+}
+
+// GetCompareAmount returns the value of CompareAmount.
+func (s *PlanComparisonTotals) GetCompareAmount() Money {
+	return s.CompareAmount
+}
+
+// GetDifference returns the value of Difference.
+func (s *PlanComparisonTotals) GetDifference() Money {
+	return s.Difference
+}
+
+// GetAccounts returns the value of Accounts.
+func (s *PlanComparisonTotals) GetAccounts() []PlanComparisonAccountTotal {
+	return s.Accounts
+}
+
+// SetAmount sets the value of Amount.
+func (s *PlanComparisonTotals) SetAmount(val Money) {
+	s.Amount = val
+}
+
+// SetCompareAmount sets the value of CompareAmount.
+func (s *PlanComparisonTotals) SetCompareAmount(val Money) {
+	s.CompareAmount = val
+}
+
+// SetDifference sets the value of Difference.
+func (s *PlanComparisonTotals) SetDifference(val Money) {
+	s.Difference = val
+}
+
+// SetAccounts sets the value of Accounts.
+func (s *PlanComparisonTotals) SetAccounts(val []PlanComparisonAccountTotal) {
+	s.Accounts = val
+}
+
 // A plan line (ADR-0050 §8): the amount planned in a category on a cost center or a profit center and
 // an account in a period.
 // Ref: #/components/schemas/PlanLine
@@ -110748,6 +111334,249 @@ func (s *ProfitCenterPlanActualPage) SetNextPageToken(val OptString) {
 }
 
 func (*ProfitCenterPlanActualPage) listProfitCenterPlanActualRes() {}
+
+// A profit center's plan line of an account and period in two planning versions (ADR-0050 §8, As
+// built T93b), in the legal entity's local currency, debit positive.
+// Ref: #/components/schemas/ProfitCenterPlanComparison
+type ProfitCenterPlanComparison struct {
+	// The plan category of the first version.
+	PlanCategoryID uuid.UUID `json:"plan_category_id"`
+	// The plan category of the version compared with it.
+	ComparePlanCategoryID uuid.UUID `json:"compare_plan_category_id"`
+	// The legal entity.
+	LegalEntityID uuid.UUID `json:"legal_entity_id"`
+	// The fiscal year.
+	FiscalYear int32 `json:"fiscal_year"`
+	// The period.
+	FiscalPeriod int32 `json:"fiscal_period"`
+	// The profit center.
+	ProfitCenterID uuid.UUID `json:"profit_center_id"`
+	// The profit center's code.
+	ProfitCenterCode string `json:"profit_center_code"`
+	// The profit center's name.
+	ProfitCenterName string `json:"profit_center_name"`
+	// The account.
+	AccountID uuid.UUID `json:"account_id"`
+	// The account's number.
+	AccountNumber string `json:"account_number"`
+	// The account's name.
+	AccountName string `json:"account_name"`
+	// The first version's line; zero when it has none.
+	Amount Money `json:"amount"`
+	// The compared version's line; zero when it has none.
+	CompareAmount Money `json:"compare_amount"`
+	// `compare_amount` less `amount`.
+	Difference Money `json:"difference"`
+	// The difference in percent of `amount`, two decimals, rounded half away from zero; absent when
+	// `amount` is zero.
+	DifferencePercent OptDecimal `json:"difference_percent"`
+	// The version without a line where only one has it: `plan_category` (the first) or
+	// `compare_plan_category`; absent when both have one. Open enumeration: clients must accept and
+	// preserve values not listed here; values may be added within /v1.
+	MissingIn OptString `json:"missing_in"`
+}
+
+// GetPlanCategoryID returns the value of PlanCategoryID.
+func (s *ProfitCenterPlanComparison) GetPlanCategoryID() uuid.UUID {
+	return s.PlanCategoryID
+}
+
+// GetComparePlanCategoryID returns the value of ComparePlanCategoryID.
+func (s *ProfitCenterPlanComparison) GetComparePlanCategoryID() uuid.UUID {
+	return s.ComparePlanCategoryID
+}
+
+// GetLegalEntityID returns the value of LegalEntityID.
+func (s *ProfitCenterPlanComparison) GetLegalEntityID() uuid.UUID {
+	return s.LegalEntityID
+}
+
+// GetFiscalYear returns the value of FiscalYear.
+func (s *ProfitCenterPlanComparison) GetFiscalYear() int32 {
+	return s.FiscalYear
+}
+
+// GetFiscalPeriod returns the value of FiscalPeriod.
+func (s *ProfitCenterPlanComparison) GetFiscalPeriod() int32 {
+	return s.FiscalPeriod
+}
+
+// GetProfitCenterID returns the value of ProfitCenterID.
+func (s *ProfitCenterPlanComparison) GetProfitCenterID() uuid.UUID {
+	return s.ProfitCenterID
+}
+
+// GetProfitCenterCode returns the value of ProfitCenterCode.
+func (s *ProfitCenterPlanComparison) GetProfitCenterCode() string {
+	return s.ProfitCenterCode
+}
+
+// GetProfitCenterName returns the value of ProfitCenterName.
+func (s *ProfitCenterPlanComparison) GetProfitCenterName() string {
+	return s.ProfitCenterName
+}
+
+// GetAccountID returns the value of AccountID.
+func (s *ProfitCenterPlanComparison) GetAccountID() uuid.UUID {
+	return s.AccountID
+}
+
+// GetAccountNumber returns the value of AccountNumber.
+func (s *ProfitCenterPlanComparison) GetAccountNumber() string {
+	return s.AccountNumber
+}
+
+// GetAccountName returns the value of AccountName.
+func (s *ProfitCenterPlanComparison) GetAccountName() string {
+	return s.AccountName
+}
+
+// GetAmount returns the value of Amount.
+func (s *ProfitCenterPlanComparison) GetAmount() Money {
+	return s.Amount
+}
+
+// GetCompareAmount returns the value of CompareAmount.
+func (s *ProfitCenterPlanComparison) GetCompareAmount() Money {
+	return s.CompareAmount
+}
+
+// GetDifference returns the value of Difference.
+func (s *ProfitCenterPlanComparison) GetDifference() Money {
+	return s.Difference
+}
+
+// GetDifferencePercent returns the value of DifferencePercent.
+func (s *ProfitCenterPlanComparison) GetDifferencePercent() OptDecimal {
+	return s.DifferencePercent
+}
+
+// GetMissingIn returns the value of MissingIn.
+func (s *ProfitCenterPlanComparison) GetMissingIn() OptString {
+	return s.MissingIn
+}
+
+// SetPlanCategoryID sets the value of PlanCategoryID.
+func (s *ProfitCenterPlanComparison) SetPlanCategoryID(val uuid.UUID) {
+	s.PlanCategoryID = val
+}
+
+// SetComparePlanCategoryID sets the value of ComparePlanCategoryID.
+func (s *ProfitCenterPlanComparison) SetComparePlanCategoryID(val uuid.UUID) {
+	s.ComparePlanCategoryID = val
+}
+
+// SetLegalEntityID sets the value of LegalEntityID.
+func (s *ProfitCenterPlanComparison) SetLegalEntityID(val uuid.UUID) {
+	s.LegalEntityID = val
+}
+
+// SetFiscalYear sets the value of FiscalYear.
+func (s *ProfitCenterPlanComparison) SetFiscalYear(val int32) {
+	s.FiscalYear = val
+}
+
+// SetFiscalPeriod sets the value of FiscalPeriod.
+func (s *ProfitCenterPlanComparison) SetFiscalPeriod(val int32) {
+	s.FiscalPeriod = val
+}
+
+// SetProfitCenterID sets the value of ProfitCenterID.
+func (s *ProfitCenterPlanComparison) SetProfitCenterID(val uuid.UUID) {
+	s.ProfitCenterID = val
+}
+
+// SetProfitCenterCode sets the value of ProfitCenterCode.
+func (s *ProfitCenterPlanComparison) SetProfitCenterCode(val string) {
+	s.ProfitCenterCode = val
+}
+
+// SetProfitCenterName sets the value of ProfitCenterName.
+func (s *ProfitCenterPlanComparison) SetProfitCenterName(val string) {
+	s.ProfitCenterName = val
+}
+
+// SetAccountID sets the value of AccountID.
+func (s *ProfitCenterPlanComparison) SetAccountID(val uuid.UUID) {
+	s.AccountID = val
+}
+
+// SetAccountNumber sets the value of AccountNumber.
+func (s *ProfitCenterPlanComparison) SetAccountNumber(val string) {
+	s.AccountNumber = val
+}
+
+// SetAccountName sets the value of AccountName.
+func (s *ProfitCenterPlanComparison) SetAccountName(val string) {
+	s.AccountName = val
+}
+
+// SetAmount sets the value of Amount.
+func (s *ProfitCenterPlanComparison) SetAmount(val Money) {
+	s.Amount = val
+}
+
+// SetCompareAmount sets the value of CompareAmount.
+func (s *ProfitCenterPlanComparison) SetCompareAmount(val Money) {
+	s.CompareAmount = val
+}
+
+// SetDifference sets the value of Difference.
+func (s *ProfitCenterPlanComparison) SetDifference(val Money) {
+	s.Difference = val
+}
+
+// SetDifferencePercent sets the value of DifferencePercent.
+func (s *ProfitCenterPlanComparison) SetDifferencePercent(val OptDecimal) {
+	s.DifferencePercent = val
+}
+
+// SetMissingIn sets the value of MissingIn.
+func (s *ProfitCenterPlanComparison) SetMissingIn(val OptString) {
+	s.MissingIn = val
+}
+
+// One page of two planning versions compared by profit center, the first with the totals.
+// Ref: #/components/schemas/ProfitCenterPlanComparisonPage
+type ProfitCenterPlanComparisonPage struct {
+	// The rows on this page.
+	Items  []ProfitCenterPlanComparison `json:"items"`
+	Totals OptPlanComparisonTotals      `json:"totals"`
+	// Opaque cursor for the next page; absent on the last page.
+	NextPageToken OptString `json:"next_page_token"`
+}
+
+// GetItems returns the value of Items.
+func (s *ProfitCenterPlanComparisonPage) GetItems() []ProfitCenterPlanComparison {
+	return s.Items
+}
+
+// GetTotals returns the value of Totals.
+func (s *ProfitCenterPlanComparisonPage) GetTotals() OptPlanComparisonTotals {
+	return s.Totals
+}
+
+// GetNextPageToken returns the value of NextPageToken.
+func (s *ProfitCenterPlanComparisonPage) GetNextPageToken() OptString {
+	return s.NextPageToken
+}
+
+// SetItems sets the value of Items.
+func (s *ProfitCenterPlanComparisonPage) SetItems(val []ProfitCenterPlanComparison) {
+	s.Items = val
+}
+
+// SetTotals sets the value of Totals.
+func (s *ProfitCenterPlanComparisonPage) SetTotals(val OptPlanComparisonTotals) {
+	s.Totals = val
+}
+
+// SetNextPageToken sets the value of NextPageToken.
+func (s *ProfitCenterPlanComparisonPage) SetNextPageToken(val OptString) {
+	s.NextPageToken = val
+}
+
+func (*ProfitCenterPlanComparisonPage) listProfitCenterPlanComparisonRes() {}
 
 // One page of a legal entity's net revenue by profitability segment (ADR-0075 §6), with the selection
 // and the totals on every page. It has no cost side, and says so.
@@ -116511,45 +117340,6 @@ type RemoveMetricWatcherNotFound Problem
 
 func (*RemoveMetricWatcherNotFound) removeMetricWatcherRes() {}
 
-// RemoveMetricWatcherOKHeaders wraps MetricWatcher with response headers.
-type RemoveMetricWatcherOKHeaders struct {
-	ETag               OptString
-	IdempotentReplayed OptBool
-	Response           MetricWatcher
-}
-
-// GetETag returns the value of ETag.
-func (s *RemoveMetricWatcherOKHeaders) GetETag() OptString {
-	return s.ETag
-}
-
-// GetIdempotentReplayed returns the value of IdempotentReplayed.
-func (s *RemoveMetricWatcherOKHeaders) GetIdempotentReplayed() OptBool {
-	return s.IdempotentReplayed
-}
-
-// GetResponse returns the value of Response.
-func (s *RemoveMetricWatcherOKHeaders) GetResponse() MetricWatcher {
-	return s.Response
-}
-
-// SetETag sets the value of ETag.
-func (s *RemoveMetricWatcherOKHeaders) SetETag(val OptString) {
-	s.ETag = val
-}
-
-// SetIdempotentReplayed sets the value of IdempotentReplayed.
-func (s *RemoveMetricWatcherOKHeaders) SetIdempotentReplayed(val OptBool) {
-	s.IdempotentReplayed = val
-}
-
-// SetResponse sets the value of Response.
-func (s *RemoveMetricWatcherOKHeaders) SetResponse(val MetricWatcher) {
-	s.Response = val
-}
-
-func (*RemoveMetricWatcherOKHeaders) removeMetricWatcherRes() {}
-
 type RemoveMetricWatcherPreconditionFailed Problem
 
 func (*RemoveMetricWatcherPreconditionFailed) removeMetricWatcherRes() {}
@@ -119421,6 +120211,26 @@ func (*ResolveDisputeCasePreconditionRequired) resolveDisputeCaseRes() {}
 type ResolveDisputeCaseUnprocessableEntity Problem
 
 func (*ResolveDisputeCaseUnprocessableEntity) resolveDisputeCaseRes() {}
+
+type ResumeMetricWatcherBadRequest Problem
+
+func (*ResumeMetricWatcherBadRequest) resumeMetricWatcherRes() {}
+
+type ResumeMetricWatcherForbidden Problem
+
+func (*ResumeMetricWatcherForbidden) resumeMetricWatcherRes() {}
+
+type ResumeMetricWatcherNotFound Problem
+
+func (*ResumeMetricWatcherNotFound) resumeMetricWatcherRes() {}
+
+type ResumeMetricWatcherPreconditionFailed Problem
+
+func (*ResumeMetricWatcherPreconditionFailed) resumeMetricWatcherRes() {}
+
+type ResumeMetricWatcherPreconditionRequired Problem
+
+func (*ResumeMetricWatcherPreconditionRequired) resumeMetricWatcherRes() {}
 
 type ResumeWebhookSubscriptionBadRequest Problem
 
@@ -132327,6 +133137,30 @@ type SimulateChangeRequestUnprocessableEntity Problem
 
 func (*SimulateChangeRequestUnprocessableEntity) simulateChangeRequestRes() {}
 
+type SnoozeMetricWatcherBadRequest Problem
+
+func (*SnoozeMetricWatcherBadRequest) snoozeMetricWatcherRes() {}
+
+type SnoozeMetricWatcherForbidden Problem
+
+func (*SnoozeMetricWatcherForbidden) snoozeMetricWatcherRes() {}
+
+type SnoozeMetricWatcherNotFound Problem
+
+func (*SnoozeMetricWatcherNotFound) snoozeMetricWatcherRes() {}
+
+type SnoozeMetricWatcherPreconditionFailed Problem
+
+func (*SnoozeMetricWatcherPreconditionFailed) snoozeMetricWatcherRes() {}
+
+type SnoozeMetricWatcherPreconditionRequired Problem
+
+func (*SnoozeMetricWatcherPreconditionRequired) snoozeMetricWatcherRes() {}
+
+type SnoozeMetricWatcherUnprocessableEntity Problem
+
+func (*SnoozeMetricWatcherUnprocessableEntity) snoozeMetricWatcherRes() {}
+
 // Merged schema.
 // Ref: #/components/schemas/SodRule
 type SodRule struct {
@@ -140842,6 +141676,7 @@ func (*TooManyRequestsHeaders) listControlsRes()                                
 func (*TooManyRequestsHeaders) listCostCenterBalancesRes()                      {}
 func (*TooManyRequestsHeaders) listCostCenterPathsRes()                         {}
 func (*TooManyRequestsHeaders) listCostCenterPlanActualRes()                    {}
+func (*TooManyRequestsHeaders) listCostCenterPlanComparisonRes()                {}
 func (*TooManyRequestsHeaders) listCostCentersRes()                             {}
 func (*TooManyRequestsHeaders) listCountryPacksRes()                            {}
 func (*TooManyRequestsHeaders) listCreditLimitChangesRes()                      {}
@@ -140927,6 +141762,7 @@ func (*TooManyRequestsHeaders) listPrincipalsRes()                              
 func (*TooManyRequestsHeaders) listProfitCenterBalancesRes()                    {}
 func (*TooManyRequestsHeaders) listProfitCenterPathsRes()                       {}
 func (*TooManyRequestsHeaders) listProfitCenterPlanActualRes()                  {}
+func (*TooManyRequestsHeaders) listProfitCenterPlanComparisonRes()              {}
 func (*TooManyRequestsHeaders) listProfitCentersRes()                           {}
 func (*TooManyRequestsHeaders) listPromisesToPayRes()                           {}
 func (*TooManyRequestsHeaders) listPurchaseOrderChangesRes()                    {}
@@ -140991,6 +141827,7 @@ func (*TooManyRequestsHeaders) moveProfitCenterRes()                            
 func (*TooManyRequestsHeaders) openFiscalPeriodRes()                            {}
 func (*TooManyRequestsHeaders) parkFromEntryTemplateRes()                       {}
 func (*TooManyRequestsHeaders) parkJournalEntryRes()                            {}
+func (*TooManyRequestsHeaders) pauseMetricWatcherRes()                          {}
 func (*TooManyRequestsHeaders) pauseWebhookSubscriptionRes()                    {}
 func (*TooManyRequestsHeaders) pickOutboundDeliveryRes()                        {}
 func (*TooManyRequestsHeaders) pingWebhookSubscriptionRes()                     {}
@@ -141063,6 +141900,7 @@ func (*TooManyRequestsHeaders) requestBankAccountEndRes()                       
 func (*TooManyRequestsHeaders) resetIncomingPaymentApplicationRes()             {}
 func (*TooManyRequestsHeaders) resetIncomingPaymentRes()                        {}
 func (*TooManyRequestsHeaders) resolveDisputeCaseRes()                          {}
+func (*TooManyRequestsHeaders) resumeMetricWatcherRes()                         {}
 func (*TooManyRequestsHeaders) resumeWebhookSubscriptionRes()                   {}
 func (*TooManyRequestsHeaders) retireCatalogItemRes()                           {}
 func (*TooManyRequestsHeaders) retireControlRes()                               {}
@@ -141094,6 +141932,7 @@ func (*TooManyRequestsHeaders) settleInternalOrderRes()                         
 func (*TooManyRequestsHeaders) signOffPeriodCloseRes()                          {}
 func (*TooManyRequestsHeaders) signOffYearCloseRes()                            {}
 func (*TooManyRequestsHeaders) simulateChangeRequestRes()                       {}
+func (*TooManyRequestsHeaders) snoozeMetricWatcherRes()                         {}
 func (*TooManyRequestsHeaders) startAgentSessionRes()                           {}
 func (*TooManyRequestsHeaders) startDepreciationRunRes()                        {}
 func (*TooManyRequestsHeaders) startInternalOrderSettlementRunRes()             {}
@@ -141897,6 +142736,7 @@ func (*UnauthorizedHeaders) listControlsRes()                                {}
 func (*UnauthorizedHeaders) listCostCenterBalancesRes()                      {}
 func (*UnauthorizedHeaders) listCostCenterPathsRes()                         {}
 func (*UnauthorizedHeaders) listCostCenterPlanActualRes()                    {}
+func (*UnauthorizedHeaders) listCostCenterPlanComparisonRes()                {}
 func (*UnauthorizedHeaders) listCostCentersRes()                             {}
 func (*UnauthorizedHeaders) listCountryPacksRes()                            {}
 func (*UnauthorizedHeaders) listCreditLimitChangesRes()                      {}
@@ -141982,6 +142822,7 @@ func (*UnauthorizedHeaders) listPrincipalsRes()                              {}
 func (*UnauthorizedHeaders) listProfitCenterBalancesRes()                    {}
 func (*UnauthorizedHeaders) listProfitCenterPathsRes()                       {}
 func (*UnauthorizedHeaders) listProfitCenterPlanActualRes()                  {}
+func (*UnauthorizedHeaders) listProfitCenterPlanComparisonRes()              {}
 func (*UnauthorizedHeaders) listProfitCentersRes()                           {}
 func (*UnauthorizedHeaders) listPromisesToPayRes()                           {}
 func (*UnauthorizedHeaders) listPurchaseOrderChangesRes()                    {}
@@ -142046,6 +142887,7 @@ func (*UnauthorizedHeaders) moveProfitCenterRes()                            {}
 func (*UnauthorizedHeaders) openFiscalPeriodRes()                            {}
 func (*UnauthorizedHeaders) parkFromEntryTemplateRes()                       {}
 func (*UnauthorizedHeaders) parkJournalEntryRes()                            {}
+func (*UnauthorizedHeaders) pauseMetricWatcherRes()                          {}
 func (*UnauthorizedHeaders) pauseWebhookSubscriptionRes()                    {}
 func (*UnauthorizedHeaders) pickOutboundDeliveryRes()                        {}
 func (*UnauthorizedHeaders) pingWebhookSubscriptionRes()                     {}
@@ -142118,6 +142960,7 @@ func (*UnauthorizedHeaders) requestBankAccountEndRes()                       {}
 func (*UnauthorizedHeaders) resetIncomingPaymentApplicationRes()             {}
 func (*UnauthorizedHeaders) resetIncomingPaymentRes()                        {}
 func (*UnauthorizedHeaders) resolveDisputeCaseRes()                          {}
+func (*UnauthorizedHeaders) resumeMetricWatcherRes()                         {}
 func (*UnauthorizedHeaders) resumeWebhookSubscriptionRes()                   {}
 func (*UnauthorizedHeaders) retireCatalogItemRes()                           {}
 func (*UnauthorizedHeaders) retireControlRes()                               {}
@@ -142149,6 +142992,7 @@ func (*UnauthorizedHeaders) settleInternalOrderRes()                         {}
 func (*UnauthorizedHeaders) signOffPeriodCloseRes()                          {}
 func (*UnauthorizedHeaders) signOffYearCloseRes()                            {}
 func (*UnauthorizedHeaders) simulateChangeRequestRes()                       {}
+func (*UnauthorizedHeaders) snoozeMetricWatcherRes()                         {}
 func (*UnauthorizedHeaders) startAgentSessionRes()                           {}
 func (*UnauthorizedHeaders) startDepreciationRunRes()                        {}
 func (*UnauthorizedHeaders) startInternalOrderSettlementRunRes()             {}

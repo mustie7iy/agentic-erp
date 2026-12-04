@@ -10965,9 +10965,10 @@ step_margin() {
 # at 105 percent: a planning version. The copy is one plan batch of FC
 # naming its origin; each amount is scaled and rounded half away from
 # zero; PLAN is unchanged; a second copy into FC is refused unless it says
-# to replace; the cost center plan against actual report reads FC.
+# to replace; the cost center plan against actual report reads FC; a
+# revised budget, REV, is compared with PLAN line by line (T93b).
 step_plan_version() {
-  heading "Step 79 — A planning version: a budget entered for two cost centers and copied into a forecast category at 105 percent, each amount scaled and rounded; the budget unchanged; the plan against actual report reads the forecast"
+  heading "Step 79 — A planning version: a budget entered for two cost centers and copied into a forecast category at 105 percent, each amount scaled and rounded; the budget unchanged; the plan against actual report reads the forecast; a revised budget compared with it line by line"
   local plan fc tag admin sales account month batch
   local lines='[.items[] | "\(.cost_center_id) \(.fiscal_period) \(.amount.amount) \(.amount.currency)"] | sort | join("; ")'
   month=$((10#${TODAY:5:2}))
@@ -11018,7 +11019,40 @@ step_plan_version() {
   center_actuals_analytics "$admin"
   center_node_analytics
   center_plan_analytics "$fc" "$admin" "$sales" "$month"
+  plan_comparison "$plan" "$admin" "$sales" "$account" "$month"
   passed
+}
+
+# plan_comparison PLAN ADMIN SALES ACCOUNT MONTH is T93b (ADR-0050 §8, As
+# built T93b): Carla revises the budget as a version of its own, REV:
+# CC-1100's line changed, a line added for CC-1100 in another month and
+# CC-1300's line left out. The comparison of PLAN with REV shows the three
+# lines with their differences and the side without a line, and the
+# totals; the same category twice is refused.
+plan_comparison() {
+  local plan=$1 admin=$2 sales=$3 account=$4 month=$5 rev other
+  other=$((month == 1 ? 2 : month - 1))
+  say "Carla revises the budget as a version of its own, REV: CC-1100's office expenses raised to 1100.00 CAD, 200.00 CAD"
+  say "added for CC-1100 in period $other, and CC-1300's line left out:"
+  api 201 '"plan category \(.code) \(.name)"' createPlanCategory -body "{\"code\": \"REV\", \"name\": \"Revised budget $YEAR\"}"
+  rev=$(field .id)
+  api 200 '"plan batch \(.batch_key): \(.line_count) lines written"' applyPlanBatch \
+    -body "{\"plan_category_id\": \"$rev\", \"legal_entity_id\": \"$LE\", \"fiscal_year\": $YEAR, \"batch_key\": \"revised-$YEAR\", \"lines\": [
+      {\"cost_center_id\": \"$admin\", \"account_id\": \"$account\", \"fiscal_period\": $month, \"amount\": {\"amount\": \"1100.00\", \"currency\": \"CAD\"}},
+      {\"cost_center_id\": \"$admin\", \"account_id\": \"$account\", \"fiscal_period\": $other, \"amount\": {\"amount\": \"200.00\", \"currency\": \"CAD\"}}]}"
+  say "She compares the two versions line by line (T93b): a row per cost center, account and period of either, each version's"
+  say "amount, the difference (REV less PLAN) and the version without a line where only one has it:"
+  api 200 '(.items[] | "  \(.cost_center_code) \(.account_number) period \(.fiscal_period): PLAN \(.amount.amount), REV \(.compare_amount.amount), difference \(.difference.amount) \(.difference.currency)\(if .missing_in then ", no line in \(.missing_in)" else "" end)"),
+      "  totals: PLAN \(.totals.amount.amount), REV \(.totals.compare_amount.amount), difference \(.totals.difference.amount) \(.totals.difference.currency)"' \
+    listCostCenterPlanComparison -p "plan_category_id=$plan" -p "compare_plan_category_id=$rev" -p "legal_entity_id=$LE" -p "fiscal_year=$YEAR" -p page_size=200
+  expect "the lines compared" "$(field '[.items[] | "\(.cost_center_id) \(.fiscal_period) \(.amount.amount) \(.compare_amount.amount) \(.difference.amount) \(.missing_in // "-")"] | sort | join("; ")')" \
+    "$(printf '%s\n' "$admin $month 1000.00 1100.00 100.00 -" "$admin $other 0.00 200.00 200.00 plan_category" \
+      "$sales $month 333.33 0.00 -333.33 compare_plan_category" | sort | paste -sd';' - | sed 's/;/; /g')"
+  expect "the totals" "$(field '"\(.totals.amount.amount) \(.totals.compare_amount.amount) \(.totals.difference.amount) \(.totals.accounts | length)"')" \
+    "1333.33 1300.00 -33.33 1"
+  say "PLAN compared with itself is refused:"
+  refused 422 controlling.plan_comparison_same_version listCostCenterPlanComparison -p "plan_category_id=$plan" -p "compare_plan_category_id=$plan" \
+    -p "legal_entity_id=$LE" -p "fiscal_year=$YEAR"
 }
 
 # center_actuals_analytics CENTER is T56i1 (ADR-0044 As built T56i1): the
@@ -12449,9 +12483,13 @@ step_metric_forecast() {
 # from the month before judges nothing without spend that month; Carla,
 # the controller, lists the open alerts of her companies and acknowledges
 # Ben's, once; Rita, who reads no supplier invoice, sees no alert on spend.
+# T96c: before the first evaluation Ben pauses the watcher, which is judged
+# and raises nothing, and resumes it, so the evaluation raises the alert;
+# a snooze in the past is refused, one until tomorrow is listed as
+# snoozed, and resuming ends it.
 step_metric_watch() {
-  heading "Step 94 — Metric watchers: spend watched above a value, evaluated as its creator; the alert names the figure and the value, once per month; a deviation needs earlier months; the controller lists and acknowledges the alert"
-  local q year month cur figure cents value watcher alert
+  heading "Step 94 — Metric watchers: spend watched above a value, evaluated as its creator; a paused watcher raises nothing, resumed it does; a snooze in the past refused; the alert names the figure and the value, once per month; a deviation needs earlier months; the controller lists and acknowledges the alert"
+  local q year month cur figure cents value watcher alert tag until version
   as ben
   say "Ben asks the semantic layer for Maple's spend by currency and fiscal month, as step 71 read it by supplier:"
   q="{\"measures\": [\"spend\"], \"by\": [\"currency\", \"fiscal_year\", \"fiscal_month\"], \"companies\": [\"$CC\"]}"
@@ -12470,6 +12508,21 @@ step_metric_watch() {
     -body "{\"name\": \"Spend above $value\", \"metric\": \"spend\", \"company\": \"$CC\", \"grain\": \"month\", \"condition\": {\"kind\": \"above\", \"value\": \"$value\", \"currency\": \"$cur\"}}"
   watcher=$(field .id)
   expect "the watcher" "$(field '"\(.status) \(.version)"')" "active 1"
+  say "He pauses it first (T96c): a paused watcher is judged as before and raises nothing, and nothing is raised for"
+  say "it later either: once it is resumed, the next evaluation judges the latest month then."
+  api 200 '"watcher \(.name): \(.status), version \(.version)"' pauseMetricWatcher -p "id=$watcher" -if-match "$ETAG"
+  expect "paused" "$(field '"\(.status) \(.version)"')" "paused 2"
+  api 200 '"period \(.fiscal_year)/\(.fiscal_period), held \(.held), raised \(.raised)", (.series[] | "  \(.company) \(.currency): \(.figure) against \(.compared_with // "-"), holds \(.holds)")' \
+    evaluateMetricWatcher -p "id=$watcher" -if-match "$ETAG"
+  expect "judged and held" "$(field '"\(.held) \(.raised) \(.alert == null) \([.series[] | select(.holds)] | length)"')" "true false true 1"
+  api 200 '"watcher \(.name): \(.status), version \(.version)"' resumeMetricWatcher -p "id=$watcher" -if-match "$ETAG"
+  expect "resumed" "$(field '"\(.status) \(.version)"')" "active 3"
+  tag=$ETAG
+  say "A snooze ends at an instant after now; one in the past is refused, and the watcher stays as it was:"
+  refused 422 analytics.invalid_watcher snoozeMetricWatcher -p "id=$watcher" -if-match "$tag" -body '{"until": "2020-01-01T00:00:00Z"}'
+  expect "the field refused" "$(field '.errors[0].field')" "until"
+  QUIET=1 api 200 '' getMetricWatcher -p "id=$watcher"
+  expect "the watcher after the refusal" "$(field '"\(.status) \(.version) \(.snoozed_until // "none")"')" "active 3 none"
   say "He evaluates it: the query runs as Ben, the latest month with data is judged, and the condition holds:"
   api 200 '"period \(.fiscal_year)/\(.fiscal_period), raised \(.raised)", (.series[] | "  \(.company) \(.currency): \(.figure) against \(.compared_with // "-"), holds \(.holds)"),
     "  alert \(.alert.watcher_name): \(.alert.findings | map("\(.company) \(.figure) \(.currency) above \(.compared_with)") | join("; "))"' \
@@ -12481,6 +12534,14 @@ step_metric_watch() {
   say "Evaluated again in the same month, it raises no second alert and answers the one raised:"
   api 200 '"raised \(.raised): alert \(.alert.id)"' evaluateMetricWatcher -p "id=$watcher" -if-match "$ETAG"
   expect "the same alert" "$(field '"\(.raised) \(.alert.id)"')" "false $alert"
+  until=$(date -u -d '+1 day' +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || date -u -v+1d +%Y-%m-%dT%H:%M:%SZ)
+  say "He snoozes it until this time tomorrow, $until: it is listed as snoozed, and resuming ends the snooze early:"
+  api 200 '"watcher \(.name): \(.status), snoozed until \(.snoozed_until)"' snoozeMetricWatcher -p "id=$watcher" -if-match "$ETAG" -body "{\"until\": \"$until\"}"
+  QUIET=1 api 200 '' listMetricWatchers -p snoozed=true
+  version=$(field "[.items[] | select(.id == \"$watcher\") | .version] | join(\" \")")
+  expect "listed as snoozed" "$version" "4"
+  api 200 '"watcher \(.name): \(.status), snoozed until \(.snoozed_until // "none")"' resumeMetricWatcher -p "id=$watcher" -if-match "\"$version\""
+  expect "resumed, the snooze ended" "$(field '"\(.status) \(.snoozed_until // "none") \(.version)"')" "active none 5"
   as olive
   say "Olive, who holds the same permissions, does not see Ben's watcher: it is his alone."
   refused 404 request.not_found getMetricWatcher -p "id=$watcher"
@@ -12510,6 +12571,9 @@ step_metric_watch() {
   expect "the watcher's alerts" "$(field '[.items[] | "\(.id) \(.status)"] | join(", ")')" "$alert acknowledged"
   QUIET=1 api 200 '' listAuditEvents -p object_type=analytics.metric_alert -p "object_id=$alert"
   expect "the alert's audit trail" "$(field '[.items[].action] | sort | join(" ")')" "analytics.metric_alert.acknowledge analytics.metric_alert.raise"
+  QUIET=1 api 200 '' listAuditEvents -p object_type=analytics.metric_watcher -p "object_id=$watcher"
+  expect "the watcher's audit trail" "$(field '[.items[].action] | sort | join(" ")')" \
+    "analytics.metric_watcher.create analytics.metric_watcher.pause analytics.metric_watcher.resume analytics.metric_watcher.resume analytics.metric_watcher.snooze"
   as ada
   say "Ada lets Rita read alerts; Rita reads no supplier invoice, so she sees no alert on spend (ADR-0077 §5):"
   grant "$(role cash_reporting)" analytics.alert.read
@@ -14306,9 +14370,10 @@ step_promise_to_pay() {
 # Carla splits the worklist at that key date between Ruth and Alex, each
 # reading their own with collector=me, and removes Alex's again
 # (collectors_and_worklist): the first step whose worklist holds two
-# customers.
+# customers. Then (T76k) Ada configures the tenant's contact outcomes and
+# Ruth records a call with one of them (contact_outcomes).
 step_collection_contacts() {
-  heading "Step 119 — Contacts with customers: a call recorded with whom, the outcome, a note and a resubmission date; the customer off the worklist until that date and back on it then; a later contact without one brings it back; customers assigned to collectors, each reading their own"
+  heading "Step 119 — Contacts with customers: a call recorded with whom, the outcome, a note and a resubmission date; the customer off the worklist until that date and back on it then; a later contact without one brings it back; customers assigned to collectors, each reading their own; contact outcomes from configuration"
   local customer=$LAKESHORE key=$LAKESHORE_PUMP_KEY resubmit row called later
   [ -n "$key" ] || fail "step 118's key date is not there"
   resubmit=$(jq -rn --arg d "$TODAY" '$d | strptime("%Y-%m-%d") | mktime + 135 * 86400 | strftime("%Y-%m-%d")')
@@ -14345,7 +14410,52 @@ step_collection_contacts() {
     listCustomerContacts -p "customer_id=$customer"
   expect "Lakeshore's contacts, the latest first" "$(field '[.items[].outcome] | join(" ")')" "left_message reached"
   collectors_and_worklist "$key"
+  contact_outcomes "$customer" "$key"
   passed
+}
+
+# contact_outcomes CUSTOMER KEY is T76k, part of step 119: Ada configures
+# the tenant's contact outcomes (T76g's three, renamed, and callback;
+# tier 2, Priya approves); Ruth records a call with callback, which the
+# contact and the worklist at KEY show by name, while Lakeshore's earlier
+# contacts keep the names they were recorded with; an outcome the tenant
+# does not have is refused.
+contact_outcomes() {
+  local customer=$1 key=$2 base cr row
+  as ada
+  say "Maple's collectors want to record that a customer asked to be called back (T76k). Ada proposes the tenant's"
+  say "contact outcomes; they post nothing, so the change is tier 2:"
+  QUIET=1 api 200 '' listConfigVersions -p is_active=true
+  base=$(field '.items[0].number')
+  jq "{title: \"Contact outcomes\", rationale: \"What a collector's contact with a customer came to (T76k)\", base_version: $base,
+    proposed: (.items[0].document | .collections.contact_outcomes = [{code: \"reached\", name: \"Spoke to the customer\"},
+      {code: \"not_reached\", name: \"Nobody answered\"}, {code: \"left_message\", name: \"Message left\"},
+      {code: \"callback\", name: \"Call back requested\"}])}" "$WORK/last.json" >"$WORK/contact_outcomes.json"
+  api 201 '"change request \(.number), \(.status): \(.title)"' createChangeRequest -body @contact_outcomes.json
+  cr=$(field .id)
+  api 200 '"\(.status), tier \(.tier): \([.items[].path] | join(", "))"' submitChangeRequest -p "id=$cr" -if-match "$ETAG"
+  expect "the change's tier" "$(field .tier)" 2
+  approve priya "$(field .workflow_request_id)" "Contact outcomes, as collections asked"
+  as ada
+  QUIET=1 api 200 '' getChangeRequest -p "id=$cr"
+  api 200 '"\(.status): configuration version \(.activated_version)"' activateChangeRequest -p "id=$cr" -if-match "$ETAG"
+  expect "status after activation" "$(field .status)" active
+  as ruth
+  say "Lakeshore's clerk asks Ruth to call back after the payment run; she records the call with callback:"
+  api 201 '"contact with \(.customer_number) at \(.contacted_at): \(.outcome) (\(.outcome_name))"' createCustomerContact \
+    -body "{\"legal_entity_id\": \"$LE\", \"customer_id\": \"$customer\", \"contacted_at\": \"$(jq -rn 'now - 5 | todate')\", \"outcome\": \"callback\"}"
+  expect "the contact's outcome" "$(field '"\(.outcome) \(.outcome_name)"')" "callback Call back requested"
+  say "The worklist shows Lakeshore's last contact by name; its earlier contacts keep the names they were recorded with:"
+  QUIET=1 api 200 '' getCollectionWorklist -p "legal_entity_id=$LE" -p "key_date=$key" -p page_size=100
+  row=$(field ".items[] | select(.customer_id == \"$customer\")")
+  [ -n "$row" ] || fail "Lakeshore is not on the worklist at $key"
+  expect "Lakeshore's last contact" "$(jq -r '"\(.last_contact_outcome) \(.last_contact_outcome_name)"' <<<"$row")" "callback Call back requested"
+  api 200 '.items[] | "  \(.contacted_at) \(.outcome): \(.outcome_name)"' listCustomerContacts -p "customer_id=$customer"
+  expect "Lakeshore's contacts by name, the latest first" "$(field '[.items[].outcome_name] | join(", ")')" \
+    "Call back requested, Message left, Reached"
+  say "An outcome the tenant does not have is refused:"
+  refused 422 collections.unknown_outcome createCustomerContact \
+    -body "{\"legal_entity_id\": \"$LE\", \"customer_id\": \"$customer\", \"contacted_at\": \"$(jq -rn 'now - 5 | todate')\", \"outcome\": \"emailed\"}"
 }
 
 # step_sales_order_change is T78d (ADR-0067, As built T78d): Ruth sets

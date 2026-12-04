@@ -2284,19 +2284,24 @@ func (UnimplementedHandler) CreateCreditMemoRequest(ctx context.Context, req *Cr
 //
 // Records a collector's contact with a customer of a company (ADR-0065 As built, T76g): when it was
 // (`contacted_at`, not after now: 422 `collections.invalid_contact_time`), whom at the customer the
-// collector spoke to (`contact_name`, optional), its `outcome` (an open enumeration: 422
-// `collections.unknown_outcome` for a value the server does not know) and a `note`, and optionally a
+// collector spoke to (`contact_name`, optional), its `outcome` and a `note`, and optionally a
 // `resubmission_date`, after the company's today in its time zone and at most 2100-12-31 (422
 // `collections.invalid_resubmission_date`). The company is one the caller may act in (422
 // `request.reference_not_found` naming `legal_entity_id`), the customer a business partner of the
 // tenant (422 `request.reference_not_found` naming `customer_id`). Texts of white space alone are
-// refused (422 `request.validation_failed`). A customer's last contact is its latest by
-// `contacted_at`: while that contact's resubmission date is after a worklist's key date, the customer
-// is not on that worklist (`getCollectionWorklist`), so it reappears on its resubmission date; a later
-// contact without a resubmission date brings it back at once. A contact is a record of what happened:
-// it is not changed; a correction is a later contact. Recording one posts nothing and sends nothing.
-// Audited. A retry with the same `Idempotency-Key` answers the contact recorded. Human-only
-// (`x-agent: false`).
+// refused (422 `request.validation_failed`). The outcome is one of the tenant's contact outcomes
+// (T76k): those of the active configuration's `collections.contact_outcomes`
+// (`GET /v1/config-versions`), changed by a governed change request, or, while it configures none,
+// `reached`, `not_reached` and `left_message`; another value is 422 `collections.unknown_outcome` and
+// a configured outcome retired (`active: false`) 422 `collections.outcome_retired`, each naming
+// `outcome`. The contact keeps the outcome's code and its name (`outcome_name`) as they are when it is
+// recorded, so a later change of the configuration changes no contact recorded before. A customer's
+// last contact is its latest by `contacted_at`: while that contact's resubmission date is after a
+// worklist's key date, the customer is not on that worklist (`getCollectionWorklist`), so it reappears
+// on its resubmission date; a later contact without a resubmission date brings it back at once. A
+// contact is a record of what happened: it is not changed; a correction is a later contact. Recording
+// one posts nothing and sends nothing. Audited. A retry with the same `Idempotency-Key` answers the
+// contact recorded. Human-only (`x-agent: false`).
 //
 // POST /v1/customer-contacts
 func (UnimplementedHandler) CreateCustomerContact(ctx context.Context, req *CustomerContactCreate, params CreateCustomerContactParams) (r CreateCustomerContactRes, _ error) {
@@ -4502,7 +4507,7 @@ func (UnimplementedHandler) EnterPhysicalInventoryCount(ctx context.Context, req
 
 // EvaluateMetricWatcher implements evaluateMetricWatcher operation.
 //
-// Evaluates one of the caller's active watchers now, at the version read (`If-Match`), as
+// Evaluates one of the caller's active or paused watchers now, at the version read (`If-Match`), as
 // `runAnalyticsQuery` answers the caller (ADR-0077 §2): the metric by company, by currency where the
 // metric has it, and by fiscal year and month (or year), under the watcher's filters, over its company
 // or the caller's companies, so it needs the permissions that query needs (403 as it is). Each company
@@ -4514,8 +4519,11 @@ func (UnimplementedHandler) EnterPhysicalInventoryCount(ctx context.Context, req
 // holds, an audit record and MetricAlertRaised; evaluating again in the same period raises none and
 // answers the alert raised (`raised` false). A metric the model no longer has fails the watcher
 // (`failed`, `analytics.watcher_metric_removed`, with an audit record), answered 200 with no alert; a
-// watcher removed or failed is 409 `analytics.watcher_inactive`. An answer of more than 500 rows is
-// 422 `analytics.watcher_too_many_series`. Human-only (`x-agent: false`).
+// watcher removed or failed is 409 `analytics.watcher_inactive`. A watcher paused, or snoozed until a
+// later instant than now (T96c), is judged as above but raises nothing (`held` true, `raised` false;
+// `alert` is the period's alert raised before, if any): nothing is raised for it later either, the
+// next evaluation after it is resumed or its snooze ends judging the latest period then. An answer of
+// more than 500 rows is 422 `analytics.watcher_too_many_series`. Human-only (`x-agent: false`).
 //
 // POST /v1/metric-watchers/{id}:evaluate
 func (UnimplementedHandler) EvaluateMetricWatcher(ctx context.Context, params EvaluateMetricWatcherParams) (r EvaluateMetricWatcherRes, _ error) {
@@ -8471,6 +8479,31 @@ func (UnimplementedHandler) ListCostCenterPlanActual(ctx context.Context, params
 	return r, ht.ErrNotImplemented
 }
 
+// ListCostCenterPlanComparison implements listCostCenterPlanComparison operation.
+//
+// Two planning versions of one legal entity and fiscal year compared line by line (ADR-0050 §8, As
+// built T93b): a version is a plan category's current plan of the legal entity and year, so the
+// request names two plan categories, `plan_category_id` and `compare_plan_category_id`, and one legal
+// entity and fiscal year, and both versions are in the legal entity's local currency, debit positive.
+// One row per cost center, account and period with a current cost center plan line in either version:
+// its amount in each (`amount`, `compare_amount`; zero where the version has no line), the difference
+// (`compare_amount` less `amount`), the difference in percent of `amount` (two decimals, rounded half
+// away from zero; absent when `amount` is zero), as plan against actual gives its variance, and
+// `missing_in`, which version has no line where only one has (`plan_category` or
+// `compare_plan_category`; absent when both have one, of whatever amount). The first page (no
+// `page_token`) also gives `totals`: per account and overall, each version's amount and the
+// difference, of every row the filters select, not only the page's, read with its rows as of one
+// database state (`x-snapshot`). Rows are in the order of `cost_center_id`, `account_id`, then
+// `fiscal_period`. The same category twice is refused (422 `controlling.plan_comparison_same_version`
+// naming `compare_plan_category_id`). A legal entity the caller cannot act in, or a plan category that
+// does not exist, has no rows and no totals. A locked category is read as an open one. Only plan
+// figures are read, so `controlling.plan.read` is the only permission.
+//
+// GET /v1/cost-center-plan-comparison
+func (UnimplementedHandler) ListCostCenterPlanComparison(ctx context.Context, params ListCostCenterPlanComparisonParams) (r ListCostCenterPlanComparisonRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
 // ListCostCenters implements listCostCenters operation.
 //
 // Cost centers of the legal entities the caller may act in, with their active periods. Sortable by:
@@ -9332,7 +9365,8 @@ func (UnimplementedHandler) ListMetricAlerts(ctx context.Context, params ListMet
 // ListMetricWatchers implements listMetricWatchers operation.
 //
 // The caller's own metric watchers (ADR-0077 §1, T96a), each as `getMetricWatcher` gives it; another
-// person's are never listed. Filtered by status and by metric. Sortable by: `name` (default).
+// person's are never listed. Filtered by status (`paused` since T96c), by metric and by whether a
+// snooze holds the watcher now (`snoozed`, T96c). Sortable by: `name` (default).
 //
 // GET /v1/metric-watchers
 func (UnimplementedHandler) ListMetricWatchers(ctx context.Context, params ListMetricWatchersParams) (r ListMetricWatchersRes, _ error) {
@@ -9641,6 +9675,31 @@ func (UnimplementedHandler) ListProfitCenterPaths(ctx context.Context, params Li
 //
 // GET /v1/profit-center-plan-actual
 func (UnimplementedHandler) ListProfitCenterPlanActual(ctx context.Context, params ListProfitCenterPlanActualParams) (r ListProfitCenterPlanActualRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// ListProfitCenterPlanComparison implements listProfitCenterPlanComparison operation.
+//
+// Two planning versions of one legal entity and fiscal year compared line by line (ADR-0050 §8, As
+// built T93b): a version is a plan category's current plan of the legal entity and year, so the
+// request names two plan categories, `plan_category_id` and `compare_plan_category_id`, and one legal
+// entity and fiscal year, and both versions are in the legal entity's local currency, debit positive.
+// One row per profit center, account and period with a current profit center plan line in either
+// version: its amount in each (`amount`, `compare_amount`; zero where the version has no line), the
+// difference (`compare_amount` less `amount`), the difference in percent of `amount` (two decimals,
+// rounded half away from zero; absent when `amount` is zero), as plan against actual gives its
+// variance, and `missing_in`, which version has no line where only one has (`plan_category` or
+// `compare_plan_category`; absent when both have one, of whatever amount). The first page (no
+// `page_token`) also gives `totals`: per account and overall, each version's amount and the
+// difference, of every row the filters select, not only the page's, read with its rows as of one
+// database state (`x-snapshot`). Rows are in the order of `profit_center_id`, `account_id`, then
+// `fiscal_period`. The same category twice is refused (422 `controlling.plan_comparison_same_version`
+// naming `compare_plan_category_id`). A legal entity the caller cannot act in, or a plan category that
+// does not exist, has no rows and no totals. A locked category is read as an open one. Only plan
+// figures are read, so `controlling.plan.read` is the only permission.
+//
+// GET /v1/profit-center-plan-comparison
+func (UnimplementedHandler) ListProfitCenterPlanComparison(ctx context.Context, params ListProfitCenterPlanComparisonParams) (r ListProfitCenterPlanComparisonRes, _ error) {
 	return r, ht.ErrNotImplemented
 }
 
@@ -10566,6 +10625,20 @@ func (UnimplementedHandler) ParkFromEntryTemplate(ctx context.Context, req *Entr
 //
 // POST /v1/parked-journal-entries
 func (UnimplementedHandler) ParkJournalEntry(ctx context.Context, req *JournalEntryCreate, params ParkJournalEntryParams) (r ParkJournalEntryRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// PauseMetricWatcher implements pauseMetricWatcher operation.
+//
+// Pauses one of the caller's active watchers (ADR-0077 As built, T96c), at the version read
+// (`If-Match`): it is `paused` until `resumeMetricWatcher`, ending any snooze. A paused watcher is not
+// evaluated after a refresh of the analytical store, and an evaluation through `evaluateMetricWatcher`
+// raises no alert; its open alerts stay as they are. A watcher already paused is 409
+// `analytics.watcher_paused`; one removed or failed is 409 `analytics.watcher_inactive`. An audit
+// record is written with it. Human-only (`x-agent: false`).
+//
+// POST /v1/metric-watchers/{id}:pause
+func (UnimplementedHandler) PauseMetricWatcher(ctx context.Context, params PauseMetricWatcherParams) (r PauseMetricWatcherRes, _ error) {
 	return r, ht.ErrNotImplemented
 }
 
@@ -11988,10 +12061,10 @@ func (UnimplementedHandler) RemoveHierarchyNode(ctx context.Context, req *Hierar
 
 // RemoveMetricWatcher implements removeMetricWatcher operation.
 //
-// Removes one of the caller's active watchers for good (status `removed`), at the version read
-// (`If-Match`). Nothing is deleted (04 §4.3): the watcher and its alerts are kept, and it is
-// evaluated no more. A watcher already removed, or failed, is 409 `analytics.watcher_inactive`. An
-// audit record is written with it. Human-only (`x-agent: false`).
+// Removes one of the caller's active or paused watchers for good (status `removed`, ending any
+// snooze), at the version read (`If-Match`). Nothing is deleted (04 §4.3): the watcher and its alerts
+// are kept, and it is evaluated no more. A watcher already removed, or failed, is 409
+// `analytics.watcher_inactive`. An audit record is written with it. Human-only (`x-agent: false`).
 //
 // POST /v1/metric-watchers/{id}:remove
 func (UnimplementedHandler) RemoveMetricWatcher(ctx context.Context, params RemoveMetricWatcherParams) (r RemoveMetricWatcherRes, _ error) {
@@ -12219,6 +12292,20 @@ func (UnimplementedHandler) ResetIncomingPaymentApplication(ctx context.Context,
 //
 // POST /v1/dispute-cases/{id}:resolve
 func (UnimplementedHandler) ResolveDisputeCase(ctx context.Context, req *DisputeCaseResolve, params ResolveDisputeCaseParams) (r ResolveDisputeCaseRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// ResumeMetricWatcher implements resumeMetricWatcher operation.
+//
+// Resumes one of the caller's paused or snoozed watchers (ADR-0077 As built, T96c), at the version
+// read (`If-Match`): it is `active` with no snooze, evaluated again after each refresh of the
+// analytical store. Nothing is raised for the evaluations it missed: the next evaluation judges the
+// latest period then. A watcher neither paused nor snoozed now is 409 `analytics.watcher_not_held`;
+// one removed or failed is 409 `analytics.watcher_inactive`. An audit record is written with it.
+// Human-only (`x-agent: false`).
+//
+// POST /v1/metric-watchers/{id}:resume
+func (UnimplementedHandler) ResumeMetricWatcher(ctx context.Context, params ResumeMetricWatcherParams) (r ResumeMetricWatcherRes, _ error) {
 	return r, ht.ErrNotImplemented
 }
 
@@ -13126,6 +13213,21 @@ func (UnimplementedHandler) SignOffYearClose(ctx context.Context, req OptPeriodC
 //
 // POST /v1/change-requests/{id}:simulate
 func (UnimplementedHandler) SimulateChangeRequest(ctx context.Context, params SimulateChangeRequestParams) (r SimulateChangeRequestRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// SnoozeMetricWatcher implements snoozeMetricWatcher operation.
+//
+// Snoozes one of the caller's active watchers until an instant (ADR-0077 As built, T96c), at the
+// version read (`If-Match`), replacing an earlier snooze. Until then it is not evaluated after a
+// refresh of the analytical store, and an evaluation through `evaluateMetricWatcher` raises no alert;
+// from then on it is evaluated again with no action, and `snoozed_until` is no longer shown. Its open
+// alerts stay as they are. An instant not after now is 422 `analytics.invalid_watcher` naming `until`;
+// a paused watcher is 409 `analytics.watcher_paused` (resume it first); one removed or failed is 409
+// `analytics.watcher_inactive`. An audit record is written with it. Human-only (`x-agent: false`).
+//
+// POST /v1/metric-watchers/{id}:snooze
+func (UnimplementedHandler) SnoozeMetricWatcher(ctx context.Context, req *MetricWatcherSnooze, params SnoozeMetricWatcherParams) (r SnoozeMetricWatcherRes, _ error) {
 	return r, ht.ErrNotImplemented
 }
 

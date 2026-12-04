@@ -94,24 +94,28 @@ func alertOf(ctx context.Context, tx pgx.Tx, watcher uuid.UUID, at period) (*Ale
 	return &a, nil
 }
 
-// Evaluation is what evaluating a watcher found: the watcher after it,
-// the period judged (nil when the answer had no figure or the watcher
-// failed), each series' figure, and the alert of the period, raised now or
-// before.
+// Evaluation is what evaluating a watcher found at Now: the watcher after
+// it, the period judged (nil when the answer had no figure or the watcher
+// failed), each series' figure, the alert of the period, raised now or
+// before, and whether the watcher was held (paused or snoozed, T96c), so
+// raised nothing.
 type Evaluation struct {
 	Watcher Watcher
+	Now     time.Time
 	At      *period
 	Series  []Judged
 	Alert   *Alert
 	Raised  bool
+	Held    bool
 }
 
-// Evaluate evaluates one of the caller's active watchers at the caller's
-// version of it (ADR-0077 §2, §3), as the caller: a metric the model no
-// longer has fails the watcher; otherwise its query is answered as the
-// caller's would be, and a condition holding in a series raises the
-// period's alert once. The watcher is locked meanwhile, so two
-// evaluations of it run one after the other.
+// Evaluate evaluates one of the caller's active or paused watchers at the
+// caller's version of it (ADR-0077 §2, §3), as the caller: a metric the
+// model no longer has fails the watcher; otherwise its query is answered
+// as the caller's would be, and a condition holding in a series raises the
+// period's alert once, unless the watcher is held (T96c). The watcher is
+// locked meanwhile, so two evaluations of it, or an evaluation and a
+// pause, run one after the other.
 func (e *Endpoints) Evaluate(ctx context.Context, id uuid.UUID, ifMatch func(int32) error) (Evaluation, error) {
 	tx, p, err := reqctx.Request(ctx)
 	if err != nil {
@@ -124,15 +128,18 @@ func (e *Endpoints) Evaluate(ctx context.Context, id uuid.UUID, ifMatch func(int
 	if err := ifMatch(w.Version); err != nil {
 		return Evaluation{}, err
 	}
-	if w.Status != Active {
+	if !w.open() {
 		return Evaluation{}, errInactive(w)
 	}
 	return e.evaluate(ctx, tx, p, w)
 }
 
-// evaluate evaluates a locked active watcher as the caller p, its
-// creator, in the request's transaction.
+// evaluate evaluates a locked open watcher as the caller p, its creator,
+// in the request's transaction. A held watcher's series are judged, and
+// nothing is raised: the period's alert raised before, if any, is
+// answered.
 func (e *Endpoints) evaluate(ctx context.Context, tx pgx.Tx, p reqctx.Principal, w Watcher) (Evaluation, error) {
+	now := clock.Now(e.Now)
 	m, err := e.Queries.ActiveModel(ctx)
 	if err != nil {
 		return Evaluation{}, err
@@ -140,13 +147,13 @@ func (e *Endpoints) evaluate(ctx context.Context, tx pgx.Tx, p reqctx.Principal,
 	if m.Metric(w.Metric) == nil {
 		failed, err := setStatus(ctx, tx, p, w, Failed, "analytics.watcher_metric_removed",
 			"The semantic model no longer has the metric "+w.Metric+"; the watcher is not evaluated again.")
-		return Evaluation{Watcher: failed, Series: []Judged{}}, err
+		return Evaluation{Watcher: failed, Now: now, Series: []Judged{}}, err
 	}
 	var companies []string
 	if w.Company != "" {
 		companies = []string{w.Company}
 	}
-	res, err := e.Queries.Answer(ctx, m, w.query(m, clock.Now(e.Now).Year()), companies)
+	res, err := e.Queries.Answer(ctx, m, w.query(m, now.Year()), companies)
 	if err != nil {
 		return Evaluation{}, fmt.Errorf("analytics: evaluate metric watcher %s: %w", w.ID, err)
 	}
@@ -156,10 +163,15 @@ func (e *Endpoints) evaluate(ctx context.Context, tx pgx.Tx, p reqctx.Principal,
 	}
 	f := w.figuresOf(res)
 	at, ok := f.latest()
+	held := w.held(now)
 	if !ok {
-		return Evaluation{Watcher: w, Series: []Judged{}}, nil
+		return Evaluation{Watcher: w, Now: now, Series: []Judged{}, Held: held}, nil
 	}
-	ev := Evaluation{Watcher: w, At: &at, Series: w.judge(f, at)}
+	ev := Evaluation{Watcher: w, Now: now, At: &at, Series: w.judge(f, at), Held: held}
+	if held {
+		ev.Alert, err = alertOf(ctx, tx, w.ID, at)
+		return ev, err
+	}
 	ev.Alert, ev.Raised, err = raise(ctx, tx, p, w, at, ev.Series, readPermissions(m, w))
 	return ev, err
 }

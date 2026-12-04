@@ -89,6 +89,10 @@ type Config struct {
 	// (ADR-0067 As built T78f): the reasons for rejecting an item's
 	// undelivered rest. None: no item's rest is rejected.
 	Sales Sales `yaml:"sales,omitempty" json:"sales,omitzero"`
+	// Collections is how the tenant's collectors record their work
+	// (ADR-0065 As built T76k): the outcomes of a contact with a customer.
+	// None: the outcomes T76g fixed.
+	Collections Collections `yaml:"collections,omitempty" json:"collections,omitzero"`
 }
 
 // Calendar is a company's weekend and holidays, each date once.
