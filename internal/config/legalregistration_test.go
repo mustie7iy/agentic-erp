@@ -51,6 +51,9 @@ func TestLegalRegistrationValidation(t *testing.T) {
 		{"a passport without its country", func(*LegalRegistration) *LegalRegistration {
 			return &LegalRegistration{Type: LegalPassport, Identifier: "N1234567", PassportCountry: "india"}
 		}, []string{"passport_country"}},
+		{"a passport's country not in ISO 3166-1", func(*LegalRegistration) *LegalRegistration {
+			return &LegalRegistration{Type: LegalPassport, Identifier: "N1234567", PassportCountry: "UK"}
+		}, []string{"passport_country"}},
 		{"an issuing country on a licence", func(r *LegalRegistration) *LegalRegistration { r.PassportCountry = "AE"; return r }, []string{"passport_country"}},
 	} {
 		t.Run(c.name, func(t *testing.T) {

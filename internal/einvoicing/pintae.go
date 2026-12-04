@@ -56,6 +56,7 @@ type Document struct {
 	Kind            string
 	TypeCode        string     // IBT-003
 	Number          string     // IBT-001
+	UUID            string     // BTAE-07, the document's unique identifier
 	IssueDate       time.Time  // IBT-002
 	DueDate         *time.Time // IBT-009, an invoice's
 	Currency        string     // IBT-005
@@ -68,23 +69,41 @@ type Document struct {
 	OrderReference  string     // IBT-013, a received document's purchase order
 	Reason          *Reason    // BTAE-03, a credit note's
 	Seller, Buyer   Party
-	Delivery        *Address // IBG-15, the deliver-to address (IBT-075 to IBT-080); nil for none
-	PaymentMeans    string   // IBT-081
+	Delivery        *Address  // IBG-15, the deliver-to address (IBT-075 to IBT-080); nil for none
+	PaymentMeans    string    // IBT-081
+	PaymentAccount  string    // IBT-084, the account a credit transfer pays into
+	Exchange        *Exchange // BTAE-04 with its currencies, a document not in AED's; nil for none
 	Lines           []Line
 	Subtotals       []Subtotal   // IBG-23
 	Tax             money.Minor  // IBT-110
 	AccountingTax   *money.Minor // IBT-111, in AccountingCurrency
 	// AccountingCurrency is the currency IBT-111 is stated in, "" without it.
 	AccountingCurrency string
-	LineTotal          money.Minor // IBT-106
-	TaxExclusive       money.Minor // IBT-109
-	TaxInclusive       money.Minor // IBT-112
-	Payable            money.Minor // IBT-115
-	Exponent           int
+	// AccountingTotal is the total with VAT in AED (BTAE-20) of a document
+	// not in AED, in minor units of AED; nil when not stated.
+	AccountingTotal *money.Minor
+	LineTotal       money.Minor // IBT-106
+	TaxExclusive    money.Minor // IBT-109
+	TaxInclusive    money.Minor // IBT-112
+	Payable         money.Minor // IBT-115
+	Exponent        int
 }
 
 // Reason is a credit note's reason (BTAE-03): its code and its words.
 type Reason struct{ Code, Text string }
+
+// Exchange is the currency exchange rate of a document not in AED
+// (BTAE-04, cac:TaxExchangeRate): from the document's currency (Source,
+// IBR-153-AE) to the tax accounting currency (Target), at Rate, a decimal
+// of at most six places (IBR-002-AE).
+type Exchange struct{ Source, Target, Rate string }
+
+// CreditReasons are PINT AE's credit note reason codes (BTAE-03; IBR-001-AE
+// of PINT AE Billing 1.0.4, PDK 1.4.4, read 3 Dec 2026): Federal Decree-Law
+// No. 8 of 2017, Art. 61(1) clauses a-e (the supply cancelled, its tax
+// treatment changed, its consideration altered, goods returned, tax charged
+// in error) and a volume discount.
+var CreditReasons = []string{"DL8.61.1.A", "DL8.61.1.B", "DL8.61.1.C", "DL8.61.1.D", "DL8.61.1.E", ReasonVolumeDiscount}
 
 // ReasonVolumeDiscount is the credit note reason of a volume discount
 // (BTAE-03 VD), the one reason a tax credit note may name no preceding
@@ -159,6 +178,12 @@ type Line struct {
 	Name, Description string
 	Category, Percent string
 	ExemptionCode     string // IBT-186
+	// BaseQuantity and BaseUnit are the quantity the price is for (IBT-149,
+	// IBT-150), GrossPrice the price before the price discount (IBT-148;
+	// nil when not stated) and PriceDiscount that discount (IBT-147).
+	BaseQuantity, BaseUnit string
+	GrossPrice             *money.Minor
+	PriceDiscount          money.Minor
 	// AccountingTax is the line's VAT in AED (BTAE-08) and
 	// AccountingAmount its amount with VAT in AED (BTAE-10), both of
 	// IBG-39 and in minor units of AED (accountingCurrency) whatever the

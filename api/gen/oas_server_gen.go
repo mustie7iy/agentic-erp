@@ -2864,15 +2864,25 @@ type Handler interface {
 	// export (the other special cases are not rendered). A document of exempt and out-of-scope lines only
 	// is a commercial invoice 480 or credit note 81 (IBR-151-AE), which names the buyer's legal
 	// registration identifier (IBT-047, IBR-136-AE) the ERP does not hold, so it is kept invalid
-	// (`einvoicing.pint_ae.not_rendered`, IBT-047). Mandatory terms the ERP does not render yet keep a
-	// document invalid, named in its problems (`einvoicing.pint_ae.not_rendered`): each line's VAT and
-	// amount in AED on a document not in AED (BTAE-08, BTAE-10). An exempt line without a PINT AE
-	// exemption reason code (`einvoicing.pint_ae.exemption_reason`), a type code that does not fit the
-	// lines (`einvoicing.pint_ae.type_categories`, IBR-151-AE, IBR-122-AE; a guard of the check, the
-	// render choosing the type code from the lines) and a reverse-charge (AE) line, whose type of goods
-	// (BTAE-09) and item identifier (IBT-157) the ERP does not hold (`einvoicing.pint_ae.reverse_charge`),
-	// keep it invalid too (ADR-0061 As built V029). Before anything is kept the document is checked
-	// against the mandatory fields (`problems`): one that fails any is recorded `invalid`, its problems
+	// (`einvoicing.pint_ae.not_rendered`, IBT-047). Mandatory terms the ERP does not hold keep a document
+	// invalid, named in its problems: each line's VAT and amount in AED on a document not in AED whose
+	// posting's local amounts are not known (BTAE-08, BTAE-10; `einvoicing.pint_ae.line_aed`,
+	// `einvoicing.pint_ae.not_rendered` before A001). An exempt line without a PINT AE exemption reason
+	// code (`einvoicing.pint_ae.exemption_reason`), a type code that does not fit the lines
+	// (`einvoicing.pint_ae.type_categories`, IBR-151-AE, IBR-122-AE; a guard of the check, the render
+	// choosing the type code from the lines) and a reverse-charge (AE) line, whose type of goods (BTAE-09)
+	// and item identifier (IBT-157) the ERP does not hold (`einvoicing.pint_ae.reverse_charge`), keep it
+	// invalid too (ADR-0061 As built V029). The document also carries its unique identifier (BTAE-07, the
+	// customer document's id), the main house bank's IBAN its customer pays into (IBT-084), each line's
+	// price per base quantity of one with its gross price (IBT-148, IBT-149) and its VAT and amount in AED
+	// under `cac:ItemPriceExtension` (BTAE-08, BTAE-10), and, when not in AED, the posting's exchange rate
+	// to six decimals (BTAE-04) and the total with VAT in AED (BTAE-20). Before anything is kept the
+	// document is checked against the rules of PINT AE Billing 1.0.4 (ADR-0061 As built A001, its
+	// rule-by-rule table; `problems`), each failure named by its rule (among them
+	// `einvoicing.pint_ae.uuid`, `currency_decimals` for a currency of more than two decimals, `due_date`,
+	// `exchange_rate`, `aed_total`, `payment_account` for a company whose main house bank has no IBAN,
+	// `price`, `line_aed`, and the seller's TRN of 15 digits starting with 1 and ending with 03 and a
+	// standard rate of 5, IBR-132-AE, IBR-190-AE): one that fails any is recorded `invalid`, its problems
 	// listed and no XML kept, and may be rendered again once the master data is corrected; one that passes
 	// is `valid`, its XML kept write-once in object storage under its SHA-256 (ADR-0016) with the customer
 	// document as the legal original, final: a second render answers it unchanged. Each render that

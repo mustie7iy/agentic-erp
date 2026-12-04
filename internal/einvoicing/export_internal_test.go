@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/mustie7iy/agentic-erp/internal/money"
 	"github.com/mustie7iy/agentic-erp/internal/platform/currency"
 )
 
@@ -101,7 +102,7 @@ func TestCommercial(t *testing.T) {
 			s := outOfScope(c.kind)
 			var reason *Reason
 			if c.kind == saleCreditMemo {
-				s.ReferenceNumber, s.DueDate, reason = ptr("CI100001"), nil, &Reason{Code: "CR-01", Text: "Returned"}
+				s.ReferenceNumber, s.DueDate, reason = ptr("CI100001"), nil, &Reason{Code: "DL8.61.1.D", Text: "Returned"}
 			}
 			d, found := buildDocument(s, seller(), buyer(), reason)
 			if len(found) != 1 {
@@ -132,7 +133,8 @@ func TestCommercial(t *testing.T) {
 	})
 	t.Run("a commercial invoice with a zero-rated line passes", func(t *testing.T) {
 		d, _ := buildDocument(outOfScope(saleInvoice), seller(), buyer(), nil)
-		d.Lines[0].Category, d.Lines[0].Percent, d.Lines[0].ExemptionCode = "Z", "0", ""
+		zero := money.Minor(0)
+		d.Lines[0].Category, d.Lines[0].Percent, d.Lines[0].ExemptionCode, d.Lines[0].AccountingTax = "Z", "0", "", &zero // a zero-rated line's VAT in AED (IBR-165-AE)
 		d.Subtotals = []Subtotal{{Category: "Z", Percent: "0", Taxable: 30000}, {Category: "E", Taxable: 20000}, {Category: "O", Taxable: 10000}}
 		if f := Check(d); len(f) > 0 {
 			t.Errorf("Check: got %v, want none (IBR-122-AE allows E, O and Z)", f)

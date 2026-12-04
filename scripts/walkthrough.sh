@@ -17824,7 +17824,8 @@ step_einvoice_render() {
   sum=$(field .sha256)
   say "Ruth downloads the XML, its SHA-256 the one recorded: the seller's TRN and endpoint (0235 and the TRN's first ten"
   say "digits), its legal registration with its type and authority, the buyer's TRN and endpoint, both emirates as PINT AE"
-  say "codes (DXB), and the VAT by category, S at 5% and Z at 0%:"
+  say "codes (DXB), the VAT by category, S at 5% and Z at 0%, the document's unique identifier (BTAE-07), the house bank's"
+  say "IBAN to pay into (IBT-084) and each line's price per base quantity (IBT-149):"
   api 200 '' getOutgoingEInvoiceContent -p "id=$rendered" -out "$WORK/einvoice-$number.xml"
   expect "the XML's SHA-256" "$(shasum -a 256 "$WORK/einvoice-$number.xml" | cut -d' ' -f1)" "$sum"
   local xml
@@ -17833,6 +17834,8 @@ step_einvoice_render() {
     '<cbc:EndpointID schemeID="0235">1001234567</cbc:EndpointID>' '<cbc:EndpointID schemeID="0235">1009876543</cbc:EndpointID>' \
     '<cbc:CompanyID>100123456789003</cbc:CompanyID>' '<cbc:CompanyID>100987654300003</cbc:CompanyID>' '<cbc:CountrySubentity>DXB</cbc:CountrySubentity>' \
     '<cbc:CompanyID schemeAgencyID="TL" schemeAgencyName="Dubai Department of Economy and Tourism">DED-1234567</cbc:CompanyID>' \
+    "<cbc:UUID>$invoice</cbc:UUID>" '<cac:PayeeFinancialAccount><cbc:ID>GB33BUKB20201555555555</cbc:ID></cac:PayeeFinancialAccount>' \
+    '<cbc:BaseQuantity unitCode="C62">1</cbc:BaseQuantity>' \
     '<cbc:TaxAmount currencyID="AED">500.00</cbc:TaxAmount>' '<cbc:ID>S</cbc:ID><cbc:Percent>5</cbc:Percent>' '<cbc:ID>Z</cbc:ID><cbc:Percent>0</cbc:Percent>'; do
     case "$xml" in *"$want"*) say "  $want" ;; *) fail "the e-invoice's XML lacks $want" ;; esac
   done
@@ -17846,10 +17849,15 @@ step_einvoice_render() {
   memo=$(field .id)
   api 200 '"\(.kind) \(.document_number): \(.status)"' postCustomerInvoice -p "id=$memo" -if-match "$ETAG" -body "{\"posting_date\": \"$TODAY\"}"
   refused 422 einvoicing.credit_note_reason createOutgoingEInvoice -body "{\"customer_invoice_id\": \"$memo\"}"
-  say "With the reason, its code illustrative (PINT AE's code list for it is a question for the tax specialist), it is a"
-  say "valid tax credit note 381 naming the invoice it corrects (IBT-025):"
-  api 201 "$shown"', "  reason \(.credit_note_reason.code): \(.credit_note_reason.text), crediting \(.reference_invoice_number)"' createOutgoingEInvoice \
+  say "A reason code outside PINT AE's list (IBR-001-AE: DL8.61.1.A-E, the Decree-Law's Art. 61(1) cases, or VD) keeps it"
+  say "invalid, naming the rule:"
+  api 201 "$shown"', (.problems[] | "  \(.rule) (\(.term)): \(.message)")' createOutgoingEInvoice \
     -body "{\"customer_invoice_id\": \"$memo\", \"credit_note_reason\": {\"code\": \"CR-01\", \"text\": \"Price reduced after delivery\"}}"
+  expect "the credit note with an unknown reason code" "$(field '"\(.status) \([.problems[] | "\(.rule) \(.term)"] | join(" "))"')" \
+    "invalid einvoicing.pint_ae.credit_reason BTAE-03"
+  say "With DL8.61.1.C, the consideration altered, it is a valid tax credit note 381 naming the invoice it corrects (IBT-025):"
+  api 200 "$shown"', "  reason \(.credit_note_reason.code): \(.credit_note_reason.text), crediting \(.reference_invoice_number)"' createOutgoingEInvoice \
+    -body "{\"customer_invoice_id\": \"$memo\", \"credit_note_reason\": {\"code\": \"DL8.61.1.C\", \"text\": \"Price reduced after delivery\"}}"
   expect "the credit note" "$(field '"\(.status) \(.kind) \(.type_code) \(.reference_invoice_number) \(.gross_amount.amount)"')" "valid credit_note 381 $number 1050.00"
   note=$(field .id)
   api 200 '' getOutgoingEInvoiceContent -p "id=$note" -out "$WORK/einvoice-note.xml"
@@ -18158,8 +18166,9 @@ einvoice_render_usd() {
   QUIET=1 api 200 '' listAccounts -p "legal_entity_id=$ae" -p page_size=200
   sales=$(field '.items[] | select(.number == "4000") | .id')
   say "Desert Rose Retail also buys in US dollars (step 43 recorded the rate). Ruth invoices it USD 1,000.00 of office"
-  say "chairs, standard-rated in Dubai, posts it and renders its e-invoice: in"
-  say "another currency than AED, each line states its VAT in AED and its amount in AED, so it is valid:"
+  say "chairs, standard-rated in Dubai, posts it and renders its e-invoice: in another currency than AED, each line"
+  say "states its VAT in AED and its amount in AED, and the document the posting's exchange rate (BTAE-04) and its total"
+  say "with VAT in AED (BTAE-20), so it is valid:"
   api 201 '"customer invoice \(.document_number): gross \(.gross_amount.amount) \(.currency)"' createCustomerInvoice \
     -body "{\"legal_entity_id\": \"$ae\", \"customer_id\": \"$customer\", \"invoice_date\": \"$TODAY\", \"currency\": \"USD\", \"items\": [{\"description\": \"Office chairs\", \"account_id\": \"$sales\", \"net_amount\": {\"amount\": \"1000.00\", \"currency\": \"USD\"}, \"tax_code\": \"S5\", \"tax_jurisdiction\": \"AE-DU\"}]}"
   invoice=$(field .id)
@@ -18171,8 +18180,9 @@ einvoice_render_usd() {
   api 200 '' getOutgoingEInvoiceContent -p "id=$rendered" -out "$WORK/einvoice-usd.xml"
   xml=$(cat "$WORK/einvoice-usd.xml")
   for want in '<cbc:TaxCurrencyCode>AED</cbc:TaxCurrencyCode>' '<cac:TaxTotal><cbc:TaxAmount currencyID="AED">183.63</cbc:TaxAmount></cac:TaxTotal>' \
-    '<cac:TaxTotal><cbc:TaxAmount currencyID="AED">183.63</cbc:TaxAmount></cac:TaxTotal><cac:Item>' \
-    '<cac:ItemPriceExtension><cbc:Amount currencyID="AED">3856.13</cbc:Amount></cac:ItemPriceExtension>'; do
+    '<cbc:DocumentTypeCode>aedtotal-incl-vat</cbc:DocumentTypeCode><cbc:DocumentDescription>3856.13</cbc:DocumentDescription>' \
+    '<cbc:SourceCurrencyCode>USD</cbc:SourceCurrencyCode><cbc:TargetCurrencyCode>AED</cbc:TargetCurrencyCode><cbc:CalculationRate>3.6725</cbc:CalculationRate>' \
+    '<cac:ItemPriceExtension><cbc:Amount currencyID="AED">3856.13</cbc:Amount><cac:TaxTotal><cbc:TaxAmount currencyID="AED">183.63</cbc:TaxAmount></cac:TaxTotal></cac:ItemPriceExtension>'; do
     case "$xml" in *"$want"*) say "  $want" ;; *) fail "the dollar e-invoice's XML lacks $want" ;; esac
   done
 }

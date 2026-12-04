@@ -293,16 +293,16 @@ func TestRenderTaxCreditNote(t *testing.T) {
 	memo := s.posted(t, s.customer, fmt.Sprintf(`"kind": "credit_memo", "reference_invoice_id": %q, `, invoice), "AED", s.item("100.00", "AED", "S5@AE-DU"))
 	s.f.Problem(422, "einvoicing.credit_note_reason", "POST", "/v1/outgoing-e-invoices", fmt.Sprintf(`{"customer_invoice_id": %q}`, memo), "")
 	s.f.Problem(422, "einvoicing.credit_note_reason", "POST", "/v1/outgoing-e-invoices",
-		fmt.Sprintf(`{"customer_invoice_id": %q, "credit_note_reason": {"code": "CR-01", "text": "Price reduced"}}`, invoice), "")
+		fmt.Sprintf(`{"customer_invoice_id": %q, "credit_note_reason": {"code": "DL8.61.1.C", "text": "Price reduced"}}`, invoice), "")
 	s.f.Problem(422, "request.validation_failed", "POST", "/v1/outgoing-e-invoices",
-		fmt.Sprintf(`{"customer_invoice_id": %q, "credit_note_reason": {"code": "CR-01", "text": "  "}}`, memo), "")
-	got := s.render(t, 201, fmt.Sprintf(`{"customer_invoice_id": %q, "credit_note_reason": {"code": "CR-01", "text": "Price reduced"}}`, memo))
+		fmt.Sprintf(`{"customer_invoice_id": %q, "credit_note_reason": {"code": "DL8.61.1.C", "text": "  "}}`, memo), "")
+	got := s.render(t, 201, fmt.Sprintf(`{"customer_invoice_id": %q, "credit_note_reason": {"code": "DL8.61.1.C", "text": "Price reduced"}}`, memo))
 	check(t, "status, kind, type code, reason", words(got["status"], got["kind"], got["type_code"], got["credit_note_reason"]),
-		"valid credit_note 381 map[code:CR-01 text:Price reduced]")
+		"valid credit_note 381 map[code:DL8.61.1.C text:Price reduced]")
 	d := s.content(t, got["id"].(string))
 	invoiceNumber, _ := s.f.Must(200, "GET", "/v1/customer-invoices/"+invoice, "", "")
 	check(t, "the credited invoice", d.Reference, invoiceNumber["document_number"])
-	check(t, "the reason", words(d.Reason.Code, d.Reason.Text), "CR-01 Price reduced")
+	check(t, "the reason", words(d.Reason.Code, d.Reason.Text), "DL8.61.1.C Price reduced")
 	check(t, "credit note amounts", words(int64(d.TaxExclusive), int64(d.Tax), int64(d.Payable)), "10000 500 10500")
 }
 
@@ -349,8 +349,9 @@ func TestRenderWithoutLegalRegistration(t *testing.T) {
 // whose line states its VAT in AED (BTAE-08), the entry's, which is the
 // document's VAT in AED (IBT-111), and its amount with VAT in AED
 // (BTAE-10), the entry's local base (1,000.00 USD at 3.6725) and that VAT
-// (ADR-0061 As built batch 88); its e-invoice names the billing document
-// it posted from.
+// (ADR-0061 As built batch 88), the posting's rate (BTAE-04) and the
+// total with VAT in AED (BTAE-20; As built A001); its e-invoice names the
+// billing document it posted from.
 func TestRenderForeignCurrency(t *testing.T) {
 	s := uaeSetup(t, dubai)
 	invoice, billing := s.posted(t, s.customer, "", "USD", s.item("1000.00", "USD", "S5@AE-DU")), uuid.New()
@@ -375,6 +376,9 @@ func TestRenderForeignCurrency(t *testing.T) {
 	}
 	check(t, "the line's VAT in AED, the document's", words(*d.Lines[0].AccountingTax), words(*d.AccountingTax))
 	check(t, "the line's amount in AED", words(*d.Lines[0].AccountingAmount), words(367250+*d.AccountingTax))
+	check(t, "the posting's exchange rate (BTAE-04) and the total with VAT in AED (BTAE-20)", words(*d.Exchange, *d.AccountingTotal),
+		words(einvoicing.Exchange{Source: "USD", Target: "AED", Rate: "3.6725"}, 367250+*d.AccountingTax))
+	check(t, "the document's unique identifier (BTAE-07)", d.UUID, invoice)
 }
 
 // TestRenderRefusals: what the format does not render is refused before
@@ -510,7 +514,7 @@ func TestOutgoingDatabaseFailures(t *testing.T) {
 		s.item("1.00", "AED", "S5@AE-DU")))
 	valid := s.render(t, 201, fmt.Sprintf(`{"customer_invoice_id": %q}`, invoice))
 	id := uuid.MustParse(valid["id"].(string))
-	reason := gen.NewOptCreditNoteReason(gen.CreditNoteReason{Code: "CR-01", Text: "Returned"})
+	reason := gen.NewOptCreditNoteReason(gen.CreditNoteReason{Code: "DL8.61.1.D", Text: "Returned"})
 	calls := map[string]func(ctx context.Context) error{
 		"render a credit note": func(ctx context.Context) error {
 			_, err := h.CreateOutgoingEInvoice(ctx, &gen.OutgoingEInvoiceRender{CustomerInvoiceID: memo, CreditNoteReason: reason}, gen.CreateOutgoingEInvoiceParams{})

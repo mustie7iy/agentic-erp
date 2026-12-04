@@ -40,6 +40,7 @@ func RenderPINTAE(d Document) []byte {
 	w.text("cbc:ProfileID", d.Profile)
 	w.text("cbc:ProfileExecutionID", d.TransactionType)
 	w.text("cbc:ID", d.Number)
+	w.optional("cbc:UUID", d.UUID)
 	w.text("cbc:IssueDate", d.IssueDate.Format(time.DateOnly))
 	if d.DueDate != nil && d.Kind == KindTaxInvoice {
 		w.text("cbc:DueDate", d.DueDate.Format(time.DateOnly))
@@ -53,7 +54,19 @@ func RenderPINTAE(d Document) []byte {
 	w.delivery(d.Delivery)
 	w.open("cac:PaymentMeans")
 	w.text("cbc:PaymentMeansCode", d.PaymentMeans)
+	if d.PaymentAccount != "" {
+		w.open("cac:PayeeFinancialAccount")
+		w.text("cbc:ID", d.PaymentAccount)
+		w.close("cac:PayeeFinancialAccount")
+	}
 	w.close("cac:PaymentMeans")
+	if x := d.Exchange; x != nil {
+		w.open("cac:TaxExchangeRate")
+		w.text("cbc:SourceCurrencyCode", x.Source)
+		w.text("cbc:TargetCurrencyCode", x.Target)
+		w.text("cbc:CalculationRate", x.Rate)
+		w.close("cac:TaxExchangeRate")
+	}
 	w.taxTotals(d)
 	w.totals(d)
 	for _, l := range d.Lines {
@@ -151,8 +164,9 @@ func (w *ublWriter) party(tag string, p Party) {
 	w.close(tag)
 }
 
-// references writes a credit note's reason (BTAE-03) and the preceding
-// invoices the document cites (IBG-03).
+// references writes a credit note's reason (BTAE-03), the preceding
+// invoices the document cites (IBG-03) and the total with VAT in AED
+// (BTAE-20), in UBL's order.
 func (w *ublWriter) references(d Document) {
 	if d.Reason != nil {
 		w.open("cac:DiscrepancyResponse")
@@ -170,7 +184,19 @@ func (w *ublWriter) references(d Document) {
 		w.close("cac:InvoiceDocumentReference")
 		w.close("cac:BillingReference")
 	}
+	if d.AccountingTotal != nil {
+		w.open("cac:AdditionalDocumentReference")
+		w.text("cbc:ID", accountingCurrency)
+		w.text("cbc:DocumentTypeCode", aedTotal)
+		w.text("cbc:DocumentDescription", d.AccountingTotal.Plain(aedExponent))
+		w.close("cac:AdditionalDocumentReference")
+	}
 }
+
+// aedTotal is the document type code of the additional document reference
+// that states the total with VAT in AED (BTAE-20; its cbc:ID the currency
+// code AED), as PINT AE Billing 1.0.4's syntax binding names it.
+const aedTotal = "aedtotal-incl-vat"
 
 // delivery writes the deliver-to address (IBG-13, IBG-15), if any.
 func (w *ublWriter) delivery(a *Address) {
@@ -250,23 +276,51 @@ func (w *ublWriter) line(tag, quantityTag, currency string, l Line) {
 	w.text("cbc:ID", l.ID)
 	w.text(quantityTag, l.Quantity, "unitCode", l.Unit)
 	w.amount("cbc:LineExtensionAmount", l.Net, currency)
-	if l.AccountingTax != nil {
-		w.open("cac:TaxTotal")
-		w.aed("cbc:TaxAmount", *l.AccountingTax)
-		w.close("cac:TaxTotal")
-	}
 	w.open("cac:Item")
 	w.text("cbc:Description", l.Description)
 	w.text("cbc:Name", l.Name)
 	w.taxCategory("cac:ClassifiedTaxCategory", l.Category, l.Percent, l.ExemptionCode)
 	w.close("cac:Item")
+	w.price(l, currency)
+	w.lineInAED(l)
+	w.close(tag)
+}
+
+// price writes the line's price details (IBG-29): the net price (IBT-146),
+// the quantity it is for (IBT-149, IBT-150) and the price discount
+// (IBT-147) with the gross price (IBT-148) it is taken from, in UBL's
+// order (IBR-126-AE).
+func (w *ublWriter) price(l Line, currency string) {
 	w.open("cac:Price")
 	w.amount("cbc:PriceAmount", l.Price, currency)
-	w.close("cac:Price")
-	if l.AccountingAmount != nil {
-		w.open("cac:ItemPriceExtension")
-		w.aed("cbc:Amount", *l.AccountingAmount)
-		w.close("cac:ItemPriceExtension")
+	if l.BaseQuantity != "" {
+		w.text("cbc:BaseQuantity", l.BaseQuantity, present("unitCode", l.BaseUnit)...)
 	}
-	w.close(tag)
+	if l.GrossPrice != nil {
+		w.open("cac:AllowanceCharge")
+		w.text("cbc:ChargeIndicator", "false") // IBR-083: a price states a discount, never a charge
+		w.amount("cbc:Amount", l.PriceDiscount, currency)
+		w.amount("cbc:BaseAmount", *l.GrossPrice, currency)
+		w.close("cac:AllowanceCharge")
+	}
+	w.close("cac:Price")
+}
+
+// lineInAED writes the line's amount with VAT in AED (BTAE-10) and its VAT
+// in AED (BTAE-08) where PINT AE Billing 1.0.4's syntax binding places
+// them: cac:ItemPriceExtension's cbc:Amount and cac:TaxTotal/cbc:TaxAmount.
+func (w *ublWriter) lineInAED(l Line) {
+	if l.AccountingAmount == nil && l.AccountingTax == nil {
+		return
+	}
+	w.open("cac:ItemPriceExtension")
+	if l.AccountingAmount != nil {
+		w.aed("cbc:Amount", *l.AccountingAmount)
+	}
+	if l.AccountingTax != nil {
+		w.open("cac:TaxTotal")
+		w.aed("cbc:TaxAmount", *l.AccountingTax)
+		w.close("cac:TaxTotal")
+	}
+	w.close("cac:ItemPriceExtension")
 }

@@ -1,6 +1,7 @@
 package config
 
 import (
+	"github.com/mustie7iy/agentic-erp/internal/platform/iso3166"
 	"slices"
 	"strings"
 	"unicode"
@@ -51,8 +52,15 @@ const (
 	LegalCabinetDecree = "CD"
 )
 
-// legalTypes are the types IBR-173-AE allows a seller in the UAE.
-var legalTypes = []string{LegalTradeLicence, LegalEmiratesID, LegalPassport, LegalCabinetDecree}
+// LegalClientID is the further type a buyer may name (BTAE-16; IBR-183-AE's
+// test lists it, ADR-0061 As built A001); a seller may not.
+const LegalClientID = "CL"
+
+// LegalTypes are the types IBR-173-AE allows a seller in the UAE; the
+// e-invoice's check reads them too.
+func LegalTypes() []string {
+	return []string{LegalTradeLicence, LegalEmiratesID, LegalPassport, LegalCabinetDecree}
+}
 
 // The longest identifier and authority name the configuration holds:
 // PINT AE bounds neither, so they are a trade register's numbers and an
@@ -70,16 +78,16 @@ func (v *validator) legalRegistration(p string, r *LegalRegistration) {
 		return
 	}
 	p += ".legal_registration"
-	if !slices.Contains(legalTypes, r.Type) {
-		v.err(p+".type", "type %q is not one of %s (PINT AE BTAE-15)", r.Type, strings.Join(legalTypes, ", "))
+	if !slices.Contains(LegalTypes(), r.Type) {
+		v.err(p+".type", "type %q is not one of %s (PINT AE BTAE-15)", r.Type, strings.Join(LegalTypes(), ", "))
 	}
 	v.legalText(p+".identifier", r.Identifier, true, maxLegalIdentifier)
 	v.legalText(p+".authority", r.Authority, r.Type == LegalTradeLicence, maxLegalAuthority)
 	switch {
 	case r.Type == LegalPassport && r.Authority != "":
 		v.err(p+".authority", "a passport names its issuing country (passport_country), not an authority")
-	case r.Type == LegalPassport && !countryRe.MatchString(r.PassportCountry):
-		v.err(p+".passport_country", "a passport names its issuing country, an ISO 3166 two-letter code (PINT AE BTAE-18)")
+	case r.Type == LegalPassport && !iso3166.Valid(r.PassportCountry):
+		v.err(p+".passport_country", "a passport names its issuing country, an ISO 3166-1 alpha-2 code (PINT AE BTAE-18, IBR-013-AE)")
 	case r.Type != LegalPassport && r.PassportCountry != "":
 		v.err(p+".passport_country", "only a passport (type PAS) names an issuing country")
 	}

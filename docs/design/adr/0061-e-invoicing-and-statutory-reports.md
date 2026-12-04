@@ -2550,6 +2550,76 @@ invoice and credit note rule sets are the same.
   (IBR-101-AE), BTAE-19 for a passport (IBR-010-AE, IBR-011-AE). The
   business partner holds none yet (lane A002), so nothing renders one.
 
+- **The remaining rules** (the second step). The document carries its
+  unique identifier (BTAE-07, `cbc:UUID`), the account a credit transfer
+  pays into (IBT-084), each line's price details (IBG-29: base quantity,
+  gross price and a price discount of 0) and its VAT in AED at the
+  syntax binding's path, `cac:ItemPriceExtension/cac:TaxTotal` (it was
+  the line's own `cac:TaxTotal`, which failed IBR-104-AE and IBR-165-AE
+  on every line and IBR-126 on a document not in AED), and, not in AED,
+  the exchange rate (BTAE-04) and the total with VAT in AED (BTAE-20).
+  `einvoicing.Check`, run before an e-invoice is kept and so before it
+  can be sent, encodes every rule the ERP's documents can break; each
+  failure is a problem with its own rule code naming the missing data:
+  `uuid`, `currency_decimals`, `due_date`, `exchange_rate`, `aed_total`,
+  `payment_account`, `price`, `line_aed` (BTAE-08 and BTAE-10, named
+  `not_rendered` before), and the rules extended: `credit_reason`
+  (IBR-001-AE), `credited_invoice` (IBR-055-AE), `seller`/`buyer`
+  (IBR-132-AE), `lines` (IBR-190-AE), `vat_breakdown`
+  (ALIGNED-IBRP-S-09). Each message names the rule's id;
+  `TestSpecRules` breaks one rule per case, one case per id.
+- **Received documents** are read as before: `Received` does not run
+  `Check`, so a supplier's document that breaks a rule of the
+  specification is still read and entered when it has the fields the ERP
+  needs (T65c), the provider having validated it. BTAE-08 is read at the
+  binding's path, else at the line's `cac:TaxTotal` where earlier
+  documents state it. BTAE-20 (free text in the binding) and a price's
+  gross price and discount are read when readable and otherwise left
+  out: they never refuse a received document.
+- **The Schematron as test data.** The OpenPeppol validation artefacts
+  (the Schematron of PINT AE Billing 1.0.4) could be run as an oracle on
+  rendered documents in a test, needing an XSLT 2.0 processor (Saxon),
+  which this repository has no Go dependency for. Not added: the
+  rule-by-rule test encodes the same tests, cited by id, and adding the
+  file waits for the coordinator's word.
+
+The rules, rule by rule: 132 AE specific rules and 170 shared rules of
+PINT AE Billing 1.0.4 (302; the credit note's sets are the invoice's),
+checked against the standard invoice and credit note, zero-rated,
+exempt, out-of-scope and export documents. 139 were met before; 12 were
+not (IBR-150-AE, IBR-193-AE, IBR-192-AE, IBR-126-AE, IBR-147-AE,
+IBR-104-AE, IBR-165-AE and, on documents not in AED, IBR-159-AE,
+IBR-153-AE, IBR-175-AE, IBR-126; IBR-001-AE for a code outside its
+list), all met now; 9 refuse the document before sending, naming the
+data the ERP does not hold; 142 do not apply; none is left open.
+
+| Rules | Status | Why |
+|---|---|---|
+| IBR-150-AE, IBR-181-AE, IBR-173-AE, IBR-172-AE | met now: rendered by A001 | the seller's legal registration (IBT-030) with its type (BTAE-15) and, for a trade licence, its authority (BTAE-12), from the company's `legal_registration`; checked by `seller_legal_registration` |
+| IBR-012-AE, IBR-013-AE | met now: rendered by A001 | a passport's issuing country (BTAE-18) when the registration is a passport, one of the ISO 3166-1 codes both IBR-013-AE's list and IBR-012-AE's pattern hold (the list's 1A and XI are not in the pattern, so both are refused), held once in `internal/platform/iso3166` and read by the configuration's validation and by `seller_legal_registration` |
+| IBR-193-AE | met now: rendered by A001 | BTAE-07 `cbc:UUID`, the customer document's id; checked by `uuid` |
+| IBR-192-AE | met now: rendered by A001 | IBT-084 `cac:PayeeFinancialAccount/cbc:ID`, the main house bank's IBAN; a company without one is refused (`payment_account`) |
+| IBR-126-AE, IBR-147-AE, ALIGNED-IBRP-004, IBR-087, IBR-088, IBR-028 | met now: rendered by A001 | IBG-29 with the base quantity 1 C62 (IBT-149/150) and the gross price, the net price, with a price discount of 0 (IBT-148/147); checked by `price`. IBR-147-AE failed before: without a base quantity its division has no value |
+| IBR-082, IBR-083, IBR-111 | met now: rendered by A001 | by construction of the price allowance: one, `cbc:ChargeIndicator` false |
+| IBR-159-AE, IBR-153-AE, IBR-002-AE | met now: rendered by A001 | BTAE-04 `cac:TaxExchangeRate` of a document not in AED: from its currency to AED at the posting's rate to six decimals; checked by `exchange_rate`; a rate not known refuses it |
+| IBR-175-AE | met now: rendered by A001 | BTAE-20, `cac:AdditionalDocumentReference` aedtotal-incl-vat with `cbc:ID` AED: the lines' BTAE-10 summed; checked by `aed_total` |
+| IBR-104-AE, IBR-165-AE, IBR-126 | met now: rendered by A001 | BTAE-08 moved to `cac:ItemPriceExtension/cac:TaxTotal/cbc:TaxAmount`, the syntax binding's path (it was the line's own `cac:TaxTotal`, which failed these on every line, and IBR-126 on a document not in AED: an AED amount outside the tax accounting amounts); checked by `line_aed` |
+| IBR-001-AE, IBR-055-AE, IBR-127-AE, IBR-132-AE, IBR-190-AE, ALIGNED-IBRP-S-09 | met now: checked by A001 | met by the data so far, now enforced: the code list of BTAE-03 (`credit_reason`; the walkthrough's illustrative CR-01 broke it), a volume discount citing no invoice (`credited_invoice`), the due date (`due_date`), the TRN's form 1…03 on a UAE party (`seller`, `buyer`), S at 5 (`lines`), the S subtotal's VAT within 0.02 (`vat_breakdown`; u:slack read from memory as a two-sided tolerance) |
+| IBR-091, IBR-123, IBR-124, IBR-125 | met now: checked by A001 | amounts of at most two decimals: a currency of three is refused (`currency_decimals`) |
+| IBR-194-AE, IBR-163-AE, IBR-162-AE | met now: checked by A001 | BTAE-08 and BTAE-10 present on each line (BTAE-10 on all, BTAE-08 but on E), none on E, zero on Z and AE: `line_aed` (`not_rendered` named the missing ones before) |
+| ALIGNED-IBRP-001-AE, ALIGNED-IBRP-002-AE, IBR-001, IBR-002, IBR-003, IBR-004, IBR-005, IBR-006, IBR-007, IBR-008, IBR-009, IBR-010, IBR-011, IBR-012, IBR-013, IBR-014, IBR-015, IBR-016, IBR-021, IBR-022, IBR-023, IBR-024, IBR-025, IBR-026, IBR-027, IBR-053, IBR-055, IBR-057, IBR-062, IBR-063, IBR-076, IBR-077, IBR-080, IBR-081, IBR-CO-10, IBR-CO-13, IBR-CO-14, IBR-CO-15, IBR-CO-16, IBR-SR-07, IBR-SR-58, IBR-119-AE, IBR-120-AE, IBR-121-AE, IBR-122-AE, IBR-125-AE, IBR-128-AE, IBR-134-AE, IBR-135-AE, IBR-139-AE, IBR-140-AE, IBR-143-AE, IBR-144-AE, IBR-145-AE, IBR-149-AE, IBR-151-AE, IBR-152-AE, IBR-154-AE, IBR-157-AE, IBR-158-AE, IBR-167-AE, IBR-191-AE, ALIGNED-IBRP-045, ALIGNED-IBRP-046, ALIGNED-IBRP-047, ALIGNED-IBRP-048, ALIGNED-IBRP-E-01, ALIGNED-IBRP-E-05, ALIGNED-IBRP-E-08, ALIGNED-IBRP-E-09, ALIGNED-IBRP-O-01, ALIGNED-IBRP-O-05, ALIGNED-IBRP-O-08, ALIGNED-IBRP-O-09, ALIGNED-IBRP-O-11-AE, ALIGNED-IBRP-S-01, ALIGNED-IBRP-S-05, ALIGNED-IBRP-S-08, ALIGNED-IBRP-Z-01, ALIGNED-IBRP-Z-05, ALIGNED-IBRP-Z-08, ALIGNED-IBRP-Z-09 | met: checked since E2, V029, V022 | specification, profile, type code, number, transaction type, tax currency, parties, addresses with emirates, endpoints, credited invoice, reason present, lines, categories, exemption reasons, totals and breakdown (`einvoicing.Check`) |
+| IBR-049, IBR-052, IBR-073, IBR-079, IBR-084, IBR-098, IBR-100, IBR-102, IBR-103, IBR-104, IBR-107, IBR-CL-01, IBR-CL-03, IBR-CL-04, IBR-CL-05, IBR-CL-14, IBR-CL-16, IBR-CL-23, IBR-CL-25, IBR-CO-26, IBR-SR-06, IBR-SR-33, IBR-SR-42, IBR-SR-50, IBR-SR-57, IBR-SR-63, IBR-123-AE, IBR-133-AE, IBR-177-AE, IBR-179-AE, ALIGNED-IBRP-SR-12, ALIGNED-IBRP-S-10 | met: by construction | the renderer writes it so whatever the data: one of each party, tax scheme VAT, codes from fixed lists (380/381/480/81, UNCL4461 30, C62, EAS 0235), ISO currencies and countries the reference data and partner validation hold, dates YYYY-MM-DD, no empty element (optional elements left out; a required one empty is a finding first), the document-currency TaxTotal first, one reference per cited invoice, the TRN in `cac:PartyTaxScheme` with its `cbc:CompanyID`, amounts in the document's currency but the tax accounting ones |
+| IBR-006-AE, IBR-166-AE, IBR-174-AE, IBR-103-AE, ALIGNED-IBRP-AE-01-AE, ALIGNED-IBRP-AE-05-AE, ALIGNED-IBRP-AE-08-AE, ALIGNED-IBRP-AE-09-AE | refused before sending | a reverse-charge (AE) line: its type of goods or services (BTAE-09) and item identifier (IBT-157) are not held (`reverse_charge`, V029); the AE line and breakdown rules hold for its rate and VAT |
+| IBR-136-AE | refused before sending | a commercial invoice or credit note (480, 81) names the buyer's legal registration, which the business partner does not hold yet (`not_rendered`, IBT-047; lane A002) |
+| IBR-180-AE, IBR-183-AE, IBR-101-AE, IBR-010-AE, IBR-011-AE | not applicable, checked when present | the buyer's legal registration (IBT-047) is rendered by none yet; when lane A002 supplies it, `buyer` checks its type (TL, CL, EID, PAS, CD), a licence's authority and a passport's country in the ISO 3166-1 list |
+| ALIGNED-IBRP-032, ALIGNED-IBRP-037, ALIGNED-IBRP-057, ALIGNED-IBRP-058, ALIGNED-IBRP-AE-06, ALIGNED-IBRP-AE-07, ALIGNED-IBRP-E-06, ALIGNED-IBRP-E-07, ALIGNED-IBRP-O-06, ALIGNED-IBRP-O-07, ALIGNED-IBRP-S-06, ALIGNED-IBRP-S-07, ALIGNED-IBRP-Z-06, ALIGNED-IBRP-Z-07, IBR-114-AE, IBR-115-AE, IBR-131-AE, IBR-146-AE, IBR-168-AE, IBR-169-AE, IBR-031, IBR-033, IBR-036, IBR-038, IBR-041, IBR-042, IBR-043, IBR-044, IBR-121, IBR-122, IBR-CO-11, IBR-CO-12, IBR-CL-19, IBR-CL-20, IBR-SR-30, IBR-SR-31, IBR-SR-61 | not applicable | no document-level or line-level allowance or charge is rendered (a customer invoice's items carry net amounts) |
+| IBR-102-AE, IBR-105-AE, IBR-108-AE, IBR-111-AE, IBR-116-AE | not applicable | no N (standard rate additional VAT) line and no margin scheme: the UAE pack has neither |
+| IBR-005-AE, IBR-007-AE, IBR-124-AE, IBR-137-AE, IBR-138-AE, IBR-141-AE, IBR-142-AE, IBR-160-AE, IBR-176-AE, IBR-196-AE, IBR-029, IBR-030, IBR-085, IBR-086, IBR-097, IBR-110, IBR-119, IBR-CO-19, IBR-CO-20, IBR-SR-49 | not applicable | BTAE-02 special cases not rendered (free zone, agent billing, summary invoice, e-commerce; ADR-0061 Later), nor billing frequency BTAE-06, VAT point date IBT-007, Incoterms BTAE-22, invoicing or line periods, issue time |
+| IBR-148-AE, IBR-178-AE | not applicable | no seller tax registration identifier IBT-032 (the seller is VAT-registered: IBT-031) |
+| IBR-184-AE, IBR-185-AE, IBR-186-AE, IBR-187-AE, IBR-188-AE, IBR-189-AE, IBR-054, IBR-064, IBR-065, IBR-CL-13, IBR-CL-15, IBR-CL-21 | not applicable | no item type BTAE-13, classification or standard identifier, attribute or origin is rendered |
+| IBR-017, IBR-018, IBR-019, IBR-020, IBR-056, IBR-066, IBR-067, IBR-071, IBR-072, IBR-074, IBR-075, IBR-078, IBR-089, IBR-090, IBR-092, IBR-093, IBR-094, IBR-095, IBR-096, IBR-099, IBR-101, IBR-105, IBR-106, IBR-108, IBR-109, IBR-112, IBR-CL-07, IBR-CL-10, IBR-CL-11, IBR-CL-24, IBR-CL-26, IBR-SR-05, IBR-SR-16, IBR-SR-19, IBR-SR-22, IBR-SR-23, IBR-SR-27, IBR-SR-28, IBR-SR-32, IBR-SR-34, IBR-SR-38, IBR-SR-39, IBR-SR-46, IBR-SR-51, IBR-SR-52, IBR-SR-53, IBR-SR-54, IBR-SR-55, IBR-SR-56, IBR-SR-59, IBR-SR-60, IBR-SR-62 | not applicable | no payee, tax representative, card, mandate, attachment, invoiced object, project, contract, despatch or receiving reference, note, trader name, buyer identifier or delivery location id is rendered, and no postal address line 3 |
+| IBR-068, IBR-069, IBR-070, IBR-113, IBR-114, IBR-115, IBR-116, IBR-120, IBR-127 | not applicable | national identifier formats of other schemes (GLN, Norway, Denmark, Belgium, Italy, Australia, Sweden): every party is addressed by 0235 |
+
 Decided by default (ADR-0053 d), for the product owner to overrule:
 
 1. **The legal registration is configuration, tier 2.** It is the
@@ -2558,4 +2628,20 @@ Decided by default (ADR-0053 d), for the product owner to overrule:
 2. **An Emirates ID's or a passport's number is held as the TRN is**, in
    the configuration document, not sealed: a sole proprietor's
    registration is personal data the configuration's history keeps.
+3. **BTAE-07 is the customer document's id**: stable across renders of
+   one e-invoice and unique in the tenant.
+4. **IBT-084 is the main house bank's IBAN**, on a credit note too (the
+   credit transfer the payment means names); without one the document
+   is refused (`payment_account`), not rendered without the account.
+5. **BTAE-04 is the posting's rate** (the entry's rate from the
+   document's currency to AED) rounded to six decimals, halves away from
+   zero; the VAT and amounts in AED stay the posting's, so the rate
+   times the amounts may differ from them by the rounding.
+6. **BTAE-20 is the sum of the lines' BTAE-10**, written as a decimal of
+   two places, which the binding leaves unformatted.
+7. **Each line's price is per one unit with no discount**: base quantity
+   1 C62, gross price the net price, discount 0 (the items carry net
+   amounts only).
+8. **A volume discount's credit note citing an invoice is refused**
+   (IBR-055-AE), not rendered without the reference.
 

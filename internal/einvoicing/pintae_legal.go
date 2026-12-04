@@ -1,9 +1,11 @@
 package einvoicing
 
 import (
-	"regexp"
 	"slices"
 	"strings"
+
+	"github.com/mustie7iy/agentic-erp/internal/config"
+	"github.com/mustie7iy/agentic-erp/internal/platform/iso3166"
 )
 
 // The types of a legal registration (BTAE-15, BTAE-16) and what each party
@@ -11,17 +13,11 @@ import (
 // rules, read 3 Dec 2026): a seller TL, EID, PAS or CD (IBR-173-AE); a
 // buyer those or CL (IBR-183-AE's test lists CL beside them, which its
 // message does not name; ADR-0061 As built A001).
-const (
-	legalTradeLicence = "TL"
-	legalPassport     = "PAS"
-)
-
+// The configuration holds the types (config.LegalTypes); a passport's
+// issuing country is one of ISO 3166-1's (iso3166, IBR-011-AE, IBR-013-AE).
 var (
-	sellerLegalTypes = []string{legalTradeLicence, "EID", legalPassport, "CD"}
-	buyerLegalTypes  = []string{legalTradeLicence, "CL", "EID", legalPassport, "CD"}
-	// isoCountry is the form of a passport's issuing country (BTAE-18,
-	// BTAE-19: ISO 3166-1 alpha-2, IBR-011-AE, IBR-013-AE).
-	isoCountry = regexp.MustCompile(`^[A-Z]{2}$`)
+	sellerLegalTypes = config.LegalTypes()
+	buyerLegalTypes  = append(config.LegalTypes(), config.LegalClientID)
 )
 
 // legalTerms are the business terms and rules of one party's legal
@@ -64,9 +60,9 @@ func legalRegistration(l Legal, whose string, t legalTerms) []string {
 			" ("+t.typeRule+")")
 	}
 	switch {
-	case l.Type == legalTradeLicence && strings.TrimSpace(l.Agency) == "":
+	case l.Type == config.LegalTradeLicence && strings.TrimSpace(l.Agency) == "":
 		out = append(out, whose+" trade licence names its authority ("+t.authority+", "+t.authorityRule+")")
-	case l.Type == legalPassport && !isoCountry.MatchString(l.Agency):
+	case l.Type == config.LegalPassport && !iso3166.Valid(l.Agency):
 		out = append(out, whose+" passport names its issuing country, an ISO 3166 code ("+t.country+", "+t.countryRule+"), not "+quoted(l.Agency))
 	}
 	return out

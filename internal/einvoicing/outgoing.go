@@ -60,6 +60,11 @@ type Sale struct {
 	// of its components summed): what each line's VAT and amount in AED
 	// (BTAE-08, BTAE-10) are shared out of. nil before posting.
 	LocalCodes map[string]LocalAmounts
+	// Rate is the posted entry's exchange rate from the document's
+	// currency to the company's (the ledger's rate_tc_lc, a decimal): the
+	// currency exchange rate a document not in AED states (BTAE-04). ""
+	// before posting.
+	Rate string
 }
 
 // LocalAmounts are a code's base and tax in the company's currency.
@@ -80,13 +85,15 @@ type SaleLine struct {
 
 // Seller is the company as its tax invoice names it: code and name, its
 // postal address and legal registration in the configuration (nil when it
-// has none; As built A001) and the number of its FTA registration on the
-// day ("" for none; Member when the registration is a tax group's it is a
-// member of, whose TRN is not its own TIN).
+// has none; As built A001), the account its customers pay into (its main
+// house bank's IBAN, IBT-084; "" for none), and the number of its FTA
+// registration on the day ("" for none; Member when the registration is a
+// tax group's it is a member of, whose TRN is not its own TIN).
 type Seller struct {
 	Company
 	Address *Address
 	Legal   *Legal
+	Account string
 	TRN     string
 	Member  bool
 }
