@@ -1788,8 +1788,7 @@ payment (ADR-0037 As built V005 for the postings and the tax rules):
   Walkthrough step 156.
 - **Gaps recorded** (not built): the e-invoice of the final invoice
   renders no prepaid amount (PINT AE IBT-113); no tax invoice is issued
-  for the advance; the account statement (batch 107F) is not checked for
-  special items.
+  for the advance.
 - **Credit memo limit**: the clearings in force against an invoice count
   with its posted credit memos (`invoiceTaken`), both ways: a memo is
   refused (422 `receivables.credit_exceeds_invoice`, `credited` including
@@ -1815,7 +1814,13 @@ payment (ADR-0037 As built V005 for the postings and the tax rules):
   201 counts the supply once, and the invoice's tax, which its e-invoice
   renders, is unchanged by the clearing). The account must be a
   liability, which carries no cost element (`TestCustomerDownPaymentAccount`,
-  "a cost base"), so no allocation charges or shares by it.
+  "a cost base"), so no allocation charges or shares by it. With the
+  customer account statement (T75p, merged from batch 107F):
+  `TestDownPaymentOnTheAccountStatement` (the advance a line with special
+  indicator `A`, open until the clearing; the clearing's `AB` entry closes
+  it with its own special line and leaves the ordinary credit open; the
+  closing balance is the exposure's at each step, -10,000.00 then
+  10,500.00, and the statement adds up).
 
 ### T75p The customer account statement (migration 000554)
 An item of "later: customer open item variants" (plan-breadth-week1.md
