@@ -195,11 +195,8 @@ jobs:
           cache: false
       - name: Install the Temporal CLI
         # As in ci.yml: the workflow tests start its development server.
-        # Into a file: a retry cannot take back what curl already piped.
         run: |
-          curl -sSf --retry 3 --retry-all-errors -o "$RUNNER_TEMP/temporal-cli.sh" https://temporal.download/cli.sh
-          sh "$RUNNER_TEMP/temporal-cli.sh"
-          echo "$HOME/.temporalio/bin" >> "$GITHUB_PATH"
+          ./scripts/install-temporal-cli.sh >> "$GITHUB_PATH" # pinned, hash-checked
       - name: Raise the database connection limit
         # As in ci.yml and the nfr job below.
         run: |

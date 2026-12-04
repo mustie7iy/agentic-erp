@@ -12,7 +12,8 @@ import (
 	"github.com/mustie7iy/agentic-erp/internal/platform/reqctx"
 )
 
-// NewRisk is a risk as a client records it, with its first rating.
+// NewRisk is a risk as a client records it, with its first rating, an
+// inherent one.
 type NewRisk struct {
 	Title      string
 	Category   string
@@ -54,7 +55,7 @@ func (e *Endpoints) RecordRisk(ctx context.Context, in NewRisk) (Risk, error) {
 			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $8)`, p.TenantID, id, in.Title, in.Category, in.OwnerID, in.Likelihood, in.Impact, p.ID); err != nil {
 		return Risk{}, fmt.Errorf("grc: record risk %q: %w", in.Title, err)
 	}
-	rating, err := rate(ctx, tx, p, id, in.Likelihood, in.Impact)
+	rating, err := rate(ctx, tx, p, id, Inherent, in.Likelihood, in.Impact)
 	if err != nil {
 		return Risk{}, err
 	}
@@ -197,13 +198,43 @@ func nonNil(l []uuid.UUID) []uuid.UUID {
 	return l
 }
 
-// Rate rates an open risk again by the caller (ADR-0078 §11): the rating
-// is kept, and its likelihood and impact become the risk's, at the next
-// version. The risk's row is locked, so ratings follow one another and
-// never pass a closing.
-func Rate(ctx context.Context, id uuid.UUID, likelihood, impact int16) (Rating, error) {
+// rated is the statement that sets a risk's rating of the kind
+// (ADR-0078 §15): an inherent rating its likelihood and impact, a
+// residual one its residual pair. risk_residual_within_inherent refuses
+// either when the residual would be above the inherent.
+func rated(kind string) string {
+	if kind == Residual {
+		return `UPDATE grc.risk SET residual_likelihood = $2, residual_impact = $3, version = version + 1, updated_by = $4
+			WHERE id = $1 AND status = 'open'`
+	}
+	return `UPDATE grc.risk SET likelihood = $2, impact = $3, version = version + 1, updated_by = $4 WHERE id = $1 AND status = 'open'`
+}
+
+// ratingOf is the risk's rating of the kind as an audit record keeps it:
+// its likelihood, impact and score, nil for a residual rating not given
+// yet.
+func ratingOf(r Risk, kind string) map[string]any {
+	if kind == Inherent {
+		return map[string]any{"likelihood": r.Likelihood, "impact": r.Impact, "score": r.Score}
+	}
+	if x := r.Residual; x != nil {
+		return map[string]any{"likelihood": x.Likelihood, "impact": x.Impact, "score": x.Score}
+	}
+	return nil
+}
+
+// Rate rates an open risk again by the caller (ADR-0078 §11, §15), before
+// its controls (inherent) or after them (residual): the rating is kept,
+// and its likelihood and impact become the risk's of its kind, at the
+// next version. The risk's row is locked, so ratings follow one another
+// and never pass a closing. The audit record keeps the risk's rating of
+// the kind before and after.
+func Rate(ctx context.Context, id uuid.UUID, kind string, likelihood, impact int16) (Rating, error) {
 	tx, p, err := reqctx.Request(ctx)
 	if err != nil {
+		return Rating{}, err
+	}
+	if err := oneOf("kind", kind, kinds); err != nil {
 		return Rating{}, err
 	}
 	r, err := risk(ctx, tx, id, true)
@@ -213,20 +244,20 @@ func Rate(ctx context.Context, id uuid.UUID, likelihood, impact int16) (Rating, 
 	if r.Status != Open {
 		return Rating{}, errClosed()
 	}
-	rating, err := rate(ctx, tx, p, id, likelihood, impact)
+	rating, err := rate(ctx, tx, p, id, kind, likelihood, impact)
 	if err != nil {
 		return Rating{}, err
 	}
-	if _, err := tx.Exec(ctx, `UPDATE grc.risk SET likelihood = $2, impact = $3, version = version + 1, updated_by = $4
-		WHERE id = $1 AND status = 'open'`, id, likelihood, impact, p.ID); err != nil {
-		return Rating{}, fmt.Errorf("grc: rating of risk %s: %w", id, err)
+	if _, err := tx.Exec(ctx, rated(kind), id, likelihood, impact, p.ID); err != nil {
+		return Rating{}, fmt.Errorf("grc: %s rating of risk %s: %w", kind, id, err)
 	}
 	after, err := risk(ctx, tx, id, false)
 	if err != nil {
 		return Rating{}, err
 	}
 	return rating, riskChanged(ctx, after, riskChange{action: "rate", name: "rated", rating: &rating, detail: map[string]any{
-		"rating_id": rating.ID, "likelihood": likelihood, "impact": impact, "score": rating.Score()}})
+		"rating_id": rating.ID, "kind": kind, "likelihood": likelihood, "impact": impact, "score": rating.Score(),
+		"before": ratingOf(r, kind)}})
 }
 
 // CloseRisk closes an open risk for good, once, with the caller's

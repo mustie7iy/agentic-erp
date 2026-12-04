@@ -5165,10 +5165,15 @@ components:
         Emitted when a risk is recorded with its first rating (`created`),
         when its title, category, owner or controls change (`changed`),
         when it is rated again (`rated`) and when it is closed (`closed`;
-        ADR-0078 §12, T98c). `rating` is the rating recorded, with
-        `created` and `rated`, null for every other change. It carries
-        the risk's likelihood, impact and score after the change and the
-        ids of the controls that mitigate it now; never a closing's
+        ADR-0078 §12, §15, T98c, T98f). `rating` is the rating recorded,
+        with `created` and `rated`, null for every other change; its
+        `kind` says whether it rated the risk before its controls
+        (`inherent`; a risk is created with an inherent rating) or after
+        them (`residual`). It carries the risk's inherent likelihood,
+        impact and score (`likelihood`, `impact`, `score`, which kept
+        their names) and its residual ones (null until it is rated
+        residually) after the change, and the ids of the controls that
+        mitigate it now; never a closing's
         reason. The event names the owner and the rater by id, never by
         name. It is not offered as a webhook event. `GET /v1/risks/{id}`
         returns the risk at `version` or later. Subject is the risk id.
@@ -5182,7 +5187,7 @@ components:
       examples:
         - name: rated
           headers: {specversion: '1.0', id: 0192a000-0000-7000-8000-e00000000fb1, source: /erp/eu-1/grc, type: com.example.erp.grc.risk_changed.v1, subject: 0192a000-0000-7000-8000-000000000fb0, time: '2026-11-26T09:12:40Z', datacontenttype: application/json, tenantid: 0192a000-0000-7000-8000-000000000001, actorid: 0192a000-0000-7000-8000-000000000101}
-          payload: {risk_id: 0192a000-0000-7000-8000-000000000fb0, title: Duplicate payments to suppliers, category: Payments, owner_id: 0192a000-0000-7000-8000-000000000101, likelihood: 1, impact: 4, score: 4, control_ids: [0192a000-0000-7000-8000-000000000fa0], status: open, change: rated, rating: {rating_id: 0192a000-0000-7000-8000-000000000fb2, likelihood: 1, impact: 4, score: 4, rated_by: 0192a000-0000-7000-8000-000000000101}, version: 2}
+          payload: {risk_id: 0192a000-0000-7000-8000-000000000fb0, title: Duplicate payments to suppliers, category: Payments, owner_id: 0192a000-0000-7000-8000-000000000101, likelihood: 1, impact: 4, score: 4, residual_likelihood: null, residual_impact: null, residual_score: null, control_ids: [0192a000-0000-7000-8000-000000000fa0], status: open, change: rated, rating: {rating_id: 0192a000-0000-7000-8000-000000000fb2, kind: inherent, likelihood: 1, impact: 4, score: 4, rated_by: 0192a000-0000-7000-8000-000000000101}, version: 2}
     ArchivingRunCompleted:
       name: ArchivingRunCompleted
       title: Archiving run completed
@@ -7001,9 +7006,12 @@ components:
         title: {type: string, description: What the risk is.}
         category: {type: string, description: "The risk's category, in the tenant's own words."}
         owner_id: {$ref: '#/components/schemas/Uuid', description: 'The person who owns the risk: `identity.principal.id`.'}
-        likelihood: {type: integer, description: The likelihood of the latest rating, from 1 to 5.}
-        impact: {type: integer, description: The impact of the latest rating, from 1 to 5.}
-        score: {type: integer, description: The likelihood times the impact.}
+        likelihood: {type: integer, description: 'The inherent likelihood (before the controls): the latest inherent rating''s, from 1 to 5.'}
+        impact: {type: integer, description: 'The inherent impact: the latest inherent rating''s, from 1 to 5.'}
+        score: {type: integer, description: The inherent likelihood times the inherent impact.}
+        residual_likelihood: {type: [integer, 'null'], description: 'The residual likelihood (after the controls): the latest residual rating''s, from 1 to 5, never above `likelihood`; null until the risk is rated residually. Added in T98f: always present since, absent from earlier events.'}
+        residual_impact: {type: [integer, 'null'], description: 'The residual impact: the latest residual rating''s, from 1 to 5, never above `impact`; null until the risk is rated residually.'}
+        residual_score: {type: [integer, 'null'], description: The residual likelihood times the residual impact; null until the risk is rated residually.}
         control_ids:
           type: array
           items: {$ref: '#/components/schemas/Uuid'}
@@ -7017,6 +7025,7 @@ components:
               required: [rating_id, likelihood, impact, score, rated_by]
               properties:
                 rating_id: {$ref: '#/components/schemas/Uuid', description: '`grc.risk_rating.id`.'}
+                kind: {type: string, description: 'inherent (before the controls) or residual (after them). Open enumeration. Added in T98f: always present since; an earlier event''s rating, without it, is inherent.'}
                 likelihood: {type: integer, description: The likelihood rated.}
                 impact: {type: integer, description: The impact rated.}
                 score: {type: integer, description: The likelihood times the impact.}

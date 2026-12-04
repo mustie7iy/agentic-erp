@@ -267,6 +267,7 @@ const (
 	GetCreditLimitChangeOperation                        OperationName = "GetCreditLimitChange"
 	GetCreditMemoRequestOperation                        OperationName = "GetCreditMemoRequest"
 	GetCurrentPrincipalOperation                         OperationName = "GetCurrentPrincipal"
+	GetCustomerAccountStatementOperation                 OperationName = "GetCustomerAccountStatement"
 	GetCustomerContactOperation                          OperationName = "GetCustomerContact"
 	GetCustomerDownPaymentOperation                      OperationName = "GetCustomerDownPayment"
 	GetCustomerInvoiceOperation                          OperationName = "GetCustomerInvoice"

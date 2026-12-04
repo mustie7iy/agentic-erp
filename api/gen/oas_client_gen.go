@@ -1951,12 +1951,14 @@ type Invoker interface {
 	//
 	// The control's owner signs an active control off for a period (ADR-0078 §14, T98d): the period, a
 	// conclusion (`effective`, `effective_with_exceptions` or `not_effective`) and a comment. Only the
-	// person the control names as its owner signs it (403 `grc.not_control_owner`); the operation needs
-	// `grc.control.write` besides. The period is the one the control's frequency gives: a month
-	// (`2026-11`) for a control performed continuously, daily, weekly or monthly, a quarter (`2026-Q4`)
-	// for a quarterly one, a year (`2026`) for a yearly or ad hoc one (422 `grc.sign_off_period_mismatch`
-	// naming `period` otherwise, with the form expected); the current period (`current_period` on the
-	// control) or an earlier one, never a period that has not started by the database's date today (422
+	// person the control names as its owner signs it (403 `grc.not_control_owner`), and only with
+	// `grc.control.sign_off` (403 `identity.permission_missing` otherwise): the permission is necessary,
+	// not sufficient, and `grc.control.write`, the library's, neither gives it nor is needed (product
+	// owner 2026-12-01, T98e). The period is the one the control's frequency gives: a month (`2026-11`)
+	// for a control performed continuously, daily, weekly or monthly, a quarter (`2026-Q4`) for a
+	// quarterly one, a year (`2026`) for a yearly or ad hoc one (422 `grc.sign_off_period_mismatch` naming
+	// `period` otherwise, with the form expected); the current period (`current_period` on the control) or
+	// an earlier one, never a period that has not started by the database's date today (422
 	// `grc.sign_off_period_in_future`). One sign-off stands per control and period (409
 	// `grc.control_signed_off`): it is replaced only by withdrawing it with a reason
 	// (`withdrawControlSignOff`) and signing again. The comment is a text, not white space alone, and a
@@ -3455,28 +3457,36 @@ type Invoker interface {
 	//
 	// Records a risk in the tenant's risk register (ADR-0078 §10-§12, T98c): its title, its category in
 	// the tenant's own words, the person who owns it, its first rating (`likelihood` and `impact`, each a
-	// whole number from 1 to 5; its score is their product) and the controls of the library that mitigate
-	// it (`control_ids`, each once). It is created `open`, and its first rating is the first of its
-	// ratings (`listRiskRatings`), by the caller. The owner is a person of the tenant who is active (422
-	// `request.reference_not_found` naming `owner_id` for an unknown principal, `grc.invalid_owner` for an
-	// agent, a service or a person who is not active). The title and the category are texts without white
-	// space around them (422 `grc.invalid_text`, naming the field). A control must be one of the library
-	// (422 `request.reference_not_found` naming the entry of `control_ids`) and active, not retired, and
-	// is named once (422 `grc.invalid_control`, naming the entry). No register is shipped: every risk is
-	// the tenant's. An audit record and RiskChanged (`created`) are written with it. A retry with the same
-	// `Idempotency-Key` answers the risk recorded.
+	// whole number from 1 to 5; its score is their product), an inherent rating: the risk before its
+	// controls (a residual rating, after them, is `createRiskRating`'s) and the controls of the library
+	// that mitigate it (`control_ids`, each once). It is created `open`, and its first rating is the first
+	// of its ratings (`listRiskRatings`), by the caller. The owner is a person of the tenant who is active
+	// (422 `request.reference_not_found` naming `owner_id` for an unknown principal, `grc.invalid_owner`
+	// for an agent, a service or a person who is not active). The title and the category are texts without
+	// white space around them (422 `grc.invalid_text`, naming the field). A control must be one of the
+	// library (422 `request.reference_not_found` naming the entry of `control_ids`) and active, not
+	// retired, and is named once (422 `grc.invalid_control`, naming the entry). No register is shipped:
+	// every risk is the tenant's. An audit record and RiskChanged (`created`) are written with it. A retry
+	// with the same `Idempotency-Key` answers the risk recorded.
 	//
 	// POST /v1/risks
 	CreateRisk(ctx context.Context, request *RiskCreate, params CreateRiskParams) (CreateRiskRes, error)
 	// CreateRiskRating invokes createRiskRating operation.
 	//
-	// Rates an open risk again (ADR-0078 §11, T98c): its likelihood and impact now, each a whole number
-	// from 1 to 5. The rater is the caller, and the rating is kept with who rated and when; it is never
-	// changed or removed. The rating becomes the risk's: its likelihood, impact and score are the latest
-	// rating's, so the risk's version moves (its ETag changes) and its place in the register too. A rating
-	// equal to the risk's is recorded as well: it says the risk was looked at again. A closed risk takes
-	// no rating (409 `grc.risk_closed`). An audit record and RiskChanged (`rated`) are written with it.
-	// The answer is the rating; `getRisk` gives the risk at its new version.
+	// Rates an open risk again (ADR-0078 §11, §15, T98c, T98f): its likelihood and impact now, each a
+	// whole number from 1 to 5, either before its controls (`kind` `inherent`, the default) or after them
+	// (`residual`). The rater is the caller, and the rating is kept with its kind, who rated and when; it
+	// is never changed or removed. The rating becomes the risk's of its kind: an inherent rating sets the
+	// risk's `likelihood`, `impact` and `score`, a residual one its `residual_likelihood`,
+	// `residual_impact` and `residual_score`, so the risk's version moves (its ETag changes) and its place
+	// in the register too. A rating equal to the risk's is recorded as well: it says the risk was looked
+	// at again. Controls lower a risk and never raise it: a residual likelihood or impact above the risk's
+	// inherent one, or an inherent likelihood or impact below its residual one, is refused (422
+	// `grc.residual_above_inherent`). A residual rating needs no control named on the risk. A kind the
+	// contract does not list is refused (422 `request.validation_failed`, naming `kind`). A closed risk
+	// takes no rating (409 `grc.risk_closed`). An audit record with the risk's rating of the kind before
+	// and after, and RiskChanged (`rated`), are written with it. The answer is the rating; `getRisk` gives
+	// the risk at its new version.
 	//
 	// POST /v1/risks/{id}/ratings
 	CreateRiskRating(ctx context.Context, request *RiskRatingCreate, params CreateRiskRatingParams) (CreateRiskRatingRes, error)
@@ -5086,6 +5096,40 @@ type Invoker interface {
 	//
 	// GET /v1/me
 	GetCurrentPrincipal(ctx context.Context) (GetCurrentPrincipalRes, error)
+	// GetCustomerAccountStatement invokes getCustomerAccountStatement operation.
+	//
+	// The account statement of one customer in one company over a period, `from` to `to` (T75p, ADR-0063
+	// As built), as SAP's periodic account statement (F.27) lists a customer's items (from memory, not
+	// checked against a source): computed on read from the ledger's customer items of the leading ledger,
+	// the items `GET /v1/receivables-aging` ages, and stored nowhere. Per document currency (`balances`,
+	// by currency code; amounts in different currencies are never added together): the opening balance,
+	// the items open on the day before `from`, as the aging with `open_on` `key_date` reads them on that
+	// day; the period's debits and credits, the lines below; and the closing balance, the items open on
+	// `to`; the opening balance plus the debits and the credits is the closing balance, in the document
+	// currency and in the company's (`currency`), whose figure stands beside each, as `GET /v1/open-items`
+	// gives each item's `amount_lc`. `balances` are those of the whole period on every page, and name
+	// every currency with a balance or a line. `items` are the period's lines in posting date order (then
+	// by journal entry and line), in cursor pages: each customer line posted from `from` to `to` (`kind`
+	// `item`: an invoice, a credit memo, a debit memo, a payment's line, a clearing's, a manual or
+	// migrated entry's), cleared or not, with its document type and number, its amount in its document
+	// currency and in the company's, whether it is still open on `to` and, if it is, its net due date (an
+	// item posted without payment terms is due on its document date, as the aging takes it), or else the
+	// clearing that closed it by then (`cleared_on`, the clearing's journal entry). A clearing dated in
+	// the period that settled items in one currency against items in another (a receipt in another
+	// currency than the invoices it paid, T75n) is a line of its own in each currency (`kind` `clearing`,
+	// dated on the clearing date, naming its journal entry): what it closed of the customer's items in
+	// that currency, negated, so the currency's balance adds up. A reversal the ledger dated before its
+	// original nets to nothing on any day and is left out with its original. The company must be one the
+	// caller may act in (422 `request.reference_not_found` naming `legal_entity_id`), the customer a
+	// business partner (422 `request.reference_not_found` naming `customer_id`): a partner without items
+	// in the company has a statement without balances or lines. The customer's name is masked for a
+	// customer whose personal data is blocked, unless the caller may read it, as in the aging. `to` is not
+	// before `from`, both in the years 1900 to 2999 (422 `request.validation_failed` naming the field); a
+	// period of any length and a `to` after today are read as they are, the items posted by now. The page
+	// token is good only for the same company, customer and period.
+	//
+	// GET /v1/customer-account-statement
+	GetCustomerAccountStatement(ctx context.Context, params GetCustomerAccountStatementParams) (GetCustomerAccountStatementRes, error)
 	// GetCustomerContact invokes getCustomerContact operation.
 	//
 	// One contact with a customer (ADR-0065 As built, T76g) with its company's code and name, its
@@ -6288,10 +6332,11 @@ type Invoker interface {
 	GetRfqComparison(ctx context.Context, params GetRfqComparisonParams) (GetRfqComparisonRes, error)
 	// GetRisk invokes getRisk operation.
 	//
-	// One risk of the register (ADR-0078 §10-§12, T98c) with its owner's name, the likelihood, impact
-	// and score of its latest rating and who rated it when, and the controls that mitigate it now, each
-	// with its code and status (a control retired after it was named stays, shown as retired). Every
-	// rating is read with `listRiskRatings`.
+	// One risk of the register (ADR-0078 §10-§12, §15, T98c, T98f) with its owner's name, the
+	// likelihood, impact and score of its latest inherent rating (before its controls) and who rated it
+	// when, those of its latest residual rating (after them) once it has one, and the controls that
+	// mitigate it now, each with its code and status (a control retired after it was named stays, shown as
+	// retired). Every rating is read with `listRiskRatings`.
 	//
 	// GET /v1/risks/{id}
 	GetRisk(ctx context.Context, params GetRiskParams) (GetRiskRes, error)
@@ -8300,18 +8345,26 @@ type Invoker interface {
 	ListRfqs(ctx context.Context, params ListRfqsParams) (ListRfqsRes, error)
 	// ListRiskRatings invokes listRiskRatings operation.
 	//
-	// The ratings of one risk (ADR-0078 §11, T98c), the latest first: the first is the risk's. Each says
-	// the likelihood, the impact and their score, who rated and when; a rating is never changed.
+	// The ratings of one risk (ADR-0078 §11, §15, T98c, T98f), inherent and residual, the latest first:
+	// the first of each kind is the risk's of that kind. Each says its kind, the likelihood, the impact
+	// and their score, who rated and when; a rating is never changed.
 	//
 	// GET /v1/risks/{id}/ratings
 	ListRiskRatings(ctx context.Context, params ListRiskRatingsParams) (ListRiskRatingsRes, error)
 	// ListRisks invokes listRisks operation.
 	//
-	// The tenant's risk register (ADR-0078 §10-§12, T98c): each risk as `getRisk` gives it, the highest
-	// score first and, among risks of one score, by title (then by id). The score is the likelihood times
-	// the impact of the risk's latest rating. Filtered by status, by category (the exact text), by owner
-	// and by a control that mitigates the risk (`control_id`: the risks that name it among their controls
-	// now). Closed risks are listed unless the status filter leaves them out. Paged by cursor in the
+	// The tenant's risk register (ADR-0078 §10-§12, §15, T98c, T98f): each risk as `getRisk` gives it,
+	// the highest score first and, among risks of one score, by title (then by id). The score is the
+	// likelihood times the impact of the risk's latest inherent rating (before its controls). `order_by`
+	// orders the register by `score` (the inherent score) or by `residual_score` (the residual score,
+	// after the controls), `desc` (the highest first) or `asc` (also a field named without a direction, as
+	// `order_by` reads everywhere); without it the register is by `score desc`. Risks of one score are by
+	// title, then by id, either way, and a risk not rated residually comes after every risk that is, in
+	// either direction (another field is 400 `request.invalid_order_by`). Filtered by status, by category
+	// (the exact text), by owner, by a control that mitigates the risk (`control_id`: the risks that name
+	// it among their controls now), by an inherent score of at least `score_min` and by a residual score
+	// of at least `residual_score_min` (a risk not rated residually has none, so this filter leaves it
+	// out). Closed risks are listed unless the status filter leaves them out. Paged by cursor in the
 	// register's order: each page continues after the last risk's score, title and id, so a risk rated
 	// again between two pages can be listed twice or not at all; a consumer that pages while risks are
 	// rated keys its rows by `id`.
@@ -12023,12 +12076,14 @@ type Invoker interface {
 	// after), at the sign-off's version (`If-Match`, the ETag `createControlSignOff` answered and the
 	// `version` the sign-off shows), with the reason, a text not white space alone (422
 	// `request.validation_failed`, naming `reason`). Only the person the control names as its owner now
-	// withdraws it (403 `grc.not_control_owner`); the operation needs `grc.control.write` besides. Nothing
-	// is deleted (04 §4.3): the sign-off is kept as `withdrawn` with the reason, who withdrew it and
-	// when, and the control's period can be signed off again. A retired control's sign-offs stay as they
-	// are (409 `grc.control_retired`). A sign-off of another control is not found (404). The control's
-	// version does not move. An audit record on the control and ControlChanged (`sign_off_withdrawn`) are
-	// written with it; neither carries the reason. Human-only (`x-agent: false`).
+	// withdraws it (403 `grc.not_control_owner`), and only with `grc.control.sign_off` (403
+	// `identity.permission_missing` otherwise), as a sign-off is made; `grc.control.write` neither gives
+	// it nor is needed (product owner 2026-12-01, T98e). Nothing is deleted (04 §4.3): the sign-off is
+	// kept as `withdrawn` with the reason, who withdrew it and when, and the control's period can be
+	// signed off again. A retired control's sign-offs stay as they are (409 `grc.control_retired`). A
+	// sign-off of another control is not found (404). The control's version does not move. An audit record
+	// on the control and ControlChanged (`sign_off_withdrawn`) are written with it; neither carries the
+	// reason. Human-only (`x-agent: false`).
 	//
 	// POST /v1/controls/{id}/sign-offs/{sign_off_id}:withdraw
 	WithdrawControlSignOff(ctx context.Context, request *ControlSignOffWithdrawal, params WithdrawControlSignOffParams) (WithdrawControlSignOffRes, error)
@@ -27867,12 +27922,14 @@ func (c *Client) sendCreateControlLink(ctx context.Context, request *ControlLink
 //
 // The control's owner signs an active control off for a period (ADR-0078 §14, T98d): the period, a
 // conclusion (`effective`, `effective_with_exceptions` or `not_effective`) and a comment. Only the
-// person the control names as its owner signs it (403 `grc.not_control_owner`); the operation needs
-// `grc.control.write` besides. The period is the one the control's frequency gives: a month
-// (`2026-11`) for a control performed continuously, daily, weekly or monthly, a quarter (`2026-Q4`)
-// for a quarterly one, a year (`2026`) for a yearly or ad hoc one (422 `grc.sign_off_period_mismatch`
-// naming `period` otherwise, with the form expected); the current period (`current_period` on the
-// control) or an earlier one, never a period that has not started by the database's date today (422
+// person the control names as its owner signs it (403 `grc.not_control_owner`), and only with
+// `grc.control.sign_off` (403 `identity.permission_missing` otherwise): the permission is necessary,
+// not sufficient, and `grc.control.write`, the library's, neither gives it nor is needed (product
+// owner 2026-12-01, T98e). The period is the one the control's frequency gives: a month (`2026-11`)
+// for a control performed continuously, daily, weekly or monthly, a quarter (`2026-Q4`) for a
+// quarterly one, a year (`2026`) for a yearly or ad hoc one (422 `grc.sign_off_period_mismatch` naming
+// `period` otherwise, with the form expected); the current period (`current_period` on the control) or
+// an earlier one, never a period that has not started by the database's date today (422
 // `grc.sign_off_period_in_future`). One sign-off stands per control and period (409
 // `grc.control_signed_off`): it is replaced only by withdrawing it with a reason
 // (`withdrawControlSignOff`) and signing again. The comment is a text, not white space alone, and a
@@ -37120,16 +37177,17 @@ func (c *Client) sendCreateRfq(ctx context.Context, request *RfqCreate, params C
 //
 // Records a risk in the tenant's risk register (ADR-0078 §10-§12, T98c): its title, its category in
 // the tenant's own words, the person who owns it, its first rating (`likelihood` and `impact`, each a
-// whole number from 1 to 5; its score is their product) and the controls of the library that mitigate
-// it (`control_ids`, each once). It is created `open`, and its first rating is the first of its
-// ratings (`listRiskRatings`), by the caller. The owner is a person of the tenant who is active (422
-// `request.reference_not_found` naming `owner_id` for an unknown principal, `grc.invalid_owner` for an
-// agent, a service or a person who is not active). The title and the category are texts without white
-// space around them (422 `grc.invalid_text`, naming the field). A control must be one of the library
-// (422 `request.reference_not_found` naming the entry of `control_ids`) and active, not retired, and
-// is named once (422 `grc.invalid_control`, naming the entry). No register is shipped: every risk is
-// the tenant's. An audit record and RiskChanged (`created`) are written with it. A retry with the same
-// `Idempotency-Key` answers the risk recorded.
+// whole number from 1 to 5; its score is their product), an inherent rating: the risk before its
+// controls (a residual rating, after them, is `createRiskRating`'s) and the controls of the library
+// that mitigate it (`control_ids`, each once). It is created `open`, and its first rating is the first
+// of its ratings (`listRiskRatings`), by the caller. The owner is a person of the tenant who is active
+// (422 `request.reference_not_found` naming `owner_id` for an unknown principal, `grc.invalid_owner`
+// for an agent, a service or a person who is not active). The title and the category are texts without
+// white space around them (422 `grc.invalid_text`, naming the field). A control must be one of the
+// library (422 `request.reference_not_found` naming the entry of `control_ids`) and active, not
+// retired, and is named once (422 `grc.invalid_control`, naming the entry). No register is shipped:
+// every risk is the tenant's. An audit record and RiskChanged (`created`) are written with it. A retry
+// with the same `Idempotency-Key` answers the risk recorded.
 //
 // POST /v1/risks
 func (c *Client) CreateRisk(ctx context.Context, request *RiskCreate, params CreateRiskParams) (CreateRiskRes, error) {
@@ -37259,13 +37317,20 @@ func (c *Client) sendCreateRisk(ctx context.Context, request *RiskCreate, params
 
 // CreateRiskRating invokes createRiskRating operation.
 //
-// Rates an open risk again (ADR-0078 §11, T98c): its likelihood and impact now, each a whole number
-// from 1 to 5. The rater is the caller, and the rating is kept with who rated and when; it is never
-// changed or removed. The rating becomes the risk's: its likelihood, impact and score are the latest
-// rating's, so the risk's version moves (its ETag changes) and its place in the register too. A rating
-// equal to the risk's is recorded as well: it says the risk was looked at again. A closed risk takes
-// no rating (409 `grc.risk_closed`). An audit record and RiskChanged (`rated`) are written with it.
-// The answer is the rating; `getRisk` gives the risk at its new version.
+// Rates an open risk again (ADR-0078 §11, §15, T98c, T98f): its likelihood and impact now, each a
+// whole number from 1 to 5, either before its controls (`kind` `inherent`, the default) or after them
+// (`residual`). The rater is the caller, and the rating is kept with its kind, who rated and when; it
+// is never changed or removed. The rating becomes the risk's of its kind: an inherent rating sets the
+// risk's `likelihood`, `impact` and `score`, a residual one its `residual_likelihood`,
+// `residual_impact` and `residual_score`, so the risk's version moves (its ETag changes) and its place
+// in the register too. A rating equal to the risk's is recorded as well: it says the risk was looked
+// at again. Controls lower a risk and never raise it: a residual likelihood or impact above the risk's
+// inherent one, or an inherent likelihood or impact below its residual one, is refused (422
+// `grc.residual_above_inherent`). A residual rating needs no control named on the risk. A kind the
+// contract does not list is refused (422 `request.validation_failed`, naming `kind`). A closed risk
+// takes no rating (409 `grc.risk_closed`). An audit record with the risk's rating of the kind before
+// and after, and RiskChanged (`rated`), are written with it. The answer is the rating; `getRisk` gives
+// the risk at its new version.
 //
 // POST /v1/risks/{id}/ratings
 func (c *Client) CreateRiskRating(ctx context.Context, request *RiskRatingCreate, params CreateRiskRatingParams) (CreateRiskRatingRes, error) {
@@ -53477,6 +53542,241 @@ func (c *Client) sendGetCurrentPrincipal(ctx context.Context) (res GetCurrentPri
 	return result, nil
 }
 
+// GetCustomerAccountStatement invokes getCustomerAccountStatement operation.
+//
+// The account statement of one customer in one company over a period, `from` to `to` (T75p, ADR-0063
+// As built), as SAP's periodic account statement (F.27) lists a customer's items (from memory, not
+// checked against a source): computed on read from the ledger's customer items of the leading ledger,
+// the items `GET /v1/receivables-aging` ages, and stored nowhere. Per document currency (`balances`,
+// by currency code; amounts in different currencies are never added together): the opening balance,
+// the items open on the day before `from`, as the aging with `open_on` `key_date` reads them on that
+// day; the period's debits and credits, the lines below; and the closing balance, the items open on
+// `to`; the opening balance plus the debits and the credits is the closing balance, in the document
+// currency and in the company's (`currency`), whose figure stands beside each, as `GET /v1/open-items`
+// gives each item's `amount_lc`. `balances` are those of the whole period on every page, and name
+// every currency with a balance or a line. `items` are the period's lines in posting date order (then
+// by journal entry and line), in cursor pages: each customer line posted from `from` to `to` (`kind`
+// `item`: an invoice, a credit memo, a debit memo, a payment's line, a clearing's, a manual or
+// migrated entry's), cleared or not, with its document type and number, its amount in its document
+// currency and in the company's, whether it is still open on `to` and, if it is, its net due date (an
+// item posted without payment terms is due on its document date, as the aging takes it), or else the
+// clearing that closed it by then (`cleared_on`, the clearing's journal entry). A clearing dated in
+// the period that settled items in one currency against items in another (a receipt in another
+// currency than the invoices it paid, T75n) is a line of its own in each currency (`kind` `clearing`,
+// dated on the clearing date, naming its journal entry): what it closed of the customer's items in
+// that currency, negated, so the currency's balance adds up. A reversal the ledger dated before its
+// original nets to nothing on any day and is left out with its original. The company must be one the
+// caller may act in (422 `request.reference_not_found` naming `legal_entity_id`), the customer a
+// business partner (422 `request.reference_not_found` naming `customer_id`): a partner without items
+// in the company has a statement without balances or lines. The customer's name is masked for a
+// customer whose personal data is blocked, unless the caller may read it, as in the aging. `to` is not
+// before `from`, both in the years 1900 to 2999 (422 `request.validation_failed` naming the field); a
+// period of any length and a `to` after today are read as they are, the items posted by now. The page
+// token is good only for the same company, customer and period.
+//
+// GET /v1/customer-account-statement
+func (c *Client) GetCustomerAccountStatement(ctx context.Context, params GetCustomerAccountStatementParams) (GetCustomerAccountStatementRes, error) {
+	res, err := c.sendGetCustomerAccountStatement(ctx, params)
+	return res, err
+}
+
+func (c *Client) sendGetCustomerAccountStatement(ctx context.Context, params GetCustomerAccountStatementParams) (res GetCustomerAccountStatementRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("getCustomerAccountStatement"),
+		semconv.HTTPRequestMethodKey.String("GET"),
+		semconv.URLTemplateKey.String("/v1/customer-account-statement"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, GetCustomerAccountStatementOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [1]string
+	pathParts[0] = "/v1/customer-account-statement"
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeQueryParams"
+	q := uri.NewQueryEncoder()
+	{
+		// Encode "legal_entity_id" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "legal_entity_id",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			return e.EncodeValue(conv.UUIDToString(params.LegalEntityID))
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "customer_id" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "customer_id",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			return e.EncodeValue(conv.UUIDToString(params.CustomerID))
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "from" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "from",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			return e.EncodeValue(conv.DateToString(params.From))
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "to" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "to",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			return e.EncodeValue(conv.DateToString(params.To))
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "page_size" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "page_size",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.PageSize.Get(); ok {
+				return e.EncodeValue(conv.Int32ToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "page_token" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "page_token",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.PageToken.Get(); ok {
+				return e.EncodeValue(conv.StringToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	u.RawQuery = q.Values().Encode()
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "GET", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:Oidc"
+			switch err := c.securityOidc(ctx, GetCustomerAccountStatementOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"Oidc\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer func() {
+		// Drain the body to EOF before closing, so the underlying
+		// connection can be reused by the Transport regardless of the
+		// response status code. See https://github.com/ogen-go/ogen/issues/1670.
+		_, _ = io.Copy(io.Discard, body)
+		_ = body.Close()
+	}()
+
+	stage = "DecodeResponse"
+	result, err := decodeGetCustomerAccountStatementResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
 // GetCustomerContact invokes getCustomerContact operation.
 //
 // One contact with a customer (ADR-0065 As built, T76g) with its company's code and name, its
@@ -67195,10 +67495,11 @@ func (c *Client) sendGetRfqComparison(ctx context.Context, params GetRfqComparis
 
 // GetRisk invokes getRisk operation.
 //
-// One risk of the register (ADR-0078 §10-§12, T98c) with its owner's name, the likelihood, impact
-// and score of its latest rating and who rated it when, and the controls that mitigate it now, each
-// with its code and status (a control retired after it was named stays, shown as retired). Every
-// rating is read with `listRiskRatings`.
+// One risk of the register (ADR-0078 §10-§12, §15, T98c, T98f) with its owner's name, the
+// likelihood, impact and score of its latest inherent rating (before its controls) and who rated it
+// when, those of its latest residual rating (after them) once it has one, and the controls that
+// mitigate it now, each with its code and status (a control retired after it was named stays, shown as
+// retired). Every rating is read with `listRiskRatings`.
 //
 // GET /v1/risks/{id}
 func (c *Client) GetRisk(ctx context.Context, params GetRiskParams) (GetRiskRes, error) {
@@ -109417,8 +109718,9 @@ func (c *Client) sendListRfqs(ctx context.Context, params ListRfqsParams) (res L
 
 // ListRiskRatings invokes listRiskRatings operation.
 //
-// The ratings of one risk (ADR-0078 §11, T98c), the latest first: the first is the risk's. Each says
-// the likelihood, the impact and their score, who rated and when; a rating is never changed.
+// The ratings of one risk (ADR-0078 §11, §15, T98c, T98f), inherent and residual, the latest first:
+// the first of each kind is the risk's of that kind. Each says its kind, the likelihood, the impact
+// and their score, who rated and when; a rating is never changed.
 //
 // GET /v1/risks/{id}/ratings
 func (c *Client) ListRiskRatings(ctx context.Context, params ListRiskRatingsParams) (ListRiskRatingsRes, error) {
@@ -109588,11 +109890,18 @@ func (c *Client) sendListRiskRatings(ctx context.Context, params ListRiskRatings
 
 // ListRisks invokes listRisks operation.
 //
-// The tenant's risk register (ADR-0078 §10-§12, T98c): each risk as `getRisk` gives it, the highest
-// score first and, among risks of one score, by title (then by id). The score is the likelihood times
-// the impact of the risk's latest rating. Filtered by status, by category (the exact text), by owner
-// and by a control that mitigates the risk (`control_id`: the risks that name it among their controls
-// now). Closed risks are listed unless the status filter leaves them out. Paged by cursor in the
+// The tenant's risk register (ADR-0078 §10-§12, §15, T98c, T98f): each risk as `getRisk` gives it,
+// the highest score first and, among risks of one score, by title (then by id). The score is the
+// likelihood times the impact of the risk's latest inherent rating (before its controls). `order_by`
+// orders the register by `score` (the inherent score) or by `residual_score` (the residual score,
+// after the controls), `desc` (the highest first) or `asc` (also a field named without a direction, as
+// `order_by` reads everywhere); without it the register is by `score desc`. Risks of one score are by
+// title, then by id, either way, and a risk not rated residually comes after every risk that is, in
+// either direction (another field is 400 `request.invalid_order_by`). Filtered by status, by category
+// (the exact text), by owner, by a control that mitigates the risk (`control_id`: the risks that name
+// it among their controls now), by an inherent score of at least `score_min` and by a residual score
+// of at least `residual_score_min` (a risk not rated residually has none, so this filter leaves it
+// out). Closed risks are listed unless the status filter leaves them out. Paged by cursor in the
 // register's order: each page continues after the last risk's score, title and id, so a risk rated
 // again between two pages can be listed twice or not at all; a consumer that pages while risks are
 // rated keys its rows by `id`.
@@ -109708,6 +110017,57 @@ func (c *Client) sendListRisks(ctx context.Context, params ListRisksParams) (res
 		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
 			if val, ok := params.ControlID.Get(); ok {
 				return e.EncodeValue(conv.UUIDToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "score_min" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "score_min",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.ScoreMin.Get(); ok {
+				return e.EncodeValue(conv.Int32ToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "residual_score_min" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "residual_score_min",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.ResidualScoreMin.Get(); ok {
+				return e.EncodeValue(conv.Int32ToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "order_by" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "order_by",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.OrderBy.Get(); ok {
+				return e.EncodeValue(conv.StringToString(val))
 			}
 			return nil
 		}); err != nil {
@@ -147225,12 +147585,14 @@ func (c *Client) sendWithdrawChangeRequest(ctx context.Context, request *ReasonI
 // after), at the sign-off's version (`If-Match`, the ETag `createControlSignOff` answered and the
 // `version` the sign-off shows), with the reason, a text not white space alone (422
 // `request.validation_failed`, naming `reason`). Only the person the control names as its owner now
-// withdraws it (403 `grc.not_control_owner`); the operation needs `grc.control.write` besides. Nothing
-// is deleted (04 §4.3): the sign-off is kept as `withdrawn` with the reason, who withdrew it and
-// when, and the control's period can be signed off again. A retired control's sign-offs stay as they
-// are (409 `grc.control_retired`). A sign-off of another control is not found (404). The control's
-// version does not move. An audit record on the control and ControlChanged (`sign_off_withdrawn`) are
-// written with it; neither carries the reason. Human-only (`x-agent: false`).
+// withdraws it (403 `grc.not_control_owner`), and only with `grc.control.sign_off` (403
+// `identity.permission_missing` otherwise), as a sign-off is made; `grc.control.write` neither gives
+// it nor is needed (product owner 2026-12-01, T98e). Nothing is deleted (04 §4.3): the sign-off is
+// kept as `withdrawn` with the reason, who withdrew it and when, and the control's period can be
+// signed off again. A retired control's sign-offs stay as they are (409 `grc.control_retired`). A
+// sign-off of another control is not found (404). The control's version does not move. An audit record
+// on the control and ControlChanged (`sign_off_withdrawn`) are written with it; neither carries the
+// reason. Human-only (`x-agent: false`).
 //
 // POST /v1/controls/{id}/sign-offs/{sign_off_id}:withdraw
 func (c *Client) WithdrawControlSignOff(ctx context.Context, request *ControlSignOffWithdrawal, params WithdrawControlSignOffParams) (WithdrawControlSignOffRes, error) {

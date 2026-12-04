@@ -313,6 +313,7 @@ var operationRolesOidc = map[string][]string{
 	GetCreditLimitChangeOperation:                        []string{},
 	GetCreditMemoRequestOperation:                        []string{},
 	GetCurrentPrincipalOperation:                         []string{},
+	GetCustomerAccountStatementOperation:                 []string{},
 	GetCustomerContactOperation:                          []string{},
 	GetCustomerDownPaymentOperation:                      []string{},
 	GetCustomerInvoiceOperation:                          []string{},

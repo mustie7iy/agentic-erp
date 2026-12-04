@@ -11,9 +11,9 @@ import (
 )
 
 // TestGRCPermissions (T98a, migration 000304; ADR-0078 §6, §13; T98c,
-// migration 000315): the permissions of the control library and the risk
-// register are seeded and are no approval
-// permissions.
+// migration 000315; T98e, migration 000555): the permissions of the
+// control library, its sign-offs and the risk register are seeded and are
+// no approval permissions.
 func TestGRCPermissions(t *testing.T) {
 	need(t)
 	rows, err := testDB.Query(context.Background(), `SELECT code FROM ref.permission WHERE code LIKE 'grc.%' AND NOT is_approval ORDER BY code`)
@@ -24,7 +24,7 @@ func TestGRCPermissions(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got, want := strings.Join(codes, " "), "grc.control.read grc.control.test grc.control.write grc.risk.read grc.risk.write"; got != want {
+	if got, want := strings.Join(codes, " "), "grc.control.read grc.control.sign_off grc.control.test grc.control.write grc.risk.read grc.risk.write"; got != want {
 		t.Errorf("got %v, want %s", codes, want)
 	}
 }

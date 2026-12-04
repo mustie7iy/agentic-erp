@@ -703,8 +703,10 @@ latest_pack() {
 
 # The permissions of everyone's day-to-day work: all but administering
 # access and the organisation, activating configuration, the AI policy,
-# releasing payments and deciding approvals, which the approver roles hold.
-STAFF_DENIED=' partner.privacy.block partner.privacy.read_blocked records.privacy.delete identity.access.manage tenancy.org.manage config.change.activate agents.ai_policy.manage agents.model.invoke payments.run.release payments.file.transmit workflow.request.decide sales.order.credit_release sales.customer_sales_data.write shipping.trade_compliance.release '
+# releasing payments and deciding approvals, which the approver roles hold,
+# and the few duties later steps give to roles of their own (signing a
+# control off is a control owner's, step 76).
+STAFF_DENIED=' partner.privacy.block partner.privacy.read_blocked records.privacy.delete identity.access.manage tenancy.org.manage config.change.activate agents.ai_policy.manage agents.model.invoke payments.run.release payments.file.transmit workflow.request.decide sales.order.credit_release sales.customer_sales_data.write shipping.trade_compliance.release grc.control.sign_off '
 
 # grant ROLE_ID PERMISSION... grants a role the permissions.
 grant() {
@@ -7839,6 +7841,9 @@ run_reversed_and_fixed() {
 # finds it among the receipts not yet applied and applies it to the
 # invoice, in full and exactly: one entry clears the receipt and the
 # invoice, the customer has no open item left and nothing waits on 1015.
+# Northwind's account statement for the month (T75p) then shows nothing
+# brought forward, the invoice and the payment's line, both cleared by the
+# payment's entry, and nothing owed at the month's end.
 step_incoming_payment() {
   heading "Step 54 — Incoming payments: a statement credit matched as incoming waits on the bank's incoming account; applied in full to the customer's invoice, one entry clears both"
   local customer=$CUSTOMER invoice=$CUSTOMER_INVOICE item st receipt payment clearing body number reference
@@ -7905,6 +7910,15 @@ step_incoming_payment() {
   say "Northwind has no open item left, and nothing waits on the incoming account:"
   QUIET=1 api 200 '' listOpenItems -p "legal_entity_id=$LE" -p "partner_id=$customer"
   expect "the customer's open items" "$(field '.items | length')" 0
+  say "Ruth reads Northwind's account statement for the month (T75p): nothing brought forward from before the"
+  say "month, the invoice and the payment that cleared it, each naming the payment's entry as its clearing, and"
+  say "nothing owed at its end. The opening balance and the lines add up to the closing balance, in CAD:"
+  api 200 '"statement of \(.customer_number) \(.customer_name), \(.company_code), \(.from) to \(.to)", (.balances[] | "  \(.currency): opening \(.opening.amount), debits \(.debits.amount), credits \(.credits.amount), closing \(.closing.amount), \(.line_count) lines"), (.items[] | "  \(.posting_date) \(.document_type) \(.journal_entry_number): \(.amount.amount) \(.amount.currency), cleared \(.cleared_on // "-") by \(.clearing_journal_entry_number // "-")")' \
+    getCustomerAccountStatement -p "legal_entity_id=$LE" -p "customer_id=$customer" -p "from=${TODAY:0:8}01" -p "to=$TODAY"
+  expect "the statement's balances" "$(field '[.balances[] | "\(.currency) \(.opening.amount) \(.debits.amount) \(.credits.amount) \(.closing.amount) \(.line_count)"] | join(", ")')" \
+    "CAD 0.00 1595.05 -1595.05 0.00 2"
+  expect "the statement's lines" "$(field '[.items[] | "\(.kind) \(.journal_entry_id) \(.amount.amount) \(.open) \(.clearing_journal_entry_id)"] | join(", ")')" \
+    "item $CUSTOMER_INVOICE_ENTRY 1595.05 false $clearing, item $clearing -1595.05 false $clearing"
   QUIET=1 api 200 '' listUnappliedReceipts -p "legal_entity_id=$LE"
   expect "the receipts not yet applied" "$(field '.items | length')" 0
   say "Applying the same receipt again changes nothing: it is no longer open."
@@ -9494,15 +9508,18 @@ step_scheduling_agreement() {
 # refused. She tests it on step 6's payment run, records the test as
 # passed with a note of the evidence and reads the library with the
 # control's last test; a test dated after today is refused, and a test is
-# never changed. Tara, its owner, signs the control off for its current
-# month (T98d, ADR-0078 §14); Olive's sign-off is refused, as is a second
-# one of the month; Tara withdraws hers with a reason and signs the month
-# off again, with exceptions, and the library shows the control signed
-# off with its latest sign-off. CONTROL is the control, for
-# step_control_matrix.
+# never changed. Signing off takes grc.control.sign_off (T98e, product
+# owner 2026-12-01), which finance_staff does not hold: Tara, PAY-01's
+# owner, is refused with the library's write alone; Ada creates the
+# control owner's role and gives it to Tara and Tom. Tom, who is not the
+# owner, is refused; Tara signs the control off for its current month
+# (T98d, ADR-0078 §14); a second sign-off of the month is refused; Tara
+# withdraws hers with a reason and signs the month off again, with
+# exceptions, and the library shows the control signed off with its
+# latest sign-off. CONTROL is the control, for step_control_matrix.
 step_controls() {
-  heading "Step 76 — Controls: a control on payment release recorded in the control library, tested as passed with a note of the evidence, signed off by its owner for the month, and the library read with its last test and sign-off"
-  local owner tag test later note period first stag second
+  heading "Step 76 — Controls: a control on payment release recorded in the control library, tested as passed with a note of the evidence, signed off by its owner for the month under the sign-off's own permission, and the library read with its last test and sign-off"
+  local owner tag test later note period first stag second role tom
   as ada
   say "Ada adds Olive, the compliance officer, to the team:"
   person olive "Olive Compliance Officer" finance_staff
@@ -9552,7 +9569,22 @@ step_controls() {
   api 200 '"control \(.code), performed \(.frequency): current period \(.current_period), signed off \(.current_period_signed_off)"' getControl -p "id=$CONTROL"
   period=$(field .current_period)
   expect "the control's current period, unsigned" "$(field '"\(.current_period_signed_off) \(has("last_sign_off"))"')" "false false"
-  say "Only the owner signs a control off. Olive, who is not the owner, is refused:"
+  say "Signing off takes its own permission, grc.control.sign_off (product owner, 2026-12-01), which finance_staff"
+  say "does not hold: the library's write does not sign. Tara, the owner, holds the write through finance_staff and is refused:"
+  as tara
+  refused 403 identity.permission_missing createControlSignOff -p "id=$CONTROL" \
+    -body "{\"period\": \"$period\", \"conclusion\": \"effective\", \"comment\": \"Every run released by another person.\"}"
+  as ada
+  say "Ada creates the control owner's role and gives it to Tara and Tom, who own Maple's treasury controls:"
+  api 201 '"role \(.code), \(.name)"' createRole -body '{"code": "control_owner", "name": "Control owner"}'
+  role=$(field .id)
+  grant "$role" grc.control.sign_off
+  tom=$(awk -F'\t' '$2 == "Tom Treasurer" { print $1 }' "$WORK/names")
+  [ -n "$tom" ] || fail "step 1's Tom is not there"
+  QUIET=1 api 201 '' createRoleAssignment -body "{\"principal_id\": \"$tom\", \"role_id\": \"$role\"}"
+  QUIET=1 api 201 '' createRoleAssignment -body "{\"principal_id\": \"$owner\", \"role_id\": \"$role\"}"
+  as tom
+  say "The permission is not enough: only the control's owner signs it off. Tom, who is not PAY-01's owner, is refused:"
   refused 403 grc.not_control_owner createControlSignOff -p "id=$CONTROL" \
     -body "{\"period\": \"$period\", \"conclusion\": \"effective\", \"comment\": \"Not mine to sign.\"}"
   as tara
@@ -9706,9 +9738,13 @@ step_control_matrix() {
 # kept with who rated and when, and the risk's score is the latest
 # rating's. A second risk, scored higher, lists first; it is closed with
 # a reason, and the register of open risks shows the first with its
-# score.
+# score. T98f (ADR-0078 §15): the ratings so far are inherent, before the
+# controls; Tara rates each risk after its controls too (residual), a
+# residual rating above the inherent one is refused, and the register
+# ordered by residual score lists the first risk first, the second's
+# residual being lower though its inherent score is higher.
 step_risks() {
-  heading "Step 89 — The risk register: a risk of duplicate payments recorded with the control that mitigates it, rated 2 by 4, rated again 1 by 4, and listed by its score"
+  heading "Step 89 — The risk register: a risk of duplicate payments recorded with the control that mitigates it, rated 2 by 4, rated again 1 by 4, rated after its control, and listed by its inherent and residual scores"
   local owner risk other tag
   [ -n "${CONTROL:-}" ] || fail "step 76's control is not there"
   owner=$(awk -F'\t' '$2 == "Tara Treasury Manager" { print $1 }' "$WORK/names")
@@ -9742,13 +9778,32 @@ step_risks() {
   say "She records a second risk, a supplier's bank details changed by a fraudster, rated higher, 3 by 5. The register"
   say "lists the risks by score, the highest first:"
   QUIET=1 api 201 '' createRisk -body "{\"title\": \"Supplier bank details changed by fraud\", \"category\": \"Payments\", \"owner_id\": \"$owner\", \"likelihood\": 3, \"impact\": 5}"
-  other=$(field .id) tag=$ETAG
+  other=$(field .id)
   api 200 '.items[] | "  \(.score) \(.title) (\(.category)), owned by \(.owner_name), \(.status)"' listRisks
   expect "the register by score" "$(field '[.items[] | "\(.id) \(.score)"] | join(", ")')" "$other 15, $risk 4"
+  say "Each rating so far is inherent: the risk before its controls. Tara rates each risk after them too, its residual"
+  say "rating, on the same scale. With PAY-01 in place, a duplicate payment would still be found before it is paid:"
+  say "likelihood 1, impact 3. The bank details change is covered by the vendor master's approval: likelihood 1, impact 2."
+  api 201 '"residual rating of the risk: likelihood \(.likelihood), impact \(.impact), score \(.score), \(.kind)"' \
+    createRiskRating -p "id=$risk" -body '{"kind": "residual", "likelihood": 1, "impact": 3}'
+  expect "the residual rating" "$(field '"\(.kind) \(.score) \(.rated_by)"')" "residual 3 $owner"
+  QUIET=1 api 201 '' createRiskRating -p "id=$other" -body '{"kind": "residual", "likelihood": 1, "impact": 2}'
+  say "Controls lower a risk and never raise it: a residual rating above the inherent one is refused."
+  refused 422 grc.residual_above_inherent createRiskRating -p "id=$risk" -body '{"kind": "residual", "likelihood": 2, "impact": 3}'
+  api 200 '"risk \(.title): inherent \(.likelihood) by \(.impact), score \(.score); residual \(.residual_likelihood) by \(.residual_impact), score \(.residual_score), version \(.version)"' \
+    getRisk -p "id=$risk"
+  expect "the risk with both ratings" "$(field '"\(.score) \(.residual_score) \(.residual_rated_by_name) \(.version)"')" "4 3 Tara Treasury Manager 3"
+  say "Ordered by residual score, the risk of duplicate payments comes first: what is left after the controls."
+  api 200 '.items[] | "  residual \(.residual_score), inherent \(.score): \(.title)"' listRisks -p "order_by=residual_score desc"
+  expect "the register by residual score" "$(field '[.items[] | "\(.id) \(.residual_score) \(.score)"] | join(", ")')" "$risk 3 4, $other 2 15"
+  QUIET=1 api 200 '' listRisks -p residual_score_min=3
+  expect "the risks of a residual score of 3 or more" "$(field '[.items[].id] | join(" ")')" "$risk"
+  QUIET=1 api 200 '' getRisk -p "id=$other"
+  tag=$ETAG
   say "The bank details change is covered by the vendor master's approval, so she closes that risk with the reason:"
   api 200 '"risk \(.title): \(.status), \(.close_reason)"' closeRisk -p "id=$other" -if-match "$tag" \
     -body '{"reason": "Bank details changes need the vendor master approver; no fraud in four quarters."}'
-  expect "the closed risk" "$(field '"\(.status) \(.closed_by_name) \(.version)"')" "closed Tara Treasury Manager 2"
+  expect "the closed risk" "$(field '"\(.status) \(.closed_by_name) \(.version)"')" "closed Tara Treasury Manager 3"
   refused 409 grc.risk_closed createRiskRating -p "id=$other" -body '{"likelihood": 1, "impact": 1}'
   say "The open risks of the register, with their scores:"
   api 200 '.items[] | "  \(.score) \(.title), mitigated by \([.controls[].code] | join(", "))"' listRisks -p status=open -p category=Payments
@@ -9756,7 +9811,7 @@ step_risks() {
   QUIET=1 api 200 '' listRisks -p "control_id=$CONTROL"
   expect "the risks the control mitigates" "$(field '[.items[].id] | join(" ")')" "$risk"
   QUIET=1 api 200 '' listAuditEvents -p object_type=grc.risk -p "object_id=$risk"
-  expect "the risk's audit trail" "$(field '[.items[].action] | sort | join(" ")')" "grc.risk.create grc.risk.rate"
+  expect "the risk's audit trail" "$(field '[.items[].action] | sort | join(" ")')" "grc.risk.create grc.risk.rate grc.risk.rate"
   passed
 }
 
@@ -13505,8 +13560,8 @@ step_risk_agent() {
      turns: [
       {tool: "listControlTests", input: {id: $control}},
       {tool: "listRecommendations", input: {object_type: "control"}},
-      {tool: "createRecommendation", input: {body: ($on + {content: "Rate: likelihood 1, impact 4\nAs rated."})}},
-      {tool: "createRecommendation", input: {body: ($on + {content: "Rate: likelihood 2, impact 4\nPAY-01, the one control that mitigates the risk, failed its last test (control test \($test)): the rule that is to enforce it is not in force, so a duplicate payment is more likely than rated. The impact is as rated."})}},
+      {tool: "createRecommendation", input: {body: ($on + {content: "Rate inherent: likelihood 1, impact 4\nAs rated."})}},
+      {tool: "createRecommendation", input: {body: ($on + {content: "Rate inherent: likelihood 2, impact 4\nPAY-01, the one control that mitigates the risk, failed its last test (control test \($test)): the rule that is to enforce it is not in force, so a duplicate payment is more likely than rated. The impact is as rated."})}},
       {tool: "createRecommendation", input: {body: {session_id: "{{session}}", object_type: "tenant", object_id: $tenant, kind: "new_risk",
         content: "New risk: Payment runs released by whoever manages the organisation\nCategory: Payments\nThe control monitoring agent found that the rule keeping whoever manages the organisation from releasing payment runs is not in force (recommendation \($exception)), and no risk of the register covers it."}}},
       {final: "Recommended rating the risk of duplicate payments again and a new risk; the risk owner decides."}]}' >"$WORK/model-script.json"
@@ -13522,7 +13577,7 @@ step_risk_agent() {
   printf '%s\n' "$got" | sed 's/^/     /'
   session=$(printf '%s\n' "$got" | sed -nE '1s/^Session ([0-9a-f-]{36}): .*/\1/p')
   expect "what the agent made" "$(printf '%s\n' "$got" | sed -nE '1s/^Session [0-9a-f-]{36}: //p')" "recommendations made 2, refused 1."
-  rec=$(printf '%s\n' "$got" | sed -nE "s/^  recommendation ([0-9a-f-]{36}): rate_again on risk $risk \\(Duplicate payments to suppliers\\): Rate: likelihood 2, impact 4\$/\\1/p")
+  rec=$(printf '%s\n' "$got" | sed -nE "s/^  recommendation ([0-9a-f-]{36}): rate_again on risk $risk \\(Duplicate payments to suppliers\\): Rate inherent: likelihood 2, impact 4\$/\\1/p")
   [ -n "$rec" ] || fail "erp agent risk printed no rate_again on the risk of duplicate payments"
   newrisk=$(printf '%s\n' "$got" | sed -nE "s/^  recommendation ([0-9a-f-]{36}): new_risk on tenant $tenant \\(the tenant\\): New risk: Payment runs released by whoever manages the organisation\$/\\1/p")
   [ -n "$newrisk" ] || fail "erp agent risk printed no new_risk on the tenant"
@@ -13543,7 +13598,7 @@ step_risk_agent() {
   api 200 '"  recommendation \(.outcome) by a person"' decideRecommendation -p "id=$rec" -if-match "$ETAG" \
     -body '{"outcome": "accepted", "comment": "Until the rule is in force, duplicates are more likely."}'
   QUIET=1 api 200 '' getRisk -p "id=$risk"
-  expect "the risk after the acceptance, as it was" "$(field '"\(.likelihood) \(.impact) \(.version)"')" "1 4 2"
+  expect "the risk after the acceptance, as it was" "$(field '"\(.likelihood) \(.impact) \(.version)"')" "1 4 3"
   api 201 '"  rating of the risk: likelihood \(.likelihood), impact \(.impact), score \(.score), by \(.rated_by_name)"' \
     createRiskRating -p "id=$risk" -body '{"likelihood": 2, "impact": 4}'
   expect "her rating" "$(field '"\(.likelihood) \(.impact) \(.score)"')" "2 4 8"

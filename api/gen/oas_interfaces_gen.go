@@ -1045,6 +1045,10 @@ type GetCurrentPrincipalRes interface {
 	getCurrentPrincipalRes()
 }
 
+type GetCustomerAccountStatementRes interface {
+	getCustomerAccountStatementRes()
+}
+
 type GetCustomerContactRes interface {
 	getCustomerContactRes()
 }
