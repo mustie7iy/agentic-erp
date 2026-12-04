@@ -10829,6 +10829,212 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "429":
           $ref: "#/components/responses/TooManyRequests"
+  /v1/cost-center-plan-comparison:
+    get:
+      operationId: listCostCenterPlanComparison
+      x-slo-class: report
+      x-snapshot: true
+      tags:
+        - controlling
+      summary: Compare two planning versions by cost center
+      description: "Two planning versions of one legal entity and fiscal year compared line by line (ADR-0050 §8, As built T93b): a version is a plan category's current plan of the legal entity and year, so the request names two plan categories, `plan_category_id` and `compare_plan_category_id`, and one legal entity and fiscal year, and both versions are in the legal entity's local currency, debit positive. One row per cost center, account and period with a current cost center plan line in either version: its amount in each (`amount`, `compare_amount`; zero where the version has no line), the difference (`compare_amount` less `amount`), the difference in percent of `amount` (two decimals, rounded half away from zero; absent when `amount` is zero), as plan against actual gives its variance, and `missing_in`, which version has no line where only one has (`plan_category` or `compare_plan_category`; absent when both have one, of whatever amount). The first page (no `page_token`) also gives `totals`: per account and overall, each version's amount and the difference, of every row the filters select, not only the page's, read with its rows as of one database state (`x-snapshot`). Rows are in the order of `cost_center_id`, `account_id`, then `fiscal_period`. The same category twice is refused (422 `controlling.plan_comparison_same_version` naming `compare_plan_category_id`). A legal entity the caller cannot act in, or a plan category that does not exist, has no rows and no totals. A locked category is read as an open one. Only plan figures are read, so `controlling.plan.read` is the only permission."
+      x-permission: controlling.plan.read
+      x-problem-codes:
+        - controlling.plan_comparison_same_version
+        - request.invalid_page_size
+        - request.invalid_page_token
+      parameters:
+        - name: plan_category_id
+          in: query
+          required: true
+          description: "The plan category of the first version (required)."
+          schema:
+            type: string
+            format: uuid
+        - name: compare_plan_category_id
+          in: query
+          required: true
+          description: "The plan category of the version compared with it (required); not `plan_category_id`."
+          schema:
+            type: string
+            format: uuid
+        - name: legal_entity_id
+          in: query
+          required: true
+          description: Legal entity (required).
+          schema:
+            type: string
+            format: uuid
+        - name: fiscal_year
+          in: query
+          required: true
+          description: Fiscal year (required).
+          schema:
+            type: integer
+            format: int32
+            minimum: 1900
+            maximum: 2999
+        - name: fiscal_period_from
+          in: query
+          required: false
+          description: "Periods from this one (default 1)."
+          schema:
+            type: integer
+            format: int32
+            minimum: 1
+            maximum: 16
+        - name: fiscal_period_to
+          in: query
+          required: false
+          description: "Periods up to this one (default 16); before `fiscal_period_from`: 400 `request.invalid_parameter`."
+          schema:
+            type: integer
+            format: int32
+            minimum: 1
+            maximum: 16
+        - name: cost_center_id
+          in: query
+          required: false
+          description: "Only this cost center."
+          schema:
+            type: string
+            format: uuid
+        - name: hierarchy_node_id
+          in: query
+          required: false
+          description: "Only the cost centers at this node of a cost center hierarchy (`GET /v1/hierarchies/{id}`) or below it, under today's tree (ADR-0050 decision P7), as `GET /v1/cost-center-balances` takes it. A node of another kind's hierarchy, or one that is unknown or removed, has none."
+          schema:
+            type: string
+            format: uuid
+        - name: account_id
+          in: query
+          required: false
+          description: "Only this account."
+          schema:
+            type: string
+            format: uuid
+        - $ref: "#/components/parameters/PageSize"
+        - $ref: "#/components/parameters/PageToken"
+      responses:
+        "200":
+          description: One page of two versions compared.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CostCenterPlanComparisonPage"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+  /v1/profit-center-plan-comparison:
+    get:
+      operationId: listProfitCenterPlanComparison
+      x-slo-class: report
+      x-snapshot: true
+      tags:
+        - controlling
+      summary: Compare two planning versions by profit center
+      description: "Two planning versions of one legal entity and fiscal year compared line by line (ADR-0050 §8, As built T93b): a version is a plan category's current plan of the legal entity and year, so the request names two plan categories, `plan_category_id` and `compare_plan_category_id`, and one legal entity and fiscal year, and both versions are in the legal entity's local currency, debit positive. One row per profit center, account and period with a current profit center plan line in either version: its amount in each (`amount`, `compare_amount`; zero where the version has no line), the difference (`compare_amount` less `amount`), the difference in percent of `amount` (two decimals, rounded half away from zero; absent when `amount` is zero), as plan against actual gives its variance, and `missing_in`, which version has no line where only one has (`plan_category` or `compare_plan_category`; absent when both have one, of whatever amount). The first page (no `page_token`) also gives `totals`: per account and overall, each version's amount and the difference, of every row the filters select, not only the page's, read with its rows as of one database state (`x-snapshot`). Rows are in the order of `profit_center_id`, `account_id`, then `fiscal_period`. The same category twice is refused (422 `controlling.plan_comparison_same_version` naming `compare_plan_category_id`). A legal entity the caller cannot act in, or a plan category that does not exist, has no rows and no totals. A locked category is read as an open one. Only plan figures are read, so `controlling.plan.read` is the only permission."
+      x-permission: controlling.plan.read
+      x-problem-codes:
+        - controlling.plan_comparison_same_version
+        - request.invalid_page_size
+        - request.invalid_page_token
+      parameters:
+        - name: plan_category_id
+          in: query
+          required: true
+          description: "The plan category of the first version (required)."
+          schema:
+            type: string
+            format: uuid
+        - name: compare_plan_category_id
+          in: query
+          required: true
+          description: "The plan category of the version compared with it (required); not `plan_category_id`."
+          schema:
+            type: string
+            format: uuid
+        - name: legal_entity_id
+          in: query
+          required: true
+          description: Legal entity (required).
+          schema:
+            type: string
+            format: uuid
+        - name: fiscal_year
+          in: query
+          required: true
+          description: Fiscal year (required).
+          schema:
+            type: integer
+            format: int32
+            minimum: 1900
+            maximum: 2999
+        - name: fiscal_period_from
+          in: query
+          required: false
+          description: "Periods from this one (default 1)."
+          schema:
+            type: integer
+            format: int32
+            minimum: 1
+            maximum: 16
+        - name: fiscal_period_to
+          in: query
+          required: false
+          description: "Periods up to this one (default 16); before `fiscal_period_from`: 400 `request.invalid_parameter`."
+          schema:
+            type: integer
+            format: int32
+            minimum: 1
+            maximum: 16
+        - name: profit_center_id
+          in: query
+          required: false
+          description: "Only this profit center."
+          schema:
+            type: string
+            format: uuid
+        - name: hierarchy_node_id
+          in: query
+          required: false
+          description: "Only the profit centers at this node of a profit center hierarchy (`GET /v1/hierarchies/{id}`) or below it, under today's tree (ADR-0050 decision P7), as `GET /v1/profit-center-balances` takes it. A node of another kind's hierarchy, or one that is unknown or removed, has none."
+          schema:
+            type: string
+            format: uuid
+        - name: account_id
+          in: query
+          required: false
+          description: "Only this account."
+          schema:
+            type: string
+            format: uuid
+        - $ref: "#/components/parameters/PageSize"
+        - $ref: "#/components/parameters/PageToken"
+      responses:
+        "200":
+          description: One page of two versions compared.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProfitCenterPlanComparisonPage"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
   /v1/ledger-reconciliation:
     get:
       operationId: listLedgerReconciliation
@@ -20601,12 +20807,13 @@ paths:
       tags:
         - collections
       summary: Record a contact with a customer
-      description: "Records a collector's contact with a customer of a company (ADR-0065 As built, T76g): when it was (`contacted_at`, not after now: 422 `collections.invalid_contact_time`), whom at the customer the collector spoke to (`contact_name`, optional), its `outcome` (an open enumeration: 422 `collections.unknown_outcome` for a value the server does not know) and a `note`, and optionally a `resubmission_date`, after the company's today in its time zone and at most 2100-12-31 (422 `collections.invalid_resubmission_date`). The company is one the caller may act in (422 `request.reference_not_found` naming `legal_entity_id`), the customer a business partner of the tenant (422 `request.reference_not_found` naming `customer_id`). Texts of white space alone are refused (422 `request.validation_failed`). A customer's last contact is its latest by `contacted_at`: while that contact's resubmission date is after a worklist's key date, the customer is not on that worklist (`getCollectionWorklist`), so it reappears on its resubmission date; a later contact without a resubmission date brings it back at once. A contact is a record of what happened: it is not changed; a correction is a later contact. Recording one posts nothing and sends nothing. Audited. A retry with the same `Idempotency-Key` answers the contact recorded. Human-only (`x-agent: false`)."
+      description: "Records a collector's contact with a customer of a company (ADR-0065 As built, T76g): when it was (`contacted_at`, not after now: 422 `collections.invalid_contact_time`), whom at the customer the collector spoke to (`contact_name`, optional), its `outcome` and a `note`, and optionally a `resubmission_date`, after the company's today in its time zone and at most 2100-12-31 (422 `collections.invalid_resubmission_date`). The company is one the caller may act in (422 `request.reference_not_found` naming `legal_entity_id`), the customer a business partner of the tenant (422 `request.reference_not_found` naming `customer_id`). Texts of white space alone are refused (422 `request.validation_failed`). The outcome is one of the tenant's contact outcomes (T76k): those of the active configuration's `collections.contact_outcomes` (`GET /v1/config-versions`), changed by a governed change request, or, while it configures none, `reached`, `not_reached` and `left_message`; another value is 422 `collections.unknown_outcome` and a configured outcome retired (`active: false`) 422 `collections.outcome_retired`, each naming `outcome`. The contact keeps the outcome's code and its name (`outcome_name`) as they are when it is recorded, so a later change of the configuration changes no contact recorded before. A customer's last contact is its latest by `contacted_at`: while that contact's resubmission date is after a worklist's key date, the customer is not on that worklist (`getCollectionWorklist`), so it reappears on its resubmission date; a later contact without a resubmission date brings it back at once. A contact is a record of what happened: it is not changed; a correction is a later contact. Recording one posts nothing and sends nothing. Audited. A retry with the same `Idempotency-Key` answers the contact recorded. Human-only (`x-agent: false`)."
       x-permission: collections.worklist.write
       x-agent: false
       x-problem-codes:
         - collections.invalid_contact_time
         - collections.invalid_resubmission_date
+        - collections.outcome_retired
         - collections.unknown_outcome
         - config.not_bootstrapped
         - request.validation_failed
@@ -41965,7 +42172,7 @@ paths:
       tags:
         - analytics
       summary: List your metric watchers
-      description: "The caller's own metric watchers (ADR-0077 §1, T96a), each as `getMetricWatcher` gives it; another person's are never listed. Filtered by status and by metric. Sortable by: `name` (default)."
+      description: "The caller's own metric watchers (ADR-0077 §1, T96a), each as `getMetricWatcher` gives it; another person's are never listed. Filtered by status (`paused` since T96c), by metric and by whether a snooze holds the watcher now (`snoozed`, T96c). Sortable by: `name` (default)."
       x-permission: analytics.watcher.read
       x-problem-codes:
         - request.invalid_order_by
@@ -41981,6 +42188,7 @@ paths:
             description: "Watcher status. Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1."
             x-extensible-enum:
               - active
+              - paused
               - removed
               - failed
         - name: metric
@@ -41991,6 +42199,12 @@ paths:
             type: string
             minLength: 1
             maxLength: 100
+        - name: snoozed
+          in: query
+          required: false
+          description: "Only the watchers a snooze holds now (`true`: `snoozed_until` is present) or those none holds (`false`), T96c."
+          schema:
+            type: boolean
         - $ref: "#/components/parameters/PageSize"
         - $ref: "#/components/parameters/PageToken"
         - $ref: "#/components/parameters/OrderBy"
@@ -42097,7 +42311,7 @@ paths:
       tags:
         - analytics
       summary: Remove a metric watcher
-      description: "Removes one of the caller's active watchers for good (status `removed`), at the version read (`If-Match`). Nothing is deleted (04 §4.3): the watcher and its alerts are kept, and it is evaluated no more. A watcher already removed, or failed, is 409 `analytics.watcher_inactive`. An audit record is written with it. Human-only (`x-agent: false`)."
+      description: "Removes one of the caller's active or paused watchers for good (status `removed`, ending any snooze), at the version read (`If-Match`). Nothing is deleted (04 §4.3): the watcher and its alerts are kept, and it is evaluated no more. A watcher already removed, or failed, is 409 `analytics.watcher_inactive`. An audit record is written with it. Human-only (`x-agent: false`)."
       x-permission: analytics.watcher.write
       x-agent: false
       x-problem-codes:
@@ -42141,7 +42355,7 @@ paths:
       tags:
         - analytics
       summary: Evaluate a metric watcher
-      description: "Evaluates one of the caller's active watchers now, at the version read (`If-Match`), as `runAnalyticsQuery` answers the caller (ADR-0077 §2): the metric by company, by currency where the metric has it, and by fiscal year and month (or year), under the watcher's filters, over its company or the caller's companies, so it needs the permissions that query needs (403 as it is). Each company and currency is a series, never added to another. The period judged is the latest with a figure in the answer; a series without a figure in it, a change without the previous period's figure, a deviation without a figure in each of its previous periods, and a base of zero judge nothing. Percentages are compared exactly; the one shown is rounded to two decimals. A condition holding in at least one series raises one alert for the watcher and the period, with a finding per series that holds, an audit record and MetricAlertRaised; evaluating again in the same period raises none and answers the alert raised (`raised` false). A metric the model no longer has fails the watcher (`failed`, `analytics.watcher_metric_removed`, with an audit record), answered 200 with no alert; a watcher removed or failed is 409 `analytics.watcher_inactive`. An answer of more than 500 rows is 422 `analytics.watcher_too_many_series`. Human-only (`x-agent: false`)."
+      description: "Evaluates one of the caller's active or paused watchers now, at the version read (`If-Match`), as `runAnalyticsQuery` answers the caller (ADR-0077 §2): the metric by company, by currency where the metric has it, and by fiscal year and month (or year), under the watcher's filters, over its company or the caller's companies, so it needs the permissions that query needs (403 as it is). Each company and currency is a series, never added to another. The period judged is the latest with a figure in the answer; a series without a figure in it, a change without the previous period's figure, a deviation without a figure in each of its previous periods, and a base of zero judge nothing. Percentages are compared exactly; the one shown is rounded to two decimals. A condition holding in at least one series raises one alert for the watcher and the period, with a finding per series that holds, an audit record and MetricAlertRaised; evaluating again in the same period raises none and answers the alert raised (`raised` false). A metric the model no longer has fails the watcher (`failed`, `analytics.watcher_metric_removed`, with an audit record), answered 200 with no alert; a watcher removed or failed is 409 `analytics.watcher_inactive`. A watcher paused, or snoozed until a later instant than now (T96c), is judged as above but raises nothing (`held` true, `raised` false; `alert` is the period's alert raised before, if any): nothing is raised for it later either, the next evaluation after it is resumed or its snooze ends judging the latest period then. An answer of more than 500 rows is 422 `analytics.watcher_too_many_series`. Human-only (`x-agent: false`)."
       x-permission: analytics.watcher.write
       x-also-permissions:
         - analytics.query.run
@@ -42191,6 +42405,151 @@ paths:
           $ref: "#/components/responses/TooManyRequests"
         "503":
           $ref: "#/components/responses/ServiceUnavailable"
+  "/v1/metric-watchers/{id}:pause":
+    post:
+      operationId: pauseMetricWatcher
+      tags:
+        - analytics
+      summary: Pause a metric watcher
+      description: "Pauses one of the caller's active watchers (ADR-0077 As built, T96c), at the version read (`If-Match`): it is `paused` until `resumeMetricWatcher`, ending any snooze. A paused watcher is not evaluated after a refresh of the analytical store, and an evaluation through `evaluateMetricWatcher` raises no alert; its open alerts stay as they are. A watcher already paused is 409 `analytics.watcher_paused`; one removed or failed is 409 `analytics.watcher_inactive`. An audit record is written with it. Human-only (`x-agent: false`)."
+      x-permission: analytics.watcher.write
+      x-agent: false
+      x-problem-codes:
+        - analytics.watcher_inactive
+        - analytics.watcher_paused
+        - request.version_mismatch
+      parameters:
+        - $ref: "#/components/parameters/Id"
+        - $ref: "#/components/parameters/IfMatch"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      responses:
+        "200":
+          description: The watcher after pauseMetricWatcher.
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+            Idempotent-Replayed:
+              $ref: "#/components/headers/IdempotentReplayed"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MetricWatcher"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "412":
+          $ref: "#/components/responses/PreconditionFailed"
+        "428":
+          $ref: "#/components/responses/PreconditionRequired"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+  "/v1/metric-watchers/{id}:snooze":
+    post:
+      operationId: snoozeMetricWatcher
+      tags:
+        - analytics
+      summary: Snooze a metric watcher
+      description: "Snoozes one of the caller's active watchers until an instant (ADR-0077 As built, T96c), at the version read (`If-Match`), replacing an earlier snooze. Until then it is not evaluated after a refresh of the analytical store, and an evaluation through `evaluateMetricWatcher` raises no alert; from then on it is evaluated again with no action, and `snoozed_until` is no longer shown. Its open alerts stay as they are. An instant not after now is 422 `analytics.invalid_watcher` naming `until`; a paused watcher is 409 `analytics.watcher_paused` (resume it first); one removed or failed is 409 `analytics.watcher_inactive`. An audit record is written with it. Human-only (`x-agent: false`)."
+      x-permission: analytics.watcher.write
+      x-agent: false
+      x-problem-codes:
+        - analytics.invalid_watcher
+        - analytics.watcher_inactive
+        - analytics.watcher_paused
+        - request.version_mismatch
+      parameters:
+        - $ref: "#/components/parameters/Id"
+        - $ref: "#/components/parameters/IfMatch"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        description: Until when the watcher is snoozed.
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MetricWatcherSnooze"
+      responses:
+        "200":
+          description: The watcher after snoozeMetricWatcher.
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+            Idempotent-Replayed:
+              $ref: "#/components/headers/IdempotentReplayed"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MetricWatcher"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "412":
+          $ref: "#/components/responses/PreconditionFailed"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "428":
+          $ref: "#/components/responses/PreconditionRequired"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+  "/v1/metric-watchers/{id}:resume":
+    post:
+      operationId: resumeMetricWatcher
+      tags:
+        - analytics
+      summary: Resume a metric watcher
+      description: "Resumes one of the caller's paused or snoozed watchers (ADR-0077 As built, T96c), at the version read (`If-Match`): it is `active` with no snooze, evaluated again after each refresh of the analytical store. Nothing is raised for the evaluations it missed: the next evaluation judges the latest period then. A watcher neither paused nor snoozed now is 409 `analytics.watcher_not_held`; one removed or failed is 409 `analytics.watcher_inactive`. An audit record is written with it. Human-only (`x-agent: false`)."
+      x-permission: analytics.watcher.write
+      x-agent: false
+      x-problem-codes:
+        - analytics.watcher_inactive
+        - analytics.watcher_not_held
+        - request.version_mismatch
+      parameters:
+        - $ref: "#/components/parameters/Id"
+        - $ref: "#/components/parameters/IfMatch"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      responses:
+        "200":
+          description: The watcher after resumeMetricWatcher.
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+            Idempotent-Replayed:
+              $ref: "#/components/headers/IdempotentReplayed"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MetricWatcher"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "412":
+          $ref: "#/components/responses/PreconditionFailed"
+        "428":
+          $ref: "#/components/responses/PreconditionRequired"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
   /v1/reports:
     get:
       operationId: listReports
@@ -58510,6 +58869,373 @@ components:
           type: string
           description: "Opaque cursor for the next page; absent on the last page."
           maxLength: 2048
+    CostCenterPlanComparison:
+      type: object
+      description: "A cost center's plan line of an account and period in two planning versions (ADR-0050 §8, As built T93b), in the legal entity's local currency, debit positive."
+      required:
+        - plan_category_id
+        - compare_plan_category_id
+        - legal_entity_id
+        - fiscal_year
+        - fiscal_period
+        - cost_center_id
+        - cost_center_code
+        - cost_center_name
+        - account_id
+        - account_number
+        - account_name
+        - amount
+        - compare_amount
+        - difference
+      properties:
+        plan_category_id:
+          type: string
+          format: uuid
+          description: The plan category of the first version.
+          readOnly: true
+        compare_plan_category_id:
+          type: string
+          format: uuid
+          description: The plan category of the version compared with it.
+          readOnly: true
+        legal_entity_id:
+          type: string
+          format: uuid
+          description: The legal entity.
+          readOnly: true
+        fiscal_year:
+          type: integer
+          format: int32
+          description: The fiscal year.
+          readOnly: true
+        fiscal_period:
+          type: integer
+          format: int32
+          description: The period.
+          readOnly: true
+        cost_center_id:
+          type: string
+          format: uuid
+          description: The cost center.
+          readOnly: true
+        cost_center_code:
+          type: string
+          description: "The cost center's code."
+          readOnly: true
+        cost_center_name:
+          type: string
+          description: "The cost center's name."
+          readOnly: true
+        account_id:
+          type: string
+          format: uuid
+          description: The account.
+          readOnly: true
+        account_number:
+          type: string
+          description: "The account's number."
+          readOnly: true
+        account_name:
+          type: string
+          description: "The account's name."
+          readOnly: true
+        amount:
+          $ref: "#/components/schemas/Money"
+          description: "The first version's line; zero when it has none."
+          readOnly: true
+        compare_amount:
+          $ref: "#/components/schemas/Money"
+          description: "The compared version's line; zero when it has none."
+          readOnly: true
+        difference:
+          $ref: "#/components/schemas/Money"
+          description: "`compare_amount` less `amount`."
+          readOnly: true
+        difference_percent:
+          $ref: "#/components/schemas/Decimal"
+          description: "The difference in percent of `amount`, two decimals, rounded half away from zero; absent when `amount` is zero."
+          readOnly: true
+        missing_in:
+          type: string
+          description: "The version without a line where only one has it: `plan_category` (the first) or `compare_plan_category`; absent when both have one. Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1."
+          x-extensible-enum:
+            - plan_category
+            - compare_plan_category
+          readOnly: true
+      additionalProperties: false
+      examples:
+        - plan_category_id: "0192a000-0000-7000-8000-000000000a01"
+          compare_plan_category_id: "0192a000-0000-7000-8000-000000000a02"
+          legal_entity_id: "0192a000-0000-7000-8000-000000000011"
+          fiscal_year: 2027
+          fiscal_period: 3
+          cost_center_id: "0192a000-0000-7000-8000-000000000201"
+          cost_center_code: CC-1000
+          cost_center_name: Administration
+          account_id: "0192a000-0000-7000-8000-000000000501"
+          account_number: "640000"
+          account_name: Office supplies
+          amount:
+            amount: "12000.00"
+            currency: EUR
+          compare_amount:
+            amount: "12600.00"
+            currency: EUR
+          difference:
+            amount: "600.00"
+            currency: EUR
+          difference_percent: "5.00"
+    CostCenterPlanComparisonPage:
+      type: object
+      description: "One page of two planning versions compared by cost center, the first with the totals."
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/CostCenterPlanComparison"
+          description: The rows on this page.
+        totals:
+          $ref: "#/components/schemas/PlanComparisonTotals"
+        next_page_token:
+          type: string
+          description: "Opaque cursor for the next page; absent on the last page."
+          maxLength: 2048
+    ProfitCenterPlanComparison:
+      type: object
+      description: "A profit center's plan line of an account and period in two planning versions (ADR-0050 §8, As built T93b), in the legal entity's local currency, debit positive."
+      required:
+        - plan_category_id
+        - compare_plan_category_id
+        - legal_entity_id
+        - fiscal_year
+        - fiscal_period
+        - profit_center_id
+        - profit_center_code
+        - profit_center_name
+        - account_id
+        - account_number
+        - account_name
+        - amount
+        - compare_amount
+        - difference
+      properties:
+        plan_category_id:
+          type: string
+          format: uuid
+          description: The plan category of the first version.
+          readOnly: true
+        compare_plan_category_id:
+          type: string
+          format: uuid
+          description: The plan category of the version compared with it.
+          readOnly: true
+        legal_entity_id:
+          type: string
+          format: uuid
+          description: The legal entity.
+          readOnly: true
+        fiscal_year:
+          type: integer
+          format: int32
+          description: The fiscal year.
+          readOnly: true
+        fiscal_period:
+          type: integer
+          format: int32
+          description: The period.
+          readOnly: true
+        profit_center_id:
+          type: string
+          format: uuid
+          description: The profit center.
+          readOnly: true
+        profit_center_code:
+          type: string
+          description: "The profit center's code."
+          readOnly: true
+        profit_center_name:
+          type: string
+          description: "The profit center's name."
+          readOnly: true
+        account_id:
+          type: string
+          format: uuid
+          description: The account.
+          readOnly: true
+        account_number:
+          type: string
+          description: "The account's number."
+          readOnly: true
+        account_name:
+          type: string
+          description: "The account's name."
+          readOnly: true
+        amount:
+          $ref: "#/components/schemas/Money"
+          description: "The first version's line; zero when it has none."
+          readOnly: true
+        compare_amount:
+          $ref: "#/components/schemas/Money"
+          description: "The compared version's line; zero when it has none."
+          readOnly: true
+        difference:
+          $ref: "#/components/schemas/Money"
+          description: "`compare_amount` less `amount`."
+          readOnly: true
+        difference_percent:
+          $ref: "#/components/schemas/Decimal"
+          description: "The difference in percent of `amount`, two decimals, rounded half away from zero; absent when `amount` is zero."
+          readOnly: true
+        missing_in:
+          type: string
+          description: "The version without a line where only one has it: `plan_category` (the first) or `compare_plan_category`; absent when both have one. Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1."
+          x-extensible-enum:
+            - plan_category
+            - compare_plan_category
+          readOnly: true
+      additionalProperties: false
+      examples:
+        - plan_category_id: "0192a000-0000-7000-8000-000000000a01"
+          compare_plan_category_id: "0192a000-0000-7000-8000-000000000a02"
+          legal_entity_id: "0192a000-0000-7000-8000-000000000011"
+          fiscal_year: 2027
+          fiscal_period: 3
+          profit_center_id: "0192a000-0000-7000-8000-000000000201"
+          profit_center_code: PC-100
+          profit_center_name: Retail
+          account_id: "0192a000-0000-7000-8000-000000000501"
+          account_number: "640000"
+          account_name: Office supplies
+          amount:
+            amount: "12000.00"
+            currency: EUR
+          compare_amount:
+            amount: "12600.00"
+            currency: EUR
+          difference:
+            amount: "600.00"
+            currency: EUR
+          difference_percent: "5.00"
+    ProfitCenterPlanComparisonPage:
+      type: object
+      description: "One page of two planning versions compared by profit center, the first with the totals."
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/ProfitCenterPlanComparison"
+          description: The rows on this page.
+        totals:
+          $ref: "#/components/schemas/PlanComparisonTotals"
+        next_page_token:
+          type: string
+          description: "Opaque cursor for the next page; absent on the last page."
+          maxLength: 2048
+    PlanComparisonTotals:
+      type: object
+      description: "Two planning versions' totals (ADR-0050 §8, As built T93b): every row the filters select summed, per account and overall, in the legal entity's local currency. Given on the first page only; absent on later pages, and when the legal entity is not one the caller may act in or a plan category does not exist."
+      required:
+        - amount
+        - compare_amount
+        - difference
+        - accounts
+      properties:
+        amount:
+          $ref: "#/components/schemas/Money"
+          description: "The first version's lines summed."
+          readOnly: true
+        compare_amount:
+          $ref: "#/components/schemas/Money"
+          description: "The compared version's lines summed."
+          readOnly: true
+        difference:
+          $ref: "#/components/schemas/Money"
+          description: "`compare_amount` less `amount`."
+          readOnly: true
+        accounts:
+          type: array
+          items:
+            $ref: "#/components/schemas/PlanComparisonAccountTotal"
+          description: "Per account with a line in either version, in the order of `account_id`."
+          readOnly: true
+      additionalProperties: false
+      examples:
+        - amount:
+            amount: "36000.00"
+            currency: EUR
+          compare_amount:
+            amount: "37800.00"
+            currency: EUR
+          difference:
+            amount: "1800.00"
+            currency: EUR
+          accounts:
+            - account_id: "0192a000-0000-7000-8000-000000000501"
+              account_number: "640000"
+              account_name: Office supplies
+              amount:
+                amount: "36000.00"
+                currency: EUR
+              compare_amount:
+                amount: "37800.00"
+                currency: EUR
+              difference:
+                amount: "1800.00"
+                currency: EUR
+    PlanComparisonAccountTotal:
+      type: object
+      description: "An account's lines in two planning versions summed over the rows the filters select (ADR-0050 §8, As built T93b)."
+      required:
+        - account_id
+        - account_number
+        - account_name
+        - amount
+        - compare_amount
+        - difference
+      properties:
+        account_id:
+          type: string
+          format: uuid
+          description: The account.
+          readOnly: true
+        account_number:
+          type: string
+          description: "The account's number."
+          readOnly: true
+        account_name:
+          type: string
+          description: "The account's name."
+          readOnly: true
+        amount:
+          $ref: "#/components/schemas/Money"
+          description: "The first version's lines on the account summed."
+          readOnly: true
+        compare_amount:
+          $ref: "#/components/schemas/Money"
+          description: "The compared version's lines on the account summed."
+          readOnly: true
+        difference:
+          $ref: "#/components/schemas/Money"
+          description: "`compare_amount` less `amount`."
+          readOnly: true
+      additionalProperties: false
+      examples:
+        - account_id: "0192a000-0000-7000-8000-000000000501"
+          account_number: "640000"
+          account_name: Office supplies
+          amount:
+            amount: "36000.00"
+            currency: EUR
+          compare_amount:
+            amount: "37800.00"
+            currency: EUR
+          difference:
+            amount: "1800.00"
+            currency: EUR
     LedgerDifference:
       type: object
       description: "One account and transaction currency whose balance differs between two ledgers; amounts are signed, debit positive."
@@ -68736,7 +69462,8 @@ components:
         next_promised_date: {type: string, format: date, description: "The earliest `promised_date` among those promises; absent without any.", readOnly: true}
         broken_promises: {type: integer, format: int32, minimum: 0, description: "The customer's promises to pay broken on the key date: `promised_date` before it and not kept (its items no longer open add up to less than the promised amount).", readOnly: true}
         last_contacted_at: {type: string, format: date-time, description: "When the customer's last contact was (`createCustomerContact`, T76g): its latest by `contacted_at`; absent when it was never contacted.", readOnly: true}
-        last_contact_outcome: {type: string, x-extensible-enum: [reached, not_reached, left_message], description: "The outcome of that contact; absent when the customer was never contacted. Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1.", readOnly: true}
+        last_contact_outcome: {type: string, x-extensible-enum: [reached, not_reached, left_message], description: "The outcome of that contact, one of the tenant's contact outcomes (T76k); absent when the customer was never contacted. Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1.", readOnly: true}
+        last_contact_outcome_name: {type: string, description: "That outcome's name as the contact recorded it (`outcome_name`, T76k); absent with `last_contact_outcome`.", readOnly: true}
         resubmission_date: {type: string, format: date, description: "That contact's resubmission date, on or before the key date (a customer whose last contact's resubmission date is after the key date is not listed); absent when it set none.", readOnly: true}
         collector_id: {type: string, format: uuid, description: "The collector the customer is assigned to in the company (`createCollectorAssignment`, T76j; `GET /v1/principals/{id}`); absent when it is assigned to nobody.", readOnly: true}
         collector_name: {type: string, description: "The collector's name, as it is now; absent with `collector_id`.", readOnly: true}
@@ -68856,6 +69583,7 @@ components:
               broken_promises: 0
               last_contacted_at: "2026-12-30T15:20:00Z"
               last_contact_outcome: left_message
+              last_contact_outcome_name: Message left
     DisputeCaseCreate:
       type: object
       description: "Open a dispute case on a customer's open items: one by `fiscal_year`, `journal_entry_id`, `line_no` and `disputed_amount`, or several in `items` (T86c), not both. It is created `open`."
@@ -69240,7 +69968,7 @@ components:
         outcome:
           type: string
           x-extensible-enum: [reached, not_reached, left_message]
-          description: "`reached`: the collector spoke to the customer; `not_reached`: nobody answered; `left_message`: a message was left. Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1."
+          description: "The code of one of the tenant's active contact outcomes (`collections.contact_outcomes` in the active configuration, `GET /v1/config-versions`; T76k). While it configures none: `reached`, the collector spoke to the customer; `not_reached`, nobody answered; `left_message`, a message was left. Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1."
         note: {type: string, minLength: 1, maxLength: 2000, description: "What was said or agreed."}
         resubmission_date: {type: string, format: date, description: "The date the customer is to be worked again: after the company's today, at most 2100-12-31. Until then the customer is not on the collection worklist, while this is its last contact."}
     CustomerContact:
@@ -69248,7 +69976,7 @@ components:
       allOf:
         - $ref: "#/components/schemas/AuditFields"
         - type: object
-          required: [legal_entity_id, company_code, company_name, customer_id, customer_number, customer_name, contacted_at, outcome, contacted_by_name]
+          required: [legal_entity_id, company_code, company_name, customer_id, customer_number, customer_name, contacted_at, outcome, outcome_name, contacted_by_name]
           properties:
             legal_entity_id: {type: string, format: uuid, description: "The company whose collector contacted the customer.", readOnly: true}
             company_code: {type: string, description: "The company's code.", readOnly: true}
@@ -69261,8 +69989,9 @@ components:
             outcome:
               type: string
               x-extensible-enum: [reached, not_reached, left_message]
-              description: "`reached`, `not_reached` or `left_message`. Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1."
+              description: "The outcome's code: one of the tenant's contact outcomes when the contact was recorded (T76k), or `reached`, `not_reached` or `left_message` while it configured none. Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1."
               readOnly: true
+            outcome_name: {type: string, description: "The outcome's name as the configuration gave it when the contact was recorded (T76k); for `reached`, `not_reached` and `left_message` recorded while the tenant configured no outcomes: `Reached`, `Not reached`, `Message left`.", readOnly: true}
             note: {type: string, description: "What was said or agreed; absent when not given.", readOnly: true}
             resubmission_date: {type: string, format: date, description: "The date the customer is to be worked again; absent when none was set.", readOnly: true}
             contacted_by_name: {type: string, description: "The name of the collector who recorded the contact (`created_by`), as it is now.", readOnly: true}
@@ -69282,6 +70011,7 @@ components:
           contacted_at: "2026-12-01T09:05:00Z"
           contact_name: Dana Ortiz, accounts payable
           outcome: reached
+          outcome_name: Reached
           note: The invoice is approved for payment in the next run.
           resubmission_date: "2026-12-08"
           contacted_by_name: Ruth Receivables
@@ -82277,6 +83007,14 @@ components:
         - kind: above
           value: "50000.00"
           currency: CAD
+    MetricWatcherSnooze:
+      type: object
+      description: "Until when a watcher is snoozed (T96c)."
+      required: [until]
+      properties:
+        until: {type: string, format: date-time, description: "The instant the snooze ends, after now; from then on the watcher is evaluated again."}
+      examples:
+        - until: "2026-12-07T08:00:00Z"
     MetricWatcherCreate:
       type: object
       description: "Set a metric watcher. It is created `active`."
@@ -82325,9 +83063,10 @@ components:
             condition: {$ref: "#/components/schemas/MetricWatcherCondition"}
             status:
               type: string
-              description: "`active`; `removed` for good (`removeMetricWatcher`); `failed` when its metric left the model (`failure_code`). Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1."
-              x-extensible-enum: [active, removed, failed]
+              description: "`active`; `paused` until resumed (`pauseMetricWatcher`, `resumeMetricWatcher`, T96c); `removed` for good (`removeMetricWatcher`); `failed` when its metric left the model (`failure_code`). Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1."
+              x-extensible-enum: [active, paused, removed, failed]
               readOnly: true
+            snoozed_until: {type: string, format: date-time, description: "The instant an active watcher is snoozed until (`snoozeMetricWatcher`, T96c): until then it raises no alert. Absent when no snooze holds it now, a snooze that has ended included.", readOnly: true}
             failure_code: {type: string, description: "A failed watcher's reason, a problem code: `analytics.watcher_metric_removed`.", readOnly: true}
             failure_detail: {type: string, description: "A failed watcher's reason in words.", readOnly: true}
       examples:
@@ -82421,7 +83160,7 @@ components:
     MetricWatcherEvaluation:
       type: object
       description: "An evaluation of a watcher (ADR-0077 §2): the watcher after it, the period judged, each series' figure and the alert of the period."
-      required: [watcher, series, raised]
+      required: [watcher, series, raised, held]
       properties:
         watcher: {$ref: "#/components/schemas/MetricWatcher"}
         fiscal_year: {type: integer, format: int32, description: "The fiscal year of the period judged; absent when the answer had no figure or the watcher failed."}
@@ -82431,7 +83170,8 @@ components:
           items: {$ref: "#/components/schemas/MetricWatcherSeries"}
           description: "Each company and currency with a figure in the period judged, by company and currency."
         alert: {$ref: "#/components/schemas/MetricAlert"}
-        raised: {type: boolean, description: "Whether this evaluation raised `alert`; false when it was raised before in the period, or none holds."}
+        raised: {type: boolean, description: "Whether this evaluation raised `alert`; false when it was raised before in the period, none holds, or the watcher is held."}
+        held: {type: boolean, description: "Whether the watcher is paused or snoozed now (T96c): its series are judged, and nothing is raised."}
     AnalyticsModel:
       type: object
       description: A configuration version's governed semantic model.

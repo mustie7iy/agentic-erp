@@ -132,8 +132,9 @@ func (e *Endpoints) Set(ctx context.Context, in NewWatcher) (Watcher, error) {
 		"plan_category": w.PlanCategory, "grain": w.Grain, "condition": w.Condition.Kind})
 }
 
-// Remove removes one of the caller's active watchers for good, at the
-// caller's version of it; it and its alerts are kept.
+// Remove removes one of the caller's active or paused watchers for good,
+// at the caller's version of it, ending any snooze; it and its alerts are
+// kept.
 func Remove(ctx context.Context, id uuid.UUID, ifMatch func(int32) error) (Watcher, error) {
 	tx, p, err := reqctx.Request(ctx)
 	if err != nil {
@@ -146,17 +147,19 @@ func Remove(ctx context.Context, id uuid.UUID, ifMatch func(int32) error) (Watch
 	if err := ifMatch(w.Version); err != nil {
 		return Watcher{}, err
 	}
-	if w.Status != Active {
+	if !w.open() {
 		return Watcher{}, errInactive(w)
 	}
 	return setStatus(ctx, tx, p, w, Removed, "", "")
 }
 
-// setStatus ends an active watcher, removed or failed with why, with its
-// audit record; the watcher row is locked by the caller.
+// setStatus ends an active or paused watcher, removed or failed with why,
+// ending any snooze (metric_watcher_snooze), with its audit record; the
+// watcher row is locked by the caller.
 func setStatus(ctx context.Context, tx pgx.Tx, p reqctx.Principal, w Watcher, status, code, detail string) (Watcher, error) {
 	if _, err := tx.Exec(ctx, `UPDATE analytics.metric_watcher SET status = $2, failure_code = nullif($3, ''), failure_detail = nullif($4, ''),
-			version = version + 1, updated_by = $5 WHERE id = $1 AND status = 'active'`, w.ID, status, code, detail, p.ID); err != nil {
+			snoozed_until = NULL, version = version + 1, updated_by = $5 WHERE id = $1 AND status IN ('active', 'paused')`,
+		w.ID, status, code, detail, p.ID); err != nil {
 		return Watcher{}, fmt.Errorf("analytics: set metric watcher %s %s: %w", w.ID, status, err)
 	}
 	after, err := watcher(ctx, tx, w.CreatedBy, w.ID, false)

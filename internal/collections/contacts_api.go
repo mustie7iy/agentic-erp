@@ -33,7 +33,7 @@ func contactToAPI(c Contact, r caseRefs) gen.CustomerContact {
 	return gen.CustomerContact{ID: c.ID, Version: c.Version, CreatedAt: c.CreatedAt, CreatedBy: c.CreatedBy, UpdatedAt: c.UpdatedAt,
 		UpdatedBy: gen.NewOptUUID(c.UpdatedBy), LegalEntityID: c.LegalEntityID, CompanyCode: le.Code, CompanyName: le.Name, CustomerID: c.CustomerID,
 		CustomerNumber: c.CustomerNumber, CustomerName: r.customers[c.CustomerID].Name, ContactedAt: c.ContactedAt,
-		ContactName: apitypes.OptString(c.ContactName), Outcome: c.Outcome, Note: apitypes.OptString(c.Note),
+		ContactName: apitypes.OptString(c.ContactName), Outcome: c.Outcome, OutcomeName: c.OutcomeName, Note: apitypes.OptString(c.Note),
 		ResubmissionDate: apitypes.OptDate(c.Resubmission), ContactedByName: r.people[c.CreatedBy]}
 }
 
