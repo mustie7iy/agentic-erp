@@ -17898,7 +17898,7 @@ step_einvoice_render() {
 # 480 refused.
 # People only: agents never send, retry or withdraw (x-agent: false).
 step_einvoice_send() {
-  heading "Step 146 — PINT AE e-invoices sent through Evatra: the tax invoice submitted and COMPLETED, the credit note sent again after SENDING_FAILED and PERMANENT_FAILED on the worklist; the documents not transmitted within 14 business days; the invoice rejected on a fatal rule, its tax data document failed, sent again and withdrawn; the credit note sent again corrects the invoice, which names it; exempt lines (V029): invalid without the exemption reason, valid with it, sent and accepted; an export (V022) sent and accepted, a commercial invoice 480 refused"
+  heading "Step 146 — PINT AE e-invoices sent through Evatra: the tax invoice submitted and COMPLETED, the credit note sent again after SENDING_FAILED and PERMANENT_FAILED on the worklist; the documents not transmitted within 14 business days; the invoice rejected on a fatal rule, its tax data document failed, sent again and withdrawn; the credit note sent again corrects the invoice, which names it; exempt lines (V029): invalid without the exemption reason, valid with it, sent and accepted; an export (V022) sent and accepted, commercial documents 480 and 81 refused without the buyer's legal registration, then sent with it (A002)"
   local ae connector invoice note number notenum sent sum op
   as ruth
   QUIET=1 api 200 '' listLegalEntities -p page_size=100
@@ -18164,12 +18164,13 @@ einvoice_buyer_legal() {
     getBusinessPartner -p "id=$customer"
   expect "the partner's legal registration" "$(field '"\(.legal_registration.type) \(.legal_registration.identifier_last4)"')" "TL 8811"
   want='<cbc:CompanyID schemeAgencyID="TL" schemeAgencyName="Dubai Department of Economy and Tourism">DED-778811</cbc:CompanyID>'
-  reason=', "credit_note_reason": {"code": "DL8.61.1.C", "text": "Price reduced after survey"}'
   for doc in "480 $commercial $invoice $number" "81 $note $memo $notenum"; do
     set -- $doc # type code, e-invoice, customer document, its number
+    reason='' # a credit note names its reason (BTAE-03)
+    if [ "$1" = 81 ]; then reason=', "credit_note_reason": {"code": "DL8.61.1.C", "text": "Price reduced after survey"}'; fi
     say "Rendered again, the $1 is valid and names the buyer's licence (IBT-047, BTAE-16, BTAE-11):"
     api 200 '"e-invoice \(.type_code) of \(.customer_invoice_number): \(.status), \(.problems | length) problems"' \
-      createOutgoingEInvoice -body "{\"customer_invoice_id\": \"$3\"$([ "$1" = 81 ] && printf '%s' "$reason")}"
+      createOutgoingEInvoice -body "{\"customer_invoice_id\": \"$3\"$reason}"
     expect "the $1 rendered again" "$(field '"\(.id) \(.status) \(.type_code)"')" "$2 valid $1"
     api 200 '' getOutgoingEInvoiceContent -p "id=$2" -out "$WORK/einvoice-buyer-legal.xml"
     xml=$(cat "$WORK/einvoice-buyer-legal.xml")
