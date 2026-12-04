@@ -39770,6 +39770,10 @@ type CreateRiskRatingPreconditionRequired Problem
 
 func (*CreateRiskRatingPreconditionRequired) createRiskRatingRes() {}
 
+type CreateRiskRatingUnprocessableEntity Problem
+
+func (*CreateRiskRatingUnprocessableEntity) createRiskRatingRes() {}
+
 type CreateRiskUnprocessableEntity Problem
 
 func (*CreateRiskUnprocessableEntity) createRiskRes() {}
@@ -42179,6 +42183,517 @@ func (s *CustomFieldSchemaSchema) init() CustomFieldSchemaSchema {
 		*s = m
 	}
 	return m
+}
+
+// A customer's account statement in a company over a period (T75p): its balances per document currency
+// and one page of the period's lines.
+// Ref: #/components/schemas/CustomerAccountStatement
+type CustomerAccountStatement struct {
+	// The company.
+	LegalEntityID uuid.UUID `json:"legal_entity_id"`
+	// The company's code.
+	CompanyCode string `json:"company_code"`
+	// The company's name, as it is now.
+	CompanyName string `json:"company_name"`
+	// The customer (business partner id).
+	CustomerID uuid.UUID `json:"customer_id"`
+	// The customer's number.
+	CustomerNumber string `json:"customer_number"`
+	// The customer's name, as it is now; masked for a customer whose personal data is blocked, unless the
+	// caller may read it.
+	CustomerName string `json:"customer_name"`
+	// The period's first posting date.
+	From time.Time `json:"from"`
+	// The period's last posting date.
+	To time.Time `json:"to"`
+	// The company's local currency (ISO 4217), every `_lc` amount's.
+	Currency string `json:"currency"`
+	// The period's balances per document currency, by currency code: every currency with an opening or
+	// closing balance or a line in the period; the same on every page. Empty for a customer without items
+	// in the company by `to`.
+	Balances []CustomerAccountStatementBalance `json:"balances"`
+	// The period's lines on this page, by posting date, journal entry and line.
+	Items []CustomerAccountStatementLine `json:"items"`
+	// Opaque cursor for the next page; absent on the last page.
+	NextPageToken OptString `json:"next_page_token"`
+}
+
+// GetLegalEntityID returns the value of LegalEntityID.
+func (s *CustomerAccountStatement) GetLegalEntityID() uuid.UUID {
+	return s.LegalEntityID
+}
+
+// GetCompanyCode returns the value of CompanyCode.
+func (s *CustomerAccountStatement) GetCompanyCode() string {
+	return s.CompanyCode
+}
+
+// GetCompanyName returns the value of CompanyName.
+func (s *CustomerAccountStatement) GetCompanyName() string {
+	return s.CompanyName
+}
+
+// GetCustomerID returns the value of CustomerID.
+func (s *CustomerAccountStatement) GetCustomerID() uuid.UUID {
+	return s.CustomerID
+}
+
+// GetCustomerNumber returns the value of CustomerNumber.
+func (s *CustomerAccountStatement) GetCustomerNumber() string {
+	return s.CustomerNumber
+}
+
+// GetCustomerName returns the value of CustomerName.
+func (s *CustomerAccountStatement) GetCustomerName() string {
+	return s.CustomerName
+}
+
+// GetFrom returns the value of From.
+func (s *CustomerAccountStatement) GetFrom() time.Time {
+	return s.From
+}
+
+// GetTo returns the value of To.
+func (s *CustomerAccountStatement) GetTo() time.Time {
+	return s.To
+}
+
+// GetCurrency returns the value of Currency.
+func (s *CustomerAccountStatement) GetCurrency() string {
+	return s.Currency
+}
+
+// GetBalances returns the value of Balances.
+func (s *CustomerAccountStatement) GetBalances() []CustomerAccountStatementBalance {
+	return s.Balances
+}
+
+// GetItems returns the value of Items.
+func (s *CustomerAccountStatement) GetItems() []CustomerAccountStatementLine {
+	return s.Items
+}
+
+// GetNextPageToken returns the value of NextPageToken.
+func (s *CustomerAccountStatement) GetNextPageToken() OptString {
+	return s.NextPageToken
+}
+
+// SetLegalEntityID sets the value of LegalEntityID.
+func (s *CustomerAccountStatement) SetLegalEntityID(val uuid.UUID) {
+	s.LegalEntityID = val
+}
+
+// SetCompanyCode sets the value of CompanyCode.
+func (s *CustomerAccountStatement) SetCompanyCode(val string) {
+	s.CompanyCode = val
+}
+
+// SetCompanyName sets the value of CompanyName.
+func (s *CustomerAccountStatement) SetCompanyName(val string) {
+	s.CompanyName = val
+}
+
+// SetCustomerID sets the value of CustomerID.
+func (s *CustomerAccountStatement) SetCustomerID(val uuid.UUID) {
+	s.CustomerID = val
+}
+
+// SetCustomerNumber sets the value of CustomerNumber.
+func (s *CustomerAccountStatement) SetCustomerNumber(val string) {
+	s.CustomerNumber = val
+}
+
+// SetCustomerName sets the value of CustomerName.
+func (s *CustomerAccountStatement) SetCustomerName(val string) {
+	s.CustomerName = val
+}
+
+// SetFrom sets the value of From.
+func (s *CustomerAccountStatement) SetFrom(val time.Time) {
+	s.From = val
+}
+
+// SetTo sets the value of To.
+func (s *CustomerAccountStatement) SetTo(val time.Time) {
+	s.To = val
+}
+
+// SetCurrency sets the value of Currency.
+func (s *CustomerAccountStatement) SetCurrency(val string) {
+	s.Currency = val
+}
+
+// SetBalances sets the value of Balances.
+func (s *CustomerAccountStatement) SetBalances(val []CustomerAccountStatementBalance) {
+	s.Balances = val
+}
+
+// SetItems sets the value of Items.
+func (s *CustomerAccountStatement) SetItems(val []CustomerAccountStatementLine) {
+	s.Items = val
+}
+
+// SetNextPageToken sets the value of NextPageToken.
+func (s *CustomerAccountStatement) SetNextPageToken(val OptString) {
+	s.NextPageToken = val
+}
+
+func (*CustomerAccountStatement) getCustomerAccountStatementRes() {}
+
+// A customer's balances in one document currency over a statement's period, each beside its figure in
+// the company's currency: the opening balance plus the debits and the credits is the closing balance,
+// in each.
+// Ref: #/components/schemas/CustomerAccountStatementBalance
+type CustomerAccountStatementBalance struct {
+	// The document currency (ISO 4217).
+	Currency string `json:"currency"`
+	// The items open on the day before the period, in the currency; what the customer owes positive.
+	Opening Money `json:"opening"`
+	// The same items in the company's currency, as booked.
+	OpeningLc Money `json:"opening_lc"`
+	// The period's lines in the currency that add to what the customer owes.
+	Debits Money `json:"debits"`
+	// The debits' lines in the company's currency, as booked.
+	DebitsLc Money `json:"debits_lc"`
+	// The period's lines in the currency that reduce it, negative.
+	Credits Money `json:"credits"`
+	// The credits' lines in the company's currency, as booked.
+	CreditsLc Money `json:"credits_lc"`
+	// The items open on the period's last day, in the currency.
+	Closing Money `json:"closing"`
+	// The same items in the company's currency, as booked.
+	ClosingLc Money `json:"closing_lc"`
+	// How many of the period's lines are in the currency.
+	LineCount int64 `json:"line_count"`
+}
+
+// GetCurrency returns the value of Currency.
+func (s *CustomerAccountStatementBalance) GetCurrency() string {
+	return s.Currency
+}
+
+// GetOpening returns the value of Opening.
+func (s *CustomerAccountStatementBalance) GetOpening() Money {
+	return s.Opening
+}
+
+// GetOpeningLc returns the value of OpeningLc.
+func (s *CustomerAccountStatementBalance) GetOpeningLc() Money {
+	return s.OpeningLc
+}
+
+// GetDebits returns the value of Debits.
+func (s *CustomerAccountStatementBalance) GetDebits() Money {
+	return s.Debits
+}
+
+// GetDebitsLc returns the value of DebitsLc.
+func (s *CustomerAccountStatementBalance) GetDebitsLc() Money {
+	return s.DebitsLc
+}
+
+// GetCredits returns the value of Credits.
+func (s *CustomerAccountStatementBalance) GetCredits() Money {
+	return s.Credits
+}
+
+// GetCreditsLc returns the value of CreditsLc.
+func (s *CustomerAccountStatementBalance) GetCreditsLc() Money {
+	return s.CreditsLc
+}
+
+// GetClosing returns the value of Closing.
+func (s *CustomerAccountStatementBalance) GetClosing() Money {
+	return s.Closing
+}
+
+// GetClosingLc returns the value of ClosingLc.
+func (s *CustomerAccountStatementBalance) GetClosingLc() Money {
+	return s.ClosingLc
+}
+
+// GetLineCount returns the value of LineCount.
+func (s *CustomerAccountStatementBalance) GetLineCount() int64 {
+	return s.LineCount
+}
+
+// SetCurrency sets the value of Currency.
+func (s *CustomerAccountStatementBalance) SetCurrency(val string) {
+	s.Currency = val
+}
+
+// SetOpening sets the value of Opening.
+func (s *CustomerAccountStatementBalance) SetOpening(val Money) {
+	s.Opening = val
+}
+
+// SetOpeningLc sets the value of OpeningLc.
+func (s *CustomerAccountStatementBalance) SetOpeningLc(val Money) {
+	s.OpeningLc = val
+}
+
+// SetDebits sets the value of Debits.
+func (s *CustomerAccountStatementBalance) SetDebits(val Money) {
+	s.Debits = val
+}
+
+// SetDebitsLc sets the value of DebitsLc.
+func (s *CustomerAccountStatementBalance) SetDebitsLc(val Money) {
+	s.DebitsLc = val
+}
+
+// SetCredits sets the value of Credits.
+func (s *CustomerAccountStatementBalance) SetCredits(val Money) {
+	s.Credits = val
+}
+
+// SetCreditsLc sets the value of CreditsLc.
+func (s *CustomerAccountStatementBalance) SetCreditsLc(val Money) {
+	s.CreditsLc = val
+}
+
+// SetClosing sets the value of Closing.
+func (s *CustomerAccountStatementBalance) SetClosing(val Money) {
+	s.Closing = val
+}
+
+// SetClosingLc sets the value of ClosingLc.
+func (s *CustomerAccountStatementBalance) SetClosingLc(val Money) {
+	s.ClosingLc = val
+}
+
+// SetLineCount sets the value of LineCount.
+func (s *CustomerAccountStatementBalance) SetLineCount(val int64) {
+	s.LineCount = val
+}
+
+// A line of a customer's account statement: a customer line posted in the period (`item`), or what a
+// clearing in the period settled of the customer's items in this currency against items in another
+// (`clearing`).
+// Ref: #/components/schemas/CustomerAccountStatementLine
+type CustomerAccountStatementLine struct {
+	// `item`, a customer line posted in the period; `clearing`, what a clearing dated in the period
+	// settled of the customer's items in the line's currency against items in another currency, negated.
+	// Open enumeration: clients must accept and preserve values not listed here; values may be added
+	// within /v1.
+	Kind string `json:"kind"`
+	// The line's posting date; a clearing's, its clearing date.
+	PostingDate time.Time `json:"posting_date"`
+	// The document date of the line's journal entry; absent on a clearing's line.
+	DocumentDate OptDate `json:"document_date"`
+	// The document type of the line's journal entry (`DR` an invoice, `DG` a credit memo, `DZ` a payment,
+	// …), or of the clearing's.
+	DocumentType string `json:"document_type"`
+	// The fiscal year of the line's journal entry, or of the clearing's.
+	FiscalYear int32 `json:"fiscal_year"`
+	// The line's journal entry, or the clearing's.
+	JournalEntryID uuid.UUID `json:"journal_entry_id"`
+	// That journal entry's document number.
+	JournalEntryNumber string `json:"journal_entry_number"`
+	// The line's number in its journal entry; absent on a clearing's line.
+	LineNo OptInt32 `json:"line_no"`
+	// The external reference of the line's journal entry, when it has one.
+	Reference OptString `json:"reference"`
+	// The line's special G/L indicator (ADR-0037), absent on ordinary lines.
+	SpecialGl OptString `json:"special_gl"`
+	// The amount in the document currency, what the customer owes positive.
+	Amount Money `json:"amount"`
+	// The amount in the company's currency, as booked.
+	AmountLc Money `json:"amount_lc"`
+	// Whether the line is still open on the period's last day; always false on a clearing's line.
+	Open bool `json:"open"`
+	// When the line is due, given while it is open on the period's last day: by the payment terms it was
+	// posted with, else its document date.
+	NetDueDate OptDate `json:"net_due_date"`
+	// The date of the clearing that closed the line by the period's last day; absent while open, on a line
+	// a reversal closed without a clearing, and on a clearing's line.
+	ClearedOn OptDate `json:"cleared_on"`
+	// The fiscal year of that clearing's journal entry.
+	ClearingJournalEntryYear OptInt32 `json:"clearing_journal_entry_year"`
+	// That clearing's journal entry: the payment, the memo or the reversal it was cleared with.
+	ClearingJournalEntryID OptUUID `json:"clearing_journal_entry_id"`
+	// That journal entry's document number.
+	ClearingJournalEntryNumber OptString `json:"clearing_journal_entry_number"`
+}
+
+// GetKind returns the value of Kind.
+func (s *CustomerAccountStatementLine) GetKind() string {
+	return s.Kind
+}
+
+// GetPostingDate returns the value of PostingDate.
+func (s *CustomerAccountStatementLine) GetPostingDate() time.Time {
+	return s.PostingDate
+}
+
+// GetDocumentDate returns the value of DocumentDate.
+func (s *CustomerAccountStatementLine) GetDocumentDate() OptDate {
+	return s.DocumentDate
+}
+
+// GetDocumentType returns the value of DocumentType.
+func (s *CustomerAccountStatementLine) GetDocumentType() string {
+	return s.DocumentType
+}
+
+// GetFiscalYear returns the value of FiscalYear.
+func (s *CustomerAccountStatementLine) GetFiscalYear() int32 {
+	return s.FiscalYear
+}
+
+// GetJournalEntryID returns the value of JournalEntryID.
+func (s *CustomerAccountStatementLine) GetJournalEntryID() uuid.UUID {
+	return s.JournalEntryID
+}
+
+// GetJournalEntryNumber returns the value of JournalEntryNumber.
+func (s *CustomerAccountStatementLine) GetJournalEntryNumber() string {
+	return s.JournalEntryNumber
+}
+
+// GetLineNo returns the value of LineNo.
+func (s *CustomerAccountStatementLine) GetLineNo() OptInt32 {
+	return s.LineNo
+}
+
+// GetReference returns the value of Reference.
+func (s *CustomerAccountStatementLine) GetReference() OptString {
+	return s.Reference
+}
+
+// GetSpecialGl returns the value of SpecialGl.
+func (s *CustomerAccountStatementLine) GetSpecialGl() OptString {
+	return s.SpecialGl
+}
+
+// GetAmount returns the value of Amount.
+func (s *CustomerAccountStatementLine) GetAmount() Money {
+	return s.Amount
+}
+
+// GetAmountLc returns the value of AmountLc.
+func (s *CustomerAccountStatementLine) GetAmountLc() Money {
+	return s.AmountLc
+}
+
+// GetOpen returns the value of Open.
+func (s *CustomerAccountStatementLine) GetOpen() bool {
+	return s.Open
+}
+
+// GetNetDueDate returns the value of NetDueDate.
+func (s *CustomerAccountStatementLine) GetNetDueDate() OptDate {
+	return s.NetDueDate
+}
+
+// GetClearedOn returns the value of ClearedOn.
+func (s *CustomerAccountStatementLine) GetClearedOn() OptDate {
+	return s.ClearedOn
+}
+
+// GetClearingJournalEntryYear returns the value of ClearingJournalEntryYear.
+func (s *CustomerAccountStatementLine) GetClearingJournalEntryYear() OptInt32 {
+	return s.ClearingJournalEntryYear
+}
+
+// GetClearingJournalEntryID returns the value of ClearingJournalEntryID.
+func (s *CustomerAccountStatementLine) GetClearingJournalEntryID() OptUUID {
+	return s.ClearingJournalEntryID
+}
+
+// GetClearingJournalEntryNumber returns the value of ClearingJournalEntryNumber.
+func (s *CustomerAccountStatementLine) GetClearingJournalEntryNumber() OptString {
+	return s.ClearingJournalEntryNumber
+}
+
+// SetKind sets the value of Kind.
+func (s *CustomerAccountStatementLine) SetKind(val string) {
+	s.Kind = val
+}
+
+// SetPostingDate sets the value of PostingDate.
+func (s *CustomerAccountStatementLine) SetPostingDate(val time.Time) {
+	s.PostingDate = val
+}
+
+// SetDocumentDate sets the value of DocumentDate.
+func (s *CustomerAccountStatementLine) SetDocumentDate(val OptDate) {
+	s.DocumentDate = val
+}
+
+// SetDocumentType sets the value of DocumentType.
+func (s *CustomerAccountStatementLine) SetDocumentType(val string) {
+	s.DocumentType = val
+}
+
+// SetFiscalYear sets the value of FiscalYear.
+func (s *CustomerAccountStatementLine) SetFiscalYear(val int32) {
+	s.FiscalYear = val
+}
+
+// SetJournalEntryID sets the value of JournalEntryID.
+func (s *CustomerAccountStatementLine) SetJournalEntryID(val uuid.UUID) {
+	s.JournalEntryID = val
+}
+
+// SetJournalEntryNumber sets the value of JournalEntryNumber.
+func (s *CustomerAccountStatementLine) SetJournalEntryNumber(val string) {
+	s.JournalEntryNumber = val
+}
+
+// SetLineNo sets the value of LineNo.
+func (s *CustomerAccountStatementLine) SetLineNo(val OptInt32) {
+	s.LineNo = val
+}
+
+// SetReference sets the value of Reference.
+func (s *CustomerAccountStatementLine) SetReference(val OptString) {
+	s.Reference = val
+}
+
+// SetSpecialGl sets the value of SpecialGl.
+func (s *CustomerAccountStatementLine) SetSpecialGl(val OptString) {
+	s.SpecialGl = val
+}
+
+// SetAmount sets the value of Amount.
+func (s *CustomerAccountStatementLine) SetAmount(val Money) {
+	s.Amount = val
+}
+
+// SetAmountLc sets the value of AmountLc.
+func (s *CustomerAccountStatementLine) SetAmountLc(val Money) {
+	s.AmountLc = val
+}
+
+// SetOpen sets the value of Open.
+func (s *CustomerAccountStatementLine) SetOpen(val bool) {
+	s.Open = val
+}
+
+// SetNetDueDate sets the value of NetDueDate.
+func (s *CustomerAccountStatementLine) SetNetDueDate(val OptDate) {
+	s.NetDueDate = val
+}
+
+// SetClearedOn sets the value of ClearedOn.
+func (s *CustomerAccountStatementLine) SetClearedOn(val OptDate) {
+	s.ClearedOn = val
+}
+
+// SetClearingJournalEntryYear sets the value of ClearingJournalEntryYear.
+func (s *CustomerAccountStatementLine) SetClearingJournalEntryYear(val OptInt32) {
+	s.ClearingJournalEntryYear = val
+}
+
+// SetClearingJournalEntryID sets the value of ClearingJournalEntryID.
+func (s *CustomerAccountStatementLine) SetClearingJournalEntryID(val OptUUID) {
+	s.ClearingJournalEntryID = val
+}
+
+// SetClearingJournalEntryNumber sets the value of ClearingJournalEntryNumber.
+func (s *CustomerAccountStatementLine) SetClearingJournalEntryNumber(val OptString) {
+	s.ClearingJournalEntryNumber = val
 }
 
 // A customer's data in one company (03 §3.6, T74a): the reconciliation account its receivables post
@@ -58659,6 +59174,18 @@ func (*GetCurrentPrincipalBadRequest) getCurrentPrincipalRes() {}
 type GetCurrentPrincipalForbidden Problem
 
 func (*GetCurrentPrincipalForbidden) getCurrentPrincipalRes() {}
+
+type GetCustomerAccountStatementBadRequest Problem
+
+func (*GetCustomerAccountStatementBadRequest) getCustomerAccountStatementRes() {}
+
+type GetCustomerAccountStatementForbidden Problem
+
+func (*GetCustomerAccountStatementForbidden) getCustomerAccountStatementRes() {}
+
+type GetCustomerAccountStatementUnprocessableEntity Problem
+
+func (*GetCustomerAccountStatementUnprocessableEntity) getCustomerAccountStatementRes() {}
 
 type GetCustomerContactBadRequest Problem
 
@@ -124781,18 +125308,35 @@ type Risk struct {
 	OwnerID uuid.UUID `json:"owner_id"`
 	// The owner's name, as it is now.
 	OwnerName string `json:"owner_name"`
-	// The likelihood of the latest rating, from 1 to 5.
+	// The inherent likelihood (before the controls): the latest inherent rating's, from 1 to 5.
 	Likelihood int32 `json:"likelihood"`
-	// The impact of the latest rating, from 1 to 5.
+	// The inherent impact: the latest inherent rating's, from 1 to 5.
 	Impact int32 `json:"impact"`
-	// The likelihood times the impact of the latest rating, from 1 to 25; the register is listed by it.
+	// The inherent score: the likelihood times the impact of the latest inherent rating, from 1 to 25; the
+	// register is listed by it unless `order_by` says otherwise.
 	Score int32 `json:"score"`
-	// When the latest rating was recorded (UTC).
+	// When the latest inherent rating was recorded (UTC).
 	RatedAt time.Time `json:"rated_at"`
-	// The person who recorded the latest rating (`GET /v1/principals/{id}`).
+	// The person who recorded the latest inherent rating (`GET /v1/principals/{id}`).
 	RatedBy uuid.UUID `json:"rated_by"`
 	// The rater's name, as it is now.
 	RatedByName string `json:"rated_by_name"`
+	// The residual likelihood (after the controls): the latest residual rating's, from 1 to 5, never above
+	// `likelihood`; absent until the risk is rated residually.
+	ResidualLikelihood OptInt32 `json:"residual_likelihood"`
+	// The residual impact: the latest residual rating's, from 1 to 5, never above `impact`; absent until
+	// the risk is rated residually.
+	ResidualImpact OptInt32 `json:"residual_impact"`
+	// The residual score: the residual likelihood times the residual impact, from 1 to 25; absent until
+	// the risk is rated residually.
+	ResidualScore OptInt32 `json:"residual_score"`
+	// When the latest residual rating was recorded (UTC); absent until the risk is rated residually.
+	ResidualRatedAt OptDateTime `json:"residual_rated_at"`
+	// The person who recorded the latest residual rating (`GET /v1/principals/{id}`); absent until the
+	// risk is rated residually.
+	ResidualRatedBy OptUUID `json:"residual_rated_by"`
+	// That person's name, as it is now; absent until the risk is rated residually.
+	ResidualRatedByName OptString `json:"residual_rated_by_name"`
 	// The controls that mitigate the risk now, by code; empty when it names none.
 	Controls []RiskControl `json:"controls"`
 	// `open`, or `closed` for good (`closeRisk`). Open enumeration: clients must accept and preserve
@@ -124886,6 +125430,36 @@ func (s *Risk) GetRatedBy() uuid.UUID {
 // GetRatedByName returns the value of RatedByName.
 func (s *Risk) GetRatedByName() string {
 	return s.RatedByName
+}
+
+// GetResidualLikelihood returns the value of ResidualLikelihood.
+func (s *Risk) GetResidualLikelihood() OptInt32 {
+	return s.ResidualLikelihood
+}
+
+// GetResidualImpact returns the value of ResidualImpact.
+func (s *Risk) GetResidualImpact() OptInt32 {
+	return s.ResidualImpact
+}
+
+// GetResidualScore returns the value of ResidualScore.
+func (s *Risk) GetResidualScore() OptInt32 {
+	return s.ResidualScore
+}
+
+// GetResidualRatedAt returns the value of ResidualRatedAt.
+func (s *Risk) GetResidualRatedAt() OptDateTime {
+	return s.ResidualRatedAt
+}
+
+// GetResidualRatedBy returns the value of ResidualRatedBy.
+func (s *Risk) GetResidualRatedBy() OptUUID {
+	return s.ResidualRatedBy
+}
+
+// GetResidualRatedByName returns the value of ResidualRatedByName.
+func (s *Risk) GetResidualRatedByName() OptString {
+	return s.ResidualRatedByName
 }
 
 // GetControls returns the value of Controls.
@@ -124996,6 +125570,36 @@ func (s *Risk) SetRatedBy(val uuid.UUID) {
 // SetRatedByName sets the value of RatedByName.
 func (s *Risk) SetRatedByName(val string) {
 	s.RatedByName = val
+}
+
+// SetResidualLikelihood sets the value of ResidualLikelihood.
+func (s *Risk) SetResidualLikelihood(val OptInt32) {
+	s.ResidualLikelihood = val
+}
+
+// SetResidualImpact sets the value of ResidualImpact.
+func (s *Risk) SetResidualImpact(val OptInt32) {
+	s.ResidualImpact = val
+}
+
+// SetResidualScore sets the value of ResidualScore.
+func (s *Risk) SetResidualScore(val OptInt32) {
+	s.ResidualScore = val
+}
+
+// SetResidualRatedAt sets the value of ResidualRatedAt.
+func (s *Risk) SetResidualRatedAt(val OptDateTime) {
+	s.ResidualRatedAt = val
+}
+
+// SetResidualRatedBy sets the value of ResidualRatedBy.
+func (s *Risk) SetResidualRatedBy(val OptUUID) {
+	s.ResidualRatedBy = val
+}
+
+// SetResidualRatedByName sets the value of ResidualRatedByName.
+func (s *Risk) SetResidualRatedByName(val OptString) {
+	s.ResidualRatedByName = val
 }
 
 // SetControls sets the value of Controls.
@@ -125248,13 +125852,17 @@ func (s *RiskPage) SetNextPageToken(val OptString) {
 
 func (*RiskPage) listRisksRes() {}
 
-// A rating of a risk (grc, ADR-0078 §11). It is never changed.
+// A rating of a risk (grc, ADR-0078 §11, §15). It is never changed.
 // Ref: #/components/schemas/RiskRating
 type RiskRating struct {
 	// Identifier (UUIDv7).
 	ID uuid.UUID `json:"id"`
 	// The risk rated (`GET /v1/risks/{id}`).
 	RiskID uuid.UUID `json:"risk_id"`
+	// `inherent` (before the risk's controls) or `residual` (after them); every rating recorded before
+	// residual ratings existed is `inherent`. Open enumeration: clients must accept and preserve values
+	// not listed here; values may be added within /v1.
+	Kind string `json:"kind"`
 	// The likelihood, from 1 to 5.
 	Likelihood int32 `json:"likelihood"`
 	// The impact, from 1 to 5.
@@ -125277,6 +125885,11 @@ func (s *RiskRating) GetID() uuid.UUID {
 // GetRiskID returns the value of RiskID.
 func (s *RiskRating) GetRiskID() uuid.UUID {
 	return s.RiskID
+}
+
+// GetKind returns the value of Kind.
+func (s *RiskRating) GetKind() string {
+	return s.Kind
 }
 
 // GetLikelihood returns the value of Likelihood.
@@ -125319,6 +125932,11 @@ func (s *RiskRating) SetRiskID(val uuid.UUID) {
 	s.RiskID = val
 }
 
+// SetKind sets the value of Kind.
+func (s *RiskRating) SetKind(val string) {
+	s.Kind = val
+}
+
 // SetLikelihood sets the value of Likelihood.
 func (s *RiskRating) SetLikelihood(val int32) {
 	s.Likelihood = val
@@ -125349,13 +125967,22 @@ func (s *RiskRating) SetRatedAt(val time.Time) {
 	s.RatedAt = val
 }
 
-// Rate a risk again. The rater is the caller.
+// Rate a risk again, before its controls or after them. The rater is the caller.
 // Ref: #/components/schemas/RiskRatingCreate
 type RiskRatingCreate struct {
+	// Which rating it is: `inherent`, the risk before its controls (the default), or `residual`, the risk
+	// after them, never above the inherent rating in likelihood or impact. Open enumeration: clients must
+	// accept and preserve values not listed here; values may be added within /v1.
+	Kind OptString `json:"kind"`
 	// How likely the risk is to occur now, from 1 (least) to 5 (most).
 	Likelihood int32 `json:"likelihood"`
 	// How much it would weigh now if it occurred, from 1 (least) to 5 (most).
 	Impact int32 `json:"impact"`
+}
+
+// GetKind returns the value of Kind.
+func (s *RiskRatingCreate) GetKind() OptString {
+	return s.Kind
 }
 
 // GetLikelihood returns the value of Likelihood.
@@ -125366,6 +125993,11 @@ func (s *RiskRatingCreate) GetLikelihood() int32 {
 // GetImpact returns the value of Impact.
 func (s *RiskRatingCreate) GetImpact() int32 {
 	return s.Impact
+}
+
+// SetKind sets the value of Kind.
+func (s *RiskRatingCreate) SetKind(val OptString) {
+	s.Kind = val
 }
 
 // SetLikelihood sets the value of Likelihood.
@@ -140032,6 +140664,7 @@ func (*TooManyRequestsHeaders) getCreditLimitChangeRes()                        
 func (*TooManyRequestsHeaders) getCreditLimitRes()                              {}
 func (*TooManyRequestsHeaders) getCreditMemoRequestRes()                        {}
 func (*TooManyRequestsHeaders) getCurrentPrincipalRes()                         {}
+func (*TooManyRequestsHeaders) getCustomerAccountStatementRes()                 {}
 func (*TooManyRequestsHeaders) getCustomerContactRes()                          {}
 func (*TooManyRequestsHeaders) getCustomerInvoiceRes()                          {}
 func (*TooManyRequestsHeaders) getCustomerSalesDataRes()                        {}
@@ -141086,6 +141719,7 @@ func (*UnauthorizedHeaders) getCreditLimitChangeRes()                        {}
 func (*UnauthorizedHeaders) getCreditLimitRes()                              {}
 func (*UnauthorizedHeaders) getCreditMemoRequestRes()                        {}
 func (*UnauthorizedHeaders) getCurrentPrincipalRes()                         {}
+func (*UnauthorizedHeaders) getCustomerAccountStatementRes()                 {}
 func (*UnauthorizedHeaders) getCustomerContactRes()                          {}
 func (*UnauthorizedHeaders) getCustomerInvoiceRes()                          {}
 func (*UnauthorizedHeaders) getCustomerSalesDataRes()                        {}

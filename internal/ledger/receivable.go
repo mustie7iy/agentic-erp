@@ -145,12 +145,15 @@ func (OpenItems) ReceivableItem(ctx context.Context, legalEntity uuid.UUID, ref 
 // currencies reference ref.currency, so each finds one): as joins, the
 // planner, which expects few items, read the item rows once per currency
 // of the table, spilled to disk, a quarter of a read of 20,000 items
-// (cashperf).
+// (cashperf). receivableColumns and receivableFrom are its two halves, for
+// a read that adds columns after them (receivable_statement.go).
 const (
-	receivableSelect = `SELECT l.fiscal_year, l.journal_entry_id, l.line_no, l.account_id, l.partner_id, e.document_date, l.posting_date,
+	receivableSelect  = `SELECT ` + receivableColumns + receivableFrom
+	receivableColumns = `l.fiscal_year, l.journal_entry_id, l.line_no, l.account_id, l.partner_id, e.document_date, l.posting_date,
 			e.currency_tc, (SELECT exponent FROM ref.currency WHERE code = e.currency_tc), l.amount_tc, e.currency_lc,
 			(SELECT exponent FROM ref.currency WHERE code = e.currency_lc), l.amount_lc, l.special_gl, e.document_number, e.reference,
-			e.source_context, e.source_document_id, l.profit_center_id, l.segment_id, ` + termsColumns + `
+			e.source_context, e.source_document_id, l.profit_center_id, l.segment_id, ` + termsColumns
+	receivableFrom = `
 		FROM ledger.journal_line l
 		LEFT JOIN ledger.open_item_terms t ON t.tenant_id = l.tenant_id AND t.fiscal_year = l.fiscal_year AND t.journal_entry_id = l.journal_entry_id
 			AND t.line_no = l.line_no
@@ -164,9 +167,16 @@ const (
 
 func scanReceivable(r pgx.CollectableRow) (ReceivableItem, error) {
 	var it ReceivableItem
-	var err error
-	it.Terms, err = scanWithTerms(r, "scan receivable item", []any{&it.FiscalYear, &it.EntryID, &it.LineNo, &it.AccountID, &it.PartnerID, &it.DocumentDate,
-		&it.PostingDate, &it.Currency, &it.Exponent, &it.Amount, &it.LocalCurrency, &it.LocalExponent, &it.AmountLC, &it.SpecialGL, &it.Number, &it.Reference,
-		&it.SourceContext, &it.SourceDocumentID, &it.ProfitCenterID, &it.SegmentID})
+	err := it.scan(r, "scan receivable item")
 	return it, err
+}
+
+// scan reads receivableColumns into the item and, after them, the row's
+// further columns into rest.
+func (it *ReceivableItem) scan(r pgx.Row, what string, rest ...any) error {
+	var err error
+	it.Terms, err = scanWithTerms(r, what, []any{&it.FiscalYear, &it.EntryID, &it.LineNo, &it.AccountID, &it.PartnerID, &it.DocumentDate,
+		&it.PostingDate, &it.Currency, &it.Exponent, &it.Amount, &it.LocalCurrency, &it.LocalExponent, &it.AmountLC, &it.SpecialGL, &it.Number, &it.Reference,
+		&it.SourceContext, &it.SourceDocumentID, &it.ProfitCenterID, &it.SegmentID}, rest...)
+	return err
 }

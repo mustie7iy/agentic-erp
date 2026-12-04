@@ -56,6 +56,9 @@ type OpenItems interface {
 	Receivable(ctx context.Context, legalEntity uuid.UUID, customers []uuid.UUID) ([]ledger.ReceivableItem, error)
 	// ReceivableOn reads the customer items open on a date (T75l).
 	ReceivableOn(ctx context.Context, legalEntity uuid.UUID, customers []uuid.UUID, on time.Time) ([]ledger.ReceivableItem, error)
+	// ReceivableHistory reads a customer's lines posted by a date, each
+	// with the day it was closed (T75p, the account statement).
+	ReceivableHistory(ctx context.Context, legalEntity, customer uuid.UUID, to time.Time) ([]ledger.ReceivableLine, error)
 	// Closed names the lines no longer open, without a lock (T75g: a
 	// payment's credit on account).
 	Closed(ctx context.Context, refs []ledger.ItemRef) (map[ledger.ItemRef]bool, error)

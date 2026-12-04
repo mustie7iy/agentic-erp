@@ -1136,12 +1136,16 @@ A later slice adds its row here and its section under "As built".
 - It recommends once on each open risk (object type `risk`): `rate_again`
   or `keep`, and at most once on the tenant (object type `tenant`, the
   tenant's id): `new_risk`. The prompt gives each risk (title, category,
-  likelihood, impact, score) with its controls, each control's status,
+  inherent likelihood, impact and score, and the residual ones or "not
+  rated residually", T98f) with its controls, each control's status,
   last test and finding, and says which risks are clear. The printer
   names each risk by its title, the tenant as "the tenant".
 - Its check (`riskagent.register.check`):
-  - a `rate_again`'s first line is `Rate: likelihood L, impact I`, each
-    1 to 5, other than the risk's rating now; a risk is **clear** when it
+  - a `rate_again`'s first line is `Rate inherent: likelihood L, impact
+    I` or `Rate residual: likelihood L, impact I` (T98f, ADR-0078 §15;
+    `Rate: …` before it), each 1 to 5, other than the risk's rating of
+    that kind now, a residual never above the inherent and an inherent
+    never below the residual on either scale; a risk is **clear** when it
     has at least one control and each is active, passed its last test and
     has no exception, and a clear risk is kept (`rate_again` refused);
   - a `new_risk`'s first line is `New risk: ` and its title, its second

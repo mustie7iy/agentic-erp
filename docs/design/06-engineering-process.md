@@ -700,13 +700,18 @@ larger or self-hosted ones:
   stays within a few minutes, with gitleaks as its released binary checked
   by hash.
 - Every tool the workflows download with curl (`ci.yml`, `weekly.yml`,
-  `release.yml`: gitleaks, git-cliff, the Temporal CLI's installer) is
-  fetched with `--retry 3 --retry-all-errors`, its hash checked as before
-  where it has one (the Temporal installer has none): main's run 46664725912 failed `release-scripts` once on an HTTP
-  error from git-cliff's download that its rerun did not see. The
-  installer is saved to a file and run from it, since a retry cannot take
-  back what curl already piped to `sh`; what that installer itself
-  downloads is its own and is not retried by us.
+  `release.yml`: gitleaks, git-cliff, the Temporal CLI) is fetched with
+  `--retry 3 --retry-all-errors`, its hash checked as before: main's run
+  46664725912 failed `release-scripts` once on an HTTP error from
+  git-cliff's download that its rerun did not see.
+- The Temporal CLI whose development server the workflow tests start is
+  checked by hash too (PO 2026-12-02): `scripts/install-temporal-cli.sh`
+  fetches the release archive of the version it pins from the publisher's
+  GitHub release and installs it only when its SHA-256 is the one recorded
+  there (from the release's `checksums.txt`) for the platform, linux/amd64
+  on the runner and darwin/arm64 locally; any other archive or platform
+  fails. No workflow, script or `Makefile` pipes a download into a shell:
+  `internal/layout`'s `TestNoPipedInstallers` refuses one.
 
 Weekly (Sundays) and on demand before a release: the load and soak suites
 (05 §5.8), the whole suite three times in random order (in the race

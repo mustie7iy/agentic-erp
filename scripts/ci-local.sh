@@ -76,10 +76,16 @@ if [ -n "$(git status --porcelain)" ]; then
   echo "ci-local: commit or stash your changes first; the report vouches for a committed tree" >&2
   exit 2
 fi
-command -v temporal >/dev/null || {
-  echo "ci-local: the Temporal CLI is not on the path; without it the workflow tests skip" >&2
+# The workflow tests start the Temporal CLI's development server: the
+# version CI pins, installed and checked by hash as CI's jobs do, first on
+# the path, so the local gates and CI run one CLI rather than whatever
+# temporal a machine has (PO 2026-12-02). A failed install stops here:
+# without the CLI the workflow tests skip.
+temporal_dir="$(./scripts/install-temporal-cli.sh)" || {
+  echo "ci-local: the pinned Temporal CLI could not be installed (scripts/install-temporal-cli.sh); without it the workflow tests skip" >&2
   exit 2
 }
+export PATH="$temporal_dir:$PATH"
 head="$(git rev-parse HEAD)"
 tree="$(git rev-parse "HEAD^{tree}")"
 tools="$(./scripts/ci-tools.sh)"
