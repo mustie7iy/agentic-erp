@@ -718,7 +718,22 @@ by a cursor over cost center and account. `GET
 /v1/profit-center-plan-actual` (T56g3) is the same by profit center (a
 profit center or a node of a profit center hierarchy), its actual as `GET
 /v1/profit-center-balances` reads it: profit and loss accounts only, the
-segments summed, paged by profit center and account.
+segments summed, paged by profit center and account. `GET
+/v1/cost-center-plan-comparison` and `GET
+/v1/profit-center-plan-comparison` (T93b; `controlling.plan.read` alone,
+`x-slo-class: report`) compare two planning versions of one company and
+fiscal year line by line, a version being a plan category's current plan
+(`plan_category_id` and `compare_plan_category_id`): a row per center,
+account and period with a line in either, each version's amount (zero
+where it has none), the difference (the compared version's less the
+first's), the difference in percent of the first's as plan against actual
+computes its variance, and `missing_in` naming the version without a line;
+the first page gives `totals`, per account and overall, of every row
+selected. The filters are plan against actual's (periods, a center or a
+node) and an account; the same category twice is 422
+`controlling.plan_comparison_same_version`; an unknown category or a
+company the caller cannot act in has no rows. Pages run by center,
+account and period.
 
 The report on asset purchase orders (ADR-0057 §6, As built B10; accounting
 specialist B10, po:2026-11-10), `GET /v1/asset-order-expenses`

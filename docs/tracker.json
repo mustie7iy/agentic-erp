@@ -3402,9 +3402,30 @@
         "c": []
        },
        {
+        "s": "D",
+        "t": "A tenant configures the outcomes a collector records a contact with (code, name, active) by a governed change; a contact names an active one (an unknown or retired outcome is refused) and keeps its code and name as recorded, which the contact and the worklist show; a tenant that configures none keeps reached, not_reached and left_message",
+        "r": "T76k · docs/design/plan-depth-2.md §coll, Later · db/migrations/000557, 000558 · collections.customer_contact.outcome_name · configuration collections.contact_outcomes · config.CollectionsTransitions · POST /v1/customer-contacts (collections.outcome_retired) · GET /v1/collection-worklist last_contact_outcome_name · walkthrough step_collection_contacts · ADR-0065 As built",
+        "src": "split:T76c · po:2026-11-10",
+        "c": []
+       },
+       {
         "s": "T",
-        "t": "later: collection worklist variants: strategies and priorities, promises in instalments, changed or withdrawn, contact outcomes from configuration, collection groups and the automatic distribution of customers among collectors (after 1 December 2026: depth phase, not to be picked up before)",
-        "r": "docs/design/plan-breadth-week1.md §T76c, Later · docs/design/plan-depth-2.md §coll, Later",
+        "t": "fix: a tenant's configured code lists that people name in their work (contact outcomes, rejection reasons) are readable only through the configuration's versions (config.version.read), so a collector or a sales clerk cannot read the valid codes before naming one; give each list a read under the permission of the work that names it",
+        "r": "internal/config/collections.go, sales.go · GET /v1/config-versions (config.version.read) · POST /v1/customer-contacts · ADR-0065 As built T76k · REVIEW.md API-consumer classes",
+        "src": "review:T76k",
+        "c": []
+       },
+       {
+        "s": "T",
+        "t": "fix: the configuration's exported default lists (config.DefaultContactOutcomes, DefaultDifferenceReasons) are package variables that Collections.Outcomes and the difference reasons' read return as they are, so a caller that changed an element would change every tenant's defaults; return a copy or make each default a function",
+        "r": "internal/config/collections.go Outcomes, DefaultContactOutcomes · internal/config/receivables.go DefaultDifferenceReasons · ADR-0065 As built T76k",
+        "src": "review:T76k",
+        "c": []
+       },
+       {
+        "s": "T",
+        "t": "later: collection worklist variants: strategies and priorities, promises in instalments, changed or withdrawn, collection groups and the automatic distribution of customers among collectors (after 1 December 2026: depth phase, not to be picked up before)",
+        "r": "docs/design/plan-breadth-week1.md §T76c, Later · docs/design/plan-depth-2.md §coll, Later · ADR-0065 As built T76k",
         "src": "po:2026-11-10 · design:01 §1.2",
         "c": []
        }
@@ -4363,10 +4384,24 @@
         "c": []
        },
        {
+        "s": "D",
+        "t": "A controller compares two planning versions of a company and fiscal year line by line: per cost or profit center, account and period each version's amount, the difference and which version has no line, with totals per account and overall (GET /v1/cost-center-plan-comparison, GET /v1/profit-center-plan-comparison)",
+        "r": "T93b · docs/design/adr/0050-cost-and-profit-center-accounting.md §8 (As built, Two planning versions compared) · internal/controlling/plancompare.go · controlling.Endpoints.ListCostCenterPlanComparison, ListProfitCenterPlanComparison · planningagent.Reads · TestCostCenterPlanComparison, TestProfitCenterPlanComparison, TestPlanComparisonBeyondAnAmount, TestPlanComparisonDatabaseFailures, TestPlanComparisonPageSize, TestPlanComparisonBudget · walkthrough step_plan_version (plan_comparison) · 03-data-model §3.19 · 04-api-design",
+        "src": "split:T93a · adr:ADR-0050",
+        "c": []
+       },
+       {
         "s": "T",
-        "t": "later: planning version variants: planning on accounts without a center, top-down distribution and seasonal spreading, planning in quantities and drivers, approval of a version, comparison of two versions line by line, rolling forecasts, plan data loaded from a planning tool (after 1 December 2026: depth phase, not to be picked up before)",
-        "r": "docs/design/plan-breadth-week3.md §T93a, Later",
+        "t": "later: planning version variants: planning on accounts without a center, top-down distribution and seasonal spreading, planning in quantities and drivers, approval of a version, comparison of two versions across companies, fiscal years or in the group's currency, with actuals in the same read or by an account number range, an export of a comparison, a comparison's rows carrying the two plan categories' codes, rolling forecasts, plan data loaded from a planning tool (after 1 December 2026: depth phase, not to be picked up before)",
+        "r": "docs/design/plan-breadth-week3.md §T93a, Later · ADR-0050 §8 As built T93b",
         "src": "po:2026-11-10 · design:01 §1.2",
+        "c": []
+       },
+       {
+        "s": "T",
+        "t": "fix: plan against actual sums a center's plan lines as sum(amount)::bigint, so a sum an amount cannot hold fails in PostgreSQL and is answered 422 request.invalid_value, as if the request were at fault; sum as numeric and read it with money.ParseDecimal, failing as the server's fault, as the plan comparison's totals do",
+        "r": "internal/controlling/planactual.go (sum(amount)::bigint) · internal/controlling/plancompare.go accountSums · TestPlanComparisonBeyondAnAmount · ADR-0050 §8 As built T93b · ADR-0005",
+        "src": "review:T93b",
         "c": []
        }
       ],
@@ -8479,8 +8514,15 @@
         "c": []
        },
        {
+        "s": "D",
+        "t": "An analyst pauses one of their metric watchers and resumes it, or snoozes it until an instant, after which it is evaluated again with no action: a held watcher is not evaluated after a refresh, raises no alert when evaluated, and nothing is raised for it later; the read and the list show and filter the hold",
+        "r": "T96c · docs/design/adr/0077-metric-watchers-and-alerts.md As built T96c · db/migrations/000556 · analytics.metric_watcher.status paused, snoozed_until · POST /v1/metric-watchers/{id}:pause · POST /v1/metric-watchers/{id}:snooze · POST /v1/metric-watchers/{id}:resume · GET /v1/metric-watchers?status=paused&snoozed= · MetricWatcherEvaluation.held · internal/analytics/watchers/hold.go · TestPauseAndResume, TestSnooze, TestPausedWatcherFails, TestMetricWatcherPause, TestMetricWatcherPauseDown · walkthrough step_metric_watch",
+        "src": "split:T96a · po:2026-11-10",
+        "c": []
+       },
+       {
         "s": "T",
-        "t": "later: metric watcher variants: conditions on ratios and on several metrics, watchers per dimension value, a watcher proposed by the analytics agent, pausing and snoozing, watchers as configuration with approval (after 1 December 2026: depth phase, not to be picked up before)",
+        "t": "later: metric watcher variants: conditions on ratios and on several metrics, watchers per dimension value, a watcher proposed by the analytics agent, watchers as configuration with approval (after 1 December 2026: depth phase, not to be picked up before)",
         "r": "docs/design/plan-breadth-week3.md §T96a, Later",
         "src": "po:2026-11-10 · design:01 §1.2",
         "c": []

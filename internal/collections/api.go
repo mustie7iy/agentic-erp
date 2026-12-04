@@ -306,6 +306,7 @@ func (e *Endpoints) GetCollectionWorklist(ctx context.Context, params gen.GetCol
 		if c.LastContact != nil {
 			out.Items[i].LastContactedAt.SetTo(c.LastContact.At)
 			out.Items[i].LastContactOutcome.SetTo(c.LastContact.Outcome)
+			out.Items[i].LastContactOutcomeName.SetTo(c.LastContact.OutcomeName)
 			out.Items[i].ResubmissionDate = apitypes.OptDate(c.LastContact.Resubmission)
 		}
 		if c.Collector != nil {

@@ -92,7 +92,9 @@ func downRefused(t *testing.T, down string, tenant uuid.UUID, rows []stmt, want 
 // 000548 and 000547 (a delivery cancelled), batch 110S's of 000549 (a
 // catalog item's prices), 000550 (a rejection withdrawn) and 000551 (a
 // quotation revised), batch 107F's of 000553 and 000552 (residual
-// ratings of risks) and batch 112F's of 000566 and 000565 (cycles by
+// ratings of risks), batch 108F's of 000556 (a metric watcher paused
+// and snoozed) and 000558 and 000557 (contact outcomes from
+// configuration) and batch 112F's of 000566 and 000565 (cycles by
 // actual values), of 000569 and 000567 (cycles of several senders and
 // segments; 000568's index goes with the column it names) and of 000571
 // and 000570 (exports and commercial e-invoices) revert what their ups
@@ -170,6 +172,8 @@ func TestDownsRevert(t *testing.T) {
 		{[]string{"000551_sales_quotation_revision"}, "sales", "quotation", "revision", ""},
 		{[]string{"000553_validate_risk_residual_rating", "000552_risk_residual_rating"}, "grc", "risk", "residual_likelihood", ""},
 		{[]string{"000553_validate_risk_residual_rating", "000552_risk_residual_rating"}, "grc", "risk_rating", "kind", ""},
+		{[]string{"000556_metric_watcher_pause"}, "analytics", "metric_watcher", "snoozed_until", ""},
+		{[]string{"000558_validate_contact_outcomes", "000557_contact_outcomes"}, "collections", "customer_contact", "outcome_name", ""},
 		{[]string{"000566_allocation_actual_values_validate", "000565_allocation_actual_values"}, "controlling", "allocation_cycle", "basis_account_ids", ""},
 		{[]string{"000569_allocation_segments_validate", "000567_allocation_segments"}, "controlling", "allocation_receiver", "segment", ""},
 		{[]string{"000571_validate_outgoing_einvoice_export", "000570_outgoing_einvoice_export"}, "einvoicing", "outgoing_einvoice", "transaction_type", ""},

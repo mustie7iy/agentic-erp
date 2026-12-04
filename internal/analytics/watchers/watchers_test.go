@@ -29,8 +29,14 @@ type env struct{ fixture.Env }
 
 func setup(t *testing.T, permissions ...string) env {
 	t.Helper()
+	return setupAt(t, func() time.Time { return today }, permissions...)
+}
+
+// setupAt is setup with the API's clock now, which a test may move.
+func setupAt(t *testing.T, now func() time.Time, permissions ...string) env {
+	t.Helper()
 	e := env{fixture.New(t, append(permissions, perms...)...)}
-	e.API = apitest.NewWith(t, func(c *app.Config) { c.Now = func() time.Time { return today } })
+	e.API = apitest.NewWith(t, func(c *app.Config) { c.Now = now })
 	// A company's journal is kept in its currency; the group's rate is needed to post USD.
 	pgtest.Exec(t, `INSERT INTO ledger.exchange_rate (tenant_id, id, rate_type, from_currency, to_currency, valid_from, rate, source, created_by)
 		VALUES ($1, gen_random_uuid(), 'average', 'USD', 'EUR', '2025-01-01', 0.9, 'ECB', $2)`, e.Tenant.ID, e.Tenant.Human.ID)

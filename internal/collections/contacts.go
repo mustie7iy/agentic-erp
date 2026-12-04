@@ -3,12 +3,13 @@ package collections
 import (
 	"context"
 	"fmt"
-	"slices"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/mustie7iy/agentic-erp/internal/config"
 	"github.com/mustie7iy/agentic-erp/internal/platform/audit"
 	"github.com/mustie7iy/agentic-erp/internal/platform/authz"
 	"github.com/mustie7iy/agentic-erp/internal/platform/clock"
@@ -18,16 +19,12 @@ import (
 	"github.com/mustie7iy/agentic-erp/internal/tenancy"
 )
 
-// Outcomes are the outcomes of a contact with a customer (T76g), an open
-// enumeration of the contract: reached, the collector spoke to the
-// customer; not_reached, nobody answered; left_message, a message was
-// left.
-var Outcomes = []string{"reached", "not_reached", "left_message"}
-
 // Contact is a row of collections.customer_contact (ADR-0065 As built,
 // T76g): a collector's contact with a customer of a company at
 // ContactedAt, with whom (ContactName), its Outcome and Note, and the
-// date the customer is to be worked again (Resubmission). CustomerNumber
+// date the customer is to be worked again (Resubmission). OutcomeName is
+// the outcome's name as the configuration gave it when the contact was
+// recorded, or the platform's name of a fixed outcome (T76k). CustomerNumber
 // is the customer's when it was recorded; CreatedBy is the collector. A
 // contact is not changed: Version stays 1.
 type Contact struct {
@@ -38,6 +35,7 @@ type Contact struct {
 	ContactedAt    time.Time
 	ContactName    *string
 	Outcome        string
+	OutcomeName    string
 	Note           *string
 	Resubmission   *time.Time
 	Version        int32
@@ -47,16 +45,29 @@ type Contact struct {
 	UpdatedBy      uuid.UUID
 }
 
-const contactSelect = `SELECT c.id, c.legal_entity_id, c.customer_id, c.customer_number, c.contacted_at, c.contact_name, c.outcome, c.note,
-		c.resubmission_date, c.version, c.created_at, c.created_by, c.updated_at, c.updated_by
+const contactSelect = `SELECT c.id, c.legal_entity_id, c.customer_id, c.customer_number, c.contacted_at, c.contact_name, c.outcome, c.outcome_name,
+		c.note, c.resubmission_date, c.version, c.created_at, c.created_by, c.updated_at, c.updated_by
 	FROM collections.customer_contact c`
 
 func scanContact(row pgx.Row) (Contact, error) {
 	var c Contact
-	err := row.Scan(&c.ID, &c.LegalEntityID, &c.CustomerID, &c.CustomerNumber, &c.ContactedAt, &c.ContactName, &c.Outcome, &c.Note, &c.Resubmission,
-		&c.Version, &c.CreatedAt, &c.CreatedBy, &c.UpdatedAt, &c.UpdatedBy)
+	var name *string
+	err := row.Scan(&c.ID, &c.LegalEntityID, &c.CustomerID, &c.CustomerNumber, &c.ContactedAt, &c.ContactName, &c.Outcome, &name, &c.Note,
+		&c.Resubmission, &c.Version, &c.CreatedAt, &c.CreatedBy, &c.UpdatedAt, &c.UpdatedBy)
 	c.ContactedAt = c.ContactedAt.UTC() // an instant, given as it was sent: in UTC, whatever the session's zone
+	c.OutcomeName = outcomeName(c.Outcome, name)
 	return c, errs.Wrapf(err, "scan customer contact")
+}
+
+// outcomeName is the name of a contact's outcome: the one it recorded, or
+// for a contact recorded without one, the platform's name of its fixed
+// outcome, which customer_contact_outcome_named makes it.
+func outcomeName(code string, recorded *string) string {
+	if recorded != nil {
+		return *recorded
+	}
+	o, _ := config.DefaultContactOutcome(code) // customer_contact_outcome_named: a contact without a name has a fixed outcome
+	return o.Name
 }
 
 // GetContact returns a contact of a legal entity the caller may act in;
@@ -91,16 +102,21 @@ type ContactInput struct {
 // RecordContact records a collector's contact with a customer of a
 // company the caller may act in (ADR-0065 As built, T76g): the customer
 // is a business partner of the tenant; the contact was not after now by
-// the endpoints' clock; the outcome is one of Outcomes; the texts are
-// more than white space; a resubmission date is after the company's
-// today and at most LastKeyDate. The audit record is written in the
-// request's transaction; nothing is posted or sent.
+// the endpoints' clock; the outcome is an active one of the tenant's
+// (contactOutcome, T76k); the texts are more than white space; a
+// resubmission date is after the company's today and at most
+// LastKeyDate. The audit record is written in the request's transaction;
+// nothing is posted or sent.
 func (e *Endpoints) RecordContact(ctx context.Context, in ContactInput) (Contact, error) {
 	tx, p, err := reqctx.Request(ctx)
 	if err != nil {
 		return Contact{}, err
 	}
 	if err := checkContact(in, clock.Now(e.Now)); err != nil {
+		return Contact{}, err
+	}
+	name, err := e.contactOutcome(ctx, in.Outcome)
+	if err != nil {
 		return Contact{}, err
 	}
 	access, err := authz.Companies(ctx)
@@ -120,9 +136,9 @@ func (e *Endpoints) RecordContact(ctx context.Context, in ContactInput) (Contact
 	}
 	id := uuid.Must(uuid.NewV7())
 	if _, err := tx.Exec(ctx, `INSERT INTO collections.customer_contact (tenant_id, id, legal_entity_id, customer_id, customer_number, contacted_at,
-			contact_name, outcome, note, resubmission_date, created_by, updated_by)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $11)`, p.TenantID, id, le.ID, in.CustomerID, number, in.ContactedAt, in.ContactName,
-		in.Outcome, in.Note, in.Resubmission, p.ID); err != nil {
+			contact_name, outcome, outcome_name, note, resubmission_date, created_by, updated_by)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $12)`, p.TenantID, id, le.ID, in.CustomerID, number, in.ContactedAt, in.ContactName,
+		in.Outcome, name, in.Note, in.Resubmission, p.ID); err != nil {
 		return Contact{}, fmt.Errorf("collections: record a contact with customer %s: %w", in.CustomerID, err)
 	}
 	c, err := GetContact(ctx, id)
@@ -132,16 +148,12 @@ func (e *Endpoints) RecordContact(ctx context.Context, in ContactInput) (Contact
 	return c, recordContact(ctx, c)
 }
 
-// checkContact refuses a contact after now, an outcome the server does
-// not know and a text of white space alone, each naming its field.
+// checkContact refuses a contact after now and a text of white space
+// alone, each naming its field.
 func checkContact(in ContactInput, now time.Time) error {
 	if in.ContactedAt.After(now) {
 		return problem.Invalid("collections.invalid_contact_time", "contacted_at", "A contact is recorded once it has happened, at "+
 			now.UTC().Format(time.RFC3339)+" at the latest.")
-	}
-	if !slices.Contains(Outcomes, in.Outcome) {
-		return problem.Invalid("collections.unknown_outcome", "outcome", fmt.Sprintf("%q is no outcome of a contact; the outcomes are %v.", in.Outcome,
-			Outcomes))
 	}
 	for _, f := range []struct {
 		field string
@@ -154,6 +166,43 @@ func checkContact(in ContactInput, now time.Time) error {
 		}
 	}
 	return nil
+}
+
+// contactOutcome checks a contact's outcome against the active
+// configuration's (T76k): one of the tenant's configured outcomes, or
+// while it configures none one of T76g's fixed three
+// (config.DefaultContactOutcomes); an outcome it does not have is 422
+// collections.unknown_outcome and a retired one 422
+// collections.outcome_retired, each naming outcome. It returns the name
+// the contact keeps: the configured outcome's as the configuration gives
+// it now, none for a fixed outcome, which the reads name by its code
+// (outcomeName). The configuration is read once, in the request's
+// transaction; an activation that lands after it changes no contact
+// recorded before.
+func (e *Endpoints) contactOutcome(ctx context.Context, code string) (*string, error) {
+	cfg, _, err := e.Settings.Document(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("collections: contact outcomes: %w", err)
+	}
+	outcomes := cfg.Collections
+	o, ok := outcomes.Outcome(code)
+	switch {
+	case !ok:
+		codes := make([]string, 0, len(outcomes.Outcomes()))
+		for _, o := range outcomes.Outcomes() {
+			if !o.Retired() {
+				codes = append(codes, o.Code)
+			}
+		}
+		return nil, problem.Invalid("collections.unknown_outcome", "outcome", fmt.Sprintf("%q is no outcome of a contact; the outcomes are %s.", code,
+			strings.Join(codes, ", ")))
+	case o.Retired():
+		return nil, problem.Invalid("collections.outcome_retired", "outcome", fmt.Sprintf("The outcome %q (%s) is retired: a contact no longer "+
+			"names it.", code, o.Name))
+	case len(outcomes.ContactOutcomes) == 0:
+		return nil, nil
+	}
+	return &o.Name, nil
 }
 
 // resubmission refuses a resubmission date that is not after the
@@ -184,7 +233,7 @@ func (e *Endpoints) resubmission(ctx context.Context, le tenancy.Entity, date *t
 // reqctx.Request refused before.
 func recordContact(ctx context.Context, c Contact) error {
 	detail := map[string]any{"legal_entity_id": c.LegalEntityID, "customer_id": c.CustomerID, "contacted_at": c.ContactedAt, "outcome": c.Outcome,
-		"has_contact_name": c.ContactName != nil, "has_note": c.Note != nil, "resubmission_date": nil}
+		"outcome_name": c.OutcomeName, "has_contact_name": c.ContactName != nil, "has_note": c.Note != nil, "resubmission_date": nil}
 	if c.Resubmission != nil {
 		detail["resubmission_date"] = c.Resubmission.Format(time.DateOnly)
 	}
@@ -195,6 +244,7 @@ func recordContact(ctx context.Context, c Contact) error {
 type lastContact struct {
 	At           time.Time
 	Outcome      string
+	OutcomeName  string
 	Resubmission *time.Time
 }
 
@@ -210,14 +260,16 @@ func lastContacts(ctx context.Context, tx pgx.Tx, legalEntity uuid.UUID, custome
 		of, arg = `c.customer_id IN (SELECT r.customer_id FROM collections.customer_contact r WHERE r.legal_entity_id = $1 AND r.resubmission_date > $2)`, after
 	}
 	// Read into a map, so the rows' order across customers does not matter.
-	rows, _ := tx.Query(ctx, `SELECT DISTINCT ON (c.customer_id) c.customer_id, c.contacted_at, c.outcome, c.resubmission_date
+	rows, _ := tx.Query(ctx, `SELECT DISTINCT ON (c.customer_id) c.customer_id, c.contacted_at, c.outcome, c.outcome_name, c.resubmission_date
 		FROM collections.customer_contact c WHERE c.legal_entity_id = $1 AND `+of+`
 		ORDER BY c.customer_id, c.contacted_at DESC, c.id DESC`, legalEntity, arg)
 	out := map[uuid.UUID]lastContact{}
 	var customer uuid.UUID
 	var c lastContact
-	_, err := pgx.ForEachRow(rows, []any{&customer, &c.At, &c.Outcome, &c.Resubmission}, func() error {
+	var name *string
+	_, err := pgx.ForEachRow(rows, []any{&customer, &c.At, &c.Outcome, &name, &c.Resubmission}, func() error {
 		c.At = c.At.UTC()
+		c.OutcomeName = outcomeName(c.Outcome, name)
 		out[customer] = c
 		return nil
 	})

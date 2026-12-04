@@ -202,8 +202,9 @@ date is after the key date, until that date.
 groups; strategies and priorities (the worklist's order by
 rule); a promise in instalments, changed or withdrawn, and its tolerance
 days; a promise kept by a payment's date rather than by the items being
-open when read; contact outcomes from configuration; reminders to the
-collector on the resubmission date.
+open when read; contact outcomes from configuration (built from 1
+December 2026: T76k, ADR-0065 As built); reminders to the collector on
+the resubmission date.
 
 ## rev
 

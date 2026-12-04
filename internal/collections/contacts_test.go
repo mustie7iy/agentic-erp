@@ -44,15 +44,17 @@ func (e env) listed(t *testing.T, key string) (map[string]map[string]any, string
 // that date with its last contact; a later contact without a resubmission
 // date brings it back at once; the last contact is the latest by
 // contacted_at, not the latest recorded; the contacts are listed the
-// latest first, filtered; each is audited.
+// latest first, filtered; each is audited. Without contact outcomes
+// configured, the outcomes are T76g's, read with their fixed names (T76k).
 func TestCustomerContacts(t *testing.T) {
 	e := setup(t)
 	e.story(t)
 	got, tag := e.Must(201, "POST", "/v1/customer-contacts", contactOf(e.DE, e.north, "2026-06-29T09:00:00Z", "reached", lastHeld), "")
 	first := got["id"].(string)
-	if g, w := fields(t, got, "customer_number", "customer_name", "company_code", "contacted_at", "contact_name", "outcome", "note", "resubmission_date",
-		"contacted_by_name", "version"), "customer_number BP70000002, customer_name Northwind Traders, company_code 2000, contacted_at 2026-06-29T09:00:00Z, "+
-		"contact_name Dana Ortiz, outcome reached, note Will pay next week, resubmission_date "+lastHeld+", contacted_by_name human, version 1"; g != w {
+	if g, w := fields(t, got, "customer_number", "customer_name", "company_code", "contacted_at", "contact_name", "outcome", "outcome_name", "note",
+		"resubmission_date", "contacted_by_name", "version"), "customer_number BP70000002, customer_name Northwind Traders, company_code 2000, "+
+		"contacted_at 2026-06-29T09:00:00Z, contact_name Dana Ortiz, outcome reached, outcome_name Reached, note Will pay next week, "+
+		"resubmission_date "+lastHeld+", contacted_by_name human, version 1"; g != w {
 		t.Errorf("the contact: got %s, want %s", g, w)
 	}
 	if read, readTag := e.Must(200, "GET", "/v1/customer-contacts/"+first, "", ""); mustJSON(t, read) != mustJSON(t, got) || readTag != tag {
@@ -78,7 +80,8 @@ func TestCustomerContacts(t *testing.T) {
 	}
 	e.Must(201, "POST", "/v1/customer-contacts", contactOf(e.DE, e.north, "2026-06-30T08:00:00Z", "left_message", ""), "")
 	rows, totals = e.listed(t, keyDate)
-	if g, w := fields(t, rows[e.north.String()], "last_contact_outcome", "resubmission_date"), "last_contact_outcome left_message, resubmission_date <nil>"; g != w {
+	if g, w := fields(t, rows[e.north.String()], "last_contact_outcome", "last_contact_outcome_name", "resubmission_date"),
+		"last_contact_outcome left_message, last_contact_outcome_name Message left, resubmission_date <nil>"; g != w {
 		t.Errorf("Northwind after a later contact: got %s, want %s", g, w)
 	}
 	if w := "customer_count 2, overdue_amount 380.00 EUR, resubmission_count 0, resubmission_overdue_amount 0.00 EUR"; totals != w {
