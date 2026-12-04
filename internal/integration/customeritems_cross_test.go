@@ -109,7 +109,8 @@ func (e env) bankReceipt(t *testing.T, amount money.Minor, day time.Time) uuid.U
 
 // TestMigratedCustomerItemsAfterwards (batch 112 S, V235 × V007): the
 // customers' items a run took over are customer items as any other: the
-// AR aging holds them by SAP's due dates, a dunning run proposes them at
+// AR aging holds them by SAP's due dates, the account statement (T75p,
+// batch 107 F) closes on them per currency, a dunning run proposes them at
 // the first level (SAP's dunning level 2 of AR-USD is not taken over, so
 // its previous level is none), and an incoming payment
 // clears one, which the next aging no longer holds.
@@ -129,6 +130,17 @@ func TestMigratedCustomerItemsAfterwards(t *testing.T) {
 	}
 	if got, want := aging(), "Gesperrt KG 1 40.00, Kunde Eins 2 211.00, Tiny GmbH 1 -30.00"; got != want {
 		t.Errorf("the aging: got %s, want %s", got, want)
+	}
+	statement, _ := e.Must(200, "GET", "/v1/customer-account-statement?legal_entity_id="+e.DE.String()+"&customer_id="+ids["Kunde Eins"]+
+		"&from=2026-03-01&to=2026-06-30", "", "")
+	var closing []string
+	for _, b := range statement["balances"].([]any) {
+		m := b.(map[string]any)
+		closing = append(closing, fmt.Sprintf("%v %v", m["currency"], m["closing"].(map[string]any)["amount"]))
+	}
+	slices.Sort(closing)
+	if got, want := strings.Join(closing, ", "), "EUR 119.00, USD 100.00"; got != want {
+		t.Errorf("Kunde Eins's account statement's closing balances: got %s, want %s", got, want)
 	}
 	run, _ := e.Must(201, "POST", "/v1/dunning-runs", fmt.Sprintf(`{"legal_entity_id": %q, "key_date": "2026-06-30"}`, e.DE), "")
 	notices, _ := e.Must(200, "GET", "/v1/dunning-runs/"+run["id"].(string)+"/notices", "", "")
