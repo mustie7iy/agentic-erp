@@ -2689,9 +2689,12 @@ As built:
 - **One check.** `config.LegalRegistration.Check(party)` is the
   company's validation, now shared: `SellerLegal()` (A001's four types,
   BTAE-15, BTAE-18, IBR-013-AE) and `BuyerLegal()` (the four and CL,
-  BTAE-16, BTAE-19, IBR-011-AE). The configuration's validation, the
-  partner's (`partner.invalid_legal_registration`, naming the field) and
-  `einvoicing.Check` all call it.
+  BTAE-16, BTAE-19, IBR-011-AE). The configuration's validation and the
+  partner's (`partner.invalid_legal_registration`, naming the field)
+  call it. `einvoicing.Check` checks the document's registration again
+  before sending with A001's rule (`legalRegistration`, its error
+  messages in the document's terms), reading the same type lists from
+  `config`, so a type allowed on a partner is allowed on its document.
 - **The e-invoice.** `partner.InvoiceParties` opens the registration
   (not while the partner's personal data is blocked). A 480 or 81
   renders it as the buyer's `cac:PartyLegalEntity/cbc:CompanyID` with

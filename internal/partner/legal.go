@@ -38,11 +38,11 @@ type LegalRegistration struct {
 
 // sealedLegal is a legal registration as a change payload holds it.
 type sealedLegal struct {
-	Type             string  `json:"type"`
-	IdentifierCipher []byte  `json:"identifier_cipher"`
-	IdentifierLast4  string  `json:"identifier_last4"`
-	Authority        *string `json:"authority,omitempty"`
-	PassportCountry  *string `json:"passport_country,omitempty"`
+	Type             string `json:"type"`
+	IdentifierCipher []byte `json:"identifier_cipher"`
+	IdentifierLast4  string `json:"identifier_last4"`
+	Authority        string `json:"authority,omitempty"`
+	PassportCountry  string `json:"passport_country,omitempty"`
 }
 
 // legalIn is the registration a request gives, nil for none.
@@ -77,26 +77,18 @@ func sealLegal(ctx context.Context, keys *fieldcrypt.Keyring, tenant uuid.UUID, 
 		return nil, fmt.Errorf("partner: seal a legal registration: %w", err)
 	}
 	return &sealedLegal{Type: r.Type, IdentifierCipher: cipher, IdentifierLast4: fieldcrypt.Last4(r.Identifier),
-		Authority: optional(r.Authority), PassportCountry: optional(r.PassportCountry)}, nil
-}
-
-// optional is nil for "", else the text.
-func optional(s string) *string {
-	if s == "" {
-		return nil
-	}
-	return &s
+		Authority: r.Authority, PassportCountry: r.PassportCountry}, nil
 }
 
 // putLegal records the partner's legal registration, replacing the one it
-// has; nil changes nothing.
+// has; nil changes nothing. An authority or country of "" is none (NULL).
 func putLegal(ctx context.Context, tx pgx.Tx, p reqctx.Principal, partnerID uuid.UUID, l *sealedLegal) error {
 	if l == nil {
 		return nil
 	}
 	_, err := tx.Exec(ctx, `INSERT INTO partner.legal_registration AS l (tenant_id, partner_id, type, identifier_cipher, identifier_last4, authority,
 			passport_country, created_by, updated_by)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $8)
+		VALUES ($1, $2, $3, $4, $5, NULLIF($6, ''), NULLIF($7, ''), $8, $8)
 		ON CONFLICT (tenant_id, partner_id) DO UPDATE SET type = EXCLUDED.type, identifier_cipher = EXCLUDED.identifier_cipher,
 			identifier_last4 = EXCLUDED.identifier_last4, authority = EXCLUDED.authority, passport_country = EXCLUDED.passport_country,
 			version = l.version + 1, updated_by = EXCLUDED.updated_by`,
@@ -108,28 +100,21 @@ func putLegal(ctx context.Context, tx pgx.Tx, p reqctx.Principal, partnerID uuid
 }
 
 // legalRow is a sealed row of partner.legal_registration as a tax invoice
-// reads it; every field nil for none.
+// reads it, its text columns "" for none (a type of "": no registration).
 type legalRow struct {
-	typ, authority, country *string
+	typ, authority, country string
 	cipher                  []byte
 }
 
 // open is the partner's legal registration in clear, as a tax invoice
 // names it; nil for none.
 func (l legalRow) open(ctx context.Context, keys *fieldcrypt.Keyring, tenant, partnerID uuid.UUID) (*config.LegalRegistration, error) {
-	if l.typ == nil {
+	if l.typ == "" {
 		return nil, nil
 	}
 	id, err := keys.Open(ctx, tenant, l.cipher)
 	if err != nil {
 		return nil, fmt.Errorf("partner: open the legal registration of business partner %s: %w", partnerID, err)
 	}
-	out := &config.LegalRegistration{Type: *l.typ, Identifier: id}
-	if l.authority != nil {
-		out.Authority = *l.authority
-	}
-	if l.country != nil {
-		out.PassportCountry = *l.country
-	}
-	return out, nil
+	return &config.LegalRegistration{Type: l.typ, Identifier: id, Authority: l.authority, PassportCountry: l.country}, nil
 }

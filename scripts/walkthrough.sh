@@ -18108,8 +18108,6 @@ einvoice_export() {
   api 202 '"operation \(.kind): \(.status)"' sendOutgoingEInvoice -p "id=$rendered" -if-match "$ETAG" -body "{\"connector_id\": \"$connector\", \"business_type\": \"B2B\"}"
   wait_einvoice "$rendered" '.transmission.delivery_outcome' accepted
   api 200 '"e-invoice \(.customer_invoice_number): \(.transmission.status), delivery \(.transmission.delivery_status) (\(.transmission.delivery_outcome))"' getOutgoingEInvoice -p "id=$rendered"
-  QUIET=1 api 200 '' listBusinessPartners -p "name_prefix=Desert Rose Retail" -p role=customer
-  customer=$(field '.items[0].id')
   einvoice_buyer_legal "$ae" "$connector" "$sales"
 }
 

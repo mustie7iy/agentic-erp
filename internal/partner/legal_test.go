@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -126,6 +127,14 @@ func TestLegalRegistrationRefused(t *testing.T) {
 			}
 		})
 	}
+	t.Run("an identifier in Arabic script is kept whole", func(t *testing.T) {
+		e := e.in(t)
+		p, _ := e.create(t, strings.Replace(e.supplier("N", 0), `"reason"`, `"legal_registration": {"type": "TL", "identifier": "رخصة 123",
+			"authority": "Dubai DET"}, "reason"`, 1))
+		if got, want := legalOf(p), "TL ة123 Dubai DET <nil>"; got != want {
+			t.Errorf("got %q, want %q", got, want)
+		}
+	})
 	t.Run("a client ID and a cabinet decision pass", func(t *testing.T) {
 		e := e.in(t)
 		e.Must(201, "POST", "/v1/partner-changes", e.update(id(p), `{"legal_registration": {"type": "CL", "identifier": "CL-1"}}`), "")
@@ -187,5 +196,24 @@ func TestLegalRegistrationPrivacy(t *testing.T) {
 	pgtest.Scan(t, `SELECT count(*) FROM partner.partner_change WHERE partner_id = $1 AND payload::text ~ '4567|cipher'`, []any{id(p)}, &left)
 	if left != 0 {
 		t.Errorf("changes still naming the identifier: got %d, want 0", left)
+	}
+}
+
+// TestLegalRegistrationUnreadable (A002): a registration whose sealed
+// identifier does not open fails the tax invoice's read with the partner
+// named, rather than naming the buyer without it.
+func TestLegalRegistrationUnreadable(t *testing.T) {
+	ten := pgtest.NewTenant(t)
+	id := uuid.Must(uuid.NewV7())
+	pgtest.Exec(t, `INSERT INTO partner.business_partner (tenant_id, id, number, kind, name, country_code, status, created_by, updated_by)
+		VALUES ($1, $2, 'BP1', 'organization', 'Desert Rose', 'AE', 'active', $3, $3)`, ten.ID, id, ten.Human.ID)
+	pgtest.Exec(t, `INSERT INTO partner.legal_registration (tenant_id, partner_id, type, identifier_cipher, identifier_last4, authority, created_by, updated_by)
+		VALUES ($1, $2, 'TL', '\x00', '4567', 'Dubai DET', $3, $3)`, ten.ID, id, ten.Human.ID)
+	err := apitest.InRequest(t, ten, ten.Human, func(ctx context.Context) error {
+		_, _, err := partner.InvoiceParties{Keys: apitest.FieldKeys()}.Party(ctx, id, "AE_TRN", time.Now())
+		return err
+	})
+	if want := "open the legal registration of business partner " + id.String(); err == nil || !strings.Contains(err.Error(), want) {
+		t.Errorf("got %v, want an error containing %q", err, want)
 	}
 }

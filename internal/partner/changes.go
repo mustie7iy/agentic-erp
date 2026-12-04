@@ -778,11 +778,7 @@ func createPartner(ctx context.Context, ports Ports, in NewPartner, back backdat
 	if err := checkNewPartnerData(ctx, tx, ports, day, in); err != nil {
 		return Partner{}, Change{}, err
 	}
-	taxes, err := sealTaxes(ctx, ports.Keys, p.TenantID, in.TaxIdentifiers)
-	if err != nil {
-		return Partner{}, Change{}, err
-	}
-	legal, err := sealLegal(ctx, ports.Keys, p.TenantID, "legal_registration", in.LegalRegistration)
+	taxes, legal, err := sealIdentities(ctx, ports.Keys, p.TenantID, in)
 	if err != nil {
 		return Partner{}, Change{}, err
 	}
@@ -821,6 +817,17 @@ func createPartner(ctx context.Context, ports Ports, in NewPartner, back backdat
 		return Partner{}, Change{}, err
 	}
 	return bp, c, recordCreated(ctx, ports.extensions(), bp, c, len(warns))
+}
+
+// sealIdentities seals a new partner's tax identifiers and its legal
+// registration (A002), checking the registration as a buyer's.
+func sealIdentities(ctx context.Context, keys *fieldcrypt.Keyring, tenant uuid.UUID, in NewPartner) ([]sealedTax, *sealedLegal, error) {
+	taxes, err := sealTaxes(ctx, keys, tenant, in.TaxIdentifiers)
+	if err != nil {
+		return nil, nil, err
+	}
+	legal, err := sealLegal(ctx, keys, tenant, "legal_registration", in.LegalRegistration)
+	return taxes, legal, err
 }
 
 // checkNewPartnerData checks a new partner's countries, company data and

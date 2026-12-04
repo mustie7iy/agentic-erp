@@ -51,7 +51,7 @@ func (r InvoiceParties) Party(ctx context.Context, partnerID uuid.UUID, scheme s
 	var legal legalRow
 	err = tx.QueryRow(ctx, `SELECT p.number, coalesce(p.legal_name, p.name), p.personal_data_blocked_at IS NOT NULL,
 			(SELECT t.value_cipher FROM partner.tax_identifier t WHERE t.tenant_id = p.tenant_id AND t.partner_id = p.id AND t.scheme = $2),
-			l.type, l.identifier_cipher, l.authority, l.passport_country
+			coalesce(l.type, ''), l.identifier_cipher, coalesce(l.authority, ''), coalesce(l.passport_country, '')
 		FROM partner.business_partner p LEFT JOIN partner.legal_registration l ON l.tenant_id = p.tenant_id AND l.partner_id = p.id
 		WHERE p.id = $1`, partnerID, scheme).Scan(&out.Number, &out.Name, &out.Blocked, &sealed, &legal.typ, &legal.cipher, &legal.authority, &legal.country)
 	if errors.Is(err, pgx.ErrNoRows) {
