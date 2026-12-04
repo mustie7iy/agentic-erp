@@ -10829,6 +10829,212 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "429":
           $ref: "#/components/responses/TooManyRequests"
+  /v1/cost-center-plan-comparison:
+    get:
+      operationId: listCostCenterPlanComparison
+      x-slo-class: report
+      x-snapshot: true
+      tags:
+        - controlling
+      summary: Compare two planning versions by cost center
+      description: "Two planning versions of one legal entity and fiscal year compared line by line (ADR-0050 §8, As built T93b): a version is a plan category's current plan of the legal entity and year, so the request names two plan categories, `plan_category_id` and `compare_plan_category_id`, and one legal entity and fiscal year, and both versions are in the legal entity's local currency, debit positive. One row per cost center, account and period with a current cost center plan line in either version: its amount in each (`amount`, `compare_amount`; zero where the version has no line), the difference (`compare_amount` less `amount`), the difference in percent of `amount` (two decimals, rounded half away from zero; absent when `amount` is zero), as plan against actual gives its variance, and `missing_in`, which version has no line where only one has (`plan_category` or `compare_plan_category`; absent when both have one, of whatever amount). The first page (no `page_token`) also gives `totals`: per account and overall, each version's amount and the difference, of every row the filters select, not only the page's, read with its rows as of one database state (`x-snapshot`). Rows are in the order of `cost_center_id`, `account_id`, then `fiscal_period`. The same category twice is refused (422 `controlling.plan_comparison_same_version` naming `compare_plan_category_id`). A legal entity the caller cannot act in, or a plan category that does not exist, has no rows and no totals. A locked category is read as an open one. Only plan figures are read, so `controlling.plan.read` is the only permission."
+      x-permission: controlling.plan.read
+      x-problem-codes:
+        - controlling.plan_comparison_same_version
+        - request.invalid_page_size
+        - request.invalid_page_token
+      parameters:
+        - name: plan_category_id
+          in: query
+          required: true
+          description: "The plan category of the first version (required)."
+          schema:
+            type: string
+            format: uuid
+        - name: compare_plan_category_id
+          in: query
+          required: true
+          description: "The plan category of the version compared with it (required); not `plan_category_id`."
+          schema:
+            type: string
+            format: uuid
+        - name: legal_entity_id
+          in: query
+          required: true
+          description: Legal entity (required).
+          schema:
+            type: string
+            format: uuid
+        - name: fiscal_year
+          in: query
+          required: true
+          description: Fiscal year (required).
+          schema:
+            type: integer
+            format: int32
+            minimum: 1900
+            maximum: 2999
+        - name: fiscal_period_from
+          in: query
+          required: false
+          description: "Periods from this one (default 1)."
+          schema:
+            type: integer
+            format: int32
+            minimum: 1
+            maximum: 16
+        - name: fiscal_period_to
+          in: query
+          required: false
+          description: "Periods up to this one (default 16); before `fiscal_period_from`: 400 `request.invalid_parameter`."
+          schema:
+            type: integer
+            format: int32
+            minimum: 1
+            maximum: 16
+        - name: cost_center_id
+          in: query
+          required: false
+          description: "Only this cost center."
+          schema:
+            type: string
+            format: uuid
+        - name: hierarchy_node_id
+          in: query
+          required: false
+          description: "Only the cost centers at this node of a cost center hierarchy (`GET /v1/hierarchies/{id}`) or below it, under today's tree (ADR-0050 decision P7), as `GET /v1/cost-center-balances` takes it. A node of another kind's hierarchy, or one that is unknown or removed, has none."
+          schema:
+            type: string
+            format: uuid
+        - name: account_id
+          in: query
+          required: false
+          description: "Only this account."
+          schema:
+            type: string
+            format: uuid
+        - $ref: "#/components/parameters/PageSize"
+        - $ref: "#/components/parameters/PageToken"
+      responses:
+        "200":
+          description: One page of two versions compared.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CostCenterPlanComparisonPage"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+  /v1/profit-center-plan-comparison:
+    get:
+      operationId: listProfitCenterPlanComparison
+      x-slo-class: report
+      x-snapshot: true
+      tags:
+        - controlling
+      summary: Compare two planning versions by profit center
+      description: "Two planning versions of one legal entity and fiscal year compared line by line (ADR-0050 §8, As built T93b): a version is a plan category's current plan of the legal entity and year, so the request names two plan categories, `plan_category_id` and `compare_plan_category_id`, and one legal entity and fiscal year, and both versions are in the legal entity's local currency, debit positive. One row per profit center, account and period with a current profit center plan line in either version: its amount in each (`amount`, `compare_amount`; zero where the version has no line), the difference (`compare_amount` less `amount`), the difference in percent of `amount` (two decimals, rounded half away from zero; absent when `amount` is zero), as plan against actual gives its variance, and `missing_in`, which version has no line where only one has (`plan_category` or `compare_plan_category`; absent when both have one, of whatever amount). The first page (no `page_token`) also gives `totals`: per account and overall, each version's amount and the difference, of every row the filters select, not only the page's, read with its rows as of one database state (`x-snapshot`). Rows are in the order of `profit_center_id`, `account_id`, then `fiscal_period`. The same category twice is refused (422 `controlling.plan_comparison_same_version` naming `compare_plan_category_id`). A legal entity the caller cannot act in, or a plan category that does not exist, has no rows and no totals. A locked category is read as an open one. Only plan figures are read, so `controlling.plan.read` is the only permission."
+      x-permission: controlling.plan.read
+      x-problem-codes:
+        - controlling.plan_comparison_same_version
+        - request.invalid_page_size
+        - request.invalid_page_token
+      parameters:
+        - name: plan_category_id
+          in: query
+          required: true
+          description: "The plan category of the first version (required)."
+          schema:
+            type: string
+            format: uuid
+        - name: compare_plan_category_id
+          in: query
+          required: true
+          description: "The plan category of the version compared with it (required); not `plan_category_id`."
+          schema:
+            type: string
+            format: uuid
+        - name: legal_entity_id
+          in: query
+          required: true
+          description: Legal entity (required).
+          schema:
+            type: string
+            format: uuid
+        - name: fiscal_year
+          in: query
+          required: true
+          description: Fiscal year (required).
+          schema:
+            type: integer
+            format: int32
+            minimum: 1900
+            maximum: 2999
+        - name: fiscal_period_from
+          in: query
+          required: false
+          description: "Periods from this one (default 1)."
+          schema:
+            type: integer
+            format: int32
+            minimum: 1
+            maximum: 16
+        - name: fiscal_period_to
+          in: query
+          required: false
+          description: "Periods up to this one (default 16); before `fiscal_period_from`: 400 `request.invalid_parameter`."
+          schema:
+            type: integer
+            format: int32
+            minimum: 1
+            maximum: 16
+        - name: profit_center_id
+          in: query
+          required: false
+          description: "Only this profit center."
+          schema:
+            type: string
+            format: uuid
+        - name: hierarchy_node_id
+          in: query
+          required: false
+          description: "Only the profit centers at this node of a profit center hierarchy (`GET /v1/hierarchies/{id}`) or below it, under today's tree (ADR-0050 decision P7), as `GET /v1/profit-center-balances` takes it. A node of another kind's hierarchy, or one that is unknown or removed, has none."
+          schema:
+            type: string
+            format: uuid
+        - name: account_id
+          in: query
+          required: false
+          description: "Only this account."
+          schema:
+            type: string
+            format: uuid
+        - $ref: "#/components/parameters/PageSize"
+        - $ref: "#/components/parameters/PageToken"
+      responses:
+        "200":
+          description: One page of two versions compared.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProfitCenterPlanComparisonPage"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
   /v1/ledger-reconciliation:
     get:
       operationId: listLedgerReconciliation
@@ -11455,6 +11661,7 @@ paths:
       x-permission: procurement.requisition.create
       x-autonomy: propose
       x-problem-codes:
+        - config.not_bootstrapped
         - procurement.account_not_postable
         - procurement.amount_too_large
         - procurement.catalog_item_contract
@@ -12847,6 +13054,7 @@ paths:
       description: "The catalog items of one company (ADR-0071 §3, T84a), each as `getCatalogItem` gives it: with its supplier's number and name, its item key, description, unit and price and, when it names one, the contract item that prices an order of it. `legal_entity_id` is required: a catalog is a company's, and a company the caller may not act in has no items to show. `text` finds the items whose item key or description contains it, whatever the case; `supplier_id` those of one supplier. Without `status` only `active` items are returned; `status=retired` returns the retired ones. Sortable by: `item_key` (default), `created_at`; items with the same key are in the order of their ids, so pages are stable."
       x-permission: procurement.catalog.read
       x-problem-codes:
+        - config.not_bootstrapped
         - request.invalid_order_by
         - request.invalid_page_size
         - request.invalid_page_token
@@ -12893,6 +13101,10 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
         "429":
           $ref: "#/components/responses/TooManyRequests"
     post:
@@ -12900,9 +13112,10 @@ paths:
       tags:
         - procurement
       summary: Load a catalog item
-      description: "Loads one item of a supplier into a company's catalog (ADR-0071 §2, T84a), `active` at once: its item key, description, unit and price per `price_unit`, in the price's currency. The supplier must be one that can be ordered from in the company, as a purchase order's must be (422 `procurement.supplier_not_usable`). An item key is the supplier's once among the company's active items (409 `procurement.catalog_item_exists`); a retired item frees its key. `contract_id` with `contract_item_no` names the contract item that prices an order of the item: an item of an `active` contract of the company and the supplier in the item's currency (422 `procurement.invalid_contract`), in the item's unit (422 `procurement.invalid_contract_item`) and at the item's price: the same amount per the same `price_unit`, compared as written (422 `procurement.catalog_item_price` on `unit_price.amount` or `price_unit`, naming the item, the contract item and both prices; product owner, 2026-11-12), so the price a requisition takes from the catalog is the one an order on the contract item takes. What an item offers is not changed afterwards: a new price is a new item after the old one is retired. `CatalogItemChanged` is published. The catalog is the tenant's own data: nothing is fetched from a supplier's system."
+      description: "Loads one item of a supplier into a company's catalog (ADR-0071 §2, T84a), `active` at once: its item key, description, unit and price per `price_unit`, in the price's currency. The supplier must be one that can be ordered from in the company, as a purchase order's must be (422 `procurement.supplier_not_usable`). An item key is the supplier's once among the company's active items (409 `procurement.catalog_item_exists`); a retired item frees its key. `contract_id` with `contract_item_no` names the contract item that prices an order of the item: an item of an `active` contract of the company and the supplier in the item's currency (422 `procurement.invalid_contract`), in the item's unit (422 `procurement.invalid_contract_item`) and at the item's price: the same amount per the same `price_unit`, compared as written (422 `procurement.catalog_item_price` on `unit_price.amount` or `price_unit`, naming the item, the contract item and both prices; product owner, 2026-11-12), so the price a requisition takes from the catalog is the one an order on the contract item takes. What an item offers is not changed afterwards, but for its price: a later price is added with its first day (`addCatalogItemPrice`, T84e), and the price loaded here is its first, valid since it was loaded. `CatalogItemChanged` is published. The catalog is the tenant's own data: nothing is fetched from a supplier's system."
       x-permission: procurement.catalog.manage
       x-problem-codes:
+        - config.not_bootstrapped
         - procurement.catalog_item_exists
         - procurement.catalog_item_price
         - procurement.currency_mismatch
@@ -12967,6 +13180,7 @@ paths:
       description: "Maps the item keys of a company's catalog onto the material master once (S1f2, ADR-0082 As built S1f): each `active` catalog item of the company that names no material and whose `item_key` is the number of an `active` material of the tenant, in whose base unit or one of whose alternative units it is ordered, is given that material (`material_id`), its key and everything else unchanged; a catalog item's material, once set, never changes. A requisition item taken from it afterwards names the material too; requisitions, RFQs, contracts and orders already made keep their items as they are, and nothing is posted. The answer reports, by item key in order, every key of the company's active catalog items still without a material before the run: `mapped` (its items were given the material), `no_material` (no material has that number: the key stays a free-text key) or `not_mappable` (the material is not active, or an item is ordered in a unit that is none of the material's: `reason` says which, and those items keep no material), with the count of its items. A second run maps nothing twice and reports the keys still unmapped. Each item mapped is audited and published as `CatalogItemChanged`, its version raised. The items are locked in the order of their keys and ids, so two runs of one company wait for each other."
       x-permission: procurement.catalog.manage
       x-problem-codes:
+        - config.not_bootstrapped
         # The database's answers to a second active item of a key (catalog_item_active_key) and to an unknown unit
         # (catalog_item_uom_code_fkey), which TestProblemCodes lists for every operation that writes catalog items; this one
         # cannot reach them, as it sets the material of items already loaded and changes neither their key nor their unit.
@@ -13016,7 +13230,8 @@ paths:
       summary: Get a catalog item
       description: "One catalog item (ADR-0071, T84a), active or retired, with its supplier's number and name. One of a company the caller may not act in is not found (404), as one that does not exist."
       x-permission: procurement.catalog.read
-      x-problem-codes: []
+      x-problem-codes:
+        - config.not_bootstrapped
       parameters:
         - $ref: "#/components/parameters/Id"
       responses:
@@ -13037,8 +13252,80 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
         "429":
           $ref: "#/components/responses/TooManyRequests"
+  "/v1/catalog-items/{id}/prices":
+    post:
+      operationId: addCatalogItemPrice
+      tags:
+        - procurement
+      summary: Add a price to a catalog item from a day
+      description: "Gives an `active` catalog item (409 `procurement.invalid_status` for a retired one) a new price valid from `valid_from` (ADR-0071 As built T84e): the item's prices are periods that follow one another without a gap, each valid from its first day until the day before the next one starts, the last one open-ended, and the price the item was loaded with is the first, valid since it was loaded. `valid_from` is a day after the company's day (its date in its time zone, as `GET /v1/legal-entities/{id}/today` gives it): a price already valid is never changed, nor the price of a requisition raised on the company's day or before (422 `procurement.invalid_validity` on `valid_from`, naming the company's day). The open price, the last one, ends the day before `valid_from`; a price that already starts on `valid_from` or later is refused (409 `procurement.catalog_price_overlap`): a new price follows the last one, and periods never overlap. The price is per the item's `price_unit`, positive, in the item's currency (422 `procurement.currency_mismatch` on `unit_price.currency`; no conversion), and an item that names a contract item keeps that contract item's price, checked as on loading: the contract still `active` (422 `procurement.invalid_contract` on `contract_id`, the item's) and the same amount (422 `procurement.catalog_item_price` on `unit_price.amount`). A requisition takes the price valid on its date (`requisition_date`): one already raised keeps the price it took. At the version read (`If-Match`); the answer is the item with its prices, its `ETag` the new version. Audited with the price valid on `valid_from` before and after, and `CatalogItemChanged` is published with the item's prices."
+      x-permission: procurement.catalog.manage
+      x-problem-codes:
+        - config.not_bootstrapped
+        # The database's answers to a second active item of a key (catalog_item_active_key) and to an unknown unit
+        # (catalog_item_uom_code_fkey), which TestProblemCodes lists for every operation that writes catalog items; this one
+        # cannot reach them, as it raises the version of an item already loaded and changes neither its key nor its unit.
+        - procurement.catalog_item_exists
+        - procurement.catalog_item_price
+        - procurement.catalog_price_overlap
+        - procurement.currency_mismatch
+        - procurement.invalid_amount
+        - procurement.invalid_contract
+        - procurement.invalid_contract_item
+        - procurement.invalid_status
+        - procurement.invalid_validity
+        - procurement.unknown_unit
+        - request.invalid_amount
+        - request.version_mismatch
+      parameters:
+        - $ref: "#/components/parameters/Id"
+        - $ref: "#/components/parameters/IfMatch"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        description: The price and its first day.
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CatalogItemPriceCreate"
+      responses:
+        "201":
+          description: "The catalog item with its new price among its prices."
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+            Idempotent-Replayed:
+              $ref: "#/components/headers/IdempotentReplayed"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CatalogItem"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "412":
+          $ref: "#/components/responses/PreconditionFailed"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "428":
+          $ref: "#/components/responses/PreconditionRequired"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
   "/v1/catalog-items/{id}:retire":
     post:
       operationId: retireCatalogItem
@@ -13048,6 +13335,7 @@ paths:
       description: "Takes an `active` item out of the catalog (status `retired`), once (409 `procurement.invalid_status` for a retired one), at the version read (`If-Match`). A retired item is still read by its id and found by a search with `status=retired`; its item key is free for a new item of the supplier. `CatalogItemChanged` is published."
       x-permission: procurement.catalog.manage
       x-problem-codes:
+        - config.not_bootstrapped
         - procurement.catalog_item_exists
         - procurement.invalid_status
         - procurement.unknown_unit
@@ -20593,12 +20881,13 @@ paths:
       tags:
         - collections
       summary: Record a contact with a customer
-      description: "Records a collector's contact with a customer of a company (ADR-0065 As built, T76g): when it was (`contacted_at`, not after now: 422 `collections.invalid_contact_time`), whom at the customer the collector spoke to (`contact_name`, optional), its `outcome` (an open enumeration: 422 `collections.unknown_outcome` for a value the server does not know) and a `note`, and optionally a `resubmission_date`, after the company's today in its time zone and at most 2100-12-31 (422 `collections.invalid_resubmission_date`). The company is one the caller may act in (422 `request.reference_not_found` naming `legal_entity_id`), the customer a business partner of the tenant (422 `request.reference_not_found` naming `customer_id`). Texts of white space alone are refused (422 `request.validation_failed`). A customer's last contact is its latest by `contacted_at`: while that contact's resubmission date is after a worklist's key date, the customer is not on that worklist (`getCollectionWorklist`), so it reappears on its resubmission date; a later contact without a resubmission date brings it back at once. A contact is a record of what happened: it is not changed; a correction is a later contact. Recording one posts nothing and sends nothing. Audited. A retry with the same `Idempotency-Key` answers the contact recorded. Human-only (`x-agent: false`)."
+      description: "Records a collector's contact with a customer of a company (ADR-0065 As built, T76g): when it was (`contacted_at`, not after now: 422 `collections.invalid_contact_time`), whom at the customer the collector spoke to (`contact_name`, optional), its `outcome` and a `note`, and optionally a `resubmission_date`, after the company's today in its time zone and at most 2100-12-31 (422 `collections.invalid_resubmission_date`). The company is one the caller may act in (422 `request.reference_not_found` naming `legal_entity_id`), the customer a business partner of the tenant (422 `request.reference_not_found` naming `customer_id`). Texts of white space alone are refused (422 `request.validation_failed`). The outcome is one of the tenant's contact outcomes (T76k): those of the active configuration's `collections.contact_outcomes` (`GET /v1/config-versions`), changed by a governed change request, or, while it configures none, `reached`, `not_reached` and `left_message`; another value is 422 `collections.unknown_outcome` and a configured outcome retired (`active: false`) 422 `collections.outcome_retired`, each naming `outcome`. The contact keeps the outcome's code and its name (`outcome_name`) as they are when it is recorded, so a later change of the configuration changes no contact recorded before. A customer's last contact is its latest by `contacted_at`: while that contact's resubmission date is after a worklist's key date, the customer is not on that worklist (`getCollectionWorklist`), so it reappears on its resubmission date; a later contact without a resubmission date brings it back at once. A contact is a record of what happened: it is not changed; a correction is a later contact. Recording one posts nothing and sends nothing. Audited. A retry with the same `Idempotency-Key` answers the contact recorded. Human-only (`x-agent: false`)."
       x-permission: collections.worklist.write
       x-agent: false
       x-problem-codes:
         - collections.invalid_contact_time
         - collections.invalid_resubmission_date
+        - collections.outcome_retired
         - collections.unknown_outcome
         - config.not_bootstrapped
         - request.validation_failed
@@ -21683,8 +21972,8 @@ paths:
       tags:
         - grc
       summary: Sign a control off for a period
-      description: "The control's owner signs an active control off for a period (ADR-0078 §14, T98d): the period, a conclusion (`effective`, `effective_with_exceptions` or `not_effective`) and a comment. Only the person the control names as its owner signs it (403 `grc.not_control_owner`); the operation needs `grc.control.write` besides. The period is the one the control's frequency gives: a month (`2026-11`) for a control performed continuously, daily, weekly or monthly, a quarter (`2026-Q4`) for a quarterly one, a year (`2026`) for a yearly or ad hoc one (422 `grc.sign_off_period_mismatch` naming `period` otherwise, with the form expected); the current period (`current_period` on the control) or an earlier one, never a period that has not started by the database's date today (422 `grc.sign_off_period_in_future`). One sign-off stands per control and period (409 `grc.control_signed_off`): it is replaced only by withdrawing it with a reason (`withdrawControlSignOff`) and signing again. The comment is a text, not white space alone, and a conclusion the contract does not list is refused (422 `request.validation_failed`, naming the field). A retired control is not signed off (409 `grc.control_retired`). The control's version does not move. An audit record and ControlChanged (`signed_off`) are written with it; neither carries the comment. Human-only (`x-agent: false`): a sign-off is the owner's statement, and an agent's monitoring result never signs a control off."
-      x-permission: grc.control.write
+      description: "The control's owner signs an active control off for a period (ADR-0078 §14, T98d): the period, a conclusion (`effective`, `effective_with_exceptions` or `not_effective`) and a comment. Only the person the control names as its owner signs it (403 `grc.not_control_owner`), and only with `grc.control.sign_off` (403 `identity.permission_missing` otherwise): the permission is necessary, not sufficient, and `grc.control.write`, the library's, neither gives it nor is needed (product owner 2026-12-01, T98e). The period is the one the control's frequency gives: a month (`2026-11`) for a control performed continuously, daily, weekly or monthly, a quarter (`2026-Q4`) for a quarterly one, a year (`2026`) for a yearly or ad hoc one (422 `grc.sign_off_period_mismatch` naming `period` otherwise, with the form expected); the current period (`current_period` on the control) or an earlier one, never a period that has not started by the database's date today (422 `grc.sign_off_period_in_future`). One sign-off stands per control and period (409 `grc.control_signed_off`): it is replaced only by withdrawing it with a reason (`withdrawControlSignOff`) and signing again. The comment is a text, not white space alone, and a conclusion the contract does not list is refused (422 `request.validation_failed`, naming the field). A retired control is not signed off (409 `grc.control_retired`). The control's version does not move. An audit record and ControlChanged (`signed_off`) are written with it; neither carries the comment. Human-only (`x-agent: false`): a sign-off is the owner's statement, and an agent's monitoring result never signs a control off."
+      x-permission: grc.control.sign_off
       x-agent: false
       x-problem-codes:
         - grc.control_retired
@@ -21737,8 +22026,8 @@ paths:
       tags:
         - grc
       summary: Withdraw a control's sign-off
-      description: "Withdraws a sign-off of an active control (ADR-0078 §14, T98d), once (409 `grc.sign_off_withdrawn` after), at the sign-off's version (`If-Match`, the ETag `createControlSignOff` answered and the `version` the sign-off shows), with the reason, a text not white space alone (422 `request.validation_failed`, naming `reason`). Only the person the control names as its owner now withdraws it (403 `grc.not_control_owner`); the operation needs `grc.control.write` besides. Nothing is deleted (04 §4.3): the sign-off is kept as `withdrawn` with the reason, who withdrew it and when, and the control's period can be signed off again. A retired control's sign-offs stay as they are (409 `grc.control_retired`). A sign-off of another control is not found (404). The control's version does not move. An audit record on the control and ControlChanged (`sign_off_withdrawn`) are written with it; neither carries the reason. Human-only (`x-agent: false`)."
-      x-permission: grc.control.write
+      description: "Withdraws a sign-off of an active control (ADR-0078 §14, T98d), once (409 `grc.sign_off_withdrawn` after), at the sign-off's version (`If-Match`, the ETag `createControlSignOff` answered and the `version` the sign-off shows), with the reason, a text not white space alone (422 `request.validation_failed`, naming `reason`). Only the person the control names as its owner now withdraws it (403 `grc.not_control_owner`), and only with `grc.control.sign_off` (403 `identity.permission_missing` otherwise), as a sign-off is made; `grc.control.write` neither gives it nor is needed (product owner 2026-12-01, T98e). Nothing is deleted (04 §4.3): the sign-off is kept as `withdrawn` with the reason, who withdrew it and when, and the control's period can be signed off again. A retired control's sign-offs stay as they are (409 `grc.control_retired`). A sign-off of another control is not found (404). The control's version does not move. An audit record on the control and ControlChanged (`sign_off_withdrawn`) are written with it; neither carries the reason. Human-only (`x-agent: false`)."
+      x-permission: grc.control.sign_off
       x-agent: false
       x-problem-codes:
         - grc.control_retired
@@ -21802,9 +22091,10 @@ paths:
       tags:
         - grc
       summary: List the risk register
-      description: "The tenant's risk register (ADR-0078 §10-§12, T98c): each risk as `getRisk` gives it, the highest score first and, among risks of one score, by title (then by id). The score is the likelihood times the impact of the risk's latest rating. Filtered by status, by category (the exact text), by owner and by a control that mitigates the risk (`control_id`: the risks that name it among their controls now). Closed risks are listed unless the status filter leaves them out. Paged by cursor in the register's order: each page continues after the last risk's score, title and id, so a risk rated again between two pages can be listed twice or not at all; a consumer that pages while risks are rated keys its rows by `id`."
+      description: "The tenant's risk register (ADR-0078 §10-§12, §15, T98c, T98f): each risk as `getRisk` gives it, the highest score first and, among risks of one score, by title (then by id). The score is the likelihood times the impact of the risk's latest inherent rating (before its controls). `order_by` orders the register by `score` (the inherent score) or by `residual_score` (the residual score, after the controls), `desc` (the highest first) or `asc` (also a field named without a direction, as `order_by` reads everywhere); without it the register is by `score desc`. Risks of one score are by title, then by id, either way, and a risk not rated residually comes after every risk that is, in either direction (another field is 400 `request.invalid_order_by`). Filtered by status, by category (the exact text), by owner, by a control that mitigates the risk (`control_id`: the risks that name it among their controls now), by an inherent score of at least `score_min` and by a residual score of at least `residual_score_min` (a risk not rated residually has none, so this filter leaves it out). Closed risks are listed unless the status filter leaves them out. Paged by cursor in the register's order: each page continues after the last risk's score, title and id, so a risk rated again between two pages can be listed twice or not at all; a consumer that pages while risks are rated keys its rows by `id`."
       x-permission: grc.risk.read
       x-problem-codes:
+        - request.invalid_order_by
         - request.invalid_page_size
         - request.invalid_page_token
       parameters:
@@ -21840,6 +22130,25 @@ paths:
           schema:
             type: string
             format: uuid
+        - name: score_min
+          in: query
+          required: false
+          description: Only the risks whose inherent score is this or more.
+          schema:
+            type: integer
+            format: int32
+            minimum: 1
+            maximum: 25
+        - name: residual_score_min
+          in: query
+          required: false
+          description: Only the risks rated residually whose residual score is this or more.
+          schema:
+            type: integer
+            format: int32
+            minimum: 1
+            maximum: 25
+        - $ref: "#/components/parameters/OrderBy"
         - $ref: "#/components/parameters/PageSize"
         - $ref: "#/components/parameters/PageToken"
       responses:
@@ -21862,12 +22171,16 @@ paths:
       tags:
         - grc
       summary: Record a risk
-      description: "Records a risk in the tenant's risk register (ADR-0078 §10-§12, T98c): its title, its category in the tenant's own words, the person who owns it, its first rating (`likelihood` and `impact`, each a whole number from 1 to 5; its score is their product) and the controls of the library that mitigate it (`control_ids`, each once). It is created `open`, and its first rating is the first of its ratings (`listRiskRatings`), by the caller. The owner is a person of the tenant who is active (422 `request.reference_not_found` naming `owner_id` for an unknown principal, `grc.invalid_owner` for an agent, a service or a person who is not active). The title and the category are texts without white space around them (422 `grc.invalid_text`, naming the field). A control must be one of the library (422 `request.reference_not_found` naming the entry of `control_ids`) and active, not retired, and is named once (422 `grc.invalid_control`, naming the entry). No register is shipped: every risk is the tenant's. An audit record and RiskChanged (`created`) are written with it. A retry with the same `Idempotency-Key` answers the risk recorded."
+      description: "Records a risk in the tenant's risk register (ADR-0078 §10-§12, T98c): its title, its category in the tenant's own words, the person who owns it, its first rating (`likelihood` and `impact`, each a whole number from 1 to 5; its score is their product), an inherent rating: the risk before its controls (a residual rating, after them, is `createRiskRating`'s) and the controls of the library that mitigate it (`control_ids`, each once). It is created `open`, and its first rating is the first of its ratings (`listRiskRatings`), by the caller. The owner is a person of the tenant who is active (422 `request.reference_not_found` naming `owner_id` for an unknown principal, `grc.invalid_owner` for an agent, a service or a person who is not active). The title and the category are texts without white space around them (422 `grc.invalid_text`, naming the field). A control must be one of the library (422 `request.reference_not_found` naming the entry of `control_ids`) and active, not retired, and is named once (422 `grc.invalid_control`, naming the entry). No register is shipped: every risk is the tenant's. An audit record and RiskChanged (`created`) are written with it. A retry with the same `Idempotency-Key` answers the risk recorded."
       x-permission: grc.risk.write
       x-problem-codes:
         - grc.invalid_control
         - grc.invalid_owner
         - grc.invalid_text
+        # The database's answer to a residual rating above the inherent one (risk_residual_within_inherent, T98f), which
+        # TestProblemCodes lists for every operation that writes risks;
+        # creating cannot reach it, as it records the risk with its inherent rating and no residual one.
+        - grc.residual_above_inherent
         - request.validation_failed
       parameters:
         - $ref: "#/components/parameters/IdempotencyKey"
@@ -21910,7 +22223,7 @@ paths:
       tags:
         - grc
       summary: Get a risk
-      description: "One risk of the register (ADR-0078 §10-§12, T98c) with its owner's name, the likelihood, impact and score of its latest rating and who rated it when, and the controls that mitigate it now, each with its code and status (a control retired after it was named stays, shown as retired). Every rating is read with `listRiskRatings`."
+      description: "One risk of the register (ADR-0078 §10-§12, §15, T98c, T98f) with its owner's name, the likelihood, impact and score of its latest inherent rating (before its controls) and who rated it when, those of its latest residual rating (after them) once it has one, and the controls that mitigate it now, each with its code and status (a control retired after it was named stays, shown as retired). Every rating is read with `listRiskRatings`."
       x-permission: grc.risk.read
       x-problem-codes: []
       parameters:
@@ -21947,6 +22260,10 @@ paths:
         - grc.invalid_owner
         - grc.invalid_text
         - grc.nothing_to_change
+        # The database's answer to a residual rating above the inherent one (risk_residual_within_inherent, T98f), which
+        # TestProblemCodes lists for every operation that writes risks;
+        # changing cannot reach it, as it sets the risk's texts, owner and controls and neither of its ratings.
+        - grc.residual_above_inherent
         - grc.risk_closed
         - request.validation_failed
         - request.version_mismatch
@@ -22001,6 +22318,10 @@ paths:
       x-permission: grc.risk.write
       x-problem-codes:
         - grc.invalid_text
+        # The database's answer to a residual rating above the inherent one (risk_residual_within_inherent, T98f), which
+        # TestProblemCodes lists for every operation that writes risks;
+        # closing cannot reach it, as it changes neither of the risk's ratings.
+        - grc.residual_above_inherent
         - grc.risk_closed
         - request.validation_failed
         - request.version_mismatch
@@ -22051,7 +22372,7 @@ paths:
       tags:
         - grc
       summary: List a risk's ratings
-      description: "The ratings of one risk (ADR-0078 §11, T98c), the latest first: the first is the risk's. Each says the likelihood, the impact and their score, who rated and when; a rating is never changed."
+      description: "The ratings of one risk (ADR-0078 §11, §15, T98c, T98f), inherent and residual, the latest first: the first of each kind is the risk's of that kind. Each says its kind, the likelihood, the impact and their score, who rated and when; a rating is never changed."
       x-permission: grc.risk.read
       x-problem-codes:
         - request.invalid_order_by
@@ -22083,10 +22404,12 @@ paths:
       tags:
         - grc
       summary: Rate a risk again
-      description: "Rates an open risk again (ADR-0078 §11, T98c): its likelihood and impact now, each a whole number from 1 to 5. The rater is the caller, and the rating is kept with who rated and when; it is never changed or removed. The rating becomes the risk's: its likelihood, impact and score are the latest rating's, so the risk's version moves (its ETag changes) and its place in the register too. A rating equal to the risk's is recorded as well: it says the risk was looked at again. A closed risk takes no rating (409 `grc.risk_closed`). An audit record and RiskChanged (`rated`) are written with it. The answer is the rating; `getRisk` gives the risk at its new version."
+      description: "Rates an open risk again (ADR-0078 §11, §15, T98c, T98f): its likelihood and impact now, each a whole number from 1 to 5, either before its controls (`kind` `inherent`, the default) or after them (`residual`). The rater is the caller, and the rating is kept with its kind, who rated and when; it is never changed or removed. The rating becomes the risk's of its kind: an inherent rating sets the risk's `likelihood`, `impact` and `score`, a residual one its `residual_likelihood`, `residual_impact` and `residual_score`, so the risk's version moves (its ETag changes) and its place in the register too. A rating equal to the risk's is recorded as well: it says the risk was looked at again. Controls lower a risk and never raise it: a residual likelihood or impact above the risk's inherent one, or an inherent likelihood or impact below its residual one, is refused (422 `grc.residual_above_inherent`). A residual rating needs no control named on the risk. A kind the contract does not list is refused (422 `request.validation_failed`, naming `kind`). A closed risk takes no rating (409 `grc.risk_closed`). An audit record with the risk's rating of the kind before and after, and RiskChanged (`rated`), are written with it. The answer is the rating; `getRisk` gives the risk at its new version."
       x-permission: grc.risk.write
       x-problem-codes:
+        - grc.residual_above_inherent
         - grc.risk_closed
+        - request.validation_failed
       parameters:
         - $ref: "#/components/parameters/Id"
         - $ref: "#/components/parameters/IdempotencyKey"
@@ -22117,6 +22440,8 @@ paths:
           $ref: "#/components/responses/NotFound"
         "409":
           $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
         "428":
           $ref: "#/components/responses/PreconditionRequired"
         "429":
@@ -23957,6 +24282,130 @@ paths:
           $ref: "#/components/responses/PreconditionRequired"
         "429":
           $ref: "#/components/responses/TooManyRequests"
+  "/v1/quotations/{id}:change":
+    post:
+      operationId: changeQuotation
+      tags:
+        - sales
+      summary: Revise a quotation
+      description: "Revises an `open` quotation in place (ADR-0067, As built T78a2; SAP's VA22, from memory), at the version the caller read (`If-Match`): its items' quantities, items added and removed, and its validity. The quotation is read under a row lock; one that is not open, accepted (and so perhaps ordered) or rejected, is refused (409 `sales.invalid_status`), and so is an open one whose `valid_until` is before the company's date today in its time zone (409 `sales.quotation_expired`): it is made again. Each item named by its number (422 `sales.unknown_quotation_item` naming `items[i].item_no`: one the quotation does not have, or no longer has, since a revision removed it), once (422 `sales.item_repeated`), takes the quantity given, in its own unit (422 `sales.unit_mismatch` naming `items[i].quantity.unit`), and is checked and priced again as an item given directly is (`createQuotation`), on the quotation's date: an entered price stays entered, an item priced from the price records takes the record valid on that date again, with the pricing procedure's discounts and the scale its new quantity reaches; its account, tax code and tax jurisdiction, which stay, are checked again on that date (422 `sales.account_not_postable`, `sales.unknown_tax_code`, `sales.tax_jurisdiction_required`, `sales.tax_jurisdiction_not_levied`). An item that comes out as it was is no change. The items added (`new_items`) are checked and priced as a new quotation's items are, on the quotation's date, and numbered in their order after the quotation's highest item, removed ones included; refusals name `new_items[i]`. A quotation numbers at most 999 items, removed ones included (422 `sales.too_many_items` naming `new_items`). The items removed (`removed_items`) are each one the quotation has (422 `sales.unknown_quotation_item` naming `removed_items[i]`) and not also in `items` (422 `sales.item_repeated`); a removed item leaves the quotation's items and its net value, and the revision keeps what it was. The quotation keeps at least one item (422 `sales.items_required` naming `removed_items`: decline it instead). `valid_until` is not before the company's date today (422 `sales.invalid_validity`). A request that changes nothing is refused (422 `sales.nothing_changed`). The quotation's net value is the sum of its items' again. Each revision is kept, numbered from 2 (the quotation as made is revision 1), with its reason, who made it and when, and its values before and after (`listQuotationRevisions`), and the quotation's `revision` is the latest's number. An order created from the quotation once it is accepted copies its items as they stand (`createSalesOrder`). Nothing is posted. Audited, and published as QuotationChanged. A retry with the same `Idempotency-Key` answers the revised quotation. Human-only (`x-agent: false`)."
+      x-permission: sales.quotation.write
+      x-agent: false
+      x-problem-codes:
+        - config.not_bootstrapped
+        - request.invalid_amount
+        - request.validation_failed
+        - request.version_mismatch
+        - sales.account_not_postable
+        - sales.amount_not_positive
+        - sales.amount_too_large
+        - sales.currency_mismatch
+        - sales.invalid_material_quantity
+        - sales.invalid_quantity
+        - sales.invalid_status
+        - sales.invalid_validity
+        - sales.item_key_not_material
+        - sales.item_repeated
+        - sales.items_required
+        - sales.material_blocked_at_plant
+        - sales.material_not_usable
+        - sales.no_price
+        - sales.nothing_changed
+        - sales.quotation_expired
+        - sales.tax_jurisdiction_not_levied
+        - sales.tax_jurisdiction_required
+        - sales.too_many_items
+        - sales.unit_mismatch
+        - sales.unknown_currency
+        - sales.unknown_quotation_item
+        - sales.unknown_tax_code
+        - sales.unknown_unit
+      parameters:
+        - $ref: "#/components/parameters/Id"
+        - $ref: "#/components/parameters/IfMatch"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        description: What the revision changes.
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/QuotationChangeRequest"
+            examples:
+              quantity_and_validity:
+                summary: An item's quantity and the validity
+                value:
+                  reason: The customer asks for 150 brackets and a week more to decide.
+                  valid_until: "2026-12-25"
+                  items:
+                    - item_no: 1
+                      quantity:
+                        value: "150"
+                        unit: EA
+      responses:
+        "200":
+          description: "The quotation, revised."
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+            Idempotent-Replayed:
+              $ref: "#/components/headers/IdempotentReplayed"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Quotation"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "412":
+          $ref: "#/components/responses/PreconditionFailed"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "428":
+          $ref: "#/components/responses/PreconditionRequired"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+  "/v1/quotations/{id}/revisions":
+    get:
+      operationId: listQuotationRevisions
+      tags:
+        - sales
+      summary: List a quotation's revisions
+      description: "The revisions of a quotation (ADR-0067, As built T78a2), each as `changeQuotation` made it: its number within the quotation (from 2; the quotation as made, revision 1, is the quotation's own `created_at` and `created_by`), the quotation's version after it, its reason, who made it and when, and what it changed with its values before and after: the net value, the validity and each item changed, added or removed. A revision is kept as it was made and never altered. A quotation of a company the caller may not act in is not found (404), as one that does not exist. Sortable by: `revision`."
+      x-permission: sales.quotation.read
+      x-problem-codes:
+        - request.invalid_order_by
+        - request.invalid_page_size
+        - request.invalid_page_token
+      parameters:
+        - $ref: "#/components/parameters/Id"
+        - $ref: "#/components/parameters/PageSize"
+        - $ref: "#/components/parameters/PageToken"
+        - $ref: "#/components/parameters/OrderBy"
+      responses:
+        "200":
+          description: One page of the quotation's revisions.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/QuotationRevisionPage"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
   /v1/sales-orders:
     get:
       operationId: listSalesOrders
@@ -24046,7 +24495,7 @@ paths:
       tags:
         - sales
       summary: Create a sales order
-      description: "Creates a sales order (ADR-0067 §5, T78b), from an accepted quotation or directly. With `quotation_id`, the order copies the quotation's company, customer, currency and items as they were offered, prices included; the request names none of them (422 `sales.quotation_or_items` naming the field given). The quotation is one of a company the caller may act in (422 `request.reference_not_found` naming `quotation_id`) that the customer accepted (409 `sales.quotation_not_accepted`), and it gives one order: a second is refused (409 `sales.quotation_ordered`). The quotation's items are checked again on the order's date, as an item entered directly is: an item whose account can no longer be posted in the company, whose tax code is no output tax code of the company with a rate on that date, or whose tax jurisdiction that code does not levy then (none where the code levies its items' subdivision, or one it does not levy) refuses the order (422 `sales.quotation_item_not_orderable` naming `quotation_id`, with the item in the message); the quotation stays accepted. Without `quotation_id`, the request gives `legal_entity_id`, `customer_id`, `currency` and `items` (422 `sales.quotation_or_items` naming the one missing), and the items are checked and priced as a quotation's are (`createQuotation`; an item of a batch-managed or serial-managed material too, S2f2, S2g2), on the order's date: an item without a `unit_price` takes the price recorded for its `item_key` (422 `sales.no_price` when there is none). Either way the order needs the customer's data in the company, as a receivables document does: a customer that is not active, has no customer role, has no data in the company or is blocked for posting there is refused (422 `sales.customer_not_usable`, naming `quotation_id` or `customer_id`). The order's payment term is `payment_term_code`, a configured term (422 `sales.unknown_payment_term`), else the customer's in the company. `plant_id`, with either, is the plant the order delivers from: an active plant of the order's company (422 `sales.plant_invalid`); its confirmation then checks the availability of its items of a material kept in stock there (S2j, `confirmSalesOrder`). Without it the order delivers from the company's only active plant when it has exactly one (product owner 2026-11-21), else from none, and an order without a plant is not confirmed while it has an item of a material kept in stock (422 `sales.plant_required`). A UAE item that names no `tax_jurisdiction` takes the seller's emirate: its plant's `region` for an item of a material kept in stock of an order with a plant, else the company's establishment, the region of its postal address (`SalesItemCreate`); an order from a quotation keeps its items' emirates as offered, the company's establishment's for a stock item even when the order has a plant (a quotation has none). It is created `draft`, dated the company's date today in its time zone, with a document number from the company's `sales_order` number range of that date's fiscal year; each item starts with nothing delivered or billed. Amounts are net; nothing is posted. Audited, and published as SalesOrderChanged. A retry with the same `Idempotency-Key` answers the order created. Human-only (`x-agent: false`)."
+      description: "Creates a sales order (ADR-0067 §5, T78b), from an accepted quotation or directly. With `quotation_id`, the order copies the quotation's company, customer, currency and items as they were offered, prices included, as they stand after its last revision (`changeQuotation`, T78a2: an item a revision removed is not copied), numbered from 1 in their order; the request names none of them (422 `sales.quotation_or_items` naming the field given). The quotation is one of a company the caller may act in (422 `request.reference_not_found` naming `quotation_id`) that the customer accepted (409 `sales.quotation_not_accepted`), and it gives one order: a second is refused (409 `sales.quotation_ordered`). The quotation's items are checked again on the order's date, as an item entered directly is: an item whose account can no longer be posted in the company, whose tax code is no output tax code of the company with a rate on that date, or whose tax jurisdiction that code does not levy then (none where the code levies its items' subdivision, or one it does not levy) refuses the order (422 `sales.quotation_item_not_orderable` naming `quotation_id`, with the item in the message); the quotation stays accepted. Without `quotation_id`, the request gives `legal_entity_id`, `customer_id`, `currency` and `items` (422 `sales.quotation_or_items` naming the one missing), and the items are checked and priced as a quotation's are (`createQuotation`; an item of a batch-managed or serial-managed material too, S2f2, S2g2), on the order's date: an item without a `unit_price` takes the price recorded for its `item_key` (422 `sales.no_price` when there is none). Either way the order needs the customer's data in the company, as a receivables document does: a customer that is not active, has no customer role, has no data in the company or is blocked for posting there is refused (422 `sales.customer_not_usable`, naming `quotation_id` or `customer_id`). The order's payment term is `payment_term_code`, a configured term (422 `sales.unknown_payment_term`), else the customer's in the company. `plant_id`, with either, is the plant the order delivers from: an active plant of the order's company (422 `sales.plant_invalid`); its confirmation then checks the availability of its items of a material kept in stock there (S2j, `confirmSalesOrder`). Without it the order delivers from the company's only active plant when it has exactly one (product owner 2026-11-21), else from none, and an order without a plant is not confirmed while it has an item of a material kept in stock (422 `sales.plant_required`). A UAE item that names no `tax_jurisdiction` takes the seller's emirate: its plant's `region` for an item of a material kept in stock of an order with a plant, else the company's establishment, the region of its postal address (`SalesItemCreate`); an order from a quotation keeps its items' emirates as offered, the company's establishment's for a stock item even when the order has a plant (a quotation has none). It is created `draft`, dated the company's date today in its time zone, with a document number from the company's `sales_order` number range of that date's fiscal year; each item starts with nothing delivered or billed. Amounts are net; nothing is posted. Audited, and published as SalesOrderChanged. A retry with the same `Idempotency-Key` answers the order created. Human-only (`x-agent: false`)."
       x-permission: sales.order.write
       x-agent: false
       x-problem-codes:
@@ -24356,11 +24805,14 @@ paths:
         - request.version_mismatch
         - sales.amount_too_large
         # The database's answers to an order item's quantities in delivery and to a removed item (sales_order_item_in_delivery,
-        # _removed_unshipped and the like), which TestProblemCodes lists for every operation that writes order items; confirming
-        # cannot reach them, as it sets only its items' confirmed quantities (S2j) and changes neither a quantity nor an item.
+        # _removed_unshipped and the like), and to a rejection's withdrawal of an item changed since the rejection
+        # (sales_order_item_rejection_withdrawn_figures, T78g), which TestProblemCodes lists for every operation that writes order
+        # items; confirming cannot reach them, as it sets only its items' confirmed quantities (S2j) and changes neither a quantity
+        # nor an item.
         - sales.exceeds_open_quantity
         - sales.invalid_status
         - sales.order_delivered
+        - sales.order_item_changed_since_rejection
         - sales.order_item_delivered
         - sales.order_item_removed
         - sales.plant_required
@@ -24982,7 +25434,7 @@ paths:
       tags:
         - sales
       summary: Change a sales order
-      description: "Changes a `draft` or `confirmed` sales order in place (ADR-0067, As built T78d), at the version the caller read (`If-Match`): items' quantities and unit prices and the order's requested delivery date. The order is read under a row lock; a cancelled order is not changed (409 `sales.invalid_status`). Each item named by its number (422 `sales.unknown_order_item` naming `items[i].item_no`, once: 422 `sales.item_repeated`) takes the quantity given, in its own unit (422 `sales.unit_mismatch`), and the unit price given, in the order's currency, with its price unit; what is not given stays. A changed item is checked and priced again as an item given directly is (`createSalesOrder`), on the order's date: an entered price stays entered, an item priced from the price records takes the record valid on that date again, with the pricing procedure's discounts; its account, tax code and tax jurisdiction, which stay, are checked again on that date (422 `sales.account_not_postable`, `sales.unknown_tax_code`, `sales.tax_jurisdiction_required`, `sales.tax_jurisdiction_not_levied`). An item's quantity is never below what is delivered of it (422 `sales.quantity_below_delivered` naming `items[i].quantity.value`), and an item of which something is billed keeps its quantity and price (422 `sales.order_item_billed` naming `items[i]`): cancel the billing document first (`cancelBillingDocument`). A confirmed order's revenue contract (`getRevenueContract`) follows the change by itself, shortly after it (ADR-0068, As built T81e). `requested_delivery_date` is on or after the order's date (422 `sales.invalid_requested_delivery_date`); `null` clears it. From T78e a change also adds items (`new_items`), removes items with nothing delivered (`removed_items`) and changes the payment term while nothing of the order is billed (`payment_term_code`); a removed item is not changed again (422 `sales.order_item_removed`). From T78f a change also rejects the undelivered rest of items of which something is delivered (`rejected_items`), each with a reason of the configuration (`sales.rejection_reasons`; SAP's reason for rejection, from memory): the item keeps what is delivered as its quantity and the value of it as a billing document values a delivered quantity (its net value × what is delivered ÷ what was ordered, rounded half away from zero), so the rest leaves the order's net value and is not delivered, billed, confirmed (its confirmed quantity cut to what is delivered, as a lower quantity cuts it), counted in the customer's credit exposure or the liquidity forecast, or followed by the revenue contract, as a lower quantity is not; the delivered and billed part stays as it is, and the item changes no more (422 `sales.order_item_rejected`). An item is rejected once, with something delivered, something open and nothing in an outbound delivery (422 `sales.order_item_not_rejectable`), with a configured reason (422 `sales.unknown_rejection_reason` naming `rejected_items[i].reason_code`). A request that changes nothing is refused (422 `sales.nothing_changed`). The order's net value is the sum of its items' that stand again. A change that raises a confirmed order's net value checks the customer's credit for the increase, as a confirmation checks the order (`confirmSalesOrder`): an order that no longer fits the limit is blocked again (`credit_block` `blocked`, published as SalesOrderCreditBlocked), whatever an earlier release; a lower value leaves the block as it is. A confirmed order without a plant takes no item of a material kept in stock that the change adds or whose quantity it changes (422 `sales.plant_required` naming `plant_id`; product owner 2026-11-21): its availability could not be checked. A confirmed order with a plant has the items the change adds, and those whose quantity it changes, checked for availability again as a confirmation checks them (`confirmSalesOrder`, S2j), keeping what each was promised (S2j5, product owner 2026-11-30): an item keeps what it had confirmed, up to its new quantity, each schedule line on its day, a lower quantity taken off its later line (its part on the lead time) first; only the rest, the quantity added with what its last check left unconfirmed, is checked: confirmed as far as the plant has it available beyond the item's promise, or in full on the material's replenishment lead time when the order, as changed, asks for delivery on or after the company's date today plus that lead time (S2j2), or, where its company confirms on a later date than asked for, sooner (S2j3): the rest then on the lead time's end from the change's day, a later schedule line. That rest joins the item's part on the lead time where the item has one in time (both on the requested date's line) or one confirmed later for the same day, and is otherwise left unconfirmed, as a shortage is: an item rests one part on the lead time, in at most two schedule lines. A change of quantity and requested date together keeps the promise so too, and never moves a part on the lead time later. A change of the requested delivery date checks again, by the same rules, the items of a material with a replenishment lead time at the order's plant, whose confirmation the date decides (an item keeps at least what it had confirmed, so what is delivered or in an outbound delivery stays confirmed, and a part on the lead time keeps its day while it does not grow, and the open rest is confirmed in full, the rest on the lead time, when the new date reaches it, or in a later schedule line where the company confirms later); an item of a material without a lead time keeps what it has, and a cleared date checks nothing. An item a change does not check again keeps its later line on its day, and a date asked for on or after that day takes the line onto the requested date's. The change is kept, numbered within the order, with its reason and its values before and after (`listSalesOrderChanges`), and the order's `changes` counts it. Nothing is posted. Audited, and published as SalesOrderChanged. A retry with the same `Idempotency-Key` answers the changed order. Human-only (`x-agent: false`)."
+      description: "Changes a `draft` or `confirmed` sales order in place (ADR-0067, As built T78d), at the version the caller read (`If-Match`): items' quantities and unit prices and the order's requested delivery date. The order is read under a row lock; a cancelled order is not changed (409 `sales.invalid_status`). Each item named by its number (422 `sales.unknown_order_item` naming `items[i].item_no`, once: 422 `sales.item_repeated`) takes the quantity given, in its own unit (422 `sales.unit_mismatch`), and the unit price given, in the order's currency, with its price unit; what is not given stays. A changed item is checked and priced again as an item given directly is (`createSalesOrder`), on the order's date: an entered price stays entered, an item priced from the price records takes the record valid on that date again, with the pricing procedure's discounts; its account, tax code and tax jurisdiction, which stay, are checked again on that date (422 `sales.account_not_postable`, `sales.unknown_tax_code`, `sales.tax_jurisdiction_required`, `sales.tax_jurisdiction_not_levied`). An item's quantity is never below what is delivered of it (422 `sales.quantity_below_delivered` naming `items[i].quantity.value`), and an item of which something is billed keeps its quantity and price (422 `sales.order_item_billed` naming `items[i]`): cancel the billing document first (`cancelBillingDocument`). A confirmed order's revenue contract (`getRevenueContract`) follows the change by itself, shortly after it (ADR-0068, As built T81e). `requested_delivery_date` is on or after the order's date (422 `sales.invalid_requested_delivery_date`); `null` clears it. From T78e a change also adds items (`new_items`), removes items with nothing delivered (`removed_items`) and changes the payment term while nothing of the order is billed (`payment_term_code`); a removed item is not changed again (422 `sales.order_item_removed`). From T78f a change also rejects the undelivered rest of items of which something is delivered (`rejected_items`), each with a reason of the configuration (`sales.rejection_reasons`; SAP's reason for rejection, from memory): the item keeps what is delivered as its quantity and the value of it as a billing document values a delivered quantity (its net value × what is delivered ÷ what was ordered, rounded half away from zero), so the rest leaves the order's net value and is not delivered, billed, confirmed (its confirmed quantity cut to what is delivered, as a lower quantity cuts it), counted in the customer's credit exposure or the liquidity forecast, or followed by the revenue contract, as a lower quantity is not; the delivered and billed part stays as it is, and the item changes no more (422 `sales.order_item_rejected`). An item is rejected once, with something delivered, something open and nothing in an outbound delivery (422 `sales.order_item_not_rejectable`), with a configured reason (422 `sales.unknown_rejection_reason` naming `rejected_items[i].reason_code`). From T78g the rejection is withdrawn by `withdrawSalesOrderItemRejection`: the item is changed as any other then, and its rest is not rejected again (422 `sales.order_item_rejection_withdrawn`). A request that changes nothing is refused (422 `sales.nothing_changed`). The order's net value is the sum of its items' that stand again. A change that raises a confirmed order's net value checks the customer's credit for the increase, as a confirmation checks the order (`confirmSalesOrder`): an order that no longer fits the limit is blocked again (`credit_block` `blocked`, published as SalesOrderCreditBlocked), whatever an earlier release; a lower value leaves the block as it is. A confirmed order without a plant takes no item of a material kept in stock that the change adds or whose quantity it changes (422 `sales.plant_required` naming `plant_id`; product owner 2026-11-21): its availability could not be checked. A confirmed order with a plant has the items the change adds, and those whose quantity it changes, checked for availability again as a confirmation checks them (`confirmSalesOrder`, S2j), keeping what each was promised (S2j5, product owner 2026-11-30): an item keeps what it had confirmed, up to its new quantity, each schedule line on its day, a lower quantity taken off its later line (its part on the lead time) first; only the rest, the quantity added with what its last check left unconfirmed, is checked: confirmed as far as the plant has it available beyond the item's promise, or in full on the material's replenishment lead time when the order, as changed, asks for delivery on or after the company's date today plus that lead time (S2j2), or, where its company confirms on a later date than asked for, sooner (S2j3): the rest then on the lead time's end from the change's day, a later schedule line. That rest joins the item's part on the lead time where the item has one in time (both on the requested date's line) or one confirmed later for the same day, and is otherwise left unconfirmed, as a shortage is: an item rests one part on the lead time, in at most two schedule lines. A change of quantity and requested date together keeps the promise so too, and never moves a part on the lead time later. A change of the requested delivery date checks again, by the same rules, the items of a material with a replenishment lead time at the order's plant, whose confirmation the date decides (an item keeps at least what it had confirmed, so what is delivered or in an outbound delivery stays confirmed, and a part on the lead time keeps its day while it does not grow, and the open rest is confirmed in full, the rest on the lead time, when the new date reaches it, or in a later schedule line where the company confirms later); an item of a material without a lead time keeps what it has, and a cleared date checks nothing. An item a change does not check again keeps its later line on its day, and a date asked for on or after that day takes the line onto the requested date's. The change is kept, numbered within the order, with its reason and its values before and after (`listSalesOrderChanges`), and the order's `changes` counts it. Nothing is posted. Audited, and published as SalesOrderChanged. A retry with the same `Idempotency-Key` answers the changed order. Human-only (`x-agent: false`)."
       x-permission: sales.order.write
       x-agent: false
       x-problem-codes:
@@ -25010,9 +25462,14 @@ paths:
         - sales.order_billed
         - sales.order_delivered
         - sales.order_item_billed
+        # The database's answer to a rejection's withdrawal of an item changed since the rejection
+        # (sales_order_item_rejection_withdrawn_figures, T78g), which TestProblemCodes lists for every operation that writes order
+        # items; a change withdraws no rejection, so it cannot reach it.
+        - sales.order_item_changed_since_rejection
         - sales.order_item_delivered
         - sales.order_item_not_rejectable
         - sales.order_item_rejected
+        - sales.order_item_rejection_withdrawn
         - sales.order_item_removed
         - sales.order_needs_item
         - sales.plant_required
@@ -25138,13 +25595,92 @@ paths:
           $ref: "#/components/responses/PreconditionRequired"
         "429":
           $ref: "#/components/responses/TooManyRequests"
+  "/v1/sales-orders/{id}:withdrawItemRejection":
+    post:
+      operationId: withdrawSalesOrderItemRejection
+      tags:
+        - sales
+      summary: Withdraw the rejection of a sales order item's rest
+      description: "Withdraws the rejection of an item's undelivered rest (`changeSalesOrder`'s `rejected_items`, T78f) as a change of the order (ADR-0067, As built T78g; SAP's reason for rejection cleared in VA02, from memory), at the version the caller read (`If-Match`), with a reason. The order is read under a row lock; a cancelled order, or one rejected for credit, is not changed (409 `sales.invalid_status`). The item named (422 `sales.unknown_order_item` naming `item_no`) is not removed (422 `sales.order_item_removed`) and has its rest rejected (422 `sales.order_item_not_rejected`), once: a rejection already withdrawn is refused (422 `sales.order_item_rejection_withdrawn`). The item takes back the quantity and the net value the change that rejected its rest kept as its values before (`listSalesOrderChanges`), computed from that change, never from the item: the rejected rest is open again for delivery and billing, at its price, and counts again in the customer's credit exposure, the liquidity forecast, the planning run's demand and the revenue contract, which follows by itself, shortly after (ADR-0068, As built T81e). The item must hold what the rejection left it, its quantity, net value and price, which a rejected item keeps by the database's rule; otherwise the withdrawal is refused (409 `sales.order_item_changed_since_rejection`). Something billed of the item does not stop it, as it does not stop a rejection: what is billed is valued at the same share of the same net value before and after. The rejection stays on the item (`rejected_in_change`, `rejected_quantity`, `rejection_reason_code`, `rejection_reason`), marked withdrawn with the change, who withdrew it, by id and name, when and why (`rejection_withdrawn_in_change`, `rejection_withdrawn_by`, `rejection_withdrawn_by_name`, `rejection_withdrawn_at`, `rejection_withdrawal_reason`); the item is then changed as any other, and its rest is not rejected again (Later). The returned quantity is treated as a raise of the item's quantity by `changeSalesOrder`: the order's credit is checked for the increase and an order that no longer fits the limit is blocked again (`credit_block` `blocked`, published as SalesOrderCreditBlocked), a confirmed order without a plant takes back no rest of a material kept in stock (422 `sales.plant_required` naming `plant_id`), and an order with a plant has the item checked for availability again, keeping what it had confirmed and checking only the quantity added. The order is no longer `complete` while something of the item is open. The change is kept, numbered within the order, with the reason and the item listed `rejection_withdrawn` with its quantity and net value before and after, and the order's `changes` counts it. Nothing is posted. Audited, and published as SalesOrderChanged with the order's net value after it. A retry with the same `Idempotency-Key` answers the changed order. Rejecting an item's rest and withdrawing it take the same permission, `sales.order.write`. Human-only (`x-agent: false`)."
+      x-permission: sales.order.write
+      x-agent: false
+      x-problem-codes:
+        - config.not_bootstrapped
+        - credit.amount_too_large
+        - ledger.no_exchange_rate
+        - request.validation_failed
+        - request.version_mismatch
+        - sales.amount_too_large
+        # The database's answers to an order item's quantities in delivery and to a removed item (sales_order_item_in_delivery,
+        # _removed_unshipped and the like) and to a second order of a quotation, which TestProblemCodes lists for every operation
+        # that writes order items and orders; a withdrawal cannot reach them, as it changes the quantity of an item that stands
+        # upwards and moves no delivery and no quotation.
+        - sales.exceeds_open_quantity
+        - sales.invalid_status
+        - sales.order_delivered
+        - sales.order_item_changed_since_rejection
+        - sales.order_item_delivered
+        - sales.order_item_not_rejected
+        - sales.order_item_rejection_withdrawn
+        - sales.order_item_removed
+        - sales.plant_required
+        - sales.quotation_ordered
+        - sales.unknown_order_item
+        - sales.unknown_tax_code
+      parameters:
+        - $ref: "#/components/parameters/Id"
+        - $ref: "#/components/parameters/IfMatch"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        description: The item whose rejection is withdrawn, and why.
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SalesOrderRejectionWithdrawal"
+            examples:
+              anchors:
+                summary: The customer takes the rest after all
+                value:
+                  item_no: 3
+                  reason: Northwind takes the last 40 anchors after all.
+      responses:
+        "200":
+          description: "The sales order, with the item's rejection withdrawn."
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+            Idempotent-Replayed:
+              $ref: "#/components/headers/IdempotentReplayed"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SalesOrder"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "412":
+          $ref: "#/components/responses/PreconditionFailed"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "428":
+          $ref: "#/components/responses/PreconditionRequired"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
   "/v1/sales-orders/{id}/changes":
     get:
       operationId: listSalesOrderChanges
       tags:
         - sales
       summary: List a sales order's changes
-      description: "The changes of a sales order (ADR-0067, As built T78d), each as `changeSalesOrder` made it: its number within the order, the order's version after it, its reason, who made it and when, and what it changed with its values before and after: the net value, the requested delivery date, the credit block and each item changed. A change is kept as it was made and never altered. An order of a company the caller may not act in is not found (404), as one that does not exist. Sortable by: `change_no`."
+      description: "The changes of a sales order (ADR-0067, As built T78d), each as `changeSalesOrder` made it, or `withdrawSalesOrderItemRejection` (T78g): its number within the order, the order's version after it, its reason, who made it and when, and what it changed with its values before and after: the net value, the requested delivery date, the credit block and each item changed. A change is kept as it was made and never altered. An order of a company the caller may not act in is not found (404), as one that does not exist. Sortable by: `change_no`."
       x-permission: sales.order.read
       x-problem-codes:
         - request.invalid_order_by
@@ -32761,6 +33297,67 @@ paths:
                 type: string
                 format: binary
                 description: "A header row `row,id,code,name,currency,customer_count,item_count,amount` and a column per bucket, a row per row of the page and, on the last page, the totals' row; UTF-8 with a byte order mark, lines ending in LF, text cells safe for a spreadsheet."
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+  /v1/customer-account-statement:
+    get:
+      operationId: getCustomerAccountStatement
+      tags:
+        - receivables
+      summary: Read a customer's account statement over a period
+      description: "The account statement of one customer in one company over a period, `from` to `to` (T75p, ADR-0063 As built), as SAP's periodic account statement (F.27) lists a customer's items (from memory, not checked against a source): computed on read from the ledger's customer items of the leading ledger, the items `GET /v1/receivables-aging` ages, and stored nowhere. Per document currency (`balances`, by currency code; amounts in different currencies are never added together): the opening balance, the items open on the day before `from`, as the aging with `open_on` `key_date` reads them on that day; the period's debits and credits, the lines below; and the closing balance, the items open on `to`; the opening balance plus the debits and the credits is the closing balance, in the document currency and in the company's (`currency`), whose figure stands beside each, as `GET /v1/open-items` gives each item's `amount_lc`. `balances` are those of the whole period on every page, and name every currency with a balance or a line. `items` are the period's lines in posting date order (then by journal entry and line), in cursor pages: each customer line posted from `from` to `to` (`kind` `item`: an invoice, a credit memo, a debit memo, a payment's line, a clearing's, a manual or migrated entry's), cleared or not, with its document type and number, its amount in its document currency and in the company's, whether it is still open on `to` and, if it is, its net due date (an item posted without payment terms is due on its document date, as the aging takes it), or else the clearing that closed it by then (`cleared_on`, the clearing's journal entry). A clearing dated in the period that settled items in one currency against items in another (a receipt in another currency than the invoices it paid, T75n) is a line of its own in each currency (`kind` `clearing`, dated on the clearing date, naming its journal entry): what it closed of the customer's items in that currency, negated, so the currency's balance adds up. A reversal the ledger dated before its original nets to nothing on any day and is left out with its original. The company must be one the caller may act in (422 `request.reference_not_found` naming `legal_entity_id`), the customer a business partner (422 `request.reference_not_found` naming `customer_id`): a partner without items in the company has a statement without balances or lines. The customer's name is masked for a customer whose personal data is blocked, unless the caller may read it, as in the aging. `to` is not before `from`, both in the years 1900 to 2999 (422 `request.validation_failed` naming the field); a period of any length and a `to` after today are read as they are, the items posted by now. The page token is good only for the same company, customer and period."
+      x-permission: receivables.invoice.read
+      x-problem-codes:
+        - receivables.amount_too_large
+        - request.invalid_page_size
+        - request.invalid_page_token
+        - request.validation_failed
+      parameters:
+        - name: legal_entity_id
+          in: query
+          required: true
+          description: The company whose customer items to list.
+          schema:
+            type: string
+            format: uuid
+        - name: customer_id
+          in: query
+          required: true
+          description: The customer (business partner id).
+          schema:
+            type: string
+            format: uuid
+        - name: from
+          in: query
+          required: true
+          description: "The period's first posting date: the opening balance is the items open on the day before."
+          schema:
+            type: string
+            format: date
+        - name: to
+          in: query
+          required: true
+          description: "The period's last posting date, not before `from`: the closing balance is the items open on it."
+          schema:
+            type: string
+            format: date
+        - $ref: "#/components/parameters/PageSize"
+        - $ref: "#/components/parameters/PageToken"
+      responses:
+        "200":
+          description: "The statement: its balances per currency and one page of the period's lines."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CustomerAccountStatement"
         "400":
           $ref: "#/components/responses/BadRequest"
         "401":
@@ -41709,7 +42306,7 @@ paths:
       tags:
         - analytics
       summary: List your metric watchers
-      description: "The caller's own metric watchers (ADR-0077 §1, T96a), each as `getMetricWatcher` gives it; another person's are never listed. Filtered by status and by metric. Sortable by: `name` (default)."
+      description: "The caller's own metric watchers (ADR-0077 §1, T96a), each as `getMetricWatcher` gives it; another person's are never listed. Filtered by status (`paused` since T96c), by metric and by whether a snooze holds the watcher now (`snoozed`, T96c). Sortable by: `name` (default)."
       x-permission: analytics.watcher.read
       x-problem-codes:
         - request.invalid_order_by
@@ -41725,6 +42322,7 @@ paths:
             description: "Watcher status. Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1."
             x-extensible-enum:
               - active
+              - paused
               - removed
               - failed
         - name: metric
@@ -41735,6 +42333,12 @@ paths:
             type: string
             minLength: 1
             maxLength: 100
+        - name: snoozed
+          in: query
+          required: false
+          description: "Only the watchers a snooze holds now (`true`: `snoozed_until` is present) or those none holds (`false`), T96c."
+          schema:
+            type: boolean
         - $ref: "#/components/parameters/PageSize"
         - $ref: "#/components/parameters/PageToken"
         - $ref: "#/components/parameters/OrderBy"
@@ -41841,7 +42445,7 @@ paths:
       tags:
         - analytics
       summary: Remove a metric watcher
-      description: "Removes one of the caller's active watchers for good (status `removed`), at the version read (`If-Match`). Nothing is deleted (04 §4.3): the watcher and its alerts are kept, and it is evaluated no more. A watcher already removed, or failed, is 409 `analytics.watcher_inactive`. An audit record is written with it. Human-only (`x-agent: false`)."
+      description: "Removes one of the caller's active or paused watchers for good (status `removed`, ending any snooze), at the version read (`If-Match`). Nothing is deleted (04 §4.3): the watcher and its alerts are kept, and it is evaluated no more. A watcher already removed, or failed, is 409 `analytics.watcher_inactive`. An audit record is written with it. Human-only (`x-agent: false`)."
       x-permission: analytics.watcher.write
       x-agent: false
       x-problem-codes:
@@ -41885,7 +42489,7 @@ paths:
       tags:
         - analytics
       summary: Evaluate a metric watcher
-      description: "Evaluates one of the caller's active watchers now, at the version read (`If-Match`), as `runAnalyticsQuery` answers the caller (ADR-0077 §2): the metric by company, by currency where the metric has it, and by fiscal year and month (or year), under the watcher's filters, over its company or the caller's companies, so it needs the permissions that query needs (403 as it is). Each company and currency is a series, never added to another. The period judged is the latest with a figure in the answer; a series without a figure in it, a change without the previous period's figure, a deviation without a figure in each of its previous periods, and a base of zero judge nothing. Percentages are compared exactly; the one shown is rounded to two decimals. A condition holding in at least one series raises one alert for the watcher and the period, with a finding per series that holds, an audit record and MetricAlertRaised; evaluating again in the same period raises none and answers the alert raised (`raised` false). A metric the model no longer has fails the watcher (`failed`, `analytics.watcher_metric_removed`, with an audit record), answered 200 with no alert; a watcher removed or failed is 409 `analytics.watcher_inactive`. An answer of more than 500 rows is 422 `analytics.watcher_too_many_series`. Human-only (`x-agent: false`)."
+      description: "Evaluates one of the caller's active or paused watchers now, at the version read (`If-Match`), as `runAnalyticsQuery` answers the caller (ADR-0077 §2): the metric by company, by currency where the metric has it, and by fiscal year and month (or year), under the watcher's filters, over its company or the caller's companies, so it needs the permissions that query needs (403 as it is). Each company and currency is a series, never added to another. The period judged is the latest with a figure in the answer; a series without a figure in it, a change without the previous period's figure, a deviation without a figure in each of its previous periods, and a base of zero judge nothing. Percentages are compared exactly; the one shown is rounded to two decimals. A condition holding in at least one series raises one alert for the watcher and the period, with a finding per series that holds, an audit record and MetricAlertRaised; evaluating again in the same period raises none and answers the alert raised (`raised` false). A metric the model no longer has fails the watcher (`failed`, `analytics.watcher_metric_removed`, with an audit record), answered 200 with no alert; a watcher removed or failed is 409 `analytics.watcher_inactive`. A watcher paused, or snoozed until a later instant than now (T96c), is judged as above but raises nothing (`held` true, `raised` false; `alert` is the period's alert raised before, if any): nothing is raised for it later either, the next evaluation after it is resumed or its snooze ends judging the latest period then. An answer of more than 500 rows is 422 `analytics.watcher_too_many_series`. Human-only (`x-agent: false`)."
       x-permission: analytics.watcher.write
       x-also-permissions:
         - analytics.query.run
@@ -41935,6 +42539,151 @@ paths:
           $ref: "#/components/responses/TooManyRequests"
         "503":
           $ref: "#/components/responses/ServiceUnavailable"
+  "/v1/metric-watchers/{id}:pause":
+    post:
+      operationId: pauseMetricWatcher
+      tags:
+        - analytics
+      summary: Pause a metric watcher
+      description: "Pauses one of the caller's active watchers (ADR-0077 As built, T96c), at the version read (`If-Match`): it is `paused` until `resumeMetricWatcher`, ending any snooze. A paused watcher is not evaluated after a refresh of the analytical store, and an evaluation through `evaluateMetricWatcher` raises no alert; its open alerts stay as they are. A watcher already paused is 409 `analytics.watcher_paused`; one removed or failed is 409 `analytics.watcher_inactive`. An audit record is written with it. Human-only (`x-agent: false`)."
+      x-permission: analytics.watcher.write
+      x-agent: false
+      x-problem-codes:
+        - analytics.watcher_inactive
+        - analytics.watcher_paused
+        - request.version_mismatch
+      parameters:
+        - $ref: "#/components/parameters/Id"
+        - $ref: "#/components/parameters/IfMatch"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      responses:
+        "200":
+          description: The watcher after pauseMetricWatcher.
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+            Idempotent-Replayed:
+              $ref: "#/components/headers/IdempotentReplayed"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MetricWatcher"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "412":
+          $ref: "#/components/responses/PreconditionFailed"
+        "428":
+          $ref: "#/components/responses/PreconditionRequired"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+  "/v1/metric-watchers/{id}:snooze":
+    post:
+      operationId: snoozeMetricWatcher
+      tags:
+        - analytics
+      summary: Snooze a metric watcher
+      description: "Snoozes one of the caller's active watchers until an instant (ADR-0077 As built, T96c), at the version read (`If-Match`), replacing an earlier snooze. Until then it is not evaluated after a refresh of the analytical store, and an evaluation through `evaluateMetricWatcher` raises no alert; from then on it is evaluated again with no action, and `snoozed_until` is no longer shown. Its open alerts stay as they are. An instant not after now is 422 `analytics.invalid_watcher` naming `until`; a paused watcher is 409 `analytics.watcher_paused` (resume it first); one removed or failed is 409 `analytics.watcher_inactive`. An audit record is written with it. Human-only (`x-agent: false`)."
+      x-permission: analytics.watcher.write
+      x-agent: false
+      x-problem-codes:
+        - analytics.invalid_watcher
+        - analytics.watcher_inactive
+        - analytics.watcher_paused
+        - request.version_mismatch
+      parameters:
+        - $ref: "#/components/parameters/Id"
+        - $ref: "#/components/parameters/IfMatch"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        description: Until when the watcher is snoozed.
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MetricWatcherSnooze"
+      responses:
+        "200":
+          description: The watcher after snoozeMetricWatcher.
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+            Idempotent-Replayed:
+              $ref: "#/components/headers/IdempotentReplayed"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MetricWatcher"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "412":
+          $ref: "#/components/responses/PreconditionFailed"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "428":
+          $ref: "#/components/responses/PreconditionRequired"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+  "/v1/metric-watchers/{id}:resume":
+    post:
+      operationId: resumeMetricWatcher
+      tags:
+        - analytics
+      summary: Resume a metric watcher
+      description: "Resumes one of the caller's paused or snoozed watchers (ADR-0077 As built, T96c), at the version read (`If-Match`): it is `active` with no snooze, evaluated again after each refresh of the analytical store. Nothing is raised for the evaluations it missed: the next evaluation judges the latest period then. A watcher neither paused nor snoozed now is 409 `analytics.watcher_not_held`; one removed or failed is 409 `analytics.watcher_inactive`. An audit record is written with it. Human-only (`x-agent: false`)."
+      x-permission: analytics.watcher.write
+      x-agent: false
+      x-problem-codes:
+        - analytics.watcher_inactive
+        - analytics.watcher_not_held
+        - request.version_mismatch
+      parameters:
+        - $ref: "#/components/parameters/Id"
+        - $ref: "#/components/parameters/IfMatch"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      responses:
+        "200":
+          description: The watcher after resumeMetricWatcher.
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+            Idempotent-Replayed:
+              $ref: "#/components/headers/IdempotentReplayed"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MetricWatcher"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "412":
+          $ref: "#/components/responses/PreconditionFailed"
+        "428":
+          $ref: "#/components/responses/PreconditionRequired"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
   /v1/reports:
     get:
       operationId: listReports
@@ -58257,6 +59006,373 @@ components:
           type: string
           description: "Opaque cursor for the next page; absent on the last page."
           maxLength: 2048
+    CostCenterPlanComparison:
+      type: object
+      description: "A cost center's plan line of an account and period in two planning versions (ADR-0050 §8, As built T93b), in the legal entity's local currency, debit positive."
+      required:
+        - plan_category_id
+        - compare_plan_category_id
+        - legal_entity_id
+        - fiscal_year
+        - fiscal_period
+        - cost_center_id
+        - cost_center_code
+        - cost_center_name
+        - account_id
+        - account_number
+        - account_name
+        - amount
+        - compare_amount
+        - difference
+      properties:
+        plan_category_id:
+          type: string
+          format: uuid
+          description: The plan category of the first version.
+          readOnly: true
+        compare_plan_category_id:
+          type: string
+          format: uuid
+          description: The plan category of the version compared with it.
+          readOnly: true
+        legal_entity_id:
+          type: string
+          format: uuid
+          description: The legal entity.
+          readOnly: true
+        fiscal_year:
+          type: integer
+          format: int32
+          description: The fiscal year.
+          readOnly: true
+        fiscal_period:
+          type: integer
+          format: int32
+          description: The period.
+          readOnly: true
+        cost_center_id:
+          type: string
+          format: uuid
+          description: The cost center.
+          readOnly: true
+        cost_center_code:
+          type: string
+          description: "The cost center's code."
+          readOnly: true
+        cost_center_name:
+          type: string
+          description: "The cost center's name."
+          readOnly: true
+        account_id:
+          type: string
+          format: uuid
+          description: The account.
+          readOnly: true
+        account_number:
+          type: string
+          description: "The account's number."
+          readOnly: true
+        account_name:
+          type: string
+          description: "The account's name."
+          readOnly: true
+        amount:
+          $ref: "#/components/schemas/Money"
+          description: "The first version's line; zero when it has none."
+          readOnly: true
+        compare_amount:
+          $ref: "#/components/schemas/Money"
+          description: "The compared version's line; zero when it has none."
+          readOnly: true
+        difference:
+          $ref: "#/components/schemas/Money"
+          description: "`compare_amount` less `amount`."
+          readOnly: true
+        difference_percent:
+          $ref: "#/components/schemas/Decimal"
+          description: "The difference in percent of `amount`, two decimals, rounded half away from zero; absent when `amount` is zero."
+          readOnly: true
+        missing_in:
+          type: string
+          description: "The version without a line where only one has it: `plan_category` (the first) or `compare_plan_category`; absent when both have one. Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1."
+          x-extensible-enum:
+            - plan_category
+            - compare_plan_category
+          readOnly: true
+      additionalProperties: false
+      examples:
+        - plan_category_id: "0192a000-0000-7000-8000-000000000a01"
+          compare_plan_category_id: "0192a000-0000-7000-8000-000000000a02"
+          legal_entity_id: "0192a000-0000-7000-8000-000000000011"
+          fiscal_year: 2027
+          fiscal_period: 3
+          cost_center_id: "0192a000-0000-7000-8000-000000000201"
+          cost_center_code: CC-1000
+          cost_center_name: Administration
+          account_id: "0192a000-0000-7000-8000-000000000501"
+          account_number: "640000"
+          account_name: Office supplies
+          amount:
+            amount: "12000.00"
+            currency: EUR
+          compare_amount:
+            amount: "12600.00"
+            currency: EUR
+          difference:
+            amount: "600.00"
+            currency: EUR
+          difference_percent: "5.00"
+    CostCenterPlanComparisonPage:
+      type: object
+      description: "One page of two planning versions compared by cost center, the first with the totals."
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/CostCenterPlanComparison"
+          description: The rows on this page.
+        totals:
+          $ref: "#/components/schemas/PlanComparisonTotals"
+        next_page_token:
+          type: string
+          description: "Opaque cursor for the next page; absent on the last page."
+          maxLength: 2048
+    ProfitCenterPlanComparison:
+      type: object
+      description: "A profit center's plan line of an account and period in two planning versions (ADR-0050 §8, As built T93b), in the legal entity's local currency, debit positive."
+      required:
+        - plan_category_id
+        - compare_plan_category_id
+        - legal_entity_id
+        - fiscal_year
+        - fiscal_period
+        - profit_center_id
+        - profit_center_code
+        - profit_center_name
+        - account_id
+        - account_number
+        - account_name
+        - amount
+        - compare_amount
+        - difference
+      properties:
+        plan_category_id:
+          type: string
+          format: uuid
+          description: The plan category of the first version.
+          readOnly: true
+        compare_plan_category_id:
+          type: string
+          format: uuid
+          description: The plan category of the version compared with it.
+          readOnly: true
+        legal_entity_id:
+          type: string
+          format: uuid
+          description: The legal entity.
+          readOnly: true
+        fiscal_year:
+          type: integer
+          format: int32
+          description: The fiscal year.
+          readOnly: true
+        fiscal_period:
+          type: integer
+          format: int32
+          description: The period.
+          readOnly: true
+        profit_center_id:
+          type: string
+          format: uuid
+          description: The profit center.
+          readOnly: true
+        profit_center_code:
+          type: string
+          description: "The profit center's code."
+          readOnly: true
+        profit_center_name:
+          type: string
+          description: "The profit center's name."
+          readOnly: true
+        account_id:
+          type: string
+          format: uuid
+          description: The account.
+          readOnly: true
+        account_number:
+          type: string
+          description: "The account's number."
+          readOnly: true
+        account_name:
+          type: string
+          description: "The account's name."
+          readOnly: true
+        amount:
+          $ref: "#/components/schemas/Money"
+          description: "The first version's line; zero when it has none."
+          readOnly: true
+        compare_amount:
+          $ref: "#/components/schemas/Money"
+          description: "The compared version's line; zero when it has none."
+          readOnly: true
+        difference:
+          $ref: "#/components/schemas/Money"
+          description: "`compare_amount` less `amount`."
+          readOnly: true
+        difference_percent:
+          $ref: "#/components/schemas/Decimal"
+          description: "The difference in percent of `amount`, two decimals, rounded half away from zero; absent when `amount` is zero."
+          readOnly: true
+        missing_in:
+          type: string
+          description: "The version without a line where only one has it: `plan_category` (the first) or `compare_plan_category`; absent when both have one. Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1."
+          x-extensible-enum:
+            - plan_category
+            - compare_plan_category
+          readOnly: true
+      additionalProperties: false
+      examples:
+        - plan_category_id: "0192a000-0000-7000-8000-000000000a01"
+          compare_plan_category_id: "0192a000-0000-7000-8000-000000000a02"
+          legal_entity_id: "0192a000-0000-7000-8000-000000000011"
+          fiscal_year: 2027
+          fiscal_period: 3
+          profit_center_id: "0192a000-0000-7000-8000-000000000201"
+          profit_center_code: PC-100
+          profit_center_name: Retail
+          account_id: "0192a000-0000-7000-8000-000000000501"
+          account_number: "640000"
+          account_name: Office supplies
+          amount:
+            amount: "12000.00"
+            currency: EUR
+          compare_amount:
+            amount: "12600.00"
+            currency: EUR
+          difference:
+            amount: "600.00"
+            currency: EUR
+          difference_percent: "5.00"
+    ProfitCenterPlanComparisonPage:
+      type: object
+      description: "One page of two planning versions compared by profit center, the first with the totals."
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/ProfitCenterPlanComparison"
+          description: The rows on this page.
+        totals:
+          $ref: "#/components/schemas/PlanComparisonTotals"
+        next_page_token:
+          type: string
+          description: "Opaque cursor for the next page; absent on the last page."
+          maxLength: 2048
+    PlanComparisonTotals:
+      type: object
+      description: "Two planning versions' totals (ADR-0050 §8, As built T93b): every row the filters select summed, per account and overall, in the legal entity's local currency. Given on the first page only; absent on later pages, and when the legal entity is not one the caller may act in or a plan category does not exist."
+      required:
+        - amount
+        - compare_amount
+        - difference
+        - accounts
+      properties:
+        amount:
+          $ref: "#/components/schemas/Money"
+          description: "The first version's lines summed."
+          readOnly: true
+        compare_amount:
+          $ref: "#/components/schemas/Money"
+          description: "The compared version's lines summed."
+          readOnly: true
+        difference:
+          $ref: "#/components/schemas/Money"
+          description: "`compare_amount` less `amount`."
+          readOnly: true
+        accounts:
+          type: array
+          items:
+            $ref: "#/components/schemas/PlanComparisonAccountTotal"
+          description: "Per account with a line in either version, in the order of `account_id`."
+          readOnly: true
+      additionalProperties: false
+      examples:
+        - amount:
+            amount: "36000.00"
+            currency: EUR
+          compare_amount:
+            amount: "37800.00"
+            currency: EUR
+          difference:
+            amount: "1800.00"
+            currency: EUR
+          accounts:
+            - account_id: "0192a000-0000-7000-8000-000000000501"
+              account_number: "640000"
+              account_name: Office supplies
+              amount:
+                amount: "36000.00"
+                currency: EUR
+              compare_amount:
+                amount: "37800.00"
+                currency: EUR
+              difference:
+                amount: "1800.00"
+                currency: EUR
+    PlanComparisonAccountTotal:
+      type: object
+      description: "An account's lines in two planning versions summed over the rows the filters select (ADR-0050 §8, As built T93b)."
+      required:
+        - account_id
+        - account_number
+        - account_name
+        - amount
+        - compare_amount
+        - difference
+      properties:
+        account_id:
+          type: string
+          format: uuid
+          description: The account.
+          readOnly: true
+        account_number:
+          type: string
+          description: "The account's number."
+          readOnly: true
+        account_name:
+          type: string
+          description: "The account's name."
+          readOnly: true
+        amount:
+          $ref: "#/components/schemas/Money"
+          description: "The first version's lines on the account summed."
+          readOnly: true
+        compare_amount:
+          $ref: "#/components/schemas/Money"
+          description: "The compared version's lines on the account summed."
+          readOnly: true
+        difference:
+          $ref: "#/components/schemas/Money"
+          description: "`compare_amount` less `amount`."
+          readOnly: true
+      additionalProperties: false
+      examples:
+        - account_id: "0192a000-0000-7000-8000-000000000501"
+          account_number: "640000"
+          account_name: Office supplies
+          amount:
+            amount: "36000.00"
+            currency: EUR
+          compare_amount:
+            amount: "37800.00"
+            currency: EUR
+          difference:
+            amount: "1800.00"
+            currency: EUR
     LedgerDifference:
       type: object
       description: "One account and transaction currency whose balance differs between two ledgers; amounts are signed, debit positive."
@@ -58949,7 +60065,7 @@ components:
         catalog_item_id:
           type: string
           format: uuid
-          description: "The catalog item the item is taken from (`GET /v1/catalog-items`): an `active` one of the requisition's legal entity, priced in the requisition's currency (422 `procurement.invalid_catalog_item` naming the item otherwise). The requisition's supplier is the catalog item's, and its contract the one the catalog item names, if it names one: what the requisition does not name it takes from the catalog item, and another is refused (422 `procurement.catalog_item_supplier`, `procurement.catalog_item_contract`). The requester needs `procurement.catalog.read`."
+          description: "The catalog item the item is taken from (`GET /v1/catalog-items`): an `active` one of the requisition's legal entity, priced in the requisition's currency (422 `procurement.invalid_catalog_item` naming the item otherwise). The item takes the catalog item's price valid on the requisition's date (`requisition_date`, T84e), on creation and on a change alike, so a later price leaves it as it is. The requisition's supplier is the catalog item's, and its contract the one the catalog item names, if it names one: what the requisition does not name it takes from the catalog item, and another is refused (422 `procurement.catalog_item_supplier`, `procurement.catalog_item_contract`). The requester needs `procurement.catalog.read`."
         material_id:
           type: string
           format: uuid
@@ -60089,11 +61205,11 @@ components:
         planned_lead_days: {type: integer, format: int32, description: "The planned lead time averaged over every dated receipt of every row, in whole days rounded half away from zero (not an average of the rows' rounded figures); absent when no receipt is dated.", readOnly: true}
         observed_lead_days: {type: integer, format: int32, description: "The observed lead time averaged over every receipt of every row, rounded the same way; absent when there is no receipt.", readOnly: true}
     CatalogItem:
-      description: "A catalog item (procurement, ADR-0071): a supplier's item in a company's catalog, with one price."
+      description: "A catalog item (procurement, ADR-0071): a supplier's item in a company's catalog, with its prices over time (T84e)."
       allOf:
         - $ref: "#/components/schemas/AuditFields"
         - type: object
-          required: [legal_entity_id, supplier_id, supplier_number, supplier_name, item_key, description, unit, unit_price, price_unit, status]
+          required: [legal_entity_id, supplier_id, supplier_number, supplier_name, item_key, description, unit, unit_price, price_date, prices, price_unit, status]
           properties:
             legal_entity_id: {type: string, format: uuid, description: "The company whose catalog the item is in.", readOnly: true}
             supplier_id: {type: string, format: uuid, description: "The supplier (`GET /v1/business-partners/{id}`).", readOnly: true}
@@ -60103,7 +61219,14 @@ components:
             material_id: {type: string, format: uuid, description: "The material the item is of (S1f2, `GET /v1/materials/{id}`), whose number is `item_key`; absent for an item known by its key alone. Set once, at creation or by a mapping (`mapCatalogItemMaterials`), and never changed.", readOnly: true}
             description: {type: string, description: "What the item is.", readOnly: true}
             unit: {type: string, description: "Unit of measure code the item is ordered in.", readOnly: true}
-            unit_price: {$ref: "#/components/schemas/Money", description: "The price per `price_unit`, in its own currency."}
+            unit_price: {$ref: "#/components/schemas/Money", description: "The price per `price_unit`, in its own currency, valid on `price_date`, the company's day when it was read (T84e): the one of `prices` that covers that day."}
+            price_date: {type: string, format: date, description: "The company's day (its date in its time zone) `unit_price` is valid on (T84e).", readOnly: true}
+            prices:
+              type: array
+              readOnly: true
+              maxItems: 100000
+              description: "The item's prices over time (T84e, `addCatalogItemPrice`), in the order they are valid in: each from its first day until the day before the next one starts, the last open-ended. The first is the price the item was loaded with, valid since it was loaded. A requisition takes the one valid on its date."
+              items: {$ref: "#/components/schemas/CatalogItemPrice"}
             price_unit: {type: integer, format: int32, minimum: 1, description: "Quantity the unit price refers to.", readOnly: true}
             contract_id: {type: string, format: uuid, description: "The contract whose item prices an order of the item (`GET /v1/contracts/{id}`); absent when it names none.", readOnly: true}
             contract_number: {type: string, description: "That contract's document number; absent when the item names no contract.", readOnly: true}
@@ -60128,8 +61251,31 @@ components:
           description: Office chair, ergonomic
           unit: EA
           unit_price: {amount: "450.00", currency: CAD}
+          price_date: "2026-11-18"
+          prices:
+            - {valid_to: "2026-11-30", unit_price: {amount: "450.00", currency: CAD}}
+            - {valid_from: "2026-12-01", unit_price: {amount: "480.00", currency: CAD}}
           price_unit: 1
           status: active
+    CatalogItemPrice:
+      type: object
+      description: "One period of a catalog item's price (T84e)."
+      required: [unit_price]
+      properties:
+        valid_from: {type: string, format: date, description: "The first day the price is valid on, a day of the company; absent for the price the item was loaded with, valid since it was loaded.", readOnly: true}
+        valid_to: {type: string, format: date, description: "The last day it is valid on, the day before the next price starts; absent for the last price, valid until a later one is added.", readOnly: true}
+        unit_price: {$ref: "#/components/schemas/Money", description: "The price per the item's `price_unit`, in the item's currency."}
+    CatalogItemPriceCreate:
+      type: object
+      description: "A catalog item's new price and its first day (`addCatalogItemPrice`)."
+      required: [valid_from, unit_price]
+      additionalProperties: false
+      properties:
+        valid_from: {type: string, format: date, description: "The first day the price is valid on: a day after the company's day, and after the first day of the item's last price."}
+        unit_price: {$ref: "#/components/schemas/Money", description: "The price per the item's `price_unit`, in the item's currency; positive."}
+      examples:
+        - valid_from: "2026-12-01"
+          unit_price: {amount: "480.00", currency: CAD}
     CatalogItemPage:
       type: object
       description: One page of catalog items.
@@ -68559,7 +69705,8 @@ components:
         next_promised_date: {type: string, format: date, description: "The earliest `promised_date` among those promises; absent without any.", readOnly: true}
         broken_promises: {type: integer, format: int32, minimum: 0, description: "The customer's promises to pay broken on the key date: `promised_date` before it and not kept (its items no longer open add up to less than the promised amount).", readOnly: true}
         last_contacted_at: {type: string, format: date-time, description: "When the customer's last contact was (`createCustomerContact`, T76g): its latest by `contacted_at`; absent when it was never contacted.", readOnly: true}
-        last_contact_outcome: {type: string, x-extensible-enum: [reached, not_reached, left_message], description: "The outcome of that contact; absent when the customer was never contacted. Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1.", readOnly: true}
+        last_contact_outcome: {type: string, x-extensible-enum: [reached, not_reached, left_message], description: "The outcome of that contact, one of the tenant's contact outcomes (T76k); absent when the customer was never contacted. Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1.", readOnly: true}
+        last_contact_outcome_name: {type: string, description: "That outcome's name as the contact recorded it (`outcome_name`, T76k); absent with `last_contact_outcome`.", readOnly: true}
         resubmission_date: {type: string, format: date, description: "That contact's resubmission date, on or before the key date (a customer whose last contact's resubmission date is after the key date is not listed); absent when it set none.", readOnly: true}
         collector_id: {type: string, format: uuid, description: "The collector the customer is assigned to in the company (`createCollectorAssignment`, T76j; `GET /v1/principals/{id}`); absent when it is assigned to nobody.", readOnly: true}
         collector_name: {type: string, description: "The collector's name, as it is now; absent with `collector_id`.", readOnly: true}
@@ -68679,6 +69826,7 @@ components:
               broken_promises: 0
               last_contacted_at: "2026-12-30T15:20:00Z"
               last_contact_outcome: left_message
+              last_contact_outcome_name: Message left
     DisputeCaseCreate:
       type: object
       description: "Open a dispute case on a customer's open items: one by `fiscal_year`, `journal_entry_id`, `line_no` and `disputed_amount`, or several in `items` (T86c), not both. It is created `open`."
@@ -69063,7 +70211,7 @@ components:
         outcome:
           type: string
           x-extensible-enum: [reached, not_reached, left_message]
-          description: "`reached`: the collector spoke to the customer; `not_reached`: nobody answered; `left_message`: a message was left. Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1."
+          description: "The code of one of the tenant's active contact outcomes (`collections.contact_outcomes` in the active configuration, `GET /v1/config-versions`; T76k). While it configures none: `reached`, the collector spoke to the customer; `not_reached`, nobody answered; `left_message`, a message was left. Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1."
         note: {type: string, minLength: 1, maxLength: 2000, description: "What was said or agreed."}
         resubmission_date: {type: string, format: date, description: "The date the customer is to be worked again: after the company's today, at most 2100-12-31. Until then the customer is not on the collection worklist, while this is its last contact."}
     CustomerContact:
@@ -69071,7 +70219,7 @@ components:
       allOf:
         - $ref: "#/components/schemas/AuditFields"
         - type: object
-          required: [legal_entity_id, company_code, company_name, customer_id, customer_number, customer_name, contacted_at, outcome, contacted_by_name]
+          required: [legal_entity_id, company_code, company_name, customer_id, customer_number, customer_name, contacted_at, outcome, outcome_name, contacted_by_name]
           properties:
             legal_entity_id: {type: string, format: uuid, description: "The company whose collector contacted the customer.", readOnly: true}
             company_code: {type: string, description: "The company's code.", readOnly: true}
@@ -69084,8 +70232,9 @@ components:
             outcome:
               type: string
               x-extensible-enum: [reached, not_reached, left_message]
-              description: "`reached`, `not_reached` or `left_message`. Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1."
+              description: "The outcome's code: one of the tenant's contact outcomes when the contact was recorded (T76k), or `reached`, `not_reached` or `left_message` while it configured none. Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1."
               readOnly: true
+            outcome_name: {type: string, description: "The outcome's name as the configuration gave it when the contact was recorded (T76k); for `reached`, `not_reached` and `left_message` recorded while the tenant configured no outcomes: `Reached`, `Not reached`, `Message left`.", readOnly: true}
             note: {type: string, description: "What was said or agreed; absent when not given.", readOnly: true}
             resubmission_date: {type: string, format: date, description: "The date the customer is to be worked again; absent when none was set.", readOnly: true}
             contacted_by_name: {type: string, description: "The name of the collector who recorded the contact (`created_by`), as it is now.", readOnly: true}
@@ -69105,6 +70254,7 @@ components:
           contacted_at: "2026-12-01T09:05:00Z"
           contact_name: Dana Ortiz, accounts payable
           outcome: reached
+          outcome_name: Reached
           note: The invoice is approved for payment in the next run.
           resubmission_date: "2026-12-08"
           contacted_by_name: Ruth Receivables
@@ -69994,7 +71144,7 @@ components:
         - $ref: "#/components/schemas/AuditFields"
         - type: object
           required: [document_number, legal_entity_id, company_code, company_name, customer_id, customer_number, customer_name, quotation_date,
-            valid_until, currency, net_amount, status, items]
+            valid_until, currency, net_amount, status, revision, items]
           properties:
             document_number: {type: string, description: "The document number, from the company's `quotation` number range.", readOnly: true}
             legal_entity_id: {type: string, format: uuid, description: "The company that made the quotation.", readOnly: true}
@@ -70012,10 +71162,11 @@ components:
               x-extensible-enum: [open, accepted, rejected]
               description: "`open`: made, the customer has not answered; `accepted` or `rejected`: the customer's answer, recorded once (`:accept`, `:decline`). Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1."
               readOnly: true
+            revision: {type: integer, format: int32, minimum: 1, description: "The quotation's revision: 1 as made, then the number of its latest revision (`changeQuotation`, T78a2; `listQuotationRevisions`). Not its `version`, which also moves with the customer's answer.", readOnly: true}
             items:
               type: array
               items: {$ref: "#/components/schemas/SalesItem"}
-              description: "The items, by item number."
+              description: "The items as they stand, by item number: an item a revision removed is not among them, and its revision keeps what it was (`listQuotationRevisions`)."
               readOnly: true
       examples:
         - id: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d71"
@@ -70036,6 +71187,7 @@ components:
           currency: CAD
           net_amount: {amount: "1500.00", currency: CAD}
           status: open
+          revision: 1
           items:
             - item_no: 1
               item_key: BRACKET-M8
@@ -70060,12 +71212,126 @@ components:
           items: {$ref: "#/components/schemas/Quotation"}
           description: The quotations on this page.
         next_page_token: {type: string, maxLength: 2048, description: "Opaque cursor for the next page; absent on the last page."}
+    QuotationChangeRequest:
+      type: object
+      description: "What a revision of a quotation changes (`changeQuotation`, T78a2): items' quantities, items added and removed, and the validity; what is absent stays."
+      additionalProperties: false
+      properties:
+        reason: {type: string, minLength: 1, maxLength: 500, description: "Why the quotation is revised; kept with the revision."}
+        valid_until: {type: string, format: date, description: "The last day the customer may accept the quotation, on the company's date; not before today (422 `sales.invalid_validity`). Absent: it stays."}
+        items:
+          type: array
+          minItems: 1
+          maxItems: 999
+          items: {$ref: "#/components/schemas/QuotationItemChange"}
+          description: "The items whose quantity changes, each named by its number, once."
+        new_items:
+          type: array
+          minItems: 1
+          maxItems: 999
+          items: {$ref: "#/components/schemas/SalesItemCreate"}
+          description: "The items added, each checked and priced as a new quotation's item is (`createQuotation`), on the quotation's date, and numbered in this order after the quotation's highest item, removed ones included; refusals name `new_items[i]`. A quotation numbers at most 999 items (422 `sales.too_many_items`)."
+        removed_items:
+          type: array
+          minItems: 1
+          maxItems: 999
+          uniqueItems: true
+          items: {type: integer, format: int32, minimum: 1}
+          description: "The items removed, by number: each an item of the quotation (422 `sales.unknown_quotation_item` naming `removed_items[i]`) not also in `items` (422 `sales.item_repeated`). A removed item leaves the quotation's items and its net value; the revision keeps what it was. The quotation keeps at least one item (422 `sales.items_required`: decline it instead)."
+    QuotationItemChange:
+      type: object
+      description: "A change of one item of a quotation: its new quantity."
+      required: [item_no, quantity]
+      additionalProperties: false
+      properties:
+        item_no: {type: integer, format: int32, minimum: 1, description: "The quotation's item that changes."}
+        quantity: {$ref: "#/components/schemas/Quantity", description: "The new quantity, more than zero, in the item's own unit. An item of a material keeps its material, whatever its status since, and its new quantity converts to the material's base unit exactly (422 `sales.invalid_material_quantity` naming `items[i].quantity.unit`)."}
+    QuotationRevision:
+      type: object
+      description: "A revision of a quotation (ADR-0067, As built T78a2), as it was made: never altered."
+      required: [id, revision, quotation_id, version, net_amount_before, net_amount_after, valid_until_before, valid_until_after, items, created_at, created_by, created_by_name]
+      properties:
+        id: {type: string, format: uuid, description: "The revision's id.", readOnly: true}
+        revision: {type: integer, format: int32, minimum: 2, description: "The revision's number within the quotation, from 2: the quotation as made is revision 1.", readOnly: true}
+        quotation_id: {type: string, format: uuid, description: "The quotation revised.", readOnly: true}
+        version: {type: integer, format: int32, description: "The quotation's version after the revision.", readOnly: true}
+        reason: {type: string, description: "Why the quotation was revised; absent when none was given.", readOnly: true}
+        net_amount_before: {$ref: "#/components/schemas/Money", description: "The quotation's net value before the revision."}
+        net_amount_after: {$ref: "#/components/schemas/Money", description: "The quotation's net value after it."}
+        valid_until_before: {type: string, format: date, description: "The last day the customer could accept it before the revision.", readOnly: true}
+        valid_until_after: {type: string, format: date, description: "The last day the customer may accept it after the revision.", readOnly: true}
+        items:
+          type: array
+          items: {$ref: "#/components/schemas/QuotationRevisionItem"}
+          description: "The items the revision changed, added or removed, by item number; none when it changed the validity alone."
+          readOnly: true
+        created_at: {type: string, format: date-time, description: "When the revision was made.", readOnly: true}
+        created_by: {type: string, format: uuid, description: "Who made it (`GET /v1/principals/{id}`).", readOnly: true}
+        created_by_name: {type: string, description: "The name of who made it, as it was when they made it.", readOnly: true}
+      examples:
+        - id: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d93"
+          revision: 2
+          quotation_id: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d71"
+          version: 2
+          reason: The customer asks for 150 brackets and a week more to decide.
+          net_amount_before: {amount: "1500.00", currency: CAD}
+          net_amount_after: {amount: "1875.00", currency: CAD}
+          valid_until_before: "2026-12-18"
+          valid_until_after: "2026-12-25"
+          items:
+            - item_no: 1
+              description: Machined bracket M8
+              item_key: BRACKET-M8
+              change: changed
+              quantity_before: {value: "120", unit: EA}
+              quantity_after: {value: "150", unit: EA}
+              unit_price_before: {amount: "12.50", currency: CAD}
+              unit_price_after: {amount: "12.50", currency: CAD}
+              price_unit_before: 1
+              price_unit_after: 1
+              net_amount_before: {amount: "1500.00", currency: CAD}
+              net_amount_after: {amount: "1875.00", currency: CAD}
+          created_at: "2026-11-19T11:00:00Z"
+          created_by: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d08"
+          created_by_name: Sally Sales
+    QuotationRevisionItem:
+      type: object
+      description: "An item a revision changed, with what it names (its description, item key and material, so that a removed item, which the quotation no longer lists, is known) and its quantity, unit price, price unit and net value before and after. An item added had nothing before it (a quantity and a net value of zero), a removed one has nothing after it."
+      required: [item_no, description, change, quantity_before, quantity_after, unit_price_before, unit_price_after, price_unit_before, price_unit_after, net_amount_before, net_amount_after]
+      properties:
+        item_no: {type: integer, format: int32, minimum: 1, description: "The quotation's item.", readOnly: true}
+        description: {type: string, description: "What the item sells, as it described it.", readOnly: true}
+        item_key: {type: string, description: "Its item key; absent when it has none.", readOnly: true}
+        material_id: {type: string, format: uuid, description: "The material it sells (`GET /v1/materials/{id}`); absent for an item without one.", readOnly: true}
+        change:
+          type: string
+          x-extensible-enum: [changed, added, removed]
+          description: "What the revision did to the item: `changed` its quantity (and so perhaps its price), `added` it or `removed` it. Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1."
+          readOnly: true
+        quantity_before: {$ref: "#/components/schemas/Quantity", description: "Its quantity before."}
+        quantity_after: {$ref: "#/components/schemas/Quantity", description: "Its quantity after."}
+        unit_price_before: {$ref: "#/components/schemas/Money", description: "Its unit price before."}
+        unit_price_after: {$ref: "#/components/schemas/Money", description: "Its unit price after."}
+        price_unit_before: {type: integer, format: int32, minimum: 1, description: "Its price unit before.", readOnly: true}
+        price_unit_after: {type: integer, format: int32, minimum: 1, description: "Its price unit after.", readOnly: true}
+        net_amount_before: {$ref: "#/components/schemas/Money", description: "Its net value before."}
+        net_amount_after: {$ref: "#/components/schemas/Money", description: "Its net value after."}
+    QuotationRevisionPage:
+      type: object
+      description: One page of a quotation's revisions.
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: {$ref: "#/components/schemas/QuotationRevision"}
+          description: The revisions on this page.
+        next_page_token: {type: string, maxLength: 2048, description: "Opaque cursor for the next page; absent on the last page."}
     SalesOrderCreate:
       type: object
       description: "Create a sales order: from an accepted quotation (`quotation_id` alone, with `payment_term_code` if wanted), or directly (`legal_entity_id`, `customer_id`, `currency` and `items`). It is created `draft`, dated the company's date today."
       additionalProperties: false
       properties:
-        quotation_id: {type: string, format: uuid, description: "The accepted quotation the order is created from: its company, customer, currency and items are copied. Absent: the order is created directly."}
+        quotation_id: {type: string, format: uuid, description: "The accepted quotation the order is created from: its company, customer, currency and items are copied, the items as they stand after its last revision (`changeQuotation`), numbered from 1 in their order. Absent: the order is created directly."}
         legal_entity_id: {type: string, format: uuid, description: "The company that takes the order: a legal entity the caller may act in. Required without `quotation_id`, refused with it."}
         customer_id: {type: string, format: uuid, description: "The customer: an active business partner with the customer role and data in the company. Required without `quotation_id`, refused with it."}
         currency: {type: string, pattern: "^[A-Z]{3}$", description: "The order's currency (ISO 4217), every item's. Required without `quotation_id`, refused with it."}
@@ -70106,10 +71372,23 @@ components:
             billed_quantity: {$ref: "#/components/schemas/Quantity", description: "The quantity billed so far by the order's billing documents (`createBillingDocument`), in the item's unit; at most `delivered_quantity`."}
             returned_quantity: {$ref: "#/components/schemas/Quantity", description: "The quantity the returns orders for the order's billing documents take (`createReturnsOrder`), drafts included, in the item's unit; at most `billed_quantity`."}
             removed_in_change: {type: integer, format: int32, minimum: 1, description: "The change that removed the item (`changeSalesOrder`, T78e; `listSalesOrderChanges`): it keeps its values, is not in the order's net value and is not delivered or billed. Absent while the item stands.", readOnly: true}
-            rejected_in_change: {type: integer, format: int32, minimum: 1, description: "The change that rejected the item's undelivered rest (`changeSalesOrder`'s `rejected_items`, T78f; `listSalesOrderChanges`, which keeps its quantity and net value before): its `quantity` is then what was delivered of it, its `net_amount` the value of that, and it changes no more. Absent while nothing of it is rejected.", readOnly: true}
+            rejected_in_change: {type: integer, format: int32, minimum: 1, description: "The change that rejected the item's undelivered rest (`changeSalesOrder`'s `rejected_items`, T78f; `listSalesOrderChanges`, which keeps its quantity and net value before): its `quantity` is then what was delivered of it, its `net_amount` the value of that, and it changes no more while the rejection stands. Kept when the rejection is withdrawn (`rejection_withdrawn_in_change`, T78g): the item then has its quantity and net value of before again. Absent while nothing of it is rejected.", readOnly: true}
             rejected_quantity: {$ref: "#/components/schemas/Quantity", description: "The undelivered rest the rejection took off the item (T78f), in its unit: what was ordered is `quantity` and this together. Absent while nothing of it is rejected."}
             rejection_reason_code: {type: string, description: "The code of the reason its rest was rejected for (T78f), one of the configuration's `sales.rejection_reasons`. Absent while nothing of it is rejected.", readOnly: true}
             rejection_reason: {type: string, description: "That reason's description as the configuration gave it when the rest was rejected. Absent while nothing of it is rejected.", readOnly: true}
+            rejection_withdrawn_in_change: {type: integer, format: int32, minimum: 1, description: "The change that withdrew the rejection of the item's rest (`withdrawSalesOrderItemRejection`, T78g; `listSalesOrderChanges`): the item took back the quantity and the net value it had before the rejection, which stays shown (`rejected_in_change` and the fields beside it) as it was made, and it is changed as any other item since. Absent while no rejection of it is withdrawn.", readOnly: true}
+            rejection_withdrawn_by: {type: string, format: uuid, description: "Who withdrew the rejection (`GET /v1/principals/{id}`), as `created_by` names one; absent with `rejection_withdrawn_in_change`.", readOnly: true}
+            rejection_withdrawn_by_name: {type: string, description: "The name of who withdrew the rejection, as it was when they withdrew it; absent with `rejection_withdrawn_in_change`.", readOnly: true}
+            rejection_withdrawn_at: {type: string, format: date-time, description: "When the rejection was withdrawn; absent with `rejection_withdrawn_in_change`.", readOnly: true}
+            rejection_withdrawal_reason: {type: string, description: "Why the rejection was withdrawn, as given; absent with `rejection_withdrawn_in_change`.", readOnly: true}
+    SalesOrderRejectionWithdrawal:
+      type: object
+      description: "The item of a sales order whose rejection is withdrawn (`withdrawSalesOrderItemRejection`, T78g), and why."
+      additionalProperties: false
+      required: [item_no, reason]
+      properties:
+        item_no: {type: integer, format: int32, minimum: 1, description: "The order's item whose undelivered rest is rejected (`rejected_in_change`)."}
+        reason: {type: string, minLength: 1, maxLength: 500, description: "Why the rejection is withdrawn; kept with the change and on the item (`rejection_withdrawal_reason`). Not white space alone (422 `request.validation_failed`)."}
     SalesOrderChangeRequest:
       type: object
       description: "What a change of a sales order changes (`changeSalesOrder`): items' quantities and unit prices, the requested delivery date, and from T78e items added and removed and the payment term; what is absent stays."
@@ -70224,8 +71503,8 @@ components:
         item_no: {type: integer, format: int32, minimum: 1, description: "The order's item.", readOnly: true}
         change:
           type: string
-          x-extensible-enum: [changed, added, removed, rejected]
-          description: "What the change did to the item: `changed` its quantity or price, `added` it or `removed` it (T78e), or `rejected` its undelivered rest (T78f: its quantity after is what was delivered, its net value after the value of that). Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1."
+          x-extensible-enum: [changed, added, removed, rejected, rejection_withdrawn]
+          description: "What the change did to the item: `changed` its quantity or price, `added` it or `removed` it (T78e), `rejected` its undelivered rest (T78f: its quantity after is what was delivered, its net value after the value of that), or `rejection_withdrawn`: withdrew that rejection (T78g, `withdrawSalesOrderItemRejection`: its quantity and net value after are the rejection's before). Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1."
           readOnly: true
         quantity_before: {$ref: "#/components/schemas/Quantity", description: "Its quantity before."}
         quantity_after: {$ref: "#/components/schemas/Quantity", description: "Its quantity after."}
@@ -70367,7 +71646,7 @@ components:
               description: "The items, by item number."
               readOnly: true
             capture: {$ref: "#/components/schemas/SalesOrderCaptured"}
-            complete: {type: boolean, description: "Whether the order is complete (T78f; SAP's overall status completed, from memory): `confirmed`, and each item that stands (not removed) delivered as far as it is ordered, its undelivered rest rejected (`rejected_in_change`) or none; nothing more is delivered of it then, and what is left to bill is what is delivered and not yet billed. False for a draft and a cancelled order.", readOnly: true}
+            complete: {type: boolean, description: "Whether the order is complete (T78f; SAP's overall status completed, from memory): `confirmed`, and each item that stands (not removed) delivered as far as it is ordered, its undelivered rest rejected (`rejected_in_change`, the rejection not withdrawn: `rejection_withdrawn_in_change`) or none; nothing more is delivered of it then, and what is left to bill is what is delivered and not yet billed. False for a draft and a cancelled order.", readOnly: true}
       examples:
         - id: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d81"
           version: 1
@@ -74371,6 +75650,125 @@ components:
                 - {bucket: overdue, days_from: 1, days_to: 30, item_count: 2, amount: {amount: "1680.00", currency: CAD}}
                 - {bucket: overdue, days_from: 31, item_count: 0, amount: {amount: "0.00", currency: CAD}}
                 - {bucket: no_due_date, item_count: 0, amount: {amount: "0.00", currency: CAD}}
+    CustomerAccountStatement:
+      type: object
+      description: "A customer's account statement in a company over a period (T75p): its balances per document currency and one page of the period's lines."
+      required: [legal_entity_id, company_code, company_name, customer_id, customer_number, customer_name, from, to, currency, balances, items]
+      properties:
+        legal_entity_id: {type: string, format: uuid, description: "The company.", readOnly: true}
+        company_code: {type: string, description: "The company's code.", readOnly: true}
+        company_name: {type: string, description: "The company's name, as it is now.", readOnly: true}
+        customer_id: {type: string, format: uuid, description: "The customer (business partner id).", readOnly: true}
+        customer_number: {type: string, description: "The customer's number.", readOnly: true}
+        customer_name: {type: string, description: "The customer's name, as it is now; masked for a customer whose personal data is blocked, unless the caller may read it.", readOnly: true}
+        from: {type: string, format: date, description: "The period's first posting date.", readOnly: true}
+        to: {type: string, format: date, description: "The period's last posting date.", readOnly: true}
+        currency: {type: string, pattern: "^[A-Z]{3}$", description: "The company's local currency (ISO 4217), every `_lc` amount's.", readOnly: true}
+        balances:
+          type: array
+          items: {$ref: "#/components/schemas/CustomerAccountStatementBalance"}
+          description: "The period's balances per document currency, by currency code: every currency with an opening or closing balance or a line in the period; the same on every page. Empty for a customer without items in the company by `to`."
+          readOnly: true
+        items:
+          type: array
+          items: {$ref: "#/components/schemas/CustomerAccountStatementLine"}
+          description: "The period's lines on this page, by posting date, journal entry and line."
+          readOnly: true
+        next_page_token: {type: string, maxLength: 2048, description: "Opaque cursor for the next page; absent on the last page."}
+      examples:
+        - legal_entity_id: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d01"
+          company_code: "3000"
+          company_name: Maple Industries Canada
+          customer_id: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d42"
+          customer_number: BP100042
+          customer_name: Northwind Traders
+          from: "2026-12-01"
+          to: "2026-12-31"
+          currency: CAD
+          balances:
+            - currency: CAD
+              opening: {amount: "100.00", currency: CAD}
+              opening_lc: {amount: "100.00", currency: CAD}
+              debits: {amount: "1595.05", currency: CAD}
+              debits_lc: {amount: "1595.05", currency: CAD}
+              credits: {amount: "-1595.05", currency: CAD}
+              credits_lc: {amount: "-1595.05", currency: CAD}
+              closing: {amount: "100.00", currency: CAD}
+              closing_lc: {amount: "100.00", currency: CAD}
+              line_count: 2
+          items:
+            - kind: item
+              posting_date: "2026-12-02"
+              document_date: "2026-12-02"
+              document_type: DR
+              fiscal_year: 2026
+              journal_entry_id: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5e10"
+              journal_entry_number: "100000"
+              line_no: 1
+              amount: {amount: "1595.05", currency: CAD}
+              amount_lc: {amount: "1595.05", currency: CAD}
+              open: false
+              cleared_on: "2026-12-04"
+              clearing_journal_entry_year: 2026
+              clearing_journal_entry_id: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5e11"
+              clearing_journal_entry_number: "100001"
+            - kind: item
+              posting_date: "2026-12-04"
+              document_date: "2026-12-04"
+              document_type: DZ
+              fiscal_year: 2026
+              journal_entry_id: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5e11"
+              journal_entry_number: "100001"
+              line_no: 2
+              amount: {amount: "-1595.05", currency: CAD}
+              amount_lc: {amount: "-1595.05", currency: CAD}
+              open: false
+              cleared_on: "2026-12-04"
+              clearing_journal_entry_year: 2026
+              clearing_journal_entry_id: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5e11"
+              clearing_journal_entry_number: "100001"
+    CustomerAccountStatementBalance:
+      type: object
+      description: "A customer's balances in one document currency over a statement's period, each beside its figure in the company's currency: the opening balance plus the debits and the credits is the closing balance, in each."
+      required: [currency, opening, opening_lc, debits, debits_lc, credits, credits_lc, closing, closing_lc, line_count]
+      properties:
+        currency: {type: string, pattern: "^[A-Z]{3}$", description: "The document currency (ISO 4217).", readOnly: true}
+        opening: {$ref: "#/components/schemas/Money", description: "The items open on the day before the period, in the currency; what the customer owes positive.", readOnly: true}
+        opening_lc: {$ref: "#/components/schemas/Money", description: "The same items in the company's currency, as booked.", readOnly: true}
+        debits: {$ref: "#/components/schemas/Money", description: "The period's lines in the currency that add to what the customer owes.", readOnly: true}
+        debits_lc: {$ref: "#/components/schemas/Money", description: "The debits' lines in the company's currency, as booked.", readOnly: true}
+        credits: {$ref: "#/components/schemas/Money", description: "The period's lines in the currency that reduce it, negative.", readOnly: true}
+        credits_lc: {$ref: "#/components/schemas/Money", description: "The credits' lines in the company's currency, as booked.", readOnly: true}
+        closing: {$ref: "#/components/schemas/Money", description: "The items open on the period's last day, in the currency.", readOnly: true}
+        closing_lc: {$ref: "#/components/schemas/Money", description: "The same items in the company's currency, as booked.", readOnly: true}
+        line_count: {type: integer, format: int64, description: "How many of the period's lines are in the currency.", readOnly: true}
+    CustomerAccountStatementLine:
+      type: object
+      description: "A line of a customer's account statement: a customer line posted in the period (`item`), or what a clearing in the period settled of the customer's items in this currency against items in another (`clearing`)."
+      required: [kind, posting_date, document_type, fiscal_year, journal_entry_id, journal_entry_number, amount, amount_lc, open]
+      properties:
+        kind:
+          type: string
+          x-extensible-enum: [item, clearing]
+          description: "`item`, a customer line posted in the period; `clearing`, what a clearing dated in the period settled of the customer's items in the line's currency against items in another currency, negated. Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1."
+          readOnly: true
+        posting_date: {type: string, format: date, description: "The line's posting date; a clearing's, its clearing date.", readOnly: true}
+        document_date: {type: string, format: date, description: "The document date of the line's journal entry; absent on a clearing's line.", readOnly: true}
+        document_type: {type: string, description: "The document type of the line's journal entry (`DR` an invoice, `DG` a credit memo, `DZ` a payment, …), or of the clearing's.", readOnly: true}
+        fiscal_year: {type: integer, format: int32, minimum: 1900, maximum: 2999, description: "The fiscal year of the line's journal entry, or of the clearing's.", readOnly: true}
+        journal_entry_id: {type: string, format: uuid, description: "The line's journal entry, or the clearing's.", readOnly: true}
+        journal_entry_number: {type: string, description: "That journal entry's document number.", readOnly: true}
+        line_no: {type: integer, format: int32, minimum: 1, description: "The line's number in its journal entry; absent on a clearing's line.", readOnly: true}
+        reference: {type: string, description: "The external reference of the line's journal entry, when it has one.", readOnly: true}
+        special_gl: {type: string, description: "The line's special G/L indicator (ADR-0037), absent on ordinary lines.", readOnly: true}
+        amount: {$ref: "#/components/schemas/Money", description: "The amount in the document currency, what the customer owes positive.", readOnly: true}
+        amount_lc: {$ref: "#/components/schemas/Money", description: "The amount in the company's currency, as booked.", readOnly: true}
+        open: {type: boolean, description: "Whether the line is still open on the period's last day; always false on a clearing's line.", readOnly: true}
+        net_due_date: {type: string, format: date, description: "When the line is due, given while it is open on the period's last day: by the payment terms it was posted with, else its document date.", readOnly: true}
+        cleared_on: {type: string, format: date, description: "The date of the clearing that closed the line by the period's last day; absent while open, on a line a reversal closed without a clearing, and on a clearing's line.", readOnly: true}
+        clearing_journal_entry_year: {type: integer, format: int32, minimum: 1900, maximum: 2999, description: "The fiscal year of that clearing's journal entry.", readOnly: true}
+        clearing_journal_entry_id: {type: string, format: uuid, description: "That clearing's journal entry: the payment, the memo or the reversal it was cleared with.", readOnly: true}
+        clearing_journal_entry_number: {type: string, description: "That journal entry's document number.", readOnly: true}
     ControlCreate:
       type: object
       description: "Record a control in the control library. It is created `active`."
@@ -74836,7 +76234,7 @@ components:
           x-extensible-enum: [active, retired]
           readOnly: true
     Risk:
-      description: "A risk of the tenant's risk register (grc, ADR-0078 §10-§12), with its latest rating and the controls that mitigate it."
+      description: "A risk of the tenant's risk register (grc, ADR-0078 §10-§12, §15), with its latest inherent rating (before its controls), its latest residual rating (after them) once it has one, and the controls that mitigate it. `likelihood`, `impact`, `score`, `rated_at` and `rated_by` kept their names when the residual rating was added (T98f): they are the inherent rating's."
       allOf:
         - $ref: "#/components/schemas/AuditFields"
         - type: object
@@ -74846,12 +76244,18 @@ components:
             category: {type: string, description: "The category of the risk, in the tenant's own words."}
             owner_id: {type: string, format: uuid, description: "The person who owns the risk (`GET /v1/principals/{id}`)."}
             owner_name: {type: string, description: "The owner's name, as it is now.", readOnly: true}
-            likelihood: {type: integer, format: int32, description: "The likelihood of the latest rating, from 1 to 5.", readOnly: true}
-            impact: {type: integer, format: int32, description: "The impact of the latest rating, from 1 to 5.", readOnly: true}
-            score: {type: integer, format: int32, description: "The likelihood times the impact of the latest rating, from 1 to 25; the register is listed by it.", readOnly: true}
-            rated_at: {type: string, format: date-time, description: "When the latest rating was recorded (UTC).", readOnly: true}
-            rated_by: {type: string, format: uuid, description: "The person who recorded the latest rating (`GET /v1/principals/{id}`).", readOnly: true}
+            likelihood: {type: integer, format: int32, description: "The inherent likelihood (before the controls): the latest inherent rating's, from 1 to 5.", readOnly: true}
+            impact: {type: integer, format: int32, description: "The inherent impact: the latest inherent rating's, from 1 to 5.", readOnly: true}
+            score: {type: integer, format: int32, description: "The inherent score: the likelihood times the impact of the latest inherent rating, from 1 to 25; the register is listed by it unless `order_by` says otherwise.", readOnly: true}
+            rated_at: {type: string, format: date-time, description: "When the latest inherent rating was recorded (UTC).", readOnly: true}
+            rated_by: {type: string, format: uuid, description: "The person who recorded the latest inherent rating (`GET /v1/principals/{id}`).", readOnly: true}
             rated_by_name: {type: string, description: "The rater's name, as it is now.", readOnly: true}
+            residual_likelihood: {type: integer, format: int32, description: "The residual likelihood (after the controls): the latest residual rating's, from 1 to 5, never above `likelihood`; absent until the risk is rated residually.", readOnly: true}
+            residual_impact: {type: integer, format: int32, description: "The residual impact: the latest residual rating's, from 1 to 5, never above `impact`; absent until the risk is rated residually.", readOnly: true}
+            residual_score: {type: integer, format: int32, description: "The residual score: the residual likelihood times the residual impact, from 1 to 25; absent until the risk is rated residually.", readOnly: true}
+            residual_rated_at: {type: string, format: date-time, description: "When the latest residual rating was recorded (UTC); absent until the risk is rated residually.", readOnly: true}
+            residual_rated_by: {type: string, format: uuid, description: "The person who recorded the latest residual rating (`GET /v1/principals/{id}`); absent until the risk is rated residually.", readOnly: true}
+            residual_rated_by_name: {type: string, description: "That person's name, as it is now; absent until the risk is rated residually.", readOnly: true}
             controls:
               type: array
               items: {$ref: "#/components/schemas/RiskControl"}
@@ -74882,6 +76286,12 @@ components:
           rated_at: "2026-11-26T09:12:40Z"
           rated_by: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d08"
           rated_by_name: Carla Controller
+          residual_likelihood: 1
+          residual_impact: 2
+          residual_score: 2
+          residual_rated_at: "2026-11-26T09:15:02Z"
+          residual_rated_by: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d08"
+          residual_rated_by_name: Carla Controller
           controls:
             - control_id: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5e01"
               code: PAY-01
@@ -74899,22 +76309,35 @@ components:
         next_page_token: {type: string, maxLength: 2048, description: "Opaque cursor for the next page; absent on the last page."}
     RiskRatingCreate:
       type: object
-      description: "Rate a risk again. The rater is the caller."
+      description: "Rate a risk again, before its controls or after them. The rater is the caller."
       required: [likelihood, impact]
       additionalProperties: false
       properties:
+        kind:
+          type: string
+          default: inherent
+          description: "Which rating it is: `inherent`, the risk before its controls (the default), or `residual`, the risk after them, never above the inherent rating in likelihood or impact. Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1."
+          x-extensible-enum: [inherent, residual]
         likelihood: {type: integer, format: int32, minimum: 1, maximum: 5, description: "How likely the risk is to occur now, from 1 (least) to 5 (most)."}
         impact: {type: integer, format: int32, minimum: 1, maximum: 5, description: "How much it would weigh now if it occurred, from 1 (least) to 5 (most)."}
       examples:
         - likelihood: 1
           impact: 4
+        - kind: residual
+          likelihood: 1
+          impact: 2
     RiskRating:
       type: object
-      description: "A rating of a risk (grc, ADR-0078 §11). It is never changed."
-      required: [id, risk_id, likelihood, impact, score, rated_by, rated_by_name, rated_at]
+      description: "A rating of a risk (grc, ADR-0078 §11, §15). It is never changed."
+      required: [id, risk_id, kind, likelihood, impact, score, rated_by, rated_by_name, rated_at]
       properties:
         id: {type: string, format: uuid, description: "Identifier (UUIDv7).", readOnly: true}
         risk_id: {type: string, format: uuid, description: "The risk rated (`GET /v1/risks/{id}`).", readOnly: true}
+        kind:
+          type: string
+          description: "`inherent` (before the risk's controls) or `residual` (after them); every rating recorded before residual ratings existed is `inherent`. Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1."
+          x-extensible-enum: [inherent, residual]
+          readOnly: true
         likelihood: {type: integer, format: int32, description: "The likelihood, from 1 to 5.", readOnly: true}
         impact: {type: integer, format: int32, description: "The impact, from 1 to 5.", readOnly: true}
         score: {type: integer, format: int32, description: "The likelihood times the impact.", readOnly: true}
@@ -74924,6 +76347,7 @@ components:
       examples:
         - id: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5f02"
           risk_id: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5f01"
+          kind: inherent
           likelihood: 1
           impact: 4
           score: 4
@@ -81847,6 +83271,14 @@ components:
         - kind: above
           value: "50000.00"
           currency: CAD
+    MetricWatcherSnooze:
+      type: object
+      description: "Until when a watcher is snoozed (T96c)."
+      required: [until]
+      properties:
+        until: {type: string, format: date-time, description: "The instant the snooze ends, after now; from then on the watcher is evaluated again."}
+      examples:
+        - until: "2026-12-07T08:00:00Z"
     MetricWatcherCreate:
       type: object
       description: "Set a metric watcher. It is created `active`."
@@ -81895,9 +83327,10 @@ components:
             condition: {$ref: "#/components/schemas/MetricWatcherCondition"}
             status:
               type: string
-              description: "`active`; `removed` for good (`removeMetricWatcher`); `failed` when its metric left the model (`failure_code`). Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1."
-              x-extensible-enum: [active, removed, failed]
+              description: "`active`; `paused` until resumed (`pauseMetricWatcher`, `resumeMetricWatcher`, T96c); `removed` for good (`removeMetricWatcher`); `failed` when its metric left the model (`failure_code`). Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1."
+              x-extensible-enum: [active, paused, removed, failed]
               readOnly: true
+            snoozed_until: {type: string, format: date-time, description: "The instant an active watcher is snoozed until (`snoozeMetricWatcher`, T96c): until then it raises no alert. Absent when no snooze holds it now, a snooze that has ended included.", readOnly: true}
             failure_code: {type: string, description: "A failed watcher's reason, a problem code: `analytics.watcher_metric_removed`.", readOnly: true}
             failure_detail: {type: string, description: "A failed watcher's reason in words.", readOnly: true}
       examples:
@@ -81991,7 +83424,7 @@ components:
     MetricWatcherEvaluation:
       type: object
       description: "An evaluation of a watcher (ADR-0077 §2): the watcher after it, the period judged, each series' figure and the alert of the period."
-      required: [watcher, series, raised]
+      required: [watcher, series, raised, held]
       properties:
         watcher: {$ref: "#/components/schemas/MetricWatcher"}
         fiscal_year: {type: integer, format: int32, description: "The fiscal year of the period judged; absent when the answer had no figure or the watcher failed."}
@@ -82001,7 +83434,8 @@ components:
           items: {$ref: "#/components/schemas/MetricWatcherSeries"}
           description: "Each company and currency with a figure in the period judged, by company and currency."
         alert: {$ref: "#/components/schemas/MetricAlert"}
-        raised: {type: boolean, description: "Whether this evaluation raised `alert`; false when it was raised before in the period, or none holds."}
+        raised: {type: boolean, description: "Whether this evaluation raised `alert`; false when it was raised before in the period, none holds, or the watcher is held."}
+        held: {type: boolean, description: "Whether the watcher is paused or snoozed now (T96c): its series are judged, and nothing is raised."}
     AnalyticsModel:
       type: object
       description: A configuration version's governed semantic model.

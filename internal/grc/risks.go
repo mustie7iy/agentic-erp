@@ -24,8 +24,29 @@ const (
 	Closed = "closed"
 )
 
-// Risk is a row of grc.risk with its latest rating's rater and time and
-// the controls that mitigate it now (ADR-0078 §10-§12).
+// The kinds of a rating (ADR-0078 §15): a risk before its controls and
+// after them.
+const (
+	Inherent = "inherent"
+	Residual = "residual"
+)
+
+var kinds = []string{Inherent, Residual}
+
+func init() {
+	// A residual rating above the inherent one, or an inherent one below
+	// the residual (ADR-0078 §15): the risk's row holds the two, so the
+	// rule is the database's whichever rating moved.
+	problem.RegisterConstraint("risk_residual_within_inherent", func() *problem.Problem {
+		return problem.Unprocessable("grc.residual_above_inherent",
+			"Controls lower a risk and never raise it: the residual likelihood and impact are not above the inherent ones.")
+	})
+}
+
+// Risk is a row of grc.risk with its latest inherent rating's rater and
+// time, its residual rating and the controls that mitigate it now
+// (ADR-0078 §10-§12, §15). Likelihood, Impact and Score are the inherent
+// rating's: they kept their names when the residual rating was added.
 type Risk struct {
 	ID         uuid.UUID
 	Title      string
@@ -36,7 +57,10 @@ type Risk struct {
 	Score      int16
 	RatedAt    time.Time
 	RatedBy    uuid.UUID
-	Status     string
+	// Residual is the latest residual rating's; nil until the risk is
+	// rated residually.
+	Residual *ResidualRating
+	Status   string
 	// CloseReason, ClosedAt and ClosedBy are set once the risk is closed.
 	CloseReason *string
 	ClosedAt    *time.Time
@@ -59,6 +83,16 @@ type RiskControl struct {
 	Status    string
 }
 
+// ResidualRating is a risk's rating after its controls: never above the
+// inherent rating in likelihood or impact.
+type ResidualRating struct {
+	Likelihood int16
+	Impact     int16
+	Score      int16
+	RatedAt    time.Time
+	RatedBy    uuid.UUID
+}
+
 // ids are the ids of the controls, in their order.
 func ids(controls []RiskControl) []uuid.UUID {
 	out := make([]uuid.UUID, len(controls))
@@ -72,6 +106,7 @@ func ids(controls []RiskControl) []uuid.UUID {
 type Rating struct {
 	ID         uuid.UUID
 	RiskID     uuid.UUID
+	Kind       string
 	Likelihood int16
 	Impact     int16
 	RatedBy    uuid.UUID
@@ -81,20 +116,46 @@ type Rating struct {
 // Score is the rating's likelihood times its impact.
 func (r Rating) Score() int16 { return r.Likelihood * r.Impact }
 
-// riskSelect reads risks under the alias r, each with its latest rating's
-// time and rater (risk_rating_latest reads it first).
-const riskSelect = `SELECT r.id, r.title, r.category, r.owner_id, r.likelihood, r.impact, r.score, rt.created_at, rt.rated_by, r.status,
+// riskSelect reads risks under the alias r, each with its latest
+// inherent rating's time and rater, which every risk has (it is recorded
+// with one), and its latest residual rating's, which it may not have
+// (risk_rating_latest_of_kind reads each first).
+const riskSelect = `SELECT r.id, r.title, r.category, r.owner_id, r.likelihood, r.impact, r.score, rt.created_at, rt.rated_by,
+		r.residual_likelihood, r.residual_impact, rs.created_at, rs.rated_by, r.status,
 		r.close_reason, r.closed_at, r.closed_by, r.version, r.created_at, r.created_by, r.updated_at, r.updated_by
 	FROM grc.risk r CROSS JOIN LATERAL (
-		SELECT x.created_at, x.rated_by FROM grc.risk_rating x WHERE x.tenant_id = r.tenant_id AND x.risk_id = r.id
-		ORDER BY x.id DESC LIMIT 1) rt`
+		SELECT x.created_at, x.rated_by FROM grc.risk_rating x WHERE x.tenant_id = r.tenant_id AND x.risk_id = r.id AND x.kind = 'inherent'
+		ORDER BY x.id DESC LIMIT 1) rt
+	LEFT JOIN LATERAL (
+		SELECT x.created_at, x.rated_by FROM grc.risk_rating x WHERE x.tenant_id = r.tenant_id AND x.risk_id = r.id AND x.kind = 'residual'
+		ORDER BY x.id DESC LIMIT 1) rs ON true`
 
 func scanRisk(row pgx.Row) (Risk, error) {
-	var r Risk
-	err := row.Scan(&r.ID, &r.Title, &r.Category, &r.OwnerID, &r.Likelihood, &r.Impact, &r.Score, &r.RatedAt, &r.RatedBy, &r.Status,
+	var (
+		r                  Risk
+		likelihood, impact *int16
+		ratedAt            *time.Time
+		ratedBy            *uuid.UUID
+	)
+	err := row.Scan(&r.ID, &r.Title, &r.Category, &r.OwnerID, &r.Likelihood, &r.Impact, &r.Score, &r.RatedAt, &r.RatedBy,
+		&likelihood, &impact, &ratedAt, &ratedBy, &r.Status,
 		&r.CloseReason, &r.ClosedAt, &r.ClosedBy, &r.Version, &r.CreatedAt, &r.CreatedBy, &r.UpdatedAt, &r.UpdatedBy)
+	if err != nil {
+		return Risk{}, errs.Wrapf(err, "scan risk")
+	}
 	r.Controls = []RiskControl{}
-	return r, errs.Wrapf(err, "scan risk")
+	// The columns and the rating are written together (Rate), so the
+	// residual columns are set exactly when a residual rating exists. The
+	// database holds the two columns together (risk_residual_rated_check)
+	// but not the rating beside them, so a row written past Rate is refused
+	// here rather than shown with a residual rating no one recorded.
+	if likelihood != nil {
+		if ratedAt == nil || ratedBy == nil {
+			return Risk{}, fmt.Errorf("grc: risk %s: residual likelihood and impact without a residual rating", r.ID)
+		}
+		r.Residual = &ResidualRating{Likelihood: *likelihood, Impact: *impact, Score: *likelihood * *impact, RatedAt: *ratedAt, RatedBy: *ratedBy}
+	}
+	return r, nil
 }
 
 // mitigatedBy gives the risks the controls that mitigate them now, each
@@ -209,11 +270,11 @@ func name(ctx context.Context, tx pgx.Tx, p reqctx.Principal, risk uuid.UUID, co
 	return nil
 }
 
-// rate records a rating of a risk by the caller p.
-func rate(ctx context.Context, tx pgx.Tx, p reqctx.Principal, risk uuid.UUID, likelihood, impact int16) (Rating, error) {
-	r := Rating{ID: uuid.Must(uuid.NewV7()), RiskID: risk, Likelihood: likelihood, Impact: impact, RatedBy: p.ID}
-	if err := tx.QueryRow(ctx, `INSERT INTO grc.risk_rating (tenant_id, id, risk_id, likelihood, impact, rated_by) VALUES ($1, $2, $3, $4, $5, $6)
-		RETURNING created_at`, p.TenantID, r.ID, risk, likelihood, impact, p.ID).Scan(&r.RatedAt); err != nil {
+// rate records a rating of the kind of a risk by the caller p.
+func rate(ctx context.Context, tx pgx.Tx, p reqctx.Principal, risk uuid.UUID, kind string, likelihood, impact int16) (Rating, error) {
+	r := Rating{ID: uuid.Must(uuid.NewV7()), RiskID: risk, Kind: kind, Likelihood: likelihood, Impact: impact, RatedBy: p.ID}
+	if err := tx.QueryRow(ctx, `INSERT INTO grc.risk_rating (tenant_id, id, risk_id, kind, likelihood, impact, rated_by)
+		VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING created_at`, p.TenantID, r.ID, risk, kind, likelihood, impact, p.ID).Scan(&r.RatedAt); err != nil {
 		return Rating{}, fmt.Errorf("grc: rate risk %s: %w", risk, err)
 	}
 	return r, nil
@@ -235,10 +296,16 @@ type riskChange struct {
 func riskChanged(ctx context.Context, r Risk, ch riskChange) error {
 	var rating any
 	if x := ch.rating; x != nil {
-		rating = map[string]any{"rating_id": x.ID, "likelihood": x.Likelihood, "impact": x.Impact, "score": x.Score(), "rated_by": x.RatedBy}
+		rating = map[string]any{"rating_id": x.ID, "kind": x.Kind, "likelihood": x.Likelihood, "impact": x.Impact, "score": x.Score(),
+			"rated_by": x.RatedBy}
+	}
+	var residual [3]any // likelihood, impact and score; null until the risk is rated residually
+	if x := r.Residual; x != nil {
+		residual = [3]any{x.Likelihood, x.Impact, x.Score}
 	}
 	payload := map[string]any{"risk_id": r.ID, "title": r.Title, "category": r.Category, "owner_id": r.OwnerID, "likelihood": r.Likelihood,
-		"impact": r.Impact, "score": r.Score, "control_ids": ids(r.Controls), "status": r.Status, "change": ch.name, "rating": rating, "version": r.Version}
+		"impact": r.Impact, "score": r.Score, "residual_likelihood": residual[0], "residual_impact": residual[1], "residual_score": residual[2],
+		"control_ids": ids(r.Controls), "status": r.Status, "change": ch.name, "rating": rating, "version": r.Version}
 	if err := audit.Record(ctx, "grc.risk."+ch.action, "grc.risk", r.ID, ch.detail,
 		outbox.Event{Context: "grc", Name: "risk_changed", AggregateType: "grc.risk", AggregateID: r.ID, Payload: payload}); err != nil {
 		return fmt.Errorf("grc: record %s of risk %s: %w", ch.action, r.ID, err)

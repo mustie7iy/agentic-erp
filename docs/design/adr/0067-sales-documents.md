@@ -2353,3 +2353,244 @@ the reference (from memory, for the specialist).
   order is refused as its cancellation is, something of it being
   delivered (409 `sales.order_delivered`)
   (`TestRejectedRestOfABlockedOrder`, internal/sales).
+
+### T78g The rejection of an item's rest withdrawn (migration 000550)
+
+`docs/design/plan-breadth-week2.md` §T78b, Later ("withdrawing a
+rejection of an item's rest", the remainder of T78f's decision 10),
+taken in the depth phase (lane unreject, batch 110S). SAP's VA02, where
+an item's reason for rejection is cleared and the item is open again, is
+the reference (from memory, for the specialist).
+
+- `internal/sales/rejection_withdrawal.go` (`WithdrawRejection`,
+  `withdrawable`, `rejectionOf`, `withdrawnItem`, `writeWithdrawn`,
+  `withdrawnDetail`, `rejectionWithdrawn`); `order_change.go`'s
+  `ChangeOrder` is split into `change`, `valued` (the net value and the
+  credit check of an increase) and `keep` (the plant rule, the kept
+  change, the availability check again, the audit and the event), which
+  the withdrawal shares; `quantityChanged` counts a withdrawal as a
+  quantity changed; `rejectionStands` is what "rejected" means to a
+  change, a removal and a rejection (`planItems`, `removeItems`,
+  `toReject`).
+- Migration 000550: `sales.sales_order_item.rejection_withdrawn_in_change`,
+  `rejection_withdrawn_at`, `rejection_withdrawn_by`,
+  `rejection_withdrawn_by_name` and `rejection_withdrawal_reason` with
+  their rules (03-data-model §3.29). Schema tests in
+  `db/sales_item_rejection_withdrawal_test.go`.
+- `POST /v1/sales-orders/{id}:withdrawItemRejection`
+  (`withdrawSalesOrderItemRejection`; `item_no`, a required `reason`;
+  If-Match; `sales.order.write`, the permission a rejection takes): the
+  item named (`sales.unknown_order_item`), not removed
+  (`sales.order_item_removed`), with its rest rejected
+  (`sales.order_item_not_rejected`) and the rejection not withdrawn
+  (`sales.order_item_rejection_withdrawn`), of an order not cancelled
+  (`sales.invalid_status`), takes back the quantity and the net value the
+  rejecting change kept as before; the order's `complete` follows; the
+  change is listed `rejection_withdrawn`; audited as
+  `sales.sales_order.withdraw_item_rejection` with the rejections it
+  withdrew; published as SalesOrderChanged with the net value after,
+  and SalesOrderCreditBlocked when the credit check blocks the order
+  again. The item shows the withdrawal beside the rejection, which stays.
+  A withdrawn item's rest is not rejected again (422
+  `sales.order_item_rejection_withdrawn` naming
+  `rejected_items[i].item_no`).
+- Tests: `TestOrderItemRejectionWithdrawn`,
+  `TestOrderItemRejectionWithdrawalRefused`,
+  `TestRejectionWithdrawalChecksCredit`, `TestWithdrawnItemChangesAsAnyOther`,
+  `TestRejectionWithdrawalConstraint`,
+  `TestOrderItemRejectionWithdrawalFailures` (internal/sales),
+  `TestWithdrawnRejectionChecksTheRestOnly` (internal/shipping),
+  `TestContractFollowsWithdrawnRejection` (internal/revenue),
+  `TestSalesOrderItemRejectionWithdrawalRules`,
+  `TestSalesOrderItemRejectionWithdrawalRevert` (db).
+- Walkthrough step 121 (`step_sales_order_items`, `rejection_withdrawn`):
+  after Ruth's billing, Sally withdraws the anchors' rejection: the item
+  has its 120 at 60.00 again, the order 1380.00 and is no longer
+  complete; the change reads `rejection_withdrawn` 80 > 120, 40.00 >
+  60.00; a second withdrawal is refused.
+- **Decided by default:** (1) the withdrawal is an operation of its own,
+  not a field of `changeSalesOrder`: one item, a required reason, its own
+  audit action and never-list entry (the demand agent's;
+  `RefusalsAudited` audits its refusals), while it is kept, numbered,
+  versioned and published as every change is (`keep`), so the change
+  history shows the rejection and its withdrawal in order; (2) the
+  quantity and the net value given back are those the rejecting change's
+  entry kept as before (`quantity_before`, `net_amount_before`;
+  `sales.sales_order_change` is insert-only), never the item's quantity
+  plus its rest or a price determined again: what the record holds,
+  which nothing can move; (3) "an item changed since the rejection in a
+  way that makes the old figures wrong" is an item whose quantity, net
+  value, unit price or price unit is not what the rejecting change left
+  it (`quantity_after`, `net_amount_after`, `unit_price_after`,
+  `price_unit_after`): the database's rule
+  (`sales_order_item_rejection_withdrawn_figures`) refuses its
+  withdrawal, answered as 409 `sales.order_item_changed_since_rejection`.
+  The item rule fixes a rejected item's quantity and price
+  (`sales_order_item_rejected_fixed`), so through the application this
+  is a guard only. What moves after a rejection, its delivered, billed and
+  returned quantities (a goods issue reversed, a billing document
+  cancelled, a return), leaves the ordered figures right and does not
+  stop a withdrawal; (4) something billed does not stop it, as it does not
+  stop a rejection: a billing document values what is delivered at the
+  item's net value × delivered ÷ ordered (`valueOf`), which is the same
+  share of the same value before and after (the rejection kept that
+  share as the net value), so the billed part keeps its value and the
+  rest is billed at the remainder (the test bills 60.00 after 40.00 of
+  100.00); (5) an order `complete` only by the rejected rest is not
+  refused: `complete` is read from the items (T78f decision 8), so a
+  withdrawal is what makes it open again, as SAP's overall status reopens
+  when the reason is cleared (from memory). A rejected item's order cannot
+  be cancelled or rejected as a whole, something of it being delivered,
+  and a cancelled one is refused as every change (409
+  `sales.invalid_status`); (6) the rejection stays on the item as it was
+  made, with the withdrawal beside it (the change, who by id and by name
+  as it was then, as a cancellation keeps its canceller's, when and why);
+  both stay as they were made, so a withdrawn item's rest is not rejected
+  again (Later: it needs the rejections of an item as a list). A
+  withdrawn item with something billed keeps its quantity until that
+  billing is cancelled, as any billed item does
+  (`TestWithdrawnItemChangesAsAnyOther`); (7) the
+  returned quantity is a raise to the existing rules, with nothing of its
+  own: the credit check of an increase (an order no longer within the
+  limit is blocked again, `TestRejectionWithdrawalChecksCredit`), the
+  plant rule and the availability check of a raised quantity, which
+  keeps what the item had confirmed and checks only the quantity it takes
+  back (S2j5, `TestWithdrawnRejectionChecksTheRestOnly`); the revenue
+  contract follows the higher value (`TestContractFollowsWithdrawnRejection`);
+  (8) no new event: SalesOrderChanged carries the net value after, as it
+  carries a rejection's; (9) people only (`x-agent: false`).
+- Later (remainder of the leaf): a rejection changed (another reason), a
+  partial withdrawal, a rest rejected again after its rejection was
+  withdrawn. Checking credit again when a value drops is a product owner
+  question (2 December 2026), not built: its own later slice (tracker
+  leaf, po:2026-12-02).
+- **Integration (batch 110S).** The rejection (`rejected`) and the
+  withdrawal (`withdrawnItem`) build their change entries with T78a2's
+  `changedRecord` (`items.go`), setting only their kind and, for the
+  rejection, its reason, so an order change, a rejection, a withdrawal
+  and a quotation revision keep their items in one shape
+  (`TestWithdrawnRejectionOnARevisedQuotationsOrder`, on an order made
+  from a revised quotation, its items numbered from 1). A withdrawal is
+  allowed while an outbound delivery of the item is open (a goods issue
+  reversed after the rejection, the rest delivered again): it raises the
+  quantity, as a raise is allowed with a delivery open, whereas a
+  rejection lowers it below what a delivery holds and so waits for it
+  (`TestWithdrawalWithAnOpenDelivery`); that delivery cancelled (S2b7)
+  gives its quantity back to the order through `giveBack`, and a
+  cancelled delivery is not open. An order still blocked for
+  credit stays blocked when a withdrawal raises it, with the block it
+  recorded; one whose block was released is checked for the increase and
+  blocked again (`TestWithdrawalOfABlockedOrReleasedOrder`).
+  A withdrawn rejection puts the rest back into the open order value and
+  the backlog (T91c), which read the order again on the
+  SalesOrderChanged the withdrawal publishes; `valueOf` stays on
+  `money.Share` (`TestOpenOrdersAfterAWithdrawnRejection`).
+- **Personal data (batch 110S integration).** The withdrawer's name as
+  named then, `sales_order_item.rejection_withdrawn_by_name`, is an entry
+  of the personal data inventory (ADR-0079 §9, `internal/records`),
+  counted for the principal it names (`rejection_withdrawn_by`), as an
+  order's canceller's and credit releaser's are; records'
+  `TestInventoryCoversTheDatabase` refused the batch's ship gate without
+  it, and `TestPersonalDataSubjectOfSalesNames` counts it. No deletion
+  run blanks a principal's name (T100c blanks business partners'), so it
+  stays with the item. The withdrawal's reason is free text kept with the
+  item, as the rejection's is, and is no entry.
+
+### T78a2 A quotation revised while it is open (migration 000551)
+
+`docs/design/plan-breadth-week2.md` §T78a, Later ("changing a quotation
+and its versions"), taken in the depth phase (lane quotechange, batch
+110S). SAP's VA22, which changes a quotation in place and keeps each
+change as a change document, is the reference (from memory, for the
+specialist). §2's "a quotation is not changed" now reads: not changed
+once answered.
+
+- `internal/sales/quotation_revision.go` (`ReviseQuotation`, `revise`,
+  `reviseItems`, `quotationPlans`, `addQuotationItems`, `writeRevision`,
+  `renumbered`) and `quotation_revision_api.go` (`ChangeQuotation`,
+  `ListQuotationRevisions`). Shared with the order's change, moved to
+  `items.go` rather than copied: `keptCheck` (the item check of a change,
+  which `order_items.go`'s `changeCheck` now calls), `repriceItems` (the
+  update of repriced items, which `order_change.go`'s `updateItems` now
+  calls) and `itemsJSONWhere` (`itemsJSON` with a condition). `orders.go`'s
+  `fromQuotation` copies `renumbered(q.Items)`; the change records
+  `changedRecord`, `removedRecord`, `addedRecord` and the add loop
+  `priceAdded` are shared with the order's change in `items.go` too; `quotations.go`'s
+  `openQuotation` says what is refused, `validOn` is `stillValid`'s rule
+  on a given day, and `recordQuotation` takes the action's audit detail.
+- Migration 000551: `sales.quotation.revision` (1 as made),
+  `sales.quotation_revision` and `sales.quotation_item.removed_in_revision`
+  with their rules (03-data-model §3.29): the quotation's change rule
+  admits a revision with its row kept, the items' rules an item changed,
+  removed or added only with the open quotation's next revision kept.
+  Schema tests in `db/sales_quotation_revision_test.go`; two cases of
+  `TestQuotationRules` now fail on the rules rather than the grants.
+- `POST /v1/quotations/{id}:change` (`If-Match`, idempotent, human-only,
+  `sales.quotation.write`): `items` (a new quantity in the item's unit),
+  `new_items`, `removed_items`, `valid_until` and an optional `reason`;
+  `GET /v1/quotations/{id}/revisions` (`sales.quotation.read`, paged by
+  `revision`); `Quotation.revision`; `QuotationChanged.revision`
+  (additive, not required). Refusals: 409 `sales.invalid_status` (not
+  open), `sales.quotation_expired` (past its validity on the company's
+  date); 422 `sales.unknown_quotation_item` (an item the quotation does
+  not have, or no longer has), `sales.item_repeated`,
+  `sales.unit_mismatch`, `sales.invalid_validity`,
+  `sales.items_required` (none left), `sales.too_many_items`,
+  `sales.nothing_changed`, and the item check's own, an added item's
+  naming `new_items[i]`.
+- Walkthrough step 62 (`step_quotation`): after Northwind accepts the
+  first quotation, Sally makes a second one for 40 brackets and revises
+  it to 60 and a week more: revision 2, version 2, net 750.00, the
+  revision listed with item 1 changed from 40 to 60 and 500.00 to 750.00
+  and its validity before and after; the accepted quotation's revision is
+  refused (409 `sales.invalid_status`) and it stays as it was.
+- **Decided by default:** (1) a revision changes the quotation in place
+  and keeps what it changed, before and after, in a sales order change's
+  shape, as an order change does (T78d, T78e), rather than a copy of the
+  whole quotation per version: the quotation read is the current
+  version, the revisions are its history; (2) it is called a revision
+  and numbered from 2, the quotation as made being revision 1, because
+  `version` is already the concurrency version, which an answer moves
+  too; (3) the revisions are a list of their own
+  (`listQuotationRevisions`), as an order's changes are, not embedded in
+  the read, whose size it would leave unbounded; (4) only an open
+  quotation still valid on the company's date is revised: one past its
+  validity is made again, as §2 has it for its acceptance, so its
+  validity is not moved after the fact; (5) a changed item is priced
+  again on the quotation's own date, the date its prices were determined
+  on, as an order change prices on the order's date: an entered price
+  stays entered, a price from the records is determined again with the
+  scale its new quantity reaches; an item not named keeps its price; (6)
+  what a revision changes is what the plan names: quantities, items added
+  and removed, and the validity; a new price entered on an item, the
+  customer and the currency are not (remainder for the price; a quotation
+  for another customer or currency is made again); (7) a quotation has no
+  requested delivery date (§2), so none is changed: a requested date on
+  the quotation is remainder, as the order takes its own at creation; (8)
+  a removed item stays, marked with its revision, out of the quotation's
+  items and net value, as the application deletes nothing (000011);
+  unlike an order's removed item, which an order shows, the quotation
+  shows only what it offers, since that is what an order copies, and the
+  revision keeps what the item was: what it named (description, item key,
+  material) with its quantity, price and value; (9) an added item is numbered after
+  the highest, removed ones included, so a number names one item for
+  good; (10) an order from the accepted quotation copies its items as
+  they stand, numbered from 1, since an order's items are numbered
+  without a gap (`addItems`); the quotation's item numbers are not kept on
+  the order (an order item's reference to its quotation item is
+  remainder); (11) the customer is not checked again, as an order change
+  does not; (12) people only (`x-agent: false`): no agent writes
+  quotations and no never list names a quotation write, so none changes;
+  (13) the reason is optional, as an order change's.
+- **Integration (batch 110S).** A revision names who made it by id and
+  by name as it was then (`created_by_name`, `sales.quotation_revision`
+  in 000551), so a consumer of the revisions list needs no call per
+  revision (review:batch110, round 1). A revision's items and an order's
+  change entries are built by the same record helpers (`items.go`).
+- **Personal data (batch 110S integration).** `created_by_name` is an
+  entry of the personal data inventory (ADR-0079 §9, `internal/records`),
+  counted for the principal it names (`created_by`), as the order's names
+  are (`TestPersonalDataSubjectOfSalesNames`); no deletion run blanks a
+  principal's name, so it stays with the revision, which never changes.
+  A revision's items hold numbers, quantities and amounts, no name, and
+  its reason is free text, as an order change's is: neither is an entry.

@@ -66,7 +66,8 @@ var Reads = []string{"getMaterial", "listMaterials", "listMaterialDocuments", "g
 // every write of sales orders, returns orders and their deliveries (a
 // trade compliance block's release by hand and a goods issue's reversal
 // included, S2s, S2b3, partial goods issues and their reversals, S2b5,
-// the customer's proof of delivery, S2a2, and closing one short, S2b6);
+// the customer's proof of delivery, S2a2, closing one short, S2b6, and
+// an item rejection's withdrawal, T78g);
 // every write of requisitions and purchase orders, the
 // replenishment agent's never list (with a schedule line and its
 // call-off, which creates an order, and the GR/IR clearing); every write
@@ -84,7 +85,7 @@ var Never = []string{
 	"createCycleCountIndicator", "updateCycleCountIndicator", "createCycleCountMaterial", "updateCycleCountMaterial", "removeCycleCountMaterial",
 	"createCycleCountAbcApplication",
 	"createSalesOrder", "captureSalesOrder", "createSalesOrderUpload", "confirmSalesOrder", "releaseSalesOrderCreditBlock", "rejectSalesOrderCreditBlock", "changeSalesOrder",
-	"cancelSalesOrder", "confirmSalesDelivery", "createOutboundDelivery", "pickOutboundDelivery", "releaseOutboundDeliveryTradeComplianceBlock",
+	"cancelSalesOrder", "withdrawSalesOrderItemRejection", "confirmSalesDelivery", "createOutboundDelivery", "pickOutboundDelivery", "releaseOutboundDeliveryTradeComplianceBlock",
 	"confirmOutboundDeliveryProofOfDelivery", "closeOutboundDeliveryShort", "cancelOutboundDelivery",
 	"createReturnsOrder", "confirmReturnsOrder", "confirmReturnReceipt",
 	"createRequisition", "updateRequisition", "submitRequisition", "cancelRequisition",

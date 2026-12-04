@@ -53,6 +53,10 @@ type ActivateRevenueContractRes interface {
 	activateRevenueContractRes()
 }
 
+type AddCatalogItemPriceRes interface {
+	addCatalogItemPriceRes()
+}
+
 type AddHierarchyNodeRes interface {
 	addHierarchyNodeRes()
 }
@@ -187,6 +191,10 @@ type CaptureSupplierInvoiceRes interface {
 
 type ChangeMaterialPriceRes interface {
 	changeMaterialPriceRes()
+}
+
+type ChangeQuotationRes interface {
+	changeQuotationRes()
 }
 
 type ChangeSalesOrderRes interface {
@@ -1025,6 +1033,10 @@ type GetCurrentPrincipalRes interface {
 	getCurrentPrincipalRes()
 }
 
+type GetCustomerAccountStatementRes interface {
+	getCustomerAccountStatementRes()
+}
+
 type GetCustomerContactRes interface {
 	getCustomerContactRes()
 }
@@ -1733,6 +1745,10 @@ type ListCostCenterPlanActualRes interface {
 	listCostCenterPlanActualRes()
 }
 
+type ListCostCenterPlanComparisonRes interface {
+	listCostCenterPlanComparisonRes()
+}
+
 type ListCostCentersRes interface {
 	listCostCentersRes()
 }
@@ -2073,6 +2089,10 @@ type ListProfitCenterPlanActualRes interface {
 	listProfitCenterPlanActualRes()
 }
 
+type ListProfitCenterPlanComparisonRes interface {
+	listProfitCenterPlanComparisonRes()
+}
+
 type ListProfitCentersRes interface {
 	listProfitCentersRes()
 }
@@ -2087,6 +2107,10 @@ type ListPurchaseOrderChangesRes interface {
 
 type ListPurchaseOrdersRes interface {
 	listPurchaseOrdersRes()
+}
+
+type ListQuotationRevisionsRes interface {
+	listQuotationRevisionsRes()
 }
 
 type ListQuotationsRes interface {
@@ -2323,6 +2347,10 @@ type ParkFromEntryTemplateRes interface {
 
 type ParkJournalEntryRes interface {
 	parkJournalEntryRes()
+}
+
+type PauseMetricWatcherRes interface {
+	pauseMetricWatcherRes()
 }
 
 type PauseWebhookSubscriptionRes interface {
@@ -2613,6 +2641,10 @@ type ResolveDisputeCaseRes interface {
 	resolveDisputeCaseRes()
 }
 
+type ResumeMetricWatcherRes interface {
+	resumeMetricWatcherRes()
+}
+
 type ResumeWebhookSubscriptionRes interface {
 	resumeWebhookSubscriptionRes()
 }
@@ -2735,6 +2767,10 @@ type SignOffYearCloseRes interface {
 
 type SimulateChangeRequestRes interface {
 	simulateChangeRequestRes()
+}
+
+type SnoozeMetricWatcherRes interface {
+	snoozeMetricWatcherRes()
 }
 
 type StartAgentSessionRes interface {
@@ -2983,6 +3019,10 @@ type WithdrawOutgoingEInvoiceTaxDataRes interface {
 
 type WithdrawRfqAwardRes interface {
 	withdrawRfqAwardRes()
+}
+
+type WithdrawSalesOrderItemRejectionRes interface {
+	withdrawSalesOrderItemRejectionRes()
 }
 
 type WithdrawTaxReturnRes interface {

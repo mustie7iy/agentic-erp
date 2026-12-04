@@ -44,7 +44,8 @@ func rejecting(extra string, items ...string) string {
 // reason and the change are recorded, the order's net value drops by the
 // rest's and the order is complete; the customer's credit exposure and
 // the liquidity forecast no longer count the rest, nothing more of the
-// item is delivered or billed, and it changes no more (T78f acceptance).
+// item is delivered or billed, and it changes no more, nor is it removed
+// (T78f acceptance; the removal's refusal, batch 110S).
 func TestOrderItemRestRejected(t *testing.T) {
 	e := setupRejecting(t)
 	id, today := e.confirmed(t, e.item(line{quantity: "10"}), e.item(line{quantity: "3", unit: "KG", price: "5.00"}))
@@ -86,6 +87,7 @@ func TestOrderItemRestRejected(t *testing.T) {
 		{"the item delivered again", "POST", deliveries(id), delivered(today, "1 1 EA"), "sales.exceeds_open_quantity", "items[0].quantity.value"},
 		{"the item changed", "POST", changing(id), changeBody("", itemChange("1 5 EA", "")), "sales.order_item_rejected", "items[0].item_no"},
 		{"the rest rejected again", "POST", changing(id), rejecting("", "1 LATE"), "sales.order_item_rejected", "rejected_items[0].item_no"},
+		{"the item removed", "POST", changing(id), `{"removed_items": [1]}`, "sales.order_item_rejected", "removed_items[0]"},
 		{"billed again", "POST", billings, bill(id, ""), "sales.nothing_to_bill", "sales_order_id"},
 	} {
 		t.Run(c.name, func(t *testing.T) {

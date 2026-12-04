@@ -362,3 +362,65 @@ values and a percentage (`10` ten percent more, `-5` five percent less,
   3000 is refused as two adjustments on one row, and a dimension revenue
   lacks is refused naming the field.
 - Decided by default while building: §8 and default 8 above.
+
+### T96c A watcher paused and snoozed (migration 000556)
+
+One item of "later: metric watcher variants" (pausing and snoozing),
+decided by default under ADR-0053 d from §1-§4 and the watchers' existing
+changes; `go-reviewer` had no blocking finding on its last commit.
+
+- Migration 000556: the status `paused`; `snoozed_until` (timestamptz),
+  held on an active watcher alone (`metric_watcher_snooze`: pausing,
+  removing and failing end a snooze); the trigger `metric_watcher_fixed`
+  lets a paused watcher change, a removed or failed one still not;
+  erp_app may update `snoozed_until`. The down refuses while a watcher is
+  paused or snoozed until an instant to come. Schema tests in
+  `db/metric_watcher_pause_test.go`.
+- `internal/analytics/watchers/hold.go`: `Pause`, `Snooze` and `Resume`
+  with the handlers of `POST /v1/metric-watchers/{id}:pause`, `:snooze`
+  (body `until`) and `:resume`, each the creator's alone (another's is not
+  found), at the version read (`If-Match`), under
+  `analytics.watcher.write`, human-only (`x-agent: false`: the analytics
+  agent changes no watcher, so no never list changes), with an audit record
+  (`analytics.metric_watcher.pause`, `.snooze`, `.resume`) naming the
+  status and the snooze before and after; who and when are the audit
+  record's. Refusals: pausing or snoozing a paused watcher is 409
+  `analytics.watcher_paused`; resuming one neither paused nor snoozed now
+  is 409 `analytics.watcher_not_held`; a snooze until an instant not after
+  now is 422 `analytics.invalid_watcher` naming `until`; a removed or
+  failed watcher is 409 `analytics.watcher_inactive`.
+- A watcher's read and list show `status` (`paused` added) and
+  `snoozed_until` while the snooze holds; the list filters by `status`
+  and by `snoozed`.
+- `evaluateMetricWatcher` on a held watcher judges its series and raises
+  nothing (`held` true, `raised` false, `alert` the period's alert raised
+  before, if any); `Worker.Refreshed` lists only active watchers no
+  snooze holds at its clock. A paused watcher whose metric left the model
+  fails at its next evaluation, as an active one does. Removing a paused
+  watcher is allowed and ends it as removing an active one does.
+- Walkthrough `step_metric_watch` (step 94) extended: Ben pauses the
+  watcher; its evaluation judges the latest month as holding and raises
+  nothing; resumed, a snooze in the past is refused and the watcher's
+  version is unchanged; its evaluation raises the alert; snoozed until
+  the next day, it is listed as snoozed and resuming ends the snooze; the
+  watcher's audit trail names each change.
+- Tests: `TestPauseAndResume`, `TestSnooze` (the clock moved past the
+  snooze: the worker raises the alert with no action), `TestPausedWatcherFails`,
+  the new calls in `TestDatabaseFailures` and `TestWithoutAuditBuffer`.
+- Decided by default while building:
+  1. A snooze ends at an instant (`date-time`), not a day: the
+     evaluations run at instants (after each refresh of the store, or on
+     request), and a watcher over every company has no one company day.
+  2. A held watcher evaluated through the API is judged, so its creator
+     sees what it would say, and raises nothing; the worker does not
+     evaluate it at all. No alert is made up afterwards: on resume, or
+     when a snooze ends, the next evaluation judges the latest period
+     then, and raises that period's alert once (§3) if it holds, as the
+     walkthrough shows.
+  3. Pausing a snoozed watcher ends its snooze; snoozing a paused one is
+     refused (resume it first), so a watcher has one hold at a time and
+     resuming always leaves it active with no snooze.
+  4. A snooze that has ended is neither shown nor filtered as one; the
+     instant stays in the row (it holds nothing) until the next change.
+  5. Open alerts stay as they are on every hold change (acknowledging is
+     the controller's, §5).

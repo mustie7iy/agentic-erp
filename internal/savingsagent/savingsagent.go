@@ -60,8 +60,11 @@ var Reads = []string{"runAnalyticsQuery", "getAnalyticsModel", "listContracts", 
 	"getPurchaseOrder", "getBusinessPartner", "listAccounts"}
 
 // Never are the operations the agent never calls (ADR-0072): creating an
-// RFQ, a contract or an order, or releasing one; its tools hold none.
-var Never = []string{"createRfq", "publishRfq", "createContract", "releaseContract", "createPurchaseOrder", "releasePurchaseOrder"}
+// RFQ, a contract or an order, or releasing one, and a catalog item's new
+// price (T84e), which the catalog spend it reads is priced at (batch
+// 110S); its tools hold none.
+var Never = []string{"createRfq", "publishRfq", "createContract", "releaseContract", "createPurchaseOrder", "releasePurchaseOrder",
+	"addCatalogItemPrice"}
 
 const system = `You find savings opportunities in a company's purchasing for a buyer to decide.
 

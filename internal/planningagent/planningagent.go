@@ -49,8 +49,10 @@ const (
 	Proposal       = "plan_proposal"
 )
 
-// Reads are the operations the agent reads with (ADR-0072, T105e).
-var Reads = []string{"listPlanCategories", "listPlanLines", "listCostCenterPlanActual", "listProfitCenterPlanActual", "listCostCenters", "listAccounts", "runAnalyticsQuery"}
+// Reads are the operations the agent reads with (ADR-0072, T105e): two
+// plan categories' plans compared line by line among them (T93b).
+var Reads = []string{"listPlanCategories", "listPlanLines", "listCostCenterPlanActual", "listProfitCenterPlanActual", "listCostCenterPlanComparison",
+	"listProfitCenterPlanComparison", "listCostCenters", "listAccounts", "runAnalyticsQuery"}
 
 // Never are the operations the agent never calls (ADR-0072): applying a
 // plan batch, copying a category's plan (T93a), locking or unlocking a
@@ -66,7 +68,8 @@ const system = `You propose the plan of a fiscal year for a plan category of a c
 Read the plan against actual by cost center and account of the year before (listCostCenterPlanActual with the plan category,
 the legal entity and that fiscal year: the category's plan, the actual, the variance; a range of periods if you need one),
 the category's plan lines (listPlanLines), the company's cost centers (listCostCenters with the legal entity: their codes,
-names and status), the accounts (listAccounts: their numbers and names) and, if useful, the plan against actual by profit center (listProfitCenterPlanActual) and the company's
+names and status), the accounts (listAccounts: their numbers and names) and, if useful, the plan against actual by profit center (listProfitCenterPlanActual),
+two plan categories' plans of a year compared line by line (listCostCenterPlanComparison, listProfitCenterPlanComparison) and the company's
 governed metrics (runAnalyticsQuery). Plan only on cost centers: active ones of the company.
 
 Then recommend once, on the plan category, kind plan_proposal. The content has one line per plan line, each on a line of its

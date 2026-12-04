@@ -98,6 +98,10 @@ func orderItemAPI(it OrderItem, o Order, refs references) gen.SalesOrderItem {
 		out.RejectedQuantity = gen.NewOptQuantity(gen.Quantity{Value: *it.RejectedQuantity, Unit: it.Unit})
 		out.RejectionReasonCode, out.RejectionReason = apitypes.OptString(it.RejectionReasonCode), apitypes.OptString(it.RejectionReason)
 	}
+	if w := it.RejectionWithdrawal; w != nil {
+		out.RejectionWithdrawnInChange, out.RejectionWithdrawnAt, out.RejectionWithdrawnBy = gen.NewOptInt32(w.InChange), gen.NewOptDateTime(w.At), gen.NewOptUUID(w.By)
+		out.RejectionWithdrawnByName, out.RejectionWithdrawalReason = gen.NewOptString(w.ByName), gen.NewOptString(w.Reason)
+	}
 	out.ScheduleLines = scheduleLinesAPI(it, o.DeliveryDate)
 	return out
 }

@@ -1156,9 +1156,16 @@
         "c": []
        },
        {
+        "s": "D",
+        "t": "An AR accountant reads a customer's account statement in a company over a period: per document currency the balance brought forward (the items open the day before), the period's debits and credits and the closing balance (the items open on its last day), each beside its figure in the company's currency, and the period's lines by posting date, each still open with its net due date and each closed with its clearing's entry",
+        "r": "T75p · docs/design/adr/0063-accounts-receivable.md As built T75p · migration 000554 (ledger.reversal_by_reversal_entry) · GET /v1/customer-account-statement · receivables.invoice.read · internal/receivables/account_statement.go · ledger.OpenItems.ReceivableHistory, ReceivableLine.OpenOn (internal/ledger/receivable_statement.go) · TestAccountStatement, TestAccountStatementAcrossCurrencies, TestAccountStatementReversalBeforeItsOriginal, TestAccountStatementPages, TestReceivableHistory, TestCustomerAccountStatementBudget · walkthrough step_incoming_payment",
+        "src": "split:T75b · adr:ADR-0063",
+        "c": []
+       },
+       {
         "s": "T",
-        "t": "later: customer open item variants: reversal through the document, changing or cancelling a draft, parked invoices and approval, the customer account statement, down payments received, attachments and custom fields, sending e-invoices, taking customer open items over from SAP (after 1 December 2026: depth phase, not to be picked up before)",
-        "r": "docs/design/plan-breadth-week1.md §T75b, Later · invoices created by billing are T79b (docs/design/plan-breadth-week2.md §T79b), as that paragraph says of week 2",
+        "t": "later: customer open item variants: reversal through the document, changing or cancelling a draft, parked invoices and approval, the customer account statement sent to the customer as a document (PDF or e-mail, none for the pilot, PO 2026-11-04), a balance confirmation with the customer's reply, statements for a group of customers or a head office, interest on the statement, down payments received, attachments and custom fields, sending e-invoices, taking customer open items over from SAP (after 1 December 2026: depth phase, not to be picked up before)",
+        "r": "docs/design/plan-breadth-week1.md §T75b, Later · invoices created by billing are T79b (docs/design/plan-breadth-week2.md §T79b), as that paragraph says of week 2 · the statement as a read is T75p (ADR-0063 As built T75p)",
         "src": "po:2026-11-10 · design:03 §3.16",
         "c": []
        }
@@ -3374,9 +3381,30 @@
         "c": []
        },
        {
+        "s": "D",
+        "t": "A tenant configures the outcomes a collector records a contact with (code, name, active) by a governed change; a contact names an active one (an unknown or retired outcome is refused) and keeps its code and name as recorded, which the contact and the worklist show; a tenant that configures none keeps reached, not_reached and left_message",
+        "r": "T76k · docs/design/plan-depth-2.md §coll, Later · db/migrations/000557, 000558 · collections.customer_contact.outcome_name · configuration collections.contact_outcomes · config.CollectionsTransitions · POST /v1/customer-contacts (collections.outcome_retired) · GET /v1/collection-worklist last_contact_outcome_name · walkthrough step_collection_contacts · ADR-0065 As built",
+        "src": "split:T76c · po:2026-11-10",
+        "c": []
+       },
+       {
         "s": "T",
-        "t": "later: collection worklist variants: strategies and priorities, promises in instalments, changed or withdrawn, contact outcomes from configuration, collection groups and the automatic distribution of customers among collectors (after 1 December 2026: depth phase, not to be picked up before)",
-        "r": "docs/design/plan-breadth-week1.md §T76c, Later · docs/design/plan-depth-2.md §coll, Later",
+        "t": "fix: a tenant's configured code lists that people name in their work (contact outcomes, rejection reasons) are readable only through the configuration's versions (config.version.read), so a collector or a sales clerk cannot read the valid codes before naming one; give each list a read under the permission of the work that names it",
+        "r": "internal/config/collections.go, sales.go · GET /v1/config-versions (config.version.read) · POST /v1/customer-contacts · ADR-0065 As built T76k · REVIEW.md API-consumer classes",
+        "src": "review:T76k",
+        "c": []
+       },
+       {
+        "s": "T",
+        "t": "fix: the configuration's exported default lists (config.DefaultContactOutcomes, DefaultDifferenceReasons) are package variables that Collections.Outcomes and the difference reasons' read return as they are, so a caller that changed an element would change every tenant's defaults; return a copy or make each default a function",
+        "r": "internal/config/collections.go Outcomes, DefaultContactOutcomes · internal/config/receivables.go DefaultDifferenceReasons · ADR-0065 As built T76k",
+        "src": "review:T76k",
+        "c": []
+       },
+       {
+        "s": "T",
+        "t": "later: collection worklist variants: strategies and priorities, promises in instalments, changed or withdrawn, collection groups and the automatic distribution of customers among collectors (after 1 December 2026: depth phase, not to be picked up before)",
+        "r": "docs/design/plan-breadth-week1.md §T76c, Later · docs/design/plan-depth-2.md §coll, Later · ADR-0065 As built T76k",
         "src": "po:2026-11-10 · design:01 §1.2",
         "c": []
        }
@@ -4321,10 +4349,24 @@
         "c": []
        },
        {
+        "s": "D",
+        "t": "A controller compares two planning versions of a company and fiscal year line by line: per cost or profit center, account and period each version's amount, the difference and which version has no line, with totals per account and overall (GET /v1/cost-center-plan-comparison, GET /v1/profit-center-plan-comparison)",
+        "r": "T93b · docs/design/adr/0050-cost-and-profit-center-accounting.md §8 (As built, Two planning versions compared) · internal/controlling/plancompare.go · controlling.Endpoints.ListCostCenterPlanComparison, ListProfitCenterPlanComparison · planningagent.Reads · TestCostCenterPlanComparison, TestProfitCenterPlanComparison, TestPlanComparisonBeyondAnAmount, TestPlanComparisonDatabaseFailures, TestPlanComparisonPageSize, TestPlanComparisonBudget · walkthrough step_plan_version (plan_comparison) · 03-data-model §3.19 · 04-api-design",
+        "src": "split:T93a · adr:ADR-0050",
+        "c": []
+       },
+       {
         "s": "T",
-        "t": "later: planning version variants: planning on accounts without a center, top-down distribution and seasonal spreading, planning in quantities and drivers, approval of a version, comparison of two versions line by line, rolling forecasts, plan data loaded from a planning tool (after 1 December 2026: depth phase, not to be picked up before)",
-        "r": "docs/design/plan-breadth-week3.md §T93a, Later",
+        "t": "later: planning version variants: planning on accounts without a center, top-down distribution and seasonal spreading, planning in quantities and drivers, approval of a version, comparison of two versions across companies, fiscal years or in the group's currency, with actuals in the same read or by an account number range, an export of a comparison, a comparison's rows carrying the two plan categories' codes, rolling forecasts, plan data loaded from a planning tool (after 1 December 2026: depth phase, not to be picked up before)",
+        "r": "docs/design/plan-breadth-week3.md §T93a, Later · ADR-0050 §8 As built T93b",
         "src": "po:2026-11-10 · design:01 §1.2",
+        "c": []
+       },
+       {
+        "s": "T",
+        "t": "fix: plan against actual sums a center's plan lines as sum(amount)::bigint, so a sum an amount cannot hold fails in PostgreSQL and is answered 422 request.invalid_value, as if the request were at fault; sum as numeric and read it with money.ParseDecimal, failing as the server's fault, as the plan comparison's totals do",
+        "r": "internal/controlling/planactual.go (sum(amount)::bigint) · internal/controlling/plancompare.go accountSums · TestPlanComparisonBeyondAnAmount · ADR-0050 §8 As built T93b · ADR-0005",
+        "src": "review:T93b",
         "c": []
        }
       ],
@@ -5252,9 +5294,23 @@
         "c": []
        },
        {
+        "s": "D",
+        "t": "A catalog manager adds a catalog item's later price from a day (after the company's day): the open price ends the day before, a price starting on that day or later is refused, the price the item was loaded with is its first period; the item reads the price valid on the company's day with every period, and a requisition takes the price valid on its date, so one already raised keeps its price",
+        "r": "T84e · docs/design/adr/0071-catalogs.md As built T84e · migration 000549 · procurement.catalog_item_price, catalog_item_price_overlap, catalog_item_price_ended, catalog_item_first_price · POST /v1/catalog-items/{id}/prices · CatalogItem.price_date, prices · CatalogItemChanged.price_date, prices · procurement.catalog_price_overlap · internal/procurement/catalog_price.go · TestCatalogItemPrices, TestCatalogItemPriceRefused, TestCatalogItemPriceOfAContractItem, TestRequisitionAtTheCatalogPriceOfItsDate, TestCatalogItemPriceRules, TestCatalogItemPriceBackfilled · walkthrough step_catalog",
+        "src": "split:T84a · po:2026-11-10",
+        "c": []
+       },
+       {
         "s": "T",
-        "t": "later: catalog variants: punch-out to a supplier's catalog (cXML PunchOut, OCI) and its connector, loading a catalog file in bulk and by schedule, changing an item's price with validity dates, categories and their default accounts, images and attachments, a catalog shared by several companies or kept per purchasing organization, search ranking (after 1 December 2026: depth phase, not to be picked up before)",
-        "r": "docs/design/plan-breadth-week2.md §T84a, Later",
+        "t": "fix: referencedContract (internal/procurement/common.go) reads the contract a catalog item, a requisition or a purchase order names without a row lock, so a contract terminated by a concurrent transaction can still be taken as active by a catalog item's new price, a requisition or an order committed after it; read it under a lock that a status change waits for (ADR-0008)",
+        "r": "internal/procurement/common.go referencedContract · internal/procurement/catalog.go, requisitions.go, purchase_orders.go · ADR-0008 · ADR-0071 As built T84e",
+        "src": "review:T84e",
+        "c": []
+       },
+       {
+        "s": "T",
+        "t": "later: catalog variants: punch-out to a supplier's catalog (cXML PunchOut, OCI) and its connector, loading a catalog file in bulk and by schedule, of an item's prices with validity dates: prices loaded in bulk or by schedule, scale prices by quantity, a future price corrected or withdrawn; categories and their default accounts, images and attachments, a catalog shared by several companies or kept per purchasing organization (prices per purchasing organization with it), search ranking (after 1 December 2026: depth phase, not to be picked up before)",
+        "r": "docs/design/plan-breadth-week2.md §T84a, Later · ADR-0071 As built T84e",
         "src": "po:2026-11-10 · design:01 §1.2",
         "c": []
        }
@@ -5453,8 +5509,22 @@
         "c": []
        },
        {
+        "s": "D",
+        "t": "A sales representative revises an open quotation that is still valid, at the version read: items' quantities, items added and removed and its validity in one revision, the changed items priced again on the quotation's own date; each revision is kept, numbered from 2, with who, when, its reason and its values before and after, the quotation shows its revision number, and an accepted, rejected or expired quotation is not revised; an order from the accepted quotation copies its items as they stand",
+        "r": "T78a2 · docs/design/adr/0067-sales-documents.md As built T78a2 · migration 000551 · sales.quotation.revision, sales.quotation_revision, sales.quotation_item.removed_in_revision · POST /v1/quotations/{id}:change · GET /v1/quotations/{id}/revisions · Quotation.revision · QuotationChanged.revision · internal/sales/quotation_revision.go · TestQuotationRevised, TestQuotationRevisionPriced, TestQuotationRevisionRefused, TestQuotationRevisionDates, TestQuotationRevisionsAtOnce, TestQuotationRevisionsListed, TestQuotationRevisionDatabaseFailures, TestQuotationRevisionRules, TestQuotationRevisionRevert · walkthrough step_quotation",
+        "src": "split:T78a · po:2026-11-10",
+        "c": []
+       },
+       {
         "s": "T",
-        "t": "later: quotation variants: changing a quotation and its versions, the quotation as a document sent to the customer, the tax shown on it, alternative items, follow-up and win probability, quotations from the CRM and CPQ connectors, approval below a margin (after 1 December 2026: depth phase, not to be picked up before)",
+        "t": "fix: resources that name who made them by principal id alone (created_by), such as a sales order's changes (GET /v1/sales-orders/{id}/changes), so a consumer reads GET /v1/principals/{id} once per row for the person's name: give the name beside the id, as a quotation's revision (created_by_name, batch 110S) and an order item's rejection withdrawal (rejection_withdrawn_by_name) do, after a sweep of the contract for every such resource",
+        "r": "api/openapi.yaml SalesOrderChange.created_by and every resource with created_by alone · REVIEW.md API-consumer classes (an identifier without the name its consumer needs)",
+        "src": "review:batch110",
+        "c": []
+       },
+       {
+        "s": "T",
+        "t": "later: quotation variants: the quotation as a document sent to the customer, the tax shown on it, alternative items, follow-up and win probability, quotations from the CRM and CPQ connectors, approval below a margin, a manual price entered on a revised item, a requested delivery date on the quotation, an order item's reference to the quotation item it was copied from (after 1 December 2026: depth phase, not to be picked up before)",
         "r": "docs/design/plan-breadth-week2.md §T78a, Later",
         "src": "po:2026-11-10 · design:03 §3.16",
         "c": []
@@ -5516,9 +5586,23 @@
         "c": []
        },
        {
+        "s": "D",
+        "t": "A sales representative withdraws the rejection of an order item's rest with a reason: the item takes back the quantity and net value the rejecting change kept as before, the rejection stays marked withdrawn with who, when and why, and the returned quantity is checked for credit and availability as a raise is; a second withdrawal, a cancelled order and an item changed since the rejection are refused",
+        "r": "T78g · docs/design/adr/0067-sales-documents.md As built T78g · migration 000550 · sales.sales_order_item.rejection_withdrawn_in_change, rejection_withdrawn_at, rejection_withdrawn_by, rejection_withdrawn_by_name, rejection_withdrawal_reason · POST /v1/sales-orders/{id}:withdrawItemRejection · internal/sales/rejection_withdrawal.go · TestOrderItemRejectionWithdrawn, TestOrderItemRejectionWithdrawalRefused, TestRejectionWithdrawalChecksCredit, TestOrderItemRejectionWithdrawalFailures, TestWithdrawnItemChangesAsAnyOther, TestRejectionWithdrawalConstraint, TestSalesOrderItemRejectionWithdrawalRules, TestSalesOrderItemRejectionWithdrawalRevert · TestWithdrawnRejectionChecksTheRestOnly (internal/shipping), TestContractFollowsWithdrawnRejection (internal/revenue) · walkthrough step_sales_order_items (rejection_withdrawn)",
+        "src": "split:T78b · po:2026-11-10",
+        "c": []
+       },
+       {
         "s": "T",
-        "t": "later: sales order variants: withdrawing a rejection of an item's rest, sales organizations and sales areas, partner functions, order types, schedule lines and requested delivery dates per item, incompletion checks, approval, the order confirmation as a document, custom fields, taking open orders over from SAP (after 1 December 2026: depth phase, not to be picked up before)",
-        "r": "docs/design/plan-breadth-week2.md §T78b, Later · ADR-0067 As built T78f",
+        "t": "later: a sales order's credit checked again when its value changes downward (an item's rest rejected, a quantity cut, an item removed), so that a blocked order whose value drops within its customer's limit is released by the check; today a lower value leaves the block as it is and a person releases it, and only a raise runs the credit check of the increase (T77e, T77f, T78g)",
+        "r": "ADR-0066 As built T77e, T77f · ADR-0067 As built T78f, T78g · internal/sales/order_change.go valued, increaseCheck · TestRejectedRestOfABlockedOrder, TestWithdrawalOfABlockedOrReleasedOrder",
+        "src": "po:2026-12-02",
+        "c": []
+       },
+       {
+        "s": "T",
+        "t": "later: sales order variants: a rejection of an item's rest changed (another reason), a partial withdrawal of a rejection, a rest rejected again after its rejection was withdrawn, sales organizations and sales areas, partner functions, order types, schedule lines and requested delivery dates per item, incompletion checks, approval, the order confirmation as a document, custom fields, taking open orders over from SAP (after 1 December 2026: depth phase, not to be picked up before)",
+        "r": "docs/design/plan-breadth-week2.md §T78b, Later · ADR-0067 As built T78f, T78g",
         "src": "po:2026-11-10 · design:03 §3.16",
         "c": []
        }
@@ -5618,6 +5702,13 @@
         "t": "Customer sales data under its own permission: sales.customer_sales_data.read and .write on /v1/customer-sales-data in place of sales.price.read and .write, so price maintenance and price group assignment are separable (product owner 2026-11-18); existing roles granted the new permission where the old one gave access",
         "r": "docs/design/plan-depth-3.md §packperm · T80f · x-permission of listCustomerSalesData, getCustomerSalesData (.read), createCustomerSalesData, updateCustomerSalesData (.write) · db/migrations/000394 (expand: grants copied) · TestCustomerSalesDataPermissionExpand · TestSalesDataPermissions · ADR-0067 §7, default 27 and As built · 03-data-model §3.29 · walkthrough step_price_groups (role sales_master_data)",
         "src": "po:2026-11-18",
+        "c": []
+       },
+       {
+        "s": "T",
+        "t": "Segregation-of-duties rules on sales.price.read or .write carried over to sales.customer_sales_data.read or .write: migration 000394 copied the grants but not the rules, so a person barred by a rule on sales.price.write could set up customer sales data from the day it shipped; copy the rules in force (as 000555 does for grc.control.sign_off) or record the gap as accepted by the product owner",
+        "r": "db/migrations/000394 · ADR-0067 As built (customer sales data under its own permission) · ADR-0078 As built T98e (rules copied) · internal/platform/authz barredBy",
+        "src": "review:T98e",
         "c": []
        },
        {
@@ -7742,10 +7833,17 @@
         "c": []
        },
        {
-        "s": "T",
-        "t": "Signing off a control and withdrawing a sign-off take a permission of their own (grc.control.sign_off) instead of grc.control.write held by the control's owner: the permission in the catalogue and the role templates, the two operations' x-permission, a migration granting it where grc.control.write is held today, the walkthrough's owner given it (a later slice, approved by the product owner on 1 December 2026; not built in batch 106F)",
-        "r": "ADR-0078 §14 and As built T98d (the owner signs with grc.control.write) · POST /v1/controls/{id}/sign-offs · POST /v1/controls/{id}/sign-offs/{sign_off_id}:withdraw",
+        "s": "D",
+        "t": "Signing off a control and withdrawing a sign-off take a permission of their own (grc.control.sign_off) instead of grc.control.write held by the control's owner: the permission in the catalogue (no role template exists; a new tenant's administrator holds every permission), the two operations' x-permission, a migration granting it where grc.control.write is held today, the walkthrough's owner given it; still only the owner signs, never an agent (a later slice, approved by the product owner on 1 December 2026)",
+        "r": "T98e · ADR-0078 §14 and As built T98e · db/migrations/000555 · grc.control.sign_off · POST /v1/controls/{id}/sign-offs · POST /v1/controls/{id}/sign-offs/{sign_off_id}:withdraw · walkthrough step_controls",
         "src": "po:2026-12-01",
+        "c": []
+       },
+       {
+        "s": "T",
+        "t": "A rollback of migration 000555 (or 000394) deletes the segregation-of-duties rules a tenant made on the new permission after the up, so a person a rule on grc.control.sign_off alone barred can sign off again under the previous release, which checks grc.control.write: the down should refuse while such a rule exists or carry it back onto the old permission",
+        "r": "db/migrations/000555_control_sign_off_permission.down.sql · db/migrations/000394_customer_sales_data_permission.down.sql · ADR-0078 As built T98e · 06 §6.4",
+        "src": "review:batch107",
         "c": []
        },
        {
@@ -7798,8 +7896,15 @@
         "c": []
        },
        {
+        "s": "D",
+        "t": "A risk owner rates a risk before its controls (inherent) and after them (residual) on the register's scale, likelihood and impact from 1 to 5: the rating a risk carried becomes its inherent one, the residual is empty until rated and never above the inherent in likelihood or impact (refused whichever moves); the read, the list (ordered and filtered by either score), the audit record (before and after) and RiskChanged show both, and the risk agent names which rating it proposes",
+        "r": "T98f · docs/design/adr/0078-controls-and-risks.md §15 and As built T98f · migrations 000552, 000553 · grc.risk.residual_likelihood, residual_impact · grc.risk_rating.kind · POST /v1/risks/{id}/ratings kind · GET /v1/risks order_by, score_min, residual_score_min · grc.residual_above_inherent · pagination.Sort.Parse · internal/riskagent · walkthrough step_risks · TestResidualRating, TestResidualAboveInherentRefused, TestRegisterByResidual, TestRiskResidualRules, TestRiskRatingsBecomeInherent, TestRiskResidualDownRefused",
+        "src": "split:T98c · adr:ADR-0078",
+        "c": []
+       },
+       {
         "s": "T",
-        "t": "later: risk register variants: risk assessments on a schedule, inherent and residual ratings, key risk indicators from governed metrics, treatment plans and their tasks, risk appetite and thresholds, a heat map, risks per company (after 1 December 2026: depth phase, not to be picked up before)",
+        "t": "later: risk register variants: risk assessments on a schedule, key risk indicators from governed metrics, treatment plans and their tasks, risk appetite and thresholds, a heat map, risks per company (after 1 December 2026: depth phase, not to be picked up before)",
         "r": "docs/design/plan-breadth-week3.md §T98c, Later",
         "src": "po:2026-11-10 · design:01 §1.2",
         "c": []
@@ -8395,8 +8500,15 @@
         "c": []
        },
        {
+        "s": "D",
+        "t": "An analyst pauses one of their metric watchers and resumes it, or snoozes it until an instant, after which it is evaluated again with no action: a held watcher is not evaluated after a refresh, raises no alert when evaluated, and nothing is raised for it later; the read and the list show and filter the hold",
+        "r": "T96c · docs/design/adr/0077-metric-watchers-and-alerts.md As built T96c · db/migrations/000556 · analytics.metric_watcher.status paused, snoozed_until · POST /v1/metric-watchers/{id}:pause · POST /v1/metric-watchers/{id}:snooze · POST /v1/metric-watchers/{id}:resume · GET /v1/metric-watchers?status=paused&snoozed= · MetricWatcherEvaluation.held · internal/analytics/watchers/hold.go · TestPauseAndResume, TestSnooze, TestPausedWatcherFails, TestMetricWatcherPause, TestMetricWatcherPauseDown · walkthrough step_metric_watch",
+        "src": "split:T96a · po:2026-11-10",
+        "c": []
+       },
+       {
         "s": "T",
-        "t": "later: metric watcher variants: conditions on ratios and on several metrics, watchers per dimension value, a watcher proposed by the analytics agent, pausing and snoozing, watchers as configuration with approval (after 1 December 2026: depth phase, not to be picked up before)",
+        "t": "later: metric watcher variants: conditions on ratios and on several metrics, watchers per dimension value, a watcher proposed by the analytics agent, watchers as configuration with approval (after 1 December 2026: depth phase, not to be picked up before)",
         "r": "docs/design/plan-breadth-week3.md §T96a, Later",
         "src": "po:2026-11-10 · design:01 §1.2",
         "c": []
@@ -14000,6 +14112,13 @@
       "t": "The weekly shuffle job runs in the race jobs' shards (scripts/ci-shards.sh's plan, checked first; one job per shard with the race jobs' 60-minute limit; the walkthrough once by ONCE): in one job the suite three times shuffled was stopped by its 120 minutes with 42 of 180 packages done and no test failed (manual run 46734386661 on main 1f4438a33). Every tool the workflows download with curl (ci.yml, weekly.yml, release.yml) retries (--retry 3 --retry-all-errors, the Temporal CLI's installer saved to a file before it runs): main's run 46664725912 failed release-scripts once on an HTTP error from git-cliff's download",
       "r": ".github/workflows/weekly.yml · .github/workflows/ci.yml · .github/workflows/release.yml · scripts/test-ci-shards.sh · 06 §6.5",
       "src": "ci:batch107 · review:batch107",
+      "c": []
+     },
+     {
+      "s": "D",
+      "t": "The Temporal CLI CI installs for the workflow tests is pinned (1.10.1, the version the unpinned installer resolved on 2 Dec 2026) and checked by SHA-256 from the release's checksums.txt before it is installed (scripts/install-temporal-cli.sh, linux/amd64 and darwin/arm64), instead of piping https://temporal.download/cli.sh into sh; a download piped into a shell in a workflow, script or the Makefile fails internal/layout's TestNoPipedInstallers",
+      "r": "scripts/install-temporal-cli.sh · .github/workflows/ci.yml · .github/workflows/weekly.yml · internal/layout/installers_test.go · 06 §6.5",
+      "src": "po:2026-12-02",
       "c": []
      }
     ]

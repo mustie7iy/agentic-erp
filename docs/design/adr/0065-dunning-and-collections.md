@@ -1349,5 +1349,80 @@ list), each listed for the product owner's digest.
   removes it, and that customer is under no collector.
 - **Not built (the leaf's remainder).** Strategies and priorities, promises
   in instalments, changed or withdrawn, contact outcomes from
-  configuration, collection groups and the automatic distribution of
-  customers among collectors.
+  configuration (built as T76k, below), collection groups and the
+  automatic distribution of customers among collectors.
+
+### T76k Contact outcomes from configuration (migrations 000557, 000558)
+
+Decided by default under this ADR (`plan-depth-2.md` §coll, Later, the
+leaf's item "contact outcomes from configuration"; SAP S/4HANA
+Collections Management's contact results as customizing, from memory: the
+specialist list), each listed for the product owner's digest.
+
+- **Configuration.** `collections.contact_outcomes` in the tenant's
+  configuration document: each a `code` (lower case letters, digits and
+  underscores, up to 40, the form of a payment-difference reason's code),
+  a `name` (1 to 60 characters, `config` names' rule) and `active`
+  (unset or true: in use; false: retired), at most 100, each code once,
+  at least one active (with all retired no contact could be recorded).
+  The list replaces T76g's fixed outcomes once it has an entry; a tenant
+  that configures none keeps `reached`, `not_reached` and `left_message`
+  exactly (`config.DefaultContactOutcomes`, named `Reached`, `Not
+  reached`, `Message left`), as a company without payment-difference
+  reasons keeps T75f's four (`DefaultDifferenceReasons`). An outcome is
+  never removed once activated (`CollectionsTransitions`, as rejection
+  and movement reasons): it is retired, and may be made active again. A
+  change is a governed change request like the neighbouring lists, tier
+  2 (operational: outcomes post nothing), a name's change cosmetic; the
+  list is read with `GET /v1/config-versions`, as rejection reasons are.
+- **What an outcome does.** Nothing: T76g's outcomes were labels that no
+  read, run or agent acted on (the worklist shows the last one; the
+  collections agent's prompt does not name it), so configured outcomes
+  are labels too and none maps to a behaviour. A promise to pay stays its
+  own record (`createPromiseToPay`, T76f).
+- **Recording.** `createCustomerContact` reads the active configuration
+  once in the request's transaction: an outcome the tenant does not have
+  is 422 `collections.unknown_outcome` (its message lists the active
+  codes), a retired one 422 `collections.outcome_retired` (new), each
+  naming `outcome`. A tenant without an active configuration is 409
+  `config.not_bootstrapped`, which the operation already listed for a
+  resubmission date (a tenant with companies has one). The contract's
+  `x-extensible-enum` keeps T76g's three as examples of the open
+  enumeration; no pattern is added (a request pattern added would break
+  clients); the database holds the form.
+- **Kept as recorded.** A contact keeps the outcome's code and, for a
+  configured outcome, its name as the configuration gave it then
+  (`customer_contact.outcome_name`), so a rename or a retirement changes
+  no contact recorded before, as a rejected item keeps its reason's
+  description (ADR-0067 As built T78f). A contact recorded with a fixed
+  outcome while none is configured keeps no name and reads the fixed
+  name of its code, as every contact recorded before 000557 does: the
+  migration could not backfill an insert-only table, and the previous
+  version writes no name during the expand (`customer_contact_outcome_named`:
+  only `reached`, `not_reached` and `left_message` go without one). The
+  contact's read gives `outcome_name`, the worklist
+  `last_contact_outcome_name`; the audit record holds the name (a label,
+  not personal data).
+- **Schema.** 000557 adds `outcome_name`
+  (`customer_contact_outcome_name_check`: more than white space, at most
+  60), widens `customer_contact_outcome_check` to a code's form and adds
+  `customer_contact_outcome_named`, the two over existing rows NOT VALID,
+  validated by 000558 (06 §6.4). The down refuses while a contact holds a
+  name (`TestCustomerContactOutcomesRevert`); checks in
+  `TestCustomerContactRules`.
+- **Concurrency.** No row lock: a contact is an insert, and the
+  configuration read is the request's snapshot; an activation committed
+  after it changes no contact recorded with the outcome as it was.
+- **Agents.** The collections agent reads the worklist as before (the
+  outcome's name now with it) and records no contact
+  (`createCustomerContact` stays on `collectionsagent.Never`); its prompt
+  and evaluations are unchanged.
+- **Walkthrough.** `step_collection_contacts` (step 119,
+  `contact_outcomes`): Ada configures four outcomes (T76g's three renamed
+  and `callback`) through a tier 2 change Priya approves; Ruth records a
+  contact with `callback`, which the contact and the worklist show by
+  name, while the earlier contacts keep `Reached` and `Message left`; an
+  outcome the tenant does not have is refused.
+- **Not built (the leaf's remainder).** Strategies and priorities, promises
+  in instalments, changed or withdrawn, collection groups and the
+  automatic distribution of customers among collectors.

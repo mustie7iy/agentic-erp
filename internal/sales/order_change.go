@@ -191,6 +191,19 @@ func (e *Endpoints) ChangeOrder(ctx context.Context, id uuid.UUID, ifMatch func(
 	if err != nil {
 		return Order{}, err
 	}
+	return e.keep(ctx, tx, p, o, le, c, in.Reason, "sales.sales_order.change")
+}
+
+// keep makes the change c of the order, read under its row lock, and
+// audits it under action (ChangeOrder, WithdrawRejection, T78g): a
+// confirmed order without a plant is refused a stock item whose quantity
+// it adds or raises (plantRequiredFor), the change is kept and written
+// with the order's credit block, blocked again when the credit check of
+// an increase blocks it (writeChange), the items it adds or changes the
+// quantity of are checked for availability again (recheck), and the
+// order as it leaves it is audited and published as SalesOrderChanged.
+func (e *Endpoints) keep(ctx context.Context, tx pgx.Tx, p reqctx.Principal, o Order, le tenancy.Entity, c changed, reason *string,
+	action string) (Order, error) {
 	if o.Status == Confirmed { // a confirmed order without a plant takes no stock item unchecked (product owner 2026-11-21)
 		if err := e.plantRequiredFor(ctx, o, c.items, quantityChanged(c.changes)); err != nil {
 			return Order{}, err
@@ -200,7 +213,7 @@ func (e *Endpoints) ChangeOrder(ctx context.Context, id uuid.UUID, ifMatch func(
 	if c.check != nil && c.check.block == Blocked {
 		block = Blocked
 	}
-	no, err := writeChange(ctx, tx, p, o, c, block, in.Reason, c.check.record(clock.Now(e.Now)))
+	no, err := writeChange(ctx, tx, p, o, c, block, reason, c.check.record(clock.Now(e.Now)))
 	if err != nil {
 		return Order{}, err
 	}
@@ -208,22 +221,22 @@ func (e *Endpoints) ChangeOrder(ctx context.Context, id uuid.UUID, ifMatch func(
 	if err != nil {
 		return Order{}, err
 	}
-	after, err := loadOrder(ctx, tx, id, false)
+	after, err := loadOrder(ctx, tx, o.ID, false)
 	if err != nil {
 		return Order{}, err
 	}
 	names, err := e.Partners.Names(ctx, []uuid.UUID{o.CustomerID})
 	if err != nil {
-		return Order{}, fmt.Errorf("sales: customer of sales order %s: %w", id, err)
+		return Order{}, fmt.Errorf("sales: customer of sales order %s: %w", o.ID, err)
 	}
-	return after, recordOrder(ctx, "sales.sales_order.change", after, le, names[o.CustomerID].Number, &o.Status, c.check,
-		changeDetail(o, c, no, in.Reason, promises))
+	return after, recordOrder(ctx, action, after, le, names[o.CustomerID].Number, &o.Status, c.check, changeDetail(o, c, no, reason, promises))
 }
 
 // changeDetail is the audit detail a change of the order adds: its
 // number and reason, how many items it changed, the net value before,
-// the availability it checked, the rest of items it rejected (T78f) and
-// the default jurisdictions of the items it added.
+// the availability it checked, the rest of items it rejected (T78f), the
+// rejections it withdrew (T78g) and the default jurisdictions of the
+// items it added.
 func changeDetail(o Order, c changed, no int32, reason *string, promises []promise) map[string]any {
 	extra := map[string]any{"change_no": no, "reason": reason, "items_changed": len(c.changes), "net_amount_before": money.EventAmount(o.Net, o.Currency, o.Exponent)}
 	if checked := promised(promises, o.PlantID); checked != nil {
@@ -231,6 +244,9 @@ func changeDetail(o Order, c changed, no int32, reason *string, promises []promi
 	}
 	if rejected := rejectedDetail(c); rejected != nil {
 		extra["rejected_items"] = rejected
+	}
+	if withdrawn := withdrawnDetail(c); withdrawn != nil {
+		extra["rejections_withdrawn"] = withdrawn
 	}
 	added := make([]Item, len(c.items))
 	for i, it := range c.items {
@@ -273,13 +289,14 @@ func rechecked(changes []ItemChange, dated bool) func(OrderItem, bool) bool {
 
 // quantityChanged reports whether a change added the item or changed its
 // quantity, a rejection of its rest (T78f) lowering it to what is
-// delivered: what a confirmed order's availability check confirms again
-// (S2j), as far as there is stock, keeping what the item had confirmed up
-// to its new quantity.
+// delivered and the rejection's withdrawal (T78g) raising it to what it
+// was: what a confirmed order's availability check confirms again (S2j),
+// as far as there is stock, keeping what the item had confirmed up to its
+// new quantity.
 func quantityChanged(changes []ItemChange) func(OrderItem) bool {
 	return func(it OrderItem) bool {
 		i := slices.IndexFunc(changes, func(c ItemChange) bool { return c.ItemNo == it.ItemNo })
-		return i >= 0 && (changes[i].Kind == ItemAdded || changes[i].Kind == ItemRejected ||
+		return i >= 0 && (changes[i].Kind == ItemAdded || changes[i].Kind == ItemRejected || changes[i].Kind == ItemRejectionWithdrawn ||
 			changes[i].Kind == ItemChanged && money.ParseRat(changes[i].QuantityBefore).Cmp(money.ParseRat(changes[i].QuantityAfter)) != 0)
 	}
 }
@@ -309,22 +326,33 @@ func (e *Endpoints) change(ctx context.Context, tx pgx.Tx, o Order, le tenancy.E
 	if len(c.changes) == 0 && clock.SameDay(c.delivery, o.DeliveryDate) && c.term == o.PaymentTermCode {
 		return changed{}, problem.Unprocessable("sales.nothing_changed", "The request changes nothing of sales order "+o.DocumentNumber+".")
 	}
+	if err := e.valued(ctx, tx, o, le, &c); err != nil {
+		return changed{}, err
+	}
+	return c, nil
+}
+
+// valued sets the order's net value after the change c, its items' that
+// stand added up, and, for a confirmed order not blocked whose value the
+// change raises, the credit check of the increase (increaseCheck).
+func (e *Endpoints) valued(ctx context.Context, tx pgx.Tx, o Order, le tenancy.Entity, c *changed) error {
 	kept := standing(c.items)
 	nets := make([]money.Minor, len(kept))
 	for i, it := range kept {
 		nets[i] = it.Net
 	}
+	var err error
 	if c.net, err = money.Sum(nets...); err != nil { // money.Sum's only error is the range
-		return changed{}, errTooLarge()
+		return errTooLarge()
 	}
 	if o.Status == Confirmed && o.CreditBlock != Blocked && c.net > o.Net {
 		check, err := e.increaseCheck(ctx, tx, o, c.items, le)
 		if err != nil {
-			return changed{}, err
+			return err
 		}
 		c.check = &check
 	}
-	return c, nil
+	return nil
 }
 
 // itemPlan is how one change of the request applies to its item: the
@@ -379,9 +407,7 @@ func (e *Endpoints) changeItems(ctx context.Context, tx pgx.Tx, o Order, le tena
 			continue
 		}
 		items[plan.item.ItemNo-1].Item = after // items are numbered from 1 in order (insertItems), and added after the highest (T78e)
-		changes = append(changes, ItemChange{ItemNo: after.ItemNo, Kind: ItemChanged, Unit: after.Unit, QuantityBefore: plan.item.Quantity,
-			QuantityAfter: after.Quantity, UnitPriceBefore: plan.item.UnitPrice, UnitPriceAfter: after.UnitPrice, PriceUnitBefore: plan.item.PriceUnit,
-			PriceUnitAfter: after.PriceUnit, NetBefore: plan.item.Net, NetAfter: after.Net})
+		changes = append(changes, changedRecord(plan.item.Item, after))
 	}
 	if items, changes, err = removeItems(o, items, changes, in); err != nil {
 		return nil, nil, err
@@ -416,7 +442,7 @@ func planItems(o Order, in []ItemChangeInput) ([]itemPlan, error) {
 			return nil, problem.Invalid("sales.unit_mismatch", field+".quantity.unit", fmt.Sprintf("Item %d is ordered in %s.", ch.ItemNo, it.Unit))
 		case it.RemovedInChange != nil:
 			return nil, itemRemoved(field+".item_no", o, it)
-		case it.RejectedInChange != nil:
+		case it.rejectionStands():
 			return nil, itemRejected(field+".item_no", o, it)
 		case money.ParseRat(it.Billed).Sign() != 0:
 			return nil, problem.Invalid("sales.order_item_billed", field, fmt.Sprintf(
@@ -493,6 +519,9 @@ func writeChange(ctx context.Context, tx pgx.Tx, p reqctx.Principal, o Order, c 
 	if err := writeRejected(ctx, tx, o, c, no); err != nil {
 		return 0, err
 	}
+	if err := writeWithdrawn(ctx, tx, o, c); err != nil {
+		return 0, err
+	}
 	if err := writeItemsAddedRemoved(ctx, tx, p, o, c, no); err != nil {
 		return 0, err
 	}
@@ -511,31 +540,13 @@ func writeChange(ctx context.Context, tx pgx.Tx, p reqctx.Principal, o Order, c 
 
 // updateItems writes the changed items' quantity and pricing.
 func updateItems(ctx context.Context, tx pgx.Tx, o Order, c changed) error {
-	var priced []ItemChange
+	var priced []Item
 	for _, ch := range c.changes {
 		if ch.Kind == ItemChanged {
-			priced = append(priced, ch)
+			priced = append(priced, c.items[ch.ItemNo-1].Item)
 		}
 	}
-	if len(priced) == 0 {
-		return nil
-	}
-	n := len(priced)
-	nos, quantities, prices, units, nets := make([]int32, n), make([]string, n), make([]money.Minor, n), make([]int32, n), make([]money.Minor, n)
-	sources, conditions := make([]string, n), make([][]Condition, n)
-	for i, ch := range priced {
-		it := c.items[ch.ItemNo-1].Item
-		nos[i], quantities[i], prices[i], units[i], nets[i], sources[i], conditions[i] = it.ItemNo, it.Quantity, it.UnitPrice, it.PriceUnit, it.Net,
-			it.PriceSource, conditionsOf(it)
-	}
-	if _, err := tx.Exec(ctx, `UPDATE sales.sales_order_item t SET quantity = x.q::numeric, unit_price = x.p, price_unit = x.pu, net_amount = x.na,
-			price_source = x.ps, conditions = $8::jsonb -> (x.ord::int - 1)
-		FROM unnest($2::int[], $3::text[], $4::bigint[], $5::int[], $6::bigint[], $7::text[]) WITH ORDINALITY AS x(n, q, p, pu, na, ps, ord)
-		WHERE t.sales_order_id = $1 AND t.item_no = x.n`,
-		o.ID, nos, quantities, prices, units, nets, sources, conditions); err != nil {
-		return fmt.Errorf("sales: write the changed items of sales order %s: %w", o.ID, err)
-	}
-	return nil
+	return repriceItems(ctx, tx, "sales_order_item", "sales_order_id", o.ID, priced)
 }
 
 // CancelOrder cancels a draft or confirmed order of which nothing is

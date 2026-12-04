@@ -59,7 +59,7 @@ func Server(tb testing.TB) string {
 	bin, err := exec.LookPath("temporal")
 	if err != nil {
 		// release, registered above, gives the use back: the skip runs it.
-		tb.Skip("temporal CLI not on the path: brew install temporal, or https://temporal.download/cli.sh")
+		tb.Skip("temporal CLI not on the path: scripts/install-temporal-cli.sh installs the version CI pins")
 	}
 	address, stop = start(tb, bin)
 	return address

@@ -253,6 +253,11 @@ var tierRules = []struct {
 	// why stock moved. A reason's description is a text.
 	{rx(`^sales\.rejection_reasons\[\*\]\.description$`), TierCosmetic},
 	{rx(`^sales(\.|$)`), TierOperational},
+	// Contact outcomes post nothing: they label a collector's contact
+	// with a customer (ADR-0065 As built T76k), as rejection reasons say
+	// why an item's rest is not delivered. An outcome's name is a text.
+	{rx(`^collections\.contact_outcomes\[\*\]\.name$`), TierCosmetic},
+	{rx(`^collections(\.|$)`), TierOperational},
 	// Shortfall reasons post nothing: they say why a delivery was closed
 	// short (ADR-0083 As built S2b8), as rejection reasons say why an
 	// order item's rest is not delivered. A reason's description is a
@@ -341,6 +346,8 @@ var listKeys = map[string]string{
 	// Sales order items' rejection reasons by code (ADR-0067 As built
 	// T78f).
 	"rejection_reasons": "code",
+	// Contacts' outcomes by code (ADR-0065 As built T76k).
+	"contact_outcomes": "code",
 	// Outbound deliveries' shortfall reasons by code (ADR-0083 As built
 	// S2b8).
 	"shortfall_reasons": "code",

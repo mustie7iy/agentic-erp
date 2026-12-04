@@ -88,14 +88,17 @@ var Reads = []string{"getMrpRun", "getRequisition", "getMaterial", "listCatalogI
 // closed), a planning run, materials' planning data and S&OP plan versions
 // (S2n; their submission for approval, S2n2), and a material's creation
 // and change, which set its planned delivery time at a plant that a run
-// dates its proposals back by (S2l2), which its tools hold none of; the
-// buyer, the planner and the master data specialist do these.
+// dates its proposals back by (S2l2), and a catalog item's new price
+// (T84e), which the source it recommends compares (batch 110S), which its
+// tools hold none of; the buyer, the planner and the master data
+// specialist do these.
 var Never = []string{"createRequisition", "updateRequisition", "submitRequisition", "cancelRequisition",
 	"createPurchaseOrder", "updatePurchaseOrder", "releasePurchaseOrder", "closePurchaseOrder", "cancelPurchaseOrder",
 	"createPurchaseOrderChange", "updatePurchaseOrderChange", "cancelPurchaseOrderChange", "submitPurchaseOrderChange",
 	"postIntercompanyGoodsIssue", "createGrIrClearing",
 	"createScheduleLine", "callOffScheduleLine", "createRfq", "publishRfq", "awardRfq", "cancelRfq", "closeRfq", "withdrawRfqAward", "startMrpRun", "createMaterialPlan", "updateMaterialPlan",
-	"createSopPlan", "updateSopPlan", "fixSopPlan", "submitSopPlan", "createStockTransportOrder", "cancelStockTransportOrder", "createMaterial", "updateMaterial"}
+	"createSopPlan", "updateSopPlan", "fixSopPlan", "submitSopPlan", "createStockTransportOrder", "cancelStockTransportOrder", "createMaterial", "updateMaterial",
+	"addCatalogItemPrice"}
 
 const system = `You review the purchase requisitions a material requirements planning run proposed and recommend, for each, what to
 order, from which supplier and when, for a buyer to decide.

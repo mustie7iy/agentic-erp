@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -26,11 +27,13 @@ type catalogUse struct {
 
 // fromCatalog resolves the requisition items that name a catalog item
 // (ADR-0071 §6): each takes the catalog item's description, unit, price
-// and price unit and may send no other (noOverride). The catalog item is an
-// active one of the requisition's legal entity, priced in the
-// requisition's currency. It returns the items as requisitionItems checks
-// them and the catalog items used, in the items' order.
-func fromCatalog(ctx context.Context, tx pgx.Tx, le uuid.UUID, currency string, in []ItemInput) ([]ItemInput, []catalogUse, error) {
+// and price unit and may send no other (noOverride). The price is the one
+// valid on day, the requisition's date (T84e), so a change of a draft
+// takes the price its creation took. The catalog item is an active one of
+// the requisition's legal entity, priced in the requisition's currency.
+// It returns the items as requisitionItems checks them and the catalog
+// items used, in the items' order.
+func (e *Endpoints) fromCatalog(ctx context.Context, tx pgx.Tx, le uuid.UUID, currency string, day time.Time, in []ItemInput) ([]ItemInput, []catalogUse, error) {
 	out := make([]ItemInput, len(in))
 	var used []catalogUse
 	for i, it := range in {
@@ -48,7 +51,7 @@ func fromCatalog(ctx context.Context, tx pgx.Tx, le uuid.UUID, currency string, 
 				return nil, nil, err
 			}
 		}
-		c, err := usableCatalogItem(ctx, tx, *it.CatalogItemID, le, currency, field+".catalog_item_id")
+		c, err := e.usableCatalogItem(ctx, tx, *it.CatalogItemID, le, currency, day, field+".catalog_item_id")
 		if err != nil {
 			return nil, nil, err
 		}
@@ -62,12 +65,12 @@ func fromCatalog(ctx context.Context, tx pgx.Tx, le uuid.UUID, currency string, 
 	return out, used, nil
 }
 
-// usableCatalogItem reads the catalog item a requisition item names and
-// refuses, naming the item, one that is not there for the caller, of
-// another legal entity, retired, or priced in another currency than the
-// requisition's.
-func usableCatalogItem(ctx context.Context, tx pgx.Tx, id, le uuid.UUID, currency, field string) (CatalogItem, error) {
-	c, err := getCatalogItem(ctx, tx, id, false)
+// usableCatalogItem reads the catalog item a requisition item names,
+// priced on day, and refuses, naming the item, one that is not there for
+// the caller, of another legal entity, retired, or priced in another
+// currency than the requisition's.
+func (e *Endpoints) usableCatalogItem(ctx context.Context, tx pgx.Tx, id, le uuid.UUID, currency string, day time.Time, field string) (CatalogItem, error) {
+	c, err := e.getCatalogItem(ctx, tx, id, false)
 	switch {
 	case err != nil && problem.From(err).Status == http.StatusNotFound:
 		return CatalogItem{}, problem.Invalid("procurement.invalid_catalog_item", field, "no catalog item with this id that you can access")
@@ -81,7 +84,7 @@ func usableCatalogItem(ctx context.Context, tx pgx.Tx, id, le uuid.UUID, currenc
 		return CatalogItem{}, problem.Invalid("procurement.invalid_catalog_item", field,
 			"catalog item "+c.ItemKey+" is priced in "+c.Currency+", not the requisition currency "+currency)
 	}
-	return c, nil
+	return c.on(day)
 }
 
 // noOverride refuses what an item from the catalog may not give: a price,
@@ -141,13 +144,13 @@ func catalogParties(supplier, contract *uuid.UUID, used []catalogUse) (*uuid.UUI
 // storedCatalogUse is the catalog items a stored requisition's items
 // name, for a change of its supplier or contract that leaves the items
 // as they are: retired or not, they still say whose the requisition is.
-func storedCatalogUse(ctx context.Context, tx pgx.Tx, items []Item) ([]catalogUse, error) {
+func (e *Endpoints) storedCatalogUse(ctx context.Context, tx pgx.Tx, items []Item) ([]catalogUse, error) {
 	var used []catalogUse
 	for i, it := range items {
 		if it.CatalogItemID == nil {
 			continue
 		}
-		c, err := getCatalogItem(ctx, tx, *it.CatalogItemID, false)
+		c, err := e.getCatalogItem(ctx, tx, *it.CatalogItemID, false)
 		if err != nil {
 			return nil, err
 		}
@@ -157,18 +160,19 @@ func storedCatalogUse(ctx context.Context, tx pgx.Tx, items []Item) ([]catalogUs
 }
 
 // requisitionParties checks who a requisition is with and resolves its
-// items from the catalog: the items sent (in, nil for a change that
-// leaves the stored items), the supplier and contract the catalog items
-// give or require, the contract as checkRequisitionContract requires it,
-// and a supplier that can be ordered from in the legal entity.
-func (e *Endpoints) requisitionParties(ctx context.Context, tx pgx.Tx, le uuid.UUID, currency string, supplier, contract *uuid.UUID,
+// items from the catalog at the prices valid on day, the requisition's
+// date: the items sent (in, nil for a change that leaves the stored
+// items), the supplier and contract the catalog items give or require,
+// the contract as checkRequisitionContract requires it, and a supplier
+// that can be ordered from in the legal entity.
+func (e *Endpoints) requisitionParties(ctx context.Context, tx pgx.Tx, le uuid.UUID, currency string, day time.Time, supplier, contract *uuid.UUID,
 	in []ItemInput, stored []Item) (*uuid.UUID, *uuid.UUID, []ItemInput, error) {
 	var used []catalogUse
 	var err error
 	if in != nil {
-		in, used, err = fromCatalog(ctx, tx, le, currency, in)
+		in, used, err = e.fromCatalog(ctx, tx, le, currency, day, in)
 	} else {
-		used, err = storedCatalogUse(ctx, tx, stored)
+		used, err = e.storedCatalogUse(ctx, tx, stored)
 	}
 	if err != nil {
 		return nil, nil, nil, err

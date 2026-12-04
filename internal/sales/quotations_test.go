@@ -336,7 +336,7 @@ func TestQuotationCreatedAndReadBack(t *testing.T) {
 	want := map[string]any{"quotation_id": id, "document_number": got["document_number"], "legal_entity_id": e.DE.String(),
 		"legal_entity_code": "2000", "customer_id": e.customer.String(), "customer_number": "BP70000001", "quotation_date": got["quotation_date"],
 		"valid_until": far, "net_amount": map[string]any{"amount": "1528.03", "currency": "EUR"}, "status": "open", "status_before": nil,
-		"version": float64(1)}
+		"version": float64(1), "revision": float64(1)}
 	if a, b := mustJSON(t, e.events(t, "quotation_changed", "quotation_id", id)), mustJSON(t, []map[string]any{want}); a != b {
 		t.Errorf("QuotationChanged: got %s, want %s", a, b)
 	}

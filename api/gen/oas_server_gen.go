@@ -195,6 +195,30 @@ type Handler interface {
 	//
 	// POST /v1/revenue-contracts/{id}:activate
 	ActivateRevenueContract(ctx context.Context, params ActivateRevenueContractParams) (ActivateRevenueContractRes, error)
+	// AddCatalogItemPrice implements addCatalogItemPrice operation.
+	//
+	// Gives an `active` catalog item (409 `procurement.invalid_status` for a retired one) a new price
+	// valid from `valid_from` (ADR-0071 As built T84e): the item's prices are periods that follow one
+	// another without a gap, each valid from its first day until the day before the next one starts, the
+	// last one open-ended, and the price the item was loaded with is the first, valid since it was loaded.
+	// `valid_from` is a day after the company's day (its date in its time zone, as
+	// `GET /v1/legal-entities/{id}/today` gives it): a price already valid is never changed, nor the price
+	// of a requisition raised on the company's day or before (422 `procurement.invalid_validity` on
+	// `valid_from`, naming the company's day). The open price, the last one, ends the day before
+	// `valid_from`; a price that already starts on `valid_from` or later is refused (409
+	// `procurement.catalog_price_overlap`): a new price follows the last one, and periods never overlap.
+	// The price is per the item's `price_unit`, positive, in the item's currency (422
+	// `procurement.currency_mismatch` on `unit_price.currency`; no conversion), and an item that names a
+	// contract item keeps that contract item's price, checked as on loading: the contract still `active`
+	// (422 `procurement.invalid_contract` on `contract_id`, the item's) and the same amount (422
+	// `procurement.catalog_item_price` on `unit_price.amount`). A requisition takes the price valid on its
+	// date (`requisition_date`): one already raised keeps the price it took. At the version read
+	// (`If-Match`); the answer is the item with its prices, its `ETag` the new version. Audited with the
+	// price valid on `valid_from` before and after, and `CatalogItemChanged` is published with the item's
+	// prices.
+	//
+	// POST /v1/catalog-items/{id}/prices
+	AddCatalogItemPrice(ctx context.Context, req *CatalogItemPriceCreate, params AddCatalogItemPriceParams) (AddCatalogItemPriceRes, error)
 	// AddHierarchyNode implements addHierarchyNode operation.
 	//
 	// Adds a node below the node, which may hold centers, at most 12 levels deep; the code is unique in
@@ -729,6 +753,41 @@ type Handler interface {
 	//
 	// POST /v1/material-valuations/{id}:changePrice
 	ChangeMaterialPrice(ctx context.Context, req *MaterialPriceChange, params ChangeMaterialPriceParams) (ChangeMaterialPriceRes, error)
+	// ChangeQuotation implements changeQuotation operation.
+	//
+	// Revises an `open` quotation in place (ADR-0067, As built T78a2; SAP's VA22, from memory), at the
+	// version the caller read (`If-Match`): its items' quantities, items added and removed, and its
+	// validity. The quotation is read under a row lock; one that is not open, accepted (and so perhaps
+	// ordered) or rejected, is refused (409 `sales.invalid_status`), and so is an open one whose
+	// `valid_until` is before the company's date today in its time zone (409 `sales.quotation_expired`):
+	// it is made again. Each item named by its number (422 `sales.unknown_quotation_item` naming
+	// `items[i].item_no`: one the quotation does not have, or no longer has, since a revision removed it),
+	// once (422 `sales.item_repeated`), takes the quantity given, in its own unit (422
+	// `sales.unit_mismatch` naming `items[i].quantity.unit`), and is checked and priced again as an item
+	// given directly is (`createQuotation`), on the quotation's date: an entered price stays entered, an
+	// item priced from the price records takes the record valid on that date again, with the pricing
+	// procedure's discounts and the scale its new quantity reaches; its account, tax code and tax
+	// jurisdiction, which stay, are checked again on that date (422 `sales.account_not_postable`,
+	// `sales.unknown_tax_code`, `sales.tax_jurisdiction_required`, `sales.tax_jurisdiction_not_levied`).
+	// An item that comes out as it was is no change. The items added (`new_items`) are checked and priced
+	// as a new quotation's items are, on the quotation's date, and numbered in their order after the
+	// quotation's highest item, removed ones included; refusals name `new_items[i]`. A quotation numbers
+	// at most 999 items, removed ones included (422 `sales.too_many_items` naming `new_items`). The items
+	// removed (`removed_items`) are each one the quotation has (422 `sales.unknown_quotation_item` naming
+	// `removed_items[i]`) and not also in `items` (422 `sales.item_repeated`); a removed item leaves the
+	// quotation's items and its net value, and the revision keeps what it was. The quotation keeps at
+	// least one item (422 `sales.items_required` naming `removed_items`: decline it instead).
+	// `valid_until` is not before the company's date today (422 `sales.invalid_validity`). A request that
+	// changes nothing is refused (422 `sales.nothing_changed`). The quotation's net value is the sum of
+	// its items' again. Each revision is kept, numbered from 2 (the quotation as made is revision 1), with
+	// its reason, who made it and when, and its values before and after (`listQuotationRevisions`), and
+	// the quotation's `revision` is the latest's number. An order created from the quotation once it is
+	// accepted copies its items as they stand (`createSalesOrder`). Nothing is posted. Audited, and
+	// published as QuotationChanged. A retry with the same `Idempotency-Key` answers the revised
+	// quotation. Human-only (`x-agent: false`).
+	//
+	// POST /v1/quotations/{id}:change
+	ChangeQuotation(ctx context.Context, req *QuotationChangeRequest, params ChangeQuotationParams) (ChangeQuotationRes, error)
 	// ChangeSalesOrder implements changeSalesOrder operation.
 	//
 	// Changes a `draft` or `confirmed` sales order in place (ADR-0067, As built T78d), at the version the
@@ -761,7 +820,9 @@ type Handler interface {
 	// the delivered and billed part stays as it is, and the item changes no more (422
 	// `sales.order_item_rejected`). An item is rejected once, with something delivered, something open and
 	// nothing in an outbound delivery (422 `sales.order_item_not_rejectable`), with a configured reason
-	// (422 `sales.unknown_rejection_reason` naming `rejected_items[i].reason_code`). A request that
+	// (422 `sales.unknown_rejection_reason` naming `rejected_items[i].reason_code`). From T78g the
+	// rejection is withdrawn by `withdrawSalesOrderItemRejection`: the item is changed as any other then,
+	// and its rest is not rejected again (422 `sales.order_item_rejection_withdrawn`). A request that
 	// changes nothing is refused (422 `sales.nothing_changed`). The order's net value is the sum of its
 	// items' that stand again. A change that raises a confirmed order's net value checks the customer's
 	// credit for the increase, as a confirmation checks the order (`confirmSalesOrder`): an order that no
@@ -1668,7 +1729,8 @@ type Handler interface {
 	// `procurement.catalog_item_price` on `unit_price.amount` or `price_unit`, naming the item, the
 	// contract item and both prices; product owner, 2026-11-12), so the price a requisition takes from the
 	// catalog is the one an order on the contract item takes. What an item offers is not changed
-	// afterwards: a new price is a new item after the old one is retired. `CatalogItemChanged` is
+	// afterwards, but for its price: a later price is added with its first day (`addCatalogItemPrice`,
+	// T84e), and the price loaded here is its first, valid since it was loaded. `CatalogItemChanged` is
 	// published. The catalog is the tenant's own data: nothing is fetched from a supplier's system.
 	//
 	// POST /v1/catalog-items
@@ -1828,12 +1890,14 @@ type Handler interface {
 	//
 	// The control's owner signs an active control off for a period (ADR-0078 §14, T98d): the period, a
 	// conclusion (`effective`, `effective_with_exceptions` or `not_effective`) and a comment. Only the
-	// person the control names as its owner signs it (403 `grc.not_control_owner`); the operation needs
-	// `grc.control.write` besides. The period is the one the control's frequency gives: a month
-	// (`2026-11`) for a control performed continuously, daily, weekly or monthly, a quarter (`2026-Q4`)
-	// for a quarterly one, a year (`2026`) for a yearly or ad hoc one (422 `grc.sign_off_period_mismatch`
-	// naming `period` otherwise, with the form expected); the current period (`current_period` on the
-	// control) or an earlier one, never a period that has not started by the database's date today (422
+	// person the control names as its owner signs it (403 `grc.not_control_owner`), and only with
+	// `grc.control.sign_off` (403 `identity.permission_missing` otherwise): the permission is necessary,
+	// not sufficient, and `grc.control.write`, the library's, neither gives it nor is needed (product
+	// owner 2026-12-01, T98e). The period is the one the control's frequency gives: a month (`2026-11`)
+	// for a control performed continuously, daily, weekly or monthly, a quarter (`2026-Q4`) for a
+	// quarterly one, a year (`2026`) for a yearly or ad hoc one (422 `grc.sign_off_period_mismatch` naming
+	// `period` otherwise, with the form expected); the current period (`current_period` on the control) or
+	// an earlier one, never a period that has not started by the database's date today (422
 	// `grc.sign_off_period_in_future`). One sign-off stands per control and period (409
 	// `grc.control_signed_off`): it is replaced only by withdrawing it with a reason
 	// (`withdrawControlSignOff`) and signing again. The comment is a text, not white space alone, and a
@@ -1937,19 +2001,24 @@ type Handler interface {
 	//
 	// Records a collector's contact with a customer of a company (ADR-0065 As built, T76g): when it was
 	// (`contacted_at`, not after now: 422 `collections.invalid_contact_time`), whom at the customer the
-	// collector spoke to (`contact_name`, optional), its `outcome` (an open enumeration: 422
-	// `collections.unknown_outcome` for a value the server does not know) and a `note`, and optionally a
+	// collector spoke to (`contact_name`, optional), its `outcome` and a `note`, and optionally a
 	// `resubmission_date`, after the company's today in its time zone and at most 2100-12-31 (422
 	// `collections.invalid_resubmission_date`). The company is one the caller may act in (422
 	// `request.reference_not_found` naming `legal_entity_id`), the customer a business partner of the
 	// tenant (422 `request.reference_not_found` naming `customer_id`). Texts of white space alone are
-	// refused (422 `request.validation_failed`). A customer's last contact is its latest by
-	// `contacted_at`: while that contact's resubmission date is after a worklist's key date, the customer
-	// is not on that worklist (`getCollectionWorklist`), so it reappears on its resubmission date; a later
-	// contact without a resubmission date brings it back at once. A contact is a record of what happened:
-	// it is not changed; a correction is a later contact. Recording one posts nothing and sends nothing.
-	// Audited. A retry with the same `Idempotency-Key` answers the contact recorded. Human-only
-	// (`x-agent: false`).
+	// refused (422 `request.validation_failed`). The outcome is one of the tenant's contact outcomes
+	// (T76k): those of the active configuration's `collections.contact_outcomes`
+	// (`GET /v1/config-versions`), changed by a governed change request, or, while it configures none,
+	// `reached`, `not_reached` and `left_message`; another value is 422 `collections.unknown_outcome` and
+	// a configured outcome retired (`active: false`) 422 `collections.outcome_retired`, each naming
+	// `outcome`. The contact keeps the outcome's code and its name (`outcome_name`) as they are when it is
+	// recorded, so a later change of the configuration changes no contact recorded before. A customer's
+	// last contact is its latest by `contacted_at`: while that contact's resubmission date is after a
+	// worklist's key date, the customer is not on that worklist (`getCollectionWorklist`), so it reappears
+	// on its resubmission date; a later contact without a resubmission date brings it back at once. A
+	// contact is a record of what happened: it is not changed; a correction is a later contact. Recording
+	// one posts nothing and sends nothing. Audited. A retry with the same `Idempotency-Key` answers the
+	// contact recorded. Human-only (`x-agent: false`).
 	//
 	// POST /v1/customer-contacts
 	CreateCustomerContact(ctx context.Context, req *CustomerContactCreate, params CreateCustomerContactParams) (CreateCustomerContactRes, error)
@@ -3299,28 +3368,36 @@ type Handler interface {
 	//
 	// Records a risk in the tenant's risk register (ADR-0078 §10-§12, T98c): its title, its category in
 	// the tenant's own words, the person who owns it, its first rating (`likelihood` and `impact`, each a
-	// whole number from 1 to 5; its score is their product) and the controls of the library that mitigate
-	// it (`control_ids`, each once). It is created `open`, and its first rating is the first of its
-	// ratings (`listRiskRatings`), by the caller. The owner is a person of the tenant who is active (422
-	// `request.reference_not_found` naming `owner_id` for an unknown principal, `grc.invalid_owner` for an
-	// agent, a service or a person who is not active). The title and the category are texts without white
-	// space around them (422 `grc.invalid_text`, naming the field). A control must be one of the library
-	// (422 `request.reference_not_found` naming the entry of `control_ids`) and active, not retired, and
-	// is named once (422 `grc.invalid_control`, naming the entry). No register is shipped: every risk is
-	// the tenant's. An audit record and RiskChanged (`created`) are written with it. A retry with the same
-	// `Idempotency-Key` answers the risk recorded.
+	// whole number from 1 to 5; its score is their product), an inherent rating: the risk before its
+	// controls (a residual rating, after them, is `createRiskRating`'s) and the controls of the library
+	// that mitigate it (`control_ids`, each once). It is created `open`, and its first rating is the first
+	// of its ratings (`listRiskRatings`), by the caller. The owner is a person of the tenant who is active
+	// (422 `request.reference_not_found` naming `owner_id` for an unknown principal, `grc.invalid_owner`
+	// for an agent, a service or a person who is not active). The title and the category are texts without
+	// white space around them (422 `grc.invalid_text`, naming the field). A control must be one of the
+	// library (422 `request.reference_not_found` naming the entry of `control_ids`) and active, not
+	// retired, and is named once (422 `grc.invalid_control`, naming the entry). No register is shipped:
+	// every risk is the tenant's. An audit record and RiskChanged (`created`) are written with it. A retry
+	// with the same `Idempotency-Key` answers the risk recorded.
 	//
 	// POST /v1/risks
 	CreateRisk(ctx context.Context, req *RiskCreate, params CreateRiskParams) (CreateRiskRes, error)
 	// CreateRiskRating implements createRiskRating operation.
 	//
-	// Rates an open risk again (ADR-0078 §11, T98c): its likelihood and impact now, each a whole number
-	// from 1 to 5. The rater is the caller, and the rating is kept with who rated and when; it is never
-	// changed or removed. The rating becomes the risk's: its likelihood, impact and score are the latest
-	// rating's, so the risk's version moves (its ETag changes) and its place in the register too. A rating
-	// equal to the risk's is recorded as well: it says the risk was looked at again. A closed risk takes
-	// no rating (409 `grc.risk_closed`). An audit record and RiskChanged (`rated`) are written with it.
-	// The answer is the rating; `getRisk` gives the risk at its new version.
+	// Rates an open risk again (ADR-0078 §11, §15, T98c, T98f): its likelihood and impact now, each a
+	// whole number from 1 to 5, either before its controls (`kind` `inherent`, the default) or after them
+	// (`residual`). The rater is the caller, and the rating is kept with its kind, who rated and when; it
+	// is never changed or removed. The rating becomes the risk's of its kind: an inherent rating sets the
+	// risk's `likelihood`, `impact` and `score`, a residual one its `residual_likelihood`,
+	// `residual_impact` and `residual_score`, so the risk's version moves (its ETag changes) and its place
+	// in the register too. A rating equal to the risk's is recorded as well: it says the risk was looked
+	// at again. Controls lower a risk and never raise it: a residual likelihood or impact above the risk's
+	// inherent one, or an inherent likelihood or impact below its residual one, is refused (422
+	// `grc.residual_above_inherent`). A residual rating needs no control named on the risk. A kind the
+	// contract does not list is refused (422 `request.validation_failed`, naming `kind`). A closed risk
+	// takes no rating (409 `grc.risk_closed`). An audit record with the risk's rating of the kind before
+	// and after, and RiskChanged (`rated`), are written with it. The answer is the rating; `getRisk` gives
+	// the risk at its new version.
 	//
 	// POST /v1/risks/{id}/ratings
 	CreateRiskRating(ctx context.Context, req *RiskRatingCreate, params CreateRiskRatingParams) (CreateRiskRatingRes, error)
@@ -3340,9 +3417,10 @@ type Handler interface {
 	//
 	// Creates a sales order (ADR-0067 §5, T78b), from an accepted quotation or directly. With
 	// `quotation_id`, the order copies the quotation's company, customer, currency and items as they were
-	// offered, prices included; the request names none of them (422 `sales.quotation_or_items` naming the
-	// field given). The quotation is one of a company the caller may act in (422
-	// `request.reference_not_found` naming `quotation_id`) that the customer accepted (409
+	// offered, prices included, as they stand after its last revision (`changeQuotation`, T78a2: an item a
+	// revision removed is not copied), numbered from 1 in their order; the request names none of them (422
+	// `sales.quotation_or_items` naming the field given). The quotation is one of a company the caller may
+	// act in (422 `request.reference_not_found` naming `quotation_id`) that the customer accepted (409
 	// `sales.quotation_not_accepted`), and it gives one order: a second is refused (409
 	// `sales.quotation_ordered`). The quotation's items are checked again on the order's date, as an item
 	// entered directly is: an item whose account can no longer be posted in the company, whose tax code is
@@ -3852,7 +3930,7 @@ type Handler interface {
 	EnterPhysicalInventoryCount(ctx context.Context, req *PhysicalInventoryCountEntry, params EnterPhysicalInventoryCountParams) (EnterPhysicalInventoryCountRes, error)
 	// EvaluateMetricWatcher implements evaluateMetricWatcher operation.
 	//
-	// Evaluates one of the caller's active watchers now, at the version read (`If-Match`), as
+	// Evaluates one of the caller's active or paused watchers now, at the version read (`If-Match`), as
 	// `runAnalyticsQuery` answers the caller (ADR-0077 §2): the metric by company, by currency where the
 	// metric has it, and by fiscal year and month (or year), under the watcher's filters, over its company
 	// or the caller's companies, so it needs the permissions that query needs (403 as it is). Each company
@@ -3864,8 +3942,11 @@ type Handler interface {
 	// holds, an audit record and MetricAlertRaised; evaluating again in the same period raises none and
 	// answers the alert raised (`raised` false). A metric the model no longer has fails the watcher
 	// (`failed`, `analytics.watcher_metric_removed`, with an audit record), answered 200 with no alert; a
-	// watcher removed or failed is 409 `analytics.watcher_inactive`. An answer of more than 500 rows is
-	// 422 `analytics.watcher_too_many_series`. Human-only (`x-agent: false`).
+	// watcher removed or failed is 409 `analytics.watcher_inactive`. A watcher paused, or snoozed until a
+	// later instant than now (T96c), is judged as above but raises nothing (`held` true, `raised` false;
+	// `alert` is the period's alert raised before, if any): nothing is raised for it later either, the
+	// next evaluation after it is resumed or its snooze ends judging the latest period then. An answer of
+	// more than 500 rows is 422 `analytics.watcher_too_many_series`. Human-only (`x-agent: false`).
 	//
 	// POST /v1/metric-watchers/{id}:evaluate
 	EvaluateMetricWatcher(ctx context.Context, params EvaluateMetricWatcherParams) (EvaluateMetricWatcherRes, error)
@@ -4929,6 +5010,40 @@ type Handler interface {
 	//
 	// GET /v1/me
 	GetCurrentPrincipal(ctx context.Context) (GetCurrentPrincipalRes, error)
+	// GetCustomerAccountStatement implements getCustomerAccountStatement operation.
+	//
+	// The account statement of one customer in one company over a period, `from` to `to` (T75p, ADR-0063
+	// As built), as SAP's periodic account statement (F.27) lists a customer's items (from memory, not
+	// checked against a source): computed on read from the ledger's customer items of the leading ledger,
+	// the items `GET /v1/receivables-aging` ages, and stored nowhere. Per document currency (`balances`,
+	// by currency code; amounts in different currencies are never added together): the opening balance,
+	// the items open on the day before `from`, as the aging with `open_on` `key_date` reads them on that
+	// day; the period's debits and credits, the lines below; and the closing balance, the items open on
+	// `to`; the opening balance plus the debits and the credits is the closing balance, in the document
+	// currency and in the company's (`currency`), whose figure stands beside each, as `GET /v1/open-items`
+	// gives each item's `amount_lc`. `balances` are those of the whole period on every page, and name
+	// every currency with a balance or a line. `items` are the period's lines in posting date order (then
+	// by journal entry and line), in cursor pages: each customer line posted from `from` to `to` (`kind`
+	// `item`: an invoice, a credit memo, a debit memo, a payment's line, a clearing's, a manual or
+	// migrated entry's), cleared or not, with its document type and number, its amount in its document
+	// currency and in the company's, whether it is still open on `to` and, if it is, its net due date (an
+	// item posted without payment terms is due on its document date, as the aging takes it), or else the
+	// clearing that closed it by then (`cleared_on`, the clearing's journal entry). A clearing dated in
+	// the period that settled items in one currency against items in another (a receipt in another
+	// currency than the invoices it paid, T75n) is a line of its own in each currency (`kind` `clearing`,
+	// dated on the clearing date, naming its journal entry): what it closed of the customer's items in
+	// that currency, negated, so the currency's balance adds up. A reversal the ledger dated before its
+	// original nets to nothing on any day and is left out with its original. The company must be one the
+	// caller may act in (422 `request.reference_not_found` naming `legal_entity_id`), the customer a
+	// business partner (422 `request.reference_not_found` naming `customer_id`): a partner without items
+	// in the company has a statement without balances or lines. The customer's name is masked for a
+	// customer whose personal data is blocked, unless the caller may read it, as in the aging. `to` is not
+	// before `from`, both in the years 1900 to 2999 (422 `request.validation_failed` naming the field); a
+	// period of any length and a `to` after today are read as they are, the items posted by now. The page
+	// token is good only for the same company, customer and period.
+	//
+	// GET /v1/customer-account-statement
+	GetCustomerAccountStatement(ctx context.Context, params GetCustomerAccountStatementParams) (GetCustomerAccountStatementRes, error)
 	// GetCustomerContact implements getCustomerContact operation.
 	//
 	// One contact with a customer (ADR-0065 As built, T76g) with its company's code and name, its
@@ -6125,10 +6240,11 @@ type Handler interface {
 	GetRfqComparison(ctx context.Context, params GetRfqComparisonParams) (GetRfqComparisonRes, error)
 	// GetRisk implements getRisk operation.
 	//
-	// One risk of the register (ADR-0078 §10-§12, T98c) with its owner's name, the likelihood, impact
-	// and score of its latest rating and who rated it when, and the controls that mitigate it now, each
-	// with its code and status (a control retired after it was named stays, shown as retired). Every
-	// rating is read with `listRiskRatings`.
+	// One risk of the register (ADR-0078 §10-§12, §15, T98c, T98f) with its owner's name, the
+	// likelihood, impact and score of its latest inherent rating (before its controls) and who rated it
+	// when, those of its latest residual rating (after them) once it has one, and the controls that
+	// mitigate it now, each with its code and status (a control retired after it was named stays, shown as
+	// retired). Every rating is read with `listRiskRatings`.
 	//
 	// GET /v1/risks/{id}
 	GetRisk(ctx context.Context, params GetRiskParams) (GetRiskRes, error)
@@ -7050,6 +7166,28 @@ type Handler interface {
 	//
 	// GET /v1/cost-center-plan-actual
 	ListCostCenterPlanActual(ctx context.Context, params ListCostCenterPlanActualParams) (ListCostCenterPlanActualRes, error)
+	// ListCostCenterPlanComparison implements listCostCenterPlanComparison operation.
+	//
+	// Two planning versions of one legal entity and fiscal year compared line by line (ADR-0050 §8, As
+	// built T93b): a version is a plan category's current plan of the legal entity and year, so the
+	// request names two plan categories, `plan_category_id` and `compare_plan_category_id`, and one legal
+	// entity and fiscal year, and both versions are in the legal entity's local currency, debit positive.
+	// One row per cost center, account and period with a current cost center plan line in either version:
+	// its amount in each (`amount`, `compare_amount`; zero where the version has no line), the difference
+	// (`compare_amount` less `amount`), the difference in percent of `amount` (two decimals, rounded half
+	// away from zero; absent when `amount` is zero), as plan against actual gives its variance, and
+	// `missing_in`, which version has no line where only one has (`plan_category` or
+	// `compare_plan_category`; absent when both have one, of whatever amount). The first page (no
+	// `page_token`) also gives `totals`: per account and overall, each version's amount and the
+	// difference, of every row the filters select, not only the page's, read with its rows as of one
+	// database state (`x-snapshot`). Rows are in the order of `cost_center_id`, `account_id`, then
+	// `fiscal_period`. The same category twice is refused (422 `controlling.plan_comparison_same_version`
+	// naming `compare_plan_category_id`). A legal entity the caller cannot act in, or a plan category that
+	// does not exist, has no rows and no totals. A locked category is read as an open one. Only plan
+	// figures are read, so `controlling.plan.read` is the only permission.
+	//
+	// GET /v1/cost-center-plan-comparison
+	ListCostCenterPlanComparison(ctx context.Context, params ListCostCenterPlanComparisonParams) (ListCostCenterPlanComparisonRes, error)
 	// ListCostCenters implements listCostCenters operation.
 	//
 	// Cost centers of the legal entities the caller may act in, with their active periods. Sortable by:
@@ -7731,7 +7869,8 @@ type Handler interface {
 	// ListMetricWatchers implements listMetricWatchers operation.
 	//
 	// The caller's own metric watchers (ADR-0077 §1, T96a), each as `getMetricWatcher` gives it; another
-	// person's are never listed. Filtered by status and by metric. Sortable by: `name` (default).
+	// person's are never listed. Filtered by status (`paused` since T96c), by metric and by whether a
+	// snooze holds the watcher now (`snoozed`, T96c). Sortable by: `name` (default).
 	//
 	// GET /v1/metric-watchers
 	ListMetricWatchers(ctx context.Context, params ListMetricWatchersParams) (ListMetricWatchersRes, error)
@@ -7968,6 +8107,28 @@ type Handler interface {
 	//
 	// GET /v1/profit-center-plan-actual
 	ListProfitCenterPlanActual(ctx context.Context, params ListProfitCenterPlanActualParams) (ListProfitCenterPlanActualRes, error)
+	// ListProfitCenterPlanComparison implements listProfitCenterPlanComparison operation.
+	//
+	// Two planning versions of one legal entity and fiscal year compared line by line (ADR-0050 §8, As
+	// built T93b): a version is a plan category's current plan of the legal entity and year, so the
+	// request names two plan categories, `plan_category_id` and `compare_plan_category_id`, and one legal
+	// entity and fiscal year, and both versions are in the legal entity's local currency, debit positive.
+	// One row per profit center, account and period with a current profit center plan line in either
+	// version: its amount in each (`amount`, `compare_amount`; zero where the version has no line), the
+	// difference (`compare_amount` less `amount`), the difference in percent of `amount` (two decimals,
+	// rounded half away from zero; absent when `amount` is zero), as plan against actual gives its
+	// variance, and `missing_in`, which version has no line where only one has (`plan_category` or
+	// `compare_plan_category`; absent when both have one, of whatever amount). The first page (no
+	// `page_token`) also gives `totals`: per account and overall, each version's amount and the
+	// difference, of every row the filters select, not only the page's, read with its rows as of one
+	// database state (`x-snapshot`). Rows are in the order of `profit_center_id`, `account_id`, then
+	// `fiscal_period`. The same category twice is refused (422 `controlling.plan_comparison_same_version`
+	// naming `compare_plan_category_id`). A legal entity the caller cannot act in, or a plan category that
+	// does not exist, has no rows and no totals. A locked category is read as an open one. Only plan
+	// figures are read, so `controlling.plan.read` is the only permission.
+	//
+	// GET /v1/profit-center-plan-comparison
+	ListProfitCenterPlanComparison(ctx context.Context, params ListProfitCenterPlanComparisonParams) (ListProfitCenterPlanComparisonRes, error)
 	// ListProfitCenters implements listProfitCenters operation.
 	//
 	// Profit centers of the tenant with their companies and active periods. Sortable by: `code`.
@@ -7998,6 +8159,18 @@ type Handler interface {
 	//
 	// GET /v1/purchase-orders
 	ListPurchaseOrders(ctx context.Context, params ListPurchaseOrdersParams) (ListPurchaseOrdersRes, error)
+	// ListQuotationRevisions implements listQuotationRevisions operation.
+	//
+	// The revisions of a quotation (ADR-0067, As built T78a2), each as `changeQuotation` made it: its
+	// number within the quotation (from 2; the quotation as made, revision 1, is the quotation's own
+	// `created_at` and `created_by`), the quotation's version after it, its reason, who made it and when,
+	// and what it changed with its values before and after: the net value, the validity and each item
+	// changed, added or removed. A revision is kept as it was made and never altered. A quotation of a
+	// company the caller may not act in is not found (404), as one that does not exist. Sortable by:
+	// `revision`.
+	//
+	// GET /v1/quotations/{id}/revisions
+	ListQuotationRevisions(ctx context.Context, params ListQuotationRevisionsParams) (ListQuotationRevisionsRes, error)
 	// ListQuotations implements listQuotations operation.
 	//
 	// The quotations of the companies the caller may act in (ADR-0067 §2, T78a), each as `getQuotation`
@@ -8120,18 +8293,26 @@ type Handler interface {
 	ListRfqs(ctx context.Context, params ListRfqsParams) (ListRfqsRes, error)
 	// ListRiskRatings implements listRiskRatings operation.
 	//
-	// The ratings of one risk (ADR-0078 §11, T98c), the latest first: the first is the risk's. Each says
-	// the likelihood, the impact and their score, who rated and when; a rating is never changed.
+	// The ratings of one risk (ADR-0078 §11, §15, T98c, T98f), inherent and residual, the latest first:
+	// the first of each kind is the risk's of that kind. Each says its kind, the likelihood, the impact
+	// and their score, who rated and when; a rating is never changed.
 	//
 	// GET /v1/risks/{id}/ratings
 	ListRiskRatings(ctx context.Context, params ListRiskRatingsParams) (ListRiskRatingsRes, error)
 	// ListRisks implements listRisks operation.
 	//
-	// The tenant's risk register (ADR-0078 §10-§12, T98c): each risk as `getRisk` gives it, the highest
-	// score first and, among risks of one score, by title (then by id). The score is the likelihood times
-	// the impact of the risk's latest rating. Filtered by status, by category (the exact text), by owner
-	// and by a control that mitigates the risk (`control_id`: the risks that name it among their controls
-	// now). Closed risks are listed unless the status filter leaves them out. Paged by cursor in the
+	// The tenant's risk register (ADR-0078 §10-§12, §15, T98c, T98f): each risk as `getRisk` gives it,
+	// the highest score first and, among risks of one score, by title (then by id). The score is the
+	// likelihood times the impact of the risk's latest inherent rating (before its controls). `order_by`
+	// orders the register by `score` (the inherent score) or by `residual_score` (the residual score,
+	// after the controls), `desc` (the highest first) or `asc` (also a field named without a direction, as
+	// `order_by` reads everywhere); without it the register is by `score desc`. Risks of one score are by
+	// title, then by id, either way, and a risk not rated residually comes after every risk that is, in
+	// either direction (another field is 400 `request.invalid_order_by`). Filtered by status, by category
+	// (the exact text), by owner, by a control that mitigates the risk (`control_id`: the risks that name
+	// it among their controls now), by an inherent score of at least `score_min` and by a residual score
+	// of at least `residual_score_min` (a risk not rated residually has none, so this filter leaves it
+	// out). Closed risks are listed unless the status filter leaves them out. Paged by cursor in the
 	// register's order: each page continues after the last risk's score, title and id, so a risk rated
 	// again between two pages can be listed twice or not at all; a consumer that pages while risks are
 	// rated keys its rows by `id`.
@@ -8168,12 +8349,12 @@ type Handler interface {
 	ListSalesDeliveries(ctx context.Context, params ListSalesDeliveriesParams) (ListSalesDeliveriesRes, error)
 	// ListSalesOrderChanges implements listSalesOrderChanges operation.
 	//
-	// The changes of a sales order (ADR-0067, As built T78d), each as `changeSalesOrder` made it: its
-	// number within the order, the order's version after it, its reason, who made it and when, and what it
-	// changed with its values before and after: the net value, the requested delivery date, the credit
-	// block and each item changed. A change is kept as it was made and never altered. An order of a
-	// company the caller may not act in is not found (404), as one that does not exist. Sortable by:
-	// `change_no`.
+	// The changes of a sales order (ADR-0067, As built T78d), each as `changeSalesOrder` made it, or
+	// `withdrawSalesOrderItemRejection` (T78g): its number within the order, the order's version after it,
+	// its reason, who made it and when, and what it changed with its values before and after: the net
+	// value, the requested delivery date, the credit block and each item changed. A change is kept as it
+	// was made and never altered. An order of a company the caller may not act in is not found (404), as
+	// one that does not exist. Sortable by: `change_no`.
 	//
 	// GET /v1/sales-orders/{id}/changes
 	ListSalesOrderChanges(ctx context.Context, params ListSalesOrderChangesParams) (ListSalesOrderChangesRes, error)
@@ -8681,6 +8862,17 @@ type Handler interface {
 	//
 	// POST /v1/parked-journal-entries
 	ParkJournalEntry(ctx context.Context, req *JournalEntryCreate, params ParkJournalEntryParams) (ParkJournalEntryRes, error)
+	// PauseMetricWatcher implements pauseMetricWatcher operation.
+	//
+	// Pauses one of the caller's active watchers (ADR-0077 As built, T96c), at the version read
+	// (`If-Match`): it is `paused` until `resumeMetricWatcher`, ending any snooze. A paused watcher is not
+	// evaluated after a refresh of the analytical store, and an evaluation through `evaluateMetricWatcher`
+	// raises no alert; its open alerts stay as they are. A watcher already paused is 409
+	// `analytics.watcher_paused`; one removed or failed is 409 `analytics.watcher_inactive`. An audit
+	// record is written with it. Human-only (`x-agent: false`).
+	//
+	// POST /v1/metric-watchers/{id}:pause
+	PauseMetricWatcher(ctx context.Context, params PauseMetricWatcherParams) (PauseMetricWatcherRes, error)
 	// PauseWebhookSubscription implements pauseWebhookSubscription operation.
 	//
 	// Holds the deliveries of an active subscription (how a tenant stops deliveries): events keep being
@@ -9945,10 +10137,10 @@ type Handler interface {
 	RemoveHierarchyNode(ctx context.Context, req *HierarchyNodeRemove, params RemoveHierarchyNodeParams) (RemoveHierarchyNodeRes, error)
 	// RemoveMetricWatcher implements removeMetricWatcher operation.
 	//
-	// Removes one of the caller's active watchers for good (status `removed`), at the version read
-	// (`If-Match`). Nothing is deleted (04 §4.3): the watcher and its alerts are kept, and it is
-	// evaluated no more. A watcher already removed, or failed, is 409 `analytics.watcher_inactive`. An
-	// audit record is written with it. Human-only (`x-agent: false`).
+	// Removes one of the caller's active or paused watchers for good (status `removed`, ending any
+	// snooze), at the version read (`If-Match`). Nothing is deleted (04 §4.3): the watcher and its alerts
+	// are kept, and it is evaluated no more. A watcher already removed, or failed, is 409
+	// `analytics.watcher_inactive`. An audit record is written with it. Human-only (`x-agent: false`).
 	//
 	// POST /v1/metric-watchers/{id}:remove
 	RemoveMetricWatcher(ctx context.Context, params RemoveMetricWatcherParams) (RemoveMetricWatcherRes, error)
@@ -10140,6 +10332,17 @@ type Handler interface {
 	//
 	// POST /v1/dispute-cases/{id}:resolve
 	ResolveDisputeCase(ctx context.Context, req *DisputeCaseResolve, params ResolveDisputeCaseParams) (ResolveDisputeCaseRes, error)
+	// ResumeMetricWatcher implements resumeMetricWatcher operation.
+	//
+	// Resumes one of the caller's paused or snoozed watchers (ADR-0077 As built, T96c), at the version
+	// read (`If-Match`): it is `active` with no snooze, evaluated again after each refresh of the
+	// analytical store. Nothing is raised for the evaluations it missed: the next evaluation judges the
+	// latest period then. A watcher neither paused nor snoozed now is 409 `analytics.watcher_not_held`;
+	// one removed or failed is 409 `analytics.watcher_inactive`. An audit record is written with it.
+	// Human-only (`x-agent: false`).
+	//
+	// POST /v1/metric-watchers/{id}:resume
+	ResumeMetricWatcher(ctx context.Context, params ResumeMetricWatcherParams) (ResumeMetricWatcherRes, error)
 	// ResumeWebhookSubscription implements resumeWebhookSubscription operation.
 	//
 	// Makes a paused or disabled subscription active. A paused one's held deliveries are sent, in event
@@ -10958,6 +11161,18 @@ type Handler interface {
 	//
 	// POST /v1/change-requests/{id}:simulate
 	SimulateChangeRequest(ctx context.Context, params SimulateChangeRequestParams) (SimulateChangeRequestRes, error)
+	// SnoozeMetricWatcher implements snoozeMetricWatcher operation.
+	//
+	// Snoozes one of the caller's active watchers until an instant (ADR-0077 As built, T96c), at the
+	// version read (`If-Match`), replacing an earlier snooze. Until then it is not evaluated after a
+	// refresh of the analytical store, and an evaluation through `evaluateMetricWatcher` raises no alert;
+	// from then on it is evaluated again with no action, and `snoozed_until` is no longer shown. Its open
+	// alerts stay as they are. An instant not after now is 422 `analytics.invalid_watcher` naming `until`;
+	// a paused watcher is 409 `analytics.watcher_paused` (resume it first); one removed or failed is 409
+	// `analytics.watcher_inactive`. An audit record is written with it. Human-only (`x-agent: false`).
+	//
+	// POST /v1/metric-watchers/{id}:snooze
+	SnoozeMetricWatcher(ctx context.Context, req *MetricWatcherSnooze, params SnoozeMetricWatcherParams) (SnoozeMetricWatcherRes, error)
 	// StartAgentSession implements startAgentSession operation.
 	//
 	// Opens a session for the calling agent: its tool calls and recommendations are recorded under it.
@@ -11798,12 +12013,14 @@ type Handler interface {
 	// after), at the sign-off's version (`If-Match`, the ETag `createControlSignOff` answered and the
 	// `version` the sign-off shows), with the reason, a text not white space alone (422
 	// `request.validation_failed`, naming `reason`). Only the person the control names as its owner now
-	// withdraws it (403 `grc.not_control_owner`); the operation needs `grc.control.write` besides. Nothing
-	// is deleted (04 §4.3): the sign-off is kept as `withdrawn` with the reason, who withdrew it and
-	// when, and the control's period can be signed off again. A retired control's sign-offs stay as they
-	// are (409 `grc.control_retired`). A sign-off of another control is not found (404). The control's
-	// version does not move. An audit record on the control and ControlChanged (`sign_off_withdrawn`) are
-	// written with it; neither carries the reason. Human-only (`x-agent: false`).
+	// withdraws it (403 `grc.not_control_owner`), and only with `grc.control.sign_off` (403
+	// `identity.permission_missing` otherwise), as a sign-off is made; `grc.control.write` neither gives
+	// it nor is needed (product owner 2026-12-01, T98e). Nothing is deleted (04 §4.3): the sign-off is
+	// kept as `withdrawn` with the reason, who withdrew it and when, and the control's period can be
+	// signed off again. A retired control's sign-offs stay as they are (409 `grc.control_retired`). A
+	// sign-off of another control is not found (404). The control's version does not move. An audit record
+	// on the control and ControlChanged (`sign_off_withdrawn`) are written with it; neither carries the
+	// reason. Human-only (`x-agent: false`).
 	//
 	// POST /v1/controls/{id}/sign-offs/{sign_off_id}:withdraw
 	WithdrawControlSignOff(ctx context.Context, req *ControlSignOffWithdrawal, params WithdrawControlSignOffParams) (WithdrawControlSignOffRes, error)
@@ -11858,6 +12075,43 @@ type Handler interface {
 	//
 	// POST /v1/rfqs/{id}:withdrawAward
 	WithdrawRfqAward(ctx context.Context, req *RfqAwardWithdrawal, params WithdrawRfqAwardParams) (WithdrawRfqAwardRes, error)
+	// WithdrawSalesOrderItemRejection implements withdrawSalesOrderItemRejection operation.
+	//
+	// Withdraws the rejection of an item's undelivered rest (`changeSalesOrder`'s `rejected_items`, T78f)
+	// as a change of the order (ADR-0067, As built T78g; SAP's reason for rejection cleared in VA02, from
+	// memory), at the version the caller read (`If-Match`), with a reason. The order is read under a row
+	// lock; a cancelled order, or one rejected for credit, is not changed (409 `sales.invalid_status`).
+	// The item named (422 `sales.unknown_order_item` naming `item_no`) is not removed (422
+	// `sales.order_item_removed`) and has its rest rejected (422 `sales.order_item_not_rejected`), once: a
+	// rejection already withdrawn is refused (422 `sales.order_item_rejection_withdrawn`). The item takes
+	// back the quantity and the net value the change that rejected its rest kept as its values before
+	// (`listSalesOrderChanges`), computed from that change, never from the item: the rejected rest is open
+	// again for delivery and billing, at its price, and counts again in the customer's credit exposure,
+	// the liquidity forecast, the planning run's demand and the revenue contract, which follows by itself,
+	// shortly after (ADR-0068, As built T81e). The item must hold what the rejection left it, its
+	// quantity, net value and price, which a rejected item keeps by the database's rule; otherwise the
+	// withdrawal is refused (409 `sales.order_item_changed_since_rejection`). Something billed of the item
+	// does not stop it, as it does not stop a rejection: what is billed is valued at the same share of the
+	// same net value before and after. The rejection stays on the item (`rejected_in_change`,
+	// `rejected_quantity`, `rejection_reason_code`, `rejection_reason`), marked withdrawn with the change,
+	// who withdrew it, by id and name, when and why (`rejection_withdrawn_in_change`,
+	// `rejection_withdrawn_by`, `rejection_withdrawn_by_name`, `rejection_withdrawn_at`,
+	// `rejection_withdrawal_reason`); the item is then changed as any other, and its rest is not rejected
+	// again (Later). The returned quantity is treated as a raise of the item's quantity by
+	// `changeSalesOrder`: the order's credit is checked for the increase and an order that no longer fits
+	// the limit is blocked again (`credit_block` `blocked`, published as SalesOrderCreditBlocked), a
+	// confirmed order without a plant takes back no rest of a material kept in stock (422
+	// `sales.plant_required` naming `plant_id`), and an order with a plant has the item checked for
+	// availability again, keeping what it had confirmed and checking only the quantity added. The order is
+	// no longer `complete` while something of the item is open. The change is kept, numbered within the
+	// order, with the reason and the item listed `rejection_withdrawn` with its quantity and net value
+	// before and after, and the order's `changes` counts it. Nothing is posted. Audited, and published as
+	// SalesOrderChanged with the order's net value after it. A retry with the same `Idempotency-Key`
+	// answers the changed order. Rejecting an item's rest and withdrawing it take the same permission,
+	// `sales.order.write`. Human-only (`x-agent: false`).
+	//
+	// POST /v1/sales-orders/{id}:withdrawItemRejection
+	WithdrawSalesOrderItemRejection(ctx context.Context, req *SalesOrderRejectionWithdrawal, params WithdrawSalesOrderItemRejectionParams) (WithdrawSalesOrderItemRejectionRes, error)
 	// WithdrawTaxReturn implements withdrawTaxReturn operation.
 	//
 	// Withdraws a prepared or approved return that is not filed (ADR-0049 §11): its pending approval

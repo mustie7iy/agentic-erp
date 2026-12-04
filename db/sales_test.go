@@ -36,7 +36,8 @@ func TestSalesPermissions(t *testing.T) {
 // not before its date, with a net value above zero; the customer's answer
 // is its one change, once; an item is a positive quantity in a known unit
 // at a positive price per a positive price unit with a positive net
-// value; what was offered is fixed and never deleted.
+// value; what was offered changes only by a revision kept (T78a2,
+// migration 000551: TestQuotationRevisionRules) and is never deleted.
 func TestQuotationRules(t *testing.T) {
 	need(t)
 	const header = `INSERT INTO sales.quotation (tenant_id, id, document_number, legal_entity_id, customer_id, quotation_date, valid_until,
@@ -95,7 +96,7 @@ func TestQuotationRules(t *testing.T) {
 		}, "only an open quotation changes"},
 		{"what was offered changed with the answer", func(tx pgx.Tx, s scene) error {
 			return all(tx, made(s), step(`UPDATE sales.quotation SET status = 'accepted', net_amount = 1, valid_until = '2027-01-01'`))
-		}, "permission denied"},
+		}, "only an open quotation changes"},
 		{"a quotation deleted", func(tx pgx.Tx, s scene) error { return all(tx, made(s), step(`DELETE FROM sales.quotation`)) }, "permission denied"},
 		{"a quantity of zero", func(tx pgx.Tx, s scene) error {
 			return all(tx, made(s), line(s, 1, "0", "EA", 100, 1, 100))
@@ -130,7 +131,7 @@ func TestQuotationRules(t *testing.T) {
 		}, "quotation_item_tenant_id_quotation_id_fkey"},
 		{"an item changed", func(tx pgx.Tx, s scene) error {
 			return all(tx, made(s), line(s, 1, "1", "EA", 100, 1, 100), step(`UPDATE sales.quotation_item SET net_amount = 200`))
-		}, "permission denied"},
+		}, "an item changes with its open quotation's next revision kept"},
 		{"an item deleted", func(tx pgx.Tx, s scene) error {
 			return all(tx, made(s), line(s, 1, "1", "EA", 100, 1, 100), step(`DELETE FROM sales.quotation_item`))
 		}, "permission denied"},
