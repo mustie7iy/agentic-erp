@@ -5156,9 +5156,10 @@ step_uae() {
   say "default). 2026.11 adds customer down payments (step 156): the account 2400, the AD number range and the rule that an"
   say "advance bears its VAT when received; that rule is tax content, so 2026.11 waits for the tax specialist. 2026.12 adds"
   say "the period UAE law keeps journal entries for (step 90), which waits for a legal specialist; the pilot company stays"
-  say "on 2026.10."
+  say "on 2026.10. 2026.13 adds DRS, the supplier's code of a supply under the domestic reverse charge, unsigned until"
+  say "the tax adviser signs (A004, packs/ae/TAX-PENDING-A004.md)."
   api 200 '.items[] | select(.country == "AE") | "pack \(.country) \(.version): \(.contents.accounts) accounts, \(.contents.tax_codes) tax codes, \(.contents.holidays) holidays, \(.contents.number_ranges) number ranges; signed off: \(.signed_off)"' listCountryPacks
-  expect "the UAE packs" "$(field '[.items[] | select(.country == "AE") | "\(.version) \(.contents.tax_codes) \(.signed_off)"] | join(", ")')" "2026.1 9 false, 2026.2 9 false, 2026.3 9 false, 2026.4 9 true, 2026.5 9 true, 2026.6 9 true, 2026.7 9 true, 2026.8 9 true, 2026.9 9 true, 2026.10 9 true, 2026.11 9 false, 2026.12 9 false"
+  expect "the UAE packs" "$(field '[.items[] | select(.country == "AE") | "\(.version) \(.contents.tax_codes) \(.signed_off)"] | join(", ")')" "2026.1 9 false, 2026.2 9 false, 2026.3 9 false, 2026.4 9 true, 2026.5 9 true, 2026.6 9 true, 2026.7 9 true, 2026.8 9 true, 2026.9 9 true, 2026.10 9 true, 2026.11 9 false, 2026.12 9 false, 2026.13 10 false"
   expect "UAE 2026.10's sign-off" "$(field '.items[] | select(.country == "AE" and .version == "2026.10") | "\(.sign_off.tax_specialist) \(.sign_off.date)"')" \
     "Musto Ibrahim 2026-11-09"
   say "Ada creates the UAE company's legal entity, Maple Gulf Trading ($AE, in AED), and activates it."
@@ -18500,7 +18501,7 @@ step_einvoice_render() {
 # 480 refused.
 # People only: agents never send, retry or withdraw (x-agent: false).
 step_einvoice_send() {
-  heading "Step 146 — PINT AE e-invoices sent through Evatra: the tax invoice submitted and COMPLETED, the credit note sent again after SENDING_FAILED and PERMANENT_FAILED on the worklist; the documents not transmitted within 14 business days; the invoice rejected on a fatal rule, its tax data document failed, sent again and withdrawn; the credit note sent again corrects the invoice, which names it; exempt lines (V029): invalid without the exemption reason, valid with it, sent and accepted; an export (V022) sent and accepted, commercial documents 480 and 81 refused without the buyer's legal registration, then sent with it (A002)"
+  heading "Step 146 — PINT AE e-invoices sent through Evatra: the tax invoice submitted and COMPLETED, the credit note sent again after SENDING_FAILED and PERMANENT_FAILED on the worklist; the documents not transmitted within 14 business days; the invoice rejected on a fatal rule, its tax data document failed, sent again and withdrawn; the credit note sent again corrects the invoice, which names it; exempt lines (V029): invalid without the exemption reason, valid with it, sent and accepted; an export (V022) sent and accepted, commercial documents 480 and 81 refused without the buyer's legal registration, then sent with it (A002); a domestic reverse-charge supply (DRS, unsigned pack 2026.13) refused without its goods type, then sent valid (A004)"
   local ae connector invoice note number notenum sent sum op
   as ruth
   QUIET=1 api 200 '' listLegalEntities -p page_size=100
@@ -18586,6 +18587,7 @@ step_einvoice_send() {
   einvoice_render_usd "$ae"
   einvoice_categories "$ae" "$connector"
   einvoice_export "$ae" "$connector"
+  einvoice_reverse_charge "$ae" "$connector"
   passed
 }
 
@@ -18784,6 +18786,90 @@ einvoice_buyer_legal() {
     api 200 '"e-invoice \(.type_code) \(.customer_invoice_number): \(.transmission.status), delivery \(.transmission.delivery_status) (\(.transmission.delivery_outcome))"' \
       getOutgoingEInvoice -p "id=$2"
   done
+}
+
+# einvoice_reverse_charge is A004 (ADR-0061 and ADR-0049 As built A004;
+# po:2026-12-03): Ada adds DRS, UAE pack 2026.13's code of a supply under
+# the domestic reverse charge, to the company through a governed change,
+# as the code is used before the tax adviser signs the pack (applying the
+# unsigned pack is refused in production; the story's company stays on
+# 2026.10). Ruth invoices Desert Rose Retail, a registrant, mobile
+# phones under DRS: without the type of goods (BTAE-09) the invoice is
+# refused naming the field; with it and the phones' GTIN (IBT-157) it
+# posts no VAT. Its e-invoice is a valid tax invoice: the AE line at 0
+# with its GTIN and nature code, its subtotal of no VAT stating that the
+# recipient accounts for it (Executive Regulation Art. 59(1)(l)); sent and
+# accepted. The supplier reports the supply on no box of the VAT 201
+# (VATP047 p. 4): its draft is computed only for an ended period, so the
+# Go test TestUAEReverseChargeSupply shows the boxes.
+einvoice_reverse_charge() {
+  local ae=$1 connector=$2 customer sales base cr request invoice number rendered xml want items
+  as ada
+  say "Ada adds DRS, UAE pack 2026.13's output code of a domestic reverse-charge supply (Art. 48(3), 48(8) of the VAT"
+  say "Decree-Law; Cabinet Decisions 91/2023, 127/2024, 153/2025): no VAT charged, the recipient accounting for it. The"
+  say "pack is unsigned until the tax adviser signs (packs/ae/TAX-PENDING-A004.md), so it is not applied; the code goes"
+  say "through a governed change:"
+  QUIET=1 api 200 '' listConfigVersions -p is_active=true
+  base=$(field '.items[0].number')
+  jq --arg co "$AE" --argjson base "$base" '{title: "Reverse-charge supply code DRS (UAE pack 2026.13)",
+    rationale: "Phones sold to registrants under Cabinet Decision 91/2023 (A004); the pack awaits the tax adviser",
+    base_version: $base, proposed: (.items[0].document | .companies |= map(if .code == $co then .tax_codes += [{code: "DRS",
+      description: "Domestic reverse charge supply, the recipient accounts for the VAT (Art. 48(3), 48(8))", direction: "output",
+      kind: "reverse_charge", category: "AE", components: [{key: "vat", jurisdiction: "AE", account_key: "output", account: "2300",
+      rates: [{rate_percent: "0", valid_from: "2026-01-01"}]}]}] else . end))}' "$WORK/last.json" >"$WORK/drs.json"
+  api 201 '"change request \(.number), \(.status): \(.title)"' createChangeRequest -body @drs.json
+  cr=$(field .id)
+  api 200 '"\(.status), tier \(.tier): \([.items[].path] | join(", "))"' submitChangeRequest -p "id=$cr" -if-match "$ETAG"
+  QUIET=1 api 201 '' createRegressionSuite -body '{"name": "Before DRS", "window_days": 366}'
+  QUIET=1 api 200 '' getChangeRequest -p "id=$cr"
+  api 202 '"\(.kind) \(.status)"' simulateChangeRequest -p "id=$cr" -if-match "$ETAG"
+  wait_op
+  api 200 '.evidence[] | "evidence \(.kind): \(if .passed then "passed" else "FAILED" end), \(.summary)"' getChangeRequest -p "id=$cr"
+  expect "status after the evidence" "$(field .status)" pending_approval
+  request=$(field .workflow_request_id)
+  approve priya "$request" "Phones to registrants only, declarations on file"
+  approve carla "$request" "Cabinet Decision 91/2023, electronic devices"
+  as ada
+  QUIET=1 api 200 '' getChangeRequest -p "id=$cr"
+  api 200 '"\(.status): configuration version \(.activated_version)"' activateChangeRequest -p "id=$cr" -if-match "$ETAG"
+  as ruth
+  QUIET=1 api 200 '' listBusinessPartners -p "name_prefix=Desert Rose Retail" -p role=customer
+  customer=$(field '.items[0].id')
+  QUIET=1 api 200 '' listAccounts -p "legal_entity_id=$ae" -p page_size=200
+  sales=$(field '.items[] | select(.number == "4000") | .id')
+  items="{\"description\": \"Mobile phones, 40 units\", \"account_id\": \"$sales\", \"net_amount\": {\"amount\": \"40000.00\", \"currency\": \"AED\"}, \"tax_code\": \"DRS\""
+  say "Ruth invoices Desert Rose Retail, a registrant, mobile phones under DRS; without the type of goods its e-invoice"
+  say "states (BTAE-09), the invoice is refused, naming the field:"
+  refused 422 receivables.reverse_charge_goods_type createCustomerInvoice \
+    -body "{\"legal_entity_id\": \"$ae\", \"customer_id\": \"$customer\", \"invoice_date\": \"$TODAY\", \"currency\": \"AED\", \"items\": [$items, \"gtin\": \"4006381333931\"}]}"
+  expect "the field named" "$(field '.errors[0].field')" "items[0].goods_type"
+  say "With the type, electronic devices (DL8.48.8.2), and the phones' GTIN (IBT-157), it posts with no VAT:"
+  api 201 '"customer invoice \(.document_number): net \(.net_amount.amount), tax \(.tax_amount.amount) \(.currency)", (.items[] | "  item \(.item_no) \(.tax_code): goods \(.goods_type), GTIN \(.gtin)")' createCustomerInvoice \
+    -body "{\"legal_entity_id\": \"$ae\", \"customer_id\": \"$customer\", \"invoice_date\": \"$TODAY\", \"currency\": \"AED\", \"items\": [$items, \"goods_type\": \"DL8.48.8.2\", \"gtin\": \"4006381333931\"}]}"
+  expect "the invoice's tax" "$(field '"\(.tax_amount.amount) \(.items[0].goods_type) \(.items[0].gtin)"')" "0.00 DL8.48.8.2 4006381333931"
+  invoice=$(field .id)
+  number=$(field .document_number)
+  api 200 '"customer invoice \(.document_number): \(.status)"' postCustomerInvoice -p "id=$invoice" -if-match "$ETAG" -body "{\"posting_date\": \"$TODAY\"}"
+  say "Its e-invoice is a valid tax invoice: the AE line at 0 with the GTIN and the nature code, its subtotal of no VAT"
+  say "stating that the recipient accounts for it (Executive Regulation Art. 59(1)(l)):"
+  api 201 '"e-invoice \(.type_code) of \(.customer_invoice_number): \(.status), \(.problems | length) problems"' \
+    createOutgoingEInvoice -body "{\"customer_invoice_id\": \"$invoice\"}"
+  expect "the reverse-charge e-invoice" "$(field '"\(.status) \(.type_code)"')" "valid 380"
+  rendered=$(field .id)
+  api 200 '' getOutgoingEInvoiceContent -p "id=$rendered" -out "$WORK/einvoice-reverse-charge.xml"
+  xml=$(cat "$WORK/einvoice-reverse-charge.xml")
+  for want in '<cac:StandardItemIdentification><cbc:ID schemeID="0160">4006381333931</cbc:ID></cac:StandardItemIdentification><cac:CommodityClassification><cbc:NatureCode>DL8.48.8.2</cbc:NatureCode></cac:CommodityClassification><cac:ClassifiedTaxCategory><cbc:ID>AE</cbc:ID><cbc:Percent>0</cbc:Percent>' \
+    '<cbc:TaxableAmount currencyID="AED">40000.00</cbc:TaxableAmount><cbc:TaxAmount currencyID="AED">0.00</cbc:TaxAmount><cac:TaxCategory><cbc:ID>AE</cbc:ID><cbc:Percent>0</cbc:Percent><cbc:TaxExemptionReason>Reverse charge: the recipient is required to account for the VAT under Article 48 of Federal Decree-Law No. 8 of 2017</cbc:TaxExemptionReason>'; do
+    case "$xml" in *"$want"*) say "  $want" ;; *) fail "the reverse-charge e-invoice's XML lacks $want" ;; esac
+  done
+  say "Maple Gulf reports the supply on no box of its VAT 201 (the FTA's VATP047 p. 4: the supplier does not report it;"
+  say "Desert Rose accounts for the VAT in its box 3); Ruth sends it, and the buyer's access point accepts it (the"
+  say "stand-in's script):"
+  jq -n '{responses: [{status: "ACCEPTANCE"}]}' >"$WORK/provider/evatra-sent/$number.delivery"
+  QUIET=1 api 200 '' getOutgoingEInvoice -p "id=$rendered"
+  api 202 '"operation \(.kind): \(.status)"' sendOutgoingEInvoice -p "id=$rendered" -if-match "$ETAG" -body "{\"connector_id\": \"$connector\", \"business_type\": \"B2B\"}"
+  wait_einvoice "$rendered" '.transmission.delivery_outcome' accepted
+  api 200 '"e-invoice \(.customer_invoice_number): \(.transmission.status), delivery \(.transmission.delivery_status) (\(.transmission.delivery_outcome))"' getOutgoingEInvoice -p "id=$rendered"
 }
 
 # einvoice_corrected is review:batch86's part of step_einvoice_send (ADR-0061

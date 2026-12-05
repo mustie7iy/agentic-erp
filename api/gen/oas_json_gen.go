@@ -114765,6 +114765,18 @@ func (s *CustomerInvoiceItem) encodeFields(e *jx.Encoder) {
 		}
 	}
 	{
+		if s.GoodsType.Set {
+			e.FieldStart("goods_type")
+			s.GoodsType.Encode(e)
+		}
+	}
+	{
+		if s.Gtin.Set {
+			e.FieldStart("gtin")
+			s.Gtin.Encode(e)
+		}
+	}
+	{
 		e.FieldStart("tax_amount")
 		s.TaxAmount.Encode(e)
 	}
@@ -114798,7 +114810,7 @@ func (s *CustomerInvoiceItem) encodeFields(e *jx.Encoder) {
 	}
 }
 
-var jsonFieldsNameOfCustomerInvoiceItem = [14]string{
+var jsonFieldsNameOfCustomerInvoiceItem = [16]string{
 	0:  "item_no",
 	1:  "description",
 	2:  "account_id",
@@ -114807,12 +114819,14 @@ var jsonFieldsNameOfCustomerInvoiceItem = [14]string{
 	5:  "net_amount",
 	6:  "tax_code",
 	7:  "tax_jurisdiction",
-	8:  "tax_amount",
-	9:  "gross_amount",
-	10: "cost_center_id",
-	11: "cost_center_code",
-	12: "profit_center_id",
-	13: "profit_center_code",
+	8:  "goods_type",
+	9:  "gtin",
+	10: "tax_amount",
+	11: "gross_amount",
+	12: "cost_center_id",
+	13: "cost_center_code",
+	14: "profit_center_id",
+	15: "profit_center_code",
 }
 
 // Decode decodes CustomerInvoiceItem from json.
@@ -114912,8 +114926,28 @@ func (s *CustomerInvoiceItem) Decode(d *jx.Decoder) error {
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"tax_jurisdiction\"")
 			}
+		case "goods_type":
+			if err := func() error {
+				s.GoodsType.Reset()
+				if err := s.GoodsType.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"goods_type\"")
+			}
+		case "gtin":
+			if err := func() error {
+				s.Gtin.Reset()
+				if err := s.Gtin.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"gtin\"")
+			}
 		case "tax_amount":
-			requiredBitSet[1] |= 1 << 0
+			requiredBitSet[1] |= 1 << 2
 			if err := func() error {
 				if err := s.TaxAmount.Decode(d); err != nil {
 					return err
@@ -114923,7 +114957,7 @@ func (s *CustomerInvoiceItem) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"tax_amount\"")
 			}
 		case "gross_amount":
-			requiredBitSet[1] |= 1 << 1
+			requiredBitSet[1] |= 1 << 3
 			if err := func() error {
 				if err := s.GrossAmount.Decode(d); err != nil {
 					return err
@@ -114983,7 +115017,7 @@ func (s *CustomerInvoiceItem) Decode(d *jx.Decoder) error {
 	var failures []validate.FieldError
 	for i, mask := range [2]uint8{
 		0b00111101,
-		0b00000011,
+		0b00001100,
 	} {
 		if result := (requiredBitSet[i] & mask) ^ mask; result != 0 {
 			// Mask only required fields and check equality to mask using XOR.
@@ -115065,6 +115099,18 @@ func (s *CustomerInvoiceItemCreate) encodeFields(e *jx.Encoder) {
 		}
 	}
 	{
+		if s.GoodsType.Set {
+			e.FieldStart("goods_type")
+			s.GoodsType.Encode(e)
+		}
+	}
+	{
+		if s.Gtin.Set {
+			e.FieldStart("gtin")
+			s.Gtin.Encode(e)
+		}
+	}
+	{
 		if s.CostCenterID.Set {
 			e.FieldStart("cost_center_id")
 			s.CostCenterID.Encode(e)
@@ -115078,14 +115124,16 @@ func (s *CustomerInvoiceItemCreate) encodeFields(e *jx.Encoder) {
 	}
 }
 
-var jsonFieldsNameOfCustomerInvoiceItemCreate = [7]string{
+var jsonFieldsNameOfCustomerInvoiceItemCreate = [9]string{
 	0: "description",
 	1: "account_id",
 	2: "net_amount",
 	3: "tax_code",
 	4: "tax_jurisdiction",
-	5: "cost_center_id",
-	6: "profit_center_id",
+	5: "goods_type",
+	6: "gtin",
+	7: "cost_center_id",
+	8: "profit_center_id",
 }
 
 // Decode decodes CustomerInvoiceItemCreate from json.
@@ -115093,7 +115141,7 @@ func (s *CustomerInvoiceItemCreate) Decode(d *jx.Decoder) error {
 	if s == nil {
 		return errors.New("invalid: unable to decode CustomerInvoiceItemCreate to nil")
 	}
-	var requiredBitSet [1]uint8
+	var requiredBitSet [2]uint8
 
 	if err := d.ObjBytes(func(d *jx.Decoder, k []byte) error {
 		switch string(k) {
@@ -115149,6 +115197,26 @@ func (s *CustomerInvoiceItemCreate) Decode(d *jx.Decoder) error {
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"tax_jurisdiction\"")
 			}
+		case "goods_type":
+			if err := func() error {
+				s.GoodsType.Reset()
+				if err := s.GoodsType.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"goods_type\"")
+			}
+		case "gtin":
+			if err := func() error {
+				s.Gtin.Reset()
+				if err := s.Gtin.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"gtin\"")
+			}
 		case "cost_center_id":
 			if err := func() error {
 				s.CostCenterID.Reset()
@@ -115178,8 +115246,9 @@ func (s *CustomerInvoiceItemCreate) Decode(d *jx.Decoder) error {
 	}
 	// Validate required fields.
 	var failures []validate.FieldError
-	for i, mask := range [1]uint8{
+	for i, mask := range [2]uint8{
 		0b00000110,
+		0b00000000,
 	} {
 		if result := (requiredBitSet[i] & mask) ^ mask; result != 0 {
 			// Mask only required fields and check equality to mask using XOR.

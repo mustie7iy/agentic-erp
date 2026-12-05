@@ -142,8 +142,9 @@ func TestCanadaPack2026_13(t *testing.T) {
 
 // UAE 2026.10 is 2026.9 plus the accounts and keys of cash discounts
 // granted and supplier rebates, under the same sign-off. It is the latest
-// signed-off UAE pack (2026.11, V005, and 2026.12, V493, follow it
-// unsigned: TestUAEPack2026_11, TestRetentionPacks).
+// signed-off UAE pack (2026.11, V005, 2026.12, V493, and 2026.13, A004,
+// follow it unsigned: TestUAEPack2026_11, TestRetentionPacks,
+// TestUAEPack2026_13).
 func TestUAEPack2026_10(t *testing.T) {
 	lib, prev, next := discountKeysOnly(t, "AE", "2026.9", "2026.10")
 	adoptsDiscountKeys(t, lib, prev, next, "AED")

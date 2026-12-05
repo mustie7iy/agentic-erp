@@ -234,12 +234,15 @@ func (w *ublWriter) taxScheme() {
 // taxCategory writes a category with its rate (IBT-118/IBT-119, or a
 // line's IBT-151/IBT-152 under tag), none for a category without one (E
 // and O: ALIGNED-IBRP-E-05, -O-05, IBR-121-AE, ALIGNED-IBRP-O-11-AE), and
-// a line's exemption reason code (IBT-186, IBR-167-AE) in UBL's order.
-func (w *ublWriter) taxCategory(tag, category, percent, exemption string) {
+// a line's exemption reason code (IBT-186, IBR-167-AE) and a subtotal's
+// exemption reason text (IBT-120, a reverse-charge subtotal's statement)
+// in UBL's order.
+func (w *ublWriter) taxCategory(tag, category, percent, exemption, reason string) {
 	w.open(tag)
 	w.text("cbc:ID", category)
 	w.optional("cbc:Percent", percent)
 	w.optional("cbc:TaxExemptionReasonCode", exemption)
+	w.optional("cbc:TaxExemptionReason", reason)
 	w.taxScheme()
 	w.close(tag)
 }
@@ -251,7 +254,7 @@ func (w *ublWriter) taxTotals(d Document) {
 		w.open("cac:TaxSubtotal")
 		w.amount("cbc:TaxableAmount", s.Taxable, d.Currency)
 		w.amount("cbc:TaxAmount", s.Tax, d.Currency)
-		w.taxCategory("cac:TaxCategory", s.Category, s.Percent, "")
+		w.taxCategory("cac:TaxCategory", s.Category, s.Percent, "", s.ExemptionText)
 		w.close("cac:TaxSubtotal")
 	}
 	w.close("cac:TaxTotal")
@@ -279,11 +282,30 @@ func (w *ublWriter) line(tag, quantityTag, currency string, l Line) {
 	w.open("cac:Item")
 	w.text("cbc:Description", l.Description)
 	w.text("cbc:Name", l.Name)
-	w.taxCategory("cac:ClassifiedTaxCategory", l.Category, l.Percent, l.ExemptionCode)
+	w.item(l)
+	w.taxCategory("cac:ClassifiedTaxCategory", l.Category, l.Percent, l.ExemptionCode, "")
 	w.close("cac:Item")
 	w.price(l, currency)
 	w.lineInAED(l)
 	w.close(tag)
+}
+
+// item writes what identifies a reverse-charge line's item, in UBL's
+// order after its name: its standard identifier (IBT-157) with its scheme
+// and its type of goods (BTAE-09) as the commodity classification's
+// nature code (PINT AE's binding; ADR-0061 As built A004). A line stating
+// neither writes nothing.
+func (w *ublWriter) item(l Line) {
+	if l.StandardID != "" {
+		w.open("cac:StandardItemIdentification")
+		w.text("cbc:ID", l.StandardID, present("schemeID", l.StandardScheme)...)
+		w.close("cac:StandardItemIdentification")
+	}
+	if l.GoodsType != "" {
+		w.open("cac:CommodityClassification")
+		w.text("cbc:NatureCode", l.GoodsType)
+		w.close("cac:CommodityClassification")
+	}
 }
 
 // price writes the line's price details (IBG-29): the net price (IBT-146),

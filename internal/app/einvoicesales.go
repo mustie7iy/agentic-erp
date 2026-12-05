@@ -32,7 +32,7 @@ type einvoiceSales struct{ keys *fieldcrypt.Keyring }
 
 // uaeAuthority is the authority of the registration a UAE tax invoice
 // names (the UAE pack's FTA registration, T61g).
-const uaeAuthority, uaeTaxScheme = "FTA", "AE_TRN"
+const uaeAuthority = "FTA"
 
 // Issued lists the company's posted invoices and credit memos dated in
 // the period (receivables' published IssuedInvoices).
@@ -93,6 +93,9 @@ func saleLines(ctx context.Context, v receivables.Invoice, company string) ([]ei
 		l := einvoicing.SaleLine{No: it.ItemNo, Net: it.Net, Tax: it.Tax}
 		if it.Description != nil {
 			l.Description = *it.Description
+		}
+		if it.GoodsType != nil && it.GTIN != nil { // both or neither (customer_invoice_item_reverse_charge)
+			l.GoodsType, l.GTIN = *it.GoodsType, *it.GTIN
 		}
 		if it.TaxCode != nil {
 			c, ok := codes[*it.TaxCode]
@@ -187,7 +190,7 @@ func legalOf(r *config.LegalRegistration) *einvoicing.Legal {
 }
 
 func (s einvoiceSales) Buyer(ctx context.Context, customer uuid.UUID, day time.Time) (einvoicing.Buyer, bool, error) {
-	p, ok, err := partner.InvoiceParties{Keys: s.keys}.Party(ctx, customer, uaeTaxScheme, day)
+	p, ok, err := partner.InvoiceParties{Keys: s.keys}.Party(ctx, customer, partner.UAETaxRegistration, day)
 	if err != nil || !ok {
 		return einvoicing.Buyer{}, false, err
 	}

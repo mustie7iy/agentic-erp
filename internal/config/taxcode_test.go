@@ -27,6 +27,13 @@ func reverseCharge() TaxCode {
 	}}
 }
 
+// reverseChargeSupply is a supplier's code of a supply under the domestic
+// reverse charge (A004): output, of kind reverse_charge, charging 0.
+func reverseChargeSupply() TaxCode {
+	return TaxCode{Code: "DRS", Description: "Domestic reverse charge supply", Direction: TaxOutput, Kind: TaxReverseCharge, Category: "AE",
+		Components: []TaxComponent{{Key: "vat", AccountKey: KeyOutput, Account: "211000", Rates: []TaxRate{{RatePercent: "0", ValidFrom: "2026-01-01"}}}}}
+}
+
 // withCode adds the code, changed by mod, to company 1000.
 func withCode(code TaxCode, mod func(*TaxCode)) func(c *Config) {
 	return func(c *Config) {
@@ -37,8 +44,9 @@ func withCode(code TaxCode, mod func(*TaxCode)) func(c *Config) {
 
 // TestTaxCodesValid: codes with components (GST with a future rate and a
 // non-deductible PST), a reverse charge pair, output codes (two levying
-// their lines' emirate, one listing those it accepts) and a zero code are valid beside the single-rate
-// codes.
+// their lines' emirate, one listing those it accepts), a zero code and an
+// output reverse-charge code, in either form, are valid beside the
+// single-rate codes.
 func TestTaxCodesValid(t *testing.T) {
 	c := fixture(t)
 	co := &c.Companies[0]
@@ -52,7 +60,8 @@ func TestTaxCodesValid(t *testing.T) {
 			{Key: "vat", Jurisdiction: "AE", JurisdictionOnLine: true, Subdivisions: []string{"AE-AZ", "AE-DU"}, AccountKey: KeyOutput, Account: "211000",
 				Rates: []TaxRate{{RatePercent: "5", ValidFrom: "2026-01-01"}}}}},
 		TaxCode{Code: "Z0", Description: "Zero-rated", Kind: TaxZero, Category: "Z", RatePercent: "0", Account: "140000"},
-		exemptCode())
+		exemptCode(), reverseChargeSupply(),
+		TaxCode{Code: "DRS1", Description: "Reverse charge supply, one rate", Direction: TaxOutput, Kind: TaxReverseCharge, RatePercent: "0", Account: "211000"})
 	if fs := Validate(c, currency.Seeded()); HasErrors(fs) {
 		t.Fatalf("valid codes: got %v, want no errors", fs)
 	}
@@ -127,6 +136,12 @@ func TestTaxCodeFindings(t *testing.T) {
 		{"exemption reason on an input code", withCode(exemptCode(), func(t *TaxCode) { t.Direction = TaxInput }), "companies[1000].tax_codes[E1].exemption_reason"},
 		{"exemption reason on a code not exempt", withCode(exemptCode(), func(t *TaxCode) { t.Category = "O" }), "companies[1000].tax_codes[E1].exemption_reason"},
 		{"exemption reason malformed", withCode(exemptCode(), func(t *TaxCode) { t.ExemptionReason = "Art. 46 (3)" }), "companies[1000].tax_codes[E1].exemption_reason"},
+		{"output reverse charge with a rate", withCode(reverseChargeSupply(), func(t *TaxCode) { t.Components[0].Rates[0].RatePercent = "5" }),
+			"companies[1000].tax_codes[DRS].components[vat].rates[2026-01-01].rate_percent"},
+		{"single-rate output reverse charge with a rate", withCode(TaxCode{Code: "R2", Description: "RC supply", Direction: TaxOutput,
+			Kind: TaxReverseCharge, RatePercent: "5", Account: "211000"}, func(*TaxCode) {}), "companies[1000].tax_codes[R2].rate_percent"},
+		{"output reverse charge self-assessed", withCode(reverseChargeSupply(), func(t *TaxCode) { t.Components[0].AccountKey = KeySelfOutput }),
+			"companies[1000].tax_codes[DRS].components[vat].account_key"},
 		{"reverse charge without a pair", rc(func(t *TaxCode) {
 			t.Components[0].AccountKey, t.Components[1].AccountKey = KeyInput, KeyInput
 		}), "companies[1000].tax_codes[RC].components"},

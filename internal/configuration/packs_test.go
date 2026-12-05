@@ -318,7 +318,7 @@ func TestApplyCountryPackSignOffInProduction(t *testing.T) {
 
 // TestCountryPackRetention (V493, ADR-0079 §2): the image's Canada 2026.14
 // and UAE 2026.12 list their retention period for journal entries with
-// its legal source, unsigned; a pack without periods lists none, signed
+// its legal source, unsigned, and UAE 2026.13 (A004) keeps it; a pack without periods lists none, signed
 // or not (UAE 2026.11, V005).
 func TestCountryPackRetention(t *testing.T) {
 	e := setup(t, false)
@@ -336,6 +336,7 @@ func TestCountryPackRetention(t *testing.T) {
 	for pack, want := range map[string]string{
 		"CA 2026.14": "[journal_entry 6 true] 1 false",
 		"AE 2026.12": "[journal_entry 7 true] 1 false",
+		"AE 2026.13": "[journal_entry 7 true] 1 false",
 		"CA 2026.13": "[] 0 true",
 		"AE 2026.11": "[] 0 false",
 	} {

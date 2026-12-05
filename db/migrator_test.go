@@ -99,11 +99,11 @@ func downRefused(t *testing.T, down string, tenant uuid.UUID, rows []stmt, want 
 // (cycles by actual values), of 000569 and 000567 (cycles of several
 // senders and segments; 000568's index goes with the column it names) and
 // of 000571 and 000570 (exports and commercial e-invoices) and batch
-// 113F's of 000574 (legal holds) and 000575 (partners' legal
-// registrations) revert what their ups added, so that each up applies
-// again after its down (06 §6.4: a down reverts its up, and
-// TestMigrationsRevertCleanly, reverting the whole chain, would not see
-// one that left its columns behind).
+// 113F's of 000574 (legal holds), 000575 (partners' legal
+// registrations) and 000577 (items' goods types and GTINs) revert what
+// their ups added, so that each up applies again after its down (06 §6.4:
+// a down reverts its up, and TestMigrationsRevertCleanly, reverting the
+// whole chain, would not see one that left its columns behind).
 func TestDownsRevert(t *testing.T) {
 	conn := emptyDatabase(t)
 	ctx := context.Background()
@@ -185,6 +185,7 @@ func TestDownsRevert(t *testing.T) {
 		{[]string{"000571_validate_outgoing_einvoice_export", "000570_outgoing_einvoice_export"}, "einvoicing", "outgoing_einvoice", "transaction_type", ""},
 		{[]string{"000574_records_legal_hold"}, "records", "legal_hold", "release_reason", ""},
 		{[]string{"000575_partner_legal_registration"}, "partner", "legal_registration", "type", ""},
+		{[]string{"000577_customer_invoice_item_reverse_charge"}, "receivables", "customer_invoice_item", "goods_type", ""},
 	} {
 		t.Run(c.names[len(c.names)-1], func(t *testing.T) {
 			tx, err := conn.Begin(ctx)

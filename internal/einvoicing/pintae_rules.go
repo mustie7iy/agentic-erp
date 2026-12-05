@@ -2,6 +2,7 @@ package einvoicing
 
 import (
 	"fmt"
+	"maps"
 	"regexp"
 	"slices"
 	"strings"
@@ -105,6 +106,9 @@ var rules = []rule{
 	{"einvoicing.pint_ae.line_aed", "BTAE-08", lineVATInAED},
 	{"einvoicing.pint_ae.line_aed", "BTAE-10", lineAmountInAED},
 	{"einvoicing.pint_ae.exemption_reason", "IBT-186", exemptionReasons},
+	{"einvoicing.pint_ae.reverse_charge", "BTAE-09", reverseChargeGoods},
+	{"einvoicing.pint_ae.reverse_charge", "IBT-157", reverseChargeItem},
+	{"einvoicing.pint_ae.reverse_charge", "IBT-048", reverseChargeBuyer},
 	{"einvoicing.pint_ae.type_categories", "IBT-151", typeCategories},
 	{"einvoicing.pint_ae.totals", "IBG-22", totals},
 	{"einvoicing.pint_ae.vat_breakdown", "IBG-23", breakdown},
@@ -295,13 +299,21 @@ func lines(d Document) []string {
 		if !slices.Contains(Categories, l.Category) {
 			out = append(out, at+"its VAT category is "+quoted(l.Category)+", not one of S, Z, E, O, AE")
 		} else if !fits(l.Category, l.Percent) {
-			out = append(out, at+"its VAT rate "+quoted(l.Percent)+" does not fit category "+l.Category+" (IBR-190-AE: standard-rated at 5)")
+			out = append(out, at+"its VAT rate "+quoted(l.Percent)+" does not fit category "+l.Category+" ("+rateRule(l.Category)+")")
 		}
 		if l.Net < 0 || l.Price < 0 {
 			out = append(out, at+"an amount is below zero")
 		}
 	}
 	return out
+}
+
+// rateRule names the rule a line's rate breaks for its category.
+func rateRule(category string) string {
+	if category == "S" {
+		return "IBR-190-AE: standard-rated at 5"
+	}
+	return aligned(category, "05")
 }
 
 // fits reports whether a rate fits its category: none for E and O
@@ -395,10 +407,10 @@ func breakdown(d Document) []string {
 		want, ok := taxable[k]
 		got, err := money.Sum(want...)
 		if !ok || err != nil || got != s.Taxable {
-			return []string{fmt.Sprintf("the subtotal of category %s at %s is not its lines' net amounts", s.Category, s.Percent)}
+			return []string{fmt.Sprintf("the subtotal of category %s at %s is not its lines' net amounts (%s)", s.Category, s.Percent, aligned(s.Category, "08"))}
 		}
-		if s.Category != "S" && s.Tax != 0 { // ALIGNED-IBRP-Z-09, -E-09, -O-09, -AE-09-AE
-			return []string{fmt.Sprintf("the subtotal of category %s states VAT, which only a standard-rated subtotal does", s.Category)}
+		if s.Category != "S" && s.Tax != 0 {
+			return []string{fmt.Sprintf("the subtotal of category %s states VAT, which only a standard-rated subtotal does (%s)", s.Category, aligned(s.Category, "09"))}
 		}
 		if s.Category == "S" && !standardSubtotal(s, d.Exponent) {
 			return []string{fmt.Sprintf("the standard-rated subtotal's VAT is not its taxable amount at %s%% within 0.02 (ALIGNED-IBRP-S-09)", s.Percent)}
@@ -406,7 +418,8 @@ func breakdown(d Document) []string {
 		delete(taxable, k)
 	}
 	if len(taxable) > 0 {
-		return []string{"a category and rate of the lines has no subtotal"}
+		k := slices.MinFunc(slices.Collect(maps.Keys(taxable)), func(a, b [2]string) int { return strings.Compare(a[0]+" "+a[1], b[0]+" "+b[1]) })
+		return []string{fmt.Sprintf("the lines of category %s at %s have no subtotal (%s)", k[0], k[1], aligned(k[0], "01"))}
 	}
 	if total, err := money.Sum(taxes...); err != nil || total != d.Tax {
 		return []string{"the subtotals' VAT does not add up to the document's"}

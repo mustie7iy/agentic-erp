@@ -81,6 +81,9 @@ type SaleLine struct {
 	Net, Tax                   money.Minor
 	TaxCode, Category, Percent string
 	Exemption                  string
+	// GoodsType and GTIN are a reverse-charge item's type of goods
+	// (BTAE-09) and GTIN (IBT-157); "" for none (ADR-0061 As built A004).
+	GoodsType, GTIN string
 }
 
 // Seller is the company as its tax invoice names it: code and name, its

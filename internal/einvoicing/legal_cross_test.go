@@ -19,15 +19,16 @@ func (s *uae) licensed(t *testing.T, customer uuid.UUID) {
 		apitest.Seal(t, s.f.Tenant.ID, "DED-567890"), s.f.Tenant.Human.ID)
 }
 
-// TestRenderForARegisteredBuyer (batch 113F's integration, A002 × V022
-// and V029): to customers holding a legal registration, an export
-// (zero-rated, to a customer abroad) stays a valid tax invoice 380 naming
-// none, and an invoice of exempt lines only, no tax invoice (IBR-151-AE),
+// TestRenderForARegisteredBuyer (batch 113F's integration, A002 × V022,
+// V029 and A004): to customers holding a legal registration, an export
+// (zero-rated, to a customer abroad) and a supply under the domestic
+// reverse charge alone (DRS, category AE) stay valid tax invoices 380
+// naming none, and an invoice of exempt lines only, no tax invoice (IBR-151-AE),
 // is a valid commercial invoice 480 naming it (IBR-136-AE, IBT-047): only
 // a 480 or 81 carries the buyer's registration (ADR-0061 As built A002,
 // decision 4).
 func TestRenderForARegisteredBuyer(t *testing.T) {
-	s := uaeSetup(t, dubai, exemptReason)
+	s := uaeSetup(t, dubai, exemptReason, withDRS(t))
 	abroad := s.foreignCustomer(t)
 	s.licensed(t, abroad)
 	s.licensed(t, s.customer)
@@ -35,6 +36,7 @@ func TestRenderForARegisteredBuyer(t *testing.T) {
 		name, invoice, want, legal string
 	}{
 		{"an export", s.posted(t, abroad, "", "AED", s.item("2000.00", "AED", "Z0")), "valid 380 00000001", "<nil>"},
+		{"a reverse-charge supply", s.posted(t, s.customer, "", "AED", s.reverseChargeItem("4000.00")), "valid 380 00000000", "<nil>"},
 		{"an exempt supply", s.posted(t, s.customer, "", "AED", s.item("300.00", "AED", "E0")), "valid 480 00000000",
 			"&{DED-567890 TL Dubai Department of Economy and Tourism}"},
 	} {

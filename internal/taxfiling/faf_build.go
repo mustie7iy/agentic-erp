@@ -371,16 +371,19 @@ func (l *fafLister) appendixCode(ctx context.Context, d companyDocument, line Ta
 // zero-rated supply ZR (p. 21), an exempt supply EX (pp. 21-22); a
 // standard-rated purchase at 5% SR, a blocked one included (p. 24), and a
 // purchase subject to reverse charge at 5%, an import included ("Import
-// of goods and services by registered recipient") RC (p. 24). An
-// out-of-scope code, supply or purchase, is fafOutOfScope: Appendix 3 has
-// no type for what falls outside the scope of VAT (p. 20 names it beside
-// zero rating and exemption, as a supply that is not standard-rated) and
-// lets the vendor use a code of its own, mentioned with its description
-// (p. 20; ADR-0061 As built A003). "" for any other: an adjustment,
-// another rate, a zero-rated or exempt purchase (Appendix 3's purchase
-// types are SR, RC and IA alone, p. 24) and the Intra GCC (IG) and
-// amendment (OA, IA) types (pp. 22, 23, 25), which no ERP code is, so
-// nothing is guessed (decided by default).
+// of goods and services by registered recipient") RC (p. 24), and a
+// supply under the domestic reverse charge, its supplier charging none, RC
+// as p. 21 lists it, whatever its rate (ADR-0049 As built A004; pending
+// the tax specialist, packs/ae/TAX-PENDING-A004.md). An out-of-scope
+// code, supply or purchase, is fafOutOfScope: Appendix 3 has no type for
+// what falls outside the scope of VAT (p. 20 names it beside zero rating
+// and exemption, as a supply that is not standard-rated) and lets the
+// vendor use a code of its own, mentioned with its description (p. 20;
+// ADR-0061 As built A003). "" for any other: an adjustment, another rate,
+// a zero-rated or exempt purchase (Appendix 3's purchase types are SR, RC
+// and IA alone, p. 24) and the Intra GCC (IG) and amendment (OA, IA)
+// types (pp. 22, 23, 25), which no ERP code is, so nothing is guessed
+// (decided by default).
 func appendix3(c ledger.TaxCode) string {
 	five := len(c.Components) > 0
 	for _, k := range c.Components {
@@ -390,7 +393,7 @@ func appendix3(c ledger.TaxCode) string {
 	switch {
 	case c.Kind == "standard" && five:
 		return "SR"
-	case (c.Kind == "reverse_charge" || c.Kind == "import" && c.Direction == "input") && five:
+	case (c.Kind == "reverse_charge" || c.Kind == "import" && c.Direction == "input") && five, c.ReverseChargeSupply():
 		return "RC"
 	case c.Kind == "zero" && c.Direction == "output":
 		return "ZR"

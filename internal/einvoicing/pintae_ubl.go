@@ -118,6 +118,7 @@ type ublSubtot struct {
 	Tax      ublAmount `xml:"TaxAmount"`
 	Category string    `xml:"TaxCategory>ID"`
 	Percent  string    `xml:"TaxCategory>Percent"`
+	Reason   string    `xml:"TaxCategory>TaxExemptionReason"`
 }
 
 type ublTotals struct {
@@ -143,6 +144,8 @@ type ublLine struct {
 	Category    string      `xml:"Item>ClassifiedTaxCategory>ID"`
 	Percent     string      `xml:"Item>ClassifiedTaxCategory>Percent"`
 	Exemption   string      `xml:"Item>ClassifiedTaxCategory>TaxExemptionReasonCode"`
+	StandardID  ublID       `xml:"Item>StandardItemIdentification>ID"`
+	GoodsType   string      `xml:"Item>CommodityClassification>NatureCode"`
 	Price       ublAmount   `xml:"Price>PriceAmount"`
 	BaseQty     ublQuantity `xml:"Price>BaseQuantity"`
 	// PriceAllowances are the price's discounts (IBT-147 with the gross
@@ -332,7 +335,7 @@ func (u ublDocument) taxes(d *Document, a *amounts, exponent func(string) (int, 
 			d.Tax = a.of(t.Amount, "IBT-110")
 			for _, s := range t.Subtotals {
 				d.Subtotals = append(d.Subtotals, Subtotal{Category: s.Category, Percent: s.Percent,
-					Taxable: a.of(s.Taxable, "IBT-116"), Tax: a.of(s.Tax, "IBT-117")})
+					Taxable: a.of(s.Taxable, "IBT-116"), Tax: a.of(s.Tax, "IBT-117"), ExemptionText: s.Reason})
 			}
 			continue
 		}
@@ -387,6 +390,7 @@ func (l ublLine) line(a, aed *amounts, kind string) Line {
 	}
 	out := Line{ID: l.ID, OrderLine: l.OrderLine, Quantity: q.Value, Unit: q.Unit, Net: a.of(l.Net, "IBT-131"), Price: a.of(l.Price, "IBT-146"),
 		Name: l.Name, Description: l.Description, Category: l.Category, Percent: l.Percent, ExemptionCode: l.Exemption,
+		GoodsType: l.GoodsType, StandardID: l.StandardID.Value, StandardScheme: l.StandardID.Scheme,
 		BaseQuantity: l.BaseQty.Value, BaseUnit: l.BaseQty.Unit,
 		AccountingTax: aed.stated(tax, "BTAE-08"), AccountingAmount: aed.stated(l.AccountingAmount, "BTAE-10")}
 	if len(l.PriceAllowances) > 0 {

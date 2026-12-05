@@ -3153,8 +3153,15 @@
           "c": []
          },
          {
+          "s": "D",
+          "t": "A004 an output reverse-charge tax code in the UAE pack with its e-invoice: UAE pack 2026.13 (2026.12 plus DRS, output reverse_charge, category AE, 0% on 2300; unsigned until the tax adviser signs, packs/ae/TAX-PENDING-A004.md; never a default), the configuration accepting an output reverse_charge code at rate 0; posting refused to a customer holding no UAE TRN, scheme AE_TRN (receivables.reverse_charge_recipient_unregistered); on no VAT 201 box (VATP047 p. 4); FAF Appendix 3 RC; the invoice item's goods type (BTAE-09) and GTIN (IBT-157) required with the code and refused without it, each by its own problem; the e-invoice's AE lines and subtotal rendered with the Art. 59(1)(l) statement, the eight PINT AE reverse-charge rules met, credit notes too; migration 000577; walkthrough step_einvoice_send (einvoice_reverse_charge)",
+          "r": "packs/ae/2026.12 · config.TaxCode (output reverse_charge) · ledger.TaxCode.ReverseChargeSupply · receivables.registeredRecipient · partner.Customer.TaxSchemes · taxfiling.appendix3 · TestUAEPack2026_12 · TestUAEReverseChargeSupply · TestUAEReverseChargeUnregistered · TestReverseChargeGoods · TestReverseChargeRefused · TestResolveReverseCharge · TestCustomerInvoiceItemReverseCharge · einvoicing.Check (reverse_charge) · TestSpecRules · TestRenderReverseCharge · walkthrough step_einvoice_send · ADR-0049 As built A004 · ADR-0061 As built A004 · Federal Decree-Law No. 8 of 2017 Art. 48 · Executive Regulation Art. 59 · Cabinet Decisions 91/2023, 127/2024, 153/2025 · OpenPeppol PINT AE Billing 1.0.4",
+          "src": "po:2026-12-03 · adr:ADR-0061",
+          "c": []
+         },
+         {
           "s": "T",
-          "t": "Later: self-billing (389, 261), deemed supply endpoints, summary and continuous supply invoices, the margin scheme, the list of invalid inbound Peppol documents, a PDF through Evatra's generate/pdf, a second accredited provider; PINT AE: reverse-charge (AE) lines of customer documents (BTAE-09, IBT-157; the UAE pack has no output reverse-charge code), once the specialist confirms the terms (ADR-0061 As built E2 and V029; non-AED documents' BTAE-08/10 built in batch 88; E and O lines built by V029; exports and the 480 and 81 types built by V022; BTAE-20 built by A001; the buyer's legal registration built by A002, its takeover from SAP not)",
+          "t": "Later: self-billing (389, 261), deemed supply endpoints, summary and continuous supply invoices, the margin scheme, the list of invalid inbound Peppol documents, a PDF through Evatra's generate/pdf, a second accredited provider; PINT AE: reverse-charge (AE) lines of billing documents (customer invoices' built by A004, unsigned until the tax adviser signs) (ADR-0061 As built E2 and V029; non-AED documents' BTAE-08/10 built in batch 88; E and O lines built by V029; exports and the 480 and 81 types built by V022; BTAE-20 built by A001; the buyer's legal registration built by A002, its takeover from SAP not)",
           "r": "coordinator plan einvoicing-evatra Later",
           "src": "po:2026-11-19",
           "c": []

@@ -181,6 +181,61 @@ func TestCustomerInvoiceItemJurisdiction(t *testing.T) {
 	}
 }
 
+// TestCustomerInvoiceItemReverseCharge (migration 000577; A004, ADR-0061
+// As built A004): an item names its goods type (BTAE-09) and GTIN
+// (IBT-157) both or neither, only under a tax code charging no tax, the
+// goods type in the form of AE-GoodsType's codes and the GTIN of 8, 12, 13
+// or 14 digits; the down refuses, rather than drops, an item holding them.
+func TestCustomerInvoiceItemReverseCharge(t *testing.T) {
+	need(t)
+	const header = `INSERT INTO receivables.customer_invoice (tenant_id, id, document_number, legal_entity_id, customer_id, kind, invoice_date,
+		currency, net_amount, tax_amount, gross_amount, status, created_by, updated_by)
+		VALUES ($1, $2, 'CI1', gen_random_uuid(), gen_random_uuid(), 'invoice', '2026-03-10', 'AED', 10000, 0, 10000, 'draft', $3, $3)`
+	const item = `INSERT INTO receivables.customer_invoice_item (tenant_id, customer_invoice_id, item_no, account_id, net_amount, tax_code, tax_amount,
+		goods_type, gtin) VALUES ($1, $2, 1, gen_random_uuid(), 10000, $3, $4, $5, $6)`
+	var none *string
+	code, goods, gtin := "DRS", "DL8.48.8.2", "4006381333931"
+	ptr := func(s string) *string { return &s }
+	for _, c := range []struct {
+		name        string
+		code        *string
+		tax         int64
+		goods, gtin *string
+		want        string // empty: allowed
+	}{
+		{"both under a code charging none", &code, 0, &goods, &gtin, ""},
+		{"neither", &code, 0, none, none, ""},
+		{"a GTIN of 8 digits", &code, 0, &goods, ptr("96385074"), ""},
+		{"a GTIN of 12 digits", &code, 0, &goods, ptr("036000291452"), ""},
+		{"a goods type without a GTIN", &code, 0, &goods, none, "customer_invoice_item_reverse_charge"},
+		{"a GTIN without a goods type", &code, 0, none, &gtin, "customer_invoice_item_reverse_charge"},
+		{"without a tax code", none, 0, &goods, &gtin, "customer_invoice_item_reverse_charge"},
+		{"under a code charging tax", &code, 500, &goods, &gtin, "customer_invoice_item_reverse_charge"},
+		{"a goods type not of the list's form", &code, 0, ptr("phones"), &gtin, "customer_invoice_item_goods_type"},
+		{"a GTIN of 10 digits", &code, 0, &goods, ptr("4006381333"), "customer_invoice_item_gtin"},
+		{"a GTIN with a letter", &code, 0, &goods, ptr("400638133393A"), "customer_invoice_item_gtin"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			tenant, doc := id(), id()
+			err := asApp(t, tenant, func(tx pgx.Tx) error {
+				return all(tx, step(header, tenant, doc, id()), step(item, tenant, doc, c.code, c.tax, c.goods, c.gtin))
+			})
+			if c.want != "" {
+				failsWith(t, err, c.want)
+				return
+			}
+			if err != nil {
+				t.Fatalf("got %v, want no error", err)
+			}
+		})
+	}
+	t.Run("the down refused", func(t *testing.T) {
+		tenant, doc := id(), id()
+		downRefused(t, migrationNamed(t, "000577_customer_invoice_item_reverse_charge").Down, tenant,
+			[]stmt{step(header, tenant, doc, id()), step(item, tenant, doc, &code, 0, &goods, &gtin)}, "customer invoice items under the reverse charge exist")
+	})
+}
+
 // TestCustomerInvoicePosting (T75b, migration 000271; ADR-0063 §5): a
 // draft moves to posted once, naming its journal entry, posting date,
 // payment term and net due date together; nothing else changes it, a
