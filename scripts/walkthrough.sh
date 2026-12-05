@@ -19315,8 +19315,10 @@ quantity_kept() {
 # serial numbers do not match its quantity. Maintenance takes one gauge
 # (201): it leaves stock, the other stays; issuing the issued one again is
 # refused. The issued gauge's history names its receipt and its issue.
-# The gauge is kept in step 147's Montreal store too, and PG-1001 goes
-# there by a stock transport order (serial_transport, S2g3).
+# The main store is counted by serial number (serial_count, S2c6): PG-1001
+# is written off and PG-1002 back. The gauge is kept in step 147's
+# Montreal store too, and PG-1002 goes there by a stock transport order
+# (serial_transport, S2g3).
 step_serial_numbers() {
   heading "Step 151 — Serial numbers: a pressure gauge with a serial number profile, two gauges received each by its serial number, one issued to maintenance; a serial number in stock received again refused, an issued one issued again refused; each gauge where it is, with its history; the main store counted by serial number, the missing gauge posted out and the one brought back posted in though the quantity matches, an unknown serial number refused (S2c6); a stock transport order's goods issue naming the gauge's serial number, the gauge in transit and in no store, a receipt naming another serial number refused and the one naming it taking the gauge into Montreal, its history showing the transfer and who posted it"
   local gauge cc issued
