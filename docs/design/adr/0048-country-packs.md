@@ -597,13 +597,14 @@ settings cannot simply overwrite their document.
   without a source. Applying a pack merges them into
   `companies[].retention[]` by kind, three-way like every keyed list: a
   rule the company set itself is kept with a note. Canada 2026.14 and UAE
-  2026.11 are 2026.13 and 2026.10 plus the file and its sources, unsigned
-  (`packs/<cc>/LEGAL-PENDING-V493.md`), so production refuses them until
-  a legal specialist confirms the periods and the signed versions stay
-  2026.13 and 2026.10. `listCountryPacks` lists the periods
-  (`retention`, `contents.retention_rules`). The UAE lane's own 2026.11
-  (uaeadvance) takes the same number: whichever merges second takes the
-  next version.
+  2026.12 are 2026.13 and 2026.11 (V005's, itself unsigned) plus the file
+  and its sources, unsigned (`packs/<cc>/LEGAL-PENDING-V493.md`), so
+  production refuses them until a legal specialist confirms the periods
+  (and, for the UAE, the tax specialist V005's rule) and the signed
+  versions stay 2026.13 and 2026.10. `listCountryPacks` lists the periods
+  (`retention`, `contents.retention_rules`). The lane built the UAE's as
+  2026.11 on 2026.10; batch 113F's integration renumbered it 2026.12 on
+  uaeadvance's 2026.11, a version number being taken once.
 
 ## Consequences
 - A pack upgrade never silently overwrites a tenant's decision; reviewers

@@ -577,7 +577,7 @@ the tenant stands (product owner 2026-12-04, A007; As built A007).
     applied through its change request, where the company has no rule of
     its own for the kind, and carries its source; nothing is read from a
     pack at run time.
-29. Canada 2026.14 and UAE 2026.11 ship unsigned (LEGAL-PENDING-V493.md
+29. Canada 2026.14 and UAE 2026.12 ship unsigned (LEGAL-PENDING-V493.md
     in each pack directory); 2026.13 and 2026.10 stay the latest signed
     versions.
 
@@ -864,8 +864,9 @@ not decided here.
   for personal data (review round 1);
   `Apply` merges the periods into `companies[].retention[]` by kind
   (`merge3`), the merged rules owning their years (`ownYears`).
-- Packs `ca/2026.14` (6 years) and `ae/2026.11` (7 years): the previous
-  version plus `retention.yaml` and the sources, unsigned;
+- Packs `ca/2026.14` (6 years) and `ae/2026.12` (7 years; 2026.11 is
+  V005's, batch 113F's integration): the previous version plus
+  `retention.yaml` and the sources, unsigned;
   `LEGAL-PENDING-V493.md` beside each country's versions.
 - API: `retention` and `contents.retention_rules` on `CountryPack`
   (`CountryPackRetention`), `source` on `RetentionStatus`; no new

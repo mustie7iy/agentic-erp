@@ -95,7 +95,9 @@ func aeCodes(t *testing.T) []config.TaxCode {
 		Account: "240000"})
 }
 
-func aeSetup(t *testing.T) *ae {
+// aeSetup sets up the tenant; each mod changes 5000's configuration and
+// the document last.
+func aeSetup(t *testing.T, mods ...func(*config.Company, *config.Config)) *ae {
 	t.Helper()
 	receivables := config.Account{Number: "120000", Name: "Trade receivables", Type: config.Asset, CustomerReconciliation: true}
 	f := fixture.NewWith(t, []fixture.Company{aeCompany}, func(doc *config.Config) {
@@ -120,6 +122,9 @@ func aeSetup(t *testing.T) *ae {
 					doc.NumberRanges = append(doc.NumberRanges, config.NumberRange{Company: co, DocumentType: dt, FiscalYear: y, First: 100000, Last: 999999})
 				}
 			}
+		}
+		for _, mod := range mods {
+			mod(doc.Company("5000"), doc)
 		}
 	}, auditPerms...)
 	s := &ae{f: f, store: blobstore.Dir{Root: t.TempDir()}}
@@ -385,7 +390,7 @@ func TestAuditFileRefused(t *testing.T) {
 // of the registration does not keep its books in AED, when its requester
 // was blocked since, and when its Operation was cancelled (which stays
 // cancelled); each failure is audited, nothing is published and no file is
-// written. TestAuditFileLineWithoutCode reads the refusals' detail.
+// written. TestAuditFileUnmappedLine reads the refusals' detail.
 func TestAuditFileFails(t *testing.T) {
 	for name, c := range map[string]struct {
 		before func(t *testing.T, s *ae) (op map[string]any, file string)
@@ -438,10 +443,10 @@ func TestAuditFileFails(t *testing.T) {
 	}
 }
 
-// TestAuditFileLineWithoutCode: a line without a tax code, or with one
+// TestAuditFileUnmappedLine: a line without a tax code, or with one
 // that neither Appendix 3 nor OS covers (X10), fails the file naming the
 // document, the line and the code.
-func TestAuditFileLineWithoutCode(t *testing.T) {
+func TestAuditFileUnmappedLine(t *testing.T) {
 	for name, c := range map[string]struct{ code, want string }{
 		"no code":            {"", " line 1 has no tax code"},
 		"a code not covered": {`, "tax_code": "X10"`, " line 1 has tax code X10, which Appendix 3 does not cover"},
