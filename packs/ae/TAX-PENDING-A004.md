@@ -45,6 +45,7 @@ automated reading):
 | No simplified invoice | a reverse-charge item is always on a full tax invoice (380/381) | Exec. Reg. Art. 59(5) | primary text |
 | The e-invoice's goods type (BTAE-09) | entered on the invoice item from AE-GoodsType: DL8.48.3.1-3 (Art. 48(3)), DL8.48.8.1 gold and diamonds, DL8.48.8.2 electronic devices | PINT AE 1.0.4 AE-GoodsType, IBR-006-AE, IBR-166-AE | the list names no code for metal scrap or for silver, platinum, palladium and the other precious stones of CD 127/2024 |
 | The item identifier (IBT-157) | the item's GTIN (scheme 0160), GS1 check digit checked | IBR-174-AE; ICD list | primary rule; a supply without a GTIN (scrap, oil) cannot be sent |
+| An advance (down payment) for such a supply | refused: a customer down payment under a reverse-charge supply code is refused at entry (`receivables.down_payment_reverse_charge`), so no advance is taxed or untaxed under it (batch 113F's integration, decided by default; V005 taxes an advance at receipt under another code, TAX-PENDING-V005.md) | Art. 25(7) and Exec. Reg. Art. 19 (date of supply of an advance); Art. 48(3) | not built; for the adviser |
 | The line's VAT rate | 0, as DRS charges none | ALIGNED-IBRP-AE-05-AE (a rate is stated); BIS §4.3.1's example (AE at 0%) | to confirm |
 
 Questions for the tax adviser:
@@ -58,3 +59,4 @@ Questions for the tax adviser:
 7. Which reference does the Art. 59(1)(l) statement cite: Art. 48(3) for hydrocarbons and Art. 48(8) with the Cabinet Decision for the others?
 8. Should hydrocarbons the FTA's 2021 guide lists as zero-rated (crude oil, natural gas: box 4) stay on Z0, with DRS only for refined oil, processed gas and pure hydrocarbons?
 9. Does joint liability (Art. 48(5)-(6)) apply under the Cabinet Decisions, which are silent on it?
+10. When a registered customer pays an advance for a domestic reverse-charge supply, does the supplier account for no VAT at receipt (the recipient accounting for it on the advance, Art. 25(7) with Art. 48(3)), and may the ERP then accept the down payment under DRS once the customer's UAE TRN is checked as on the invoice? Until answered, such a down payment is refused.

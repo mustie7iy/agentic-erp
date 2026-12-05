@@ -2376,3 +2376,17 @@ Decided by default (ADR-0053 d), for the product owner to overrule:
    batch 113F's integration renumbered it 2026.13 on 2026.12 (2026.11 being
    V005's and 2026.12 V493's, both unsigned), a version number being
    taken once and a released version never changed.
+4. **A down payment under the code is refused** (batch 113F's
+   integration, V005 × A004): `createCustomerDownPayment` refuses an
+   output reverse-charge code (`ledger.TaxCode.ReverseChargeSupply`, the
+   test A004's posting guard reads; 422
+   `receivables.down_payment_reverse_charge` naming `tax_code`), whatever
+   the company's down payment rule. How an advance for a supply whose
+   recipient accounts for the VAT is taxed at receipt (Art. 25(7), Art.
+   48(3)) is not confirmed, and accepting it would post 0 VAT at receipt
+   even to an unregistered customer, whose supply bears the supplier's
+   VAT; refusing creates no tax treatment, the lane's rule being to refuse
+   rather than guess. The receipt takes no tax code (it posts the tax the
+   request fixed), so the request is the one entry. To overrule: the tax
+   adviser (`packs/ae/TAX-PENDING-A004.md` question 10), the product
+   owner by the digest.
