@@ -20573,6 +20573,7 @@ uae_down_payment() {
   say "The exposure does not move: 4,200.00 is Oasis's ordinary credit now, and the 6,000.00 left on the special item"
   say "counts with its 300.00 of VAT, 6,300.00:"
   exposure_is "$ae" "$customer" "$((before + 1050000))" "the exposure with a part cleared"
+  QUIET=1 api 200 '' getCustomerDownPayment -p "id=$dp" # the down payment's version for the next If-Match
   say "Then the rest, with no amount: 6,300.00, and all the VAT left, 300.00. The advance is cleared:"
   api 200 '"customer down payment \(.document_number): \(.status)", (.clearings[] | "  cleared \(.amount.amount) against \(.customer_invoice_number), VAT \(.tax_amount.amount), entry \(.journal_entry_number)")' \
     clearCustomerDownPayment -p "id=$dp" -if-match "$ETAG" -body "{\"customer_invoice_id\": \"$invoice\", \"posting_date\": \"$TODAY\"}"
