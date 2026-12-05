@@ -233,25 +233,29 @@ func TestSerialRefusals(t *testing.T) {
 	if got := e.places(t, ""); got != "" {
 		t.Errorf("after the refusals: got serial numbers %s, want none", got)
 	}
+	// An intercompany goods issue names its serial numbers (S2g3), and a
+	// stock transport order is created without them, in whole units: its
+	// goods issue names them.
 	h, m := endpoints(t), uuid.MustParse(e.gauge)
-	calls := map[string]func(ctx context.Context) error{
-		"intercompany": func(ctx context.Context) error {
-			_, err := h.IssueForIntercompany(ctx, "PO1", []inventory.DeliveryItem{{MaterialID: m, PlantID: e.p1, StorageLocationID: e.s1, Quantity: "1", Unit: "EA"}})
-			return err
-		},
-		"stock transport": func(ctx context.Context) error {
-			_, _, err := h.TransportQuantities(ctx, []inventory.TransportItem{{MaterialID: m, SupplyingPlantID: e.p1, SupplyingStorageLocation: e.s1,
-				ReceivingPlantID: e.p2, ReceivingStorageLocation: e.s3, Quantity: "1", Unit: "EA"}})
-			return err
-		},
+	var refused *problem.Problem
+	if err := e.inRequest(t, func(ctx context.Context) error {
+		_, err := h.IssueForIntercompany(ctx, "PO1", []inventory.DeliveryItem{{MaterialID: m, PlantID: e.p1, StorageLocationID: e.s1, Quantity: "1", Unit: "EA"}})
+		return err
+	}); !errors.As(err, &refused) || refused.Code != "inventory.serial_required" {
+		t.Errorf("an intercompany goods issue naming no serial number: got %v, want inventory.serial_required", err)
 	}
-	for name, call := range calls {
-		t.Run(name, func(t *testing.T) {
-			var p *problem.Problem
-			if err := e.inRequest(t, call); !errors.As(err, &p) || p.Code != "inventory.serial_not_supported" {
-				t.Errorf("got %v, want inventory.serial_not_supported", err)
-			}
+	order := func(qty string) error {
+		return e.inRequest(t, func(ctx context.Context) error {
+			_, _, err := h.TransportQuantities(ctx, []inventory.TransportItem{{MaterialID: m, SupplyingPlantID: e.p1, SupplyingStorageLocation: e.s1,
+				ReceivingPlantID: e.p2, ReceivingStorageLocation: e.s3, Quantity: qty, Unit: "EA"}})
+			return err
 		})
+	}
+	if err := order("2"); err != nil {
+		t.Errorf("a stock transport order's items: got %v, want them taken", err)
+	}
+	if err := order("1.5"); !errors.As(err, &refused) || refused.Code != "inventory.serial_quantity" {
+		t.Errorf("a stock transport order of 1.5 gauges: got %v, want inventory.serial_quantity", err)
 	}
 }
 

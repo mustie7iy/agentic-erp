@@ -1263,6 +1263,47 @@ again for another delivery. Nothing is posted and no stock moves.
 - **As built** (2026-12-01): ADR-0083 As built S2b7, migrations 000547
   and 000548, walkthrough step 143 (`goods_issue_cancel`).
 
+#### S2b8 Closing a delivery short with a reason for the shortfall
+
+One item of the leaf "later: goods issue variants" left by S2b7 (lane
+shortreason, 2026-12-02); what is left of it stays a leaf: picking by
+wave or bin, a warehouse system's partial goods issue and its closing
+short or cancellation, a delivery deleted, a delivery cancelled with its
+order, a configured list of cancellation reasons.
+
+**Capability.** A warehouse clerk closes a delivery short naming why,
+one of the reasons the tenant configures, with an optional note; the
+delivery, its list and the order's audit trail show why its rest came
+back.
+
+- **Adds:** `shipping.shortfall_reasons` in the configuration (code,
+  description, active); an optional body on
+  `POST /v1/outbound-deliveries/{id}:closeShort` (`reason_code`, `note`);
+  the delivery's `shortfall_reason_code`, `shortfall_reason` and
+  `shortfall_note`, the list's filter `shortfall_reason_code`, and the
+  code on OutboundDeliveryChanged; the columns and the check
+  `outbound_delivery_shortfall_reason` (migration 000560); the problem
+  codes `shipping.shortfall_reason_required`,
+  `shipping.unknown_shortfall_reason` and
+  `shipping.shortfall_reason_retired`.
+- **Decided by default (ADR-0083 As built S2b8):** the rejection reasons'
+  list mechanism, with contact outcomes' retirement (`active: false`); a
+  reason required once any is configured, none without configuration; the
+  note treated as the cancellation's reason; the event carries the code
+  alone.
+- **Walkthrough:** `step_goods_issue` (`goods_issue_short`): Ada
+  configures DAMAGED and NOSTOCK (tier 2, Priya approves); a reason not
+  configured is refused; the delivery is closed short for DAMAGED with a
+  note; the list finds it by the reason.
+- **Acceptance:** with reasons configured, closing short names an active
+  one, kept with its description and the note on the read, the list, the
+  audit records and (the code) the event; an unknown, retired or missing
+  reason is refused; without configuration closing short is unchanged.
+- **Later:** reasons analysed in analytics; a warehouse system's closing
+  short with a reason.
+- **As built** (2026-12-02): ADR-0083 As built S2b8, migration 000560,
+  walkthrough step 143 (`goods_issue_short`).
+
 #### S2a2 Proof of delivery confirmed by a person
 
 One item of the leaf "later: delivery variants" (lane podproof,
@@ -1928,6 +1969,29 @@ and its history. **Acceptance:** a serial number is in stock at most once.
   the rest loads; a second run takes nothing over again. **Later:**
   serial numbers over OData, units in other stock types or special
   stocks, equipment data beyond the serial number.
+- **S2g3 Serial numbers in stock transport orders** (lane serialsto,
+  2026-12-02; split from the serial number variants, decided by default,
+  ADR-0082 As built S2g3). **Adds:** a stock transport order and an
+  intercompany one of a serial-managed material (refused until now);
+  `serial_numbers` on the entries of the optional body of `POST
+  /v1/stock-transport-orders/{id}:postGoodsIssue` and `:postGoodsReceipt`
+  and on `:postIntercompanyGoodsIssue`'s items; a serial number in
+  transit (`in_transit` on `GET /v1/serial-numbers`, its filter), moved by
+  no other movement and taken out of transit only by the receipt of the
+  goods issue that put it there; the receipt takes in units the issue put
+  in transit (422 `procurement.serial_not_issued`), an intercompany one
+  partially, naming which, the receiving company reading them on the
+  order's items (`serial_numbers_in_transit`); the history's `in_transit`
+  and who posted each movement.
+  **Acceptance:** a serial-managed item's goods issue naming too few
+  units, or one not in stock there, is refused; the units are in transit,
+  in no stock, and a receipt of one elsewhere is refused; a receipt
+  naming another unit moves nothing; the intercompany receipt's reversal
+  puts its units back in transit. **Later:** the serial number variants
+  left (a WMS-reported receipt or issue,
+  profiles per plant and other usages, maintenance and service,
+  serialization at delivery only), the reversals of either side (S2h,
+  S2i Later).
 
 **Later for Batch and serial number management:** batch classification
 and determination (FEFO), where-used lists, recall, serial numbers in

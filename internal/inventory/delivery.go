@@ -99,8 +99,10 @@ func (e *Endpoints) IssueForDelivery(ctx context.Context, reference string, in [
 // valuation (transit valuation is Later, ADR-0082 As built S2i). An item
 // of a batch-managed material names its batch by number, and a company
 // checking batch expiry refuses an expired one, as a delivery's goods
-// issue does (S2f4); the 643 carries no serial number yet: it refuses a
-// serial-managed material, which procurement's order refuses first.
+// issue does (S2f4), and one of a serial-managed material the serial
+// number of each unit, in stock at the location, which it issues into
+// transit (Line.ViaTransit, S2g3): in no stock until the receiving
+// company's goods receipt takes them out of transit.
 func (e *Endpoints) IssueForIntercompany(ctx context.Context, reference string, in []DeliveryItem) (Document, error) {
 	tx, p, err := reqctx.Request(ctx)
 	if err != nil {
@@ -112,6 +114,9 @@ func (e *Endpoints) IssueForIntercompany(ctx context.Context, reference string, 
 	}
 	if err := expiredBatches(movementTypes["643"], post.items, "batch_number", r, c); err != nil {
 		return Document{}, err
+	}
+	for i := range post.lines {
+		post.lines[i].ViaTransit = true
 	}
 	return e.posted(ctx, tx, p, post, r)
 }

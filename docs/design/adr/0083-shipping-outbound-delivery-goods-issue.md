@@ -933,3 +933,61 @@ order. Decided by default while building (listed for the product owner):
   tools are reads and its own proposal.
 - **Published.** OutboundDeliveryChanged gains `cancelled_date` and
   `cancellation_reason` (not required, ADR-0041), its status `cancelled`.
+
+**S2b8** (lane shortreason, 2026-12-02; migration 000560; walkthrough
+step 143, `goods_issue_short` with `shortfall_reasons`): closing a
+delivery short with a reason for the shortfall, one item of the leaf
+"later: goods issue variants" (plan-supply-chain.md §S2b8). Decided by
+default while building (listed for the product owner):
+
+- **The list.** The nearer of the two neighbours is sales' rejection
+  reasons (T78f), a configured list, rather than the cancellation's free
+  text (S2b7): a shortfall, like a rejected rest, is a reason a report
+  groups by. So the tenant's configuration gains
+  `shipping.shortfall_reasons` (`config.Shipping`), each a code (1 to 10
+  capitals, digits or underscores) and a description (1 to 80
+  characters), checked by the rejection reasons' own validation
+  (`validator.reason`), at most 100, changed by a governed change request
+  at tier 2 (a description at tier 1), as rejection reasons are. As
+  batch 108F's contact outcomes do (T76k, in flight), a reason is never
+  removed once activated: it is retired (`active: false`), keeps its code
+  on the deliveries closed short with it and may be made active again; a
+  configured list keeps at least one active reason. None is shipped (SAP
+  ships none either, from memory, specialist list).
+- **Required or not.** As the cancellation requires its reason, a tenant
+  that configures shortfall reasons names one when closing short (422
+  `shipping.shortfall_reason_required`); a tenant that configures none
+  closes short as before S2b8, without a reason, so no behaviour changes
+  without configuration, and any code it sends is unknown. An unknown
+  code is 422 `shipping.unknown_shortfall_reason`, a retired one 422
+  `shipping.shortfall_reason_retired`, each naming `reason_code`; the
+  reasons are read from the active configuration before the delivery's
+  lock, as a rejection reads its reasons.
+- **The note.** Optional free text, not white space (422
+  `request.validation_failed` naming `note`), at most 2000 characters, as
+  the cancellation's reason; a tenant without reasons may give a note
+  alone. It has the cancellation reason's personal data treatment
+  (batch 109S): kept with the delivery and its audit record, not an
+  entry of the personal data inventory, and it is on no event.
+- **What is kept.** The delivery keeps the code, the description as it
+  was then and the note (`shortfall_reason_code`, `shortfall_reason`,
+  `shortfall_note`; the database's `outbound_delivery_shortfall_reason`,
+  only on a delivery `closed_short`), so a later change of the
+  configuration changes no delivery closed before; they change no more
+  after (000508's `outbound_delivery_open` compares the whole row). The
+  read gives all three, `listOutboundDeliveries` filters by
+  `shortfall_reason_code`.
+- **Audit and event.** The delivery's audit record names the code, the
+  description and the note; the order's (`close_delivery_short`) names the
+  code and description, where the cancellation's names the delivery's
+  end, as why its rest came back (`sales.ShortClosure`'s two new fields,
+  nil for a cancellation). OutboundDeliveryChanged, which carries the
+  cancellation's reason text, gains `shortfall_reason_code` alone (not
+  required, ADR-0041): the description, which the configuration can
+  change, and the note stay on the delivery's read.
+- **People only.** No new operation: `closeOutboundDeliveryShort` takes
+  an optional body, so the demand forecasting agent's never list, which
+  names it, is unchanged. No warehouse system closes a delivery short
+  today (S2b6's Later), so no integration field is added.
+- **Later:** reasons analysed in analytics; a warehouse system's closing
+  short with a reason.

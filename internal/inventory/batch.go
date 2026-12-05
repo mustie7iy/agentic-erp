@@ -170,7 +170,7 @@ func batchOf(at string, it ItemInput, mt movementType, m materials.Material, r r
 	case m.BatchManaged && !mt.tracked:
 		return problem.Invalid("inventory.batch_not_supported", at+"material_id", "Material "+m.Number+" is managed in batches; a "+
 			lowerFirst(mt.name)+" does not carry batches yet.")
-	case m.BatchManaged && it.BatchID == nil && !mt.batchLater:
+	case m.BatchManaged && it.BatchID == nil && !mt.trackedLater:
 		return problem.Invalid("inventory.batch_required", at+"batch_id", "Material "+m.Number+" is managed in batches; the item names its batch.")
 	case !m.BatchManaged && it.BatchID != nil:
 		return problem.Invalid("inventory.batch_not_allowed", at+"batch_id", "Material "+m.Number+" is not managed in batches; the item names no batch.")
