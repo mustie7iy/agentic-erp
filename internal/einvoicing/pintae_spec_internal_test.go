@@ -65,6 +65,25 @@ var specCases = []specCase{
 	{"IBR-162-AE", "einvoicing.pint_ae.line_aed", func(d *Document) { d.Lines[0].Category = "AE" }},
 	{"IBR-194-AE", "einvoicing.pint_ae.line_aed", func(d *Document) { d.Lines[1].AccountingAmount = nil }},
 	{"ALIGNED-IBRP-S-09", "einvoicing.pint_ae.vat_breakdown", func(d *Document) { d.Subtotals[0].Tax += 3; d.Tax += 3 }},
+	// A004: a reverse-charge (AE) line, the second line made one.
+	{"IBR-166-AE", "einvoicing.pint_ae.reverse_charge", func(d *Document) { reverseCharged(d); d.Lines[1].GoodsType = "" }},
+	{"IBR-006-AE", "einvoicing.pint_ae.reverse_charge", func(d *Document) { reverseCharged(d); d.Lines[1].GoodsType = "DL8.48.9.9" }},
+	{"IBR-174-AE", "einvoicing.pint_ae.reverse_charge", func(d *Document) { reverseCharged(d); d.Lines[1].StandardScheme = "0088" }},
+	{"IBR-174-AE", "einvoicing.pint_ae.reverse_charge", func(d *Document) { reverseCharged(d); d.Lines[1].StandardID = "" }},
+	{"IBR-103-AE", "einvoicing.pint_ae.reverse_charge", func(d *Document) { reverseCharged(d); d.Buyer.TRN = "" }},
+	{"ALIGNED-IBRP-AE-01-AE", "einvoicing.pint_ae.vat_breakdown", func(d *Document) { reverseCharged(d); d.Subtotals = d.Subtotals[:1] }},
+	{"ALIGNED-IBRP-AE-05-AE", "einvoicing.pint_ae.lines", func(d *Document) { reverseCharged(d); d.Lines[1].Percent = "" }},
+	{"ALIGNED-IBRP-AE-08-AE", "einvoicing.pint_ae.vat_breakdown", func(d *Document) { reverseCharged(d); d.Subtotals[1].Taxable++ }},
+	{"ALIGNED-IBRP-AE-09-AE", "einvoicing.pint_ae.vat_breakdown", func(d *Document) { reverseCharged(d); d.Subtotals[1].Tax++; d.Tax++ }},
+}
+
+// reverseCharged makes the document's second line, zero-rated, a valid
+// reverse-charge (AE) line at 0 (DRS; ADR-0061 As built A004): electronic
+// devices (DL8.48.8.2) with their GTIN, its subtotal stating that the
+// recipient accounts for the VAT.
+func reverseCharged(d *Document) {
+	d.Lines[1].Category, d.Lines[1].GoodsType, d.Lines[1].StandardID, d.Lines[1].StandardScheme = "AE", "DL8.48.8.2", "4006381333931", "0160"
+	d.Subtotals[1].Category, d.Subtotals[1].ExemptionText = "AE", reverseChargeStatement
 }
 
 // threeDecimals makes the document one in a currency of three decimals.

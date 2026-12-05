@@ -6,7 +6,10 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/mustie7iy/agentic-erp/internal/config"
+	"github.com/mustie7iy/agentic-erp/internal/ledger"
 	"github.com/mustie7iy/agentic-erp/internal/partner"
+	"github.com/mustie7iy/agentic-erp/internal/platform/gtin"
 	"github.com/mustie7iy/agentic-erp/internal/platform/problem"
 	"github.com/mustie7iy/agentic-erp/internal/tenancy"
 )
@@ -43,4 +46,45 @@ func (e *Endpoints) registeredRecipient(ctx context.Context, le tenancy.Entity, 
 		}
 	}
 	return nil
+}
+
+// reverseChargeGoods holds item i's goods type and GTIN to its tax code,
+// the zero code for an item without one (ADR-0061 As built A004): an item
+// under a reverse-charge supply code names the type of goods its UAE
+// e-invoice states (BTAE-09, one of config.GoodsTypes; 422
+// receivables.reverse_charge_goods_type) and its GTIN with a valid check
+// digit (IBT-157 of scheme 0160; 422 receivables.reverse_charge_gtin), so
+// the e-invoice meets IBR-166-AE, IBR-006-AE and IBR-174-AE; an item of
+// any other code, or of none, names neither (422
+// receivables.not_reverse_charge). Each names the item's field.
+func reverseChargeGoods(i int, it Item, code ledger.TaxCode) error {
+	field := func(name string) string { return fmt.Sprintf("items[%d].%s", i, name) }
+	if !code.ReverseChargeSupply() {
+		switch {
+		case it.GoodsType != nil:
+			return notReverseCharge(field("goods_type"), code.Code)
+		case it.GTIN != nil:
+			return notReverseCharge(field("gtin"), code.Code)
+		}
+		return nil
+	}
+	if it.GoodsType == nil || !slices.Contains(config.GoodsTypes, *it.GoodsType) {
+		return problem.Invalid("receivables.reverse_charge_goods_type", field("goods_type"), fmt.Sprintf(
+			"Tax code %s is a supply under the reverse charge: the item names the type of goods supplied, one of %s (BTAE-09).",
+			code.Code, strings.Join(config.GoodsTypes, ", ")))
+	}
+	if it.GTIN == nil || !gtin.Valid(*it.GTIN) {
+		return problem.Invalid("receivables.reverse_charge_gtin", field("gtin"), fmt.Sprintf(
+			"Tax code %s is a supply under the reverse charge: the item names its GTIN of 8, 12, 13 or 14 digits with a valid check digit (IBT-157).",
+			code.Code))
+	}
+	return nil
+}
+
+func notReverseCharge(field, code string) error {
+	why := "The item has no tax code"
+	if code != "" {
+		why = "Tax code " + code + " is no supply under the reverse charge"
+	}
+	return problem.Invalid("receivables.not_reverse_charge", field, why+": only a reverse-charge supply names its type of goods and GTIN.")
 }

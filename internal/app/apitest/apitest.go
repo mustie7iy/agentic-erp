@@ -108,6 +108,15 @@ func Fingerprint(tb testing.TB, tenant uuid.UUID, value string) string {
 	return print
 }
 
+// TaxIdentifier gives the partner a tax identifier of the scheme
+// (AE_TRN, DE_VAT, ...), sealed and fingerprinted with the test ring as
+// the partner context writes one, recorded by the user by.
+func TaxIdentifier(tb testing.TB, tenant, partner, by uuid.UUID, scheme, value string) {
+	tb.Helper()
+	pgtest.Exec(tb, `INSERT INTO partner.tax_identifier (tenant_id, partner_id, scheme, value_cipher, value_fingerprint, value_last4, created_by, updated_by)
+		VALUES ($1, $2, $3, $4, $5, right($6, 4), $7, $7)`, tenant, partner, scheme, Seal(tb, tenant, value), Fingerprint(tb, tenant, value), value, by)
+}
+
 // FieldKeys is the key ring the test API uses: one master ("test") and the
 // legacy key, both from the same test secret. Tenants made by pgtest have
 // no key of their own and seal with the legacy key; provisioned tenants get

@@ -203,6 +203,9 @@ type Endpoints struct {
 // AE-DU), named exactly where the code's component levies its lines'
 // subdivision (ADR-0049 §7; ADR-0063 §4 As built): the item's lines in
 // the ledger carry it, so the tax return reads the sale by emirate.
+// GoodsType and GTIN are a reverse-charge supply's type of goods
+// (BTAE-09) and GTIN (IBT-157), which its UAE e-invoice states (ADR-0061
+// As built A004).
 type Item struct {
 	ItemNo          int32       `json:"item_no"`
 	Description     *string     `json:"description"`
@@ -210,6 +213,8 @@ type Item struct {
 	Net             money.Minor `json:"net_amount"`
 	TaxCode         *string     `json:"tax_code"`
 	TaxJurisdiction *string     `json:"tax_jurisdiction"`
+	GoodsType       *string     `json:"goods_type"`
+	GTIN            *string     `json:"gtin"`
 	Tax             money.Minor `json:"tax_amount"`
 	CostCenterID    *uuid.UUID  `json:"cost_center_id"`
 	ProfitCenterID  *uuid.UUID  `json:"profit_center_id"`
@@ -275,7 +280,7 @@ const invoiceSelect = `SELECT i.id, i.document_number, i.legal_entity_id, i.cust
 		i.net_amount, i.tax_amount, i.gross_amount, i.status, i.payment_term_code, i.net_due_date, i.journal_entry_year, i.journal_entry_id,
 		i.source_document_id, i.source_document_number, i.reversal_entry_year, i.reversal_entry_id, i.reversal_date, i.reversal_reason,
 		coalesce((SELECT json_agg(json_build_object('item_no', t.item_no, 'description', t.description, 'account_id', t.account_id,
-			'net_amount', t.net_amount, 'tax_code', t.tax_code, 'tax_jurisdiction', t.tax_jurisdiction, 'tax_amount', t.tax_amount,
+			'net_amount', t.net_amount, 'tax_code', t.tax_code, 'tax_jurisdiction', t.tax_jurisdiction, 'goods_type', t.goods_type, 'gtin', t.gtin, 'tax_amount', t.tax_amount,
 			'cost_center_id', t.cost_center_id, 'profit_center_id', t.profit_center_id) ORDER BY t.item_no)
 		 FROM receivables.customer_invoice_item t WHERE t.tenant_id = i.tenant_id AND t.customer_invoice_id = i.id), '[]'),
 		i.version, i.created_at, i.created_by, i.updated_at, i.updated_by

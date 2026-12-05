@@ -2894,26 +2894,33 @@ type Invoker interface {
 	// A001). An exempt line without a PINT AE exemption reason code
 	// (`einvoicing.pint_ae.exemption_reason`), a type code that does not fit the lines
 	// (`einvoicing.pint_ae.type_categories`, IBR-151-AE, IBR-122-AE; a guard of the check, the render
-	// choosing the type code from the lines) and a reverse-charge (AE) line, whose type of goods (BTAE-09)
-	// and item identifier (IBT-157) the ERP does not hold (`einvoicing.pint_ae.reverse_charge`), keep it
-	// invalid too (ADR-0061 As built V029). The document also carries its unique identifier (BTAE-07, the
-	// customer document's id), the main house bank's IBAN its customer pays into (IBT-084), each line's
-	// price per base quantity of one with its gross price (IBT-148, IBT-149) and its VAT and amount in AED
-	// under `cac:ItemPriceExtension` (BTAE-08, BTAE-10), and, when not in AED, the posting's exchange rate
-	// to six decimals (BTAE-04) and the total with VAT in AED (BTAE-20). Before anything is kept the
-	// document is checked against the rules of PINT AE Billing 1.0.4 (ADR-0061 As built A001, its
-	// rule-by-rule table; `problems`), each failure named by its rule (among them
-	// `einvoicing.pint_ae.uuid`, `currency_decimals` for a currency of more than two decimals, `due_date`,
-	// `exchange_rate`, `aed_total`, `payment_account` for a company whose main house bank has no IBAN,
-	// `price`, `line_aed`, and the seller's TRN of 15 digits starting with 1 and ending with 03 and a
-	// standard rate of 5, IBR-132-AE, IBR-190-AE): one that fails any is recorded `invalid`, its problems
-	// listed and no XML kept, and may be rendered again once the master data is corrected; one that passes
-	// is `valid`, its XML kept write-once in object storage under its SHA-256 (ADR-0016) with the customer
-	// document as the legal original, final: a second render answers it unchanged. Each render that
-	// records or changes the e-invoice is audited (`einvoicing.outgoing.rendered`) and publishes
-	// OutgoingEInvoiceRendered; nothing is sent (sending is E3's). 201 when the e-invoice is first
-	// recorded and 200 when it existed (rendered again, or valid and answered unchanged), whatever the
-	// outcome: the problems are the document's state, not the request's. A debit memo is not rendered (422
+	// choosing the type code from the lines) and a reverse-charge (AE) line without its type of goods
+	// (BTAE-09, one of AE-GoodsType: IBR-166-AE, IBR-006-AE) or its GTIN as the item identifier of scheme
+	// 0160 (IBT-157, IBR-174-AE), or in a document not naming the buyer's TRN (IBT-048, IBR-103-AE), all
+	// `einvoicing.pint_ae.reverse_charge`, keep it invalid too (ADR-0061 As built V029, A004). A
+	// reverse-charge line, from an item under a reverse-charge supply code (the UAE pack's `DRS`, 2026.12,
+	// unsigned until the tax adviser signs) with its `goods_type` and `gtin`, is rendered at its code's
+	// rate (0) with `cac:StandardItemIdentification` and `cac:CommodityClassification/cbc:NatureCode`; its
+	// subtotal states no VAT and, as its exemption reason text (IBT-120), that the recipient is required
+	// to account for the VAT under Article 48 of the Decree-Law (Executive Regulation Art. 59(1)(l);
+	// ADR-0061 As built A004). The document also carries its unique identifier (BTAE-07, the customer
+	// document's id), the main house bank's IBAN its customer pays into (IBT-084), each line's price per
+	// base quantity of one with its gross price (IBT-148, IBT-149) and its VAT and amount in AED under
+	// `cac:ItemPriceExtension` (BTAE-08, BTAE-10), and, when not in AED, the posting's exchange rate to
+	// six decimals (BTAE-04) and the total with VAT in AED (BTAE-20). Before anything is kept the document
+	// is checked against the rules of PINT AE Billing 1.0.4 (ADR-0061 As built A001, its rule-by-rule
+	// table; `problems`), each failure named by its rule (among them `einvoicing.pint_ae.uuid`,
+	// `currency_decimals` for a currency of more than two decimals, `due_date`, `exchange_rate`,
+	// `aed_total`, `payment_account` for a company whose main house bank has no IBAN, `price`, `line_aed`,
+	// and the seller's TRN of 15 digits starting with 1 and ending with 03 and a standard rate of 5,
+	// IBR-132-AE, IBR-190-AE): one that fails any is recorded `invalid`, its problems listed and no XML
+	// kept, and may be rendered again once the master data is corrected; one that passes is `valid`, its
+	// XML kept write-once in object storage under its SHA-256 (ADR-0016) with the customer document as the
+	// legal original, final: a second render answers it unchanged. Each render that records or changes the
+	// e-invoice is audited (`einvoicing.outgoing.rendered`) and publishes OutgoingEInvoiceRendered;
+	// nothing is sent (sending is E3's). 201 when the e-invoice is first recorded and 200 when it existed
+	// (rendered again, or valid and answered unchanged), whatever the outcome: the problems are the
+	// document's state, not the request's. A debit memo is not rendered (422
 	// `einvoicing.unsupported_document`: PINT AE has no debit note type, a question for the tax
 	// specialist). A customer document of a company the caller may not act in, or none, is refused as not
 	// found (422 `request.reference_not_found`); one not posted is refused (409
@@ -3126,24 +3133,26 @@ type Invoker interface {
 	// refused, 422 `sales.no_price` naming `items[i].unit_price`), the revenue account its billing
 	// credits, one that can be posted in the company (422 `sales.account_not_postable` naming
 	// `items[i].account_id`), and optionally an output tax code of the company with a rate in force on the
-	// quotation's date (422 `sales.unknown_tax_code` naming `items[i].tax_code`), and with a code that
-	// levies the subdivision its lines name (the UAE's `S5`) the province or emirate its tax is levied in,
-	// `tax_jurisdiction` (422 `sales.tax_jurisdiction_required`; one with any other code, or none, 422
-	// `sales.tax_jurisdiction_not_levied`; both naming `items[i].tax_jurisdiction`). An item's
-	// `net_amount` is quantity × unit price ÷ price unit, rounded half away from zero to the currency's
-	// minor unit and more than zero (422 `sales.amount_not_positive` naming `items[i].unit_price.amount`,
-	// or `items[i].quantity.value` for a price the request did not give); the quotation's `net_amount` is
-	// their sum, exactly. When the tenant's configuration has a pricing procedure (`pricing.procedure`),
-	// each discount of the procedure recorded for the item's key and valid on the quotation's date, the
-	// customer's before the general one, is taken off an item priced from the price records, in the
-	// procedure's order, as a percentage of the value before it rounded half away from zero; a price or
-	// discount record with a scale gives the rate of the level the item's quantity, or its value before
-	// the discount, reaches (ADR-0067 §12, the condition's `scale`); `conditions` lists the price and the
-	// discounts applied, and `net_amount` is the value less the discounts, still more than zero (ADR-0067
-	// §11). A `unit_price` entered with the item is its final net price: no discount is taken off it, and
-	// its price is its only condition. Amounts are net: the tax is calculated when the order is billed, at
-	// the invoice date. A retry with the same `Idempotency-Key` answers the quotation created. Human-only
-	// (`x-agent: false`).
+	// quotation's date (422 `sales.unknown_tax_code` naming `items[i].tax_code`) that is no reverse-charge
+	// supply code, whose customer invoice item names a goods type and GTIN a sales item does not carry
+	// (422 `sales.reverse_charge_not_supported` naming `items[i].tax_code`; ADR-0061 As built A004), and
+	// with a code that levies the subdivision its lines name (the UAE's `S5`) the province or emirate its
+	// tax is levied in, `tax_jurisdiction` (422 `sales.tax_jurisdiction_required`; one with any other
+	// code, or none, 422 `sales.tax_jurisdiction_not_levied`; both naming `items[i].tax_jurisdiction`). An
+	// item's `net_amount` is quantity × unit price ÷ price unit, rounded half away from zero to the
+	// currency's minor unit and more than zero (422 `sales.amount_not_positive` naming
+	// `items[i].unit_price.amount`, or `items[i].quantity.value` for a price the request did not give);
+	// the quotation's `net_amount` is their sum, exactly. When the tenant's configuration has a pricing
+	// procedure (`pricing.procedure`), each discount of the procedure recorded for the item's key and
+	// valid on the quotation's date, the customer's before the general one, is taken off an item priced
+	// from the price records, in the procedure's order, as a percentage of the value before it rounded
+	// half away from zero; a price or discount record with a scale gives the rate of the level the item's
+	// quantity, or its value before the discount, reaches (ADR-0067 §12, the condition's `scale`);
+	// `conditions` lists the price and the discounts applied, and `net_amount` is the value less the
+	// discounts, still more than zero (ADR-0067 §11). A `unit_price` entered with the item is its final
+	// net price: no discount is taken off it, and its price is its only condition. Amounts are net: the
+	// tax is calculated when the order is billed, at the invoice date. A retry with the same
+	// `Idempotency-Key` answers the quotation created. Human-only (`x-agent: false`).
 	//
 	// POST /v1/quotations
 	CreateQuotation(ctx context.Context, request *QuotationCreate, params CreateQuotationParams) (CreateQuotationRes, error)
@@ -32775,26 +32784,33 @@ func (c *Client) sendCreateOutboundDelivery(ctx context.Context, request *Outbou
 // A001). An exempt line without a PINT AE exemption reason code
 // (`einvoicing.pint_ae.exemption_reason`), a type code that does not fit the lines
 // (`einvoicing.pint_ae.type_categories`, IBR-151-AE, IBR-122-AE; a guard of the check, the render
-// choosing the type code from the lines) and a reverse-charge (AE) line, whose type of goods (BTAE-09)
-// and item identifier (IBT-157) the ERP does not hold (`einvoicing.pint_ae.reverse_charge`), keep it
-// invalid too (ADR-0061 As built V029). The document also carries its unique identifier (BTAE-07, the
-// customer document's id), the main house bank's IBAN its customer pays into (IBT-084), each line's
-// price per base quantity of one with its gross price (IBT-148, IBT-149) and its VAT and amount in AED
-// under `cac:ItemPriceExtension` (BTAE-08, BTAE-10), and, when not in AED, the posting's exchange rate
-// to six decimals (BTAE-04) and the total with VAT in AED (BTAE-20). Before anything is kept the
-// document is checked against the rules of PINT AE Billing 1.0.4 (ADR-0061 As built A001, its
-// rule-by-rule table; `problems`), each failure named by its rule (among them
-// `einvoicing.pint_ae.uuid`, `currency_decimals` for a currency of more than two decimals, `due_date`,
-// `exchange_rate`, `aed_total`, `payment_account` for a company whose main house bank has no IBAN,
-// `price`, `line_aed`, and the seller's TRN of 15 digits starting with 1 and ending with 03 and a
-// standard rate of 5, IBR-132-AE, IBR-190-AE): one that fails any is recorded `invalid`, its problems
-// listed and no XML kept, and may be rendered again once the master data is corrected; one that passes
-// is `valid`, its XML kept write-once in object storage under its SHA-256 (ADR-0016) with the customer
-// document as the legal original, final: a second render answers it unchanged. Each render that
-// records or changes the e-invoice is audited (`einvoicing.outgoing.rendered`) and publishes
-// OutgoingEInvoiceRendered; nothing is sent (sending is E3's). 201 when the e-invoice is first
-// recorded and 200 when it existed (rendered again, or valid and answered unchanged), whatever the
-// outcome: the problems are the document's state, not the request's. A debit memo is not rendered (422
+// choosing the type code from the lines) and a reverse-charge (AE) line without its type of goods
+// (BTAE-09, one of AE-GoodsType: IBR-166-AE, IBR-006-AE) or its GTIN as the item identifier of scheme
+// 0160 (IBT-157, IBR-174-AE), or in a document not naming the buyer's TRN (IBT-048, IBR-103-AE), all
+// `einvoicing.pint_ae.reverse_charge`, keep it invalid too (ADR-0061 As built V029, A004). A
+// reverse-charge line, from an item under a reverse-charge supply code (the UAE pack's `DRS`, 2026.12,
+// unsigned until the tax adviser signs) with its `goods_type` and `gtin`, is rendered at its code's
+// rate (0) with `cac:StandardItemIdentification` and `cac:CommodityClassification/cbc:NatureCode`; its
+// subtotal states no VAT and, as its exemption reason text (IBT-120), that the recipient is required
+// to account for the VAT under Article 48 of the Decree-Law (Executive Regulation Art. 59(1)(l);
+// ADR-0061 As built A004). The document also carries its unique identifier (BTAE-07, the customer
+// document's id), the main house bank's IBAN its customer pays into (IBT-084), each line's price per
+// base quantity of one with its gross price (IBT-148, IBT-149) and its VAT and amount in AED under
+// `cac:ItemPriceExtension` (BTAE-08, BTAE-10), and, when not in AED, the posting's exchange rate to
+// six decimals (BTAE-04) and the total with VAT in AED (BTAE-20). Before anything is kept the document
+// is checked against the rules of PINT AE Billing 1.0.4 (ADR-0061 As built A001, its rule-by-rule
+// table; `problems`), each failure named by its rule (among them `einvoicing.pint_ae.uuid`,
+// `currency_decimals` for a currency of more than two decimals, `due_date`, `exchange_rate`,
+// `aed_total`, `payment_account` for a company whose main house bank has no IBAN, `price`, `line_aed`,
+// and the seller's TRN of 15 digits starting with 1 and ending with 03 and a standard rate of 5,
+// IBR-132-AE, IBR-190-AE): one that fails any is recorded `invalid`, its problems listed and no XML
+// kept, and may be rendered again once the master data is corrected; one that passes is `valid`, its
+// XML kept write-once in object storage under its SHA-256 (ADR-0016) with the customer document as the
+// legal original, final: a second render answers it unchanged. Each render that records or changes the
+// e-invoice is audited (`einvoicing.outgoing.rendered`) and publishes OutgoingEInvoiceRendered;
+// nothing is sent (sending is E3's). 201 when the e-invoice is first recorded and 200 when it existed
+// (rendered again, or valid and answered unchanged), whatever the outcome: the problems are the
+// document's state, not the request's. A debit memo is not rendered (422
 // `einvoicing.unsupported_document`: PINT AE has no debit note type, a question for the tax
 // specialist). A customer document of a company the caller may not act in, or none, is refused as not
 // found (422 `request.reference_not_found`); one not posted is refused (409
@@ -34544,24 +34560,26 @@ func (c *Client) sendCreatePurchaseOrderChange(ctx context.Context, request *Pur
 // refused, 422 `sales.no_price` naming `items[i].unit_price`), the revenue account its billing
 // credits, one that can be posted in the company (422 `sales.account_not_postable` naming
 // `items[i].account_id`), and optionally an output tax code of the company with a rate in force on the
-// quotation's date (422 `sales.unknown_tax_code` naming `items[i].tax_code`), and with a code that
-// levies the subdivision its lines name (the UAE's `S5`) the province or emirate its tax is levied in,
-// `tax_jurisdiction` (422 `sales.tax_jurisdiction_required`; one with any other code, or none, 422
-// `sales.tax_jurisdiction_not_levied`; both naming `items[i].tax_jurisdiction`). An item's
-// `net_amount` is quantity × unit price ÷ price unit, rounded half away from zero to the currency's
-// minor unit and more than zero (422 `sales.amount_not_positive` naming `items[i].unit_price.amount`,
-// or `items[i].quantity.value` for a price the request did not give); the quotation's `net_amount` is
-// their sum, exactly. When the tenant's configuration has a pricing procedure (`pricing.procedure`),
-// each discount of the procedure recorded for the item's key and valid on the quotation's date, the
-// customer's before the general one, is taken off an item priced from the price records, in the
-// procedure's order, as a percentage of the value before it rounded half away from zero; a price or
-// discount record with a scale gives the rate of the level the item's quantity, or its value before
-// the discount, reaches (ADR-0067 §12, the condition's `scale`); `conditions` lists the price and the
-// discounts applied, and `net_amount` is the value less the discounts, still more than zero (ADR-0067
-// §11). A `unit_price` entered with the item is its final net price: no discount is taken off it, and
-// its price is its only condition. Amounts are net: the tax is calculated when the order is billed, at
-// the invoice date. A retry with the same `Idempotency-Key` answers the quotation created. Human-only
-// (`x-agent: false`).
+// quotation's date (422 `sales.unknown_tax_code` naming `items[i].tax_code`) that is no reverse-charge
+// supply code, whose customer invoice item names a goods type and GTIN a sales item does not carry
+// (422 `sales.reverse_charge_not_supported` naming `items[i].tax_code`; ADR-0061 As built A004), and
+// with a code that levies the subdivision its lines name (the UAE's `S5`) the province or emirate its
+// tax is levied in, `tax_jurisdiction` (422 `sales.tax_jurisdiction_required`; one with any other
+// code, or none, 422 `sales.tax_jurisdiction_not_levied`; both naming `items[i].tax_jurisdiction`). An
+// item's `net_amount` is quantity × unit price ÷ price unit, rounded half away from zero to the
+// currency's minor unit and more than zero (422 `sales.amount_not_positive` naming
+// `items[i].unit_price.amount`, or `items[i].quantity.value` for a price the request did not give);
+// the quotation's `net_amount` is their sum, exactly. When the tenant's configuration has a pricing
+// procedure (`pricing.procedure`), each discount of the procedure recorded for the item's key and
+// valid on the quotation's date, the customer's before the general one, is taken off an item priced
+// from the price records, in the procedure's order, as a percentage of the value before it rounded
+// half away from zero; a price or discount record with a scale gives the rate of the level the item's
+// quantity, or its value before the discount, reaches (ADR-0067 §12, the condition's `scale`);
+// `conditions` lists the price and the discounts applied, and `net_amount` is the value less the
+// discounts, still more than zero (ADR-0067 §11). A `unit_price` entered with the item is its final
+// net price: no discount is taken off it, and its price is its only condition. Amounts are net: the
+// tax is calculated when the order is billed, at the invoice date. A retry with the same
+// `Idempotency-Key` answers the quotation created. Human-only (`x-agent: false`).
 //
 // POST /v1/quotations
 func (c *Client) CreateQuotation(ctx context.Context, request *QuotationCreate, params CreateQuotationParams) (CreateQuotationRes, error) {

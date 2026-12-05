@@ -91,7 +91,8 @@ func downRefused(t *testing.T, down string, tenant uuid.UUID, rows []stmt, want 
 // and batch 109S's of 000545 (batches in transit), 000546 (recount
 // documents) and 000548 and 000547 (a delivery cancelled), and lane
 // aeexport's of 000550 and 000549 (exports and commercial e-invoices)
-// and lane buyerlegal's of 000551 (partners' legal registrations), revert
+// and lane buyerlegal's of 000551 (partners' legal registrations), and
+// lane aereverse's of 000552 (items' goods types and GTINs), revert
 // what
 // their ups added, so that each up applies again after its down (06
 // §6.4: a down reverts its up, and TestMigrationsRevertCleanly,
@@ -165,6 +166,7 @@ func TestDownsRevert(t *testing.T) {
 		{[]string{"000548_validate_delivery_cancellation", "000547_delivery_cancellation"}, "shipping", "outbound_delivery", "cancelled_date", ""},
 		{[]string{"000550_validate_outgoing_einvoice_export", "000549_outgoing_einvoice_export"}, "einvoicing", "outgoing_einvoice", "transaction_type", ""},
 		{[]string{"000551_partner_legal_registration"}, "partner", "legal_registration", "type", ""},
+		{[]string{"000552_customer_invoice_item_reverse_charge"}, "receivables", "customer_invoice_item", "goods_type", ""},
 	} {
 		t.Run(c.names[len(c.names)-1], func(t *testing.T) {
 			tx, err := conn.Begin(ctx)

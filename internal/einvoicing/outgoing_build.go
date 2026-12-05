@@ -1,7 +1,6 @@
 package einvoicing
 
 import (
-	"fmt"
 	"slices"
 	"strconv"
 	"strings"
@@ -35,6 +34,19 @@ const (
 	// items carry a net amount but no quantity, and the ERP's units are
 	// not mapped to Recommendation 20 (ADR-0061 Gaps).
 	oneUnit, oneUnitCode = "1", "C62"
+	// gtinScheme is the scheme of a GTIN as an item's standard identifier
+	// (IBT-157; ICD 0160, GS1 GTIN, the scheme IBR-174-AE asks for on a
+	// reverse-charge line).
+	gtinScheme = "0160"
+	// reverseChargeStatement is what a reverse-charge (AE) subtotal states
+	// as its exemption reason (IBT-120): the statement a tax invoice of a
+	// supply under the reverse charge carries, "that the Recipient is
+	// required to account for Tax, and a reference to the relevant
+	// provision of the Decree-Law" (Executive Regulation Art. 59(1)(l),
+	// read 2026-12-05; Cabinet Decision No. 153 of 2025 Art. 2(3)(b)(3)).
+	// The wording is the ERP's, pending the tax adviser
+	// (packs/ae/TAX-PENDING-A004.md; ADR-0061 As built A004).
+	reverseChargeStatement = "Reverse charge: the recipient is required to account for the VAT under Article 48 of Federal Decree-Law No. 8 of 2017"
 )
 
 // emirates maps the ISO 3166-2 codes of the emirates, which addresses and
@@ -96,7 +108,7 @@ func buildDocument(s Sale, seller Seller, buyer Buyer, reason *Reason) (Document
 	if s.Currency != accountingCurrency {
 		d.AccountingTotal = accountingTotal(d.Lines)
 	}
-	return d, append(found, unrendered(d)...)
+	return d, found
 }
 
 // calculationRate is the posting's exchange rate as BTAE-04 states it: at
@@ -146,30 +158,6 @@ func addressed(d *Document) {
 	d.Buyer.EndpointScheme, d.Buyer.Endpoint, d.Buyer.TRN = EndpointScheme, exportEndpoint, ""
 }
 
-// unrendered names the mandatory terms a document needs that the format
-// does not render (ADR-0061 As built E2, questions for the tax
-// specialist), so such a document stays invalid rather than be kept as a
-// valid, final tax invoice the provider would reject: a reverse-charge
-// line (AE) its type of goods or services subject to the reverse charge
-// (BTAE-09, IBR-166-AE, from the AE-GoodsType list) and its item's
-// standard identifier (IBT-157 of scheme 0160, IBR-174-AE), which a
-// customer document's item does not hold (As built V029: the UAE pack has
-// no output reverse-charge code). A line's VAT and amount in AED (BTAE-08,
-// BTAE-10) are the rules' since A001 (einvoicing.pint_ae.line_aed), and
-// the buyer's legal registration of a commercial document (IBT-047) since
-// A002 (einvoicing.pint_ae.buyer_legal_registration).
-func unrendered(d Document) []Finding {
-	var out []Finding
-	for i, l := range d.Lines {
-		if l.Category == "AE" {
-			out = append(out, Finding{Rule: "einvoicing.pint_ae.reverse_charge", Term: "BTAE-09",
-				Message: fmt.Sprintf("line %d: a reverse-charge line needs its type of goods or services subject to the reverse charge (BTAE-09, "+
-					"IBR-166-AE) and its item's standard identifier (IBT-157, IBR-174-AE), which the ERP does not hold", i+1)})
-		}
-	}
-	return out
-}
-
 // inAED gives each line its VAT in AED (BTAE-08) and its amount with VAT
 // in AED (BTAE-10; IBG-39, which PINT AE lists on every line, IBR-194-AE,
 // as the coordinator's research of 21 Nov read the AE rules;
@@ -180,7 +168,7 @@ func unrendered(d Document) []Finding {
 // up to the entry's, IBT-111, exactly. An exempt line (E) states no VAT
 // in AED (IBR-163-AE); a zero-rated or reverse-charge one states 0
 // (IBR-162-AE, IBR-165-AE), its tax being 0. A line whose code has no
-// local amounts keeps neither, which unrendered names.
+// local amounts keeps neither, which the rules name (line_aed).
 func inAED(lines []Line, s Sale) {
 	byCode := map[string][]int{}
 	for i, it := range s.Lines {
@@ -238,7 +226,10 @@ func address(a *Address) Address {
 }
 
 // linesOf is the document's lines, one per item at its net amount (an
-// exempt one with its code's exemption reason, IBT-186), and its VAT per
+// exempt one with its code's exemption reason, IBT-186; a reverse-charge
+// one with its goods type, BTAE-09, and its GTIN, IBT-157 of scheme 0160,
+// its subtotal stating that the recipient accounts for the VAT, IBT-120),
+// and its VAT per
 // category and rate in the order the lines first name them (one subtotal
 // for all exempt lines and one for all out-of-scope lines, which state no
 // rate: ALIGNED-IBRP-E-01, -O-01), each the items' net amounts and the
@@ -257,16 +248,24 @@ func linesOf(s Sale) ([]Line, []Subtotal) {
 		if it.Category == "E" {
 			exemption = it.Exemption
 		}
+		scheme := ""
+		if it.GTIN != "" {
+			scheme = gtinScheme
+		}
 		gross := it.Net // no price discount: the gross price is the net price (IBT-148, IBR-126-AE)
 		lines[i] = Line{ID: strconv.Itoa(int(it.No)), Quantity: oneUnit, Unit: oneUnitCode, Net: it.Net, Price: it.Net,
 			BaseQuantity: oneUnit, BaseUnit: oneUnitCode, GrossPrice: &gross,
-			Name: it.Description, Description: it.Description, Category: it.Category, Percent: percent, ExemptionCode: exemption}
+			Name: it.Description, Description: it.Description, Category: it.Category, Percent: percent, ExemptionCode: exemption,
+			GoodsType: it.GoodsType, StandardID: it.GTIN, StandardScheme: scheme}
 		k := [2]string{it.Category, percent}
 		j, ok := at[k]
 		if !ok {
 			j = len(subtotals)
 			at[k] = j
 			subtotals = append(subtotals, Subtotal{Category: it.Category, Percent: percent})
+			if it.Category == reverseChargeCategory {
+				subtotals[j].ExemptionText = reverseChargeStatement
+			}
 		}
 		subtotals[j].Taxable += it.Net // bounded by the document's net (above)
 		subtotals[j].Tax += it.Tax     // bounded by the document's tax

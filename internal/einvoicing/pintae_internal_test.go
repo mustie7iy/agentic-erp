@@ -281,8 +281,14 @@ func TestBuildFindings(t *testing.T) {
 	exempt.Lines = append(exempt.Lines, SaleLine{No: 3, Description: "Bare land", Net: 1, TaxCode: "E0", Category: "E", Percent: "0"},
 		SaleLine{No: 4, Description: "Gold", Net: 1, TaxCode: "RC", Category: "AE", Percent: "5"})
 	ex, found := buildDocument(exempt, seller(), buyer(), nil)
-	if got := words(len(found), found[0].Rule, found[0].Term, strings.HasPrefix(found[0].Message, "line 4:")); got != "1 einvoicing.pint_ae.reverse_charge BTAE-09 true" {
-		t.Errorf("an exempt and a reverse-charge line: got %s, want 1 einvoicing.pint_ae.reverse_charge BTAE-09 true", got)
+	var rc []string
+	for _, f := range Check(ex) {
+		if f.Rule == "einvoicing.pint_ae.reverse_charge" && strings.HasPrefix(f.Message, "line 4:") {
+			rc = append(rc, f.Term)
+		}
+	}
+	if got := words(len(found), rc); got != "0 [BTAE-09 IBT-157]" {
+		t.Errorf("a reverse-charge line without its goods type and GTIN: got %s findings and %s, want none and BTAE-09 IBT-157 from the rules", got, rc)
 	}
 	if l := ex.Lines[2]; l.AccountingTax != nil || l.AccountingAmount == nil || *l.AccountingAmount != 1 {
 		t.Errorf("an exempt line in AED: got BTAE-08 %v BTAE-10 %v, want no VAT in AED (IBR-163-AE) and its amount", l.AccountingTax, l.AccountingAmount)

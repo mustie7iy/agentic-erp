@@ -43643,6 +43643,11 @@ type CustomerInvoiceItem struct {
 	// The province or emirate the item's tax is levied in (ISO 3166-2, `AE-DU`), as entered; absent unless
 	// its tax code levies its lines' subdivision.
 	TaxJurisdiction OptString `json:"tax_jurisdiction"`
+	// The type of goods supplied under the domestic reverse charge (BTAE-09), as entered; absent unless
+	// its tax code is a reverse-charge supply code.
+	GoodsType OptString `json:"goods_type"`
+	// The item's GTIN (IBT-157), as entered; absent unless its tax code is a reverse-charge supply code.
+	Gtin OptString `json:"gtin"`
 	// The tax its code gave at the invoice date's rates: the item's share of the tax calculated for the
 	// invoice; 0 without a code.
 	TaxAmount Money `json:"tax_amount"`
@@ -43696,6 +43701,16 @@ func (s *CustomerInvoiceItem) GetTaxCode() OptString {
 // GetTaxJurisdiction returns the value of TaxJurisdiction.
 func (s *CustomerInvoiceItem) GetTaxJurisdiction() OptString {
 	return s.TaxJurisdiction
+}
+
+// GetGoodsType returns the value of GoodsType.
+func (s *CustomerInvoiceItem) GetGoodsType() OptString {
+	return s.GoodsType
+}
+
+// GetGtin returns the value of Gtin.
+func (s *CustomerInvoiceItem) GetGtin() OptString {
+	return s.Gtin
 }
 
 // GetTaxAmount returns the value of TaxAmount.
@@ -43768,6 +43783,16 @@ func (s *CustomerInvoiceItem) SetTaxJurisdiction(val OptString) {
 	s.TaxJurisdiction = val
 }
 
+// SetGoodsType sets the value of GoodsType.
+func (s *CustomerInvoiceItem) SetGoodsType(val OptString) {
+	s.GoodsType = val
+}
+
+// SetGtin sets the value of Gtin.
+func (s *CustomerInvoiceItem) SetGtin(val OptString) {
+	s.Gtin = val
+}
+
 // SetTaxAmount sets the value of TaxAmount.
 func (s *CustomerInvoiceItem) SetTaxAmount(val Money) {
 	s.TaxAmount = val
@@ -43817,6 +43842,19 @@ type CustomerInvoiceItemCreate struct {
 	// component lists the subdivisions it accepts, one of them; with any other code, or none, it is
 	// refused (422 `receivables.tax_jurisdiction_not_levied`).
 	TaxJurisdiction OptString `json:"tax_jurisdiction"`
+	// The type of goods supplied under the domestic reverse charge, as the UAE e-invoice states it
+	// (BTAE-09, PINT AE's AE-GoodsType list: `DL8.48.3.1` crude or refined oil, `DL8.48.3.2` natural gas,
+	// `DL8.48.3.3` pure hydrocarbons, `DL8.48.8.1` gold and diamonds, `DL8.48.8.2` electronic devices;
+	// ADR-0061 As built A004): required with a reverse-charge supply code, an output code of kind
+	// `reverse_charge` such as the UAE pack's `DRS` (2026.12, unsigned), and one of the list (422
+	// `receivables.reverse_charge_goods_type`); with any other code, or none, it is refused (422
+	// `receivables.not_reverse_charge`).
+	GoodsType OptString `json:"goods_type"`
+	// The item's GTIN (8, 12, 13 or 14 digits with a valid GS1 check digit), the UAE e-invoice's standard
+	// item identifier of a reverse-charge line (IBT-157, scheme 0160; ADR-0061 As built A004): required
+	// with a reverse-charge supply code (422 `receivables.reverse_charge_gtin`, also for a wrong check
+	// digit); with any other code, or none, it is refused (422 `receivables.not_reverse_charge`).
+	Gtin OptString `json:"gtin"`
 	// The item's cost center; absent: its account's default, where the ledger asks for one.
 	CostCenterID OptUUID `json:"cost_center_id"`
 	// The item's profit center; absent: the one the ledger derives.
@@ -43846,6 +43884,16 @@ func (s *CustomerInvoiceItemCreate) GetTaxCode() OptString {
 // GetTaxJurisdiction returns the value of TaxJurisdiction.
 func (s *CustomerInvoiceItemCreate) GetTaxJurisdiction() OptString {
 	return s.TaxJurisdiction
+}
+
+// GetGoodsType returns the value of GoodsType.
+func (s *CustomerInvoiceItemCreate) GetGoodsType() OptString {
+	return s.GoodsType
+}
+
+// GetGtin returns the value of Gtin.
+func (s *CustomerInvoiceItemCreate) GetGtin() OptString {
+	return s.Gtin
 }
 
 // GetCostCenterID returns the value of CostCenterID.
@@ -43881,6 +43929,16 @@ func (s *CustomerInvoiceItemCreate) SetTaxCode(val OptString) {
 // SetTaxJurisdiction sets the value of TaxJurisdiction.
 func (s *CustomerInvoiceItemCreate) SetTaxJurisdiction(val OptString) {
 	s.TaxJurisdiction = val
+}
+
+// SetGoodsType sets the value of GoodsType.
+func (s *CustomerInvoiceItemCreate) SetGoodsType(val OptString) {
+	s.GoodsType = val
+}
+
+// SetGtin sets the value of Gtin.
+func (s *CustomerInvoiceItemCreate) SetGtin(val OptString) {
+	s.Gtin = val
 }
 
 // SetCostCenterID sets the value of CostCenterID.
@@ -126437,7 +126495,8 @@ type SalesItemCreate struct {
 	// The revenue account the item credits when it is billed: one that can be posted in the company
 	// (`GET /v1/accounts`).
 	AccountID uuid.UUID `json:"account_id"`
-	// An output tax code of the company with a rate in force on the document's date; absent: the item
+	// An output tax code of the company with a rate in force on the document's date, not a reverse-charge
+	// supply code (422 `sales.reverse_charge_not_supported`; ADR-0061 As built A004); absent: the item
 	// bears no tax. The tax is calculated when the item is billed.
 	TaxCode OptString `json:"tax_code"`
 	// The province or emirate the item's tax is levied in (ISO 3166-2, `AE-DU`; ADR-0049 §7, ADR-0067 As

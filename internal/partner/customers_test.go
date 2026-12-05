@@ -144,10 +144,8 @@ func TestCustomerCompanyData(t *testing.T) {
 		}
 		// The schemes of its tax identifiers, sorted (A004: a reverse-charge
 		// supply needs one of the company's country).
-		for _, scheme := range []string{"EU_VAT", "AE_TRN"} {
-			pgtest.Exec(t, `INSERT INTO partner.tax_identifier (tenant_id, partner_id, scheme, value_cipher, value_fingerprint, value_last4, created_by, updated_by)
-				VALUES ($1, $2, $3, '\x00', $4, '0003', $5, $5)`, e.ten.ID, pid, scheme, apitest.Fingerprint(t, e.ten.ID, scheme+"100555555500003"), e.ten.Human.ID)
-		}
+		apitest.TaxIdentifier(t, e.ten.ID, uuid.MustParse(pid), e.ten.Human.ID, "EU_VAT", "DE811111111")
+		apitest.TaxIdentifier(t, e.ten.ID, uuid.MustParse(pid), e.ten.Human.ID, "AE_TRN", "100555555500003")
 		if cust, _, _ := e.asCustomer(t, pid); !slices.Equal(cust.TaxSchemes, []string{"AE_TRN", "EU_VAT"}) {
 			t.Errorf("tax schemes: got %v, want [AE_TRN EU_VAT]", cust.TaxSchemes)
 		}

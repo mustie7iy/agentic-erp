@@ -2611,14 +2611,15 @@ data the ERP does not hold; 142 do not apply; none is left open.
 | IBR-194-AE, IBR-163-AE, IBR-162-AE | met now: checked by A001 | BTAE-08 and BTAE-10 present on each line (BTAE-10 on all, BTAE-08 but on E), none on E, zero on Z and AE: `line_aed` (`not_rendered` named the missing ones before) |
 | ALIGNED-IBRP-001-AE, ALIGNED-IBRP-002-AE, IBR-001, IBR-002, IBR-003, IBR-004, IBR-005, IBR-006, IBR-007, IBR-008, IBR-009, IBR-010, IBR-011, IBR-012, IBR-013, IBR-014, IBR-015, IBR-016, IBR-021, IBR-022, IBR-023, IBR-024, IBR-025, IBR-026, IBR-027, IBR-053, IBR-055, IBR-057, IBR-062, IBR-063, IBR-076, IBR-077, IBR-080, IBR-081, IBR-CO-10, IBR-CO-13, IBR-CO-14, IBR-CO-15, IBR-CO-16, IBR-SR-07, IBR-SR-58, IBR-119-AE, IBR-120-AE, IBR-121-AE, IBR-122-AE, IBR-125-AE, IBR-128-AE, IBR-134-AE, IBR-135-AE, IBR-139-AE, IBR-140-AE, IBR-143-AE, IBR-144-AE, IBR-145-AE, IBR-149-AE, IBR-151-AE, IBR-152-AE, IBR-154-AE, IBR-157-AE, IBR-158-AE, IBR-167-AE, IBR-191-AE, ALIGNED-IBRP-045, ALIGNED-IBRP-046, ALIGNED-IBRP-047, ALIGNED-IBRP-048, ALIGNED-IBRP-E-01, ALIGNED-IBRP-E-05, ALIGNED-IBRP-E-08, ALIGNED-IBRP-E-09, ALIGNED-IBRP-O-01, ALIGNED-IBRP-O-05, ALIGNED-IBRP-O-08, ALIGNED-IBRP-O-09, ALIGNED-IBRP-O-11-AE, ALIGNED-IBRP-S-01, ALIGNED-IBRP-S-05, ALIGNED-IBRP-S-08, ALIGNED-IBRP-Z-01, ALIGNED-IBRP-Z-05, ALIGNED-IBRP-Z-08, ALIGNED-IBRP-Z-09 | met: checked since E2, V029, V022 | specification, profile, type code, number, transaction type, tax currency, parties, addresses with emirates, endpoints, credited invoice, reason present, lines, categories, exemption reasons, totals and breakdown (`einvoicing.Check`) |
 | IBR-049, IBR-052, IBR-073, IBR-079, IBR-084, IBR-098, IBR-100, IBR-102, IBR-103, IBR-104, IBR-107, IBR-CL-01, IBR-CL-03, IBR-CL-04, IBR-CL-05, IBR-CL-14, IBR-CL-16, IBR-CL-23, IBR-CL-25, IBR-CO-26, IBR-SR-06, IBR-SR-33, IBR-SR-42, IBR-SR-50, IBR-SR-57, IBR-SR-63, IBR-123-AE, IBR-133-AE, IBR-177-AE, IBR-179-AE, ALIGNED-IBRP-SR-12, ALIGNED-IBRP-S-10 | met: by construction | the renderer writes it so whatever the data: one of each party, tax scheme VAT, codes from fixed lists (380/381/480/81, UNCL4461 30, C62, EAS 0235), ISO currencies and countries the reference data and partner validation hold, dates YYYY-MM-DD, no empty element (optional elements left out; a required one empty is a finding first), the document-currency TaxTotal first, one reference per cited invoice, the TRN in `cac:PartyTaxScheme` with its `cbc:CompanyID`, amounts in the document's currency but the tax accounting ones |
-| IBR-006-AE, IBR-166-AE, IBR-174-AE, IBR-103-AE, ALIGNED-IBRP-AE-01-AE, ALIGNED-IBRP-AE-05-AE, ALIGNED-IBRP-AE-08-AE, ALIGNED-IBRP-AE-09-AE | refused before sending | a reverse-charge (AE) line: its type of goods or services (BTAE-09) and item identifier (IBT-157) are not held (`reverse_charge`, V029); the AE line and breakdown rules hold for its rate and VAT |
+| IBR-006-AE, IBR-166-AE, IBR-174-AE, IBR-103-AE, ALIGNED-IBRP-AE-01-AE, ALIGNED-IBRP-AE-05-AE, ALIGNED-IBRP-AE-08-AE, ALIGNED-IBRP-AE-09-AE | met now: rendered and checked by A004 (refused before sending until then, V029) | a reverse-charge (AE) line's type of goods (BTAE-09, `cbc:NatureCode`, one of AE-GoodsType) and GTIN (IBT-157, scheme 0160) from the customer invoice item, and the buyer's TRN (`reverse_charge`, terms BTAE-09, IBT-157, IBT-048); its rate stated (`lines`), its subtotal present, of its lines' net and of no VAT (`vat_breakdown`), each message naming the rule; `TestSpecRules` one case per id |
+| IBR-064, IBR-CL-21 | met now: by construction (A004) | the only standard item identifier rendered is a GTIN with `schemeID` 0160, an ICD code |
 | IBR-136-AE | met by A002: refused before sending without it | a commercial invoice or credit note (480, 81) names the business partner's `legal_registration` as the buyer's (IBT-047); a partner without one is refused (`buyer_legal_registration`, naming the partner and the field) |
 | IBR-180-AE, IBR-183-AE, IBR-101-AE, IBR-010-AE, IBR-011-AE | met by A002: checked by `buyer_legal_registration` | the buyer's type (BTAE-16: TL, CL, EID, PAS, CD), a licence's authority (BTAE-11) and a passport's country in the ISO 3166-1 list (BTAE-19), checked when the partner's registration is recorded and again before sending, by the company's own check |
 | ALIGNED-IBRP-032, ALIGNED-IBRP-037, ALIGNED-IBRP-057, ALIGNED-IBRP-058, ALIGNED-IBRP-AE-06, ALIGNED-IBRP-AE-07, ALIGNED-IBRP-E-06, ALIGNED-IBRP-E-07, ALIGNED-IBRP-O-06, ALIGNED-IBRP-O-07, ALIGNED-IBRP-S-06, ALIGNED-IBRP-S-07, ALIGNED-IBRP-Z-06, ALIGNED-IBRP-Z-07, IBR-114-AE, IBR-115-AE, IBR-131-AE, IBR-146-AE, IBR-168-AE, IBR-169-AE, IBR-031, IBR-033, IBR-036, IBR-038, IBR-041, IBR-042, IBR-043, IBR-044, IBR-121, IBR-122, IBR-CO-11, IBR-CO-12, IBR-CL-19, IBR-CL-20, IBR-SR-30, IBR-SR-31, IBR-SR-61 | not applicable | no document-level or line-level allowance or charge is rendered (a customer invoice's items carry net amounts) |
 | IBR-102-AE, IBR-105-AE, IBR-108-AE, IBR-111-AE, IBR-116-AE | not applicable | no N (standard rate additional VAT) line and no margin scheme: the UAE pack has neither |
 | IBR-005-AE, IBR-007-AE, IBR-124-AE, IBR-137-AE, IBR-138-AE, IBR-141-AE, IBR-142-AE, IBR-160-AE, IBR-176-AE, IBR-196-AE, IBR-029, IBR-030, IBR-085, IBR-086, IBR-097, IBR-110, IBR-119, IBR-CO-19, IBR-CO-20, IBR-SR-49 | not applicable | BTAE-02 special cases not rendered (free zone, agent billing, summary invoice, e-commerce; ADR-0061 Later), nor billing frequency BTAE-06, VAT point date IBT-007, Incoterms BTAE-22, invoicing or line periods, issue time |
 | IBR-148-AE, IBR-178-AE | not applicable | no seller tax registration identifier IBT-032 (the seller is VAT-registered: IBT-031) |
-| IBR-184-AE, IBR-185-AE, IBR-186-AE, IBR-187-AE, IBR-188-AE, IBR-189-AE, IBR-054, IBR-064, IBR-065, IBR-CL-13, IBR-CL-15, IBR-CL-21 | not applicable | no item type BTAE-13, classification or standard identifier, attribute or origin is rendered |
+| IBR-184-AE, IBR-185-AE, IBR-186-AE, IBR-187-AE, IBR-188-AE, IBR-189-AE, IBR-054, IBR-065, IBR-CL-13, IBR-CL-15 | not applicable | no item type BTAE-13, item classification code, attribute or origin is rendered (a reverse-charge line's GTIN and nature code are, since A004) |
 | IBR-017, IBR-018, IBR-019, IBR-020, IBR-056, IBR-066, IBR-067, IBR-071, IBR-072, IBR-074, IBR-075, IBR-078, IBR-089, IBR-090, IBR-092, IBR-093, IBR-094, IBR-095, IBR-096, IBR-099, IBR-101, IBR-105, IBR-106, IBR-108, IBR-109, IBR-112, IBR-CL-07, IBR-CL-10, IBR-CL-11, IBR-CL-24, IBR-CL-26, IBR-SR-05, IBR-SR-16, IBR-SR-19, IBR-SR-22, IBR-SR-23, IBR-SR-27, IBR-SR-28, IBR-SR-32, IBR-SR-34, IBR-SR-38, IBR-SR-39, IBR-SR-46, IBR-SR-51, IBR-SR-52, IBR-SR-53, IBR-SR-54, IBR-SR-55, IBR-SR-56, IBR-SR-59, IBR-SR-60, IBR-SR-62 | not applicable | no payee, tax representative, card, mandate, attachment, invoiced object, project, contract, despatch or receiving reference, note, trader name, buyer identifier or delivery location id is rendered, and no postal address line 3 |
 | IBR-068, IBR-069, IBR-070, IBR-113, IBR-114, IBR-115, IBR-116, IBR-120, IBR-127 | not applicable | national identifier formats of other schemes (GLN, Norway, Denmark, Belgium, Italy, Australia, Sweden): every party is addressed by 0235 |
 
@@ -2744,3 +2745,63 @@ of IBT-047 but its test checks the buyer's TRN
 export's 480 also needs the buyer's registration, whose types are UAE
 documents but for a passport. Later: the registration's takeover from
 SAP (none of LFA1, KNA1 or BUT0ID is mapped yet).
+
+### A004: reverse-charge lines of customer documents (po:2026-12-03)
+
+The product owner's must-have of 3 Dec 2026: an output reverse-charge
+tax code in the UAE pack with its e-invoice. The code, `DRS` in UAE pack
+2026.12, its postings, the recipient's registration and the return
+mapping are ADR-0049 As built A004; this records the e-invoice. The pack
+version is unsigned and not for production use until the tax adviser
+signs (`packs/ae/TAX-PENDING-A004.md`); nothing selects it by default,
+though a tenant can add the code by a governed change (ADR-0049 As built
+A004, a question for the product owner).
+
+- **The item.** A customer invoice item, or a credit memo's, under a
+  reverse-charge supply code (an output code of kind `reverse_charge`)
+  names `goods_type`, the type of goods (BTAE-09) from PINT AE's
+  AE-GoodsType list (`config.GoodsTypes`: DL8.48.3.1-3, DL8.48.8.1,
+  DL8.48.8.2), and `gtin`, the item's GTIN, its GS1 check digit checked
+  (`internal/platform/gtin`): 422 `receivables.reverse_charge_goods_type`
+  and `receivables.reverse_charge_gtin`, each naming the item's field. An
+  item of any other code, or of none, names neither (422
+  `receivables.not_reverse_charge`). Migration 000552 adds both columns:
+  both or neither, only under a code charging no tax, of the list's form
+  and of 8, 12, 13 or 14 digits; its down refuses rather than drops them.
+  The goods type is held on the line rather than mapped from a material,
+  as a customer invoice item names no material.
+- **The render.** The AE line states its code's rate (0), then, in UBL's
+  order after the item's name, `cac:StandardItemIdentification/cbc:ID`
+  with `schemeID` 0160 and `cac:CommodityClassification/cbc:NatureCode`;
+  its subtotal states no VAT and, as its exemption reason text (IBT-120),
+  "Reverse charge: the recipient is required to account for the VAT under
+  Article 48 of Federal Decree-Law No. 8 of 2017" (Executive Regulation
+  Art. 59(1)(l), read 2026-12-05; the wording the ERP's, for the adviser).
+  A received document's GTIN, nature code and reason text are read back.
+- **The rules.** `einvoicing.pint_ae.reverse_charge` checks each AE line's
+  goods type (BTAE-09: IBR-166-AE, IBR-006-AE), its identifier (IBT-157:
+  IBR-174-AE, a valid GTIN) and the buyer's TRN (IBT-048: IBR-103-AE);
+  `lines` and `vat_breakdown` name ALIGNED-IBRP-AE-05-AE, -01-AE, -08-AE
+  and -09-AE (every category's ALIGNED-IBRP rule id is named now). The
+  eight rules move from "refused before sending" to met in the table
+  above, with IBR-064 and IBR-CL-21 (a GTIN's scheme 0160), and
+  `unrendered` is gone.
+- **Credit notes** are rendered and checked the same way (381).
+
+Decided by default (ADR-0053 d), for the product owner to overrule:
+
+1. **The line's rate is 0**, the code's: PINT AE's §4.3.1 example states
+   category AE at 0%; whether the adviser wants 5 is
+   TAX-PENDING-A004's question 3.
+2. **No item classification code.** PINT AE's binding lists
+   `cbc:ItemClassificationCode` under `cac:CommodityClassification`; no
+   Schematron rule of 1.0.4 asks for it beside the nature code, so none is
+   rendered (to confirm with the accredited provider).
+3. **Sales documents** carry no goods type or GTIN to their billing, so a
+   quotation or sales order item under a reverse-charge supply code is
+   refused at entry (422 `sales.reverse_charge_not_supported`, naming
+   the item's tax code); an intercompany billing's item under one is
+   refused when receivables enters it (`receivables.reverse_charge_goods_type`).
+   A dispute's credit memo keeps the invoice item's goods type and GTIN
+   (collections' `creditedItems`). Mapping a sales item's goods type and
+   the material's GTIN is later.

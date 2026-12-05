@@ -282,8 +282,12 @@ func (c itemCheck) tax(ctx context.Context, i int, it ItemInput) (*string, *stri
 
 // outputCode requires item i's tax code to be an output tax code of the
 // company with a rate in force on the document's date (422
-// sales.unknown_tax_code naming the item's field) and returns it. The
-// tax itself is calculated when the item is billed (ADR-0067 §3).
+// sales.unknown_tax_code naming the item's field) and no reverse-charge
+// supply code, whose customer invoice item names its goods type and GTIN,
+// which a sales item does not carry to its billing (422
+// sales.reverse_charge_not_supported; ADR-0061 As built A004), and
+// returns it. The tax itself is calculated when the item is billed
+// (ADR-0067 §3).
 func (c itemCheck) outputCode(ctx context.Context, i int, code string) (ledger.TaxCode, error) {
 	t, ok, err := c.e.outputCodeOn(ctx, c.codes, c.doc.le.ID, code, c.doc.date)
 	if err != nil {
@@ -292,6 +296,11 @@ func (c itemCheck) outputCode(ctx context.Context, i int, code string) (ledger.T
 	if !ok {
 		return ledger.TaxCode{}, problem.Invalid("sales.unknown_tax_code", fmt.Sprintf("items[%d].tax_code", i),
 			"Tax code "+code+" is not an output tax code of the legal entity on "+c.doc.date.Format(time.DateOnly)+".")
+	}
+	if t.ReverseChargeSupply() {
+		return ledger.TaxCode{}, problem.Invalid("sales.reverse_charge_not_supported", fmt.Sprintf("items[%d].tax_code", i),
+			"Tax code "+code+" is a supply under the reverse charge, whose invoice item names its goods type and GTIN: "+
+				"enter it as a customer invoice, not through a sales document.")
 	}
 	return t, nil
 }

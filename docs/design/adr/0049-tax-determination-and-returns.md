@@ -2344,15 +2344,21 @@ the FTA's VATP034, VATP043 and VATP047.
   its Tax Return" (scrap), VATP034 p. 5 that it "shall not report any Due
   Tax"; 2026.12's returns.yaml is 2026.10's, no box selecting an output
   `reverse_charge` item, as out-of-scope supplies are on none
-  (`TestUAEPack2026_12VAT201`, `TestUAEReverseChargeSupply`).
+  (`TestUAEReverseChargeSupply`: the S5 item in box 1b, the DRS supply
+  on none).
 - **The FTA Audit File.** A `DRS` line carries Appendix 3's `RC`
   (`appendix3`), whatever its rate; the file's other rows are lane
   A003's.
 - **Only on the unsigned version.** A tenant uses `DRS` by applying 2026.12
-  or adding the code to its company through a governed change; production
-  refuses an unsigned pack (`config.pack_not_signed_off`), and no default
-  selects a pack version. Production use waits for the tax adviser's
-  sign-off.
+  or adding the code to its company through a governed change (tier 3,
+  two approvers, as the walkthrough does). Production refuses applying
+  the unsigned pack (`config.pack_not_signed_off`), and no default
+  selects a pack version; but the configuration accepts an output
+  reverse-charge code in any company, so a production tenant can add one
+  by a governed change at its own risk before the adviser signs. Whether
+  production should refuse such a code until a signed pack carries it is
+  a security-posture question for the product owner (batch digest); the
+  pack itself is not for production use until the adviser signs.
 
 Decided by default (ADR-0053 d), for the product owner to overrule:
 

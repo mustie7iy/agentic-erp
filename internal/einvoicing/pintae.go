@@ -182,6 +182,12 @@ type Line struct {
 	Name, Description string
 	Category, Percent string
 	ExemptionCode     string // IBT-186
+	// GoodsType is a reverse-charge line's type of goods (BTAE-09,
+	// cac:CommodityClassification/cbc:NatureCode; IBR-166-AE), StandardID
+	// its item's standard identifier (IBT-157) and StandardScheme that
+	// identifier's scheme (0160, GTIN; IBR-174-AE); "" when not stated
+	// (ADR-0061 As built A004).
+	GoodsType, StandardID, StandardScheme string
 	// BaseQuantity and BaseUnit are the quantity the price is for (IBT-149,
 	// IBT-150), GrossPrice the price before the price discount (IBT-148;
 	// nil when not stated) and PriceDiscount that discount (IBT-147).
@@ -196,10 +202,13 @@ type Line struct {
 }
 
 // Subtotal is the VAT of one category and rate (IBG-23): taxable amount
-// (IBT-116), tax (IBT-117), category (IBT-118) and rate (IBT-119).
+// (IBT-116), tax (IBT-117), category (IBT-118), rate (IBT-119) and the
+// exemption reason text (IBT-120), which a reverse-charge subtotal states
+// (reverseChargeStatement).
 type Subtotal struct {
 	Category, Percent string
 	Taxable, Tax      money.Minor
+	ExemptionText     string
 }
 
 // errDTD refuses a document declaring a DTD: no entity is ever expanded

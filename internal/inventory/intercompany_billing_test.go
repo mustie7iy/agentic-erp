@@ -30,7 +30,8 @@ const icBillings = "/v1/intercompany-billings"
 // icBilled is intercompany with what company 1000 bills on: trade
 // receivables 120000, intercompany revenue 410000, output tax 230000, the
 // output codes O1 (10%) and OJ (10%, levying the emirate its lines name,
-// AE-SH or AE-DU) and the journal_dr range its customer invoices' entries
+// AE-SH or AE-DU), the reverse-charge supply code DRS (A004) and the
+// journal_dr range its customer invoices' entries
 // are numbered from.
 func icBilled(c *config.Config) {
 	intercompany(c)
@@ -44,7 +45,9 @@ func icBilled(c *config.Config) {
 		}
 		return config.TaxCode{Code: code, Description: "Output tax " + code, Direction: config.TaxOutput, Components: []config.TaxComponent{c}}
 	}
-	us.TaxCodes = append(us.TaxCodes, output("O1", false), output("OJ", true))
+	drs := output("DRS", false)
+	drs.Kind, drs.Category, drs.Components[0].Rates[0].RatePercent = config.TaxReverseCharge, "AE", "0"
+	us.TaxCodes = append(us.TaxCodes, output("O1", false), output("OJ", true), drs)
 	for _, y := range []int{2026, 2027} {
 		c.NumberRanges = append(c.NumberRanges, config.NumberRange{Company: "1000", DocumentType: "journal_dr", FiscalYear: y, First: 100000, Last: 999999})
 	}
@@ -259,7 +262,10 @@ func TestIntercompanyBillingRefused(t *testing.T) {
 		"the supplying company's":         {e.bill(t, po, e.sister2000, nil), 422, "request.reference_not_found", "purchase_order_id", []uuid.UUID{e.US}},
 		"a tax code of 11 characters":     {e.bill(t, po, e.sister2000, map[string]any{"tax_code": "O1234567890"}), 400, "request.invalid_body", "", nil},
 		"a jurisdiction of 11 characters": {e.bill(t, po, e.sister2000, map[string]any{"tax_jurisdiction": "AE-SH567890"}), 400, "request.invalid_body", "", nil},
-		"an account of another":           {e.bill(t, po, e.sister2000, map[string]any{"account_id": e.Account(t, "2000", "400000")}), 422, "receivables.account_not_postable", "items[0].account_id", nil},
+		// A reverse-charge supply's item names a goods type and GTIN an
+		// intercompany billing does not carry (ADR-0061 As built A004).
+		"a reverse-charge supply code": {e.bill(t, po, e.sister2000, map[string]any{"tax_code": "DRS"}), 422, "receivables.reverse_charge_goods_type", "", nil},
+		"an account of another":        {e.bill(t, po, e.sister2000, map[string]any{"account_id": e.Account(t, "2000", "400000")}), 422, "receivables.account_not_postable", "items[0].account_id", nil},
 	} {
 		t.Run(name, func(t *testing.T) {
 			client := e.Client

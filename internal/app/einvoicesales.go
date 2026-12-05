@@ -94,6 +94,9 @@ func saleLines(ctx context.Context, v receivables.Invoice, company string) ([]ei
 		if it.Description != nil {
 			l.Description = *it.Description
 		}
+		if it.GoodsType != nil && it.GTIN != nil { // both or neither (customer_invoice_item_reverse_charge)
+			l.GoodsType, l.GTIN = *it.GoodsType, *it.GTIN
+		}
 		if it.TaxCode != nil {
 			c, ok := codes[*it.TaxCode]
 			if !ok {

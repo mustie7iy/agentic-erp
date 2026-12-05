@@ -4975,6 +4975,8 @@ erDiagram
     bigint net_amount "above 0"
     text tax_code "output code, optional"
     text tax_jurisdiction "ISO 3166-2, where the code levies its lines' subdivision"
+    text goods_type "BTAE-09, a reverse-charge supply's"
+    text gtin "IBT-157, a reverse-charge supply's"
     bigint tax_amount "0 without a code"
     uuid cost_center_id
     uuid profit_center_id }
@@ -5066,7 +5068,11 @@ erDiagram
   `customer_invoice_item_tax_needs_code`); the subdivision its tax is
   levied in (000303: the emirate, `AE-DU`), only under a tax code and in
   the form of an ISO 3166-2 subdivision
-  (`customer_invoice_item_tax_jurisdiction`); insert-only
+  (`customer_invoice_item_tax_jurisdiction`); a reverse-charge supply's
+  type of goods and GTIN (000552, A004), both or neither, only under a
+  tax code charging no tax (`customer_invoice_item_reverse_charge`), of
+  AE-GoodsType's form (`customer_invoice_item_goods_type`) and of 8, 12,
+  13 or 14 digits (`customer_invoice_item_gtin`); insert-only
   (`platform.forbid_mutation`). The items' net and tax add up to the
   header's, which the context writes in one transaction.
 - `receivables.incoming_payment` (T75c): an incoming payment applied.
