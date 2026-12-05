@@ -69,7 +69,7 @@ type ae struct {
 	expense  uuid.UUID // 520000, which purchases post to
 }
 
-// aeCodes are the UAE pack's tax codes on 5000's accounts.
+// aeCodes are the UAE pack's tax codes on 5000's accounts, and X10.
 func aeCodes(t *testing.T) []config.TaxCode {
 	t.Helper()
 	lib, err := countrypack.LoadAll(packs.FS)
@@ -89,7 +89,10 @@ func aeCodes(t *testing.T) []config.TaxCode {
 		}
 		codes = append(codes, c)
 	}
-	return codes
+	// X10 is a tenant's own output code at 10%, a rate Appendix 3 does not
+	// cover: its lines refuse the file.
+	return append(codes, config.TaxCode{Code: "X10", Description: "Output tax 10%", Direction: "output", Kind: "standard", RatePercent: "10",
+		Account: "240000"})
 }
 
 func aeSetup(t *testing.T) *ae {
@@ -378,16 +381,21 @@ func TestAuditFileRefused(t *testing.T) {
 }
 
 // TestAuditFileFails: the writer fails a file, and its Operation with the
-// problem, when a company of the registration does not keep its books in
-// AED, when its requester was blocked since, and when its Operation was
-// cancelled (which stays cancelled); each failure is audited, nothing is
-// published and no file is written. A line without a tax code fails it too
-// (TestAuditFileLineWithoutCode).
+// problem, when a line's code is not in Appendix 3 (X10), when a company
+// of the registration does not keep its books in AED, when its requester
+// was blocked since, and when its Operation was cancelled (which stays
+// cancelled); each failure is audited, nothing is published and no file is
+// written. TestAuditFileLineWithoutCode reads the refusals' detail.
 func TestAuditFileFails(t *testing.T) {
 	for name, c := range map[string]struct {
 		before func(t *testing.T, s *ae) (op map[string]any, file string)
 		want   string
 	}{
+		"a code Appendix 3 does not cover": {before: func(t *testing.T, s *ae) (map[string]any, string) {
+			t.Helper()
+			s.sale(t, s.customer, "", "2026-03-10", "AED", "100.00 Chairs X10")
+			return s.generate(t)
+		}, want: "failed tax.audit_file_tax_code_unmapped"},
 		"a company not in AED": {before: func(t *testing.T, s *ae) (map[string]any, string) {
 			t.Helper()
 			op, _ := s.f.Must(202, "POST", "/v1/tax-audit-files", fmt.Sprintf(`{"registration_id": %q, "from": "2026-03-01", "to": "2026-03-31"}`,
@@ -430,21 +438,28 @@ func TestAuditFileFails(t *testing.T) {
 	}
 }
 
-// TestAuditFileLineWithoutCode: a line without a tax code fails the file
-// naming the document and line.
+// TestAuditFileLineWithoutCode: a line without a tax code, or with one
+// that neither Appendix 3 nor OS covers (X10), fails the file naming the
+// document, the line and the code.
 func TestAuditFileLineWithoutCode(t *testing.T) {
-	s := aeSetup(t)
-	doc, tag := s.f.Must(201, "POST", "/v1/customer-invoices", fmt.Sprintf(`{"legal_entity_id": %q, "customer_id": %q, "invoice_date": "2026-03-10",
-		"currency": "AED", "items": [{"account_id": %q, "description": "Not taxed", "net_amount": {"amount": "100.00", "currency": "AED"}}]}`,
-		s.le, s.customer, s.f.Account(t, "5000", "400000")), "")
-	s.f.Must(200, "POST", "/v1/customer-invoices/"+doc["id"].(string)+":post", `{"posting_date": "2026-03-10"}`, tag)
-	op, file := s.generate(t)
-	s.round(t)
-	want(t, "the file", fileStatus(t, file), "failed tax.audit_file_tax_code_unmapped")
-	got, _ := s.f.Must(200, "GET", "/v1/operations/"+op["id"].(string), "", "")
-	detail := fmt.Sprint(got["error"])
-	if !strings.Contains(detail, doc["document_number"].(string)+" line 1 has no tax code") {
-		t.Errorf("the operation's error: got %s, want the document and line named", detail)
+	for name, c := range map[string]struct{ code, want string }{
+		"no code":            {"", " line 1 has no tax code"},
+		"a code not covered": {`, "tax_code": "X10"`, " line 1 has tax code X10, which Appendix 3 does not cover"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s := aeSetup(t)
+			doc, tag := s.f.Must(201, "POST", "/v1/customer-invoices", fmt.Sprintf(`{"legal_entity_id": %q, "customer_id": %q,
+				"invoice_date": "2026-03-10", "currency": "AED", "items": [{"account_id": %q, "description": "Not covered",
+				"net_amount": {"amount": "100.00", "currency": "AED"}%s}]}`, s.le, s.customer, s.revenue, c.code), "")
+			s.f.Must(200, "POST", "/v1/customer-invoices/"+doc["id"].(string)+":post", `{"posting_date": "2026-03-10"}`, tag)
+			op, file := s.generate(t)
+			s.round(t)
+			want(t, "the file", fileStatus(t, file), "failed tax.audit_file_tax_code_unmapped")
+			got, _ := s.f.Must(200, "GET", "/v1/operations/"+op["id"].(string), "", "")
+			if detail := fmt.Sprint(got["error"]); !strings.Contains(detail, doc["document_number"].(string)+c.want) {
+				t.Errorf("the operation's error: got %s, want it to contain %q", detail, doc["document_number"].(string)+c.want)
+			}
+		})
 	}
 }
 
@@ -633,7 +648,7 @@ func TestAuditFileWriterDatabaseFailures(t *testing.T) {
 		}, want: taxfiling.AuditFileReady},
 		"failed": {post: func(t *testing.T, s *ae) {
 			t.Helper()
-			s.sale(t, s.customer, "", "2026-03-10", "AED", "100.00 Designated_zone OS")
+			s.sale(t, s.customer, "", "2026-03-10", "AED", "100.00 Chairs X10")
 		},
 			want: "failed tax.audit_file_tax_code_unmapped"},
 	} {

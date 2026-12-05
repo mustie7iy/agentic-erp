@@ -378,7 +378,7 @@ func (l *fafLister) appendixCode(ctx context.Context, d companyDocument, line Ta
 // lets the vendor use a code of its own, mentioned with its description
 // (p. 20; ADR-0061 As built A003). "" for any other: an adjustment,
 // another rate, a zero-rated or exempt purchase (Appendix 3's purchase
-// types are SR, RC and IA alone, p. 23) and the Intra GCC (IG) and
+// types are SR, RC and IA alone, p. 24) and the Intra GCC (IG) and
 // amendment (OA, IA) types (pp. 22, 23, 25), which no ERP code is, so
 // nothing is guessed (decided by default).
 func appendix3(c ledger.TaxCode) string {

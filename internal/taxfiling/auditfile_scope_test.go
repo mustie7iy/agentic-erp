@@ -8,9 +8,9 @@ import (
 	"github.com/mustie7iy/agentic-erp/internal/money"
 )
 
-// fafTable is a table of a written file: the rows under the header row
+// csvTable is a table of a written file: the rows under the header row
 // that begins with head, up to the next header row.
-func fafTable(t *testing.T, file, head string) [][]string {
+func csvTable(t *testing.T, file, head string) [][]string {
 	t.Helper()
 	var rows [][]string
 	in := false
@@ -75,7 +75,7 @@ func TestAuditFileTaxCategories(t *testing.T) {
 	want(t, "the file", fileStatus(t, id), "ready")
 	file := s.content(t, id)
 
-	supplies := fafTable(t, file, "Customer Name")
+	supplies := csvTable(t, file, "Customer Name")
 	got := map[string]string{}
 	var values, vat []money.Minor
 	for _, r := range supplies {
@@ -94,7 +94,7 @@ func TestAuditFileTaxCategories(t *testing.T) {
 	}
 	want(t, "the supply listing's rows", len(supplies), 6)
 
-	totals := fafTable(t, file, "SupplyTotalAED")
+	totals := csvTable(t, file, "SupplyTotalAED")
 	want(t, "the supply totals", strings.Join(totals[0], " "), "2834.50 50.00 3")
 	sumValues, err := money.Sum(values...)
 	if err != nil {
@@ -108,11 +108,11 @@ func TestAuditFileTaxCategories(t *testing.T) {
 	want(t, "VATTotalAED against its rows", aed(t, totals[0][1]), sumVAT)
 
 	credits := map[string]money.Minor{} // net credit by account
-	for _, r := range fafTable(t, file, "TransactionDate") {
+	for _, r := range csvTable(t, file, "TransactionDate") {
 		credits[r[1]] += aed(t, r[9]) - aed(t, r[8])
 	}
 	want(t, "the revenue account's net credit, the listing's values", credits["400000"], sumValues)
 	want(t, "the VAT account's net credit, the listing's VAT", credits["240000"], sumVAT)
-	gl := fafTable(t, file, "TotalDebit")
+	gl := csvTable(t, file, "TotalDebit")
 	want(t, "the general ledger balanced", gl[0][0], gl[0][1])
 }

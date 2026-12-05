@@ -2664,7 +2664,7 @@ Page numbers are those T65g cites.
 - Appendix 3 classifies supplies into six types (standard-rated SR,
   reverse charge RC, zero-rated ZR, exempt EX, Intra GCC IG, amendments
   OA; pp. 20-23) and purchases into three (SR, RC, amendments IA; pp.
-  23-25). It names supplies that "fall outside the scope of VAT" beside
+  24-25). It names supplies that "fall outside the scope of VAT" beside
   zero rating and exemption (p. 20) but gives them no type and no code.
 - Its codes "are recommended codes. In case the software uses a
   different code, the vendor should mention all the codes used along
@@ -2701,7 +2701,7 @@ and the customer table's String[20].
 | Out-of-scope supply | OS | supply | OS, vendor code (p. 20) | net / 0.00 | included |
 | Standard-rated purchase, blocked included | V5, VB5 | purchase | SR (p. 24) | net / 5% | included |
 | Reverse-charge purchase, import included | RC5, DR5, IM5 | purchase | RC (p. 24) | net / the recovered 5% | included |
-| Output reverse charge (A004) | none: not posted yet | supply | RC (p. 21), for a tenant's own output code at 5% | net / as its code posts it (A004) | included |
+| Output reverse charge | none: the pack's output reverse-charge code is a later slice (the product owner's A004) | supply | RC (p. 21), for a tenant's own output code at 5% | net / as its code posts it | included |
 | Out-of-scope purchase | none (a tenant's own code) | purchase | OS, vendor code (p. 20) | net / 0.00 | included |
 | Zero-rated or exempt purchase | none (a tenant's own code) | — | refused, `tax.audit_file_tax_code_unmapped` | — | — |
 | Adjustment, another rate, no tax code | — | — | refused, `tax.audit_file_tax_code_unmapped` | — | — |
@@ -2727,7 +2727,7 @@ specialist to overrule:
 2. **An out-of-scope purchase is OS too**, though no pack code posts one:
    the code is about the scope of VAT, not the direction.
 3. **A zero-rated or exempt purchase stays refused**: Appendix 3 has no
-   such purchase type (p. 23) and ZR and EX are defined as supplies; no
+   such purchase type (p. 24) and ZR and EX are defined as supplies; no
    pack code posts one, and writing a vendor code for them is for the
    specialist (the T65i sign-off).
 4. **The customer table's Country, the destination of exported goods
