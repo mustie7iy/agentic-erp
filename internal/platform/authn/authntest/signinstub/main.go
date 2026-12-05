@@ -149,7 +149,7 @@ func standIn(issuer, web, keyFile, people string) (*authntest.Issuer, http.Handl
 		return nil, nil, fmt.Errorf("issuer: %w", err)
 	}
 	is.RegisterClient(authntest.Client{ID: ClientID, RedirectURI: web + "/callback", PostLogoutRedirectURI: web + "/signed-out", Key: &key.PublicKey, Refresh: true})
-	p := &picker{is: is, next: h, people: people}
+	p := &picker{is: is, next: h, people: people, web: web}
 	mux := http.NewServeMux()
 	mux.Handle(authntest.AuthorizePath, p)
 	mux.Handle("/", h)
@@ -174,6 +174,7 @@ type picker struct {
 	is     *authntest.Issuer
 	next   http.Handler
 	people string
+	web    string     // the workspace's origin, where the chosen person's authorization redirects
 	mu     sync.Mutex // one sign-in at a time: SignIn names whom the next authorization signs in
 }
 
@@ -191,7 +192,10 @@ func (p *picker) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	subject := q.Get("person")
 	if subject == "" {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'")
+		// form-action names the workspace too: browsers apply it to the
+		// redirect that answers the form, which goes to the workspace's
+		// callback (web is a checked loopback origin).
+		w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; form-action 'self' "+p.web+"; frame-ancestors 'none'")
 		q.Del("person")
 		_ = page.Execute(w, pageData{People: ro.People, Query: q}) // a failed write means the browser is gone: no one is left to tell
 		return

@@ -80,13 +80,15 @@ jobs:
         # Seconds: the decision below is only as good as these. The second
         # holds that the static checks reach every Go module (06 §6.5); the
         # third that a script stopped by an unbound variable never exits 0
-        # (scripts/lib/on-exit.sh); then the shard plan (no package or test
+        # (scripts/lib/on-exit.sh); that make try-it refuses production
+        # and databases not its own; then the shard plan (no package or test
         # left out), the coverage gate over the shards' profiles, the budget
         # tests' time limit and the merge rules.
         run: |
           ./scripts/test-ci-changes.sh
           ./scripts/test-each-module.sh
           ./scripts/test-on-exit.sh
+          ./scripts/test-try-it.sh
           ./scripts/test-ci-shards.sh
           ./scripts/test-coverage-gate.sh
           ./scripts/test-budget-times.sh

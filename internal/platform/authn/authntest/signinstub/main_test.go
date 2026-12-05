@@ -105,6 +105,7 @@ func TestPicker(t *testing.T) {
 	client := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	// fetch asks for path (the authorization endpoint with the request and
 	// extra) and returns the status, the redirect's target and the body.
+	var csp string
 	fetch := func(path string, extra url.Values) (int, string, string) {
 		t.Helper()
 		v := url.Values{}
@@ -127,6 +128,7 @@ func TestPicker(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
+		csp = resp.Header.Get("Content-Security-Policy")
 		return resp.StatusCode, resp.Header.Get("Location"), string(b)
 	}
 	if status, _, _ := fetch("/auth", nil); status != http.StatusServiceUnavailable {
@@ -143,6 +145,9 @@ func TestPicker(t *testing.T) {
 		if !strings.Contains(body, want) {
 			t.Errorf("the page: got %s, want %s (the people and the request carried on, escaped)", body, want)
 		}
+	}
+	if want := "form-action 'self' https://127.0.0.1:39192;"; !strings.Contains(csp, want) {
+		t.Errorf("the page's policy: got %q, want %q (the chosen person's redirect goes to the workspace)", csp, want)
 	}
 	if status, _, _ := fetch("/auth", url.Values{"person": {"mallory"}}); status != http.StatusBadRequest {
 		t.Errorf("someone not in the story: got %d, want 400", status)

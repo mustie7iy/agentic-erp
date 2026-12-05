@@ -3580,8 +3580,11 @@ erp-router is not run: with one cell the API answers erp-web directly, as
 in the end-to-end tests. Production is unchanged: ERP_ENV=production
 refuses an http issuer, and the stand-in is never deployed.
 scripts/try-it.sh itself refuses to start, open the workspace or reset
-when ERP_ENV names any environment but development (tryitship,
-2026-12-05).
+when ERP_ENV names any environment but development, when DATABASE_URL
+names another machine, and for TRY_IT_DB postgres or template*
+(scripts/test-try-it.sh); the stand-in's page allows its form to lead to
+the workspace's callback (form-action, which browsers apply to the
+redirect too) (tryitship, 2026-12-05).
 
 ## Sources
 - RFC 10017 (BCP 212), OAuth 2.0 for Browser-Based Applications, August

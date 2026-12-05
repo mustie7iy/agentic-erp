@@ -26,8 +26,10 @@ var shared = map[string]bool{"money": true, "tax": true}
 // platformUsers are the platform packages allowed to import contexts: only
 // test support that builds a configured tenant, and the try-out's sign-in
 // stand-in, which makes the directory's schema as development does
-// (directory.Open). Every other platform package serves the contexts and
-// imports none of them.
+// (directory.Open). A key is a unit (platform/fixture) or a whole package
+// path (the stand-in alone, not the rest of its unit, platform/authn).
+// Every other platform package serves the contexts and imports none of
+// them.
 var platformUsers = map[string]bool{"platform/fixture": true, "platform/authn/authntest/signinstub": true}
 
 // compositionRoot is the package that wires every context's handlers into

@@ -41,6 +41,8 @@ fi
 set -euo pipefail
 
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
+# shellcheck source=lib/on-exit.sh
+. "$ROOT/scripts/lib/on-exit.sh"
 SERVER_URL="${DATABASE_URL:-postgres://postgres:dev@localhost:55432/postgres?sslmode=disable}"
 DB="${TRY_IT_DB:-tryit}"
 DIRDB="${DB}_directory"
@@ -74,6 +76,16 @@ esac
 if [[ ! "$SERVER_URL" =~ ^(postgres(ql)?://)(([^:@/]+)(:[^@/]*)?@)?([^/:?]+)(:([0-9]+))?(/[^?]*)?(\?.*)?$ ]]; then
   die "DATABASE_URL is not a postgres:// URL"
 fi
+# The databases are dropped and made in the Docker container that publishes
+# the URL's port on this machine, so the URL must name this machine, and the
+# try-out never takes a database of the server's own (reset drops it).
+case "${BASH_REMATCH[6]}" in
+  localhost | 127.0.0.1) ;;
+  *) die "DATABASE_URL must name this machine (localhost or 127.0.0.1), not ${BASH_REMATCH[6]}" ;;
+esac
+case "$DB" in
+  postgres | template*) die "TRY_IT_DB must name a database of the try-out's own, not $DB" ;;
+esac
 DB_USER="${BASH_REMATCH[4]:-postgres}"
 DB_PORT="${BASH_REMATCH[8]:-5432}"
 DB_URL="${BASH_REMATCH[1]}${BASH_REMATCH[3]}${BASH_REMATCH[6]}${BASH_REMATCH[7]}/$DB${BASH_REMATCH[10]}"
@@ -282,8 +294,8 @@ bind_people() {
 workspace() {
   local tenant=$1 provider
   [[ "$tenant" =~ ^[0-9a-f-]{36}$ ]] || die "workspace: want the tenant's id, not $tenant"
-  trap 'kill $SIGNIN_PID $WEB_PID 2>/dev/null || true' EXIT # either may have exited already
-  trap 'exit 0' TERM # the walkthrough stops it so; started with &, it ignores Ctrl-C's INT, which stops the walkthrough
+  on_exit 'kill $SIGNIN_PID $WEB_PID 2>/dev/null || true' # either may have exited already
+  trap 'finished; exit 0' TERM # the walkthrough stops it so; started with &, it ignores Ctrl-C's INT, which stops the walkthrough
   OPERATOR=$(ERP_ADMIN_URL="http://$ADMIN" "$DIR/bin/erp" token -subject try-it) || die "no operator pass from the development issuer"
   rm -f "$DIR/signin.url" "$DIR/people.json"
   "$DIR/bin/signinstub" -addr "$SIGNIN" -web "$WEB_URL" -key "$DIR/web/clients/$LOGIN_CODE.pem" -people "$DIR/people.json" \
@@ -309,6 +321,7 @@ workspace() {
 
 EOF
   wait "$WEB_PID"
+  finished
 }
 
 stop() {
