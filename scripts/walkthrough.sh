@@ -21351,13 +21351,14 @@ step_tax_audit_file() {
   say "The supply listing's totals row adds up every row, out-of-scope ones included, and the line reconciles with the"
   say "general ledger: the invoice's credit to sales revenue (4000) is its value:"
   # sums in fils of the customer table's rows (between its header and its
-  # totals row's) against the totals row
+  # totals row's) against the totals row; a file without either is refused
   expect "SupplyTotalAED and VATTotalAED against the listing's rows" "$(awk -F, '
     /^Customer Name,/ { on = 1; next }
     /^SupplyTotalAED,/ { on = 0; getline; total = $1 " " $2; next }
-    on { v += fils($9); t += fils($10) }
+    on { v += fils($9); t += fils($10); n++ }
     function fils(x,  p) { p = index(x, "."); return (substr(x, 1, p - 1) substr(x, p + 1)) + 0 }
-    END { printf "%s %s", (v == fils(substr(total, 1, index(total, " ") - 1)) ? "equal" : "unequal"), (t == fils(substr(total, index(total, " ") + 1)) ? "equal" : "unequal") }' "$WORK/faf.txt")" \
+    END { if (n == 0 || total == "") { printf "no listing or no totals row"; exit }
+      printf "%s %s", (v == fils(substr(total, 1, index(total, " ") - 1)) ? "equal" : "unequal"), (t == fils(substr(total, index(total, " ") + 1)) ? "equal" : "unequal") }' "$WORK/faf.txt")" \
     "equal equal"
   expect "the invoice's credit to 4000 in the general ledger" \
     "$(awk -F, -v n="$number" 'NF == 11 && $7 == n && $2 == "4000" {print $10}' "$WORK/faf.txt")" "1500.00"
