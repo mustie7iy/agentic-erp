@@ -437,8 +437,9 @@ func customerBank(r sap.KNA1, b sap.KNBK, today time.Time) partner.BankInput {
 
 // notHeld warns of each value a loaded customer has that the platform
 // does not hold, naming the record: blocks other than the posting block,
-// payment methods, sales area data beyond the price group, partner functions naming another partner, contact persons,
-// e-mail addresses and bank accounts beyond the one that loads.
+// payment methods, sales area data beyond the price group, partner
+// functions naming another partner, contact persons, e-mail addresses and
+// bank accounts beyond the one that loads.
 func (cp *customerPlan) notHeld(r sap.KNA1, companies []sap.KNB1) {
 	for _, b := range []struct{ field, value, what string }{{"AUFSD", r.AUFSD, "order"}, {"LIFSD", r.LIFSD, "delivery"}, {"FAKSD", r.FAKSD, "billing"}} {
 		if strings.TrimSpace(b.value) != "" {

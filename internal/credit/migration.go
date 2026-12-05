@@ -40,12 +40,16 @@ func (m Migration) TakeOver(ctx context.Context, legalEntity, customer uuid.UUID
 	if err != nil {
 		return uuid.Nil, err
 	}
+	// Recorded before the change is applied, so the limit's audit trail
+	// reads created, requested, applied. The records go to the unit of
+	// work's buffer, which insertLimit already found, so they fail only as
+	// a programming error would; Apply runs either way and the error is
+	// returned with the limit.
+	recorded := errors.Join(recordCreate(ctx, set.limit), recordChange(ctx, c, set.limit, "credit.credit_limit_change.request"))
 	if _, err := m.Endpoints.Apply(ctx, c.ID); err != nil {
 		return uuid.Nil, err
 	}
-	// The audit records go to the unit of work's buffer, which insertLimit
-	// already found, so they fail only as a programming error would.
-	return set.limit.ID, errors.Join(recordCreate(ctx, set.limit), recordChange(ctx, c, set.limit, "credit.credit_limit_change.request"))
+	return set.limit.ID, recorded
 }
 
 // Limits are the limits of the customers in the company, by customer,

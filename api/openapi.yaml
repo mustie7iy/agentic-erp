@@ -43661,10 +43661,23 @@ paths:
         # inventory.batch_dates, .batch_dates_differ, .batch_exists and .batch_manufacture_date_required and
         # procurement.not_stock_item are a goods receipt's refusals of the batches and serial numbers it names, which
         # TestProblemCodes lists as a run loads receipts through the receipt's code; a loaded receipt names none, so it is not
-        # expected to reach them.
+        # expected to reach them. The collections. and credit. codes are the checks of a dunning block and a credit limit the
+        # run takes over (A008), which TestProblemCodes lists as it places blocks through PlaceBlock and sets limits through
+        # insertLimit and Apply; a block of a whole customer to the last key date and a new limit in the company's currency
+        # are not expected to reach collections.item_not_open, collections.invalid_block_end, credit.change_pending,
+        # credit.invalid_status or credit.invalid_validity.
+        - collections.invalid_block_end
+        - collections.item_not_open
         - config.no_number_range
         - config.not_bootstrapped
         - config.number_range_exhausted
+        - credit.change_pending
+        - credit.currency_mismatch
+        - credit.customer_not_set_up
+        - credit.invalid_amount
+        - credit.invalid_status
+        - credit.invalid_validity
+        - credit.limit_exists
         - integration.connector_disabled
         - integration.invalid_settings
         - integration.invalid_status
