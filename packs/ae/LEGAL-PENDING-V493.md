@@ -4,12 +4,13 @@
 journal entries kept **7 years** after the end of their fiscal year.
 2026.12 (2026.11 plus this file) carries no `sign_off`, so production
 refuses to apply it until a legal specialist has confirmed what this file
-lists, and the tax specialist 2026.11's down payment rule
-(TAX-PENDING-V005.md); the confirmation is a later version (2026.12 plus
-`sign_off`, or with what the specialists correct). 2026.10 stays the
-latest signed-off version. A period decides only which years an
-archiving run may archive; archiving deletes nothing (ADR-0079 §5). Personal data gets no period: its deletion runs only under
-a rule the tenant set.
+lists and the tax specialist has confirmed 2026.11's down payment rule
+(TAX-PENDING-V005.md); the confirmation is a later version carrying
+`sign_off`: the newest UAE version then, or with what the specialists
+correct. 2026.10 stays the latest signed-off version. A period decides
+only which years an archiving run may archive; archiving deletes nothing
+(ADR-0079 §5). Personal data gets no period: its deletion runs only
+under a rule the tenant set.
 
 Each fact was read in December 2026 in the Ministry of Finance's or the
 FTA's English text, unless marked otherwise (uaelegislation.gov.ae

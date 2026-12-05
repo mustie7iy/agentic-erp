@@ -64,8 +64,7 @@ func (e discountEnv) rendered(t *testing.T, invoice map[string]any, code int) st
 // standard-rated items it is a valid tax invoice 380, its buyer named by
 // TRN with no legal registration; of exempt items only it is a commercial
 // invoice 480, invalid until the customer holds a legal registration
-// (IBR-136-AE), then valid. The advance itself has no e-invoice
-// (ADR-0063 As built V005's gaps).
+// (IBR-136-AE), then valid.
 func TestFinalInvoiceOfAnAdvanceRendered(t *testing.T) {
 	for _, c := range []struct {
 		name, code, emirate, advance, want, registered string

@@ -102,29 +102,15 @@ func TestAuditFileOfAPeriodWithAnAdvance(t *testing.T) {
 
 	got := map[string]string{}
 	var values, vat []money.Minor
-	for _, r := range csvTable(t, file, "Customer Name") {
+	rows := csvTable(t, file, "Customer Name")
+	want(t, "the supply listing's rows", len(rows), 4)
+	for _, r := range rows {
 		got[r[7]] = strings.Join([]string{r[10], r[8], r[9]}, " ")
 		values, vat = append(values, aed(t, r[8])), append(vat, aed(t, r[9]))
 	}
 	want(t, "the supply listing", fmt.Sprint(got),
 		"map[Bare land:EX 300.00 0.00 Export of chairs:ZR 400.00 0.00 Goods within a designated zone:OS 500.00 0.00 Office fit-out:SR 20000.00 1000.00]")
-	sumValues, err := money.Sum(values...)
-	if err != nil {
-		t.Fatal(err)
-	}
-	sumVAT, err := money.Sum(vat...)
-	if err != nil {
-		t.Fatal(err)
-	}
-	credits, lines := map[string]money.Minor{}, map[string]int{} // net credit and lines by account
-	for _, r := range csvTable(t, file, "TransactionDate") {
-		credits[r[1]] += aed(t, r[9]) - aed(t, r[8])
-		lines[r[1]]++
-	}
-	want(t, "the revenue account's net credit, the listing's values", credits["400000"], sumValues)
-	want(t, "the VAT account's net credit, the listing's VAT", credits["240000"], sumVAT)
+	credits, lines := reconciled(t, file, sum(t, values), sum(t, vat))
 	want(t, "the down payment account's lines, the receipt's and the clearing's", lines["260000"], 2)
 	want(t, "the down payment account's net credit, cleared", credits["260000"], money.Minor(0))
-	gl := csvTable(t, file, "TotalDebit")
-	want(t, "the general ledger balanced", gl[0][0], gl[0][1])
 }

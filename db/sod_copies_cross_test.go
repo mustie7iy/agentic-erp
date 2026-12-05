@@ -2,8 +2,6 @@ package db
 
 import (
 	"testing"
-
-	"github.com/google/uuid"
 )
 
 // tenantRules are the tenant's segregation-of-duties rules, each as its
@@ -24,7 +22,7 @@ func TestSoDCopiesOfBothMigrations(t *testing.T) {
 	conn := emptyDatabase(t)
 	ctx := t.Context()
 	migrateBefore(t, conn, "000555_control_sign_off_permission")
-	tenant, actor := uuid.Must(uuid.NewV7()), uuid.Must(uuid.NewV7())
+	tenant, actor := id(), id()
 	for _, r := range [][3]string{{"grc.control.write", "sales.price.write", "Controls apart from prices"},
 		{"payments.run.release", "sales.order.write", "Other"}} {
 		if _, err := conn.Exec(ctx, `INSERT INTO identity.sod_rule (tenant_id, id, permission_a, permission_b, description, valid_from, created_by)

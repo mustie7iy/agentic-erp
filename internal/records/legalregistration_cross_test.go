@@ -2,6 +2,7 @@ package records_test
 
 import (
 	"context"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -45,8 +46,9 @@ func registration(t *testing.T, e fixture.Env, p uuid.UUID) string {
 	return kind + " " + opened + " " + last4
 }
 
-// runDeletion requests a deletion run and runs the deleter until it is
-// done, answering the run's subjects.
+// runDeletion requests a deletion run, runs the deleter's step three
+// times, as TestLegalHoldStopsDeletion does, and answers the run's
+// subjects.
 func runDeletion(t *testing.T, e deletionEnv) string {
 	t.Helper()
 	r, _, err := e.request(t)
@@ -93,13 +95,16 @@ func TestPersonalDataSubjectOfALegalRegistration(t *testing.T) {
 	e := setup(t, nil, "records.privacy.read")
 	registered(t, e, e.Supplier)
 	got, _ := e.Must(200, "GET", "/v1/personal-data-inventory/subjects/business_partner/"+e.Supplier.String(), "", "")
-	s := subjectRows(got)
-	for _, want := range []string{"legal_registration.identifier_cipher 1", "legal_registration.identifier_last4 1"} {
-		if !strings.Contains(s, want) {
-			t.Errorf("the partner's data: got %s, want %s", s, want)
+	var rows []string
+	for _, r := range strings.Split(subjectRows(got), ", ") {
+		if strings.HasPrefix(r, "legal_registration.") {
+			rows = append(rows, r)
 		}
 	}
-	if strings.Contains(s, emiratesID) || strings.Contains(s, "67-1") {
-		t.Errorf("the partner's data: got %s, want no value of the registration", s)
+	if got, want := strings.Join(rows, ", "), "legal_registration.identifier_cipher 1, legal_registration.identifier_last4 1"; got != want {
+		t.Errorf("the registration's rows: got %s, want %s", got, want)
+	}
+	if body := fmt.Sprint(got); strings.Contains(body, emiratesID) || strings.Contains(body, "67-1") {
+		t.Errorf("the subject's read: got %s, want no value of the registration", body)
 	}
 }

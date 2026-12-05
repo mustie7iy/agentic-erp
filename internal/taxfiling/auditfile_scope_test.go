@@ -96,23 +96,36 @@ func TestAuditFileTaxCategories(t *testing.T) {
 
 	totals := csvTable(t, file, "SupplyTotalAED")
 	want(t, "the supply totals", strings.Join(totals[0], " "), "2834.50 50.00 3")
-	sumValues, err := money.Sum(values...)
-	if err != nil {
-		t.Fatal(err)
-	}
-	sumVAT, err := money.Sum(vat...)
-	if err != nil {
-		t.Fatal(err)
-	}
+	sumValues, sumVAT := sum(t, values), sum(t, vat)
 	want(t, "SupplyTotalAED against its rows", aed(t, totals[0][0]), sumValues)
 	want(t, "VATTotalAED against its rows", aed(t, totals[0][1]), sumVAT)
+	reconciled(t, file, sumValues, sumVAT)
+}
 
-	credits := map[string]money.Minor{} // net credit by account
+// sum is the amounts' sum.
+func sum(t *testing.T, amounts []money.Minor) money.Minor {
+	t.Helper()
+	s, err := money.Sum(amounts...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return s
+}
+
+// reconciled checks the file against its own general ledger to the fils:
+// the supply listing's values are the revenue account's net credit, its
+// VAT the VAT account's, and the ledger balances. It answers the general
+// ledger table's net credit and lines by account.
+func reconciled(t *testing.T, file string, values, vat money.Minor) (credits map[string]money.Minor, lines map[string]int) {
+	t.Helper()
+	credits, lines = map[string]money.Minor{}, map[string]int{}
 	for _, r := range csvTable(t, file, "TransactionDate") {
 		credits[r[1]] += aed(t, r[9]) - aed(t, r[8])
+		lines[r[1]]++
 	}
-	want(t, "the revenue account's net credit, the listing's values", credits["400000"], sumValues)
-	want(t, "the VAT account's net credit, the listing's VAT", credits["240000"], sumVAT)
+	want(t, "the revenue account's net credit, the listing's values", credits["400000"], values)
+	want(t, "the VAT account's net credit, the listing's VAT", credits["240000"], vat)
 	gl := csvTable(t, file, "TotalDebit")
 	want(t, "the general ledger balanced", gl[0][0], gl[0][1])
+	return credits, lines
 }
