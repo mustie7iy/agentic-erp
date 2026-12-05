@@ -88,6 +88,7 @@ const (
 	SourceJournal   = "Journal Entries"
 	fafLedgerAED    = "AED"
 	fafNoCurrency   = "XXX" // FCYCode's default (p. 29; "Xxx" on p. 31, decided by default as ISO 4217's code for no currency)
+	fafOutOfScope   = "OS"  // the product's own code for out of scope, as the UAE pack names its own (Appendix 3 allows a vendor's, p. 20)
 	accountingInAED = "AED"
 )
 
@@ -370,12 +371,16 @@ func (l *fafLister) appendixCode(ctx context.Context, d companyDocument, line Ta
 // zero-rated supply ZR (p. 21), an exempt supply EX (pp. 21-22); a
 // standard-rated purchase at 5% SR, a blocked one included (p. 24), and a
 // purchase subject to reverse charge at 5%, an import included ("Import
-// of goods and services by registered recipient") RC (p. 24). "" for any
-// other: out of scope, an adjustment, another rate, and the Intra GCC
-// (IG) and amendment (OA, IA) types (pp. 22, 23, 25), which no ERP code
-// is, so nothing is guessed (decided by default; the appendix allows a
-// vendor's own codes with their description, p. 20, which the specialist
-// may choose instead).
+// of goods and services by registered recipient") RC (p. 24). An
+// out-of-scope code, supply or purchase, is fafOutOfScope: Appendix 3 has
+// no type for what falls outside the scope of VAT (p. 20 names it beside
+// zero rating and exemption, as a supply that is not standard-rated) and
+// lets the vendor use a code of its own, mentioned with its description
+// (p. 20; ADR-0061 As built A003). "" for any other: an adjustment,
+// another rate, a zero-rated or exempt purchase (Appendix 3's purchase
+// types are SR, RC and IA alone, p. 23) and the Intra GCC (IG) and
+// amendment (OA, IA) types (pp. 22, 23, 25), which no ERP code is, so
+// nothing is guessed (decided by default).
 func appendix3(c ledger.TaxCode) string {
 	five := len(c.Components) > 0
 	for _, k := range c.Components {
@@ -391,6 +396,8 @@ func appendix3(c ledger.TaxCode) string {
 		return "ZR"
 	case c.Kind == "exempt" && c.Direction == "output":
 		return "EX"
+	case c.Kind == "out_of_scope":
+		return fafOutOfScope
 	}
 	return ""
 }
@@ -401,7 +408,7 @@ func codeUnmapped(code, document string, line int32) error {
 		what = "tax code " + code + ", which Appendix 3 does not cover"
 	}
 	return problem.New(http.StatusUnprocessableEntity, "tax.audit_file_tax_code_unmapped", "Tax code not in Appendix 3",
-		fmt.Sprintf("Document %s line %d has %s: the FTA VAT Audit File gives each line a code of Appendix 3 (SR, RC, ZR, EX), and none is guessed.",
+		fmt.Sprintf("Document %s line %d has %s: the FTA VAT Audit File gives each line a code of Appendix 3 (SR, RC, ZR, EX) or OS for out of scope, and none is guessed.",
 			document, line, what))
 }
 

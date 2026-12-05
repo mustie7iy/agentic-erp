@@ -17995,9 +17995,8 @@ step_einvoice_send() {
 # sending it is refused. Ada gives E0 the reason of bare land (DL8.46.3)
 # through a governed change (tier 3); rendered again, it is valid with a
 # subtotal per category, sent, and accepted by the buyer's access point
-# (the stand-in's script). No out-of-scope (OS) item is invoiced: step
-# 167's FTA audit file refuses a line whose code Appendix 3 does not
-# cover (tax.audit_file_tax_code_unmapped); the tests cover O lines.
+# (the stand-in's script). An out-of-scope (OS) item is invoiced in step
+# 167, whose FTA audit file lists it (A003).
 einvoice_categories() {
   local ae=$1 connector=$2 customer sales invoice number rendered xml base cr request
   as ruth
@@ -21292,13 +21291,28 @@ step_rfq_reference_prices() {
 # registration, from its first period to today, as the FTA's Requirements
 # Document for Tax Accounting Software (October 2017) lays it out in its
 # Appendix 5; the server's writer writes it once to object storage; she
-# downloads it, its hash the file's; the tax agent is refused.
+# downloads it, its hash the file's; the tax agent is refused. Before it,
+# Ruth invoices an out-of-scope supply (OS), which the file lists with the
+# product's own code OS (Appendix 3, p. 20; ADR-0061 As built A003) and
+# counts in its totals, which reconcile with the general ledger.
 step_tax_audit_file() {
-  heading "Step 167 — The FTA VAT Audit File: Carla generates the UAE company's audit file and downloads it; an agent is refused"
-  local ae registration from file body sha
-  as carla
+  heading "Step 167 — The FTA VAT Audit File: Carla generates the UAE company's audit file, an out-of-scope line in it, and downloads it; an agent is refused"
+  local ae registration from file body sha customer sales invoice number
+  as ruth
   QUIET=1 api 200 '' listLegalEntities -p page_size=100
   ae=$(field '.items[] | select(.code == "'"$AE"'") | .id')
+  QUIET=1 api 200 '' listBusinessPartners -p "name_prefix=Desert Rose Retail" -p role=customer
+  customer=$(field '.items[0].id')
+  QUIET=1 api 200 '' listAccounts -p "legal_entity_id=$ae" -p page_size=200
+  sales=$(field '.items[] | select(.number == "4000") | .id')
+  say "Ruth invoices Desert Rose Retail office chairs sold within a designated zone, coded out of scope (OS, the UAE"
+  say "pack's code for supplies such as goods within or between designated zones), and posts it:"
+  api 201 '"customer invoice \(.document_number): net \(.net_amount.amount), tax \(.tax_amount.amount) \(.currency)"' createCustomerInvoice \
+    -body "{\"legal_entity_id\": \"$ae\", \"customer_id\": \"$customer\", \"invoice_date\": \"$TODAY\", \"currency\": \"AED\", \"items\": [{\"description\": \"Office chairs within the designated zone\", \"account_id\": \"$sales\", \"net_amount\": {\"amount\": \"1500.00\", \"currency\": \"AED\"}, \"tax_code\": \"OS\"}]}"
+  invoice=$(field .id)
+  number=$(field .document_number)
+  api 200 '"customer invoice \(.document_number): \(.status)"' postCustomerInvoice -p "id=$invoice" -if-match "$ETAG" -body "{\"posting_date\": \"$TODAY\"}"
+  as carla
   QUIET=1 api 200 '' listTaxRegistrations -p "legal_entity_id=$ae" -p authority=FTA
   registration=$(field '.items[0].id')
   from=$(uae_first)
@@ -21329,6 +21343,24 @@ step_tax_audit_file() {
   awk -F, 'NF == 15 && $5 ~ /^GOI-100[34]$/' "$WORK/faf.txt" | cut -d, -f1,5,10-13 | sed 's/^/  /'
   expect "GOI-1004's line" "$(awk -F, 'NF == 15 && $5 == "GOI-1004"' "$WORK/faf.txt" | cut -d, -f10-13)" "1000.00,50.00,SR,XXX"
   expect "GOI-1003's line" "$(awk -F, 'NF == 15 && $5 == "GOI-1003"' "$WORK/faf.txt" | cut -d, -f10-13)" "2000.00,100.00,RC,XXX"
+  say "Ruth's out-of-scope line is listed with OS, the product's own code for out of scope, which Appendix 3 lets a vendor"
+  say "use when it names it (p. 20; the contract does): its value in AED, VAT 0.00:"
+  # the customer table's rows: 15 fields, InvoiceNo the 5th
+  awk -F, -v n="$number" 'NF == 15 && $5 == n' "$WORK/faf.txt" | cut -d, -f1,5,8-11 | sed 's/^/  /'
+  expect "the out-of-scope line" "$(awk -F, -v n="$number" 'NF == 15 && $5 == n' "$WORK/faf.txt" | cut -d, -f9-11)" "1500.00,0.00,OS"
+  say "The supply listing's totals row adds up every row, out-of-scope ones included, and the line reconciles with the"
+  say "general ledger: the invoice's credit to sales revenue (4000) is its value:"
+  # sums in fils of the customer table's rows (between its header and its
+  # totals row's) against the totals row
+  expect "SupplyTotalAED and VATTotalAED against the listing's rows" "$(awk -F, '
+    /^Customer Name,/ { on = 1; next }
+    /^SupplyTotalAED,/ { on = 0; getline; total = $1 " " $2; next }
+    on { v += fils($9); t += fils($10) }
+    function fils(x,  p) { p = index(x, "."); return (substr(x, 1, p - 1) substr(x, p + 1)) + 0 }
+    END { printf "%s %s", (v == fils(substr(total, 1, index(total, " ") - 1)) ? "equal" : "unequal"), (t == fils(substr(total, index(total, " ") + 1)) ? "equal" : "unequal") }' "$WORK/faf.txt")" \
+    "equal equal"
+  expect "the invoice's credit to 4000 in the general ledger" \
+    "$(awk -F, -v n="$number" 'NF == 11 && $7 == n && $2 == "4000" {print $10}' "$WORK/faf.txt")" "1500.00"
   expect "the general ledger's totals, in AED, balanced" \
     "$(grep -A1 '^TotalDebit,' "$WORK/faf.txt" | tail -1 | awk -F, '{print ($1 == $2) ? "balanced " $4 : "unbalanced"}')" "balanced AED"
   say "The file exports the books in bulk with suppliers' and customers' names and TRNs: people only. The tax agent's"

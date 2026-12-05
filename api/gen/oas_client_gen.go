@@ -4093,11 +4093,16 @@ type Invoker interface {
 	// with its totals row; and the general ledger, a row per leading ledger line posted in it, with its
 	// totals row. Amounts are in AED (the posted entries' own amounts in the company's currency, shared
 	// out among a document's lines), with the document's own currency's when it is not in AED; a credit's
-	// values are negative. Each line's tax code is its Appendix 3 code (SR, RC, ZR, EX). The writer fails
-	// the file, and its Operation, with the problem that stops it: a line whose tax code Appendix 3 does
-	// not cover, or without one (`tax.audit_file_tax_code_unmapped`, naming the document and line: no code
-	// is guessed); a company not keeping its books in AED, or a document in another currency whose entry
-	// lacks its code's tax items (`tax.audit_file_aed_unknown`); a number or code longer than its field
+	// values are negative. Each line's tax code is its Appendix 3 code (SR standard-rated at 5%, RC
+	// subject to the reverse charge at 5%, ZR zero-rated, EX exempt) or, for a line out of the scope of
+	// UAE VAT, OS, the product's own code, which Appendix 3 lets a vendor use when it names the code with
+	// its description (ADR-0061 As built A003): OS, out of scope, a supply or purchase outside the scope
+	// of VAT, such as goods within or between designated zones, its VAT 0.00. Every line is in its table's
+	// totals row, OS lines included. The writer fails the file, and its Operation, with the problem that
+	// stops it: a line whose tax code neither Appendix 3 nor OS covers, or without one
+	// (`tax.audit_file_tax_code_unmapped`, naming the document and line: no code is guessed); a company
+	// not keeping its books in AED, or a document in another currency whose entry lacks its code's tax
+	// items (`tax.audit_file_aed_unknown`); a number or code longer than its field
 	// (`tax.audit_file_value_too_long`); an amount Decimal[14,2] cannot hold
 	// (`tax.audit_file_amount_not_representable`); a requester blocked or deprovisioned since
 	// (`identity.principal_blocked`, PO 2026-11-03); its Operation cancelled before the file was written
@@ -42978,11 +42983,16 @@ func (c *Client) sendFixSopPlan(ctx context.Context, params FixSopPlanParams) (r
 // with its totals row; and the general ledger, a row per leading ledger line posted in it, with its
 // totals row. Amounts are in AED (the posted entries' own amounts in the company's currency, shared
 // out among a document's lines), with the document's own currency's when it is not in AED; a credit's
-// values are negative. Each line's tax code is its Appendix 3 code (SR, RC, ZR, EX). The writer fails
-// the file, and its Operation, with the problem that stops it: a line whose tax code Appendix 3 does
-// not cover, or without one (`tax.audit_file_tax_code_unmapped`, naming the document and line: no code
-// is guessed); a company not keeping its books in AED, or a document in another currency whose entry
-// lacks its code's tax items (`tax.audit_file_aed_unknown`); a number or code longer than its field
+// values are negative. Each line's tax code is its Appendix 3 code (SR standard-rated at 5%, RC
+// subject to the reverse charge at 5%, ZR zero-rated, EX exempt) or, for a line out of the scope of
+// UAE VAT, OS, the product's own code, which Appendix 3 lets a vendor use when it names the code with
+// its description (ADR-0061 As built A003): OS, out of scope, a supply or purchase outside the scope
+// of VAT, such as goods within or between designated zones, its VAT 0.00. Every line is in its table's
+// totals row, OS lines included. The writer fails the file, and its Operation, with the problem that
+// stops it: a line whose tax code neither Appendix 3 nor OS covers, or without one
+// (`tax.audit_file_tax_code_unmapped`, naming the document and line: no code is guessed); a company
+// not keeping its books in AED, or a document in another currency whose entry lacks its code's tax
+// items (`tax.audit_file_aed_unknown`); a number or code longer than its field
 // (`tax.audit_file_value_too_long`); an amount Decimal[14,2] cannot hold
 // (`tax.audit_file_amount_not_representable`); a requester blocked or deprovisioned since
 // (`identity.principal_blocked`, PO 2026-11-03); its Operation cancelled before the file was written

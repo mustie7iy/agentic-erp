@@ -378,21 +378,16 @@ func TestAuditFileRefused(t *testing.T) {
 }
 
 // TestAuditFileFails: the writer fails a file, and its Operation with the
-// problem, when a line's code is not in Appendix 3 or the line has none,
-// when a company of the registration does not keep its books in AED, when
-// its requester was blocked since, and when its Operation was cancelled
-// (which stays cancelled); each failure is audited, nothing is published
-// and no file is written.
+// problem, when a company of the registration does not keep its books in
+// AED, when its requester was blocked since, and when its Operation was
+// cancelled (which stays cancelled); each failure is audited, nothing is
+// published and no file is written. A line without a tax code fails it too
+// (TestAuditFileLineWithoutCode).
 func TestAuditFileFails(t *testing.T) {
 	for name, c := range map[string]struct {
 		before func(t *testing.T, s *ae) (op map[string]any, file string)
 		want   string
 	}{
-		"an out-of-scope line": {before: func(t *testing.T, s *ae) (map[string]any, string) {
-			t.Helper()
-			s.sale(t, s.customer, "", "2026-03-10", "AED", "100.00 Designated_zone OS")
-			return s.generate(t)
-		}, want: "failed tax.audit_file_tax_code_unmapped"},
 		"a company not in AED": {before: func(t *testing.T, s *ae) (map[string]any, string) {
 			t.Helper()
 			op, _ := s.f.Must(202, "POST", "/v1/tax-audit-files", fmt.Sprintf(`{"registration_id": %q, "from": "2026-03-01", "to": "2026-03-31"}`,

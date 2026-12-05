@@ -2266,10 +2266,11 @@ as the [L] facts said. No fact differs.
   zero-rated ZR, exempt EX; an input standard-rated code at 5% SR (the
   blocked VB5 too: Appendix 3's purchase types do not distinguish
   recovery), an input reverse-charge or import code at 5% RC. The UAE
-  pack: S5 SR, Z0 ZR, E0 EX, V5 and VB5 SR, RC5, DR5 and IM5 RC. OS (out
-  of scope), adjustments, other rates, and a line without a code refuse
-  the file with `tax.audit_file_tax_code_unmapped` naming the document
-  and line; IG, OA and IA are never produced (no ERP code is one).
+  pack: S5 SR, Z0 ZR, E0 EX, V5 and VB5 SR, RC5, DR5 and IM5 RC; OS (out
+  of scope) is written OS since A003 (below). Adjustments, other rates,
+  and a line without a code refuse the file with
+  `tax.audit_file_tax_code_unmapped` naming the document and line; IG, OA
+  and IA are never produced (no ERP code is one).
 - General ledger: each line of the leading ledger of the companies
   posted in the period, by TransactionDate (the posting date), AccountID
   (the account number), TransactionID (the entry's company code, fiscal
@@ -2345,6 +2346,7 @@ as the [L] facts said. No fact differs.
 14. Appendix 3's mapping above; the appendix lets a vendor use its own
     codes if it lists them with their description (p. 20), which would
     let OS be written as itself: refused instead, never guessed.
+    Superseded by A003 (po:2026-12-03): OS is written as itself.
 15. Journal entries carrying tax codes without a tax document (manual
     entries, imports through customs, SAP billing journals) and expense
     reports are in the general ledger only, not the listings (tracker
@@ -2645,3 +2647,89 @@ Decided by default (ADR-0053 d), for the product owner to overrule:
 8. **A volume discount's credit note citing an invoice is refused**
    (IBR-055-AE), not rendered without the reference.
 
+### A003: the FTA VAT Audit File accepts out-of-scope lines (po:2026-12-03)
+
+The product owner's must-have of 3 Dec 2026: the audit file of a UAE
+company that invoices an out-of-scope item (V029, V022) is produced
+instead of refused. **Source**: the FTA's "Requirements Document for Tax
+Accounting Software" (October 2017; FAF version FAFv1.0.0, Appendix 5,
+p. 28), the copy the product owner supplied on 2026-11-30 (T65g; its
+SHA-256 `7b6ef0a4…99d2`), read again on 5 Dec 2026 at Appendix 1 (pp.
+14-15), Appendix 3 (pp. 20-25) and Appendix 5 (pp. 28-33); the FTA's
+own page (tax.gov.ae, "How to become an accredited software vendor")
+did not answer that day, so no newer version was found or ruled out.
+Page numbers are those T65g cites.
+
+**What the document says.**
+- Appendix 3 classifies supplies into six types (standard-rated SR,
+  reverse charge RC, zero-rated ZR, exempt EX, Intra GCC IG, amendments
+  OA; pp. 20-23) and purchases into three (SR, RC, amendments IA; pp.
+  23-25). It names supplies that "fall outside the scope of VAT" beside
+  zero rating and exemption (p. 20) but gives them no type and no code.
+- Its codes "are recommended codes. In case the software uses a
+  different code, the vendor should mention all the codes used along
+  with the description of the codes" (p. 20).
+- Appendix 1's customer file treats the customer's location as an
+  "Indicator for zero rating/out of scope" (p. 14): out-of-scope supplies
+  are among those the file describes.
+- The listings hold every line of the purchase and sales documents (pp.
+  14, 28-31: "one row for each line"); each totals row is the "Sum of
+  value of purchases [supplies] in this table" and its VAT and the
+  "Total count of transactions in this table" (pp. 29-31): no line of the
+  table is left out of its totals.
+
+**Built.** An out-of-scope tax code (kind `out_of_scope`, the pack's OS
+or a tenant's own), of a supply or a purchase, is written `OS` in
+TaxCode, the product's own code, named with its description in the
+contract (`generateTaxAuditFile`: "OS, out of scope, a supply or purchase
+outside the scope of VAT, such as goods within or between designated
+zones, its VAT 0.00") and here, as p. 20 asks. Its lines are listed as
+any other: value in AED (an AED document's as stated, another
+currency's its entry's base in AED shared out, T65g), VAT 0.00, and
+counted in the totals row. Nothing else changed: what is posted, the VAT
+return, the general ledger table and the other codes stay as they were;
+the UAE pack is not touched. `OS` fits the supplier table's String[2]
+and the customer table's String[20].
+
+**What the file carries, per tax category the product posts in the UAE.**
+
+| Category | UAE pack code | Table | TaxCode | Value / VAT in AED | Totals and count |
+|---|---|---|---|---|---|
+| Standard-rated supply | S5 | supply | SR (p. 20) | net / 5% | included |
+| Zero-rated supply | Z0 | supply | ZR (p. 21) | net / 0.00 | included |
+| Exempt supply | E0 | supply | EX (pp. 21-22) | net / 0.00 | included |
+| Out-of-scope supply | OS | supply | OS, vendor code (p. 20) | net / 0.00 | included |
+| Standard-rated purchase, blocked included | V5, VB5 | purchase | SR (p. 24) | net / 5% | included |
+| Reverse-charge purchase, import included | RC5, DR5, IM5 | purchase | RC (p. 24) | net / the recovered 5% | included |
+| Output reverse charge (A004) | none: not posted yet | supply | RC (p. 21), for a tenant's own output code at 5% | net / as its code posts it (A004) | included |
+| Out-of-scope purchase | none (a tenant's own code) | purchase | OS, vendor code (p. 20) | net / 0.00 | included |
+| Zero-rated or exempt purchase | none (a tenant's own code) | — | refused, `tax.audit_file_tax_code_unmapped` | — | — |
+| Adjustment, another rate, no tax code | — | — | refused, `tax.audit_file_tax_code_unmapped` | — | — |
+
+**Reconciliation.** The product runs no separate reconciliation of the
+file: each totals row is the sum of its table's rows, and
+`TestAuditFileTaxCategories` checks that a file of standard-rated,
+zero-rated, exempt and out-of-scope lines (in AED and USD, and a credit
+memo) reconciles to the fils with its own general ledger table: the
+supply listing's values are the revenue account's net credits, its VAT
+the VAT account's, and the ledger balances. The walkthrough's step 167
+shows it for the story's company.
+
+Decided by default (ADR-0053 d), for the product owner and the UAE tax
+specialist to overrule:
+
+1. **OS is the vendor's code for out of scope** (p. 20), the code the UAE
+   pack gives it, rather than leaving the lines out (the listings and
+   their totals hold every line, pp. 28-31) or writing an empty TaxCode.
+   Where the vendor must "mention" its codes (p. 20: the declaration of
+   an accredited vendor, or the file's reader) the document does not
+   say: the contract and this ADR name it.
+2. **An out-of-scope purchase is OS too**, though no pack code posts one:
+   the code is about the scope of VAT, not the direction.
+3. **A zero-rated or exempt purchase stays refused**: Appendix 3 has no
+   such purchase type (p. 23) and ZR and EX are defined as supplies; no
+   pack code posts one, and writing a vendor code for them is for the
+   specialist (the T65i sign-off).
+4. **The customer table's Country, the destination of exported goods
+   (p. 30), stays empty** for an out-of-scope export as for a zero-rated
+   one (T65g default 9, T65j).
