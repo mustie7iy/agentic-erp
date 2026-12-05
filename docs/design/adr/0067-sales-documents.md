@@ -2172,7 +2172,14 @@ built T98e).
   permission alone after 000394 (meaning the prices only) is copied as
   the rest, as 000555 copies every rule whatever its day: no record says
   why a rule was made, though its `created_at` could date it against
-  000394 (a question listed for the product owner).
+  000394 (a question listed for the product owner). (4) A tenant's own
+  rule on a copy's pair overlapping the copy's days keeps the copy out
+  whole, also when the tenant's rule ends sooner: after it ends, a person
+  the price rule barred from the customer sales data before 000394 is no
+  longer barred from them (the brief: a tenant that already has the rule
+  gets nothing added; a question listed for the product owner, the
+  alternative being to add the copy for the days the tenant's rule
+  leaves).
 - Tests: `TestCustomerSalesDataSoDRules` (db: what is copied, the
   skipped cases, a second up, the down) and
   `TestCustomerSalesDataBarredAfterTheCopy` (db, through

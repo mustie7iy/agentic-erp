@@ -9,14 +9,16 @@
 -- sales.price.read (or .write) in force today or from a later day is
 -- copied with sales.customer_sales_data.read (or .write) in that
 -- permission's place beside the rule's other permission, so whoever it
--- barred from the customer sales data before 000394 is barred again. A
+-- barred from the customer sales data before 000394 is barred again
+-- (unless the tenant has its own rule on the copy's pair, below). A
 -- rule naming both price permissions is copied once for each, the other
 -- kept. A rule whose other permission is a customer sales data one is not
 -- copied: it was made after 000394, under the split, and already says what
 -- its tenant wants of the new permissions (a copy would pair a permission
 -- with itself, or bar people it never barred). A rule a tenant made after
--- 000394 on a price permission alone, or deleted on purpose, cannot be
--- told from one made before: it is copied as the rest.
+-- 000394 on a price permission alone is copied as the rest, as 000555
+-- copies every rule whatever its day; a copy a tenant later deleted on
+-- purpose cannot be told from one never made, and is copied again.
 --
 -- A rule keeps its pair in one order (permission_a < permission_b); a rule
 -- ended today or before is not copied, and a copy is in force for the
@@ -25,7 +27,9 @@
 -- name it, a tenant may already have the copy's pair (ADR-0067 As built
 -- advised one, createSodRule): a copy overlapping a rule on its pair is not
 -- added (ON CONFLICT DO NOTHING; the exclusion constraint), so a tenant's
--- own rule stands as it made it, and running this twice adds nothing. A
+-- own rule stands as it made it, also when it covers fewer of the days
+-- (after it ends, the copy's pair is unbarred; a question listed for the
+-- product owner), and running this twice adds nothing. A
 -- copy's id is derived from its rule's id and its permission (md5, as
 -- 000054 and 000163 derive ids) instead of 000555's gen_random_uuid, so
 -- the down removes the copies and nothing a tenant made. No audit record
@@ -44,13 +48,12 @@ SET LOCAL row_security = off;
 LOCK TABLE identity.sod_rule IN SHARE MODE;
 
 INSERT INTO identity.sod_rule (tenant_id, id, permission_a, permission_b, description, valid_from, valid_to, created_by)
-SELECT r.tenant_id, md5(r.id::text || '/' || s.target)::uuid, least(s.other, s.target), greatest(s.other, s.target), r.description,
+SELECT r.tenant_id, md5(r.id::text || '/' || m.target)::uuid, least(side.other, m.target), greatest(side.other, m.target), r.description,
   greatest(r.valid_from, current_date), r.valid_to, r.created_by
 FROM identity.sod_rule r
 CROSS JOIN LATERAL (VALUES (r.permission_a, r.permission_b), (r.permission_b, r.permission_a)) AS side(source, other)
-CROSS JOIN LATERAL (SELECT side.other,
-  CASE side.source WHEN 'sales.price.read' THEN 'sales.customer_sales_data.read' ELSE 'sales.customer_sales_data.write' END AS target) s
-WHERE side.source IN ('sales.price.read', 'sales.price.write')
-  AND side.other NOT IN ('sales.customer_sales_data.read', 'sales.customer_sales_data.write')
+JOIN (VALUES ('sales.price.read', 'sales.customer_sales_data.read'), ('sales.price.write', 'sales.customer_sales_data.write')) AS m(source, target)
+  ON m.source = side.source
+WHERE side.other NOT IN ('sales.customer_sales_data.read', 'sales.customer_sales_data.write')
   AND (r.valid_to IS NULL OR r.valid_to > current_date)
 ON CONFLICT DO NOTHING;

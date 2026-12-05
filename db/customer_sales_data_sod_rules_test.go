@@ -14,10 +14,6 @@ import (
 	"github.com/mustie7iy/agentic-erp/internal/platform/reqctx"
 )
 
-// csdSoDMigration is the migration these tests are about (A006; ADR-0067
-// As built, customer sales data under its own permission).
-const csdSoDMigration = "000559_customer_sales_data_sod_rules"
-
 // csdRules are the tenants' segregation-of-duties rules naming a customer
 // sales data permission, each as tenant/pair from..to (days from today),
 // who made it and its description, in order.
@@ -39,7 +35,7 @@ const csdRules = `SELECT coalesce(string_agg(t.n || '/' || r.permission_a || '+'
 func TestCustomerSalesDataSoDRules(t *testing.T) {
 	conn := emptyDatabase(t)
 	ctx := t.Context()
-	migrateBefore(t, conn, csdSoDMigration)
+	migrateBefore(t, conn, "000559_customer_sales_data_sod_rules")
 	tenants, actor := []uuid.UUID{id(), id()}, id()
 	seedPriceRules(t, conn, tenants, actor)
 	if _, err := migrate(ctx, conn, Migrations()); err != nil {
@@ -61,13 +57,13 @@ func TestCustomerSalesDataSoDRules(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer tx.Rollback(ctx)
-	if _, err := tx.Exec(ctx, migrationNamed(t, csdSoDMigration).Up); err != nil {
+	if _, err := tx.Exec(ctx, migrationNamed(t, "000559_customer_sales_data_sod_rules").Up); err != nil {
 		t.Fatalf("the up again: %v", err)
 	}
 	if got := csdRulesOf(t, tx, tenants, actor); got != want {
 		t.Errorf("the rules after a second up: got %q, want %q", got, want)
 	}
-	if _, err := tx.Exec(ctx, migrationNamed(t, csdSoDMigration).Down); err != nil {
+	if _, err := tx.Exec(ctx, migrationNamed(t, "000559_customer_sales_data_sod_rules").Down); err != nil {
 		t.Fatalf("down: %v", err)
 	}
 	const own = "1/payments.run.release+sales.customer_sales_data.read -5..5 actor Own, " +
@@ -150,9 +146,11 @@ func seedPriceRules(t *testing.T, conn *pgx.Conn, tenants []uuid.UUID, actor uui
 func TestCustomerSalesDataBarredAfterTheCopy(t *testing.T) {
 	conn := emptyDatabase(t)
 	ctx := t.Context()
-	migrateBefore(t, conn, csdSoDMigration)
+	migrateBefore(t, conn, "000559_customer_sales_data_sod_rules")
 	tenant, barred, free := id(), id(), id()
-	seedCustomerSalesDataPeople(t, conn, tenant, barred, free)
+	seedPeopleUnderRule(t, conn, tenant, [2]string{"payments.run.release", "sales.price.write"},
+		person{barred, "pricing_and_treasury", []string{"sales.price.write", "sales.customer_sales_data.write", "payments.run.release"}},
+		person{free, "pricing", []string{"sales.price.write", "sales.customer_sales_data.write"}})
 	if err := requireCustomerSalesDataWrite(t, conn, tenant, barred); err != nil {
 		t.Errorf("the barred person's write before the copy: got %v, want it allowed (the gap 000559 closes)", err)
 	}
@@ -201,35 +199,42 @@ func requireCustomerSalesDataWrite(t *testing.T, conn *pgx.Conn, tenant, p uuid.
 	return authz.Require(asPerson(ctx, tx, tenant, p), "sales.customer_sales_data.write")
 }
 
-// seedCustomerSalesDataPeople makes the barred and the free person, each
-// with a role of the same id, and the tenant's rule on the price write and
-// payments.run.release.
-func seedCustomerSalesDataPeople(t *testing.T, conn *pgx.Conn, tenant, barred, free uuid.UUID) {
+// person is a person of a seeded tenant: its id, which its one role
+// shares, the role's code and the permissions the role holds.
+type person struct {
+	id    uuid.UUID
+	code  string
+	holds []string
+}
+
+// seedPeopleUnderRule makes each person, active, with a role of its own
+// holding its permissions since 30 days ago, and the tenant's
+// segregation-of-duties rule on the pair (in canonical order) in force
+// since then.
+func seedPeopleUnderRule(t *testing.T, conn *pgx.Conn, tenant uuid.UUID, rule [2]string, people ...person) {
 	t.Helper()
-	const role = `INSERT INTO identity.role (tenant_id, id, code, name, status, created_by, updated_by) VALUES ($1, $2, $3, $3, 'active', $1, $1)`
-	const person = `INSERT INTO identity.principal (tenant_id, id, kind, external_issuer, external_subject, display_name, status, created_by, updated_by)
-		VALUES ($1, $2, 'human', 'https://idp.example.com', $3, $3, 'active', $1, $1)`
-	for _, s := range []struct {
-		sql  string
-		args []any
-	}{
-		{role, []any{tenant, barred, "pricing_and_treasury"}},
-		{role, []any{tenant, free, "pricing"}},
-		{`INSERT INTO identity.role_permission (tenant_id, id, role_id, permission_code, valid_from, created_by)
-			SELECT $1, gen_random_uuid(), g.role, g.code, current_date - 30, $1
-			FROM (VALUES ($2::uuid, 'sales.price.write'), ($2, 'sales.customer_sales_data.write'), ($2, 'payments.run.release'),
-				($3, 'sales.price.write'), ($3, 'sales.customer_sales_data.write')) AS g(role, code)`, []any{tenant, barred, free}},
-		{person, []any{tenant, barred, "idp|p"}},
-		{person, []any{tenant, free, "idp|q"}},
-		{`INSERT INTO identity.principal_role (tenant_id, id, principal_id, role_id, valid_from, created_by)
-			VALUES ($1, gen_random_uuid(), $2, $2, current_date - 30, $1), ($1, gen_random_uuid(), $3, $3, current_date - 30, $1)`,
-			[]any{tenant, barred, free}},
-		{`INSERT INTO identity.sod_rule (tenant_id, id, permission_a, permission_b, description, valid_from, created_by)
-			VALUES ($1, gen_random_uuid(), 'payments.run.release', 'sales.price.write', 'Prices apart from releases', current_date - 30, $1)`,
-			[]any{tenant}},
-	} {
-		if _, err := conn.Exec(t.Context(), s.sql, s.args...); err != nil {
-			t.Fatalf("%s: %v", s.sql, err)
+	ctx := t.Context()
+	for _, p := range people {
+		for _, s := range []struct {
+			sql  string
+			args []any
+		}{
+			{`INSERT INTO identity.role (tenant_id, id, code, name, status, created_by, updated_by) VALUES ($1, $2, $3, $3, 'active', $1, $1)`,
+				[]any{tenant, p.id, p.code}},
+			{`INSERT INTO identity.role_permission (tenant_id, id, role_id, permission_code, valid_from, created_by)
+				SELECT $1, gen_random_uuid(), $2, code, current_date - 30, $1 FROM unnest($3::text[]) AS code`, []any{tenant, p.id, p.holds}},
+			{`INSERT INTO identity.principal (tenant_id, id, kind, external_issuer, external_subject, display_name, status, created_by, updated_by)
+				VALUES ($1, $2, 'human', 'https://idp.example.com', 'idp|' || $3, $3, 'active', $1, $1)`, []any{tenant, p.id, p.code}},
+			{`INSERT INTO identity.principal_role (tenant_id, id, principal_id, role_id, valid_from, created_by)
+				VALUES ($1, gen_random_uuid(), $2, $2, current_date - 30, $1)`, []any{tenant, p.id}},
+		} {
+			if _, err := conn.Exec(ctx, s.sql, s.args...); err != nil {
+				t.Fatalf("%s: %v", s.sql, err)
+			}
 		}
+	}
+	if _, err := conn.Exec(ctx, `INSERT INTO identity.sod_rule (tenant_id, id, permission_a, permission_b, description, valid_from, created_by)
+		VALUES ($1, gen_random_uuid(), $2, $3, 'Seeded', current_date - 30, $1)`, tenant, rule[0], rule[1]); err != nil {
+		t.Fatalf("rule %v: %v", rule, err)
 	}
 }
