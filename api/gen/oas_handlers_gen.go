@@ -29559,29 +29559,43 @@ func (s *Server) handleCreateOutboundDeliveryRequest(args [0]string, argsEscaped
 // document's e-invoice is that of the customer invoice it posted as (`source_document_id`), and a
 // credit memo request's that of its customer credit memo. The document carries the seller (the
 // company: its name, postal address with its emirate, its FTA registration's TRN and the endpoint
-// `0235:` and the TRN's first ten digits) and the buyer (the customer: its legal address on the
-// invoice date with its emirate, its UAE TRN, scheme `AE_TRN`, and the endpoint from it; a customer
-// whose legal address is outside the UAE is an export (ADR-0061 As built V022): no buyer TRN, the
-// endpoint `0235:9900000099` of a buyer not on Peppol, its address's subdivision required, and the
-// goods' deliver-to address, the customer's, checked by `einvoicing.pint_ae.delivery`), each item as a
-// line of quantity 1 at its net amount with its tax code's category (S, Z, E, O or AE) and rate on the
-// invoice date (its tax date; no rate for E and O, ALIGNED-IBRP-E-05, -O-05), an exempt line with the
-// exemption reason code its tax code's configuration names (`exemption_reason`, IBT-186, one of PINT
-// AE's DL8.46.1-DL8.46.4; IBR-167-AE), the VAT per category (one subtotal per category and rate, E and
-// O without a rate) and the totals, the VAT total in AED as the posting converted it when the document
-// is not in AED, and the transaction type flags BTAE-02 (`transaction_type`): all unset but the last,
-// exports, set for an export (the other special cases are not rendered). A document of exempt and
-// out-of-scope lines only is a commercial invoice 480 or credit note 81 (IBR-151-AE), which names the
-// buyer's legal registration identifier (IBT-047, IBR-136-AE) the ERP does not hold, so it is kept
-// invalid (`einvoicing.pint_ae.not_rendered`, IBT-047). Mandatory terms the ERP does not render yet
-// keep a document invalid, named in its problems (`einvoicing.pint_ae.not_rendered`): each line's VAT
-// and amount in AED on a document not in AED (BTAE-08, BTAE-10). An exempt line without a PINT AE
-// exemption reason code (`einvoicing.pint_ae.exemption_reason`), a type code that does not fit the
-// lines (`einvoicing.pint_ae.type_categories`, IBR-151-AE, IBR-122-AE; a guard of the check, the
-// render choosing the type code from the lines) and a reverse-charge (AE) line, whose type of goods
-// (BTAE-09) and item identifier (IBT-157) the ERP does not hold (`einvoicing.pint_ae.reverse_charge`),
-// keep it invalid too (ADR-0061 As built V029). Before anything is kept the document is checked
-// against the mandatory fields (`problems`): one that fails any is recorded `invalid`, its problems
+// `0235:` and the TRN's first ten digits, and its legal registration as the configuration names it,
+// `companies[].legal_registration`: the identifier IBT-030 with its type, TL, EID, PAS or CD, and a
+// trade licence's authority or a passport's issuing country; without it the document is kept invalid,
+// `einvoicing.pint_ae.seller_legal_registration`, IBR-150-AE; ADR-0061 As built A001) and the buyer
+// (the customer: its legal address on the invoice date with its emirate, its UAE TRN, scheme `AE_TRN`,
+// and the endpoint from it; a customer whose legal address is outside the UAE is an export (ADR-0061
+// As built V022): no buyer TRN, the endpoint `0235:9900000099` of a buyer not on Peppol, its address's
+// subdivision required, and the goods' deliver-to address, the customer's, checked by
+// `einvoicing.pint_ae.delivery`), each item as a line of quantity 1 at its net amount with its tax
+// code's category (S, Z, E, O or AE) and rate on the invoice date (its tax date; no rate for E and O,
+// ALIGNED-IBRP-E-05, -O-05), an exempt line with the exemption reason code its tax code's
+// configuration names (`exemption_reason`, IBT-186, one of PINT AE's DL8.46.1-DL8.46.4; IBR-167-AE),
+// the VAT per category (one subtotal per category and rate, E and O without a rate) and the totals,
+// the VAT total in AED as the posting converted it when the document is not in AED, and the
+// transaction type flags BTAE-02 (`transaction_type`): all unset but the last, exports, set for an
+// export (the other special cases are not rendered). A document of exempt and out-of-scope lines only
+// is a commercial invoice 480 or credit note 81 (IBR-151-AE), which names the buyer's legal
+// registration identifier (IBT-047, IBR-136-AE) the ERP does not hold, so it is kept invalid
+// (`einvoicing.pint_ae.not_rendered`, IBT-047). Mandatory terms the ERP does not hold keep a document
+// invalid, named in its problems: each line's VAT and amount in AED on a document not in AED whose
+// posting's local amounts are not known (BTAE-08, BTAE-10; `einvoicing.pint_ae.line_aed`,
+// `einvoicing.pint_ae.not_rendered` before A001). An exempt line without a PINT AE exemption reason
+// code (`einvoicing.pint_ae.exemption_reason`), a type code that does not fit the lines
+// (`einvoicing.pint_ae.type_categories`, IBR-151-AE, IBR-122-AE; a guard of the check, the render
+// choosing the type code from the lines) and a reverse-charge (AE) line, whose type of goods (BTAE-09)
+// and item identifier (IBT-157) the ERP does not hold (`einvoicing.pint_ae.reverse_charge`), keep it
+// invalid too (ADR-0061 As built V029). The document also carries its unique identifier (BTAE-07, the
+// customer document's id), the main house bank's IBAN its customer pays into (IBT-084), each line's
+// price per base quantity of one with its gross price (IBT-148, IBT-149) and its VAT and amount in AED
+// under `cac:ItemPriceExtension` (BTAE-08, BTAE-10), and, when not in AED, the posting's exchange rate
+// to six decimals (BTAE-04) and the total with VAT in AED (BTAE-20). Before anything is kept the
+// document is checked against the rules of PINT AE Billing 1.0.4 (ADR-0061 As built A001, its
+// rule-by-rule table; `problems`), each failure named by its rule (among them
+// `einvoicing.pint_ae.uuid`, `currency_decimals` for a currency of more than two decimals, `due_date`,
+// `exchange_rate`, `aed_total`, `payment_account` for a company whose main house bank has no IBAN,
+// `price`, `line_aed`, and the seller's TRN of 15 digits starting with 1 and ending with 03 and a
+// standard rate of 5, IBR-132-AE, IBR-190-AE): one that fails any is recorded `invalid`, its problems
 // listed and no XML kept, and may be rendered again once the master data is corrected; one that passes
 // is `valid`, its XML kept write-once in object storage under its SHA-256 (ADR-0016) with the customer
 // document as the legal original, final: a second render answers it unchanged. Each render that
@@ -43786,11 +43800,16 @@ func (s *Server) handleFixSopPlanRequest(args [1]string, argsEscaped bool, w htt
 // with its totals row; and the general ledger, a row per leading ledger line posted in it, with its
 // totals row. Amounts are in AED (the posted entries' own amounts in the company's currency, shared
 // out among a document's lines), with the document's own currency's when it is not in AED; a credit's
-// values are negative. Each line's tax code is its Appendix 3 code (SR, RC, ZR, EX). The writer fails
-// the file, and its Operation, with the problem that stops it: a line whose tax code Appendix 3 does
-// not cover, or without one (`tax.audit_file_tax_code_unmapped`, naming the document and line: no code
-// is guessed); a company not keeping its books in AED, or a document in another currency whose entry
-// lacks its code's tax items (`tax.audit_file_aed_unknown`); a number or code longer than its field
+// values are negative. Each line's tax code is its Appendix 3 code (SR standard-rated at 5%, RC
+// subject to the reverse charge at 5%, ZR zero-rated, EX exempt) or, for a line out of the scope of
+// UAE VAT, OS, the product's own code, which Appendix 3 lets a vendor use when it names the code with
+// its description (ADR-0061 As built A003): OS, out of scope, a supply or purchase outside the scope
+// of VAT, such as goods within or between designated zones, its VAT 0.00. Every line is in its table's
+// totals row, OS lines included. The writer fails the file, and its Operation, with the problem that
+// stops it: a line whose tax code neither Appendix 3 nor OS covers, or without one
+// (`tax.audit_file_tax_code_unmapped`, naming the document and line: no code is guessed); a company
+// not keeping its books in AED, or a document in another currency whose entry lacks its code's tax
+// items (`tax.audit_file_aed_unknown`); a number or code longer than its field
 // (`tax.audit_file_value_too_long`); an amount Decimal[14,2] cannot hold
 // (`tax.audit_file_amount_not_representable`); a requester blocked or deprovisioned since
 // (`identity.principal_blocked`, PO 2026-11-03); its Operation cancelled before the file was written

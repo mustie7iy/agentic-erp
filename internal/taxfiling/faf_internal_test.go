@@ -82,8 +82,9 @@ func rated(direction, kind string, rates ...string) ledger.TaxCode {
 	return c
 }
 
-// TestAppendix3 (pp. 20-25): what each kind of code is in Appendix 3, and
-// that nothing else is guessed.
+// TestAppendix3 (pp. 20-25): what each kind of code is in Appendix 3, an
+// out-of-scope code the product's own OS (p. 20; ADR-0061 As built A003),
+// and that nothing else is guessed.
 func TestAppendix3(t *testing.T) {
 	for name, c := range map[string]struct {
 		code ledger.TaxCode
@@ -103,7 +104,8 @@ func TestAppendix3(t *testing.T) {
 		"an import supply":                     {rated("output", "import", "5"), ""},
 		"a zero-rated purchase":                {rated("input", "zero", "0"), ""},
 		"an exempt purchase":                   {rated("input", "exempt", "0"), ""},
-		"out of scope":                         {rated("output", "out_of_scope", "0"), ""},
+		"an out-of-scope supply":               {rated("output", "out_of_scope", "0"), "OS"},
+		"an out-of-scope purchase":             {rated("input", "out_of_scope"), "OS"},
 		"an adjustment":                        {rated("output", "adjustment", "0"), ""},
 	} {
 		t.Run(name, func(t *testing.T) {

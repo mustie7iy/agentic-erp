@@ -519,6 +519,15 @@ the buyer's address and as the address to deliver to, no order item
 naming one of its own; without it the document says that none is
 configured (product owner 2026-11-04, ADR-0054 As built).
 
+A company's legal registration is its `companies[].legal_registration`
+(`type`: TL a trade licence, EID an Emirates ID, PAS a passport, CD a
+cabinet decision; `identifier`; `authority`, required for a trade
+licence and refused for a passport; `passport_country`, ISO 3166, a
+passport's alone). It is optional, and a change is tier 2: it posts
+nothing. A UAE e-invoice names it as the seller's legal registration
+(PINT AE IBT-030 with BTAE-15 and BTAE-12 or BTAE-18); without it the
+e-invoice is kept invalid naming it (ADR-0061 As built A001).
+
 The document's money amounts are in the company's currency: the
 requisition approval thresholds (`purchasing.requisition_approval[].up_to`,
 in the currency of the requisition's company), the order release

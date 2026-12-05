@@ -42740,8 +42740,11 @@ func (s *CreditMemoRequestReject) SetReason(val string) {
 }
 
 // Why a tax credit note is issued (PINT AE BTAE-03, compulsory on a credit note): required for a
-// customer credit memo and refused for an invoice. The code is rendered as given; PINT AE's code list
-// for it is to confirm with the tax specialist, so it is not checked against one yet.
+// customer credit memo and refused for an invoice. The code is rendered as given and checked against
+// PINT AE Billing 1.0.4's list (IBR-001-AE: `DL8.61.1.A` to `DL8.61.1.E`, the cases of Federal
+// Decree-Law No. 8 of 2017 Art. 61(1), or `VD`, a volume discount, which names no preceding invoice,
+// IBR-055-AE): another code keeps the e-invoice invalid (`einvoicing.pint_ae.credit_reason`; ADR-0061
+// As built A001).
 // Ref: #/components/schemas/CreditNoteReason
 type CreditNoteReason struct {
 	// The reason's code.
