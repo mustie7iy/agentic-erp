@@ -72,6 +72,8 @@ var specCases = []specCase{
 	{"IBR-174-AE", "einvoicing.pint_ae.reverse_charge", func(d *Document) { reverseCharged(d); d.Lines[1].StandardID = "" }},
 	{"IBR-103-AE", "einvoicing.pint_ae.reverse_charge", func(d *Document) { reverseCharged(d); d.Buyer.TRN = "" }},
 	{"ALIGNED-IBRP-AE-01-AE", "einvoicing.pint_ae.vat_breakdown", func(d *Document) { reverseCharged(d); d.Subtotals = d.Subtotals[:1] }},
+	// Both subtotals gone: the lowest category, AE before S, is named, whatever the map's order.
+	{"ALIGNED-IBRP-AE-01-AE", "einvoicing.pint_ae.vat_breakdown", func(d *Document) { reverseCharged(d); d.Subtotals = nil }},
 	{"ALIGNED-IBRP-AE-05-AE", "einvoicing.pint_ae.lines", func(d *Document) { reverseCharged(d); d.Lines[1].Percent = "" }},
 	{"ALIGNED-IBRP-AE-08-AE", "einvoicing.pint_ae.vat_breakdown", func(d *Document) { reverseCharged(d); d.Subtotals[1].Taxable++ }},
 	{"ALIGNED-IBRP-AE-09-AE", "einvoicing.pint_ae.vat_breakdown", func(d *Document) { reverseCharged(d); d.Subtotals[1].Tax++; d.Tax++ }},
