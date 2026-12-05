@@ -19,7 +19,7 @@ import (
 func (l *loader) customerCredit(ctx context.Context) error {
 	for _, c := range l.customerPlan {
 		id, ok := l.refs["KNA1/"+c.kunnr]
-		if !ok { // its supplier was refused, which fails the run
+		if !ok { // held back, or refused (which fails the run)
 			continue
 		}
 		for _, cc := range c.codes {

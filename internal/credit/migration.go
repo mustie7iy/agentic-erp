@@ -2,6 +2,7 @@ package credit
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"time"
 
@@ -35,20 +36,16 @@ func (m Migration) TakeOver(ctx context.Context, legalEntity, customer uuid.UUID
 	if err != nil {
 		return uuid.Nil, err
 	}
-	if err := recordCreate(ctx, set.limit); err != nil {
-		return uuid.Nil, err
-	}
 	c, err := insertChange(ctx, set.tx, set.p, set.limit, set.limit.terms())
 	if err != nil {
-		return uuid.Nil, err
-	}
-	if err := recordChange(ctx, c, set.limit, "credit.credit_limit_change.request"); err != nil {
 		return uuid.Nil, err
 	}
 	if _, err := m.Endpoints.Apply(ctx, c.ID); err != nil {
 		return uuid.Nil, err
 	}
-	return set.limit.ID, nil
+	// The audit records go to the unit of work's buffer, which insertLimit
+	// already found, so they fail only as a programming error would.
+	return set.limit.ID, errors.Join(recordCreate(ctx, set.limit), recordChange(ctx, c, set.limit, "credit.credit_limit_change.request"))
 }
 
 // Limits are the limits of the customers in the company, by customer,
