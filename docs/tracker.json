@@ -8050,9 +8050,16 @@
         "c": []
        },
        {
+        "s": "D",
+        "t": "V550: An analyst asks for the stock of materials by storage location, batch and stock type (unrestricted, quality inspection, blocked), now or as at a key date, and for the stock in transit to a plant apart; values stay per material and plant, and a value asked by storage location, batch or stock type is refused (POST /v1/analytics-queries)",
+        "r": "V550 · analytics/datasets/v1/stock_movement_quantities.yaml storage_location, batch, stock_type · datasets.StockPlace · semantic.yaml stock_quantity_as_at dimensions, stock_in_transit_quantity · analytics movements.go (place), stock.go notHeldBy · extract movements · TestStockPlace, TestSourceReadsMovements (placeAnswers), extract TestMovements, store TestParity, TestStockPlacesBudget · walkthrough steps 125, 166 stock_places, 147 in_transit_to · ADR-0044 (As built V550)",
+        "src": "po:2026-12-02 · adr:ADR-0044",
+        "c": []
+       },
+       {
         "s": "T",
-        "t": "later: inventory metric variants: by storage location, batch and stock type with stock in transit apart, the plant's name and the valuation class as dimensions, stock turnover and range of coverage, drill-through to the valuations and material documents (after 1 December 2026: depth phase, not to be picked up before)",
-        "r": "ADR-0044 As built, inventory metrics, Not built; the stock as at a past day is V549, receipts, issues and consumption by period V552",
+        "t": "later: inventory metric variants: the plant's name and the valuation class as dimensions, stock turnover and range of coverage, drill-through to the valuations and material documents (after 1 December 2026: depth phase, not to be picked up before)",
+        "r": "ADR-0044 As built, inventory metrics, Not built; the stock as at a past day is V549, receipts, issues and consumption by period V552, by storage location, batch and stock type with stock in transit apart V550",
         "src": "po:2026-11-17 · adr:ADR-0044",
         "c": []
        }

@@ -36,3 +36,24 @@ var movementKinds = map[string]string{
 	"301": "transfer", "302": "transfer", "311": "transfer", "312": "transfer", "321": "transfer", "322": "transfer", "343": "transfer",
 	"344": "transfer", "349": "transfer", "350": "transfer", "351": "transfer",
 }
+
+// InTransit is the stock_type of a line in transit in
+// stock_movement_quantities (ADR-0044 As built V550).
+const InTransit = "in_transit"
+
+// StockPlace is where a material document's line holds its quantity in
+// stock_movement_quantities (ADR-0044 As built V550), by one rule on both
+// of the semantic layer's paths: its storage location's code and its
+// stock type (unrestricted, quality_inspection or blocked, S1c3). A line
+// in transit (a stock transport order's, S2h) is stock in transit to its
+// plant, which no storage location holds yet (listStock leaves it out, as
+// SAP keeps it at the plant, from memory): it has no storage location and
+// its stock type is in_transit, so the stock at the locations and the
+// stock in transit add up to the plant's valuated stock without either
+// counting the other.
+func StockPlace(storageLocation, stockType string, inTransit bool) (location, typ string) {
+	if inTransit {
+		return "", InTransit
+	}
+	return storageLocation, stockType
+}

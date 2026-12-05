@@ -54,6 +54,9 @@ type movementQuantity struct {
 	MaterialGroup       string      `parquet:"material_group"`
 	MovementType        string      `parquet:"movement_type"`
 	MovementKind        string      `parquet:"movement_kind"`
+	StorageLocation     string      `parquet:"storage_location"`
+	Batch               string      `parquet:"batch"`
+	StockType           string      `parquet:"stock_type"`
 	PostingDate         int32       `parquet:"posting_date,date"`
 	QuantityMinor       money.Minor `parquet:"quantity_minor"`
 	Unit                string      `parquet:"unit"`
@@ -69,28 +72,35 @@ type movementQuantity struct {
 // named by its number, its default description and its group as they are
 // now, as the stock's (stockSQL). A line's kind is its document's
 // (datasets.MovementKind: whether any of its lines is in transit tells a
-// stock transport order's receipt), a revaluation's its own. A quantity
-// whose millionths do not fit a bigint fails the run rather than be
-// written wrong.
+// stock transport order's receipt), a revaluation's its own. A line's
+// storage location, batch and stock type are its own (datasets.StockPlace
+// takes a line in transit out of its location); a revaluation has none,
+// and no quantity. A quantity whose millionths do not fit a bigint fails
+// the run rather than be written wrong.
 const movementsSQL = `SELECT r.tenant_id, r.id, r.line_no, le.code, pl.code, m.number, m.description, m.material_group, r.movement_type, r.in_transit, r.kind,
-		r.posting_date, r.amount, r.currency, c.exponent, r.quantity, m.base_uom_code
+		r.posting_date, r.amount, r.currency, c.exponent, r.quantity, m.base_uom_code, COALESCE(sl.code, ''),
+		COALESCE(b.number, ''), COALESCE(r.stock_type, ''), r.line_in_transit
 	FROM (
 		SELECT d.tenant_id, d.id, mv.line_no::int AS line_no, d.legal_entity_id, mv.plant_id, mv.material_id, d.movement_type,
 			bool_or(mv.in_transit) OVER (PARTITION BY d.tenant_id, d.id) AS in_transit, NULL AS kind, d.posting_date, mv.amount, d.currency,
-			(mv.quantity * 1000000)::bigint AS quantity
+			(mv.quantity * 1000000)::bigint AS quantity, mv.storage_location_id, mv.batch_id, mv.stock_type, mv.in_transit AS line_in_transit
 		FROM inventory.movement mv JOIN inventory.material_document d ON d.tenant_id = mv.tenant_id AND d.id = mv.material_document_id
 		WHERE d.currency IS NOT NULL
 		UNION ALL
-		SELECT p.tenant_id, p.id, 0, v.legal_entity_id, v.plant_id, v.material_id, '', false, 'price_change', p.posting_date, p.amount, v.currency, NULL
+		SELECT p.tenant_id, p.id, 0, v.legal_entity_id, v.plant_id, v.material_id, '', false, 'price_change', p.posting_date, p.amount, v.currency, NULL,
+			NULL, NULL, NULL, false
 		FROM inventory.price_change p JOIN inventory.valuation v ON v.tenant_id = p.tenant_id AND v.id = p.valuation_id
 		WHERE p.journal_entry_id IS NOT NULL
 		UNION ALL
-		SELECT d.tenant_id, d.id, 0, v.legal_entity_id, v.plant_id, v.material_id, '', false, 'invoice_difference', d.posting_date, d.amount, v.currency, NULL
+		SELECT d.tenant_id, d.id, 0, v.legal_entity_id, v.plant_id, v.material_id, '', false, 'invoice_difference', d.posting_date, d.amount, v.currency, NULL,
+			NULL, NULL, NULL, false
 		FROM inventory.invoice_difference d JOIN inventory.valuation v ON v.tenant_id = d.tenant_id AND v.id = d.valuation_id) r
 	JOIN tenancy.legal_entity le ON le.tenant_id = r.tenant_id AND le.id = r.legal_entity_id
 	JOIN tenancy.org_unit pl ON pl.tenant_id = r.tenant_id AND pl.id = r.plant_id
 	JOIN materials.material m ON m.tenant_id = r.tenant_id AND m.id = r.material_id
 	JOIN ref.currency c ON c.code = r.currency
+	LEFT JOIN tenancy.org_unit sl ON sl.tenant_id = r.tenant_id AND sl.id = r.storage_location_id
+	LEFT JOIN inventory.batch b ON b.tenant_id = r.tenant_id AND b.id = r.batch_id
 	ORDER BY r.posting_date, r.id, r.line_no`
 
 // movements reads the lines and revaluations once into both datasets.
@@ -101,12 +111,14 @@ func (r *run) movements(ctx context.Context, tx pgx.Tx) error {
 	var quantity *int64
 	var unit string
 	var kind *string
-	var inTransit bool
+	var location, batch, stockType string
+	var inTransit, lineInTransit bool
 	var posted time.Time
 	var exponent int16
 	rows, _ := tx.Query(ctx, movementsSQL)
 	_, err := pgx.ForEachRow(rows, []any{&v.TenantID, &v.DocumentID, &v.LineNo, &v.Company, &v.Plant, &v.Material, &v.MaterialDescription, &v.MaterialGroup,
-		&v.MovementType, &inTransit, &kind, &posted, &v.AmountMinor, &v.Currency, &exponent, &quantity, &unit}, func() error {
+		&v.MovementType, &inTransit, &kind, &posted, &v.AmountMinor, &v.Currency, &exponent, &quantity, &unit, &location, &batch, &stockType,
+		&lineInTransit}, func() error {
 		v.PostingDate, v.Exponent = days(posted), int32(exponent)
 		v.MovementKind = datasets.MovementKind(v.MovementType, inTransit)
 		if kind != nil {
@@ -116,9 +128,10 @@ func (r *run) movements(ctx context.Context, tx pgx.Tx) error {
 		if err := values.add(month, v); err != nil || quantity == nil {
 			return err
 		}
+		place, typ := datasets.StockPlace(location, stockType, lineInTransit)
 		return quantities.add(month, movementQuantity{TenantID: v.TenantID, DocumentID: v.DocumentID, LineNo: v.LineNo, Company: v.Company, Plant: v.Plant,
 			Material: v.Material, MaterialDescription: v.MaterialDescription, MaterialGroup: v.MaterialGroup, MovementType: v.MovementType,
-			MovementKind: v.MovementKind, PostingDate: v.PostingDate,
+			MovementKind: v.MovementKind, StorageLocation: place, Batch: batch, StockType: typ, PostingDate: v.PostingDate,
 			QuantityMinor: money.Minor(*quantity), Unit: unit, Exponent: datasets.QuantityExponent})
 	})
 	if err = valuesDone(err); err != nil {

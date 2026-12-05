@@ -27,6 +27,14 @@ columns:
   # (ADR-0044 As built V552). A reversal is of its original's kind.
   - {name: movement_type, type: string, role: dimension}
   - {name: movement_kind, type: string, role: dimension}
+  # Where the line holds its quantity (datasets.StockPlace; ADR-0044 As
+  # built V550): its storage location's code, empty for a line in transit;
+  # its batch's number, empty for a material not managed in batches; its
+  # stock type, unrestricted, quality_inspection or blocked (S1c3), or
+  # in_transit for a line in transit, which no location holds yet.
+  - {name: storage_location, type: string, role: dimension}
+  - {name: batch, type: string, role: dimension}
+  - {name: stock_type, type: string, role: dimension}
   - {name: posting_date, type: date, role: date}
   - {name: quantity_minor, type: int64, role: amount}
   # The material's base unit of measure (ref.unit_of_measure).

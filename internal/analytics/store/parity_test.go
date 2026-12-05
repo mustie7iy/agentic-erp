@@ -195,6 +195,7 @@ func setupParity(t *testing.T) parity {
 	p.spend(t)
 	p.plans(t)
 	p.stock(t)
+	p.places(t)
 	p.Statement(t, p.DE, fixture.StatementLine{ValueDate: "2026-03-31", Amount: 50000}, fixture.StatementLine{ValueDate: "2026-04-02", Amount: -1500, Rule: "NCHG"},
 		fixture.StatementLine{ValueDate: "2026-07-15", Amount: -20000})
 	p.Statement(t, p.US, fixture.StatementLine{ValueDate: "2026-02-10", Amount: 10000}, fixture.StatementLine{ValueDate: "2026-08-20", Amount: -4500})
@@ -322,6 +323,35 @@ func (p parity) stock(t *testing.T) {
 	if revaluations != 2 {
 		t.Fatalf("revaluations written: got %d, want 2", revaluations)
 	}
+}
+
+// places moves the stock within its plants (V550), written as documents
+// alone, each netting to nothing in its plant: on 10 March one of each
+// material into quality inspection (322) at its store, the steel's of
+// batch S1; on 20 March one bracket and one bolt into transit to their
+// own plants (351), worth 0.50 and 1.00.
+func (p parity) places(t *testing.T) {
+	t.Helper()
+	pgtest.Unguarded(t, `WITH v AS (
+			SELECT v.tenant_id, v.id, v.legal_entity_id, v.material_id, v.plant_id, s.storage_location_id, v.currency, m.base_uom_code, m.description
+			FROM inventory.valuation v JOIN inventory.stock s ON s.tenant_id = v.tenant_id AND s.material_id = v.material_id AND s.plant_id = v.plant_id
+			JOIN materials.material m ON m.tenant_id = v.tenant_id AND m.id = v.material_id
+			WHERE v.tenant_id = $1),
+		b AS (INSERT INTO inventory.batch (tenant_id, id, material_id, number, manufacture_date, created_by)
+			SELECT tenant_id, md5(id::text || 'S1')::uuid, material_id, 'S1', '2026-01-01', $2 FROM v WHERE description = 'Steel'),
+		k AS (SELECT v.*, k.type, k.day, md5(v.id::text || k.type)::uuid AS doc
+			FROM v CROSS JOIN (VALUES ('322', DATE '2026-03-10'), ('351', DATE '2026-03-20')) k(type, day)
+			WHERE k.type = '322' OR v.description <> 'Steel'),
+		d AS (INSERT INTO inventory.material_document (tenant_id, id, legal_entity_id, fiscal_year, number, movement_type, posting_date, currency,
+				reference, created_by)
+			SELECT tenant_id, doc, legal_entity_id, 2026, left(doc::text, 8), type, day, currency, CASE type WHEN '351' THEN 'TO1' END, $2 FROM k)
+		INSERT INTO inventory.movement (tenant_id, material_document_id, line_no, item_no, material_id, plant_id, storage_location_id, quantity,
+			entry_quantity, entry_uom_code, amount, batch_id, stock_type, in_transit)
+		SELECT k.tenant_id, k.doc, l.no, 1, k.material_id, k.plant_id, k.storage_location_id, l.sign, 1, k.base_uom_code,
+			CASE k.type WHEN '351' THEN l.sign * CASE k.description WHEN 'Bolt' THEN 100 ELSE 50 END ELSE 0 END,
+			CASE k.description WHEN 'Steel' THEN md5(k.id::text || 'S1')::uuid END,
+			CASE WHEN k.type = '322' AND l.no = 2 THEN 'quality_inspection' ELSE 'unrestricted' END, k.type = '351' AND l.no = 2
+		FROM k CROSS JOIN (VALUES (1, -1), (2, 1)) l(no, sign)`, p.Tenant.ID, p.Tenant.Human.ID)
 }
 
 // sales writes the customer's sales documents in both companies (T91a):
@@ -503,6 +533,8 @@ func TestParity(t *testing.T) {
 			switch {
 			case met.Name == "cost_center_actual_amount" || met.Name == "profit_center_actual_amount":
 				want = 1
+			case met.Name == "stock_in_transit_quantity": // a bracket and a bolt
+				by, want = []string{"company", "unit"}, 2
 			case met.Type == analytics.Quantity:
 				by, want = []string{"company", "unit"}, 3
 			}
@@ -544,6 +576,35 @@ func TestParity(t *testing.T) {
 			}
 			if got := fmt.Sprint(res.Rows); got != "[["+want+"]]" {
 				t.Errorf("%s of 2000: got %s, want [[%s]]", metric, got, want)
+			}
+		}
+		// Where 2000's stock is held (V550): the bracket's 4 less the one in
+		// quality inspection and the one in transit, at no location; the
+		// steel's, of batch S1 the one in quality inspection, which its
+		// unrestricted stock gave.
+		for name, c := range map[string]struct {
+			q    analytics.Query
+			want string
+		}{
+			"by where it is held": {analytics.Query{Measures: []string{"stock_quantity_as_at"},
+				By: []string{"material_description", "storage_location", "batch", "stock_type"}},
+				"[[Bracket   in_transit 1.000000] [Bracket P1S  quality_inspection 1.000000] [Bracket P1S  unrestricted 2.000000] " +
+					"[Steel P1S  unrestricted 1.234567] [Steel P1S S1 quality_inspection 1.000000] [Steel P1S S1 unrestricted -1.000000]]"},
+			// The opening stock is entered on the run's day: as at 15 March
+			// the bracket's issue of 2 March and the move into inspection.
+			"as at 15 March, before the transit": {analytics.Query{Measures: []string{"stock_quantity_as_at"}, By: []string{"material_description", "stock_type"},
+				Where: []analytics.Filter{{Dim: "material_description", Op: "in", Values: []string{"Bracket"}}}, KeyDate: "2026-03-15"},
+				"[[Bracket quality_inspection 1.000000] [Bracket unrestricted -2.000000]]"},
+			"in transit": {analytics.Query{Measures: []string{"stock_in_transit_quantity"}, By: []string{"plant", "material_description"}},
+				"[[P1 Bracket 1.000000]]"},
+		} {
+			res, err := analytics.Execute(m, dbFacts, analytics.Principal{Companies: []string{"2000"}}, c.q)
+			if err != nil {
+				t.Errorf("%s of 2000: got %v, want an answer", name, err)
+				continue
+			}
+			if got := fmt.Sprint(res.Rows); got != c.want {
+				t.Errorf("%s of 2000: got %s, want %s", name, got, c.want)
 			}
 		}
 		// The Dubai sale's revenue under its emirate, the other sales under

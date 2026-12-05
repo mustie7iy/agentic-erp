@@ -63,6 +63,9 @@ dimensions:
   - {name: unit, label: Unit, description: "The unit of measure a quantity is in, its material's base unit: quantities in two units are never added together"}
   - {name: movement_type, label: Movement type, description: "The material document's movement type (SAP's BWART), e.g. 101 a purchase order's goods receipt, 201 an issue to a cost center; empty for a revaluation"}
   - {name: movement_kind, label: Movement kind, description: "What the goods movement is: purchase_receipt, other_receipt, initial_entry, customer_return, sales_issue, consumption, scrapping, transfer, count_difference, other, or a revaluation's price_change or invoice_difference; a reversal is of its original's kind"}
+  - {name: storage_location, label: Storage location, description: "The storage location by its code, unique within its plant: two plants' locations of one code are added together unless broken down by plant too; empty for stock in transit, which no location holds yet"}
+  - {name: batch, label: Batch, description: "The batch by its number, unique for its material: two materials' batches of one number are added together unless broken down by material too; empty for a material not managed in batches"}
+  - {name: stock_type, label: Stock type, description: "unrestricted (available to orders and deliveries), quality_inspection, blocked, or in_transit (stock in transit to the plant by a stock transport order, at no storage location)"}
   - {name: value_date, label: Value date, description: "The day a bank statement line's money moved on the account"}
   - {name: house_bank, label: House bank, description: "The company's house bank by its code, never its account"}
   - {name: match, label: Classified by, description: "What classified a bank statement line: payment, posting_rule, incoming, excluded, or unmatched (no decided match yet, its direction's default item)"}
@@ -514,13 +517,24 @@ metrics:
 
   - name: stock_quantity_as_at
     label: Stock quantity as at
-    description: "Quantity of the valuated stock of materials as at the end of the query's key date (key_date), by plant, in each material's base unit, stock in transit to a plant included: what the material documents posted on or before that day moved; without a key date, everything posted, today's stock_quantity. Quantities in different units are never added together; break down by unit or material. Not broken down or filtered by date: name the day as key_date."
-    synonyms: [stock on hand at, stock level at, closing stock quantity, historical stock quantity]
+    description: "Quantity of the valuated stock of materials as at the end of the query's key date (key_date), by plant, in each material's base unit, stock in transit to a plant included: what the material documents posted on or before that day moved; without a key date, everything posted, today's stock_quantity. By storage location, batch and stock type (unrestricted, quality_inspection, blocked) as the stock overview shows them, and stock in transit apart (stock type in_transit, at no storage location). Quantities in different units are never added together; break down by unit or material. Not broken down or filtered by date: name the day as key_date."
+    synonyms: [stock on hand at, stock level at, closing stock quantity, historical stock quantity, stock by storage location, stock by batch, stock by stock type, stock overview]
     type: quantity
     source: stock_movement_quantities
     aggregate: sum
     sign: 1
-    dimensions: [company, unit, plant, material, material_description, material_group]
+    dimensions: [company, unit, plant, material, material_description, material_group, storage_location, batch, stock_type]
+
+  - name: stock_in_transit_quantity
+    label: Stock in transit
+    description: "Quantity of the stock in transit to a plant by stock transport orders as at the end of the query's key date (key_date), by the receiving plant, in each material's base unit: issued by the supplying plant (351) and not yet received (101), in the receiving plant's valuation and in no storage location's stock; without a key date, what is in transit now. Quantities in different units are never added together; break down by unit or material. Not broken down or filtered by date: name the day as key_date."
+    synonyms: [stock in transit, in transit, goods in transit, stock in transfer]
+    type: quantity
+    source: stock_movement_quantities
+    aggregate: sum
+    sign: 1
+    filter: {stock_type: [in_transit]}
+    dimensions: [company, unit, plant, material, material_description, material_group, batch]
 
   - name: goods_receipt_value
     label: Goods receipt value

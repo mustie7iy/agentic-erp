@@ -4747,6 +4747,10 @@ and, for the values, `inventory.valuation.read`. V552 adds to both
 `movement_type`, the document's (empty for a revaluation), and
 `movement_kind`, the kind `datasets.MovementKind` gives it (a
 revaluation's `price_change` or `invoice_difference`); no migration.
+V550 adds to `stock_movement_quantities` where each line holds its
+quantity: `storage_location`, its location's code, `batch`, its batch's
+number, and `stock_type`, the line's (S1c3), or `in_transit` at no
+location for a line in transit (ADR-0044 As built V550); no migration.
 
 T91c copies what is open of the sales orders into the analytical store
 (ADR-0044 As built, open orders), storing nothing in PostgreSQL: dataset

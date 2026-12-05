@@ -24,6 +24,9 @@ type movementRow struct {
 	MaterialGroup       string `parquet:"material_group"`
 	MovementType        string `parquet:"movement_type"`
 	MovementKind        string `parquet:"movement_kind"`
+	StorageLocation     string `parquet:"storage_location,optional"`
+	Batch               string `parquet:"batch,optional"`
+	StockType           string `parquet:"stock_type,optional"`
 	PostingDate         int32  `parquet:"posting_date,date"`
 	AmountMinor         *int64 `parquet:"amount_minor,optional"`
 	QuantityMinor       *int64 `parquet:"quantity_minor,optional"`
@@ -49,6 +52,17 @@ func (e env) movements(t *testing.T, key, dataset string) []string {
 	return out
 }
 
+// places renders a run's stock_movement_quantities as "line type
+// storage location/batch/stock type quantity", in file order (V550).
+func (e env) places(t *testing.T, key string) []string {
+	t.Helper()
+	var out []string
+	for _, r := range read[movementRow](t, e, e.manifest(t, key), "stock_movement_quantities") {
+		out = append(out, fmt.Sprintf("%d %s %s/%s/%s %d", r.LineNo, r.MovementType, r.StorageLocation, r.Batch, r.StockType, *r.QuantityMinor))
+	}
+	return out
+}
+
 // TestMovements: every line of a material document that moved value on a
 // valuation is extracted into stock_movement_values, its value in the
 // company's currency, and stock_movement_quantities, its quantity in
@@ -57,9 +71,11 @@ func (e env) movements(t *testing.T, key, dataset string) []string {
 // stock transport order's receipt, its line out of transit and its line
 // into the location, a transfer; each named by company, plant
 // code, material number, description and group, its movement type and
-// kind (a revaluation's own), dated its posting date. A document posted
-// before materials were valued is in neither (ADR-0044 As built V549,
-// V552).
+// kind (a revaluation's own), dated its posting date, a quantity also by
+// its storage location, batch and stock type, a line in transit at no
+// location and of stock type in_transit. A document posted before
+// materials were valued is in neither (ADR-0044 As built V549, V552,
+// V550).
 func TestMovements(t *testing.T) {
 	pool := pgtest.Pool(t)
 	srv := blobstoretest.New(t)
@@ -101,9 +117,20 @@ func TestMovements(t *testing.T) {
 		SELECT d.tenant_id, d.id, l.no, 1, s.material_id, s.plant_id, s.storage_location_id, l.qty, 2, 'EA', l.qty * 100, l.transit
 		FROM d, inventory.stock s, (VALUES (1, -2, true), (2, 2, false)) l(no, qty, transit) WHERE s.tenant_id = $1 AND s.plant_id = $4`,
 		e.Tenant.ID, e.US, e.Tenant.Human.ID, us)
+	// A bolt of lot L1 moved into quality inspection (322), written as a
+	// document alone, its batch with it (V550).
+	pgtest.Unguarded(t, `WITH b AS (INSERT INTO inventory.batch (tenant_id, id, material_id, number, manufacture_date, created_by)
+			SELECT s.tenant_id, gen_random_uuid(), s.material_id, 'L1', '2026-01-01', $3 FROM inventory.stock s WHERE s.tenant_id = $1 AND s.plant_id = $4
+			RETURNING tenant_id, id, material_id),
+		d AS (INSERT INTO inventory.material_document (tenant_id, id, legal_entity_id, fiscal_year, number, movement_type, posting_date,
+			currency, created_by) VALUES ($1, gen_random_uuid(), $2, 2026, 'QI-1', '322', '2026-01-07', 'USD', $3) RETURNING tenant_id, id)
+		INSERT INTO inventory.movement (tenant_id, material_document_id, line_no, item_no, material_id, plant_id, storage_location_id, quantity,
+			entry_quantity, entry_uom_code, amount, batch_id, stock_type)
+		SELECT d.tenant_id, d.id, l.no, 1, b.material_id, $4, $5, l.qty, 1, 'EA', 0, b.id, l.type
+		FROM d, b, (VALUES (1, -1, 'unrestricted'), (2, 1, 'quality_inspection')) l(no, qty, type)`, e.Tenant.ID, e.US, e.Tenant.Human.ID, us, usStore)
 	var de1, us1 string
 	pgtest.Scan(t, `SELECT max(posting_date::text) FILTER (WHERE legal_entity_id = $2), max(posting_date::text) FILTER (WHERE legal_entity_id = $3)
-		FROM inventory.material_document WHERE tenant_id = $1 AND number <> 'STO-1'`, []any{e.Tenant.ID, e.DE, e.US}, &de1, &us1)
+		FROM inventory.material_document WHERE tenant_id = $1 AND number NOT IN ('STO-1', 'QI-1')`, []any{e.Tenant.ID, e.DE, e.US}, &de1, &us1)
 	res := e.run(t)
 	// row is a fact as e.movements writes it: line, company, plant,
 	// material, description, group, movement type, kind, posting date,
@@ -123,6 +150,8 @@ func TestMovements(t *testing.T) {
 		steelRow("0", "", "invoice_difference", "2026-01-05", "7", "EUR", "2"),
 		boltRow("1", "101", "transfer", "2026-01-06", "-200", "USD", "2"),
 		boltRow("2", "101", "transfer", "2026-01-06", "200", "USD", "2"),
+		boltRow("1", "322", "transfer", "2026-01-07", "0", "USD", "2"),
+		boltRow("2", "322", "transfer", "2026-01-07", "0", "USD", "2"),
 		boltRow("1", "561", "initial_entry", us1, "300", "USD", "2"),
 	}
 	quantities := []string{
@@ -130,11 +159,18 @@ func TestMovements(t *testing.T) {
 		boltRow("1", "561", "initial_entry", us1, "3000000", "EA", "6"),
 		boltRow("1", "101", "transfer", "2026-01-06", "-2000000", "EA", "6"),
 		boltRow("2", "101", "transfer", "2026-01-06", "2000000", "EA", "6"),
+		boltRow("1", "322", "transfer", "2026-01-07", "-1000000", "EA", "6"),
+		boltRow("2", "322", "transfer", "2026-01-07", "1000000", "EA", "6"),
 	}
 	if got := e.movements(t, res.ManifestKey, "stock_movement_values"); !sameSet(got, values) {
 		t.Errorf("movement values:\n got %q\nwant %q", got, values)
 	}
 	if got := e.movements(t, res.ManifestKey, "stock_movement_quantities"); !sameSet(got, quantities) {
 		t.Errorf("movement quantities:\n got %q\nwant %q", got, quantities)
+	}
+	places := []string{"1 561 P1S//unrestricted 1234567", "1 561 P1S//unrestricted 3000000", "1 101 //in_transit -2000000", "2 101 P1S//unrestricted 2000000",
+		"1 322 P1S/L1/unrestricted -1000000", "2 322 P1S/L1/quality_inspection 1000000"}
+	if got := e.places(t, res.ManifestKey); !sameSet(got, places) {
+		t.Errorf("where the quantities are held:\n got %q\nwant %q", got, places)
 	}
 }

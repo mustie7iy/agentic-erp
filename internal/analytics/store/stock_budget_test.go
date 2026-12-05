@@ -108,3 +108,28 @@ func TestGoodsMovementsBudget(t *testing.T) {
 		t.Fatalf("totals: got %s, want 100,020 EA received, 50,000 issued and consumed", got)
 	}
 }
+
+// TestStockPlacesBudget measures POST /v1/analytics-queries for the stock
+// by storage location, batch and stock type and the stock in transit
+// (V550, ADR-0044 As built V550) against the same budget over the same
+// 100,000 material documents: by material, storage location and stock
+// type now, by storage location, batch and stock type as at a day, and
+// what is in transit to the plant (none: the documents move none).
+func TestStockPlacesBudget(t *testing.T) {
+	nfr.Measure(t)
+	p := stockVolume(t)
+	quantity := `"measures": ["stock_quantity_as_at"], "companies": ["2000"]`
+	p.measure(t, "stock by storage location, batch and stock type over 100,000 material documents", map[string]int{
+		`{` + quantity + `, "by": ["material", "storage_location", "stock_type"]}`:                        20,
+		`{` + quantity + `, "by": ["storage_location", "batch", "stock_type"], "key_date": "2025-06-30"}`: 1,
+		`{"measures": ["stock_in_transit_quantity"], "companies": ["2000"], "by": ["plant", "material"]}`: 0,
+	})
+	// Every document's line at the plant's one location, unrestricted:
+	// 50,000 receipts of 2, 50,000 issues of 1 and each material's
+	// opening 1.
+	c := apitest.Client{T: t, API: apitest.NewWith(t, func(c *app.Config) { c.Analytics = direct{p.r} }), Tenant: p.Tenant, As: p.Tenant.Human}
+	total, _ := c.Must(200, "POST", "/v1/analytics-queries", `{`+quantity+`, "by": ["storage_location", "stock_type"]}`, "")
+	if got := fmt.Sprint(total["rows"]); got != "[[map[value:P1S] map[value:unrestricted] map[unit:EA value:50020.000000]]]" {
+		t.Fatalf("totals: got %s, want 50,020 EA unrestricted at P1S", got)
+	}
+}

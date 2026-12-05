@@ -9,7 +9,8 @@ compaction, erasure, rebuild, the sweep, the replica wait, freshness
 metrics, the query endpoint; 2026-11-01: the image's runtime base on
 Debian 13; 2026-11-12, T91a: the sales lines and the sales metrics;
 T91b: the spend lines and the spend metrics; 2026-11-27: the stock and
-the inventory metrics; 2026-12-03, V549: the stock as at a key date; V552: receipts, issues and consumption by period)
+the inventory metrics; 2026-12-03, V549: the stock as at a key date; V552: receipts, issues and consumption by period;
+2026-12-05, V550: the stock by storage location, batch and stock type)
 
 ## Context
 The semantic layer (`internal/analytics`, `semantic.yaml`) answers every
@@ -1664,7 +1665,8 @@ parity-tested; the everyday words `stock` and `inventory` mean
   (S2h's `transit_stock`) is in both, as the receiving plant values it.
   `GET /v1/stock` lists the storage locations' unrestricted stock without
   it, so the two agree for a plant with nothing in transit; a breakdown by
-  storage location, batch or stock type is not built.
+  storage location, batch or stock type is not built here (V550 built it
+  on the movements, `stock_quantity_as_at`).
 - *A fact holds one measure.* The engine sums one amount per fact table, so
   the quantity is a dataset of its own beside the value, read from the same
   rows in one statement by the run (`extract.stock`) and from the same list
@@ -1943,8 +1945,8 @@ additive; the agent's `run_query` too, `reads_movements` in
   against 3 s over four runs, 2026-12-03; the fixture analyzes the tables
   after its bulk load, as autovacuum would, or the extract is planned for
   empty tables and runs past the statement timeout).
-- *Not built* (beyond V549): the stock as at a day by storage location,
-  batch or stock type; a valuation at a past price.
+- *Not built* (beyond V549): a valuation at a past price (the stock as at
+  a day by storage location, batch or stock type is V550's).
 - *Walkthrough.* Step 125's `stock_analytics` asks the plant's
   `stock_quantity_as_at` and `stock_value_as_at` by material as at today
   and finds them equal to its valuations, as at the day before the story's
@@ -2018,6 +2020,70 @@ permission or migration.
   cost center and its reversal of each material in the next month, written
   as documents alone; receipts in "not vacuous"),
   `TestGoodsMovementsBudget`.
+
+**The stock by storage location, batch and stock type, transit apart
+(V550, the product owner's good-to-have list, 2026-12-02; decided by
+default).** Dataset `stock_movement_quantities` gains `storage_location`,
+`batch` and `stock_type` within v1, as V552's columns were added, on both
+paths, parity-tested; `stock_quantity_as_at` breaks down and filters by
+them, and `stock_in_transit_quantity` is the stock in transit apart. No
+new API, permission or migration.
+- *Where a line holds its quantity is the line's.* Its storage location's
+  code, its batch's number and its stock type (S1c3), as
+  `GET /v1/material-documents` lists them and `inventory.movement` holds
+  them, by one rule on both paths (`datasets.StockPlace`). Every line
+  carries all three: a storage location is required on every line since
+  S1c; a material is managed in batches from its creation or never
+  (`material_fixed`, 000428), so every line of a batch-managed material
+  names its batch, a line in transit too since S2f4 (000545); and the
+  lines written before S1c3 took `unrestricted` (000513), which they were.
+  So `key_date` works with every one of them, and no combination of a
+  quantity with them is refused.
+- *Stock in transit at no location.* A line in transit (a stock transport
+  order's, S2h) is in the receiving plant's valuation and in no storage
+  location's stock (`listStock` leaves it out; SAP keeps it at plant
+  level, from memory): its row has no storage location and the stock type
+  `in_transit`. The locations' stock and the stock in transit add up to
+  the plant's valuated stock, neither counting the other.
+  `stock_in_transit_quantity` is that type alone, by the receiving plant,
+  material and batch, at a key date or now.
+- *A value is kept per material and plant, so none is invented below it.*
+  The valuation (SAP MBEW) is per material and plant; split valuation
+  (BWTAR), which would value batches apart, is not built (ADR-0082, Not
+  built). A value metric broken down or filtered by storage location,
+  batch or stock type is 422 `analytics.invalid_query` saying so
+  (`notHeldBy`), and so is `stock_quantity`, read from the valuations,
+  pointing at `stock_quantity_as_at` (without a key date, the stock now).
+  The value of the stock in transit is not built: a moving price is the
+  valuation's, and a part of it is not kept for the stock in transit.
+- *Valuated stock, as the overview counts it.* A document posted before
+  materials were valued is in no valuation and in no row (V549); its lines
+  add up to nothing at every location, batch and stock type (no stock goes
+  below zero at any of them, and a material is valued only when its stock
+  in the plant is zero), so the figures by location equal `listStock`'s
+  and `listBatchStock`'s.
+- *Codes.* A storage location's code is unique within its plant
+  (`storage_location_code_once`), a batch's number within its material
+  (`batch_number_once`): the dimensions' descriptions say what a breakdown
+  without the plant or material adds together.
+- *Scale.* `TestStockPlacesBudget`: median 0.06 s, p95 0.12 s against 3 s
+  at scale 1 (2026-12-05).
+- *Walkthrough.* Steps 125 and 166 (`stock_places`): the plant's stock by
+  material, storage location and stock type equals `listStock`'s
+  unrestricted, quality inspection and blocked stock, by batch
+  `listBatchStock`'s, and the stock in transit to the plant its stock
+  transport orders' open transit; step 147 (`in_transit_to`) finds the
+  washers in transit to Montreal, 200 after the goods issue and 0 after
+  the receipt, the order's own.
+- *Evidence.* datasets `TestStockPlace`; analytics
+  `TestSourceReadsMovements` (its `placeAnswers`: by location, batch and
+  type now and as at a day, in transit, the values refused); extract
+  `TestMovements` (a line in transit, a batch in quality inspection),
+  `TestColumnsAreTheContract`; store `TestParity` (every query of
+  `stock_quantity_as_at` and `stock_in_transit_quantity` by each
+  dimension and as at three days over a move into inspection, a batch and
+  transit in both companies; figures in "not vacuous"),
+  `TestStockPlacesBudget`.
 
 **Steps.** T55a this ADR and the dataset contract; T55b the snapshot
 migration, extractor and Parquet writer for journal lines; T55c the other

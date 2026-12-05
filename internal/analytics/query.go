@@ -165,12 +165,12 @@ func validateQuery(m *Model, q Query) error {
 	}
 	for _, d := range q.By {
 		if !allowed[d] {
-			return fmt.Errorf("dimension %q is not available for %s", d, strings.Join(q.Measures, ", "))
+			return fmt.Errorf("dimension %q is not available for %s%s", d, strings.Join(q.Measures, ", "), notHeldBy(d))
 		}
 	}
 	for _, fl := range q.Where {
 		if !allowed[fl.Dim] {
-			return fmt.Errorf("cannot filter %s by %q", strings.Join(q.Measures, ", "), fl.Dim)
+			return fmt.Errorf("cannot filter %s by %q%s", strings.Join(q.Measures, ", "), fl.Dim, notHeldBy(fl.Dim))
 		}
 		if err := fl.validate(); err != nil {
 			return err

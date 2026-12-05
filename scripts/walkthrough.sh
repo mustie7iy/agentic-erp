@@ -15162,7 +15162,7 @@ step_valuation() {
 # plant's stock from the semantic layer, which Ines compares with the
 # valuations (stock_analytics).
 step_goods_movements() {
-  heading "Step 125 — Goods movements: an initial entry by the box and a receipt at a price, an issue to a cost center posted to consumption, a transfer between storage locations and its reversal, each a numbered material document; an issue beyond the stock refused; the stock now and as at the day before; a scrapping's reasons configured and required, two brackets scrapped as damaged and the scrapping reversed with its reason and a reason of its own; brackets moved to quality inspection, some of them blocked and the block reversed, the rest released, the valuation unchanged and nothing posted; a standard price changed, the stock revalued; the plant's stock from the semantic layer, equal to the valuations both ways, and as at today from the movements, none as at the day before and a day to come refused (V549); this month's receipts, issues and consumption, the material documents' own (V552)"
+  heading "Step 125 — Goods movements: an initial entry by the box and a receipt at a price, an issue to a cost center posted to consumption, a transfer between storage locations and its reversal, each a numbered material document; an issue beyond the stock refused; the stock now and as at the day before; a scrapping's reasons configured and required, two brackets scrapped as damaged and the scrapping reversed with its reason and a reason of its own; brackets moved to quality inspection, some of them blocked and the block reversed, the rest released, the valuation unchanged and nothing posted; a standard price changed, the stock revalued; the plant's stock from the semantic layer, equal to the valuations both ways, and as at today from the movements, none as at the day before and a day to come refused (V549); this month's receipts, issues and consumption, the material documents' own (V552); the stock by storage location, stock type and batch, the stock overview's, and in transit apart (V550)"
   local cc doc transfer yesterday
   [ -n "$BOLT" ] || fail "step 124's valuations are not there"
   accounts
@@ -15387,6 +15387,7 @@ stock_analytics() {
   say "They agree, row for row: $(field '.rows | length') materials, each in its own unit, never added across units."
   stock_as_at "$plant" "$want"
   stock_flows "$plant_id" "$plant"
+  stock_places "$plant_id" "$plant"
   as rita
   say "Rita holds the forecast's read and the query permission, and reads no material or valuation: the stock metrics"
   say "give her no row, refused as the lists themselves would be."
@@ -15452,6 +15453,52 @@ stock_flows() {
   got=$(field '[.rows[0][] | (.value // "0") | sub("[.]"; "") | tonumber] | map(tostring) | join(" ")')
   expect "$plant's receipts, issues and consumption of $month in minor units, the material documents' own" "$got" "$want"
   [ "$want" != "0 0 0" ] || fail "no receipt, issue or consumption in $plant this month: step 125's documents are not there"
+}
+
+# stock_places PLANT_ID PLANT (V550; ADR-0044 As built V550): Ines asks for
+# the plant's stock now by storage location and stock type,
+# stock_quantity_as_at by material, storage location and stock type, and
+# finds it the stock overview's (listStock): each location's unrestricted,
+# quality inspection and blocked stock; then by batch, the batch stock's
+# (listBatchStock); and stock_in_transit_quantity, the stock in transit to
+# the plant at no location, what the plant's stock transport orders have
+# in transit. Rows of nothing are left out of both sides: a location the
+# stock left holds 0 there in the semantic layer and is not listed.
+stock_places() {
+  local plant_id=$1 plant=$2 q got want plain rows
+  plain='def plain: if test("[.]") then sub("0+$"; "") | sub("[.]$"; "") else . end;'
+  rows='[.rows[] | select(.[-2].value != "in_transit" and (.[-1].value | test("^-?0[.]0+$") | not))
+    | (map(.value) | .[:-1] | join(" ")) + " " + (.[-1].value | plain)] | sort | join("; ")'
+  say "Ines asks for $plant's stock by storage location and stock type (stock_quantity_as_at, V550), and compares it with the"
+  say "stock overview: each location's unrestricted, quality inspection and blocked stock, stock in transit at no location:"
+  QUIET=1 api 200 '' listStock -p "plant_id=$plant_id" -p page_size=200
+  expect "the plant's stock on one page" "$(field '.next_page_token // ""')" ""
+  want=$(field "$plain"' [.items[] | . as $s | ["unrestricted", .quantity], ["quality_inspection", .quality_inspection_quantity], ["blocked", .blocked_quantity]
+    | select(.[1].value | test("^0([.]0+)?$") | not) | "\($s.material_number) \($s.storage_location_code) \(.[0]) \(.[1].value | plain)"] | sort | join("; ")')
+  q="{\"measures\": [\"stock_quantity_as_at\"], \"by\": [\"material\", \"storage_location\", \"stock_type\"], \"companies\": [\"$CC\"],
+      \"where\": [{\"dim\": \"plant\", \"op\": \"in\", \"values\": [\"$plant\"]}], \"order_by\": \"material\"}"
+  api 200 '"answered from \(.source)", (.rows[] | "  " + (map(if .unit then "\(.value) \(.unit)" else .value end) | join("  ")))' runAnalyticsQuery -body "$q"
+  got=$(field "$plain $rows")
+  expect "$plant's stock by storage location and stock type, the stock overview's" "$got" "$want"
+  [ -n "$want" ] || fail "no stock in $plant: step 125's movements are not there"
+  say "By batch, the batch stock's (listBatchStock), every batch of a batch-managed material at its location:"
+  QUIET=1 api 200 '' listBatchStock -p "plant_id=$plant_id" -p page_size=200
+  expect "the plant's batch stock on one page" "$(field '.next_page_token // ""')" ""
+  want=$(field "$plain"' [.items[] | . as $s | ["unrestricted", .quantity], ["quality_inspection", .quality_inspection_quantity], ["blocked", .blocked_quantity]
+    | select(.[1].value | test("^0([.]0+)?$") | not) | "\($s.material_number) \($s.storage_location_code) \($s.batch_number) \(.[0]) \(.[1].value | plain)"] | sort | join("; ")')
+  q="{\"measures\": [\"stock_quantity_as_at\"], \"by\": [\"material\", \"storage_location\", \"batch\", \"stock_type\"], \"companies\": [\"$CC\"],
+      \"where\": [{\"dim\": \"plant\", \"op\": \"in\", \"values\": [\"$plant\"]}, {\"dim\": \"batch\", \"op\": \"not_in\", \"values\": [\"\"]}]}"
+  QUIET=1 api 200 '' runAnalyticsQuery -body "$q"
+  expect "$plant's stock by batch, the batch stock's" "$(field "$plain $rows")" "$want"
+  say "In transit to $plant (stock_in_transit_quantity), what its stock transport orders have issued and not received:"
+  QUIET=1 api 200 '' listStockTransportOrders -p "plant_id=$plant_id" -p page_size=100
+  want=$(field "$plain"' [.items[] | select(.receiving_plant_code == "'"$plant"'") | .items[] | select(.in_transit_quantity.value | test("^0([.]0+)?$") | not)
+    | "\(.material_number) \(.in_transit_quantity.value | plain)"] | sort | join("; ")')
+  q="{\"measures\": [\"stock_in_transit_quantity\"], \"by\": [\"material\"], \"companies\": [\"$CC\"],
+      \"where\": [{\"dim\": \"plant\", \"op\": \"in\", \"values\": [\"$plant\"]}]}"
+  api 200 '"\(.rows | length) rows", (.rows[] | "  \(.[0].value) \(.[1].value) \(.[1].unit)")' runAnalyticsQuery -body "$q"
+  expect "$plant's stock in transit, its orders' open transit" \
+    "$(field "$plain"' [.rows[] | select(.[1].value | test("^-?0[.]0+$") | not) | "\(.[0].value) \(.[1].value | plain)"] | sort | join("; ")')" "$want"
 }
 
 # held ROWS keeps of "MATERIAL QUANTITY UNIT VALUE CURRENCY; ..." the
@@ -18200,9 +18247,10 @@ wait_transmission() {
 # price differences. A second issue is refused, and so are a reversal of
 # the issue and a cancellation of the order issued. The goods receipt
 # (101) takes them out of transit into the Montreal store and posts
-# nothing; the order is received.
+# nothing; the order is received. Ines finds the semantic layer's stock in
+# transit to Montreal the order's own, 200 and then none (V550).
 step_stock_transport() {
-  heading "Step 147 — Stock transport order: washers ordered from the Toronto plant to the Montreal plant; the goods issue (351) puts them in transit, in neither store's stock but in Montreal's valuation at its standard price, the difference on price differences; the goods receipt (101) takes them out of transit into the Montreal store, posting nothing; a second issue, a reversal and a cancellation refused"
+  heading "Step 147 — Stock transport order: washers ordered from the Toronto plant to the Montreal plant; the goods issue (351) puts them in transit, in neither store's stock but in Montreal's valuation at its standard price, the difference on price differences; the goods receipt (101) takes them out of transit into the Montreal store, posting nothing; a second issue, a reversal and a cancellation refused; the semantic layer's stock in transit to Montreal the order's, before and after the receipt (V550)"
   local montreal store washer order tag doc
   [ -n "$PLANT" ] || fail "step 122's plant is not there"
   accounts
@@ -18260,6 +18308,7 @@ step_stock_transport() {
   expect "the washers' stock" "$(field '[.items[] | "\(.plant_code)/\(.storage_location_code) \(.quantity.value)"] | join(", ")')" "P100/SL01 300"
   QUIET=1 api 200 '' listMaterialValuations -p "material_id=$washer" -p "plant_id=$montreal"
   expect "Montreal's valuation" "$(field '.items[0] | "\(.quantity.value) \(.value.amount)"')" "200 50.00"
+  in_transit_to P200 "$washer" "200.000000 EA"
   say "The order is issued once, its goods issue is not reversed, and an order issued is not cancelled:"
   refused 409 procurement.stock_transport_issued postStockTransportGoodsIssue -p "id=$order" -if-match "$tag"
   refused 409 procurement.stock_transport_issued cancelStockTransportOrder -p "id=$order" -if-match "$tag"
@@ -18275,10 +18324,27 @@ step_stock_transport() {
   expect "the receipt's entry" "$(field '.journal_entry_number // "none"')" "none"
   QUIET=1 api 200 '' listStock -p "material_id=$washer"
   expect "the washers' stock after the receipt" "$(field '[.items[] | "\(.plant_code)/\(.storage_location_code) \(.quantity.value)"] | join(", ")')" "P100/SL01 300, P200/SL03 200"
+  in_transit_to P200 "$washer" "0.000000 EA"
   QUIET=1 api 200 '' listStockTransportOrders -p "plant_id=$montreal" -p status=received
   expect "Montreal's received orders" "$(field '[.items[] | .id] | join(" ")')" "$order"
   M10_WASHER=$washer MONTREAL=$montreal MONTREAL_STORE=$store
   passed
+}
+
+# in_transit_to PLANT MATERIAL WANT (V550; ADR-0044 As built V550): Ines
+# asks for the stock in transit to PLANT, stock_in_transit_quantity of
+# MATERIAL, and finds WANT, the stock transport order's own in transit;
+# the step goes on as Wade.
+in_transit_to() {
+  local plant=$1 material=$2 number
+  as ines
+  number=$(QUIET=1 api 200 '' getMaterial -p "id=$material"; field .number)
+  say "Ines asks for the stock in transit to $plant (stock_in_transit_quantity, V550): the order's own, at no storage location:"
+  api 200 '(.rows[] | "  \(.[0].value) \(.[1].value) \(.[1].unit)")' runAnalyticsQuery -body "{\"measures\": [\"stock_in_transit_quantity\"],
+      \"by\": [\"material\"], \"companies\": [\"$CC\"], \"where\": [{\"dim\": \"plant\", \"op\": \"in\", \"values\": [\"$plant\"]},
+      {\"dim\": \"material\", \"op\": \"in\", \"values\": [\"$number\"]}]}"
+  expect "the washers in transit to $plant" "$(field '.rows[0][1] | "\(.value) \(.unit)"')" "$3"
+  as wade
 }
 
 # step_einvoice_billing is the emirate on a sales item (ADR-0067 As built,

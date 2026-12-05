@@ -27,3 +27,23 @@ func TestMovementKind(t *testing.T) {
 		})
 	}
 }
+
+// TestStockPlace: a line at a storage location keeps its location and
+// stock type; a line in transit is at none, of stock type in_transit.
+func TestStockPlace(t *testing.T) {
+	for _, c := range []struct {
+		location, stockType string
+		inTransit           bool
+		want                string
+	}{
+		{"SL01", "unrestricted", false, "SL01 unrestricted"},
+		{"SL01", "quality_inspection", false, "SL01 quality_inspection"},
+		{"SL03", "unrestricted", true, " in_transit"},
+	} {
+		t.Run(c.want, func(t *testing.T) {
+			if location, typ := StockPlace(c.location, c.stockType, c.inTransit); location+" "+typ != c.want {
+				t.Errorf("got %q %q, want %q", location, typ, c.want)
+			}
+		})
+	}
+}

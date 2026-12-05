@@ -40,14 +40,18 @@ type materialDocument struct {
 }
 
 // documentLine is a line of a material document as the API lists it; its
-// amount is absent on a document posted before materials were valued.
+// amount is absent on a document posted before materials were valued, its
+// batch on a line of a material not managed in batches.
 type documentLine struct {
-	LineNo     int    `json:"line_no"`
-	MaterialID string `json:"material_id"`
-	PlantCode  string `json:"plant_code"`
-	InTransit  bool   `json:"in_transit"`
-	Quantity   struct{ Value, Unit string }
-	Amount     *amount
+	LineNo              int    `json:"line_no"`
+	MaterialID          string `json:"material_id"`
+	PlantCode           string `json:"plant_code"`
+	StorageLocationCode string `json:"storage_location_code"`
+	BatchNumber         string `json:"batch_number"`
+	StockType           string `json:"stock_type"`
+	InTransit           bool   `json:"in_transit"`
+	Quantity            struct{ Value, Unit string }
+	Amount              *amount
 }
 
 // kind is the document's lines' movement kind: a stock transport order's
@@ -125,11 +129,21 @@ func (b *factBuilder) addDocument(s Source, d materialDocument, materials map[st
 			if err != nil {
 				return fmt.Errorf("line %d: quantity %s %s: %w", l.LineNo, l.Quantity.Value, l.Quantity.Unit, err)
 			}
-			b.f.Tables[movementQuantities] = append(b.f.Tables[movementQuantities], Fact{ID: d.ID, Dims: withDim(dims, "unit", l.Quantity.Unit),
+			b.f.Tables[movementQuantities] = append(b.f.Tables[movementQuantities], Fact{ID: d.ID, Dims: l.place(withDim(dims, "unit", l.Quantity.Unit)),
 				Amount: qty, Unit: l.Quantity.Unit})
 		}
 	}
 	return nil
+}
+
+// place sets on a quantity's dimensions where the line holds it: its
+// storage location, batch and stock type, a line in transit at no
+// location and of stock type in_transit (datasets.StockPlace; ADR-0044 As
+// built V550).
+func (l documentLine) place(dims map[string]string) map[string]string {
+	dims["storage_location"], dims["stock_type"] = datasets.StockPlace(l.StorageLocationCode, l.StockType, l.InTransit)
+	dims["batch"] = l.BatchNumber
+	return dims
 }
 
 // addRevaluation adds a revaluation's value to stock_movement_values.

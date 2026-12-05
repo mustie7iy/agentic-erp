@@ -38,6 +38,24 @@ var quantityDatasets = []string{movementQuantities, stockQuantities}
 // over them names no date or fiscal period (checkToday).
 var todayDatasets = []string{stockValues, stockQuantities}
 
+// placeDimensions say where a quantity of the stock's movements is held
+// (ADR-0044 As built V550), which no value and no valuation is kept by.
+var placeDimensions = []string{"storage_location", "batch", "stock_type"}
+
+// notHeldBy is why a metric does not break down or filter by d, when d
+// says where stock is held: a value is kept per material and plant (its
+// valuation, SAP MBEW), so a value by storage location, batch or stock
+// type would be invented, and the stock now is read from the valuations
+// too; the movements' quantity is the figure kept there. "" for any other
+// dimension.
+func notHeldBy(d string) string {
+	if !slices.Contains(placeDimensions, d) {
+		return ""
+	}
+	return ": the stock's value is kept per material and plant (its valuation), not by storage location, batch or stock type, " +
+		"and stock_quantity is read from the valuations; stock_quantity_as_at is (the stock now without a key date)"
+}
+
 // valuation is a material's valuation in a plant as the API lists it.
 type valuation struct {
 	ID                  string
