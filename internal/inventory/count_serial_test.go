@@ -183,6 +183,39 @@ func TestCountBySerialRefused(t *testing.T) {
 	}
 }
 
+// TestCountBySerialInTransit (S2c6 with S2g3): a unit a stock transport
+// order's goods issue put in transit is in no stock but on its way to the
+// receiving plant, so a count at the supplying location naming it is
+// refused as one elsewhere (409 inventory.serial_elsewhere, naming the
+// transit) and its book holds only the unit left; once the order's goods
+// receipt takes it in at the receiving location, that location's count
+// finds it in its book.
+func TestCountBySerialInTransit(t *testing.T) {
+	e := stoSerialSetup(t)
+	e.move(t, "postGoodsIssue", 200, units(1, "G1", "G2"))
+	d := e.count(t, e.gauge)
+	if got, want := unitsOf(t, d, 1), "G3:true:-:false"; got != want {
+		t.Errorf("the supplying location's book: got %s, want %s", got, want)
+	}
+	id := d["id"].(string)
+	_, tag := e.Must(200, "GET", counts+"/"+id, "", "")
+	status, p, _ := e.Do("POST", counts+"/"+id+":enterCount", mustJSON(t, map[string]any{"items": []any{unitsCounted(1, "G1")}}), tag)
+	if status != 409 || p["code"] != "inventory.serial_elsewhere" {
+		t.Errorf("a count naming a unit in transit: got %d %v, want 409 inventory.serial_elsewhere", status, p["code"])
+	}
+	if detail := fmt.Sprint(p["detail"]); !strings.Contains(detail, "in transit") {
+		t.Errorf("the refusal's detail: got %q, want it to say the unit is in transit", detail)
+	}
+	if got := e.enterBatch(t, id, 200, unitsCounted(1, "G3")); got["status"] != "counted" {
+		t.Errorf("the unit left counted: got %v, want counted", got["status"])
+	}
+	e.move(t, "postGoodsReceipt", 200, units(1, "G1", "G2"))
+	there, _ := e.Must(201, "POST", counts, e.countBody(t, e.p2, e.s3, e.gauge), "")
+	if got, want := unitsOf(t, there, 1), "G1:true:-:false G2:true:-:false"; got != want {
+		t.Errorf("the receiving location's book: got %s, want %s", got, want)
+	}
+}
+
 // TestCountBySerialFailures: the database errors of a serial count's
 // creation, entry, recounts and posting are answered as errors.
 func TestCountBySerialFailures(t *testing.T) {

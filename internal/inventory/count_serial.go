@@ -90,15 +90,17 @@ func bookSerials(ctx context.Context, tx pgx.Tx, n numbering) error {
 }
 
 // serialAt is a serial number an entry names: its id and where it is in
-// stock, nil when in none.
+// stock, nil when in none, or that it is in transit by a stock transport
+// order's goods issue (S2g3), in no stock but not where a count finds it.
 type serialAt struct {
-	id uuid.UUID
-	at *place
+	id      uuid.UUID
+	at      *place
+	transit bool
 }
 
 // entrySerials reads the serial numbers the entries name, of their items'
-// materials, with where each is in stock. Read without a lock: posting
-// locks and checks them again (takeSerials).
+// materials, with where each is in stock or whether it is in transit.
+// Read without a lock: posting locks and checks them again (takeSerials).
 func entrySerials(ctx context.Context, tx pgx.Tx, d CountDocument, entries []CountEntry) (map[serialKey]serialAt, error) {
 	material := map[int]uuid.UUID{}
 	for _, it := range d.Items {
@@ -115,12 +117,12 @@ func entrySerials(ctx context.Context, tx pgx.Tx, d CountDocument, entries []Cou
 	if len(numbers) == 0 {
 		return out, nil
 	}
-	rows, _ := tx.Query(ctx, `SELECT s.material_id, s.number, s.id, s.plant_id, s.storage_location_id FROM inventory.serial s
+	rows, _ := tx.Query(ctx, `SELECT s.material_id, s.number, s.id, s.plant_id, s.storage_location_id, s.in_transit FROM inventory.serial s
 		JOIN unnest($1::uuid[], $2::text[]) AS x (m, n) ON s.material_id = x.m AND s.number = x.n`, ms, numbers)
 	var k serialKey
 	var v serialAt
 	var plant, location *uuid.UUID
-	if _, err := pgx.ForEachRow(rows, []any{&k.material, &k.number, &v.id, &plant, &location}, func() error {
+	if _, err := pgx.ForEachRow(rows, []any{&k.material, &k.number, &v.id, &plant, &location, &v.transit}, func() error {
 		v.at = nil
 		if plant != nil {
 			v.at = &place{*plant, *location}
@@ -139,8 +141,10 @@ func entrySerials(ctx context.Context, tx pgx.Tx, d CountDocument, entries []Cou
 // inventory.serial_quantity, inventory.serial_required), each named once
 // (422 inventory.serial_repeated), one of the material's (422
 // inventory.serial_unknown: a count creates none) and in stock at the
-// document's location or in none (409 inventory.serial_elsewhere); none
-// for another material (422 inventory.serial_not_allowed).
+// document's location or in none, not in stock elsewhere nor in transit
+// (409 inventory.serial_elsewhere: a unit in transit is on its way to the
+// receiving plant, whose goods receipt alone takes it in, S2g3); none for
+// another material (422 inventory.serial_not_allowed).
 func countedSerials(at string, d CountDocument, it CountItem, en CountEntry, base *big.Rat, known map[serialKey]serialAt, r refs) ([]uuid.UUID, error) {
 	m, n := r.materials[it.MaterialID], len(en.SerialNumbers)
 	switch {
@@ -167,6 +171,10 @@ func countedSerials(at string, d CountDocument, it CountItem, en CountEntry, bas
 		case !ok:
 			return nil, problem.Invalid("inventory.serial_unknown", field, "Material "+m.Number+" has no serial number "+s+"; a count creates "+
 				"none: a unit is received under its serial number first.")
+		case k.transit:
+			return nil, problem.Conflict("inventory.serial_elsewhere", "Serial number "+s+" of material "+m.Number+" is in transit by a stock "+
+				"transport order's goods issue (GET /v1/serial-numbers/"+k.id.String()+"); only that order's goods receipt takes it in, so a "+
+				"count does not find it here.")
 		case k.at != nil && *k.at != (place{d.PlantID, d.StorageLocationID}):
 			return nil, problem.Conflict("inventory.serial_elsewhere", "Serial number "+s+" of material "+m.Number+" is in stock at another "+
 				"storage location (GET /v1/serial-numbers/"+k.id.String()+"); count it where the book has it, and move it here once "+
