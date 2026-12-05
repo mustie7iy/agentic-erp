@@ -51,12 +51,14 @@ const SkipLegalHold = "legal_hold"
 // holdLock is the tenant's advisory lock (database.LockTenant) between
 // placing a legal hold, which takes it shared (holds placed at once do not
 // wait for each other), and counting the holds before the tenant's
-// erasure, which takes it exclusively (TenantHolds.Active).
+// offboarding (A010) or its erasure (A007), which takes it exclusively
+// (TenantHolds.Active).
 const holdLock = "records.legal_hold"
 
-// TenantHolds is the read the erasure of a leaving tenant makes before it
-// deletes anything (offboarding.Holds; ADR-0021, ADR-0079 §13, A007): the
-// erasure is refused while any hold stands.
+// TenantHolds is the read the control plane makes before it offboards a
+// tenant (A010) and the erasure of a leaving tenant makes before it
+// deletes anything (A007), through the port offboarding.Holds (ADR-0021,
+// ADR-0079 §13): both are refused while any hold stands.
 type TenantHolds struct{}
 
 // Active counts the tenant's active legal holds in tx, a transaction of
@@ -185,8 +187,10 @@ func (in HoldInput) target() error {
 // PlaceHold places a legal hold (ADR-0079 §13): on a business partner of
 // the tenant, by a caller with access to all companies, or on a fiscal
 // year set up for a company the caller may act in. It takes the tenant's
-// hold lock shared before it writes, so an erasure of the tenant counting
-// its holds (TenantHolds) waits for the hold and counts it; and it locks
+// hold lock shared before it writes, so the tenant's offboarding or
+// erasure counting its holds (TenantHolds) waits for the hold and counts
+// it, and once it has the lock refuses a tenant offboarded meanwhile
+// (notOffboarded); and it locks
 // the work that would act on what the hold covers before it is audited,
 // so a deletion step or an archiving run settling it now finishes first
 // and none starts after the hold commits without seeing it.
@@ -212,6 +216,9 @@ func (e *Endpoints) PlaceHold(ctx context.Context, in HoldInput) (Hold, error) {
 	if err := database.LockTenantShared(ctx, tx, holdLock); err != nil {
 		return Hold{}, fmt.Errorf("records: place a legal hold: %w", err)
 	}
+	if err := notOffboarded(ctx, tx, p.TenantID); err != nil {
+		return Hold{}, err
+	}
 	id := uuid.Must(uuid.NewV7())
 	if _, err := tx.Exec(ctx, `INSERT INTO records.legal_hold (tenant_id, id, scope, partner_id, partner_number, legal_entity_id, fiscal_year, reason,
 			created_by, updated_by)
@@ -227,6 +234,25 @@ func (e *Endpoints) PlaceHold(ctx context.Context, in HoldInput) (Hold, error) {
 		return Hold{}, err
 	}
 	return h, recordHold(ctx, "records.legal_hold.place", h, map[string]any{"reason": h.Reason})
+}
+
+// notOffboarded refuses a hold of a tenant offboarded while the request
+// waited for the hold lock: the offboarding counted the holds before this
+// one (controlplane, A010), and once the tenant is offboarded its requests
+// are refused at the door, so this hold could never be released and would
+// stop the tenant's erasure for good. It is refused as the door refuses
+// (403 tenancy.tenant_inactive). A suspension meanwhile does not refuse it,
+// as it does not refuse any request already past the door: a suspended
+// tenant is resumed before it releases its holds.
+func notOffboarded(ctx context.Context, tx pgx.Tx, tenant uuid.UUID) error {
+	t, err := tenancy.GetTenant(ctx, tx, tenant, false)
+	if err != nil {
+		return fmt.Errorf("records: place a legal hold: %w", err)
+	}
+	if t.Status == "offboarded" {
+		return problem.Forbidden("tenancy.tenant_inactive", "The tenant is offboarded.")
+	}
+	return nil
 }
 
 // heldPartner is the number of the partner a hold names, a business

@@ -46,7 +46,7 @@ func service(t *testing.T) *controlplane.Service {
 		t.Fatal(err)
 	}
 	keys := apitest.FieldKeys()
-	return &controlplane.Service{Pool: pool, AppRole: "erp_app", ControlRole: "erp_control", Pages: pages, Keys: keys,
+	return &controlplane.Service{Pool: pool, AppRole: "erp_app", ControlRole: "erp_control", Pages: pages, Keys: keys, Holds: records.TenantHolds{},
 		Provisioner: &provisioning.Provisioner{Pool: pool, AppRole: "erp_app", Keys: keys, Issuers: []string{authntest.URL(t)}, Configuration: app.Configuration(app.Config{FieldKeys: keys})}}
 }
 

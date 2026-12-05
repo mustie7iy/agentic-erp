@@ -450,7 +450,9 @@ not stop archiving, which deletes nothing; a document-level hold is not
 built, since no run selects documents one by one. Audit events are never
 deleted (`audit.event_immutable`), so no hold covers them. A leaving
 tenant's erasure at offboarding (ADR-0021) is refused while any hold of
-the tenant stands (product owner 2026-12-04, A007; As built A007).
+the tenant stands (product owner 2026-12-04, A007; As built A007), and so
+is the tenant's offboarding itself, after which no hold could be released
+(product owner 2026-12-05, A010; As built A010).
 
 ## Alternatives
 
@@ -607,6 +609,24 @@ the tenant stands (product owner 2026-12-04, A007; As built A007).
 32. A restored cell's erasure again (ADR-0040) is refused the same way
     and listed among the reconciliation's problems.
 
+## Defaults chosen in A010 (for the product owner's digest)
+
+33. Offboarding refused while a hold stands answers with the erasure's
+    problem code, 409 `tenancy.legal_hold`, not a new one: the same
+    condition, the same remedy (release the holds), one code for the
+    operator's tooling.
+34. A restored cell's offboarding again (ADR-0040) is refused the same
+    way and listed among the reconciliation's problems; the restored
+    tenant keeps the status the restore gave it. Its hold (one released
+    after the restore point comes back active) cannot be released through
+    the API either, since the directory keeps the tenant `offboarded` and
+    the router refuses its requests: the reconciliation reports it on
+    every run, and resolving it is by hand (ADR-0021 As built A010).
+35. A hold whose placing waited for an offboarding that then committed
+    is refused 403 `tenancy.tenant_inactive`, the door's answer to an
+    offboarded tenant's requests; a suspension meanwhile does not refuse
+    it.
+
 ## Questions
 
 None for the product owner from T99a: questions 2 and 3 of the plan were
@@ -631,7 +651,9 @@ stands when the tenant is offboarded can no longer be released through
 the API, and the tenant then waits unerased with no end. Who may release
 it then (the tenant's records administrator through a reopened door, an
 operator, or nobody, the hold outliving the tenant's other data) is
-not decided here.
+not decided here. Answered by the product owner on 2026-12-05 (A010,
+option (a)): the tenant's offboarding is refused while a hold stands; no
+operator power to release a tenant's hold and no override (As built A010).
 
 ## As built
 
@@ -797,6 +819,36 @@ not decided here.
   manifest names them, so an auditor checks each part and the whole);
   the format stays `agentic-erp.records.journal_entry.v1`, a manifest of a
   file in parts adding `parts`.
+
+### A010 Offboarding refused while a hold stands (no migration)
+
+- The product owner's answer of 2026-12-05 to A007's question (option
+  (a), security posture): a tenant is not offboarded while any legal hold
+  of it stands, so none is left that nobody can release. No operator
+  power to release a tenant's hold and no override are built.
+- `controlplane.Service.Transition`, the only writer of the status
+  `offboarded` (the operator's `:offboard`, `erp tenants offboard`, a
+  restored cell's offboarding again), counts the active holds through
+  `records.TenantHolds` (port `offboarding.Holds`) in its own
+  transaction, after the status check and before the change: 409
+  `tenancy.legal_hold` naming how many holds stand, audited as
+  `tenancy.tenant.offboard` refused; nothing else changes. A control
+  plane without the reader wired refuses to offboard.
+- `PlaceHold` checks, after taking the hold lock shared, that the tenant
+  was not offboarded while it waited (403 `tenancy.tenant_inactive`).
+- The erasure's refusal (A007) stays the backstop for a tenant offboarded
+  with a standing hold, which the product can no longer produce and of
+  which main had none on 2026-12-05 (no holds there yet);
+  resolving one is by hand and not built (ADR-0021 As built A010).
+- API: the description of `offboardTenant` and of the Conflict response
+  (api/control.yaml); no new operation, code or migration.
+- Tests: `TestOffboardingRefusedWhileHeld`, `TestOffboardingHeldFailures`
+  (controlplane), `TestLegalHoldAfterTheOffboarding` (records), the held
+  tenant offboarded again in `TestReconcileDirectory` (drverify);
+  walkthrough `step_retention` (retention_offboarding: a hold placed,
+  the offboarding refused, the hold released, the tenant offboarded,
+  exported and erased).
+- Decided by default: 33 to 35 above.
 
 ### A007 A leaving tenant's erasure refused while a hold stands (no migration)
 

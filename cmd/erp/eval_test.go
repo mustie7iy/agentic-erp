@@ -35,6 +35,7 @@ import (
 	"github.com/mustie7iy/agentic-erp/internal/platform/pagination"
 	"github.com/mustie7iy/agentic-erp/internal/platform/pgtest"
 	"github.com/mustie7iy/agentic-erp/internal/provisioning"
+	"github.com/mustie7iy/agentic-erp/internal/records"
 	"github.com/mustie7iy/agentic-erp/internal/replenishmentagent"
 	"github.com/mustie7iy/agentic-erp/internal/workflows"
 )
@@ -93,7 +94,7 @@ func newReplayCell(t *testing.T, now func() time.Time) replayCell {
 		t.Fatal(err)
 	}
 	pool, keys := pgtest.Pool(t), apitest.FieldKeys()
-	s := &controlplane.Service{Pool: pool, AppRole: "erp_app", ControlRole: "erp_control", Pages: pages, Keys: keys,
+	s := &controlplane.Service{Pool: pool, AppRole: "erp_app", ControlRole: "erp_control", Pages: pages, Keys: keys, Holds: records.TenantHolds{},
 		Provisioner: &provisioning.Provisioner{Pool: pool, AppRole: "erp_app", Keys: keys, Issuers: []string{is.URL},
 			Configuration: app.Configuration(app.Config{FieldKeys: keys})}}
 	c := replayCell{extract: extract, api: httptest.NewServer(api.Handler), control: httptest.NewServer(controlplane.Handler(s, v, slog.New(slog.NewTextHandler(io.Discard, nil))))}

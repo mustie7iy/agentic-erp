@@ -7065,9 +7065,11 @@ records.legal_hold     (tenant_id, id, scope, partner_id, partner_number, legal_
   release columns and deletes none. The runs read the active holds by
   `legal_hold_partner_active` and `legal_hold_year_active`; the list by
   `legal_hold_by_created_at`. While any hold of the tenant is active its
-  erasure at offboarding is refused (A007, ADR-0021 As built): placing a
-  hold takes the tenant's advisory lock `records.legal_hold` shared, the
-  erasure's count of the active holds exclusively.
+  offboarding (A010) and its erasure at offboarding (A007, ADR-0021 As
+  built) are refused: placing a hold takes the tenant's advisory lock
+  `records.legal_hold` shared and then refuses an offboarded tenant, the
+  offboarding's and the erasure's counts of the active holds take it
+  exclusively.
 - Permissions `records.retention.read`, `records.archive.run`,
   `records.privacy.read` (migration 000318), `records.privacy.delete`
   (migration 000337), `records.legal_hold.manage` (migration 000574).

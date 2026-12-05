@@ -156,4 +156,55 @@ verified (ADR-0030). They are skipped like the outboxes.
 - **Open (product owner, security posture):** an offboarded tenant's
   requests are refused at the door, so a hold standing when the tenant is
   offboarded cannot be released through the API afterwards, and the
-  tenant waits unerased (ADR-0079 Questions).
+  tenant waits unerased (ADR-0079 Questions). Answered on 2026-12-05:
+  As built A010.
+
+## As built (2026-12-05, A010: offboarding refused while a legal hold stands)
+
+- **A tenant is not offboarded while a legal hold of it stands**
+  (product owner 2026-12-05, A010, option (a) of A007's question,
+  security posture), so no hold is left that nobody can release: once
+  offboarded, the tenant's requests are refused at the door and its
+  records administrator could no longer release it. Every entry that
+  offboards a tenant goes through `controlplane.Service.Transition`: the
+  operator's `POST /control/v1/tenants/{id}:offboard` (and `erp tenants
+  offboard`, its client; the evaluation harness's throwaway tenants
+  through it too) and a restored cell's offboarding again (drverify,
+  ADR-0040), which lists the refusal among the reconciliation's problems
+  and leaves the restored tenant in the status the restore left it.
+  Nothing else writes the status `offboarded`. Such a tenant (say, a hold
+  released after the restore point and active again by the restore) stays
+  active in its cell while the global directory keeps it `offboarded`
+  (its sync never moves an entry back from `offboarded`) and the router
+  refuses its requests, so the hold cannot be released through the API
+  either; the reconciliation reports it on every run, and resolving it
+  is by hand, outside the product: not built.
+- **In the transition's own transaction** (the application role in the
+  tenant's scope, the tenant row locked), after the status check and
+  before the status changes, the active holds are counted through the
+  records context's published read (`records.TenantHolds`, through the
+  port `offboarding.Holds`, which the composition root wires into the
+  control plane as into the worker): no new grant, row-level security on.
+  The count takes the tenant's advisory lock `records.legal_hold`
+  exclusively; a hold being placed commits first and is counted. A hold
+  whose placing waited for the lock finds the tenant offboarded and is
+  refused as the door refuses an offboarded tenant's requests (403
+  `tenancy.tenant_inactive`; `records.PlaceHold`), so none commits under
+  an offboarding that counted none. A suspension meanwhile does not
+  refuse it, as it refuses no request already past the door.
+- **The refusal** is 409 `tenancy.legal_hold`, the code of the erasure's
+  refusal, its detail naming how many holds stand and nothing of them;
+  the tenant keeps its status and version, no event is published, and it
+  is audited (`tenancy.tenant.offboard`, outcome `refused`, with
+  `active_legal_holds`, the status kept and the operator) in a
+  transaction that has changed nothing else. A suspended tenant's
+  administrators cannot release its holds until the operator resumes it:
+  resume, release, offboard.
+- **No operator power to release a tenant's hold and no override** are
+  built (product owner 2026-12-05). The erasure's refusal (A007) stays as
+  the backstop. A tenant offboarded with a standing hold cannot arise
+  from the product with this check, and none exists on main on
+  2026-12-05, which has no legal holds yet (V494 is not there); were one
+  found (a restore, a hand edit of the database), its
+  erasure is refused every round and by `:erase` while the hold stands,
+  and resolving it is by hand, outside the product: not built.
