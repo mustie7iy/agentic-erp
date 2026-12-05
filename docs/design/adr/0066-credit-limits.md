@@ -100,7 +100,10 @@ the leading ledger, in the company's currency as they were booked
 reduces it). It is negative when the customer's credits exceed what it
 owes. Nothing is revalued, and whether an item is due does not matter:
 the customer owes it either way. Open orders, deliveries and billing do
-not count (the plan's "Later", with week 2's sales orders).
+not count (the plan's "Later", with week 2's sales orders). A received
+customer advance counts at the gross amount received, its special G/L
+item with the output tax its receipt charged (the product owner,
+2026-12-05; ADR-0063 As built A011).
 
 The exposure is computed when it is asked for and stored nowhere, so it
 is never stale and there is nothing to keep in step with the ledger.

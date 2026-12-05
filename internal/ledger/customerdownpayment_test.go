@@ -222,7 +222,10 @@ func (r receipts) clear(t *testing.T, in ledger.CustomerDownPaymentClearing) led
 // tax item of base 40.00, and credits the customer 42.00 with the
 // invoice's terms. The second takes the rest, 63.00, and exactly the
 // VAT left, 3.00. Reset, the last clearing's special item is open again.
-// In US dollars every amount is at the down payment's rate.
+// In US dollars every amount is at the down payment's rate. At each step
+// DownPaymentTaxLeft gives the VAT not taken back, in the company's
+// currency as booked, which the credit exposure adds to the special item
+// (ADR-0063 As built A011).
 func TestClearCustomerDownPayment(t *testing.T) {
 	e := setup(t)
 	advances(t, e, true)
@@ -232,7 +235,10 @@ func TestClearCustomerDownPayment(t *testing.T) {
 	received := r.committed(t, func(ctx context.Context) (ledger.Entry, error) { return postings().ReceiveDownPayment(ctx, in) })
 	dp, receivedRef := ledger.ItemRef{FiscalYear: received.FiscalYear, EntryID: received.ID, LineNo: 2}, ledger.ItemRef{FiscalYear: received.FiscalYear, EntryID: received.ID}
 	invoice := r.termed(t, north)
+	r.taxLeft(t, "received", 500, receivedRef)
 	first := r.clear(t, r.clearing(dp, receivedRef, invoice, north, "EUR", 4200, 200))
+	firstRef := ledger.ItemRef{FiscalYear: first.Entry.FiscalYear, EntryID: first.Entry.ID}
+	r.taxLeft(t, "a part cleared", 300, receivedRef, firstRef)
 	var terms string
 	pgtest.Scan(t, `SELECT payment_term_code || ' ' || baseline_date || ' ' || net_days FROM ledger.open_item_terms
 		WHERE tenant_id = $1 AND journal_entry_id = $2 AND line_no = 4`, []any{e.ten.ID, first.Entry.ID}, &terms)
@@ -248,8 +254,9 @@ func TestClearCustomerDownPayment(t *testing.T) {
 	if first.Residual == nil || first.Residual.LineNo != 2 {
 		t.Fatalf("the first clearing's residual: got %v, want line 2", first.Residual)
 	}
-	rest := r.clearing(*first.Residual, receivedRef, invoice, north, "EUR", 6300, 300, ledger.ItemRef{FiscalYear: first.Entry.FiscalYear, EntryID: first.Entry.ID})
+	rest := r.clearing(*first.Residual, receivedRef, invoice, north, "EUR", 6300, 300, firstRef)
 	last := r.clear(t, rest)
+	r.taxLeft(t, "cleared whole", 0, receivedRef, firstRef, ledger.ItemRef{FiscalYear: last.Entry.FiscalYear, EntryID: last.Entry.ID})
 	if got, want := posted(t, e, last.Entry.ID), "260000 6000/6000/6000; 240000 300/300/300; 120000 -6300/-6300/-6300"; got != want {
 		t.Errorf("the last clearing: got %s, want %s", got, want)
 	}
@@ -269,6 +276,28 @@ func TestClearCustomerDownPayment(t *testing.T) {
 		owed, north, "USD", 4200, 200))
 	if got, want := posted(t, e, part.Entry.ID), "260000 10000/9000/9000; 260000 -6000/-5400/-5400; 240000 200/180/180; 120000 -4200/-3780/-3780"; got != want {
 		t.Errorf("in USD: got %s, want %s", got, want)
+	}
+	usdRef := ledger.ItemRef{FiscalYear: usd.FiscalYear, EntryID: usd.ID}
+	r.taxLeft(t, "in USD, received", 450, usdRef)
+	r.taxLeft(t, "in USD, a part cleared", 270, usdRef, ledger.ItemRef{FiscalYear: part.Entry.FiscalYear, EntryID: part.Entry.ID})
+	if _, err := (ledger.TaxItems{}).DownPaymentTaxLeft(context.Background(), usdRef, nil); err == nil {
+		t.Error("the tax left outside a unit of work: got nil error, want an error")
+	}
+}
+
+// taxLeft checks what DownPaymentTaxLeft gives of the down payment
+// received by the entry, with the clearings in force cleared.
+func (r receipts) taxLeft(t *testing.T, step string, want money.Minor, received ledger.ItemRef, cleared ...ledger.ItemRef) {
+	t.Helper()
+	var got money.Minor
+	if err := apitest.InRequest(t, r.ten, r.ten.Human, func(ctx context.Context) (err error) {
+		got, err = ledger.TaxItems{}.DownPaymentTaxLeft(ctx, received, cleared)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if got != want {
+		t.Errorf("the tax left, %s: got %d, want %d minor units", step, got, want)
 	}
 }
 
@@ -336,6 +365,7 @@ func TestClearCustomerDownPaymentRefusals(t *testing.T) {
 	untaxed.TaxCode, untaxed.TaxJurisdiction, untaxed.Tax = nil, nil, 0
 	plain := r.committed(t, func(ctx context.Context) (ledger.Entry, error) { return postings().ReceiveDownPayment(ctx, untaxed) })
 	plainRef := ledger.ItemRef{FiscalYear: plain.FiscalYear, EntryID: plain.ID}
+	r.taxLeft(t, "without tax", 0, plainRef)
 	part := r.clear(t, r.clearing(ledger.ItemRef{FiscalYear: plain.FiscalYear, EntryID: plain.ID, LineNo: 2}, plainRef, invoice, north, "EUR", 4000, 0))
 	if got, want := posted(t, e, part.Entry.ID), "260000 10000/10000/10000; 260000 -6000/-6000/-6000; 120000 -4000/-4000/-4000"; got != want {
 		t.Errorf("a part without tax: got %s, want %s", got, want)

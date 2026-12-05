@@ -20470,6 +20470,15 @@ step_uae_cash_discount() {
   passed
 }
 
+# exposure_is reads the customer's credit exposure in the company and
+# expects it at CENTS (A011: an advance at the gross amount received).
+exposure_is() {
+  local le=$1 customer=$2 cents=$3 what=$4
+  api 200 '"credit exposure \(.exposure.amount) \(.exposure.currency): open items \(.open_items.amount) from \(.open_item_count) item(s), open orders \(.open_orders.amount)"' \
+    getCreditExposure -p "legal_entity_id=$le" -p "customer_id=$customer"
+  expect "$what" "$(field .exposure.amount)" "$(amount "$cents")"
+}
+
 # uae_down_payment is the second part of step 156, a customer's advance
 # (V005; ADR-0037 and ADR-0063 As built V005): Ada gives Maple Gulf
 # Trading what UAE pack 2026.11 brings, the account 2400 for down
@@ -20484,9 +20493,13 @@ step_uae_cash_discount() {
 # of VAT and the rest, 6,300.00 with 300.00: the VAT on 2300 is the
 # invoice's 1,000.00 once (TestUAEDownPaymentClearing proves the VAT 201's
 # boxes, which a quarter not ended does not compute), and Oasis owes the
-# invoice less the advance.
+# invoice less the advance. Oasis's credit exposure counts the advance at
+# the gross amount received, 10,500.00, not the 10,000.00 its item is
+# booked at (A011; ADR-0063 As built A011): 10,500.00 below what it was
+# before once received, and 10,500.00 above it, the invoice less the
+# advance, from the invoice on, whatever is cleared or reset (exposure_is).
 uae_down_payment() {
-  local ae=$1 customer=$2 sales=$3 vat=$4 bank=$5 base dp st receipt invoice entry first last advance total e
+  local ae=$1 customer=$2 sales=$3 vat=$4 bank=$5 base dp st receipt invoice entry first last advance total e before
   as ada
   say "Oasis orders an office fit-out and pays an advance first. In the UAE an advance is consideration received: its VAT"
   say "is due when it is received (Federal Decree-Law No. 8 of 2017 Art. 25(7), Executive Regulation Art. 19), and the"
@@ -20506,6 +20519,9 @@ uae_down_payment() {
   governed "$(field .id)" "the UAE company's down payments"
   advance=$(company_account "$ae" 2400)
   as ruth
+  QUIET=1 api 200 '' getCreditExposure -p "legal_entity_id=$ae" -p "customer_id=$customer"
+  before=$(cents "$(field .exposure.amount)")
+  say "Oasis's credit exposure in Maple Gulf Trading before the advance: $(amount "$before") AED."
   say "Ruth requests the advance of Oasis: AED 10,500.00 for the fit-out in Dubai, VAT included at 5% (S5):"
   api 201 '"customer down payment \(.document_number): \(.amount.amount) \(.amount.currency), VAT \(.tax_amount.amount) (\(.tax_code) \(.tax_jurisdiction)), \(.status)"' \
     createCustomerDownPayment -body "{\"legal_entity_id\": \"$ae\", \"customer_id\": \"$customer\", \"amount\": {\"amount\": \"10500.00\", \"currency\": \"AED\"}, \"tax_code\": \"S5\", \"tax_jurisdiction\": \"AE-DU\", \"due_date\": \"$TODAY\", \"reference\": \"Fit-out advance\"}"
@@ -20536,11 +20552,16 @@ uae_down_payment() {
   api 200 '.items[] | "open item \(.document_number): \(.amount.amount) \(.amount.currency)\(if .special_gl then ", special G/L \(.special_gl)" else "" end)"' \
     listOpenItems -p "legal_entity_id=$ae" -p "partner_id=$customer" -p page_size=100
   expect "Oasis's open items" "$(field '[.items[] | "\(.amount.amount) \(.special_gl)"] | join(", ")')" "-10000.00 A"
+  say "Its credit exposure counts the advance at the gross amount received, 10,500.00, the cash Oasis paid (the product"
+  say "owner, 2026-12-05), not the 10,000.00 the item is booked at: the VAT its receipt charged is added until a clearing"
+  say "takes it, with the part cleared, to Oasis's ordinary credit:"
+  exposure_is "$ae" "$customer" "$((before - 1050000))" "the exposure with the advance received"
   say "The fit-out is done. Ruth invoices it, AED 20,000.00 and 1,000.00 of VAT, the whole supply's:"
   api 201 '"customer invoice \(.document_number): net \(.net_amount.amount), tax \(.tax_amount.amount), gross \(.gross_amount.amount) \(.currency)"' createCustomerInvoice \
     -body "{\"legal_entity_id\": \"$ae\", \"customer_id\": \"$customer\", \"invoice_date\": \"$TODAY\", \"currency\": \"AED\", \"items\": [{\"description\": \"Office fit-out\", \"account_id\": \"$sales\", \"net_amount\": {\"amount\": \"20000.00\", \"currency\": \"AED\"}, \"tax_code\": \"S5\", \"tax_jurisdiction\": \"AE-DU\"}]}"
   invoice=$(field .id)
   api 200 '"customer invoice \(.document_number): \(.status), journal entry \(.journal_entry_number)"' postCustomerInvoice -p "id=$invoice" -if-match "$ETAG" -body "{\"posting_date\": \"$TODAY\"}"
+  exposure_is "$ae" "$customer" "$((before + 1050000))" "the exposure with the invoice: 21,000.00 less the advance's 10,500.00"
   say "She clears the advance against the invoice in two parts. The first, AED 4,200.00, takes back the VAT left in"
   say "proportion, 500.00 × 4,200.00 / 10,500.00 = 200.00; one AB entry debits the special item, credits what stays open"
   say "of it, debits 2300 and credits Oasis's ordinary account with 4,200.00 under the invoice's terms:"
@@ -20549,6 +20570,9 @@ uae_down_payment() {
     clearCustomerDownPayment -p "id=$dp" -if-match "$ETAG" -body "{\"customer_invoice_id\": \"$invoice\", \"amount\": {\"amount\": \"4200.00\", \"currency\": \"AED\"}, \"posting_date\": \"$TODAY\"}"
   first=$(field '.clearings[0].journal_entry_id')
   expect "the first part" "$(field '"\(.status) \(.clearings[0].tax_amount.amount) \(.left_amount.amount) \(.left_tax_amount.amount)"')" "received 200.00 6300.00 300.00"
+  say "The exposure does not move: 4,200.00 is Oasis's ordinary credit now, and the 6,000.00 left on the special item"
+  say "counts with its 300.00 of VAT, 6,300.00:"
+  exposure_is "$ae" "$customer" "$((before + 1050000))" "the exposure with a part cleared"
   say "Then the rest, with no amount: 6,300.00, and all the VAT left, 300.00. The advance is cleared:"
   api 200 '"customer down payment \(.document_number): \(.status)", (.clearings[] | "  cleared \(.amount.amount) against \(.customer_invoice_number), VAT \(.tax_amount.amount), entry \(.journal_entry_number)")' \
     clearCustomerDownPayment -p "id=$dp" -if-match "$ETAG" -body "{\"customer_invoice_id\": \"$invoice\", \"posting_date\": \"$TODAY\"}"
@@ -20562,6 +20586,7 @@ uae_down_payment() {
     -body "{\"customer_invoice_id\": \"$invoice\", \"posting_date\": \"$TODAY\"}"
   last=$(field '.clearings[2].journal_entry_id')
   expect "the rest again" "$(field '"\(.status) \(.clearings[2].amount.amount) \(.clearings[2].tax_amount.amount)"')" "cleared 6300.00 300.00"
+  exposure_is "$ae" "$customer" "$((before + 1050000))" "the exposure with the advance cleared, as before the gross rule"
   say "The VAT on 2300 of the entries in force: 500.00 at receipt, 1,000.00 with the invoice, 200.00 and 300.00 taken back,"
   say "so the supply's VAT counts once, 1,000.00 (the VAT 201's boxes: TestUAEDownPaymentClearing):"
   QUIET=1 api 200 '' getCustomerInvoice -p "id=$invoice"
