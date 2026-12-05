@@ -69,40 +69,29 @@ func TestDownPaymentInExposureAndDunning(t *testing.T) {
 func TestDownPaymentExposureAtGross(t *testing.T) {
 	e := advanceEnv(t, &advanceRule, nil)
 	e.Tenant.Grant(t, "credit.limit.read", e.Tenant.Human)
-	var dp, invoice map[string]any
-	version := func() string { return fmt.Sprintf(`"%v"`, dp["version"]) }
-	for _, s := range []struct {
-		name string
-		do   func(t *testing.T)
-		want string
-	}{
-		{"requested", func(t *testing.T) { dp = e.requested(t, e.advance("10500.00", "S5", "AE-DU")) }, "0 items, 0.00 AED, exposure 0.00 AED"},
-		{"received", func(t *testing.T) { dp = e.received(t, dp, e.receipt(t, 1050000, "2026-03-20").ID) },
-			"1 items, -10500.00 AED, exposure -10500.00 AED"},
-		{"the final invoice posted", func(t *testing.T) { invoice = e.invoiced(t, "2026-03-24", e.item("20000.00", "S5", "AE-DU")) },
-			"2 items, 10500.00 AED, exposure 10500.00 AED"},
-		{"cleared in part: 4,200.00 with 200.00 of VAT", func(t *testing.T) {
-			dp = e.clear(t, dp, invoice, `, "amount": {"amount": "4200.00", "currency": "AED"}`)
-		}, "3 items, 10500.00 AED, exposure 10500.00 AED"},
-		{"cleared whole: the rest, 6,300.00 with 300.00", func(t *testing.T) { dp = e.clear(t, dp, invoice, "") },
-			"3 items, 10500.00 AED, exposure 10500.00 AED"},
-		{"the last clearing reversed", func(t *testing.T) {
-			dp, _ = e.Must(200, "POST", fmt.Sprintf("/v1/customer-down-payments/%s:reverseClearing", dp["id"]), "", version())
-		}, "3 items, 10500.00 AED, exposure 10500.00 AED"},
-		{"the first clearing reversed", func(t *testing.T) {
-			dp, _ = e.Must(200, "POST", fmt.Sprintf("/v1/customer-down-payments/%s:reverseClearing", dp["id"]), "", version())
-		}, "2 items, 10500.00 AED, exposure 10500.00 AED"},
-		{"the receipt reversed", func(t *testing.T) {
-			dp, _ = e.Must(200, "POST", fmt.Sprintf("/v1/customer-down-payments/%s:reverse", dp["id"]), `{"reason": "paid to the wrong company"}`, version())
-		}, "1 items, 21000.00 AED, exposure 21000.00 AED"},
-	} {
-		t.Run(s.name, func(t *testing.T) {
-			s.do(t)
-			if got := e.exposure(t); got != s.want {
-				t.Errorf("got %s, want %s", got, s.want)
-			}
-		})
+	step := func(name, want string) {
+		t.Helper()
+		if got := e.exposure(t); got != want {
+			t.Errorf("%s: got %s, want %s", name, got, want)
+		}
 	}
+	dp := e.requested(t, e.advance("10500.00", "S5", "AE-DU"))
+	step("requested", "0 items, 0.00 AED, exposure 0.00 AED")
+	dp = e.received(t, dp, e.receipt(t, 1050000, "2026-03-20").ID)
+	step("received", "1 items, -10500.00 AED, exposure -10500.00 AED")
+	invoice := e.invoiced(t, "2026-03-24", e.item("20000.00", "S5", "AE-DU"))
+	step("the final invoice posted", "2 items, 10500.00 AED, exposure 10500.00 AED")
+	dp = e.clear(t, dp, invoice, `, "amount": {"amount": "4200.00", "currency": "AED"}`)
+	step("cleared in part: 4,200.00 with 200.00 of VAT", "3 items, 10500.00 AED, exposure 10500.00 AED")
+	dp = e.clear(t, dp, invoice, "")
+	step("cleared whole: the rest, 6,300.00 with 300.00", "3 items, 10500.00 AED, exposure 10500.00 AED")
+	path := fmt.Sprintf("/v1/customer-down-payments/%s", dp["id"])
+	dp, _ = e.Must(200, "POST", path+":reverseClearing", "", fmt.Sprintf(`"%v"`, dp["version"]))
+	step("the last clearing reversed", "3 items, 10500.00 AED, exposure 10500.00 AED")
+	dp, _ = e.Must(200, "POST", path+":reverseClearing", "", fmt.Sprintf(`"%v"`, dp["version"]))
+	step("the first clearing reversed", "2 items, 10500.00 AED, exposure 10500.00 AED")
+	e.Must(200, "POST", path+":reverse", `{"reason": "paid to the wrong company"}`, fmt.Sprintf(`"%v"`, dp["version"]))
+	step("the receipt reversed", "1 items, 21000.00 AED, exposure 21000.00 AED")
 	for name, c := range map[string]struct {
 		rule         *config.DownPaymentTax
 		amount, code string
