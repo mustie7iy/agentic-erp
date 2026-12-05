@@ -318,8 +318,8 @@ func TestApplyCountryPackSignOffInProduction(t *testing.T) {
 
 // TestCountryPackRetention (V493, ADR-0079 §2): the image's Canada 2026.14
 // and UAE 2026.12 list their retention period for journal entries with
-// its legal source, unsigned, and UAE 2026.13 (A004) keeps it; a pack without periods lists none, signed
-// or not (UAE 2026.11, V005).
+// its legal source, unsigned, and UAE 2026.13 (A004) keeps it; a pack
+// without periods lists none, signed or not (UAE 2026.11, V005).
 func TestCountryPackRetention(t *testing.T) {
 	e := setup(t, false)
 	page, _ := e.Must(200, "GET", "/v1/country-packs?page_size=100", "", "")

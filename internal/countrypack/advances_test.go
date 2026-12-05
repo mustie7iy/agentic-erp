@@ -20,8 +20,8 @@ import (
 // Regulation and pending the tax specialist; it carries no sign-off.
 // Every other file is 2026.10's byte for byte (2026.12, V493, and
 // 2026.13, A004, follow it: TestRetentionPacks, TestUAEPack2026_13).
-// Applied to a company, the document validates
-// with the account, the key, the range and the rule.
+// Applied to a company, the document validates with the account, the
+// key, the range and the rule.
 func TestUAEPack2026_11(t *testing.T) {
 	lib, err := LoadAll(packs.FS)
 	if err != nil {
