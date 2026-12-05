@@ -5698,10 +5698,10 @@
         "c": []
        },
        {
-        "s": "T",
-        "t": "Segregation-of-duties rules on sales.price.read or .write carried over to sales.customer_sales_data.read or .write: migration 000394 copied the grants but not the rules, so a person barred by a rule on sales.price.write could set up customer sales data from the day it shipped; copy the rules in force (as 000555 does for grc.control.sign_off) or record the gap as accepted by the product owner",
-        "r": "db/migrations/000394 · ADR-0067 As built (customer sales data under its own permission) · ADR-0078 As built T98e (rules copied) · internal/platform/authz barredBy",
-        "src": "review:T98e",
+        "s": "D",
+        "t": "Segregation-of-duties rules on sales.price.read or .write carried over to sales.customer_sales_data.read or .write (A006): migration 000394 copied the grants but not the rules, so a person barred by a rule on sales.price.write could set up customer sales data from the day it shipped; a later migration copies each rule in force today or from a later day, as 000555 does for grc.control.sign_off, a rule the tenant already has on the pair standing, and its down removes the copies alone",
+        "r": "db/migrations/000559_customer_sales_data_sod_rules · TestCustomerSalesDataSoDRules · TestCustomerSalesDataBarredAfterTheCopy · ADR-0067 As built A006 · ADR-0078 As built T98e (rules copied; PO answers 2026-12-04) · 03-data-model §3.29 · internal/platform/authz barredBy",
+        "src": "review:T98e · po:2026-12-04 · adr:ADR-0067",
         "c": []
        },
        {

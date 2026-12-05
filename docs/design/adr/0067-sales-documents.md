@@ -2123,6 +2123,64 @@ overruled.
   outside any request. (3) Read stays with every role that read prices,
   pricing analysts among them: they see which group a customer is in.
 
+### A006 The segregation-of-duties rules carried over (migration 000559)
+Migration 000394 copied the grants but not the tenants'
+segregation-of-duties rules, and a rule is judged on the operation's
+permission (`authz.Require`, `barredBy`): a person a rule on
+`sales.price.write` barred from setting up customers' sales data could
+do it from the day 000394 shipped (review of T98e, 2 Dec 2026). The
+product owner, 2026-12-04 (approved item A006): copy the rules in a
+later migration, as 000555 does for `grc.control.sign_off` (ADR-0078 As
+built T98e).
+- Migration 000559, for every tenant (row-level security off, the rules
+  read under a SHARE lock): each rule naming `sales.price.read` (or
+  `.write`) in force today or from a later day is copied with
+  `sales.customer_sales_data.read` (or `.write`) in that permission's
+  place beside the rule's other permission, the pair in its canonical
+  order, the description, end day and maker kept, from today at the
+  earliest. An ended rule is not copied. Whoever a rule barred from the
+  customer sales data before 000394 is barred again; nobody loses a
+  grant: a person holding both permissions of a copy is barred from both
+  (403 `identity.sod_conflict`) and shown so (`getCurrentPrincipal`'s
+  barred permissions, `authz.Effective`), and identity refuses the next
+  grant that would make such a pair, as under any rule made while grants
+  were in place. The copies write no audit record and publish no event,
+  as 000555's.
+- Where it differs from 000555, and why: 000555's permission was new, so
+  no rule could name it; these permissions have existed since 000394, so
+  a tenant may already have a copy's pair (this section's default (1)
+  advised one). A copy overlapping a rule on its pair for any of its days
+  is not added (`ON CONFLICT DO NOTHING` on the exclusion constraint): the
+  tenant's own rule stands as made, also when it covers fewer days than
+  the copy would, and a second run adds nothing. A copy's id is derived
+  from its rule's id and its permission (md5, as migrations 000054 and
+  000163 derive ids), not drawn at random, so the down removes exactly
+  the copies and leaves every rule a tenant made on the new permissions;
+  000555's down removes every rule naming its permission because it
+  drops the permission, which 000559's down does not.
+- **Decided by default** (for the product owner's digest; the precedent's
+  rule, whoever a rule bars today is barred tomorrow, settles each):
+  (1) a rule naming both price permissions is copied once for each, the
+  other kept (`customer_sales_data.read` + `price.write`,
+  `customer_sales_data.write` + `price.read`), so its holders stay barred
+  and nobody else is; (2) a rule pairing a price permission with a
+  customer sales data one is not copied: it was made after 000394, under
+  the split, and a copy would pair a permission with itself or bar
+  holders of both customer sales data permissions whom no rule barred;
+  (3) a copy a tenant later deleted on purpose cannot be told from one
+  never copied, so it is copied again; a rule a tenant made on a price
+  permission alone after 000394 (meaning the prices only) is copied as
+  the rest, as 000555 copies every rule whatever its day: no record says
+  why a rule was made, though its `created_at` could date it against
+  000394 (a question listed for the product owner).
+- Tests: `TestCustomerSalesDataSoDRules` (db: what is copied, the
+  skipped cases, a second up, the down) and
+  `TestCustomerSalesDataBarredAfterTheCopy` (db, through
+  `authz.Require` and `authz.Effective`: allowed before, 403
+  `identity.sod_conflict` after, the grants kept). No contract change;
+  no walkthrough step (a fix: a new database has no rule when the
+  migration runs).
+
 ### S1f1 Items by material (migrations 000395, 000396)
 
 ADR-0082 As built S1f decides it; here what it changes of the sales
