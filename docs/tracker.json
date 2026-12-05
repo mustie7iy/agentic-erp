@@ -7527,8 +7527,15 @@
         "c": []
        },
        {
+        "s": "D",
+        "t": "A leaving tenant's erasure at offboarding is refused while any legal hold of the tenant stands: the operator's request (POST /control/v1/tenants/{id}:erase), the worker's round after the grace period and a restored cell's erasure again answer 409 tenancy.legal_hold naming how many holds stand, delete nothing and audit the refusal; the worker tries again every round and erases the tenant once every hold is released; no override",
+        "r": "A007 · docs/design/adr/0021-offboarding-lifecycle.md As built A007 · docs/design/adr/0079-retention-archiving-personal-data.md §13, As built A007 · no migration · records.TenantHolds (advisory lock records.legal_hold, PlaceHold shared) · offboarding.Holds, Worker.Erase in one transaction · tenancy.legal_hold on eraseTenant (api/control.yaml) · TestErasureRefusedWhileHeld, TestErasureHeldFailures, TestLegalHoldBeforeTheErasure, TestTenantHoldsFailures, TestTenantsLifecycleThroughTheControlPlane, TestReconcileDirectory · walkthrough step_retention (retention_offboarding)",
+        "src": "po:2026-12-04 · adr:ADR-0079",
+        "c": []
+       },
+       {
         "s": "T",
-        "t": "later: retention rule variants: a legal specialist's sign-off of the packs' periods (V493 ships them unsigned), periods for personal data and for kinds other than journal entries, legal holds on a single document and on the erasure of a tenant at offboarding (V494 holds partners and fiscal years), retention counted from another date than the fiscal year's end, rules per document type and per business partner, retention of object storage evidence and of audit events (after 1 December 2026: depth phase, not to be picked up before)",
+        "t": "later: retention rule variants: a legal specialist's sign-off of the packs' periods (V493 ships them unsigned), periods for personal data and for kinds other than journal entries, legal holds on a single document (V494 holds partners and fiscal years; A007 refuses the erasure of a held tenant at offboarding), retention counted from another date than the fiscal year's end, rules per document type and per business partner, retention of object storage evidence and of audit events (after 1 December 2026: depth phase, not to be picked up before)",
         "r": "docs/design/plan-breadth-week3.md §T99a, Later",
         "src": "po:2026-11-10 · design:01 §1.2",
         "c": []

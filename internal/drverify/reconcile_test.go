@@ -21,6 +21,7 @@ import (
 	"github.com/mustie7iy/agentic-erp/internal/platform/blobstore"
 	"github.com/mustie7iy/agentic-erp/internal/platform/database"
 	"github.com/mustie7iy/agentic-erp/internal/platform/pgtest"
+	"github.com/mustie7iy/agentic-erp/internal/records"
 )
 
 // cellDirectory is the directory's entries of the cell, or its failure.
@@ -59,7 +60,7 @@ func (f failingStore) Get(ctx context.Context, key string) ([]byte, string, erro
 func (c cell) reconciler(store blobstore.Store, dir drverify.CellDirectory, workerRole string) *drverify.Reconciler {
 	return &drverify.Reconciler{Verifier: c.verifier(db.LatestVersion()), Store: store, Directory: dir, Cell: "eu1",
 		Control: &controlplane.Service{Pool: c.pool, AppRole: "erp_app", ControlRole: "erp_control"},
-		Offboarding: &offboarding.Worker{Pool: c.pool, Store: store, AppRole: "erp_app", WorkerRole: workerRole,
+		Offboarding: &offboarding.Worker{Pool: c.pool, Holds: records.TenantHolds{}, Store: store, AppRole: "erp_app", WorkerRole: workerRole,
 			Log: slog.New(slog.NewTextHandler(io.Discard, nil))}}
 }
 
@@ -259,6 +260,20 @@ func TestReconcileDirectory(t *testing.T) {
 		rep, err := c.reconciler(store, dir, "nobody").Reconcile(ctx)
 		if err != nil || !contains(rep.Problems, "tenant "+unerasable.String()+": erase again:") {
 			t.Errorf("got %v and %q, want the erasure's failure as a problem", err, rep.Problems)
+		}
+	})
+	t.Run("a held tenant", func(t *testing.T) {
+		// Erasing again is refused while a legal hold of the tenant
+		// stands (A007), as any erasure is, and reported as a problem.
+		c.exec(t, false, `INSERT INTO records.legal_hold (tenant_id, id, scope, partner_id, partner_number, reason, created_by, updated_by)
+			VALUES ($1, $2, 'business_partner', $3, 'BP1', 'Claim', $4, $4)`, unerasable, uuid.New(), uuid.New(), uuid.New())
+		dir := cellDirectory{entries: []directory.Entry{entry(unerasable, directory.Erased)}}
+		rep, err := c.reconciler(store, dir, "erp_worker").Reconcile(ctx)
+		if err != nil || !contains(rep.Problems, "tenant "+unerasable.String()+": erase again: "+offboarding.LegalHoldCode+" (409)") {
+			t.Errorf("got %v and %q, want the refusal as a problem", err, rep.Problems)
+		}
+		if len(rep.Erased) != 0 {
+			t.Errorf("erased again: got %v, want none", rep.Erased)
 		}
 	})
 	t.Run("a directory that fails", func(t *testing.T) {

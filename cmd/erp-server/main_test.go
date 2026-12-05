@@ -69,6 +69,7 @@ import (
 	"github.com/mustie7iy/agentic-erp/internal/platform/tlsconf/tlstest"
 	"github.com/mustie7iy/agentic-erp/internal/platform/workflow/workflowtest"
 	"github.com/mustie7iy/agentic-erp/internal/provisioning"
+	"github.com/mustie7iy/agentic-erp/internal/records"
 )
 
 func TestMain(m *testing.M) { pgtest.Main(m) }
@@ -1082,7 +1083,7 @@ func TestImportCommand(t *testing.T) {
 	pgtest.Exec(t, `UPDATE tenancy.tenant SET status = 'offboarded', version = version + 1 WHERE id = $1`, created.TenantID)
 	pool := pgtest.Pool(t)
 	store := blobstore.Dir{Root: env["ERP_OBJECT_DIR"]}
-	w := &offboarding.Worker{Pool: pool, Store: store, AppRole: "erp_app", WorkerRole: "erp_worker", Retention: 24 * time.Hour, Log: quiet()} // locked exports survive the erasure
+	w := &offboarding.Worker{Pool: pool, Holds: records.TenantHolds{}, Store: store, AppRole: "erp_app", WorkerRole: "erp_worker", Retention: 24 * time.Hour, Log: quiet()} // locked exports survive the erasure
 	ex, err := w.Export(context.Background(), created.TenantID)
 	if err != nil {
 		t.Fatal(err)

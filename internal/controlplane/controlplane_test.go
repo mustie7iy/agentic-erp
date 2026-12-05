@@ -35,6 +35,7 @@ import (
 	"github.com/mustie7iy/agentic-erp/internal/platform/problem"
 	"github.com/mustie7iy/agentic-erp/internal/platform/reqctx"
 	"github.com/mustie7iy/agentic-erp/internal/provisioning"
+	"github.com/mustie7iy/agentic-erp/internal/records"
 )
 
 func service(t *testing.T) *controlplane.Service {
@@ -578,7 +579,7 @@ func (s *lifecycle) erasure(t *testing.T) {
 	p.problem(503, "platform.unavailable", "ops|alice", "POST", tenants+"/"+id+":erase", "", "If-Match", `"4"`)
 	clock := time.Now().UTC().Truncate(time.Second)
 	store := blobstore.Dir{Root: t.TempDir(), Now: func() time.Time { return clock }}
-	p.s.Offboarding = &offboarding.Worker{Pool: p.s.Pool, Store: store, AppRole: "erp_app", WorkerRole: "erp_worker", Grace: time.Hour, Now: func() time.Time { return clock }}
+	p.s.Offboarding = &offboarding.Worker{Pool: p.s.Pool, Holds: records.TenantHolds{}, Store: store, AppRole: "erp_app", WorkerRole: "erp_worker", Grace: time.Hour, Now: func() time.Time { return clock }}
 	p.problem(409, "tenancy.invalid_transition", "ops|alice", "POST", tenants+"/"+id+":erase", "", "If-Match", `"4"`)
 	// The round exports every offboarded tenant still unexported, which
 	// includes ones other tests in this database left: this one and those.
@@ -612,6 +613,22 @@ func (s *lifecycle) erasure(t *testing.T) {
 	}
 	p.problem(412, "request.version_mismatch", "ops|alice", "POST", tenants+"/"+id+":erase", "", "If-Match", `"4"`)
 	p.problem(404, "request.not_found", "ops|alice", "POST", tenants+"/"+uuid.NewString()+":erase", "", "If-Match", "*")
+	// A legal hold committed after the control plane read the tenant, just
+	// before the erasure's transaction: the erasure counts it and is
+	// refused, naming how many holds stand and not their reasons; released,
+	// it lets the erasure through (A007).
+	hold := uuid.New()
+	p.s.Offboarding.Begin = func(ctx context.Context, sc database.Scope) (pgx.Tx, error) {
+		p.s.Offboarding.Begin = nil
+		pgtest.Exec(t, `INSERT INTO records.legal_hold (tenant_id, id, scope, partner_id, partner_number, reason, created_by, updated_by)
+			VALUES ($1, $2, 'business_partner', $3, 'BP1', 'Claim by a named consultant', $4, $4)`, uuid.MustParse(id), hold, uuid.New(), uuid.New())
+		return p.s.Pool.Begin(ctx, sc)
+	}
+	refused := p.problem(409, offboarding.LegalHoldCode, "ops|bob", "POST", tenants+"/"+id+":erase", "", "If-Match", `"5"`)
+	if detail, _ := refused["detail"].(string); !strings.Contains(detail, "1 active legal hold;") || strings.Contains(detail, "consultant") {
+		t.Errorf("refused erasure's detail: got %q, want the number of holds and no reason", detail)
+	}
+	pgtest.Exec(t, `UPDATE records.legal_hold SET released_at = now(), released_by = created_by, release_reason = 'Settled', version = version + 1 WHERE id = $1`, hold)
 	erased, erasedH := p.must(200, "ops|bob", "POST", tenants+"/"+id+":erase", "", "If-Match", `"5"`)
 	er := erased["erasure"].(map[string]any)
 	if got := erasedH.Get("ETag"); got != `"6"` {
@@ -849,7 +866,7 @@ func TestDatabaseFailuresAreReported(t *testing.T) {
 	if _, err := s.Transition(ctx, op, gone.ID, "offboard", "*"); err != nil {
 		t.Fatal(err)
 	}
-	s.Offboarding = &offboarding.Worker{Pool: s.Pool, Store: blobstore.Dir{Root: t.TempDir()}, AppRole: "erp_app", WorkerRole: "erp_worker", Grace: time.Hour}
+	s.Offboarding = &offboarding.Worker{Pool: s.Pool, Holds: records.TenantHolds{}, Store: blobstore.Dir{Root: t.TempDir()}, AppRole: "erp_app", WorkerRole: "erp_worker", Grace: time.Hour}
 	if _, err := s.Offboarding.Export(ctx, gone.ID); err != nil {
 		t.Fatal(err)
 	}

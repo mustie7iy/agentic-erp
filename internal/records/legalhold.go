@@ -13,6 +13,7 @@ import (
 	"github.com/mustie7iy/agentic-erp/internal/ledger"
 	"github.com/mustie7iy/agentic-erp/internal/platform/audit"
 	"github.com/mustie7iy/agentic-erp/internal/platform/authz"
+	"github.com/mustie7iy/agentic-erp/internal/platform/database"
 	"github.com/mustie7iy/agentic-erp/internal/platform/errs"
 	"github.com/mustie7iy/agentic-erp/internal/platform/problem"
 	"github.com/mustie7iy/agentic-erp/internal/platform/reqctx"
@@ -28,7 +29,8 @@ import (
 // else changes. Placing a hold locks the work that would act on what it
 // covers (the partner's pending deletion subjects, the year's queued
 // archiving runs), which the Deleter and the Archiver hold while they act,
-// so nothing is blanked or archived after a hold commits.
+// so nothing is blanked or archived after a hold commits. A leaving
+// tenant's erasure is refused while any hold stands (A007, TenantHolds).
 
 // The scopes of a legal hold: what it covers.
 const (
@@ -45,6 +47,33 @@ const (
 // SkipLegalHold is why the Deleter skips a subject an active legal hold
 // covers, beside the partner context's reasons.
 const SkipLegalHold = "legal_hold"
+
+// holdLock is the tenant's advisory lock (database.LockTenant) between
+// placing a legal hold, which takes it shared (holds placed at once do not
+// wait for each other), and counting the holds before the tenant's
+// erasure, which takes it exclusively (TenantHolds.Active).
+const holdLock = "records.legal_hold"
+
+// TenantHolds is the read the erasure of a leaving tenant makes before it
+// deletes anything (offboarding.Holds; ADR-0021, ADR-0079 §13, A007): the
+// erasure is refused while any hold stands.
+type TenantHolds struct{}
+
+// Active counts the tenant's active legal holds in tx, a transaction of
+// the application role in the tenant's scope, so row-level security keeps
+// the count to that tenant. It first takes the tenant's hold lock
+// exclusively, held until tx ends: a hold being placed commits first and
+// is counted, and none is placed until the erasure commits or rolls back.
+func (TenantHolds) Active(ctx context.Context, tx pgx.Tx) (int, error) {
+	if err := database.LockTenant(ctx, tx, holdLock); err != nil {
+		return 0, fmt.Errorf("records: lock the legal holds: %w", err)
+	}
+	var n int
+	if err := tx.QueryRow(ctx, `SELECT count(*) FROM records.legal_hold WHERE released_at IS NULL`).Scan(&n); err != nil {
+		return 0, fmt.Errorf("records: count the active legal holds: %w", err)
+	}
+	return n, nil
+}
 
 // Hold is a row of records.legal_hold: a business partner (PartnerID,
 // with its number when the hold was placed) or a company's fiscal year
@@ -155,10 +184,12 @@ func (in HoldInput) target() error {
 
 // PlaceHold places a legal hold (ADR-0079 §13): on a business partner of
 // the tenant, by a caller with access to all companies, or on a fiscal
-// year set up for a company the caller may act in. It locks the work that
-// would act on what the hold covers before it is audited, so a deletion
-// step or an archiving run settling it now finishes first and none starts
-// after the hold commits without seeing it.
+// year set up for a company the caller may act in. It takes the tenant's
+// hold lock shared before it writes, so an erasure of the tenant counting
+// its holds (TenantHolds) waits for the hold and counts it; and it locks
+// the work that would act on what the hold covers before it is audited,
+// so a deletion step or an archiving run settling it now finishes first
+// and none starts after the hold commits without seeing it.
 func (e *Endpoints) PlaceHold(ctx context.Context, in HoldInput) (Hold, error) {
 	tx, p, err := reqctx.Request(ctx)
 	if err != nil {
@@ -177,6 +208,9 @@ func (e *Endpoints) PlaceHold(ctx context.Context, in HoldInput) (Hold, error) {
 		}
 	} else if err := e.heldYear(ctx, *in.LegalEntityID, *in.FiscalYear); err != nil {
 		return Hold{}, err
+	}
+	if err := database.LockTenantShared(ctx, tx, holdLock); err != nil {
+		return Hold{}, fmt.Errorf("records: place a legal hold: %w", err)
 	}
 	id := uuid.Must(uuid.NewV7())
 	if _, err := tx.Exec(ctx, `INSERT INTO records.legal_hold (tenant_id, id, scope, partner_id, partner_number, legal_entity_id, fiscal_year, reason,

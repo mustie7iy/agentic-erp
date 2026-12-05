@@ -448,8 +448,9 @@ covers, and the workers read holds after taking their own locks, so a run
 never acts on something a committed hold covers. A partner's hold does
 not stop archiving, which deletes nothing; a document-level hold is not
 built, since no run selects documents one by one. Audit events are never
-deleted (`audit.event_immutable`), so no hold covers them; the erasure of
-a whole tenant at offboarding (ADR-0021) is not held either (Questions).
+deleted (`audit.event_immutable`), so no hold covers them. A leaving
+tenant's erasure at offboarding (ADR-0021) is refused while any hold of
+the tenant stands (product owner 2026-12-04, A007; As built A007).
 
 ## Alternatives
 
@@ -592,6 +593,20 @@ a whole tenant at offboarding (ADR-0021) is not held either (Questions).
     need `records.legal_hold.manage`; all three are human-only, and a
     partner's hold needs access to all companies.
 
+## Defaults chosen in A007 (for the product owner's digest)
+
+30. The erasure is refused with its own problem, 409
+    `tenancy.legal_hold`, whose detail names how many holds stand and
+    nothing of what they cover or why; the refusal is audited
+    (`tenancy.tenant.erase`, outcome `refused`) and publishes no event.
+31. The worker's erasure of a held tenant waits as any failed erasure
+    did (ADR-0021: tried again every round), while the round goes on
+    with the other tenants; its refusal is audited once while the
+    tenant's latest audit entry is that refusal for as many holds, an
+    operator's at every request.
+32. A restored cell's erasure again (ADR-0040) is refused the same way
+    and listed among the reconciliation's problems.
+
 ## Questions
 
 None for the product owner from T99a: questions 2 and 3 of the plan were
@@ -605,9 +620,18 @@ among them whether a Canadian corporation's general ledger must be kept
 until two years after its dissolution (Income Tax Regulations
 s. 5800(1)(a)), which a period in whole years cannot state.
 
-From V494: a tenant's erasure at offboarding (ADR-0021) does not wait for
-a legal hold. Making it wait would change what the operator may do with a
-leaving tenant's data, a security posture the product owner decides.
+From V494: a tenant's erasure at offboarding (ADR-0021) did not wait for
+a legal hold. Answered by the product owner on 2026-12-04 (A007, "proceed
+as recommended"): the erasure is refused while a hold stands, with no
+override (As built A007).
+
+From A007, for the product owner (security posture): an offboarded
+tenant's requests are refused at the door (ADR-0015), so a hold that
+stands when the tenant is offboarded can no longer be released through
+the API, and the tenant then waits unerased with no end. Who may release
+it then (the tenant's records administrator through a reopened door, an
+operator, or nobody, the hold outliving the tenant's other data) is
+not decided here.
 
 ## As built
 
@@ -773,6 +797,35 @@ leaving tenant's data, a security posture the product owner decides.
   manifest names them, so an auditor checks each part and the whole);
   the format stays `agentic-erp.records.journal_entry.v1`, a manifest of a
   file in parts adding `parts`.
+
+### A007 A leaving tenant's erasure refused while a hold stands (no migration)
+
+- The product owner's answer of 2026-12-04 to V494's question: erasure
+  is refused while a hold stands. No override ("erase anyway") is built,
+  deliberately: one would be the product owner's decision; nor holds that
+  outlive the tenant or a partial erasure around held data.
+- `records.TenantHolds.Active` counts the tenant's active holds in the
+  caller's transaction (the application role in the tenant's scope:
+  row-level security on, no new grant) after taking the tenant's advisory
+  lock `records.legal_hold` exclusively; `PlaceHold` takes it shared
+  before it writes. A hold being placed when the erasure counts commits
+  first and is counted; one placed after waits until the erasure ends.
+  The offboarding worker reads it through its port `offboarding.Holds`,
+  which the composition root wires (records is a leaf).
+- The erasure itself (ADR-0021 As built A007) counts in the transaction
+  that deletes the objects and the rows, before either.
+- API: 409 `tenancy.legal_hold` on `eraseTenant` (api/control.yaml); no
+  new operation.
+- Tests: `TestErasureRefusedWhileHeld` (operator twice, the worker's
+  rounds twice, a hold released, every hold released),
+  `TestErasureHeldFailures` (offboarding), `TestLegalHoldBeforeTheErasure`
+  (both orders), `TestTenantHoldsFailures` (records), the hold placed
+  between the read and the erasure in
+  `TestTenantsLifecycleThroughTheControlPlane` (controlplane), a held
+  tenant in `TestReconcileDirectory` (drverify); walkthrough
+  `step_retention` (retention_offboarding: two leaving tenants, one hold
+  released and erased, one held and refused).
+- Decided by default: 30 to 32 above.
 
 ### V494 Legal holds (migration 000552)
 

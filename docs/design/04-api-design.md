@@ -1383,7 +1383,7 @@ which is reachable only inside the platform (ADR-0015).
 | `getTenant` | `GET /control/v1/tenants/{id}` | `ETag` = version |
 | `suspendTenant`, `resumeTenant`, `offboardTenant` | `POST /control/v1/tenants/{id}:verb` | `If-Match` required; 409 `tenancy.invalid_transition` outside active → suspended → active, active or suspended → offboarded (final) |
 | `rotateTenantKey` | `POST /control/v1/tenants/{id}:rotateKey` | `If-Match` required; a new field-encryption key, every sensitive field re-sealed (ADR-0018) |
-| `eraseTenant` | `POST /control/v1/tenants/{id}:erase` | `If-Match` required; an offboarded, exported tenant's data erased before its grace period ends (ADR-0021); `offboarding` on the tenant shows the stages |
+| `eraseTenant` | `POST /control/v1/tenants/{id}:erase` | `If-Match` required; an offboarded, exported tenant's data erased before its grace period ends (ADR-0021); refused 409 `tenancy.legal_hold` while a legal hold of the tenant stands, naming how many (ADR-0079 §13, A007); `offboarding` on the tenant shows the stages |
 | `getTenantFingerprint` | `GET /control/v1/tenants/{id}/fingerprint` | The tenant with its fingerprint: rows per table (outboxes left out) and the audit chain head in one snapshot (ADR-0030); read role; `ETag` = version |
 | `listIdentityProviders`, `registerIdentityProvider` | `GET`, `POST /control/v1/tenants/{id}/identity-providers` | The tenant's identity providers (ADR-0031); registering needs `erp:admin` and an `Idempotency-Key`, claims the issuer and audience in the global directory first (409 `identity.provider_taken`, 503 while it cannot be reached), and publishes `IdentityProviderRegistered` |
 | `getIdentityProvider`, `updateIdentityProvider` | `GET`, `PATCH /control/v1/tenants/{id}/identity-providers/{provider_id}` | Merge patch of the tenant claim and the `acr`/`amr` values; issuer and audience never change; `If-Match` required; `erp:admin` |
@@ -1421,7 +1421,8 @@ idempotency, concurrency) with these differences:
 - **Offboarding is a final status with a lifecycle.** The worker exports
   the tenant's data to locked object storage and erases it after the grace
   period; `:erase` does it earlier. The tenant row and its audit trail
-  stay (ADR-0021).
+  stay (ADR-0021). Neither erases while a legal hold of the tenant
+  stands (409 `tenancy.legal_hold`, ADR-0079 §13).
 
 ## 4.16 Global control plane
 

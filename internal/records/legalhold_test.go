@@ -15,6 +15,7 @@ import (
 	"github.com/mustie7iy/agentic-erp/internal/app/apitest"
 	"github.com/mustie7iy/agentic-erp/internal/ledger"
 	"github.com/mustie7iy/agentic-erp/internal/partner"
+	"github.com/mustie7iy/agentic-erp/internal/platform/database"
 	"github.com/mustie7iy/agentic-erp/internal/platform/pgtest"
 	"github.com/mustie7iy/agentic-erp/internal/platform/problem"
 	"github.com/mustie7iy/agentic-erp/internal/records"
@@ -303,6 +304,104 @@ func TestLegalHoldBeforeTheArchiver(t *testing.T) {
 	}
 	if got := e.run(t, run["id"].(string)); fmt.Sprint(got["status"], " ", got["failure_code"]) != "failed records.legal_hold" {
 		t.Errorf("after the hold: got %v %v, want failed records.legal_hold", got["status"], got["failure_code"])
+	}
+}
+
+// erasureCount counts the tenant's active holds as the erasure of a
+// leaving tenant does (TenantHolds), in a transaction of the application
+// role in the tenant's scope that stays open until letGo is closed,
+// signalling counted once it has counted; done gets the count, or the
+// transaction's failure.
+func erasureCount(pool *database.Pool, e deletionEnv, counted chan<- int, letGo <-chan struct{}, done chan<- error) {
+	ctx := context.Background()
+	tx, err := pool.Begin(ctx, database.Scope{Role: "erp_app", TenantID: e.Tenant.ID})
+	if err != nil {
+		counted <- -1
+		done <- err
+		return
+	}
+	defer func() { _ = tx.Rollback(ctx) }() // after the commit a no-op; after a failure the transaction ends either way
+	n, err := records.TenantHolds{}.Active(ctx, tx)
+	counted <- n
+	if err != nil {
+		done <- err
+		return
+	}
+	<-letGo
+	done <- tx.Commit(ctx)
+}
+
+// TestLegalHoldBeforeTheErasure (A007): counting a tenant's holds before
+// its erasure waits for a hold being placed and counts it once it
+// commits; in the opposite order, a hold placed while the erasure has
+// counted waits until the erasure ends, so no hold commits under an
+// erasure that counted none.
+func TestLegalHoldBeforeTheErasure(t *testing.T) {
+	e := setupDeletion(t, map[string]int{"1000": 0, "2000": 0}, manage)
+	pool := pgtest.Pool(t)
+	t.Run("the hold first", func(t *testing.T) {
+		placed, letGo, held := make(chan struct{}), make(chan struct{}), make(chan error, 1)
+		closeOnce := sync.OnceFunc(func() { close(letGo) })
+		defer closeOnce()
+		go committedHold(t, e, records.HoldInput{Scope: records.HoldBusinessPartner, PartnerID: &e.Supplier, Reason: "Claim filed"}, placed, letGo, held)
+		<-placed
+		counted, done := make(chan int, 1), make(chan error, 1)
+		go erasureCount(pool, e, counted, closed(), done)
+		waitingOn(t, "%pg_advisory_xact_lock(%", "the erasure's count did not wait for the hold")
+		closeOnce()
+		if err := <-held; err != nil {
+			t.Fatal(err)
+		}
+		if n := <-counted; n != 1 {
+			t.Errorf("holds counted: got %d, want 1, the hold placed meanwhile", n)
+		}
+		if err := <-done; err != nil {
+			t.Fatal(err)
+		}
+	})
+	t.Run("the erasure first", func(t *testing.T) {
+		counted, letGo, done := make(chan int, 1), make(chan struct{}), make(chan error, 1)
+		closeOnce := sync.OnceFunc(func() { close(letGo) })
+		defer closeOnce()
+		go erasureCount(pool, e, counted, letGo, done)
+		if n := <-counted; n != 1 {
+			t.Fatalf("holds counted: got %d, want 1, the first one's", n)
+		}
+		placed, held := make(chan struct{}), make(chan error, 1)
+		go committedHold(t, e, records.HoldInput{Scope: records.HoldBusinessPartner, PartnerID: &e.Vendor, Reason: "Claim filed"}, placed, closed(), held)
+		waitingOn(t, "%pg_advisory_xact_lock_shared(%", "the hold did not wait for the erasure's count")
+		closeOnce()
+		if err := <-done; err != nil {
+			t.Fatal(err)
+		}
+		if err := <-held; err != nil {
+			t.Fatal(err)
+		}
+	})
+}
+
+// closed is a channel closed already: a transaction that need not wait.
+func closed() <-chan struct{} {
+	c := make(chan struct{})
+	close(c)
+	return c
+}
+
+// TestTenantHoldsFailures: the erasure's count failing to take its lock,
+// or to count, fails it.
+func TestTenantHoldsFailures(t *testing.T) {
+	e := setupDeletion(t, map[string]int{"1000": 0, "2000": 0}, manage)
+	ctx := context.Background()
+	for n, want := range map[int]string{1: "records: lock the legal holds", 2: "records: count the active legal holds"} {
+		tx, err := pgtest.Pool(t).Begin(ctx, database.Scope{Role: "erp_app", TenantID: e.Tenant.ID})
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, err = records.TenantHolds{}.Active(ctx, &pgtest.FailingTx{Tx: tx, FailAt: n})
+		if err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("statement %d failing: got %v, want %s", n, err, want)
+		}
+		_ = tx.Rollback(ctx) // the test's own transaction; nothing to keep
 	}
 }
 
