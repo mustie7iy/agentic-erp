@@ -393,15 +393,17 @@ func TestTenantHoldsFailures(t *testing.T) {
 	e := setupDeletion(t, map[string]int{"1000": 0, "2000": 0}, manage)
 	ctx := context.Background()
 	for n, want := range map[int]string{1: "records: lock the legal holds", 2: "records: count the active legal holds"} {
-		tx, err := pgtest.Pool(t).Begin(ctx, database.Scope{Role: "erp_app", TenantID: e.Tenant.ID})
-		if err != nil {
-			t.Fatal(err)
-		}
-		_, err = records.TenantHolds{}.Active(ctx, &pgtest.FailingTx{Tx: tx, FailAt: n})
-		if err == nil || !strings.Contains(err.Error(), want) {
-			t.Errorf("statement %d failing: got %v, want %s", n, err, want)
-		}
-		_ = tx.Rollback(ctx) // the test's own transaction; nothing to keep
+		t.Run(want, func(t *testing.T) {
+			tx, err := pgtest.Pool(t).Begin(ctx, database.Scope{Role: "erp_app", TenantID: e.Tenant.ID})
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer func() { _ = tx.Rollback(ctx) }() // the test's own transaction; nothing to keep
+			_, err = records.TenantHolds{}.Active(ctx, &pgtest.FailingTx{Tx: tx, FailAt: n})
+			if err == nil || !strings.Contains(err.Error(), want) {
+				t.Errorf("statement %d failing: got %v, want %s", n, err, want)
+			}
+		})
 	}
 }
 

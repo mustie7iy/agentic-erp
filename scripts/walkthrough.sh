@@ -9965,11 +9965,11 @@ step_retention() {
   expect "the totals" "$(field '"\(.past_retention_count) \(.year_count == (.years | length))"')" "$(field '[.years[] | select(.past_retention)] | length') true"
   retention_hold
   retention_archive
-  retention_offboarding
   say "Personal data has no rule, so none of it is past retention, and a kind of the first version's list only is read:"
   QUIET=1 api 200 '' getRetentionStatus -p "legal_entity_id=$LE" -p document_kind=personal_data
   expect "personal data without a rule" "$(field '"\(.has_rule) \(.past_retention_count)"')" "false 0"
   refused 422 request.validation_failed getRetentionStatus -p "legal_entity_id=$LE" -p document_kind=invoice
+  retention_offboarding
   passed
 }
 

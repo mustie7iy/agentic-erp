@@ -5,7 +5,8 @@
 // the erasure is the tenant row (that the tenant existed, and what became
 // of its data) and the audit schema (what happened, hash-chained and
 // anchored); everything else of the tenant is gone from the cell and lives
-// on in the export only.
+// on in the export only. A tenant's erasure is refused while a legal hold
+// of it stands (ADR-0079 §13, A007).
 package offboarding
 
 import (
