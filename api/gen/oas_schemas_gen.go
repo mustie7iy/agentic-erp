@@ -86573,7 +86573,7 @@ type MigrationExtractCounts struct {
 	// Rows of SAP table KNB1 (customer company code data in the scope's company codes; V235).
 	Knb1 int `json:"knb1"`
 	// Rows of SAP table KNB5 (customer dunning data in the scope's company codes, read for their dunning
-	// blocks, which are reported, not taken over; V235).
+	// blocks, which are taken over as dunning blocks, A008; V235).
 	Knb5 int `json:"knb5"`
 	// Rows of SAP table KNVV (customer sales area data of the scope's sales organizations; V235).
 	Knvv int `json:"knvv"`
@@ -86590,6 +86590,12 @@ type MigrationExtractCounts struct {
 	// Rows of SAP table ADR6 (e-mail addresses of the customers' central addresses, counted and reported,
 	// never read further: a partner's address holds none; V235).
 	Adr6 int `json:"adr6"`
+	// Rows of SAP table KNKK (the customers' credit limits in the credit control areas of the scope's
+	// company codes, taken over as credit limits; A008).
+	Knkk int `json:"knkk"`
+	// Rows of SAP table T014 (the credit control areas of the scope's company codes, with the currency of
+	// their credit limits; A008).
+	T014 int `json:"t014"`
 }
 
 // GetT001 returns the value of T001.
@@ -86842,6 +86848,16 @@ func (s *MigrationExtractCounts) GetAdr6() int {
 	return s.Adr6
 }
 
+// GetKnkk returns the value of Knkk.
+func (s *MigrationExtractCounts) GetKnkk() int {
+	return s.Knkk
+}
+
+// GetT014 returns the value of T014.
+func (s *MigrationExtractCounts) GetT014() int {
+	return s.T014
+}
+
 // SetT001 sets the value of T001.
 func (s *MigrationExtractCounts) SetT001(val int) {
 	s.T001 = val
@@ -87092,6 +87108,16 @@ func (s *MigrationExtractCounts) SetAdr6(val int) {
 	s.Adr6 = val
 }
 
+// SetKnkk sets the value of Knkk.
+func (s *MigrationExtractCounts) SetKnkk(val int) {
+	s.Knkk = val
+}
+
+// SetT014 sets the value of T014.
+func (s *MigrationExtractCounts) SetT014(val int) {
+	s.T014 = val
+}
+
 // A finding of the quality gate, the load or the reconciliation on a row of the extract.
 // Ref: #/components/schemas/MigrationIssue
 type MigrationIssue struct {
@@ -87174,6 +87200,12 @@ type MigrationLoadedCounts struct {
 	// Customers that are vendors too in SAP (KNA1-LIFNR): the supplier the vendor became was given the
 	// customer role and the customer's company and sales data, one partner with both roles (V235).
 	CustomersOfSuppliers OptInt `json:"customers_of_suppliers"`
+	// Customers' credit limits taken over from SAP's credit data (KNKK), each active at once in the
+	// company its credit control area is made up of, its create change applied by the run (A008).
+	CreditLimits OptInt `json:"credit_limits"`
+	// Customers blocked from dunning in a company as SAP blocks them (KNB5-MANSP), until a person releases
+	// the block (A008).
+	DunningBlocks OptInt `json:"dunning_blocks"`
 	// Purchase orders (EKKO, EKPO).
 	PurchaseOrders OptInt `json:"purchase_orders"`
 	// Goods receipts (MSEG).
@@ -87271,6 +87303,16 @@ func (s *MigrationLoadedCounts) GetCustomersExtended() OptInt {
 // GetCustomersOfSuppliers returns the value of CustomersOfSuppliers.
 func (s *MigrationLoadedCounts) GetCustomersOfSuppliers() OptInt {
 	return s.CustomersOfSuppliers
+}
+
+// GetCreditLimits returns the value of CreditLimits.
+func (s *MigrationLoadedCounts) GetCreditLimits() OptInt {
+	return s.CreditLimits
+}
+
+// GetDunningBlocks returns the value of DunningBlocks.
+func (s *MigrationLoadedCounts) GetDunningBlocks() OptInt {
+	return s.DunningBlocks
 }
 
 // GetPurchaseOrders returns the value of PurchaseOrders.
@@ -87411,6 +87453,16 @@ func (s *MigrationLoadedCounts) SetCustomersExtended(val OptInt) {
 // SetCustomersOfSuppliers sets the value of CustomersOfSuppliers.
 func (s *MigrationLoadedCounts) SetCustomersOfSuppliers(val OptInt) {
 	s.CustomersOfSuppliers = val
+}
+
+// SetCreditLimits sets the value of CreditLimits.
+func (s *MigrationLoadedCounts) SetCreditLimits(val OptInt) {
+	s.CreditLimits = val
+}
+
+// SetDunningBlocks sets the value of DunningBlocks.
+func (s *MigrationLoadedCounts) SetDunningBlocks(val OptInt) {
+	s.DunningBlocks = val
 }
 
 // SetPurchaseOrders sets the value of PurchaseOrders.

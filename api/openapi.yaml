@@ -82735,6 +82735,8 @@ components:
         - knbk
         - tvko
         - adr6
+        - knkk
+        - t014
       properties:
         t001:
           type: integer
@@ -82911,7 +82913,7 @@ components:
         knb5:
           type: integer
           minimum: 0
-          description: "Rows of SAP table KNB5 (customer dunning data in the scope's company codes, read for their dunning blocks, which are reported, not taken over; V235)."
+          description: "Rows of SAP table KNB5 (customer dunning data in the scope's company codes, read for their dunning blocks, which are taken over as dunning blocks, A008; V235)."
         knvv:
           type: integer
           minimum: 0
@@ -82936,6 +82938,14 @@ components:
           type: integer
           minimum: 0
           description: "Rows of SAP table ADR6 (e-mail addresses of the customers' central addresses, counted and reported, never read further: a partner's address holds none; V235)."
+        knkk:
+          type: integer
+          minimum: 0
+          description: "Rows of SAP table KNKK (the customers' credit limits in the credit control areas of the scope's company codes, taken over as credit limits; A008)."
+        t014:
+          type: integer
+          minimum: 0
+          description: "Rows of SAP table T014 (the credit control areas of the scope's company codes, with the currency of their credit limits; A008)."
     MigrationLoadedCounts:
       type: object
       description: "What a migration run's load created, by kind; a kind it created none of is absent. A rehearsal, and a load with an `error` refusal, are rolled back: their counts are what the load created before the rollback, and nothing of it stays. A kept load counts only what no earlier kept run loaded, so a run of the same extract again counts nothing."
@@ -82964,6 +82974,14 @@ components:
           type: integer
           minimum: 1
           description: "Customers that are vendors too in SAP (KNA1-LIFNR): the supplier the vendor became was given the customer role and the customer's company and sales data, one partner with both roles (V235)."
+        credit_limits:
+          type: integer
+          minimum: 1
+          description: "Customers' credit limits taken over from SAP's credit data (KNKK), each active at once in the company its credit control area is made up of, its create change applied by the run (A008)."
+        dunning_blocks:
+          type: integer
+          minimum: 1
+          description: "Customers blocked from dunning in a company as SAP blocks them (KNB5-MANSP), until a person releases the block (A008)."
         purchase_orders:
           type: integer
           minimum: 1

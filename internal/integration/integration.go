@@ -102,6 +102,33 @@ type CustomerSales interface {
 	Groups(ctx context.Context, legalEntity uuid.UUID, customers []uuid.UUID) (map[uuid.UUID]string, error)
 }
 
+// CreditLimits takes customers' credit limits over at once and reads them
+// back, by customer, for a run's load and reconciliation (credit's
+// Migration, A008): an amount in the company's currency as a decimal and
+// the next review date, nil for none.
+type CreditLimits interface {
+	TakeOver(ctx context.Context, legalEntity, customer uuid.UUID, amount, currency string, nextReview *time.Time) (uuid.UUID, error)
+	Limits(ctx context.Context, legalEntity uuid.UUID, customers []uuid.UUID) (map[uuid.UUID]MigratedLimit, error)
+}
+
+// MigratedLimit is a customer's credit limit in a company as a run reads
+// it: its amount in minor units of the company's currency, which a limit
+// is always in, its next review date, nil for none, and whether it is
+// active rather than waiting for its approval.
+type MigratedLimit struct {
+	Amount     money.Minor
+	NextReview *time.Time
+	Active     bool
+}
+
+// DunningBlocks blocks customers from dunning in a company until a person
+// releases the block, and reads the reasons of such blocks back, by
+// customer (collections' Migration, A008).
+type DunningBlocks interface {
+	TakeOver(ctx context.Context, legalEntity, customer uuid.UUID, reason string) (uuid.UUID, error)
+	Blocks(ctx context.Context, legalEntity uuid.UUID, customers []uuid.UUID) (map[uuid.UUID]string, error)
+}
+
 // Orders creates purchase orders and records goods receipts, whose value
 // the migrated journal carries (procurement).
 type Orders interface {
@@ -221,6 +248,8 @@ type Endpoints struct {
 	Suppliers     Suppliers
 	Customers     Customers
 	Sales         CustomerSales
+	Credit        CreditLimits  // customers' credit limits (A008)
+	Dunning       DunningBlocks // customers' dunning blocks (A008)
 	Orders        Orders
 	OrderLocks    OrderLocks
 	OrderValues   OrderValues

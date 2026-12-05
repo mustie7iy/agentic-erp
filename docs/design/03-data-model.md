@@ -544,7 +544,10 @@ nine, each with an optional `charge` in the company's currency and
 procedure's `grace_days` 0-365, `minimum_amount` in the company's currency
 and annual `interest_rate_percent` above 0 and below 100 with three
 places, needed when a level charges interest, T76d; operational, tier 2;
-a company without levels has no dunning, §3.27; the revenue accounts a
+a company without levels has no dunning, §3.27; and `dunning.block_reasons`,
+optional, A008: each a former system's dunning block key `code` (one
+letter or digit, once) and the `reason`, up to 200 characters, a customer
+a migration run blocks from dunning for that key is blocked with; the revenue accounts a
 confirmed run posts the charges and interest to,
 `account_determination.dunning_charges` and `.dunning_interest`, T76h,
 posting-relevant, tier 3: a company naming either posts and names the

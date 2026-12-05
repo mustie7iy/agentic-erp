@@ -116,25 +116,14 @@ func getChange(ctx context.Context, tx pgx.Tx, id uuid.UUID, lock bool) (Change,
 // approval request by the fixed role, and the limit's version moved, since
 // it now names the change. l is held under its row lock.
 func (e *Endpoints) request(ctx context.Context, tx pgx.Tx, p reqctx.Principal, l Limit, asked Terms, le tenancy.Entity) (Limit, error) {
-	// A create has no values before: its limit was never in effect, so
-	// the before columns stay NULL.
-	kind, was, wasAmount := KindCreate, Terms{}, (*money.Minor)(nil)
-	if l.Status == LimitActive {
-		kind, was = KindChange, l.terms()
-		wasAmount = &was.Amount
-	}
-	c, err := scanChange(tx.QueryRow(ctx, `INSERT INTO credit.credit_limit_change AS c (tenant_id, id, credit_limit_id, kind, amount, valid_from, valid_to,
-			next_review_on, amount_before, valid_from_before, valid_to_before, next_review_on_before, status, requested_by, created_by, updated_by)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, 'pending', $13, $13, $13) RETURNING `+changeColumns,
-		p.TenantID, uuid.Must(uuid.NewV7()), l.ID, kind, asked.Amount, asked.ValidFrom, asked.ValidTo, asked.NextReview,
-		wasAmount, was.ValidFrom, was.ValidTo, was.NextReview, p.ID))
+	c, err := insertChange(ctx, tx, p, l, asked)
 	if err != nil {
-		return Limit{}, fmt.Errorf("credit: ask for a %s of credit limit %s: %w", kind, l.ID, err)
+		return Limit{}, err
 	}
 	currency := l.Currency
 	wf, needed, err := e.Requests.Open(ctx, approvals.NewRequest{ObjectType: approvals.CreditLimitChange, ObjectID: c.ID,
 		Title: fmt.Sprintf("Credit limit of customer %s in company %s: %s %s (%s)", l.CustomerNumber, le.Code,
-			asked.Amount.Plain(l.Exponent), l.Currency, kind), Amount: &asked.Amount, Currency: &currency, LegalEntityID: l.LegalEntityID})
+			asked.Amount.Plain(l.Exponent), l.Currency, c.Kind), Amount: &asked.Amount, Currency: &currency, LegalEntityID: l.LegalEntityID})
 	if err != nil {
 		return Limit{}, fmt.Errorf("credit: open the approval of credit limit change %s: %w", c.ID, err)
 	}
@@ -156,6 +145,27 @@ func (e *Endpoints) request(ctx context.Context, tx pgx.Tx, p reqctx.Principal, 
 		return Limit{}, err
 	}
 	return bumped, recordChange(ctx, c, l, "credit.credit_limit_change.request")
+}
+
+// insertChange writes the change of l to the terms asked, pending: a
+// create when l is pending, which has no values before, its limit never
+// having been in effect, and a change of an active limit with the limit's
+// terms as they are.
+func insertChange(ctx context.Context, tx pgx.Tx, p reqctx.Principal, l Limit, asked Terms) (Change, error) {
+	kind, was, wasAmount := KindCreate, Terms{}, (*money.Minor)(nil)
+	if l.Status == LimitActive {
+		kind, was = KindChange, l.terms()
+		wasAmount = &was.Amount
+	}
+	c, err := scanChange(tx.QueryRow(ctx, `INSERT INTO credit.credit_limit_change AS c (tenant_id, id, credit_limit_id, kind, amount, valid_from, valid_to,
+			next_review_on, amount_before, valid_from_before, valid_to_before, next_review_on_before, status, requested_by, created_by, updated_by)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, 'pending', $13, $13, $13) RETURNING `+changeColumns,
+		p.TenantID, uuid.Must(uuid.NewV7()), l.ID, kind, asked.Amount, asked.ValidFrom, asked.ValidTo, asked.NextReview,
+		wasAmount, was.ValidFrom, was.ValidTo, was.NextReview, p.ID))
+	if err != nil {
+		return Change{}, fmt.Errorf("credit: ask for a %s of credit limit %s: %w", kind, l.ID, err)
+	}
+	return c, nil
 }
 
 // bumpVersion moves the limit's version, since what it shows changed (the

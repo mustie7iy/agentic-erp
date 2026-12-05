@@ -223487,9 +223487,17 @@ func (s *MigrationExtractCounts) encodeFields(e *jx.Encoder) {
 		e.FieldStart("adr6")
 		e.Int(s.Adr6)
 	}
+	{
+		e.FieldStart("knkk")
+		e.Int(s.Knkk)
+	}
+	{
+		e.FieldStart("t014")
+		e.Int(s.T014)
+	}
 }
 
-var jsonFieldsNameOfMigrationExtractCounts = [50]string{
+var jsonFieldsNameOfMigrationExtractCounts = [52]string{
 	0:  "t001",
 	1:  "skb1",
 	2:  "lfa1",
@@ -223540,6 +223548,8 @@ var jsonFieldsNameOfMigrationExtractCounts = [50]string{
 	47: "knbk",
 	48: "tvko",
 	49: "adr6",
+	50: "knkk",
+	51: "t014",
 }
 
 // Decode decodes MigrationExtractCounts from json.
@@ -224151,6 +224161,30 @@ func (s *MigrationExtractCounts) Decode(d *jx.Decoder) error {
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"adr6\"")
 			}
+		case "knkk":
+			requiredBitSet[6] |= 1 << 2
+			if err := func() error {
+				v, err := d.Int()
+				s.Knkk = int(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"knkk\"")
+			}
+		case "t014":
+			requiredBitSet[6] |= 1 << 3
+			if err := func() error {
+				v, err := d.Int()
+				s.T014 = int(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"t014\"")
+			}
 		default:
 			return d.Skip()
 		}
@@ -224167,7 +224201,7 @@ func (s *MigrationExtractCounts) Decode(d *jx.Decoder) error {
 		0b11111111,
 		0b11111111,
 		0b11111111,
-		0b00000011,
+		0b00001111,
 	} {
 		if result := (requiredBitSet[i] & mask) ^ mask; result != 0 {
 			// Mask only required fields and check equality to mask using XOR.
@@ -224406,6 +224440,18 @@ func (s *MigrationLoadedCounts) encodeFields(e *jx.Encoder) {
 		}
 	}
 	{
+		if s.CreditLimits.Set {
+			e.FieldStart("credit_limits")
+			s.CreditLimits.Encode(e)
+		}
+	}
+	{
+		if s.DunningBlocks.Set {
+			e.FieldStart("dunning_blocks")
+			s.DunningBlocks.Encode(e)
+		}
+	}
+	{
 		if s.PurchaseOrders.Set {
 			e.FieldStart("purchase_orders")
 			s.PurchaseOrders.Encode(e)
@@ -224539,35 +224585,37 @@ func (s *MigrationLoadedCounts) encodeFields(e *jx.Encoder) {
 	}
 }
 
-var jsonFieldsNameOfMigrationLoadedCounts = [28]string{
+var jsonFieldsNameOfMigrationLoadedCounts = [30]string{
 	0:  "suppliers",
 	1:  "suppliers_extended",
 	2:  "suppliers_blocked",
 	3:  "customers",
 	4:  "customers_extended",
 	5:  "customers_of_suppliers",
-	6:  "purchase_orders",
-	7:  "goods_receipts",
-	8:  "supplier_invoices",
-	9:  "posted_invoices_invoiced",
-	10: "journal_entries",
-	11: "down_payments",
-	12: "clearings",
-	13: "gr_ir_positions",
-	14: "gr_ir_top_ups",
-	15: "segments",
-	16: "profit_centers",
-	17: "profit_centers_extended",
-	18: "cost_centers",
-	19: "hierarchies",
-	20: "hierarchy_nodes",
-	21: "hierarchy_places",
-	22: "plants",
-	23: "storage_locations",
-	24: "materials",
-	25: "materials_extended",
-	26: "material_valuations",
-	27: "initial_entries",
+	6:  "credit_limits",
+	7:  "dunning_blocks",
+	8:  "purchase_orders",
+	9:  "goods_receipts",
+	10: "supplier_invoices",
+	11: "posted_invoices_invoiced",
+	12: "journal_entries",
+	13: "down_payments",
+	14: "clearings",
+	15: "gr_ir_positions",
+	16: "gr_ir_top_ups",
+	17: "segments",
+	18: "profit_centers",
+	19: "profit_centers_extended",
+	20: "cost_centers",
+	21: "hierarchies",
+	22: "hierarchy_nodes",
+	23: "hierarchy_places",
+	24: "plants",
+	25: "storage_locations",
+	26: "materials",
+	27: "materials_extended",
+	28: "material_valuations",
+	29: "initial_entries",
 }
 
 // Decode decodes MigrationLoadedCounts from json.
@@ -224637,6 +224685,26 @@ func (s *MigrationLoadedCounts) Decode(d *jx.Decoder) error {
 				return nil
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"customers_of_suppliers\"")
+			}
+		case "credit_limits":
+			if err := func() error {
+				s.CreditLimits.Reset()
+				if err := s.CreditLimits.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"credit_limits\"")
+			}
+		case "dunning_blocks":
+			if err := func() error {
+				s.DunningBlocks.Reset()
+				if err := s.DunningBlocks.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"dunning_blocks\"")
 			}
 		case "purchase_orders":
 			if err := func() error {

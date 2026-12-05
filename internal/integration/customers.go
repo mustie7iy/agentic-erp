@@ -48,6 +48,10 @@ type sapCustomer struct {
 	codes     []string
 	companies []partner.CustomerCompanyInput
 	sales     map[string]*string
+	// limits and blocks are the credit limit and the dunning block's
+	// reason it takes over, by company code (A008, customercredit.go).
+	limits map[string]plannedLimit
+	blocks map[string]string
 }
 
 // customerPlan carries the extract's customer master indexed by customer,
@@ -64,6 +68,11 @@ type customerPlan struct {
 	banks     map[string]sap.KNBK   // the account each customer loads with (sap.LoadedCustomerBanks)
 	bankCount map[string]int        // the accounts each customer has
 	mails     map[string]int        // e-mail addresses (ADR6) per central address
+	// knkk and knb5 are the credit data and dunning data by customer, and
+	// areaCurrency each credit control area's currency (T014; A008).
+	knkk         map[string][]sap.KNKK
+	knb5         map[string][]sap.KNB5
+	areaCurrency map[string]string
 	// joinedBy is the customer whose data each vendor's supplier takes:
 	// one an earlier run joined (target.customers) or this plan's.
 	joinedBy  map[string]string
@@ -108,6 +117,7 @@ func customersOf(e *sap.Extract, t target) ([]sapCustomer, []Issue) {
 		known[r.KUNNR] = true
 	}
 	cp.index(known)
+	cp.indexCredit(known)
 	for i, r := range rows {
 		if i == 0 || rows[i-1].KUNNR != r.KUNNR {
 			cp.customer(r)
@@ -203,6 +213,8 @@ func (cp *customerPlan) customer(r sap.KNA1) {
 	}
 	cp.partnerOf(r, &c)
 	cp.notHeld(r, companies)
+	cp.creditLimits(r, &c)
+	cp.dunningBlocks(r, &c)
 	cp.customers = append(cp.customers, c)
 }
 
@@ -425,8 +437,7 @@ func customerBank(r sap.KNA1, b sap.KNBK, today time.Time) partner.BankInput {
 
 // notHeld warns of each value a loaded customer has that the platform
 // does not hold, naming the record: blocks other than the posting block,
-// payment methods, a dunning block, sales area data beyond the price
-// group, partner functions naming another partner, contact persons,
+// payment methods, sales area data beyond the price group, partner functions naming another partner, contact persons,
 // e-mail addresses and bank accounts beyond the one that loads.
 func (cp *customerPlan) notHeld(r sap.KNA1, companies []sap.KNB1) {
 	for _, b := range []struct{ field, value, what string }{{"AUFSD", r.AUFSD, "order"}, {"LIFSD", r.LIFSD, "delivery"}, {"FAKSD", r.FAKSD, "billing"}} {
@@ -443,7 +454,6 @@ func (cp *customerPlan) notHeld(r sap.KNA1, companies []sap.KNB1) {
 				"of a customer", strings.TrimSpace(k.ZWELS))
 		}
 	}
-	cp.dunning(r, terms)
 	for _, a := range cp.knvv[r.KUNNR] {
 		if cc := cp.sales[a.VKORG]; a.LOEVM != sap.Deleted && terms[cc] != "" {
 			cp.salesArea(a, terms[cc])
@@ -451,17 +461,6 @@ func (cp *customerPlan) notHeld(r sap.KNA1, companies []sap.KNB1) {
 	}
 	cp.partnerFunctions(r)
 	cp.contacts(r)
-}
-
-// dunning warns of each dunning block (KNB5-MANSP) of a company the
-// customer loads in.
-func (cp *customerPlan) dunning(r sap.KNA1, terms map[string]string) {
-	for _, d := range cp.e.KNB5 {
-		if d.KUNNR == r.KUNNR && terms[d.BUKRS] != "" && strings.TrimSpace(d.MANSP) != "" {
-			cp.add(SevWarning, "KNB5", d.KUNNR+"/"+d.BUKRS+"/"+d.MABER, "dunning block %q (KNB5-MANSP) is not taken over: a dunning block on the "+
-				"platform holds up to an end date, which SAP's has not; block the customer with one (createDunningBlock)", strings.TrimSpace(d.MANSP))
-		}
-	}
 }
 
 // salesArea warns of what a sales area the customer loads with holds
