@@ -3,6 +3,7 @@ package sales_test
 import (
 	"testing"
 
+	"github.com/mustie7iy/agentic-erp/internal/app/apitest"
 	"github.com/mustie7iy/agentic-erp/internal/config"
 )
 
@@ -14,9 +15,7 @@ func TestReverseChargeRefused(t *testing.T) {
 	e := setupWith(t, func(doc *config.Config) {
 		outputCodes(doc)
 		de := doc.Company("2000")
-		de.TaxCodes = append(de.TaxCodes, config.TaxCode{Code: "DRS", Description: "Reverse charge supply", Direction: config.TaxOutput,
-			Kind: config.TaxReverseCharge, Category: "AE", Components: []config.TaxComponent{{Key: "vat", AccountKey: config.KeyOutput,
-				Account: "230000", Rates: []config.TaxRate{{RatePercent: "0", ValidFrom: "2026-01-01"}}}}})
+		de.TaxCodes = append(de.TaxCodes, apitest.ReverseChargeSupply("230000"))
 	})
 	for name, path := range map[string]string{"a sales order": "/v1/sales-orders", "a quotation": "/v1/quotations"} {
 		t.Run(name, func(t *testing.T) {

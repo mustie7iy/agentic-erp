@@ -40,21 +40,23 @@ func TestUAEReverseChargeSupply(t *testing.T) {
 }
 
 // TestUAEReverseChargeUnregistered (A004): a reverse-charge supply is
-// posted only to a customer holding a tax registration number of the
-// company's country (Decree-Law Art. 48(3)-(4); the Cabinet Decisions'
-// Art. 2): to one holding none, or only another country's, the post is
-// refused naming the item and the customer, and the draft stays; a
-// standard-rated invoice to it still posts.
+// posted only to a customer holding a UAE TRN (Decree-Law Art.
+// 48(3)-(4); the Cabinet Decisions' Art. 2), the buyer's number its
+// e-invoice names: to one holding only another country's identifier and
+// another UAE scheme's, the post is refused naming the item and the
+// customer, and the draft stays; a standard-rated invoice to it still
+// posts.
 func TestUAEReverseChargeUnregistered(t *testing.T) {
 	e := uaeEnvOn(t, "2026.12", nil)
 	apitest.TaxIdentifier(t, e.Tenant.ID, e.customer, e.Tenant.Human.ID, "CA_GST", "123456789RT0001")
+	apitest.TaxIdentifier(t, e.Tenant.ID, e.customer, e.Tenant.Human.ID, "AE_OTHER", "784198012345678")
 	body := func(items string) string {
 		return fmt.Sprintf(`{"legal_entity_id": %q, "customer_id": %q, "invoice_date": "2026-03-10", "currency": "AED", "items": [%s]}`, e.le, e.customer, items)
 	}
 	id := e.entered(t, body(e.item("1000.00", "S5", "AE-DU")+", "+drs(e, "4000.00")))
 	p := e.Problem(422, "receivables.reverse_charge_recipient_unregistered", "POST", "/v1/customer-invoices/"+id+":post", `{"posting_date": "2026-03-10"}`, `"1"`)
 	if got, want := p["detail"], "Item 2's tax code DRS is a supply under the reverse charge, which the recipient accounts for only when registered: "+
-		"customer BP70000003 holds no tax registration number of AE."; got != want {
+		"customer BP70000003 holds no UAE tax registration number (AE_TRN)."; got != want {
 		t.Errorf("detail: got %v, want %s", got, want)
 	}
 	if got, _ := e.Must(200, "GET", "/v1/customer-invoices/"+id, "", ""); got["status"] != "draft" {
@@ -119,7 +121,7 @@ func TestReverseChargeGoods(t *testing.T) {
 
 // TestReverseChargeDatabaseFailures posts a reverse-charge supply to an
 // unregistered customer with each of its database statements failing in
-// turn: the tax codes read before the refusal among them.
+// turn: the tax codes calculate reads before the refusal among them.
 func TestReverseChargeDatabaseFailures(t *testing.T) {
 	e := uaeEnvOn(t, "2026.12", nil)
 	h := endpoints(t)

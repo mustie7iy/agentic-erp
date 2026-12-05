@@ -114,7 +114,8 @@ func toAPI(v Invoice, refs references) gen.CustomerInvoice {
 		account := refs.accounts[it.AccountID]
 		item := gen.CustomerInvoiceItem{ItemNo: it.ItemNo, Description: apitypes.OptString(it.Description), AccountID: it.AccountID,
 			AccountNumber: account.Number, AccountName: account.Name, NetAmount: m(it.Net), TaxCode: apitypes.OptString(it.TaxCode),
-			TaxJurisdiction: apitypes.OptString(it.TaxJurisdiction), GoodsType: apitypes.OptString(it.GoodsType), Gtin: apitypes.OptString(it.GTIN), TaxAmount: m(it.Tax), GrossAmount: m(it.Net + it.Tax), // within the invoice's gross, which was checked
+			TaxJurisdiction: apitypes.OptString(it.TaxJurisdiction), GoodsType: apitypes.OptString(it.GoodsType), Gtin: apitypes.OptString(it.GTIN),
+			TaxAmount: m(it.Tax), GrossAmount: m(it.Net + it.Tax), // within the invoice's gross, which was checked
 			CostCenterID: apitypes.OptUUID(it.CostCenterID), ProfitCenterID: apitypes.OptUUID(it.ProfitCenterID)}
 		if it.CostCenterID != nil {
 			item.CostCenterCode = apitypes.OptText(refs.centers[*it.CostCenterID].Code)

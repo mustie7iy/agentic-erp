@@ -336,7 +336,7 @@ func (e *Endpoints) intercompanyItems(ctx context.Context, o intercompanyOrder, 
 			return nil, problem.Invalid("sales.intercompany_items", fmt.Sprintf("items[%d].po_item_no", i), once)
 		}
 		delete(ordered, it.POItemNo)
-		jurisdiction, err := e.intercompanyJurisdiction(ctx, o, codes, it, date)
+		jurisdiction, err := e.intercompanyTax(ctx, o, codes, i, it, date)
 		if err != nil {
 			return nil, err
 		}
@@ -348,21 +348,25 @@ func (e *Endpoints) intercompanyItems(ctx context.Context, o intercompanyOrder, 
 	return out, nil
 }
 
-// intercompanyJurisdiction is the item's jurisdiction: the one given,
-// else the supplying plant's region where the item's code levies the
-// UAE's emirates (defaultedTo); a code that is no output tax code of the
-// company on the date takes none, and receivables refuses it.
-func (e *Endpoints) intercompanyJurisdiction(ctx context.Context, o intercompanyOrder, codes map[string]ledger.TaxCode, it IntercompanyItemInput,
+// intercompanyTax is item i's jurisdiction: the one given, else the
+// supplying plant's region where the item's code levies the UAE's
+// emirates (defaultedTo); a code that is no output tax code of the
+// company on the date takes none, and receivables refuses it. A
+// reverse-charge supply code is refused here, naming the request's field,
+// as a sales item's is (reverseChargeNotSupported).
+func (e *Endpoints) intercompanyTax(ctx context.Context, o intercompanyOrder, codes map[string]ledger.TaxCode, i int, it IntercompanyItemInput,
 	date time.Time) (*string, error) {
-	if it.TaxJurisdiction != nil || it.TaxCode == nil {
+	if it.TaxCode == nil {
 		return it.TaxJurisdiction, nil
 	}
 	code, ok, err := e.outputCodeOn(ctx, codes, o.supplier.ID, *it.TaxCode, date)
-	if err != nil {
+	switch {
+	case err != nil:
 		return nil, fmt.Errorf("sales: tax code %s of item %d of purchase order %s: %w", *it.TaxCode, it.POItemNo, o.DocumentNumber, err)
-	}
-	if !ok {
-		return nil, nil
+	case ok && code.ReverseChargeSupply():
+		return nil, reverseChargeNotSupported(i, *it.TaxCode)
+	case it.TaxJurisdiction != nil || !ok:
+		return it.TaxJurisdiction, nil
 	}
 	return defaultedTo(code, o.plant.Region), nil
 }

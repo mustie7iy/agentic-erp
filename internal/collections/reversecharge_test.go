@@ -16,11 +16,9 @@ func TestResolveReverseCharge(t *testing.T) {
 	e := setupResolvingWith(t, func(doc *config.Config) {
 		resolving(doc)
 		de := doc.Company("2000")
-		de.TaxCodes = append(de.TaxCodes, config.TaxCode{Code: "DRS", Description: "Reverse charge supply", Direction: config.TaxOutput,
-			Kind: config.TaxReverseCharge, Category: "AE", Components: []config.TaxComponent{{Key: "vat", AccountKey: config.KeyOutput,
-				Account: "230000", Rates: []config.TaxRate{{RatePercent: "0", ValidFrom: "2026-01-01"}}}}})
+		de.TaxCodes = append(de.TaxCodes, apitest.ReverseChargeSupply("230000"))
 	})
-	apitest.TaxIdentifier(t, e.Tenant.ID, e.north, e.Tenant.Human.ID, "DE_VAT", "DE811111111") // a number of the company's country
+	apitest.TaxIdentifier(t, e.Tenant.ID, e.north, e.Tenant.Human.ID, "AE_TRN", "100000000000103") // a registered recipient
 	draft, tag := e.Must(201, "POST", "/v1/customer-invoices", fmt.Sprintf(`{"legal_entity_id": %q, "customer_id": %q, "invoice_date": "2026-03-10",
 		"currency": "EUR", "items": [{"account_id": %q, "net_amount": {"amount": "400.00", "currency": "EUR"}, "tax_code": "DRS",
 		"goods_type": "DL8.48.8.2", "gtin": "4006381333931"}]}`, e.DE, e.north, e.revenue), "")

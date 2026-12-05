@@ -2800,8 +2800,8 @@ Decided by default (ADR-0053 d), for the product owner to overrule:
 3. **Sales documents** carry no goods type or GTIN to their billing, so a
    quotation or sales order item under a reverse-charge supply code is
    refused at entry (422 `sales.reverse_charge_not_supported`, naming
-   the item's tax code); an intercompany billing's item under one is
-   refused when receivables enters it (`receivables.reverse_charge_goods_type`).
+   the item's tax code), and so is an intercompany billing's item under
+   one (the same problem, naming the request's `items[i].tax_code`).
    A dispute's credit memo keeps the invoice item's goods type and GTIN
    (collections' `creditedItems`). Mapping a sales item's goods type and
    the material's GTIN is later.

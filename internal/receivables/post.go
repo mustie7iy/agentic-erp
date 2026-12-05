@@ -73,9 +73,6 @@ func (e *Endpoints) PostInvoice(ctx context.Context, id uuid.UUID, ifMatch func(
 	if err != nil {
 		return Invoice{}, err
 	}
-	if err := e.registeredRecipient(ctx, le, v, customer); err != nil {
-		return Invoice{}, err
-	}
 	credited, err := creditedInvoice(ctx, tx, v)
 	if err != nil {
 		return Invoice{}, err
@@ -146,7 +143,7 @@ func (e *Endpoints) posting(ctx context.Context, le tenancy.Entity, v Invoice, c
 	if err != nil {
 		return ledger.Posting{}, err
 	}
-	taxLines, err := e.taxLines(ctx, le, v)
+	taxLines, err := e.taxLines(ctx, le, v, customer)
 	if err != nil {
 		return ledger.Posting{}, err
 	}
@@ -207,9 +204,14 @@ func (e *Endpoints) invoiceTerms(ctx context.Context, v Invoice, customer partne
 // credit memo entered from a source document posts the tax it was entered
 // with, shared out among the components (given, shareGiven); the ledger
 // holds it to its codes' rates within a minor unit per line (ADR-0049 §7).
-func (e *Endpoints) taxLines(ctx context.Context, le tenancy.Entity, v Invoice) ([]ledger.PostingLine, error) {
+// A reverse-charge supply posts only to a registered customer
+// (registeredRecipient), checked on the codes read here.
+func (e *Endpoints) taxLines(ctx context.Context, le tenancy.Entity, v Invoice, customer partner.Customer) ([]ledger.PostingLine, error) {
 	c, err := e.calculate(ctx, le, v.Currency, v.InvoiceDate, v.Items)
 	if err != nil {
+		return nil, err
+	}
+	if err := registeredRecipient(v, customer, c.codes); err != nil {
 		return nil, err
 	}
 	if given(v) {

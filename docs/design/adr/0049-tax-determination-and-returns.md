@@ -2334,11 +2334,13 @@ the FTA's VATP034, VATP043 and VATP047.
   2026.10 and every released version are byte for byte as they were.
 - **The recipient registered.** A customer document with an item under a
   reverse-charge supply code (`ledger.TaxCode.ReverseChargeSupply`) posts
-  only to a customer holding a tax identifier of the company's country
-  (a scheme `AE_...`, as payables' documentary check reads a supplier's):
-  422 `receivables.reverse_charge_recipient_unregistered` otherwise. A
-  supply to anyone else is not under the reverse charge (Art. 48(3),
-  48(4)(b)) and bears the supplier's VAT: refused rather than guessed.
+  only to a customer holding a UAE TRN (`partner.UAETaxRegistration`,
+  scheme `AE_TRN`), the one identifier the e-invoice names as the buyer's
+  (IBT-048): another scheme, of the UAE or not, does not count. 422
+  `receivables.reverse_charge_recipient_unregistered` otherwise, checked
+  on the codes the posting's tax calculation read. A supply to anyone else
+  is not under the reverse charge (Art. 48(3), 48(4)(b)) and bears the
+  supplier's VAT: refused rather than guessed.
 - **The VAT 201.** The supplier reports the supply on no box: VATP047 p. 4
   says the supplier "must not report such supplies and the related VAT in
   its Tax Return" (scrap), VATP034 p. 5 that it "shall not report any Due
@@ -2367,6 +2369,6 @@ Decided by default (ADR-0053 d), for the product owner to overrule:
    e-invoice states (ADR-0061 As built A004), not the tax.
 2. **The recipient's written declarations are not held**: the person who
    chooses `DRS` confirms them; the ERP refuses only a customer holding no
-   tax number.
+   UAE TRN.
 3. **The number 2026.12**: 2026.11 is lane V005's unsigned version, not in
    this lane's base; integration orders the two.

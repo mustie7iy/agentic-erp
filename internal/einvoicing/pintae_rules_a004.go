@@ -16,7 +16,7 @@ const reverseChargeCategory = "AE"
 // The rules of a reverse-charge (AE) line (PINT AE Billing 1.0.4, PDK
 // 1.4.4, read 2026-12-05; ADR-0061 As built A004), each fatal: its type of
 // goods (BTAE-09) stated (IBR-166-AE) and one of AE-GoodsType
-// (IBR-006-AE, config.GoodsTypes), its item's standard identifier
+// (IBR-006-AE, config.GoodsTypes()), its item's standard identifier
 // (IBT-157) stated with scheme 0160 (IBR-174-AE), and the buyer's TRN
 // (IBT-048, IBR-103-AE): the reverse charge applies between registrants.
 // The ERP checks a GTIN's check digit too, which no rule asks.
@@ -24,11 +24,11 @@ const reverseChargeCategory = "AE"
 // reverseChargeGoods checks each AE line's type of goods.
 func reverseChargeGoods(d Document) []string {
 	return eachReverseCharge(d, func(l Line) string {
-		switch {
+		switch types := config.GoodsTypes(); {
 		case l.GoodsType == "":
 			return "its type of goods supplied under the reverse charge (BTAE-09) is missing (IBR-166-AE)"
-		case !slices.Contains(config.GoodsTypes, l.GoodsType):
-			return fmt.Sprintf("its type of goods %s is not one of %s (IBR-006-AE)", quoted(l.GoodsType), strings.Join(config.GoodsTypes, ", "))
+		case !slices.Contains(types, l.GoodsType):
+			return fmt.Sprintf("its type of goods %s is not one of %s (IBR-006-AE)", quoted(l.GoodsType), strings.Join(types, ", "))
 		}
 		return ""
 	})

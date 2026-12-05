@@ -298,11 +298,18 @@ func (c itemCheck) outputCode(ctx context.Context, i int, code string) (ledger.T
 			"Tax code "+code+" is not an output tax code of the legal entity on "+c.doc.date.Format(time.DateOnly)+".")
 	}
 	if t.ReverseChargeSupply() {
-		return ledger.TaxCode{}, problem.Invalid("sales.reverse_charge_not_supported", fmt.Sprintf("items[%d].tax_code", i),
-			"Tax code "+code+" is a supply under the reverse charge, whose invoice item names its goods type and GTIN: "+
-				"enter it as a customer invoice, not through a sales document.")
+		return ledger.TaxCode{}, reverseChargeNotSupported(i, code)
 	}
 	return t, nil
+}
+
+// reverseChargeNotSupported refuses item i's reverse-charge supply code:
+// its customer invoice item names a goods type and GTIN, which no sales
+// document carries to its billing (ADR-0061 As built A004).
+func reverseChargeNotSupported(i int, code string) error {
+	return problem.Invalid("sales.reverse_charge_not_supported", fmt.Sprintf("items[%d].tax_code", i),
+		"Tax code "+code+" is a supply under the reverse charge, whose invoice item names its goods type and GTIN: "+
+			"enter it as a customer invoice, not through a sales document.")
 }
 
 // outputCodeOn reads the company's tax code on the date: ok when it is an

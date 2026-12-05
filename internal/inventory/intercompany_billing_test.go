@@ -45,9 +45,7 @@ func icBilled(c *config.Config) {
 		}
 		return config.TaxCode{Code: code, Description: "Output tax " + code, Direction: config.TaxOutput, Components: []config.TaxComponent{c}}
 	}
-	drs := output("DRS", false)
-	drs.Kind, drs.Category, drs.Components[0].Rates[0].RatePercent = config.TaxReverseCharge, "AE", "0"
-	us.TaxCodes = append(us.TaxCodes, output("O1", false), output("OJ", true), drs)
+	us.TaxCodes = append(us.TaxCodes, output("O1", false), output("OJ", true), apitest.ReverseChargeSupply("230000"))
 	for _, y := range []int{2026, 2027} {
 		c.NumberRanges = append(c.NumberRanges, config.NumberRange{Company: "1000", DocumentType: "journal_dr", FiscalYear: y, First: 100000, Last: 999999})
 	}
@@ -264,7 +262,7 @@ func TestIntercompanyBillingRefused(t *testing.T) {
 		"a jurisdiction of 11 characters": {e.bill(t, po, e.sister2000, map[string]any{"tax_jurisdiction": "AE-SH567890"}), 400, "request.invalid_body", "", nil},
 		// A reverse-charge supply's item names a goods type and GTIN an
 		// intercompany billing does not carry (ADR-0061 As built A004).
-		"a reverse-charge supply code": {e.bill(t, po, e.sister2000, map[string]any{"tax_code": "DRS"}), 422, "receivables.reverse_charge_goods_type", "", nil},
+		"a reverse-charge supply code": {e.bill(t, po, e.sister2000, map[string]any{"tax_code": "DRS"}), 422, "sales.reverse_charge_not_supported", "items[0].tax_code", nil},
 		"an account of another":        {e.bill(t, po, e.sister2000, map[string]any{"account_id": e.Account(t, "2000", "400000")}), 422, "receivables.account_not_postable", "items[0].account_id", nil},
 	} {
 		t.Run(name, func(t *testing.T) {

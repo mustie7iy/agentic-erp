@@ -10668,12 +10668,12 @@ func (UnimplementedHandler) PostCreditMemoRequest(ctx context.Context, req OptCr
 // not active, no longer holds the customer role, has no data in the company or is blocked for posting
 // there is refused (422 `receivables.customer_not_usable`). An item under a reverse-charge supply code
 // (an output code of kind `reverse_charge`, such as the UAE pack's `DRS` since 2026.12, unsigned: the
-// recipient accounts for the tax; ADR-0049 As built A004) posts only to a customer holding a tax
-// registration number of the company's country (a tax identifier whose scheme is named after it,
-// `AE_TRN`): otherwise 422 `receivables.reverse_charge_recipient_unregistered`, naming the item and
-// the customer. The tax is calculated again on the invoice date: when the codes no longer give the tax
-// the invoice was entered with, it is refused (409 `receivables.tax_changed`) and entered again, since
-// a draft is not changed. An invoice that is not a draft is refused (409
+// recipient accounts for the tax; ADR-0049 As built A004) posts only to a customer holding a UAE tax
+// registration number (a tax identifier of scheme `AE_TRN`, the buyer's TRN its e-invoice names;
+// another scheme does not count): otherwise 422 `receivables.reverse_charge_recipient_unregistered`,
+// naming the item and the customer. The tax is calculated again on the invoice date: when the codes no
+// longer give the tax the invoice was entered with, it is refused (409 `receivables.tax_changed`) and
+// entered again, since a draft is not changed. An invoice that is not a draft is refused (409
 // `receivables.invalid_status`); a retry with the same `Idempotency-Key` answers the posted invoice. A
 // posted customer invoice is not reversed: the ledger's `reverseJournalEntry` refuses its entry (409
 // `ledger.entry_owned_elsewhere`), and it is corrected by a credit memo; a credit memo or debit memo

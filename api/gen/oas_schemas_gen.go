@@ -67638,7 +67638,9 @@ type IntercompanyBillingItemInput struct {
 	PoItemNo int32 `json:"po_item_no"`
 	// The supplying company's revenue account the item is credited to.
 	AccountID uuid.UUID `json:"account_id"`
-	// The supplying company's output tax code; absent: no tax.
+	// The supplying company's output tax code; absent: no tax. A reverse-charge supply code is refused
+	// (422 `sales.reverse_charge_not_supported`): a billing carries no goods type or GTIN (ADR-0061 As
+	// built A004).
 	TaxCode OptString `json:"tax_code"`
 	// The subdivision the tax is levied in, where the code levies its lines' subdivision (the emirate of a
 	// UAE supply, `AE-SH`); absent with such a code: the supplying plant's emirate.
