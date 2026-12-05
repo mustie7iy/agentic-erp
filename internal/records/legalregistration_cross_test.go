@@ -1,8 +1,9 @@
 package records_test
 
 import (
+	"bytes"
 	"context"
-	"fmt"
+	"encoding/json"
 	"strings"
 	"testing"
 
@@ -104,7 +105,13 @@ func TestPersonalDataSubjectOfALegalRegistration(t *testing.T) {
 	if got, want := strings.Join(rows, ", "), "legal_registration.identifier_cipher 1, legal_registration.identifier_last4 1"; got != want {
 		t.Errorf("the registration's rows: got %s, want %s", got, want)
 	}
-	if body := fmt.Sprint(got); strings.Contains(body, emiratesID) || strings.Contains(body, "67-1") {
+	body, err := json.Marshal(got)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Quoted, the last four characters are a whole JSON string: they
+	// cannot match inside the subject's id.
+	if bytes.Contains(body, []byte(emiratesID)) || bytes.Contains(body, []byte(`"67-1"`)) {
 		t.Errorf("the subject's read: got %s, want no value of the registration", body)
 	}
 }
