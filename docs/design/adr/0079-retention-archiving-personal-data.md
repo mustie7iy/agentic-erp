@@ -617,7 +617,11 @@ is the tenant's offboarding itself, after which no hold could be released
     operator's tooling.
 34. A restored cell's offboarding again (ADR-0040) is refused the same
     way and listed among the reconciliation's problems; the restored
-    tenant keeps the status the restore gave it.
+    tenant keeps the status the restore gave it. Its hold (one released
+    after the restore point comes back active) cannot be released through
+    the API either, since the directory keeps the tenant `offboarded` and
+    the router refuses its requests: the reconciliation reports it on
+    every run, and resolving it is by hand (ADR-0021 As built A010).
 35. A hold whose placing waited for an offboarding that then committed
     is refused 403 `tenancy.tenant_inactive`, the door's answer to an
     offboarded tenant's requests; a suspension meanwhile does not refuse

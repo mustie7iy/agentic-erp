@@ -60,13 +60,19 @@ func (h *heldPlane) release(t *testing.T, id uuid.UUID) {
 func (h *heldPlane) offboardRefused(t *testing.T, held, status string) {
 	t.Helper()
 	p := h.p.in(t)
-	got, tag := p.must(200, "ops|alice", "GET", tenants+"/"+h.tenant.String(), "")
+	_, tag := p.must(200, "ops|alice", "GET", tenants+"/"+h.tenant.String(), "")
 	refused := p.problem(409, offboarding.LegalHoldCode, "ops|bob", "POST", tenants+"/"+h.tenant.String()+":offboard", "", "If-Match", tag.Get("ETag"))
-	if detail, _ := refused["detail"].(string); !strings.Contains(detail, held) || strings.Contains(detail, "Ivy") || strings.Contains(detail, "BP90000001") {
-		t.Errorf("refusal's detail: got %q, want it to name %s and no reason or partner", detail, held)
+	detail, _ := refused["detail"].(string)
+	if !strings.Contains(detail, held) {
+		t.Errorf("refusal's detail: got %q, want it to name %s", detail, held)
+	}
+	for _, secret := range []string{"Ivy", "BP90000001"} {
+		if strings.Contains(detail, secret) {
+			t.Errorf("refusal's detail: got %q, want nothing of the holds (%s)", detail, secret)
+		}
 	}
 	after, afterTag := p.must(200, "ops|alice", "GET", tenants+"/"+h.tenant.String(), "")
-	if after["status"] != status || after["status"] != got["status"] {
+	if after["status"] != status {
 		t.Errorf("status after the refusal: got %v, want %s", after["status"], status)
 	}
 	if afterTag.Get("ETag") != tag.Get("ETag") {
@@ -93,8 +99,10 @@ func TestOffboardingRefusedWhileHeld(t *testing.T) {
 		if want := "active_legal_holds code issuer operator source status"; strings.Join(keys, " ") != want {
 			t.Errorf("audit detail: got %v, want the keys %s", keys, want)
 		}
-		if d["active_legal_holds"] != float64(2) || d["code"] != offboarding.LegalHoldCode || d["status"] != "active" || d["operator"] != h.p.opID("ops|bob") {
-			t.Errorf("audit detail: got %v, want 2 holds, the code, the status kept and bob", d)
+		for key, want := range map[string]any{"active_legal_holds": float64(2), "code": offboarding.LegalHoldCode, "status": "active", "operator": h.p.opID("ops|bob")} {
+			if d[key] != want {
+				t.Errorf("audit detail %s: got %v, want %v", key, d[key], want)
+			}
 		}
 		var outcome string
 		pgtest.Scan(t, `SELECT outcome FROM audit.audit_event WHERE tenant_id = $1 AND action = 'tenancy.tenant.offboard' ORDER BY seq DESC LIMIT 1`, []any{h.tenant}, &outcome)
@@ -118,8 +126,11 @@ func TestOffboardingRefusedWhileHeld(t *testing.T) {
 		var refusals, events int
 		pgtest.Scan(t, `SELECT count(*) FROM audit.audit_event WHERE tenant_id = $1 AND action = 'tenancy.tenant.offboard' AND outcome = 'refused'`, []any{h.tenant}, &refusals)
 		pgtest.Scan(t, `SELECT count(*) FROM tenancy.outbox WHERE tenant_id = $1 AND event_type LIKE '%tenant_status_changed%' AND payload->>'status' = 'offboarded'`, []any{h.tenant}, &events)
-		if refusals != 2 || events != 1 {
-			t.Errorf("refusals audited and offboarding events: got %d and %d, want 2 and 1", refusals, events)
+		if refusals != 2 {
+			t.Errorf("refusals audited: got %d, want 2", refusals)
+		}
+		if events != 1 {
+			t.Errorf("offboarding events: got %d, want 1", events)
 		}
 	})
 }

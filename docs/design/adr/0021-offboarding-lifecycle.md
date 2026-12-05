@@ -172,7 +172,13 @@ verified (ADR-0030). They are skipped like the outboxes.
   through it too) and a restored cell's offboarding again (drverify,
   ADR-0040), which lists the refusal among the reconciliation's problems
   and leaves the restored tenant in the status the restore left it.
-  Nothing else writes the status `offboarded`.
+  Nothing else writes the status `offboarded`. Such a tenant (say, a hold
+  released after the restore point and active again by the restore) stays
+  active in its cell while the global directory keeps it `offboarded`
+  (its sync never moves an entry back from `offboarded`) and the router
+  refuses its requests, so the hold cannot be released through the API
+  either; the reconciliation reports it on every run, and resolving it
+  is by hand, outside the product: not built.
 - **In the transition's own transaction** (the application role in the
   tenant's scope, the tenant row locked), after the status check and
   before the status changes, the active holds are counted through the

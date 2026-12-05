@@ -307,13 +307,13 @@ func TestLegalHoldBeforeTheArchiver(t *testing.T) {
 	}
 }
 
-// erasureCount counts the tenant's active holds as the erasure of a
-// leaving tenant does (TenantHolds), in a transaction of the application
+// countHolds counts the tenant's active holds as the offboarding and the
+// erasure of a tenant do (TenantHolds), in a transaction of the application
 // role in the tenant's scope that stays open until letGo is closed,
 // signalling counted once it has counted; done gets the count, or the
 // transaction's failure. With offboard set it then offboards the tenant
 // in that transaction, as the control plane's offboarding does (A010).
-func erasureCount(pool *database.Pool, e deletionEnv, offboard bool, counted chan<- int, letGo <-chan struct{}, done chan<- error) {
+func countHolds(pool *database.Pool, e deletionEnv, offboard bool, counted chan<- int, letGo <-chan struct{}, done chan<- error) {
 	ctx := context.Background()
 	tx, err := pool.Begin(ctx, database.Scope{Role: "erp_app", TenantID: e.Tenant.ID})
 	if err != nil {
@@ -350,7 +350,7 @@ func TestLegalHoldBeforeTheErasure(t *testing.T) {
 		go committedHold(t, e, records.HoldInput{Scope: records.HoldBusinessPartner, PartnerID: &e.Supplier, Reason: "Claim filed"}, placed, letGo, held)
 		<-placed
 		counted, done := make(chan int, 1), make(chan error, 1)
-		go erasureCount(pool, e, false, counted, closed(), done)
+		go countHolds(pool, e, false, counted, closed(), done)
 		waitingOn(t, "%pg_advisory_xact_lock(%", "the erasure's count did not wait for the hold")
 		closeOnce()
 		if err := <-held; err != nil {
@@ -367,7 +367,7 @@ func TestLegalHoldBeforeTheErasure(t *testing.T) {
 		counted, letGo, done := make(chan int, 1), make(chan struct{}), make(chan error, 1)
 		closeOnce := sync.OnceFunc(func() { close(letGo) })
 		defer closeOnce()
-		go erasureCount(pool, e, false, counted, letGo, done)
+		go countHolds(pool, e, false, counted, letGo, done)
 		if n := <-counted; n != 1 {
 			t.Fatalf("holds counted: got %d, want 1, the first one's", n)
 		}
@@ -394,7 +394,7 @@ func TestLegalHoldAfterTheOffboarding(t *testing.T) {
 	counted, letGo, done := make(chan int, 1), make(chan struct{}), make(chan error, 1)
 	closeOnce := sync.OnceFunc(func() { close(letGo) })
 	defer closeOnce()
-	go erasureCount(pgtest.Pool(t), e, true, counted, letGo, done)
+	go countHolds(pgtest.Pool(t), e, true, counted, letGo, done)
 	if n := <-counted; n != 0 {
 		t.Fatalf("holds counted: got %d, want 0", n)
 	}
