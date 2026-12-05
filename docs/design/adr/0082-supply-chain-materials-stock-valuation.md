@@ -4035,8 +4035,12 @@ was read for this slice):
   receipt does), in stock at the document's location or in none (409
   `inventory.serial_elsewhere`, new: a unit the book has at another
   location is counted there; moving it is a transfer once both counts are
-  posted, as SAP's count does not move stock between locations); none for
-  another material (`inventory.serial_not_allowed`). A unit of the book
+  posted, as SAP's count does not move stock between locations; a unit
+  in transit by a stock transport order's goods issue, S2g3, is refused
+  the same way, as it is on its way to the receiving plant, whose goods
+  receipt alone takes it in: decided by default at batch 112 S's
+  integration, `TestCountBySerialInTransit`); none for another material
+  (`inventory.serial_not_allowed`). A unit of the book
   not named is not found; one named that the book does not hold is listed
   as found besides it (typically one issued and brought back without a
   document).

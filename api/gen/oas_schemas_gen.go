@@ -106391,9 +106391,9 @@ type PhysicalInventoryCountInput struct {
 	// `inventory.serial_quantity`), each once (422 `inventory.serial_repeated`), one of the material's
 	// (`GET /v1/serial-numbers?material_id=`; 422 `inventory.serial_unknown`: a count creates none) and in
 	// stock at the document's storage location or in none (409 `inventory.serial_elsewhere`: it is counted
-	// where the book has it). A unit of the book not named is not found; one named that the book does not
-	// hold there is listed as found besides it. Absent for another material (422
-	// `inventory.serial_not_allowed`).
+	// where the book has it; a unit in transit by a stock transport order's goods issue is refused too). A
+	// unit of the book not named is not found; one named that the book does not hold there is listed as
+	// found besides it. Absent for another material (422 `inventory.serial_not_allowed`).
 	SerialNumbers []string `json:"serial_numbers"`
 	// With `material_id`: the number of the batch found, one of the material's
 	// (`GET /v1/batch-stock?material_id=`; 422 `inventory.batch_invalid`: a count creates no batch), not
