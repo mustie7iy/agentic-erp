@@ -17,6 +17,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"strconv"
 	"strings"
 	"time"
@@ -452,24 +453,51 @@ func (w *Worker) Erase(ctx context.Context, tenant, actor uuid.UUID, detail map[
 	return er, nil
 }
 
-// LegalHoldCode is the problem code of an erasure refused while legal
-// holds of the tenant stand (409).
+// LegalHoldCode is the problem code of a step of a tenant's offboarding
+// refused while legal holds of the tenant stand (409): its erasure here,
+// and the control plane's offboarding itself (A010).
 const LegalHoldCode = "tenancy.legal_hold"
 
-// refuseHeld refuses the erasure of a tenant with held active legal holds
-// and records the refusal in the tenant's audit trail, committing tx,
-// which has deleted nothing. The problem and the entry name how many
-// holds stand, never their reasons or what they cover: a reason may name
-// a dispute, and a hold's partner a person. The worker tries again every
-// round, so its refusal is recorded once while the tenant's trail records
-// nothing after it (refusedAlready); an operator's or a restore's, each a
-// request of its own, every time.
-func refuseHeld(ctx context.Context, tx pgx.Tx, tenant, actor uuid.UUID, detail map[string]any, held int, now time.Time) error {
+// HeldRefusal is the problem refusing a step of a tenant's offboarding
+// while held active legal holds of it stand; refused says what does not
+// happen. It names how many holds stand, never their reasons or what they
+// cover: a reason may name a dispute, and a hold's partner a person.
+func HeldRefusal(held int, refused string) *problem.Problem {
 	holds := "1 active legal hold"
 	if held > 1 {
 		holds = strconv.Itoa(held) + " active legal holds"
 	}
-	refusal := problem.Conflict(LegalHoldCode, "The tenant has "+holds+"; its data is not erased while any legal hold stands.")
+	return problem.Conflict(LegalHoldCode, "The tenant has "+holds+"; "+refused+" while any legal hold stands.")
+}
+
+// RecordHeld records in the tenant's audit trail that action on it was
+// refused while held active legal holds stood, as actor with detail
+// (how many holds stand added, nothing of them), and commits tx, which
+// has changed nothing else.
+func RecordHeld(ctx context.Context, tx pgx.Tx, actor reqctx.Principal, trace string, now time.Time, action string, held int, detail map[string]any) error {
+	if err := database.SetActor(ctx, tx, actor.ID); err != nil {
+		return err
+	}
+	entry := map[string]any{"source": "problem", "code": LegalHoldCode, "active_legal_holds": held}
+	maps.Copy(entry, detail)
+	if err := audit.Write(ctx, tx, actor, trace, now, audit.Entry{Action: action, ObjectType: "tenancy.tenant", ObjectID: actor.TenantID,
+		Outcome: "refused", Detail: entry}); err != nil {
+		return err
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return fmt.Errorf("offboarding: commit the refused %s of tenant %s: %w", action, actor.TenantID, err)
+	}
+	return nil
+}
+
+// refuseHeld refuses the erasure of a tenant with held active legal holds
+// and records the refusal in the tenant's audit trail, committing tx,
+// which has deleted nothing. The worker tries again every round, so its
+// refusal is recorded once while the tenant's trail records nothing after
+// it (refusedAlready); an operator's or a restore's, each a request of
+// its own, every time.
+func refuseHeld(ctx context.Context, tx pgx.Tx, tenant, actor uuid.UUID, detail map[string]any, held int, now time.Time) error {
+	refusal := HeldRefusal(held, "its data is not erased")
 	if actor == Actor {
 		switch again, err := refusedAlready(ctx, tx, tenant, held); {
 		case err != nil:
@@ -478,20 +506,9 @@ func refuseHeld(ctx context.Context, tx pgx.Tx, tenant, actor uuid.UUID, detail 
 			return refusal
 		}
 	}
-	if err := database.SetActor(ctx, tx, actor); err != nil {
-		return err
-	}
-	entry := map[string]any{"source": "problem", "code": LegalHoldCode, "active_legal_holds": held}
-	for k, v := range detail {
-		entry[k] = v
-	}
 	principal := reqctx.Principal{ID: actor, Kind: reqctx.KindSystem, TenantID: tenant}
-	if err := audit.Write(ctx, tx, principal, "", now, audit.Entry{Action: "tenancy.tenant.erase", ObjectType: "tenancy.tenant", ObjectID: tenant,
-		Outcome: "refused", Detail: entry}); err != nil {
+	if err := RecordHeld(ctx, tx, principal, "", now, "tenancy.tenant.erase", held, detail); err != nil {
 		return err
-	}
-	if err := tx.Commit(ctx); err != nil {
-		return fmt.Errorf("offboarding: commit the refused erasure of tenant %s: %w", tenant, err)
 	}
 	return refusal
 }

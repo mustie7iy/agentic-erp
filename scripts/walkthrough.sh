@@ -9865,50 +9865,44 @@ exported() {
   done
 }
 
-# retention_offboarding is A007 (ADR-0079 §13, ADR-0021 As built A007):
-# two companies leave the platform. Olga, the operator, sets up each as a
-# tenant of its own; Lena, the first one's administrator, places a legal
-# hold on its year and releases it, Owen, the second one's, places one
-# and keeps it. Both are offboarded and exported by the server's worker.
-# Olga's early erasure of the first goes through; of the second it is
-# refused while its hold stands, naming one hold and nothing of it, and
-# nothing of the tenant is deleted. The offboarded tenant's people can no
-# longer sign in to release it (ADR-0079 Questions).
+# retention_offboarding is A007 and A010 (ADR-0079 §13, ADR-0021 As
+# built A007, A010): a company leaves the platform. Olga, the operator,
+# sets it up as a tenant of its own; Owen, its administrator, places a
+# legal hold on its year. Olga's offboarding is refused while the hold
+# stands, naming one hold and nothing of it, since once offboarded Owen
+# could no longer release it; the tenant stays active. Owen releases the
+# hold; Olga offboards the tenant, the server's worker exports it, and her
+# early erasure goes through. Its people can no longer sign in.
 retention_offboarding() {
-  local first second le1 le2 hold
+  local leaving le hold
   "$ERP" token -subject olga >"$WORK/tokens/olga" 2>"$WORK/stderr" || fail "no operator token ($(cat "$WORK/stderr"))"
   printf 'Olga Operator' >"$WORK/tokens/olga.name"
-  say "Two companies leave the platform. Olga, the operator, set each up as a tenant of its own (here from Maple's"
-  say "configuration); a tenant's erasure at offboarding is refused while a legal hold of it stands (ADR-0079 §13):"
-  leaving_tenant "Leaving One" lena "Lena Leaving"
-  first=$LEAVING le1=$LEAVING_LE
-  leaving_tenant "Leaving Two" owen "Owen Outgoing"
-  second=$LEAVING le2=$LEAVING_LE
-  as lena
-  api 201 '"legal hold on \(.scope) \(.fiscal_year) of \(.company_code): \(.status)"' createLegalHold \
-    -body "{\"scope\": \"fiscal_year\", \"legal_entity_id\": \"$le1\", \"fiscal_year\": $YEAR, \"reason\": \"Supplier claim\"}"
-  hold=$(field .id)
-  api 200 '"legal hold: \(.status), \(.release_reason)"' releaseLegalHold -p "id=$hold" -if-match "$ETAG" -body '{"reason": "Claim withdrawn"}'
+  say "A company leaves the platform. Olga, the operator, set it up as a tenant of its own (here from Maple's"
+  say "configuration); a tenant is not offboarded while a legal hold of it stands (ADR-0079 §13):"
+  leaving_tenant "Leaving Co" owen "Owen Outgoing"
+  leaving=$LEAVING le=$LEAVING_LE
   as owen
   api 201 '"legal hold on \(.scope) \(.fiscal_year) of \(.company_code): \(.status)"' createLegalHold \
-    -body "{\"scope\": \"fiscal_year\", \"legal_entity_id\": \"$le2\", \"fiscal_year\": $YEAR, \"reason\": \"Litigation with a former employee\"}"
-  say "Olga offboards both; the server's offboarding worker exports each to locked object storage:"
-  operator '' offboard -id "$first"
-  operator '' offboard -id "$second"
-  exported "$first" "$second"
-  say "She erases the first before its grace period ends: its hold is released, so it goes:"
-  operator '' erase -id "$first"
-  excerpt '"  erased at \(.erasure.erased_at): \(.erasure.rows | [.[]] | add) rows, \(.erasure.objects) objects deleted, \(.erasure.kept) kept"'
-  expect "the first tenant erased" "$(field '.offboarding.erased_at != null')" true
-  say "The second still has an active legal hold: its erasure is refused, naming how many holds stand and"
-  say "nothing of them, and nothing of the tenant is deleted:"
-  operator "409 tenancy.legal_hold" erase -id "$second"
+    -body "{\"scope\": \"fiscal_year\", \"legal_entity_id\": \"$le\", \"fiscal_year\": $YEAR, \"reason\": \"Litigation with a former employee\"}"
+  hold=$(field .id)
+  say "Olga's offboarding is refused while the hold stands, naming how many holds stand and nothing of them:"
+  say "once offboarded, Owen could no longer sign in to release it. The tenant stays active:"
+  operator "409 tenancy.legal_hold" offboard -id "$leaving"
   printf '     refused: %s\n' "$(sed 's/^error: //' "$WORK/last.err")"
-  grep -q "1 active legal hold;" "$WORK/last.err" || fail "the refusal does not name one active hold: $(cat "$WORK/last.err")"
+  grep -q "1 active legal hold; it is not offboarded" "$WORK/last.err" || fail "the refusal does not name one active hold: $(cat "$WORK/last.err")"
   if grep -q "Litigation" "$WORK/last.err"; then fail "the refusal names the hold's reason: $(cat "$WORK/last.err")"; fi
-  operator '' get -id "$second"
-  excerpt '"  \(.name): \(.status), exported \(.offboarding.exported_at != null), erased \(.offboarding.erased_at != null)"'
-  expect "the second tenant kept" "$(field '.offboarding.erased_at // "none"')" none
+  operator '' get -id "$leaving"
+  excerpt '"  \(.name): \(.status), version \(.version)"'
+  expect "the tenant kept active" "$(field .status)" active
+  say "Owen releases the hold; Olga offboards the tenant, and the server's worker exports it to locked object storage:"
+  api 200 '"legal hold: \(.status), \(.release_reason)"' releaseLegalHold -p "id=$hold" -if-match "$ETAG" -body '{"reason": "Litigation settled"}'
+  operator '' offboard -id "$leaving"
+  excerpt '"  \(.name): \(.status)"'
+  exported "$leaving"
+  say "She erases it before its grace period ends: no hold stands, so it goes:"
+  operator '' erase -id "$leaving"
+  excerpt '"  erased at \(.erasure.erased_at): \(.erasure.rows | [.[]] | add) rows, \(.erasure.objects) objects deleted, \(.erasure.kept) kept"'
+  expect "the tenant erased" "$(field '.offboarding.erased_at != null')" true
   as owen
   refused 403 tenancy.tenant_inactive listLegalHolds
 }
@@ -9928,10 +9922,10 @@ retention_offboarding() {
 # year, as the ledger lists them, and the run's SHA-256. Nothing is
 # deleted. V494 (ADR-0079 §13): before it is archived, a legal hold on
 # the year stops its archiving until Rhea releases it (retention_hold).
-# A007: a leaving tenant's erasure is refused while a legal hold of it
-# stands (retention_offboarding).
+# A007, A010: a tenant is not offboarded, nor erased, while a legal hold
+# of it stands (retention_offboarding).
 step_retention() {
-  heading "Step 90 — Retention rules and archiving: the Canada pack's period for journal entries with its legal source, applied through a governed change; a retention rule of the tenant's own; the retention status shows the migrated prior year within retention, and past it under a rule of zero years; a legal hold on the year refuses its archiving until released; the prior year archived to object storage with its manifest; a leaving tenant's erasure refused while a legal hold of it stands"
+  heading "Step 90 — Retention rules and archiving: the Canada pack's period for journal entries with its legal source, applied through a governed change; a retention rule of the tenant's own; the retention status shows the migrated prior year within retention, and past it under a rule of zero years; a legal hold on the year refuses its archiving until released; the prior year archived to object storage with its manifest; a leaving tenant's offboarding refused while a legal hold of it stands, then offboarded and erased once it is released"
   local prev_end
   as ada
   say "Ada adds Rhea, the records administrator, to the team:"

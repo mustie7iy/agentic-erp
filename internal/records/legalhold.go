@@ -212,6 +212,9 @@ func (e *Endpoints) PlaceHold(ctx context.Context, in HoldInput) (Hold, error) {
 	if err := database.LockTenantShared(ctx, tx, holdLock); err != nil {
 		return Hold{}, fmt.Errorf("records: place a legal hold: %w", err)
 	}
+	if err := notOffboarded(ctx, tx, p.TenantID); err != nil {
+		return Hold{}, err
+	}
 	id := uuid.Must(uuid.NewV7())
 	if _, err := tx.Exec(ctx, `INSERT INTO records.legal_hold (tenant_id, id, scope, partner_id, partner_number, legal_entity_id, fiscal_year, reason,
 			created_by, updated_by)
@@ -227,6 +230,25 @@ func (e *Endpoints) PlaceHold(ctx context.Context, in HoldInput) (Hold, error) {
 		return Hold{}, err
 	}
 	return h, recordHold(ctx, "records.legal_hold.place", h, map[string]any{"reason": h.Reason})
+}
+
+// notOffboarded refuses a hold of a tenant offboarded while the request
+// waited for the hold lock: the offboarding counted the holds before this
+// one (controlplane, A010), and once the tenant is offboarded its requests
+// are refused at the door, so this hold could never be released and would
+// stop the tenant's erasure for good. It is refused as the door refuses
+// (403 tenancy.tenant_inactive). A suspension meanwhile does not refuse it,
+// as it does not refuse any request already past the door: a suspended
+// tenant is resumed before it releases its holds.
+func notOffboarded(ctx context.Context, tx pgx.Tx, tenant uuid.UUID) error {
+	t, err := tenancy.GetTenant(ctx, tx, tenant, false)
+	if err != nil {
+		return fmt.Errorf("records: place a legal hold: %w", err)
+	}
+	if t.Status == "offboarded" {
+		return problem.Forbidden("tenancy.tenant_inactive", "The tenant is offboarded.")
+	}
+	return nil
 }
 
 // heldPartner is the number of the partner a hold names, a business

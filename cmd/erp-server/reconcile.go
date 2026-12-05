@@ -73,7 +73,7 @@ func reconcile(ctx context.Context, cfg platformconfig.Config, stderr io.Writer)
 		Store:    store, Cell: cfg.Cell,
 		// No directory on the control plane: the directory is the record
 		// here, and the cell's sync writes it once the cell runs.
-		Control: &controlplane.Service{Pool: pool, AppRole: cfg.AppRole, ControlRole: cfg.ControlRole},
+		Control: &controlplane.Service{Pool: pool, AppRole: cfg.AppRole, ControlRole: cfg.ControlRole, Holds: records.TenantHolds{}},
 		Offboarding: &offboarding.Worker{Pool: pool, Store: store, Holds: records.TenantHolds{}, AppRole: cfg.AppRole, WorkerRole: cfg.WorkerRole,
 			Grace: cfg.OffboardGrace, Retention: cfg.Objects.Retention, Log: log},
 		// The analytical stores the restore left ahead of the database

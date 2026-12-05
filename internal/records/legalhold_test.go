@@ -311,8 +311,9 @@ func TestLegalHoldBeforeTheArchiver(t *testing.T) {
 // leaving tenant does (TenantHolds), in a transaction of the application
 // role in the tenant's scope that stays open until letGo is closed,
 // signalling counted once it has counted; done gets the count, or the
-// transaction's failure.
-func erasureCount(pool *database.Pool, e deletionEnv, counted chan<- int, letGo <-chan struct{}, done chan<- error) {
+// transaction's failure. With offboard set it then offboards the tenant
+// in that transaction, as the control plane's offboarding does (A010).
+func erasureCount(pool *database.Pool, e deletionEnv, offboard bool, counted chan<- int, letGo <-chan struct{}, done chan<- error) {
 	ctx := context.Background()
 	tx, err := pool.Begin(ctx, database.Scope{Role: "erp_app", TenantID: e.Tenant.ID})
 	if err != nil {
@@ -322,6 +323,9 @@ func erasureCount(pool *database.Pool, e deletionEnv, counted chan<- int, letGo 
 	}
 	defer func() { _ = tx.Rollback(ctx) }() // after the commit a no-op; after a failure the transaction ends either way
 	n, err := records.TenantHolds{}.Active(ctx, tx)
+	if err == nil && offboard {
+		_, err = tx.Exec(ctx, `UPDATE tenancy.tenant SET status = 'offboarded', version = version + 1 WHERE id = $1`, e.Tenant.ID)
+	}
 	counted <- n
 	if err != nil {
 		done <- err
@@ -346,7 +350,7 @@ func TestLegalHoldBeforeTheErasure(t *testing.T) {
 		go committedHold(t, e, records.HoldInput{Scope: records.HoldBusinessPartner, PartnerID: &e.Supplier, Reason: "Claim filed"}, placed, letGo, held)
 		<-placed
 		counted, done := make(chan int, 1), make(chan error, 1)
-		go erasureCount(pool, e, counted, closed(), done)
+		go erasureCount(pool, e, false, counted, closed(), done)
 		waitingOn(t, "%pg_advisory_xact_lock(%", "the erasure's count did not wait for the hold")
 		closeOnce()
 		if err := <-held; err != nil {
@@ -363,7 +367,7 @@ func TestLegalHoldBeforeTheErasure(t *testing.T) {
 		counted, letGo, done := make(chan int, 1), make(chan struct{}), make(chan error, 1)
 		closeOnce := sync.OnceFunc(func() { close(letGo) })
 		defer closeOnce()
-		go erasureCount(pool, e, counted, letGo, done)
+		go erasureCount(pool, e, false, counted, letGo, done)
 		if n := <-counted; n != 1 {
 			t.Fatalf("holds counted: got %d, want 1, the first one's", n)
 		}
@@ -378,6 +382,37 @@ func TestLegalHoldBeforeTheErasure(t *testing.T) {
 			t.Fatal(err)
 		}
 	})
+}
+
+// TestLegalHoldAfterTheOffboarding (A010): a hold placed while the
+// tenant's offboarding has counted its holds (none) waits for the
+// offboarding to end, then finds the tenant offboarded and is refused as
+// the door refuses an offboarded tenant's requests: no hold is left that
+// the tenant could no longer release.
+func TestLegalHoldAfterTheOffboarding(t *testing.T) {
+	e := setupDeletion(t, map[string]int{"1000": 0, "2000": 0}, manage)
+	counted, letGo, done := make(chan int, 1), make(chan struct{}), make(chan error, 1)
+	closeOnce := sync.OnceFunc(func() { close(letGo) })
+	defer closeOnce()
+	go erasureCount(pgtest.Pool(t), e, true, counted, letGo, done)
+	if n := <-counted; n != 0 {
+		t.Fatalf("holds counted: got %d, want 0", n)
+	}
+	placed, held := make(chan struct{}), make(chan error, 1)
+	go committedHold(t, e, records.HoldInput{Scope: records.HoldBusinessPartner, PartnerID: &e.Supplier, Reason: "Claim filed"}, placed, closed(), held)
+	waitingOn(t, "%pg_advisory_xact_lock_shared(%", "the hold did not wait for the offboarding's count")
+	closeOnce()
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	if p := problem.From(<-held); p.Status != 403 || p.Code != "tenancy.tenant_inactive" {
+		t.Errorf("the hold after the offboarding: got %d %s, want 403 tenancy.tenant_inactive", p.Status, p.Code)
+	}
+	var n int
+	pgtest.Scan(t, `SELECT count(*) FROM records.legal_hold WHERE tenant_id = $1`, []any{e.Tenant.ID}, &n)
+	if n != 0 {
+		t.Errorf("holds of the offboarded tenant: got %d, want 0", n)
+	}
 }
 
 // closed is a channel closed already: a transaction that need not wait.

@@ -7534,6 +7534,13 @@
         "c": []
        },
        {
+        "s": "D",
+        "t": "A tenant is not offboarded while any legal hold of it stands, so none is left that nobody can release: the operator's POST /control/v1/tenants/{id}:offboard (erp tenants offboard) and a restored cell's offboarding again answer 409 tenancy.legal_hold naming how many holds stand, keep the tenant's status and version and audit the refusal; a hold whose placing waited for an offboarding that committed is refused 403 tenancy.tenant_inactive; no operator power to release a tenant's hold, no override",
+        "r": "A010 · docs/design/adr/0021-offboarding-lifecycle.md As built A010 · docs/design/adr/0079-retention-archiving-personal-data.md §13, Defaults 33-35, As built A010 · no migration · controlplane.Service.Transition counts records.TenantHolds (port offboarding.Holds) in its own transaction · records.PlaceHold refuses an offboarded tenant after the hold lock · tenancy.legal_hold on offboardTenant (api/control.yaml) · TestOffboardingRefusedWhileHeld, TestOffboardingHeldFailures, TestLegalHoldAfterTheOffboarding, TestReconcileDirectory · walkthrough step_retention (retention_offboarding)",
+        "src": "po:2026-12-05 · adr:ADR-0079",
+        "c": []
+       },
+       {
         "s": "T",
         "t": "later: retention rule variants: a legal specialist's sign-off of the packs' periods (V493 ships them unsigned), periods for personal data and for kinds other than journal entries, legal holds on a single document (V494 holds partners and fiscal years; A007 refuses the erasure of a held tenant at offboarding), retention counted from another date than the fiscal year's end, rules per document type and per business partner, retention of object storage evidence and of audit events (after 1 December 2026: depth phase, not to be picked up before)",
         "r": "docs/design/plan-breadth-week3.md §T99a, Later",
