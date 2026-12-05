@@ -312,6 +312,14 @@ func (e *Endpoints) changeContract(ctx context.Context, id uuid.UUID, ifMatch fu
 	if err != nil {
 		return Contract{}, err
 	}
+	return e.moveContract(ctx, tx, p, c, t, reason)
+}
+
+// moveContract applies transition t to contract c, read under its row lock
+// in status t.from: its status, audit record and event. An award's
+// withdrawal cancels the award's draft contract through it (T82j).
+func (e *Endpoints) moveContract(ctx context.Context, tx pgx.Tx, p reqctx.Principal, c Contract, t contractTransition, reason string) (Contract, error) {
+	id := c.ID
 	if _, err := tx.Exec(ctx, `UPDATE procurement.contract SET status = $2, version = version + 1, updated_by = $3 WHERE id = $1`, id, t.to, p.ID); err != nil {
 		return Contract{}, fmt.Errorf("procurement: %s contract %s: %w", t.action, id, err)
 	}

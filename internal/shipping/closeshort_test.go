@@ -222,7 +222,7 @@ func TestCloseShortProofOfIssuesOnTwoDays(t *testing.T) {
 		if _, err := later.Pick(ctx, d, match, []shipping.PickInput{{ItemNo: 1, Quantity: "5", Unit: "EA"}}); err != nil {
 			return err
 		}
-		_, err := later.CloseShort(ctx, d, match)
+		_, err := later.CloseShort(ctx, d, match, shipping.ShortfallInput{})
 		return err
 	}); err != nil {
 		t.Fatal(err)
@@ -258,13 +258,14 @@ func TestCloseShortDatabaseFailures(t *testing.T) {
 	_, tag = e.partly(t, id, tag, part("1 1 EA", ""))
 	_, tag = e.Must(200, "POST", deliveries+"/"+id+":pick", pick("1 1 EA"), tag)
 	apitest.EveryFailure(t, e.Tenant, e.Tenant.Human, "close a delivery short", func(ctx context.Context) error {
-		_, err := h.CloseOutboundDeliveryShort(ctx, gen.CloseOutboundDeliveryShortParams{ID: uuid.MustParse(id), IfMatch: tag})
+		_, err := h.CloseOutboundDeliveryShort(ctx, gen.OptOutboundDeliveryShortClosureInput{}, gen.CloseOutboundDeliveryShortParams{ID: uuid.MustParse(id),
+			IfMatch: tag})
 		return err
 	})
 	back := sales.ShortClosure{OrderID: uuid.MustParse(order), DeliveryID: uuid.MustParse(id), DeliveryNumber: "OD9", PlantID: e.p1,
 		Items: []sales.ItemQuantity{{ItemNo: 1, Quantity: "3", Unit: "EA"}}}
 	apitest.EveryFailure(t, e.Tenant, e.Tenant.Human, "sales' close short", func(ctx context.Context) error { return h.Shipments.CloseShort(ctx, back) })
-	if _, err := h.CloseShort(context.Background(), uuid.MustParse(id), func(int32) error { return nil }); err == nil {
+	if _, err := h.CloseShort(context.Background(), uuid.MustParse(id), func(int32) error { return nil }, shipping.ShortfallInput{}); err == nil {
 		t.Error("closing short outside a unit of work: got nil error, want an error")
 	}
 	if err := h.Shipments.CloseShort(context.Background(), back); err == nil {

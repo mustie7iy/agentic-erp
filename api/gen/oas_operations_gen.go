@@ -760,6 +760,7 @@ const (
 	WithdrawChangeRequestOperation                       OperationName = "WithdrawChangeRequest"
 	WithdrawControlSignOffOperation                      OperationName = "WithdrawControlSignOff"
 	WithdrawOutgoingEInvoiceTaxDataOperation             OperationName = "WithdrawOutgoingEInvoiceTaxData"
+	WithdrawRfqAwardOperation                            OperationName = "WithdrawRfqAward"
 	WithdrawSalesOrderItemRejectionOperation             OperationName = "WithdrawSalesOrderItemRejection"
 	WithdrawTaxReturnOperation                           OperationName = "WithdrawTaxReturn"
 )

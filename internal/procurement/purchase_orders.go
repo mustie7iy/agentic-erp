@@ -913,10 +913,24 @@ func (e *Endpoints) cancelOrder(ctx context.Context, id uuid.UUID, ifMatch func(
 	if err != nil {
 		return PurchaseOrder{}, err
 	}
-	o, err := loadOrder(ctx, tx, id, ifMatch, "cancel", Draft, PendingApproval, Released)
+	o, err := loadOrder(ctx, tx, id, ifMatch, "cancel", cancellable...)
 	if err != nil {
 		return PurchaseOrder{}, err
 	}
+	return e.cancelLoaded(ctx, tx, p, o, e.unsourced)
+}
+
+// cancellable are the statuses an order is cancelled from.
+var cancellable = []string{Draft, PendingApproval, Released}
+
+// cancelLoaded cancels order o, read under its row lock in a cancellable
+// status, refusing it while goods are in transit, received or invoiced
+// against it; then undo puts back what sourced it: unsourced for a
+// buyer's cancellation, nil for an award's withdrawal (T82j), which puts
+// its RFQ and requisition back itself.
+func (e *Endpoints) cancelLoaded(ctx context.Context, tx pgx.Tx, p reqctx.Principal, o PurchaseOrder,
+	undo func(context.Context, pgx.Tx, reqctx.Principal, PurchaseOrder) error) (PurchaseOrder, error) {
+	id := o.ID
 	if err := inTransit(o, "cancel"); err != nil {
 		return PurchaseOrder{}, err
 	}
@@ -925,21 +939,21 @@ func (e *Endpoints) cancelOrder(ctx context.Context, id uuid.UUID, ifMatch func(
 			return PurchaseOrder{}, err
 		}
 	}
-	var received bool
+	received, invoiced := false, false
 	if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT FROM procurement.goods_movement_item WHERE purchase_order_id = $1)`, id).Scan(&received); err != nil {
 		return PurchaseOrder{}, fmt.Errorf("procurement: cancel purchase order %s: check receipts: %w", id, err)
 	}
 	if received {
-		return PurchaseOrder{}, problem.Conflict("procurement.order_received", "Goods were received against the order; it cannot be cancelled.")
+		return PurchaseOrder{}, problem.Conflict("procurement.order_received", "Goods were received against purchase order "+o.DocumentNumber+"; it cannot be cancelled.")
 	}
-	invoiced := false
 	if e.Invoices != nil { // callers other than the API may leave it out
+		var err error
 		if invoiced, err = e.Invoices.HasInvoices(ctx, id); err != nil {
 			return PurchaseOrder{}, err
 		}
 	}
 	if invoiced {
-		return PurchaseOrder{}, problem.Conflict("procurement.order_invoiced", "Invoices refer to the order; it cannot be cancelled.")
+		return PurchaseOrder{}, problem.Conflict("procurement.order_invoiced", "Invoices refer to purchase order "+o.DocumentNumber+"; it cannot be cancelled.")
 	}
 	if err := e.cancelOpenChange(ctx, tx, p, id, "The purchase order was cancelled."); err != nil {
 		return PurchaseOrder{}, err
@@ -952,8 +966,10 @@ func (e *Endpoints) cancelOrder(ctx context.Context, id uuid.UUID, ifMatch func(
 		updated_by = $2 WHERE id = $1`, id, p.ID); err != nil {
 		return PurchaseOrder{}, fmt.Errorf("procurement: cancel purchase order %s: %w", id, err)
 	}
-	if err := e.unsourced(ctx, tx, p, o); err != nil {
-		return PurchaseOrder{}, err
+	if undo != nil {
+		if err := undo(ctx, tx, p, o); err != nil {
+			return PurchaseOrder{}, err
+		}
 	}
 	cancelled, err := getOrder(ctx, tx, id, false)
 	if err != nil {

@@ -365,7 +365,7 @@ func TestStockTransportReceiptRefused(t *testing.T) {
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			err := e.inRequest(t, func(ctx context.Context) error {
-				_, err := h.ReceiveForTransport(ctx, "TO1", c.items)
+				_, err := h.ReceiveForTransport(ctx, "TO1", uuid.Nil, c.items)
 				return err
 			})
 			if p := problem.From(err); p.Code != c.code {
@@ -375,7 +375,7 @@ func TestStockTransportReceiptRefused(t *testing.T) {
 	}
 	t.Run("named in transit", func(t *testing.T) {
 		err := e.inRequest(t, func(ctx context.Context) error {
-			_, err := h.ReceiveForTransport(ctx, "TO1", []inventory.TransportItem{item})
+			_, err := h.ReceiveForTransport(ctx, "TO1", uuid.Nil, []inventory.TransportItem{item})
 			return err
 		})
 		if p := problem.From(err); !strings.Contains(p.Detail, "0 EA in transit to plant P2 storage location S3") {
@@ -388,7 +388,7 @@ func TestStockTransportReceiptRefused(t *testing.T) {
 			return err
 		},
 		"receipt": func() error {
-			_, err := h.ReceiveForTransport(context.Background(), "TO1", []inventory.TransportItem{item})
+			_, err := h.ReceiveForTransport(context.Background(), "TO1", uuid.Nil, []inventory.TransportItem{item})
 			return err
 		},
 	} {

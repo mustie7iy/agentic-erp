@@ -123,6 +123,7 @@ func (v *validator) sections(c *Config) {
 	v.inventory(c)
 	v.sales(c)
 	v.collections(c)
+	v.shipping(c)
 	switch c.Output.PurchaseOrderChannel {
 	case "email", "edi", "print":
 	default:

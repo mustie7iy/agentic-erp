@@ -147,10 +147,10 @@ func (e *Endpoints) PostStockTransportGoodsReceipt(ctx context.Context, req gen.
 
 // transportBatches are the batches a goods issue's or receipt's request
 // names (S2f4), none without a body.
-func transportBatches(req gen.OptStockTransportGoodsMovement) []TransportBatch {
-	out := make([]TransportBatch, len(req.Value.Items))
+func transportBatches(req gen.OptStockTransportGoodsMovement) []TransportTracking {
+	out := make([]TransportTracking, len(req.Value.Items))
 	for i, it := range req.Value.Items {
-		out[i] = TransportBatch{ItemNo: int16(it.ItemNo), Batch: it.BatchNumber} // 1 to 100 (the contract's)
+		out[i] = TransportTracking{ItemNo: int16(it.ItemNo), Batch: it.BatchNumber.Value, SerialNumbers: it.SerialNumbers} // 1 to 100 (the contract's)
 	}
 	return out
 }

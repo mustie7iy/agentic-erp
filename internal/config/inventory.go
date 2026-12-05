@@ -48,10 +48,11 @@ var ReasonMovementTypes = []string{"201", "202", "301", "302", "311", "312", "32
 // MaxMovementReasons bounds a movement type's reasons.
 const MaxMovementReasons = 100
 
-// documentReasonRe is a reason's code, a movement's or a rejection's: 1 to
-// 10 capitals, digits or underscores, as inventory.movement stores it
-// (movement_reason_code_check) and sales.sales_order_item
-// (sales_order_item_rejection).
+// documentReasonRe is a reason's code, a movement's, a rejection's or a
+// shortfall's: 1 to 10 capitals, digits or underscores, as
+// inventory.movement stores it (movement_reason_code_check),
+// sales.sales_order_item (sales_order_item_rejection) and
+// shipping.outbound_delivery (outbound_delivery_shortfall_reason).
 var documentReasonRe = regexp.MustCompile(`^[A-Z0-9_]{1,10}$`)
 
 // reasons is the movement type's entry, if configured.
@@ -115,11 +116,12 @@ func (v *validator) inventory(c *Config) {
 }
 
 // reason checks the reason at index j of the list of reasons at p, a
-// movement type's (S1c2) or the sales order items' rejection reasons
-// (T78f): a code of 1 to 10 capitals, digits or underscores, as the
-// documents that keep it store it, once in the list (seen), and a
-// description of 1 to 80 characters. A finding names the reason by its
-// code, by its index when the code is malformed.
+// movement type's (S1c2), the sales order items' rejection reasons
+// (T78f) or the outbound deliveries' shortfall reasons (S2b8): a code of
+// 1 to 10 capitals, digits or underscores, as the documents that keep it
+// store it, once in the list (seen), and a description of 1 to 80
+// characters. A finding names the reason by its code, by its index when
+// the code is malformed.
 func (v *validator) reason(p string, j int, code, description string, seen map[string]bool) {
 	rp := p + "[" + code + "]"
 	if !documentReasonRe.MatchString(code) {

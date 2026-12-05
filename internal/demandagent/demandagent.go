@@ -91,7 +91,7 @@ var Never = []string{
 	"createRequisition", "updateRequisition", "submitRequisition", "cancelRequisition",
 	"createPurchaseOrder", "updatePurchaseOrder", "releasePurchaseOrder", "closePurchaseOrder", "cancelPurchaseOrder",
 	"createPurchaseOrderChange", "updatePurchaseOrderChange", "cancelPurchaseOrderChange", "submitPurchaseOrderChange",
-	"createRfq", "publishRfq", "awardRfq", "cancelRfq", "closeRfq", "createScheduleLine", "callOffScheduleLine", "createGrIrClearing",
+	"createRfq", "publishRfq", "awardRfq", "cancelRfq", "closeRfq", "withdrawRfqAward", "createScheduleLine", "callOffScheduleLine", "createGrIrClearing",
 	"startMrpRun", "createMaterialPlan", "updateMaterialPlan", "createSopPlan", "updateSopPlan", "fixSopPlan", "submitSopPlan"}
 
 const system = `You forecast a material's demand at the plants of a company, for a planner to decide.

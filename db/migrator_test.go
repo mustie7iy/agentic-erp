@@ -94,10 +94,11 @@ func downRefused(t *testing.T, down string, tenant uuid.UUID, rows []stmt, want 
 // quotation revised), batch 107F's of 000553 and 000552 (residual
 // ratings of risks) and batch 108F's of 000556 (a metric watcher paused
 // and snoozed) and 000558 and 000557 (contact outcomes from
-// configuration) revert what their ups added, so that each up applies
-// again after its down (06 §6.4: a down reverts its up, and
-// TestMigrationsRevertCleanly, reverting the whole chain, would not see
-// one that left its columns behind).
+// configuration) and batch 111S's of 000559 (serial numbers in transit)
+// and 000560 (a shortfall's reason) revert what their ups added, so that
+// each up applies again after its down (06 §6.4: a down reverts its up,
+// and TestMigrationsRevertCleanly, reverting the whole chain, would not
+// see one that left its columns behind).
 func TestDownsRevert(t *testing.T) {
 	conn := emptyDatabase(t)
 	ctx := context.Background()
@@ -171,6 +172,9 @@ func TestDownsRevert(t *testing.T) {
 		{[]string{"000553_validate_risk_residual_rating", "000552_risk_residual_rating"}, "grc", "risk_rating", "kind", ""},
 		{[]string{"000556_metric_watcher_pause"}, "analytics", "metric_watcher", "snoozed_until", ""},
 		{[]string{"000558_validate_contact_outcomes", "000557_contact_outcomes"}, "collections", "customer_contact", "outcome_name", ""},
+		{[]string{"000559_transport_serials"}, "inventory", "serial", "in_transit", ""},
+		{[]string{"000559_transport_serials"}, "inventory", "movement_serial", "via_transit", ""},
+		{[]string{"000560_delivery_shortfall_reason"}, "shipping", "outbound_delivery", "shortfall_reason_code", ""},
 	} {
 		t.Run(c.names[len(c.names)-1], func(t *testing.T) {
 			tx, err := conn.Begin(ctx)

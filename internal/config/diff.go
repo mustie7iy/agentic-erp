@@ -258,6 +258,12 @@ var tierRules = []struct {
 	// why an item's rest is not delivered. An outcome's name is a text.
 	{rx(`^collections\.contact_outcomes\[\*\]\.name$`), TierCosmetic},
 	{rx(`^collections(\.|$)`), TierOperational},
+	// Shortfall reasons post nothing: they say why a delivery was closed
+	// short (ADR-0083 As built S2b8), as rejection reasons say why an
+	// order item's rest is not delivered. A reason's description is a
+	// text.
+	{rx(`^shipping\.shortfall_reasons\[\*\]\.description$`), TierCosmetic},
+	{rx(`^shipping(\.|$)`), TierOperational},
 }
 
 func rx(s string) *regexp.Regexp { return regexp.MustCompile(s) }
@@ -342,6 +348,9 @@ var listKeys = map[string]string{
 	"rejection_reasons": "code",
 	// Contacts' outcomes by code (ADR-0065 As built T76k).
 	"contact_outcomes": "code",
+	// Outbound deliveries' shortfall reasons by code (ADR-0083 As built
+	// S2b8).
+	"shortfall_reasons": "code",
 }
 
 // pathKeys override listKeys for a list at one path, where its name is
