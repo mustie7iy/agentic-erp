@@ -13,10 +13,12 @@ failed=0
 
 # refused NAME WANT ENV... CMD runs try-it.sh CMD with ENV and checks that
 # it exits 1 with WANT in its message, and left the work directory empty.
+# DATABASE_URL names port 1 unless the case sets its own: were a refusal
+# broken, the script would find no container there and drop nothing.
 refused() {
   local name=$1 want=$2 status=0
   shift 2
-  env TRY_IT_DIR="$work/dir" "${@:1:$#-1}" "$root/scripts/try-it.sh" "${!#}" 2>"$work/err" >/dev/null || status=$?
+  env TRY_IT_DIR="$work/dir" DATABASE_URL='postgres://postgres@localhost:1/none' "${@:1:$#-1}" "$root/scripts/try-it.sh" "${!#}" 2>"$work/err" >/dev/null || status=$?
   if [ "$status" != 1 ] || ! grep -q "$want" "$work/err" || [ -e "$work/dir" ]; then
     echo "FAIL $name: got status $status, $(cat "$work/err"), want 1 with \"$want\" and nothing made" >&2
     failed=1
@@ -38,7 +40,7 @@ refused "a port below 1024" "TRY_IT_PORT must be" TRY_IT_PORT=80 start
 refused "an unknown command" "usage" ERP_ENV=development bogus
 
 for cmd in stop status; do
-  if out=$(env TRY_IT_DIR="$work/dir" ERP_ENV=production "$root/scripts/try-it.sh" "$cmd" 2>&1) && [ "$out" = "try-it: not running" ]; then
+  if out=$(env TRY_IT_DIR="$work/dir" DATABASE_URL='postgres://postgres@localhost:1/none' ERP_ENV=production "$root/scripts/try-it.sh" "$cmd" 2>&1) && [ "$out" = "try-it: not running" ]; then
     echo "ok   ERP_ENV=production allows $cmd"
   else
     echo "FAIL ERP_ENV=production allows $cmd: got $out, want try-it: not running" >&2
