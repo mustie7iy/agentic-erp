@@ -58,6 +58,15 @@ die() {
   exit 1
 }
 
+# The try-out is development alone: its sign-in stand-in lets anyone at
+# this machine sign in as anyone in the story, and reset drops databases.
+# A shell whose ERP_ENV names another environment (production) is refused
+# before anything is built, made or dropped; stop and status stay allowed.
+case "${1:-start}" in
+  stop | status) ;;
+  *) [ "${ERP_ENV:-development}" = development ] || die "ERP_ENV is ${ERP_ENV}: the try-out runs only where ERP_ENV is development or unset" ;;
+esac
+
 [[ "$DB" =~ ^[a-z_][a-z0-9_]{0,40}$ ]] || die "TRY_IT_DB must be a plain lower-case name of at most 41 characters, not $DB"
 [[ "$PORT" =~ ^[0-9]+$ ]] && [ "$PORT" -ge 1024 ] && [ "$PORT" -le 65000 ] || die "TRY_IT_PORT must be a port from 1024 to 65000, not $PORT"
 

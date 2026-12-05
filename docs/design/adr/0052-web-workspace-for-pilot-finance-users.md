@@ -3579,6 +3579,9 @@ image, listening on and sending people back to loopback addresses only.
 erp-router is not run: with one cell the API answers erp-web directly, as
 in the end-to-end tests. Production is unchanged: ERP_ENV=production
 refuses an http issuer, and the stand-in is never deployed.
+scripts/try-it.sh itself refuses to start, open the workspace or reset
+when ERP_ENV names any environment but development (tryitship,
+2026-12-05).
 
 ## Sources
 - RFC 10017 (BCP 212), OAuth 2.0 for Browser-Based Applications, August
