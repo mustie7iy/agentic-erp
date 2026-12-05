@@ -209,8 +209,7 @@ func (Suppliers) Supplier(ctx context.Context, partnerID, legalEntity uuid.UUID)
 			sc.reconciliation_account_id, sc.payment_term_code, sc.is_posting_blocked, sc.is_payment_blocked,
 			coalesce((SELECT array_agg(w.code ORDER BY w.code) FROM partner.supplier_withholding w WHERE w.tenant_id = p.tenant_id AND w.partner_id = p.id
 				AND w.legal_entity_id = $2 AND w.is_active), '{}'), coalesce(sc.payment_methods, '{}'), coalesce(sc.planning_group, ''),
-			coalesce((SELECT array_agg(t.scheme ORDER BY t.scheme) FROM partner.tax_identifier t WHERE t.tenant_id = p.tenant_id AND t.partner_id = p.id), '{}'),
-			p.group_company_id
+			`+taxSchemes+`, p.group_company_id
 		FROM partner.business_partner p
 		LEFT JOIN partner.supplier_company sc ON sc.tenant_id = p.tenant_id AND sc.partner_id = p.id AND sc.legal_entity_id = $2
 		WHERE p.id = $1`, partnerID, legalEntity).Scan(&s.Number, &s.Name, &s.CountryCode, &s.Status, &s.IsSupplier, &recon, &term, &posting, &payment,
@@ -226,6 +225,10 @@ func (Suppliers) Supplier(ctx context.Context, partnerID, legalEntity uuid.UUID)
 	}
 	return s, true, nil
 }
+
+// taxSchemes selects the schemes of the tax identifiers partner p holds,
+// in order (Supplier.TaxSchemes, Customer.TaxSchemes).
+const taxSchemes = `coalesce((SELECT array_agg(t.scheme ORDER BY t.scheme) FROM partner.tax_identifier t WHERE t.tenant_id = p.tenant_id AND t.partner_id = p.id), '{}')`
 
 // Customers answers receivables' and credit's questions about customers in
 // the request's transaction (T74a).
@@ -248,6 +251,11 @@ type Customer struct {
 	// §4), nil for a third party: an intercompany billing's customer is
 	// the receiving company's (S2i2).
 	GroupCompanyID *uuid.UUID
+	// TaxSchemes are the schemes of the tax identifiers the partner holds
+	// (CA_GST, AE_TRN, ...), as a supplier's are: a supply under the
+	// reverse charge needs a recipient registered in the company's country
+	// (ADR-0049 As built A004).
+	TaxSchemes []string
 }
 
 // Usable reports why a receivables document cannot name the customer in
@@ -280,10 +288,12 @@ func (Customers) Customer(ctx context.Context, partnerID, legalEntity uuid.UUID)
 	var blocked *bool
 	err = tx.QueryRow(ctx, `SELECT p.number, p.name, p.status,
 			EXISTS (SELECT FROM partner.partner_role r WHERE r.tenant_id = p.tenant_id AND r.partner_id = p.id AND r.role = 'customer'),
-			cc.reconciliation_account_id, cc.payment_term_code, cc.is_posting_blocked, p.group_company_id
+			cc.reconciliation_account_id, cc.payment_term_code, cc.is_posting_blocked, p.group_company_id,
+			`+taxSchemes+`
 		FROM partner.business_partner p
 		LEFT JOIN partner.customer_company cc ON cc.tenant_id = p.tenant_id AND cc.partner_id = p.id AND cc.legal_entity_id = $2
-		WHERE p.id = $1`, partnerID, legalEntity).Scan(&c.Number, &c.Name, &c.Status, &c.IsCustomer, &recon, &term, &blocked, &c.GroupCompanyID)
+		WHERE p.id = $1`, partnerID, legalEntity).Scan(&c.Number, &c.Name, &c.Status, &c.IsCustomer, &recon, &term, &blocked, &c.GroupCompanyID,
+		&c.TaxSchemes)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Customer{}, false, nil
 	}

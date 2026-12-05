@@ -93,6 +93,7 @@ func TestAppendix3(t *testing.T) {
 		"a standard-rated purchase":            {rated("input", "standard", "5"), "SR"},
 		"a reverse-charge purchase":            {rated("input", "reverse_charge", "5", "5"), "RC"},
 		"a reverse-charge supply":              {rated("output", "reverse_charge", "5"), "RC"},
+		"a reverse-charge supply at 0 (DRS)":   {rated("output", "reverse_charge", "0"), "RC"},
 		"an import":                            {rated("input", "import", "5", "5"), "RC"},
 		"a zero-rated supply":                  {rated("output", "zero", "0"), "ZR"},
 		"an exempt supply":                     {rated("output", "exempt", "0"), "EX"},

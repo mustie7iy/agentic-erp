@@ -3,6 +3,8 @@ package partner_test
 import (
 	"context"
 	"fmt"
+	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -136,10 +138,20 @@ func TestCustomerCompanyData(t *testing.T) {
 	t.Run("read by receivables", func(t *testing.T) {
 		cust, found, block := e.asCustomer(t, pid)
 		wantCust := partner.Customer{ID: uuid.MustParse(pid), Number: p["number"].(string), Name: "Northwind Traders", Status: partner.Active,
-			IsCustomer: true, SetUp: true, ReconciliationID: ar, PaymentTermCode: "NT30"}
-		if !found || cust != wantCust {
+			IsCustomer: true, SetUp: true, ReconciliationID: ar, PaymentTermCode: "NT30", TaxSchemes: []string{}}
+		if !found || !reflect.DeepEqual(cust, wantCust) {
 			t.Errorf("customer: got %+v (found %v), want %+v", cust, found, wantCust)
 		}
+		// The schemes of its tax identifiers, sorted (A004: a reverse-charge
+		// supply needs one of the company's country).
+		for _, scheme := range []string{"EU_VAT", "AE_TRN"} {
+			pgtest.Exec(t, `INSERT INTO partner.tax_identifier (tenant_id, partner_id, scheme, value_cipher, value_fingerprint, value_last4, created_by, updated_by)
+				VALUES ($1, $2, $3, '\x00', $4, '0003', $5, $5)`, e.ten.ID, pid, scheme, apitest.Fingerprint(t, e.ten.ID, scheme+"100555555500003"), e.ten.Human.ID)
+		}
+		if cust, _, _ := e.asCustomer(t, pid); !slices.Equal(cust.TaxSchemes, []string{"AE_TRN", "EU_VAT"}) {
+			t.Errorf("tax schemes: got %v, want [AE_TRN EU_VAT]", cust.TaxSchemes)
+		}
+		pgtest.Exec(t, `DELETE FROM partner.tax_identifier WHERE tenant_id = $1 AND partner_id = $2`, e.ten.ID, pid)
 		if cust.Usable() != "" || block != "" {
 			t.Errorf("an active customer set up in the company: got usable %q and posting block %q, want neither", cust.Usable(), block)
 		}
@@ -232,7 +244,7 @@ func TestCustomersRead(t *testing.T) {
 		})
 	}
 	t.Run("no such partner", func(t *testing.T) {
-		if cust, found, _ := e.asCustomer(t, uuid.NewString()); found || cust != (partner.Customer{}) {
+		if cust, found, _ := e.asCustomer(t, uuid.NewString()); found || !reflect.DeepEqual(cust, partner.Customer{}) {
 			t.Errorf("got %+v (found %v), want no customer", cust, found)
 		}
 	})

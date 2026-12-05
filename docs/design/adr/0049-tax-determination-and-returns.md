@@ -2310,3 +2310,57 @@ for the product owner's digest:
   dividend, a cheque of Bayview's receiver booked straight to Bayview's
   account cannot be cleared against the invoice's residual item; the
   entry is reversed and the dividend applied as a payment.
+
+### As built A004: the supplier's output reverse-charge code (po:2026-12-03 · adr:ADR-0061)
+
+The product owner's must-have of 3 Dec 2026: an output reverse-charge tax
+code in the UAE pack, built on research with the pack version unsigned
+until the tax adviser signs. Sources, read 2026-12-05 and listed with every
+doubt in `packs/ae/TAX-PENDING-A004.md`: Federal Decree-Law No. 8 of 2017
+Art. 48(3)-(8) (FTA consolidation of 28 Nov 2025), the Executive Regulation
+Art. 59(1)(l) and (5) (MoF consolidation of Oct 2026), Cabinet Decisions
+No. 91 of 2023, No. 127 of 2024 and No. 153 of 2025 (Art. 2 of each), and
+the FTA's VATP034, VATP043 and VATP047.
+
+- **The code.** UAE pack **2026.12** (2026.10 plus `DRS`; no `sign_off`)
+  holds `DRS`: direction output, kind `reverse_charge`, category AE, one
+  component `vat` at 0% on 2300. The supplier "shall not account for Tax"
+  (Art. 48(3)(a); each decision's Art. 2(1)(a)), so it posts no tax; its
+  item's line keeps the code, so the entry's tax items keep its base. The
+  configuration now accepts an output `reverse_charge` code (its
+  components of key `output`, its rates 0, as a zero-rated code's; the
+  recipient's input code still needs its `self_output`/`self_input` pair).
+  The recipient's code is DR5, unchanged. No existing code changed, and
+  2026.10 and every released version are byte for byte as they were.
+- **The recipient registered.** A customer document with an item under a
+  reverse-charge supply code (`ledger.TaxCode.ReverseChargeSupply`) posts
+  only to a customer holding a tax identifier of the company's country
+  (a scheme `AE_...`, as payables' documentary check reads a supplier's):
+  422 `receivables.reverse_charge_recipient_unregistered` otherwise. A
+  supply to anyone else is not under the reverse charge (Art. 48(3),
+  48(4)(b)) and bears the supplier's VAT: refused rather than guessed.
+- **The VAT 201.** The supplier reports the supply on no box: VATP047 p. 4
+  says the supplier "must not report such supplies and the related VAT in
+  its Tax Return" (scrap), VATP034 p. 5 that it "shall not report any Due
+  Tax"; 2026.12's returns.yaml is 2026.10's, no box selecting an output
+  `reverse_charge` item, as out-of-scope supplies are on none
+  (`TestUAEPack2026_12VAT201`, `TestUAEReverseChargeSupply`).
+- **The FTA Audit File.** A `DRS` line carries Appendix 3's `RC`
+  (`appendix3`), whatever its rate; the file's other rows are lane
+  A003's.
+- **Only on the unsigned version.** A tenant uses `DRS` by applying 2026.12
+  or adding the code to its company through a governed change; production
+  refuses an unsigned pack (`config.pack_not_signed_off`), and no default
+  selects a pack version. Production use waits for the tax adviser's
+  sign-off.
+
+Decided by default (ADR-0053 d), for the product owner to overrule:
+
+1. **One code for every regime** (hydrocarbons, electronic devices,
+   precious metals and stones, scrap): what differs is the goods type the
+   e-invoice states (ADR-0061 As built A004), not the tax.
+2. **The recipient's written declarations are not held**: the person who
+   chooses `DRS` confirms them; the ERP refuses only a customer holding no
+   tax number.
+3. **The number 2026.12**: 2026.11 is lane V005's unsigned version, not in
+   this lane's base; integration orders the two.

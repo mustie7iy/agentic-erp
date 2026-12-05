@@ -370,7 +370,10 @@ func (l *fafLister) appendixCode(ctx context.Context, d companyDocument, line Ta
 // zero-rated supply ZR (p. 21), an exempt supply EX (pp. 21-22); a
 // standard-rated purchase at 5% SR, a blocked one included (p. 24), and a
 // purchase subject to reverse charge at 5%, an import included ("Import
-// of goods and services by registered recipient") RC (p. 24). "" for any
+// of goods and services by registered recipient") RC (p. 24), and a
+// supply under the domestic reverse charge, its supplier charging none, RC
+// as p. 21 lists it, whatever its rate (ADR-0049 As built A004; pending
+// the tax specialist, packs/ae/TAX-PENDING-A004.md). "" for any
 // other: out of scope, an adjustment, another rate, and the Intra GCC
 // (IG) and amendment (OA, IA) types (pp. 22, 23, 25), which no ERP code
 // is, so nothing is guessed (decided by default; the appendix allows a
@@ -385,7 +388,7 @@ func appendix3(c ledger.TaxCode) string {
 	switch {
 	case c.Kind == "standard" && five:
 		return "SR"
-	case (c.Kind == "reverse_charge" || c.Kind == "import" && c.Direction == "input") && five:
+	case (c.Kind == "reverse_charge" || c.Kind == "import" && c.Direction == "input") && five, c.ReverseChargeSupply():
 		return "RC"
 	case c.Kind == "zero" && c.Direction == "output":
 		return "ZR"

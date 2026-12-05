@@ -73,6 +73,9 @@ func (e *Endpoints) PostInvoice(ctx context.Context, id uuid.UUID, ifMatch func(
 	if err != nil {
 		return Invoice{}, err
 	}
+	if err := e.registeredRecipient(ctx, le, v, customer); err != nil {
+		return Invoice{}, err
+	}
 	credited, err := creditedInvoice(ctx, tx, v)
 	if err != nil {
 		return Invoice{}, err

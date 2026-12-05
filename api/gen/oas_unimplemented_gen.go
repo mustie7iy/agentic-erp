@@ -10657,33 +10657,38 @@ func (UnimplementedHandler) PostCreditMemoRequest(ctx context.Context, req OptCr
 // `journal_entry_year`, `journal_entry_number`, `posting_date`, `payment_term_code` and
 // `net_due_date`; an audit record and CustomerInvoicePosted are written with it. A customer that is
 // not active, no longer holds the customer role, has no data in the company or is blocked for posting
-// there is refused (422 `receivables.customer_not_usable`). The tax is calculated again on the invoice
-// date: when the codes no longer give the tax the invoice was entered with, it is refused (409
-// `receivables.tax_changed`) and entered again, since a draft is not changed. An invoice that is not a
-// draft is refused (409 `receivables.invalid_status`); a retry with the same `Idempotency-Key` answers
-// the posted invoice. A posted customer invoice is not reversed: the ledger's `reverseJournalEntry`
-// refuses its entry (409 `ledger.entry_owned_elsewhere`), and it is corrected by a credit memo; a
-// credit memo or debit memo is reversed by `reverseCustomerInvoice` (T75k). A credit memo (`kind`
-// `credit_memo`, ADR-0063 §7, T75d) posts the same way with the signs turned: it credits the
-// customer's reconciliation account with its gross amount and debits each item's account and output
-// tax, at its own date's rates; the entry has the document type `DG`, and its credit line is the
-// customer's open credit item, which clears against the invoice (`createClearing`) or nets when a
-// payment is applied (`createIncomingPayment`). Its item keeps the term entered with the memo, counted
-// from the memo's date; without one, a memo naming an invoice keeps that invoice's term from that
-// invoice's date, so it is due when its invoice is, and a memo naming none the customer's term from
-// its own date. A credit memo naming an invoice (`reference_invoice_id`) posts only while the gross
-// amounts of the posted credit memos naming that invoice, with its own `gross_amount`, do not exceed
-// that invoice's `gross_amount`: 422 `receivables.credit_exceeds_invoice` otherwise, the problem's
-// `credit_limit` giving the invoice, its gross amount, the amount already credited and the amount
-// refused. The limit is the invoice's gross amount, not what is still open of it, so a paid invoice is
-// credited too; a reversed credit memo (`reverseCustomerInvoice`, T75k) frees its amount; a credit
-// memo naming no invoice has no such limit. It is checked under a lock on the named invoice, so of two
-// credit memos posted at once that together exceed it one is refused. A debit memo (`kind`
-// `debit_memo`, T75j) posts as an invoice does, debiting the customer and crediting its items'
-// accounts and output tax at its own date's rates, with the entry's document type `DD` (number range
-// `journal_dd`; 422 `config.no_number_range` in a company without it): its debit line is the
-// customer's open item, with the term entered with it, else the customer's in the company, counted
-// from its own date. Human-only (`x-agent: false`).
+// there is refused (422 `receivables.customer_not_usable`). An item under a reverse-charge supply code
+// (an output code of kind `reverse_charge`, such as the UAE pack's `DRS` since 2026.12, unsigned: the
+// recipient accounts for the tax; ADR-0049 As built A004) posts only to a customer holding a tax
+// registration number of the company's country (a tax identifier whose scheme is named after it,
+// `AE_TRN`): otherwise 422 `receivables.reverse_charge_recipient_unregistered`, naming the item and
+// the customer. The tax is calculated again on the invoice date: when the codes no longer give the tax
+// the invoice was entered with, it is refused (409 `receivables.tax_changed`) and entered again, since
+// a draft is not changed. An invoice that is not a draft is refused (409
+// `receivables.invalid_status`); a retry with the same `Idempotency-Key` answers the posted invoice. A
+// posted customer invoice is not reversed: the ledger's `reverseJournalEntry` refuses its entry (409
+// `ledger.entry_owned_elsewhere`), and it is corrected by a credit memo; a credit memo or debit memo
+// is reversed by `reverseCustomerInvoice` (T75k). A credit memo (`kind` `credit_memo`, ADR-0063 §7,
+// T75d) posts the same way with the signs turned: it credits the customer's reconciliation account
+// with its gross amount and debits each item's account and output tax, at its own date's rates; the
+// entry has the document type `DG`, and its credit line is the customer's open credit item, which
+// clears against the invoice (`createClearing`) or nets when a payment is applied
+// (`createIncomingPayment`). Its item keeps the term entered with the memo, counted from the memo's
+// date; without one, a memo naming an invoice keeps that invoice's term from that invoice's date, so
+// it is due when its invoice is, and a memo naming none the customer's term from its own date. A
+// credit memo naming an invoice (`reference_invoice_id`) posts only while the gross amounts of the
+// posted credit memos naming that invoice, with its own `gross_amount`, do not exceed that invoice's
+// `gross_amount`: 422 `receivables.credit_exceeds_invoice` otherwise, the problem's `credit_limit`
+// giving the invoice, its gross amount, the amount already credited and the amount refused. The limit
+// is the invoice's gross amount, not what is still open of it, so a paid invoice is credited too; a
+// reversed credit memo (`reverseCustomerInvoice`, T75k) frees its amount; a credit memo naming no
+// invoice has no such limit. It is checked under a lock on the named invoice, so of two credit memos
+// posted at once that together exceed it one is refused. A debit memo (`kind` `debit_memo`, T75j)
+// posts as an invoice does, debiting the customer and crediting its items' accounts and output tax at
+// its own date's rates, with the entry's document type `DD` (number range `journal_dd`; 422
+// `config.no_number_range` in a company without it): its debit line is the customer's open item, with
+// the term entered with it, else the customer's in the company, counted from its own date. Human-only
+// (`x-agent: false`).
 //
 // POST /v1/customer-invoices/{id}:post
 func (UnimplementedHandler) PostCustomerInvoice(ctx context.Context, req OptCustomerInvoicePost, params PostCustomerInvoiceParams) (r PostCustomerInvoiceRes, _ error) {

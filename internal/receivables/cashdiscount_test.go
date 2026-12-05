@@ -87,11 +87,16 @@ func newDiscountEnv(t *testing.T, co fixture.Company, extend func(*config.Compan
 // registration with the FTA filing the pack's VAT 201.
 func uaeEnv(t *testing.T, extend func(*config.Company)) discountEnv {
 	t.Helper()
+	return uaeEnvOn(t, "2026.9", extend)
+}
+
+// uaeEnvOn is uaeEnv on the codes and VAT 201 of the UAE pack's version.
+func uaeEnvOn(t *testing.T, version string, extend func(*config.Company)) discountEnv {
+	t.Helper()
 	lib, err := countrypack.LoadAll(packs.FS)
 	if err != nil {
 		t.Fatalf("LoadAll(packs.FS): %v", err)
 	}
-	const version = "2026.9"
 	ae := lib.Get("AE", version)
 	if ae == nil {
 		t.Fatalf("Get(AE, %s): got nil, want the UAE pack", version)

@@ -1,0 +1,63 @@
+# United Arab Emirates (ADR-0048). 2026.12 is 2026.10 plus DRS, the
+# supplier's output tax code of a supply under the domestic reverse
+# charge (A004; ADR-0049 and ADR-0061 As built A004): category AE, rate 0,
+# no tax posted, on no box of the VAT 201. Only tax.yaml and this file
+# differ: every other file, returns.yaml included, is 2026.10's byte for
+# byte. The code is a tax rule no tax specialist has signed off
+# (packs/ae/TAX-PENDING-A004.md lists every point to confirm), so this
+# version carries no sign_off: production refuses to apply it and 2026.10
+# stays the latest signed-off version. 2026.11 is another lane's unsigned
+# version (customer down payments, V005), not in this one's base:
+# integration settles the order of the two.
+#
+# The sources below are those ADR-0049 records with a link, cited from its
+# proposal of 2026-10-20 and not fetched again in T62f, T61k or the guard.
+# The VAT Law (Federal Decree-Law No. 8 of 2017) and its Executive
+# Regulation (Cabinet Decision No. 52 of 2017), on which the rate, the
+# categories, blocked input and the tax invoice rest, are named by
+# ADR-0049 without a link and are not listed here; the pending files say
+# so for each fact.
+country: AE
+version: "2026.12"
+name: United Arab Emirates
+valid_from: 2026-01-01
+sources:
+  - title: "UAE Ministry of Finance (WAM): the VAT law amendments in force from 2026-01-01 (Federal Decree-Law No. 16 of 2025: no self-invoice for the reverse charge), as ADR-0049 cites it from its proposal of 2026-10-20; not fetched again in T62f"
+    url: https://www.wam.ae/en/article/bn10b09-ministry-finance-implement-vat-law-amendments
+    retrieved: 2026-10-20
+  - title: "Federal Tax Authority: Designated Zones VAT Guide (supplies of goods within or between designated zones outside the UAE for VAT), as ADR-0049 cites it; not fetched again in T62f"
+    url: https://u.ae/-/media/Documents-2023/Designated-Zones-VAT-Guide.ashx
+    retrieved: 2026-10-20
+  - title: "Federal Tax Authority, public clarification on the reverse charge for electronic devices (WAM), as ADR-0049 cites it; not fetched again in T62f"
+    url: https://wam.ae/en/details/1395303213742
+    retrieved: 2026-10-20
+  - title: "VAT 201 box descriptions (boxes 1a-14: the returns.yaml of 2026.2; reverse charge: boxes 3 and 10; goods imported: box 6), the FTA's VAT return user guide (v. 2021, before EmaraTax) as summarised by Zoho: secondary, as ADR-0049 cites it; not fetched again in T62f or T61k"
+    url: https://www.zoho.com/ae/books/vat/guides/vat-return.html
+    retrieved: 2026-10-20
+  - title: "VAT 201 box descriptions, as summarised by ClearTax: secondary, as ADR-0049 cites it; not fetched again in T62f or T61k"
+    url: https://cleartax.com/ae/vat-return-uae
+    retrieved: 2026-10-20
+  - title: "Federal Decree-Law No. 8 of 2017 on VAT and its amendments, as published by the Ministry of Finance (FTA consolidation of 28 Nov 2025, unofficial translation): Art. 48(3)-(8), the domestic reverse charge (A004)"
+    url: https://tax.gov.ae/Datafolder/Files/Legislation/2025/Federal%20Decree-Law%20No.%208%20of%202017%20and%20amendments%20-%20publishing%2028%2011%202025.pdf
+    retrieved: 2026-12-05
+  - title: "Executive Regulation (Cabinet Decision No. 52 of 2017 and its amendments, MoF consolidation of Oct 2026): Art. 59(1)(l), the tax invoice's reverse-charge statement, and Art. 59(5) (A004)"
+    url: https://mof.gov.ae/wp-content/uploads/2026/10/Cabinet-Decision-No.-52-of-2017-of-the-Executive-Regulation-of-Federal-Decree-Law-No-8-of-2017-and-its-amendments_En.pdf
+    retrieved: 2026-12-05
+  - title: "Cabinet Decision No. 91 of 2023, the reverse charge on electronic devices among registrants (A004)"
+    url: https://tax.gov.ae/Datafolder/Files/Legislation/Cabinet%20Decision%20No.%2091%20of%202023%20res%20-%20for%20publishing.pdf
+    retrieved: 2026-12-05
+  - title: "Cabinet Decision No. 127 of 2024, the reverse charge on precious metals and precious stones among registrants, from 26 Feb 2025 (repeals No. 25 of 2018; A004)"
+    url: https://mof.gov.ae/wp-content/uploads/2025/02/CD-127-of-2024-on-Reverse-Charge-Mechanism-for-Precious-Metals-and-Precious-Stones-among-Registrants-in-the-State-for-the-Purposes-of-Value-Adde.pdf
+    retrieved: 2026-12-05
+  - title: "Cabinet Decision No. 153 of 2025, the reverse charge on metal scrap, from 14 Jan 2026 (A004)"
+    url: https://mof.gov.ae/wp-content/uploads/2025/12/Cabinet-Decision-No.-153-of-2025-on-the-Application-of-the-Reverse-Charge-Mechanism-on-Metal-Scrap-en.pdf
+    retrieved: 2026-12-05
+  - title: "FTA public clarification VATP034, reverse charge on electronic devices (6 Oct 2023), pp. 5-8 (A004)"
+    url: https://tax.gov.ae/Datafolder/Files/Guides/VAT/PublicClarifications/VATP034%20-%20Reverse%20Charge%20Mechanism%20on%20Electronic%20Devices%20-%2006%2010%202023.pdf
+    retrieved: 2026-12-05
+  - title: "FTA public clarification VATP043, precious metals and precious stones (1 May 2025), pp. 5-8 (A004)"
+    url: https://tax.gov.ae/Datafolder/Files/Pdf/2025/VATP043-Precious-Metals-and-Precious-Stones-01-05-2025.pdf
+    retrieved: 2026-12-05
+  - title: "FTA public clarification VATP047, reverse charge on metal scrap (Oct 2026), pp. 4-7: the supplier does not report the supplies in its return (A004)"
+    url: https://tax.gov.ae/Datafolder/Files/Pdf/2026/Guide/VATP047%20-%20Reverse%20Charge%20Mechanism%20on%20Metal%20Scrap%20-%2010%202026.pdf
+    retrieved: 2026-12-05

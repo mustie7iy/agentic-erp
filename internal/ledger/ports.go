@@ -722,6 +722,13 @@ type TaxCode struct {
 	Components []TaxComponent
 }
 
+// ReverseChargeSupply reports whether the code is a supplier's of a
+// supply under the reverse charge, whose recipient accounts for the tax
+// (an output code of kind reverse_charge; ADR-0049 As built A004).
+func (t TaxCode) ReverseChargeSupply() bool {
+	return t.Direction == "output" && t.Kind == "reverse_charge"
+}
+
 // TaxComponent is a component of a tax code with its rate on the date.
 type TaxComponent struct {
 	Key            string
