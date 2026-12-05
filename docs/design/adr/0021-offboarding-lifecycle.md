@@ -114,3 +114,46 @@ verified (ADR-0030). They are skipped like the outboxes.
   shorter than `ERP_OFFBOARD_GRACE`, so an export stays locked at least until
   the tenant is erased. The S3 test double is versioned as the bucket is: a
   DELETE writes a delete marker and keeps the version, locked or not.
+
+## As built (2026-12-04, A007: legal holds)
+
+- **The erasure is refused while a legal hold of the tenant stands**
+  (product owner 2026-12-04, A007; ADR-0079 §13). Every entry that starts
+  or continues it goes through `Worker.Erase`: the operator's `:erase`,
+  the worker's round after `erase_after`, a retry after a crash (a new
+  round) and a restored cell's erasure again (ADR-0040). The refusal is
+  409 `tenancy.legal_hold`, its detail naming how many holds stand and
+  never their reasons or what they cover; it is audited
+  (`tenancy.tenant.erase`, outcome `refused`, with `active_legal_holds`
+  and the operator or the restore's reason) in a transaction that has
+  deleted nothing, and publishes no event.
+- **One transaction now erases**, of the application role in the
+  tenant's scope, the path the export reads the tenant's data by: it
+  counts the active holds through the records context's published read
+  (`offboarding.Holds`, `records.TenantHolds`), taking the tenant's
+  advisory lock `records.legal_hold` exclusively, then checks the tenant
+  erasable, deletes its objects, deletes its rows as the worker role
+  (`database.Rescope`) and records the erasure as the application role,
+  and commits. A hold placed between the request and the deletion is
+  counted, or, placed after the count, waits for the erasure to end.
+  Before, a read-only check ran as the worker role, the objects went, and
+  a second transaction erased the rows: a hold committed between them
+  would have found the objects gone. The objects are deleted with the
+  transaction open, as the export stores its parts with its read-only
+  transaction open; a store failing still stops the erasure before any
+  row goes.
+- **The worker waits, as for any refused erasure.** A held tenant is
+  tried again every round, and the round goes on with the other tenants
+  (before, the first failure ended the round). Its refusal is audited
+  once while the tenant's latest audit entry is the worker's refusal for
+  as many holds, so a round a minute does not fill the trail; an
+  operator's refusal, a request of its own, is audited each time.
+  Releasing the last hold lets the next round, or `:erase`, erase the
+  tenant by the normal path; nothing else starts it.
+- **Not built, deliberately:** an operator's override ("erase anyway"),
+  which would be the product owner's decision; holds that outlive the
+  tenant; a partial erasure around held data.
+- **Open (product owner, security posture):** an offboarded tenant's
+  requests are refused at the door, so a hold standing when the tenant is
+  offboarded cannot be released through the API afterwards, and the
+  tenant waits unerased (ADR-0079 Questions).

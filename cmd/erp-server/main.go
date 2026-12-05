@@ -490,7 +490,7 @@ func (s *server) openObjects(ctx context.Context) error {
 	// Offboarded tenants are exported and erased by a worker, where there
 	// is a store for the exports; the control plane erases on request.
 	if s.store != nil {
-		s.offboarder = &offboarding.Worker{Pool: s.pool, Store: s.store, AppRole: s.cfg.AppRole, WorkerRole: s.cfg.WorkerRole, Interval: offboardInterval,
+		s.offboarder = &offboarding.Worker{Pool: s.pool, Store: s.store, Holds: records.TenantHolds{}, AppRole: s.cfg.AppRole, WorkerRole: s.cfg.WorkerRole, Interval: offboardInterval,
 			Grace: s.cfg.OffboardGrace, Retention: s.cfg.Objects.Retention, Log: s.log}
 	}
 	return nil

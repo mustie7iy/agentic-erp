@@ -1463,11 +1463,14 @@ type Invoker interface {
 	// with the problem code that stopped it (`identity.principal_blocked` when the requester was blocked
 	// or deprovisioned since, `records.year_not_closed` when a period of the year was opened since,
 	// `records.archive_changed` when the file store holds another file under the run's key,
-	// `records.amount_too_large` when the year's debits add up to more than an amount holds). A company,
-	// kind and year has one run that is queued or completed: asking again answers that run (200), whoever
-	// asked, before any of the checks above; after a failed run another may be started (201). Nothing is
-	// changed or removed in the ledger or anywhere else: archiving only writes the file. 503 while the
-	// server has no object storage to write the file to. A tenant without a configuration is 409
+	// `records.amount_too_large` when the year's debits add up to more than an amount holds,
+	// `records.legal_hold` when a legal hold of the year was placed since). A year under an active legal
+	// hold (`createLegalHold`, scope `fiscal_year`) is refused (409 `records.legal_hold`, naming the
+	// hold). A company, kind and year has one run that is queued or completed: asking again answers that
+	// run (200), whoever asked, before any of the checks above (a run queued before a legal hold of its
+	// year is answered so, and fails at the archiver); after a failed run another may be started (201).
+	// Nothing is changed or removed in the ledger or anywhere else: archiving only writes the file. 503
+	// while the server has no object storage to write the file to. A tenant without a configuration is 409
 	// `config.not_bootstrapped`; a legal entity the caller cannot act in is 404, as one that does not
 	// exist. Audited (`records.archiving_run.request`); the completion is audited and published as
 	// ArchivingRunCompleted. Human-only (`x-agent: false`).
@@ -2730,6 +2733,28 @@ type Invoker interface {
 	//
 	// POST /v1/legal-entities
 	CreateLegalEntity(ctx context.Context, request *LegalEntityCreate, params CreateLegalEntityParams) (CreateLegalEntityRes, error)
+	// CreateLegalHold invokes createLegalHold operation.
+	//
+	// Places a legal hold (ADR-0079 §13, V494) while an audit, a dispute or litigation needs what it
+	// covers kept as it is, with a reason (more than white space, 422 `request.validation_failed`). Scope
+	// `business_partner` covers a business partner of the tenant (`partner_id`; 422
+	// `request.reference_not_found` naming it for another id): a personal data deletion run skips it,
+	// reporting it `skipped` with `skip_reason` `legal_hold`, and never blanks it while the hold is
+	// active; partners are the whole tenant's, so the caller needs access to all companies (403
+	// `records.all_companies_required`). Scope `fiscal_year` covers one fiscal year of a company the
+	// caller may act in (`legal_entity_id`, `fiscal_year`; 422 `request.reference_not_found` naming
+	// `legal_entity_id` for another company, 422 `request.validation_failed` naming `fiscal_year` for a
+	// year not set up for it): an archiving run of the year is refused (409 `records.legal_hold`), one
+	// queued before fails with that code, and the retention status shows the year under `legal_hold`. A
+	// hold names the fields of its scope and no others (422 `request.validation_failed`). Several holds
+	// may cover the same partner or year; each holds until its own release. Placing a hold waits for a
+	// deletion run's step or an archiving run that is settling what it covers, so nothing is blanked or
+	// archived after the hold is placed. It changes nothing else: audit records are never deleted, so no
+	// hold is needed for them. Audited (`records.legal_hold.place`). A retry with the same
+	// `Idempotency-Key` answers the hold placed. Human-only (`x-agent: false`).
+	//
+	// POST /v1/legal-holds
+	CreateLegalHold(ctx context.Context, request *LegalHoldCreate, params CreateLegalHoldParams) (CreateLegalHoldRes, error)
 	// CreateMaterial invokes createMaterial operation.
 	//
 	// Creates a material (ADR-0082 §4-§6, S1a): tenant-wide master data with its description, base unit
@@ -3092,13 +3117,14 @@ type Invoker interface {
 	// active configuration version, and the deleter blanks them in the background, each in a transaction
 	// of its own, as `getPersonalDataDeletionRun` then shows: a subject `blanked`, or `skipped` when its
 	// block was lifted, or lifted and set again, since, or an item of it is open (a later run lists it
-	// again once the item is cleared); the run `completed` once none is pending, or `failed` with the
-	// problem code that stopped it (`identity.principal_blocked` when the requester was blocked or
-	// deprovisioned since). Blanking replaces each field of the personal data inventory of the partner
-	// (its name and legal name, addresses, bank accounts, tax identifiers, its changes' payloads and its
-	// name where another change lists it as a possible duplicate) by a fixed marker (`[deleted]`; `XXXX`
-	// for the last four characters of an account or a tax identifier) and ends its bank accounts, and
-	// cannot be undone: the partner then reads `personal_data_deleted_at`, its block can no longer be
+	// again once the item is cleared), or an active legal hold covers it (`skip_reason` `legal_hold`; a
+	// later run lists it again once the hold is released); the run `completed` once none is pending, or
+	// `failed` with the problem code that stopped it (`identity.principal_blocked` when the requester was
+	// blocked or deprovisioned since). Blanking replaces each field of the personal data inventory of the
+	// partner (its name and legal name, addresses, bank accounts, tax identifiers, its changes' payloads
+	// and its name where another change lists it as a possible duplicate) by a fixed marker (`[deleted]`;
+	// `XXXX` for the last four characters of an account or a tax identifier) and ends its bank accounts,
+	// and cannot be undone: the partner then reads `personal_data_deleted_at`, its block can no longer be
 	// lifted, and its documents name it by number. Journal entries, invoices and audit events are neither
 	// removed nor changed. One run is queued at a time: asking again while one is queued answers that run
 	// (200). The subjects are the whole tenant's, so the caller needs access to all companies (403
@@ -5560,6 +5586,16 @@ type Invoker interface {
 	//
 	// GET /v1/legal-entities/{id}/today
 	GetLegalEntityToday(ctx context.Context, params GetLegalEntityTodayParams) (GetLegalEntityTodayRes, error)
+	// GetLegalHold invokes getLegalHold operation.
+	//
+	// One legal hold (ADR-0079 §13, V494) with what it covers (a business partner by number and name, or
+	// a company by code and name and a fiscal year), its reason, who placed it when and, once released,
+	// who released it, when and why. A hold of a business partner, to a caller without access to all
+	// companies, or of a fiscal year of a company the caller may not act in, is not found (404), as one
+	// that does not exist. Human-only (`x-agent: false`).
+	//
+	// GET /v1/legal-holds/{id}
+	GetLegalHold(ctx context.Context, params GetLegalHoldParams) (GetLegalHoldRes, error)
 	// GetLiquidityForecast invokes getLiquidityForecast operation.
 	//
 	// The liquidity forecast of a legal entity (ADR-0051 §9, T53e), computed at the read from one
@@ -6219,16 +6255,20 @@ type Invoker interface {
 	// only through the configuration's change requests and their approval): its `years`, a whole number
 	// from 0 to 99, are kept after the fiscal year's last day, so retention ends that many years later on
 	// the same day (the last day of February for a year ending on 29 February when the later year has
-	// none), and a year is past retention from the day after. No rule is shipped or defaulted for any
-	// jurisdiction: a company without a rule for the kind has nothing past retention (`has_rule` false,
-	// `retention_years` and each year's `retention_ends` absent). Document kinds: `journal_entry` (the
-	// company's journal entries) and `personal_data` (the personal data it holds); another is refused (422
-	// `request.validation_failed`, naming `document_kind`). Whether a year is past retention says only
-	// that its documents may be archived or erased by a later step; nothing is archived, changed or
-	// removed here. `archived` says whether a completed archiving run holds the year's documents of the
-	// kind (`createArchivingRun`, T99b). `year_count` and `past_retention_count` are the totals of the
-	// years listed. A tenant without a configuration is answered 409 `config.not_bootstrapped`. A legal
-	// entity the caller cannot act in is 404, as one that does not exist.
+	// none), and a year is past retention from the day after. A country pack may suggest a period with the
+	// law it rests on (`listCountryPacks`, `retention`; V493): applying the pack through its change
+	// request takes it as the company's rule where the company has none of its own, and `source` then
+	// names that law; nothing is defaulted otherwise, and a company without a rule for the kind has
+	// nothing past retention (`has_rule` false, `retention_years`, `source` and each year's
+	// `retention_ends` absent). Document kinds: `journal_entry` (the company's journal entries) and
+	// `personal_data` (the personal data it holds); another is refused (422 `request.validation_failed`,
+	// naming `document_kind`). Whether a year is past retention says only that its documents may be
+	// archived or erased by a later step; nothing is archived, changed or removed here. `archived` says
+	// whether a completed archiving run holds the year's documents of the kind (`createArchivingRun`,
+	// T99b), `legal_hold` whether an active legal hold covers the year (`createLegalHold`, V494).
+	// `year_count` and `past_retention_count` are the totals of the years listed. A tenant without a
+	// configuration is answered 409 `config.not_bootstrapped`. A legal entity the caller cannot act in is
+	// 404, as one that does not exist.
 	//
 	// GET /v1/retention-status
 	GetRetentionStatus(ctx context.Context, params GetRetentionStatusParams) (GetRetentionStatusRes, error)
@@ -7311,8 +7351,9 @@ type Invoker interface {
 	// ListCountryPacks invokes listCountryPacks operation.
 	//
 	// The released country packs in the image (ADR-0048): each country's versions with the hash they were
-	// released with, the tax specialist's sign-off and the legal sources they rest on. The same for every
-	// tenant. Ordered by country, then version.
+	// released with, the tax specialist's sign-off and the legal sources they rest on, and the retention
+	// periods they suggest, each with its own legal source (`retention`, ADR-0079 §2, V493). The same for
+	// every tenant. Ordered by country, then version.
 	//
 	// GET /v1/country-packs
 	ListCountryPacks(ctx context.Context, params ListCountryPacksParams) (ListCountryPacksRes, error)
@@ -7896,6 +7937,16 @@ type Invoker interface {
 	//
 	// GET /v1/legal-entities
 	ListLegalEntities(ctx context.Context, params ListLegalEntitiesParams) (ListLegalEntitiesRes, error)
+	// ListLegalHolds invokes listLegalHolds operation.
+	//
+	// The legal holds the caller may see (ADR-0079 §13, V494), each as `getLegalHold` gives it: a hold of
+	// a business partner to a caller with access to all companies, a hold of a fiscal year to one who may
+	// act in its company. Filtered by scope, status, business partner, company and fiscal year. Sortable
+	// by: `created_at` (default, the latest first). Human-only (`x-agent: false`): a hold's reason is
+	// about an audit, a dispute or litigation.
+	//
+	// GET /v1/legal-holds
+	ListLegalHolds(ctx context.Context, params ListLegalHoldsParams) (ListLegalHoldsRes, error)
 	// ListLiquidityForecastFlows invokes listLiquidityForecastFlows operation.
 	//
 	// The drill-down of the liquidity forecast (ADR-0051 §9, T53e4): the flows of one currency whose day
@@ -10134,6 +10185,18 @@ type Invoker interface {
 	//
 	// POST /v1/internal-orders/{id}:release
 	ReleaseInternalOrder(ctx context.Context, params ReleaseInternalOrderParams) (ReleaseInternalOrderRes, error)
+	// ReleaseLegalHold invokes releaseLegalHold operation.
+	//
+	// Releases an `active` legal hold once (ADR-0079 §13, V494), with a reason, at the version the caller
+	// read (`If-Match`; 412 when another change came first): the hold is read under a row lock and becomes
+	// `released`; deletion and archiving runs asked for from then on treat what it covered as any other,
+	// unless another active hold covers it. A released hold is refused (409
+	// `records.legal_hold_released`). Audited (`records.legal_hold.release`). A retry with the same
+	// `Idempotency-Key` answers the released hold. A hold the caller may not see is not found (404).
+	// Human-only (`x-agent: false`).
+	//
+	// POST /v1/legal-holds/{id}:release
+	ReleaseLegalHold(ctx context.Context, request *ReasonInput, params ReleaseLegalHoldParams) (ReleaseLegalHoldRes, error)
 	// ReleaseOutboundDeliveryTradeComplianceBlock invokes releaseOutboundDeliveryTradeComplianceBlock operation.
 	//
 	// Releases an outbound delivery's trade compliance block by hand (S2s; ADR-0082 As built S2s), once,
@@ -24950,11 +25013,14 @@ func (c *Client) sendCreateAllocationCycle(ctx context.Context, request *Allocat
 // with the problem code that stopped it (`identity.principal_blocked` when the requester was blocked
 // or deprovisioned since, `records.year_not_closed` when a period of the year was opened since,
 // `records.archive_changed` when the file store holds another file under the run's key,
-// `records.amount_too_large` when the year's debits add up to more than an amount holds). A company,
-// kind and year has one run that is queued or completed: asking again answers that run (200), whoever
-// asked, before any of the checks above; after a failed run another may be started (201). Nothing is
-// changed or removed in the ledger or anywhere else: archiving only writes the file. 503 while the
-// server has no object storage to write the file to. A tenant without a configuration is 409
+// `records.amount_too_large` when the year's debits add up to more than an amount holds,
+// `records.legal_hold` when a legal hold of the year was placed since). A year under an active legal
+// hold (`createLegalHold`, scope `fiscal_year`) is refused (409 `records.legal_hold`, naming the
+// hold). A company, kind and year has one run that is queued or completed: asking again answers that
+// run (200), whoever asked, before any of the checks above (a run queued before a legal hold of its
+// year is answered so, and fails at the archiver); after a failed run another may be started (201).
+// Nothing is changed or removed in the ledger or anywhere else: archiving only writes the file. 503
+// while the server has no object storage to write the file to. A tenant without a configuration is 409
 // `config.not_bootstrapped`; a legal entity the caller cannot act in is 404, as one that does not
 // exist. Audited (`records.archiving_run.request`); the completion is audited and published as
 // ArchivingRunCompleted. Human-only (`x-agent: false`).
@@ -32696,6 +32762,152 @@ func (c *Client) sendCreateLegalEntity(ctx context.Context, request *LegalEntity
 	return result, nil
 }
 
+// CreateLegalHold invokes createLegalHold operation.
+//
+// Places a legal hold (ADR-0079 §13, V494) while an audit, a dispute or litigation needs what it
+// covers kept as it is, with a reason (more than white space, 422 `request.validation_failed`). Scope
+// `business_partner` covers a business partner of the tenant (`partner_id`; 422
+// `request.reference_not_found` naming it for another id): a personal data deletion run skips it,
+// reporting it `skipped` with `skip_reason` `legal_hold`, and never blanks it while the hold is
+// active; partners are the whole tenant's, so the caller needs access to all companies (403
+// `records.all_companies_required`). Scope `fiscal_year` covers one fiscal year of a company the
+// caller may act in (`legal_entity_id`, `fiscal_year`; 422 `request.reference_not_found` naming
+// `legal_entity_id` for another company, 422 `request.validation_failed` naming `fiscal_year` for a
+// year not set up for it): an archiving run of the year is refused (409 `records.legal_hold`), one
+// queued before fails with that code, and the retention status shows the year under `legal_hold`. A
+// hold names the fields of its scope and no others (422 `request.validation_failed`). Several holds
+// may cover the same partner or year; each holds until its own release. Placing a hold waits for a
+// deletion run's step or an archiving run that is settling what it covers, so nothing is blanked or
+// archived after the hold is placed. It changes nothing else: audit records are never deleted, so no
+// hold is needed for them. Audited (`records.legal_hold.place`). A retry with the same
+// `Idempotency-Key` answers the hold placed. Human-only (`x-agent: false`).
+//
+// POST /v1/legal-holds
+func (c *Client) CreateLegalHold(ctx context.Context, request *LegalHoldCreate, params CreateLegalHoldParams) (CreateLegalHoldRes, error) {
+	res, err := c.sendCreateLegalHold(ctx, request, params)
+	return res, err
+}
+
+func (c *Client) sendCreateLegalHold(ctx context.Context, request *LegalHoldCreate, params CreateLegalHoldParams) (res CreateLegalHoldRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("createLegalHold"),
+		semconv.HTTPRequestMethodKey.String("POST"),
+		semconv.URLTemplateKey.String("/v1/legal-holds"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, CreateLegalHoldOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [1]string
+	pathParts[0] = "/v1/legal-holds"
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "POST", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+	if err := encodeCreateLegalHoldRequest(request, r); err != nil {
+		return res, errors.Wrap(err, "encode request")
+	}
+
+	stage = "EncodeHeaderParams"
+	h := uri.NewHeaderEncoder(r.Header)
+	{
+		cfg := uri.HeaderParameterEncodingConfig{
+			Name:    "Idempotency-Key",
+			Explode: false,
+		}
+		if err := h.EncodeParam(cfg, func(e uri.Encoder) error {
+			return e.EncodeValue(conv.StringToString(params.IdempotencyKey))
+		}); err != nil {
+			return res, errors.Wrap(err, "encode header")
+		}
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:Oidc"
+			switch err := c.securityOidc(ctx, CreateLegalHoldOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"Oidc\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer func() {
+		// Drain the body to EOF before closing, so the underlying
+		// connection can be reused by the Transport regardless of the
+		// response status code. See https://github.com/ogen-go/ogen/issues/1670.
+		_, _ = io.Copy(io.Discard, body)
+		_ = body.Close()
+	}()
+
+	stage = "DecodeResponse"
+	result, err := decodeCreateLegalHoldResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
 // CreateMaterial invokes createMaterial operation.
 //
 // Creates a material (ADR-0082 §4-§6, S1a): tenant-wide master data with its description, base unit
@@ -34546,13 +34758,14 @@ func (c *Client) sendCreatePeriodClose(ctx context.Context, request *PeriodClose
 // active configuration version, and the deleter blanks them in the background, each in a transaction
 // of its own, as `getPersonalDataDeletionRun` then shows: a subject `blanked`, or `skipped` when its
 // block was lifted, or lifted and set again, since, or an item of it is open (a later run lists it
-// again once the item is cleared); the run `completed` once none is pending, or `failed` with the
-// problem code that stopped it (`identity.principal_blocked` when the requester was blocked or
-// deprovisioned since). Blanking replaces each field of the personal data inventory of the partner
-// (its name and legal name, addresses, bank accounts, tax identifiers, its changes' payloads and its
-// name where another change lists it as a possible duplicate) by a fixed marker (`[deleted]`; `XXXX`
-// for the last four characters of an account or a tax identifier) and ends its bank accounts, and
-// cannot be undone: the partner then reads `personal_data_deleted_at`, its block can no longer be
+// again once the item is cleared), or an active legal hold covers it (`skip_reason` `legal_hold`; a
+// later run lists it again once the hold is released); the run `completed` once none is pending, or
+// `failed` with the problem code that stopped it (`identity.principal_blocked` when the requester was
+// blocked or deprovisioned since). Blanking replaces each field of the personal data inventory of the
+// partner (its name and legal name, addresses, bank accounts, tax identifiers, its changes' payloads
+// and its name where another change lists it as a possible duplicate) by a fixed marker (`[deleted]`;
+// `XXXX` for the last four characters of an account or a tax identifier) and ends its bank accounts,
+// and cannot be undone: the partner then reads `personal_data_deleted_at`, its block can no longer be
 // lifted, and its documents name it by number. Journal entries, invoices and audit events are neither
 // removed nor changed. One run is queued at a time: asking again while one is queued answers that run
 // (200). The subjects are the whole tenant's, so the caller needs access to all companies (403
@@ -59251,6 +59464,141 @@ func (c *Client) sendGetLegalEntityToday(ctx context.Context, params GetLegalEnt
 	return result, nil
 }
 
+// GetLegalHold invokes getLegalHold operation.
+//
+// One legal hold (ADR-0079 §13, V494) with what it covers (a business partner by number and name, or
+// a company by code and name and a fiscal year), its reason, who placed it when and, once released,
+// who released it, when and why. A hold of a business partner, to a caller without access to all
+// companies, or of a fiscal year of a company the caller may not act in, is not found (404), as one
+// that does not exist. Human-only (`x-agent: false`).
+//
+// GET /v1/legal-holds/{id}
+func (c *Client) GetLegalHold(ctx context.Context, params GetLegalHoldParams) (GetLegalHoldRes, error) {
+	res, err := c.sendGetLegalHold(ctx, params)
+	return res, err
+}
+
+func (c *Client) sendGetLegalHold(ctx context.Context, params GetLegalHoldParams) (res GetLegalHoldRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("getLegalHold"),
+		semconv.HTTPRequestMethodKey.String("GET"),
+		semconv.URLTemplateKey.String("/v1/legal-holds/{id}"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, GetLegalHoldOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [2]string
+	pathParts[0] = "/v1/legal-holds/"
+	{
+		// Encode "id" parameter.
+		e := uri.NewPathEncoder(uri.PathEncoderConfig{
+			Param:   "id",
+			Style:   uri.PathStyleSimple,
+			Explode: false,
+		})
+		if err := func() error {
+			return e.EncodeValue(conv.UUIDToString(params.ID))
+		}(); err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		encoded, err := e.Result()
+		if err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		pathParts[1] = encoded
+	}
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "GET", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:Oidc"
+			switch err := c.securityOidc(ctx, GetLegalHoldOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"Oidc\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer func() {
+		// Drain the body to EOF before closing, so the underlying
+		// connection can be reused by the Transport regardless of the
+		// response status code. See https://github.com/ogen-go/ogen/issues/1670.
+		_, _ = io.Copy(io.Discard, body)
+		_ = body.Close()
+	}()
+
+	stage = "DecodeResponse"
+	result, err := decodeGetLegalHoldResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
 // GetLiquidityForecast invokes getLiquidityForecast operation.
 //
 // The liquidity forecast of a legal entity (ADR-0051 §9, T53e), computed at the read from one
@@ -66524,16 +66872,20 @@ func (c *Client) sendGetRequisition(ctx context.Context, params GetRequisitionPa
 // only through the configuration's change requests and their approval): its `years`, a whole number
 // from 0 to 99, are kept after the fiscal year's last day, so retention ends that many years later on
 // the same day (the last day of February for a year ending on 29 February when the later year has
-// none), and a year is past retention from the day after. No rule is shipped or defaulted for any
-// jurisdiction: a company without a rule for the kind has nothing past retention (`has_rule` false,
-// `retention_years` and each year's `retention_ends` absent). Document kinds: `journal_entry` (the
-// company's journal entries) and `personal_data` (the personal data it holds); another is refused (422
-// `request.validation_failed`, naming `document_kind`). Whether a year is past retention says only
-// that its documents may be archived or erased by a later step; nothing is archived, changed or
-// removed here. `archived` says whether a completed archiving run holds the year's documents of the
-// kind (`createArchivingRun`, T99b). `year_count` and `past_retention_count` are the totals of the
-// years listed. A tenant without a configuration is answered 409 `config.not_bootstrapped`. A legal
-// entity the caller cannot act in is 404, as one that does not exist.
+// none), and a year is past retention from the day after. A country pack may suggest a period with the
+// law it rests on (`listCountryPacks`, `retention`; V493): applying the pack through its change
+// request takes it as the company's rule where the company has none of its own, and `source` then
+// names that law; nothing is defaulted otherwise, and a company without a rule for the kind has
+// nothing past retention (`has_rule` false, `retention_years`, `source` and each year's
+// `retention_ends` absent). Document kinds: `journal_entry` (the company's journal entries) and
+// `personal_data` (the personal data it holds); another is refused (422 `request.validation_failed`,
+// naming `document_kind`). Whether a year is past retention says only that its documents may be
+// archived or erased by a later step; nothing is archived, changed or removed here. `archived` says
+// whether a completed archiving run holds the year's documents of the kind (`createArchivingRun`,
+// T99b), `legal_hold` whether an active legal hold covers the year (`createLegalHold`, V494).
+// `year_count` and `past_retention_count` are the totals of the years listed. A tenant without a
+// configuration is answered 409 `config.not_bootstrapped`. A legal entity the caller cannot act in is
+// 404, as one that does not exist.
 //
 // GET /v1/retention-status
 func (c *Client) GetRetentionStatus(ctx context.Context, params GetRetentionStatusParams) (GetRetentionStatusRes, error) {
@@ -85851,8 +86203,9 @@ func (c *Client) sendListCostCenters(ctx context.Context, params ListCostCenters
 // ListCountryPacks invokes listCountryPacks operation.
 //
 // The released country packs in the image (ADR-0048): each country's versions with the hash they were
-// released with, the tax specialist's sign-off and the legal sources they rest on. The same for every
-// tenant. Ordered by country, then version.
+// released with, the tax specialist's sign-off and the legal sources they rest on, and the retention
+// periods they suggest, each with its own legal source (`retention`, ADR-0079 §2, V493). The same for
+// every tenant. Ordered by country, then version.
 //
 // GET /v1/country-packs
 func (c *Client) ListCountryPacks(ctx context.Context, params ListCountryPacksParams) (ListCountryPacksRes, error) {
@@ -97978,6 +98331,263 @@ func (c *Client) sendListLegalEntities(ctx context.Context, params ListLegalEnti
 
 	stage = "DecodeResponse"
 	result, err := decodeListLegalEntitiesResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
+// ListLegalHolds invokes listLegalHolds operation.
+//
+// The legal holds the caller may see (ADR-0079 §13, V494), each as `getLegalHold` gives it: a hold of
+// a business partner to a caller with access to all companies, a hold of a fiscal year to one who may
+// act in its company. Filtered by scope, status, business partner, company and fiscal year. Sortable
+// by: `created_at` (default, the latest first). Human-only (`x-agent: false`): a hold's reason is
+// about an audit, a dispute or litigation.
+//
+// GET /v1/legal-holds
+func (c *Client) ListLegalHolds(ctx context.Context, params ListLegalHoldsParams) (ListLegalHoldsRes, error) {
+	res, err := c.sendListLegalHolds(ctx, params)
+	return res, err
+}
+
+func (c *Client) sendListLegalHolds(ctx context.Context, params ListLegalHoldsParams) (res ListLegalHoldsRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("listLegalHolds"),
+		semconv.HTTPRequestMethodKey.String("GET"),
+		semconv.URLTemplateKey.String("/v1/legal-holds"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, ListLegalHoldsOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [1]string
+	pathParts[0] = "/v1/legal-holds"
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeQueryParams"
+	q := uri.NewQueryEncoder()
+	{
+		// Encode "scope" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "scope",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.Scope.Get(); ok {
+				return e.EncodeValue(conv.StringToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "status" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "status",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.Status.Get(); ok {
+				return e.EncodeValue(conv.StringToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "partner_id" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "partner_id",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.PartnerID.Get(); ok {
+				return e.EncodeValue(conv.UUIDToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "legal_entity_id" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "legal_entity_id",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.LegalEntityID.Get(); ok {
+				return e.EncodeValue(conv.UUIDToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "fiscal_year" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "fiscal_year",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.FiscalYear.Get(); ok {
+				return e.EncodeValue(conv.Int32ToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "page_size" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "page_size",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.PageSize.Get(); ok {
+				return e.EncodeValue(conv.Int32ToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "page_token" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "page_token",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.PageToken.Get(); ok {
+				return e.EncodeValue(conv.StringToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "order_by" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "order_by",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.OrderBy.Get(); ok {
+				return e.EncodeValue(conv.StringToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	u.RawQuery = q.Values().Encode()
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "GET", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:Oidc"
+			switch err := c.securityOidc(ctx, ListLegalHoldsOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"Oidc\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer func() {
+		// Drain the body to EOF before closing, so the underlying
+		// connection can be reused by the Transport regardless of the
+		// response status code. See https://github.com/ogen-go/ogen/issues/1670.
+		_, _ = io.Copy(io.Discard, body)
+		_ = body.Close()
+	}()
+
+	stage = "DecodeResponse"
+	result, err := decodeListLegalHoldsResponse(resp)
 	if err != nil {
 		return res, errors.Wrap(err, "decode response")
 	}
@@ -129225,6 +129835,172 @@ func (c *Client) sendReleaseInternalOrder(ctx context.Context, params ReleaseInt
 
 	stage = "DecodeResponse"
 	result, err := decodeReleaseInternalOrderResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
+// ReleaseLegalHold invokes releaseLegalHold operation.
+//
+// Releases an `active` legal hold once (ADR-0079 §13, V494), with a reason, at the version the caller
+// read (`If-Match`; 412 when another change came first): the hold is read under a row lock and becomes
+// `released`; deletion and archiving runs asked for from then on treat what it covered as any other,
+// unless another active hold covers it. A released hold is refused (409
+// `records.legal_hold_released`). Audited (`records.legal_hold.release`). A retry with the same
+// `Idempotency-Key` answers the released hold. A hold the caller may not see is not found (404).
+// Human-only (`x-agent: false`).
+//
+// POST /v1/legal-holds/{id}:release
+func (c *Client) ReleaseLegalHold(ctx context.Context, request *ReasonInput, params ReleaseLegalHoldParams) (ReleaseLegalHoldRes, error) {
+	res, err := c.sendReleaseLegalHold(ctx, request, params)
+	return res, err
+}
+
+func (c *Client) sendReleaseLegalHold(ctx context.Context, request *ReasonInput, params ReleaseLegalHoldParams) (res ReleaseLegalHoldRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("releaseLegalHold"),
+		semconv.HTTPRequestMethodKey.String("POST"),
+		semconv.URLTemplateKey.String("/v1/legal-holds/{id}:release"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, ReleaseLegalHoldOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [3]string
+	pathParts[0] = "/v1/legal-holds/"
+	{
+		// Encode "id" parameter.
+		e := uri.NewPathEncoder(uri.PathEncoderConfig{
+			Param:   "id",
+			Style:   uri.PathStyleSimple,
+			Explode: false,
+		})
+		if err := func() error {
+			return e.EncodeValue(conv.UUIDToString(params.ID))
+		}(); err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		encoded, err := e.Result()
+		if err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		pathParts[1] = encoded
+	}
+	pathParts[2] = ":release"
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "POST", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+	if err := encodeReleaseLegalHoldRequest(request, r); err != nil {
+		return res, errors.Wrap(err, "encode request")
+	}
+
+	stage = "EncodeHeaderParams"
+	h := uri.NewHeaderEncoder(r.Header)
+	{
+		cfg := uri.HeaderParameterEncodingConfig{
+			Name:    "If-Match",
+			Explode: false,
+		}
+		if err := h.EncodeParam(cfg, func(e uri.Encoder) error {
+			return e.EncodeValue(conv.StringToString(params.IfMatch))
+		}); err != nil {
+			return res, errors.Wrap(err, "encode header")
+		}
+	}
+	{
+		cfg := uri.HeaderParameterEncodingConfig{
+			Name:    "Idempotency-Key",
+			Explode: false,
+		}
+		if err := h.EncodeParam(cfg, func(e uri.Encoder) error {
+			return e.EncodeValue(conv.StringToString(params.IdempotencyKey))
+		}); err != nil {
+			return res, errors.Wrap(err, "encode header")
+		}
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:Oidc"
+			switch err := c.securityOidc(ctx, ReleaseLegalHoldOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"Oidc\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer func() {
+		// Drain the body to EOF before closing, so the underlying
+		// connection can be reused by the Transport regardless of the
+		// response status code. See https://github.com/ogen-go/ogen/issues/1670.
+		_, _ = io.Copy(io.Discard, body)
+		_ = body.Close()
+	}()
+
+	stage = "DecodeResponse"
+	result, err := decodeReleaseLegalHoldResponse(resp)
 	if err != nil {
 		return res, errors.Wrap(err, "decode response")
 	}

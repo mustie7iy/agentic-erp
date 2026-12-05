@@ -337,8 +337,9 @@ type Company struct {
 	// (ADR-0065 §2): its dunning levels. None: the company has no dunning.
 	Dunning Dunning `yaml:"dunning,omitempty" json:"dunning,omitzero"`
 	// Retention is how long the company keeps its documents, per kind
-	// (ADR-0079 §2): the tenant's own rules, none shipped. None: nothing
-	// of the company is past retention.
+	// (ADR-0079 §2): the tenant's own rules, or a country pack's periods
+	// taken when the pack was applied (V493). None: nothing of the company
+	// is past retention.
 	Retention []RetentionRule `yaml:"retention,omitempty" json:"retention,omitempty"`
 	// ExpenseTypes are the kinds of expense the company's employees claim
 	// on expense reports, each posting to its expense account (ADR-0074

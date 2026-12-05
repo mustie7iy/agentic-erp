@@ -55,6 +55,7 @@ type Subject struct {
 	Status     string
 	SettledAt  *time.Time
 	SkipReason *string
+	Held       bool // in a preview: an active legal hold covers it, so a run started now skips it
 }
 
 // DeletionRun is a deletion run with its subjects by number.
@@ -95,9 +96,12 @@ func allCompanies(ctx context.Context, what string) error {
 // in at least one company, and whose block has lasted, in every such
 // company, the whole years of its rule for personal data, counted from
 // the block's day on the company's date. A company without a rule keeps
-// its partners.
+// its partners. A partner an active legal hold covers is listed, Held: a
+// run takes it as a subject and skips it, so the hold is reported rather
+// than the partner left out in silence (ADR-0079 §13).
 func (e *Endpoints) Eligible(ctx context.Context) ([]Subject, int32, error) {
-	if _, _, err := reqctx.Request(ctx); err != nil {
+	tx, _, err := reqctx.Request(ctx)
+	if err != nil {
 		return nil, 0, err
 	}
 	if err := allCompanies(ctx, "a deletion run"); err != nil {
@@ -111,6 +115,10 @@ func (e *Endpoints) Eligible(ctx context.Context) ([]Subject, int32, error) {
 	if err != nil {
 		return nil, 0, fmt.Errorf("records: partners whose personal data is blocked: %w", err)
 	}
+	held, err := heldPartners(ctx, tx)
+	if err != nil {
+		return nil, 0, err
+	}
 	codes := map[uuid.UUID]string{}
 	now := clock.Now(e.Now)
 	out := []Subject{}
@@ -120,6 +128,7 @@ func (e *Endpoints) Eligible(ctx context.Context) ([]Subject, int32, error) {
 			return nil, 0, err
 		}
 		if ok {
+			s.Held = held[s.PartnerID]
 			out = append(out, s)
 		}
 	}
@@ -331,17 +340,22 @@ func (e *Endpoints) Subjects(ctx context.Context, run uuid.UUID, status string, 
 func subjectKey(s Subject) (string, uuid.UUID) { return s.Number, s.PartnerID }
 
 // Preview is a page of the subjects Eligible lists, by partner number,
-// their count on every page, the configuration version, and the next
-// page's token ("" on the last).
-func (e *Endpoints) Preview(ctx context.Context, page pagination.Request) ([]Subject, int, int32, string, error) {
+// their count and how many of them a legal hold covers on every page, the
+// configuration version, and the next page's token ("" on the last).
+func (e *Endpoints) Preview(ctx context.Context, page pagination.Request) (items []Subject, count, held int, version int32, next string, err error) {
 	ks, err := e.Pages.Keyset(subjectSort, "getPersonalDataDeletionPreview", page)
 	if err != nil {
-		return nil, 0, 0, "", err
+		return nil, 0, 0, 0, "", err
 	}
 	all, version, err := e.Eligible(ctx)
 	if err != nil {
-		return nil, 0, 0, "", err
+		return nil, 0, 0, 0, "", err
 	}
-	items, next := pagination.InMemory(ks, all, subjectKey)
-	return items, len(all), version, next, nil
+	for _, s := range all {
+		if s.Held {
+			held++
+		}
+	}
+	items, next = pagination.InMemory(ks, all, subjectKey)
+	return items, len(all), held, version, next, nil
 }

@@ -706,7 +706,7 @@ latest_pack() {
 # releasing payments and deciding approvals, which the approver roles hold,
 # and the few duties later steps give to roles of their own (signing a
 # control off is a control owner's, step 76).
-STAFF_DENIED=' partner.privacy.block partner.privacy.read_blocked records.privacy.delete identity.access.manage tenancy.org.manage config.change.activate agents.ai_policy.manage agents.model.invoke payments.run.release payments.file.transmit workflow.request.decide sales.order.credit_release sales.customer_sales_data.write shipping.trade_compliance.release grc.control.sign_off '
+STAFF_DENIED=' partner.privacy.block partner.privacy.read_blocked records.privacy.delete records.legal_hold.manage identity.access.manage tenancy.org.manage config.change.activate agents.ai_policy.manage agents.model.invoke payments.run.release payments.file.transmit workflow.request.decide sales.order.credit_release sales.customer_sales_data.write shipping.trade_compliance.release grc.control.sign_off '
 
 # grant ROLE_ID PERMISSION... grants a role the permissions.
 grant() {
@@ -5154,10 +5154,11 @@ step_uae() {
   say "accounts and their account determination keys, 6800 for the cash discounts customers take (cash_discount_granted,"
   say "SAP SKT, step 156) and 4830 for supplier rebates (supplier_rebate, step 144), under the same sign-off (batch 92, by"
   say "default). 2026.11 adds customer down payments (step 156): the account 2400, the AD number range and the rule that an"
-  say "advance bears its VAT when received; that rule is tax content, so 2026.11 waits for the tax specialist and the pilot"
-  say "company stays on 2026.10."
+  say "advance bears its VAT when received; that rule is tax content, so 2026.11 waits for the tax specialist. 2026.12 adds"
+  say "the period UAE law keeps journal entries for (step 90), which waits for a legal specialist; the pilot company stays"
+  say "on 2026.10."
   api 200 '.items[] | select(.country == "AE") | "pack \(.country) \(.version): \(.contents.accounts) accounts, \(.contents.tax_codes) tax codes, \(.contents.holidays) holidays, \(.contents.number_ranges) number ranges; signed off: \(.signed_off)"' listCountryPacks
-  expect "the UAE packs" "$(field '[.items[] | select(.country == "AE") | "\(.version) \(.contents.tax_codes) \(.signed_off)"] | join(", ")')" "2026.1 9 false, 2026.2 9 false, 2026.3 9 false, 2026.4 9 true, 2026.5 9 true, 2026.6 9 true, 2026.7 9 true, 2026.8 9 true, 2026.9 9 true, 2026.10 9 true, 2026.11 9 false"
+  expect "the UAE packs" "$(field '[.items[] | select(.country == "AE") | "\(.version) \(.contents.tax_codes) \(.signed_off)"] | join(", ")')" "2026.1 9 false, 2026.2 9 false, 2026.3 9 false, 2026.4 9 true, 2026.5 9 true, 2026.6 9 true, 2026.7 9 true, 2026.8 9 true, 2026.9 9 true, 2026.10 9 true, 2026.11 9 false, 2026.12 9 false"
   expect "UAE 2026.10's sign-off" "$(field '.items[] | select(.country == "AE" and .version == "2026.10") | "\(.sign_off.tax_specialist) \(.sign_off.date)"')" \
     "Musto Ibrahim 2026-11-09"
   say "Ada creates the UAE company's legal entity, Maple Gulf Trading ($AE, in AED), and activates it."
@@ -9851,7 +9852,7 @@ step_risks() {
 # 2026-11-13): replayed, approved by the process owner and the
 # controller, then activated.
 retention_rule() {
-  local years=$1 title=$2 kind=${3:-journal_entry} base cr request
+  local years=$1 title=$2 kind=${3:-journal_entry} base
   as ada
   QUIET=1 api 200 '' listConfigVersions -p is_active=true
   base=$(field '.items[0].number')
@@ -9860,7 +9861,16 @@ retention_rule() {
     proposed: (.items[0].document | .companies |= map(if .code == $cc then .retention = ([(.retention // [])[] | select(.kind != $kind)] + [{kind: $kind, years: $years}]) else . end))}' \
     "$WORK/last.json" >"$WORK/retention.json"
   api 201 '"change request \(.number), \(.status): \(.title)"' createChangeRequest -body @retention.json
-  cr=$(field .id)
+  retention_govern "$(field .id)" "$title" "$kind"
+}
+
+# retention_govern CR TITLE KIND has Ada submit the change request CR of
+# a retention rule (tier 3), evidence it, have the process owner and the
+# controller approve it, and activate it.
+retention_govern() {
+  local cr=$1 title=$2 kind=$3 request
+  as ada
+  QUIET=1 api 200 '' getChangeRequest -p "id=$cr"
   api 200 '"\(.status), tier \(.tier): \([.items[].path] | join(", "))"' submitChangeRequest -p "id=$cr" -if-match "$ETAG"
   expect "the change's tier" "$(field .tier)" 3
   QUIET=1 api 201 '' createRegressionSuite -body "{\"name\": \"Before $title\", \"window_days\": 366}"
@@ -9935,9 +9945,161 @@ retention_archive() {
   refused 422 records.year_not_past_retention createArchivingRun -body "{\"legal_entity_id\": \"$LE\", \"document_kind\": \"journal_entry\", \"fiscal_year\": $YEAR}"
 }
 
+# retention_pack is V493 (ADR-0079 §2): Canada 2026.14 suggests the
+# period Canadian law requires for journal entries, six years, with the
+# sections it rests on, unsigned until a legal specialist confirms it.
+# Ada applies it to Maple, which has no rule of its own, through its
+# change request (tier 3); the status shows the period and its source.
+# The rules Ada sets next replace it (retention_rule).
+retention_pack() {
+  local cr
+  say "Canada 2026.14 suggests the period Canadian law requires for journal entries, with the law it rests on; no"
+  say "legal specialist has confirmed it yet (packs/ca/LEGAL-PENDING-V493.md), so it is not signed off:"
+  api 200 '.items[] | select((.retention | length) > 0) | "pack \(.country) \(.version), signed off \(.signed_off):", (.retention[] | "  \(.kind): \(.years) years, \(.source)")' \
+    listCountryPacks -p country=CA
+  expect "Canada 2026.14's period" "$(field '.items[] | select(.version == "2026.14") | "\(.retention[0].kind) \(.retention[0].years) \(.contents.retention_rules) \(.signed_off)"')" \
+    "journal_entry 6 1 false"
+  as ada
+  say "Ada applies 2026.14 to $CC, which has no rule of its own, so the merge takes the pack's period. Outside production an"
+  say "unsigned pack is applied with a note; a retention rule is tier 3, so the change is governed as every rule is:"
+  api 201 '"change request \(.number), \(.status): \(.title)", (.notes[] | select(.path | startswith("packs")) | "  note: \(.message)")' applyCountryPack \
+    -body "{\"country\": \"CA\", \"version\": \"2026.14\", \"company\": \"$CC\", \"applied_on\": \"$TODAY\", \"fiscal_year\": $YEAR}"
+  cr=$(field .id)
+  expect "the note that 2026.14 is not signed off" "$(field '[.notes[] | select(.message | contains("signed"))] | length')" 1
+  retention_govern "$cr" "Canada pack 2026.14: retention of journal entries" journal_entry
+  as rhea
+  api 200 '"retention of \(.document_kind): \(.retention_years) years, under \(.source)"' getRetentionStatus -p "legal_entity_id=$LE" -p document_kind=journal_entry
+  expect "the pack's period, with its source" "$(field '"\(.retention_years) \(.source | startswith("Income Tax Act"))"')" "6 true"
+}
+
+# retention_hold is V494 (ADR-0079 §13): Ada gives Rhea the records
+# administrator's role, which places and releases legal holds. Rhea holds
+# the prior year for a tax audit: its archiving run is refused and the
+# retention status shows the hold; she releases it with a reason, and the
+# year is archived (retention_archive).
+retention_hold() {
+  local role rhea hold tag
+  as ada
+  say "Ada gives Rhea the records administrator's role: placing and releasing legal holds (ADR-0079 §13)."
+  QUIET=1 api 201 '' createRole -body '{"code": "records_administrator", "name": "Records administrator"}'
+  role=$(field .id)
+  grant "$role" records.legal_hold.manage
+  rhea=$(awk -F'\t' '$2 == "Rhea Records Administrator" { print $1 }' "$WORK/names")
+  QUIET=1 api 201 '' createRoleAssignment -body "{\"principal_id\": \"$rhea\", \"role_id\": \"$role\"}"
+  as rhea
+  say "The tax authority audits $PREV. Rhea places a legal hold on the year: while it stands, nothing of it is archived:"
+  api 201 '"legal hold on \(.scope) \(.fiscal_year) of \(.company_code): \(.status), \(.reason)"' createLegalHold \
+    -body "{\"scope\": \"fiscal_year\", \"legal_entity_id\": \"$LE\", \"fiscal_year\": $PREV, \"reason\": \"Tax audit of $PREV opened by the authority\"}"
+  hold=$(field .id) tag=$ETAG
+  expect "the hold, by whom" "$(field '"\(.status) \(.created_by_name)"')" "active Rhea Records Administrator"
+  refused 409 records.legal_hold createArchivingRun -body "{\"legal_entity_id\": \"$LE\", \"document_kind\": \"journal_entry\", \"fiscal_year\": $PREV}"
+  api 200 '(.years[] | select(.fiscal_year == '"$PREV"') | "  \(.fiscal_year): past retention \(.past_retention), legal hold \(.legal_hold)")' \
+    getRetentionStatus -p "legal_entity_id=$LE" -p document_kind=journal_entry
+  expect "the prior year held" "$(field "[.years[] | select(.fiscal_year == $PREV) | .legal_hold] | first")" true
+  QUIET=1 api 200 '' listLegalHolds -p status=active -p "fiscal_year=$PREV"
+  expect "the active holds of the year" "$(field '[.items[].id] | join(" ")')" "$hold"
+  say "The audit closes. Releasing the hold is its own action, with a reason, at the version read:"
+  api 200 '"legal hold: \(.status) by \(.released_by_name), \(.release_reason)"' releaseLegalHold -p "id=$hold" -if-match "$tag" \
+    -body '{"reason": "Tax audit closed without findings"}'
+  expect "the hold released" "$(field '"\(.status) \(.version)"')" "released 2"
+  refused 409 records.legal_hold_released releaseLegalHold -p "id=$hold" -if-match "$ETAG" -body '{"reason": "Again"}'
+}
+
+# operator runs erp tenants as Olga, the platform's operator, keeping the
+# answer in last.json; a refusal fails the walkthrough unless WANT names
+# it ("409 tenancy.legal_hold"), when its message is kept in last.err.
+operator() {
+  local want=$1 status=0
+  shift
+  show erp tenants "${@//"$WORK"\//}"
+  ERP_OPERATOR_TOKEN=$(cat "$WORK/tokens/olga") "$ERP" tenants "$@" >"$WORK/last.out" 2>"$WORK/last.err" || status=$? # a refusal: checked below
+  if [ "$status" = 0 ]; then
+    [ -z "$want" ] || fail "erp tenants $1 answered, not $want"
+    mv "$WORK/last.out" "$WORK/last.json"
+    return 0
+  fi
+  if [ -z "$want" ] || ! grep -q "$want" "$WORK/last.err"; then
+    fail "erp tenants $1 failed: $(cat "$WORK/last.err")"
+  fi
+}
+
+# leaving_tenant NAME SUBJECT PERSON: Olga sets up a tenant from Maple's
+# configuration whose administrator is PERSON (SUBJECT), signed in; the
+# tenant's id is left in LEAVING, its company's in LEAVING_LE.
+leaving_tenant() {
+  operator '' create -name "$1" -region ca-central -currency CAD -admin-subject "$2" -admin-name "$3" -config "$WORK/config.yaml"
+  excerpt '"  tenant \(.name): \(.status), company '"$CC"' is legal entity \(.provisioned.legal_entities["'"$CC"'"])"'
+  LEAVING=$(field .id) LEAVING_LE=$(field ".provisioned.legal_entities[\"$CC\"]")
+  "$ERP" token -tenant "$LEAVING" -subject "$2" >"$WORK/tokens/$2" 2>"$WORK/stderr" || fail "no token for $2 ($(cat "$WORK/stderr"))"
+  printf '%s' "$3" >"$WORK/tokens/$2.name"
+}
+
+# exported waits until the offboarding worker (a round a minute) has
+# exported every tenant named.
+exported() {
+  local id i
+  for id in "$@"; do
+    for i in $(seq 1 360); do
+      ERP_OPERATOR_TOKEN=$(cat "$WORK/tokens/olga") "$ERP" tenants get -id "$id" >"$WORK/last.json" 2>"$WORK/stderr" || fail "erp tenants get: $(cat "$WORK/stderr")"
+      [ "$(field '.offboarding.exported_at // ""')" = "" ] || continue 2
+      sleep 0.5
+    done
+    fail "tenant $id is not exported after three minutes"
+  done
+}
+
+# retention_offboarding is A007 (ADR-0079 §13, ADR-0021 As built A007):
+# two companies leave the platform. Olga, the operator, sets up each as a
+# tenant of its own; Lena, the first one's administrator, places a legal
+# hold on its year and releases it, Owen, the second one's, places one
+# and keeps it. Both are offboarded and exported by the server's worker.
+# Olga's early erasure of the first goes through; of the second it is
+# refused while its hold stands, naming one hold and nothing of it, and
+# nothing of the tenant is deleted. The offboarded tenant's people can no
+# longer sign in to release it (ADR-0079 Questions).
+retention_offboarding() {
+  local first second le1 le2 hold
+  "$ERP" token -subject olga >"$WORK/tokens/olga" 2>"$WORK/stderr" || fail "no operator token ($(cat "$WORK/stderr"))"
+  printf 'Olga Operator' >"$WORK/tokens/olga.name"
+  say "Two companies leave the platform. Olga, the operator, set each up as a tenant of its own (here from Maple's"
+  say "configuration); a tenant's erasure at offboarding is refused while a legal hold of it stands (ADR-0079 §13):"
+  leaving_tenant "Leaving One" lena "Lena Leaving"
+  first=$LEAVING le1=$LEAVING_LE
+  leaving_tenant "Leaving Two" owen "Owen Outgoing"
+  second=$LEAVING le2=$LEAVING_LE
+  as lena
+  api 201 '"legal hold on \(.scope) \(.fiscal_year) of \(.company_code): \(.status)"' createLegalHold \
+    -body "{\"scope\": \"fiscal_year\", \"legal_entity_id\": \"$le1\", \"fiscal_year\": $YEAR, \"reason\": \"Supplier claim\"}"
+  hold=$(field .id)
+  api 200 '"legal hold: \(.status), \(.release_reason)"' releaseLegalHold -p "id=$hold" -if-match "$ETAG" -body '{"reason": "Claim withdrawn"}'
+  as owen
+  api 201 '"legal hold on \(.scope) \(.fiscal_year) of \(.company_code): \(.status)"' createLegalHold \
+    -body "{\"scope\": \"fiscal_year\", \"legal_entity_id\": \"$le2\", \"fiscal_year\": $YEAR, \"reason\": \"Litigation with a former employee\"}"
+  say "Olga offboards both; the server's offboarding worker exports each to locked object storage:"
+  operator '' offboard -id "$first"
+  operator '' offboard -id "$second"
+  exported "$first" "$second"
+  say "She erases the first before its grace period ends: its hold is released, so it goes:"
+  operator '' erase -id "$first"
+  excerpt '"  erased at \(.erasure.erased_at): \(.erasure.rows | [.[]] | add) rows, \(.erasure.objects) objects deleted, \(.erasure.kept) kept"'
+  expect "the first tenant erased" "$(field '.offboarding.erased_at != null')" true
+  say "The second still has an active legal hold: its erasure is refused, naming how many holds stand and"
+  say "nothing of them, and nothing of the tenant is deleted:"
+  operator "409 tenancy.legal_hold" erase -id "$second"
+  printf '     refused: %s\n' "$(sed 's/^error: //' "$WORK/last.err")"
+  grep -q "1 active legal hold;" "$WORK/last.err" || fail "the refusal does not name one active hold: $(cat "$WORK/last.err")"
+  if grep -q "Litigation" "$WORK/last.err"; then fail "the refusal names the hold's reason: $(cat "$WORK/last.err")"; fi
+  operator '' get -id "$second"
+  excerpt '"  \(.name): \(.status), exported \(.offboarding.exported_at != null), erased \(.offboarding.erased_at != null)"'
+  expect "the second tenant kept" "$(field '.offboarding.erased_at // "none"')" none
+  as owen
+  refused 403 tenancy.tenant_inactive listLegalHolds
+}
+
 # step_retention is T99a (ADR-0079 §2-§4): Maple keeps no retention
-# rule, since none is shipped or defaulted for any jurisdiction, so
-# nothing of it is past retention. Ada sets a rule of ten years for
+# rule, so nothing of it is past retention. V493: Canada 2026.14's period
+# of six years, with its legal source, is applied to Maple
+# (retention_pack). Ada sets a rule of ten years for
 # journal entries through a governed change; Rhea, the records
 # administrator, reads that the migrated prior year is kept until ten
 # years after its last day. A rule of zero years, activated the same
@@ -9947,29 +10109,33 @@ retention_archive() {
 # its journal entries to an archive file in object storage with a
 # manifest, and the file she downloads has one line per entry of the
 # year, as the ledger lists them, and the run's SHA-256. Nothing is
-# deleted.
+# deleted. V494 (ADR-0079 §13): before it is archived, a legal hold on
+# the year stops its archiving until Rhea releases it (retention_hold).
+# A007: a leaving tenant's erasure is refused while a legal hold of it
+# stands (retention_offboarding).
 step_retention() {
-  heading "Step 90 — Retention rules and archiving: a retention rule for journal entries set through a governed change; the retention status shows the migrated prior year within retention, and past it under a rule of zero years; the prior year archived to object storage with its manifest"
+  heading "Step 90 — Retention rules and archiving: the Canada pack's period for journal entries with its legal source, applied through a governed change; a retention rule of the tenant's own; the retention status shows the migrated prior year within retention, and past it under a rule of zero years; a legal hold on the year refuses its archiving until released; the prior year archived to object storage with its manifest; a leaving tenant's erasure refused while a legal hold of it stands"
   local prev_end
   as ada
   say "Ada adds Rhea, the records administrator, to the team:"
   person rhea "Rhea Records Administrator" finance_staff
   as rhea
-  say "No retention period of any jurisdiction is shipped (ADR-0079 §2): without a rule, nothing is past retention."
+  say "Maple has no retention rule yet (ADR-0079 §2): without a rule, nothing is past retention."
   api 200 '"retention of \(.document_kind) in \(.company_code) \(.company_name): rule \(.has_rule), \(.past_retention_count) of \(.year_count) year(s) past retention"' \
     getRetentionStatus -p "legal_entity_id=$LE" -p document_kind=journal_entry
   expect "the status without a rule" "$(field '"\(.has_rule) \(.past_retention_count) \(has("retention_years"))"')" "false 0 false"
   prev_end=$(field "[.years[] | select(.fiscal_year == $PREV) | .end_date] | first // \"\"")
   [ -n "$prev_end" ] || fail "$PREV is not set up for $CC (step_year_end)"
-  say "Rhea asks Ada for Maple's rule: journal entries are kept ten years after their fiscal year ends. Retention"
-  say "rules are the tenant's configuration and change only through a change request and its approval:"
+  retention_pack
+  say "Rhea asks Ada for a longer rule of Maple's own: journal entries are kept ten years after their fiscal year"
+  say "ends. Retention rules are the tenant's configuration and change only through a change request and its approval:"
   retention_rule 10 "Retention of journal entries: ten years"
   as rhea
   api 200 '"retention of \(.document_kind), \(.retention_years) years, as of \(.as_of) (configuration version \(.configuration_version)):", (.years[] | "  \(.fiscal_year): \(.start_date) to \(.end_date), kept until \(.retention_ends), past retention \(.past_retention)")' \
     getRetentionStatus -p "legal_entity_id=$LE" -p document_kind=journal_entry
   expect "the migrated prior year under ten years" "$(field "[.years[] | select(.fiscal_year == $PREV) | \"\(.end_date) \(.retention_ends) \(.past_retention)\"] | first")" \
     "$prev_end $((PREV + 10))${prev_end:4} false"
-  expect "nothing past retention" "$(field '"\(.retention_years) \(.past_retention_count)"')" "10 0"
+  expect "nothing past retention, the rule Maple's own" "$(field '"\(.retention_years) \(.past_retention_count) \(has("source"))"')" "10 0 false"
   say "A rule of zero years keeps a document only until its fiscal year ends. Activated the same way, it puts the"
   say "ended prior year past retention; the current year is within it until its last day:"
   retention_rule 0 "Retention of journal entries: until the fiscal year ends"
@@ -9980,11 +10146,13 @@ step_retention() {
     "$(field "[.years[] | select(.fiscal_year == $PREV or .fiscal_year == $YEAR) | \"\(.fiscal_year) \(.retention_ends == .end_date) \(.past_retention)\"] | join(\", \")")" \
     "$PREV true true, $YEAR true false"
   expect "the totals" "$(field '"\(.past_retention_count) \(.year_count == (.years | length))"')" "$(field '[.years[] | select(.past_retention)] | length') true"
+  retention_hold
   retention_archive
   say "Personal data has no rule, so none of it is past retention, and a kind of the first version's list only is read:"
   QUIET=1 api 200 '' getRetentionStatus -p "legal_entity_id=$LE" -p document_kind=personal_data
   expect "personal data without a rule" "$(field '"\(.has_rule) \(.past_retention_count)"')" "false 0"
   refused 422 request.validation_failed getRetentionStatus -p "legal_entity_id=$LE" -p document_kind=invoice
+  retention_offboarding
   passed
 }
 
@@ -9996,9 +10164,9 @@ step_retention() {
 # read counts rows and returns no name, address or account. Closed to
 # agents. T100b and T100c (ADR-0079 §11-§12): a consultant's personal
 # data is blocked and read masked (privacy_block), then blanked by a
-# deletion run (privacy_delete).
+# deletion run (privacy_delete), once a legal hold on her is released.
 step_privacy() {
-  heading "Step 91 — The personal data inventory: the columns holding personal data with their purpose, and where the supplier Tyrell's data is held, counted without being shown; a consultant's personal data blocked, read masked, then blanked by a deletion run"
+  heading "Step 91 — The personal data inventory: the columns holding personal data with their purpose, and where the supplier Tyrell's data is held, counted without being shown; a consultant's personal data blocked, read masked, held from deletion by a legal hold, then blanked by a deletion run once it is released"
   local want got
   as ada
   say "Ada adds Petra, the privacy officer, to the team:"
@@ -10044,7 +10212,10 @@ wait_deletion() {
 # privacy_delete is T100c (ADR-0079 §12): without a retention rule for
 # personal data nothing is eligible; Ada sets Maple's rule of zero years
 # through a governed change, and Petra's preview lists Ivy, blocked since
-# privacy_block. Her deletion run is blanked by the server's deleter: Ivy's
+# privacy_block. V494 (ADR-0079 §13): Petra places a legal hold on Ivy
+# for a fee dispute; the preview marks her held, and a run skips her as
+# held. Once the hold is released, a second run is blanked by the server's
+# deleter: Ivy's
 # name, address and bank account read [deleted], the account is ended, her
 # reversed invoice still reads and the ledger names her by number; the
 # block can no longer be lifted.
@@ -10053,7 +10224,7 @@ privacy_delete() {
   as ada
   QUIET=1 api 200 '' listRoles -p page_size=100
   role=$(field '.items[] | select(.code == "privacy_officer") | .id')
-  grant "$role" records.privacy.delete
+  grant "$role" records.privacy.delete records.legal_hold.manage
   as petra
   say "Petra previews a deletion run. Maple keeps no retention rule for personal data, so nothing is eligible:"
   api 200 '"\(.count) subject(s) eligible"' getPersonalDataDeletionPreview
@@ -10065,7 +10236,8 @@ privacy_delete() {
   api 200 '"\(.count) subject(s) eligible under configuration version \(.configuration_version)", (.items[] | "  \(.partner_number), blocked \(.personal_data_blocked_at), rule of \(.retention_years) years, ended \(.retention_ends)")' \
     getPersonalDataDeletionPreview
   expect "Ivy eligible, by number" "$(field "[.items[] | select(.partner_id == \"$IVY\") | has(\"name\")] | join(\" \")")" false
-  say "She starts the run; the server's deleter blanks each subject in a transaction of its own (ADR-0079 §12):"
+  privacy_hold
+  say "She starts the run again; the server's deleter blanks each subject in a transaction of its own (ADR-0079 §12):"
   api 201 '"deletion run: \(.status), \(.subject_count) subject(s)"' createPersonalDataDeletionRun -body '{"reason": "Retention of personal data ended"}'
   run=$(field .id)
   wait_deletion "$run"
@@ -10087,6 +10259,31 @@ privacy_delete() {
   say "Deletion cannot be undone: the block of her personal data can no longer be lifted."
   QUIET=1 api 200 '' getBusinessPartner -p "id=$IVY"
   refused 409 partner.personal_data_deleted unblockPersonalData -p "id=$IVY" -if-match "$ETAG" -body '{"reason": "Lift the block"}'
+}
+
+# privacy_hold is V494 (ADR-0079 §13): Ivy disputes her consultancy fee,
+# so Petra places a legal hold on her: the preview marks her held, and a
+# deletion run takes her and skips her as held, never silently. Petra
+# releases the hold when the dispute is settled.
+privacy_hold() {
+  local hold tag run
+  say "Ivy disputes her fee. Petra places a legal hold on her: while it stands, her personal data is not deleted:"
+  api 201 '"legal hold on \(.scope) \(.partner_number): \(.status), \(.reason)"' createLegalHold \
+    -body "{\"scope\": \"business_partner\", \"partner_id\": \"$IVY\", \"reason\": \"Fee dispute raised by the consultant\"}"
+  hold=$(field .id) tag=$ETAG
+  api 200 '"\(.count) subject(s) eligible, \(.held_count) under legal hold", (.items[] | "  \(.partner_number): legal hold \(.legal_hold)")' getPersonalDataDeletionPreview
+  expect "Ivy held" "$(field "[.items[] | select(.partner_id == \"$IVY\") | .legal_hold] | first") $(field '.held_count >= 1')" "true true"
+  say "A run takes her and skips her as held, reporting why:"
+  api 201 '"deletion run: \(.status), \(.subject_count) subject(s)"' createPersonalDataDeletionRun -body '{"reason": "Retention of personal data ended"}'
+  run=$(field .id)
+  wait_deletion "$run"
+  api 200 '.items[] | "  \(.partner_number) \(.status)\(if .skip_reason then " (\(.skip_reason))" else "" end)"' listPersonalDataDeletionSubjects -p "id=$run"
+  expect "Ivy skipped as held" "$(field "[.items[] | select(.partner_id == \"$IVY\") | \"\(.status) \(.skip_reason)\"] | first")" "skipped legal_hold"
+  QUIET=1 api 200 '' getBusinessPartner -p "id=$IVY"
+  expect "her name kept" "$(field .name)" "Ivy Moreau"
+  say "The dispute is settled. Petra releases the hold, with a reason:"
+  api 200 '"legal hold: \(.status), \(.release_reason)"' releaseLegalHold -p "id=$hold" -if-match "$tag" -body '{"reason": "Fee dispute settled"}'
+  expect "the hold released" "$(field .status)" released
 }
 
 # privacy_block is T100b (ADR-0079 §11): Ada gives Petra the privacy

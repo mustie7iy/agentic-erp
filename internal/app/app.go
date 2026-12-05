@@ -651,11 +651,13 @@ func ProcessMining(cfg Config) *processmining.Endpoints {
 // Records is the records management context as the API wires it
 // (ADR-0079 §1): a leaf that reads tenancy's legal entities, the active
 // configuration and the ledger's fiscal calendar and journal through its
-// ports, writes archive files to the object store (T99b), and blanks
-// blocked partners' personal data through the partner context's (T100c).
+// ports, writes archive files to the object store (T99b), blanks
+// blocked partners' personal data through the partner context's (T100c),
+// and names the partners legal holds cover through it (V494).
 func Records(cfg Config) *records.Endpoints {
 	return &records.Endpoints{LegalEntities: tenancy.Directory{}, Settings: configuration.Settings{}, Calendar: calendar(), Journal: ledger.Archive{},
-		People: LedgerPeople{}, Privacy: partner.Privacy{Keys: cfg.FieldKeys, OpenItems: ledger.OpenItems{}, Settings: configuration.Settings{}}, Pages: cfg.Pages, Objects: cfg.Objects, Now: cfg.Now}
+		People: LedgerPeople{}, Privacy: partner.Privacy{Keys: cfg.FieldKeys, OpenItems: ledger.OpenItems{}, Settings: configuration.Settings{}},
+		Partners: partner.Payees{}, Pages: cfg.Pages, Objects: cfg.Objects, Now: cfg.Now}
 }
 
 // Credit is the credit management context as the API wires it (ADR-0066

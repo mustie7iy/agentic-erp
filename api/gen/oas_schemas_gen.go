@@ -6837,7 +6837,8 @@ type ArchivingRun struct {
 	File   OptArchiveFile `json:"file"`
 	// Failed: the problem code that stopped the run (`identity.principal_blocked`,
 	// `records.year_not_closed`, `records.archive_changed`, `records.amount_too_large` when the year's
-	// debits add up to more than an amount holds).
+	// debits add up to more than an amount holds, `records.legal_hold` when a legal hold of the year was
+	// placed after it was queued).
 	FailureCode OptString `json:"failure_code"`
 	// When the archiver completed it.
 	CompletedAt OptDateTime `json:"completed_at"`
@@ -30862,6 +30863,7 @@ func (*ConflictHeaders) createInternalOrderRes()                         {}
 func (*ConflictHeaders) createLeaseContractRes()                         {}
 func (*ConflictHeaders) createLeaseRunRes()                              {}
 func (*ConflictHeaders) createLegalEntityRes()                           {}
+func (*ConflictHeaders) createLegalHoldRes()                             {}
 func (*ConflictHeaders) createMaterialDocumentRes()                      {}
 func (*ConflictHeaders) createMaterialPlanRes()                          {}
 func (*ConflictHeaders) createMaterialRes()                              {}
@@ -31085,6 +31087,7 @@ func (*ConflictHeaders) releaseContractRes()                             {}
 func (*ConflictHeaders) releaseCreditMemoRequestRes()                    {}
 func (*ConflictHeaders) releaseDunningBlockRes()                         {}
 func (*ConflictHeaders) releaseInternalOrderRes()                        {}
+func (*ConflictHeaders) releaseLegalHoldRes()                            {}
 func (*ConflictHeaders) releaseOutboundDeliveryTradeComplianceBlockRes() {}
 func (*ConflictHeaders) releasePaymentRunRes()                           {}
 func (*ConflictHeaders) releasePurchaseOrderRes()                        {}
@@ -38591,8 +38594,8 @@ func (s *CostCenterPlanComparisonPage) SetNextPageToken(val OptString) {
 func (*CostCenterPlanComparisonPage) listCostCenterPlanComparisonRes() {}
 
 // A released country pack version (ADR-0048): a country's chart of accounts, tax codes, holidays,
-// number ranges and payment terms, with the legal sources they rest on. Released versions never
-// change.
+// number ranges, payment terms and retention periods, with the legal sources they rest on. Released
+// versions never change.
 // Ref: #/components/schemas/CountryPack
 type CountryPack struct {
 	// Country (ISO 3166-1 alpha-2).
@@ -38614,6 +38617,12 @@ type CountryPack struct {
 	Sources []CountryPackSource `json:"sources"`
 	// How many settings of each kind the pack has.
 	Contents CountryPackContents `json:"contents"`
+	// The retention periods the pack suggests, by document kind, each with the law it rests on (ADR-0079
+	// §2, V493); empty for a pack without any. Applying the pack takes a period as the company's
+	// retention rule for the kind (`companies[].retention[]`) where the company has none of its own; one
+	// it set itself is kept, with a note for the reviewers. The rule changes later as any retention rule
+	// does, through a change request at tier 3.
+	Retention []CountryPackRetention `json:"retention"`
 }
 
 // GetCountry returns the value of Country.
@@ -38661,6 +38670,11 @@ func (s *CountryPack) GetContents() CountryPackContents {
 	return s.Contents
 }
 
+// GetRetention returns the value of Retention.
+func (s *CountryPack) GetRetention() []CountryPackRetention {
+	return s.Retention
+}
+
 // SetCountry sets the value of Country.
 func (s *CountryPack) SetCountry(val string) {
 	s.Country = val
@@ -38704,6 +38718,11 @@ func (s *CountryPack) SetSources(val []CountryPackSource) {
 // SetContents sets the value of Contents.
 func (s *CountryPack) SetContents(val CountryPackContents) {
 	s.Contents = val
+}
+
+// SetRetention sets the value of Retention.
+func (s *CountryPack) SetRetention(val []CountryPackRetention) {
+	s.Retention = val
 }
 
 // Apply a country pack version to a company: the change request it creates.
@@ -38810,6 +38829,8 @@ type CountryPackContents struct {
 	NumberRanges int32 `json:"number_ranges"`
 	// Payment terms.
 	PaymentTerms int32 `json:"payment_terms"`
+	// Retention periods, one per document kind.
+	RetentionRules int32 `json:"retention_rules"`
 }
 
 // GetAccounts returns the value of Accounts.
@@ -38837,6 +38858,11 @@ func (s *CountryPackContents) GetPaymentTerms() int32 {
 	return s.PaymentTerms
 }
 
+// GetRetentionRules returns the value of RetentionRules.
+func (s *CountryPackContents) GetRetentionRules() int32 {
+	return s.RetentionRules
+}
+
 // SetAccounts sets the value of Accounts.
 func (s *CountryPackContents) SetAccounts(val int32) {
 	s.Accounts = val
@@ -38860,6 +38886,11 @@ func (s *CountryPackContents) SetNumberRanges(val int32) {
 // SetPaymentTerms sets the value of PaymentTerms.
 func (s *CountryPackContents) SetPaymentTerms(val int32) {
 	s.PaymentTerms = val
+}
+
+// SetRetentionRules sets the value of RetentionRules.
+func (s *CountryPackContents) SetRetentionRules(val int32) {
+	s.RetentionRules = val
 }
 
 // One page of country packs.
@@ -38892,6 +38923,49 @@ func (s *CountryPackPage) SetNextPageToken(val OptString) {
 }
 
 func (*CountryPackPage) listCountryPacksRes() {}
+
+// A retention period a country pack suggests (ADR-0079 §2, V493): how many whole years a document of
+// the kind is kept after its fiscal year's last day, and the law that requires it.
+// Ref: #/components/schemas/CountryPackRetention
+type CountryPackRetention struct {
+	// The kind of document. Open enumeration: clients must accept and preserve values not listed here;
+	// values may be added within /v1.
+	Kind string `json:"kind"`
+	// The whole years kept after the fiscal year's last day.
+	Years int32 `json:"years"`
+	// The law, regulation or authority publication the period rests on, with its section.
+	Source string `json:"source"`
+}
+
+// GetKind returns the value of Kind.
+func (s *CountryPackRetention) GetKind() string {
+	return s.Kind
+}
+
+// GetYears returns the value of Years.
+func (s *CountryPackRetention) GetYears() int32 {
+	return s.Years
+}
+
+// GetSource returns the value of Source.
+func (s *CountryPackRetention) GetSource() string {
+	return s.Source
+}
+
+// SetKind sets the value of Kind.
+func (s *CountryPackRetention) SetKind(val string) {
+	s.Kind = val
+}
+
+// SetYears sets the value of Years.
+func (s *CountryPackRetention) SetYears(val int32) {
+	s.Years = val
+}
+
+// SetSource sets the value of Source.
+func (s *CountryPackRetention) SetSource(val string) {
+	s.Source = val
+}
 
 // The tax specialist who reviewed a country pack, and when.
 // Ref: #/components/schemas/CountryPackSignOff
@@ -39940,6 +40014,22 @@ func (*CreateLegalEntityPreconditionRequired) createLegalEntityRes() {}
 type CreateLegalEntityUnprocessableEntity Problem
 
 func (*CreateLegalEntityUnprocessableEntity) createLegalEntityRes() {}
+
+type CreateLegalHoldBadRequest Problem
+
+func (*CreateLegalHoldBadRequest) createLegalHoldRes() {}
+
+type CreateLegalHoldForbidden Problem
+
+func (*CreateLegalHoldForbidden) createLegalHoldRes() {}
+
+type CreateLegalHoldPreconditionRequired Problem
+
+func (*CreateLegalHoldPreconditionRequired) createLegalHoldRes() {}
+
+type CreateLegalHoldUnprocessableEntity Problem
+
+func (*CreateLegalHoldUnprocessableEntity) createLegalHoldRes() {}
 
 type CreateMaterialBadRequest Problem
 
@@ -61852,6 +61942,46 @@ type GetLegalEntityTodayNotFound Problem
 
 func (*GetLegalEntityTodayNotFound) getLegalEntityTodayRes() {}
 
+type GetLegalHoldBadRequest Problem
+
+func (*GetLegalHoldBadRequest) getLegalHoldRes() {}
+
+type GetLegalHoldForbidden Problem
+
+func (*GetLegalHoldForbidden) getLegalHoldRes() {}
+
+type GetLegalHoldNotFound Problem
+
+func (*GetLegalHoldNotFound) getLegalHoldRes() {}
+
+// GetLegalHoldOKHeaders wraps LegalHold with response headers.
+type GetLegalHoldOKHeaders struct {
+	ETag     OptString
+	Response LegalHold
+}
+
+// GetETag returns the value of ETag.
+func (s *GetLegalHoldOKHeaders) GetETag() OptString {
+	return s.ETag
+}
+
+// GetResponse returns the value of Response.
+func (s *GetLegalHoldOKHeaders) GetResponse() LegalHold {
+	return s.Response
+}
+
+// SetETag sets the value of ETag.
+func (s *GetLegalHoldOKHeaders) SetETag(val OptString) {
+	s.ETag = val
+}
+
+// SetResponse sets the value of Response.
+func (s *GetLegalHoldOKHeaders) SetResponse(val LegalHold) {
+	s.Response = val
+}
+
+func (*GetLegalHoldOKHeaders) getLegalHoldRes() {}
+
 type GetLiquidityForecastBadRequest Problem
 
 func (*GetLiquidityForecastBadRequest) getLiquidityForecastRes() {}
@@ -77602,6 +77732,418 @@ func (s *LegalEntityUpdate) SetExtensions(val OptExtensions) {
 	s.Extensions = val
 }
 
+// Merged schema.
+// Ref: #/components/schemas/LegalHold
+type LegalHold struct {
+	// Identifier (UUIDv7).
+	ID uuid.UUID `json:"id"`
+	// Optimistic-lock version; equals the ETag. Increases by one on every change.
+	Version int32 `json:"version"`
+	// Creation time (UTC).
+	CreatedAt time.Time `json:"created_at"`
+	// Principal that created the resource.
+	CreatedBy uuid.UUID `json:"created_by"`
+	// Time of the last change (UTC).
+	UpdatedAt time.Time `json:"updated_at"`
+	// Principal that made the last change. Absent on resources whose table does not record it.
+	UpdatedBy OptUUID `json:"updated_by"`
+	// What the hold covers: `business_partner` (a personal data deletion run skips the partner) or
+	// `fiscal_year` (no archiving run of the company's year). Open enumeration: clients must accept and
+	// preserve values not listed here; values may be added within /v1.
+	Scope string `json:"scope"`
+	// The business partner held (`GET /v1/business-partners/{id}`); scope `business_partner` only.
+	PartnerID OptUUID `json:"partner_id"`
+	// Its number when the hold was placed; scope `business_partner` only.
+	PartnerNumber OptString `json:"partner_number"`
+	// Its name, as it is now and as the caller may read it (`[blocked]` while its personal data is blocked
+	// to a caller who may not read it); scope `business_partner` only.
+	PartnerName OptString `json:"partner_name"`
+	// The company whose fiscal year is held (`GET /v1/legal-entities/{id}`); scope `fiscal_year` only.
+	LegalEntityID OptUUID `json:"legal_entity_id"`
+	// The company's code; scope `fiscal_year` only.
+	CompanyCode OptString `json:"company_code"`
+	// The company's name, as it is now; scope `fiscal_year` only.
+	CompanyName OptString `json:"company_name"`
+	// The fiscal year held; scope `fiscal_year` only.
+	FiscalYear OptInt32 `json:"fiscal_year"`
+	// Why the hold was placed.
+	Reason string `json:"reason"`
+	// `active`: deletion and archiving runs leave what it covers as it is; `released`: released
+	// (`releaseLegalHold`), and holds nothing. Open enumeration: clients must accept and preserve values
+	// not listed here; values may be added within /v1.
+	Status string `json:"status"`
+	// The name of who placed it, as it is now.
+	CreatedByName string `json:"created_by_name"`
+	// When the hold was released; absent while it is active.
+	ReleasedAt OptDateTime `json:"released_at"`
+	// Who released it; absent while it is active.
+	ReleasedBy OptUUID `json:"released_by"`
+	// The name of who released it, as it is now; absent while it is active.
+	ReleasedByName OptString `json:"released_by_name"`
+	// Why it was released; absent while it is active.
+	ReleaseReason OptString `json:"release_reason"`
+}
+
+// GetID returns the value of ID.
+func (s *LegalHold) GetID() uuid.UUID {
+	return s.ID
+}
+
+// GetVersion returns the value of Version.
+func (s *LegalHold) GetVersion() int32 {
+	return s.Version
+}
+
+// GetCreatedAt returns the value of CreatedAt.
+func (s *LegalHold) GetCreatedAt() time.Time {
+	return s.CreatedAt
+}
+
+// GetCreatedBy returns the value of CreatedBy.
+func (s *LegalHold) GetCreatedBy() uuid.UUID {
+	return s.CreatedBy
+}
+
+// GetUpdatedAt returns the value of UpdatedAt.
+func (s *LegalHold) GetUpdatedAt() time.Time {
+	return s.UpdatedAt
+}
+
+// GetUpdatedBy returns the value of UpdatedBy.
+func (s *LegalHold) GetUpdatedBy() OptUUID {
+	return s.UpdatedBy
+}
+
+// GetScope returns the value of Scope.
+func (s *LegalHold) GetScope() string {
+	return s.Scope
+}
+
+// GetPartnerID returns the value of PartnerID.
+func (s *LegalHold) GetPartnerID() OptUUID {
+	return s.PartnerID
+}
+
+// GetPartnerNumber returns the value of PartnerNumber.
+func (s *LegalHold) GetPartnerNumber() OptString {
+	return s.PartnerNumber
+}
+
+// GetPartnerName returns the value of PartnerName.
+func (s *LegalHold) GetPartnerName() OptString {
+	return s.PartnerName
+}
+
+// GetLegalEntityID returns the value of LegalEntityID.
+func (s *LegalHold) GetLegalEntityID() OptUUID {
+	return s.LegalEntityID
+}
+
+// GetCompanyCode returns the value of CompanyCode.
+func (s *LegalHold) GetCompanyCode() OptString {
+	return s.CompanyCode
+}
+
+// GetCompanyName returns the value of CompanyName.
+func (s *LegalHold) GetCompanyName() OptString {
+	return s.CompanyName
+}
+
+// GetFiscalYear returns the value of FiscalYear.
+func (s *LegalHold) GetFiscalYear() OptInt32 {
+	return s.FiscalYear
+}
+
+// GetReason returns the value of Reason.
+func (s *LegalHold) GetReason() string {
+	return s.Reason
+}
+
+// GetStatus returns the value of Status.
+func (s *LegalHold) GetStatus() string {
+	return s.Status
+}
+
+// GetCreatedByName returns the value of CreatedByName.
+func (s *LegalHold) GetCreatedByName() string {
+	return s.CreatedByName
+}
+
+// GetReleasedAt returns the value of ReleasedAt.
+func (s *LegalHold) GetReleasedAt() OptDateTime {
+	return s.ReleasedAt
+}
+
+// GetReleasedBy returns the value of ReleasedBy.
+func (s *LegalHold) GetReleasedBy() OptUUID {
+	return s.ReleasedBy
+}
+
+// GetReleasedByName returns the value of ReleasedByName.
+func (s *LegalHold) GetReleasedByName() OptString {
+	return s.ReleasedByName
+}
+
+// GetReleaseReason returns the value of ReleaseReason.
+func (s *LegalHold) GetReleaseReason() OptString {
+	return s.ReleaseReason
+}
+
+// SetID sets the value of ID.
+func (s *LegalHold) SetID(val uuid.UUID) {
+	s.ID = val
+}
+
+// SetVersion sets the value of Version.
+func (s *LegalHold) SetVersion(val int32) {
+	s.Version = val
+}
+
+// SetCreatedAt sets the value of CreatedAt.
+func (s *LegalHold) SetCreatedAt(val time.Time) {
+	s.CreatedAt = val
+}
+
+// SetCreatedBy sets the value of CreatedBy.
+func (s *LegalHold) SetCreatedBy(val uuid.UUID) {
+	s.CreatedBy = val
+}
+
+// SetUpdatedAt sets the value of UpdatedAt.
+func (s *LegalHold) SetUpdatedAt(val time.Time) {
+	s.UpdatedAt = val
+}
+
+// SetUpdatedBy sets the value of UpdatedBy.
+func (s *LegalHold) SetUpdatedBy(val OptUUID) {
+	s.UpdatedBy = val
+}
+
+// SetScope sets the value of Scope.
+func (s *LegalHold) SetScope(val string) {
+	s.Scope = val
+}
+
+// SetPartnerID sets the value of PartnerID.
+func (s *LegalHold) SetPartnerID(val OptUUID) {
+	s.PartnerID = val
+}
+
+// SetPartnerNumber sets the value of PartnerNumber.
+func (s *LegalHold) SetPartnerNumber(val OptString) {
+	s.PartnerNumber = val
+}
+
+// SetPartnerName sets the value of PartnerName.
+func (s *LegalHold) SetPartnerName(val OptString) {
+	s.PartnerName = val
+}
+
+// SetLegalEntityID sets the value of LegalEntityID.
+func (s *LegalHold) SetLegalEntityID(val OptUUID) {
+	s.LegalEntityID = val
+}
+
+// SetCompanyCode sets the value of CompanyCode.
+func (s *LegalHold) SetCompanyCode(val OptString) {
+	s.CompanyCode = val
+}
+
+// SetCompanyName sets the value of CompanyName.
+func (s *LegalHold) SetCompanyName(val OptString) {
+	s.CompanyName = val
+}
+
+// SetFiscalYear sets the value of FiscalYear.
+func (s *LegalHold) SetFiscalYear(val OptInt32) {
+	s.FiscalYear = val
+}
+
+// SetReason sets the value of Reason.
+func (s *LegalHold) SetReason(val string) {
+	s.Reason = val
+}
+
+// SetStatus sets the value of Status.
+func (s *LegalHold) SetStatus(val string) {
+	s.Status = val
+}
+
+// SetCreatedByName sets the value of CreatedByName.
+func (s *LegalHold) SetCreatedByName(val string) {
+	s.CreatedByName = val
+}
+
+// SetReleasedAt sets the value of ReleasedAt.
+func (s *LegalHold) SetReleasedAt(val OptDateTime) {
+	s.ReleasedAt = val
+}
+
+// SetReleasedBy sets the value of ReleasedBy.
+func (s *LegalHold) SetReleasedBy(val OptUUID) {
+	s.ReleasedBy = val
+}
+
+// SetReleasedByName sets the value of ReleasedByName.
+func (s *LegalHold) SetReleasedByName(val OptString) {
+	s.ReleasedByName = val
+}
+
+// SetReleaseReason sets the value of ReleaseReason.
+func (s *LegalHold) SetReleaseReason(val OptString) {
+	s.ReleaseReason = val
+}
+
+// A legal hold to place (ADR-0079 §13): a business partner, or a fiscal year of a company, with a
+// reason.
+// Ref: #/components/schemas/LegalHoldCreate
+type LegalHoldCreate struct {
+	// `business_partner`: the partner `partner_id` names; `fiscal_year`: the year `fiscal_year` of the
+	// company `legal_entity_id` names; another is refused (422 `request.validation_failed`). Open
+	// enumeration: clients must accept and preserve values not listed here; values may be added within
+	// /v1.
+	Scope string `json:"scope"`
+	// The business partner held (scope `business_partner` only).
+	PartnerID OptUUID `json:"partner_id"`
+	// The company whose fiscal year is held (scope `fiscal_year` only).
+	LegalEntityID OptUUID `json:"legal_entity_id"`
+	// The fiscal year held, one set up for the company (scope `fiscal_year` only).
+	FiscalYear OptInt32 `json:"fiscal_year"`
+	// Why the hold is placed: the audit, dispute or litigation.
+	Reason string `json:"reason"`
+}
+
+// GetScope returns the value of Scope.
+func (s *LegalHoldCreate) GetScope() string {
+	return s.Scope
+}
+
+// GetPartnerID returns the value of PartnerID.
+func (s *LegalHoldCreate) GetPartnerID() OptUUID {
+	return s.PartnerID
+}
+
+// GetLegalEntityID returns the value of LegalEntityID.
+func (s *LegalHoldCreate) GetLegalEntityID() OptUUID {
+	return s.LegalEntityID
+}
+
+// GetFiscalYear returns the value of FiscalYear.
+func (s *LegalHoldCreate) GetFiscalYear() OptInt32 {
+	return s.FiscalYear
+}
+
+// GetReason returns the value of Reason.
+func (s *LegalHoldCreate) GetReason() string {
+	return s.Reason
+}
+
+// SetScope sets the value of Scope.
+func (s *LegalHoldCreate) SetScope(val string) {
+	s.Scope = val
+}
+
+// SetPartnerID sets the value of PartnerID.
+func (s *LegalHoldCreate) SetPartnerID(val OptUUID) {
+	s.PartnerID = val
+}
+
+// SetLegalEntityID sets the value of LegalEntityID.
+func (s *LegalHoldCreate) SetLegalEntityID(val OptUUID) {
+	s.LegalEntityID = val
+}
+
+// SetFiscalYear sets the value of FiscalYear.
+func (s *LegalHoldCreate) SetFiscalYear(val OptInt32) {
+	s.FiscalYear = val
+}
+
+// SetReason sets the value of Reason.
+func (s *LegalHoldCreate) SetReason(val string) {
+	s.Reason = val
+}
+
+// LegalHoldHeaders wraps LegalHold with response headers.
+type LegalHoldHeaders struct {
+	ETag               OptString
+	IdempotentReplayed OptBool
+	Location           OptString
+	Response           LegalHold
+}
+
+// GetETag returns the value of ETag.
+func (s *LegalHoldHeaders) GetETag() OptString {
+	return s.ETag
+}
+
+// GetIdempotentReplayed returns the value of IdempotentReplayed.
+func (s *LegalHoldHeaders) GetIdempotentReplayed() OptBool {
+	return s.IdempotentReplayed
+}
+
+// GetLocation returns the value of Location.
+func (s *LegalHoldHeaders) GetLocation() OptString {
+	return s.Location
+}
+
+// GetResponse returns the value of Response.
+func (s *LegalHoldHeaders) GetResponse() LegalHold {
+	return s.Response
+}
+
+// SetETag sets the value of ETag.
+func (s *LegalHoldHeaders) SetETag(val OptString) {
+	s.ETag = val
+}
+
+// SetIdempotentReplayed sets the value of IdempotentReplayed.
+func (s *LegalHoldHeaders) SetIdempotentReplayed(val OptBool) {
+	s.IdempotentReplayed = val
+}
+
+// SetLocation sets the value of Location.
+func (s *LegalHoldHeaders) SetLocation(val OptString) {
+	s.Location = val
+}
+
+// SetResponse sets the value of Response.
+func (s *LegalHoldHeaders) SetResponse(val LegalHold) {
+	s.Response = val
+}
+
+func (*LegalHoldHeaders) createLegalHoldRes() {}
+
+// One page of legal holds.
+// Ref: #/components/schemas/LegalHoldPage
+type LegalHoldPage struct {
+	// The legal holds on this page.
+	Items []LegalHold `json:"items"`
+	// Opaque cursor for the next page; absent on the last page.
+	NextPageToken OptString `json:"next_page_token"`
+}
+
+// GetItems returns the value of Items.
+func (s *LegalHoldPage) GetItems() []LegalHold {
+	return s.Items
+}
+
+// GetNextPageToken returns the value of NextPageToken.
+func (s *LegalHoldPage) GetNextPageToken() OptString {
+	return s.NextPageToken
+}
+
+// SetItems sets the value of Items.
+func (s *LegalHoldPage) SetItems(val []LegalHold) {
+	s.Items = val
+}
+
+// SetNextPageToken sets the value of NextPageToken.
+func (s *LegalHoldPage) SetNextPageToken(val OptString) {
+	s.NextPageToken = val
+}
+
+func (*LegalHoldPage) listLegalHoldsRes() {}
+
 type LinkEInvoiceBadRequest Problem
 
 func (*LinkEInvoiceBadRequest) linkEInvoiceRes() {}
@@ -80509,6 +81051,14 @@ func (*ListLegalEntitiesBadRequest) listLegalEntitiesRes() {}
 type ListLegalEntitiesForbidden Problem
 
 func (*ListLegalEntitiesForbidden) listLegalEntitiesRes() {}
+
+type ListLegalHoldsBadRequest Problem
+
+func (*ListLegalHoldsBadRequest) listLegalHoldsRes() {}
+
+type ListLegalHoldsForbidden Problem
+
+func (*ListLegalHoldsForbidden) listLegalHoldsRes() {}
 
 type ListLiquidityForecastFlowsBadRequest Problem
 
@@ -106801,8 +107351,11 @@ func (s *PeriodCloseVarianceTotals) SetRowsExplained(val int32) {
 type PersonalDataDeletionPreview struct {
 	// The active configuration version the retention rules were read from.
 	ConfigurationVersion int32 `json:"configuration_version"`
-	// How many subjects a run would blank, on every page.
+	// How many subjects a run would take, on every page, those under a legal hold included.
 	Count int32 `json:"count"`
+	// How many of them an active legal hold covers, on every page: a run started now skips them
+	// (`skip_reason` `legal_hold`).
+	HeldCount int32 `json:"held_count"`
 	// This page's subjects, by partner number.
 	Items []PersonalDataDeletionSubject `json:"items"`
 	// Opaque cursor for the next page; absent on the last page.
@@ -106817,6 +107370,11 @@ func (s *PersonalDataDeletionPreview) GetConfigurationVersion() int32 {
 // GetCount returns the value of Count.
 func (s *PersonalDataDeletionPreview) GetCount() int32 {
 	return s.Count
+}
+
+// GetHeldCount returns the value of HeldCount.
+func (s *PersonalDataDeletionPreview) GetHeldCount() int32 {
+	return s.HeldCount
 }
 
 // GetItems returns the value of Items.
@@ -106837,6 +107395,11 @@ func (s *PersonalDataDeletionPreview) SetConfigurationVersion(val int32) {
 // SetCount sets the value of Count.
 func (s *PersonalDataDeletionPreview) SetCount(val int32) {
 	s.Count = val
+}
+
+// SetHeldCount sets the value of HeldCount.
+func (s *PersonalDataDeletionPreview) SetHeldCount(val int32) {
+	s.HeldCount = val
 }
 
 // SetItems sets the value of Items.
@@ -107069,16 +107632,21 @@ type PersonalDataDeletionSubject struct {
 	// on it is eligible.
 	RetentionEnds time.Time `json:"retention_ends"`
 	// In a run: `pending`, `blanked`, or `skipped` when its block was lifted or set again since the run
-	// was asked for, or an item of it was open; absent in a preview. Open enumeration: clients must accept
-	// and preserve values not listed here; values may be added within /v1.
+	// was asked for, an item of it was open or a legal hold covered it; absent in a preview. Open
+	// enumeration: clients must accept and preserve values not listed here; values may be added within
+	// /v1.
 	Status OptString `json:"status"`
 	// In a run: when it was blanked or skipped.
 	SettledAt OptDateTime `json:"settled_at"`
+	// In a preview: whether an active legal hold covers the partner, so that a run started now skips it
+	// (`skip_reason` `legal_hold`); absent in a run.
+	LegalHold OptBool `json:"legal_hold"`
 	// Skipped: why: `already_deleted` (its personal data was blanked already), `block_lifted` (its block
-	// was lifted), `blocked_again` (its block was lifted and set again since the run was asked for) or
-	// `open_item` (it has an open item, which keeps its data until it is cleared); absent otherwise, and
-	// on a subject skipped before reasons were kept. Open enumeration: clients must accept and preserve
-	// values not listed here; values may be added within /v1.
+	// was lifted), `blocked_again` (its block was lifted and set again since the run was asked for),
+	// `open_item` (it has an open item, which keeps its data until it is cleared) or `legal_hold` (an
+	// active legal hold covers it, `listLegalHolds`); absent otherwise, and on a subject skipped before
+	// reasons were kept. Open enumeration: clients must accept and preserve values not listed here; values
+	// may be added within /v1.
 	SkipReason OptString `json:"skip_reason"`
 }
 
@@ -107115,6 +107683,11 @@ func (s *PersonalDataDeletionSubject) GetStatus() OptString {
 // GetSettledAt returns the value of SettledAt.
 func (s *PersonalDataDeletionSubject) GetSettledAt() OptDateTime {
 	return s.SettledAt
+}
+
+// GetLegalHold returns the value of LegalHold.
+func (s *PersonalDataDeletionSubject) GetLegalHold() OptBool {
+	return s.LegalHold
 }
 
 // GetSkipReason returns the value of SkipReason.
@@ -107155,6 +107728,11 @@ func (s *PersonalDataDeletionSubject) SetStatus(val OptString) {
 // SetSettledAt sets the value of SettledAt.
 func (s *PersonalDataDeletionSubject) SetSettledAt(val OptDateTime) {
 	s.SettledAt = val
+}
+
+// SetLegalHold sets the value of LegalHold.
+func (s *PersonalDataDeletionSubject) SetLegalHold(val OptBool) {
+	s.LegalHold = val
 }
 
 // SetSkipReason sets the value of SkipReason.
@@ -118120,6 +118698,69 @@ type ReleaseInternalOrderPreconditionRequired Problem
 
 func (*ReleaseInternalOrderPreconditionRequired) releaseInternalOrderRes() {}
 
+type ReleaseLegalHoldBadRequest Problem
+
+func (*ReleaseLegalHoldBadRequest) releaseLegalHoldRes() {}
+
+type ReleaseLegalHoldForbidden Problem
+
+func (*ReleaseLegalHoldForbidden) releaseLegalHoldRes() {}
+
+type ReleaseLegalHoldNotFound Problem
+
+func (*ReleaseLegalHoldNotFound) releaseLegalHoldRes() {}
+
+// ReleaseLegalHoldOKHeaders wraps LegalHold with response headers.
+type ReleaseLegalHoldOKHeaders struct {
+	ETag               OptString
+	IdempotentReplayed OptBool
+	Response           LegalHold
+}
+
+// GetETag returns the value of ETag.
+func (s *ReleaseLegalHoldOKHeaders) GetETag() OptString {
+	return s.ETag
+}
+
+// GetIdempotentReplayed returns the value of IdempotentReplayed.
+func (s *ReleaseLegalHoldOKHeaders) GetIdempotentReplayed() OptBool {
+	return s.IdempotentReplayed
+}
+
+// GetResponse returns the value of Response.
+func (s *ReleaseLegalHoldOKHeaders) GetResponse() LegalHold {
+	return s.Response
+}
+
+// SetETag sets the value of ETag.
+func (s *ReleaseLegalHoldOKHeaders) SetETag(val OptString) {
+	s.ETag = val
+}
+
+// SetIdempotentReplayed sets the value of IdempotentReplayed.
+func (s *ReleaseLegalHoldOKHeaders) SetIdempotentReplayed(val OptBool) {
+	s.IdempotentReplayed = val
+}
+
+// SetResponse sets the value of Response.
+func (s *ReleaseLegalHoldOKHeaders) SetResponse(val LegalHold) {
+	s.Response = val
+}
+
+func (*ReleaseLegalHoldOKHeaders) releaseLegalHoldRes() {}
+
+type ReleaseLegalHoldPreconditionFailed Problem
+
+func (*ReleaseLegalHoldPreconditionFailed) releaseLegalHoldRes() {}
+
+type ReleaseLegalHoldPreconditionRequired Problem
+
+func (*ReleaseLegalHoldPreconditionRequired) releaseLegalHoldRes() {}
+
+type ReleaseLegalHoldUnprocessableEntity Problem
+
+func (*ReleaseLegalHoldUnprocessableEntity) releaseLegalHoldRes() {}
+
 type ReleaseOutboundDeliveryTradeComplianceBlockBadRequest Problem
 
 func (*ReleaseOutboundDeliveryTradeComplianceBlockBadRequest) releaseOutboundDeliveryTradeComplianceBlockRes() {
@@ -121346,6 +121987,11 @@ type RetentionStatus struct {
 	// The years the rule keeps a document after its fiscal year's last day, 0 to 99; absent without a
 	// rule.
 	RetentionYears OptInt32 `json:"retention_years"`
+	// The law the rule's period rests on, as the rule names it in the configuration: a country pack's
+	// period taken when the pack was applied carries the pack's source (`listCountryPacks`, `retention`;
+	// V493), and a change request may set or change it as any part of the rule; absent for a rule without
+	// one.
+	Source OptString `json:"source"`
 	// The number of the active configuration version the rule was read from (`GET /v1/config-versions`).
 	ConfigurationVersion int32 `json:"configuration_version"`
 	// The company's date today in its time zone, by which a year is past retention.
@@ -121386,6 +122032,11 @@ func (s *RetentionStatus) GetHasRule() bool {
 // GetRetentionYears returns the value of RetentionYears.
 func (s *RetentionStatus) GetRetentionYears() OptInt32 {
 	return s.RetentionYears
+}
+
+// GetSource returns the value of Source.
+func (s *RetentionStatus) GetSource() OptString {
+	return s.Source
 }
 
 // GetConfigurationVersion returns the value of ConfigurationVersion.
@@ -121443,6 +122094,11 @@ func (s *RetentionStatus) SetRetentionYears(val OptInt32) {
 	s.RetentionYears = val
 }
 
+// SetSource sets the value of Source.
+func (s *RetentionStatus) SetSource(val OptString) {
+	s.Source = val
+}
+
 // SetConfigurationVersion sets the value of ConfigurationVersion.
 func (s *RetentionStatus) SetConfigurationVersion(val int32) {
 	s.ConfigurationVersion = val
@@ -121486,6 +122142,9 @@ type RetentionYear struct {
 	// Whether a completed archiving run holds the year's documents of the kind (`listArchivingRuns`,
 	// T99b); they are still in the database, since archiving deletes nothing.
 	Archived bool `json:"archived"`
+	// Whether an active legal hold covers the company's year (`listLegalHolds`, V494): no archiving run of
+	// it is started or completed while one does.
+	LegalHold bool `json:"legal_hold"`
 }
 
 // GetFiscalYear returns the value of FiscalYear.
@@ -121518,6 +122177,11 @@ func (s *RetentionYear) GetArchived() bool {
 	return s.Archived
 }
 
+// GetLegalHold returns the value of LegalHold.
+func (s *RetentionYear) GetLegalHold() bool {
+	return s.LegalHold
+}
+
 // SetFiscalYear sets the value of FiscalYear.
 func (s *RetentionYear) SetFiscalYear(val int32) {
 	s.FiscalYear = val
@@ -121546,6 +122210,11 @@ func (s *RetentionYear) SetPastRetention(val bool) {
 // SetArchived sets the value of Archived.
 func (s *RetentionYear) SetArchived(val bool) {
 	s.Archived = val
+}
+
+// SetLegalHold sets the value of LegalHold.
+func (s *RetentionYear) SetLegalHold(val bool) {
+	s.LegalHold = val
 }
 
 type RetireCatalogItemBadRequest Problem
@@ -142776,6 +143445,7 @@ func (*TooManyRequestsHeaders) createInternalOrderRes()                         
 func (*TooManyRequestsHeaders) createLeaseContractRes()                         {}
 func (*TooManyRequestsHeaders) createLeaseRunRes()                              {}
 func (*TooManyRequestsHeaders) createLegalEntityRes()                           {}
+func (*TooManyRequestsHeaders) createLegalHoldRes()                             {}
 func (*TooManyRequestsHeaders) createMaterialDocumentRes()                      {}
 func (*TooManyRequestsHeaders) createMaterialPlanRes()                          {}
 func (*TooManyRequestsHeaders) createMaterialRes()                              {}
@@ -142952,6 +143622,7 @@ func (*TooManyRequestsHeaders) getLeaseRunRes()                                 
 func (*TooManyRequestsHeaders) getLeaseScheduleRes()                            {}
 func (*TooManyRequestsHeaders) getLegalEntityRes()                              {}
 func (*TooManyRequestsHeaders) getLegalEntityTodayRes()                         {}
+func (*TooManyRequestsHeaders) getLegalHoldRes()                                {}
 func (*TooManyRequestsHeaders) getLiquidityForecastRes()                        {}
 func (*TooManyRequestsHeaders) getLiquidityForecastVarianceRes()                {}
 func (*TooManyRequestsHeaders) getMarginReportRes()                             {}
@@ -143145,6 +143816,7 @@ func (*TooManyRequestsHeaders) listLedgerReconciliationEntriesRes()             
 func (*TooManyRequestsHeaders) listLedgerReconciliationRes()                    {}
 func (*TooManyRequestsHeaders) listLedgersRes()                                 {}
 func (*TooManyRequestsHeaders) listLegalEntitiesRes()                           {}
+func (*TooManyRequestsHeaders) listLegalHoldsRes()                              {}
 func (*TooManyRequestsHeaders) listLiquidityForecastFlowsRes()                  {}
 func (*TooManyRequestsHeaders) listMatchResultsRes()                            {}
 func (*TooManyRequestsHeaders) listMaterialChangesRes()                         {}
@@ -143296,6 +143968,7 @@ func (*TooManyRequestsHeaders) releaseContractRes()                             
 func (*TooManyRequestsHeaders) releaseCreditMemoRequestRes()                    {}
 func (*TooManyRequestsHeaders) releaseDunningBlockRes()                         {}
 func (*TooManyRequestsHeaders) releaseInternalOrderRes()                        {}
+func (*TooManyRequestsHeaders) releaseLegalHoldRes()                            {}
 func (*TooManyRequestsHeaders) releaseOutboundDeliveryTradeComplianceBlockRes() {}
 func (*TooManyRequestsHeaders) releasePaymentRunRes()                           {}
 func (*TooManyRequestsHeaders) releasePurchaseOrderRes()                        {}
@@ -143845,6 +144518,7 @@ func (*UnauthorizedHeaders) createInternalOrderRes()                         {}
 func (*UnauthorizedHeaders) createLeaseContractRes()                         {}
 func (*UnauthorizedHeaders) createLeaseRunRes()                              {}
 func (*UnauthorizedHeaders) createLegalEntityRes()                           {}
+func (*UnauthorizedHeaders) createLegalHoldRes()                             {}
 func (*UnauthorizedHeaders) createMaterialDocumentRes()                      {}
 func (*UnauthorizedHeaders) createMaterialPlanRes()                          {}
 func (*UnauthorizedHeaders) createMaterialRes()                              {}
@@ -144021,6 +144695,7 @@ func (*UnauthorizedHeaders) getLeaseRunRes()                                 {}
 func (*UnauthorizedHeaders) getLeaseScheduleRes()                            {}
 func (*UnauthorizedHeaders) getLegalEntityRes()                              {}
 func (*UnauthorizedHeaders) getLegalEntityTodayRes()                         {}
+func (*UnauthorizedHeaders) getLegalHoldRes()                                {}
 func (*UnauthorizedHeaders) getLiquidityForecastRes()                        {}
 func (*UnauthorizedHeaders) getLiquidityForecastVarianceRes()                {}
 func (*UnauthorizedHeaders) getMarginReportRes()                             {}
@@ -144214,6 +144889,7 @@ func (*UnauthorizedHeaders) listLedgerReconciliationEntriesRes()             {}
 func (*UnauthorizedHeaders) listLedgerReconciliationRes()                    {}
 func (*UnauthorizedHeaders) listLedgersRes()                                 {}
 func (*UnauthorizedHeaders) listLegalEntitiesRes()                           {}
+func (*UnauthorizedHeaders) listLegalHoldsRes()                              {}
 func (*UnauthorizedHeaders) listLiquidityForecastFlowsRes()                  {}
 func (*UnauthorizedHeaders) listMatchResultsRes()                            {}
 func (*UnauthorizedHeaders) listMaterialChangesRes()                         {}
@@ -144365,6 +145041,7 @@ func (*UnauthorizedHeaders) releaseContractRes()                             {}
 func (*UnauthorizedHeaders) releaseCreditMemoRequestRes()                    {}
 func (*UnauthorizedHeaders) releaseDunningBlockRes()                         {}
 func (*UnauthorizedHeaders) releaseInternalOrderRes()                        {}
+func (*UnauthorizedHeaders) releaseLegalHoldRes()                            {}
 func (*UnauthorizedHeaders) releaseOutboundDeliveryTradeComplianceBlockRes() {}
 func (*UnauthorizedHeaders) releasePaymentRunRes()                           {}
 func (*UnauthorizedHeaders) releasePurchaseOrderRes()                        {}

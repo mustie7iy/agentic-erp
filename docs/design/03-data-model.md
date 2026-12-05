@@ -548,7 +548,7 @@ a company without levels has no dunning, §3.27; the revenue accounts a
 confirmed run posts the charges and interest to,
 `account_determination.dunning_charges` and `.dunning_interest`, T76h,
 posting-relevant, tier 3: a company naming either posts and names the
-account of each its levels charge, one naming neither posts nothing). Its retention rules (`retention`, optional, ADR-0079 §2: per document kind, `journal_entry` or `personal_data`, once each, the whole `years` from 0 to 99 a document is kept after its fiscal year's last day; tier 3, two approvers, product owner 2026-11-13; none shipped, and a kind without a rule has nothing past retention, §3.32). The amounts are read with the digits of the
+account of each its levels charge, one naming neither posts nothing). Its retention rules (`retention`, optional, ADR-0079 §2: per document kind, `journal_entry` or `personal_data`, once each, the whole `years` from 0 to 99 a document is kept after its fiscal year's last day; tier 3, two approvers, product owner 2026-11-13; an optional `source`, the law a country pack's period rests on, more than white space and at most 1,000 characters, V493: a pack's `retention.yaml` suggests periods that applying it takes where the company has no rule of its own for the kind; a kind without a rule has nothing past retention, §3.32). The amounts are read with the digits of the
 document's `companies[].currency`, and documents are converted into the
 legal entity's `local_currency`; the two are one currency because a
 configuration whose company currency differs from its legal entity's local
@@ -6940,14 +6940,15 @@ erDiagram
 ## 3.32 Records management (`records`)
 
 ADR-0079, T99a (migration 000316), T99b (migration 000317), T100c
-(migration 000337). A leaf: it reads tenancy's legal entities, the
+(migration 000337), V494 (migration 000574). A leaf: it reads tenancy's legal entities, the
 configuration's retention rules (`companies[].retention[]`, described with
 the configuration document above), the ledger's fiscal years and journal
 and the partner context's blocked personal data through its ports. The retention
 status is computed on read from the fiscal periods' dates
 (`ledger.fiscal_period`, through `ledger.Calendar.Years`), the rule's years
 and the completed archiving runs (`archived`). The schema `records` holds
-the archiving runs and the context's outbox and inbox.
+the archiving runs, the deletion runs, the legal holds and the context's
+outbox and inbox.
 
 ```
 records.archiving_run  (tenant_id, id, legal_entity_id, document_kind, fiscal_year, retention_years, config_version,
@@ -6955,6 +6956,8 @@ records.archiving_run  (tenant_id, id, legal_entity_id, document_kind, fiscal_ye
                         debit_total, currency, failure_code, completed_at, requested_by, created_at, updated_at, version, parts)
 records.deletion_run   (tenant_id, id, config_version, status, subject_count, failure_code, completed_at, requested_by,
                         created_at, updated_at, version)
+records.legal_hold     (tenant_id, id, scope, partner_id, partner_number, legal_entity_id, fiscal_year, reason,
+                        released_at, released_by, release_reason, version, created_at, created_by, updated_at, updated_by)
 ```
 
 - An archiving run (ADR-0079 §6, T99b) archives one company's documents of
@@ -7011,10 +7014,25 @@ records.deletion_run   (tenant_id, id, config_version, status, subject_count, fa
   skipped before), either its last change
   (`deletion_run_subject_settled_fixed`); the application writes only the
   settling columns and deletes nothing. The deleter reads the pending
-  subjects by `deletion_run_subject_pending`.
+  subjects by `deletion_run_subject_pending`. A subject skipped for a
+  legal hold has the reason `legal_hold` (000574).
+- A legal hold (ADR-0079 §13, V494, migration 000574) covers a partner
+  (`business_partner`, its id and number, 1 to 40 characters) or a
+  company's fiscal year (`fiscal_year`, 1900 to 9999), never both
+  (`legal_hold_target_check`), with a reason (not blank, at most 2,000
+  characters). It is released once: when, by whom and why (not blank, at
+  most 2,000 characters) are set together (`legal_hold_released_check`)
+  and never changed again, for the owner too (trigger
+  `legal_hold_released_once`); the application may update only the
+  release columns and deletes none. The runs read the active holds by
+  `legal_hold_partner_active` and `legal_hold_year_active`; the list by
+  `legal_hold_by_created_at`. While any hold of the tenant is active its
+  erasure at offboarding is refused (A007, ADR-0021 As built): placing a
+  hold takes the tenant's advisory lock `records.legal_hold` shared, the
+  erasure's count of the active holds exclusively.
 - Permissions `records.retention.read`, `records.archive.run`,
   `records.privacy.read` (migration 000318), `records.privacy.delete`
-  (migration 000337).
+  (migration 000337), `records.legal_hold.manage` (migration 000574).
 
 ## 3.33 Lease accounting (`leases`)
 

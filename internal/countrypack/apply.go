@@ -72,6 +72,11 @@ func Apply(cur *config.Config, next *Pack, lib *Library, o Options) (*config.Con
 	// Liquidity items are the tenant's, like payment terms (ADR-0051 §4).
 	draft.Cash.LiquidityItems = merge3(m, "cash.liquidity_items", base.Cash.LiquidityItems, cur.Cash.LiquidityItems, next.Cash.LiquidityItems,
 		func(it config.LiquidityItem) string { return it.Code })
+	// A pack's retention periods are taken where the company has no rule
+	// of its own for the kind; one it set itself is kept, with a note
+	// (V493, ADR-0079 §2).
+	co.Retention = ownYears(merge3(m, p+".retention", base.Retention.Rules, co.Retention, next.Retention.Rules,
+		func(r config.RetentionRule) string { return r.Kind }))
 	mergeCalendar(m, &draft, base, next, o.Company)
 	adopt(&draft, next, o)
 	m.note("packs["+o.Company+"]", "applies the %s pack %s (%s) on %s", next.Manifest.Country, next.Manifest.Version, baseText(base), o.On.Format(time.DateOnly))
@@ -79,6 +84,20 @@ func Apply(cur *config.Config, next *Pack, lib *Library, o Options) (*config.Con
 		m.note("packs["+o.Company+"]", "no tax specialist has signed this pack off; it may not be used in the pilot")
 	}
 	return &draft, m.notes, nil
+}
+
+// ownYears gives each rule years of its own: a rule taken from the pack
+// would otherwise share them with the library's pack, which every later
+// application reads.
+func ownYears(rules []config.RetentionRule) []config.RetentionRule {
+	out := slices.Clone(rules)
+	for i, r := range out {
+		if r.Years != nil {
+			years := *r.Years
+			out[i].Years = &years
+		}
+	}
+	return out
 }
 
 // adopted is the base of the merge, the version the company adopted; an

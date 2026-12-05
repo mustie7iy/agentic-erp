@@ -7618,8 +7618,29 @@
         "c": []
        },
        {
+        "s": "D",
+        "t": "A records administrator places a legal hold on a business partner or on a company's fiscal year, with a reason: while it stands the deletion run takes the partner and skips it as held (legal_hold, shown in the preview) and an archiving run of the year is refused or, queued before, fails; it is released once, by a person, with a reason (GET/POST /v1/legal-holds, POST /v1/legal-holds/{id}:release; records.legal_hold.manage, human-only)",
+        "r": "T99c · V494 · docs/design/adr/0079-retention-archiving-personal-data.md §13 and As built V494 · db/migrations/000574 · records.legal_hold · records.deletion_run_subject.skip_reason legal_hold · legal_hold in GET /v1/retention-status and the deletion preview (held_count) · internal/records/legalhold.go, legalhold_api.go · TestLegalHolds, TestLegalHoldRefusals, TestLegalHoldStopsArchiving, TestLegalHoldStopsDeletion, TestLegalHoldBeforeTheDeleter, TestLegalHoldBeforeTheArchiver, TestLegalHoldDatabaseFailures, TestLegalHoldRules, TestLegalHoldDownRefused · walkthrough step_retention (retention_hold), privacy_delete",
+        "src": "po:2026-12-02 · adr:ADR-0079",
+        "c": []
+       },
+       {
+        "s": "D",
+        "t": "The Canada and UAE country packs suggest the period their law requires a company to keep its journal entries, with its legal source (Canada 6 years, Income Tax Act s. 230(4)(b), (4.1) and Excise Tax Act s. 286(3); UAE 7 years, Corporate Tax Decree-Law Article 56(1)), listed by GET /v1/country-packs; applying the pack takes the period as the company's retention rule where it has none of its own, and the retention status shows the rule's source; shipped unsigned until a legal specialist confirms it (Canada 2026.14, UAE 2026.11)",
+        "r": "T99d · V493 · docs/design/adr/0079-retention-archiving-personal-data.md §2 and As built V493 · docs/design/adr/0048-country-packs.md As built V493 · packs/ca/2026.14, packs/ae/2026.11 retention.yaml · packs/ca/LEGAL-PENDING-V493.md, packs/ae/LEGAL-PENDING-V493.md · companies[].retention[].source · CountryPack.retention, contents.retention_rules · RetentionStatus.source · TestRetentionPacks, TestRetentionApplied, TestRetentionValidated, TestCountryPackRetention, TestRetentionStatusSource · walkthrough step_retention (retention_pack), step_uae",
+        "src": "po:2026-12-02 · adr:ADR-0079",
+        "c": []
+       },
+       {
+        "s": "D",
+        "t": "A leaving tenant's erasure at offboarding is refused while any legal hold of the tenant stands: the operator's request (POST /control/v1/tenants/{id}:erase), the worker's round after the grace period and a restored cell's erasure again answer 409 tenancy.legal_hold naming how many holds stand, delete nothing and audit the refusal; the worker tries again every round and erases the tenant once every hold is released; no override",
+        "r": "A007 · docs/design/adr/0021-offboarding-lifecycle.md As built A007 · docs/design/adr/0079-retention-archiving-personal-data.md §13, As built A007 · no migration · records.TenantHolds (advisory lock records.legal_hold, PlaceHold shared) · offboarding.Holds, Worker.Erase in one transaction · tenancy.legal_hold on eraseTenant (api/control.yaml) · TestErasureRefusedWhileHeld, TestErasureHeldFailures, TestLegalHoldBeforeTheErasure, TestTenantHoldsFailures, TestTenantsLifecycleThroughTheControlPlane, TestReconcileDirectory · walkthrough step_retention (retention_offboarding)",
+        "src": "po:2026-12-04 · adr:ADR-0079",
+        "c": []
+       },
+       {
         "s": "T",
-        "t": "later: retention rule variants: rules shipped with a country pack (each period needs the legal source), legal holds, retention counted from another date than the fiscal year's end, rules per document type and per business partner, retention of object storage evidence and of audit events (after 1 December 2026: depth phase, not to be picked up before)",
+        "t": "later: retention rule variants: a legal specialist's sign-off of the packs' periods (V493 ships them unsigned), periods for personal data and for kinds other than journal entries, legal holds on a single document (V494 holds partners and fiscal years; A007 refuses the erasure of a held tenant at offboarding), retention counted from another date than the fiscal year's end, rules per document type and per business partner, retention of object storage evidence and of audit events (after 1 December 2026: depth phase, not to be picked up before)",
         "r": "docs/design/plan-breadth-week3.md §T99a, Later",
         "src": "po:2026-11-10 · design:01 §1.2",
         "c": []

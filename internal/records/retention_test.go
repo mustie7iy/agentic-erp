@@ -101,6 +101,9 @@ func TestRetentionStatus(t *testing.T) {
 			if s.HasRule != (c.rule != nil) || s.RetentionYears.Set != (c.rule != nil) {
 				t.Errorf("rule: got has_rule %v, years %v, want the rule %v", s.HasRule, s.RetentionYears, c.rule)
 			}
+			if s.Source.Set {
+				t.Errorf("source of a rule the tenant set: got %q, want none", s.Source.Value)
+			}
 			if got := fmt.Sprint(s.CompanyCode, " ", s.CompanyName, " ", s.DocumentKind, " ", s.AsOf.Format(time.DateOnly), " ", s.ConfigurationVersion > 0); got !=
 				"2000 Acme GmbH journal_entry "+c.day+" true" {
 				t.Errorf("header: got %s", got)
@@ -190,5 +193,21 @@ func TestDatabaseFailures(t *testing.T) {
 	})
 	if err == nil || !strings.Contains(err.Error(), "date of company 2000") {
 		t.Errorf("a time zone that does not exist: got %v, want the company's date refused", err)
+	}
+}
+
+// TestRetentionStatusSource (V493, ADR-0079 §2): a rule a country pack
+// suggested names the law its period rests on.
+func TestRetentionStatusSource(t *testing.T) {
+	const law = "Income Tax Act, R.S.C. 1985, c. 1 (5th Supp.), s. 230(4)(b)"
+	e := fixture.NewWith(t, nil, func(c *config.Config) {
+		c.Company("2000").Retention = []config.RetentionRule{{Kind: config.RetentionJournalEntry, Years: years(6), Source: law}}
+	}, "records.retention.read")
+	s, err := status(t, e, "2027-01-01", e.DE, config.RetentionJournalEntry)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := fmt.Sprint(s.RetentionYears.Value, " ", s.Source.Value); got != "6 "+law {
+		t.Errorf("rule: got %s, want 6 years under %s", got, law)
 	}
 }
