@@ -143,7 +143,7 @@ func TestCustomerCompanyData(t *testing.T) {
 			t.Errorf("customer: got %+v (found %v), want %+v", cust, found, wantCust)
 		}
 		// The schemes of its tax identifiers, sorted (A004: a reverse-charge
-		// supply needs one of the company's country).
+		// supply needs a UAE TRN, AE_TRN).
 		apitest.TaxIdentifier(t, e.ten.ID, uuid.MustParse(pid), e.ten.Human.ID, "EU_VAT", "DE811111111")
 		apitest.TaxIdentifier(t, e.ten.ID, uuid.MustParse(pid), e.ten.Human.ID, "AE_TRN", "100555555500003")
 		if cust, _, _ := e.asCustomer(t, pid); !slices.Equal(cust.TaxSchemes, []string{"AE_TRN", "EU_VAT"}) {

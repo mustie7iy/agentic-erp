@@ -26,9 +26,9 @@ func registeredRecipient(v Invoice, customer partner.Customer, codes map[string]
 	}
 	for _, it := range v.Items {
 		if it.TaxCode != nil && codes[*it.TaxCode].ReverseChargeSupply() {
-			return problem.Unprocessable("receivables.reverse_charge_recipient_unregistered", fmt.Sprintf(
-				"Item %d's tax code %s is a supply under the reverse charge, which the recipient accounts for only when registered: "+
-					"customer %s holds no UAE tax registration number (%s).", it.ItemNo, *it.TaxCode, customer.Number, partner.UAETaxRegistration))
+			what := fmt.Sprintf("Item %d's tax code %s is a supply under the reverse charge, which the recipient accounts for only when registered", it.ItemNo, *it.TaxCode)
+			why := fmt.Sprintf("customer %s holds no UAE tax registration number (%s)", customer.Number, partner.UAETaxRegistration)
+			return problem.Unprocessable("receivables.reverse_charge_recipient_unregistered", what+": "+why+".")
 		}
 	}
 	return nil

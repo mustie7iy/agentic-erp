@@ -14,6 +14,7 @@ import (
 	"github.com/mustie7iy/agentic-erp/internal/app"
 	"github.com/mustie7iy/agentic-erp/internal/app/apitest"
 	"github.com/mustie7iy/agentic-erp/internal/config"
+	"github.com/mustie7iy/agentic-erp/internal/platform/fixture"
 	"github.com/mustie7iy/agentic-erp/internal/platform/pagination"
 	"github.com/mustie7iy/agentic-erp/internal/platform/pgtest"
 	"github.com/mustie7iy/agentic-erp/internal/procurement"
@@ -45,7 +46,7 @@ func icBilled(c *config.Config) {
 		}
 		return config.TaxCode{Code: code, Description: "Output tax " + code, Direction: config.TaxOutput, Components: []config.TaxComponent{c}}
 	}
-	us.TaxCodes = append(us.TaxCodes, output("O1", false), output("OJ", true), apitest.ReverseChargeSupply("230000"))
+	us.TaxCodes = append(us.TaxCodes, output("O1", false), output("OJ", true), fixture.ReverseChargeSupply("230000"))
 	for _, y := range []int{2026, 2027} {
 		c.NumberRanges = append(c.NumberRanges, config.NumberRange{Company: "1000", DocumentType: "journal_dr", FiscalYear: y, First: 100000, Last: 999999})
 	}

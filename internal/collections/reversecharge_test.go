@@ -6,6 +6,7 @@ import (
 
 	"github.com/mustie7iy/agentic-erp/internal/app/apitest"
 	"github.com/mustie7iy/agentic-erp/internal/config"
+	"github.com/mustie7iy/agentic-erp/internal/platform/fixture"
 )
 
 // TestResolveReverseCharge (A004; ADR-0061 As built A004): a case on an
@@ -16,7 +17,7 @@ func TestResolveReverseCharge(t *testing.T) {
 	e := setupResolvingWith(t, func(doc *config.Config) {
 		resolving(doc)
 		de := doc.Company("2000")
-		de.TaxCodes = append(de.TaxCodes, apitest.ReverseChargeSupply("230000"))
+		de.TaxCodes = append(de.TaxCodes, fixture.ReverseChargeSupply("230000"))
 	})
 	apitest.TaxIdentifier(t, e.Tenant.ID, e.north, e.Tenant.Human.ID, "AE_TRN", "100000000000103") // a registered recipient
 	draft, tag := e.Must(201, "POST", "/v1/customer-invoices", fmt.Sprintf(`{"legal_entity_id": %q, "customer_id": %q, "invoice_date": "2026-03-10",

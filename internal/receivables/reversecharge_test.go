@@ -50,10 +50,7 @@ func TestUAEReverseChargeUnregistered(t *testing.T) {
 	e := uaeEnvOn(t, "2026.12", nil)
 	apitest.TaxIdentifier(t, e.Tenant.ID, e.customer, e.Tenant.Human.ID, "CA_GST", "123456789RT0001")
 	apitest.TaxIdentifier(t, e.Tenant.ID, e.customer, e.Tenant.Human.ID, "AE_OTHER", "784198012345678")
-	body := func(items string) string {
-		return fmt.Sprintf(`{"legal_entity_id": %q, "customer_id": %q, "invoice_date": "2026-03-10", "currency": "AED", "items": [%s]}`, e.le, e.customer, items)
-	}
-	id := e.entered(t, body(e.item("1000.00", "S5", "AE-DU")+", "+drs(e, "4000.00")))
+	id := e.entered(t, e.document("", "2026-03-10", e.item("1000.00", "S5", "AE-DU"), drs(e, "4000.00")))
 	p := e.Problem(422, "receivables.reverse_charge_recipient_unregistered", "POST", "/v1/customer-invoices/"+id+":post", `{"posting_date": "2026-03-10"}`, `"1"`)
 	if got, want := p["detail"], "Item 2's tax code DRS is a supply under the reverse charge, which the recipient accounts for only when registered: "+
 		"customer BP70000003 holds no UAE tax registration number (AE_TRN)."; got != want {
@@ -62,7 +59,7 @@ func TestUAEReverseChargeUnregistered(t *testing.T) {
 	if got, _ := e.Must(200, "GET", "/v1/customer-invoices/"+id, "", ""); got["status"] != "draft" {
 		t.Errorf("the refused invoice's status: got %v, want draft", got["status"])
 	}
-	e.post(t, e.entered(t, body(e.item("1000.00", "S5", "AE-DU"))), "2026-03-10")
+	e.invoiced(t, "2026-03-10", e.item("1000.00", "S5", "AE-DU"))
 }
 
 // drs is the JSON of a DRS item on the revenue account: phones
@@ -91,9 +88,7 @@ func goods(item, goodsType, gtin string) string {
 // item is held the same way.
 func TestReverseChargeGoods(t *testing.T) {
 	e := uaeEnvOn(t, "2026.12", nil)
-	body := func(item string) string {
-		return fmt.Sprintf(`{"legal_entity_id": %q, "customer_id": %q, "invoice_date": "2026-03-10", "currency": "AED", "items": [%s]}`, e.le, e.customer, item)
-	}
+	body := func(item string) string { return e.document("", "2026-03-10", item) }
 	for _, c := range []struct{ name, item, code, field string }{
 		{"no goods type", goods(e.item("100.00", "DRS", ""), "", "4006381333931"), "receivables.reverse_charge_goods_type", "items[0].goods_type"},
 		{"a goods type not of the list", goods(e.item("100.00", "DRS", ""), "DL8.48.9.9", "4006381333931"), "receivables.reverse_charge_goods_type",
@@ -114,8 +109,7 @@ func TestReverseChargeGoods(t *testing.T) {
 	if it := items(t, got)[0]; it["goods_type"] != "DL8.48.8.2" || it["gtin"] != "4006381333931" {
 		t.Errorf("the item: got goods type %v and GTIN %v, want DL8.48.8.2 and 4006381333931", it["goods_type"], it["gtin"])
 	}
-	memo := fmt.Sprintf(`{"legal_entity_id": %q, "customer_id": %q, "kind": "credit_memo", "invoice_date": "2026-03-10", "currency": "AED", "items": [%s]}`,
-		e.le, e.customer, e.item("10.00", "DRS", ""))
+	memo := e.document("credit_memo", "2026-03-10", e.item("10.00", "DRS", ""))
 	e.Problem(422, "receivables.reverse_charge_goods_type", "POST", "/v1/customer-invoices", memo, "")
 }
 
@@ -125,8 +119,7 @@ func TestReverseChargeGoods(t *testing.T) {
 func TestReverseChargeDatabaseFailures(t *testing.T) {
 	e := uaeEnvOn(t, "2026.12", nil)
 	h := endpoints(t)
-	id := e.entered(t, fmt.Sprintf(`{"legal_entity_id": %q, "customer_id": %q, "invoice_date": "2026-03-10", "currency": "AED", "items": [%s]}`,
-		e.le, e.customer, e.item("1000.00", "S5", "AE-DU")+", "+drs(e, "4000.00")))
+	id := e.entered(t, e.document("", "2026-03-10", e.item("1000.00", "S5", "AE-DU"), drs(e, "4000.00")))
 	apitest.EveryFailure(t, e.Tenant, e.Tenant.Human, "post a reverse-charge supply to an unregistered customer", func(ctx context.Context) error {
 		_, err := h.PostCustomerInvoice(ctx, gen.NewOptCustomerInvoicePost(gen.CustomerInvoicePost{PostingDate: gen.NewOptDate(date(t, "2026-03-10"))}),
 			gen.PostCustomerInvoiceParams{ID: uuid.MustParse(id), IfMatch: `"1"`})

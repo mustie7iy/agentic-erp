@@ -1,4 +1,4 @@
-package apitest
+package fixture
 
 import "github.com/mustie7iy/agentic-erp/internal/config"
 

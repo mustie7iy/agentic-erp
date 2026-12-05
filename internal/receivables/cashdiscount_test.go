@@ -135,8 +135,18 @@ func (e discountEnv) item(amount, code, emirate string) string {
 // the day and returns it.
 func (e discountEnv) invoiced(t *testing.T, day string, items ...string) map[string]any {
 	t.Helper()
-	return e.post(t, e.entered(t, fmt.Sprintf(`{"legal_entity_id": %q, "customer_id": %q, "invoice_date": %q, "currency": %q, "items": [%s]}`,
-		e.le, e.customer, day, e.currency, strings.Join(items, ", "))), day)
+	return e.post(t, e.entered(t, e.document("", day, items...)), day)
+}
+
+// document is the JSON of a customer document of the kind ("" an invoice)
+// to the customer, dated on the day in the company's currency.
+func (e discountEnv) document(kind, day string, items ...string) string {
+	k := ""
+	if kind != "" {
+		k = fmt.Sprintf(`"kind": %q, `, kind)
+	}
+	return fmt.Sprintf(`{"legal_entity_id": %q, "customer_id": %q, %s"invoice_date": %q, "currency": %q, "items": [%s]}`,
+		e.le, e.customer, k, day, e.currency, strings.Join(items, ", "))
 }
 
 // receipt posts a statement line of the company's house bank MAIN, as

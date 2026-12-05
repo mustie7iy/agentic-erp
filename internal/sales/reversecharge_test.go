@@ -3,8 +3,8 @@ package sales_test
 import (
 	"testing"
 
-	"github.com/mustie7iy/agentic-erp/internal/app/apitest"
 	"github.com/mustie7iy/agentic-erp/internal/config"
+	"github.com/mustie7iy/agentic-erp/internal/platform/fixture"
 )
 
 // TestReverseChargeRefused (A004; ADR-0061 As built A004): a sales order
@@ -15,7 +15,7 @@ func TestReverseChargeRefused(t *testing.T) {
 	e := setupWith(t, func(doc *config.Config) {
 		outputCodes(doc)
 		de := doc.Company("2000")
-		de.TaxCodes = append(de.TaxCodes, apitest.ReverseChargeSupply("230000"))
+		de.TaxCodes = append(de.TaxCodes, fixture.ReverseChargeSupply("230000"))
 	})
 	for name, path := range map[string]string{"a sales order": "/v1/sales-orders", "a quotation": "/v1/quotations"} {
 		t.Run(name, func(t *testing.T) {
