@@ -233,14 +233,15 @@ func committedHold(t *testing.T, e deletionEnv, in records.HoldInput, placed cha
 	})
 }
 
-// waitingOn waits until a statement like the pattern waits for a lock.
+// waitingOn waits until a statement like the pattern waits for a lock in
+// the test's own database, not another package's running beside it.
 func waitingOn(t *testing.T, pattern, what string) {
 	t.Helper()
 	admin := pgtest.Admin(t)
 	pgtest.Eventually(t, 10*time.Second, func() bool {
 		var n int
 		if err := admin.QueryRow(context.Background(), `SELECT count(*) FROM pg_locks l JOIN pg_stat_activity a ON a.pid = l.pid
-			WHERE NOT l.granted AND a.query LIKE $1`, pattern).Scan(&n); err != nil {
+			WHERE NOT l.granted AND a.datname = current_database() AND a.query LIKE $1`, pattern).Scan(&n); err != nil {
 			t.Fatalf("read the lock waits: %v", err)
 		}
 		return n > 0
