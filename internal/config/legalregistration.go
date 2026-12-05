@@ -1,11 +1,13 @@
 package config
 
 import (
-	"github.com/mustie7iy/agentic-erp/internal/platform/iso3166"
+	"fmt"
 	"slices"
 	"strings"
 	"unicode"
 	"unicode/utf8"
+
+	"github.com/mustie7iy/agentic-erp/internal/platform/iso3166"
 )
 
 // LegalRegistration is the company's legal registration as its e-invoices
@@ -53,7 +55,8 @@ const (
 )
 
 // LegalClientID is the further type a buyer may name (BTAE-16; IBR-183-AE's
-// test lists it, ADR-0061 As built A001); a seller may not.
+// test lists it, its message does not, and the specification defines it
+// nowhere: ADR-0061 As built A001, A002); a seller may not.
 const LegalClientID = "CL"
 
 // LegalTypes are the types IBR-173-AE allows a seller in the UAE; the
@@ -62,46 +65,84 @@ func LegalTypes() []string {
 	return []string{LegalTradeLicence, LegalEmiratesID, LegalPassport, LegalCabinetDecree}
 }
 
-// The longest identifier and authority name the configuration holds:
-// PINT AE bounds neither, so they are a trade register's numbers and an
+// LegalParty is whose legal registration is checked: the types the party
+// may name and the business terms and rules a finding cites.
+type LegalParty struct {
+	Types                 []string
+	TypeTerm, CountryTerm string // BTAE-15 and BTAE-18 for a seller, BTAE-16 and BTAE-19 for a buyer
+	CountryRule           string // IBR-013-AE for a seller, IBR-011-AE for a buyer
+}
+
+// SellerLegal is the seller's legal registration (IBT-030): the company's.
+func SellerLegal() LegalParty {
+	return LegalParty{Types: LegalTypes(), TypeTerm: "BTAE-15", CountryTerm: "BTAE-18", CountryRule: "IBR-013-AE"}
+}
+
+// BuyerLegal is the buyer's legal registration (IBT-047): a business
+// partner's (ADR-0061 As built A002), which may also be CL (IBR-183-AE's
+// test lists it).
+func BuyerLegal() LegalParty {
+	return LegalParty{Types: append(LegalTypes(), LegalClientID), TypeTerm: "BTAE-16", CountryTerm: "BTAE-19", CountryRule: "IBR-011-AE"}
+}
+
+// The longest identifier and authority name a registration holds: PINT
+// AE bounds neither, so they are a trade register's numbers and an
 // authority's name with room to spare.
 const (
-	maxLegalIdentifier = 100
-	maxLegalAuthority  = 200
+	MaxLegalIdentifier = 100
+	MaxLegalAuthority  = 200
 )
 
+// LegalFinding is what Check finds wrong with one field of a legal
+// registration: the field (type, identifier, authority or
+// passport_country) and why.
+type LegalFinding struct{ Field, Message string }
+
+// Check checks a legal registration as the party may name it: a known
+// type, an identifier and, by type, the authority or the passport's
+// issuing country, each text printable within its bound. The company's
+// configuration and a business partner's registration are checked by it
+// alike (ADR-0061 As built A001, A002).
+func (r LegalRegistration) Check(party LegalParty) []LegalFinding {
+	var out []LegalFinding
+	if !slices.Contains(party.Types, r.Type) {
+		out = append(out, LegalFinding{"type", fmt.Sprintf("type %q is not one of %s (PINT AE %s)", r.Type, strings.Join(party.Types, ", "), party.TypeTerm)})
+	}
+	out = append(out, legalText("identifier", r.Identifier, true, MaxLegalIdentifier)...)
+	out = append(out, legalText("authority", r.Authority, r.Type == LegalTradeLicence, MaxLegalAuthority)...)
+	switch {
+	case r.Type == LegalPassport && r.Authority != "":
+		out = append(out, LegalFinding{"authority", "a passport names its issuing country (passport_country), not an authority"})
+	case r.Type == LegalPassport && !iso3166.Valid(r.PassportCountry):
+		out = append(out, LegalFinding{"passport_country", fmt.Sprintf("a passport names its issuing country, an ISO 3166-1 alpha-2 code (PINT AE %s, %s)",
+			party.CountryTerm, party.CountryRule)})
+	case r.Type != LegalPassport && r.PassportCountry != "":
+		out = append(out, LegalFinding{"passport_country", "only a passport (type PAS) names an issuing country"})
+	}
+	return out
+}
+
 // legalRegistration checks the company's legal registration when it has
-// one: a known type, an identifier and, by type, the authority or the
-// passport's issuing country, each text printable within its bound.
+// one, as the seller's (Check).
 func (v *validator) legalRegistration(p string, r *LegalRegistration) {
 	if r == nil {
 		return
 	}
-	p += ".legal_registration"
-	if !slices.Contains(LegalTypes(), r.Type) {
-		v.err(p+".type", "type %q is not one of %s (PINT AE BTAE-15)", r.Type, strings.Join(LegalTypes(), ", "))
-	}
-	v.legalText(p+".identifier", r.Identifier, true, maxLegalIdentifier)
-	v.legalText(p+".authority", r.Authority, r.Type == LegalTradeLicence, maxLegalAuthority)
-	switch {
-	case r.Type == LegalPassport && r.Authority != "":
-		v.err(p+".authority", "a passport names its issuing country (passport_country), not an authority")
-	case r.Type == LegalPassport && !iso3166.Valid(r.PassportCountry):
-		v.err(p+".passport_country", "a passport names its issuing country, an ISO 3166-1 alpha-2 code (PINT AE BTAE-18, IBR-013-AE)")
-	case r.Type != LegalPassport && r.PassportCountry != "":
-		v.err(p+".passport_country", "only a passport (type PAS) names an issuing country")
+	for _, f := range r.Check(SellerLegal()) {
+		v.err(p+".legal_registration."+f.Field, "%s", f.Message)
 	}
 }
 
 // legalText checks one text of the registration: given when required, no
 // blank around it, printable, and within its bound.
-func (v *validator) legalText(path, s string, required bool, limit int) {
+func legalText(field, s string, required bool, limit int) []LegalFinding {
 	switch n := utf8.RuneCountInString(s); {
 	case s == "" && required:
-		v.err(path, "%s is required", path[strings.LastIndex(path, ".")+1:])
+		return []LegalFinding{{field, field + " is required"}}
 	case strings.TrimSpace(s) != s || strings.IndexFunc(s, func(r rune) bool { return !unicode.IsPrint(r) }) >= 0:
-		v.err(path, "must have no blank around it and only printable characters")
+		return []LegalFinding{{field, "must have no blank around it and only printable characters"}}
 	case n > limit:
-		v.err(path, "is at most %d characters, not %d", limit, n)
+		return []LegalFinding{{field, fmt.Sprintf("is at most %d characters, not %d", limit, n)}}
 	}
+	return nil
 }

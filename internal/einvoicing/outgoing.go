@@ -100,12 +100,14 @@ type Seller struct {
 
 // Buyer is the customer as a tax invoice names it: its number and name,
 // its legal address on the day (nil for none), its UAE TRN ("" for
-// none), and whether its personal data is blocked (ADR-0079), which keeps
-// it off a new document.
+// none), its legal registration (nil for none; As built A002), and
+// whether its personal data is blocked (ADR-0079), which keeps it off a
+// new document.
 type Buyer struct {
 	Number, Name string
 	Address      *Address
 	TRN          string
+	Legal        *Legal
 	Blocked      bool
 }
 

@@ -3082,7 +3082,7 @@ components:
       name: BusinessPartnerUpdated
       title: Business partner updated
       summary: "An approved `update` change was applied to a business partner."
-      description: "Emitted when an `update` partner change is applied, and when a partner's personal data is blocked or the block is lifted (T100b; `changed_fields` then names `personal_data_blocked_at` alone and `partner_change_id` is the applied change of kind `block` or `unblock` recording it). `changed_fields` names every changed attribute (business partner columns, `roles`, `address.<purpose>`, `tax_identifier.<scheme>`, `supplier_company.<legal_entity_id>`, `customer_company.<legal_entity_id>`); the new values of the business partner's own non-sensitive columns are included when they changed. Tax identifiers and addresses are read through the API. Subject is the business partner id."
+      description: "Emitted when an `update` partner change is applied, and when a partner's personal data is blocked or the block is lifted (T100b; `changed_fields` then names `personal_data_blocked_at` alone and `partner_change_id` is the applied change of kind `block` or `unblock` recording it). `changed_fields` names every changed attribute (business partner columns, `roles`, `address.<purpose>`, `tax_identifier.<scheme>`, `supplier_company.<legal_entity_id>`, `customer_company.<legal_entity_id>`, `legal_registration`); the new values of the business partner's own non-sensitive columns are included when they changed. Tax identifiers, addresses and the legal registration (ADR-0061 As built A002; its identifier never in an event) are read through the API. Subject is the business partner id."
       traits: [{$ref: '#/components/messageTraits/CloudEvent'}]
       headers:
         allOf:

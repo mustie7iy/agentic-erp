@@ -177,8 +177,8 @@ func (s einvoiceSales) Seller(ctx context.Context, company uuid.UUID, day time.T
 	return out, err
 }
 
-// legalOf is the company's legal registration as an e-invoice names it
-// (ADR-0061 As built A001); nil for none.
+// legalOf is the company's or a customer's legal registration as an
+// e-invoice names it (ADR-0061 As built A001, A002); nil for none.
 func legalOf(r *config.LegalRegistration) *einvoicing.Legal {
 	if r == nil {
 		return nil
@@ -191,7 +191,7 @@ func (s einvoiceSales) Buyer(ctx context.Context, customer uuid.UUID, day time.T
 	if err != nil || !ok {
 		return einvoicing.Buyer{}, false, err
 	}
-	out := einvoicing.Buyer{Number: p.Number, Name: p.Name, TRN: p.TaxID, Blocked: p.Blocked}
+	out := einvoicing.Buyer{Number: p.Number, Name: p.Name, TRN: p.TaxID, Legal: legalOf(p.Legal), Blocked: p.Blocked}
 	if a := p.Address; a != nil {
 		out.Address = &einvoicing.Address{Line1: a.Line1, Line2: deref(a.Line2), City: a.City, PostalCode: deref(a.PostalCode),
 			Subentity: deref(a.Region), Country: a.CountryCode}

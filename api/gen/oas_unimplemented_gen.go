@@ -3450,12 +3450,15 @@ func (UnimplementedHandler) CreateOutboundDelivery(ctx context.Context, req *Out
 // transaction type flags BTAE-02 (`transaction_type`): all unset but the last, exports, set for an
 // export (the other special cases are not rendered). A document of exempt and out-of-scope lines only
 // is a commercial invoice 480 or credit note 81 (IBR-151-AE), which names the buyer's legal
-// registration identifier (IBT-047, IBR-136-AE) the ERP does not hold, so it is kept invalid
-// (`einvoicing.pint_ae.not_rendered`, IBT-047). Mandatory terms the ERP does not hold keep a document
-// invalid, named in its problems: each line's VAT and amount in AED on a document not in AED whose
-// posting's local amounts are not known (BTAE-08, BTAE-10; `einvoicing.pint_ae.line_aed`,
-// `einvoicing.pint_ae.not_rendered` before A001). An exempt line without a PINT AE exemption reason
-// code (`einvoicing.pint_ae.exemption_reason`), a type code that does not fit the lines
+// registration (IBT-047 with its type BTAE-16, a trade licence's authority BTAE-11 or a passport's
+// issuing country BTAE-19; IBR-136-AE): the business partner's `legal_registration`, without which it
+// is kept invalid (`einvoicing.pint_ae.buyer_legal_registration`, IBT-047, naming the business
+// partner; ADR-0061 As built A002). A tax invoice or credit note (380, 381) names no buyer's
+// registration. Mandatory terms the ERP does not hold keep a document invalid, named in its problems:
+// each line's VAT and amount in AED on a document not in AED whose posting's local amounts are not
+// known (BTAE-08, BTAE-10; `einvoicing.pint_ae.line_aed`, `einvoicing.pint_ae.not_rendered` before
+// A001). An exempt line without a PINT AE exemption reason code
+// (`einvoicing.pint_ae.exemption_reason`), a type code that does not fit the lines
 // (`einvoicing.pint_ae.type_categories`, IBR-151-AE, IBR-122-AE; a guard of the check, the render
 // choosing the type code from the lines) and a reverse-charge (AE) line, whose type of goods (BTAE-09)
 // and item identifier (IBT-157) the ERP does not hold (`einvoicing.pint_ae.reverse_charge`), keep it

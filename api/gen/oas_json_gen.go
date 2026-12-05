@@ -43832,6 +43832,12 @@ func (s *BusinessPartner) encodeFields(e *jx.Encoder) {
 		e.ArrEnd()
 	}
 	{
+		if s.LegalRegistration.Set {
+			e.FieldStart("legal_registration")
+			s.LegalRegistration.Encode(e)
+		}
+	}
+	{
 		e.FieldStart("extensions")
 		s.Extensions.Encode(e)
 	}
@@ -43861,7 +43867,7 @@ func (s *BusinessPartner) encodeFields(e *jx.Encoder) {
 	}
 }
 
-var jsonFieldsNameOfBusinessPartner = [23]string{
+var jsonFieldsNameOfBusinessPartner = [24]string{
 	0:  "id",
 	1:  "version",
 	2:  "created_at",
@@ -43880,11 +43886,12 @@ var jsonFieldsNameOfBusinessPartner = [23]string{
 	15: "customer_companies",
 	16: "addresses",
 	17: "tax_identifiers",
-	18: "extensions",
-	19: "group_company_id",
-	20: "group_company",
-	21: "personal_data_blocked_at",
-	22: "personal_data_deleted_at",
+	18: "legal_registration",
+	19: "extensions",
+	20: "group_company_id",
+	21: "group_company",
+	22: "personal_data_blocked_at",
+	23: "personal_data_deleted_at",
 }
 
 // Decode decodes BusinessPartner from json.
@@ -44138,8 +44145,18 @@ func (s *BusinessPartner) Decode(d *jx.Decoder) error {
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"tax_identifiers\"")
 			}
+		case "legal_registration":
+			if err := func() error {
+				s.LegalRegistration.Reset()
+				if err := s.LegalRegistration.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"legal_registration\"")
+			}
 		case "extensions":
-			requiredBitSet[2] |= 1 << 2
+			requiredBitSet[2] |= 1 << 3
 			if err := func() error {
 				if err := s.Extensions.Decode(d); err != nil {
 					return err
@@ -44200,7 +44217,7 @@ func (s *BusinessPartner) Decode(d *jx.Decoder) error {
 	for i, mask := range [3]uint8{
 		0b11011111,
 		0b11110101,
-		0b00000111,
+		0b00001011,
 	} {
 		if result := (requiredBitSet[i] & mask) ^ mask; result != 0 {
 			// Mask only required fields and check equality to mask using XOR.
@@ -44324,6 +44341,12 @@ func (s *BusinessPartnerChanges) encodeFields(e *jx.Encoder) {
 		}
 	}
 	{
+		if s.LegalRegistration.Set {
+			e.FieldStart("legal_registration")
+			s.LegalRegistration.Encode(e)
+		}
+	}
+	{
 		if s.Extensions.Set {
 			e.FieldStart("extensions")
 			s.Extensions.Encode(e)
@@ -44337,17 +44360,18 @@ func (s *BusinessPartnerChanges) encodeFields(e *jx.Encoder) {
 	}
 }
 
-var jsonFieldsNameOfBusinessPartnerChanges = [10]string{
-	0: "name",
-	1: "legal_name",
-	2: "language",
-	3: "roles",
-	4: "supplier_companies",
-	5: "customer_companies",
-	6: "addresses",
-	7: "tax_identifiers",
-	8: "extensions",
-	9: "group_company_id",
+var jsonFieldsNameOfBusinessPartnerChanges = [11]string{
+	0:  "name",
+	1:  "legal_name",
+	2:  "language",
+	3:  "roles",
+	4:  "supplier_companies",
+	5:  "customer_companies",
+	6:  "addresses",
+	7:  "tax_identifiers",
+	8:  "legal_registration",
+	9:  "extensions",
+	10: "group_company_id",
 }
 
 // Decode decodes BusinessPartnerChanges from json.
@@ -44475,6 +44499,16 @@ func (s *BusinessPartnerChanges) Decode(d *jx.Decoder) error {
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"tax_identifiers\"")
 			}
+		case "legal_registration":
+			if err := func() error {
+				s.LegalRegistration.Reset()
+				if err := s.LegalRegistration.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"legal_registration\"")
+			}
 		case "extensions":
 			if err := func() error {
 				s.Extensions.Reset()
@@ -44601,6 +44635,12 @@ func (s *BusinessPartnerCreate) encodeFields(e *jx.Encoder) {
 		}
 	}
 	{
+		if s.LegalRegistration.Set {
+			e.FieldStart("legal_registration")
+			s.LegalRegistration.Encode(e)
+		}
+	}
+	{
 		if s.BankAccounts != nil {
 			e.FieldStart("bank_accounts")
 			e.ArrStart()
@@ -44634,7 +44674,7 @@ func (s *BusinessPartnerCreate) encodeFields(e *jx.Encoder) {
 	}
 }
 
-var jsonFieldsNameOfBusinessPartnerCreate = [15]string{
+var jsonFieldsNameOfBusinessPartnerCreate = [16]string{
 	0:  "kind",
 	1:  "name",
 	2:  "legal_name",
@@ -44645,11 +44685,12 @@ var jsonFieldsNameOfBusinessPartnerCreate = [15]string{
 	7:  "customer_companies",
 	8:  "addresses",
 	9:  "tax_identifiers",
-	10: "bank_accounts",
-	11: "extensions",
-	12: "group_company_id",
-	13: "confirm_duplicate",
-	14: "reason",
+	10: "legal_registration",
+	11: "bank_accounts",
+	12: "extensions",
+	13: "group_company_id",
+	14: "confirm_duplicate",
+	15: "reason",
 }
 
 // Decode decodes BusinessPartnerCreate from json.
@@ -44806,6 +44847,16 @@ func (s *BusinessPartnerCreate) Decode(d *jx.Decoder) error {
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"tax_identifiers\"")
 			}
+		case "legal_registration":
+			if err := func() error {
+				s.LegalRegistration.Reset()
+				if err := s.LegalRegistration.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"legal_registration\"")
+			}
 		case "bank_accounts":
 			if err := func() error {
 				s.BankAccounts = make([]BankAccountInput, 0)
@@ -44854,7 +44905,7 @@ func (s *BusinessPartnerCreate) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"confirm_duplicate\"")
 			}
 		case "reason":
-			requiredBitSet[1] |= 1 << 6
+			requiredBitSet[1] |= 1 << 7
 			if err := func() error {
 				v, err := d.Str()
 				s.Reason = string(v)
@@ -44876,7 +44927,7 @@ func (s *BusinessPartnerCreate) Decode(d *jx.Decoder) error {
 	var failures []validate.FieldError
 	for i, mask := range [2]uint8{
 		0b00101011,
-		0b01000000,
+		0b10000000,
 	} {
 		if result := (requiredBitSet[i] & mask) ^ mask; result != 0 {
 			// Mask only required fields and check equality to mask using XOR.
@@ -241759,6 +241810,72 @@ func (s *OptParkedEntryLimit) UnmarshalJSON(data []byte) error {
 	return s.Decode(d)
 }
 
+// Encode encodes PartnerLegalRegistration as json.
+func (o OptPartnerLegalRegistration) Encode(e *jx.Encoder) {
+	if !o.Set {
+		return
+	}
+	o.Value.Encode(e)
+}
+
+// Decode decodes PartnerLegalRegistration from json.
+func (o *OptPartnerLegalRegistration) Decode(d *jx.Decoder) error {
+	if o == nil {
+		return errors.New("invalid: unable to decode OptPartnerLegalRegistration to nil")
+	}
+	o.Set = true
+	if err := o.Value.Decode(d); err != nil {
+		return err
+	}
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s OptPartnerLegalRegistration) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *OptPartnerLegalRegistration) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode encodes PartnerLegalRegistrationInput as json.
+func (o OptPartnerLegalRegistrationInput) Encode(e *jx.Encoder) {
+	if !o.Set {
+		return
+	}
+	o.Value.Encode(e)
+}
+
+// Decode decodes PartnerLegalRegistrationInput from json.
+func (o *OptPartnerLegalRegistrationInput) Decode(d *jx.Decoder) error {
+	if o == nil {
+		return errors.New("invalid: unable to decode OptPartnerLegalRegistrationInput to nil")
+	}
+	o.Set = true
+	if err := o.Value.Decode(d); err != nil {
+		return err
+	}
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s OptPartnerLegalRegistrationInput) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *OptPartnerLegalRegistrationInput) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
 // Encode encodes PartnerName as json.
 func (o OptPartnerName) Encode(e *jx.Encoder) {
 	if !o.Set {
@@ -251842,6 +251959,300 @@ func (s *PartnerChangeWarning) MarshalJSON() ([]byte, error) {
 
 // UnmarshalJSON implements stdjson.Unmarshaler.
 func (s *PartnerChangeWarning) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode implements json.Marshaler.
+func (s *PartnerLegalRegistration) Encode(e *jx.Encoder) {
+	e.ObjStart()
+	s.encodeFields(e)
+	e.ObjEnd()
+}
+
+// encodeFields encodes fields.
+func (s *PartnerLegalRegistration) encodeFields(e *jx.Encoder) {
+	{
+		e.FieldStart("type")
+		e.Str(s.Type)
+	}
+	{
+		e.FieldStart("identifier_last4")
+		e.Str(s.IdentifierLast4)
+	}
+	{
+		if s.Authority.Set {
+			e.FieldStart("authority")
+			s.Authority.Encode(e)
+		}
+	}
+	{
+		if s.PassportCountry.Set {
+			e.FieldStart("passport_country")
+			s.PassportCountry.Encode(e)
+		}
+	}
+}
+
+var jsonFieldsNameOfPartnerLegalRegistration = [4]string{
+	0: "type",
+	1: "identifier_last4",
+	2: "authority",
+	3: "passport_country",
+}
+
+// Decode decodes PartnerLegalRegistration from json.
+func (s *PartnerLegalRegistration) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode PartnerLegalRegistration to nil")
+	}
+	var requiredBitSet [1]uint8
+
+	if err := d.ObjBytes(func(d *jx.Decoder, k []byte) error {
+		switch string(k) {
+		case "type":
+			requiredBitSet[0] |= 1 << 0
+			if err := func() error {
+				v, err := d.Str()
+				s.Type = string(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"type\"")
+			}
+		case "identifier_last4":
+			requiredBitSet[0] |= 1 << 1
+			if err := func() error {
+				v, err := d.Str()
+				s.IdentifierLast4 = string(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"identifier_last4\"")
+			}
+		case "authority":
+			if err := func() error {
+				s.Authority.Reset()
+				if err := s.Authority.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"authority\"")
+			}
+		case "passport_country":
+			if err := func() error {
+				s.PassportCountry.Reset()
+				if err := s.PassportCountry.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"passport_country\"")
+			}
+		default:
+			return d.Skip()
+		}
+		return nil
+	}); err != nil {
+		return errors.Wrap(err, "decode PartnerLegalRegistration")
+	}
+	// Validate required fields.
+	var failures []validate.FieldError
+	for i, mask := range [1]uint8{
+		0b00000011,
+	} {
+		if result := (requiredBitSet[i] & mask) ^ mask; result != 0 {
+			// Mask only required fields and check equality to mask using XOR.
+			//
+			// If XOR result is not zero, result is not equal to expected, so some fields are missed.
+			// Bits of fields which would be set are actually bits of missed fields.
+			missed := bits.OnesCount8(result)
+			for bitN := 0; bitN < missed; bitN++ {
+				bitIdx := bits.TrailingZeros8(result)
+				fieldIdx := i*8 + bitIdx
+				var name string
+				if fieldIdx < len(jsonFieldsNameOfPartnerLegalRegistration) {
+					name = jsonFieldsNameOfPartnerLegalRegistration[fieldIdx]
+				} else {
+					name = strconv.Itoa(fieldIdx)
+				}
+				failures = append(failures, validate.FieldError{
+					Name:  name,
+					Error: validate.ErrFieldRequired,
+				})
+				// Reset bit.
+				result &^= 1 << bitIdx
+			}
+		}
+	}
+	if len(failures) > 0 {
+		return &validate.Error{Fields: failures}
+	}
+
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s *PartnerLegalRegistration) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *PartnerLegalRegistration) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode implements json.Marshaler.
+func (s *PartnerLegalRegistrationInput) Encode(e *jx.Encoder) {
+	e.ObjStart()
+	s.encodeFields(e)
+	e.ObjEnd()
+}
+
+// encodeFields encodes fields.
+func (s *PartnerLegalRegistrationInput) encodeFields(e *jx.Encoder) {
+	{
+		e.FieldStart("type")
+		e.Str(s.Type)
+	}
+	{
+		e.FieldStart("identifier")
+		e.Str(s.Identifier)
+	}
+	{
+		if s.Authority.Set {
+			e.FieldStart("authority")
+			s.Authority.Encode(e)
+		}
+	}
+	{
+		if s.PassportCountry.Set {
+			e.FieldStart("passport_country")
+			s.PassportCountry.Encode(e)
+		}
+	}
+}
+
+var jsonFieldsNameOfPartnerLegalRegistrationInput = [4]string{
+	0: "type",
+	1: "identifier",
+	2: "authority",
+	3: "passport_country",
+}
+
+// Decode decodes PartnerLegalRegistrationInput from json.
+func (s *PartnerLegalRegistrationInput) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode PartnerLegalRegistrationInput to nil")
+	}
+	var requiredBitSet [1]uint8
+
+	if err := d.ObjBytes(func(d *jx.Decoder, k []byte) error {
+		switch string(k) {
+		case "type":
+			requiredBitSet[0] |= 1 << 0
+			if err := func() error {
+				v, err := d.Str()
+				s.Type = string(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"type\"")
+			}
+		case "identifier":
+			requiredBitSet[0] |= 1 << 1
+			if err := func() error {
+				v, err := d.Str()
+				s.Identifier = string(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"identifier\"")
+			}
+		case "authority":
+			if err := func() error {
+				s.Authority.Reset()
+				if err := s.Authority.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"authority\"")
+			}
+		case "passport_country":
+			if err := func() error {
+				s.PassportCountry.Reset()
+				if err := s.PassportCountry.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"passport_country\"")
+			}
+		default:
+			return errors.Errorf("unexpected field %q", k)
+		}
+		return nil
+	}); err != nil {
+		return errors.Wrap(err, "decode PartnerLegalRegistrationInput")
+	}
+	// Validate required fields.
+	var failures []validate.FieldError
+	for i, mask := range [1]uint8{
+		0b00000011,
+	} {
+		if result := (requiredBitSet[i] & mask) ^ mask; result != 0 {
+			// Mask only required fields and check equality to mask using XOR.
+			//
+			// If XOR result is not zero, result is not equal to expected, so some fields are missed.
+			// Bits of fields which would be set are actually bits of missed fields.
+			missed := bits.OnesCount8(result)
+			for bitN := 0; bitN < missed; bitN++ {
+				bitIdx := bits.TrailingZeros8(result)
+				fieldIdx := i*8 + bitIdx
+				var name string
+				if fieldIdx < len(jsonFieldsNameOfPartnerLegalRegistrationInput) {
+					name = jsonFieldsNameOfPartnerLegalRegistrationInput[fieldIdx]
+				} else {
+					name = strconv.Itoa(fieldIdx)
+				}
+				failures = append(failures, validate.FieldError{
+					Name:  name,
+					Error: validate.ErrFieldRequired,
+				})
+				// Reset bit.
+				result &^= 1 << bitIdx
+			}
+		}
+	}
+	if len(failures) > 0 {
+		return &validate.Error{Fields: failures}
+	}
+
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s *PartnerLegalRegistrationInput) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *PartnerLegalRegistrationInput) UnmarshalJSON(data []byte) error {
 	d := jx.DecodeBytes(data)
 	return s.Decode(d)
 }
